@@ -162,6 +162,8 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-16 · artifact** – #74 simulator fix (0.26.1): two-step legs no longer lose their delivery. Practice data heals on the next tick.
+
 - **2026-12-16 · artifact** – #35 personal boards (0.26.0). All artifact issues except #6 (needs a person running live Claude) are now done.
 
 - **2026-12-16 · artifact** – #34 carrier scorecards (0.25.0). Weights are per visit, not saved. Next: #35 personal boards.

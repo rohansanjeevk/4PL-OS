@@ -229,7 +229,11 @@ export function script(id: string, plan: ShipmentPlan, injected: Extract<KernelE
     const applied = new Set<string>();
     let injKnown = 0;
     let ovId = '';
-    const gapIdx = r() < 0.07 ? 1 + Math.floor(r() * Math.max(1, l.milestones.length - 2)) : -1;
+    // a step the carrier never reports: an interior one only, so a two-step leg (picked up, delivered) never
+    // loses its delivery. The same random draws are made either way, so nothing else about the shipment changes.
+    const gapRoll = r();
+    const gapPick = gapRoll < 0.07 ? r() : 0;
+    const gapIdx = gapRoll < 0.07 && l.milestones.length > 2 ? 1 + Math.floor(gapPick * (l.milestones.length - 2)) : -1;
     // handover slack absorbs part of the delay carried in from the previous leg
     carry = carry > 0 ? carry * (0.55 + r() * 0.3) : carry;
     // but a leg cannot start before the one ahead of it has finished: allow a few hours to hand over
