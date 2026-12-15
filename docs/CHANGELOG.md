@@ -40,7 +40,7 @@ Not a published slice: no change to the app. Closes #7.
 
 ## 0.14.0 – slice 23: promise dates with confidence (2026-12-15)
 
-Published artifact version: recorded below once published from `main`. Closes #19.
+Published artifact version: `1797353145-b9c0` (also carries the code session's #8 and #9 first parts). Closes #19.
 
 - `kernel/promise.ts`: the twin's futures of a shipment turned into delivery dates at stated likelihoods (even chance, 80% range, 90%, 95%) and the chance of making the planned date; what an earlier 90% date would cost, from every combination of the levers still open on the shipment run through the twin on the same draws, keeping only combinations that buy an earlier date for more money; and a replay of the twin as of 21 days ago that scores the dates it would have quoted against what was delivered
 - Shipment panel: "Delivery forecast", worded as a forecast and never as a commitment, with the 80% range drawn against the planned date, the cost of an earlier date, and how such dates have held (with ranges, and a plain warning when they have held less often than they claim)
