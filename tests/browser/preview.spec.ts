@@ -22,6 +22,20 @@ test('a marked copy says it is a preview on every screen', async ({ page }) => {
     const note = page.getByRole('note', { name: 'Preview deployment' });
     await expect(note).toContainText('Preview of pull request #42 at 0123456');
     await expect(note).toContainText('Not the published artifact');
+    await expect(note).toContainText('data stays in this browser');
+    await expect(note).toContainText('AI features use their rule-based fallbacks');
   }
+  expect(app.errors).toEqual([]);
+});
+
+test('a build of main is called a standalone build, not a review preview', async ({ page }) => {
+  const copy = join(mkdtempSync(join(tmpdir(), 'preview-')), 'index.html');
+  copyFileSync(BUNDLE_PATH, copy);
+  execFileSync(process.execPath, ['scripts/mark-preview.mjs', copy, 'main', 'abcdef0123456']);
+  const app = await prepare(page, pathToFileURL(copy).href);
+  await app.open('tower');
+  const note = page.getByRole('note', { name: 'Preview deployment' });
+  await expect(note).toContainText('Standalone build of main at abcdef0');
+  await expect(note).not.toContainText('for review only');
   expect(app.errors).toEqual([]);
 });
