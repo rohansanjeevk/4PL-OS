@@ -34,6 +34,8 @@ import { Def, Explore } from './Explore';
 import { Explain } from './Explain';
 import { Value } from './Value';
 import { ProcessMapView } from './ProcessMap';
+import { gapText } from './Stock';
+import { lineOtif, ordersByShipment, stockAtRisk } from '@/kernel/stock';
 import { MEASURE, OTHER_DEFINITIONS, wilson } from '@/kernel/metrics';
 import { emissions, fmtKg, HUB_KG_PER_T, INTENSITY, type Emissions } from '@/kernel/carbon';
 
@@ -182,6 +184,7 @@ export function Analytics() {
 function Dashboard({ a, f, onExplain }: { a: A; f: Filter; onExplain: (measureId: string) => void }) {
   const k = useKernel();
   const [otLo, otHi] = wilson(a.onTimeN, a.delivered.length);
+  const lo = useMemo(() => lineOtif(f, k.archived.size ? [...k.archived.values(), ...k.shipments.values()] : k.shipments.values(), ordersByShipment(k.orders)), [f, k.archived, k.shipments, k.orders]);
   if (!a.delivered.length)
     return (
       <Empty title="Nothing delivered in this range yet">
@@ -199,15 +202,21 @@ function Dashboard({ a, f, onExplain }: { a: A; f: Filter; onExplain: (measureId
       <div className="border-b border-line bg-panel px-5 pb-3 pt-4">
         <h1 className="text-[22px] font-semibold leading-tight tracking-tight">{headline}</h1>
         <p className="mt-0.5 text-muted">
-          {day(f.from)} – {day(f.to)} · {f.client ? CLIENT[f.client]?.name : 'all clients'} · {f.mode ? MODE_LABEL[f.mode] : 'all modes'}. On time means within the mode’s grace of plan (ocean 24 h, air 6 h, road 4 h), or by the order’s required date when the shipment came from an order. In-full isn’t tracked yet.
+          {day(f.from)} – {day(f.to)} · {f.client ? CLIENT[f.client]?.name : 'all clients'} · {f.mode ? MODE_LABEL[f.mode] : 'all modes'}. On time means within the mode’s grace of plan (ocean 24 h, air 6 h, road 4 h), or by the order’s required date when the shipment came from an order. In full is measured per order line, where the count received was recorded.
         </p>
       </div>
-      <div className="grid grid-cols-2 border-b border-line bg-panel md:grid-cols-5">
+      <div className="grid grid-cols-2 border-b border-line bg-panel md:grid-cols-6">
         <Tile label="On time" value={pct(a.otif)} sub={`${a.onTimeN} of ${a.delivered.length} delivered · likely range ${Math.round(otLo * 100)} to ${Math.round(otHi * 100)}%`} def={MEASURE.onTime} onExplain={() => onExplain('onTime')} />
         <Tile label="Median delivery vs plan" value={Number.isFinite(a.medianDelayH) ? signedH(a.medianDelayH) : '—'} sub="positive = late" def={MEASURE.delay} onExplain={() => onExplain('delay')} />
         <Tile def={MEASURE.cost} label="Freight cost" value={inr(a.costTotalInr)} sub={Number.isFinite(a.costPerKg) ? `${inr(a.costPerKg)} per kg shipped` : 'at contract rates'} />
         <Tile def={OTHER_DEFINITIONS.excOpened} label="Exceptions opened" value={String(a.excOpened)} sub={a.resolveMedianH != null ? `median ${dur(a.resolveMedianH * 3600_000)} to resolve` : a.ackMedianH != null ? `median ${dur(a.ackMedianH * 3600_000)} to acknowledge` : 'none worked yet'} />
         <Tile def={OTHER_DEFINITIONS.overbilled} label="Overbilling caught" value={inr(a.overbilledInr)} sub={a.recoveredInr ? `${inr(a.recoveredInr)} recovered` : `${a.invoicesN} invoices audited`} />
+        <Tile
+          def={OTHER_DEFINITIONS.lineOtif}
+          label="Order lines on time and in full"
+          value={lo.recorded ? pct(lo.otif.rate) : '—'}
+          sub={lo.recorded ? `${lo.otif.k} of ${lo.recorded} counted · likely range ${Math.round(lo.otif.lo * 100)} to ${Math.round(lo.otif.hi * 100)}%${lo.recorded < lo.lines ? ` · ${lo.lines - lo.recorded} not counted yet` : ''}` : lo.lines ? `${lo.lines} lines delivered, none counted yet` : 'no order lines delivered'}
+        />
       </div>
 
       <div className="grid gap-px bg-line xl:grid-cols-2">
@@ -597,6 +606,10 @@ function buildReport(clientId: string, a: A, f: Filter, k: ReturnType<typeof use
   const lines: string[] = [];
   lines.push(`# ${c.name}: logistics performance, ${day(f.from)} to ${day(f.to)}`);
   lines.push('');
+  if (k.workspace === 'sandbox') {
+    lines.push('_Practice data: every shipment and figure in this pack is simulated._');
+    lines.push('');
+  }
   if (summary) {
     lines.push(summary);
     lines.push('');
@@ -657,6 +670,37 @@ function buildReport(clientId: string, a: A, f: Filter, k: ReturnType<typeof use
       lines.push(`| ${s.plan.ref} | ${LOC[s.plan.origin]?.name} → ${LOC[s.plan.destination]?.name} | ${s.status}${next ? ` (next: ${MILESTONE_LABEL[next.code]})` : ''} | ${day(s.predictedEta)} (${signedH(s.driftH)}) |`);
     }
   }
+  const byShip = ordersByShipment(k.orders);
+  const risk = stockAtRisk(k.shipments.values(), k.now, undefined, byShip, clientId);
+  if (risk.lines.length) {
+    lines.push('');
+    lines.push('## Items that will arrive after you need them');
+    lines.push('');
+    lines.push(`From each shipment's predicted arrival, ${risk.lines.filter((l) => l.state === 'short').length} order line${risk.lines.length === 1 ? '' : 's'} will reach the site after the date needed, and ${risk.lines.filter((l) => l.state === 'at risk').length} more ${risk.lines.filter((l) => l.state === 'at risk').length === 1 ? 'is' : 'are'} close to it.`);
+    lines.push('');
+    lines.push('| Site | Item | PO | Quantity | Needed by | Predicted arrival | Without it for | Shipment |');
+    lines.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
+    for (const l of risk.lines.slice(0, 30)) lines.push(`| ${LOC[l.site]?.name ?? l.site} | ${l.description} (${l.sku}) | ${l.po ?? '—'} | ${l.qty.toLocaleString('en-IN')} | ${day(l.needBy)} | ${day(l.arrival.at)} | ${l.gapH > 0 ? gapText(l.gapH) : `due ${gapText(-l.gapH)} ahead`} | ${l.ref} |`);
+  }
+  const lo = lineOtif({ from: f.from, to: f.to, client: clientId }, k.archived.size ? [...k.archived.values(), ...k.shipments.values()] : k.shipments.values(), byShip);
+  if (lo.lines) {
+    lines.push('');
+    lines.push('## Order lines on time and in full');
+    lines.push('');
+    lines.push('| Measure | Result |');
+    lines.push('| --- | --- |');
+    lines.push(`| Order lines delivered | ${lo.lines} on ${lo.shipments} shipments |`);
+    lines.push(`| Arrived by the date needed | ${pct(lo.onTime.rate)} (${lo.onTime.k} of ${lo.lines}; likely range ${Math.round(lo.onTime.lo * 100)} to ${Math.round(lo.onTime.hi * 100)}%) |`);
+    if (lo.recorded) {
+      lines.push(`| Received in full | ${pct(lo.inFull.rate)} (${lo.inFull.k} of ${lo.recorded} counted) |`);
+      lines.push(`| On time and in full | ${pct(lo.otif.rate)} (${lo.otif.k} of ${lo.recorded} counted; likely range ${Math.round(lo.otif.lo * 100)} to ${Math.round(lo.otif.hi * 100)}%) |`);
+      if (lo.shortUnits) lines.push(`| Units short on arrival | ${lo.shortUnits.toLocaleString('en-IN')} |`);
+    }
+    if (lo.recorded < lo.lines) {
+      lines.push('');
+      lines.push(`${lo.lines - lo.recorded} delivered line${lo.lines - lo.recorded === 1 ? ' has' : 's have'} no count recorded yet and ${lo.lines - lo.recorded === 1 ? 'is' : 'are'} left out of the in-full figures.`);
+    }
+  }
   const em = emissions(k.archived.size ? [...k.archived.values(), ...k.shipments.values()] : k.shipments.values(), { from: f.from, to: f.to, client: clientId });
   if (em.shipments) {
     lines.push('');
@@ -672,6 +716,8 @@ function buildReport(clientId: string, a: A, f: Filter, k: ReturnType<typeof use
   lines.push('');
   lines.push('## How these figures are calculated');
   for (const id of ['onTime', 'delay', 'cost', 'co2']) lines.push(`- **${MEASURE[id].name}.** ${MEASURE[id].definition}`);
+  if (risk.lines.length) lines.push(`- **${OTHER_DEFINITIONS.stockAtRisk.name}.** ${OTHER_DEFINITIONS.stockAtRisk.definition}`);
+  if (lo.lines) lines.push(`- **${OTHER_DEFINITIONS.lineOtif.name}.** ${OTHER_DEFINITIONS.lineOtif.definition}`);
   return lines.join('\n');
 }
 

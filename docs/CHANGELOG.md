@@ -2,6 +2,19 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.9.0 – slice 18: stock at risk (2026-12-15)
+
+Published artifact version: `1797347343-1c8b`. Closes #14.
+
+- `kernel/stock.ts`: order lines (item, quantity, need-by date, receiving site, PO) carried on the shipment plan; each line set against when the shipment arrives, from the delivery itself, the twin's futures (with the chance of missing the date) or the predicted ETA; stock at risk by client and site; order-line OTIF, where in full is counted only on lines whose receipt was recorded
+- New event `LINES_RECEIVED` (quantities counted at the site; a later count replaces an earlier one)
+- Lines travel with the shipment when a load is booked from orders, can be entered on a new shipment, and are simulated in the sandbox (from a random stream of their own, so nothing else about a simulated shipment changes)
+- Tower: a Stock at risk panel by client and site, with a check against the twin. Shipment: its order lines and a form to record the count received. Analytics: an order-line OTIF tile. Client report: items that will arrive after they are needed, and order-line OTIF
+- A shipment more than three days past planned delivery with no word from the carrier is listed as a delivery to confirm, not counted as stock short
+- The twin's per-shipment result gained `grid`: delay at delivery at every 5% of its futures
+- Fix: the client report pack now says when its figures are simulated
+- `stocktest`: 32 assertions; `smoke23` browser walk-through
+
 ## 0.8.0 – slice 17: process map (2026-12-15)
 
 Published artifact version: `1797345508-5d28`. Closes #28.

@@ -1,5 +1,6 @@
 import type { DisruptionKind, KernelEvent, LegPlan, MilestoneCode, Mode, PlannedMilestone, ShipmentPlan, ShipmentState } from './types';
-import { CLIENTS, LOC, PARTIES } from './ref';
+import { CLIENTS, LOC, PARTIES, SAMPLE_SKUS } from './ref';
+import type { PlanLine } from './stock';
 import { D, H, evtId, hash, rng } from './ids';
 import { LIVE_WORLD, World } from './world';
 import { CUSTOMS_KEEP, DISCHARGE_KEEP, EXPRESS_CUT, type Mitigation } from './mitigate';
@@ -201,6 +202,7 @@ export function makePlan(index: number, batchSeed: number, now: number, historyD
     pieces: 1 + Math.floor(r() * 40),
     sim: { seed, profile: prof.id },
   };
+  plan.lines = sampleLines(seed, clientId, legs, plan.refs.PO);
   return { id, plan, createdAt };
 }
 
@@ -374,6 +376,7 @@ export function script(id: string, plan: ShipmentPlan, injected: Extract<KernelE
         const podAt = at + (8 + r() * 56) * H;
         out.push({ ...base, id: evtId('sim', id, 'POD'), type: 'POD_UPLOADED', legSeq: l.seq, occurredAt: podAt, recordedAt: podAt });
       }
+      if (isDel && plan.lines?.length) out.push(sampleReceipt(id, plan.lines, seed, at, base));
     });
   }
   return out;
@@ -492,4 +495,38 @@ export function bookLegs(profileId: string, start: number, partyIds: string[], s
     t = end + 12 * H;
   });
   return { legs, refs };
+}
+
+// --------- order lines on simulated shipments ---------
+// Drawn from their own random stream, so adding them changes nothing else about a simulated shipment.
+const SLACK_H: Record<Mode, [number, number]> = { ocean: [36, 144], air: [8, 40], road: [4, 30], warehouse: [12, 60] };
+/** Two or three items, each needed at the destination some time after the planned delivery. */
+export function sampleLines(seed: number, clientId: string, legs: LegPlan[], po?: string): PlanLine[] {
+  const r = rng((seed ^ 0x2c1b3c6d) >>> 0);
+  const skus = SAMPLE_SKUS[clientId] ?? SAMPLE_SKUS.KES;
+  const last = legs[legs.length - 1];
+  const eta = last.milestones[last.milestones.length - 1].plannedAt;
+  const mode = legs.some((l) => l.mode === 'ocean') ? 'ocean' : legs.some((l) => l.mode === 'air') ? 'air' : last.mode;
+  const [lo, hi] = SLACK_H[mode];
+  const n = 1 + Math.floor(r() * 3);
+  const start = Math.floor(r() * skus.length);
+  return Array.from({ length: Math.min(n, skus.length) }, (_, i) => {
+    const [sku, description] = skus[(start + i) % skus.length];
+    // a few lines are booked tight: needed within hours of the planned delivery
+    const slack = r() < 0.15 ? 1 + r() * 4 : lo + r() * (hi - lo);
+    return { sku, description, qty: 20 + Math.round(r() * 380), needBy: Math.round((eta + slack * H) / (30 * 60_000)) * 30 * 60_000, po };
+  });
+}
+/** What the site counted on delivery: usually all of it, now and then a few units short. */
+function sampleReceipt(id: string, lines: PlanLine[], seed: number, at: number, base: { aggregateId: string; shipmentId: string; source: 'sim'; actor: string }): KernelEvent {
+  const r = rng((seed ^ 0x6b43a9b5) >>> 0);
+  const t = at + (2 + r() * 20) * H;
+  return {
+    ...base,
+    id: evtId('sim', id, 'RECEIVED'),
+    type: 'LINES_RECEIVED',
+    lines: lines.map((l) => ({ sku: l.sku, po: l.po, qty: r() < 0.07 ? Math.max(0, l.qty - Math.ceil(l.qty * (0.02 + r() * 0.15))) : l.qty })),
+    occurredAt: t,
+    recordedAt: t,
+  };
 }

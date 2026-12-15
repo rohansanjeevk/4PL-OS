@@ -4,6 +4,7 @@ import { CLIENTS, LOC, LOCATIONS, MODE_LABEL, PARTIES } from '@/kernel/ref';
 import { REF_NAMES, checkNewShipment, legEnd, stepsInPast, type NewLeg, type NewShipment as Input } from '@/kernel/work';
 import type { Mode } from '@/kernel/types';
 import { Btn, cx } from './bits';
+import { LinesEditor, toPlanLines, type LineForm } from './Stock';
 
 const H = 36e5;
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
@@ -41,6 +42,7 @@ export function NewShipment({ onClose, onCreated }: { onClose: () => void; onCre
   const [weight, setWeight] = useState('');
   const [refs, setRefs] = useState<{ key: string; value: string }[]>([{ key: 'MBL', value: '' }]);
   const [legs, setLegs] = useState<LegForm[]>([blank('road')]);
+  const [lines, setLines] = useState<LineForm[]>([]);
   const [busy, setBusy] = useState(false);
   const [tried, setTried] = useState(false);
 
@@ -74,8 +76,9 @@ export function NewShipment({ onClose, onCreated }: { onClose: () => void; onCre
       weightKg: Number(weight),
       refs: Object.fromEntries(refs.filter((r) => r.value.trim()).map((r) => [r.key, r.value])),
       legs: legs.map<NewLeg>((l) => ({ mode: l.mode, partyId: l.partyId, from: l.from, to: l.mode === 'warehouse' ? l.from : l.to, departAt: fromLocal(l.depart), arriveAt: fromLocal(l.arrive), customs: l.customs, carrierRef: l.carrierRef })),
+      lines: lines.length ? toPlanLines(lines) : undefined,
     }),
-    [clientId, incoterm, pieces, weight, refs, legs],
+    [clientId, incoterm, pieces, weight, refs, legs, lines],
   );
   const problems = checkNewShipment(input);
   const past = stepsInPast(input.legs, Date.now());
@@ -246,6 +249,8 @@ export function NewShipment({ onClose, onCreated }: { onClose: () => void; onCre
               </Btn>
             </div>
           </div>
+
+          <LinesEditor lines={lines} setLines={setLines} clientId={clientId} destination={input.legs[input.legs.length - 1]?.to ?? ''} />
 
           {past > 0 && (
             <p className="rounded-[4px] bg-aibg px-3 py-2 text-[12.5px]">

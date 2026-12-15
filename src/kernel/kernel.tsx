@@ -136,6 +136,8 @@ export interface KernelApi {
   decideClientInvoice: (invoiceId: string, decision: 'approved' | 'void') => Promise<void>;
   createShipment: (n: NewShipment) => Promise<string>;
   setShipmentRef: (shipmentId: string, key: string, value: string) => Promise<void>;
+  /** quantities counted at the receiving site against a shipment's order lines */
+  recordReceipt: (shipmentId: string, lines: { sku: string; po?: string; qty: number }[], note?: string) => Promise<void>;
 }
 
 const Ctx = createContext<KernelApi | null>(null);
@@ -656,6 +658,8 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
         weightKg: Math.round(load.weightKg),
         pieces: os.reduce((a, o) => a + o.lines.reduce((b, l) => b + l.qty, 0), 0),
         sim: load.simulated ? { seed, profile: load.laneId } : undefined,
+        // the order lines travel with the shipment, each needed by its order's required date
+        lines: os.flatMap((o) => o.lines.map((l) => ({ sku: l.sku, description: l.description, qty: l.qty, needBy: o.requiredAt, site: o.destination, po: o.ref }))),
       };
       const created = { id: evtId(source, sid, 'CREATED'), aggregateId: sid, shipmentId: sid, type: 'SHIPMENT_CREATED', plan, occurredAt: t, recordedAt: t, source, actor } as KernelEvent;
       await put(`events/${created.id}`, { kind: 'event', event: created } as unknown as Record<string, unknown>);
@@ -845,6 +849,7 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
       legs,
       weightKg: Math.round(n.weightKg),
       pieces: Math.max(1, Math.round(n.pieces || 1)),
+      lines: n.lines?.length ? n.lines.map((l) => ({ ...l, sku: l.sku.trim(), description: l.description.trim(), po: l.po?.trim() || undefined })) : undefined,
     };
     await writeEvent({ id: evtId('manual', sid, 'CREATED'), aggregateId: sid, shipmentId: sid, type: 'SHIPMENT_CREATED', plan, occurredAt: t, recordedAt: t, source: 'manual', actor: me });
     return sid;
@@ -852,6 +857,10 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
   const setShipmentRef = (shipmentId: string, key: string, value: string) => {
     const t = Date.now();
     return writeEvent({ id: evtId('manual', shipmentId, 'REF', key, t), aggregateId: shipmentId, shipmentId, type: 'SHIPMENT_REF_SET', key, value, occurredAt: t, recordedAt: t, source: 'manual', actor: me });
+  };
+  const recordReceipt = (shipmentId: string, lines: { sku: string; po?: string; qty: number }[], note?: string) => {
+    const t = Date.now();
+    return writeEvent({ id: evtId('manual', shipmentId, 'RECEIVED', t), aggregateId: shipmentId, shipmentId, type: 'LINES_RECEIVED', lines, note: note?.trim() || undefined, occurredAt: t, recordedAt: t, source: 'manual', actor: me });
   };
   const setWatch = (shipmentId: string, on: boolean) => writeEvent({ ...workEvent(`watch:${shipmentId}`), type: 'SHIPMENT_WATCH', watchId: shipmentId, on });
   const savePlan = useCallback(
@@ -1224,6 +1233,7 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
     setWatch,
     createShipment,
     setShipmentRef,
+    recordReceipt,
     dnd: dndBoxes,
     recordReturn,
     clientRates: billing.rates,

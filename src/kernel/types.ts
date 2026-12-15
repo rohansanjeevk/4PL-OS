@@ -47,6 +47,7 @@ export interface ShipmentPlan {
   weightKg: number;
   pieces: number;
   sim?: { seed: number; profile: string };
+  lines?: import('./stock').PlanLine[]; // the order lines it carries, where known
 }
 
 // ----- Events -----
@@ -101,6 +102,7 @@ export type KernelEvent =
   | (Base & import('./work').WorkEvent)
   | (Base & import('./billing').BillingEvent)
   | (Base & import('./dnd').DndEvent)
+  | (Base & import('./stock').StockEvent)
   | (Base & {
       type: 'EXC_RESOLVE';
       exceptionId: string;

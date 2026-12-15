@@ -165,6 +165,7 @@ export interface NewShipment {
   weightKg: number;
   refs: Record<string, string>;
   legs: NewLeg[];
+  lines?: import('./stock').PlanLine[]; // order lines, if the person enters them
 }
 /** When a leg's freight is free to move on: its last planned step. */
 export const legEnd = (l: NewLeg) => {
@@ -186,6 +187,12 @@ export function checkNewShipment(n: NewShipment): string[] {
     if (!Number.isFinite(l.departAt) || !Number.isFinite(l.arriveAt)) out.push(`${name}enter both dates.`);
     else if (l.arriveAt <= l.departAt) out.push(`${name}it arrives before it leaves.`);
     if (i > 0 && Number.isFinite(l.departAt) && Number.isFinite(n.legs[i - 1].arriveAt) && l.departAt < legEnd(n.legs[i - 1])) out.push(`${name}it starts before the leg before it is released (allow for discharge and clearance).`);
+  });
+  (n.lines ?? []).forEach((l, i) => {
+    const name = `Order line ${i + 1}: `;
+    if (!l.sku.trim() && !l.description.trim()) out.push(`${name}enter the item.`);
+    if (!(l.qty > 0)) out.push(`${name}enter a quantity above zero.`);
+    if (!Number.isFinite(l.needBy)) out.push(`${name}enter the date the site needs it.`);
   });
   return out;
 }
