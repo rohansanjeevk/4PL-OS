@@ -13,6 +13,7 @@ import { bookLegs } from './sim';
 import { setFx, type Ccy } from './orders';
 import { practiceHistory } from './precedent';
 import { makeSeal } from './chain';
+import { docHits, projectDocs, type Doc, type Mismatch } from './docs';
 import { projectClaims, recoveredByShipment, type Claim, type ClaimState } from './claims';
 import { projectEvolve, SEED, type EvolveState } from './evolve';
 import { features, HistCache, NetIndex } from './features';
@@ -150,6 +151,11 @@ export interface KernelApi {
   addPracticeHistory: () => Promise<number>;
   /** seal the history of these shipments (all, when none are given): a CHAIN_SEALED event for each one with something new; returns how many */
   sealHistories: (ids?: string[]) => Promise<number>;
+  docs: Map<string, Doc[]>;
+  docDecisions: Map<string, Mismatch['decided']>;
+  attachDoc: (shipmentId: string, doc: Doc) => Promise<void>;
+  /** settle a difference between a document and the booking; when the document is right about a reference, the reference is corrected too */
+  decideMismatch: (shipmentId: string, m: Mismatch, right: 'document' | 'booking', note?: string) => Promise<void>;
 }
 
 const Ctx = createContext<KernelApi | null>(null);
@@ -534,9 +540,10 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     };
     return boxes(shipments.values(), termsFor, (s) => unitsFor(s, loadBy.get(s.id)), projectReturns(events), Math.floor(now / 60_000) * 60_000, workspace === 'sandbox');
   }, [shipments, events, now, audit, auditP, ord.loads, workspace]);
+  const docsP = useMemo(() => projectDocs(events), [events]);
   const exceptions = useMemo(
-    () => deriveExceptions(shipments, events, now, Infinity, [...(ruleMod && evoOut.ruleId === ruleMod.id ? evoOut.rules : []), ...radarHits, ...dndHits(dndBoxes, now)]),
-    [shipments, events, now, evoOut, ruleMod, radarHits, dndBoxes],
+    () => deriveExceptions(shipments, events, now, Infinity, [...(ruleMod && evoOut.ruleId === ruleMod.id ? evoOut.rules : []), ...radarHits, ...dndHits(dndBoxes, now), ...docHits(shipments, docsP)]),
+    [shipments, events, now, evoOut, ruleMod, radarHits, dndBoxes, docsP],
   );
   const accrualRows = useMemo(() => accruals(shipments, audit.contractFor, audit.invoices), [shipments, audit]);
   const billing = useMemo(() => projectBilling(events), [events]);
@@ -1126,6 +1133,22 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     },
     [archived, shipments, putBatch, me],
   );
+  const attachDoc = useCallback(
+    async (shipmentId: string, doc: Doc) => {
+      const t = Date.now();
+      await writeEvent({ id: evtId('manual', 'doc', shipmentId, doc.sha256), aggregateId: shipmentId, shipmentId, type: 'DOC_ATTACHED', doc, occurredAt: t, recordedAt: t, source: 'document', actor: me } as KernelEvent);
+    },
+    [writeEvent, me],
+  );
+  const decideMismatch = useCallback(
+    async (shipmentId: string, m: Mismatch, right: 'document' | 'booking', note?: string) => {
+      const t = Date.now();
+      await writeEvent({ id: evtId('manual', 'docdec', m.docId, m.field, t), aggregateId: shipmentId, shipmentId, type: 'DOC_MISMATCH_DECIDED', docId: m.docId, field: m.field, right, note: note?.trim() || undefined, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
+      if (right === 'document' && ['MBL', 'HBL', 'MAWB', 'HAWB', 'Container', 'PO'].includes(m.field))
+        await writeEvent({ id: evtId('manual', shipmentId, 'REF', m.field, t), aggregateId: shipmentId, shipmentId, type: 'SHIPMENT_REF_SET', key: m.field, value: m.document, occurredAt: t, recordedAt: t, source: 'document', actor: me } as KernelEvent);
+    },
+    [writeEvent, me],
+  );
   const addPracticeHistory = useCallback(async () => {
     if (wsRef.current === 'live') throw new Error('Practice history is for the sandbox only.');
     const evs = practiceHistory([...archived.values(), ...shipments.values()], new Set(exceptions.map((x) => x.id)), Date.now());
@@ -1297,6 +1320,10 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     recordReceipt,
     addPracticeHistory,
     sealHistories,
+    docs: docsP.docs,
+    docDecisions: docsP.decisions,
+    attachDoc,
+    decideMismatch,
     dnd: dndBoxes,
     recordReturn,
     clientRates: billing.rates,
