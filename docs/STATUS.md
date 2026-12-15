@@ -164,6 +164,16 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-16 · code (overnight)** – Merged #81 (server read path for the live workspace, no route). Left notes on
+  #11, #12, #22, #23 and #37. **Owner decisions waiting**, all spelled out on #11:
+  - Where server code runs: Cloudflare Workers paid (about \$5/month, cron, and a CI token with Workers permission)
+    or Supabase Edge Functions (free, `pg_cron`). Reading and projecting takes about 10–15 ms of CPU today,
+    over the Cloudflare free plan's 10 ms.
+  - A budget for unattended Claude runs; until then, scheduled runs use rule-based drafts.
+  - #12: how client and carrier accounts are scoped (a migration on the live database).
+  - #22: a WhatsApp Business provider. #10: the DCSA 2.2 spec file. #79: the owner tests photo and scan intake.
+
+  Nothing else is unblocked for the code session until these are decided.
 - **2026-12-16 · code** – Closed #9. The Claude proxy is live on https://4pl-os.pages.dev, and its key sits only in Cloudflare
   Production. The ops room and Evolution ran live, with a \$2 a day budget per person and calls logged in `ai_calls`. #77 fixed an uncaught
   error on the first live call. Photos and scans in Intake are not yet tried live; that is #79, the owner's to test.
