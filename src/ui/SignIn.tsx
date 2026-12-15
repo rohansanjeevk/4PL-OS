@@ -4,6 +4,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Backend } from '@/kernel/store';
 import { memberships, supabaseBackend, supabaseClient, supabaseConfig, type Membership } from '@/kernel/providers/supabase';
+import { setSampleProvider } from '@/kernel/ai';
+import { claudeProxy } from '@/kernel/providers/claude-proxy';
 import { Btn } from './bits';
 
 type State =
@@ -36,6 +38,8 @@ async function open(sb: SupabaseClient): Promise<State> {
       location.reload();
     },
   });
+  // AI features go through the server proxy with this sign-in (issue #9); off there means rule-based answers
+  setSampleProvider(claudeProxy(async () => (await sb.auth.getSession()).data.session?.access_token ?? null, m.teamId));
   return { s: 'ready', backend };
 }
 
