@@ -56,6 +56,7 @@ Published artifact version: recorded below once published from `main`. Closes #2
 - Sim & data: "History integrity" (seal every history, verify every history, alter a copy in memory to see a change caught, check a proof file). Shipment event log: verify this history, seal it, export it with its proof (events, links and seals as JSON, with how to recompute them)
 - Limits, stated in the code: on the shared store, removing the newest seal cannot be detected; anchoring seals in the backend (#8) closes that
 - `scripts/check.mjs` now bundles checks as ES modules, so a check may use top-level await as Vitest allows
+- Exporting a proof inside the Claude artifact goes through the artifact's downloads capability (declared on the artifact); a plain download link does nothing there
 - `chaintest`: 16 assertions; `integrity.spec.ts` browser test
 
 ## 0.15.0 – slice 24: claims desk (2026-12-15)
