@@ -34,6 +34,15 @@ describe('handler rules that need no servers', () => {
   test('the reservation covers the largest possible reply', () => {
     expect(maxCost({ prompt: 'x'.repeat(3000), maxTokens: 1000 })).toBe((1000 + 200) * 4 + 1000 * 20);
   });
+  test('a failure in any step comes back as readable JSON naming the step, never a key', async () => {
+    const env = { ANTHROPIC_API_KEY: 'k', SUPABASE_URL: 'http://127.0.0.1:9/ ', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_abc', SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_xyz' };
+    const r = await handle(new Request('http://x/api/ai', { method: 'POST', headers: { authorization: 'Bearer t' }, body: JSON.stringify({ kind: 'text', prompt: 'hi' }) }), env);
+    const body = await r.json();
+    expect(r.status).toBe(502);
+    expect(body.code).toBe('proxy_error');
+    expect(body.message).toContain('checking sign-in');
+    expect(JSON.stringify(body)).not.toMatch(/sb_secret|sb_publishable/);
+  });
   test('switched off without its settings: GET says so, POST refuses', async () => {
     expect(await (await handle(new Request('http://x/api/ai'), {})).json()).toMatchObject({ enabled: false });
     expect((await handle(new Request('http://x/api/ai', { method: 'POST', body: '{}' }), {})).status).toBe(503);
