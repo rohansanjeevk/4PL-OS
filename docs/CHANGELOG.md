@@ -22,7 +22,7 @@ Not a published slice: no change to the app. Closes #7.
 
 ## 0.11.0 – slice 20: consolidation finder (2026-12-15)
 
-Published artifact version: recorded below once published from `main`. Closes #16.
+Published artifact version: `1797350762-760b` (also carries #42, preview deployments). Closes #16.
 
 - `kernel/consolidate.ts`: open orders for the same client, origin and destination, ready within 7 days of each other, priced as one load against separate loads at the best-ranked quotes (the load planner's own `loadCost`); offered only when one load is cheaper
 - Each group shows equipment together and separately with its fill, each order's wait for the last one to be ready and its time to spare against the required date, the saving in INR and CO2e. An order the wait would make late is left out and named

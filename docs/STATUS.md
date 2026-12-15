@@ -103,6 +103,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797350762-760b` | `20a2e0c` | 2026-12-15 | Slice 20: consolidation finder (#16) |
 | `1797350083-e15e` | `0be3ae5` | 2026-12-15 | Slice 19: stress test (#15) |
 | `1797347343-1c8b` | `17bf9ab` | 2026-12-15 | Slice 18: stock at risk (#14) |
 | `1797345508-5d28` | `4870229` | 2026-12-15 | Slice 17: process map (#28) |
@@ -133,6 +134,10 @@ Newest first, a few lines each: what was done, what was left, what to do next.
   to asserting tests; type-checking the test files. Branch protection on `main` set at the owner's choice
   (five required checks, up to date with `main`, admins may bypass); a probe PR (#47) with one failing test
   was reported BLOCKED, then closed. Next: #42.
+- **2026-12-15 · artifact** – Slip: pull request #50 was merged while its branch was one commit behind `main`
+  (#48 had just landed); the merge call went through on the owner's account instead of being refused. The
+  CI run on the merged `main` commit passed all six checks. From now on the artifact session updates its
+  branch (`gh api -X PUT .../pulls/N/update-branch`) and waits for CI again before merging.
 - **2026-12-15 · artifact** – Built slice 20 (#16): consolidation finder in Orders. No new events or
   contracts; `orders.ts` gained `unitCapacityKg`. Not done: open orders are not offered for loads already
   being planned; groups never mix clients. Next: #17, #18.
