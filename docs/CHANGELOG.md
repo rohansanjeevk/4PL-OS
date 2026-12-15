@@ -2,6 +2,15 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.26.3 – ops room text after the live run; customs-dwell fix (2026-12-16)
+
+Part of #6. Closes #83.
+
+- The owner ran the ops room and Evolution with live Claude. The ops room chose sensible moves within budget; Evolution produced a predictor that passed the gate (mean error 12.1 h against 13.4 h, 99% confident), awaiting approval. Rollback and a strategy rewrite are not yet seen, so #6 stays open
+- **Fix:** each chosen move's reason was the desk's whole paragraph clipped mid-sentence and named other moves by board ids (a1, a3) a person never sees. Each move now has its own one-line reason with its numbers, the prompt asks for shipment references, and any board id left in the room's text is replaced by the shipment reference and the move
+- **Fix (#83):** the customs-dwell exception no longer stays open once a later step has been reported or the shipment is delivered
+- Tests: `opsnametest` (6), `customstest` (4)
+
 ## 0.26.2 – asserting browser tests for older screens (2026-12-16)
 
 Published artifact version: `1797374001-3a00`. Closes #76.
