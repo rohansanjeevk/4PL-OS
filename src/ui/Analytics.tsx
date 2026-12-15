@@ -40,7 +40,9 @@ import { useTwinModel } from './twinModel';
 import { runTwin } from '@/kernel/twin';
 import { forecastOf, type Forecast } from '@/kernel/promise';
 import { lineOtif, ordersByShipment, stockAtRisk } from '@/kernel/stock';
-import { MEASURE, OTHER_DEFINITIONS, wilson } from '@/kernel/metrics';
+import { buildRows, MEASURE, OTHER_DEFINITIONS, wilson } from '@/kernel/metrics';
+import { monthOf } from '@/kernel/monthend';
+import { slaBudget, targetFor } from '@/kernel/slabudget';
 import { emissions, fmtKg, HUB_KG_PER_T, INTENSITY, type Emissions } from '@/kernel/carbon';
 
 function EmissionsView({ em }: { em: Emissions }) {
@@ -626,11 +628,16 @@ function buildReport(clientId: string, a: A, f: Filter, k: ReturnType<typeof use
   lines.push(`| Shipments delivered | ${a.delivered.length} |`);
   lines.push(`| Delivered on time | ${pct(a.otif)} (${a.onTimeN} of ${a.delivered.length}) |`);
   lines.push(`| Median delivery vs plan | ${Number.isFinite(a.medianDelayH) ? signedH(a.medianDelayH) : '—'} |`);
-  lines.push(`| Freight cost at contract rates | ${inr(a.costTotalInr)} |`);
-  if (Number.isFinite(a.costPerKg)) lines.push(`| Cost per kg shipped | ${inr(a.costPerKg)} |`);
+  // carrier cost and audit recoveries are internal (rule 11), so they stay out of a client's pack
   lines.push(`| Exceptions raised | ${a.excOpened} |`);
-  if (a.overbilledInr) lines.push(`| Carrier overbilling caught by audit | ${inr(a.overbilledInr)} |`);
   lines.push(`| Shipments still in transit | ${live.length} |`);
+  {
+    const { from, to } = monthOf(Date.now());
+    const all = k.archived.size ? [...k.archived.values(), ...k.shipments.values()] : [...k.shipments.values()];
+    const ot = new Map(buildRows({ from, to, client: clientId }, all, k.exceptions, k.contractFor, k.orders, k.loads).map((r) => [r.id, r.onTime]));
+    const b = slaBudget({ ships: all, clientId, target: targetFor(clientId, k.targets), now: Date.now(), onTimeOf: (s) => ot.get(s.id) ?? true });
+    lines.push(`| On-time target this month | ${pct(b.target.value)}${b.target.source === 'default' ? ' (standard, to be agreed)' : ''}: ${b.delivered ? `${pct(b.onTimeSoFar)} so far over ${b.delivered} deliveries` : 'no deliveries yet'}; ${b.left >= 0 ? `${b.left} more late deliver${b.left === 1 ? 'y' : 'ies'} would still meet it` : 'out of reach this month'} |`);
+  }
   lines.push('');
   lines.push('## Delivery performance by lane');
   lines.push('');
@@ -726,7 +733,7 @@ function buildReport(clientId: string, a: A, f: Filter, k: ReturnType<typeof use
   }
   lines.push('');
   lines.push('## How these figures are calculated');
-  for (const id of ['onTime', 'delay', 'cost', 'co2']) lines.push(`- **${MEASURE[id].name}.** ${MEASURE[id].definition}`);
+  for (const id of ['onTime', 'delay', 'co2']) lines.push(`- **${MEASURE[id].name}.** ${MEASURE[id].definition}`);
   if (risk.lines.length) lines.push(`- **${OTHER_DEFINITIONS.stockAtRisk.name}.** ${OTHER_DEFINITIONS.stockAtRisk.definition}`);
   if (lo.lines) lines.push(`- **${OTHER_DEFINITIONS.lineOtif.name}.** ${OTHER_DEFINITIONS.lineOtif.definition}`);
   return lines.join('\n');

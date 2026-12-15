@@ -2,6 +2,17 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.22.0 – slice 31: SLA budget per client (2026-12-16)
+
+Closes #31.
+
+- A tower panel, SLA budget: per client, the on-time target, deliveries and late deliveries so far (measured), late deliveries the month allows, how many it can still absorb, the expected late among shipments still due (estimated), and an outlook (on track, at risk, target out of reach)
+- A row opens to the shipments due this month, most likely to be late first. By default from each predicted ETA; Check against the twin gives each a chance of being late and a chance of delivering this month
+- Targets are agreed per client from the panel (`CLIENT_TARGET_SET`); without one, the tier default applies (90% standard, 95% premium) and is labelled as a default to be agreed
+- The client report pack gains the month's target line. **Fix:** the pack no longer shows freight cost, cost per kg, carrier overbilling or the cost definition, which are internal (rule 11)
+- New `kernel/slabudget.ts`, `ui/SlaBudget.tsx`
+- Tests: `budgettest` (12) and `budget.spec.ts`
+
 ## 0.21.0 – slice 30: month-end forecast (2026-12-16)
 
 Published artifact version: `1797368640-1214`. Closes #30.

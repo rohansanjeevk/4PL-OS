@@ -5,6 +5,7 @@ import { Btn, cx, Empty, ModeIcon, Sev, SlaClock, Stat } from './bits';
 import { CLIENTS, CLIENT, LOC } from '@/kernel/ref';
 import { LiveSetup } from './Setup';
 import { StockPanel } from './Stock';
+import { SlaBudgetPanel } from './SlaBudget';
 import { isBreached } from '@/kernel/rules';
 import { MODE_SLA } from '@/kernel/sla';
 import type { Mode, ShipmentState } from '@/kernel/types';
@@ -136,6 +137,7 @@ export function Overview() {
       ) : null}
 
       <StockPanel />
+      <SlaBudgetPanel />
 
       <div className="grid gap-px bg-line xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <section className="bg-bg">
