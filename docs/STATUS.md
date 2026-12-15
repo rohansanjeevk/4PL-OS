@@ -64,7 +64,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
-| `1797343269-8230` | slice 15 merge | 2026-12-15 | Slice 15: demurrage and detention clock (#13) |
+| `1797343269-8230` | `245eb64` | 2026-12-15 | Slice 15: demurrage and detention clock (#13) |
 | `1797342339-32af` | `1e499b6` | 2026-12-15 | Slice 14: client billing and margin (#1) |
 | `1797340675-6e70` | `1c8507e` | 2026-12-15 | Slice 13: change explainer, where the hours go (#24, #25) |
 | `1797340171-c117` | `2ca75f6` | 2026-12-15 | Slice 12: analytics core (#26, #29, #36) |
