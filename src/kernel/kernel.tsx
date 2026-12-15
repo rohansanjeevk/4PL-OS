@@ -12,6 +12,7 @@ import { buildEquipment, nextToTender, projectOrders, scorecards, simResponse, t
 import { bookLegs } from './sim';
 import { setFx, type Ccy } from './orders';
 import { practiceHistory } from './precedent';
+import { projectClaims, recoveredByShipment, type Claim, type ClaimState } from './claims';
 import { projectEvolve, SEED, type EvolveState } from './evolve';
 import { features, HistCache, NetIndex } from './features';
 import { runModule } from './sandbox';
@@ -134,6 +135,9 @@ export interface KernelApi {
   clientInvoices: ClientInvoiceState[];
   /** revenue, contract cost and margin for a shipment, from the rates in force */
   billRow: (s: ShipmentState) => BillRow;
+  claims: ClaimState[];
+  openClaim: (c: Omit<Claim, 'id'>) => Promise<string>;
+  claimStep: (claimId: string, shipmentId: string, step: { type: 'CLAIM_NOTICE_SENT' | 'CLAIM_FILED'; ref?: string; amount?: number } | { type: 'CLAIM_SETTLED'; recovered: number; ccy: Ccy; note?: string } | { type: 'CLAIM_CLOSED'; outcome: 'rejected' | 'withdrawn'; note?: string }) => Promise<void>;
   saveClientRate: (r: ClientRate, removed?: boolean) => Promise<void>;
   draftClientInvoice: (clientId: string, from: number, to: number, gstPct: number) => Promise<string | null>;
   decideClientInvoice: (invoiceId: string, decision: 'approved' | 'void') => Promise<void>;
@@ -533,6 +537,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const accrualRows = useMemo(() => accruals(shipments, audit.contractFor, audit.invoices), [shipments, audit]);
   const billing = useMemo(() => projectBilling(events), [events]);
+  const claimsP = useMemo(() => projectClaims(events, archived.size ? new Map([...archived, ...shipments]) : shipments), [events, shipments, archived]);
+  const recovered = useMemo(() => recoveredByShipment(claimsP), [claimsP]);
   const billRow = useCallback(
     (s: ShipmentState): BillRow => {
       const legCost = (seq: number) => {
@@ -543,9 +549,10 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       const costInr = costs.some((c) => c != null) ? costs.reduce<number>((a, c) => a + (c ?? 0), 0) : null;
       const revenue = revenueFor(s, billing.rates, legCost);
       const revenueInr = revenue && revenue.complete ? revenue.inr : null;
-      return { s, revenue, revenueInr, costInr, marginInr: revenueInr != null && costInr != null ? revenueInr - costInr : null, invoiceId: billing.billed.get(s.id) };
+      const rec = recovered.get(s.id) ?? 0;
+      return { s, revenue, revenueInr, costInr, recoveredInr: rec, marginInr: revenueInr != null && costInr != null ? revenueInr - costInr + rec : null, invoiceId: billing.billed.get(s.id) };
     },
-    [audit, billing],
+    [audit, billing, recovered],
   );
   const cards = useMemo(() => scorecards(shipments.values(), ord.tenders), [shipments, ord.tenders]);
 
@@ -880,6 +887,16 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const recordReceipt = (shipmentId: string, lines: { sku: string; po?: string; qty: number }[], note?: string) => {
     const t = Date.now();
     return writeEvent({ id: evtId('manual', shipmentId, 'RECEIVED', t), aggregateId: shipmentId, shipmentId, type: 'LINES_RECEIVED', lines, note: note?.trim() || undefined, occurredAt: t, recordedAt: t, source: 'manual', actor: me });
+  };
+  const openClaim = async (c: Omit<Claim, 'id'>) => {
+    const t = Date.now();
+    const id = `CL${hash(`claim:${c.shipmentId}:${c.legSeq}:${c.kind}:${t}`).slice(0, 8).toUpperCase()}`;
+    await writeEvent({ id: evtId('manual', id, 'OPENED'), aggregateId: id, shipmentId: c.shipmentId, type: 'CLAIM_OPENED', claim: { ...c, id }, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
+    return id;
+  };
+  const claimStep: KernelApi['claimStep'] = (claimId, shipmentId, step) => {
+    const t = Date.now();
+    return writeEvent({ id: evtId('manual', claimId, step.type, t), aggregateId: claimId, shipmentId, claimId, ...step, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
   };
   const setWatch = (shipmentId: string, on: boolean) => writeEvent({ ...workEvent(`watch:${shipmentId}`), type: 'SHIPMENT_WATCH', watchId: shipmentId, on });
   const savePlan = useCallback(
@@ -1264,6 +1281,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     dnd: dndBoxes,
     recordReturn,
     clientRates: billing.rates,
+    claims: [...claimsP.values()].sort((a, b) => b.openedAt - a.openedAt),
+    openClaim,
+    claimStep,
     clientInvoices: billing.invoices,
     billRow,
     saveClientRate,

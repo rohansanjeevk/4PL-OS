@@ -43,6 +43,16 @@ Not a published slice: no change to the app. Closes #7.
 - Browser tests in Playwright Test (`pnpm test:browser`, `tests/browser/*.spec.ts`): the bundle opened alone from an empty folder requests nothing beside it; every app opens without an error on an empty book and with 100 simulated shipments; the guided demo's data feeds the process map (drawing, no overlapping steps, a traced path lists its shipments and hands them to Shipments)
 - `pnpm-workspace.yaml` allows the build scripts pnpm 12 needs (esbuild, swc, Parcel's watcher, lmdb, msgpackr)
 
+## 0.15.0 – slice 24: claims desk (2026-12-15)
+
+Published artifact version: recorded below once published from `main`. Closes #20.
+
+- `kernel/claims.ts`: damage, shortage and delay claims against carriers as events (`CLAIM_OPENED`, `CLAIM_NOTICE_SENT`, `CLAIM_FILED`, `CLAIM_SETTLED`, `CLAIM_CLOSED`) on the shipment; evidence gathered from the event log (planned and actual times, revised estimates, disruptions, proof of delivery, the count at the site, the exception's notes)
+- Two clocks from delivery of the leg: notice to the carrier and the time bar, at the usual limits for the mode (Montreal Convention for air, Hague-Visby for sea, CMR for international road), stated on screen as not legal advice; domestic road and warehousing are marked as assumed, and the contract's own limits can be entered
+- A claim is opened from an exception ("Open a claim against the carrier") or from a delivery whose count came up short ("Open a shortage claim" under its order lines). Claims tab in Audit: what was claimed and recovered, deadlines within three days or missed, each claim's evidence and next step
+- A recovered amount reduces the shipment's net cost: gross margin and the margin rate now include settled claims (definitions updated in the catalogue; `BillRow.recoveredInr`, `Row.recoveredInr`)
+- `claimstest`: 16 assertions; `claims.spec.ts` browser test
+
 ## 0.14.0 – slice 23: promise dates with confidence (2026-12-15)
 
 Published artifact version: `1797353145-b9c0` (also carries the code session's #8 and #9 first parts). Closes #19.

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Billing } from './Billing';
 import { Dnd } from './Dnd';
 import { ContractReader } from './ContractReader';
+import { Claims } from './Claims';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, ModeIcon, Stat } from './bits';
@@ -12,7 +13,7 @@ import { AiError, draftDispute, gmailCreateDraft } from '@/kernel/ai';
 import { hash } from '@/kernel/ids';
 import { abs, day, rel } from './format';
 
-type Tab = 'invoices' | 'accruals' | 'cards' | 'fx' | 'billing' | 'dnd';
+type Tab = 'invoices' | 'accruals' | 'cards' | 'fx' | 'billing' | 'dnd' | 'claims';
 const inr = (v: number) => money(Math.round(v), 'INR');
 const ST: Record<LineStatus, { label: string; tone: string }> = {
   ok: { label: 'Matches', tone: 'text-ok' },
@@ -34,12 +35,14 @@ export function Audit() {
   const review = k.invoices.filter((i) => i.status === 'Review').length;
   const dndHot = k.dnd.filter((b) => b.daysToCharge != null && b.daysToCharge <= 2).length;
   const draftsN = k.clientInvoices.filter((i) => i.status === 'draft').length;
+  const claimsOpen = k.claims.filter((c) => c.status === 'Open' || c.status === 'Notice given' || c.status === 'Filed').length;
   const tabs: [Tab, string][] = [
     ['invoices', `Invoices${review ? ` (${review} to review)` : ''}`],
     ['accruals', 'Accruals'],
     ['cards', `Rate cards (${k.rateCards.size})`],
     ['fx', 'Exchange rates'],
     ['dnd', `Demurrage and detention${dndHot ? ` (${dndHot})` : ''}`],
+    ['claims', `Claims${claimsOpen ? ` (${claimsOpen} open)` : ''}`],
     ['billing', `Client billing${draftsN ? ` (${draftsN} to approve)` : ''}`],
   ];
   return (
@@ -59,6 +62,7 @@ export function Audit() {
         {tab === 'fx' && <Fx />}
         {tab === 'billing' && <Billing />}
         {tab === 'dnd' && <Dnd />}
+        {tab === 'claims' && <Claims />}
       </div>
     </div>
   );

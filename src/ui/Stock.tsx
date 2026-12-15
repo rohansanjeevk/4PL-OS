@@ -7,6 +7,7 @@ import { fitSteps, runTwin } from '@/kernel/twin';
 import type { ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
 import { Def } from './Explore';
+import { OpenClaim } from './Claims';
 import { Btn, cx } from './bits';
 import { day } from './format';
 
@@ -211,6 +212,7 @@ export function ShipmentLines({ s, canWrite }: { s: ShipmentState; canWrite: boo
   const byShip = useMemo(() => ordersByShipment(k.orders), [k.orders]);
   const lines = useMemo(() => lineViews(s, undefined, byShip, k.now), [s, byShip, k.now]);
   const [counting, setCounting] = useState(false);
+  const [claiming, setClaiming] = useState(false);
   if (!lines.length) return null;
   const short = lines.filter((l) => l.state === 'short' || l.state === 'arrived late');
   const quiet = lines.some((l) => l.state === 'unconfirmed');
@@ -236,6 +238,12 @@ export function ShipmentLines({ s, canWrite }: { s: ShipmentState; canWrite: boo
         </Btn>
       )}
       {counting && <CountForm s={s} lines={lines} onDone={() => setCounting(false)} />}
+      {s.actualDelivery && canWrite && lines.some((l) => l.received != null && l.received < l.qty) && !k.claims.some((c) => c.shipmentId === s.id && c.kind === 'shortage') && (
+        <Btn kind="line" className="ml-2 mt-2" onClick={() => setClaiming(true)}>
+          Open a shortage claim
+        </Btn>
+      )}
+      {claiming && <OpenClaim s={s} kind="shortage" onClose={() => setClaiming(false)} />}
     </section>
   );
 }

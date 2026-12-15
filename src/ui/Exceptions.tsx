@@ -6,6 +6,9 @@ import { CLIENT, LOC } from '@/kernel/ref';
 import { isBreached, RULES, DERIVED_RULES, ruleName } from '@/kernel/rules';
 import { ExcActions } from './ExcActions';
 import { Precedents } from './Precedents';
+import { OpenClaim } from './Claims';
+import { useState as useStateC } from 'react';
+import type { ExceptionState as XS, ShipmentState as SS } from '@/kernel/types';
 import { abs, rel, signedH } from './format';
 
 type View = 'live' | 'mine' | 'breached' | 'unacked' | 'closed';
@@ -168,6 +171,7 @@ function ExcPanel({ id, resolveSig }: { id: string; resolveSig: number }) {
         <dd className="capitalize">{CLIENT[s.plan.clientId]?.sla}</dd>
       </dl>
       <ExcActions x={x} resolveSignal={resolveSig} />
+      <ClaimLink x={x} s={s} />
       <Precedents x={x} s={s} />
       <div className="rounded-[4px] border border-line bg-raise p-3">
         <div className="flex items-center justify-between">
@@ -195,6 +199,31 @@ function ExcPanel({ id, resolveSig }: { id: string; resolveSig: number }) {
         </div>
       </div>
       <p className="text-[12px] text-faint">Keys: j/k move · e acknowledge · m assign to me · r resolve · Enter open shipment</p>
+    </div>
+  );
+}
+
+/** A claim against the carrier, opened from this exception; or the one already open. */
+function ClaimLink({ x, s }: { x: XS; s: SS }) {
+  const k = useKernel();
+  const ui = useUi();
+  const [open, setOpen] = useStateC(false);
+  const existing = k.claims.find((c) => c.exceptionId === x.id);
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+      {existing ? (
+        <>
+          <span>
+            Claim {existing.id}: {existing.status.toLowerCase()}
+          </span>
+          <Btn onClick={() => ui.go('audit')}>Open the claims desk</Btn>
+        </>
+      ) : (
+        <Btn kind="line" disabled={!k.canWrite} onClick={() => setOpen(true)}>
+          Open a claim against the carrier
+        </Btn>
+      )}
+      {open && <OpenClaim s={s} x={x} onClose={() => setOpen(false)} />}
     </div>
   );
 }
