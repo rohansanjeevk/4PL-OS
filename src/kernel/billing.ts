@@ -159,7 +159,7 @@ export interface BillRow {
   revenueInr: number | null; // null when a leg is not covered
   costInr: number | null; // null when no carrier rate applies to any leg
   marginInr: number | null; // revenue minus contract cost, plus anything recovered from carriers on claims
-  recoveredInr: number; // settled claims on this shipment
+  recoveredInr?: number; // settled claims on this shipment
   revenue: Revenue | null;
   invoiceId?: string;
 }

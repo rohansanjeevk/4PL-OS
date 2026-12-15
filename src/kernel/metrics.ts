@@ -22,7 +22,7 @@ export interface Row {
   delayH: number; // delivered minus planned, hours; positive = late
   costInr: number | null; // contract cost of its legs; null when no rate applies
   revenueInr: number | null; // what the client is charged; null when a leg has no client rate
-  recoveredInr: number; // recovered from carriers on settled claims
+  recoveredInr?: number; // recovered from carriers on settled claims (0 when none)
   kg: number;
   co2Kg: number;
   tkm: number;

@@ -65,7 +65,7 @@ const tone = (c: Change) => (c.verdict === 'better' ? 'text-ok' : c.verdict === 
 export function Explore({ f, ships }: { f: Filter; ships: Map<string, ShipmentState> }) {
   const k = useKernel();
   const revenueOf = useMemo(() => (s: ShipmentState) => k.billRow(s).revenueInr, [k.billRow]);
-  const recoveredOf = useMemo(() => (s: ShipmentState) => k.billRow(s).recoveredInr, [k.billRow]);
+  const recoveredOf = useMemo(() => (s: ShipmentState) => k.billRow(s).recoveredInr ?? 0, [k.billRow]);
   const ui = useUi();
   const [dimId, setDimId] = useState('lane');
   const [picked, setPicked] = useState<string[]>(['shipments', 'onTime', 'delay', 'costPerKg']);

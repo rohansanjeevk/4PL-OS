@@ -18,7 +18,7 @@ const signedHrs = (v: number) => (Math.abs(v) < 0.05 ? 'on plan' : `${v > 0 ? '+
 export function Explain({ f, ships, measureId, setMeasureId }: { f: Filter; ships: Map<string, ShipmentState>; measureId: string; setMeasureId: (id: string) => void }) {
   const k = useKernel();
   const revenueOf = useMemo(() => (s: ShipmentState) => k.billRow(s).revenueInr, [k.billRow]);
-  const recoveredOf = useMemo(() => (s: ShipmentState) => k.billRow(s).recoveredInr, [k.billRow]);
+  const recoveredOf = useMemo(() => (s: ShipmentState) => k.billRow(s).recoveredInr ?? 0, [k.billRow]);
   const [dimId, setDimId] = useState('auto');
   const [anyway, setAnyway] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
