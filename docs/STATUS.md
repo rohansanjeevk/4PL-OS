@@ -32,6 +32,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-16 · artifact** – Month-end forecast (#30): new event `MONTH_FORECAST_KEPT` {month 'YYYY-MM', scope {client?, mode?}, madeAt, onTime, delivered, exceptions} with bands {p10, p50, p90} (shipmentId `_forecast`). `KernelApi` gains `keptForecasts`, `keepForecast`. `metrics.ts` exports `contractCostInr(s, contractFor)`.
 - **2026-12-16 · artifact** – Smaller gaps (#5): new events `SLA_SET` {scope 'mode'|'tier', key, values|null} (shipmentId `_sla`), `VIEW_SAVED` {owner, page, name, filter, removed?} (shipmentId `_view`), `PLAYBOOK_STEP` {exceptionId, step, done}. `MODE_SLA` and `CLIENT_PROFILES` are now rewritten in place by `applySla(events)` in the kernel's reference memo: read them at use, never copy them at module load. `KernelApi` gains `slaLog`, `setSla`, `views`, `saveView`, `playbooks`, `tickStep`.
 - **2026-12-16 · code** – Hosted Supabase project `4pl-os` (ref `zcshvhzqxuadlulbiymr`, Mumbai, free plan) is set up: migrations applied, sign-up off, site URL https://4pl-os.pages.dev. `main` builds now carry its URL and publishable key, so **https://4pl-os.pages.dev asks for sign-in**. Pull request previews do not (they keep local storage). The artifact is unaffected.
 - **2026-12-16 · artifact** – Ask the OS (#4): `Palette` takes an optional `onAsk(q)`; `Shell.tsx` renders `ui/Ask.tsx`. No new events.
@@ -152,6 +153,8 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 ## Session log
 
 Newest first, a few lines each: what was done, what was left, what to do next.
+
+- **2026-12-16 · artifact** – #30 month-end forecast (0.21.0). Next: #31 SLA budget per client.
 
 - **2026-12-16 · artifact** – #5 smaller gaps (0.20.0). Playbook steps are suggestions, not editable yet. Next: #6 (live Claude) needs a person in the loop, so the analytics issues #30–#35 come first while unattended.
 

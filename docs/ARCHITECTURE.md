@@ -36,6 +36,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `ask.ts` | Ask the OS: reading a question into filters, retrieval over projections with reasons, fact lines for the model, checking its citations |
 | `views.ts` | Saved views: per-person named filters as events |
 | `playbooks.ts` | Checklists per exception rule; ticks as events |
+| `monthend.ts` | Month-end forecast: measured so far plus twin draws for open shipments, kept forecasts and their scoring |
 | `client.ts` | Client updates: the client-safe tracking view, delay notices due, rule drafts and the fact check on rewrites, the weekly summary |
 | `docs.ts` | Shipping documents: rule and Claude readers with checked passages, differences from the booking, the DOC_MISMATCH exception |
 | `chain.ts` | Tamper evidence: per-shipment SHA-256 chains, seals, verification naming the first broken link, proof export |

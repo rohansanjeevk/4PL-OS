@@ -110,6 +110,7 @@ export type KernelEvent =
   | (Base & import('./sla').SlaEvent)
   | (Base & import('./views').ViewEvent)
   | (Base & import('./playbooks').PlaybookEvent)
+  | (Base & import('./monthend').ForecastEvent)
   | (Base & {
       type: 'EXC_RESOLVE';
       exceptionId: string;
