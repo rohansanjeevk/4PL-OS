@@ -2,6 +2,7 @@
 // templates, validation of what comes back, and plain error codes for the UI.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { Candidate, RefType } from './intake';
+import { contractPrompt, fromClaude, verify, type Reading } from './contract';
 import { codeFromText, parseWhen, resolveLocation } from './intake';
 import type { ExceptionState, ShipmentState } from './types';
 import { CLIENT, LOC, MILESTONE_LABEL, PARTY } from './ref';
@@ -451,4 +452,11 @@ export async function createClaudeDoc(name: string, markdown: string): Promise<{
     }
     throw new AiError(code, code === 'server_unavailable' || code === 'upstream_error' ? 'The doc may or may not have been created. Check Claude Docs before trying again.' : mcpMessage(code, 'Claude Docs'));
   }
+}
+
+// ---------- contracts ----------
+/** Claude reads a carrier contract into terms; every quoted passage is then checked against the document (contract.ts). */
+export async function readContractWithClaude(text: string): Promise<Reading> {
+  const j = await sampleJson(contractPrompt(text), { maxTokens: 4000 });
+  return verify(text, fromClaude(j));
 }

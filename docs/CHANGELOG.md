@@ -20,6 +20,16 @@ Not a published slice: no change to the app. Closes #7.
 - Browser tests in Playwright Test (`pnpm test:browser`, `tests/browser/*.spec.ts`): the bundle opened alone from an empty folder requests nothing beside it; every app opens without an error on an empty book and with 100 simulated shipments; the guided demo's data feeds the process map (drawing, no overlapping steps, a traced path lists its shipments and hands them to Shipments)
 - `pnpm-workspace.yaml` allows the build scripts pnpm 12 needs (esbuild, swc, Parcel's watcher, lmdb, msgpackr)
 
+## 0.12.0 – slice 21: contract reader (2026-12-15)
+
+Published artifact version: recorded below once published from `main`. Closes #17.
+
+- `kernel/contract.ts`: a carrier contract (PDF with text, text file or pasted text) read into terms: base rates per container type, kg or trip; surcharges with their own currency and basis; free time and daily charges for demurrage, detention and airport storage; validity; carrier; lane. Each term carries the exact passage it came from
+- Two readers with the same output: Claude through `ai.ts` (`readContractWithClaude`), and a rule-based reader that needs no AI. Claude's reading is checked: a quoted passage not in the document, or an amount not in its own passage, is rejected and listed
+- A clause that leaves an amount open (may apply, subject to, at discretion, GRI) or a date that could be day/month or month/day is listed as unclear and never turned into a number. Text addressed to an automated reader is shown and not followed. A scanned PDF is refused, because its terms could not be checked against text
+- Review screen in Audit, Rate cards: each term beside its passage in context, include or leave out, supply what the contract does not state; "Approve and publish" writes the existing `RATECARD_PUBLISHED` events as the next version, so freight audit and the demurrage clock use the terms. `RateCard` gained optional `source` (the document's name)
+- `contracttest`: 22 assertions; `contract.spec.ts` browser test
+
 ## 0.11.0 – slice 20: consolidation finder (2026-12-15)
 
 Published artifact version: `1797350762-760b` (also carries #42, preview deployments). Closes #16.
