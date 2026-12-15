@@ -136,7 +136,31 @@ async function settle(env: Env, id: string, patch: Record<string, unknown>) {
 }
 
 // ---------- the handler ----------
-export async function handle(request: Request, env: Env, now = new Date()): Promise<Response> {
+/** Settings as pasted into a dashboard: no stray spaces or newlines, no trailing slash on the URL. */
+const clean = (env: Env): Env => {
+  const t = (v?: string) => v?.trim() || undefined;
+  return {
+    ...env,
+    ANTHROPIC_API_KEY: t(env.ANTHROPIC_API_KEY),
+    SUPABASE_URL: t(env.SUPABASE_URL)?.replace(/\/+$/, ''),
+    SUPABASE_PUBLISHABLE_KEY: t(env.SUPABASE_PUBLISHABLE_KEY),
+    SUPABASE_SERVICE_ROLE_KEY: t(env.SUPABASE_SERVICE_ROLE_KEY),
+  };
+};
+
+/** Never throws: a failure in any step comes back as JSON naming the step (and an HTTP status from
+ *  Supabase where there is one), never a key or a prompt. */
+export async function handle(request: Request, rawEnv: Env, now = new Date()): Promise<Response> {
+  const at = { step: 'start' };
+  try {
+    return await run(request, clean(rawEnv), now, at);
+  } catch (e) {
+    const detail = String((e as Error)?.message ?? e).replace(/(sb_[a-z]+_|eyJ)[A-Za-z0-9._-]+/g, '[key]').slice(0, 200);
+    return fail(502, 'proxy_error', `The Claude proxy failed at "${at.step}": ${detail}`);
+  }
+}
+
+async function run(request: Request, env: Env, now: Date, at: { step: string }): Promise<Response> {
   if (request.method === 'GET') return reply(200, { enabled: enabled(env), images: true, model: env.AI_MODEL ?? MODEL });
   if (request.method !== 'POST') return fail(405, 'method_not_allowed');
   if (!enabled(env)) return fail(503, 'unavailable', 'The Claude proxy is switched off.');
@@ -152,8 +176,10 @@ export async function handle(request: Request, env: Env, now = new Date()): Prom
   const req = validate(body);
   if (typeof req === 'string') return fail(req === 'prompt_too_large' ? 413 : 400, req === 'prompt_too_large' || req === 'image_rejected' ? req : 'bad_request', req);
 
+  at.step = 'checking sign-in';
   const userId = await signedInUser(env, token);
   if (!userId) return fail(401, 'session_expired', 'Your sign-in has expired. Sign in again.');
+  at.step = 'checking team';
   const teamId = await teamOf(env, userId, req.teamId);
   if (!teamId) return fail(403, 'not_granted', 'You are not on a team.');
 
@@ -161,15 +187,18 @@ export async function handle(request: Request, env: Env, now = new Date()): Prom
   const limit = Math.round(Number(env.AI_DAILY_BUDGET_USD ?? '2') * 1e6);
   const reserve = maxCost(req);
   // Reserve first, then count: two calls at once both see each other's reservation, so neither slips past.
+  at.step = 'writing the call log';
   const id = await logCall(env, {
     team_id: teamId, user_id: userId, kind: req.kind, tier: req.tier, model,
     prompt_chars: req.prompt.length, images: req.images?.length ?? 0, status: 'reserved', cost_micro_usd: reserve,
   });
+  at.step = 'checking the budget';
   if ((await spentToday(env, userId, now)) > limit) {
     await settle(env, id, { status: 'error', cost_micro_usd: 0 });
     return fail(429, 'budget_exceeded', 'Today’s Claude budget for your account is used up.');
   }
 
+  at.step = 'calling Claude';
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: env.ANTHROPIC_BASE_URL, maxRetries: 2 });
   try {
     const content: Anthropic.Beta.BetaContentBlockParam[] = [
