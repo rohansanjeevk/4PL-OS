@@ -143,6 +143,19 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-15 · code** – Merged #52 (Supabase backend and sign-in, part of #8), #54 (Claude proxy, part of
+  #9) and #56 (tests type-checked in CI; three diagnostic scripts fixed). Both #8 and #9 stay open and in progress,
+  **waiting on the owner**:
+  - #8: create the hosted Supabase project, turn off sign-up, run the migrations workflow, set the
+    `SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY` repository variables, and invite users (README, "Backend and
+    sign-in").
+  - #9: after #8, add the Production-only Cloudflare variables (README, "Claude API proxy"). Then the code
+    session runs the ops room, intake and Evolution live and closes the issue.
+  - #10: the DCSA receiver is blocked because no official copy of the 2.2 callback spec could be reached
+    (details on the issue). I unclaimed it.
+
+  Next, in order: #11 (always-on workers), #12, #22, #23 and #37. Most need an outside account, so check with the
+  owner first.
 - **2026-12-15 · code** – Built #42 (preview deployments, Cloudflare Pages) through a pull request. The
   owner chose Cloudflare and added the secrets. Checked: the Preview job deployed #48, the branch link
   served the marked build with its banner, the link was posted on the pull request. `main` deploys to
