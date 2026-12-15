@@ -128,6 +128,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797370756-ee9e` | `99ec650` | 2026-12-16 | Slice 35: personal boards (#35) |
 | `1797370409-65ac` | `98d6c30` | 2026-12-16 | Slice 34: carrier scorecards (#34) |
 | `1797370045-f08b` | `46ca20f` | 2026-12-16 | Slice 33: opportunity finder (#33) |
 | `1797369671-abc2` | `6ca5fbb` | 2026-12-16 | Slice 32: prediction quality (#32) |

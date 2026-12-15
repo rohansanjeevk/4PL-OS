@@ -4,7 +4,7 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 ## 0.26.0 – slice 35: personal boards (2026-12-16)
 
-Closes #35.
+Published artifact version: `1797370756-ee9e`. Closes #35.
 
 - Analytics → My board: ask for a chart in plain words and pin it. Built from the question, the matching shipments are counted by client, carrier, lane, status, mode, destination or week, with no model and no code; or Claude writes the view, whose code runs only in the sandbox (and the question is built by rule when no model is available)
 - Pinned charts re-run on current data every time the board opens; pins move up and down and unpin
