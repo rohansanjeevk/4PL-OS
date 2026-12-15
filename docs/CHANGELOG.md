@@ -4,7 +4,7 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 ## 0.20.0 – slice 29: smaller gaps (2026-12-16)
 
-Closes #5.
+Published artifact version: `1797368219-9497`. Closes #5.
 
 - SLA thresholds by mode and exception clocks by client tier are editable in Sim & data (Edit thresholds). Each change is an `SLA_SET` event, replayed over the defaults so every rule and screen reads the team's values; Reset returns a row to its default; each row says who changed it and when. Only positive hours up to 90 days are accepted
 - Saved views on Shipments and Exceptions, per person (`VIEW_SAVED`): save the current filter under a name, pick it again, remove it. A set of ids handed over from Analytics or Ask is never saved
