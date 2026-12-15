@@ -70,7 +70,7 @@ const o2 = lineOtif({ from: 0, to: now + 10 * D }, [s2]);
 ok('without a receipt, OTIF rests on nothing and says so', o2.recorded === 0 && o2.otif.n === 0 && Number.isNaN(o2.otif.rate) && o2.onTime.n === 3);
 
 // lines from orders, for shipments booked before lines were carried on the plan
-const sNo = project([{ ...evs[0], plan: plan(undefined) }, evs[1]], now).get('X')!;
+const sNo = project([{ ...evs[0], plan: plan(undefined) } as KernelEvent, evs[1]], now).get('X')!;
 const order = { id: 'O1', ref: 'PO9', clientId: 'KES', origin: 'BHW', destination: 'GGN', readyAt: t0, requiredAt: eta + D, incoterm: 'DAP', weightKg: 1, volumeCbm: 1, lines: [{ sku: 'Z', description: 'Zed', qty: 7, weightKg: 1, volumeCbm: 1 }], createdAt: 0, createdBy: 'u', source: 'manual', status: 'In transit', shipmentId: 'X' } as OrderState;
 const byShip = ordersByShipment(new Map([['O1', order]]));
 ok('an order booked onto the shipment supplies its lines, needed by the order date', linesOf(sNo, byShip).length === 1 && linesOf(sNo, byShip)[0].needBy === eta + D && linesOf(sNo, byShip)[0].po === 'PO9');

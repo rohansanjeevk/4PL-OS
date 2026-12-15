@@ -16,7 +16,8 @@
     "check:bundle": "node scripts/check-bundle.mjs",
     "test:backend": "vitest run --config vitest.backend.config.ts",
     "supabase": "pnpm dlx supabase@3.6.0",
-    "typecheck:server": "tsc -p tsconfig.server.json"
+    "typecheck:server": "tsc -p tsconfig.server.json",
+    "typecheck:tests": "tsc -p tsconfig.tests.json --noEmit"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "~1.20.0",

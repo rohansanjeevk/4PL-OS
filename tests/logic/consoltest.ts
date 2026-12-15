@@ -2,7 +2,7 @@
 // is cheaper; nobody waits past their required date; each order is offered once; nothing is merged here.
 import { ok, done } from './_ok';
 import { findConsolidations, draftLoad, unitTripsKg, WINDOW_D } from '../../src/kernel/consolidate';
-import { loadCost, projectOrders, sampleOrders, scorecards, type Order } from '../../src/kernel/orders';
+import { loadCost, projectOrders, sampleOrders, scorecards, type Order, type OrderState } from '../../src/kernel/orders';
 import { laneDuration, lanesFor } from '../../src/kernel/sim';
 import type { KernelEvent } from '../../src/kernel/types';
 
@@ -14,7 +14,7 @@ const project = (os: Order[], extra: KernelEvent[] = []) => projectOrders([...os
 // ---------- constructed ----------
 const lane = lanesFor('BHW', 'GGN')[0].id;
 const dur = laneDuration(lane);
-const mk = (id: string, readyD: number, kg: number, slackH: number, client = 'KES'): Order => ({ id, ref: `PO-${id}`, clientId: client, origin: 'BHW', destination: 'GGN', readyAt: now + readyD * D, requiredAt: now + readyD * D + 2 * H + dur + slackH * H, incoterm: 'DAP', weightKg: kg, volumeCbm: kg / 220, lines: [{ sku: 'X', description: 'x', qty: 1, weightKg: kg, volumeCbm: kg / 220 }] });
+const mk = (id: string, readyD: number, kg: number, slackH: number, client = 'KES'): OrderState => ({ id, ref: `PO-${id}`, clientId: client, origin: 'BHW', destination: 'GGN', readyAt: now + readyD * D, requiredAt: now + readyD * D + 2 * H + dur + slackH * H, incoterm: 'DAP', weightKg: kg, volumeCbm: kg / 220, lines: [{ sku: 'X', description: 'x', qty: 1, weightKg: kg, volumeCbm: kg / 220 }], createdAt: now, createdBy: 'u', source: 'manual', status: 'Open' });
 const A = mk('A', 1, 3500, 96), B = mk('B', 2, 3000, 96), C = mk('C', 1, 1200, 2), Z = mk('Z', 2, 1600, 96, 'VEL'), F = mk('F', 1 + WINDOW_D + 1, 1400, 96);
 const c1 = findConsolidations(project([A, B, C, Z, F]).values(), cards, now);
 const g = c1.find((x) => x.members.some((m) => m.order.id === 'A'));
