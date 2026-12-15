@@ -32,6 +32,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-16 · artifact** – Smaller gaps (#5): new events `SLA_SET` {scope 'mode'|'tier', key, values|null} (shipmentId `_sla`), `VIEW_SAVED` {owner, page, name, filter, removed?} (shipmentId `_view`), `PLAYBOOK_STEP` {exceptionId, step, done}. `MODE_SLA` and `CLIENT_PROFILES` are now rewritten in place by `applySla(events)` in the kernel's reference memo: read them at use, never copy them at module load. `KernelApi` gains `slaLog`, `setSla`, `views`, `saveView`, `playbooks`, `tickStep`.
 - **2026-12-16 · artifact** – Ask the OS (#4): `Palette` takes an optional `onAsk(q)`; `Shell.tsx` renders `ui/Ask.tsx`. No new events.
 - **2026-12-15 · artifact** – Client updates (#3): new events `CLIENT_NOTICE_APPROVED` {clientId, kind 'delay'|'weekly', subject, body, driftH?, periodFrom?, periodTo?, by} and `CLIENT_NOTICE_SKIPPED` {clientId, driftH, note?}; a weekly summary uses `shipmentId: '_client'`, `aggregateId: '_client:<clientId>'`. `KernelApi` gains `notices`, `approveNotice`, `skipNotice`. New route `clients` in `Shell.tsx`. A future client portal (code session) should read `trackingView()` in `kernel/client.ts`, which carries no money fields.
 - **2026-12-15 · artifact** – Documents on the shipment (#2): new events `DOC_ATTACHED` {doc} and `DOC_MISMATCH_DECIDED` {docId, field, right: 'document'|'booking', note?}; new derived exception rule `DOC_MISMATCH`; `KernelApi` gains `docs`, `docDecisions`, `attachDoc`, `decideMismatch`. Document files are never stored, only extracted fields, an excerpt and a SHA-256.
@@ -149,6 +150,8 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 ## Session log
 
 Newest first, a few lines each: what was done, what was left, what to do next.
+
+- **2026-12-16 · artifact** – #5 smaller gaps (0.20.0). Playbook steps are suggestions, not editable yet. Next: #6 (live Claude) needs a person in the loop, so the analytics issues #30–#35 come first while unattended.
 
 - **2026-12-16 · artifact** – #4 ask the OS (0.19.0). Not tried with live Claude (#6). Next: #5.
 

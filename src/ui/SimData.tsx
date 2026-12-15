@@ -2,12 +2,12 @@ import { useState } from 'react';
 import { HistoryIntegrity } from './Integrity';
 import { useKernel } from '@/kernel/kernel';
 import { Btn, cx, ModeIcon } from './bits';
-import { PARTIES, MILESTONE_LABEL, STD_CODE, CLIENTS } from '@/kernel/ref';
+import { PARTIES, MILESTONE_LABEL, STD_CODE } from '@/kernel/ref';
 import { PROFILES } from '@/kernel/sim';
 import { RULES } from '@/kernel/rules';
 import { SOURCE_MAP } from '@/kernel/sources';
-import { CLIENT_PROFILES, MODE_SLA } from '@/kernel/sla';
-import type { MilestoneCode, Mode } from '@/kernel/types';
+import { SlaEditor } from './SlaEditor';
+import type { MilestoneCode } from '@/kernel/types';
 import { rel } from './format';
 
 const CAP = 25_000;
@@ -150,57 +150,7 @@ export function SimData() {
               ))}
             </tbody>
           </table>
-          <h2 className={cx(h2, 'mt-5')}>SLA thresholds by mode</h2>
-          <p className="mt-0.5 text-[12px] text-muted">Benchmarked defaults, not contract values.</p>
-          <table className="mt-2 w-full text-[12.5px]">
-            <thead>
-              <tr className="text-left text-[11.5px] text-muted">
-                <th className="py-1 font-medium">Mode</th>
-                <th className="py-1 font-medium">ETA drift</th>
-                <th className="py-1 font-medium">Milestone grace</th>
-                <th className="py-1 font-medium">Customs</th>
-                <th className="py-1 font-medium">Silence</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(Object.keys(MODE_SLA) as Mode[]).map((m) => (
-                <tr key={m} className="tnum border-t border-line2">
-                  <td className="py-1 capitalize">{m}</td>
-                  <td className="py-1">{MODE_SLA[m].etaDriftH}h</td>
-                  <td className="py-1">{MODE_SLA[m].milestoneGraceH}h</td>
-                  <td className="py-1">{MODE_SLA[m].customsH ? `${MODE_SLA[m].customsH}h` : '—'}</td>
-                  <td className="py-1">{MODE_SLA[m].silenceH ? `${MODE_SLA[m].silenceH}h` : '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <h2 className={cx(h2, 'mt-5')}>Exception clocks by client tier</h2>
-          <table className="mt-2 w-full text-[12.5px]">
-            <thead>
-              <tr className="text-left text-[11.5px] text-muted">
-                <th className="py-1 font-medium">Tier</th>
-                <th className="py-1 font-medium">Ack (crit / high / med / low)</th>
-                <th className="py-1 font-medium">Resolve</th>
-                <th className="py-1 font-medium">POD</th>
-              </tr>
-            </thead>
-            <tbody>
-              {Object.entries(CLIENT_PROFILES).map(([n, p]) => (
-                <tr key={n} className="tnum border-t border-line2">
-                  <td className="py-1 capitalize">
-                    {n} <span className="text-faint">({CLIENTS.filter((c) => c.sla === n).map((c) => c.short).join(', ')})</span>
-                  </td>
-                  <td className="py-1">
-                    {p.ackH.critical} / {p.ackH.high} / {p.ackH.medium} / {p.ackH.low}h
-                  </td>
-                  <td className="py-1">
-                    {p.resolveH.critical} / {p.resolveH.high} / {p.resolveH.medium} / {p.resolveH.low}h
-                  </td>
-                  <td className="py-1">{p.podH}h</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <SlaEditor />
         </section>
         <section className="bg-bg p-5">
           <h2 className={h2}>Carriers and their data feeds</h2>

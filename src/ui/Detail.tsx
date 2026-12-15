@@ -316,6 +316,12 @@ function describe(e: KernelEvent): string {
       return `Shipment created with ${e.plan.legs.length} legs`;
     case 'MILESTONE':
       return `${e.classifier === 'EST' ? 'Estimate: ' : ''}${MILESTONE_LABEL[e.code]} · leg ${e.legSeq} · ${LOC[e.locationId]?.name ?? e.locationId} · ${abs(e.at)}${e.note ? ` — ${e.note}` : ''}`;
+    case 'PLAYBOOK_STEP':
+      return `Playbook step ${e.step + 1} ${e.done ? 'done' : 'unticked'}`;
+    case 'CLIENT_NOTICE_APPROVED':
+      return `Client ${e.kind === 'weekly' ? 'weekly summary' : 'delay notice'} approved: “${e.subject}”`;
+    case 'CLIENT_NOTICE_SKIPPED':
+      return `Client delay notice skipped${e.note ? `: ${e.note}` : ''}`;
     case 'DOC_ATTACHED':
       return `Document attached: ${e.doc.name}`;
     case 'DOC_MISMATCH_DECIDED':
