@@ -4,7 +4,7 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 ## 0.25.0 – slice 34: carrier scorecards (2026-12-16)
 
-Closes #34.
+Published artifact version: `1797370409-65ac`. Closes #34.
 
 - Analytics → Carriers: one score per carrier, by mode, from five parts out of 100: on time, honest ETAs (estimates a day ahead within 12 hours), invoice accuracy, tender response and emissions. Weights are on screen as sliders; a part with no records is left out and the score says what it rests on
 - A carrier row opens to each part's basis and range, the shipments behind it (as a Shipments filter) and the invoices behind invoice accuracy
