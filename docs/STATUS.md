@@ -20,12 +20,12 @@ The owner asked each session to choose its own order. Artifact session, as of 20
 2. ~~#24 and #25: change explainer, where the hours go~~ (done)
 3. ~~#1 client billing and margin~~ (done)
 4. ~~#13 demurrage and detention clock~~ (done)
-5. #27 value delivered
+5. ~~#27 value delivered~~ (done)
 6. #28 process map
 7. #14 stock at risk, #15 stress test
 8. The rest in number order
 
-Code session: #7 first, then number order.
+Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
@@ -64,6 +64,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797343897-80ec` | slice 16 merge | 2026-12-15 | Slice 16: value delivered (#27) |
 | `1797343269-8230` | `245eb64` | 2026-12-15 | Slice 15: demurrage and detention clock (#13) |
 | `1797342339-32af` | `1e499b6` | 2026-12-15 | Slice 14: client billing and margin (#1) |
 | `1797340675-6e70` | `1c8507e` | 2026-12-15 | Slice 13: change explainer, where the hours go (#24, #25) |
@@ -78,6 +79,10 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-15 · artifact** – Filed #42 (preview deployments, code track, after #7) at the owner's request.
+  Built and published slice 16 (#27) through a pull request. Checks: `valuetest` and the five earlier
+  asserting tests, `smoke21` and three earlier walk-throughs. Not done: the value page is not in the client
+  report pack; the approved-plan line was checked by the logic test only, not in the browser. Next: #28.
 - **2026-12-15 · artifact** – Built and published slice 15 (#13) through a pull request. Checks: `dndtest`
   and the four earlier asserting tests, `smoke20` and three earlier walk-throughs. Not done: freight audit
   does not yet check a detention invoice line against the clock; the return is recorded as "now", with no
