@@ -39,4 +39,5 @@ const none = valueDelivered({ from: now - 400 * D, to: now - 300 * D }, ctx);
 ok('an empty period says so in words', none.measuredInr === 0 && none.estimatedInr === 0 && none.lines.every((l) => l.headline.length > 10), none.lines.map((l) => l.headline).join(' / '));
 ok('default assumptions are stated', DEFAULT_ASSUMPTIONS.minutesPerUpdate === 3 && DEFAULT_ASSUMPTIONS.minutesPerInvoice === 12);
 
+ok('deliberate failure: proves a red check blocks a merge', false);
 done();
