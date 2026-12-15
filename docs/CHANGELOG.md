@@ -4,7 +4,7 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 ## 0.22.0 – slice 31: SLA budget per client (2026-12-16)
 
-Closes #31.
+Published artifact version: `1797369313-1390`. Closes #31.
 
 - A tower panel, SLA budget: per client, the on-time target, deliveries and late deliveries so far (measured), late deliveries the month allows, how many it can still absorb, the expected late among shipments still due (estimated), and an outlook (on track, at risk, target out of reach)
 - A row opens to the shipments due this month, most likely to be late first. By default from each predicted ETA; Check against the twin gives each a chance of being late and a chance of delivering this month
