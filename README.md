@@ -60,6 +60,26 @@ pnpm test:browser                    # Browser tests: tests/browser/*.spec.ts ag
      pnpm install --frozen-lockfile && pnpm build:artifact && pnpm check:bundle && pnpm test:browser'
   ```
 
+## Preview deployments
+
+Every pull request is deployed to Cloudflare Pages with its own link, posted on the pull request, and
+`main` is deployed to a stable link (`.github/workflows/preview.yml`). A preview is the standalone build
+(`pnpm build`) in "This browser only" mode, with a banner on every screen saying it is a preview. It is not
+the published artifact. The links are recorded in `docs/STATUS.md`.
+
+Setting it up, once, by the owner of the Cloudflare account:
+
+1. In Cloudflare, under My Profile, then API Tokens, create a token with the permission
+   Account, Cloudflare Pages, Edit.
+2. Copy the account ID (Workers & Pages overview, right-hand column).
+3. In GitHub, under the repository's Settings, then Secrets and variables, then Actions, add the secrets
+   `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+4. Optional: add a variable `CF_PAGES_PROJECT` to use a project name other than `4pl-os`.
+
+The workflow creates the Pages project on its first run. Until the secrets exist, the job passes with a
+notice saying it skipped. Pull requests from forks are not deployed. The job is not a required check, so a
+problem at Cloudflare does not block merges.
+
 Outside Claude the app runs in "This browser only" mode: data is kept in the browser's local storage and the
 AI features use their rule-based fallbacks. See `docs/ARCHITECTURE.md` for what each environment supplies.
 

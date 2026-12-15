@@ -2,6 +2,14 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Preview deployments (2026-12-15, code session)
+
+Closes #42.
+
+- `.github/workflows/preview.yml`: each pull request is built with `pnpm build` and deployed to Cloudflare Pages, with its link posted on the pull request (one comment, updated on each push); `main` gets a stable link
+- `scripts/mark-preview.mjs` marks a built page as a preview; the shell shows a banner on every screen saying what it is a preview of, and that it is not the published artifact. The artifact bundle is never marked
+- `tests/browser/preview.spec.ts`: the banner shows on a marked copy and not on the artifact bundle
+
 ## Test suite and CI (2026-12-15, code session)
 
 Not a published slice: no change to the app. Closes #7.

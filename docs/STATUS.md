@@ -32,6 +32,11 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-15 · code** – Preview deployments (#42). `Shell.tsx` gained `PreviewBanner` (a small additive
+  edit), which shows only when the page carries `window.__DEPLOY`, written by `scripts/mark-preview.mjs`
+  into a preview build; the artifact bundle never has it. A new workflow, `Preview`, deploys every pull
+  request and `main` to Cloudflare Pages. It is not a required check. Preview links: (recorded once the
+  Cloudflare secrets are added).
 - **2026-12-15 · artifact** – Slice 19 merged. `twin.ts`: `Scenario` gained optional `effects` (a list of
   `Effect`: port, customs, aircap, canal, road, carrier), which replaces the single shock when given; the
   existing what-if is unchanged. `TwinShip` gained `lateDays` and `ratePerDay`; the internal `Step`

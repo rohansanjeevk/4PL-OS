@@ -230,6 +230,7 @@ export function Shell() {
               <SyncBadge />
             </div>
           </header>
+          <PreviewBanner />
           {demo && <Demo go={go} onExit={() => setDemo(false)} />}
           {k.fatal && <div className="border-b border-line bg-redbg px-3 py-1.5 text-[12.5px] text-red">{k.fatal}</div>}
           {k.loadNote && <div className="border-b border-line bg-amberbg px-3 py-1.5 text-[12.5px] text-amber">{k.loadNote}</div>}
@@ -289,6 +290,18 @@ export function Shell() {
       )}
       {help && <Help onClose={() => setHelp(false)} />}
     </UiCtx.Provider>
+  );
+}
+
+// A preview deployment (scripts/mark-preview.mjs) says so on every screen: it is not the published artifact.
+function PreviewBanner() {
+  const d = (window as { __DEPLOY?: { label?: string; commit?: string } }).__DEPLOY;
+  if (!d?.label) return null;
+  return (
+    <div className="border-b border-line bg-aibg px-3 py-1.5 text-[12.5px] text-ai" role="note" aria-label="Preview deployment">
+      Preview of {d.label}
+      {d.commit ? ` at ${d.commit}` : ''}, for review only. Not the published artifact: data stays in this browser, AI features use their rule-based fallbacks, and the sandbox is simulated.
+    </div>
   );
 }
 
