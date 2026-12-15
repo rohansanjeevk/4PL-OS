@@ -106,6 +106,7 @@ export type KernelEvent =
   | (Base & import('./claims').ClaimEvent)
   | (Base & import('./chain').ChainEvent)
   | (Base & import('./docs').DocEvent)
+  | (Base & import('./client').NoticeEvent)
   | (Base & {
       type: 'EXC_RESOLVE';
       exceptionId: string;

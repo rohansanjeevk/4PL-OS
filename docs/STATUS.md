@@ -32,6 +32,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-15 · artifact** – Client updates (#3): new events `CLIENT_NOTICE_APPROVED` {clientId, kind 'delay'|'weekly', subject, body, driftH?, periodFrom?, periodTo?, by} and `CLIENT_NOTICE_SKIPPED` {clientId, driftH, note?}; a weekly summary uses `shipmentId: '_client'`, `aggregateId: '_client:<clientId>'`. `KernelApi` gains `notices`, `approveNotice`, `skipNotice`. New route `clients` in `Shell.tsx`. A future client portal (code session) should read `trackingView()` in `kernel/client.ts`, which carries no money fields.
 - **2026-12-15 · artifact** – Documents on the shipment (#2): new events `DOC_ATTACHED` {doc} and `DOC_MISMATCH_DECIDED` {docId, field, right: 'document'|'booking', note?}; new derived exception rule `DOC_MISMATCH`; `KernelApi` gains `docs`, `docDecisions`, `attachDoc`, `decideMismatch`. Document files are never stored, only extracted fields, an excerpt and a SHA-256.
 - **2026-12-15 · code** – CI now type-checks test files (`pnpm typecheck:tests`). A test fixture that no longer matches a changed type now fails "Type check": update the fixture with the type.
 - **2026-12-15 · code** – Claude API proxy (#9; open until it runs live with #8's hosted project and a key).
@@ -146,6 +147,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-15 · artifact** – #3 client updates (0.18.0). Notice threshold is an assumption (2× the internal one), not per client yet. Next: #4.
 - **2026-12-15 · artifact** – #2 documents on the shipment (0.17.0). Not tried with live Claude or with scanned PDFs (those are refused with a note; OCR is a later step). Next: #3.
 
 - **2026-12-15 · code** – Merged #52 (Supabase backend and sign-in, part of #8), #54 (Claude proxy, part of

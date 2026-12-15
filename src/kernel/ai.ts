@@ -4,6 +4,7 @@
 import type { Candidate, RefType } from './intake';
 import { contractPrompt, fromClaude, verify, type Reading } from './contract';
 import { docPrompt, fromClaudeDoc } from './docs';
+import { keepsFacts } from './client';
 import { codeFromText, parseWhen, resolveLocation } from './intake';
 import type { ExceptionState, ShipmentState } from './types';
 import { CLIENT, LOC, MILESTONE_LABEL, PARTY } from './ref';
@@ -481,4 +482,14 @@ export async function readContractWithClaude(text: string): Promise<Reading> {
 export async function readDocWithClaude(text: string) {
   const j = await sampleJson(docPrompt(text), { maxTokens: 2000 });
   return fromClaudeDoc(j, text);
+}
+
+// ---------- client notices ----------
+/** Claude rewrites a rule-based client notice; a rewrite that drops a date, reference or figure is refused (client.ts keepsFacts). */
+export async function rewriteNotice(start: { subject: string; body: string }, prompt: string, signal?: AbortSignal): Promise<{ subject: string; body: string; missing: string[] }> {
+  const r = await sampleJson(prompt, { signal, cache: false, maxTokens: 1500 });
+  const body = typeof r?.body === 'string' ? r.body.slice(0, 8000) : '';
+  if (!body) throw new AiError('invalid_json', aiMessage('invalid_json'));
+  const subject = typeof r?.subject === 'string' && r.subject.trim() ? r.subject.slice(0, 300) : start.subject;
+  return { subject, body, missing: keepsFacts(`${start.subject}\n${start.body}`, `${subject}\n${body}`) };
 }

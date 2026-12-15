@@ -12,10 +12,10 @@ Read `docs/ARCHITECTURE.md` before changing the kernel.
 - `pnpm build:artifact` – single-file `bundle.html` (Parcel + html-inline) for the Claude artifact
 - `pnpm test` – unit tests (Vitest): every file in `tests/logic` that imports `ok`/`done` from `./_ok`.
   The asserting checks are `worktest`, `metricstest`, `explaintest`, `billingtest`, `dndtest`, `valuetest`,
-  `processtest`, `stocktest`, `stresstest`, `consoltest`, `contracttest`, `precedenttest`, `promisetest`, `claimstest`, `chaintest`, `docstest` (workspaces and My work; the
+  `processtest`, `stocktest`, `stresstest`, `consoltest`, `contracttest`, `precedenttest`, `promisetest`, `claimstest`, `chaintest`, `docstest`, `clienttest` (workspaces and My work; the
   metrics catalogue; the change explainer and journey stages; client billing; demurrage and detention; value
   delivered; the process map; stock at risk; the stress test; the consolidation finder; the contract reader;
-  what worked last time; promise dates; the claims desk; the tamper-evident log; documents on the shipment). A new one: import
+  what worked last time; promise dates; the claims desk; the tamper-evident log; documents on the shipment; client updates). A new one: import
   `{ ok, done } from './_ok'`, call `ok(name, condition, detail?)` for each assertion and `done()` at the end
 - `pnpm check` / `pnpm check <name>` – runs one file in `tests/logic` as a script; the files that do not
   import `./_ok` are diagnostics that print findings, not tests
