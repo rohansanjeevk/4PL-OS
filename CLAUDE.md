@@ -9,13 +9,19 @@ Read `docs/ARCHITECTURE.md` before changing the kernel.
 - `pnpm typecheck` – must be clean before committing
 - `pnpm build` – standard Vite build
 - `pnpm build:artifact` – single-file `bundle.html` (Parcel + html-inline) for the Claude artifact
-- `pnpm check` / `pnpm check <name>` – headless engine checks in `tests/logic` (they print findings; they are
-  diagnostics, not a pass/fail suite)
-- `pnpm check worktest`, `metricstest`, `explaintest`, `billingtest`, `dndtest`, `valuetest`, `processtest`,
-  `stocktest` – asserting tests (workspaces and My work; the metrics catalogue; the change explainer and
-  journey stages; client billing; demurrage and detention; value delivered; the process map; stock at risk)
-- `python3 tests/browser/smoke6.py` – regression walk-through of the built bundle (needs Playwright for
-  Python and a fresh `pnpm build:artifact`)
+- `pnpm test` – unit tests (Vitest): every file in `tests/logic` that imports `ok`/`done` from `./_ok`.
+  The asserting checks are `worktest`, `metricstest`, `explaintest`, `billingtest`, `dndtest`, `valuetest`,
+  `processtest`, `stocktest` (workspaces and My work; the metrics catalogue; the change explainer and
+  journey stages; client billing; demurrage and detention; value delivered; the process map; stock at
+  risk). A new one: import
+  `{ ok, done } from './_ok'`, call `ok(name, condition, detail?)` for each assertion and `done()` at the end
+- `pnpm check` / `pnpm check <name>` – runs one file in `tests/logic` as a script; the files that do not
+  import `./_ok` are diagnostics that print findings, not tests
+- `pnpm check:bundle` – after `pnpm build:artifact`: `bundle.html` must be one self-contained file
+- `pnpm test:browser` – Playwright tests (`tests/browser/*.spec.ts`) against `bundle.html`; the older
+  `tests/browser/smoke*.py` walk-throughs print rather than assert (`python3 tests/browser/smoke6.py`)
+- CI (`.github/workflows/ci.yml`) runs type check, unit tests, build, artifact bundle and browser tests on
+  every pull request and push to `main`. README "Test it" has the local commands
 
 ## Rules that hold everywhere
 
@@ -77,8 +83,11 @@ are the only things they have in common.
 - **Branches and pull requests:** branch `artifact/<issue>-<slug>` or `code/<issue>-<slug>`; open a pull
   request whose description says `Closes #<issue>`; merging closes the issue. Remove `in progress` if you
   stop without finishing, and say where you got to in a comment.
-- **Merging:** until CI exists (issue #7), a session merges its own pull request once its checks pass,
-  unless the owner has asked to review it first. After CI exists, a red check blocks the merge.
+- **Merging:** a session merges its own pull request once CI is green, unless the owner has asked to review
+  it first. `main` requires the five CI checks to pass and the branch to be up to date with `main`. The
+  owner's account can bypass the rule, and both sessions use it, so the rule only holds if neither session
+  bypasses it: never `gh pr merge --admin`, and never push code straight to `main`. The one exception is the
+  small docs commit that records a published version in STATUS and CHANGELOG, which may still go straight to `main`.
 - **End of every session:** update `docs/STATUS.md` (session log; anything the other session must know)
   and push it with the work.
 - **What goes where** and who owns which paths: `docs/BACKLOG.md`. In short: browser-only work in the
@@ -109,8 +118,9 @@ owner does those.
 
 - The Evolution engine and the ops room have been exercised with stand-in model replies only, not live Claude.
 - Not tested with several simultaneous users on the shared store, or beyond a few hundred shipments.
-- Most of `tests/` are scripts that print (`worktest` asserts); turning them into an asserting suite
-  (Vitest + Playwright test) is open work.
+- Only eight of the scripts in `tests/logic` assert (they run under Vitest); the rest print. The browser
+  tests cover loading, every app, the guided demo and the process map; the `smoke*.py` walk-throughs
+  of other screens are not yet ported to asserting Playwright tests.
 - Live workspace: SLA values are not editable; places added by the team appear on the globe only after a
   reload; no saved filters.
 - Client billing: rates are per client and mode, not per lane; no credit notes; an approved invoice is not

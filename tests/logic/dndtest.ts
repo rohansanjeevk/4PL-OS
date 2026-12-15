@@ -1,15 +1,11 @@
 // Demurrage and detention clocks: day counting, free time, forecasts, and agreement with freight audit.
+import { ok, done } from './_ok';
 import { boxes, dndHits, projectReturns, simulatedReturn, DEFAULT_TERMS, WARN_DAYS, type Terms } from '../../src/kernel/dnd';
 import { gateOut, conv } from '../../src/kernel/audit';
 import { manualLegs } from '../../src/kernel/work';
 import { project } from '../../src/kernel/projector';
 import type { KernelEvent, ShipmentState } from '../../src/kernel/types';
 
-let fails = 0;
-const ok = (name: string, cond: boolean, extra = '') => {
-  if (!cond) fails++;
-  console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${extra ? ` | ${extra}` : ''}`);
-};
 const D = 864e5, H = 36e5, now = Date.UTC(2026, 11, 15, 10);
 const near = (a: number, b: number) => Math.abs(a - b) < 0.5;
 const usd = conv(1, 'USD', 'INR');
@@ -74,5 +70,4 @@ ok('charging is a high exception, the last two free days a medium one, earlier n
 ok('the exception opens when the warning window opens, not later', hits.find((h) => h.shipmentId === 'B')!.hit.openedAt === now - 2.5 * D + (4 - WARN_DAYS) * D);
 ok('a box out on detention raises its own exception', hits.find((h) => h.shipmentId === 'D')!.hit.title.startsWith('Detention running'));
 
-console.log(fails ? `\n${fails} FAILED` : '\nall passed');
-process.exit(fails ? 1 : 0);
+done();

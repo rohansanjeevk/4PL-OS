@@ -1,6 +1,7 @@
 // Stock at risk: order lines travel with the shipment, a delay is read line by line against need-by dates,
 // the twin's futures give a chance of missing each date, and order-line OTIF counts in full only where a
 // receipt was recorded.
+import { ok, done } from './_ok';
 import { lastHeard, unconfirmed, arrivalOf, chanceAfter, lineOtif, lineViews, linesOf, ordersByShipment, receivedOf, stockAtRisk, type PlanLine } from '../../src/kernel/stock';
 import { project } from '../../src/kernel/projector';
 import { makePlan, creationEvent, dueEvents, script } from '../../src/kernel/sim';
@@ -9,11 +10,6 @@ import { checkNewShipment } from '../../src/kernel/work';
 import type { OrderState } from '../../src/kernel/orders';
 import type { KernelEvent, ShipmentPlan, ShipmentState } from '../../src/kernel/types';
 
-let fails = 0;
-const ok = (name: string, cond: boolean, extra = '') => {
-  if (!cond) fails++;
-  console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${extra ? ` | ${extra}` : ''}`);
-};
 const D = 864e5, H = 36e5, now = Date.UTC(2026, 11, 15, 10);
 
 // ---------- 1. one shipment, by hand ----------
@@ -138,5 +134,4 @@ ok('the twin arrival is its middle future', Math.abs(arrivalOf(someS, fcast).at 
 const s4 = all.find((s) => !s.actualDelivery && s.plan.lines!.length > 1)! as ShipmentState;
 ok('all lines on a shipment share its arrival', new Set(lineViews(s4).map((l) => l.arrival.at)).size === 1);
 
-console.log(fails ? `\n${fails} FAILED` : '\nall passed');
-if (fails) process.exit(1);
+done();

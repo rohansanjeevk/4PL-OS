@@ -1,4 +1,5 @@
 // Workspaces, hand-registered shipments, master data and My work.
+import { ok, done } from './_ok';
 import { inWorkspace, stampWorkspace, manualLegs, checkNewShipment, projectReference, projectWork, myWork, draftHandover, refId, type NewShipment } from '../../src/kernel/work';
 import { applyReference, CLIENTS, CLIENT, PARTIES, LOCATIONS, LOC } from '../../src/kernel/ref';
 import { project } from '../../src/kernel/projector';
@@ -6,11 +7,6 @@ import { deriveExceptions } from '../../src/kernel/rules';
 import { makePlan, creationEvent, dueEvents } from '../../src/kernel/sim';
 import type { KernelEvent } from '../../src/kernel/types';
 
-let fails = 0;
-const ok = (name: string, cond: boolean, extra = '') => {
-  if (!cond) fails++;
-  console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${extra ? ` | ${extra}` : ''}`);
-};
 const H = 36e5, D = 864e5, now = Date.UTC(2026, 11, 15, 10);
 const base = (id: string, sid: string, t: number) => ({ id, aggregateId: sid, shipmentId: sid, occurredAt: t, recordedAt: t, source: 'manual' as const, actor: 'u1' });
 
@@ -101,5 +97,4 @@ const hw = projectWork(hand, 'u2');
 ok('handover is recorded and marked read per person', hw.handovers.length === 1 && hw.handovers[0].readBy.has('u2') && !hw.handovers[0].readBy.has('u3'));
 ok('ids from names', refId('Acme Foods Pvt Ltd', () => false) === 'ACME-FOODS' && refId('Acme', (id) => id === 'ACME') === 'ACME-2');
 
-console.log(fails ? `\n${fails} FAILED` : '\nall passed');
-process.exit(fails ? 1 : 0);
+done();

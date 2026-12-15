@@ -32,6 +32,18 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-15 · code** – Test suite and CI (#7). **CI runs on every pull request and push to `main`**
+  (jobs: Type check, Unit tests, Build, Artifact bundle, Browser tests). New commands: `pnpm test`,
+  `pnpm check:bundle`, `pnpm test:browser` (README "Test it"). **A new asserting logic test** imports
+  `{ ok, done } from './_ok'` instead of defining its own `ok` and `process.exit`; Vitest then picks it up
+  by that import, and `pnpm check <name>` still runs it as a script. New browser tests go in
+  `tests/browser/*.spec.ts` (Playwright Test, shared set-up in `fixtures.ts`). New `pnpm-workspace.yaml`:
+  pnpm 12 refuses to install without its `allowBuilds` list. The bundle loads two outside resources today
+  (Google Fonts in `main.tsx`, pdf.js from cdnjs in `ai.ts`); they are on the allowed list in
+  `scripts/bundle-hosts.mjs`, and anything new fails `check:bundle` or the browser tests. **`main` is now
+  protected**: the five checks must pass and the branch must be up to date with `main`. The owner's account,
+  which both sessions use, can bypass the rule, so do not: no `gh pr merge --admin`, and no code pushed
+  straight to `main` (CLAUDE.md, Merging).
 - **2026-12-15 · artifact** – Slice 18 merged. New event `LINES_RECEIVED` (`kernel/stock.ts`) on the shipment.
   `ShipmentPlan` gained optional `lines` (`PlanLine`: sku, description, qty, needBy, site, po), and
   `NewShipment` the same. `KernelApi` gained `recordReceipt`. Booking a load now copies its orders' lines onto
@@ -96,6 +108,14 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-15 · code** – Built #7 (test suite and CI) through a pull request. Checks: typecheck, `pnpm test`
+  (186 assertions, `stocktest` included), `pnpm build`; `build:artifact`, `check:bundle` and the browser tests in Linux Docker,
+  plus a probe bundle that throws and fetches a stray file, which the browser tests caught. This Mac
+  (macOS 13.5) cannot run `pnpm build:artifact` (swc's binary needs a newer macOS) or Playwright 1.66's
+  Chromium; both run in CI and in Docker (README). Not done: porting the other `smoke*.py` walk-throughs
+  to asserting tests; type-checking the test files. Branch protection on `main` set at the owner's choice
+  (five required checks, up to date with `main`, admins may bypass); a probe PR (#47) with one failing test
+  was reported BLOCKED, then closed. Next: #42.
 - **2026-12-15 · artifact** – Built and published slice 18 (#14) while the code session works on #7.
   Checks: `stocktest` and every other logic script that runs on `main`; `smoke23` and nine earlier
   walk-throughs, the guided demo included. Not done: lines on a shipment cannot be edited after it is

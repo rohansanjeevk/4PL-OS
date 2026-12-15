@@ -1,5 +1,5 @@
 // Runs one of the headless checks in tests/logic (or all of them) against the kernel source.
-// These print their findings; they are diagnostics, not a pass/fail suite.
+// Files that import ./_ok assert (they are also the unit tests, `pnpm test`); the rest print findings.
 //   node scripts/check.mjs            -> list the checks
 //   node scripts/check.mjs co2test    -> run one
 //   node scripts/check.mjs all        -> run every *test.ts

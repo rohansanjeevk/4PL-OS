@@ -1,15 +1,11 @@
 // Value delivered: measured and estimated figures stay apart, nothing is counted twice, scope and period hold.
+import { ok, done } from './_ok';
 import { valueDelivered, DEFAULT_ASSUMPTIONS } from '../../src/kernel/value';
 import type { InvoiceState } from '../../src/kernel/audit';
 import type { PlanState } from '../../src/kernel/ops';
 import type { StagingItem } from '../../src/kernel/intake';
 import type { ExceptionState, ShipmentState } from '../../src/kernel/types';
 
-let fails = 0;
-const ok = (name: string, cond: boolean, extra = '') => {
-  if (!cond) fails++;
-  console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${extra ? ` | ${extra}` : ''}`);
-};
 const D = 864e5, H = 36e5, now = Date.UTC(2026, 11, 15, 10);
 const f = { from: now - 30 * D, to: now };
 const ship = (id: string, client: string, late?: number): ShipmentState => ({ id, plan: { ref: `R-${id}`, clientId: client }, modes: ['road'], plannedEta: now - 5 * D, actualDelivery: late == null ? undefined : now - 5 * D + late * H }) as never;
@@ -43,5 +39,4 @@ const none = valueDelivered({ from: now - 400 * D, to: now - 300 * D }, ctx);
 ok('an empty period says so in words', none.measuredInr === 0 && none.estimatedInr === 0 && none.lines.every((l) => l.headline.length > 10), none.lines.map((l) => l.headline).join(' / '));
 ok('default assumptions are stated', DEFAULT_ASSUMPTIONS.minutesPerUpdate === 3 && DEFAULT_ASSUMPTIONS.minutesPerInvoice === 12);
 
-console.log(fails ? `\n${fails} FAILED` : '\nall passed');
-process.exit(fails ? 1 : 0);
+done();

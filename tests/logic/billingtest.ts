@@ -1,4 +1,5 @@
 // Client billing: revenue from rates, margin, invoices that a person approves.
+import { ok, done } from './_ok';
 import { revenueFor, draftInvoice, projectBilling, sampleClientRates, type BillRow, type ClientRate } from '../../src/kernel/billing';
 import { MEASURE, type Row } from '../../src/kernel/metrics';
 import { explain } from '../../src/kernel/explain';
@@ -8,11 +9,6 @@ import { project } from '../../src/kernel/projector';
 import { distanceKm } from '../../src/kernel/sim';
 import type { KernelEvent, ShipmentState } from '../../src/kernel/types';
 
-let fails = 0;
-const ok = (name: string, cond: boolean, extra = '') => {
-  if (!cond) fails++;
-  console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${extra ? ` | ${extra}` : ''}`);
-};
 const D = 864e5, H = 36e5, now = Date.UTC(2026, 11, 15, 10);
 const near = (a: number, b: number) => Math.abs(a - b) < 0.01;
 const base = (id: string, t: number, actor = 'u1') => ({ id, aggregateId: '_billing', shipmentId: '_billing', occurredAt: t, recordedAt: t, source: 'manual' as const, actor });
@@ -96,5 +92,4 @@ ok('a fall in margin rate is traced to the client whose margin fell', ex.drivers
 const sample = sampleClientRates(['K', 'A', 'N', 'V'], now);
 ok('sample rates give every sample client a general rate', ['K', 'A', 'N', 'V'].every((c) => sample.some((r) => r.clientId === c && r.mode === 'any' && r.basis === 'markup')));
 
-console.log(fails ? `\n${fails} FAILED` : '\nall passed');
-process.exit(fails ? 1 : 0);
+done();

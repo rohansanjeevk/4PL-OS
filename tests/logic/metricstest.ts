@@ -1,4 +1,5 @@
 // The metrics catalogue: grouping reconciles, ranges behave, and noise is told apart from real change.
+import { ok, done } from './_ok';
 import { MEASURE, MEASURES, DIMENSION, DIMENSIONS, pivot, change, wilson, buildRows, previous, type Row } from '../../src/kernel/metrics';
 import { compute } from '../../src/kernel/analytics';
 import { project } from '../../src/kernel/projector';
@@ -6,11 +7,6 @@ import { deriveExceptions } from '../../src/kernel/rules';
 import { makePlan, creationEvent, dueEvents } from '../../src/kernel/sim';
 import type { KernelEvent, ShipmentState } from '../../src/kernel/types';
 
-let fails = 0;
-const ok = (name: string, cond: boolean, extra = '') => {
-  if (!cond) fails++;
-  console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${extra ? ` | ${extra}` : ''}`);
-};
 const D = 864e5, now = Date.UTC(2026, 11, 15, 10);
 
 // a simulated book with 90 days of history
@@ -89,5 +85,4 @@ const real = change(MEASURE.onTime, rows, before);
 console.log(`     this book: on time ${(tot.onTime.value! * 100).toFixed(1)}% on ${rows.length} now, against ${before.length} before: ${real.verdict}`);
 ok('every measure has a definition of at least a sentence', MEASURES.every((m) => m.definition.length > 40 && m.name && m.unit));
 
-console.log(fails ? `\n${fails} FAILED` : '\nall passed');
-process.exit(fails ? 1 : 0);
+done();

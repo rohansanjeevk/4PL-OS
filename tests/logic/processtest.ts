@@ -1,5 +1,6 @@
 // The process map: traces come from the event log, the graph and the variants account for every shipment,
 // leaving the plan is counted against the right carrier, and the drawing never puts two steps in one place.
+import { ok, done } from './_ok';
 import { processMap, layout, trace, plannedPath, checkLegs, nodeName, delayLimitH } from '../../src/kernel/process';
 import { buildRows } from '../../src/kernel/metrics';
 import { project } from '../../src/kernel/projector';
@@ -7,11 +8,6 @@ import { deriveExceptions } from '../../src/kernel/rules';
 import { makePlan, creationEvent, dueEvents } from '../../src/kernel/sim';
 import type { KernelEvent, ShipmentPlan } from '../../src/kernel/types';
 
-let fails = 0;
-const ok = (name: string, cond: boolean, extra = '') => {
-  if (!cond) fails++;
-  console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${extra ? ` | ${extra}` : ''}`);
-};
 const D = 864e5, H = 36e5, now = Date.UTC(2026, 11, 15, 10);
 const none = () => ({ source: 'none', expected: [] }) as never;
 
@@ -139,5 +135,4 @@ ok('fast enough to redraw on every filter change', ms < 400, `${ms} ms`);
 const empty = processMap([]);
 ok('nothing delivered gives an empty map, not an error', empty.n === 0 && empty.nodes.length === 0 && layout(empty).cols === 0);
 
-console.log(fails ? `\n${fails} FAILED` : '\nall passed');
-if (fails) process.exit(1);
+done();
