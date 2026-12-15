@@ -80,3 +80,32 @@ jobs:
             playwright-report
             test-results
           retention-days: 14
+
+  backend:
+    name: Backend
+    # Not a required check (the owner chose five). The Supabase provider and row-level security against
+    # the local Supabase stack: tests/backend.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.6.0
+      - name: Start Supabase
+        run: |
+          supabase start -x studio,storage-api,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,mailpit
+          supabase status -o env | sed -E 's/^([A-Z_]+)="?([^"]*)"?$/\1=\2/' > sb.env
+          {
+            echo "SUPABASE_URL=$(grep '^API_URL=' sb.env | cut -d= -f2-)"
+            echo "SUPABASE_ANON_KEY=$(grep '^ANON_KEY=' sb.env | cut -d= -f2-)"
+            echo "SUPABASE_SERVICE_ROLE_KEY=$(grep '^SERVICE_ROLE_KEY=' sb.env | cut -d= -f2-)"
+          } >> "$GITHUB_ENV"
+      - name: Provider and row-level security
+        run: pnpm test:backend
+      - name: Sign-in in the browser
+        run: |
+          SUPABASE_PUBLISHABLE_KEY="$SUPABASE_ANON_KEY" pnpm build
+          pnpm exec playwright install --with-deps chromium
+          pnpm exec playwright test --config tests/backend/playwright.config.ts

@@ -1,0 +1,38 @@
+# Applies supabase/migrations to the team's hosted Supabase project. Run by hand (Actions, then
+# "Supabase migrations", then Run workflow) after a pull request that adds a migration is merged.
+# Needs secrets SUPABASE_ACCESS_TOKEN (a personal access token), SUPABASE_DB_PASSWORD and the variable
+# SUPABASE_PROJECT_REF. Never runs on its own: a schema change to the real database is a deliberate step.
+name: Supabase migrations
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: List the migrations that would run, without applying them
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    name: Apply migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.6.0
+      - name: Link the project
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: supabase link --project-ref "${{ vars.SUPABASE_PROJECT_REF }}"
+      - name: Push migrations
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: supabase db push ${{ inputs.dry_run && '--dry-run' || '' }}

@@ -32,6 +32,15 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-15 · code** – Backend and sign-in, first part (#8; stays open until the owner creates the hosted
+  project). `Backend` (`store.ts`) gained optional `identity()` and `signOut()`. `KernelProvider` takes an
+  optional `backend` prop, used instead of `connect()`. `KernelApi` gained optional `signOut`. New
+  `kernel/providers/supabase.ts`, `ui/SignIn.tsx` (wraps the app in `App.tsx`; it renders the app unchanged
+  in the artifact or without config), and `supabase/` (config and migrations). The server stores documents
+  exactly as sent, per team, with roles: events are insert-only, so **never rewrite an event document with
+  different content**, and an event document is deleted only once all its shipments have an `archive` doc.
+  A new collection needs a migration (the `collection` check). supabase-js is now in the bundle
+  (+274 KB). New CI job `Backend` (not required).
 - **2026-12-15 · code** – Preview deployments (#42). `Shell.tsx` gained `PreviewBanner` (a small additive
   edit), which shows only when the page carries `window.__DEPLOY`, written by `scripts/mark-preview.mjs`
   into a preview build; the artifact bundle never has it. A new workflow, `Preview`, deploys every pull

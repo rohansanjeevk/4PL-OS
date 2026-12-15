@@ -228,6 +228,11 @@ export function Shell() {
               )}
               {k.pendingWrites > 0 && <span className="tnum text-muted">Saving {k.pendingWrites}…</span>}
               <SyncBadge />
+              {k.signOut && (
+                <button onClick={() => void k.signOut!()} className="text-muted hover:text-ink" title={`Signed in as ${k.nameOf(k.me)}`}>
+                  Sign out
+                </button>
+              )}
             </div>
           </header>
           <PreviewBanner />
