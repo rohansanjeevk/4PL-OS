@@ -113,7 +113,9 @@ Newest first, a few lines each: what was done, what was left, what to do next.
   plus a probe bundle that throws and fetches a stray file, which the browser tests caught. This Mac
   (macOS 13.5) cannot run `pnpm build:artifact` (swc's binary needs a newer macOS) or Playwright 1.66's
   Chromium; both run in CI and in Docker (README). Not done: porting the other `smoke*.py` walk-throughs
-  to asserting tests; type-checking the test files. Next: #42.
+  to asserting tests; type-checking the test files. Branch protection on `main` set at the owner's choice
+  (five required checks, up to date with `main`, admins may bypass); a probe PR (#47) with one failing test
+  was reported BLOCKED, then closed. Next: #42.
 - **2026-12-15 · artifact** – Built and published slice 18 (#14) while the code session works on #7.
   Checks: `stocktest` and every other logic script that runs on `main`; `smoke23` and nine earlier
   walk-throughs, the guided demo included. Not done: lines on a shipment cannot be edited after it is
