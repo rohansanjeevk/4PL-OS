@@ -1,0 +1,780 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useKernel } from '@/kernel/kernel';
+import { compute, onTime, type Analytics as A, type Filter } from '@/kernel/analytics';
+import { CLIENTS, CLIENT, LOC, PARTY, MODE_LABEL, MILESTONE_LABEL } from '@/kernel/ref';
+import { RULES, DERIVED_RULES } from '@/kernel/rules';
+import { Btn, cx, Empty, ModeIcon } from './bits';
+import { day, dur, signedH } from './format';
+import { money } from '@/kernel/audit';
+import { AiError, createClaudeDoc, reportSummary } from '@/kernel/ai';
+import type { Mode } from '@/kernel/types';
+
+const inr = (v: number) => money(Math.round(v), 'INR');
+const pct = (v: number) => (Number.isFinite(v) ? `${Math.round(v * 100)}%` : '—');
+const RULE_NAME = Object.fromEntries([...RULES, ...DERIVED_RULES].map((r) => [r.id, r.name]));
+
+function useWidth<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [w, setW] = useState(600);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setW(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, w] as const;
+}
+
+type Range = '30' | '60' | '90' | 'mtd';
+
+import { GeneratedViews } from './Evolution';
+import { useDemoCmd } from './demoBus';
+import { emissions, fmtKg, HUB_KG_PER_T, INTENSITY, type Emissions } from '@/kernel/carbon';
+
+function EmissionsView({ em }: { em: Emissions }) {
+  if (!em.shipments) return <Empty title="No deliveries in this period">Emissions are counted for shipments delivered in the selected range. Widen the range, or backfill history in Sim &amp; data.</Empty>;
+  const air = em.byMode.find((m) => m.mode === 'air');
+  const Bars = ({ rows, unit }: { rows: { label: string; value: number; note?: string }[]; unit: string }) => {
+    const max = Math.max(1, ...rows.map((r) => r.value));
+    return (
+      <div className="space-y-[5px]">
+        {rows.map((r) => (
+          <div key={r.label} className="grid grid-cols-[minmax(0,200px)_minmax(0,1fr)_minmax(0,150px)] items-center gap-3 text-[12.5px]" title={`${r.label}: ${fmtKg(r.value)} ${unit}${r.note ? ` · ${r.note}` : ''}`}>
+            <span className="truncate">{r.label}</span>
+            <span className="h-[12px]">
+              <span className="block h-full rounded-r-[4px]" style={{ width: `${Math.max(0.5, (r.value / max) * 100)}%`, background: 'var(--s1)' }} />
+            </span>
+            <span className="tnum truncate text-right">
+              {fmtKg(r.value)}
+              {r.note ? <span className="text-muted"> · {r.note}</span> : null}
+            </span>
+          </div>
+        ))}
+      </div>
+    );
+  };
+  return (
+    <div className="scroll-y h-full">
+      <div className="grid grid-cols-2 border-b border-line bg-panel md:grid-cols-4">
+        <Tile label="Emissions, delivered freight" value={`${fmtKg(em.kg)} CO2e`} sub={`${em.shipments} shipments, well-to-wheel`} />
+        <Tile label="Intensity" value={`${em.intensity} g`} sub="CO2e per tonne-km, whole chain" />
+        <Tile label="Per shipment" value={fmtKg(em.kg / em.shipments)} sub={`${Math.round(em.tkm / 1000).toLocaleString('en-IN')} thousand tonne-km moved`} />
+        <Tile label="Air freight share" value={air ? `${Math.round((air.kg / em.kg) * 100)}%` : '0%'} sub={air ? `from ${Math.round((air.tkm / em.tkm) * 100)}% of the tonne-km` : 'no air legs in this period'} />
+      </div>
+      <div className="grid gap-px bg-line lg:grid-cols-2">
+        <div className="bg-bg">
+          <Section title="By mode" note="kg CO2e, with each mode’s own intensity">
+            <Bars unit="CO2e" rows={em.byMode.filter((m) => m.kg > 0).map((m) => ({ label: MODE_LABEL[m.mode], value: m.kg, note: m.tkm ? `${Math.round((m.kg * 1000) / m.tkm)} g/tkm` : 'handling' }))} />
+          </Section>
+          <Section title="By client" note="what each client’s freight emitted: their Scope 3 transport">
+            <Bars unit="CO2e" rows={em.byClient.map((c) => ({ label: CLIENT[c.clientId]?.short ?? c.clientId, value: c.kg, note: `${c.shipments} shipments` }))} />
+          </Section>
+        </div>
+        <div className="bg-bg">
+          <Section title="By lane" note="total, and per shipment">
+            <Bars unit="CO2e" rows={em.byLane.slice(0, 9).map((l) => ({ label: l.lane, value: l.kg, note: `${fmtKg(l.perShipmentKg)} each` }))} />
+          </Section>
+          <Section title="By carrier" note="total, and intensity per tonne-km">
+            <Bars unit="CO2e" rows={em.byCarrier.slice(0, 9).map((c) => ({ label: c.name, value: c.kg, note: `${c.intensity} g/tkm` }))} />
+          </Section>
+        </div>
+      </div>
+      <div className="border-t border-line bg-panel px-4 py-3 text-[12.5px] text-muted">
+        <span className="font-medium text-ink">Method. </span>
+        Follows the structure of ISO 14083 and the GLEC Framework: each leg is tonne-km × a well-to-wheel intensity for its mode ({INTENSITY.ocean} g ocean, {INTENSITY.air} g air, {INTENSITY.road} g road per tonne-km), adjusted by a carrier efficiency index, plus {HUB_KG_PER_T} kg per tonne for each port or airport
+        handling. Sea legs use the actual sailing route, air legs the great-circle distance plus 95 km, road legs the road distance. The intensities and the carrier index are indicative placeholders, not official defaults or carrier-reported figures: replace them with current GLEC default values or carriers’ primary data
+        before reporting.
+      </div>
+    </div>
+  );
+}
+
+export function Analytics() {
+  const k = useKernel();
+  const [range, setRange] = useState<Range>('30');
+  const [client, setClient] = useState('');
+  const [mode, setMode] = useState('');
+  const f: Filter = useMemo(() => {
+    const now = k.now;
+    const from = range === 'mtd' ? new Date(new Date(now).getFullYear(), new Date(now).getMonth(), 1).getTime() : now - Number(range) * 864e5;
+    return { from, to: now, client: client || undefined, mode: (mode || undefined) as Mode | undefined };
+  }, [range, client, mode, k.now]);
+  const allShips = useMemo(() => (k.archived.size ? new Map([...k.archived, ...k.shipments]) : k.shipments), [k.archived, k.shipments]);
+  const a = useMemo(() => compute(f, allShips, k.exceptions, k.invoices, k.contractFor, k.orders, k.loads), [f, allShips, k.exceptions, k.invoices, k.contractFor, k.orders, k.loads]);
+  const [tab, setTab] = useState<'dash' | 'report' | 'gen' | 'co2'>('dash');
+  const em = useMemo(() => emissions(allShips.values(), f), [allShips, f]);
+
+  useDemoCmd<'co2' | 'dash' | 'report' | 'gen'>('analytics-tab', (t) => {
+    setTab(t);
+    setRange('60');
+    setClient('');
+    setMode('');
+  });
+  const sel = 'h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]';
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-3 py-2">
+        <div className="flex overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Date range">
+          {(
+            [
+              ['30', 'Last 30 days'],
+              ['60', '60 days'],
+              ['90', '90 days'],
+              ['mtd', 'Month to date'],
+            ] as [Range, string][]
+          ).map(([v, l]) => (
+            <button key={v} onClick={() => setRange(v)} className={cx('h-[26px] px-2.5 text-[12px]', range === v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
+              {l}
+            </button>
+          ))}
+        </div>
+        <select className={sel} value={client} onChange={(e) => setClient(e.target.value)} aria-label="Client">
+          <option value="">All clients</option>
+          {CLIENTS.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.short}
+            </option>
+          ))}
+        </select>
+        <select className={sel} value={mode} onChange={(e) => setMode(e.target.value)} aria-label="Mode">
+          <option value="">All modes</option>
+          {(['ocean', 'air', 'road', 'warehouse'] as Mode[]).map((m) => (
+            <option key={m} value={m}>
+              {MODE_LABEL[m]}
+            </option>
+          ))}
+        </select>
+        <div className="ml-auto flex gap-1">
+          {(
+            [
+              ['dash', 'Dashboard'],
+              ['co2', 'Emissions'],
+              ['report', 'Client report pack'],
+              ['gen', 'Generated views'],
+            ] as const
+          ).map(([v, l]) => (
+            <button key={v} onClick={() => setTab(v)} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', tab === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+              {l}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="min-h-0 flex-1">{tab === 'dash' ? <Dashboard a={a} f={f} /> : tab === 'gen' ? <GeneratedViews /> : tab === 'co2' ? <EmissionsView em={em} /> : <Report a={a} f={f} />}</div>
+    </div>
+  );
+}
+
+function Dashboard({ a, f }: { a: A; f: Filter }) {
+  const k = useKernel();
+  if (!a.delivered.length)
+    return (
+      <Empty title="Nothing delivered in this range yet">
+        <p className="mb-3">Analytics measure finished work. Widen the date range, or let the simulator run. To see the dashboard populated now, backfill history: about 150 simulated shipments that delivered over the past 60 days, with their full event trail.</p>
+        <BackfillButton />
+      </Empty>
+    );
+  const worstLane = a.lanes[0];
+  const headline =
+    a.otif >= 0.9
+      ? `${pct(a.otif)} delivered on time across ${a.delivered.length} shipments`
+      : `On-time delivery at ${pct(a.otif)}${worstLane && worstLane.p50 > 6 ? `, dragged down by ${worstLane.lane} (median ${signedH(worstLane.p50)})` : ''}`;
+  return (
+    <div className="scroll-y h-full">
+      <div className="border-b border-line bg-panel px-5 pb-3 pt-4">
+        <h1 className="text-[22px] font-semibold leading-tight tracking-tight">{headline}</h1>
+        <p className="mt-0.5 text-muted">
+          {day(f.from)} – {day(f.to)} · {f.client ? CLIENT[f.client]?.name : 'all clients'} · {f.mode ? MODE_LABEL[f.mode] : 'all modes'}. On time means within the mode’s grace of plan (ocean 24 h, air 6 h, road 4 h), or by the order’s required date when the shipment came from an order. In-full isn’t tracked yet.
+        </p>
+      </div>
+      <div className="grid grid-cols-2 border-b border-line bg-panel md:grid-cols-5">
+        <Tile label="On time" value={pct(a.otif)} sub={`${a.onTimeN} of ${a.delivered.length} delivered`} />
+        <Tile label="Median delivery vs plan" value={Number.isFinite(a.medianDelayH) ? signedH(a.medianDelayH) : '—'} sub="positive = late" />
+        <Tile label="Freight cost" value={inr(a.costTotalInr)} sub={Number.isFinite(a.costPerKg) ? `${inr(a.costPerKg)} per kg shipped` : 'at contract rates'} />
+        <Tile label="Exceptions opened" value={String(a.excOpened)} sub={a.resolveMedianH != null ? `median ${dur(a.resolveMedianH * 3600_000)} to resolve` : a.ackMedianH != null ? `median ${dur(a.ackMedianH * 3600_000)} to acknowledge` : 'none worked yet'} />
+        <Tile label="Overbilling caught" value={inr(a.overbilledInr)} sub={a.recoveredInr ? `${inr(a.recoveredInr)} recovered` : `${a.invoicesN} invoices audited`} />
+      </div>
+
+      <div className="grid gap-px bg-line xl:grid-cols-2">
+        <Section title="On-time rate by week" note="Hover for the week's numbers.">
+          <WeeklyLine data={a.weekly} />
+          <WeeklyBars data={a.weekly} />
+        </Section>
+        <Section title="Delivery vs plan by lane" note="Dot is the median; the bar spans the middle half of shipments (25th to 75th percentile).">
+          <LaneChart lanes={a.lanes} />
+        </Section>
+      </div>
+      <div className="grid gap-px bg-line xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <Section title="Carrier on-time trend" note="Share of each carrier's legs finishing within grace, by week. Grey gaps are weeks with no legs.">
+          <div className="grid grid-cols-2 gap-px bg-line sm:grid-cols-3">
+            {a.carriers.map((c) => (
+              <CarrierSpark key={c.partyId} c={c} />
+            ))}
+          </div>
+        </Section>
+        <div className="grid gap-px bg-line">
+          <Section title="Unit cost by mode" note="Contract cost (tender or rate card, plus event-derived demurrage and storage) for delivered legs.">
+            <div className="grid grid-cols-2 gap-px bg-line">
+              {a.cost.map((c) => (
+                <div key={c.mode} className="bg-bg p-3">
+                  <div className="flex items-center gap-1.5 text-[12px] text-muted">
+                    <ModeIcon m={c.mode} /> {MODE_LABEL[c.mode]} · {c.n} legs
+                  </div>
+                  <div className="mt-1 text-[20px] font-semibold">{c.mode === 'air' ? money(c.value, 'INR').replace(/\.\d+$/, '') : inr(c.value)}</div>
+                  <div className="text-[12px] text-muted">{c.unit}</div>
+                </div>
+              ))}
+            </div>
+          </Section>
+          <Section title="Exceptions by rule" note={k.exceptions.length ? undefined : 'No exceptions in range.'}>
+            <RuleBars data={a.exc} />
+          </Section>
+        </div>
+      </div>
+      <TableView a={a} />
+    </div>
+  );
+}
+
+function BackfillButton() {
+  const k = useKernel();
+  const [n, setN] = useState<number | null>(null);
+  return (
+    <Btn kind="solid" disabled={n !== null || !k.canWrite} onClick={async () => { setN(0); try { await k.simGenerate(150, (d) => setN(d), 60); } finally { setN(null); } }}>
+      {n !== null ? `Backfilling… ${n}/150` : 'Backfill 60 days of history'}
+    </Btn>
+  );
+}
+
+function Tile({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return (
+    <div className="border-r border-line px-4 py-3 last:border-r-0">
+      <div className="text-[11.5px] text-muted">{label}</div>
+      <div className="mt-0.5 text-[24px] font-semibold leading-none">{value}</div>
+      {sub && <div className="mt-1 text-[11.5px] text-muted">{sub}</div>}
+    </div>
+  );
+}
+
+function Section({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
+  return (
+    <section className="bg-bg p-5">
+      <h2 className="text-[14px] font-semibold">{title}</h2>
+      {note && <p className="mb-3 mt-0.5 text-[12px] text-muted">{note}</p>}
+      {children}
+    </section>
+  );
+}
+
+function Tip({ x, y, w, children }: { x: number; y: number; w: number; children: React.ReactNode }) {
+  const left = Math.min(Math.max(0, x + 12), w - 180);
+  return (
+    <div className="pointer-events-none absolute z-10 w-[170px] rounded-[4px] border border-line bg-raise px-2.5 py-1.5 text-[12px] shadow-md" style={{ left, top: Math.max(0, y - 8) }}>
+      {children}
+    </div>
+  );
+}
+
+function WeeklyLine({ data }: { data: A['weekly'] }) {
+  const [ref, w] = useWidth<HTMLDivElement>();
+  const [hov, setHov] = useState<number | null>(null);
+  const h = 170,
+    padL = 38,
+    padR = 26,
+    padT = 10,
+    padB = 22;
+  const n = data.length;
+  const X = (i: number) => padL + (n <= 1 ? (w - padL - padR) / 2 : (i * (w - padL - padR)) / (n - 1));
+  const vals = data.map((d) => d.pct).filter((v): v is number => v != null);
+  const lo = Math.max(0, Math.floor((Math.min(...vals, 0.8) - 0.05) * 10) / 10);
+  const Y = (v: number) => padT + (1 - (v - lo) / (1 - lo)) * (h - padT - padB);
+  const ticks = [lo, (lo + 1) / 2, 1];
+  let d = '';
+  data.forEach((p, i) => {
+    if (p.pct == null) return;
+    d += `${d && data[i - 1]?.pct != null ? 'L' : 'M'}${X(i)} ${Y(p.pct)}`;
+  });
+  const hp = hov != null ? data[hov] : null;
+  return (
+    <div ref={ref} className="relative">
+      <svg
+        width={w}
+        height={h}
+        role="img"
+        aria-label="On-time rate by week"
+        onPointerMove={(e) => {
+          const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
+          const x = e.clientX - r.left;
+          let best = 0;
+          data.forEach((_, i) => Math.abs(X(i) - x) < Math.abs(X(best) - x) && (best = i));
+          setHov(best);
+        }}
+        onPointerLeave={() => setHov(null)}
+      >
+        {ticks.map((t) => (
+          <g key={t}>
+            <line x1={padL} x2={w - padR} y1={Y(t)} y2={Y(t)} stroke="var(--grid)" />
+            <text x={padL - 6} y={Y(t) + 4} textAnchor="end" fontSize="11" fill="var(--muted)" className="tnum">
+              {Math.round(t * 100)}%
+            </text>
+          </g>
+        ))}
+        {data.map((p, i) => (
+          <text key={p.start} x={X(i)} y={h - 6} textAnchor="middle" fontSize="11" fill="var(--muted)">
+            {day(p.start)}
+          </text>
+        ))}
+        {hov != null && <line x1={X(hov)} x2={X(hov)} y1={padT} y2={h - padB} stroke="var(--axis)" />}
+        <path d={d} fill="none" stroke="var(--s1)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+        {data.map((p, i) =>
+          p.pct == null ? null : <circle key={p.start} cx={X(i)} cy={Y(p.pct)} r={hov === i ? 5 : 4} fill="var(--s1)" stroke="var(--bg)" strokeWidth="2" />,
+        )}
+        {(() => {
+          const last = [...data].reverse().find((p) => p.pct != null);
+          if (!last) return null;
+          const i = data.indexOf(last);
+          return (
+            <text x={X(i) - 8} y={Y(last.pct!) - 10} textAnchor="end" fontSize="12" fontWeight="600" fill="var(--ink)">
+              {pct(last.pct!)}
+            </text>
+          );
+        })()}
+      </svg>
+      {hp && (
+        <Tip x={X(hov!)} y={20} w={w}>
+          <div className="text-[13px] font-semibold">{hp.pct == null ? 'No deliveries' : pct(hp.pct)}</div>
+          <div className="text-muted">Week of {day(hp.start)}</div>
+          <div className="tnum">
+            {hp.onTime} on time · {hp.delivered - hp.onTime} late
+          </div>
+        </Tip>
+      )}
+    </div>
+  );
+}
+
+function WeeklyBars({ data }: { data: A['weekly'] }) {
+  const [ref, w] = useWidth<HTMLDivElement>();
+  const [hov, setHov] = useState<number | null>(null);
+  const h = 96,
+    padL = 38,
+    padR = 26,
+    padT = 18,
+    padB = 6;
+  const n = data.length;
+  const max = Math.max(1, ...data.map((d) => d.delivered));
+  const slot = (w - padL - padR) / Math.max(1, n);
+  const bw = Math.min(28, slot * 0.5);
+  const Xc = (i: number) => padL + (n <= 1 ? (w - padL - padR) / 2 : (i * (w - padL - padR)) / (n - 1));
+  const Hh = (v: number) => (v / max) * (h - padT - padB);
+  return (
+    <div ref={ref} className="relative mt-2">
+      <div className="mb-1 flex items-center gap-3 text-[11.5px] text-muted">
+        <span>Deliveries per week</span>
+        <span className="flex items-center gap-1">
+          <i className="inline-block h-2 w-2.5 rounded-[1px]" style={{ background: 'var(--s1)' }} />
+          on time
+        </span>
+        <span className="flex items-center gap-1">
+          <i className="inline-block h-2 w-2.5 rounded-[1px]" style={{ background: 'var(--s2)' }} />
+          late
+        </span>
+      </div>
+      <svg width={w} height={h} role="img" aria-label="Deliveries per week, on time and late">
+        <line x1={padL} x2={w - padR} y1={h - padB} y2={h - padB} stroke="var(--axis)" />
+        {data.map((d, i) => {
+          const x = Xc(i) - bw / 2;
+          const okH = Hh(d.onTime);
+          const lateH = Hh(d.delivered - d.onTime);
+          const base = h - padB;
+          return (
+            <g key={d.start} onPointerEnter={() => setHov(i)} onPointerLeave={() => setHov(null)} tabIndex={0} onFocus={() => setHov(i)} onBlur={() => setHov(null)} style={{ outline: 'none' }}>
+              <rect x={x - 6} y={padT - 12} width={bw + 12} height={h} fill="transparent" />
+              {okH > 0 && <rect x={x} y={base - okH} width={bw} height={okH} rx={lateH > 0 ? 0 : 3} fill="var(--s1)" opacity={hov == null || hov === i ? 1 : 0.55} />}
+              {lateH > 0 && <rect x={x} y={base - okH - lateH - (okH > 0 ? 2 : 0)} width={bw} height={lateH} rx={3} fill="var(--s2)" opacity={hov == null || hov === i ? 1 : 0.55} />}
+              {d.delivered > 0 && (
+                <text x={Xc(i)} y={base - okH - lateH - 6} textAnchor="middle" fontSize="11" fill="var(--muted)" className="tnum">
+                  {d.delivered}
+                </text>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+      {hov != null && (
+        <Tip x={Xc(hov)} y={30} w={w}>
+          <div className="tnum text-[13px] font-semibold">{data[hov].delivered} delivered</div>
+          <div className="text-muted">Week of {day(data[hov].start)}</div>
+          <div className="tnum">
+            {data[hov].onTime} on time · {data[hov].delivered - data[hov].onTime} late
+          </div>
+        </Tip>
+      )}
+    </div>
+  );
+}
+
+function LaneChart({ lanes }: { lanes: A['lanes'] }) {
+  const [ref, w] = useWidth<HTMLDivElement>();
+  const [hov, setHov] = useState<number | null>(null);
+  const labelW = Math.min(170, w * 0.36);
+  const row = 30;
+  const h = lanes.length * row + 26;
+  const vals = lanes.flatMap((l) => [l.p25, l.p75, 0]);
+  const lo = Math.min(...vals),
+    hi = Math.max(...vals, 1);
+  const pad = (hi - lo) * 0.08 || 4;
+  const X = (v: number) => labelW + ((v - (lo - pad)) / (hi + pad - (lo - pad))) * (w - labelW - 16);
+  return (
+    <div ref={ref} className="relative">
+      <svg width={w} height={h} role="img" aria-label="Delivery versus plan by lane">
+        <line x1={X(0)} x2={X(0)} y1={0} y2={h - 20} stroke="var(--axis)" />
+        <text x={X(0)} y={h - 6} textAnchor="middle" fontSize="11" fill="var(--muted)">
+          on plan
+        </text>
+        <text x={w - 16} y={h - 6} textAnchor="end" fontSize="11" fill="var(--muted)">
+          later →
+        </text>
+        {lanes.map((l, i) => {
+          const y = i * row + 14;
+          return (
+            <g key={l.lane} onPointerEnter={() => setHov(i)} onPointerLeave={() => setHov(null)} tabIndex={0} onFocus={() => setHov(i)} onBlur={() => setHov(null)} style={{ outline: 'none' }}>
+              <rect x={0} y={y - row / 2} width={w} height={row} fill={hov === i ? 'var(--hover)' : 'transparent'} />
+              <text x={0} y={y + 4} fontSize="12" fill="var(--ink)">
+                {l.lane.length > 26 ? `${l.lane.slice(0, 25)}…` : l.lane}
+              </text>
+              <line x1={X(l.p25)} x2={X(l.p75)} y1={y} y2={y} stroke="var(--s1)" strokeWidth="6" strokeLinecap="round" opacity="0.35" />
+              <circle cx={X(l.p50)} cy={y} r="5" fill="var(--s1)" stroke="var(--bg)" strokeWidth="2" />
+            </g>
+          );
+        })}
+      </svg>
+      {hov != null && (
+        <Tip x={X(lanes[hov].p50)} y={hov * row + 24} w={w}>
+          <div className="text-[13px] font-semibold">{signedH(lanes[hov].p50)} median</div>
+          <div className="text-muted">{lanes[hov].lane}</div>
+          <div className="tnum">
+            middle half {signedH(lanes[hov].p25)} to {signedH(lanes[hov].p75)} · {lanes[hov].n} shipments
+          </div>
+        </Tip>
+      )}
+    </div>
+  );
+}
+
+function CarrierSpark({ c }: { c: A['carriers'][number] }) {
+  const w = 160,
+    h = 36;
+  const n = c.weeks.length;
+  const X = (i: number) => 4 + (n <= 1 ? (w - 8) / 2 : (i * (w - 8)) / (n - 1));
+  const Y = (v: number) => 4 + (1 - v) * (h - 8);
+  let d = '';
+  c.weeks.forEach((v, i) => {
+    if (v == null) return;
+    d += `${d && c.weeks[i - 1] != null ? 'L' : 'M'}${X(i)} ${Y(v)}`;
+  });
+  return (
+    <div className="bg-bg p-3" title={c.weeks.map((v, i) => `wk ${i + 1}: ${v == null ? '—' : pct(v)}`).join(' · ')}>
+      <div className="flex items-center gap-1.5 text-[12px]">
+        <ModeIcon m={c.mode} className="text-muted" />
+        <span className="truncate font-medium">{PARTY[c.partyId]?.name}</span>
+      </div>
+      <div className="mt-1 flex items-end justify-between gap-2">
+        <div>
+          <div className={cx('text-[18px] font-semibold leading-none', c.onTime < 0.7 && 'text-red')}>{pct(c.onTime)}</div>
+          <div className="text-[11px] text-muted">{c.legs} legs</div>
+        </div>
+        <svg width={w * 0.55} height={h} viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden>
+          <line x1={0} x2={w} y1={Y(0.85)} y2={Y(0.85)} stroke="var(--grid)" />
+          <path d={d} fill="none" stroke="var(--s1)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+          {c.weeks.map((v, i) => (v == null ? null : <circle key={i} cx={X(i)} cy={Y(v)} r="2.5" fill="var(--s1)" vectorEffect="non-scaling-stroke" />))}
+        </svg>
+      </div>
+    </div>
+  );
+}
+
+function RuleBars({ data }: { data: A['exc'] }) {
+  const max = Math.max(1, ...data.map((d) => d.n));
+  return (
+    <div className="space-y-1.5">
+      {data.map((d) => (
+        <div key={d.rule} className="grid grid-cols-[minmax(0,180px)_minmax(0,1fr)_36px] items-center gap-3 text-[12.5px]" title={`${RULE_NAME[d.rule] ?? d.rule}: ${d.n}`}>
+          <span className="truncate">{RULE_NAME[d.rule] ?? d.rule}</span>
+          <div className="h-3">
+            <div className="h-full rounded-r-[3px]" style={{ width: `${(d.n / max) * 100}%`, background: 'var(--s1)' }} />
+          </div>
+          <span className="tnum text-right">{d.n}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function TableView({ a }: { a: A }) {
+  return (
+    <details className="border-t border-line px-5 py-3">
+      <summary className="cursor-pointer text-[12.5px] font-medium">Show the numbers as tables</summary>
+      <div className="mt-3 grid gap-6 lg:grid-cols-2">
+        <table className="text-[12.5px]">
+          <caption className="pb-1 text-left text-muted">Weekly delivery performance</caption>
+          <thead>
+            <tr className="text-left text-muted">
+              <th className="pr-4 font-medium">Week of</th>
+              <th className="pr-4 text-right font-medium">Delivered</th>
+              <th className="pr-4 text-right font-medium">On time</th>
+              <th className="text-right font-medium">Rate</th>
+            </tr>
+          </thead>
+          <tbody>
+            {a.weekly.map((w) => (
+              <tr key={w.start} className="tnum border-t border-line2">
+                <td className="pr-4">{day(w.start)}</td>
+                <td className="pr-4 text-right">{w.delivered}</td>
+                <td className="pr-4 text-right">{w.onTime}</td>
+                <td className="text-right">{w.pct == null ? '—' : pct(w.pct)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <table className="text-[12.5px]">
+          <caption className="pb-1 text-left text-muted">Delivery vs plan by lane (hours)</caption>
+          <thead>
+            <tr className="text-left text-muted">
+              <th className="pr-4 font-medium">Lane</th>
+              <th className="pr-4 text-right font-medium">n</th>
+              <th className="pr-4 text-right font-medium">25th</th>
+              <th className="pr-4 text-right font-medium">Median</th>
+              <th className="text-right font-medium">75th</th>
+            </tr>
+          </thead>
+          <tbody>
+            {a.lanes.map((l) => (
+              <tr key={l.lane} className="tnum border-t border-line2">
+                <td className="pr-4">{l.lane}</td>
+                <td className="pr-4 text-right">{l.n}</td>
+                <td className="pr-4 text-right">{signedH(l.p25)}</td>
+                <td className="pr-4 text-right">{signedH(l.p50)}</td>
+                <td className="text-right">{signedH(l.p75)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
+
+// ---------------- client report pack ----------------
+function buildReport(clientId: string, a: A, f: Filter, k: ReturnType<typeof useKernel>, summary?: string) {
+  const c = CLIENT[clientId];
+  const late = [...a.delivered].filter((s) => !onTime(s)).sort((x, y) => y.actualDelivery! - y.plannedEta - (x.actualDelivery! - x.plannedEta)).slice(0, 8);
+  const live = k.list.filter((s) => s.plan.clientId === clientId && !s.actualDelivery);
+  const lines: string[] = [];
+  lines.push(`# ${c.name}: logistics performance, ${day(f.from)} to ${day(f.to)}`);
+  lines.push('');
+  if (summary) {
+    lines.push(summary);
+    lines.push('');
+  }
+  lines.push('## Headline numbers');
+  lines.push('');
+  lines.push('| Measure | Result |');
+  lines.push('| --- | --- |');
+  lines.push(`| Shipments delivered | ${a.delivered.length} |`);
+  lines.push(`| Delivered on time | ${pct(a.otif)} (${a.onTimeN} of ${a.delivered.length}) |`);
+  lines.push(`| Median delivery vs plan | ${Number.isFinite(a.medianDelayH) ? signedH(a.medianDelayH) : '—'} |`);
+  lines.push(`| Freight cost at contract rates | ${inr(a.costTotalInr)} |`);
+  if (Number.isFinite(a.costPerKg)) lines.push(`| Cost per kg shipped | ${inr(a.costPerKg)} |`);
+  lines.push(`| Exceptions raised | ${a.excOpened} |`);
+  if (a.overbilledInr) lines.push(`| Carrier overbilling caught by audit | ${inr(a.overbilledInr)} |`);
+  lines.push(`| Shipments still in transit | ${live.length} |`);
+  lines.push('');
+  lines.push('## Delivery performance by lane');
+  lines.push('');
+  lines.push('| Lane | Shipments | Median vs plan | Middle half |');
+  lines.push('| --- | --- | --- | --- |');
+  for (const l of a.lanes) lines.push(`| ${l.lane} | ${l.n} | ${signedH(l.p50)} | ${signedH(l.p25)} to ${signedH(l.p75)} |`);
+  lines.push('');
+  lines.push('## Weekly on-time rate');
+  lines.push('');
+  lines.push('| Week of | Delivered | On time | Rate |');
+  lines.push('| --- | --- | --- | --- |');
+  for (const w of a.weekly) lines.push(`| ${day(w.start)} | ${w.delivered} | ${w.onTime} | ${w.pct == null ? '—' : pct(w.pct)} |`);
+  if (late.length) {
+    lines.push('');
+    lines.push('## Late deliveries');
+    lines.push('');
+    lines.push('| Shipment | Route | Planned | Delivered | Late by | Cause on record |');
+    lines.push('| --- | --- | --- | --- | --- | --- |');
+    for (const s of late) {
+      const est = s.events.find((e) => e.type === 'MILESTONE' && e.classifier === 'EST' && e.note) as { note?: string } | undefined;
+      const cause = s.disruptions[0]?.note ?? est?.note ?? '—';
+      lines.push(`| ${s.plan.ref} | ${LOC[s.plan.origin]?.name} → ${LOC[s.plan.destination]?.name} | ${day(s.plannedEta)} | ${day(s.actualDelivery!)} | ${signedH((s.actualDelivery! - s.plannedEta) / 3600_000)} | ${String(cause).replace(/\|/g, '/')} |`);
+    }
+  }
+  if (a.carriers.length) {
+    lines.push('');
+    lines.push('## Carrier performance on your freight');
+    lines.push('');
+    lines.push('| Carrier | Mode | Legs | On time |');
+    lines.push('| --- | --- | --- | --- |');
+    for (const cr of a.carriers) lines.push(`| ${PARTY[cr.partyId]?.name} | ${MODE_LABEL[cr.mode]} | ${cr.legs} | ${pct(cr.onTime)} |`);
+  }
+  if (live.length) {
+    lines.push('');
+    lines.push('## In transit now');
+    lines.push('');
+    lines.push('| Shipment | Route | Status | Predicted delivery |');
+    lines.push('| --- | --- | --- | --- |');
+    for (const s of live.slice(0, 25)) {
+      const leg = s.legs.find((l) => l.seq === s.currentLeg);
+      const next = leg?.milestones.find((m) => m.act == null);
+      lines.push(`| ${s.plan.ref} | ${LOC[s.plan.origin]?.name} → ${LOC[s.plan.destination]?.name} | ${s.status}${next ? ` (next: ${MILESTONE_LABEL[next.code]})` : ''} | ${day(s.predictedEta)} (${signedH(s.driftH)}) |`);
+    }
+  }
+  const em = emissions(k.archived.size ? [...k.archived.values(), ...k.shipments.values()] : k.shipments.values(), { from: f.from, to: f.to, client: clientId });
+  if (em.shipments) {
+    lines.push('');
+    lines.push('## Emissions from your freight');
+    lines.push(`Your ${em.shipments} delivered shipments emitted ${fmtKg(em.kg)} CO2e well-to-wheel, or ${em.intensity} g per tonne-km across ${em.tkm.toLocaleString('en-IN')} tonne-km. This is the transport part of your Scope 3 emissions for the period.`);
+    lines.push('');
+    lines.push('| Mode | CO2e | Share | Tonne-km |');
+    lines.push('| --- | --- | --- | --- |');
+    for (const m of em.byMode.filter((x) => x.kg > 0)) lines.push(`| ${MODE_LABEL[m.mode]} | ${fmtKg(m.kg)} | ${Math.round((m.kg / em.kg) * 100)}% | ${m.tkm.toLocaleString('en-IN')} |`);
+    lines.push('');
+    lines.push('Calculated per leg as tonne-km × a well-to-wheel intensity for the mode, plus hub handling, following the structure of ISO 14083 and the GLEC Framework. Intensities are indicative, not carrier-reported.');
+  }
+  lines.push('');
+  lines.push(`On time means delivered within the mode's grace of plan (ocean 24 h, air 6 h, road 4 h), or by the order's required date where one exists. Costs are at contracted rates, converted to INR at the rates in force on ${day(Date.now())}.`);
+  return lines.join('\n');
+}
+
+function Report({ a, f }: { a: A; f: Filter }) {
+  const k = useKernel();
+  const clientId = f.client ?? '';
+  const [summary, setSummary] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; t: string; url?: string } | null>(null);
+  const md = useMemo(() => (clientId ? buildReport(clientId, a, f, k, summary || undefined) : ''), [clientId, a, f, k, summary]);
+  useEffect(() => {
+    setSummary('');
+    setMsg(null);
+  }, [clientId, f.from]);
+  if (!clientId) return <Empty title="Pick a client">Choose a client in the filter row above. The pack covers the selected date range, and can be created as an editable Claude Doc to share, or copied.</Empty>;
+  const facts = md.split('## Late deliveries')[0].slice(0, 6000);
+  return (
+    <div className="grid h-full min-h-0 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="scroll-y min-h-0 bg-raise">
+        <article className="mx-auto max-w-[760px] px-6 py-6">
+          <ReportPreview md={md} />
+        </article>
+      </div>
+      <aside className="space-y-3 border-l border-line bg-panel p-4">
+        <h2 className="text-[14px] font-semibold">Report pack for {CLIENT[clientId].short}</h2>
+        <p className="text-[12.5px] text-muted">Built from the same numbers as the dashboard, for {day(f.from)} to {day(f.to)}. This is how clients get reporting until the client portal arrives with a real backend.</p>
+        <Btn
+          kind="ai"
+          disabled={!!busy}
+          onClick={async () => {
+            setBusy('Claude is writing the summary…');
+            setMsg(null);
+            try {
+              setSummary(await reportSummary(facts));
+            } catch (e) {
+              setMsg({ ok: false, t: e instanceof AiError ? e.message : 'The summary failed.' });
+            } finally {
+              setBusy(null);
+            }
+          }}
+        >
+          {summary ? 'Rewrite the summary' : 'Add an executive summary with Claude'}
+        </Btn>
+        {summary && (
+          <textarea value={summary} onChange={(e) => setSummary(e.target.value)} rows={6} className="w-full rounded-[4px] border border-line bg-raise p-2 text-[16px] sm:text-[12.5px]" aria-label="Summary" />
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Btn
+            kind="solid"
+            disabled={!!busy || md.length > 30000}
+            onClick={async () => {
+              setBusy('Creating the doc…');
+              setMsg(null);
+              try {
+                const r = await createClaudeDoc(`${CLIENT[clientId].short} logistics report ${day(f.from)} to ${day(f.to)}`, md);
+                setMsg({ ok: true, t: 'Created in Claude Docs.', url: r.url });
+              } catch (e) {
+                setMsg({ ok: false, t: e instanceof AiError ? e.message : 'Creating the doc failed.' });
+              } finally {
+                setBusy(null);
+              }
+            }}
+          >
+            Create as a Claude Doc
+          </Btn>
+          <Btn kind="line" onClick={() => navigator.clipboard?.writeText(md).then(() => setMsg({ ok: true, t: 'Copied as Markdown.' })).catch(() => setMsg({ ok: false, t: 'Copy was blocked here.' }))}>
+            Copy Markdown
+          </Btn>
+        </div>
+        {busy && <div className="text-[12.5px] text-muted">{busy}</div>}
+        {msg && (
+          <div className={cx('text-[12.5px]', msg.ok ? 'text-ok' : 'text-red')}>
+            {msg.t}{' '}
+            {msg.url && (
+              <a href={msg.url} target="_blank" rel="noreferrer" className="underline">
+                Open it
+              </a>
+            )}
+          </div>
+        )}
+        <p className="text-[12px] text-muted">The doc is created in your own Claude Docs, private to you until you share it.</p>
+      </aside>
+    </div>
+  );
+}
+
+// tiny markdown renderer for our own generated report (headings, tables, paragraphs) — text only, no HTML
+function ReportPreview({ md }: { md: string }) {
+  const blocks: React.ReactNode[] = [];
+  const lines = md.split('\n');
+  let i = 0;
+  while (i < lines.length) {
+    const l = lines[i];
+    if (l.startsWith('# ')) blocks.push(<h1 key={i} className="mb-3 text-[24px] font-semibold leading-tight">{l.slice(2)}</h1>);
+    else if (l.startsWith('## ')) blocks.push(<h2 key={i} className="mb-2 mt-6 text-[16px] font-semibold">{l.slice(3)}</h2>);
+    else if (l.startsWith('|')) {
+      const rows: string[][] = [];
+      while (i < lines.length && lines[i].startsWith('|')) {
+        if (!/^\|\s*-/.test(lines[i])) rows.push(lines[i].split('|').slice(1, -1).map((c) => c.trim()));
+        i++;
+      }
+      blocks.push(
+        <table key={i} className="mb-2 w-full text-[13px]">
+          <thead>
+            <tr className="text-left text-muted">
+              {rows[0].map((h, j) => (
+                <th key={j} className="border-b border-line py-1 pr-3 font-medium">
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.slice(1).map((r, j) => (
+              <tr key={j} className="border-b border-line2">
+                {r.map((c, m) => (
+                  <td key={m} className="tnum py-1 pr-3">
+                    {c}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>,
+      );
+      continue;
+    } else if (l.trim()) blocks.push(<p key={i} className="mb-2 text-[13.5px] leading-relaxed">{l}</p>);
+    i++;
+  }
+  return <>{blocks}</>;
+}

@@ -1,0 +1,213 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useKernel } from '@/kernel/kernel';
+import { useUi } from './Shell';
+import { cx, ModeIcon, Sev, Status } from './bits';
+import { CLIENTS, CLIENT, LOC, PARTY } from '@/kernel/ref';
+import type { Mode, Severity, ShipmentState, ShipmentStatus } from '@/kernel/types';
+import { abs, rel, signedH } from './format';
+import { isLate } from './Overview';
+
+type SortKey = 'ref' | 'client' | 'status' | 'planned' | 'predicted' | 'drift' | 'updated';
+const STATUSES: ShipmentStatus[] = ['Planned', 'At origin', 'In transit', 'At port', 'In customs', 'In warehouse', 'Out for delivery', 'Delivered'];
+const sevRank: Record<Severity, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+
+export function Shipments() {
+  const k = useKernel();
+  const ui = useUi();
+  const f = ui.shipFilter;
+  const set = (patch: Partial<typeof f>) => ui.setShipFilter({ ...f, ...patch });
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'predicted', dir: 1 });
+  const [cursor, setCursor] = useState(0);
+  const bodyRef = useRef<HTMLTableSectionElement>(null);
+
+  const excBy = useMemo(() => {
+    const m = new Map<string, Severity>();
+    for (const x of k.exceptions) {
+      if (x.state !== 'open' && x.state !== 'acknowledged') continue;
+      const cur = m.get(x.shipmentId);
+      if (!cur || sevRank[x.severity] < sevRank[cur]) m.set(x.shipmentId, x.severity);
+    }
+    return m;
+  }, [k.exceptions]);
+
+  const rows = useMemo(() => {
+    const q = (f.q ?? '').trim().toLowerCase();
+    let r = k.list.filter((s) => {
+      if (f.client && s.plan.clientId !== f.client) return false;
+      if (f.mode && !s.modes.includes(f.mode as Mode)) return false;
+      if (f.status && s.status !== f.status) return false;
+      if (f.risk === 'late' && !isLate(s)) return false;
+      if (f.risk === 'exc' && !excBy.has(s.id)) return false;
+      if (f.risk === 'active' && s.actualDelivery) return false;
+      if (q) {
+        const hay = [s.plan.ref, ...Object.values(s.plan.refs), CLIENT[s.plan.clientId]?.name, LOC[s.plan.origin]?.name, LOC[s.plan.destination]?.name, ...s.legs.map((l) => PARTY[l.partyId]?.name)]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    const val = (s: ShipmentState): number | string => {
+      switch (sort.key) {
+        case 'ref':
+          return s.plan.ref;
+        case 'client':
+          return CLIENT[s.plan.clientId]?.short ?? '';
+        case 'status':
+          return STATUSES.indexOf(s.status);
+        case 'planned':
+          return s.plannedEta;
+        case 'predicted':
+          return s.predictedEta;
+        case 'drift':
+          return s.driftH;
+        case 'updated':
+          return s.lastEventAt;
+      }
+    };
+    r = [...r].sort((a, b) => {
+      const A = val(a),
+        B = val(b);
+      return (A < B ? -1 : A > B ? 1 : 0) * sort.dir;
+    });
+    return r;
+  }, [k.list, f, sort, excBy]);
+
+  useEffect(() => setCursor((c) => Math.min(c, Math.max(0, rows.length - 1))), [rows.length]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey) return;
+      if (e.key === 'j') setCursor((c) => Math.min(rows.length - 1, c + 1));
+      else if (e.key === 'k') setCursor((c) => Math.max(0, c - 1));
+      else if (e.key === 'Enter' && rows[cursor]) ui.select(rows[cursor].id);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [rows, cursor, ui]);
+  useEffect(() => {
+    bodyRef.current?.children[cursor]?.scrollIntoView({ block: 'nearest' });
+  }, [cursor]);
+
+  const th = (key: SortKey, label: string, cls = '') => (
+    <th className={cx('sticky top-0 z-10 cursor-pointer select-none whitespace-nowrap border-b border-line bg-panel px-2 py-1.5 text-left text-[11.5px] font-medium text-muted hover:text-ink', cls)} onClick={() => setSort((s) => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : 1 }))} aria-sort={sort.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
+      {label}
+      {sort.key === key ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''}
+    </th>
+  );
+  const sel = 'h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]';
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-3 py-2">
+        <input
+          value={f.q ?? ''}
+          onChange={(e) => set({ q: e.target.value })}
+          placeholder="Filter by ref, container, AWB, PO, carrier, place"
+          className="h-7 w-[min(320px,100%)] rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]"
+          aria-label="Filter shipments"
+        />
+        <select className={sel} value={f.client ?? ''} onChange={(e) => set({ client: e.target.value || undefined })} aria-label="Client">
+          <option value="">All clients</option>
+          {CLIENTS.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.short}
+            </option>
+          ))}
+        </select>
+        <select className={sel} value={f.mode ?? ''} onChange={(e) => set({ mode: e.target.value || undefined })} aria-label="Mode">
+          <option value="">All modes</option>
+          {['ocean', 'air', 'road', 'warehouse'].map((m) => (
+            <option key={m} value={m}>
+              {m[0].toUpperCase() + m.slice(1)}
+            </option>
+          ))}
+        </select>
+        <select className={sel} value={f.status ?? ''} onChange={(e) => set({ status: e.target.value || undefined })} aria-label="Status">
+          <option value="">Any status</option>
+          {STATUSES.map((s) => (
+            <option key={s}>{s}</option>
+          ))}
+        </select>
+        <div className="flex overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Risk">
+          {[
+            ['', 'All'],
+            ['active', 'Active'],
+            ['late', 'Late'],
+            ['exc', 'With exceptions'],
+          ].map(([v, l]) => (
+            <button key={v} onClick={() => set({ risk: v || undefined })} className={cx('h-[26px] px-2 text-[12px]', (f.risk ?? '') === v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
+              {l}
+            </button>
+          ))}
+        </div>
+        {Object.values(f).some(Boolean) && (
+          <button className="text-[12px] text-muted hover:text-ink" onClick={() => ui.setShipFilter({})}>
+            Clear
+          </button>
+        )}
+        <span className="tnum ml-auto text-[12px] text-muted">
+          {rows.length} of {k.list.length}
+        </span>
+      </div>
+      <div className="scroll-y scroll-x min-h-0 flex-1">
+        <table className="w-full min-w-[980px] border-collapse">
+          <thead>
+            <tr>
+              {th('ref', 'Shipment', 'pl-3')}
+              {th('client', 'Client')}
+              <th className="sticky top-0 z-10 border-b border-line bg-panel px-2 py-1.5 text-left text-[11.5px] font-medium text-muted">Route</th>
+              {th('status', 'Status')}
+              <th className="sticky top-0 z-10 border-b border-line bg-panel px-2 py-1.5 text-left text-[11.5px] font-medium text-muted">Current leg</th>
+              {th('planned', 'Planned ETA')}
+              {th('predicted', 'Predicted ETA')}
+              {th('drift', 'Drift', 'text-right')}
+              <th className="sticky top-0 z-10 border-b border-line bg-panel px-2 py-1.5 text-left text-[11.5px] font-medium text-muted">Risk</th>
+              {th('updated', 'Last update', 'pr-3')}
+            </tr>
+          </thead>
+          <tbody ref={bodyRef}>
+            {rows.map((s, i) => {
+              const leg = s.legs.find((l) => l.seq === s.currentLeg)!;
+              const sev = excBy.get(s.id);
+              return (
+                <tr
+                  key={s.id}
+                  onClick={() => {
+                    setCursor(i);
+                    ui.select(s.id);
+                  }}
+                  className={cx('h-7 cursor-pointer border-b border-line2', ui.selected === s.id ? 'bg-sel' : i === cursor ? 'bg-hover' : 'hover:bg-hover')}
+                >
+                  <td className="mono whitespace-nowrap px-2 pl-3">{s.plan.ref}</td>
+                  <td className="whitespace-nowrap px-2">{CLIENT[s.plan.clientId]?.short}</td>
+                  <td className="whitespace-nowrap px-2">
+                    <span className="inline-flex items-center gap-1">
+                      <span className="max-w-[110px] truncate">{LOC[s.plan.origin]?.name}</span>
+                      {s.legs.map((l) => (
+                        <ModeIcon key={l.seq} m={l.mode} className={l.seq === s.currentLeg && !s.actualDelivery ? 'text-ink' : 'text-faint'} />
+                      ))}
+                      <span className="max-w-[110px] truncate">{LOC[s.plan.destination]?.name}</span>
+                    </span>
+                  </td>
+                  <td className="px-2">
+                    <Status s={s.status} />
+                  </td>
+                  <td className="whitespace-nowrap px-2 text-muted">{PARTY[leg.partyId]?.name}</td>
+                  <td className="tnum whitespace-nowrap px-2 text-muted">{abs(s.plannedEta)}</td>
+                  <td className="tnum whitespace-nowrap px-2">{abs(s.predictedEta)}</td>
+                  <td className={cx('tnum whitespace-nowrap px-2 text-right font-medium', isLate(s) ? 'text-amber' : s.driftH < -1 ? 'text-ok' : 'text-muted')}>{signedH(s.driftH)}</td>
+                  <td className="px-2">{sev ? <Sev s={sev} /> : null}</td>
+                  <td className="tnum whitespace-nowrap px-2 pr-3 text-muted">{rel(s.lastEventAt, k.now)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        {!rows.length && <div className="px-4 py-8 text-muted">No shipments match these filters.</div>}
+      </div>
+    </div>
+  );
+}

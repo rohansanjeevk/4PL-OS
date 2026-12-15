@@ -1,0 +1,319 @@
+import type { ExceptionState, KernelEvent, Mode, Severity, ShipmentState } from './types';
+import { CLIENT, LOC, MILESTONE_LABEL } from './ref';
+import { CLIENT_PROFILES, MODE_SLA } from './sla';
+import { H } from './ids';
+import { active } from './config';
+
+// Rules engine. Each rule is versioned and pure: (shipment, now) -> hits.
+// Exceptions are derived, so SLA breaches are always correct whenever anyone looks.
+export interface RuleHit {
+  legSeq: number;
+  openedAt: number;
+  severity: Severity;
+  title: string;
+  detail: string;
+}
+export interface Rule {
+  id: string;
+  version: number;
+  name: string;
+  evaluate(s: ShipmentState, now: number): RuleHit[];
+}
+
+const fmtH = (h: number) => (Math.abs(h) >= 48 ? `${(h / 24).toFixed(1)} d` : `${Math.round(h)} h`);
+const primaryMode = (s: ShipmentState): Mode =>
+  s.modes.includes('ocean') ? 'ocean' : s.modes.includes('air') ? 'air' : s.modes.includes('road') ? 'road' : 'warehouse';
+
+/** exceptions raised outside the fixed rule set: by self-written code and by the disruption radar */
+export const DERIVED_RULES: { id: string; name: string }[] = [
+  { id: 'RADAR', name: 'Radar early warning' },
+  { id: 'EVOLVED', name: 'Self-written early warning' },
+];
+export const ruleName = (id: string): string => RULES.find((r) => r.id === id)?.name ?? DERIVED_RULES.find((r) => r.id === id)?.name ?? id;
+
+export const RULES: Rule[] = [
+  {
+    id: 'ETA_DRIFT',
+    version: 1,
+    name: 'Delivery ETA drift',
+    evaluate(s) {
+      if (s.actualDelivery) return [];
+      const lim = active().rules.etaDriftH[primaryMode(s)] ?? MODE_SLA[primaryMode(s)].etaDriftH;
+      if (s.driftH <= lim) return [];
+      const sev: Severity = s.driftH > lim * 6 ? 'critical' : s.driftH > lim * 3 ? 'high' : 'medium';
+      return [
+        {
+          legSeq: 0,
+          openedAt: s.lastEventAt,
+          severity: sev,
+          title: `Delivery running ${fmtH(s.driftH)} late`,
+          detail: `Predicted delivery is ${fmtH(s.driftH)} behind plan (threshold ${fmtH(lim)} for ${primaryMode(s)}).`,
+        },
+      ];
+    },
+  },
+  {
+    id: 'MILESTONE_OVERDUE',
+    version: 1,
+    name: 'Planned milestone not reported',
+    evaluate(s, now) {
+      if (s.actualDelivery) return [];
+      const flat = s.legs.flatMap((l) => l.milestones);
+      let lastAct = -1;
+      flat.forEach((m, i) => m.act != null && (lastAct = i));
+      for (const l of s.legs) {
+        for (const m of l.milestones) {
+          if (m.act != null) continue;
+          if (flat.indexOf(m) < lastAct) continue; // a later milestone was reported: that's a data gap, not a delay
+          const grace = MODE_SLA[l.mode].milestoneGraceH * H;
+          if (m.est != null && m.est > now) return [];
+          if (now <= m.plannedAt + grace) return [];
+          const lateH = (now - m.plannedAt) / H;
+          return [
+            {
+              legSeq: l.seq,
+              openedAt: m.plannedAt + grace,
+              severity: lateH > (grace / H) * 4 ? 'high' : 'medium',
+              title: `${MILESTONE_LABEL[m.code]} overdue at ${LOC[m.locationId]?.name ?? m.locationId}`,
+              detail: `Planned ${new Date(m.plannedAt).toUTCString().slice(5, 22)} UTC, nothing reported for ${fmtH(lateH)}.`,
+            },
+          ];
+        }
+      }
+      return [];
+    },
+  },
+  {
+    id: 'SILENT_LEG',
+    version: 1,
+    name: 'Road leg has gone silent',
+    evaluate(s, now) {
+      const l = s.legs.find((x) => x.seq === s.currentLeg);
+      if (!l || l.mode !== 'road' || s.actualDelivery) return [];
+      const dep = l.milestones.find((m) => m.code === 'DEPARTED' || m.code === 'PICKED_UP');
+      const arr = l.milestones[l.milestones.length - 1];
+      if (dep?.act == null || arr.act != null) return [];
+      const lim = (MODE_SLA.road.silenceH ?? 6) * H;
+      if (now - s.lastEventAt <= lim) return [];
+      return [
+        {
+          legSeq: l.seq,
+          openedAt: s.lastEventAt + lim,
+          severity: 'high',
+          title: `No update from truck for ${fmtH((now - s.lastEventAt) / H)}`,
+          detail: `Road leg ${LOC[l.from]?.name} → ${LOC[l.to]?.name} departed but has sent nothing since ${new Date(s.lastEventAt).toUTCString().slice(5, 22)} UTC.`,
+        },
+      ];
+    },
+  },
+  {
+    id: 'CUSTOMS_DWELL',
+    version: 1,
+    name: 'Customs clearance taking too long',
+    evaluate(s, now) {
+      const hits: RuleHit[] = [];
+      for (const l of s.legs) {
+        const cc = l.milestones.find((m) => m.code === 'CUSTOMS_CLEARED');
+        if (!cc || cc.act != null) continue;
+        const arr = l.milestones.find((m) => m.code === 'DISCHARGED' && m.act != null) ?? l.milestones.find((m) => m.code === 'ARRIVED' && m.act != null);
+        if (!arr?.act) continue;
+        const lim = (MODE_SLA[l.mode].customsH ?? 48) * H;
+        if (now - arr.act <= lim) continue;
+        hits.push({
+          legSeq: l.seq,
+          openedAt: arr.act + lim,
+          severity: now - arr.act > lim * 2 ? 'critical' : 'high',
+          title: `In customs for ${fmtH((now - arr.act) / H)} at ${LOC[l.to]?.name}`,
+          detail: `Arrived ${new Date(arr.act).toUTCString().slice(5, 22)} UTC; clearance target is ${fmtH(lim / H)}.`,
+        });
+      }
+      return hits;
+    },
+  },
+  {
+    id: 'EWAY_EXPIRY',
+    version: 1,
+    name: 'E-way bill expires before arrival',
+    evaluate(s, now) {
+      const hits: RuleHit[] = [];
+      for (const l of s.legs) {
+        const exp = l.details.ewayExpiresAt;
+        if (l.mode !== 'road' || typeof exp !== 'number') continue;
+        const arr = l.milestones[l.milestones.length - 1];
+        if (arr.act != null) continue;
+        const shift = s.predictedEta - s.plannedEta;
+        const eta = arr.est ?? arr.plannedAt + shift;
+        if (eta <= exp) continue;
+        hits.push({
+          legSeq: l.seq,
+          openedAt: Math.min(now, Math.max(s.lastEventAt, exp - 24 * H)),
+          severity: now > exp ? 'high' : 'medium',
+          title: now > exp ? 'E-way bill has expired in transit' : 'E-way bill expires before arrival',
+          detail: `E-way bill ${l.details.ewayBill ?? ''} valid until ${new Date(exp).toUTCString().slice(5, 22)} UTC; truck expected ${new Date(eta).toUTCString().slice(5, 22)} UTC. Extend it before expiry.`,
+        });
+      }
+      return hits;
+    },
+  },
+  {
+    id: 'MISSING_MILESTONE',
+    version: 1,
+    name: 'Milestone skipped in carrier data',
+    evaluate(s, now) {
+      if (s.actualDelivery && now - s.actualDelivery > 7 * 24 * H) return []; // old history: not worth chasing
+      const flat = s.legs.flatMap((l) => l.milestones.map((m) => ({ m, l })));
+      let lastAct = -1;
+      flat.forEach((x, i) => x.m.act != null && (lastAct = i));
+      for (let i = 0; i < lastAct; i++) {
+        const { m, l } = flat[i];
+        if (m.act != null) continue;
+        const later = flat.slice(i + 1).find((x) => x.m.act != null)!;
+        return [
+          {
+            legSeq: l.seq,
+            openedAt: later.m.actRecordedAt ?? later.m.act!,
+            severity: 'low',
+            title: `${MILESTONE_LABEL[m.code]} never reported by ${l.mode === 'road' ? 'the transporter' : 'the carrier'}`,
+            detail: `${MILESTONE_LABEL[later.m.code]} arrived but ${MILESTONE_LABEL[m.code]} at ${LOC[m.locationId]?.name ?? m.locationId} is missing. Ask the carrier to resend it, or confirm it manually so plan-vs-actual reporting stays complete.`,
+          },
+        ];
+      }
+      return [];
+    },
+  },
+  {
+    id: 'POD_MISSING',
+    version: 1,
+    name: 'Proof of delivery missing',
+    evaluate(s, now) {
+      if (!s.actualDelivery || s.podUploaded) return [];
+      const lim = CLIENT_PROFILES[CLIENT[s.plan.clientId]?.sla ?? 'standard'].podH * H;
+      if (now - s.actualDelivery <= lim) return [];
+      return [
+        {
+          legSeq: s.legs[s.legs.length - 1].seq,
+          openedAt: s.actualDelivery + lim,
+          severity: 'low',
+          title: 'Proof of delivery not received',
+          detail: `Delivered ${new Date(s.actualDelivery).toUTCString().slice(5, 22)} UTC; no POD after ${fmtH(lim / H)}. Billing is blocked until it arrives.`,
+        },
+      ];
+    },
+  },
+];
+
+export function excId(shipmentId: string, rule: string, legSeq: number) {
+  return `exc:${shipmentId}:${rule}:${legSeq}`;
+}
+
+export function deriveExceptions(
+  shipments: Map<string, ShipmentState>,
+  events: KernelEvent[],
+  now: number,
+  asOf = Infinity,
+  extra: { shipmentId: string; rule: string; hit: RuleHit }[] = [],
+): ExceptionState[] {
+  const t = Math.min(now, asOf);
+  // workflow events per exception
+  const flow = new Map<string, KernelEvent[]>();
+  for (const e of events) {
+    if (e.recordedAt > asOf) continue;
+    if (e.type === 'EXC_ACK' || e.type === 'EXC_ASSIGN' || e.type === 'EXC_COMMENT' || e.type === 'EXC_RESOLVE' || e.type === 'AI_DRAFT') {
+      let a = flow.get(e.exceptionId);
+      if (!a) flow.set(e.exceptionId, (a = []));
+      a.push(e);
+    }
+  }
+  const out = new Map<string, ExceptionState>();
+  for (const s of shipments.values()) {
+    const profile = CLIENT_PROFILES[CLIENT[s.plan.clientId]?.sla ?? 'standard'];
+    for (const r of RULES) {
+      for (const h of r.evaluate(s, t)) {
+        const id = excId(s.id, r.id, h.legSeq);
+        out.set(id, {
+          id,
+          shipmentId: s.id,
+          rule: r.id,
+          title: h.title,
+          detail: h.detail,
+          severity: h.severity,
+          legSeq: h.legSeq,
+          openedAt: h.openedAt,
+          ackDueAt: h.openedAt + profile.ackH[h.severity] * H,
+          resolveDueAt: h.openedAt + profile.resolveH[h.severity] * H,
+          state: 'open',
+          comments: [],
+        });
+      }
+    }
+  }
+  for (const x of extra) {
+    const s = shipments.get(x.shipmentId);
+    if (!s) continue;
+    const profile = CLIENT_PROFILES[CLIENT[s.plan.clientId]?.sla ?? 'standard'];
+    const h = x.hit;
+    const id = excId(s.id, x.rule, h.legSeq);
+    if (out.has(id)) continue;
+    out.set(id, { id, shipmentId: s.id, rule: x.rule, title: h.title, detail: h.detail, severity: h.severity, legSeq: h.legSeq, openedAt: h.openedAt, ackDueAt: h.openedAt + profile.ackH[h.severity] * H, resolveDueAt: h.openedAt + profile.resolveH[h.severity] * H, state: 'open', comments: [] });
+  }
+  // exceptions people worked on whose condition has since cleared stay visible as "cleared"
+  for (const [id, evs] of flow) {
+    if (out.has(id)) continue;
+    const parts = id.split(':');
+    const shipmentId = parts[1];
+    if (!shipments.has(shipmentId)) continue;
+    out.set(id, {
+      id,
+      shipmentId,
+      rule: parts[parts.length - 2],
+      title: ruleName(parts[parts.length - 2]),
+      detail: 'The condition that raised this exception is no longer true.',
+      severity: 'low',
+      legSeq: Number(parts[parts.length - 1]),
+      openedAt: evs[0].recordedAt,
+      ackDueAt: evs[0].recordedAt,
+      resolveDueAt: evs[0].recordedAt,
+      state: 'cleared',
+      comments: [],
+    });
+  }
+  for (const [id, evs] of flow) {
+    const x = out.get(id);
+    if (!x) continue;
+    for (const e of evs) {
+      if (e.type === 'EXC_ACK') {
+        if (x.state === 'open') x.state = 'acknowledged';
+        x.ackedAt ??= e.recordedAt;
+        x.ackedBy ??= e.actor;
+      } else if (e.type === 'EXC_ASSIGN') {
+        x.assignee = e.assignee;
+        if (x.state === 'open') x.state = 'acknowledged';
+        x.ackedAt ??= e.recordedAt;
+        x.ackedBy ??= e.actor;
+      } else if (e.type === 'EXC_COMMENT') x.comments.push({ at: e.recordedAt, by: e.actor, text: e.text });
+      else if (e.type === 'AI_DRAFT') x.comments.push({ at: e.recordedAt, by: e.actor, text: `Escalation drafted with AI: “${e.subject}”${e.gmailDraftId ? ' (saved to Gmail drafts)' : ''}` });
+      else if (e.type === 'EXC_RESOLVE') {
+        x.state = 'resolved';
+        x.resolvedAt = e.recordedAt;
+        x.resolvedBy = e.actor;
+        x.reason = e.reason;
+        if (e.text) x.comments.push({ at: e.recordedAt, by: e.actor, text: e.text });
+      }
+    }
+  }
+  // a resolved exception whose condition is still live and got worse re-opens? Keep it resolved:
+  // the person made a call; the audit trail records it.
+  const sevRank: Record<Severity, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+  return [...out.values()].sort(
+    (a, b) => slaDue(a) - slaDue(b) || sevRank[a.severity] - sevRank[b.severity],
+  );
+}
+
+export function slaDue(x: ExceptionState) {
+  return x.state === 'open' ? x.ackDueAt : x.resolveDueAt;
+}
+
+export function isBreached(x: ExceptionState, now: number) {
+  if (x.state === 'resolved' || x.state === 'cleared') return false;
+  return now > slaDue(x);
+}

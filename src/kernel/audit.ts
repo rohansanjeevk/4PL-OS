@@ -1,0 +1,505 @@
+// Freight audit & pay: rate cards, FX, invoices, three-way match (invoice vs contract vs events),
+// disputes, approvals, accruals. All of it projected from the same event log.
+import type { KernelEvent, Mode, ShipmentState } from './types';
+import { LOC, PARTY, PARTIES } from './ref';
+import { D, H, hash, rng } from './ids';
+import { fxRate, quote, type Ccy, type Equipment, type LoadState } from './orders';
+import { PROFILES, eligibleParties } from './sim';
+import { buildIndex } from './intake';
+
+// ---------- types ----------
+export type ChargeCode = 'BASE' | 'FUEL' | 'THC' | 'DO' | 'DOC' | 'DEMURRAGE' | 'STORAGE' | 'DETENTION' | 'TAX' | 'OTHER';
+export const CHARGE_LABEL: Record<ChargeCode, string> = {
+  BASE: 'Base freight',
+  FUEL: 'Fuel / bunker surcharge',
+  THC: 'Terminal handling',
+  DO: 'Delivery order fee',
+  DOC: 'Documentation fee',
+  DEMURRAGE: 'Demurrage (port storage)',
+  STORAGE: 'Airport storage',
+  DETENTION: 'Detention',
+  TAX: 'GST / tax',
+  OTHER: 'Other charge',
+};
+
+export interface RateCharge {
+  code: ChargeCode;
+  amount: number;
+  ccy: Ccy;
+  per: 'shipment' | 'container' | 'kg';
+}
+export interface RateCard {
+  id: string;
+  version: number;
+  partyId: string;
+  from: string;
+  to: string;
+  mode: Mode;
+  ccy: Ccy;
+  basis: 'container' | 'kg' | 'trip' | 'pallet-day';
+  base: Record<string, number>; // equipment type -> amount per unit; '*' for any
+  charges: RateCharge[];
+  demurrage?: { freeDays: number; perDay: number; ccy: Ccy };
+  storage?: { freeHours: number; perKgDay: number; ccy: Ccy };
+  validFrom: number;
+  validTo: number;
+}
+export interface InvoiceLine {
+  n: number;
+  code: ChargeCode;
+  description: string;
+  ref: string;
+  amount: number;
+}
+export interface Invoice {
+  id: string;
+  partyId: string;
+  number: string;
+  date: number;
+  ccy: Ccy;
+  lines: InvoiceLine[];
+  total: number;
+  docRef?: string;
+}
+
+export type AuditEvent =
+  | { type: 'RATECARD_PUBLISHED'; card: RateCard }
+  | { type: 'FX_RATE_SET'; ccy: Ccy; rate: number; date: number }
+  | { type: 'INVOICE_RECEIVED'; invoice: Invoice }
+  | { type: 'INVOICE_LINE_OVERRIDE'; invoiceId: string; line: number; reason: string }
+  | { type: 'INVOICE_APPROVED'; invoiceId: string; amount: number; note?: string }
+  | { type: 'INVOICE_DISPUTED'; invoiceId: string; lines: number[]; amount: number; note: string }
+  | { type: 'DISPUTE_SETTLED'; invoiceId: string; credit: number; note?: string }
+  | { type: 'INVOICE_EXPORTED'; invoiceIds: string[]; batch: string };
+
+type Ev<T extends AuditEvent['type']> = Extract<KernelEvent, { type: T }>;
+
+// ---------- money helpers ----------
+export const conv = (v: number, from: Ccy, to: Ccy) => (from === to ? v : (v * fxRate(from)) / fxRate(to));
+export const money = (v: number, c: Ccy) => new Intl.NumberFormat(c === 'INR' ? 'en-IN' : 'en-GB', { style: 'currency', currency: c, maximumFractionDigits: c === 'INR' ? 0 : 2 }).format(v);
+
+export function chargeFromText(t: string): ChargeCode {
+  const s = t.toLowerCase();
+  if (/gst|igst|cgst|sgst|vat|\btax\b/.test(s)) return 'TAX';
+  if (/demurr|port storage|ground rent/.test(s)) return 'DEMURRAGE';
+  if (/detention/.test(s)) return 'DETENTION';
+  if (/storage|warehous/.test(s) && !/port/.test(s)) return 'STORAGE';
+  if (/baf|bunker|fuel|fsc|myc/.test(s)) return 'FUEL';
+  if (/thc|terminal/.test(s)) return 'THC';
+  if (/delivery order|\bdo\b|d\.o\./.test(s)) return 'DO';
+  if (/doc|b\/l fee|bl fee|awb fee/.test(s)) return 'DOC';
+  if (/freight|transport|haulage|trucking|base|line haul|carriage|ocean|air/.test(s)) return 'BASE';
+  return 'OTHER';
+}
+
+// ---------- rate cards from the market (seed) ----------
+export function marketCards(now: number): RateCard[] {
+  const out: RateCard[] = [];
+  const seen = new Set<string>();
+  for (const p of PROFILES)
+    p.legs.forEach((leg) => {
+      for (const party of eligibleParties(leg.mode, leg.from)) {
+        const id = `rc:${party.id}:${leg.from}:${leg.to}`;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const tpl = { mode: leg.mode, from: leg.from, to: leg.to, transitH: leg.transitH };
+        const eq = (type: string, mode: Mode): Equipment => ({ mode, type, count: 1, utilVol: 0, utilWt: 0, label: '' });
+        let base: Record<string, number> = {};
+        let basis: RateCard['basis'] = 'trip';
+        let ccy: Ccy = 'INR';
+        const charges: RateCharge[] = [];
+        let demurrage: RateCard['demurrage'];
+        let storage: RateCard['storage'];
+        if (leg.mode === 'ocean') {
+          basis = 'container';
+          ccy = 'USD';
+          base = Object.fromEntries(['20GP', '40GP', '40HC'].map((t) => [t, quote(party.id, tpl, eq(t, 'ocean'), 1, 1, p.id).rate]));
+          charges.push({ code: 'FUEL', amount: 95, ccy: 'USD', per: 'container' }, { code: 'DOC', amount: 45, ccy: 'USD', per: 'shipment' });
+          if (LOC[leg.to].country === 'IN') charges.push({ code: 'THC', amount: 7800, ccy: 'INR', per: 'container' }, { code: 'DO', amount: 4500, ccy: 'INR', per: 'shipment' });
+          else charges.push({ code: 'THC', amount: 210, ccy: 'EUR', per: 'container' });
+          demurrage = { freeDays: 4, perDay: 85, ccy: 'USD' };
+        } else if (leg.mode === 'air') {
+          basis = 'kg';
+          ccy = 'USD';
+          const q = quote(party.id, tpl, eq('Loose', 'air'), 1000, 1, p.id);
+          base = { '*': +(q.rate / 1000).toFixed(2) };
+          charges.push({ code: 'FUEL', amount: 0.55, ccy: 'USD', per: 'kg' }, { code: 'DOC', amount: 35, ccy: 'USD', per: 'shipment' });
+          storage = { freeHours: 48, perKgDay: 4.5, ccy: 'INR' };
+        } else if (leg.mode === 'warehouse') {
+          basis = 'pallet-day';
+          base = { '*': 38 };
+        } else {
+          const q = quote(party.id, tpl, eq('32 ft MXL (15 t)', 'road'), 1, 1, p.id);
+          ccy = q.ccy;
+          base = { '*': q.rate };
+        }
+        out.push({ id, version: 1, partyId: party.id, from: leg.from, to: leg.to, mode: leg.mode, ccy, basis, base, charges, demurrage, storage, validFrom: now - 180 * D, validTo: now + 185 * D });
+      }
+    });
+  return out;
+}
+
+// ---------- contract basis for one leg of one shipment ----------
+export interface Expected {
+  code: ChargeCode;
+  amount: number;
+  ccy: Ccy;
+  why: string;
+}
+export interface LegContract {
+  shipmentId: string;
+  legSeq: number;
+  partyId: string;
+  source: 'tender' | 'ratecard' | 'none';
+  allIn: boolean;
+  card?: { id: string; version: number; publishedBy: string; publishedAt: number };
+  expected: Expected[];
+  evidenceMissing: ChargeCode[];
+  delivered: boolean;
+}
+
+export interface CardState extends RateCard {
+  publishedBy: string;
+  publishedAt: number;
+  history: { version: number; publishedBy: string; publishedAt: number }[];
+}
+
+function unitsFor(_s: ShipmentState, load?: LoadState) {
+  return load?.equipment.mode === 'ocean' || load?.equipment.mode === 'road' ? load.equipment.count : 1;
+}
+
+export function legContract(s: ShipmentState, legSeq: number, cards: Map<string, CardState>, loadByShipment: Map<string, LoadState>): LegContract {
+  const leg = s.legs.find((l) => l.seq === legSeq)!;
+  const load = loadByShipment.get(s.id);
+  const tender = load?.legs.find((l) => l.seq === legSeq)?.accepted;
+  const card = cards.get(`rc:${leg.partyId}:${leg.from}:${leg.to}`);
+  const units = unitsFor(s, load);
+  const eqType = String(leg.details.equipment ?? load?.equipment.type ?? '40HC');
+  const out: LegContract = { shipmentId: s.id, legSeq, partyId: leg.partyId, source: 'none', allIn: false, expected: [], evidenceMissing: [], delivered: leg.milestones[leg.milestones.length - 1].act != null };
+  if (card) out.card = { id: card.id, version: card.version, publishedBy: card.publishedBy, publishedAt: card.publishedAt };
+  if (tender && tender.partyId === leg.partyId) {
+    out.source = 'tender';
+    out.allIn = true;
+    out.expected.push({ code: 'BASE', amount: tender.rate, ccy: tender.ccy, why: `Accepted tender on ${load!.ref}: ${money(tender.rate, tender.ccy)} all-in` });
+  } else if (card) {
+    out.source = 'ratecard';
+    const per = card.base[eqType] ?? card.base['*'] ?? Object.values(card.base)[0] ?? 0;
+    const qty = card.basis === 'kg' ? s.plan.weightKg : card.basis === 'pallet-day' ? Math.max(1, Number(leg.details.pallets ?? 10)) * Math.max(1, Math.round((leg.milestones[leg.milestones.length - 1].plannedAt - leg.milestones[0].plannedAt) / D)) : units;
+    out.expected.push({ code: 'BASE', amount: per * qty, ccy: card.ccy, why: `Rate card v${card.version}: ${money(per, card.ccy)} per ${card.basis === 'kg' ? 'kg' : card.basis === 'container' ? eqType : card.basis} × ${qty.toLocaleString('en-IN')}` });
+    for (const c of card.charges) {
+      const q = c.per === 'container' ? units : c.per === 'kg' ? s.plan.weightKg : 1;
+      out.expected.push({ code: c.code, amount: c.amount * q, ccy: c.ccy, why: `Rate card v${card.version}: ${money(c.amount, c.ccy)} per ${c.per}${q > 1 ? ` × ${q.toLocaleString('en-IN')}` : ''}` });
+    }
+  }
+  // event-derived accessorials: payable under either basis, computed from our own milestones
+  const terms = card ?? undefined;
+  if (leg.mode === 'ocean') {
+    const disc = leg.milestones.find((m) => m.code === 'DISCHARGED')?.act;
+    const out_ = leg.milestones.find((m) => m.code === 'AVAILABLE')?.act;
+    const dm = terms?.demurrage ?? { freeDays: 4, perDay: 85, ccy: 'USD' as Ccy };
+    if (disc && out_) {
+      const days = Math.ceil((out_ - disc) / D);
+      const over = Math.max(0, days - dm.freeDays);
+      out.expected.push({ code: 'DEMURRAGE', amount: over * dm.perDay * units, ccy: dm.ccy, why: `Discharged → gate-out ${days} d (from events), ${dm.freeDays} free → ${over} chargeable d × ${money(dm.perDay, dm.ccy)} × ${units}` });
+    } else out.evidenceMissing.push('DEMURRAGE');
+  }
+  if (leg.mode === 'air') {
+    const arr = leg.milestones.find((m) => m.code === 'ARRIVED')?.act;
+    const av = leg.milestones.find((m) => m.code === 'AVAILABLE')?.act;
+    const st = terms?.storage ?? { freeHours: 48, perKgDay: 4.5, ccy: 'INR' as Ccy };
+    if (arr && av) {
+      const h = (av - arr) / H;
+      const days = Math.max(0, Math.ceil((h - st.freeHours) / 24));
+      out.expected.push({ code: 'STORAGE', amount: days * st.perKgDay * s.plan.weightKg, ccy: st.ccy, why: `Arrival → release ${Math.round(h)} h (from events), ${st.freeHours} h free → ${days} chargeable d` });
+    } else out.evidenceMissing.push('STORAGE');
+  }
+  return out;
+}
+
+// ---------- the match ----------
+export type LineStatus = 'ok' | 'over' | 'under' | 'included' | 'unexpected' | 'no-evidence' | 'duplicate' | 'unmatched' | 'pass' | 'accepted';
+export interface LineMatch extends InvoiceLine {
+  status: LineStatus;
+  shipmentId?: string;
+  legSeq?: number;
+  expected?: number; // in invoice currency
+  variance: number; // billed - expected, invoice currency (positive = overbilled)
+  why: string;
+  override?: string;
+}
+export type InvoiceStatus = 'Clean' | 'Review' | 'Disputed' | 'Approved' | 'Exported';
+export interface InvoiceState extends Invoice {
+  receivedAt: number;
+  receivedBy: string;
+  source: string;
+  matches: LineMatch[];
+  holds: string[];
+  status: InvoiceStatus;
+  overbilled: number; // invoice ccy, sum of positive variance on flagged lines
+  overbilledInr: number;
+  approvedAmount?: number;
+  approvedBy?: string;
+  approvedAt?: number;
+  dispute?: { lines: number[]; amount: number; note: string; by: string; at: number };
+  credit?: number;
+  exportBatch?: string;
+  duplicateOf?: string;
+  usesCardsBy: { by: string; at: number }[];
+}
+
+const TOL: Record<ChargeCode, { pct: number; absInr: number }> = {
+  BASE: { pct: 0.02, absInr: 500 },
+  FUEL: { pct: 0.05, absInr: 300 },
+  THC: { pct: 0.03, absInr: 300 },
+  DO: { pct: 0.03, absInr: 200 },
+  DOC: { pct: 0.05, absInr: 200 },
+  DEMURRAGE: { pct: 0.05, absInr: 500 },
+  STORAGE: { pct: 0.05, absInr: 300 },
+  DETENTION: { pct: 0.05, absInr: 500 },
+  TAX: { pct: 1, absInr: 1e12 },
+  OTHER: { pct: 0, absInr: 0 },
+};
+
+export function projectAudit(events: KernelEvent[], shipments: Map<string, ShipmentState>, loads: Map<string, LoadState>) {
+  const cards = new Map<string, CardState>();
+  const fx: { ccy: Ccy; rate: number; date: number; by: string; at: number }[] = [];
+  const invoices = new Map<string, InvoiceState>();
+  const flow: KernelEvent[] = [];
+  for (const e of events) {
+    switch (e.type) {
+      case 'RATECARD_PUBLISHED': {
+        const c = (e as Ev<'RATECARD_PUBLISHED'>).card;
+        const prev = cards.get(c.id);
+        const history = [...(prev?.history ?? []), { version: c.version, publishedBy: e.actor, publishedAt: e.recordedAt }];
+        if (!prev || c.version >= prev.version) cards.set(c.id, { ...c, publishedBy: e.actor, publishedAt: e.recordedAt, history });
+        break;
+      }
+      case 'FX_RATE_SET': {
+        const f = e as Ev<'FX_RATE_SET'>;
+        fx.push({ ccy: f.ccy, rate: f.rate, date: f.date, by: e.actor, at: e.recordedAt });
+        break;
+      }
+      case 'INVOICE_RECEIVED': {
+        const inv = (e as Ev<'INVOICE_RECEIVED'>).invoice;
+        invoices.set(inv.id, { ...inv, receivedAt: e.recordedAt, receivedBy: e.actor, source: e.source, matches: [], holds: [], status: 'Review', overbilled: 0, overbilledInr: 0, usesCardsBy: [] });
+        break;
+      }
+      case 'INVOICE_LINE_OVERRIDE':
+      case 'INVOICE_APPROVED':
+      case 'INVOICE_DISPUTED':
+      case 'DISPUTE_SETTLED':
+      case 'INVOICE_EXPORTED':
+        flow.push(e);
+        break;
+    }
+  }
+  return { cards, fx, invoices, flow, shipments, loads };
+}
+
+/** Run the match. Separate from projectAudit so FX can be applied first. */
+export function matchInvoices(p: ReturnType<typeof projectAudit>) {
+  const { cards, invoices, flow, shipments, loads } = p;
+  const idx = buildIndex([...shipments.values()]);
+  const loadByShipment = new Map<string, LoadState>();
+  for (const l of loads.values()) if (l.shipmentId) loadByShipment.set(l.shipmentId, l);
+  const norm = (s: string) => s.toUpperCase().replace(/[\s-]/g, '');
+  const findShipment = (ref: string) => {
+    for (const t of ['container', 'mbl', 'mawb', 'hbl', 'hawb', 'lr', 'eway', 'po', 'shipment']) {
+      const hit = idx.get(`${t}:${norm(ref)}`);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  const overrides = new Map<string, Map<number, string>>();
+  for (const e of flow)
+    if (e.type === 'INVOICE_LINE_OVERRIDE') {
+      const o = e as Ev<'INVOICE_LINE_OVERRIDE'>;
+      const m = overrides.get(o.invoiceId) ?? new Map();
+      m.set(o.line, o.reason);
+      overrides.set(o.invoiceId, m);
+    }
+
+  const list = [...invoices.values()].sort((a, b) => a.receivedAt - b.receivedAt);
+  const seenNumber = new Map<string, string>(); // party|number -> invoice id
+  const billed = new Map<string, string>(); // shipment|leg|code -> invoice id (first)
+  const contracts = new Map<string, LegContract>();
+  const contractFor = (sid: string, seq: number) => {
+    const key = `${sid}|${seq}`;
+    let c = contracts.get(key);
+    if (!c) contracts.set(key, (c = legContract(shipments.get(sid)!, seq, cards, loadByShipment)));
+    return c;
+  };
+
+  for (const inv of list) {
+    const ov = overrides.get(inv.id);
+    const numKey = `${inv.partyId}|${norm(inv.number)}`;
+    if (seenNumber.has(numKey)) inv.duplicateOf = seenNumber.get(numKey);
+    else seenNumber.set(numKey, inv.id);
+    const used = new Set<string>();
+    inv.matches = inv.lines.map((ln) => {
+      const base: LineMatch = { ...ln, status: 'unmatched', variance: 0, why: '' };
+      if (inv.duplicateOf) return { ...base, status: 'duplicate', variance: ln.amount, why: `Invoice number already received (${inv.number})` };
+      if (ln.code === 'TAX') return { ...base, status: 'pass', why: 'Tax is passed through, not audited' };
+      const sid = findShipment(ln.ref);
+      if (!sid) return { ...base, why: `No shipment matches “${ln.ref}”` };
+      const s = shipments.get(sid)!;
+      const leg = s.legs.find((l) => l.partyId === inv.partyId);
+      if (!leg) return { ...base, shipmentId: sid, status: 'unexpected', variance: ln.amount, why: `${PARTY[inv.partyId]?.name ?? inv.partyId} didn’t carry any leg of ${s.plan.ref}` };
+      const c = contractFor(sid, leg.seq);
+      if (c.card && c.source === 'ratecard') used.add(`${c.card.publishedBy}|${c.card.publishedAt}`);
+      const bk = `${sid}|${leg.seq}|${ln.code}`;
+      const first = billed.get(bk);
+      if (first && first !== inv.id) return { ...base, shipmentId: sid, legSeq: leg.seq, status: 'duplicate', variance: ln.amount, why: `Already billed on invoice ${invoices.get(first)?.number}` };
+      billed.set(bk, inv.id);
+      const exp = c.expected.find((x) => x.code === ln.code);
+      let m: LineMatch;
+      if (!exp) {
+        if (c.allIn && (ln.code === 'FUEL' || ln.code === 'THC' || ln.code === 'DO' || ln.code === 'DOC'))
+          m = { ...base, shipmentId: sid, legSeq: leg.seq, status: 'included', expected: 0, variance: ln.amount, why: 'Included in the all-in tender rate' };
+        else if (c.evidenceMissing.includes(ln.code)) m = { ...base, shipmentId: sid, legSeq: leg.seq, status: 'no-evidence', why: 'The milestones that prove this charge haven’t been reported yet' };
+        else if (c.source === 'none') m = { ...base, shipmentId: sid, legSeq: leg.seq, status: 'no-evidence', why: 'No rate card or tender for this carrier and lane' };
+        else m = { ...base, shipmentId: sid, legSeq: leg.seq, status: 'unexpected', expected: 0, variance: ln.amount, why: `No contract basis for “${ln.description}”` };
+      } else {
+        const e = conv(exp.amount, exp.ccy, inv.ccy);
+        const tol = Math.max(TOL[ln.code].pct * e, conv(TOL[ln.code].absInr, 'INR', inv.ccy));
+        const v = ln.amount - e;
+        m = { ...base, shipmentId: sid, legSeq: leg.seq, expected: e, variance: v, status: Math.abs(v) <= tol ? 'ok' : v > 0 ? 'over' : 'under', why: exp.why + (exp.ccy !== inv.ccy ? ` (converted at ${fxRate(exp.ccy)}/${fxRate(inv.ccy)})` : '') };
+        if (ln.code === 'BASE' && !c.delivered) inv.holds.push(`${s.plan.ref}: billed before delivery`);
+      }
+      if (ov?.has(ln.n)) m = { ...m, status: 'accepted', override: ov.get(ln.n) };
+      return m;
+    });
+    // POD hold
+    for (const sid of new Set(inv.matches.map((m) => m.shipmentId).filter(Boolean) as string[])) {
+      const s = shipments.get(sid)!;
+      if (s.actualDelivery && !s.podUploaded && s.legs[s.legs.length - 1].partyId === inv.partyId) inv.holds.push(`${s.plan.ref}: proof of delivery not received`);
+    }
+    inv.holds = [...new Set(inv.holds)];
+    inv.usesCardsBy = [...used].map((u) => ({ by: u.split('|')[0], at: Number(u.split('|')[1]) }));
+    const flagged = inv.matches.filter((m) => m.status === 'over' || m.status === 'included' || m.status === 'unexpected' || m.status === 'duplicate');
+    inv.overbilled = flagged.reduce((a, m) => a + Math.max(0, m.variance), 0);
+    inv.overbilledInr = conv(inv.overbilled, inv.ccy, 'INR');
+    const clean = !inv.holds.length && inv.matches.every((m) => m.status === 'ok' || m.status === 'pass' || m.status === 'accepted' || m.status === 'under');
+    inv.status = clean ? 'Clean' : 'Review';
+  }
+  for (const e of flow) {
+    const id = (e as { invoiceId?: string }).invoiceId;
+    const inv = id ? invoices.get(id) : undefined;
+    if (e.type === 'INVOICE_APPROVED' && inv) {
+      inv.status = 'Approved';
+      inv.approvedAmount = (e as Ev<'INVOICE_APPROVED'>).amount;
+      inv.approvedBy = e.actor;
+      inv.approvedAt = e.recordedAt;
+    } else if (e.type === 'INVOICE_DISPUTED' && inv && inv.status !== 'Approved' && inv.status !== 'Exported') {
+      const d = e as Ev<'INVOICE_DISPUTED'>;
+      inv.status = 'Disputed';
+      inv.dispute = { lines: d.lines, amount: d.amount, note: d.note, by: e.actor, at: e.recordedAt };
+    } else if (e.type === 'DISPUTE_SETTLED' && inv) {
+      const d = e as Ev<'DISPUTE_SETTLED'>;
+      inv.credit = d.credit;
+      inv.status = 'Approved';
+      inv.approvedAmount = inv.total - d.credit;
+      inv.approvedBy = e.actor;
+      inv.approvedAt = e.recordedAt;
+    } else if (e.type === 'INVOICE_EXPORTED') {
+      const x = e as Ev<'INVOICE_EXPORTED'>;
+      for (const iid of x.invoiceIds) {
+        const i = invoices.get(iid);
+        if (i && i.status === 'Approved') {
+          i.status = 'Exported';
+          i.exportBatch = x.batch;
+        }
+      }
+    }
+  }
+  return { invoices: list.reverse(), contracts, contractFor, loadByShipment };
+}
+
+// ---------- accruals: delivered or moving, not yet approved ----------
+export interface AccrualRow {
+  shipmentId: string;
+  legSeq: number;
+  partyId: string;
+  month: string; // yyyy-mm of delivery (actual or predicted)
+  expectedInr: number;
+  invoicedInr: number;
+  state: 'accrue' | 'invoiced';
+}
+export function accruals(shipments: Map<string, ShipmentState>, contractFor: (sid: string, seq: number) => LegContract, invoices: InvoiceState[]): AccrualRow[] {
+  const approved = new Map<string, number>();
+  for (const inv of invoices)
+    if (inv.status === 'Approved' || inv.status === 'Exported')
+      for (const m of inv.matches) if (m.shipmentId && m.legSeq) approved.set(`${m.shipmentId}|${m.legSeq}`, (approved.get(`${m.shipmentId}|${m.legSeq}`) ?? 0) + conv(m.amount, inv.ccy, 'INR'));
+  const rows: AccrualRow[] = [];
+  for (const s of shipments.values()) {
+    for (const l of s.legs) {
+      if (!l.milestones.some((m) => m.act != null)) continue;
+      const c = contractFor(s.id, l.seq);
+      if (c.source === 'none') continue;
+      const exp = c.expected.reduce((a, x) => a + conv(x.amount, x.ccy, 'INR'), 0);
+      const inv = approved.get(`${s.id}|${l.seq}`) ?? 0;
+      const t = l.milestones[l.milestones.length - 1].act ?? s.predictedEta;
+      const d = new Date(t);
+      rows.push({ shipmentId: s.id, legSeq: l.seq, partyId: l.partyId, month: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, expectedInr: exp, invoicedInr: inv, state: inv > 0 ? 'invoiced' : 'accrue' });
+    }
+  }
+  return rows;
+}
+
+// ---------- simulated carrier invoices ----------
+export function simInvoices(shipments: Map<string, ShipmentState>, contractFor: (sid: string, seq: number) => LegContract, existing: InvoiceState[], now: number, max = 30): Invoice[] {
+  const have = new Set(existing.flatMap((i) => i.matches.map((m) => `${m.shipmentId}|${i.partyId}`)));
+  const out: Invoice[] = [];
+  const dupPool: Invoice[] = [];
+  for (const s of [...shipments.values()].sort((a, b) => (a.actualDelivery ?? 0) - (b.actualDelivery ?? 0))) {
+    if (out.length >= max) break;
+    for (const l of s.legs) {
+      const end = l.milestones[l.milestones.length - 1].act;
+      if (end == null || have.has(`${s.id}|${l.partyId}`)) continue;
+      const r = rng(Number.parseInt(hash(`inv:${s.id}:${l.seq}`).slice(0, 8), 36) >>> 0);
+      const date = end + (1 + r() * 5) * D;
+      if (date > now) continue;
+      const c = contractFor(s.id, l.seq);
+      if (c.source === 'none') continue;
+      const party = PARTY[l.partyId];
+      const ccy = c.expected[0]?.ccy ?? 'INR';
+      const ref = String(l.details.container ?? s.plan.refs.MAWB ?? l.details.lr ?? s.plan.ref);
+      const lines: InvoiceLine[] = [];
+      for (const e of c.expected) {
+        if (e.amount <= 0) continue;
+        lines.push({ n: lines.length + 1, code: e.code, description: CHARGE_LABEL[e.code], ref, amount: +conv(e.amount, e.ccy, ccy).toFixed(2) });
+      }
+      const roll = r();
+      if (roll < 0.62) {
+        /* clean */
+      } else if (roll < 0.74) {
+        const b = lines.find((x) => x.code === 'BASE');
+        if (b) b.amount = +(b.amount * (1.03 + r() * 0.09)).toFixed(2);
+      } else if (roll < 0.84) {
+        const dm = lines.find((x) => x.code === 'DEMURRAGE' || x.code === 'STORAGE');
+        if (dm) dm.amount = +(dm.amount + conv(85 * (2 + Math.floor(r() * 3)), 'USD', ccy)).toFixed(2);
+        else if (l.mode === 'road') lines.push({ n: lines.length + 1, code: 'DETENTION', description: 'Truck detention at unloading, 8 h', ref, amount: +conv(2400, 'INR', ccy).toFixed(2) });
+        else lines.push({ n: lines.length + 1, code: 'OTHER', description: 'Handling surcharge', ref, amount: +conv(120, 'USD', ccy).toFixed(2) });
+      } else if (roll < 0.9) {
+        if (c.allIn) lines.push({ n: lines.length + 1, code: 'THC', description: 'Terminal handling charges', ref, amount: +conv(7800, 'INR', ccy).toFixed(2) });
+        else lines.push({ n: lines.length + 1, code: 'OTHER', description: 'Congestion surcharge', ref, amount: +conv(150, 'USD', ccy).toFixed(2) });
+      } else if (roll < 0.97) {
+        const b = lines.find((x) => x.code === 'BASE');
+        if (b) b.amount = +(b.amount * (0.985 + r() * 0.01)).toFixed(2); // small under-billing within tolerance
+      }
+      if (ccy === 'INR' && l.mode === 'road' && LOC[l.from].country === 'IN') {
+        const sub = lines.reduce((a, x) => a + x.amount, 0);
+        lines.push({ n: lines.length + 1, code: 'TAX', description: 'GST 12% (GTA)', ref, amount: +(sub * 0.12).toFixed(2) });
+      }
+      const inv: Invoice = { id: `I${hash(`inv:${s.id}:${l.seq}`).slice(0, 9).toUpperCase()}`, partyId: l.partyId, number: `${party.code}-${String(Math.floor(r() * 9e6) + 1e6)}`, date, ccy, lines, total: +lines.reduce((a, x) => a + x.amount, 0).toFixed(2) };
+      out.push(inv);
+      if (r() < 0.05) dupPool.push(inv);
+      if (out.length >= max) break;
+    }
+  }
+  // a carrier re-sends an invoice it already sent
+  for (const d of dupPool.slice(0, 2)) out.push({ ...d, id: `I${hash(`dup:${d.id}`).slice(0, 9).toUpperCase()}`, date: d.date + 3 * D });
+  return out;
+}
+
+export const partyList = PARTIES;

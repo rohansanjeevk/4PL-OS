@@ -1,0 +1,126 @@
+import type { MilestoneCode, Mode } from './types';
+
+// Reference data: locations (UN/LOCODE, IATA, India sites), parties, clients.
+// These are catalogs, not seed data: they ship with the code like a code list.
+
+export interface Location {
+  id: string;
+  name: string;
+  code: string; // UN/LOCODE, IATA or internal site code
+  kind: 'port' | 'airport' | 'dc' | 'plant' | 'customer';
+  country: string;
+  lat: number;
+  lon: number;
+  tz: string;
+}
+
+export const LOCATIONS: Location[] = [
+  { id: 'INNSA', name: 'Nhava Sheva (JNPT)', code: 'INNSA', kind: 'port', country: 'IN', lat: 18.95, lon: 72.95, tz: 'Asia/Kolkata' },
+  { id: 'INMUN', name: 'Mundra', code: 'INMUN', kind: 'port', country: 'IN', lat: 22.74, lon: 69.7, tz: 'Asia/Kolkata' },
+  { id: 'INMAA', name: 'Chennai port', code: 'INMAA', kind: 'port', country: 'IN', lat: 13.1, lon: 80.3, tz: 'Asia/Kolkata' },
+  { id: 'CNSHA', name: 'Shanghai', code: 'CNSHA', kind: 'port', country: 'CN', lat: 31.23, lon: 121.47, tz: 'Asia/Shanghai' },
+  { id: 'SGSIN', name: 'Singapore', code: 'SGSIN', kind: 'port', country: 'SG', lat: 1.26, lon: 103.84, tz: 'Asia/Singapore' },
+  { id: 'AEJEA', name: 'Jebel Ali', code: 'AEJEA', kind: 'port', country: 'AE', lat: 25.01, lon: 55.06, tz: 'Asia/Dubai' },
+  { id: 'NLRTM', name: 'Rotterdam', code: 'NLRTM', kind: 'port', country: 'NL', lat: 51.95, lon: 4.14, tz: 'Europe/Amsterdam' },
+  { id: 'DEHAM', name: 'Hamburg', code: 'DEHAM', kind: 'port', country: 'DE', lat: 53.54, lon: 9.97, tz: 'Europe/Berlin' },
+  { id: 'BOM', name: 'Mumbai airport', code: 'BOM', kind: 'airport', country: 'IN', lat: 19.09, lon: 72.87, tz: 'Asia/Kolkata' },
+  { id: 'DEL', name: 'Delhi airport', code: 'DEL', kind: 'airport', country: 'IN', lat: 28.56, lon: 77.1, tz: 'Asia/Kolkata' },
+  { id: 'MAA', name: 'Chennai airport', code: 'MAA', kind: 'airport', country: 'IN', lat: 12.99, lon: 80.17, tz: 'Asia/Kolkata' },
+  { id: 'FRA', name: 'Frankfurt airport', code: 'FRA', kind: 'airport', country: 'DE', lat: 50.03, lon: 8.56, tz: 'Europe/Berlin' },
+  { id: 'DXB', name: 'Dubai airport', code: 'DXB', kind: 'airport', country: 'AE', lat: 25.25, lon: 55.36, tz: 'Asia/Dubai' },
+  { id: 'JFK', name: 'New York JFK', code: 'JFK', kind: 'airport', country: 'US', lat: 40.64, lon: -73.78, tz: 'America/New_York' },
+  { id: 'BHW', name: 'Bhiwandi DC', code: 'IN-BHW-01', kind: 'dc', country: 'IN', lat: 19.3, lon: 73.06, tz: 'Asia/Kolkata' },
+  { id: 'GGN', name: 'Gurugram DC', code: 'IN-GGN-01', kind: 'dc', country: 'IN', lat: 28.46, lon: 77.03, tz: 'Asia/Kolkata' },
+  { id: 'BLR', name: 'Bengaluru DC', code: 'IN-BLR-02', kind: 'dc', country: 'IN', lat: 13.03, lon: 77.6, tz: 'Asia/Kolkata' },
+  { id: 'PNQ', name: 'Pune plant', code: 'IN-PNQ-P1', kind: 'plant', country: 'IN', lat: 18.62, lon: 73.8, tz: 'Asia/Kolkata' },
+  { id: 'CHN', name: 'Sriperumbudur plant', code: 'IN-CHN-P2', kind: 'plant', country: 'IN', lat: 12.97, lon: 79.95, tz: 'Asia/Kolkata' },
+  { id: 'DUS', name: 'Duisburg consignee', code: 'DE-DUS-C1', kind: 'customer', country: 'DE', lat: 51.43, lon: 6.76, tz: 'Europe/Berlin' },
+  { id: 'NWK', name: 'Newark consignee', code: 'US-NWK-C1', kind: 'customer', country: 'US', lat: 40.73, lon: -74.17, tz: 'America/New_York' },
+];
+
+export const LOC: Record<string, Location> = Object.fromEntries(LOCATIONS.map((l) => [l.id, l]));
+
+export interface Party {
+  id: string;
+  name: string;
+  kind: 'ocean' | 'air' | 'road' | 'warehouse';
+  code: string; // SCAC / IATA prefix / GSTIN-like
+  feed: string; // what format their status data arrives in
+}
+
+// Real carrier names are used only as labels for simulated data.
+export const PARTIES: Party[] = [
+  { id: 'MAEU', name: 'Maersk', kind: 'ocean', code: 'MAEU', feed: 'DCSA T&T 2.2' },
+  { id: 'HLCU', name: 'Hapag-Lloyd', kind: 'ocean', code: 'HLCU', feed: 'DCSA T&T 2.2' },
+  { id: 'CMDU', name: 'CMA CGM', kind: 'ocean', code: 'CMDU', feed: 'DCSA T&T 2.2' },
+  { id: 'ONEY', name: 'Ocean Network Express', kind: 'ocean', code: 'ONEY', feed: 'DCSA T&T 2.2' },
+  { id: 'EK', name: 'Emirates SkyCargo', kind: 'air', code: '176', feed: 'IATA Cargo-IMP FSU' },
+  { id: 'LH', name: 'Lufthansa Cargo', kind: 'air', code: '020', feed: 'IATA Cargo-IMP FSU' },
+  { id: 'AI', name: 'Air India Cargo', kind: 'air', code: '098', feed: 'IATA Cargo-IMP FSU' },
+  { id: 'DLV', name: 'Delhivery', kind: 'road', code: 'DLV', feed: 'CSV status export' },
+  { id: 'TCI', name: 'TCI Freight', kind: 'road', code: 'TCI', feed: 'Email status' },
+  { id: 'VRL', name: 'VRL Logistics', kind: 'road', code: 'VRL', feed: 'Email status' },
+  { id: 'EUR', name: 'Rhine Haulage GmbH', kind: 'road', code: 'RHG', feed: 'CSV status export' },
+  { id: 'USR', name: 'Liberty Drayage', kind: 'road', code: 'LBD', feed: 'Email status' },
+  { id: 'W3PL', name: 'Bhiwandi 3PL (contract)', kind: 'warehouse', code: 'W3PL', feed: 'WMS CSV' },
+];
+export const PARTY: Record<string, Party> = Object.fromEntries(PARTIES.map((p) => [p.id, p]));
+
+export interface Client {
+  id: string;
+  name: string;
+  short: string;
+  sla: string;
+}
+// Fictional shippers for the simulator
+export const CLIENTS: Client[] = [
+  { id: 'KES', name: 'Kestrel Home Appliances', short: 'Kestrel', sla: 'standard' },
+  { id: 'AUR', name: 'Aurum Pharma', short: 'Aurum', sla: 'premium' },
+  { id: 'NWA', name: 'Northwind Apparel', short: 'Northwind', sla: 'standard' },
+  { id: 'VEL', name: 'Velo Auto Parts', short: 'Velo', sla: 'standard' },
+];
+export const CLIENT: Record<string, Client> = Object.fromEntries(CLIENTS.map((c) => [c.id, c]));
+
+export const MILESTONE_LABEL: Record<MilestoneCode, string> = {
+  BOOKED: 'Booked',
+  PICKED_UP: 'Picked up',
+  RECEIVED: 'Received at origin',
+  LOADED: 'Loaded',
+  DEPARTED: 'Departed',
+  ARRIVED: 'Arrived',
+  DISCHARGED: 'Discharged',
+  CUSTOMS_CLEARED: 'Customs cleared',
+  AVAILABLE: 'Available',
+  DELIVERED: 'Delivered',
+  WH_IN: 'Warehouse in',
+  WH_OUT: 'Warehouse out',
+};
+
+// Standards map: internal milestone -> standard code per mode (starting map; verify before integration)
+export const STD_CODE: Partial<Record<Mode, Partial<Record<MilestoneCode, string>>>> = {
+  ocean: {
+    RECEIVED: 'DCSA EQ GTIN',
+    LOADED: 'DCSA EQ LOAD',
+    DEPARTED: 'DCSA TR DEPA',
+    ARRIVED: 'DCSA TR ARRI',
+    DISCHARGED: 'DCSA EQ DISC',
+    CUSTOMS_CLEARED: 'DCSA SH (customs)',
+    AVAILABLE: 'DCSA EQ GTOT',
+  },
+  air: {
+    RECEIVED: 'IATA RCS',
+    LOADED: 'IATA MAN',
+    DEPARTED: 'IATA DEP',
+    ARRIVED: 'IATA ARR',
+    DISCHARGED: 'IATA RCF',
+    AVAILABLE: 'IATA NFD',
+    DELIVERED: 'IATA DLV',
+  },
+};
+
+export const MODE_LABEL: Record<Mode, string> = {
+  ocean: 'Ocean',
+  air: 'Air',
+  road: 'Road',
+  warehouse: 'Warehouse',
+};

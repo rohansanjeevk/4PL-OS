@@ -1,0 +1,13 @@
+import { projectEvolve, SEED } from '../../src/kernel/evolve';
+let t=1; const E=(x:any)=>({ id:'e'+t, aggregateId:'evolve', shipmentId:'_evolve', occurredAt:t, recordedAt:t++, source:'manual', actor:'u', ...x });
+const m1={id:'m1',kind:'eta',version:1,title:'a',code:'',parentId:SEED.eta.id,author:'claude',strategyVersion:1,rationale:''};
+const m2={...m1,id:'m2',version:2,parentId:'m1'};
+const evs:any[]=[E({type:'MODULE_PROPOSED',module:m1}),E({type:'MODULE_PROMOTED',moduleId:'m1',kind:'eta',expectedLift:0.1,auto:true}),E({type:'MODULE_PROPOSED',module:m2}),E({type:'MODULE_PROMOTED',moduleId:'m2',kind:'eta',expectedLift:0.1,auto:true})];
+let s=projectEvolve(evs); console.log('active', s.active.eta?.id, s.modules.get('m1')!.status);
+evs.push(E({type:'MODULE_ROLLED_BACK',moduleId:'m2',kind:'eta',reason:'x',auto:true}));
+s=projectEvolve(evs); console.log('after rb', s.active.eta?.id);
+evs.push(E({type:'MODULE_ROLLED_BACK',moduleId:'m1',kind:'eta',reason:'x',auto:true}));
+s=projectEvolve(evs); console.log('after rb2', s.active.eta?.id);
+evs.push(E({type:'WATCH_CLOSED',moduleId:'m1',expectedLift:0.1,realizedLift:0.04,n:6,verdict:'held'}));
+evs.push(E({type:'STRATEGY_PROPOSED',strategy:{version:2,text:'x',rationale:'y',parentVersion:1}}),E({type:'STRATEGY_ADOPTED',version:2,reason:'r'}));
+s=projectEvolve(evs); console.log('trust', s.trust, 'strategy', s.strategy.version);

@@ -1,0 +1,59 @@
+// Data-source seams. Everything the OS knows arrives through one of these. Today most are simulated or
+// manual; moving to production means replacing the provider behind a seam, not touching the apps on top.
+// Rule for new code: apps and engines read from `sources`, never from the simulator directly.
+import type { ShipmentState } from './types';
+import { buildPanel, resetPanel } from './panel';
+import { LIVE_WORLD, type World } from './world';
+
+/** Journeys from the wider network (beyond the shipments tracked in this store), as known at a moment. */
+export interface NetworkFeed {
+  id: string;
+  label: string;
+  simulated: boolean;
+  /** everything the network had reported by `asOf` */
+  load(asOf: number): Promise<{ ships: ShipmentState[]; builtAt: number; ms: number }>;
+  /** forget cached journeys (the upstream data changed) */
+  reset(): void;
+}
+
+const simulatedNetwork: NetworkFeed = {
+  id: 'sim-network',
+  label: 'Simulated network panel',
+  simulated: true,
+  load: (asOf) => buildPanel(asOf),
+  reset: resetPanel,
+};
+
+export const sources: {
+  network: NetworkFeed;
+  /** the simulator's hidden world: an answer key for scoring the radar and the twin. Null in production. */
+  truth: World | null;
+} = {
+  network: simulatedNetwork,
+  truth: LIVE_WORLD,
+};
+
+export type SourceKind = 'simulated' | 'manual' | 'ai' | 'connected';
+export interface SourceRow {
+  area: string;
+  feeds: string;
+  today: string;
+  kind: SourceKind;
+  production: string;
+  seam: string;
+}
+/** the map of inputs: what feeds each one today, and what replaces it in production */
+export const SOURCE_MAP: SourceRow[] = [
+  { area: 'Shipment milestones', feeds: 'Tower, Shipments, Exceptions, Analytics', today: 'Simulator script, plus file imports and manual entry', kind: 'simulated', production: 'Carrier APIs (DCSA Track & Trace, IATA ONE Record / FSU), visibility platforms, EDI 214/315, telematics', seam: 'kernel/intake.ts → toEvents(); every feed becomes MILESTONE events' },
+  { area: 'Truck positions', feeds: 'Network map, Globe, silent-leg rule', today: 'Simulated GPS pings', kind: 'simulated', production: 'Telematics providers, driver app, FASTag / ULIP in India', seam: 'telemetry/{shipmentId} documents' },
+  { area: 'Documents and emails', feeds: 'Intake', today: 'Uploads read by Claude; Gmail search (per viewer)', kind: 'connected', production: 'Shared mailbox ingestion, document capture pipeline, carrier portals', seam: 'kernel/ai.ts → extractText() / extractImages(); staging inbox' },
+  { area: 'Orders', feeds: 'Orders, load planning', today: 'Manual entry, CSV, simulated orders', kind: 'manual', production: 'Client ERP / OMS (SAP, Oracle), EDI 850/940, client portal', seam: 'ORDER_CREATED events' },
+  { area: 'Carrier tender responses', feeds: 'Tendering, scorecards', today: 'Simulated carrier replies; emails classified by Claude', kind: 'simulated', production: 'Carrier portals / APIs, EDI 990, email', seam: 'TENDER_RESPONSE events' },
+  { area: 'Rates and FX', feeds: 'Tendering, freight audit', today: 'Market rate cards generated in-app; FX entered by finance', kind: 'manual', production: 'Contract management, rate APIs, treasury FX feed', seam: 'RATECARD_PUBLISHED and FX_RATE_SET events' },
+  { area: 'Carrier invoices', feeds: 'Freight audit, accruals', today: 'Simulated invoices, uploads read by Claude', kind: 'simulated', production: 'AP inbox, e-invoicing (IRN / Peppol), EDI 210', seam: 'INVOICE_RECEIVED events' },
+  { area: 'Wider network traffic', feeds: 'Disruption radar, Globe, Twin', today: 'Simulated network panel (about 3,600 journeys)', kind: 'simulated', production: 'The full book of business across clients; AIS vessel positions; port and terminal feeds; community data', seam: 'kernel/sources.ts → sources.network (NetworkFeed)' },
+  { area: 'Ground truth for scoring', feeds: 'Radar and Twin answer keys', today: 'The simulator’s hidden world', kind: 'simulated', production: 'None exists. Scoring switches to outcomes only (what was later delivered late)', seam: 'kernel/sources.ts → sources.truth (null in production)' },
+  { area: 'Reference data', feeds: 'Everything', today: 'Fixed lists of places, carriers, clients and SLAs in code', kind: 'manual', production: 'Master data service: UN/LOCODE, SCAC and IATA codes, client contracts', seam: 'kernel/ref.ts and kernel/sla.ts' },
+  { area: 'AI', feeds: 'Extraction, drafting, Evolution, briefs', today: 'Claude through the artifact’s built-in connection (each viewer’s own usage)', kind: 'ai', production: 'Claude API from a backend, with keys, budgets and audit held server-side', seam: 'kernel/ai.ts → sampleJson() and friends' },
+  { area: 'Storage', feeds: 'The event log', today: 'Artifact database (25,000-document cap) or this browser', kind: 'connected', production: 'An event store (Postgres or Kafka-backed) behind the same Backend interface', seam: 'kernel/store.ts → Backend' },
+];

@@ -1,0 +1,35 @@
+// Runs one of the headless checks in tests/logic (or all of them) against the kernel source.
+// These print their findings; they are diagnostics, not a pass/fail suite.
+//   node scripts/check.mjs            -> list the checks
+//   node scripts/check.mjs co2test    -> run one
+//   node scripts/check.mjs all        -> run every *test.ts
+import { build } from 'esbuild';
+import { readdirSync, mkdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const dir = join(root, 'tests', 'logic');
+const names = readdirSync(dir).filter((f) => f.endsWith('.ts')).map((f) => f.slice(0, -3));
+const want = process.argv[2];
+if (!want) {
+  console.log('Checks:', names.join(', '));
+  process.exit(0);
+}
+const run = want === 'all' ? names.filter((n) => n.endsWith('test')) : [want];
+const out = join(root, 'node_modules', '.cache', 'checks');
+mkdirSync(out, { recursive: true });
+let failed = 0;
+for (const n of run) {
+  if (!names.includes(n)) {
+    console.error(`No check called ${n}`);
+    process.exit(1);
+  }
+  const outfile = join(out, `${n}.cjs`);
+  await build({ entryPoints: [join(dir, `${n}.ts`)], bundle: true, platform: 'node', format: 'cjs', outfile, logLevel: 'error', tsconfig: join(root, 'tsconfig.app.json') });
+  console.log(`\n=== ${n} ===`);
+  const r = spawnSync(process.execPath, [outfile], { stdio: 'inherit' });
+  if (r.status !== 0) failed++;
+}
+process.exit(failed ? 1 : 0);

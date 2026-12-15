@@ -1,0 +1,61 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f2f1ec, #111214);
+  --panel: light-dark(#fbfaf6, #17181b);
+  --raise: light-dark(#ffffff, #1d1f23);
+  --ink: light-dark(#17191c, #e9e7e2);
+  --muted: light-dark(#60646b, #969aa2);
+  --faint: light-dark(#8d9198, #6d7179);
+  --line: light-dark(#dedbd3, #2a2c31);
+  --line2: light-dark(#ebe8e1, #212327);
+  --sel: light-dark(#e9e5da, #23262b);
+  --hover: light-dark(#f0ede5, #1c1e22);
+  --rail: #16181b;
+  --railink: #c9c7c1;
+  --amber: light-dark(#a8660a, #e3a23f);
+  --amberbg: light-dark(#f7ecd8, #3a2c14);
+  --red: light-dark(#bf2f1c, #f06a55);
+  --redbg: light-dark(#f8e0db, #3d1d18);
+  --ok: light-dark(#2b7a4b, #62b483);
+  --okbg: light-dark(#dff0e5, #17301f);
+  --ai: light-dark(#2752b8, #7ea2f2);
+  --aibg: light-dark(#e2e9f8, #1b2440);
+  --s1: light-dark(#257de0, #338ced);
+  --s2: light-dark(#f47230, #e76624);
+  --grid: light-dark(#e7e4dc, #2c2e33);
+  --axis: light-dark(#c2bfb6, #4a4c52);
+  /* shadcn compatibility */
+  --background: 45 14% 94%;
+  --foreground: 220 9% 10%;
+  --border: 40 12% 85%;
+  --input: 40 12% 85%;
+  --ring: 220 9% 10%;
+  --radius: 4px;
+}
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
+
+* { box-sizing: border-box; min-width: 0; }
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 13px/1.45 'IBM Plex Sans', system-ui, sans-serif;
+  font-feature-settings: 'tnum' 1;
+  overflow: hidden;
+}
+.mono { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 12px; letter-spacing: -0.01em; }
+.tnum { font-variant-numeric: tabular-nums; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--ai); outline-offset: 1px; }
+::selection { background: var(--aibg); }
+.scroll-y { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.scroll-x { overflow-x: auto; scrollbar-width: thin; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+@keyframes pulse-dot { 0%,100% { opacity: 1 } 50% { opacity: .35 } }
+.live-dot { animation: pulse-dot 2s ease-in-out infinite; }

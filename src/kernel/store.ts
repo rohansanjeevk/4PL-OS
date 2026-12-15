@@ -1,0 +1,194 @@
+// Store adapter: one interface over the shared artifact database, with an
+// in-browser fallback so the OS still runs where the shared store isn't available.
+
+export interface RawDoc {
+  id: string;
+  data: Record<string, unknown>;
+}
+
+export interface Backend {
+  mode: 'shared' | 'local';
+  subscribe(
+    collection: string,
+    onDocs: (docs: RawDoc[], meta: { fromCache: boolean }) => void,
+    onErr: (e: { code: string; message: string }) => void,
+  ): () => void;
+  set(path: string, data: Record<string, unknown>): Promise<void>;
+  del(path: string): Promise<void>;
+}
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+declare global {
+  interface Window {
+    claude?: { use: (name: string) => Promise<any> };
+  }
+}
+
+// ---------- Shared backend ----------
+function sharedBackend(db: any): Backend {
+  return {
+    mode: 'shared',
+    subscribe(collection, onDocs, onErr) {
+      return db.collection(collection).onSnapshot(
+        (snap: any) =>
+          onDocs(
+            snap.docs.map((d: any) => ({ id: d.id, data: d.data() as Record<string, unknown> })),
+            { fromCache: !!snap.metadata?.fromCache },
+          ),
+        (e: any) => onErr({ code: e?.code ?? 'unavailable', message: e?.message ?? String(e) }),
+      );
+    },
+    set: (path, data) => db.doc(path).set(data),
+    del: (path) => db.doc(path).delete(),
+  };
+}
+
+// ---------- Local backend (single browser, persisted when storage allows) ----------
+const LS_KEY = 'fourpl-os-local-v1';
+function localBackend(): Backend {
+  const docs = new Map<string, Record<string, unknown>>();
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (raw) for (const [k, v] of Object.entries(JSON.parse(raw))) docs.set(k, v as Record<string, unknown>);
+  } catch {
+    /* storage unavailable */
+  }
+  const subs = new Set<{ col: string; cb: (d: RawDoc[], m: { fromCache: boolean }) => void }>();
+  let persistTimer: number | undefined;
+  const persist = () => {
+    clearTimeout(persistTimer);
+    persistTimer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(LS_KEY, JSON.stringify(Object.fromEntries(docs)));
+      } catch {
+        /* quota or unavailable */
+      }
+    }, 300);
+  };
+  const emit = (col: string) => {
+    const list: RawDoc[] = [];
+    for (const [path, data] of docs) {
+      const i = path.lastIndexOf('/');
+      if (path.slice(0, i) === col) list.push({ id: path.slice(i + 1), data });
+    }
+    list.sort((a, b) => (a.id < b.id ? -1 : 1));
+    for (const s of subs) if (s.col === col) s.cb(list, { fromCache: false });
+  };
+  const colOf = (path: string) => path.slice(0, path.lastIndexOf('/'));
+  // Like the shared store, tell listeners after the write has returned, once per burst.
+  // Telling them inside every write made a hundred writes in one click re-render a hundred times in a row.
+  const dirty = new Set<string>();
+  let emitTimer = 0;
+  const emitSoon = (col: string) => {
+    dirty.add(col);
+    if (emitTimer) return;
+    emitTimer = window.setTimeout(() => {
+      emitTimer = 0;
+      const cols = [...dirty];
+      dirty.clear();
+      cols.forEach(emit);
+    }, 0);
+  };
+  return {
+    mode: 'local',
+    subscribe(col, cb) {
+      const s = { col, cb };
+      subs.add(s);
+      queueMicrotask(() => emit(col));
+      return () => subs.delete(s);
+    },
+    async set(path, data) {
+      docs.set(path, JSON.parse(JSON.stringify(data)));
+      persist();
+      emitSoon(colOf(path));
+    },
+    async del(path) {
+      docs.delete(path);
+      persist();
+      emitSoon(colOf(path));
+    },
+  };
+}
+
+export async function connect(timeoutMs = 15000): Promise<Backend> {
+  if (!window.claude?.use) return localBackend();
+  const db = await Promise.race([
+    window.claude.use('db').catch(() => null),
+    new Promise((r) => setTimeout(() => r(null), timeoutMs)),
+  ]);
+  return db ? sharedBackend(db) : localBackend();
+}
+
+// ---------- Write queue: limited concurrency, retry on transient/budget errors ----------
+export class WriteQueue {
+  private q: { path: string; data?: Record<string, unknown>; del?: boolean; resolve: () => void; reject: (e: unknown) => void }[] = [];
+  private active = 0;
+  private inflight = new Set<string>();
+  onProgress?: (pending: number) => void;
+  onFatal?: (e: { code: string; message: string }) => void;
+  private backend: Backend;
+  private concurrency: number;
+  constructor(backend: Backend, concurrency = 3) {
+    this.backend = backend;
+    this.concurrency = concurrency;
+  }
+
+  get pending() {
+    return this.q.length + this.active;
+  }
+
+  put(path: string, data: Record<string, unknown>) {
+    return new Promise<void>((resolve, reject) => {
+      this.q.push({ path, data, resolve, reject });
+      this.pump();
+    });
+  }
+  remove(path: string) {
+    return new Promise<void>((resolve, reject) => {
+      this.q.push({ path, del: true, resolve, reject });
+      this.pump();
+    });
+  }
+
+  private pump() {
+    this.onProgress?.(this.pending);
+    while (this.active < this.concurrency) {
+      // one write at a time per document
+      const idx = this.q.findIndex((j) => !this.inflight.has(j.path));
+      if (idx < 0) return;
+      const job = this.q.splice(idx, 1)[0];
+      this.active++;
+      this.inflight.add(job.path);
+      this.run(job).finally(() => {
+        this.active--;
+        this.inflight.delete(job.path);
+        this.pump();
+      });
+    }
+  }
+
+  private async run(job: (typeof this.q)[number]) {
+    let delay = 600;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      try {
+        if (job.del) await this.backend.del(job.path);
+        else await this.backend.set(job.path, job.data!);
+        job.resolve();
+        return;
+      } catch (e: any) {
+        const code = e?.code ?? 'unavailable';
+        if (code === 'unavailable' || code === 'resource_exhausted') {
+          await new Promise((r) => setTimeout(r, delay + Math.random() * delay));
+          delay *= 2;
+          continue;
+        }
+        this.onFatal?.({ code, message: e?.message ?? String(e) });
+        job.reject(e);
+        return;
+      }
+    }
+    const err = { code: 'unavailable', message: 'The shared store did not accept the write after several tries.' };
+    this.onFatal?.(err);
+    job.reject(err);
+  }
+}

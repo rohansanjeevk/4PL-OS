@@ -1,0 +1,202 @@
+// Canonical model for the 4PL OS kernel.
+// Everything that happens is an Event. State is a projection of events.
+
+export type Mode = 'ocean' | 'air' | 'road' | 'warehouse';
+export type Classifier = 'PLN' | 'EST' | 'ACT';
+export type Source = 'manual' | 'csv' | 'email' | 'document' | 'sim' | 'system';
+
+// Internal milestone vocabulary (mapped to DCSA / IATA in ref.ts)
+export type MilestoneCode =
+  | 'BOOKED'
+  | 'PICKED_UP'
+  | 'RECEIVED'
+  | 'LOADED'
+  | 'DEPARTED'
+  | 'ARRIVED'
+  | 'DISCHARGED'
+  | 'CUSTOMS_CLEARED'
+  | 'AVAILABLE'
+  | 'DELIVERED'
+  | 'WH_IN'
+  | 'WH_OUT';
+
+export interface PlannedMilestone {
+  code: MilestoneCode;
+  plannedAt: number; // epoch ms
+  locationId: string;
+}
+
+export interface LegPlan {
+  seq: number;
+  mode: Mode;
+  partyId: string;
+  from: string;
+  to: string;
+  milestones: PlannedMilestone[];
+  details: Record<string, string | number | boolean | undefined>;
+}
+
+export interface ShipmentPlan {
+  ref: string;
+  clientId: string;
+  origin: string;
+  destination: string;
+  incoterm: string;
+  refs: Record<string, string>;
+  legs: LegPlan[];
+  weightKg: number;
+  pieces: number;
+  sim?: { seed: number; profile: string };
+}
+
+// ----- Events -----
+interface Base {
+  id: string;
+  aggregateId: string; // shipment id or exception id
+  shipmentId: string;
+  occurredAt: number;
+  recordedAt: number;
+  source: Source;
+  actor: string; // user id, 'sim', 'system'
+}
+
+export type KernelEvent =
+  | (Base & { type: 'SHIPMENT_CREATED'; plan: ShipmentPlan })
+  | (Base & {
+      type: 'MILESTONE';
+      classifier: 'ACT' | 'EST';
+      code: MilestoneCode;
+      legSeq: number;
+      at: number;
+      locationId: string;
+      pod?: boolean;
+      note?: string;
+    })
+  | (Base & { type: 'POD_UPLOADED'; legSeq: number })
+  | (Base & {
+      type: 'DISRUPTION';
+      kind: DisruptionKind;
+      legSeq: number;
+      hours: number;
+      note: string;
+    })
+  | (Base & { type: 'EXC_ACK'; exceptionId: string })
+  | (Base & { type: 'EXC_ASSIGN'; exceptionId: string; assignee: string })
+  | (Base & { type: 'EXC_COMMENT'; exceptionId: string; text: string })
+  | (Base & {
+      type: 'AI_DRAFT';
+      exceptionId: string;
+      kind: 'escalation';
+      subject: string;
+      to: string[];
+      gmailDraftId?: string;
+      promptVersion: string;
+    })
+  | (Base & import('./orders').OrderEvent)
+  | (Base & import('./audit').AuditEvent)
+  | (Base & import('./evolve').EvolveEvent)
+  | (Base & import('./world').WorldEvent)
+  | (Base & import('./ops').OpsEvent)
+  | (Base & {
+      type: 'EXC_RESOLVE';
+      exceptionId: string;
+      reason: ResolutionCode;
+      text?: string;
+    });
+
+export type DisruptionKind =
+  | 'PORT_CONGESTION'
+  | 'MISSED_CONNECTION'
+  | 'CUSTOMS_HOLD'
+  | 'BREAKDOWN'
+  | 'WEATHER'
+  | 'DATA_GAP';
+
+export type ResolutionCode =
+  | 'CARRIER_CONFIRMED_NEW_ETA'
+  | 'DATA_CORRECTED'
+  | 'CLIENT_INFORMED'
+  | 'REROUTED'
+  | 'DOCS_SUBMITTED'
+  | 'NO_ACTION_NEEDED';
+
+// A stored document is either one event or a batch of events (imports, sim seed)
+export type StoredDoc =
+  | { kind: 'event'; event: KernelEvent }
+  | { kind: 'batch'; source: Source; label: string; events: KernelEvent[] };
+
+// ----- Projections -----
+export interface MilestoneState extends PlannedMilestone {
+  est?: number; // latest estimate
+  act?: number; // actual
+  actRecordedAt?: number;
+  pod?: boolean;
+}
+
+export interface LegState extends Omit<LegPlan, 'milestones'> {
+  milestones: MilestoneState[];
+  status: 'planned' | 'active' | 'done';
+}
+
+export type ShipmentStatus =
+  | 'Planned'
+  | 'In transit'
+  | 'At origin'
+  | 'At port'
+  | 'In customs'
+  | 'In warehouse'
+  | 'Out for delivery'
+  | 'Delivered';
+
+export interface ShipmentState {
+  id: string;
+  plan: ShipmentPlan;
+  createdAt: number;
+  legs: LegState[];
+  status: ShipmentStatus;
+  currentLeg: number; // seq
+  plannedEta: number;
+  predictedEta: number;
+  actualDelivery?: number;
+  driftH: number; // predicted - planned, hours
+  lastEventAt: number;
+  modes: Mode[];
+  events: KernelEvent[];
+  builtinEta?: number; // the shipped predictor's ETA when an evolved module overrides it
+  etaBy?: string; // module id that produced predictedEta
+  disruptions: Extract<KernelEvent, { type: 'DISRUPTION' }>[];
+  mitigations?: import('./mitigate').Mitigation[]; // levers pulled on this shipment
+  podUploaded: boolean;
+  position?: { lat: number; lon: number; at: number };
+}
+
+export interface Telemetry {
+  shipmentId: string;
+  legSeq: number;
+  at: number;
+  lat: number;
+  lon: number;
+}
+
+export type Severity = 'low' | 'medium' | 'high' | 'critical';
+
+export interface ExceptionState {
+  id: string;
+  shipmentId: string;
+  rule: string;
+  title: string;
+  detail: string;
+  severity: Severity;
+  legSeq: number;
+  openedAt: number;
+  ackDueAt: number;
+  resolveDueAt: number;
+  state: 'open' | 'acknowledged' | 'resolved' | 'cleared';
+  ackedAt?: number;
+  ackedBy?: string;
+  assignee?: string;
+  resolvedAt?: number;
+  resolvedBy?: string;
+  reason?: ResolutionCode;
+  comments: { at: number; by: string; text: string }[];
+}

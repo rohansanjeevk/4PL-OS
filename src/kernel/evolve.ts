@@ -1,0 +1,529 @@
+// Self-evolution. The OS writes new versions of its own modules (ETA predictor, early-warning
+// rules, file importers, views), tests them in a sandbox against a FROZEN harness that replays
+// the event log, promotes winners, watches them live, rolls back losers, and rewrites the
+// strategy it uses to improve itself. The harness, sandbox and approval gates are not evolvable.
+import type { KernelEvent, ShipmentState } from './types';
+import { project } from './projector';
+import { features, HistCache, NetIndex, FEATURE_DOC, type Features } from './features';
+import { runModule } from './sandbox';
+import { H } from './ids';
+import { hash } from './ids';
+
+export type ModuleKind = 'eta' | 'rule' | 'mapper' | 'view';
+export interface ModuleDef {
+  id: string;
+  kind: ModuleKind;
+  version: number;
+  title: string;
+  code: string;
+  parentId?: string;
+  author: 'system' | 'claude' | 'human';
+  strategyVersion: number;
+  rationale: string;
+  goal?: string; // views and mappers: what was asked for
+}
+export interface Metrics {
+  score: number; // the harness's single number
+  higherIsBetter: boolean;
+  label: string; // e.g. 'MAE (hours)' or 'F1'
+  n: number;
+  errors: number; // runtime errors
+  ms: number;
+  detail: Record<string, number | string>;
+}
+export interface Strategy {
+  version: number;
+  text: string;
+  rationale: string;
+  parentVersion?: number;
+}
+
+export type EvolveEvent =
+  | { type: 'MODULE_PROPOSED'; module: ModuleDef }
+  | { type: 'MODULE_EVALUATED'; moduleId: string; metrics: Metrics; baseline?: Metrics; passed: boolean; margin: number }
+  | { type: 'MODULE_PROMOTED'; moduleId: string; kind: ModuleKind; expectedLift: number; auto: boolean }
+  | { type: 'MODULE_REJECTED'; moduleId: string; reason: string }
+  | { type: 'MODULE_ROLLED_BACK'; moduleId: string; kind: ModuleKind; reason: string; auto: boolean; realizedLift?: number }
+  | { type: 'WATCH_CLOSED'; moduleId: string; expectedLift: number; realizedLift: number; n: number; verdict: 'held' | 'rolled_back' }
+  | { type: 'STRATEGY_PROPOSED'; strategy: Strategy }
+  | { type: 'STRATEGY_ADOPTED'; version: number; reason: string };
+
+type Ev<T extends EvolveEvent['type']> = Extract<KernelEvent, { type: T }>;
+
+// ---------- the seed modules: today's built-in logic, written as modules ----------
+export const SEED: Record<'eta' | 'rule', ModuleDef> = {
+  eta: {
+    id: 'mod_eta_seed',
+    kind: 'eta',
+    version: 0,
+    title: 'Built-in carried-delay predictor',
+    author: 'system',
+    strategyVersion: 0,
+    rationale: 'The logic the OS shipped with: carry the latest observed or estimated delay forward.',
+    code: `// Predict the delay at delivery, in hours (positive = late).
+function predictDelayH(f) {
+  return f.carriedDelayH;
+}`,
+  },
+  rule: {
+    id: 'mod_rule_seed',
+    kind: 'rule',
+    version: 0,
+    title: 'Built-in ETA drift warning',
+    author: 'system',
+    strategyVersion: 0,
+    rationale: 'The logic the OS shipped with: warn when predicted delay passes the late threshold.',
+    code: `// Return null, or a warning that this shipment will deliver late.
+function warn(f) {
+  if (f.carriedDelayH > f.lateThresholdH) {
+    return { severity: 'medium', title: 'Delivery predicted late', detail: 'Predicted ' + Math.round(f.carriedDelayH) + ' h late' };
+  }
+  return null;
+}`,
+  },
+};
+
+export const SEED_STRATEGY: Strategy = {
+  version: 1,
+  rationale: 'Seed strategy written by hand.',
+  text: `- Start from the incumbent code. Make one or two focused changes aimed at the largest cluster of errors shown, not a rewrite for its own sake.
+- Prefer robust signals: the carrier's own estimate when present, overdue milestones, lane history (median, p75, late share), carrier history, disruptions reported.
+- Blend signals rather than switching hard between them; shrink lane history toward zero when laneStats.n is small.
+- Never key on a specific shipment ref or carrier id string to fit the examples; the code is tested on shipments it has not seen.
+- Keep the code short, readable and commented so a person can review it.`,
+};
+
+// ---------- projection of the evolution log ----------
+export interface ModuleState extends ModuleDef {
+  proposedAt: number;
+  proposedBy: string;
+  metrics?: Metrics;
+  baseline?: Metrics;
+  passed?: boolean;
+  margin?: number;
+  status: 'proposed' | 'active' | 'retired' | 'rejected' | 'rolled_back';
+  promotedAt?: number;
+  promotedAuto?: boolean;
+  expectedLift?: number;
+  rolledBackReason?: string;
+  watch?: { realizedLift: number; n: number; verdict: string };
+}
+export interface EvolveState {
+  modules: Map<string, ModuleState>;
+  active: Record<ModuleKind, ModuleState | undefined>; // eta/rule: one active; mapper/view: latest promoted (lists below)
+  activeMappers: ModuleState[];
+  pinnedViews: ModuleState[];
+  strategies: Map<number, Strategy & { at: number }>;
+  strategy: Strategy;
+  strategyHistory: { version: number; reason: string; at: number }[];
+  watches: { moduleId: string; expectedLift: number; realizedLift: number; n: number; verdict: string; at: number }[];
+  trust: number; // how far backtests can be believed: median realized/expected lift
+  log: KernelEvent[];
+}
+
+export function projectEvolve(events: KernelEvent[]): EvolveState {
+  const modules = new Map<string, ModuleState>();
+  const strategies = new Map<number, Strategy & { at: number }>([[1, { ...SEED_STRATEGY, at: 0 }]]);
+  const strategyHistory: EvolveState['strategyHistory'] = [];
+  let strategyVersion = 1;
+  const watches: EvolveState['watches'] = [];
+  const log: KernelEvent[] = [];
+  for (const k of ['eta', 'rule'] as const) modules.set(SEED[k].id, { ...SEED[k], proposedAt: 0, proposedBy: 'system', status: 'active' });
+  for (const e of events) {
+    switch (e.type) {
+      case 'MODULE_PROPOSED': {
+        const m = (e as Ev<'MODULE_PROPOSED'>).module;
+        modules.set(m.id, { ...m, proposedAt: e.recordedAt, proposedBy: e.actor, status: 'proposed' });
+        log.push(e);
+        break;
+      }
+      case 'MODULE_EVALUATED': {
+        const x = e as Ev<'MODULE_EVALUATED'>;
+        const m = modules.get(x.moduleId);
+        if (m) Object.assign(m, { metrics: x.metrics, baseline: x.baseline, passed: x.passed, margin: x.margin });
+        break;
+      }
+      case 'MODULE_PROMOTED': {
+        const x = e as Ev<'MODULE_PROMOTED'>;
+        const m = modules.get(x.moduleId);
+        if (!m) break;
+        if (x.kind === 'eta' || x.kind === 'rule') for (const o of modules.values()) if (o.kind === x.kind && o.status === 'active') o.status = 'retired';
+        Object.assign(m, { status: 'active', promotedAt: e.recordedAt, promotedAuto: x.auto, expectedLift: x.expectedLift });
+        log.push(e);
+        break;
+      }
+      case 'MODULE_REJECTED': {
+        const m = modules.get((e as Ev<'MODULE_REJECTED'>).moduleId);
+        if (m && m.status === 'proposed') m.status = 'rejected';
+        log.push(e);
+        break;
+      }
+      case 'MODULE_ROLLED_BACK': {
+        const x = e as Ev<'MODULE_ROLLED_BACK'>;
+        const m = modules.get(x.moduleId);
+        if (!m || m.status !== 'active') break;
+        m.status = 'rolled_back';
+        m.rolledBackReason = x.reason;
+        // the parent (or the seed) becomes active again
+        let parent = m.parentId ? modules.get(m.parentId) : undefined;
+        while (parent && (parent.status === 'rolled_back' || parent.status === 'rejected')) parent = parent.parentId ? modules.get(parent.parentId) : undefined;
+        const back = parent ?? (x.kind === 'eta' || x.kind === 'rule' ? modules.get(SEED[x.kind].id) : undefined);
+        if (back && (x.kind === 'eta' || x.kind === 'rule')) back.status = 'active';
+        log.push(e);
+        break;
+      }
+      case 'WATCH_CLOSED': {
+        const x = e as Ev<'WATCH_CLOSED'>;
+        watches.push({ moduleId: x.moduleId, expectedLift: x.expectedLift, realizedLift: x.realizedLift, n: x.n, verdict: x.verdict, at: e.recordedAt });
+        const m = modules.get(x.moduleId);
+        if (m) m.watch = { realizedLift: x.realizedLift, n: x.n, verdict: x.verdict };
+        log.push(e);
+        break;
+      }
+      case 'STRATEGY_PROPOSED': {
+        const s = (e as Ev<'STRATEGY_PROPOSED'>).strategy;
+        strategies.set(s.version, { ...s, at: e.recordedAt });
+        log.push(e);
+        break;
+      }
+      case 'STRATEGY_ADOPTED': {
+        const x = e as Ev<'STRATEGY_ADOPTED'>;
+        if (strategies.has(x.version)) {
+          strategyVersion = x.version;
+          strategyHistory.push({ version: x.version, reason: x.reason, at: e.recordedAt });
+        }
+        log.push(e);
+        break;
+      }
+    }
+  }
+  const all = [...modules.values()];
+  const ratios = watches.filter((w) => w.expectedLift > 0).map((w) => w.realizedLift / w.expectedLift).sort((a, b) => a - b);
+  const trust = ratios.length ? Math.min(1.5, Math.max(0.25, ratios[Math.floor(ratios.length / 2)])) : 1;
+  return {
+    modules,
+    active: {
+      eta: all.find((m) => m.kind === 'eta' && m.status === 'active'),
+      rule: all.find((m) => m.kind === 'rule' && m.status === 'active'),
+      mapper: undefined,
+      view: undefined,
+    },
+    activeMappers: all.filter((m) => m.kind === 'mapper' && m.status === 'active'),
+    pinnedViews: all.filter((m) => m.kind === 'view' && m.status === 'active'),
+    strategies,
+    strategy: strategies.get(strategyVersion) ?? SEED_STRATEGY,
+    strategyHistory,
+    watches,
+    trust,
+    log,
+  };
+}
+
+/** Required relative improvement before a candidate may replace the incumbent. Rises when backtests have overpromised. */
+export const BASE_MARGIN = 0.03;
+export const requiredMargin = (trust: number) => +(BASE_MARGIN / trust).toFixed(3);
+
+// ---------- the frozen harness ----------
+export interface EtaItem {
+  sid: string;
+  ref: string;
+  deliveredAt: number;
+  f: Features;
+  target: number; // actual delay at delivery, hours
+}
+export interface RuleItem {
+  sid: string;
+  ref: string;
+  deliveredAt: number;
+  late: boolean;
+  snaps: { t: number; f: Features }[];
+}
+export interface Dataset {
+  eta: EtaItem[];
+  rule: RuleItem[];
+  builtAt: number;
+  deliveredN: number;
+  source: 'live' | 'world';
+  label: string;
+  events: number;
+  ms: number;
+}
+
+export interface BenchOpts {
+  source: 'live' | 'world';
+  label: string;
+  max?: number; // most recent delivered shipments to replay
+  maxSnaps?: number; // rule snapshots per journey
+  onProgress?: (done: number, total: number) => void;
+}
+
+/** Replays history: features exactly as they were known at the time, labels from what happened later.
+ *  Async and chunked so tens of thousands of shipments can be replayed without freezing the page. */
+export async function buildBench(evBy: Map<string, KernelEvent[]>, all: Map<string, ShipmentState>, now: number, o: BenchOpts): Promise<Dataset> {
+  const t0 = performance.now();
+  const delivered = [...all.values()].filter((s) => s.actualDelivery).sort((a, b) => a.actualDelivery! - b.actualDelivery!);
+  const recent = delivered.slice(-(o.max ?? 160));
+  const ctx = { hc: new HistCache(delivered), net: new NetIndex(all.values()) };
+  const maxSnaps = o.maxSnaps ?? 12;
+  const eta: EtaItem[] = [];
+  const rule: RuleItem[] = [];
+  let events = 0;
+  for (let i = 0; i < recent.length; i++) {
+    if (i % 60 === 0) {
+      o.onProgress?.(i, recent.length);
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    const s = recent[i];
+    const evs = evBy.get(s.id)?.length ? evBy.get(s.id)! : s.events;
+    events += evs.length;
+    const start = s.legs[0].milestones[0].plannedAt;
+    const end = s.actualDelivery!;
+    if (end <= start) continue;
+    const mid = start + (end - start) * 0.5;
+    const sm = project(evs, now, mid).get(s.id);
+    if (sm) eta.push({ sid: s.id, ref: s.plan.ref, deliveredAt: end, f: features(sm, mid, ctx), target: +((end - s.plannedEta) / H).toFixed(2) });
+    const steps = Math.min(maxSnaps, Math.max(2, Math.floor((end - start) / (12 * H))));
+    const snaps: RuleItem['snaps'] = [];
+    for (let k = 0; k < steps; k++) {
+      const t = start + ((end - start - H) * (k + 0.5)) / steps;
+      const sk = project(evs, now, t).get(s.id);
+      if (sk) snaps.push({ t, f: features(sk, t, ctx) });
+    }
+    const late = (end - s.plannedEta) / H > (snaps[0]?.f.lateThresholdH ?? 24);
+    rule.push({ sid: s.id, ref: s.plan.ref, deliveredAt: end, late, snaps });
+  }
+  o.onProgress?.(recent.length, recent.length);
+  return { eta, rule, builtAt: now, deliveredN: delivered.length, source: o.source, label: o.label, events, ms: Math.round(performance.now() - t0) };
+}
+
+export const TEST_CAP = { eta: 3000, rule: 1500 };
+/** time-ordered split: the newest 40% (capped) is the hidden test set; older data is for learning */
+export const split = <T extends { deliveredAt: number }>(items: T[], cap = 3000) => {
+  const cut = Math.max(Math.floor(items.length * 0.6), items.length - cap);
+  return { train: items.slice(0, cut), test: items.slice(cut) };
+};
+
+/** probability that the candidate is genuinely better (one-sided), from paired per-item results */
+export function pairedConfidence(base: number[], cand: number[], lowerIsBetter: boolean): number {
+  const n = Math.min(base.length, cand.length);
+  if (n < 3) return 0.5;
+  let sum = 0,
+    sq = 0;
+  for (let i = 0; i < n; i++) {
+    const d = lowerIsBetter ? base[i] - cand[i] : cand[i] - base[i];
+    sum += d;
+    sq += d * d;
+  }
+  const mean = sum / n;
+  const sd = Math.sqrt(Math.max(1e-12, sq / n - mean * mean));
+  const z = mean / (sd / Math.sqrt(n));
+  return 0.5 * (1 + erf(z / Math.SQRT2));
+}
+function erf(x: number) {
+  const s = Math.sign(x);
+  x = Math.abs(x);
+  const t = 1 / (1 + 0.3275911 * x);
+  const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+  return s * y;
+}
+/** bootstrap: share of resamples in which the candidate's F1 beats the baseline's */
+export function f1Confidence(base: (number | null)[], cand: (number | null)[], late: boolean[], resamples = 300): number {
+  const n = late.length;
+  if (n < 10) return 0.5;
+  const r = rngLocal(n * 7919);
+  let wins = 0;
+  for (let b = 0; b < resamples; b++) {
+    let tp1 = 0, fp1 = 0, fn1 = 0, tp2 = 0, fp2 = 0, fn2 = 0;
+    for (let k = 0; k < n; k++) {
+      const i = Math.floor(r() * n);
+      const L = late[i];
+      if (base[i] != null) L ? tp1++ : fp1++;
+      else if (L) fn1++;
+      if (cand[i] != null) L ? tp2++ : fp2++;
+      else if (L) fn2++;
+    }
+    const f = (tp: number, fp: number, fn: number) => (2 * tp) / Math.max(1, 2 * tp + fp + fn);
+    if (f(tp2, fp2, fn2) > f(tp1, fp1, fn1)) wins++;
+  }
+  return wins / resamples;
+}
+function rngLocal(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export async function scoreEta(code: string, items: EtaItem[]) {
+  const r = await runModule<number>(code, 'predictDelayH', items.map((i) => i.f), Math.max(6000, items.length * 1.5));
+  if (!r.ok || !r.out) return { metrics: null as Metrics | null, error: r.error ?? 'failed', preds: [] as number[], errs: [] as number[] };
+  let err = 0,
+    sum = 0,
+    within = 0;
+  const preds: number[] = [];
+  const errs: number[] = [];
+  r.out.forEach((o, i) => {
+    const v = o.ok && typeof o.v === 'number' && Number.isFinite(o.v) ? Math.max(-240, Math.min(24 * 30, o.v)) : null;
+    if (v == null) err++;
+    const p = v ?? items[i].f.carriedDelayH;
+    preds.push(p);
+    const e = Math.abs(p - items[i].target);
+    errs.push(e);
+    sum += e;
+    if (e <= 12) within++;
+  });
+  const n = items.length || 1;
+  return {
+    metrics: { score: +(sum / n).toFixed(2), higherIsBetter: false, label: 'Mean error (hours)', n: items.length, errors: err, ms: Math.round(r.ms), detail: { 'Within 12 h': `${Math.round((within / n) * 100)}%` } } as Metrics,
+    error: null,
+    preds,
+    errs,
+  };
+}
+
+export async function scoreRule(code: string, items: RuleItem[]) {
+  const flat = items.flatMap((it) => it.snaps.map((s) => s.f));
+  const r = await runModule<{ severity?: string; title?: string } | null>(code, 'warn', flat, Math.max(8000, flat.length * 1.5));
+  if (!r.ok || !r.out) return { metrics: null as Metrics | null, error: r.error ?? 'failed', fired: [] as (number | null)[] };
+  let i = 0,
+    tp = 0,
+    fp = 0,
+    fn = 0,
+    err = 0;
+  const leads: number[] = [];
+  const fired: (number | null)[] = [];
+  for (const it of items) {
+    let first: number | null = null;
+    for (const s of it.snaps) {
+      const o = r.out[i++];
+      if (!o.ok) err++;
+      else if (o.v && typeof o.v === 'object' && first == null) first = s.t;
+    }
+    fired.push(first);
+    if (first != null && it.late) {
+      tp++;
+      leads.push((it.deliveredAt - first) / H);
+    } else if (first != null) fp++;
+    else if (it.late) fn++;
+  }
+  const precision = tp + fp ? tp / (tp + fp) : 0;
+  const recall = tp + fn ? tp / (tp + fn) : 0;
+  const f1 = precision + recall ? (2 * precision * recall) / (precision + recall) : 0;
+  leads.sort((a, b) => a - b);
+  return {
+    metrics: {
+      score: +f1.toFixed(3),
+      higherIsBetter: true,
+      label: 'F1 (catching late deliveries)',
+      n: items.length,
+      errors: err,
+      ms: Math.round(r.ms),
+      detail: { Precision: `${Math.round(precision * 100)}%`, Recall: `${Math.round(recall * 100)}%`, 'Median warning lead': leads.length ? `${Math.round(leads[Math.floor(leads.length / 2)])} h` : '—', 'False alarms': fp },
+    } as Metrics,
+    error: null,
+    fired,
+  };
+}
+
+export const lift = (cand: Metrics, base: Metrics) => (base.higherIsBetter ? (cand.score - base.score) / Math.max(1e-6, Math.abs(base.score)) : (base.score - cand.score) / Math.max(1e-6, Math.abs(base.score)));
+
+// ---------- prompts (the strategy part is evolvable; the frame is not) ----------
+const IFACE = {
+  eta: `function predictDelayH(f) -> number: predicted delay at delivery in hours (positive = late). Scored by mean absolute error against what actually happened, measured at the midpoint of each shipment's journey.`,
+  rule: `function warn(f) -> null | { severity: 'low'|'medium'|'high'|'critical', title: string, detail: string }: an early warning that this shipment will deliver LATE (later than f.lateThresholdH past plan). Called at several points during each journey. Scored by F1: precision (warnings that came true) and recall (late shipments warned about at least once). Earlier warnings are better.`,
+};
+
+export function evolvePrompt(kind: 'eta' | 'rule', strategy: Strategy, incumbent: ModuleDef, metrics: Metrics, examples: unknown[], lineage: { title: string; score: number | string; outcome: string }[], k = 1, benchNote = '') {
+  return `You are the self-improvement engine of a 4PL logistics operating system. You are rewriting one of its own modules. Your code will run in a sandbox (no network, no DOM, no Date.now, no imports) and be tested by a frozen harness that replays real shipment history. You cannot change the harness.
+
+MODULE INTERFACE
+${IFACE[kind]}
+
+${FEATURE_DOC}
+
+CURRENT VERSION ("${incumbent.title}")
+\`\`\`js
+${incumbent.code}
+\`\`\`
+${benchNote}
+Current score on the held-out test set: ${metrics.label} = ${metrics.score} (${Object.entries(metrics.detail).map(([k, v]) => `${k} ${v}`).join(', ')}).
+
+WHERE IT GOES WRONG (from the training half only; the test half is hidden)
+${JSON.stringify(examples).slice(0, 14000)}
+
+RECENT ATTEMPTS (do not repeat what failed)
+${lineage.length ? lineage.map((l) => `- ${l.title}: ${l.score} (${l.outcome})`).join('\n') : '- none yet'}
+
+STRATEGY (how to approach this; written and refined by the system itself)
+${strategy.text}
+
+Write ${k === 1 ? 'a complete replacement module' : `${k} complete replacement modules, each built on a genuinely DIFFERENT idea (they are tested against each other; the best one wins)`}: plain ES2020 JavaScript defining the function above (helpers allowed), deterministic, under 120 lines, under 2 ms per call, handling nulls. Return only JSON:
+{"candidates": [{"title": "short name of the idea, under 8 words", "rationale": "what you changed and why, under 60 words", "code": "the full module source"}${k > 1 ? ', ...' : ''}]}`;
+}
+
+export function strategyPrompt(current: Strategy, attempts: { kind: string; title: string; rationale: string; lift: number | null; passed: boolean }[]) {
+  return `You maintain the improvement strategy of a self-improving logistics operating system. The strategy is a short list of instructions that guides how the system rewrites its own ETA predictor and early-warning rules. Each attempt is scored by a frozen harness; an attempt "passed" if it beat the incumbent by the required margin on held-out data.
+
+CURRENT STRATEGY (version ${current.version})
+${current.text}
+
+ATTEMPTS MADE UNDER RECENT STRATEGIES
+${attempts.map((a) => `- [${a.kind}] ${a.title}: ${a.passed ? 'PASSED' : 'failed'}, lift ${a.lift == null ? 'n/a' : `${(a.lift * 100).toFixed(1)}%`}. ${a.rationale}`).join('\n')}
+
+Rewrite the strategy so future attempts pass more often. Keep what produced wins, drop or reverse what produced failures, and add specific guidance learned from the pattern. Do not tell the engine to game the test or to key on specific shipments. 5-8 bullet points, under 160 words.
+
+Return only JSON: {"text": "the new strategy as '- ' bullets separated by newlines", "rationale": "what you changed and why, under 40 words"}`;
+}
+
+export const VIEW_DOC = `data = {
+  now: number (epoch ms),
+  shipments: [{ ref, client, lane, modes: string[], status, carriers: string[], plannedEta, predictedEta, deliveredAt|null, driftH, weightKg, origin, destination }],
+  exceptions: [{ ref, client, rule, severity, state, openedAt }],
+  invoices: [{ carrier, ccy, total, totalInr, overbilledInr, status, receivedAt }]
+}
+Return one of:
+{ kind: 'stat', title, value: string, note?: string }
+{ kind: 'bar', title, bars: [{ label, value: number }], unit?: string, note?: string }   (max 20 bars)
+{ kind: 'line', title, points: [{ x: string, y: number }], unit?: string, note?: string } (max 60 points)
+{ kind: 'table', title, columns: string[], rows: (string|number)[][], note?: string }     (max 50 rows)`;
+
+export function viewPrompt(question: string, sample: unknown) {
+  return `Write a view module for a 4PL operating system's analytics. It answers this question from the user: "${question.slice(0, 400)}"
+
+The module is plain ES2020 JavaScript defining function view(data) that returns a view spec. It runs in a sandbox with no network or DOM. Timestamps are epoch milliseconds; format dates yourself (e.g. new Date(t).toISOString().slice(0,10)).
+
+${VIEW_DOC}
+
+A small sample of the real data shape:
+${JSON.stringify(sample).slice(0, 4000)}
+
+Return only JSON: {"title": "under 8 words", "rationale": "how it answers the question, under 40 words", "code": "the full module source"}`;
+}
+
+export function mapperPrompt(headers: string[], rows: Record<string, string>[]) {
+  return `Write an importer module for a logistics operating system. It must read a carrier status file in this format:
+
+HEADERS: ${JSON.stringify(headers)}
+SAMPLE ROWS: ${JSON.stringify(rows.slice(0, 8)).slice(0, 5000)}
+
+Define two plain ES2020 functions (sandboxed, no network):
+function detect(headers) -> boolean: true if a file with these headers is this format.
+function mapRow(row) -> { refType: 'container'|'mbl'|'hbl'|'mawb'|'hawb'|'lr'|'eway'|'po'|'shipment', ref: string, status: string, date: string, time?: string, location?: string, classifier?: 'ACT'|'EST' } | null
+status: the raw status words or code from the row (the OS maps words like "Departed", "Gate out", "Delivered", DCSA/IATA codes to milestones).
+date: as written (ISO or day-first like 13-12-2026); time separately if it is in its own column. location: port/airport code or place name as written.
+
+Return only JSON: {"title": "format name, under 6 words", "rationale": "under 30 words", "code": "both functions"}`;
+}
+
+export const moduleId = (kind: ModuleKind, code: string) => `mod_${kind}_${hash(code).slice(0, 10)}`;
+
+export function validateCode(code: unknown, fns: string[]): string | null {
+  if (typeof code !== 'string' || !code.trim()) return 'No code returned';
+  if (code.length > 14000) return 'Code too long';
+  for (const f of fns) if (!new RegExp(`function\\s+${f}\\s*\\(`).test(code) && !new RegExp(`(const|let|var)\\s+${f}\\s*=`).test(code)) return `Code does not define ${f}()`;
+  return null;
+}

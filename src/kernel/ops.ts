@@ -1,0 +1,341 @@
+// The ops room. A team of agents works one incident: the twin prices every move that is still open,
+// the desks choose among those moves (they cannot invent new ones), finance checks them against the
+// money at stake, comms drafts the client notices, and the tower lead assembles a plan. Nothing happens
+// until a person approves it, or until it falls inside the limits they set for acting alone.
+// The numbers in a plan come from the twin, never from the language model.
+import type { ExceptionState, KernelEvent, ShipmentState } from './types';
+import { CLIENT, LOC } from './ref';
+import { H } from './ids';
+import { hash } from './ids';
+import type { Incident } from './radar';
+import { runTwin, type CostModel, type Mods, type StepModel } from './twin';
+import { candidatesFor, LEVER, type Candidate, type LeverKind } from './mitigate';
+
+export type AgentId = 'twin' | 'lead' | 'carrier' | 'customs' | 'finance' | 'comms';
+export const AGENT: Record<AgentId, { name: string; role: string }> = {
+  twin: { name: 'Twin analyst', role: 'Prices every option by simulating it' },
+  lead: { name: 'Tower lead', role: 'Sets priorities and owns the plan' },
+  carrier: { name: 'Carrier desk', role: 'Terminals, hauliers and carrier recovery' },
+  customs: { name: 'Customs desk', role: 'Brokers and clearance' },
+  finance: { name: 'Finance', role: 'Checks cost against exposure' },
+  comms: { name: 'Client comms', role: 'Tells clients early, with dates' },
+};
+export interface Msg {
+  agent: AgentId;
+  at: number;
+  text: string;
+  picks?: string[]; // action ids chosen
+  cuts?: { id: string; why: string }[];
+  byRule?: boolean; // written by the fallback rules, not by Claude
+}
+export interface PlanAction extends Candidate {
+  pBase: number; // chance of a late delivery if we do nothing
+  pPlan: number; // with this move alone
+  savedH: number;
+  avoidedInr: number;
+  by: AgentId;
+  reason: string;
+}
+export interface Notice {
+  clientId: string;
+  subject: string;
+  body: string;
+}
+export interface Forecast {
+  ships: number;
+  lateBase: number;
+  latePlan: number;
+  exposureBase: number;
+  exposurePlan: number;
+  costInr: number;
+}
+export interface Plan {
+  id: string;
+  ref: string;
+  incidentId: string;
+  incidentTitle: string;
+  createdAt: number;
+  by: string;
+  mode: 'agents' | 'rules';
+  transcript: Msg[];
+  options: number; // moves the twin priced
+  actions: PlanAction[];
+  notices: Notice[];
+  carrierAsk: string;
+  summary: string;
+  watch: string[];
+  forecast: Forecast;
+  perShip: { sid: string; ref: string; clientId: string; plannedEta: number; pBase: number; pPlan: number; etaPlan: number }[];
+  exceptions: { id: string; sid: string }[];
+  budgetInr: number;
+}
+export type OpsEvent =
+  | { type: 'MITIGATION'; kind: LeverKind; legSeq: number; costInr: number; planId: string }
+  | { type: 'OPS_PLAN'; plan: Plan }
+  | { type: 'OPS_PLAN_DECIDED'; planId: string; approved: string[]; auto: boolean };
+
+export interface PlanState extends Plan {
+  decided?: { at: number; by: string; approved: string[]; auto: boolean };
+}
+export function projectPlans(events: KernelEvent[]): PlanState[] {
+  const m = new Map<string, PlanState>();
+  for (const e of events) {
+    if (e.type === 'OPS_PLAN') m.set(e.plan.id, { ...e.plan });
+    else if (e.type === 'OPS_PLAN_DECIDED') {
+      const p = m.get(e.planId);
+      if (p) p.decided = { at: e.recordedAt, by: e.actor, approved: [...new Set([...(p.decided?.approved ?? []), ...e.approved])], auto: e.auto && (p.decided?.auto ?? true) };
+    }
+  }
+  return [...m.values()].sort((a, b) => b.createdAt - a.createdAt);
+}
+
+export interface Limits {
+  level: 0 | 1 | 2; // 0 brief only, 1 propose and wait, 2 act alone inside the limits
+  perActionInr: number;
+  perIncidentInr: number;
+}
+export const DEFAULT_LIMITS: Limits = { level: 1, perActionInr: 15000, perIncidentInr: 60000 };
+/** what the room may do without asking: small, clearly worthwhile moves, up to a ceiling */
+export function withinLimits(plan: Plan, lim: Limits): string[] {
+  if (lim.level < 2) return [];
+  let spent = 0;
+  const out: string[] = [];
+  for (const a of [...plan.actions].sort((x, y) => y.avoidedInr - y.costInr - (x.avoidedInr - x.costInr))) {
+    if (a.costInr > lim.perActionInr || a.avoidedInr < a.costInr || spent + a.costInr > lim.perIncidentInr) continue;
+    spent += a.costInr;
+    out.push(a.id);
+  }
+  return out;
+}
+
+/** how a decided plan is turning out, from deliveries since */
+export function planOutcome(p: PlanState, ships: Map<string, ShipmentState>, lateThrH: (s: ShipmentState) => number) {
+  let delivered = 0,
+    late = 0;
+  for (const x of p.perShip) {
+    const s = ships.get(x.sid);
+    if (!s?.actualDelivery) continue;
+    delivered++;
+    if ((s.actualDelivery - s.plannedEta) / H > lateThrH(s)) late++;
+  }
+  const done = p.perShip.filter((x) => ships.get(x.sid)?.actualDelivery);
+  return { delivered, late, total: p.perShip.length, expectedLateBase: done.reduce((a, x) => a + x.pBase, 0), expectedLatePlan: done.reduce((a, x) => a + x.pPlan, 0) };
+}
+
+// ---------------- convening the room ----------------
+export interface RoomCtx {
+  incident: Incident;
+  incidents: Incident[];
+  own: Map<string, ShipmentState>;
+  exceptions: ExceptionState[];
+  model: StepModel;
+  cost: CostModel;
+  budgetInr: number;
+  me: string;
+  /** one call to Claude that returns JSON; null when Claude is not available */
+  ask: ((prompt: string, signal?: AbortSignal) => Promise<any>) | null;
+}
+const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
+const pct = (p: number) => `${Math.round(p * 100)}%`;
+const dd = (t: number) => new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short' }).format(t);
+const clip = (s: unknown, n: number) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+
+export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: AbortSignal): Promise<Plan> {
+  const t = Date.now();
+  const inc = ctx.incident;
+  const transcript: Msg[] = [];
+  const say = (m: Omit<Msg, 'at'>) => {
+    const msg = { ...m, at: Date.now() };
+    transcript.push(msg);
+    onMsg(msg);
+  };
+  // --- the twin prices what is on the table
+  const affected = [...inc.affected].sort((a, b) => Number(b.willGoLate) - Number(a.willGoLate) || Number(b.premium) - Number(a.premium) || a.dueAt - b.dueAt).slice(0, 16);
+  const ships = affected.map((a) => ctx.own.get(a.sid)).filter((s): s is ShipmentState => !!s && !s.actualDelivery);
+  const options: PlanAction[] = [];
+  for (const s of ships) {
+    for (const c of candidatesFor(s)) {
+      const r = runTwin(ctx.model, [s], t, null, ctx.incidents, 250, ctx.cost, new Map([[s.id, [{ kind: c.kind, legSeq: c.legSeq }]]]));
+      const x = r.ships[0];
+      if (!x) continue;
+      const savedH = x.base.p50 - x.scen.p50;
+      if (savedH < 1 && x.base.pLate - x.scen.pLate < 0.03) continue;
+      options.push({ ...c, pBase: x.base.pLate, pPlan: x.scen.pLate, savedH: +savedH.toFixed(1), avoidedInr: Math.round(r.costBase - r.costScen), by: 'twin', reason: '' });
+    }
+  }
+  options.sort((a, b) => b.avoidedInr - b.costInr - (a.avoidedInr - a.costInr));
+  const short = new Map(options.map((o, i) => [`a${i + 1}`, o]));
+  const sid2short = new Map([...short].map(([k, o]) => [o.id, k]));
+  const nothing = runTwin(ctx.model, ships, t, null, ctx.incidents, 300, ctx.cost);
+  say({
+    agent: 'twin',
+    text: ships.length
+      ? `${ships.length} of our shipments are in its path. If we do nothing, about ${nothing.expBase.toFixed(1)} of them deliver late, with ${inr(nothing.costBase)} of exposure. I simulated every move still open and found ${options.length} that would change a delivery. Nobody can end the disruption itself; these only buy time around it.`
+      : 'None of our shipments are in its path right now, so there is nothing to act on. I will keep watching.',
+  });
+
+  const board = [
+    `INCIDENT: ${inc.title}. Severity ${inc.severity}. ${inc.n} shipments across the network observed running ${inc.excessH} h over normal${inc.kind === 'carrier' ? ' against peer carriers on the same lanes' : ''}. First seen ${dd(inc.startedAt)}.`,
+    `OUR SHIPMENTS IN ITS PATH (twin forecast if we do nothing):`,
+    ...nothing.ships.map((x) => `- ${x.ref} | ${CLIENT[x.clientId]?.name ?? x.clientId}${x.premium ? ' (premium SLA)' : ''} | planned ${dd(x.plannedEta)} | late chance ${pct(x.base.pLate)} | likely ${dd(x.plannedEta + x.base.p50 * H)}`),
+    `POSSIBLE MOVES (priced by the digital twin; you may ONLY choose ids from this list):`,
+    ...[...short].map(([k, o]) => `- ${k} | ${o.ref} | ${CLIENT[o.clientId]?.short ?? o.clientId} | ${LEVER[o.kind].label} at ${o.where} | cost ${inr(o.costInr)} | late chance ${pct(o.pBase)} -> ${pct(o.pPlan)} | saves ${o.savedH} h | exposure avoided ${inr(o.avoidedInr)}${o.co2Kg ? ` | adds ${Math.round(o.co2Kg)} kg CO2e` : ''}`),
+    `BUDGET for this incident: ${inr(ctx.budgetInr)}. Nobody can end the disruption itself.`,
+  ].join('\n');
+  const frame = (who: AgentId, task: string, shape: string) =>
+    `You are the ${AGENT[who].name} in a 4PL control tower's incident room (${AGENT[who].role}). Speak like a seasoned logistics operator: concrete, brief, no filler. Use only the facts on the board; do not invent numbers, carriers' statements or options.\n\n${board}\n\nYOUR TASK: ${task}\n\nReturn only JSON: ${shape}`;
+  const valid = (ids: unknown, desk?: 'carrier' | 'customs') =>
+    (Array.isArray(ids) ? ids : [])
+      .map((x) => String(x))
+      .filter((k) => short.has(k) && (!desk || LEVER[short.get(k)!.kind].desk === desk));
+  const cutsOf = (x: unknown) => (Array.isArray(x) ? x : []).filter((c: any) => short.has(String(c?.id))).slice(0, 4).map((c: any) => ({ id: short.get(String(c.id))!.id, why: clip(c.why, 140) }));
+  const worth = (o: PlanAction) => o.avoidedInr >= o.costInr || (CLIENT[o.clientId]?.sla === 'premium' && o.pBase - o.pPlan >= 0.2);
+
+  let mode: Plan['mode'] = ctx.ask ? 'agents' : 'rules';
+  const picked = new Map<string, { by: AgentId; reason: string }>();
+  let carrierAsk = '';
+  let summary = '';
+  let watch: string[] = [];
+  let notices: Notice[] = [];
+  const ruleDesk = (desk: 'carrier' | 'customs') => {
+    const mine = options.filter((o) => LEVER[o.kind].desk === desk && worth(o));
+    for (const o of mine) picked.set(o.id, { by: desk, reason: `Avoids ${inr(o.avoidedInr)} of exposure for ${inr(o.costInr)}` });
+    say({ agent: desk, byRule: true, text: mine.length ? `By rule: take every move whose avoided exposure covers its cost, and any that cuts a premium client's late chance by 20 points.` : 'By rule: no move here pays for itself.', picks: mine.map((o) => o.id) });
+  };
+
+  if (options.length && ctx.ask) {
+    try {
+      const r = await ctx.ask(frame('lead', 'Open the incident. Say what matters most here and which shipments or clients to protect first, given the SLA tiers and late chances.', '{"assessment":"under 60 words","priorities":["up to 3 short priorities"]}'), signal);
+      say({ agent: 'lead', text: [clip(r?.assessment, 500), ...(Array.isArray(r?.priorities) ? r.priorities.slice(0, 3).map((p: unknown, i: number) => `${i + 1}. ${clip(p, 160)}`) : [])].filter(Boolean).join('\n') });
+    } catch {
+      mode = 'rules';
+    }
+  }
+  if (options.length && mode === 'agents' && ctx.ask) {
+    const desk = async (who: 'carrier' | 'customs') => {
+      const mine = [...short].filter(([, o]) => LEVER[o.kind].desk === who);
+      if (!mine.length) return say({ agent: who, text: 'Nothing on my desk can move these shipments.' });
+      try {
+        const r = await ctx.ask!(
+          frame(
+            who,
+            who === 'carrier'
+              ? 'From the possible moves, choose the priority-discharge and express-final-leg moves worth making, and say why. Also write the one thing to ask the carriers or terminal for.'
+              : 'From the possible moves, choose the priority-customs moves worth making, and say why.',
+            `{"say":"under 70 words","pick":["ids"],"skip":[{"id":"","why":"under 15 words"}]${who === 'carrier' ? ',"carrierAsk":"under 45 words"' : ''}}`,
+          ),
+          signal,
+        );
+        const ids = valid(r?.pick, who);
+        for (const k of ids) picked.set(short.get(k)!.id, { by: who, reason: clip(r?.say, 200) });
+        if (who === 'carrier') carrierAsk = clip(r?.carrierAsk, 400);
+        say({ agent: who, text: clip(r?.say, 600) || 'No comment.', picks: ids.map((k) => short.get(k)!.id), cuts: cutsOf(r?.skip) });
+      } catch {
+        ruleDesk(who);
+      }
+    };
+    await Promise.all([desk('carrier'), desk('customs')]);
+    // finance
+    if (picked.size) {
+      const list = [...picked.keys()].map((id) => `${sid2short.get(id)} (${inr(options.find((o) => o.id === id)!.costInr)} for ${inr(options.find((o) => o.id === id)!.avoidedInr)} avoided)`).join(', ');
+      try {
+        const r = await ctx.ask(frame('finance', `The desks propose: ${list}. Approve what is worth the money and fits the budget; cut what is not. Protecting a premium SLA can justify paying more than the exposure avoided, but say so.`, '{"say":"under 70 words","approve":["ids"],"cut":[{"id":"","why":"under 15 words"}]}'), signal);
+        const ok = new Set(valid(r?.approve).map((k) => short.get(k)!.id));
+        const cuts = cutsOf(r?.cut);
+        if (ok.size || cuts.length) for (const id of [...picked.keys()]) if (!ok.has(id)) picked.delete(id);
+        say({ agent: 'finance', text: clip(r?.say, 600) || 'Approved as proposed.', picks: [...picked.keys()], cuts });
+      } catch {
+        say({ agent: 'finance', byRule: true, text: 'Finance did not answer. Keeping the desks’ picks, subject to the budget.' });
+      }
+    }
+  } else if (options.length) {
+    ruleDesk('carrier');
+    ruleDesk('customs');
+  }
+  // the budget is enforced in code, whoever chose
+  let spent = 0;
+  const trimmed: string[] = [];
+  for (const o of options) {
+    if (!picked.has(o.id)) continue;
+    if (spent + o.costInr > ctx.budgetInr) {
+      picked.delete(o.id);
+      trimmed.push(o.ref);
+    } else spent += o.costInr;
+  }
+  if (trimmed.length) say({ agent: 'finance', byRule: true, text: `Trimmed to the ${inr(ctx.budgetInr)} budget: dropped the lowest-value moves (${[...new Set(trimmed)].join(', ')}).` });
+
+  const actions = options.filter((o) => picked.has(o.id)).map((o) => ({ ...o, ...picked.get(o.id)! }));
+  const mods: Mods = new Map();
+  for (const a of actions) mods.set(a.sid, [...(mods.get(a.sid) ?? []), { kind: a.kind, legSeq: a.legSeq }]);
+  const fc = runTwin(ctx.model, ships, t, null, ctx.incidents, 400, ctx.cost, mods);
+  const forecast: Forecast = { ships: ships.length, lateBase: +fc.expBase.toFixed(1), latePlan: +fc.expScen.toFixed(1), exposureBase: Math.round(fc.costBase), exposurePlan: Math.round(fc.costScen), costInr: spent };
+  const perShip = fc.ships.map((x) => ({ sid: x.sid, ref: x.ref, clientId: x.clientId, plannedEta: x.plannedEta, pBase: +x.base.pLate.toFixed(3), pPlan: +x.scen.pLate.toFixed(3), etaPlan: Math.round(x.plannedEta + x.scen.p50 * H) }));
+  if (ships.length)
+    say({
+      agent: 'twin',
+      text: actions.length
+        ? `With these ${actions.length} moves: late deliveries ${forecast.lateBase} → ${forecast.latePlan}, exposure ${inr(forecast.exposureBase)} → ${inr(forecast.exposurePlan)}, for ${inr(spent)}. Net ${inr(forecast.exposureBase - forecast.exposurePlan - spent)}.`
+        : `No move was chosen. The forecast stands at ${forecast.lateBase} late and ${inr(forecast.exposureBase)} of exposure.`,
+    });
+
+  // --- client notices and the wrap-up
+  const clients = [...new Set(perShip.map((x) => x.clientId))];
+  const ruleNotices = () =>
+    clients.map((c) => {
+      const mine = perShip.filter((x) => x.clientId === c);
+      return {
+        clientId: c,
+        subject: `Advance notice: ${inc.title}`,
+        body: `We are seeing ${inc.title.toLowerCase()} and want you to hear it from us first.\n\n${mine.map((x) => `${x.ref}: planned ${dd(x.plannedEta)}, now most likely ${dd(x.etaPlan)}`).join('\n')}\n\nWe are ${actions.some((a) => a.clientId === c) ? 'expediting where it helps and ' : ''}tracking each shipment and will update you as soon as the picture changes.`,
+      };
+    });
+  if (ships.length && mode === 'agents' && ctx.ask) {
+    const dates = perShip.map((x) => `${x.ref} (${CLIENT[x.clientId]?.name}): planned ${dd(x.plannedEta)}, now most likely ${dd(x.etaPlan)}, late chance ${pct(x.pPlan)}${actions.some((a) => a.sid === x.sid) ? ', being expedited' : ''}`).join('\n');
+    const [c, w] = await Promise.all([
+      ctx
+        .ask(
+          frame(
+            'comms',
+            `Write one advance notice per client below. Honest, calm, specific: what is happening, their shipments with the dates given, what we are doing. Do not promise dates beyond those given. No greeting line and no signature.\n${dates}\nClients: ${clients.map((x) => `${x} = ${CLIENT[x]?.name}`).join('; ')}`,
+            '{"say":"under 40 words on the tone you chose","notices":[{"client":"client code","subject":"under 12 words","body":"under 110 words"}]}',
+          ),
+          signal,
+        )
+        .catch(() => null),
+      ctx.ask(frame('lead', `The plan is: ${actions.length ? actions.map((a) => `${LEVER[a.kind].label} for ${a.ref}`).join('; ') : 'no paid moves; monitor and inform clients'}. Close the incident meeting.`, '{"summary":"under 55 words: the plan and what it buys","watch":["up to 3 things to watch, each under 14 words"]}'), signal).catch(() => null),
+    ]);
+    const ns = (Array.isArray(c?.notices) ? c.notices : []).filter((n: any) => clients.includes(String(n?.client))).map((n: any) => ({ clientId: String(n.client), subject: clip(n.subject, 140), body: String(n.body ?? '').trim().slice(0, 1200) }));
+    notices = ns.length ? ns : ruleNotices();
+    say({ agent: 'comms', byRule: !ns.length, text: ns.length ? `${clip(c?.say, 300)} Drafted ${ns.length} client ${ns.length === 1 ? 'notice' : 'notices'}.` : `Drafted ${notices.length} plain client notices from the forecast dates.` });
+    summary = clip(w?.summary, 500);
+    watch = Array.isArray(w?.watch) ? w.watch.slice(0, 3).map((x: unknown) => clip(x, 140)) : [];
+    if (summary) say({ agent: 'lead', text: summary });
+  } else if (ships.length) {
+    notices = ruleNotices();
+    say({ agent: 'comms', byRule: true, text: `Drafted ${notices.length} plain client notices from the forecast dates.` });
+  }
+  if (!summary) summary = actions.length ? `${actions.length} moves for ${inr(spent)} bring expected late deliveries from ${forecast.lateBase} to ${forecast.latePlan}. Clients are told now, with dates.` : ships.length ? 'No paid move is worth making. Tell clients early and keep watching.' : 'No exposure. Keep watching.';
+
+  const open = ctx.exceptions.filter((x) => (x.state === 'open' || x.state === 'acknowledged') && ships.some((s) => s.id === x.shipmentId)).map((x) => ({ id: x.id, sid: x.shipmentId }));
+  const id = `plan_${hash(`${inc.id}|${t}`).slice(0, 9)}`;
+  return {
+    id,
+    ref: `OPS-${new Date(t).toISOString().slice(5, 10).replace('-', '')}-${hash(id).slice(0, 3).toUpperCase()}`,
+    incidentId: inc.id,
+    incidentTitle: inc.title,
+    createdAt: t,
+    by: ctx.me,
+    mode,
+    transcript,
+    options: options.length,
+    actions,
+    notices,
+    carrierAsk: carrierAsk || (inc.loc ? `Confirm the recovery plan and revised schedule for our units at ${LOC[inc.loc]?.name ?? inc.loc}, and which of them can be prioritised.` : `Share your recovery plan for the lanes where you are running behind, and the revised schedule for our units.`),
+    summary,
+    watch,
+    forecast,
+    perShip,
+    exceptions: open,
+    budgetInr: ctx.budgetInr,
+  };
+}

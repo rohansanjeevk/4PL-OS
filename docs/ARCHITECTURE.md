@@ -1,0 +1,83 @@
+# Architecture
+
+## The idea
+
+One append-only log of events is the only thing stored. Shipments, exceptions, orders, invoices, plans,
+evolved code and radar sightings are all *projections* of that log, recomputed in the browser. The apps are
+views over projections and write new events; they never edit state.
+
+```
+inputs (seams) ──> events ──> projections ──> apps
+   sources.ts      store.ts    projector.ts     src/ui/*
+   intake.ts       types.ts    rules.ts
+   sim.ts                      orders/audit/ops/evolve
+```
+
+## Kernel (`src/kernel`)
+
+| File | Role |
+|---|---|
+| `types.ts` | Event union (`KernelEvent`) and projected state types |
+| `ids.ts` | Deterministic event ids, hashing, seeded random numbers |
+| `store.ts` | `Backend` interface, local-storage backend, shared-database backend, write queue with retry |
+| `kernel.tsx` | React provider: connects the store, projects events, runs the simulator tick, exposes the API apps use (`useKernel`) |
+| `projector.ts` | Events → shipment state (legs, milestones, ETA, mitigations) |
+| `rules.ts`, `sla.ts` | Exception rules and SLA clocks, derived on read |
+| `ref.ts`, `config.ts` | Reference data: places, parties, lanes, clients, settings |
+| `sim.ts`, `world.ts` | Shipment simulator and the hidden world model (congestion, seasons, shocks, carrier behaviour, triggered overlays) |
+| `panel.ts`, `sources.ts` | The wider network's journeys, and the seams every input arrives through |
+| `radar.ts` | Disruption detection from arrival windows and carrier behaviour; backtest against the world model |
+| `geo.ts` | Sea-lane waypoints, air arcs, positions along a route |
+| `twin.ts` | Step-time distributions learned from reported milestones; Monte Carlo futures; calibration |
+| `mitigate.ts`, `ops.ts` | Priced mitigation levers; the five-agent ops room, limits and plans |
+| `carbon.ts` | Tonne-km × intensity emissions per leg |
+| `intake.ts`, `ai.ts` | Document, email and spreadsheet intake; every model call and connector call |
+| `orders.ts` | Orders, loads, tendering, carrier ranking, FX |
+| `audit.ts` | Freight audit and pay: rate cards, three-way match, disputes, approvals, accruals |
+| `analytics.ts` | KPI and report calculations |
+| `features.ts`, `evolve.ts`, `evolution.tsx`, `sandbox.ts` | Self-evolution: features, the frozen scoring harness, the improvement loop, the worker sandbox |
+
+## Apps (`src/ui`)
+
+`Shell.tsx` is the frame and router (hash routes, one-key shortcuts). One file per app: `Overview` (tower),
+`Globe` (+ `globe/scene.ts`, three.js), `Radar`, `Twin`, `Ops`, `Shipments`, `Detail`, `Exceptions`,
+`Intake`, `Network`, `SimData`, `Orders`, `Audit`, `Analytics`, `Evolution`. `Demo.tsx` and `demoBus.ts`
+drive the guided demo by sending commands to the apps. Shared pieces are in `bits.tsx` and `format.ts`.
+
+## Seams: what to replace to go to production
+
+| Seam | Today | Production |
+|---|---|---|
+| `store.ts` `Backend` | local storage, or the artifact's shared database | a real event store (Postgres) with auth and row-level rules |
+| `sources.network` | simulated network panel | visibility provider, carrier and port feeds |
+| `sources.truth` | the simulator's world, used as an answer key | `null` |
+| shipment milestones | simulator tick, manual entry, intake | carrier APIs / EDI, mapped to the same milestone events |
+| `ai.ts` `sampleJson` | the artifact's Claude capability | a server-side Claude API proxy |
+| `ai.ts` Gmail functions | the artifact's Gmail connector | Gmail or Microsoft Graph with the user's sign-in |
+| identity in `kernel.tsx` | the artifact's user capability | your own sign-in and roles |
+| `carbon.ts` intensities | indicative placeholders | current GLEC defaults or carrier primary data |
+| `audit.ts` rate cards, FX | sample figures | contracted rates and a rates feed |
+
+The Data sources table in the app (`Sim & data`) lists every input area and its current provider; keep it
+in step with `SOURCE_MAP` in `sources.ts`.
+
+## Self-evolution, briefly
+
+Modules (ETA predictor, early-warning rule, file importer, analytics view) are written by the model, run in
+a blob Web Worker with network and storage blocked, and scored by a harness the model cannot change:
+time-ordered 60/40 split, a required margin over the live module, and 95% confidence. Winners are promoted
+as events; a supervisor rolls back a module that underperforms on live deliveries; every eighth attempt the
+strategy text itself is rewritten. Everything is an event, so the whole history can be replayed.
+
+## Interface conventions
+
+- Dense operations layout; system font stack; tabular numbers.
+- Chart series colours `#257de0` and `#f47230`; status colours (red, amber, green) are reserved for status.
+  One axis per chart, a legend for two or more series, hover detail on every mark.
+- Sentence case, plain words, units on numbers.
+
+## Related documents
+
+- Technical spec with a "built as" section per slice: https://claude.ai/artifact/QKfQjhxRJmuKP7Ggr9x7PN
+- From MVP to a real 4PL OS (target architecture, feeds, roadmap, costs): https://claude.ai/artifact/PAKAHPteUe4zTzEhMQyGCf
+- Published artifact: https://claude.ai/artifact/LCoiPLr7KNSPtGzm62Gqnx

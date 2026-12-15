@@ -1,0 +1,943 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useKernel } from '@/kernel/kernel';
+import { useUi } from './Shell';
+import { Btn, cx, Empty, ModeIcon } from './bits';
+import { CLIENTS, CLIENT, LOC, LOCATIONS, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
+import { CARBON_PRICE_DEFAULT, fmtKg } from '@/kernel/carbon';
+import { activeWeights, buildEquipment, clientByText, fmtMoney, loadCost, ORDER_CSV_HEADERS, rankLeg, sampleOrders, TENDER_WINDOW_H, type LoadState, type Order, type OrderState, type Ranked, type TenderState, type Weights } from '@/kernel/orders';
+import { laneById, laneDuration, lanesFor, PROFILES, profileLabel } from '@/kernel/sim';
+import { parseCsv, parseWhen, resolveLocation } from '@/kernel/intake';
+import { AiError, classifyTenderReply, gmailCreateDraft } from '@/kernel/ai';
+import { abs, day, dur, rel } from './format';
+import { hash } from '@/kernel/ids';
+
+type Tab = 'orders' | 'loads' | 'carriers';
+const inr = (v: number) => fmtMoney(Math.round(v), 'INR');
+
+export function Orders() {
+  const k = useKernel();
+  const [tab, setTab] = useState<Tab>('orders');
+  const [openLoad, setOpenLoad] = useState<string | null>(null);
+  const active = [...k.loads.values()].filter((l) => l.status === 'Planning' || l.status === 'Tendering' || l.status === 'Covered').length;
+  const openOrders = [...k.orders.values()].filter((o) => o.status === 'Open').length;
+  const tabs: [Tab, string][] = [
+    ['orders', `Orders${openOrders ? ` (${openOrders} open)` : ''}`],
+    ['loads', `Loads & tenders${active ? ` (${active})` : ''}`],
+    ['carriers', 'Carrier scorecards'],
+  ];
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex flex-wrap items-center gap-1 border-b border-line bg-panel px-3 py-2">
+        {tabs.map(([t, l]) => (
+          <button key={t} onClick={() => setTab(t)} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', tab === t ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+            {l}
+          </button>
+        ))}
+        <span className="ml-auto hidden text-[12px] text-muted md:block">Rates are sample figures; FX at sample rates (USD ₹84.5, EUR ₹91.2) until finance enters real ones in slice 3.</span>
+      </div>
+      <div className="min-h-0 flex-1">
+        {tab === 'orders' && (
+          <OrderList
+            onPlanned={(id) => {
+              setOpenLoad(id);
+              setTab('loads');
+            }}
+          />
+        )}
+        {tab === 'loads' && <Loads open={openLoad} setOpen={setOpenLoad} />}
+        {tab === 'carriers' && <Carriers />}
+      </div>
+    </div>
+  );
+}
+
+// ---------------- orders ----------------
+const ST_TONE: Record<string, string> = { Open: 'text-ink', Planned: 'text-ai', Tendering: 'text-amber', Covered: 'text-ok', Booked: 'text-ok', 'In transit': 'text-ink', Delivered: 'text-ok', Cancelled: 'text-faint' };
+
+function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
+  const k = useKernel();
+  const ui = useUi();
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [show, setShow] = useState<'open' | 'all'>('open');
+  const [planning, setPlanning] = useState<OrderState[] | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const list = useMemo(() => [...k.orders.values()].filter((o) => (show === 'open' ? o.status === 'Open' : true)).sort((a, b) => a.readyAt - b.readyAt), [k.orders, show]);
+  const chosen = [...sel].map((id) => k.orders.get(id)!).filter((o) => o && o.status === 'Open');
+  const sameLane = chosen.length > 0 && chosen.every((o) => o.origin === chosen[0].origin && o.destination === chosen[0].destination && o.clientId === chosen[0].clientId);
+
+  if (!k.orders.size && !creating && !importing)
+    return (
+      <Empty title="No orders yet">
+        <p className="mb-3">Orders are client demand: a PO with goods ready at an origin and needed at a destination by a date. You plan them into loads, tender each leg to carriers, and booking turns the load into a tracked shipment.</p>
+        <div className="flex flex-wrap gap-2">
+          <Btn kind="solid" disabled={!k.canWrite || busy} onClick={async () => { setBusy(true); try { await k.createOrders(sampleOrders(12, Date.now(), Math.floor(Math.random() * 1e9)), 'sim'); } finally { setBusy(false); } }}>
+            Generate 12 sample orders
+          </Btn>
+          <Btn kind="line" disabled={!k.canWrite} onClick={() => setCreating(true)}>New order</Btn>
+          <Btn kind="line" disabled={!k.canWrite} onClick={() => setImporting(true)}>Import orders (CSV)</Btn>
+        </div>
+      </Empty>
+    );
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
+        <div className="flex overflow-hidden rounded-[4px] border border-line">
+          {(['open', 'all'] as const).map((v) => (
+            <button key={v} onClick={() => setShow(v)} className={cx('h-[26px] px-2.5 text-[12px]', show === v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
+              {v === 'open' ? 'Open' : 'All'}
+            </button>
+          ))}
+        </div>
+        <Btn kind="line" disabled={!k.canWrite} onClick={() => setCreating(true)}>New order</Btn>
+        <Btn kind="line" disabled={!k.canWrite} onClick={() => setImporting(true)}>Import CSV</Btn>
+        <Btn disabled={!k.canWrite || busy} onClick={async () => { setBusy(true); try { await k.createOrders(sampleOrders(10, Date.now(), Math.floor(Math.random() * 1e9)), 'sim'); } finally { setBusy(false); } }}>
+          + 10 sample orders
+        </Btn>
+        <div className="ml-auto flex items-center gap-2">
+          {chosen.length > 0 && (
+            <span className={cx('text-[12px]', sameLane ? 'text-muted' : 'text-amber')}>
+              {sameLane ? `${chosen.length} selected · ${Math.round(chosen.reduce((a, o) => a + o.weightKg, 0)).toLocaleString('en-IN')} kg · ${chosen.reduce((a, o) => a + o.volumeCbm, 0).toFixed(1)} cbm` : 'To plan together, orders need the same client, origin and destination'}
+            </span>
+          )}
+          <Btn kind="solid" disabled={!sameLane || !k.canWrite} onClick={() => setPlanning(chosen)}>
+            Plan load{chosen.length > 1 ? ` from ${chosen.length} orders` : ''}
+          </Btn>
+        </div>
+      </div>
+      <div className="scroll-y scroll-x min-h-0 flex-1">
+        <table className="w-full min-w-[960px] border-collapse">
+          <thead>
+            <tr className="text-left text-[11.5px] text-muted">
+              {['', 'PO', 'Client', 'Lane', 'Ready', 'Required by', 'Weight', 'Volume', 'Status', 'Delivery vs required'].map((h, i) => (
+                <th key={i} className={cx('sticky top-0 z-10 border-b border-line bg-panel px-2 py-1.5 font-medium', i === 0 && 'w-8 pl-3', (h === 'Weight' || h === 'Volume') && 'text-right')}>
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((o) => {
+              const lane = lanesFor(o.origin, o.destination)[0];
+              const slack = o.promisedAt ? o.requiredAt - o.promisedAt : null;
+              return (
+                <tr key={o.id} className={cx('h-7 border-b border-line2', sel.has(o.id) ? 'bg-sel' : 'hover:bg-hover')}>
+                  <td className="px-2 pl-3">
+                    <input
+                      type="checkbox"
+                      disabled={o.status !== 'Open'}
+                      checked={sel.has(o.id)}
+                      onChange={(e) => {
+                        const n = new Set(sel);
+                        if (e.target.checked) n.add(o.id);
+                        else n.delete(o.id);
+                        setSel(n);
+                      }}
+                      aria-label={`Select ${o.ref}`}
+                      className="h-4 w-4 accent-[var(--ink)]"
+                    />
+                  </td>
+                  <td className="mono whitespace-nowrap px-2">{o.ref}</td>
+                  <td className="px-2">{CLIENT[o.clientId]?.short}</td>
+                  <td className="whitespace-nowrap px-2">
+                    <span className="inline-flex items-center gap-1">
+                      {LOC[o.origin]?.name}
+                      {lane?.legs.map((l, i) => <ModeIcon key={i} m={l.mode} className="text-faint" />)}
+                      {LOC[o.destination]?.name}
+                    </span>
+                  </td>
+                  <td className="tnum whitespace-nowrap px-2 text-muted">{abs(o.readyAt)}</td>
+                  <td className="tnum whitespace-nowrap px-2">{day(o.requiredAt)}</td>
+                  <td className="tnum px-2 text-right">{o.weightKg.toLocaleString('en-IN')} kg</td>
+                  <td className="tnum px-2 text-right">{o.volumeCbm} cbm</td>
+                  <td className={cx('whitespace-nowrap px-2', ST_TONE[o.status])}>
+                    {o.shipmentId ? (
+                      <button className="underline decoration-dotted" onClick={() => ui.select(o.shipmentId!)}>
+                        {o.status}
+                      </button>
+                    ) : (
+                      o.status
+                    )}
+                  </td>
+                  <td className="tnum whitespace-nowrap px-2">{slack == null ? <span className="text-faint">—</span> : slack >= 0 ? <span className="text-ok">{dur(slack)} to spare</span> : <span className="font-semibold text-red">{dur(-slack)} late</span>}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        {!list.length && <div className="px-4 py-8 text-muted">No open orders. Switch to All to see planned and booked ones.</div>}
+      </div>
+      {planning && (
+        <PlanDialog
+          orders={planning}
+          onClose={() => setPlanning(null)}
+          onDone={(id) => {
+            setPlanning(null);
+            setSel(new Set());
+            onPlanned(id);
+          }}
+        />
+      )}
+      {creating && <NewOrder onClose={() => setCreating(false)} />}
+      {importing && <ImportOrders onClose={() => setImporting(false)} />}
+    </div>
+  );
+}
+
+function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-black/30 p-4 pt-[6vh]" onClick={onClose}>
+      <div className={cx('rounded-[6px] border border-line bg-raise shadow-2xl', wide ? 'w-[min(820px,96vw)]' : 'w-[min(600px,96vw)]')} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
+        <div className="flex items-center border-b border-line px-4 py-3">
+          <div className="flex-1 text-[14px] font-semibold">{title}</div>
+          <button onClick={onClose} className="px-2 text-muted hover:text-ink" aria-label="Close">
+            ✕
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function PlanDialog({ orders, onClose, onDone }: { orders: OrderState[]; onClose: () => void; onDone: (id: string) => void }) {
+  const k = useKernel();
+  const lanes = lanesFor(orders[0].origin, orders[0].destination);
+  const [laneId, setLaneId] = useState(lanes[0]?.id ?? '');
+  const [simulated, setSimulated] = useState(true);
+  const [autopilot, setAutopilot] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const wt = orders.reduce((a, o) => a + o.weightKg, 0);
+  const vol = orders.reduce((a, o) => a + o.volumeCbm, 0);
+  const eq = laneId ? buildEquipment(laneId, wt, vol) : null;
+  const startAt = Math.max(Date.now() + 2 * 3600_000, ...orders.map((o) => o.readyAt));
+  const delivery = laneId ? startAt + laneDuration(laneId) : 0;
+  const required = Math.min(...orders.map((o) => o.requiredAt));
+  const fake = (ids: OrderState[]): LoadState | null => {
+    if (!laneId) return null;
+    const w = ids.reduce((a, o) => a + o.weightKg, 0);
+    const v = ids.reduce((a, o) => a + o.volumeCbm, 0);
+    const lane = laneById(laneId);
+    return { id: 'x', ref: '', clientId: ids[0].clientId, orderIds: ids.map((o) => o.id), laneId, equipment: buildEquipment(laneId, w, v), startAt, simulated, autopilot, createdAt: 0, createdBy: '', status: 'Planning', legs: lane.legs.map((l, i) => ({ seq: i + 1, mode: l.mode, from: l.from, to: l.to, tenders: [] })), weightKg: w, volumeCbm: v, plannedDelivery: delivery, requiredAt: required, costInr: 0 };
+  };
+  const together = fake(orders);
+  const cost = together ? loadCost(together, k.cards) : 0;
+  const separate = orders.length > 1 ? orders.reduce((a, o) => a + loadCost(fake([o])!, k.cards), 0) : cost;
+
+  return (
+    <Modal title={`Plan a load · ${CLIENT[orders[0].clientId]?.short} · ${orders.length} order${orders.length > 1 ? 's' : ''}`} onClose={onClose}>
+      <div className="space-y-3 p-4">
+        {!lanes.length ? (
+          <p className="text-red">No lane is set up for {LOC[orders[0].origin]?.name} → {LOC[orders[0].destination]?.name}.</p>
+        ) : (
+          <>
+            <label className="block text-[12.5px] text-muted">
+              Route
+              <select value={laneId} onChange={(e) => setLaneId(e.target.value)} className="mt-0.5 block h-8 w-full rounded-[4px] border border-line bg-raise px-1.5 text-[13px] text-ink">
+                {lanes.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.label} · {l.legs.map((x) => MODE_LABEL[x.mode]).join(' + ')}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {eq && (
+              <div className="rounded-[4px] border border-line bg-panel p-3">
+                <div className="flex items-baseline justify-between">
+                  <span className="font-semibold">{eq.label}</span>
+                  <span className="tnum text-[12px] text-muted">
+                    {Math.round(wt).toLocaleString('en-IN')} kg · {vol.toFixed(1)} cbm
+                  </span>
+                </div>
+                {eq.mode !== 'air' && (
+                  <div className="mt-2 space-y-1 text-[12px]">
+                    {[
+                      ['Volume used', eq.utilVol],
+                      ['Weight used', eq.utilWt],
+                    ].map(([l, v]) => (
+                      <div key={l as string} className="grid grid-cols-[90px_minmax(0,1fr)_40px] items-center gap-2">
+                        <span className="text-muted">{l}</span>
+                        <div className="h-2 overflow-hidden rounded-[2px] bg-line2">
+                          <div className={cx('h-full', (v as number) > 0.95 ? 'bg-amber' : 'bg-ink/70')} style={{ width: `${Math.min(100, (v as number) * 100)}%` }} />
+                        </div>
+                        <span className="tnum text-right">{Math.round((v as number) * 100)}%</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            <dl className="grid grid-cols-[150px_minmax(0,1fr)] gap-y-1 text-[12.5px]">
+              <dt className="text-muted">Pickup from</dt>
+              <dd className="tnum">{abs(startAt)}</dd>
+              <dt className="text-muted">Planned delivery</dt>
+              <dd className="tnum">
+                {abs(delivery)}{' '}
+                {delivery > required ? <span className="font-semibold text-red">· {dur(delivery - required)} after the required date</span> : <span className="text-ok">· {dur(required - delivery)} to spare</span>}
+              </dd>
+              <dt className="text-muted">Estimated cost</dt>
+              <dd className="tnum">
+                {inr(cost)} at the best-ranked quotes
+                {orders.length > 1 && separate > cost && <span className="text-ok"> · saves {inr(separate - cost)} versus moving them separately</span>}
+              </dd>
+            </dl>
+            <label className="flex items-start gap-2 text-[12.5px]">
+              <input type="checkbox" checked={simulated} onChange={(e) => setSimulated(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--ink)]" />
+              <span>
+                Simulated carriers
+                <span className="block text-muted">Carriers answer tenders by themselves, and once booked the shipment moves in the simulator. Turn off to record real carrier answers.</span>
+              </span>
+            </label>
+            <label className="flex items-start gap-2 text-[12.5px]">
+              <input type="checkbox" checked={autopilot} onChange={(e) => setAutopilot(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--ink)]" />
+              <span>
+                Autopilot
+                <span className="block text-muted">Tender the top-ranked carrier on every leg now, move to the next one on a rejection or expiry, and book as soon as every leg is covered. Runs while someone has the OS open.</span>
+              </span>
+            </label>
+          </>
+        )}
+      </div>
+      <div className="flex gap-2 border-t border-line px-4 py-2.5">
+        <Btn
+          kind="solid"
+          disabled={!laneId || busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              onDone(await k.planLoad(orders.map((o) => o.id), laneId, { simulated, autopilot }));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {autopilot ? 'Plan and start tendering' : 'Plan load'}
+        </Btn>
+        <Btn onClick={onClose}>Cancel</Btn>
+      </div>
+    </Modal>
+  );
+}
+
+const ENDPOINTS = LOCATIONS.filter((l) => PROFILES.some((p) => p.legs[0].from === l.id || p.legs[p.legs.length - 1].to === l.id));
+
+function NewOrder({ onClose }: { onClose: () => void }) {
+  const k = useKernel();
+  const [f, setF] = useState({ ref: '', clientId: 'KES', origin: 'CNSHA', destination: 'BHW', ready: '', required: '', incoterm: 'FOB', desc: '', qty: '100', weight: '5000', volume: '20' });
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const lane = lanesFor(f.origin, f.destination)[0];
+  const set = (p: Partial<typeof f>) => setF({ ...f, ...p });
+  const field = 'mt-0.5 block h-8 w-full rounded-[4px] border border-line bg-raise px-2 text-[16px] text-ink sm:text-[13px]';
+  return (
+    <Modal title="New order" onClose={onClose}>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const readyAt = parseWhen(f.ready.replace('T', ' ').replace(' ', 'T'), LOC[f.origin].tz);
+          const requiredAt = parseWhen(f.required, LOC[f.destination].tz);
+          if (!f.ref.trim()) return setErr('Add the PO number.');
+          if (!lane) return setErr('There is no lane for that origin and destination yet.');
+          if (!readyAt || !requiredAt) return setErr('Add both dates.');
+          if (requiredAt <= readyAt) return setErr('Required date must be after the ready date.');
+          const w = Number(f.weight), v = Number(f.volume), q = Number(f.qty);
+          if (!(w > 0) || !(v > 0)) return setErr('Weight and volume must be positive numbers.');
+          setBusy(true);
+          try {
+            const o: Order = { id: `O${hash(`${f.ref}:${Date.now()}`).slice(0, 9).toUpperCase()}`, ref: f.ref.trim(), clientId: f.clientId, origin: f.origin, destination: f.destination, readyAt, requiredAt: requiredAt + 18 * 3600_000, incoterm: f.incoterm, lines: [{ sku: '', description: f.desc || 'General cargo', qty: q || 1, weightKg: w, volumeCbm: v }], weightKg: w, volumeCbm: v };
+            await k.createOrders([o], 'manual');
+            onClose();
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <div className="grid grid-cols-2 gap-3 p-4 text-[12.5px] text-muted">
+          <label>PO number<input className={field} value={f.ref} onChange={(e) => set({ ref: e.target.value })} placeholder="PO-KES-123456" /></label>
+          <label>Client<select className={field} value={f.clientId} onChange={(e) => set({ clientId: e.target.value })}>{CLIENTS.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+          <label>Origin<select className={field} value={f.origin} onChange={(e) => set({ origin: e.target.value })}>{ENDPOINTS.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
+          <label>Destination<select className={field} value={f.destination} onChange={(e) => set({ destination: e.target.value })}>{ENDPOINTS.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
+          <div className={cx('col-span-2 text-[12px]', lane ? 'text-muted' : 'text-amber')}>{lane ? `Lane: ${lane.label} (${lane.legs.map((x) => MODE_LABEL[x.mode]).join(' + ')})` : 'No lane between these two places yet.'}</div>
+          <label>Ready (origin local time)<input type="datetime-local" className={field} value={f.ready} onChange={(e) => set({ ready: e.target.value })} required /></label>
+          <label>Required by (date)<input type="date" className={field} value={f.required} onChange={(e) => set({ required: e.target.value })} required /></label>
+          <label className="col-span-2">Goods<input className={field} value={f.desc} onChange={(e) => set({ desc: e.target.value })} placeholder="Description" /></label>
+          <label>Quantity<input className={field} inputMode="numeric" value={f.qty} onChange={(e) => set({ qty: e.target.value })} /></label>
+          <label>Incoterm<select className={field} value={f.incoterm} onChange={(e) => set({ incoterm: e.target.value })}>{['EXW', 'FCA', 'FOB', 'CPT', 'CIF', 'DAP', 'DDP'].map((x) => <option key={x}>{x}</option>)}</select></label>
+          <label>Weight (kg)<input className={field} inputMode="decimal" value={f.weight} onChange={(e) => set({ weight: e.target.value })} /></label>
+          <label>Volume (cbm)<input className={field} inputMode="decimal" value={f.volume} onChange={(e) => set({ volume: e.target.value })} /></label>
+        </div>
+        {err && <div className="px-4 pb-2 text-red">{err}</div>}
+        <div className="flex gap-2 border-t border-line px-4 py-2.5">
+          <Btn kind="solid" type="submit" disabled={busy}>Create order</Btn>
+          <Btn onClick={onClose}>Cancel</Btn>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function ImportOrders({ onClose }: { onClose: () => void }) {
+  const k = useKernel();
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const parsed = useMemo(() => {
+    if (!text.trim()) return null;
+    const rows = parseCsv(text);
+    const h = rows[0]?.map((x) => x.toLowerCase().replace(/[^a-z]/g, '')) ?? [];
+    const col = (n: string) => h.indexOf(n.toLowerCase().replace(/[^a-z]/g, ''));
+    const need = ['PO', 'Client', 'Origin', 'Destination', 'Ready', 'Required', 'Weight kg', 'Volume cbm'];
+    const missing = need.filter((n) => col(n) < 0);
+    if (missing.length) return { orders: [] as Order[], errors: [`Missing columns: ${missing.join(', ')}`] };
+    const by = new Map<string, { o: Order; err: string[] }>();
+    const errors: string[] = [];
+    rows.slice(1).forEach((r, i) => {
+      const g = (n: string) => (col(n) >= 0 ? r[col(n)] ?? '' : '');
+      const po = g('PO').trim();
+      if (!po) return;
+      const clientId = clientByText(g('Client'));
+      const origin = resolveLocation(g('Origin'));
+      const destination = resolveLocation(g('Destination'));
+      const readyAt = origin ? parseWhen(g('Ready'), LOC[origin].tz) : undefined;
+      const requiredAt = destination ? parseWhen(g('Required'), LOC[destination].tz) : undefined;
+      const w = Number(g('Weight kg')), v = Number(g('Volume cbm'));
+      const line = { sku: g('SKU'), description: g('Description'), qty: Number(g('Qty')) || 1, weightKg: w || 0, volumeCbm: v || 0 };
+      const ex = by.get(po);
+      if (ex) {
+        ex.o.lines.push(line);
+        ex.o.weightKg += line.weightKg;
+        ex.o.volumeCbm = +(ex.o.volumeCbm + line.volumeCbm).toFixed(1);
+        return;
+      }
+      const err: string[] = [];
+      if (!clientId) err.push(`row ${i + 2}: unknown client "${g('Client')}"`);
+      if (!origin || !destination) err.push(`row ${i + 2}: unknown place`);
+      if (origin && destination && !lanesFor(origin, destination).length) err.push(`row ${i + 2}: no lane ${LOC[origin].name} → ${LOC[destination].name}`);
+      if (!readyAt || !requiredAt) err.push(`row ${i + 2}: unreadable date`);
+      by.set(po, { o: { id: `O${hash(`csv:${po}`).slice(0, 9).toUpperCase()}`, ref: po, clientId: clientId ?? '', origin: origin ?? '', destination: destination ?? '', readyAt: readyAt ?? 0, requiredAt: (requiredAt ?? 0) + 18 * 3600_000, incoterm: g('Incoterm') || 'DAP', lines: [line], weightKg: line.weightKg, volumeCbm: line.volumeCbm }, err });
+    });
+    const ok: Order[] = [];
+    for (const { o, err } of by.values()) {
+      if (k.orders.has(o.id)) errors.push(`${o.ref} already exists`);
+      else if (err.length) errors.push(...err);
+      else ok.push(o);
+    }
+    return { orders: ok, errors };
+  }, [text, k.orders]);
+
+  const sample = () => {
+    const os = sampleOrders(5, Date.now(), Math.floor(Math.random() * 1e9));
+    const iso = (t: number, tz: string) => {
+      const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(t).map((x) => [x.type, x.value]));
+      return `${p.day}-${p.month}-${p.year} ${p.hour}:${p.minute}`;
+    };
+    const lines = [ORDER_CSV_HEADERS];
+    for (const o of os) for (const l of o.lines) lines.push([o.ref, CLIENT[o.clientId].short, LOC[o.origin].code, LOC[o.destination].code, iso(o.readyAt, LOC[o.origin].tz), iso(o.requiredAt, LOC[o.destination].tz).slice(0, 10), o.incoterm, l.sku, `"${l.description}"`, l.qty, l.weightKg, l.volumeCbm].join(','));
+    setText(lines.join('\n'));
+  };
+
+  return (
+    <Modal title="Import orders" onClose={onClose} wide>
+      <div className="space-y-2 p-4">
+        <p className="text-[12.5px] text-muted">
+          Paste CSV, or choose a file. One row per order line; rows with the same PO become one order. Columns: <span className="mono text-[11.5px]">{ORDER_CSV_HEADERS}</span>
+        </p>
+        <div className="flex gap-2">
+          <label className="inline-flex h-7 cursor-pointer items-center rounded-[4px] border border-line bg-raise px-2.5 text-[12.5px] font-medium hover:bg-hover">
+            Choose file
+            <input type="file" accept=".csv,.txt" className="sr-only" onChange={async (e) => e.target.files?.[0] && setText(await e.target.files[0].text())} />
+          </label>
+          <Btn onClick={sample}>Fill with a sample</Btn>
+        </div>
+        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={9} className="mono w-full rounded-[4px] border border-line bg-raise p-2 text-[16px] sm:text-[11.5px]" aria-label="CSV" />
+        {parsed && (
+          <div className="text-[12.5px]">
+            <span className="font-medium">{parsed.orders.length} orders ready.</span>
+            {parsed.errors.slice(0, 6).map((e) => (
+              <div key={e} className="text-red">{e}</div>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="flex gap-2 border-t border-line px-4 py-2.5">
+        <Btn kind="solid" disabled={!parsed?.orders.length || busy} onClick={async () => { setBusy(true); try { await k.createOrders(parsed!.orders, 'csv'); onClose(); } finally { setBusy(false); } }}>
+          Create {parsed?.orders.length ?? 0} orders
+        </Btn>
+        <Btn onClick={onClose}>Cancel</Btn>
+      </div>
+    </Modal>
+  );
+}
+
+// ---------------- loads & tenders ----------------
+const LOAD_TONE: Record<string, string> = { Planning: 'text-ai', Tendering: 'text-amber', Covered: 'text-ok', Booked: 'text-ok', Cancelled: 'text-faint' };
+
+function Loads({ open, setOpen }: { open: string | null; setOpen: (id: string | null) => void }) {
+  const k = useKernel();
+  const [show, setShow] = useState<'active' | 'all'>('active');
+  const list = [...k.loads.values()].filter((l) => (show === 'active' ? l.status !== 'Booked' && l.status !== 'Cancelled' : true)).sort((a, b) => b.createdAt - a.createdAt);
+  useEffect(() => {
+    if ((!open || !k.loads.has(open)) && list.length) setOpen(list[0].id);
+  }, [open, list, k.loads, setOpen]);
+  const sel = open ? k.loads.get(open) : undefined;
+  return (
+    <div className="grid h-full min-h-0 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
+      <div className="flex min-h-0 flex-col border-r border-line">
+        <div className="flex gap-1 border-b border-line px-3 py-1.5">
+          {(['active', 'all'] as const).map((v) => (
+            <button key={v} onClick={() => setShow(v)} className={cx('h-6 rounded-[3px] px-2 text-[12px]', show === v ? 'bg-sel font-medium' : 'text-muted hover:bg-hover')}>
+              {v === 'active' ? 'Being planned' : 'All loads'}
+            </button>
+          ))}
+        </div>
+        <ul className="scroll-y min-h-0 flex-1">
+          {list.map((l) => (
+            <li key={l.id}>
+              <button onClick={() => setOpen(l.id)} className={cx('w-full border-b border-line2 px-3 py-2 text-left', open === l.id ? 'bg-sel' : 'hover:bg-hover')}>
+                <div className="flex items-center gap-2">
+                  <span className="mono font-medium">{l.ref}</span>
+                  <span className={cx('text-[12px]', LOAD_TONE[l.status])}>{l.status}</span>
+                  {l.autopilot && l.status !== 'Booked' && l.status !== 'Cancelled' && <span className="rounded-[3px] bg-aibg px-1 text-[10.5px] text-ai">autopilot</span>}
+                </div>
+                <div className="mt-0.5 flex items-center gap-1.5 text-[12px] text-muted">
+                  {CLIENT[l.clientId]?.short} · {profileLabel(l.laneId)}
+                </div>
+                <div className="mt-1 flex gap-1">
+                  {l.legs.map((g) => (
+                    <span key={g.seq} title={`Leg ${g.seq}: ${g.accepted ? `covered by ${PARTY[g.accepted.partyId]?.name}` : g.live ? `waiting on ${PARTY[g.live.partyId]?.name}` : 'not covered'}`} className={cx('flex h-5 items-center gap-1 rounded-[3px] px-1.5 text-[11px]', g.accepted ? 'bg-okbg text-ok' : g.live ? 'bg-amberbg text-amber' : 'bg-sel text-muted')}>
+                      <ModeIcon m={g.mode} />
+                    </span>
+                  ))}
+                </div>
+              </button>
+            </li>
+          ))}
+          {!list.length && <li className="px-3 py-6 text-muted">No loads being planned. Select open orders and plan a load.</li>}
+        </ul>
+      </div>
+      <div className="min-h-0">{sel ? <LoadPanel key={sel.id} load={sel} /> : <Empty title="No load selected" />}</div>
+    </div>
+  );
+}
+
+function LoadPanel({ load }: { load: LoadState }) {
+  const k = useKernel();
+  const ui = useUi();
+  const [w, setW] = useState<Weights>(activeWeights());
+  const [carbonPrice, setCarbonPriceState] = useState<number>(() => {
+    try {
+      return Math.max(0, Number(localStorage.getItem('fourpl.carbonPrice')) || 0);
+    } catch {
+      return 0;
+    }
+  });
+  const setCarbonPrice = (v: number) => {
+    setCarbonPriceState(v);
+    try {
+      localStorage.setItem('fourpl.carbonPrice', String(v));
+    } catch {
+      /* ignore */
+    }
+  };
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const live = load.status !== 'Booked' && load.status !== 'Cancelled';
+  const os = load.orderIds.map((id) => k.orders.get(id)).filter(Boolean) as OrderState[];
+  const cost = loadCost(load, k.cards);
+  const late = load.plannedDelivery > load.requiredAt;
+  const run = async (f: () => Promise<unknown>, done?: string) => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await f();
+      if (done) setMsg(done);
+    } catch (e) {
+      setMsg((e as Error)?.message || 'That didn’t work.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="scroll-y h-full">
+      <div className="border-b border-line bg-panel px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="mono text-[15px] font-semibold">{load.ref}</h2>
+          <span className={LOAD_TONE[load.status]}>{load.status}</span>
+          {load.simulated && <span className="rounded-[3px] bg-sel px-1.5 text-[11px] text-muted">simulated carriers</span>}
+          {load.autopilot && <span className="rounded-[3px] bg-aibg px-1.5 text-[11px] text-ai">autopilot</span>}
+        </div>
+        <div className="mt-0.5 text-muted">
+          {CLIENT[load.clientId]?.name} · {profileLabel(load.laneId)} · {load.equipment.label} · {Math.round(load.weightKg).toLocaleString('en-IN')} kg · {load.volumeCbm.toFixed(1)} cbm
+        </div>
+        <div className="mt-0.5 text-[12.5px] text-muted">Orders: {os.map((o) => o.ref).join(', ')}</div>
+      </div>
+      <div className="grid grid-cols-3 border-b border-line">
+        <div className="border-r border-line px-4 py-2">
+          <div className="text-[11.5px] text-muted">Pickup</div>
+          <div className="tnum font-medium">{abs(load.startAt)}</div>
+        </div>
+        <div className="border-r border-line px-4 py-2">
+          <div className="text-[11.5px] text-muted">{load.shipmentId ? 'Predicted delivery' : 'Planned delivery'}</div>
+          <div className={cx('tnum font-medium', late && 'text-red')}>{abs(load.plannedDelivery)}</div>
+          <div className="text-[11.5px] text-muted">required {day(load.requiredAt)}</div>
+        </div>
+        <div className="px-4 py-2">
+          <div className="text-[11.5px] text-muted">{load.legs.every((l) => l.accepted) ? 'Agreed cost' : 'Cost at best quotes'}</div>
+          <div className="tnum font-medium">{inr(cost)}</div>
+        </div>
+      </div>
+
+      {live && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line px-4 py-2 text-[12px]">
+          <span className="text-muted">Ranking weights</span>
+          {(
+            [
+              ['cost', 'Cost'],
+              ['onTime', 'On-time'],
+              ['accept', 'Acceptance'],
+            ] as [keyof Weights, string][]
+          ).map(([key, label]) => (
+            <label key={key} className="flex items-center gap-1.5">
+              {label}
+              <input type="range" min={0} max={1} step={0.05} value={w[key]} onChange={(e) => setW({ ...w, [key]: Number(e.target.value) })} className="w-20 accent-[var(--ink)]" />
+              <span className="tnum w-8">{Math.round((w[key] / (w.cost + w.onTime + w.accept || 1)) * 100)}%</span>
+            </label>
+          ))}
+          <label className="flex items-center gap-1.5" title="An internal carbon price: each carrier's emissions are costed at this rate and added to its rate when ranking">
+            Carbon price ₹/t CO2e
+            <input type="number" min={0} step={500} placeholder={String(CARBON_PRICE_DEFAULT)} value={carbonPrice || ''} onChange={(e) => setCarbonPrice(Math.max(0, Number(e.target.value) || 0))} className="h-6 w-[76px] rounded-[4px] border border-line bg-raise px-1.5 text-[12px]" />
+            <span className="text-muted">{carbonPrice ? 'priced into cost' : 'shown, not priced'}</span>
+          </label>
+        </div>
+      )}
+
+      {load.legs.map((leg) => (
+        <LegTender key={leg.seq} load={load} legSeq={leg.seq} weights={w} carbonPrice={carbonPrice} disabled={busy || !live || !k.canWrite} run={run} />
+      ))}
+
+      <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3">
+        {load.status === 'Booked' && load.shipmentId ? (
+          <>
+            <span className="text-ok">Booked.</span>
+            <Btn kind="line" onClick={() => ui.select(load.shipmentId!)}>
+              Open shipment
+            </Btn>
+          </>
+        ) : load.status === 'Cancelled' ? (
+          <span className="text-muted">Cancelled. Its orders are open again.</span>
+        ) : (
+          <>
+            <Btn kind="solid" disabled={busy || load.status !== 'Covered' || !k.canWrite} onClick={() => run(() => k.bookLoad(load), 'Booked: the shipment is now in the control tower.')} title={load.status !== 'Covered' ? 'Every leg needs an accepted tender first' : undefined}>
+              Book shipment
+            </Btn>
+            <Btn disabled={busy || !k.canWrite} onClick={() => run(() => k.cancelLoad(load))}>
+              Cancel load
+            </Btn>
+            <span className="text-[12px] text-muted">{load.status === 'Covered' ? 'Every leg is covered.' : `${load.legs.filter((l) => l.accepted).length} of ${load.legs.length} legs covered.`}</span>
+          </>
+        )}
+        {msg && <span className="text-[12.5px]">{msg}</span>}
+      </div>
+    </div>
+  );
+}
+
+function tenderText(load: LoadState, leg: { seq: number; mode: string; from: string; to: string }, t: TenderState, os: OrderState[]) {
+  return {
+    subject: `Freight tender ${load.ref} · leg ${leg.seq} · ${LOC[leg.from]?.name} to ${LOC[leg.to]?.name} · reply by ${abs(t.expiresAt)}`,
+    body: `Dear ${PARTY[t.partyId]?.name} team,
+
+We would like to offer you the following load.
+
+Load: ${load.ref} (leg ${leg.seq})
+Route: ${LOC[leg.from]?.name} (${LOC[leg.from]?.code}) to ${LOC[leg.to]?.name} (${LOC[leg.to]?.code})
+Mode: ${leg.mode}
+Equipment: ${load.equipment.label}
+Cargo: ${Math.round(load.weightKg).toLocaleString('en-IN')} kg, ${load.volumeCbm.toFixed(1)} cbm, ${os.map((o) => o.lines.map((l) => l.description).join(', ')).join('; ')}
+Ready for pickup: ${abs(load.startAt)}
+Offered rate: ${fmtMoney(t.rate, t.ccy)} all-in, excluding GST
+
+Please confirm acceptance or decline by ${abs(t.expiresAt)}. After that time the offer lapses and the load moves to the next carrier.
+
+Regards,
+[Your name]`,
+  };
+}
+
+function LegTender({ load, legSeq, weights, carbonPrice, disabled, run }: { load: LoadState; legSeq: number; weights: Weights; carbonPrice: number; disabled: boolean; run: (f: () => Promise<unknown>, done?: string) => Promise<void> }) {
+  const k = useKernel();
+  const leg = load.legs.find((l) => l.seq === legSeq)!;
+  const ranked = useMemo(() => rankLeg(load, legSeq, load.weightKg, load.volumeCbm, k.cards, weights, carbonPrice), [load, legSeq, k.cards, weights, carbonPrice]);
+  const minCo2 = Math.min(...ranked.map((r) => r.co2Kg));
+  const byParty = new Map(leg.tenders.map((t) => [t.partyId, t]));
+  const [replyFor, setReplyFor] = useState<TenderState | null>(null);
+  const [mailFor, setMailFor] = useState<TenderState | null>(null);
+  const live = leg.live;
+  const os = load.orderIds.map((id) => k.orders.get(id)).filter(Boolean) as OrderState[];
+  const next = ranked.find((r) => !byParty.has(r.partyId));
+
+  return (
+    <section className="border-b border-line px-4 py-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <ModeIcon m={leg.mode} />
+        <span className="font-semibold">
+          Leg {leg.seq} · {MODE_LABEL[leg.mode]} · {LOC[leg.from]?.name} → {LOC[leg.to]?.name}
+        </span>
+        {leg.accepted ? (
+          <span className="rounded-[3px] bg-okbg px-1.5 text-[11.5px] text-ok">Covered by {PARTY[leg.accepted.partyId]?.name}</span>
+        ) : live ? (
+          <span className="rounded-[3px] bg-amberbg px-1.5 text-[11.5px] text-amber">
+            Waiting on {PARTY[live.partyId]?.name} · lapses {rel(live.expiresAt, k.now)}
+          </span>
+        ) : (
+          <span className="rounded-[3px] bg-sel px-1.5 text-[11.5px] text-muted">Not covered</span>
+        )}
+        <span className="text-[11.5px] text-faint">reply window {TENDER_WINDOW_H[leg.mode]}h</span>
+      </div>
+      <table className="mt-2 w-full text-[12.5px]">
+        <thead>
+          <tr className="text-left text-[11px] text-muted">
+            <th className="py-1 pr-2 font-medium">#</th>
+            <th className="py-1 pr-2 font-medium">Carrier</th>
+            <th className="py-1 pr-2 text-right font-medium">Rate</th>
+            <th className="py-1 pr-2 text-right font-medium">₹</th>
+            <th className="py-1 pr-2 text-right font-medium">Transit</th>
+            <th className="py-1 pr-2 text-right font-medium">CO2e</th>
+            <th className="py-1 pr-2 text-right font-medium">On-time</th>
+            <th className="py-1 pr-2 text-right font-medium">Accepts</th>
+            <th className="py-1 pr-2 text-right font-medium">Score</th>
+            <th className="py-1 font-medium">Tender</th>
+          </tr>
+        </thead>
+        <tbody>
+          {ranked.map((r: Ranked) => {
+            const t = byParty.get(r.partyId);
+            return (
+              <tr key={r.partyId} className={cx('border-t border-line2 align-top', t?.status === 'accepted' && 'bg-okbg')}>
+                <td className="tnum py-1 pr-2 text-muted">{r.rank}</td>
+                <td className="py-1 pr-2">
+                  {PARTY[r.partyId]?.name}
+                  <div className="text-[11px] text-faint">{r.basis}</div>
+                </td>
+                <td className="tnum whitespace-nowrap py-1 pr-2 text-right">{fmtMoney(r.rate, r.ccy)}</td>
+                <td className="tnum whitespace-nowrap py-1 pr-2 text-right text-muted">{inr(r.rateInr)}</td>
+                <td className="tnum whitespace-nowrap py-1 pr-2 text-right">{dur(r.transitH * 3600_000)}</td>
+                <td className="tnum whitespace-nowrap py-1 pr-2 text-right" title={r.carbonInr ? `Costed at ${inr(r.carbonInr)} and added to the rate for ranking` : 'Well-to-wheel, this leg with this carrier'}>
+                  {fmtKg(r.co2Kg)}
+                  {r.co2Kg === minCo2 && ranked.length > 1 && <span className="ml-1 text-ok">lowest</span>}
+                  {r.carbonInr > 0 && <div className="text-[11px] text-faint">+{inr(r.carbonInr)}</div>}
+                </td>
+                <td className="tnum py-1 pr-2 text-right" title={`${r.legsSeen} completed legs seen`}>
+                  {Math.round(r.onTimePct * 100)}%
+                </td>
+                <td className="tnum py-1 pr-2 text-right">{Math.round(r.acceptPct * 100)}%</td>
+                <td className="tnum py-1 pr-2 text-right font-medium">{(r.score * 100).toFixed(0)}</td>
+                <td className="py-1">
+                  {t ? (
+                    <div>
+                      <span className={cx(t.status === 'accepted' ? 'text-ok' : t.status === 'sent' ? 'text-amber' : 'text-red')}>
+                        {t.status === 'sent' ? `Sent · lapses ${rel(t.expiresAt, k.now)}` : t.status[0].toUpperCase() + t.status.slice(1)}
+                      </span>
+                      {t.reason && <div className="text-[11px] text-muted">{t.reason}</div>}
+                      {t.status === 'sent' && !disabled && (
+                        <div className="mt-0.5 flex flex-wrap gap-1">
+                          <button className="rounded-[3px] px-1 text-[11.5px] text-ok hover:bg-okbg" onClick={() => run(() => k.respondTender(t, 'accepted', undefined, 'manual'))}>
+                            Accepted
+                          </button>
+                          <button className="rounded-[3px] px-1 text-[11.5px] text-red hover:bg-redbg" onClick={() => run(() => k.respondTender(t, 'rejected', 'Declined', 'manual'))}>
+                            Declined
+                          </button>
+                          <button className="rounded-[3px] px-1 text-[11.5px] text-ai hover:bg-aibg" onClick={() => setReplyFor(t)}>
+                            Paste reply
+                          </button>
+                          <button className="rounded-[3px] px-1 text-[11.5px] text-ai hover:bg-aibg" onClick={() => setMailFor(t)}>
+                            Email
+                          </button>
+                          <button className="rounded-[3px] px-1 text-[11.5px] text-muted hover:bg-hover" onClick={() => run(() => k.withdrawTender(t))}>
+                            Withdraw
+                          </button>
+                        </div>
+                      )}
+                      {t.status === 'accepted' && !disabled && (
+                        <button className="mt-0.5 rounded-[3px] px-1 text-[11.5px] text-muted hover:bg-hover" onClick={() => run(() => k.withdrawTender(t))}>
+                          Release
+                        </button>
+                      )}
+                    </div>
+                  ) : !leg.accepted && !live && !disabled && r === next ? (
+                    <Btn kind="line" onClick={() => run(() => k.sendTender(load, legSeq, r))}>
+                      Send tender
+                    </Btn>
+                  ) : !leg.accepted && !live && !disabled ? (
+                    <button className="text-[11.5px] text-muted hover:text-ink" onClick={() => run(() => k.sendTender(load, legSeq, r))}>
+                      Tender out of order
+                    </button>
+                  ) : null}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {!leg.accepted && !live && !next && <p className="mt-1 text-[12.5px] text-red">Every carrier on this leg has been tried. Release an earlier rejection by re-tendering out of order, or change the route.</p>}
+      {replyFor && <ReplyDialog t={replyFor} load={load} onClose={() => setReplyFor(null)} />}
+      {mailFor && <TenderMail t={mailFor} {...tenderText(load, leg, mailFor, os)} onClose={() => setMailFor(null)} />}
+    </section>
+  );
+}
+
+function TenderMail({ t, subject: s0, body: b0, onClose }: { t: TenderState; subject: string; body: string; onClose: () => void }) {
+  const [to, setTo] = useState('');
+  const [subject, setSubject] = useState(s0);
+  const [body, setBody] = useState(b0);
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState<{ ok: boolean; msg: string; url?: string } | null>(null);
+  const recips = to.split(/[,;\s]+/).filter(Boolean);
+  const valid = recips.length > 0 && recips.every((r) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r));
+  const field = 'w-full rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[13px]';
+  return (
+    <Modal title={`Tender email to ${PARTY[t.partyId]?.name}`} onClose={onClose} wide>
+      <div className="space-y-2 p-4">
+        <input value={to} onChange={(e) => setTo(e.target.value)} placeholder="To: carrier booking desk email" className={cx(field, 'h-8')} aria-label="To" />
+        <input value={subject} onChange={(e) => setSubject(e.target.value)} className={cx(field, 'h-8 font-medium')} aria-label="Subject" />
+        <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={14} className={cx(field, 'py-2')} aria-label="Body" />
+        {res && (
+          <div className={res.ok ? 'text-ok' : 'text-red'}>
+            {res.msg}{' '}
+            {res.url && (
+              <a href={res.url} target="_blank" rel="noreferrer" className="underline">
+                Open draft
+              </a>
+            )}
+          </div>
+        )}
+        <p className="text-[12px] text-muted">Saved to your Gmail drafts for you to send. When the carrier replies, use “Paste reply” to record the answer.</p>
+      </div>
+      <div className="flex gap-2 border-t border-line px-4 py-2.5">
+        <Btn
+          kind="solid"
+          disabled={!valid || busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              const d = await gmailCreateDraft(recips, subject, body);
+              setRes({ ok: true, msg: 'Saved to your Gmail drafts.', url: d.viewUrl });
+            } catch (e) {
+              setRes({ ok: false, msg: e instanceof AiError ? e.message : 'Saving failed; check Gmail before trying again.' });
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          Save to Gmail drafts
+        </Btn>
+        <Btn kind="line" onClick={() => navigator.clipboard?.writeText(`Subject: ${subject}\n\n${body}`).then(() => setRes({ ok: true, msg: 'Copied.' })).catch(() => setRes({ ok: false, msg: 'Copy was blocked; select and copy the text.' }))}>
+          Copy
+        </Btn>
+        <Btn onClick={onClose}>Close</Btn>
+      </div>
+    </Modal>
+  );
+}
+
+function ReplyDialog({ t, load, onClose }: { t: TenderState; load: LoadState; onClose: () => void }) {
+  const k = useKernel();
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [r, setR] = useState<Awaited<ReturnType<typeof classifyTenderReply>> | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <Modal title={`Reply from ${PARTY[t.partyId]?.name}`} onClose={onClose}>
+      <div className="space-y-2 p-4">
+        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={8} placeholder="Paste the carrier's reply (email, WhatsApp, anything)" className="w-full rounded-[4px] border border-line bg-raise p-2 text-[16px] sm:text-[13px]" aria-label="Reply" />
+        <div className="flex gap-2">
+          <Btn
+            kind="ai"
+            disabled={busy || text.trim().length < 3}
+            onClick={async () => {
+              setBusy(true);
+              setErr(null);
+              try {
+                setR(await classifyTenderReply(text, { carrier: PARTY[t.partyId]?.name ?? t.partyId, loadRef: load.ref, rate: fmtMoney(t.rate, t.ccy) }));
+              } catch (e) {
+                setErr(e instanceof AiError ? e.message : 'Reading the reply failed.');
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Read with Claude
+          </Btn>
+        </div>
+        {err && <div className="text-red">{err}</div>}
+        {r && (
+          <div className="rounded-[4px] border border-line bg-panel p-3 text-[12.5px]">
+            <div>
+              <span className={cx('font-semibold', r.response === 'accepted' ? 'text-ok' : r.response === 'rejected' ? 'text-red' : 'text-amber')}>{r.response === 'unclear' ? 'Unclear' : r.response === 'accepted' ? 'Accepts' : 'Declines'}</span> · {Math.round(r.confidence * 100)}% sure
+            </div>
+            {r.reason && <div className="text-muted">{r.reason}</div>}
+            {r.counterRate && <div className="text-amber">Counter-offer: {r.counterRate}. Record it as declined, then re-tender at a new rate if you agree.</div>}
+          </div>
+        )}
+      </div>
+      <div className="flex gap-2 border-t border-line px-4 py-2.5">
+        <Btn kind="solid" disabled={!r || r.response === 'unclear' || busy || !k.canWrite} onClick={async () => { await k.respondTender(t, r!.response as 'accepted' | 'rejected', r!.counterRate ? `${r!.reason} (counter ${r!.counterRate})` : r!.reason, 'email'); onClose(); }}>
+          {r?.response === 'accepted' ? 'Record acceptance' : r?.response === 'rejected' ? 'Record decline' : 'Record'}
+        </Btn>
+        <Btn onClick={onClose}>Cancel</Btn>
+      </div>
+    </Modal>
+  );
+}
+
+// ---------------- carriers ----------------
+function Carriers() {
+  const k = useKernel();
+  const rows = PARTIES.map((p) => ({ p, s: k.cards.get(p.id)! })).sort((a, b) => a.p.kind.localeCompare(b.p.kind) || b.s.onTimePct - a.s.onTimePct);
+  return (
+    <div className="scroll-y h-full">
+      <div className="max-w-[1000px] p-5">
+        <h2 className="text-[15px] font-semibold">Carrier scorecards</h2>
+        <p className="mt-0.5 max-w-[70ch] text-muted">Computed live from the event log: a leg counts as on time if its final milestone lands within the mode’s grace (ocean 24h, air 6h, road 4h). Acceptance counts tender answers, with expiries as declines. Scores start from a neutral prior (82% on time, 80% acceptance) and move as evidence builds, so one bad week doesn’t sink a carrier. These figures feed the tender ranking.</p>
+        <table className="mt-3 w-full text-[12.5px]">
+          <thead>
+            <tr className="text-left text-[11.5px] text-muted">
+              {['Carrier', 'Mode', 'Data feed', 'Legs done', 'On time', 'Avg delay', 'Tenders', 'Acceptance'].map((h, i) => (
+                <th key={h} className={cx('border-b border-line py-1.5 pr-3 font-medium', i >= 3 && 'text-right')}>
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ p, s }) => (
+              <tr key={p.id} className="border-b border-line2">
+                <td className="py-1.5 pr-3 font-medium">{p.name}</td>
+                <td className="py-1.5 pr-3">
+                  <span className="inline-flex items-center gap-1 text-muted">
+                    <ModeIcon m={p.kind} /> {MODE_LABEL[p.kind]}
+                  </span>
+                </td>
+                <td className="py-1.5 pr-3 text-muted">{p.feed}</td>
+                <td className="tnum py-1.5 pr-3 text-right">{s.legs}</td>
+                <td className="py-1.5 pr-3 text-right">
+                  <span className="inline-flex items-center gap-2">
+                    <span className="hidden h-1.5 w-16 overflow-hidden rounded-[2px] bg-line2 sm:inline-block">
+                      <span className={cx('block h-full', s.onTimePct < 0.7 ? 'bg-red' : s.onTimePct < 0.85 ? 'bg-amber' : 'bg-ok')} style={{ width: `${s.onTimePct * 100}%` }} />
+                    </span>
+                    <span className="tnum w-9">{Math.round(s.onTimePct * 100)}%</span>
+                  </span>
+                </td>
+                <td className="tnum py-1.5 pr-3 text-right">{s.legs ? dur(s.avgDelayH * 3600_000) : '—'}</td>
+                <td className="tnum py-1.5 pr-3 text-right">{s.tenders}</td>
+                <td className="tnum py-1.5 pr-3 text-right">{Math.round(s.acceptPct * 100)}%</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

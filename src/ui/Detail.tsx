@@ -1,0 +1,390 @@
+import { useMemo, useState } from 'react';
+import { useKernel } from '@/kernel/kernel';
+import { project, predictedAt } from '@/kernel/projector';
+import { deriveExceptions } from '@/kernel/rules';
+import { CLIENT, LOC, MILESTONE_LABEL, PARTY, STD_CODE, MODE_LABEL } from '@/kernel/ref';
+import type { DisruptionKind, KernelEvent, ShipmentState } from '@/kernel/types';
+import { Btn, cx, ModeIcon, Sev, SlaClock, Status } from './bits';
+import { abs, absAt, dur, rel, signedH } from './format';
+import { ExcActions } from './ExcActions';
+import { profileLabel } from '@/kernel/sim';
+import { zonedToUtc } from '@/kernel/intake';
+import { isLate } from './Overview';
+import { fmtKg, shipmentCo2 } from '@/kernel/carbon';
+
+export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
+  const k = useKernel();
+  const live = k.shipments.get(id)!;
+  const [asOf, setAsOf] = useState<number | null>(null);
+  const [tab, setTab] = useState<'timeline' | 'events'>('timeline');
+
+  const view = useMemo(() => {
+    if (asOf == null) return { s: live, exc: k.exceptions.filter((x) => x.shipmentId === id) };
+    const evs = k.events.filter((e) => e.shipmentId === id);
+    const m = project(evs, k.now, asOf);
+    const s = m.get(id) ?? live;
+    return { s, exc: deriveExceptions(m, evs, k.now, asOf) };
+  }, [asOf, live, k.events, k.exceptions, k.now, id]);
+  const s = view.s;
+  const t0 = live.createdAt;
+  const t1 = k.now;
+
+  return (
+    <aside className="fixed inset-0 z-40 flex flex-col border-l border-line bg-panel md:static md:z-auto md:w-[min(600px,48vw)] md:shrink-0" aria-label={`Shipment ${s.plan.ref}`}>
+      <div className="flex items-start gap-3 border-b border-line px-4 pb-3 pt-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <span className="mono text-[15px] font-semibold">{s.plan.ref}</span>
+            <Status s={s.status} />
+            {s.plan.sim && <span className="rounded-[3px] bg-sel px-1.5 text-[11px] text-muted">simulated</span>}
+          </div>
+          <div className="mt-0.5 truncate text-muted">
+            {CLIENT[s.plan.clientId]?.name} · {LOC[s.plan.origin]?.name} → {LOC[s.plan.destination]?.name} · {s.plan.incoterm} · {s.plan.pieces} pcs · {s.plan.weightKg.toLocaleString('en-IN')} kg
+          </div>
+        </div>
+        <button onClick={onClose} className="rounded-[4px] px-2 py-1 text-muted hover:bg-hover hover:text-ink" aria-label="Close (Esc)" title="Close (Esc)">
+          ✕
+        </button>
+      </div>
+
+      <div className="grid grid-cols-3 border-b border-line">
+        <div className="border-r border-line px-4 py-2">
+          <div className="text-[11.5px] text-muted">Planned delivery</div>
+          <div className="tnum font-medium">{abs(s.plannedEta)}</div>
+        </div>
+        <div className="border-r border-line px-4 py-2">
+          <div className="text-[11.5px] text-muted">{s.actualDelivery ? 'Delivered' : 'Predicted delivery'}</div>
+          <div className="tnum font-medium">{abs(s.predictedEta)}</div>
+        </div>
+        <div className="px-4 py-2">
+          <div className="text-[11.5px] text-muted">Drift</div>
+          <div className={cx('tnum font-semibold', isLate(s) ? 'text-amber' : 'text-ok')}>{signedH(s.driftH)}</div>
+        </div>
+      </div>
+
+      {/* replay */}
+      <div className={cx('border-b border-line px-4 py-2', asOf != null && 'bg-aibg')}>
+        <div className="flex items-center gap-3">
+          <label htmlFor="replay" className="whitespace-nowrap text-[12px] text-muted">
+            Replay
+          </label>
+          <input
+            id="replay"
+            type="range"
+            min={t0}
+            max={t1}
+            step={15 * 60_000}
+            value={asOf ?? t1}
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              setAsOf(v >= t1 - 15 * 60_000 ? null : v);
+            }}
+            className="flex-1 accent-[var(--ai)]"
+          />
+          {asOf != null ? (
+            <button className="whitespace-nowrap text-[12px] font-medium text-ai" onClick={() => setAsOf(null)}>
+              Back to live
+            </button>
+          ) : (
+            <span className="whitespace-nowrap text-[12px] text-muted">live</span>
+          )}
+        </div>
+        {asOf != null && <div className="mt-1 text-[12px] text-ai">Showing what was known at {abs(asOf)} ({rel(asOf, k.now)}). Every view below is rebuilt from the event log as of then.</div>}
+      </div>
+
+      <div className="flex gap-1 border-b border-line px-3 pt-1.5">
+        {(['timeline', 'events'] as const).map((t) => (
+          <button key={t} onClick={() => setTab(t)} className={cx('-mb-px border-b-2 px-2 pb-1.5 text-[12.5px] capitalize', tab === t ? 'border-ink font-medium' : 'border-transparent text-muted hover:text-ink')}>
+            {t === 'events' ? `Event log (${s.events.length})` : 'Timeline'}
+          </button>
+        ))}
+      </div>
+
+      <div className="scroll-y min-h-0 flex-1">
+        {view.exc.length > 0 && (
+          <section className="border-b border-line px-4 py-3">
+            <h3 className="mb-2 text-[12.5px] font-semibold">Exceptions</h3>
+            <ul className="space-y-3">
+              {view.exc.map((x) => (
+                <li key={x.id} className="space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <Sev s={x.severity} />
+                    <span className="flex-1 font-medium">{x.title}</span>
+                    <span className="text-[12px]">
+                      <SlaClock x={x} now={asOf ?? k.now} />
+                    </span>
+                  </div>
+                  <div className="text-[12.5px] text-muted">{x.detail}</div>
+                  {asOf == null && <ExcActions x={x} />}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {tab === 'timeline' ? <Timeline s={s} now={asOf ?? k.now} canRecord={asOf == null && k.canWrite} /> : <EventLog events={s.events} />}
+        <section className="border-t border-line px-4 py-3">
+          <h3 className="mb-1.5 text-[12.5px] font-semibold">References</h3>
+          <dl className="grid grid-cols-[110px_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-[12.5px]">
+            {Object.entries(s.plan.refs).map(([a, b]) => (
+              <div key={a} className="contents">
+                <dt className="text-muted">{a}</dt>
+                <dd className="mono">{b}</dd>
+              </div>
+            ))}
+            <dt className="text-muted">Lane</dt>
+            <dd>{profileLabel(s.plan.sim?.profile)}</dd>
+          </dl>
+        </section>
+        {s.plan.sim && asOf == null && k.canWrite && !s.actualDelivery && <Inject s={live} />}
+      </div>
+    </aside>
+  );
+}
+
+function Timeline({ s, now, canRecord }: { s: ShipmentState; now: number; canRecord: boolean }) {
+  const k = useKernel();
+  const [rec, setRec] = useState<string | null>(null);
+  const [val, setVal] = useState('');
+  const [pod, setPod] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const co2 = useMemo(() => shipmentCo2(s), [s]);
+  const localInput = (t: number, tz: string) => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(t).map((x) => [x.type, x.value]));
+    return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+  };
+  return (
+    <div className="px-4 py-3">
+      <div className="mb-3 flex flex-wrap items-baseline gap-x-2 rounded-[4px] border border-line bg-panel px-3 py-1.5 text-[12.5px]" title="Tonne-km x well-to-wheel intensity per leg, plus hub handling. Indicative factors.">
+        <span className="text-muted">Carbon</span>
+        <span className="tnum font-semibold">{fmtKg(co2.kg)} CO2e</span>
+        <span className="tnum text-muted">
+          · {co2.tkm.toLocaleString('en-IN')} tonne-km · {co2.intensity} g per tonne-km
+        </span>
+      </div>
+      {s.legs.map((l) => {
+        const p = PARTY[l.partyId];
+        const lc = co2.legs.find((x) => x.seq === l.seq);
+        const det = Object.entries(l.details).filter(([kk, v]) => v !== undefined && kk !== 'ewayExpiresAt');
+        const ewayExp = typeof l.details.ewayExpiresAt === 'number' ? l.details.ewayExpiresAt : null;
+        return (
+          <section key={l.seq} className="mb-4 last:mb-0">
+            <div className="flex items-center gap-2">
+              <span className={cx('flex h-6 w-6 items-center justify-center rounded-[4px]', l.status === 'done' ? 'bg-okbg text-ok' : l.status === 'active' ? 'bg-ink text-bg' : 'bg-sel text-muted')}>
+                <ModeIcon m={l.mode} />
+              </span>
+              <span className="font-semibold">
+                Leg {l.seq} · {MODE_LABEL[l.mode]} {l.mode === 'warehouse' ? `at ${LOC[l.from]?.name}` : `${LOC[l.from]?.name} → ${LOC[l.to]?.name}`}
+              </span>
+            </div>
+            <div className="ml-8 mt-0.5 text-[12px] text-muted">
+              {p?.name} <span className="text-faint">· feed: {p?.feed}</span>
+              {lc && lc.kg > 0 && (
+                <span className="tnum">
+                  {' '}
+                  · {fmtKg(lc.kg)} CO2e{lc.km ? ` over ${lc.km.toLocaleString('en-IN')} km` : ''}
+                </span>
+              )}
+              {det.length > 0 && (
+                <span className="mono">
+                  {' '}
+                  · {det.map(([a, b]) => `${a} ${b}`).join(' · ')}
+                </span>
+              )}
+              {ewayExp && (
+                <span className={cx(now > ewayExp && l.status !== 'done' ? 'text-red' : '')}>
+                  {' '}
+                  · e-way valid to {abs(ewayExp)}
+                </span>
+              )}
+            </div>
+            <table className="ml-8 mt-1.5 w-[calc(100%-2rem)] text-[12.5px]">
+              <thead>
+                <tr className="text-left text-[11px] text-muted">
+                  <th className="pb-1 font-medium">Milestone</th>
+                  <th className="pb-1 font-medium">Planned</th>
+                  <th className="pb-1 font-medium">Estimated</th>
+                  <th className="pb-1 font-medium">Actual</th>
+                  <th className="pb-1 text-right font-medium">Δ</th>
+                </tr>
+              </thead>
+              <tbody>
+                {l.milestones.map((m) => {
+                  const ref = m.act ?? m.est;
+                  const delta = ref != null ? (ref - m.plannedAt) / 3600_000 : null;
+                  const overdue = m.act == null && now > predictedAt(s, m);
+                  const std = STD_CODE[l.mode]?.[m.code];
+                  const key = `${l.seq}:${m.code}`;
+                  const tz = LOC[m.locationId]?.tz ?? 'Asia/Kolkata';
+                  if (rec === key)
+                    return (
+                      <tr key={m.code} className="border-t border-line2 bg-aibg">
+                        <td colSpan={5} className="py-1.5">
+                          <form
+                            className="flex flex-wrap items-center gap-2"
+                            onSubmit={async (e) => {
+                              e.preventDefault();
+                              const mm = val.match(/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/);
+                              if (!mm) return;
+                              const at = zonedToUtc(+mm[1], +mm[2], +mm[3], +mm[4], +mm[5], tz);
+                              setBusy(true);
+                              try {
+                                await k.recordMilestone(s.id, l.seq, m.code, at, m.locationId, m.code === 'DELIVERED' ? pod : undefined);
+                                setRec(null);
+                              } finally {
+                                setBusy(false);
+                              }
+                            }}
+                          >
+                            <span className="font-medium">{MILESTONE_LABEL[m.code]}</span>
+                            <input type="datetime-local" value={val} max={localInput(Date.now(), tz)} onChange={(e) => setVal(e.target.value)} className="h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[16px] sm:text-[12.5px]" aria-label="When it happened" required />
+                            <span className="text-[11.5px] text-muted">{LOC[m.locationId]?.name} local time</span>
+                            {m.code === 'DELIVERED' && (
+                              <label className="flex items-center gap-1 text-[12px]">
+                                <input type="checkbox" checked={pod} onChange={(e) => setPod(e.target.checked)} /> POD received
+                              </label>
+                            )}
+                            <Btn kind="solid" type="submit" disabled={busy}>
+                              Record actual
+                            </Btn>
+                            <Btn onClick={() => setRec(null)}>Cancel</Btn>
+                          </form>
+                        </td>
+                      </tr>
+                    );
+                  return (
+                    <tr key={m.code} className="group border-t border-line2 align-top">
+                      <td className="py-1 pr-2">
+                        <span className={cx('mr-1.5 inline-block h-2 w-2 rounded-full', m.act != null ? 'bg-ok' : overdue ? 'bg-red' : m.est != null ? 'bg-amber' : 'border border-faint')} />
+                        <span title={std ? `Standard code: ${std}` : undefined}>{MILESTONE_LABEL[m.code]}</span>
+                        {m.code === 'DELIVERED' && m.act != null && <span className={cx('ml-1 text-[11px]', s.podUploaded ? 'text-ok' : 'text-amber')}>{s.podUploaded ? 'POD' : 'no POD'}</span>}
+                      </td>
+                      <td className="tnum whitespace-nowrap py-1 pr-2 text-muted" title={absAt(m.plannedAt, m.locationId)}>
+                        {abs(m.plannedAt)}
+                      </td>
+                      <td className="tnum whitespace-nowrap py-1 pr-2 text-amber" title={m.est ? absAt(m.est, m.locationId) : undefined}>
+                        {m.est != null && m.act == null ? abs(m.est) : ''}
+                      </td>
+                      <td className="tnum whitespace-nowrap py-1 pr-2" title={m.act ? absAt(m.act, m.locationId) : undefined}>
+                        {m.act != null ? abs(m.act) : overdue ? <span className="text-red">overdue</span> : <span className="text-faint">~{abs(predictedAt(s, m))}</span>}
+                        {m.act == null && canRecord && predictedAt(s, m) < now + 6 * 3600_000 && (
+                          <button
+                            className="ml-1.5 rounded-[3px] px-1 text-[11px] text-ai hover:bg-aibg"
+                            onClick={() => {
+                              setRec(key);
+                              setVal(localInput(Math.min(Date.now(), predictedAt(s, m)), tz));
+                            }}
+                          >
+                            Record
+                          </button>
+                        )}
+                      </td>
+                      <td className={cx('tnum whitespace-nowrap py-1 text-right', delta == null ? '' : delta > 3 ? 'text-amber' : delta < -1 ? 'text-ok' : 'text-muted')}>{delta == null ? '' : signedH(delta)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </section>
+        );
+      })}
+      {s.position && <div className="ml-8 mt-1 text-[12px] text-muted">Last GPS position {s.position.lat.toFixed(2)}, {s.position.lon.toFixed(2)} · {rel(s.position.at, now)}</div>}
+    </div>
+  );
+}
+
+function describe(e: KernelEvent): string {
+  switch (e.type) {
+    case 'SHIPMENT_CREATED':
+      return `Shipment created with ${e.plan.legs.length} legs`;
+    case 'MILESTONE':
+      return `${e.classifier === 'EST' ? 'Estimate: ' : ''}${MILESTONE_LABEL[e.code]} · leg ${e.legSeq} · ${LOC[e.locationId]?.name ?? e.locationId} · ${abs(e.at)}${e.note ? ` — ${e.note}` : ''}`;
+    case 'POD_UPLOADED':
+      return 'Proof of delivery received';
+    case 'DISRUPTION':
+      return `${e.note} (+${e.hours}h on leg ${e.legSeq})`;
+    case 'EXC_ACK':
+      return 'Exception acknowledged';
+    case 'EXC_ASSIGN':
+      return 'Exception assigned';
+    case 'EXC_COMMENT':
+      return `Comment: ${e.text}`;
+    case 'AI_DRAFT':
+      return `Escalation drafted with AI and approved: “${e.subject}”${e.gmailDraftId ? ' · saved to Gmail drafts' : ''}`;
+    case 'EXC_RESOLVE':
+      return `Exception resolved (${e.reason.toLowerCase().replace(/_/g, ' ')})`;
+    default:
+      return e.type.toLowerCase().replace(/_/g, ' ');
+  }
+}
+
+function EventLog({ events }: { events: KernelEvent[] }) {
+  const k = useKernel();
+  const list = [...events].sort((a, b) => b.recordedAt - a.recordedAt);
+  return (
+    <ul className="px-4 py-2">
+      {list.map((e) => (
+        <li key={e.id} className="grid grid-cols-[108px_minmax(0,1fr)] gap-3 border-b border-line2 py-1.5 text-[12.5px]">
+          <span className="tnum text-muted" title={`Occurred ${abs(e.occurredAt)} · recorded ${abs(e.recordedAt)}`}>
+            {abs(e.recordedAt)}
+          </span>
+          <span>
+            {describe(e)}
+            <span className="ml-1.5 text-[11px] text-faint">
+              {e.source} · {k.nameOf(e.actor)}
+              {e.type === 'MILESTONE' && e.recordedAt - e.occurredAt > 30 * 60_000 ? ` · reported ${dur(e.recordedAt - e.occurredAt)} late` : ''}
+            </span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Inject({ s }: { s: ShipmentState }) {
+  const k = useKernel();
+  const leg = s.legs.find((l) => l.seq === s.currentLeg)!;
+  const options: { kind: DisruptionKind; label: string; hours: number }[] =
+    leg.mode === 'ocean'
+      ? [
+          { kind: 'PORT_CONGESTION', label: 'Port congestion +72h', hours: 72 },
+          { kind: 'CUSTOMS_HOLD', label: 'Customs hold +60h', hours: 60 },
+          { kind: 'WEATHER', label: 'Weather +36h', hours: 36 },
+        ]
+      : leg.mode === 'air'
+        ? [
+            { kind: 'MISSED_CONNECTION', label: 'Missed connection +24h', hours: 24 },
+            { kind: 'CUSTOMS_HOLD', label: 'Customs hold +30h', hours: 30 },
+          ]
+        : leg.mode === 'road'
+          ? [
+              { kind: 'BREAKDOWN', label: 'Breakdown +12h', hours: 12 },
+              { kind: 'WEATHER', label: 'Monsoon closure +20h', hours: 20 },
+            ]
+          : [{ kind: 'WEATHER', label: 'Dock backlog +24h', hours: 24 }];
+  const [busy, setBusy] = useState(false);
+  return (
+    <section className="border-t border-line bg-bg px-4 py-3">
+      <h3 className="text-[12.5px] font-semibold">Simulator: inject a disruption on leg {leg.seq}</h3>
+      <p className="mb-2 mt-0.5 text-[12px] text-muted">Writes a disruption event. The carrier's revised estimate and the late milestones follow on the next simulator tick.</p>
+      <div className="flex flex-wrap gap-1.5">
+        {options.map((o) => (
+          <Btn
+            key={o.kind + o.hours}
+            kind="line"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await k.simInject(s.id, o.kind, o.hours);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {o.label}
+          </Btn>
+        ))}
+      </div>
+    </section>
+  );
+}

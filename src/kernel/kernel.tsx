@@ -1,0 +1,1063 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { DisruptionKind, ExceptionState, KernelEvent, ResolutionCode, ShipmentState, StoredDoc, Telemetry } from './types';
+import { connect, WriteQueue, type Backend, type RawDoc } from './store';
+import { flatten, project } from './projector';
+import { deriveExceptions } from './rules';
+import { creationEvent, dueEvents, makePlan, silentWindow } from './sim';
+import { evtId, hash, H, D } from './ids';
+import { LOC } from './ref';
+import { toEvents, type Candidate, type StagingItem } from './intake';
+import type { MilestoneCode } from './types';
+import { buildEquipment, nextToTender, projectOrders, scorecards, simResponse, tenderEvent, type LoadState, type Order, type OrderState, type Ranked, type Scorecard, type TenderState } from './orders';
+import { bookLegs } from './sim';
+import { setFx, type Ccy } from './orders';
+import { projectEvolve, SEED, type EvolveState } from './evolve';
+import { features, HistCache, NetIndex } from './features';
+import { runModule } from './sandbox';
+import type { RuleHit } from './rules';
+import { sources } from './sources';
+import { projectPlans, type Plan, type PlanState } from './ops';
+type Panel = Awaited<ReturnType<(typeof sources)['network']['load']>>;
+import { computeRadar, ObsIndex, type RadarState } from './radar';
+import { LIVE_WORLD, type Overlay, type Shock } from './world';
+import { accruals, matchInvoices, projectAudit, type AccrualRow, type CardState, type Invoice, type InvoiceState, type LegContract, type RateCard } from './audit';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+export interface KernelApi {
+  status: 'connecting' | 'ready' | 'error';
+  loadNote: string | null;
+  mode: 'shared' | 'local' | null;
+  canWrite: boolean;
+  now: number;
+  events: KernelEvent[];
+  shipments: Map<string, ShipmentState>;
+  list: ShipmentState[];
+  exceptions: ExceptionState[];
+  docIndex: Map<string, Set<string>>;
+  pendingWrites: number;
+  fatal: string | null;
+  me: string;
+  nameOf: (id?: string) => string;
+  autoSim: boolean;
+  setAutoSim: (v: boolean) => void;
+  // commands
+  ack: (excId: string, shipmentId: string) => Promise<void>;
+  assign: (excId: string, shipmentId: string, who: string) => Promise<void>;
+  comment: (excId: string, shipmentId: string, text: string) => Promise<void>;
+  resolve: (excId: string, shipmentId: string, reason: ResolutionCode, text?: string) => Promise<void>;
+  simGenerate: (n: number, onProgress?: (done: number) => void, historyDays?: number) => Promise<void>;
+  archived: Map<string, ShipmentState>;
+  simTick: () => Promise<number>;
+  simInject: (shipmentId: string, kind: DisruptionKind, hours: number) => Promise<void>;
+  compact: () => Promise<number>;
+  lastTick: number | null;
+  staging: StagingItem[];
+  stage: (item: Omit<StagingItem, 'id' | 'createdAt' | 'createdBy' | 'status'>) => Promise<string>;
+  saveStaging: (item: StagingItem) => Promise<void>;
+  postStaging: (item: StagingItem, cands: Candidate[]) => Promise<number>;
+  rejectStaging: (item: StagingItem) => Promise<void>;
+  recordMilestone: (shipmentId: string, legSeq: number, code: MilestoneCode, at: number, locationId: string, pod?: boolean) => Promise<void>;
+  logAiDraft: (excId: string, shipmentId: string, subject: string, to: string[], gmailDraftId?: string) => Promise<void>;
+  orders: Map<string, OrderState>;
+  loads: Map<string, LoadState>;
+  tenders: TenderState[];
+  cards: Map<string, Scorecard>;
+  createOrders: (orders: Order[], source: 'manual' | 'csv' | 'sim') => Promise<void>;
+  cancelOrder: (id: string) => Promise<void>;
+  planLoad: (orderIds: string[], laneId: string, opts: { simulated: boolean; autopilot: boolean }) => Promise<string>;
+  cancelLoad: (load: LoadState) => Promise<void>;
+  sendTender: (load: LoadState, legSeq: number, r: Ranked) => Promise<void>;
+  respondTender: (t: TenderState, response: 'accepted' | 'rejected', reason: string | undefined, via: 'manual' | 'email') => Promise<void>;
+  withdrawTender: (t: TenderState) => Promise<void>;
+  bookLoad: (load: LoadState) => Promise<string>;
+  isAdmin: boolean;
+  rateCards: Map<string, CardState>;
+  fxEntries: { ccy: Ccy; rate: number; date: number; by: string; at: number }[];
+  invoices: InvoiceState[];
+  accrualRows: AccrualRow[];
+  contractFor: (sid: string, seq: number) => LegContract;
+  publishCards: (cards: RateCard[], asSystem?: boolean) => Promise<void>;
+  setFxRate: (ccy: Ccy, rate: number) => Promise<void>;
+  addInvoices: (invs: Invoice[], source: 'manual' | 'document' | 'sim' | 'csv') => Promise<void>;
+  overrideLine: (inv: InvoiceState, line: number, reason: string) => Promise<void>;
+  approveInvoice: (inv: InvoiceState, amount: number, note?: string) => Promise<void>;
+  disputeInvoice: (inv: InvoiceState, lines: number[], amount: number, note: string) => Promise<void>;
+  settleDispute: (inv: InvoiceState, credit: number, note?: string) => Promise<void>;
+  exportInvoices: (ids: string[]) => Promise<string>;
+  // network sensing
+  panel: Panel | null;
+  radar: RadarState | null;
+  radarIndex: ObsIndex | null;
+  radarSource: 'network' | 'tracked';
+  setRadarSource: (s: 'network' | 'tracked') => void;
+  overlays: Overlay[];
+  triggerWorldEvent: (kind: Shock['kind'], loc: string, days: number, magnitudeH: number, fast?: boolean) => Promise<void>;
+  endWorldEvent: (id: string) => Promise<void>;
+  // ops room
+  plans: PlanState[];
+  savePlan: (plan: Plan) => Promise<void>;
+  decidePlan: (plan: Plan, approved: string[], auto: boolean) => Promise<{ moves: number; exceptions: number }>;
+  // self-evolution
+  evo: EvolveState;
+  evoRuntime: { etaN: number; ruleN: number; etaError?: string; ruleError?: string; at?: number };
+  writeRaw: (e: KernelEvent) => Promise<void>;
+}
+
+const Ctx = createContext<KernelApi | null>(null);
+export const useKernel = () => {
+  const k = useContext(Ctx);
+  if (!k) throw new Error('kernel missing');
+  return k;
+};
+
+const ls = {
+  get(k: string) {
+    try {
+      return localStorage.getItem(k);
+    } catch {
+      return null;
+    }
+  },
+  set(k: string, v: string) {
+    try {
+      localStorage.setItem(k, v);
+    } catch {
+      /* ignore */
+    }
+  },
+};
+
+export function KernelProvider({ children }: { children: React.ReactNode }) {
+  const [backend, setBackend] = useState<Backend | null>(null);
+  const [status, setStatus] = useState<KernelApi['status']>('connecting');
+  const [loadNote, setLoadNote] = useState<string | null>(null);
+  const [docs, setDocs] = useState<RawDoc[]>([]);
+  const [tele, setTele] = useState<RawDoc[]>([]);
+  const [stagingDocs, setStagingDocs] = useState<RawDoc[]>([]);
+  const [archiveDocs, setArchiveDocs] = useState<RawDoc[]>([]);
+  const [confirmed, setConfirmed] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  const [pending, setPending] = useState(0);
+  const [fatal, setFatal] = useState<string | null>(null);
+  const [me, setMe] = useState('local-user');
+  const [canWrite, setCanWrite] = useState(true);
+  const [isAdmin, setIsAdmin] = useState(true);
+  const [names, setNames] = useState<Record<string, string>>({});
+  const [autoSim, setAutoSimState] = useState(ls.get('fourpl.autoSim') !== '0');
+  const [lastTick, setLastTick] = useState<number | null>(null);
+  const userRef = useRef<any>(null);
+  const queue = useRef<WriteQueue | null>(null);
+  const queued = useRef(new Set<string>());
+
+  const setAutoSim = (v: boolean) => {
+    setAutoSimState(v);
+    ls.set('fourpl.autoSim', v ? '1' : '0');
+  };
+
+  // connect
+  useEffect(() => {
+    let alive = true;
+    connect().then(async (b) => {
+      if (!alive) return;
+      const q = new WriteQueue(b, 3);
+      // the queue reports on every write; show the latest count once per burst
+      let shown = 0;
+      let latest = 0;
+      q.onProgress = (n) => {
+        latest = n;
+        if (shown) return;
+        shown = window.setTimeout(() => {
+          shown = 0;
+          if (alive) setPending(latest);
+        }, 0);
+      };
+      q.onFatal = (e) =>
+        setFatal(
+          e.code === 'quota_exceeded'
+            ? 'The shared store is full. Compact delivered shipments in Simulator & data to free space.'
+            : e.code === 'invalid_argument'
+              ? 'Your access level is view-only, so changes are not saved.'
+              : `A change could not be saved (${e.code}).`,
+        );
+      queue.current = q;
+      setBackend(b);
+      if (b.mode === 'shared' && window.claude) {
+        try {
+          const u = await window.claude.use('user');
+          userRef.current = u;
+          if (u) {
+            const id = await u.id?.();
+            if (id) setMe(id);
+            const w = await u.can?.('data.write');
+            if (w === false) setCanWrite(false);
+            const ad = await u.canEdit?.();
+            if (ad === false) setIsAdmin(false);
+          }
+        } catch {
+          /* user capability optional */
+        }
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // subscribe once per collection
+  useEffect(() => {
+    if (!backend) return;
+    const timer = window.setTimeout(() => setLoadNote('The shared store has not answered yet. Showing what is cached, which may be out of date.'), 10000);
+    const u1 = backend.subscribe(
+      'events',
+      (d, meta) => {
+        setDocs(d);
+        setStatus('ready');
+        if (!meta.fromCache) {
+          setConfirmed(true);
+          clearTimeout(timer);
+          setLoadNote(null);
+        }
+      },
+      (e) => {
+        clearTimeout(timer);
+        setStatus('error');
+        setLoadNote(e.code === 'revoked' ? 'Connection to the shared store was lost.' : `The shared store refused the subscription (${e.code}).`);
+      },
+    );
+    const u2 = backend.subscribe('telemetry', (d) => setTele(d), () => {});
+    const u3 = backend.subscribe('staging', (d) => setStagingDocs(d), () => {});
+    const u4 = backend.subscribe('archive', (d) => setArchiveDocs(d), () => {});
+    return () => {
+      clearTimeout(timer);
+      u1();
+      u2();
+      u3();
+      u4();
+    };
+  }, [backend]);
+
+  // clock: SLA clocks are evaluated against this
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 20_000);
+    return () => clearInterval(t);
+  }, []);
+
+  const events = useMemo(() => flatten(docs), [docs]);
+  const docIndex = useMemo(() => {
+    const m = new Map<string, Set<string>>();
+    for (const d of docs) {
+      const sd = d.data as unknown as StoredDoc;
+      const evs = sd?.kind === 'batch' ? sd.events : sd?.kind === 'event' ? [sd.event] : [];
+      for (const e of evs ?? []) {
+        if (!e?.shipmentId) continue;
+        let s = m.get(e.shipmentId);
+        if (!s) m.set(e.shipmentId, (s = new Set()));
+        s.add(d.id);
+      }
+    }
+    return m;
+  }, [docs]);
+  const telemetry = useMemo(() => {
+    const m = new Map<string, Telemetry>();
+    for (const d of tele) {
+      const t = d.data as unknown as Telemetry;
+      if (t && typeof t.at === 'number') m.set(t.shipmentId, t);
+    }
+    return m;
+  }, [tele]);
+
+  // compacted shipments: out of the live views, still in analytics
+  const archived = useMemo(() => {
+    const evs: KernelEvent[] = [];
+    for (const d of archiveDocs) {
+      const a = d.data as { events?: KernelEvent[] };
+      if (Array.isArray(a?.events)) evs.push(...a.events);
+    }
+    return project(evs.sort((x, y) => x.recordedAt - y.recordedAt), Date.now());
+  }, [archiveDocs]);
+  const baseShipments = useMemo(() => {
+    const m = project(events, now);
+    for (const s of m.values()) {
+      const t = telemetry.get(s.id);
+      if (t && !s.actualDelivery && t.legSeq === s.currentLeg) {
+        s.position = { lat: t.lat, lon: t.lon, at: t.at };
+        if (t.at > s.lastEventAt) s.lastEventAt = t.at;
+      }
+    }
+    return m;
+  }, [events, now, telemetry]);
+
+  // ---- evolved modules run live: sandboxed, off the main thread ----
+  const evo = useMemo(() => projectEvolve(events), [events]);
+  const [evoOut, setEvoOut] = useState<{ etaId?: string; eta: Map<string, number>; ruleId?: string; rules: { shipmentId: string; rule: string; hit: RuleHit }[]; rt: KernelApi['evoRuntime'] }>({ eta: new Map(), rules: [], rt: { etaN: 0, ruleN: 0 } });
+  const etaMod = evo.active.eta && evo.active.eta.id !== SEED.eta.id ? evo.active.eta : undefined;
+  const ruleMod = evo.active.rule && evo.active.rule.id !== SEED.rule.id ? evo.active.rule : undefined;
+  useEffect(() => {
+    if (!etaMod && !ruleMod) {
+      setEvoOut({ eta: new Map(), rules: [], rt: { etaN: 0, ruleN: 0 } });
+      return;
+    }
+    let dead = false;
+    const t = Date.now();
+    const live = [...baseShipments.values()].filter((s) => !s.actualDelivery);
+    const delivered = [...baseShipments.values(), ...archived.values()].filter((s) => s.actualDelivery);
+    const ctx = { hc: new HistCache(delivered), net: new NetIndex([...baseShipments.values(), ...archived.values()]) };
+    const fs = live.map((s) => features(s, t, ctx));
+    (async () => {
+      const rt: KernelApi['evoRuntime'] = { etaN: 0, ruleN: 0, at: t };
+      const eta = new Map<string, number>();
+      const rules: { shipmentId: string; rule: string; hit: RuleHit }[] = [];
+      if (etaMod && fs.length) {
+        const r = await runModule<number>(etaMod.code, 'predictDelayH', fs, 5000);
+        if (!r.ok || !r.out) rt.etaError = r.error;
+        else
+          r.out.forEach((o, i) => {
+            if (o.ok && typeof o.v === 'number' && Number.isFinite(o.v)) eta.set(live[i].id, Math.max(-240, Math.min(720, o.v)));
+          });
+        rt.etaN = eta.size;
+      }
+      if (ruleMod && fs.length) {
+        const r = await runModule<{ severity?: string; title?: string; detail?: string } | null>(ruleMod.code, 'warn', fs, 5000);
+        if (!r.ok || !r.out) rt.ruleError = r.error;
+        else
+          r.out.forEach((o, i) => {
+            const v = o.ok ? o.v : null;
+            if (!v || typeof v !== 'object') return;
+            const sev = (['low', 'medium', 'high', 'critical'] as const).includes(v.severity as 'low') ? (v.severity as RuleHit['severity']) : 'medium';
+            const s = live[i];
+            rules.push({ shipmentId: s.id, rule: 'EVOLVED', hit: { legSeq: 0, openedAt: Math.max(s.lastEventAt, ruleMod.promotedAt ?? 0), severity: sev, title: String(v.title ?? 'Early warning').slice(0, 90), detail: `${String(v.detail ?? '').slice(0, 300)} (raised by self-written rule “${ruleMod.title}”)` } });
+          });
+        rt.ruleN = rules.length;
+      }
+      if (!dead) setEvoOut({ etaId: etaMod?.id, eta, ruleId: ruleMod?.id, rules, rt });
+    })();
+    return () => {
+      dead = true;
+    };
+    // re-run when the module changes, shipments change, or every ~5 minutes of clock
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [etaMod?.id, ruleMod?.id, events.length, archived, Math.floor(now / 300_000)]);
+  const shipments = useMemo(() => {
+    if (!etaMod || evoOut.etaId !== etaMod.id || !evoOut.eta.size) return baseShipments;
+    const m = new Map<string, ShipmentState>();
+    for (const [id, s] of baseShipments) {
+      const d = evoOut.eta.get(id);
+      if (d == null || s.actualDelivery) m.set(id, s);
+      else m.set(id, { ...s, builtinEta: s.predictedEta, predictedEta: s.plannedEta + d * H, driftH: d, etaBy: etaMod.id });
+    }
+    return m;
+  }, [baseShipments, evoOut, etaMod]);
+  const list = useMemo(() => [...shipments.values()].sort((a, b) => a.plannedEta - b.plannedEta), [shipments]);
+  // ---- network sensing: triggered world events, the network panel, and the disruption radar ----
+  const overlays = useMemo(() => {
+    const m = new Map<string, Overlay>();
+    for (const e of events) {
+      if (e.type === 'WORLD_EVENT') m.set(e.overlay.id, { ...e.overlay });
+      else if (e.type === 'WORLD_EVENT_ENDED') {
+        const o = m.get(e.overlayId);
+        if (o) o.end = Math.min(o.end, e.endedAt);
+      }
+    }
+    return [...m.values()];
+  }, [events]);
+  const worldRev = overlays.map((o) => `${o.id}:${o.end}`).join(',');
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [radarSource, setRadarSourceState] = useState<'network' | 'tracked'>(ls.get('fourpl.radarSource') === 'tracked' ? 'tracked' : 'network');
+  const setRadarSource = (v: 'network' | 'tracked') => {
+    setRadarSourceState(v);
+    ls.set('fourpl.radarSource', v);
+  };
+  // while a triggered event is fresh, news is arriving by the minute: keep the picture current
+  const freshEvent = overlays.some((o) => now - o.createdAt < 3 * H && o.end > now);
+  const hotEvent = overlays.some((o) => o.fast && now - o.createdAt < 12 * 60_000 && o.end > now); // guided demo: look every 20 seconds
+  const panelSlot = Math.floor(now / (hotEvent ? 20_000 : freshEvent ? 60_000 : 20 * 60_000));
+  const lastWorldRev = useRef('');
+  useEffect(() => {
+    if (status !== 'ready') return;
+    let dead = false;
+    LIVE_WORLD.overlays = overlays;
+    if (lastWorldRev.current !== worldRev) {
+      sources.network.reset();
+      lastWorldRev.current = worldRev;
+    }
+    const t = setTimeout(() => sources.network.load(Date.now()).then((p) => !dead && setPanel(p)).catch(() => {}), 400);
+    return () => {
+      dead = true;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, worldRev, panelSlot]);
+  const radarSlot = Math.floor(now / (hotEvent ? 20_000 : freshEvent ? 60_000 : 2 * 60_000));
+  const sensed = useMemo(() => {
+    if (!panel && radarSource === 'network') return null;
+    const own = [...shipments.values(), ...archived.values()];
+    const ix = new ObsIndex(radarSource === 'network' && panel ? [...panel.ships, ...own] : own);
+    return { ix, radar: computeRadar(ix, [...shipments.values()], Date.now()) };
+    // re-sense every couple of minutes, or when something new is reported
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panel, radarSource, events.length, archived, radarSlot, evoOut]);
+  const radar = sensed?.radar ?? null;
+  const radarRaised = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const e of events) if (e.type === 'RADAR_RAISED' && !m.has(e.exceptionId)) m.set(e.exceptionId, e.recordedAt);
+    return m;
+  }, [events]);
+  const radarHits = useMemo(() => {
+    const out: { shipmentId: string; rule: string; hit: RuleHit }[] = [];
+    const seen = new Set<string>();
+    for (const inc of radar?.incidents ?? [])
+      for (const a of inc.affected) {
+        if (!a.willGoLate || a.advised || seen.has(a.sid)) continue;
+        seen.add(a.sid);
+        out.push({
+          shipmentId: a.sid,
+          rule: 'RADAR',
+          hit: {
+            legSeq: a.legSeq,
+            openedAt: radarRaised.get(`exc:${a.sid}:RADAR:${a.legSeq}`) ?? Math.floor(Date.now() / 60_000) * 60_000,
+            severity: a.premium ? 'high' : 'medium',
+            title: inc.kind === 'carrier' ? `Carrier risk: ${inc.title}` : `Heading into trouble: ${inc.title}`,
+            detail: `Expect about +${Math.round(a.addH)} h ${inc.kind === 'carrier' ? `on the ${inc.place} leg` : `at ${inc.place}`}, which would make this delivery late. The network is running ${Math.round(inc.excessH)} h over normal there (${inc.n} shipments observed). The carrier has not revised its estimate yet.`,
+          },
+        });
+      }
+    return out;
+  }, [radar, radarRaised]);
+  const exceptions = useMemo(
+    () => deriveExceptions(shipments, events, now, Infinity, [...(ruleMod && evoOut.ruleId === ruleMod.id ? evoOut.rules : []), ...radarHits]),
+    [shipments, events, now, evoOut, ruleMod, radarHits],
+  );
+  const eventIds = useMemo(() => new Set(events.map((e) => e.id)), [events]);
+  // finance's FX entries override the sample rates everywhere money is converted
+  const fxLatest = useMemo(() => {
+    const m: Partial<Record<Ccy, number>> = {};
+    for (const e of events) if (e.type === 'FX_RATE_SET' && e.rate > 0) m[e.ccy] = e.rate;
+    setFx(m);
+    return m;
+  }, [events]);
+  const ord = useMemo(() => {
+    void fxLatest;
+    return projectOrders(events, shipments, now);
+  }, [events, shipments, now, fxLatest]);
+  const auditP = useMemo(() => projectAudit(events, shipments, ord.loads), [events, shipments, ord.loads]);
+  const audit = useMemo(() => matchInvoices(auditP), [auditP]);
+  const accrualRows = useMemo(() => accruals(shipments, audit.contractFor, audit.invoices), [shipments, audit]);
+  const cards = useMemo(() => scorecards(shipments.values(), ord.tenders), [shipments, ord.tenders]);
+
+  // names for actors / assignees
+  useEffect(() => {
+    const u = userRef.current;
+    if (!u?.profiles) return;
+    const ids = new Set<string>();
+    for (const x of exceptions) {
+      if (x.assignee) ids.add(x.assignee);
+      if (x.ackedBy) ids.add(x.ackedBy);
+      if (x.resolvedBy) ids.add(x.resolvedBy);
+      x.comments.forEach((c) => ids.add(c.by));
+    }
+    ids.add(me);
+    const missing = [...ids].filter((i) => !(i in names) && i !== 'sim' && i !== 'system');
+    if (!missing.length) return;
+    u.profiles(missing)
+      .then((ps: any) => {
+        const add: Record<string, string> = {};
+        for (const id of missing) add[id] = ps?.[id]?.name || '';
+        setNames((n) => ({ ...n, ...add }));
+      })
+      .catch(() => {});
+  }, [exceptions, me, names]);
+
+  const nameOf = useCallback(
+    (id?: string) => {
+      if (!id) return '';
+      if (id === 'sim') return 'Simulator';
+      if (id === 'system') return 'System';
+      if (id === me) return names[id] ? `${names[id]} (you)` : 'You';
+      return names[id] || 'Teammate';
+    },
+    [names, me],
+  );
+
+  const put = useCallback(async (path: string, data: Record<string, unknown>) => {
+    if (!queue.current) throw new Error('not connected');
+    await queue.current.put(path, data);
+  }, []);
+
+  const writeEvent = useCallback(
+    async (e: KernelEvent) => {
+      await put(`events/${e.id}`, { kind: 'event', event: e } as unknown as Record<string, unknown>);
+    },
+    [put],
+  );
+
+  const base = (shipmentId: string, aggregateId: string) => {
+    const t = Date.now();
+    return { aggregateId, shipmentId, occurredAt: t, recordedAt: t, source: 'manual' as const, actor: me };
+  };
+
+  const ack = useCallback(
+    (excId: string, shipmentId: string) => writeEvent({ ...base(shipmentId, excId), id: evtId('manual', excId, 'ACK', me), type: 'EXC_ACK', exceptionId: excId }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [writeEvent, me],
+  );
+  const assign = useCallback(
+    (excId: string, shipmentId: string, who: string) =>
+      writeEvent({ ...base(shipmentId, excId), id: evtId('manual', excId, 'ASSIGN', who, Date.now()), type: 'EXC_ASSIGN', exceptionId: excId, assignee: who }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [writeEvent, me],
+  );
+  const comment = useCallback(
+    (excId: string, shipmentId: string, text: string) =>
+      writeEvent({ ...base(shipmentId, excId), id: evtId('manual', excId, 'C', me, Date.now()), type: 'EXC_COMMENT', exceptionId: excId, text: text.slice(0, 2000) }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [writeEvent, me],
+  );
+  const resolve = useCallback(
+    (excId: string, shipmentId: string, reason: ResolutionCode, text?: string) =>
+      writeEvent({ ...base(shipmentId, excId), id: evtId('manual', excId, 'RES', me, Date.now()), type: 'EXC_RESOLVE', exceptionId: excId, reason, text: text?.slice(0, 2000) }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [writeEvent, me],
+  );
+
+  // ---- simulator ----
+  const simGenerate = useCallback(
+    async (n: number, onProgress?: (done: number) => void, historyDays = 0) => {
+      const t = Date.now();
+      const batchSeed = Math.floor(Math.random() * 1e9);
+      const startNo = shipments.size + 1;
+      let done = 0;
+      const jobs: Promise<void>[] = [];
+      for (let i = 0; i < n; i++) {
+        const { id, plan, createdAt } = makePlan(i, batchSeed, t, historyDays);
+        const d = new Date(createdAt);
+        plan.ref = `4PL-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(startNo + i).padStart(4, '0')}`;
+        const created = creationEvent(id, plan, createdAt);
+        const fake = project([created], t).get(id)!;
+        const due = dueEvents(fake, new Set(), t);
+        const batch: StoredDoc = { kind: 'batch', source: 'sim', label: `Simulated shipment ${plan.ref}`, events: [created, ...due] };
+        jobs.push(
+          put(`events/bat_${hash(id + ':seed')}`, batch as unknown as Record<string, unknown>).then(() => {
+            done++;
+            onProgress?.(done);
+          }),
+        );
+      }
+      await Promise.all(jobs);
+    },
+    [put, shipments.size],
+  );
+
+  const bookLoadWith = useCallback(
+    async (load: LoadState, orders: Map<string, OrderState>, shipCount: number, actor: string, source: KernelEvent['source']) => {
+      const t = Date.now();
+      const sid = `S${hash(`load:${load.id}`).slice(0, 9).toUpperCase()}`;
+      const seed = Number.parseInt(hash(`seed:${load.id}`).slice(0, 8), 36) >>> 0;
+      const start = Math.max(load.startAt, t + 2 * H);
+      const { legs, refs } = bookLegs(load.laneId, start, load.legs.map((l) => l.accepted?.partyId ?? ''), seed, load.equipment.type);
+      const os = load.orderIds.map((id) => orders.get(id)).filter(Boolean) as OrderState[];
+      const d = new Date(t);
+      const plan = {
+        ref: `4PL-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(shipCount + 1).padStart(4, '0')}`,
+        clientId: load.clientId,
+        origin: legs[0].from,
+        destination: legs[legs.length - 1].to,
+        incoterm: os[0]?.incoterm ?? 'DAP',
+        refs: { ...refs, PO: os.map((o) => o.ref).join(', '), Load: load.ref },
+        legs,
+        weightKg: Math.round(load.weightKg),
+        pieces: os.reduce((a, o) => a + o.lines.reduce((b, l) => b + l.qty, 0), 0),
+        sim: load.simulated ? { seed, profile: load.laneId } : undefined,
+      };
+      const created = { id: evtId(source, sid, 'CREATED'), aggregateId: sid, shipmentId: sid, type: 'SHIPMENT_CREATED', plan, occurredAt: t, recordedAt: t, source, actor } as KernelEvent;
+      await put(`events/${created.id}`, { kind: 'event', event: created } as unknown as Record<string, unknown>);
+      const booked = { id: evtId('manual', load.id, 'BOOKED'), aggregateId: load.id, shipmentId: load.id, type: 'LOAD_BOOKED', loadId: load.id, bookedShipmentId: sid, occurredAt: t, recordedAt: t, source, actor } as KernelEvent;
+      await put(`events/${booked.id}`, { kind: 'event', event: booked } as unknown as Record<string, unknown>);
+      return sid;
+    },
+    [put],
+  );
+  const simTick = useCallback(async () => {
+    const t = Date.now();
+    let written = 0;
+    const jobs: Promise<void>[] = [];
+    for (const s of shipments.values()) {
+      if (!s.plan.sim) continue;
+      if (s.actualDelivery && s.podUploaded && t - s.actualDelivery > 3 * D) continue;
+      const due = dueEvents(s, eventIds, t).filter((e) => !queued.current.has(e.id));
+      if (due.length) {
+        due.forEach((e) => queued.current.add(e.id));
+        written += due.length;
+        const doc: StoredDoc = due.length === 1 ? { kind: 'event', event: due[0] } : { kind: 'batch', source: 'sim', label: `Simulator update ${s.plan.ref}`, events: due };
+        const path = due.length === 1 ? `events/${due[0].id}` : `events/bat_${hash(due.map((e) => e.id).sort().join(','))}`;
+        jobs.push(put(path, doc as unknown as Record<string, unknown>).catch(() => due.forEach((e) => queued.current.delete(e.id))));
+      }
+      // telemetry for trucks on the road: one document per shipment, overwritten
+      const leg = s.legs.find((l) => l.seq === s.currentLeg);
+      if (leg && leg.mode === 'road' && !s.actualDelivery) {
+        const dep = leg.milestones[0];
+        const end = leg.milestones[leg.milestones.length - 1];
+        if (dep.act != null && end.act == null) {
+          const slot = Math.floor(t / (2 * H)) * 2 * H;
+          const silent = silentWindow(s.plan, leg.seq);
+          const prevAt = s.position?.at ?? 0;
+          if (slot > prevAt && slot > dep.act && !(silent && slot >= silent[0] && slot <= silent[1])) {
+            const total = Math.max(H, (end.est ?? end.plannedAt + (s.predictedEta - s.plannedEta)) - dep.act);
+            const p = Math.min(0.97, Math.max(0, (slot - dep.act) / total));
+            const A = LOC[leg.from],
+              B = LOC[leg.to];
+            const tel: Telemetry = { shipmentId: s.id, legSeq: leg.seq, at: slot, lat: A.lat + (B.lat - A.lat) * p, lon: A.lon + (B.lon - A.lon) * p };
+            jobs.push(put(`telemetry/${s.id}`, tel as unknown as Record<string, unknown>).catch(() => {}));
+          }
+        }
+      }
+    }
+    // simulated carriers answer tenders
+    for (const tt of ord.tenders) {
+      const load = ord.loads.get(tt.loadId);
+      if (!load?.simulated || tt.status !== 'sent') continue;
+      const leg = load.legs.find((l) => l.seq === tt.legSeq);
+      const resp = leg ? simResponse(tt, leg.mode) : null;
+      const id = evtId('sim', tt.id, 'RESP');
+      if (!resp || resp.at > t || eventIds.has(id) || queued.current.has(id)) continue;
+      queued.current.add(id);
+      written++;
+      const ev = { id, aggregateId: load.id, shipmentId: load.id, type: 'TENDER_RESPONSE', tenderId: tt.id, loadId: load.id, response: resp.response, reason: resp.reason, via: 'sim', occurredAt: resp.at, recordedAt: resp.at, source: 'sim', actor: 'sim' } as KernelEvent;
+      jobs.push(put(`events/${id}`, { kind: 'event', event: ev } as unknown as Record<string, unknown>).catch(() => void queued.current.delete(id)));
+    }
+    // autopilot: cascade to the next carrier, and book once every leg is covered
+    for (const load of ord.loads.values()) {
+      if (!load.autopilot || load.status === 'Booked' || load.status === 'Cancelled') continue;
+      if (load.status === 'Covered') {
+        const id = evtId('manual', load.id, 'BOOKED');
+        if (!queued.current.has(id)) {
+          queued.current.add(id);
+          jobs.push(bookLoadWith(load, ord.orders, shipments.size, 'system', 'system').then(() => undefined).catch(() => void queued.current.delete(id)));
+        }
+        continue;
+      }
+      for (const leg of load.legs) {
+        if (leg.accepted || leg.live) continue;
+        const r = nextToTender(load, leg.seq, cards);
+        if (!r) continue;
+        const ev = tenderEvent(load, leg.seq, r, 'system', 'system');
+        if (eventIds.has(ev.id) || queued.current.has(ev.id)) continue;
+        queued.current.add(ev.id);
+        written++;
+        jobs.push(put(`events/${ev.id}`, { kind: 'event', event: ev } as unknown as Record<string, unknown>).catch(() => void queued.current.delete(ev.id)));
+      }
+    }
+    await Promise.all(jobs);
+    setLastTick(t);
+    return written;
+  }, [shipments, eventIds, put, ord, cards, bookLoadWith]);
+
+  const simInject = useCallback(
+    async (shipmentId: string, kind: DisruptionKind, hours: number) => {
+      const s = shipments.get(shipmentId);
+      if (!s) return;
+      const leg = s.legs.find((l) => l.seq === s.currentLeg) ?? s.legs[0];
+      const notes: Record<string, string> = {
+        PORT_CONGESTION: 'Port congestion injected',
+        CUSTOMS_HOLD: 'Customs hold injected',
+        MISSED_CONNECTION: 'Missed connection injected',
+        BREAKDOWN: 'Truck breakdown injected',
+        WEATHER: 'Weather delay injected',
+        DATA_GAP: 'Data gap injected',
+      };
+      const t = Date.now();
+      await writeEvent({
+        id: evtId('sim', shipmentId, 'DIS', kind, t),
+        aggregateId: shipmentId,
+        shipmentId,
+        type: 'DISRUPTION',
+        kind,
+        legSeq: leg.seq,
+        hours,
+        note: notes[kind],
+        occurredAt: t,
+        recordedAt: t,
+        source: 'sim',
+        actor: me,
+      });
+      // let the snapshot carry the disruption in, then advance the script
+      setTimeout(() => tickRef.current().catch(() => {}), 1500);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [shipments, writeEvent, me],
+  );
+
+  // the first time the radar warns about a shipment is recorded once, so its SLA clock is the same for everyone
+  const raisedSent = useRef(new Set<string>());
+  useEffect(() => {
+    if (!canWrite || status !== 'ready') return;
+    const fresh = radarHits.filter((h) => !radarRaised.has(`exc:${h.shipmentId}:RADAR:${h.hit.legSeq}`) && !raisedSent.current.has(`exc:${h.shipmentId}:RADAR:${h.hit.legSeq}`)).slice(0, 40);
+    if (!fresh.length) return;
+    const t = Date.now();
+    for (const h of fresh) {
+      const exceptionId = `exc:${h.shipmentId}:RADAR:${h.hit.legSeq}`;
+      raisedSent.current.add(exceptionId);
+      writeEvent({ id: evtId('radar', exceptionId), aggregateId: exceptionId, shipmentId: h.shipmentId, type: 'RADAR_RAISED', exceptionId, occurredAt: t, recordedAt: t, source: 'system', actor: 'system' } as KernelEvent).catch(() => {});
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [radarHits, canWrite, status]);
+
+  // ---- ops room: plans are events; approving one orders its levers and takes ownership of its exceptions ----
+  const plans = useMemo(() => projectPlans(events), [events]);
+  const savePlan = useCallback(
+    async (plan: Plan) => {
+      const t = Date.now();
+      await writeEvent({ id: evtId('ops', plan.id), aggregateId: plan.id, shipmentId: '_ops', type: 'OPS_PLAN', plan: JSON.parse(JSON.stringify(plan)), occurredAt: t, recordedAt: t, source: 'system', actor: me } as KernelEvent);
+    },
+    [writeEvent, me],
+  );
+  const decidePlan = useCallback(
+    async (plan: Plan, approved: string[], auto: boolean) => {
+      const t = Date.now();
+      let moves = 0;
+      for (const a of plan.actions) {
+        if (!approved.includes(a.id)) continue;
+        const s = shipments.get(a.sid);
+        if (!s || s.actualDelivery || (s.mitigations ?? []).some((g) => g.kind === a.kind && g.legSeq === a.legSeq)) continue;
+        await writeEvent({ id: evtId('ops', plan.id, a.id), aggregateId: a.sid, shipmentId: a.sid, type: 'MITIGATION', kind: a.kind, legSeq: a.legSeq, costInr: a.costInr, planId: plan.id, occurredAt: t, recordedAt: t, source: 'manual', actor: auto ? 'system' : me } as KernelEvent);
+        moves++;
+      }
+      let n = 0;
+      for (const x of plan.exceptions) {
+        const cur = exceptions.find((e) => e.id === x.id);
+        if (!cur || cur.state === 'resolved' || cur.state === 'cleared') continue;
+        if (cur.state === 'open') await writeEvent({ ...base(x.sid, x.id), id: evtId('manual', x.id, 'ACK', me), type: 'EXC_ACK', exceptionId: x.id });
+        if (!cur.assignee) await writeEvent({ ...base(x.sid, x.id), id: evtId('manual', x.id, 'ASSIGN', me, plan.id), type: 'EXC_ASSIGN', exceptionId: x.id, assignee: me });
+        await writeEvent({ ...base(x.sid, x.id), id: evtId('manual', x.id, 'C', plan.id), type: 'EXC_COMMENT', exceptionId: x.id, text: `Handled under ops plan ${plan.ref}: ${plan.incidentTitle}.` });
+        n++;
+      }
+      await writeEvent({ id: evtId('ops', plan.id, 'decided', t), aggregateId: plan.id, shipmentId: '_ops', type: 'OPS_PLAN_DECIDED', planId: plan.id, approved, auto, occurredAt: t, recordedAt: t, source: 'manual', actor: auto ? 'system' : me } as KernelEvent);
+      setTimeout(() => tickRef.current().catch(() => {}), 1500);
+      return { moves, exceptions: n };
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [writeEvent, me, shipments, exceptions],
+  );
+
+  const triggerWorldEvent = useCallback(
+    async (kind: Shock['kind'], loc: string, days: number, magnitudeH: number, fast = false) => {
+      const t = Date.now();
+      const overlay: Overlay = { id: hash(`${kind}|${loc}|${t}`).slice(0, 8), kind, loc, start: t, end: t + days * D, magnitudeH, createdAt: t, ...(fast ? { fast: true } : {}) };
+      await writeEvent({ id: evtId('sim', 'world', overlay.id), aggregateId: '_world', shipmentId: '_world', type: 'WORLD_EVENT', overlay, occurredAt: t, recordedAt: t, source: 'sim', actor: me } as KernelEvent);
+      setTimeout(() => tickRef.current().catch(() => {}), 1500);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [writeEvent, me],
+  );
+  const endWorldEvent = useCallback(
+    async (id: string) => {
+      const t = Date.now();
+      await writeEvent({ id: evtId('sim', 'world', id, 'end'), aggregateId: '_world', shipmentId: '_world', type: 'WORLD_EVENT_ENDED', overlayId: id, endedAt: t, occurredAt: t, recordedAt: t, source: 'sim', actor: me } as KernelEvent);
+      setTimeout(() => tickRef.current().catch(() => {}), 1500);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [writeEvent, me],
+  );
+
+  // Compaction: fold a finished shipment's event docs into one archive doc.
+  const compact = useCallback(async () => {
+    if (!queue.current) return 0;
+    const t = Date.now();
+    const openFor = new Set(exceptions.filter((x) => x.state === 'open' || x.state === 'acknowledged').map((x) => x.shipmentId));
+    let n = 0;
+    for (const s of shipments.values()) {
+      if (!s.actualDelivery || !s.podUploaded || t - s.actualDelivery < 3 * D || openFor.has(s.id)) continue;
+      const ids = docIndex.get(s.id);
+      if (!ids) continue;
+      await put(`archive/${s.id}`, { shipmentId: s.id, ref: s.plan.ref, archivedAt: t, events: s.events } as unknown as Record<string, unknown>);
+      for (const d of ids) await queue.current.remove(`events/${d}`);
+      await queue.current.remove(`telemetry/${s.id}`);
+      n++;
+    }
+    return n;
+  }, [shipments, docIndex, exceptions, put]);
+
+  // ---- intake ----
+  const staging = useMemo(
+    () =>
+      stagingDocs
+        .map((d) => d.data as unknown as StagingItem)
+        .filter((x) => x && typeof x.id === 'string' && Array.isArray(x.candidates))
+        .sort((a, b) => b.createdAt - a.createdAt),
+    [stagingDocs],
+  );
+  const stage = useCallback(
+    async (item: Omit<StagingItem, 'id' | 'createdAt' | 'createdBy' | 'status'>) => {
+      const t = Date.now();
+      const id = `stg_${hash(`${me}:${t}:${item.label}:${Math.random()}`)}`;
+      const full: StagingItem = { ...item, id, createdAt: t, createdBy: me, status: 'pending' };
+      await put(`staging/${id}`, JSON.parse(JSON.stringify(full)));
+      return id;
+    },
+    [put, me],
+  );
+  const saveStaging = useCallback(async (item: StagingItem) => put(`staging/${item.id}`, JSON.parse(JSON.stringify(item))), [put]);
+  const postStaging = useCallback(
+    async (item: StagingItem, cands: Candidate[]) => {
+      const evs = toEvents(item, cands, me);
+      // one document per shipment touched, so a big file never makes one oversized doc
+      const by = new Map<string, KernelEvent[]>();
+      for (const e of evs) {
+        const a = by.get(e.shipmentId) ?? [];
+        a.push(e);
+        by.set(e.shipmentId, a);
+      }
+      for (const [sid, list] of by) {
+        const doc: StoredDoc = list.length === 1 ? { kind: 'event', event: list[0] } : { kind: 'batch', source: item.source, label: item.label, events: list };
+        await put(list.length === 1 ? `events/${list[0].id}` : `events/bat_${hash(item.id + ':' + sid)}`, doc as unknown as Record<string, unknown>);
+      }
+      const rest = cands.map((c) => ({ ...c }));
+      await saveStaging({ ...item, candidates: rest, status: 'posted', postedAt: Date.now(), postedBy: me, postedEventIds: evs.map((e) => e.id) });
+      return evs.length;
+    },
+    [put, saveStaging, me],
+  );
+  const rejectStaging = useCallback(async (item: StagingItem) => saveStaging({ ...item, status: 'rejected', postedAt: Date.now(), postedBy: me }), [saveStaging, me]);
+  const recordMilestone = useCallback(
+    async (shipmentId: string, legSeq: number, code: MilestoneCode, at: number, locationId: string, pod?: boolean) => {
+      const t = Date.now();
+      await writeEvent({ id: evtId('manual', shipmentId, legSeq, code, at, me), aggregateId: shipmentId, shipmentId, type: 'MILESTONE', classifier: 'ACT', code, legSeq, at, locationId, pod, occurredAt: at, recordedAt: t, source: 'manual', actor: me });
+    },
+    [writeEvent, me],
+  );
+  const logAiDraft = useCallback(
+    async (excId: string, shipmentId: string, subject: string, to: string[], gmailDraftId?: string) => {
+      const t = Date.now();
+      await writeEvent({ id: evtId('manual', excId, 'AIDRAFT', t), aggregateId: excId, shipmentId, type: 'AI_DRAFT', exceptionId: excId, kind: 'escalation', subject: subject.slice(0, 300), to: to.slice(0, 10), gmailDraftId, promptVersion: 'escalation-v1', occurredAt: t, recordedAt: t, source: 'manual', actor: me });
+    },
+    [writeEvent, me],
+  );
+
+  // ---- orders & tendering ----
+  const createOrders = useCallback(
+    async (list: Order[], source: 'manual' | 'csv' | 'sim') => {
+      const t = Date.now();
+      const evs: KernelEvent[] = list.map((o) => ({ id: evtId(source, 'order', o.id), aggregateId: o.id, shipmentId: o.id, type: 'ORDER_CREATED', order: o, occurredAt: t, recordedAt: t, source, actor: me }) as KernelEvent);
+      for (let i = 0; i < evs.length; i += 40) {
+        const chunk = evs.slice(i, i + 40);
+        const doc: StoredDoc = { kind: 'batch', source, label: `${chunk.length} orders`, events: chunk };
+        await put(`events/bat_${hash(chunk.map((e) => e.id).join(','))}`, doc as unknown as Record<string, unknown>);
+      }
+    },
+    [put, me],
+  );
+  const cancelOrder = useCallback(
+    async (id: string) => {
+      const t = Date.now();
+      await writeEvent({ id: evtId('manual', id, 'CANCEL'), aggregateId: id, shipmentId: id, type: 'ORDER_CANCELLED', orderId: id, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
+    },
+    [writeEvent, me],
+  );
+  const sendTender = useCallback(async (load: LoadState, legSeq: number, r: Ranked) => writeEvent(tenderEvent(load, legSeq, r, me)), [writeEvent, me]);
+  const planLoad = useCallback(
+    async (orderIds: string[], laneId: string, opts: { simulated: boolean; autopilot: boolean }) => {
+      const t = Date.now();
+      const os = orderIds.map((id) => ord.orders.get(id)!).filter(Boolean);
+      const wt = os.reduce((a, o) => a + o.weightKg, 0);
+      const vol = os.reduce((a, o) => a + o.volumeCbm, 0);
+      const d = new Date(t);
+      const id = `L${hash(`${orderIds.join(',')}:${t}`).slice(0, 9).toUpperCase()}`;
+      const ref = `LD-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(ord.loads.size + 1).padStart(4, '0')}`;
+      const startAt = Math.max(t + 2 * H, ...os.map((o) => o.readyAt));
+      const ev = { id: evtId('manual', id, 'PLANNED'), aggregateId: id, shipmentId: id, type: 'LOAD_PLANNED', load: { id, ref, clientId: os[0].clientId, orderIds, laneId, equipment: buildEquipment(laneId, wt, vol), startAt, simulated: opts.simulated, autopilot: opts.autopilot }, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent;
+      await writeEvent(ev);
+      if (opts.autopilot) {
+        const load = projectOrders([...events, ev], shipments, t).loads.get(id)!;
+        for (const leg of load.legs) {
+          const r = nextToTender(load, leg.seq, cards);
+          if (r) await writeEvent(tenderEvent(load, leg.seq, r, me));
+        }
+      }
+      return id;
+    },
+    [ord, events, shipments, cards, writeEvent, me],
+  );
+  const cancelLoad = useCallback(
+    async (load: LoadState) => {
+      const t = Date.now();
+      for (const leg of load.legs) for (const tt of leg.tenders) if (tt.status === 'sent' || tt.status === 'accepted') await writeEvent({ id: evtId('manual', tt.id, 'WD'), aggregateId: load.id, shipmentId: load.id, type: 'TENDER_WITHDRAWN', tenderId: tt.id, loadId: load.id, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
+      await writeEvent({ id: evtId('manual', load.id, 'CANCEL'), aggregateId: load.id, shipmentId: load.id, type: 'LOAD_CANCELLED', loadId: load.id, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
+    },
+    [writeEvent, me],
+  );
+  const respondTender = useCallback(
+    async (tt: TenderState, response: 'accepted' | 'rejected', reason: string | undefined, via: 'manual' | 'email') => {
+      const t = Date.now();
+      await writeEvent({ id: evtId('manual', tt.id, 'RESP', t), aggregateId: tt.loadId, shipmentId: tt.loadId, type: 'TENDER_RESPONSE', tenderId: tt.id, loadId: tt.loadId, response, reason: reason?.slice(0, 300), via, occurredAt: t, recordedAt: t, source: via === 'email' ? 'email' : 'manual', actor: me } as KernelEvent);
+    },
+    [writeEvent, me],
+  );
+  const withdrawTender = useCallback(
+    async (tt: TenderState) => {
+      const t = Date.now();
+      await writeEvent({ id: evtId('manual', tt.id, 'WD'), aggregateId: tt.loadId, shipmentId: tt.loadId, type: 'TENDER_WITHDRAWN', tenderId: tt.id, loadId: tt.loadId, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
+    },
+    [writeEvent, me],
+  );
+  const bookLoad = useCallback(async (load: LoadState) => bookLoadWith(load, ord.orders, shipments.size, me, 'manual'), [bookLoadWith, ord.orders, shipments.size, me]);
+
+  // ---- freight audit ----
+  const putBatch = useCallback(
+    async (evs: KernelEvent[], source: KernelEvent['source'], label: string) => {
+      for (let i = 0; i < evs.length; i += 40) {
+        const chunk = evs.slice(i, i + 40);
+        const doc: StoredDoc = chunk.length === 1 ? { kind: 'event', event: chunk[0] } : { kind: 'batch', source, label, events: chunk };
+        await put(chunk.length === 1 ? `events/${chunk[0].id}` : `events/bat_${hash(chunk.map((e) => e.id).join(','))}`, doc as unknown as Record<string, unknown>);
+      }
+    },
+    [put],
+  );
+  const ev0 = (agg: string, source: KernelEvent['source'] = 'manual') => {
+    const t = Date.now();
+    return { aggregateId: agg, shipmentId: agg, occurredAt: t, recordedAt: t, source, actor: me };
+  };
+  const publishCards = useCallback(
+    async (cards: RateCard[], asSystem = false) => {
+      const evs = cards.map((c) => ({ ...ev0(c.id, asSystem ? 'system' : 'manual'), ...(asSystem ? { actor: 'system' } : {}), id: evtId('manual', c.id, 'v', c.version, Date.now()), type: 'RATECARD_PUBLISHED', card: c }) as KernelEvent);
+      await putBatch(evs, 'manual', `${evs.length} rate cards`);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [putBatch, me],
+  );
+  const setFxRate = useCallback(
+    async (ccy: Ccy, rate: number) => {
+      await writeEvent({ ...ev0('FX'), id: evtId('manual', 'FX', ccy, Date.now()), type: 'FX_RATE_SET', ccy, rate, date: Date.now() } as KernelEvent);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [writeEvent, me],
+  );
+  const addInvoices = useCallback(
+    async (invs: Invoice[], source: 'manual' | 'document' | 'sim' | 'csv') => {
+      const evs = invs.map((inv) => ({ ...ev0(inv.id, source), id: evtId(source, 'inv', inv.id), type: 'INVOICE_RECEIVED', invoice: inv }) as KernelEvent);
+      await putBatch(evs, source, `${evs.length} invoices`);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [putBatch, me],
+  );
+  const overrideLine = useCallback(
+    async (inv: InvoiceState, line: number, reason: string) => writeEvent({ ...ev0(inv.id), id: evtId('manual', inv.id, 'OV', line, Date.now()), type: 'INVOICE_LINE_OVERRIDE', invoiceId: inv.id, line, reason: reason.slice(0, 300) } as KernelEvent),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [writeEvent, me],
+  );
+  const approveInvoice = useCallback(
+    async (inv: InvoiceState, amount: number, note?: string) => writeEvent({ ...ev0(inv.id), id: evtId('manual', inv.id, 'APPROVE'), type: 'INVOICE_APPROVED', invoiceId: inv.id, amount, note } as KernelEvent),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [writeEvent, me],
+  );
+  const disputeInvoice = useCallback(
+    async (inv: InvoiceState, lines: number[], amount: number, note: string) => writeEvent({ ...ev0(inv.id), id: evtId('manual', inv.id, 'DISPUTE', Date.now()), type: 'INVOICE_DISPUTED', invoiceId: inv.id, lines, amount, note: note.slice(0, 2000) } as KernelEvent),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [writeEvent, me],
+  );
+  const settleDispute = useCallback(
+    async (inv: InvoiceState, credit: number, note?: string) => writeEvent({ ...ev0(inv.id), id: evtId('manual', inv.id, 'SETTLE'), type: 'DISPUTE_SETTLED', invoiceId: inv.id, credit, note } as KernelEvent),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [writeEvent, me],
+  );
+  const exportInvoices = useCallback(
+    async (ids: string[]) => {
+      const batch = `EXP-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${hash(ids.join(',')).slice(0, 4).toUpperCase()}`;
+      await writeEvent({ ...ev0('EXPORT'), id: evtId('manual', batch), type: 'INVOICE_EXPORTED', invoiceIds: ids, batch } as KernelEvent);
+      return batch;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [writeEvent, me],
+  );
+
+  // auto-advance the simulator while someone has the OS open
+  const tickRef = useRef(simTick);
+  tickRef.current = simTick;
+  const hasSim = list.some((s) => s.plan.sim) || [...ord.loads.values()].some((l) => (l.simulated || l.autopilot) && l.status !== 'Booked' && l.status !== 'Cancelled');
+  useEffect(() => {
+    if (!autoSim || !confirmed || !canWrite || !hasSim) return;
+    const run = () => tickRef.current().catch(() => {});
+    const first = setTimeout(run, 3000);
+    const iv = setInterval(run, 60_000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(iv);
+    };
+  }, [autoSim, confirmed, canWrite, hasSim]);
+
+  const api: KernelApi = {
+    status,
+    loadNote,
+    mode: backend?.mode ?? null,
+    canWrite,
+    now,
+    events,
+    shipments,
+    list,
+    exceptions,
+    docIndex,
+    pendingWrites: pending,
+    fatal,
+    me,
+    nameOf,
+    autoSim,
+    setAutoSim,
+    ack,
+    assign,
+    comment,
+    resolve,
+    simGenerate,
+    simTick,
+    simInject,
+    compact,
+    lastTick,
+    staging,
+    stage,
+    saveStaging,
+    postStaging,
+    rejectStaging,
+    recordMilestone,
+    logAiDraft,
+    orders: ord.orders,
+    loads: ord.loads,
+    tenders: ord.tenders,
+    cards,
+    createOrders,
+    cancelOrder,
+    planLoad,
+    cancelLoad,
+    sendTender,
+    respondTender,
+    withdrawTender,
+    bookLoad,
+    isAdmin,
+    archived,
+    rateCards: auditP.cards,
+    fxEntries: auditP.fx,
+    invoices: audit.invoices,
+    accrualRows,
+    contractFor: audit.contractFor,
+    publishCards,
+    setFxRate,
+    addInvoices,
+    overrideLine,
+    approveInvoice,
+    disputeInvoice,
+    settleDispute,
+    exportInvoices,
+    panel,
+    radar,
+    radarIndex: sensed?.ix ?? null,
+    radarSource,
+    setRadarSource,
+    overlays,
+    triggerWorldEvent,
+    endWorldEvent,
+    plans,
+    savePlan,
+    decidePlan,
+    evo,
+    evoRuntime: evoOut.rt,
+    writeRaw: writeEvent,
+  };
+  return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
+}

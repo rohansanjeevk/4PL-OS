@@ -1,0 +1,173 @@
+import type {
+  KernelEvent,
+  LegState,
+  MilestoneState,
+  ShipmentState,
+  ShipmentStatus,
+  StoredDoc,
+} from './types';
+import type { RawDoc } from './store';
+import { active, type LearnedConfig } from './config';
+
+// Flatten stored docs (single events or batches) into a de-duplicated, ordered event list.
+export function flatten(docs: RawDoc[]): KernelEvent[] {
+  const seen = new Map<string, KernelEvent>();
+  for (const d of docs) {
+    const doc = d.data as unknown as StoredDoc;
+    if (!doc || typeof doc !== 'object') continue;
+    if (doc.kind === 'event' && doc.event?.id) seen.set(doc.event.id, doc.event);
+    else if (doc.kind === 'batch' && Array.isArray(doc.events))
+      for (const e of doc.events) if (e?.id) seen.set(e.id, e);
+  }
+  return [...seen.values()].sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : 1));
+}
+
+// Fold events into shipment states as known at `asOf`, evaluated at time `now`.
+export function project(events: KernelEvent[], now: number, asOf = Infinity, cfg?: LearnedConfig): Map<string, ShipmentState> {
+  const c = cfg ?? active();
+  const out = new Map<string, ShipmentState>();
+  const byShip = new Map<string, KernelEvent[]>();
+  for (const e of events) {
+    if (e.recordedAt > asOf) continue;
+    let arr = byShip.get(e.shipmentId);
+    if (!arr) byShip.set(e.shipmentId, (arr = []));
+    arr.push(e);
+  }
+  const t = Math.min(now, asOf);
+  for (const [id, evs] of byShip) {
+    const s = foldShipment(id, evs, t, c);
+    if (s) out.set(id, s);
+  }
+  return out;
+}
+
+function foldShipment(id: string, evs: KernelEvent[], now: number, cfg: LearnedConfig): ShipmentState | null {
+  const created = evs.find((e) => e.type === 'SHIPMENT_CREATED');
+  if (!created || created.type !== 'SHIPMENT_CREATED') return null;
+  const plan = created.plan;
+  const legs: LegState[] = plan.legs.map((l) => ({
+    ...l,
+    milestones: l.milestones.map((m) => ({ ...m })),
+    status: 'planned',
+  }));
+  const estAt = new Map<MilestoneState, number>(); // recordedAt of the est in force
+  const disruptions: ShipmentState['disruptions'] = [];
+  const mitigations: NonNullable<ShipmentState['mitigations']> = [];
+  let podUploaded = false;
+  let lastEventAt = created.occurredAt;
+
+  for (const e of evs) {
+    if (e.type === 'MILESTONE') {
+      const leg = legs.find((l) => l.seq === e.legSeq);
+      const m = leg?.milestones.find((x) => x.code === e.code);
+      if (!m) continue;
+      if (e.classifier === 'ACT') {
+        if (!m.actRecordedAt || e.recordedAt >= m.actRecordedAt) {
+          m.act = e.at;
+          m.actRecordedAt = e.recordedAt;
+          if (e.pod) m.pod = true;
+        }
+      } else if ((estAt.get(m) ?? -1) <= e.recordedAt) {
+        m.est = e.at;
+        estAt.set(m, e.recordedAt);
+      }
+      lastEventAt = Math.max(lastEventAt, e.recordedAt);
+    } else if (e.type === 'POD_UPLOADED') {
+      podUploaded = true;
+      const leg = legs.find((l) => l.seq === e.legSeq);
+      const m = leg?.milestones.find((x) => x.code === 'DELIVERED');
+      if (m) m.pod = true;
+    } else if (e.type === 'DISRUPTION') {
+      disruptions.push(e);
+    } else if (e.type === 'MITIGATION') {
+      mitigations.push({ kind: e.kind, legSeq: e.legSeq, at: e.occurredAt, id: e.id });
+    }
+  }
+
+  for (const l of legs) {
+    const done = l.milestones.filter((m) => m.act != null).length;
+    l.status = done === l.milestones.length ? 'done' : done > 0 ? 'active' : 'planned';
+  }
+  // A leg after an active/done one with nothing yet stays planned; a leg whose later milestone
+  // is reported but an earlier one missing still counts as active (data gaps happen).
+  const cur = legs.find((l) => l.status !== 'done') ?? legs[legs.length - 1];
+
+  const all = legs.flatMap((l) => l.milestones);
+  const last = all[all.length - 1];
+  const plannedEta = last.plannedAt;
+
+  // ETA v1: carry the most recent observed or estimated delay forward.
+  let carried = 0;
+  let lastActIdx = -1;
+  all.forEach((m, i) => {
+    if (m.act != null) lastActIdx = i;
+  });
+  if (lastActIdx >= 0) {
+    const m = all[lastActIdx];
+    const d = m.act! - m.plannedAt;
+    carried = d > 0 ? d : d * 0.5;
+  }
+  for (let i = all.length - 1; i > lastActIdx; i--) {
+    if (all[i].est != null) {
+      carried = all[i].est! - all[i].plannedAt;
+      break;
+    }
+  }
+  const next = all[lastActIdx + 1];
+  if (next && now > next.plannedAt + carried) carried = Math.max(carried, now - next.plannedAt);
+
+  // learned lane prior: the typical delay this lane ends up with, scaled by how much of the trip is left
+  const priorH = cfg.eta.laneDelayH[plan.sim?.profile ?? 'Manual'] ?? 0;
+  if (priorH > 0 && last.act == null) {
+    const remaining = all.filter((m) => m.act == null).length / all.length;
+    carried = Math.max(carried, priorH * 3600_000 * remaining);
+  }
+  const delivered = last.act;
+  const predictedEta = delivered ?? plannedEta + carried;
+
+  return {
+    id,
+    plan,
+    createdAt: created.occurredAt,
+    legs,
+    status: statusOf(legs, cur, !!delivered, now),
+    currentLeg: cur.seq,
+    plannedEta,
+    predictedEta,
+    actualDelivery: delivered,
+    driftH: (predictedEta - plannedEta) / 3600_000,
+    lastEventAt,
+    modes: [...new Set(legs.map((l) => l.mode))],
+    events: evs,
+    disruptions,
+    mitigations,
+    podUploaded: podUploaded || !!last.pod,
+  };
+}
+
+function statusOf(legs: LegState[], cur: LegState, delivered: boolean, now: number): ShipmentStatus {
+  if (delivered) return 'Delivered';
+  const anyAct = legs.some((l) => l.milestones.some((m) => m.act != null));
+  if (!anyAct) return legs[0].milestones[0].plannedAt > now ? 'Planned' : 'At origin';
+  const has = (c: string) => cur.milestones.some((m) => m.code === c && m.act != null);
+  const isLast = cur.seq === legs[legs.length - 1].seq;
+  switch (cur.mode) {
+    case 'ocean':
+    case 'air':
+      if (has('DISCHARGED') || has('ARRIVED')) return has('CUSTOMS_CLEARED') ? 'At port' : cur.milestones.some((m) => m.code === 'CUSTOMS_CLEARED') ? 'In customs' : 'At port';
+      if (has('DEPARTED')) return 'In transit';
+      return cur.status === 'planned' ? 'In transit' : 'At port';
+    case 'road':
+      if (has('DEPARTED') || has('PICKED_UP')) return isLast ? 'Out for delivery' : 'In transit';
+      return 'In transit';
+    case 'warehouse':
+      return 'In warehouse';
+  }
+}
+
+// Predicted time for a milestone not yet reached, given the shipment's carried delay.
+export function predictedAt(s: ShipmentState, m: MilestoneState): number {
+  if (m.act != null) return m.act;
+  if (m.est != null) return m.est;
+  return m.plannedAt + (s.predictedEta - s.plannedEta);
+}

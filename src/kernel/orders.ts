@@ -1,0 +1,500 @@
+// Orders, load planning, carrier ranking and the tender waterfall.
+// All of it is events in the same log; this module projects and decides.
+import { quoteCo2 } from './carbon';
+import type { KernelEvent, Mode, ShipmentState } from './types';
+import { CLIENTS, LOC, PARTY, PARTIES } from './ref';
+import { D, H, evtId, hash, rng } from './ids';
+import { active } from './config';
+import { distanceKm, eligibleParties, laneById, laneDuration, laneLegTemplates, lanesFor, PROFILES } from './sim';
+
+// ---------- types ----------
+export interface OrderLine {
+  sku: string;
+  description: string;
+  qty: number;
+  weightKg: number;
+  volumeCbm: number;
+}
+export interface Order {
+  id: string;
+  ref: string; // PO number
+  clientId: string;
+  origin: string;
+  destination: string;
+  readyAt: number;
+  requiredAt: number;
+  incoterm: string;
+  lines: OrderLine[];
+  weightKg: number;
+  volumeCbm: number;
+}
+export interface Equipment {
+  mode: Mode;
+  type: string;
+  count: number;
+  utilVol: number; // 0..1
+  utilWt: number;
+  label: string;
+}
+export interface LoadPlan {
+  id: string;
+  ref: string;
+  clientId: string;
+  orderIds: string[];
+  laneId: string;
+  equipment: Equipment;
+  startAt: number;
+  simulated: boolean; // simulated carriers respond, and the booked shipment runs in the simulator
+  autopilot: boolean; // cascade on reject/expiry and book when every leg is covered
+}
+export interface Tender {
+  id: string;
+  loadId: string;
+  legSeq: number;
+  partyId: string;
+  rank: number;
+  rate: number;
+  ccy: Ccy;
+  rateInr: number;
+  expiresAt: number;
+}
+export type Ccy = 'INR' | 'USD' | 'EUR';
+
+export type OrderEvent =
+  | { type: 'ORDER_CREATED'; order: Order }
+  | { type: 'ORDER_CANCELLED'; orderId: string }
+  | { type: 'LOAD_PLANNED'; load: LoadPlan }
+  | { type: 'LOAD_CANCELLED'; loadId: string }
+  | { type: 'TENDER_SENT'; tender: Tender }
+  | { type: 'TENDER_RESPONSE'; tenderId: string; loadId: string; response: 'accepted' | 'rejected'; reason?: string; via: 'manual' | 'email' | 'sim' }
+  | { type: 'TENDER_WITHDRAWN'; tenderId: string; loadId: string }
+  | { type: 'LOAD_BOOKED'; loadId: string; bookedShipmentId: string };
+
+// ---------- money (sample rates; finance enters real ones in slice 3) ----------
+export const FX_SAMPLE: Record<Ccy, number> = { INR: 1, USD: 84.5, EUR: 91.2 };
+// Live FX: finance's latest entries override the sample rates (set by the kernel from FX_RATE_SET events)
+const FX: Record<Ccy, number> = { ...FX_SAMPLE };
+export function setFx(r: Partial<Record<Ccy, number>>) {
+  Object.assign(FX, FX_SAMPLE, r);
+}
+export const fxRate = (c: Ccy) => FX[c];
+export const toInr = (v: number, c: Ccy) => v * FX[c];
+export const fmtMoney = (v: number, c: Ccy) =>
+  new Intl.NumberFormat(c === 'INR' ? 'en-IN' : 'en-GB', { style: 'currency', currency: c, maximumFractionDigits: 0 }).format(v);
+
+// ---------- load building ----------
+const OCEAN_EQ = [
+  { type: '20GP', cbm: 28, kg: 21700 },
+  { type: '40GP', cbm: 58, kg: 26500 },
+  { type: '40HC', cbm: 68, kg: 26500 },
+];
+const ROAD_IN = [
+  { type: 'Tata 407 (2.5 t)', cbm: 14, kg: 2500, perKm: 28, min: 4500 },
+  { type: '20 ft SXL (7 t)', cbm: 32, kg: 7000, perKm: 44, min: 7500 },
+  { type: '32 ft MXL (15 t)', cbm: 62, kg: 15000, perKm: 62, min: 11000 },
+];
+
+export function buildEquipment(laneId: string, weightKg: number, volumeCbm: number): Equipment {
+  const lane = laneById(laneId);
+  const modes = lane.legs.map((l) => l.mode);
+  const fit = <T extends { cbm: number; kg: number }>(opts: T[]) => {
+    // smallest total capacity that fits, with as few units as possible
+    let best: { o: T; n: number } | null = null;
+    for (const o of opts) {
+      const n = Math.max(1, Math.ceil(volumeCbm / o.cbm), Math.ceil(weightKg / o.kg));
+      if (!best || n < best.n || (n === best.n && o.cbm < best.o.cbm)) best = { o, n };
+    }
+    return best!;
+  };
+  if (modes.includes('ocean')) {
+    const b = fit(OCEAN_EQ);
+    return { mode: 'ocean', type: b.o.type, count: b.n, utilVol: volumeCbm / (b.o.cbm * b.n), utilWt: weightKg / (b.o.kg * b.n), label: `${b.n} × ${b.o.type}` };
+  }
+  if (modes.includes('air')) {
+    const chg = Math.max(weightKg, volumeCbm * 167);
+    return { mode: 'air', type: 'Loose', count: 1, utilVol: 0, utilWt: 0, label: `Loose cargo · ${Math.round(chg).toLocaleString('en-IN')} kg chargeable` };
+  }
+  const road = lane.legs.find((l) => l.mode === 'road');
+  if (road && LOC[road.from].country === 'IN') {
+    const b = fit(ROAD_IN);
+    return { mode: 'road', type: b.o.type, count: b.n, utilVol: volumeCbm / (b.o.cbm * b.n), utilWt: weightKg / (b.o.kg * b.n), label: `${b.n} × ${b.o.type}` };
+  }
+  const n = Math.max(1, Math.ceil(volumeCbm / 90), Math.ceil(weightKg / 24000));
+  return { mode: 'road', type: '13.6 m trailer', count: n, utilVol: volumeCbm / (90 * n), utilWt: weightKg / (24000 * n), label: `${n} × 13.6 m trailer` };
+}
+
+// ---------- rate catalog (sample, deterministic per carrier and lane) ----------
+const mult = (partyId: string, key: string, lo = 0.86, hi = 1.16) => lo + rng(Number.parseInt(hash(`${partyId}|${key}`).slice(0, 8), 36) >>> 0)() * (hi - lo);
+
+export interface Quote {
+  partyId: string;
+  rate: number;
+  ccy: Ccy;
+  rateInr: number;
+  transitH: number;
+  basis: string;
+}
+
+export function quote(partyId: string, leg: { mode: Mode; from: string; to: string; transitH: number }, eq: Equipment, weightKg: number, volumeCbm: number, laneId: string): Quote {
+  const km = distanceKm(leg.from, leg.to);
+  const m = mult(partyId, `${leg.from}-${leg.to}`);
+  const tm = mult(partyId, `${leg.from}-${leg.to}-t`, 0.9, 1.12);
+  if (leg.mode === 'ocean') {
+    const per = Math.round((380 + km * 0.11) * m * (eq.type === '20GP' ? 0.62 : eq.type === '40GP' ? 0.94 : 1));
+    const rate = per * eq.count;
+    return { partyId, rate, ccy: 'USD', rateInr: toInr(rate, 'USD'), transitH: leg.transitH * tm, basis: `${fmtMoney(per, 'USD')} per ${eq.type}` };
+  }
+  if (leg.mode === 'air') {
+    const chg = Math.max(weightKg, volumeCbm * 167);
+    const perKg = +((1.6 + km / 6500) * m).toFixed(2);
+    const rate = Math.round(chg * perKg);
+    return { partyId, rate, ccy: 'USD', rateInr: toInr(rate, 'USD'), transitH: leg.transitH * tm, basis: `${fmtMoney(perKg, 'USD').replace(/\.00$/, '')}/kg × ${Math.round(chg)} kg` };
+  }
+  if (leg.mode === 'warehouse') {
+    const pallets = Math.max(1, Math.ceil(volumeCbm / 1.6));
+    const days = Math.max(1, Math.round(leg.transitH / 24) || 4);
+    const rate = Math.round(38 * m * pallets * days);
+    return { partyId, rate, ccy: 'INR', rateInr: rate, transitH: leg.transitH, basis: `₹${Math.round(38 * m)}/pallet-day × ${pallets} × ${days} d` };
+  }
+  const country = LOC[leg.from].country;
+  const units = eq.mode === 'ocean' ? eq.count : eq.mode === 'road' ? eq.count : 1;
+  if (country === 'IN') {
+    const v = eq.mode === 'road' ? ROAD_IN.find((x) => x.type === eq.type) ?? ROAD_IN[2] : ROAD_IN[2];
+    const trip = Math.round(Math.max(v.min, km * v.perKm) * m);
+    const rate = trip * units;
+    void laneId;
+    return { partyId, rate, ccy: 'INR', rateInr: rate, transitH: leg.transitH * tm, basis: `₹${trip.toLocaleString('en-IN')} per trip × ${units}` };
+  }
+  const ccy: Ccy = country === 'US' ? 'USD' : 'EUR';
+  const trip = Math.round(Math.max(ccy === 'USD' ? 520 : 460, km * (ccy === 'USD' ? 2.6 : 1.75)) * m);
+  return { partyId, rate: trip * units, ccy, rateInr: toInr(trip * units, ccy), transitH: leg.transitH * tm, basis: `${fmtMoney(trip, ccy)} per trip × ${units}` };
+}
+
+// ---------- scorecards, from the event log ----------
+export interface Scorecard {
+  partyId: string;
+  legs: number;
+  onTime: number; // raw count
+  onTimePct: number; // smoothed 0..1
+  avgDelayH: number;
+  tenders: number;
+  accepted: number;
+  acceptPct: number; // smoothed
+}
+const PRIOR = { onTime: 0.82, accept: 0.8, weight: 6 };
+const LEG_GRACE: Record<Mode, number> = { ocean: 24, air: 6, road: 4, warehouse: 24 };
+
+export function scorecards(shipments: Iterable<ShipmentState>, tenders: TenderState[]): Map<string, Scorecard> {
+  const m = new Map<string, Scorecard>();
+  const get = (id: string) => {
+    let s = m.get(id);
+    if (!s) m.set(id, (s = { partyId: id, legs: 0, onTime: 0, onTimePct: PRIOR.onTime, avgDelayH: 0, tenders: 0, accepted: 0, acceptPct: PRIOR.accept }));
+    return s;
+  };
+  const delay = new Map<string, number>();
+  for (const s of shipments)
+    for (const l of s.legs) {
+      const last = l.milestones[l.milestones.length - 1];
+      if (last.act == null) continue;
+      const sc = get(l.partyId);
+      const d = (last.act - last.plannedAt) / H;
+      sc.legs++;
+      if (d <= LEG_GRACE[l.mode]) sc.onTime++;
+      delay.set(l.partyId, (delay.get(l.partyId) ?? 0) + Math.max(0, d));
+    }
+  for (const t of tenders) {
+    if (t.status === 'withdrawn') continue;
+    if (t.status === 'sent') continue;
+    const sc = get(t.partyId);
+    sc.tenders++;
+    if (t.status === 'accepted') sc.accepted++;
+  }
+  for (const p of PARTIES) get(p.id);
+  for (const sc of m.values()) {
+    sc.onTimePct = (sc.onTime + PRIOR.onTime * PRIOR.weight) / (sc.legs + PRIOR.weight);
+    sc.acceptPct = (sc.accepted + PRIOR.accept * PRIOR.weight) / (sc.tenders + PRIOR.weight);
+    sc.avgDelayH = sc.legs ? (delay.get(sc.partyId) ?? 0) / sc.legs : 0;
+  }
+  return m;
+}
+
+// ---------- ranking ----------
+export interface Weights {
+  cost: number;
+  onTime: number;
+  accept: number;
+}
+export const DEFAULT_WEIGHTS: Weights = { cost: 0.5, onTime: 0.3, accept: 0.2 };
+export const activeWeights = (): Weights => {
+  const w = active().weights;
+  return { cost: w.cost, onTime: w.onTime, accept: w.accept };
+};
+
+export interface Ranked extends Quote {
+  rank: number;
+  score: number;
+  costScore: number;
+  onTimePct: number;
+  acceptPct: number;
+  legsSeen: number;
+  co2Kg: number; // emissions of this leg with this carrier
+  carbonInr: number; // the same, at the internal carbon price (0 when carbon is not priced in)
+}
+
+export function rankLeg(load: LoadPlan, legSeq: number, weightKg: number, volumeCbm: number, cards: Map<string, Scorecard>, w: Weights = activeWeights(), carbonPriceInr = 0): Ranked[] {
+  const leg = laneLegTemplates(load.laneId).find((l) => l.seq === legSeq)!;
+  const quotes = eligibleParties(leg.mode, leg.from).map((p) => quote(p.id, leg, load.equipment, weightKg, volumeCbm, load.laneId));
+  // with a carbon price, a carrier's cost is its rate plus what its emissions would cost
+  const co2 = new Map(quotes.map((q) => [q.partyId, quoteCo2(q.partyId, leg.mode, leg.from, leg.to, weightKg).kg]));
+  const all = (q: Quote) => q.rateInr + ((co2.get(q.partyId) ?? 0) / 1000) * carbonPriceInr;
+  const min = Math.min(...quotes.map(all));
+  const total = w.cost + w.onTime + w.accept || 1;
+  return quotes
+    .map((q) => {
+      const sc = cards.get(q.partyId);
+      const costScore = min / all(q);
+      const onTimePct = sc?.onTimePct ?? PRIOR.onTime;
+      const acceptPct = sc?.acceptPct ?? PRIOR.accept;
+      return { ...q, rank: 0, costScore, onTimePct, acceptPct, legsSeen: sc?.legs ?? 0, co2Kg: co2.get(q.partyId) ?? 0, carbonInr: Math.round(((co2.get(q.partyId) ?? 0) / 1000) * carbonPriceInr), score: (w.cost * costScore + w.onTime * onTimePct + w.accept * acceptPct) / total };
+    })
+    .sort((a, b) => b.score - a.score)
+    .map((r, i) => ({ ...r, rank: i + 1 }));
+}
+
+export const TENDER_WINDOW_H: Record<Mode, number> = { road: 2, air: 4, ocean: 24, warehouse: 12 };
+
+// ---------- projection ----------
+export interface TenderState extends Tender {
+  sentAt: number;
+  sentBy: string;
+  status: 'sent' | 'accepted' | 'rejected' | 'expired' | 'withdrawn';
+  respondedAt?: number;
+  reason?: string;
+  via?: string;
+}
+export interface LegCover {
+  seq: number;
+  mode: Mode;
+  from: string;
+  to: string;
+  tenders: TenderState[];
+  accepted?: TenderState;
+  live?: TenderState;
+}
+export type LoadStatus = 'Planning' | 'Tendering' | 'Covered' | 'Booked' | 'Cancelled';
+export interface LoadState extends LoadPlan {
+  createdAt: number;
+  createdBy: string;
+  status: LoadStatus;
+  legs: LegCover[];
+  weightKg: number;
+  volumeCbm: number;
+  plannedDelivery: number;
+  requiredAt: number;
+  shipmentId?: string;
+  costInr: number; // accepted legs + best quote for the rest
+}
+export type OrderStatus = 'Open' | 'Planned' | 'Tendering' | 'Covered' | 'Booked' | 'In transit' | 'Delivered' | 'Cancelled';
+export interface OrderState extends Order {
+  createdAt: number;
+  createdBy: string;
+  source: string;
+  status: OrderStatus;
+  loadId?: string;
+  shipmentId?: string;
+  promisedAt?: number; // planned or predicted delivery
+}
+
+type Ev<T extends OrderEvent['type']> = Extract<KernelEvent, { type: T }>;
+
+export function projectOrders(events: KernelEvent[], shipments: Map<string, ShipmentState>, now: number) {
+  const orders = new Map<string, OrderState>();
+  const loads = new Map<string, LoadState>();
+  const tenders = new Map<string, TenderState>();
+  for (const e of events) {
+    switch (e.type) {
+      case 'ORDER_CREATED': {
+        const o = (e as Ev<'ORDER_CREATED'>).order;
+        orders.set(o.id, { ...o, createdAt: e.recordedAt, createdBy: e.actor, source: e.source, status: 'Open' });
+        break;
+      }
+      case 'ORDER_CANCELLED': {
+        const o = orders.get((e as Ev<'ORDER_CANCELLED'>).orderId);
+        if (o) o.status = 'Cancelled';
+        break;
+      }
+      case 'LOAD_PLANNED': {
+        const l = (e as Ev<'LOAD_PLANNED'>).load;
+        const legs = laneLegTemplates(l.laneId).map((t) => ({ seq: t.seq, mode: t.mode, from: t.from, to: t.to, tenders: [] as TenderState[] }));
+        loads.set(l.id, { ...l, createdAt: e.recordedAt, createdBy: e.actor, status: 'Planning', legs, weightKg: 0, volumeCbm: 0, plannedDelivery: l.startAt + laneDuration(l.laneId), requiredAt: Infinity, costInr: 0 });
+        break;
+      }
+      case 'LOAD_CANCELLED': {
+        const l = loads.get((e as Ev<'LOAD_CANCELLED'>).loadId);
+        if (l && l.status !== 'Booked') l.status = 'Cancelled';
+        break;
+      }
+      case 'TENDER_SENT': {
+        const t = (e as Ev<'TENDER_SENT'>).tender;
+        const ts: TenderState = { ...t, sentAt: e.recordedAt, sentBy: e.actor, status: 'sent' };
+        tenders.set(t.id, ts);
+        loads.get(t.loadId)?.legs.find((x) => x.seq === t.legSeq)?.tenders.push(ts);
+        break;
+      }
+      case 'TENDER_RESPONSE': {
+        const r = e as Ev<'TENDER_RESPONSE'>;
+        const t = tenders.get(r.tenderId);
+        if (t && t.status === 'sent' && e.recordedAt <= t.expiresAt + 5 * 60_000) {
+          t.status = r.response;
+          t.respondedAt = e.recordedAt;
+          t.reason = r.reason;
+          t.via = r.via;
+        }
+        break;
+      }
+      case 'TENDER_WITHDRAWN': {
+        const t = tenders.get((e as Ev<'TENDER_WITHDRAWN'>).tenderId);
+        if (t && (t.status === 'sent' || t.status === 'accepted')) t.status = 'withdrawn';
+        break;
+      }
+      case 'LOAD_BOOKED': {
+        const b = e as Ev<'LOAD_BOOKED'>;
+        const l = loads.get(b.loadId);
+        if (l) {
+          l.status = 'Booked';
+          l.shipmentId = b.bookedShipmentId;
+        }
+        break;
+      }
+    }
+  }
+  for (const t of tenders.values()) if (t.status === 'sent' && now > t.expiresAt) t.status = 'expired';
+  for (const l of loads.values()) {
+    const os = l.orderIds.map((id) => orders.get(id)).filter(Boolean) as OrderState[];
+    l.weightKg = os.reduce((a, o) => a + o.weightKg, 0);
+    l.volumeCbm = os.reduce((a, o) => a + o.volumeCbm, 0);
+    l.requiredAt = Math.min(...os.map((o) => o.requiredAt));
+    for (const leg of l.legs) {
+      leg.accepted = leg.tenders.find((t) => t.status === 'accepted');
+      leg.live = leg.tenders.find((t) => t.status === 'sent');
+    }
+    if (l.status !== 'Booked' && l.status !== 'Cancelled') {
+      if (l.legs.every((x) => x.accepted)) l.status = 'Covered';
+      else if (l.legs.some((x) => x.tenders.length)) l.status = 'Tendering';
+    }
+    const s = l.shipmentId ? shipments.get(l.shipmentId) : undefined;
+    if (s) l.plannedDelivery = s.predictedEta;
+    for (const o of os) {
+      if (o.status === 'Cancelled') continue;
+      if (l.status === 'Cancelled') continue;
+      o.loadId = l.id;
+      o.status = l.status === 'Planning' ? 'Planned' : l.status === 'Booked' ? 'Booked' : l.status;
+      o.promisedAt = l.plannedDelivery;
+      if (s) {
+        o.shipmentId = s.id;
+        o.status = s.actualDelivery ? 'Delivered' : s.legs.some((x) => x.milestones.some((m) => m.act != null)) ? 'In transit' : 'Booked';
+      }
+    }
+  }
+  return { orders, loads, tenders: [...tenders.values()] };
+}
+
+/** The best quote for each leg not yet accepted, plus accepted rates: what the load will cost. */
+export function loadCost(l: LoadState, cards: Map<string, Scorecard>) {
+  let total = 0;
+  for (const leg of l.legs) {
+    if (leg.accepted) total += leg.accepted.rateInr;
+    else total += rankLeg(l, leg.seq, l.weightKg, l.volumeCbm, cards)[0]?.rateInr ?? 0;
+  }
+  return total;
+}
+
+// ---------- event builders ----------
+const base = (aggregate: string, actor: string, source: KernelEvent['source'] = 'manual') => {
+  const t = Date.now();
+  return { aggregateId: aggregate, shipmentId: aggregate, occurredAt: t, recordedAt: t, source, actor };
+};
+
+export function tenderEvent(load: LoadState, legSeq: number, r: Ranked, actor: string, source: KernelEvent['source'] = 'manual'): KernelEvent {
+  const leg = load.legs.find((x) => x.seq === legSeq)!;
+  const attempt = leg.tenders.length;
+  const id = `tdr_${hash(`${load.id}:${legSeq}:${r.partyId}:${attempt}`)}`;
+  return {
+    ...base(load.id, actor, source),
+    id: evtId('tender', id),
+    type: 'TENDER_SENT',
+    tender: { id, loadId: load.id, legSeq, partyId: r.partyId, rank: r.rank, rate: r.rate, ccy: r.ccy, rateInr: Math.round(r.rateInr), expiresAt: Date.now() + TENDER_WINDOW_H[leg.mode] * H },
+  } as KernelEvent;
+}
+
+export function nextToTender(load: LoadState, legSeq: number, cards: Map<string, Scorecard>): Ranked | undefined {
+  const leg = load.legs.find((x) => x.seq === legSeq)!;
+  const tried = new Set(leg.tenders.map((t) => t.partyId));
+  return rankLeg(load, legSeq, load.weightKg, load.volumeCbm, cards).find((r) => !tried.has(r.partyId));
+}
+
+// ---------- simulated carriers ----------
+/** What a simulated carrier does with a tender: deterministic per tender id. */
+export function simResponse(t: TenderState, mode: Mode): { at: number; response: 'accepted' | 'rejected'; reason?: string } | null {
+  const r = rng(Number.parseInt(hash(t.id).slice(0, 8), 36) >>> 0);
+  const base = Number.parseInt(hash(t.partyId).slice(0, 4), 36) % 30; // carrier temperament
+  const acceptP = 0.6 + base / 100 + (t.rank === 1 ? 0 : 0.05);
+  if (r() < 0.12) return null; // never answers: tender expires
+  const windowH = TENDER_WINDOW_H[mode];
+  const at = t.sentAt + (0.05 + r() * 0.7) * windowH * H;
+  const accept = r() < acceptP;
+  const reasons = ['No equipment available on that date', 'Rate below our current market level', 'Lane capacity full this week', 'Driver shortage on this corridor'];
+  return { at, response: accept ? 'accepted' : 'rejected', reason: accept ? undefined : reasons[Math.floor(r() * reasons.length)] };
+}
+
+// ---------- sample orders ----------
+const SKUS: Record<string, [string, string][]> = {
+  KES: [['KES-RF-340', 'Refrigerator 340 L'], ['KES-WM-7', 'Washing machine 7 kg'], ['KES-AC-15', 'Split AC 1.5 t'], ['KES-MW-25', 'Microwave 25 L']],
+  AUR: [['AUR-API-22', 'API drums (cold chain)'], ['AUR-TAB-500', 'Tablets, blister packs'], ['AUR-INJ-10', 'Injectables, vials']],
+  NWA: [['NWA-DNM-32', 'Denim jeans, cartons'], ['NWA-TEE-M', 'Cotton tees, cartons'], ['NWA-JKT-L', 'Jackets, hanging garments']],
+  VEL: [['VEL-BRK-01', 'Brake assemblies'], ['VEL-ALT-12', 'Alternators'], ['VEL-CLU-06', 'Clutch kits']],
+};
+
+export function sampleOrders(n: number, now: number, seed: number): Order[] {
+  const r = rng(seed);
+  const out: Order[] = [];
+  const lanes = PROFILES.filter((p) => p.id !== 'DC_FLOW');
+  for (let i = 0; i < n; i++) {
+    // half the time, repeat the previous lane + client so there's something to consolidate
+    const prev = out[out.length - 1];
+    const lane = prev && r() < 0.45 ? lanesFor(prev.origin, prev.destination)[0] : lanes[Math.floor(r() * lanes.length)];
+    const clientId = prev && lane === lanesFor(prev.origin, prev.destination)[0] ? prev.clientId : lane.clients[Math.floor(r() * lane.clients.length)];
+    const air = lane.legs.some((l) => l.mode === 'air');
+    const ocean = lane.legs.some((l) => l.mode === 'ocean');
+    const skus = SKUS[clientId] ?? SKUS.KES;
+    const lines: OrderLine[] = Array.from({ length: 1 + Math.floor(r() * 3) }, () => {
+      const [sku, description] = skus[Math.floor(r() * skus.length)];
+      const wt = air ? 80 + r() * 600 : ocean ? 1500 + r() * 6000 : 600 + r() * 3500;
+      const vol = wt / (air ? 180 : ocean ? 260 : 220);
+      return { sku, description, qty: Math.round(10 + r() * 400), weightKg: Math.round(wt), volumeCbm: +vol.toFixed(1) };
+    });
+    const readyAt = Math.round((now + (0.3 + r() * 4) * D) / (30 * 60_000)) * 30 * 60_000;
+    const dur = laneDuration(lane.id);
+    out.push({
+      id: `O${hash(`${seed}:${i}`).slice(0, 9).toUpperCase()}`,
+      ref: `PO-${clientId}-${String(Math.floor(r() * 900000) + 100000)}`,
+      clientId,
+      origin: lane.legs[0].from,
+      destination: lane.legs[lane.legs.length - 1].to,
+      readyAt,
+      requiredAt: readyAt + dur * (1.12 + r() * 0.35),
+      incoterm: lane.id.startsWith('IMP') ? 'FOB' : lane.id.startsWith('EXP') ? 'CIF' : 'DAP',
+      lines,
+      weightKg: lines.reduce((a, l) => a + l.weightKg, 0),
+      volumeCbm: +lines.reduce((a, l) => a + l.volumeCbm, 0).toFixed(1),
+    });
+  }
+  return out;
+}
+
+export const ORDER_CSV_HEADERS = 'PO,Client,Origin,Destination,Ready,Required,Incoterm,SKU,Description,Qty,Weight kg,Volume cbm';
+export function clientByText(t: string) {
+  const v = t.trim().toLowerCase();
+  return CLIENTS.find((c) => c.id.toLowerCase() === v || c.short.toLowerCase() === v || c.name.toLowerCase() === v)?.id;
+}
+export const partyName = (id: string) => PARTY[id]?.name ?? id;

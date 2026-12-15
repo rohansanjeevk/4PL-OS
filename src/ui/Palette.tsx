@@ -1,0 +1,135 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useKernel } from '@/kernel/kernel';
+import { useUi, type Route } from './Shell';
+import { CLIENT, LOC, PARTY } from '@/kernel/ref';
+import { cx, Kbd, Status } from './bits';
+
+interface Item {
+  id: string;
+  group: string;
+  label: string;
+  hint?: string;
+  status?: Parameters<typeof Status>[0]['s'];
+  run: () => void;
+}
+
+export function Palette({ onClose }: { onClose: () => void }) {
+  const k = useKernel();
+  const ui = useUi();
+  const [q, setQ] = useState('');
+  const [i, setI] = useState(0);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => input.current?.focus(), []);
+
+  const items = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    const nav: [Route, string][] = [
+      ['tower', 'Go to Tower'],
+      ['shipments', 'Go to Shipments'],
+      ['exceptions', 'Go to Exceptions'],
+      ['orders', 'Go to Orders, loads and tenders'],
+      ['audit', 'Go to Freight audit (invoices, accruals, rate cards)'],
+      ['analytics', 'Go to Analytics and client report packs'],
+      ['intake', 'Go to Intake (import files, documents, email)'],
+      ['network', 'Go to Network map'],
+      ['data', 'Go to Sim & data'],
+    ];
+    const cmds: Item[] = [
+      ...nav.map(([r, l]) => ({ id: `nav-${r}`, group: 'Go to', label: l, run: () => ui.go(r) })),
+      { id: 'late', group: 'Views', label: 'Show late shipments', run: () => (ui.setShipFilter({ risk: 'late' }), ui.go('shipments')) },
+      { id: 'customs', group: 'Views', label: 'Show shipments in customs', run: () => (ui.setShipFilter({ status: 'In customs' }), ui.go('shipments')) },
+      ...(k.canWrite
+        ? [
+            { id: 'tick', group: 'Simulator', label: 'Advance the simulator now', run: () => void k.simTick() },
+            { id: 'auto', group: 'Simulator', label: k.autoSim ? 'Pause automatic simulator' : 'Resume automatic simulator', run: () => k.setAutoSim(!k.autoSim) },
+          ]
+        : []),
+    ];
+    const ships: Item[] = [];
+    if (t.length >= 2) {
+      for (const s of k.list) {
+        const refs = [s.plan.ref, ...Object.values(s.plan.refs)];
+        const hit = refs.find((r) => r.toLowerCase().includes(t));
+        const other = !hit && [CLIENT[s.plan.clientId]?.name, LOC[s.plan.origin]?.name, LOC[s.plan.destination]?.name, ...s.legs.map((l) => PARTY[l.partyId]?.name)].join(' ').toLowerCase().includes(t);
+        if (hit || other) {
+          ships.push({
+            id: s.id,
+            group: 'Shipments',
+            label: `${s.plan.ref}${hit && hit !== s.plan.ref ? ` · ${hit}` : ''}`,
+            hint: `${CLIENT[s.plan.clientId]?.short} · ${LOC[s.plan.origin]?.name} → ${LOC[s.plan.destination]?.name}`,
+            status: s.status,
+            run: () => ui.select(s.id),
+          });
+          if (ships.length >= 8) break;
+        }
+      }
+    }
+    const c = t ? cmds.filter((x) => x.label.toLowerCase().includes(t)) : cmds;
+    return [...ships, ...c];
+  }, [q, k, ui]);
+
+  useEffect(() => setI(0), [q]);
+  const go = (it?: Item) => {
+    if (!it) return;
+    it.run();
+    onClose();
+  };
+
+  let lastGroup = '';
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 pt-[10vh]" onClick={onClose}>
+      <div className="w-[min(620px,94vw)] overflow-hidden rounded-[6px] border border-line bg-raise shadow-2xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Command palette">
+        <input
+          ref={input}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              setI((x) => Math.min(items.length - 1, x + 1));
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              setI((x) => Math.max(0, x - 1));
+            } else if (e.key === 'Enter') go(items[i]);
+            else if (e.key === 'Escape') onClose();
+          }}
+          placeholder="Shipment ref, container, AWB, PO, e-way bill, carrier… or a command"
+          className="h-11 w-full border-b border-line bg-transparent px-4 text-[16px] outline-none sm:text-[14px]"
+          aria-label="Search"
+        />
+        <ul className="scroll-y max-h-[52vh] py-1">
+          {items.map((it, idx) => {
+            const head = it.group !== lastGroup ? it.group : null;
+            lastGroup = it.group;
+            return (
+              <li key={it.id}>
+                {head && <div className="px-4 pb-1 pt-2 text-[11px] font-medium text-faint">{head}</div>}
+                <button onMouseEnter={() => setI(idx)} onClick={() => go(it)} className={cx('flex w-full items-center gap-3 px-4 py-1.5 text-left', idx === i && 'bg-sel')}>
+                  <span className={cx('truncate', it.group === 'Shipments' && 'mono')}>{it.label}</span>
+                  {it.hint && <span className="truncate text-[12px] text-muted">{it.hint}</span>}
+                  {it.status && (
+                    <span className="ml-auto text-[12px]">
+                      <Status s={it.status} />
+                    </span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+          {!items.length && <li className="px-4 py-3 text-muted">No match.</li>}
+        </ul>
+        <div className="flex gap-3 border-t border-line px-4 py-1.5 text-[11.5px] text-muted">
+          <span>
+            <Kbd>↑</Kbd> <Kbd>↓</Kbd> move
+          </span>
+          <span>
+            <Kbd>↵</Kbd> open
+          </span>
+          <span>
+            <Kbd>esc</Kbd> close
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,303 @@
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { useKernel } from '@/kernel/kernel';
+import { useEvolution } from '@/kernel/evolution';
+import { cx, Kbd } from './bits';
+import { Overview } from './Overview';
+import { Shipments } from './Shipments';
+import { Exceptions } from './Exceptions';
+import { Network } from './Network';
+import { SimData } from './SimData';
+import { Detail } from './Detail';
+import { Palette } from './Palette';
+import { Future } from './Future';
+import { Intake } from './Intake';
+import { Orders } from './Orders';
+import { Audit } from './Audit';
+import { Analytics } from './Analytics';
+import { Evolution } from './Evolution';
+import { Globe } from './Globe';
+import { Radar } from './Radar';
+import { Twin } from './Twin';
+import { Ops } from './Ops';
+import { Demo } from './Demo';
+import { isBreached } from '@/kernel/rules';
+
+export type Route = 'tower' | 'shipments' | 'exceptions' | 'intake' | 'network' | 'data' | 'orders' | 'audit' | 'analytics' | 'evolution' | 'globe' | 'radar' | 'twin' | 'ops';
+const ROUTES: Route[] = ['tower', 'shipments', 'exceptions', 'intake', 'network', 'data', 'orders', 'audit', 'analytics', 'evolution', 'globe', 'radar', 'twin', 'ops'];
+
+interface UiApi {
+  route: Route;
+  go: (r: Route) => void;
+  selected: string | null;
+  select: (id: string | null) => void;
+  openPalette: () => void;
+  shipFilter: Partial<Record<'client' | 'mode' | 'status' | 'risk' | 'q', string>>;
+  setShipFilter: (f: UiApi['shipFilter']) => void;
+  excSel: string | null;
+  setExcSel: (id: string | null) => void;
+}
+const UiCtx = createContext<UiApi | null>(null);
+export const useUi = () => useContext(UiCtx)!;
+
+const NAV: { r: Route; label: string; key: string; icon: React.ReactNode; slice?: number }[] = [
+  { r: 'tower', label: 'Tower', key: 't', icon: <path d="M3 13h10M5 13V7h6v6M8 7V3m-3 1 3-1 3 1" /> },
+  { r: 'globe', label: 'Globe', key: 'w', icon: <><circle cx="8" cy="8" r="5.5" /><path d="M2.5 8h11M8 2.5c2 1.6 2 9.4 0 11M8 2.5c-2 1.6-2 9.4 0 11" /></> },
+  { r: 'radar', label: 'Radar', key: 'r', icon: <><circle cx="8" cy="8" r="5.5" /><circle cx="8" cy="8" r="2.2" /><path d="M8 8l4-4" /></> },
+  { r: 'twin', label: 'Twin', key: 'f', icon: <path d="M2.5 8h3.5c2 0 2-4 4-4h3.5M6 8c2 0 2 4 4 4h3.5M12 2.5 13.5 4 12 5.5M12 10.5l1.5 1.5-1.5 1.5" /> },
+  { r: 'ops', label: 'Ops room', key: 'p', icon: <><circle cx="5" cy="5.5" r="1.8" /><circle cx="11" cy="5.5" r="1.8" /><path d="M2 13c0-2 1.3-3.2 3-3.2S8 11 8 13M8 13c0-2 1.3-3.2 3-3.2s3 1.200 3 3.200" /></> },
+  { r: 'shipments', label: 'Shipments', key: 's', icon: <path d="M2.5 4h11M2.5 8h11M2.5 12h11" /> },
+  { r: 'exceptions', label: 'Exceptions', key: 'e', icon: <path d="M8 2.5 14 13H2zM8 6.5v3M8 11.2v.3" /> },
+  { r: 'intake', label: 'Intake', key: 'i', icon: <path d="M2.5 9.5 4 3.5h8l1.5 6M2.5 9.5v3.5h11V9.5M2.5 9.5H6l.8 1.5h2.4l.8-1.5h3.5" /> },
+  { r: 'network', label: 'Network', key: 'n', icon: <><circle cx="4" cy="5" r="1.6" /><circle cx="12" cy="4" r="1.6" /><circle cx="9" cy="12" r="1.6" /><path d="M5.5 5 10.4 4.2M4.8 6.4l3.4 4.2M11.4 5.6 9.6 10.4" /></> },
+  { r: 'data', label: 'Sim & data', key: 'd', icon: <><ellipse cx="8" cy="4" rx="5" ry="1.8" /><path d="M3 4v8c0 1 2.2 1.8 5 1.8s5-.8 5-1.8V4M3 8c0 1 2.2 1.8 5 1.8S13 9 13 8" /></> },
+  { r: 'orders', label: 'Orders', key: 'o', icon: <path d="M3.5 2.5h9v11h-9zM6 5.5h4M6 8h4M6 10.5h2.5" /> },
+  { r: 'audit', label: 'Audit', key: 'a', icon: <path d="M3.5 2.5h9v11l-1.5-1-1.5 1-1.5-1-1.5 1-1.5-1-1.5 1zM6 6h4M6 8.5h4" /> },
+  { r: 'analytics', label: 'Analytics', key: 'y', icon: <path d="M3 13V8M6.5 13V4M10 13V9.5M13.5 13V6" /> },
+  { r: 'evolution', label: 'Evolution', key: 'v', icon: <path d="M5 2.5c0 3 6 3 6 5.5S5 10.5 5 13.5M11 2.5c0 3-6 3-6 5.5s6 2.5 6 5.5M6 4.5h4M6 11.5h4" /> },
+];
+
+const fromHash = (): Route => {
+  const h = location.hash.slice(1) as Route;
+  return ROUTES.includes(h) ? h : 'tower';
+};
+
+export function Shell() {
+  const k = useKernel();
+  const [route, setRoute] = useState<Route>(fromHash);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [palette, setPalette] = useState(false);
+  const [demo, setDemo] = useState(false);
+  const [help, setHelp] = useState(false);
+  const [shipFilter, setShipFilter] = useState<UiApi['shipFilter']>({});
+  const [excSel, setExcSel] = useState<string | null>(null);
+  const gPending = useRef(0);
+
+  const go = (r: Route) => {
+    setRoute(r);
+    try {
+      history.replaceState(null, '', `#${r}`);
+    } catch {
+      location.hash = r;
+    }
+  };
+
+  useEffect(() => {
+    const onHash = () => setRoute(fromHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target as HTMLElement)?.isContentEditable;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPalette((p) => !p);
+        return;
+      }
+      if (typing) return;
+      if (e.key === 'Escape') {
+        if (help) setHelp(false);
+        else setSelected(null);
+        return;
+      }
+      if (e.key === '?') {
+        setHelp((h) => !h);
+        return;
+      }
+      if (e.key === '/') {
+        e.preventDefault();
+        setPalette(true);
+        return;
+      }
+      if (e.key === 'g') {
+        gPending.current = Date.now();
+        return;
+      }
+      if (Date.now() - gPending.current < 900) {
+        const n = NAV.find((x) => x.key === e.key);
+        if (n) {
+          go(n.r);
+          gPending.current = 0;
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [help]);
+
+  const openCount = k.exceptions.filter((x) => x.state === 'open' || x.state === 'acknowledged').length;
+  const breached = k.exceptions.filter((x) => isBreached(x, k.now)).length;
+  const ev = useEvolution();
+  const evoPending = [...k.evo.modules.values()].filter((m) => m.status === 'proposed' && m.passed).length;
+  const plansWaiting = k.plans.filter((p) => !p.decided && Date.now() - p.createdAt < 3 * 864e5).length;
+  const radarN = k.radar?.incidents.length ?? 0;
+  const radarCrit = !!k.radar?.incidents.some((i) => i.severity === 'critical');
+  const stagePending = k.staging.filter((x) => x.status === 'pending').length;
+
+  const ui: UiApi = { route, go, selected, select: setSelected, openPalette: () => setPalette(true), shipFilter, setShipFilter, excSel, setExcSel };
+
+  return (
+    <UiCtx.Provider value={ui}>
+      <div className="flex h-full">
+        {/* app rail */}
+        <nav className="flex w-[64px] shrink-0 flex-col items-stretch overflow-y-auto bg-rail py-2 text-railink sm:w-[76px]" style={{ scrollbarWidth: 'none' }} aria-label="Apps">
+          <div className="mb-3 px-2 pt-1 text-center">
+            <div className="mono text-[13px] font-semibold tracking-tight text-white">4PL</div>
+            <div className="text-[10px] text-[#8b8a85]">OS</div>
+          </div>
+          {NAV.map((n) => (
+            <button
+              key={n.r}
+              onClick={() => go(n.r)}
+              title={n.slice ? `${n.label} — arrives in slice ${n.slice}` : `${n.label} (g ${n.key})`}
+              className={cx(
+                'relative mx-1.5 mb-0.5 flex flex-col items-center gap-1 rounded-[5px] shrink-0 py-1.5 text-[10.5px]',
+                route === n.r ? 'bg-[#2a2d32] text-white' : 'hover:bg-[#202327]',
+                !!n.slice && 'opacity-45',
+              )}
+            >
+              <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                {n.icon}
+              </svg>
+              {n.label}
+              {n.r === 'radar' && radarN > 0 && <span className={cx('tnum absolute right-1.5 top-1 rounded-[3px] px-1 text-[10px] font-semibold text-white', radarCrit ? 'bg-red' : 'bg-[#3a3d42]')}>{radarN}</span>}
+              {n.r === 'ops' && plansWaiting > 0 && <span className="tnum absolute right-1.5 top-1 rounded-[3px] bg-ai px-1 text-[10px] font-semibold text-white">{plansWaiting}</span>}
+              {n.r === 'evolution' && evoPending > 0 && <span className="tnum absolute right-1.5 top-1 rounded-[3px] bg-ai px-1 text-[10px] font-semibold text-white">{evoPending}</span>}
+              {n.r === 'evolution' && ev.autonomous && <span className="absolute left-2 top-1.5 h-1.5 w-1.5 animate-pulse rounded-full bg-ai" title="Autonomous evolution is on" />}
+              {n.r === 'intake' && stagePending > 0 && <span className="tnum absolute right-1.5 top-1 rounded-[3px] bg-ai px-1 text-[10px] font-semibold text-white">{stagePending}</span>}
+              {n.r === 'exceptions' && openCount > 0 && (
+                <span className={cx('tnum absolute right-1.5 top-1 rounded-[3px] px-1 text-[10px] font-semibold', breached ? 'bg-red text-white' : 'bg-[#3a3d42] text-white')}>{openCount}</span>
+              )}
+            </button>
+          ))}
+          <div className="mt-auto px-2 pb-1 text-center">
+            <button onClick={() => setHelp(true)} className="text-[10.5px] text-[#8b8a85] hover:text-white" title="Keyboard shortcuts (?)">
+              Keys ?
+            </button>
+          </div>
+        </nav>
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* top bar */}
+          <header className="flex h-11 shrink-0 items-center gap-3 border-b border-line bg-panel px-3">
+            <button
+              onClick={() => setPalette(true)}
+              className="flex h-7 w-full max-w-[460px] items-center gap-2 rounded-[4px] border border-line bg-raise px-2.5 text-left text-muted hover:border-faint"
+            >
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+                <circle cx="7" cy="7" r="4.5" />
+                <path d="m10.5 10.5 3 3" />
+              </svg>
+              <span className="flex-1 truncate">Find a shipment by any reference, or run a command</span>
+              <Kbd>⌘K</Kbd>
+            </button>
+            <div className="ml-auto flex items-center gap-3 whitespace-nowrap text-[12px]">
+              {!demo && k.status === 'ready' && (
+                <button onClick={() => setDemo(true)} className="h-7 rounded-[4px] bg-aibg px-2.5 text-[12.5px] font-medium text-ai hover:opacity-90" title="A ten-step walk through the whole system">
+                  Guided demo
+                </button>
+              )}
+              {k.pendingWrites > 0 && <span className="tnum text-muted">Saving {k.pendingWrites}…</span>}
+              <SyncBadge />
+            </div>
+          </header>
+          {demo && <Demo go={go} onExit={() => setDemo(false)} />}
+          {k.fatal && <div className="border-b border-line bg-redbg px-3 py-1.5 text-[12.5px] text-red">{k.fatal}</div>}
+          {k.loadNote && <div className="border-b border-line bg-amberbg px-3 py-1.5 text-[12.5px] text-amber">{k.loadNote}</div>}
+
+          <div className="flex min-h-0 flex-1">
+            <main className="min-w-0 flex-1">
+              {k.status === 'connecting' ? (
+                <div className="p-6 text-muted">Connecting to the shared store…</div>
+              ) : route === 'tower' ? (
+                <Overview />
+              ) : route === 'shipments' ? (
+                <Shipments />
+              ) : route === 'exceptions' ? (
+                <Exceptions />
+              ) : route === 'globe' ? (
+                <Globe />
+              ) : route === 'radar' ? (
+                <Radar />
+              ) : route === 'twin' ? (
+                <Twin />
+              ) : route === 'ops' ? (
+                <Ops />
+              ) : route === 'evolution' ? (
+                <Evolution />
+              ) : route === 'analytics' ? (
+                <Analytics />
+              ) : route === 'audit' ? (
+                <Audit />
+              ) : route === 'orders' ? (
+                <Orders />
+              ) : route === 'intake' ? (
+                <Intake />
+              ) : route === 'network' ? (
+                <Network />
+              ) : route === 'data' ? (
+                <SimData />
+              ) : (
+                <Future route={route} />
+              )}
+            </main>
+            {selected && k.shipments.get(selected) && <Detail id={selected} onClose={() => setSelected(null)} />}
+          </div>
+        </div>
+      </div>
+      {palette && <Palette onClose={() => setPalette(false)} />}
+      {help && <Help onClose={() => setHelp(false)} />}
+    </UiCtx.Provider>
+  );
+}
+
+function SyncBadge() {
+  const k = useKernel();
+  if (k.status === 'connecting') return <span className="text-muted">Connecting…</span>;
+  if (k.mode === 'local')
+    return (
+      <span className="flex items-center gap-1.5 text-amber" title="The shared store isn't available here, so data stays in this browser only.">
+        <span className="h-2 w-2 rounded-full bg-amber" />
+        This browser only
+      </span>
+    );
+  return (
+    <span className="flex items-center gap-1.5 text-muted" title="Everyone with access sees the same shipments, live.">
+      <span className={cx('live-dot h-2 w-2 rounded-full', k.status === 'error' ? 'bg-red' : 'bg-ok')} />
+      {k.canWrite ? 'Shared · live' : 'Shared · view only'}
+    </span>
+  );
+}
+
+function Help({ onClose }: { onClose: () => void }) {
+  const rows: [string, string][] = [
+    ['⌘K or /', 'Find anything, run a command'],
+    ['g t · g s · g e · g o · g a · g w · g r · g f · g p · g y · g v · g i · g n · g d', 'Go to Tower, Shipments, Exceptions, Orders, Audit, Globe (w), Radar, Twin (f), Ops room (p), Analytics (y), Evolution (v), Intake, Network, Sim & data'],
+    ['j / k', 'Move down / up a list'],
+    ['Enter', 'Open the selected shipment'],
+    ['e', 'Acknowledge the selected exception'],
+    ['m', 'Assign the selected exception to me'],
+    ['r', 'Resolve the selected exception'],
+    ['Esc', 'Close the drawer or dialog'],
+    ['?', 'This sheet'],
+  ];
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 pt-[12vh]" onClick={onClose}>
+      <div className="w-[min(520px,92vw)] rounded-[6px] border border-line bg-raise p-4 shadow-xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Keyboard shortcuts">
+        <div className="mb-3 text-[14px] font-semibold">Keyboard shortcuts</div>
+        <table className="w-full">
+          <tbody>
+            {rows.map(([a, b]) => (
+              <tr key={a} className="border-t border-line2">
+                <td className="mono py-1.5 pr-4 text-muted">{a}</td>
+                <td className="py-1.5">{b}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

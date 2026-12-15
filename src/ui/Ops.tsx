@@ -1,0 +1,468 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useKernel } from '@/kernel/kernel';
+import { useUi } from './Shell';
+import { AGENT, convene, DEFAULT_LIMITS, planOutcome, withinLimits, type AgentId, type Limits, type Msg, type Plan, type PlanState } from '@/kernel/ops';
+import { DEFAULT_COST, fitSteps } from '@/kernel/twin';
+import { LEVER } from '@/kernel/mitigate';
+import { getSample, gmailCreateDraft, sampleJson } from '@/kernel/ai';
+import { CLIENT } from '@/kernel/ref';
+import { MODE_SLA } from '@/kernel/sla';
+import { primaryMode } from '@/kernel/analytics';
+import type { Incident } from '@/kernel/radar';
+import { Btn, cx } from './bits';
+import { rel } from './format';
+import { sevDot } from './RadarBits';
+import { useDemoCmd } from './demoBus';
+
+const inr = (v: number) => (Math.abs(v) >= 1e5 ? `₹${(v / 1e5).toFixed(1)} lakh` : `₹${Math.round(v).toLocaleString('en-IN')}`);
+const pct = (p: number) => `${Math.round(p * 100)}%`;
+const LIM_KEY = 'fourpl.opsLimits';
+const loadLimits = (): Limits => {
+  try {
+    const v = JSON.parse(localStorage.getItem(LIM_KEY) ?? 'null');
+    if (v && typeof v.level === 'number') return { ...DEFAULT_LIMITS, ...v };
+  } catch {
+    /* ignore */
+  }
+  return DEFAULT_LIMITS;
+};
+const LEVELS: { v: Limits['level']; label: string; what: string }[] = [
+  { v: 0, label: 'Brief me', what: 'Agents analyse and draft. Nothing can be ordered from here.' },
+  { v: 1, label: 'Propose', what: 'Agents build a plan. Nothing happens until you approve it.' },
+  { v: 2, label: 'Act alone', what: 'Agents order small moves that clearly pay for themselves, up to the limits. The rest waits for you.' },
+];
+
+export function Ops() {
+  const k = useKernel();
+  const ui = useUi();
+  const [limits, setLimitsState] = useState<Limits>(loadLimits);
+  const setLimits = (l: Limits) => {
+    setLimitsState(l);
+    try {
+      localStorage.setItem(LIM_KEY, JSON.stringify(l));
+    } catch {
+      /* ignore */
+    }
+  };
+  const [sel, setSel] = useState<string | null>(null); // plan id being viewed
+  const [running, setRunning] = useState<{ incidentId: string; title: string; msgs: Msg[] } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [draftPlan, setDraftPlan] = useState<Plan | null>(null); // just built, until the saved copy arrives
+  const ctl = useRef<AbortController | null>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+  const incidents = k.radar?.incidents ?? [];
+  const plan: PlanState | null = (sel ? k.plans.find((p) => p.id === sel) : null) ?? (draftPlan && draftPlan.id === sel ? draftPlan : null);
+  const latestFor = (i: Incident) => k.plans.find((p) => p.incidentId === i.id && Date.now() - p.createdAt < 3 * 864e5);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: 'end' });
+  }, [running?.msgs.length]);
+
+  const start = async (inc: Incident) => {
+    if (running) return;
+    setErr(null);
+    setSel(null);
+    setRunning({ incidentId: inc.id, title: inc.title, msgs: [] });
+    ctl.current = new AbortController();
+    try {
+      const net = k.radarSource === 'network' && k.panel ? k.panel.ships : [];
+      const model = fitSteps([...net, ...k.shipments.values(), ...k.archived.values()], Date.now());
+      const hasAi = !!(await getSample());
+      const built = await convene(
+        {
+          incident: inc,
+          incidents,
+          own: k.shipments,
+          exceptions: k.exceptions,
+          model,
+          cost: DEFAULT_COST,
+          budgetInr: limits.perIncidentInr,
+          me: k.me,
+          ask: hasAi ? (prompt, signal) => sampleJson(prompt, { modelTier: 'default', cache: false, signal }) : null,
+        },
+        (m) => setRunning((r) => (r ? { ...r, msgs: [...r.msgs, m] } : r)),
+        ctl.current.signal,
+      );
+      setDraftPlan(built);
+      setSel(built.id);
+      if (k.canWrite) {
+        await k.savePlan(built);
+        const auto = withinLimits(built, limits);
+        if (auto.length) await k.decidePlan(built, auto, true);
+      }
+    } catch (e) {
+      setErr((e as Error)?.message ?? 'The room could not finish.');
+    } finally {
+      setRunning(null);
+    }
+  };
+
+  useDemoCmd<{ loc: string }>('ops-convene', ({ loc }) => {
+    const hit = incidents.find((i) => i.locs.includes(loc)) ?? incidents[0];
+    if (hit) start(hit);
+    else setErr('The radar has not raised that incident yet. Give it a minute and convene again.');
+  });
+
+  return (
+    <div className="grid h-full grid-cols-1 gap-px bg-line lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)_minmax(0,430px)]">
+      {/* incidents and past plans */}
+      <aside className="scroll-y bg-bg">
+        <div className="border-b border-line bg-panel px-3 py-2">
+          <div className="text-[13px] font-semibold">Ops room</div>
+          <div className="text-[12px] text-muted">Five agents work an incident together. The twin prices every move; you decide.</div>
+        </div>
+        <div className="px-3 pt-2 text-[11.5px] text-muted">Open incidents</div>
+        {!incidents.length && (
+          <div className="px-3 py-2 text-[12.5px] text-muted">
+            None right now.{' '}
+            <button className="text-ai underline" onClick={() => ui.go('radar')}>
+              Trigger a disruption
+            </button>{' '}
+            in the Radar to give the room something to work.
+          </div>
+        )}
+        {incidents.map((i) => {
+          const p = latestFor(i);
+          return (
+            <div key={i.id} className="border-b border-line2 px-3 py-2.5">
+              <div className="flex items-start gap-2">
+                <i className={cx('mt-[5px] inline-block h-2 w-2 shrink-0 rounded-full', sevDot(i.severity))} />
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13px] font-medium leading-snug">{i.title}</div>
+                  <div className="text-[12px] text-muted">
+                    {i.affected.length} of ours in its path · {i.newlyLate} would go late
+                  </div>
+                </div>
+              </div>
+              <div className="mt-1.5 flex items-center gap-2 pl-4">
+                <Btn kind="ai" disabled={!!running} onClick={() => start(i)}>
+                  {running?.incidentId === i.id ? 'In session…' : p ? 'Convene again' : 'Convene the room'}
+                </Btn>
+                {p && (
+                  <button className="text-[12px] text-ai underline" onClick={() => setSel(p.id)}>
+                    Open {p.ref}
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+        {k.plans.length > 0 && <div className="px-3 pt-3 text-[11.5px] text-muted">Plans</div>}
+        {k.plans.slice(0, 12).map((p) => (
+          <button key={p.id} onClick={() => setSel(p.id)} className={cx('block w-full border-b border-line2 px-3 py-2 text-left', sel === p.id ? 'bg-sel' : 'hover:bg-hover')}>
+            <div className="flex items-center gap-2 text-[12.5px]">
+              <span className="mono font-medium">{p.ref}</span>
+              <span className={cx('rounded-[3px] px-1.5 py-0.5 text-[10.5px] font-medium', p.decided ? 'bg-okbg text-ok' : 'bg-aibg text-ai')}>{p.decided ? (p.decided.auto ? 'Acted within limits' : 'Approved') : 'Awaiting you'}</span>
+              <span className="ml-auto text-[11.5px] text-muted">{rel(p.createdAt, Date.now())}</span>
+            </div>
+            <div className="truncate text-[12px] text-muted">{p.incidentTitle}</div>
+          </button>
+        ))}
+        <Autonomy limits={limits} set={setLimits} />
+      </aside>
+
+      {/* the room */}
+      <section className="scroll-y bg-bg">
+        {err && <div className="border-b border-line bg-redbg px-4 py-2 text-[12.5px] text-red">{err}</div>}
+        {running ? (
+          <Thread title={running.title} msgs={running.msgs} live onStop={() => ctl.current?.abort()} endRef={endRef} />
+        ) : plan ? (
+          <Thread title={plan.incidentTitle} msgs={plan.transcript} plan={plan} />
+        ) : (
+          <div className="flex h-full min-h-[320px] flex-col justify-center gap-3 px-8 py-10">
+            <div className="text-[17px] font-semibold">Pick an incident and convene the room</div>
+            <div className="max-w-[62ch] text-muted">
+              The twin analyst simulates every move still open for the shipments in the incident’s path and prices it. The carrier desk and customs desk choose among those moves, finance checks them against the money at stake, client comms drafts the notices, and the tower lead closes with a plan. Agents can only pick
+              moves the twin has priced, and every number in the plan comes from the twin.
+            </div>
+            <div className="flex flex-wrap gap-x-5 gap-y-2 text-[12.5px]">
+              {(Object.keys(AGENT) as AgentId[]).map((a) => (
+                <div key={a} className="flex items-center gap-2">
+                  <Chip a={a} />
+                  <span>
+                    <span className="font-medium">{AGENT[a].name}</span> <span className="text-muted">· {AGENT[a].role}</span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* the plan */}
+      <section className="scroll-y bg-bg">{plan && !running ? <PlanPanel key={plan.id} plan={plan} limits={limits} /> : <div className="p-4 text-[12.5px] text-muted">{running ? 'The plan appears here when the room closes.' : 'No plan selected.'}</div>}</section>
+    </div>
+  );
+}
+
+function Chip({ a }: { a: AgentId }) {
+  const init = { twin: 'TW', lead: 'TL', carrier: 'CD', customs: 'CU', finance: 'FI', comms: 'CC' }[a];
+  return <span className={cx('grid h-7 w-7 shrink-0 place-items-center rounded-[5px] text-[10.5px] font-semibold', a === 'twin' ? 'bg-aibg text-ai' : a === 'lead' ? 'bg-ink text-bg' : 'border border-line bg-raise text-ink')}>{init}</span>;
+}
+
+function Thread({ title, msgs, live, onStop, endRef, plan }: { title: string; msgs: Msg[]; live?: boolean; onStop?: () => void; endRef?: React.RefObject<HTMLDivElement | null>; plan?: Plan }) {
+  const k = useKernel();
+  const label = (id: string) => {
+    const a = plan?.actions.find((x) => x.id === id);
+    const [sid, kind] = id.split(':');
+    return `${LEVER[kind as keyof typeof LEVER]?.label ?? kind} · ${a?.ref ?? k.shipments.get(sid)?.plan.ref ?? sid}`;
+  };
+  return (
+    <div>
+      <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-line bg-panel px-4 py-2">
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[13px] font-semibold">{title}</div>
+          <div className="text-[12px] text-muted">{live ? 'The room is in session' : plan ? `${plan.ref} · ${plan.mode === 'agents' ? 'worked by Claude agents' : 'built by rules (Claude was not available)'} · ${rel(plan.createdAt, Date.now())}` : ''}</div>
+        </div>
+        {live && onStop && (
+          <Btn kind="line" onClick={onStop}>
+            Stop
+          </Btn>
+        )}
+      </div>
+      <ol className="space-y-3 px-4 py-3">
+        {msgs.map((m, i) => (
+          <li key={i} className="flex gap-2.5">
+            <Chip a={m.agent} />
+            <div className="min-w-0 flex-1">
+              <div className="text-[12px]">
+                <span className="font-semibold">{AGENT[m.agent].name}</span> <span className="text-muted">· {AGENT[m.agent].role}</span>
+                {m.byRule && <span className="ml-1.5 rounded-[3px] bg-hover px-1 text-[10.5px] text-muted">by rule</span>}
+              </div>
+              <div className="mt-0.5 whitespace-pre-wrap text-[13px] leading-[1.5]">{m.text}</div>
+              {(m.picks?.length || m.cuts?.length) && (
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {m.picks?.map((id) => (
+                    <span key={id} className="rounded-[3px] bg-okbg px-1.5 py-0.5 text-[11.5px] text-ok">
+                      ✓ {label(id)}
+                    </span>
+                  ))}
+                  {m.cuts?.map((c) => (
+                    <span key={c.id} className="rounded-[3px] bg-hover px-1.5 py-0.5 text-[11.5px] text-muted" title={c.why}>
+                      ✗ {label(c.id)}
+                      {c.why ? `: ${c.why}` : ''}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </li>
+        ))}
+        {live && <li className="animate-pulse pl-[38px] text-[12.5px] text-ai">{msgs.length ? 'The desks are working…' : 'The twin is simulating every open move…'}</li>}
+      </ol>
+      <div ref={endRef} />
+    </div>
+  );
+}
+
+function PlanPanel({ plan, limits }: { plan: PlanState; limits: Limits }) {
+  const k = useKernel();
+  const ui = useUi();
+  const [on, setOn] = useState<Set<string>>(() => new Set(plan.actions.map((a) => a.id)));
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const f = plan.forecast;
+  const done = plan.decided;
+  const approved = new Set(done?.approved ?? []);
+  const pending = plan.actions.filter((a) => !approved.has(a.id));
+  const chosen = pending.filter((a) => on.has(a.id));
+  const cost = chosen.reduce((s, a) => s + a.costInr, 0);
+  const outcome = useMemo(() => (done ? planOutcome(plan, k.shipments, (s) => MODE_SLA[primaryMode(s)].etaDriftH) : null), [plan, done, k.shipments]);
+  const toggle = (id: string) => {
+    const n = new Set(on);
+    if (n.has(id)) n.delete(id);
+    else n.add(id);
+    setOn(n);
+  };
+  const copy = (text: string) => {
+    try {
+      navigator.clipboard.writeText(text).then(
+        () => setNote('Copied.'),
+        () => setNote('Copy was blocked by the browser.'),
+      );
+    } catch {
+      setNote('Copy was blocked by the browser.');
+    }
+  };
+  return (
+    <div className="space-y-4 p-4">
+      <div>
+        <div className="flex items-center gap-2">
+          <span className="mono text-[12.5px] font-medium">{plan.ref}</span>
+          <span className={cx('rounded-[3px] px-1.5 py-0.5 text-[10.5px] font-medium', done ? 'bg-okbg text-ok' : 'bg-aibg text-ai')}>{done ? (done.auto ? 'Acted within limits' : 'Approved') : 'Awaiting your decision'}</span>
+        </div>
+        <p className="mt-1 text-[14px] font-medium leading-snug">{plan.summary}</p>
+      </div>
+
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[5px] border border-line bg-line text-[12px]">
+        {(
+          [
+            ['Late deliveries', `${f.lateBase} → ${f.latePlan}`, `of ${f.ships} in its path`],
+            ['Exposure', `${inr(f.exposureBase)} → ${inr(f.exposurePlan)}`, 'at ₹18,000 / ₹45,000 per late day'],
+            ['Cost of the moves', inr(f.costInr), `budget ${inr(plan.budgetInr)}`],
+            ['Net benefit', inr(f.exposureBase - f.exposurePlan - f.costInr), 'exposure avoided minus cost'],
+          ] as const
+        ).map(([l, v, s]) => (
+          <div key={l} className="bg-panel px-3 py-2">
+            <div className="text-[11.5px] text-muted">{l}</div>
+            <div className="tnum text-[15px] font-semibold">{v}</div>
+            <div className="text-[11px] text-muted">{s}</div>
+          </div>
+        ))}
+      </div>
+      <div className="text-[11.5px] text-muted">Forecast by the digital twin over 400 simulated futures, with and without the moves. {plan.options} possible moves were priced.</div>
+
+      <div>
+        <h3 className="text-[13px] font-semibold">Moves</h3>
+        {!plan.actions.length && <div className="mt-1 text-[12.5px] text-muted">None. No move still open is worth its cost for these shipments.</div>}
+        <ul className="mt-1 divide-y divide-line2 rounded-[5px] border border-line">
+          {plan.actions.map((a) => {
+            const isDone = approved.has(a.id);
+            return (
+              <li key={a.id} className="flex items-start gap-2.5 px-3 py-2">
+                {isDone ? <span className="mt-0.5 text-ok">✓</span> : <input type="checkbox" className="mt-1" checked={on.has(a.id)} disabled={!!done && !pending.length} onChange={() => toggle(a.id)} aria-label={`Include ${LEVER[a.kind].label} for ${a.ref}`} />}
+                <div className="min-w-0 flex-1 text-[12.5px]">
+                  <div className="flex flex-wrap items-baseline gap-x-2">
+                    <span className="font-medium">{LEVER[a.kind].label}</span>
+                    <button className="mono text-ai underline" onClick={() => ui.select(a.sid)}>
+                      {a.ref}
+                    </button>
+                    <span className="text-muted">{CLIENT[a.clientId]?.short}</span>
+                    <span className="tnum ml-auto">{inr(a.costInr)}</span>
+                  </div>
+                  <div className="text-muted">
+                    {a.where} · late chance {pct(a.pBase)} → {pct(a.pPlan)} · saves {a.savedH} h · avoids {inr(a.avoidedInr)}
+                    {a.co2Kg ? ` · adds ${Math.round(a.co2Kg)} kg CO2e` : ''}
+                  </div>
+                  <div className="text-[11.5px] text-muted">
+                    {AGENT[a.by].name}: {a.reason || LEVER[a.kind].what}
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+
+      {!done || pending.length ? (
+        <div className="space-y-1.5">
+          <Btn
+            kind="solid"
+            disabled={busy || !k.canWrite || limits.level === 0 || (!!done && !chosen.length)}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                const r = await k.decidePlan(plan, chosen.map((a) => a.id), false);
+                setNote(`Ordered ${r.moves} ${r.moves === 1 ? 'move' : 'moves'} and took ownership of ${r.exceptions} exceptions. Carriers’ revised times follow within minutes.`);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {busy ? 'Ordering…' : chosen.length ? `Approve ${chosen.length} ${chosen.length === 1 ? 'move' : 'moves'} (${inr(cost)})${!done && plan.exceptions.length ? ` and take the ${plan.exceptions.length} exceptions` : ''}` : done ? 'Nothing more selected' : plan.exceptions.length ? `Approve with no paid moves and take the ${plan.exceptions.length} exceptions` : 'Approve the plan'}
+          </Btn>
+          {limits.level === 0 && <div className="text-[12px] text-muted">The room is set to “Brief me”, so nothing can be ordered. Change it under Autonomy.</div>}
+          {!k.canWrite && <div className="text-[12px] text-muted">Read-only access: only editors can approve.</div>}
+        </div>
+      ) : null}
+      {done && (
+        <div className="rounded-[5px] border border-line bg-panel px-3 py-2 text-[12.5px]">
+          {done.auto ? 'The room acted inside your limits' : `Approved by ${k.nameOf(done.by)}`} {rel(done.at, Date.now())}: {done.approved.length} {done.approved.length === 1 ? 'move' : 'moves'} ordered.
+          {outcome && outcome.delivered > 0 && (
+            <div className="mt-1">
+              <span className="font-medium">So far:</span> {outcome.delivered} of {outcome.total} delivered, {outcome.late} late. For those, the twin expected {outcome.expectedLateBase.toFixed(1)} late with no action and {outcome.expectedLatePlan.toFixed(1)} with the plan.
+            </div>
+          )}
+          {outcome && outcome.delivered === 0 && <div className="mt-1 text-muted">Outcomes appear here as these shipments deliver.</div>}
+        </div>
+      )}
+      {note && <div className="text-[12.5px] text-ok">{note}</div>}
+
+      {plan.notices.length > 0 && (
+        <div>
+          <h3 className="text-[13px] font-semibold">Client notices (drafts)</h3>
+          <div className="mt-1 space-y-2">
+            {plan.notices.map((n) => (
+              <details key={n.clientId} className="rounded-[5px] border border-line bg-panel">
+                <summary className="cursor-pointer px-3 py-2 text-[12.5px]">
+                  <span className="font-medium">{CLIENT[n.clientId]?.name ?? n.clientId}</span> <span className="text-muted">· {n.subject}</span>
+                </summary>
+                <div className="border-t border-line px-3 py-2">
+                  <div className="whitespace-pre-wrap text-[12.5px] leading-[1.5]">{n.body}</div>
+                  <div className="mt-2 flex gap-2">
+                    <Btn kind="line" onClick={() => copy(`${n.subject}\n\n${n.body}`)}>
+                      Copy
+                    </Btn>
+                    <Btn
+                      kind="line"
+                      onClick={async () => {
+                        try {
+                          await gmailCreateDraft([], n.subject, n.body);
+                          setNote('Saved to your Gmail drafts. Add the recipient and send it yourself.');
+                        } catch (e) {
+                          setNote((e as Error)?.message ?? 'Gmail could not save the draft. Use Copy instead.');
+                        }
+                      }}
+                    >
+                      Save to my Gmail drafts
+                    </Btn>
+                  </div>
+                </div>
+              </details>
+            ))}
+          </div>
+          <div className="mt-1 text-[11.5px] text-muted">Nothing is ever sent from here. Drafts only.</div>
+        </div>
+      )}
+
+      <div>
+        <h3 className="text-[13px] font-semibold">Ask the carriers</h3>
+        <div className="mt-1 flex items-start gap-2 rounded-[5px] border border-line bg-panel px-3 py-2 text-[12.5px]">
+          <span className="min-w-0 flex-1">{plan.carrierAsk}</span>
+          <button className="shrink-0 text-ai underline" onClick={() => copy(plan.carrierAsk)}>
+            Copy
+          </button>
+        </div>
+      </div>
+      {plan.watch.length > 0 && (
+        <div>
+          <h3 className="text-[13px] font-semibold">Watch</h3>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-[12.5px]">
+            {plan.watch.map((w, i) => (
+              <li key={i}>{w}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="text-[11.5px] text-muted">Lever costs and strengths are assumptions that the simulator shares. In production they come from carrier rate cards and the measured effect of past expedites.</div>
+    </div>
+  );
+}
+
+function Autonomy({ limits, set }: { limits: Limits; set: (l: Limits) => void }) {
+  const inp = 'h-7 w-[92px] rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]';
+  return (
+    <div className="space-y-2 border-t border-line px-3 py-3">
+      <div className="text-[13px] font-semibold">Autonomy</div>
+      <div className="flex overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Autonomy level">
+        {LEVELS.map((l) => (
+          <button key={l.v} onClick={() => set({ ...limits, level: l.v })} className={cx('h-[26px] flex-1 px-1.5 text-[12px]', limits.level === l.v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
+            {l.label}
+          </button>
+        ))}
+      </div>
+      <div className="text-[12px] text-muted">{LEVELS.find((l) => l.v === limits.level)?.what}</div>
+      <label className="flex items-center justify-between gap-2 text-[12px] text-muted">
+        Budget per incident (₹)
+        <input type="number" className={inp} min={0} step={5000} value={limits.perIncidentInr} onChange={(e) => set({ ...limits, perIncidentInr: Math.max(0, Number(e.target.value) || 0) })} />
+      </label>
+      {limits.level === 2 && (
+        <label className="flex items-center justify-between gap-2 text-[12px] text-muted">
+          May order alone up to (₹ per move)
+          <input type="number" className={inp} min={0} step={1000} value={limits.perActionInr} onChange={(e) => set({ ...limits, perActionInr: Math.max(0, Number(e.target.value) || 0) })} />
+        </label>
+      )}
+      <div className="text-[11.5px] text-muted">Emails are never sent, at any level. Each session uses your Claude usage (about six calls).</div>
+    </div>
+  );
+}
