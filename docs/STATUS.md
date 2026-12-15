@@ -22,7 +22,7 @@ The owner asked each session to choose its own order. Artifact session, as of 20
 4. ~~#13 demurrage and detention clock~~ (done)
 5. ~~#27 value delivered~~ (done)
 6. ~~#28 process map~~ (done)
-7. #14 stock at risk, #15 stress test
+7. ~~#14 stock at risk~~ (done), #15 stress test
 8. The rest in number order
 
 Code session: #7 first, then #42 (preview deployments), then number order.
@@ -32,6 +32,14 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-15 · artifact** – Slice 18 merged. New event `LINES_RECEIVED` (`kernel/stock.ts`) on the shipment.
+  `ShipmentPlan` gained optional `lines` (`PlanLine`: sku, description, qty, needBy, site, po), and
+  `NewShipment` the same. `KernelApi` gained `recordReceipt`. Booking a load now copies its orders' lines onto
+  the shipment plan. The simulator adds lines to every plan and a receipt after delivery, from separate
+  random streams (`sampleLines`, `sampleReceipt` in `sim.ts`), so no other simulated event changed.
+  `SAMPLE_SKUS` moved from `orders.ts` to `ref.ts`. `TwinShip.base` and `.scen` gained `grid` (21
+  quantiles of delay at delivery). A real feed of order lines or receipts (an ERP or WMS) should arrive
+  behind a seam as `SHIPMENT_CREATED` lines and `LINES_RECEIVED` events.
 - **2026-12-15 · artifact** – Slice 17 merged. `kernel/process.ts` adds `trace`, `plannedPath`, `checkLegs`,
   `processMap` and `layout`; the naming of journey parts in `legGroups` must be extended if a new mode is
   introduced. **The simulator changed** (`sim.ts`, `script`): a leg now starts no earlier than four hours
@@ -71,6 +79,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797347343-1c8b` | slice 18 merge | 2026-12-15 | Slice 18: stock at risk (#14) |
 | `1797345508-5d28` | `4870229` | 2026-12-15 | Slice 17: process map (#28) |
 | `1797343897-80ec` | `979ee4d` | 2026-12-15 | Slice 16: value delivered (#27) |
 | `1797343269-8230` | `245eb64` | 2026-12-15 | Slice 15: demurrage and detention clock (#13) |
@@ -87,6 +96,10 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-15 · artifact** – Built and published slice 18 (#14) while the code session works on #7.
+  Checks: `stocktest` and every other logic script that runs on `main`; `smoke23` and nine earlier
+  walk-throughs, the guided demo included. Not done: lines on a shipment cannot be edited after it is
+  registered; partial deliveries of a line across two shipments are not modelled. Next: #15.
 - **2026-12-15 · artifact** – Built and published slice 17 (#28) through a pull request. Checks:
   `processtest` and the six earlier asserting tests; `smoke22` and eight earlier walk-throughs, the guided
   demo included. Found on the way, not fixed: three old diagnostic scripts (`evotest`, `evotest2`,

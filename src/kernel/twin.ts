@@ -166,6 +166,8 @@ export interface Quant {
   pLate: number;
   p50: number; // delay at delivery, hours
   p90: number;
+  /** delay at delivery at every 5% of the futures (21 values, 0% to 100%): enough to read the chance of any date */
+  grid: number[];
 }
 export interface TwinShip {
   sid: string;
@@ -219,7 +221,8 @@ const quant = (a: Float32Array, thr: number): Quant => {
   const s = Float32Array.from(a).sort();
   let late = 0;
   for (let i = 0; i < s.length; i++) if (s[i] > thr) late++;
-  return { pLate: late / s.length, p50: s[Math.floor(s.length * 0.5)], p90: s[Math.floor(s.length * 0.9)] };
+  const grid = Array.from({ length: 21 }, (_, i) => s[Math.min(s.length - 1, Math.round((i / 20) * (s.length - 1)))]);
+  return { pLate: late / s.length, p50: s[Math.floor(s.length * 0.5)], p90: s[Math.floor(s.length * 0.9)], grid };
 };
 
 export function runTwin(M: StepModel, own: ShipmentState[], t: number, sc: Scenario | null, incidents: Incident[] = [], n = 400, cost: CostModel = DEFAULT_COST, mods?: Mods): TwinResult {

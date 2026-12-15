@@ -2,7 +2,7 @@
 // All of it is events in the same log; this module projects and decides.
 import { quoteCo2 } from './carbon';
 import type { KernelEvent, Mode, ShipmentState } from './types';
-import { CLIENTS, LOC, PARTY, PARTIES } from './ref';
+import { CLIENTS, LOC, PARTY, PARTIES, SAMPLE_SKUS } from './ref';
 import { D, H, evtId, hash, rng } from './ids';
 import { active } from './config';
 import { distanceKm, eligibleParties, laneById, laneDuration, laneLegTemplates, lanesFor, PROFILES } from './sim';
@@ -448,12 +448,6 @@ export function simResponse(t: TenderState, mode: Mode): { at: number; response:
 }
 
 // ---------- sample orders ----------
-const SKUS: Record<string, [string, string][]> = {
-  KES: [['KES-RF-340', 'Refrigerator 340 L'], ['KES-WM-7', 'Washing machine 7 kg'], ['KES-AC-15', 'Split AC 1.5 t'], ['KES-MW-25', 'Microwave 25 L']],
-  AUR: [['AUR-API-22', 'API drums (cold chain)'], ['AUR-TAB-500', 'Tablets, blister packs'], ['AUR-INJ-10', 'Injectables, vials']],
-  NWA: [['NWA-DNM-32', 'Denim jeans, cartons'], ['NWA-TEE-M', 'Cotton tees, cartons'], ['NWA-JKT-L', 'Jackets, hanging garments']],
-  VEL: [['VEL-BRK-01', 'Brake assemblies'], ['VEL-ALT-12', 'Alternators'], ['VEL-CLU-06', 'Clutch kits']],
-};
 
 export function sampleOrders(n: number, now: number, seed: number): Order[] {
   const r = rng(seed);
@@ -466,7 +460,7 @@ export function sampleOrders(n: number, now: number, seed: number): Order[] {
     const clientId = prev && lane === lanesFor(prev.origin, prev.destination)[0] ? prev.clientId : lane.clients[Math.floor(r() * lane.clients.length)];
     const air = lane.legs.some((l) => l.mode === 'air');
     const ocean = lane.legs.some((l) => l.mode === 'ocean');
-    const skus = SKUS[clientId] ?? SKUS.KES;
+    const skus = SAMPLE_SKUS[clientId] ?? SAMPLE_SKUS.KES;
     const lines: OrderLine[] = Array.from({ length: 1 + Math.floor(r() * 3) }, () => {
       const [sku, description] = skus[Math.floor(r() * skus.length)];
       const wt = air ? 80 + r() * 600 : ocean ? 1500 + r() * 6000 : 600 + r() * 3500;

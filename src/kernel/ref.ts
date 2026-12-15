@@ -165,3 +165,11 @@ export function applyReference(custom: CustomRef, sampleClients: boolean) {
   refill(PARTIES, PARTY, BUILTIN.parties, true, custom.parties);
   refill(CLIENTS, CLIENT, BUILTIN.clients, sampleClients, custom.clients);
 }
+
+/** Items each sample client ships, for practice orders and simulated shipments. */
+export const SAMPLE_SKUS: Record<string, [string, string][]> = {
+  KES: [['KES-RF-340', 'Refrigerator 340 L'], ['KES-WM-7', 'Washing machine 7 kg'], ['KES-AC-15', 'Split AC 1.5 t'], ['KES-MW-25', 'Microwave 25 L']],
+  AUR: [['AUR-API-22', 'API drums (cold chain)'], ['AUR-TAB-500', 'Tablets, blister packs'], ['AUR-INJ-10', 'Injectables, vials']],
+  NWA: [['NWA-DNM-32', 'Denim jeans, cartons'], ['NWA-TEE-M', 'Cotton tees, cartons'], ['NWA-JKT-L', 'Jackets, hanging garments']],
+  VEL: [['VEL-BRK-01', 'Brake assemblies'], ['VEL-ALT-12', 'Alternators'], ['VEL-CLU-06', 'Clutch kits']],
+};

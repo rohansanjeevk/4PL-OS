@@ -11,9 +11,9 @@ Read `docs/ARCHITECTURE.md` before changing the kernel.
 - `pnpm build:artifact` – single-file `bundle.html` (Parcel + html-inline) for the Claude artifact
 - `pnpm check` / `pnpm check <name>` – headless engine checks in `tests/logic` (they print findings; they are
   diagnostics, not a pass/fail suite)
-- `pnpm check worktest`, `metricstest`, `explaintest`, `billingtest`, `dndtest`, `valuetest`, `processtest`
-  – asserting tests (workspaces and My work; the metrics catalogue; the change explainer and journey
-  stages; client billing; demurrage and detention; value delivered; the process map)
+- `pnpm check worktest`, `metricstest`, `explaintest`, `billingtest`, `dndtest`, `valuetest`, `processtest`,
+  `stocktest` – asserting tests (workspaces and My work; the metrics catalogue; the change explainer and
+  journey stages; client billing; demurrage and detention; value delivered; the process map; stock at risk)
 - `python3 tests/browser/smoke6.py` – regression walk-through of the built bundle (needs Playwright for
   Python and a fresh `pnpm build:artifact`)
 
