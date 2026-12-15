@@ -34,6 +34,7 @@ import { Def, Explore } from './Explore';
 import { Explain } from './Explain';
 import { Value } from './Value';
 import { MonthEndView } from './MonthEnd';
+import { QualityView } from './Quality';
 import { ProcessMapView } from './ProcessMap';
 import { gapText } from './Stock';
 import { useTwinModel } from './twinModel';
@@ -115,7 +116,7 @@ export function Analytics() {
   }, [range, client, mode, k.now]);
   const allShips = useMemo(() => (k.archived.size ? new Map([...k.archived, ...k.shipments]) : k.shipments), [k.archived, k.shipments]);
   const a = useMemo(() => compute(f, allShips, k.exceptions, k.invoices, k.contractFor, k.orders, k.loads), [f, allShips, k.exceptions, k.invoices, k.contractFor, k.orders, k.loads]);
-  const [tab, setTab] = useState<'dash' | 'explore' | 'explain' | 'process' | 'value' | 'report' | 'gen' | 'co2' | 'month'>('dash');
+  const [tab, setTab] = useState<'dash' | 'explore' | 'explain' | 'process' | 'value' | 'report' | 'gen' | 'co2' | 'month' | 'quality'>('dash');
   const [explainM, setExplainM] = useState('onTime');
   const openExplain = (id: string) => {
     setExplainM(id);
@@ -170,6 +171,7 @@ export function Analytics() {
               ['explore', 'Explore'],
               ['explain', 'Explain'],
               ['month', 'Month end'],
+              ['quality', 'Prediction quality'],
               ['process', 'Process map'],
               ['value', 'Value delivered'],
               ['co2', 'Emissions'],
@@ -183,7 +185,7 @@ export function Analytics() {
           ))}
         </div>
       </div>
-      <div className="min-h-0 flex-1">{tab === 'dash' ? <Dashboard a={a} f={f} onExplain={openExplain} /> : tab === 'value' ? <Value f={f} /> : tab === 'process' ? <ProcessMapView f={f} ships={allShips} /> : tab === 'explain' ? <Explain f={f} ships={allShips} measureId={explainM} setMeasureId={setExplainM} /> : tab === 'explore' ? <Explore f={f} ships={allShips} /> : tab === 'month' ? <MonthEndView f={f} /> : tab === 'gen' ? <GeneratedViews /> : tab === 'co2' ? <EmissionsView em={em} /> : <Report a={a} f={f} />}</div>
+      <div className="min-h-0 flex-1">{tab === 'dash' ? <Dashboard a={a} f={f} onExplain={openExplain} /> : tab === 'value' ? <Value f={f} /> : tab === 'process' ? <ProcessMapView f={f} ships={allShips} /> : tab === 'explain' ? <Explain f={f} ships={allShips} measureId={explainM} setMeasureId={setExplainM} /> : tab === 'explore' ? <Explore f={f} ships={allShips} /> : tab === 'month' ? <MonthEndView f={f} /> : tab === 'quality' ? <QualityView f={f} /> : tab === 'gen' ? <GeneratedViews /> : tab === 'co2' ? <EmissionsView em={em} /> : <Report a={a} f={f} />}</div>
     </div>
   );
 }
