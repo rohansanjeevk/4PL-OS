@@ -1,4 +1,5 @@
 // The change explainer adds up exactly; stages cover the whole journey and show gaps as gaps.
+import { ok, done } from './_ok';
 import { explain, clearest, sentence, spans, stageStats } from '../../src/kernel/explain';
 import { MEASURE, MEASURES, DIMENSION, DIMENSIONS, buildRows, previous, type Row } from '../../src/kernel/metrics';
 import { project } from '../../src/kernel/projector';
@@ -6,11 +7,6 @@ import { deriveExceptions } from '../../src/kernel/rules';
 import { makePlan, creationEvent, dueEvents } from '../../src/kernel/sim';
 import type { KernelEvent, ShipmentState } from '../../src/kernel/types';
 
-let fails = 0;
-const ok = (name: string, cond: boolean, extra = '') => {
-  if (!cond) fails++;
-  console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${extra ? ` | ${extra}` : ''}`);
-};
 const D = 864e5, H = 36e5, now = Date.UTC(2026, 11, 15, 10);
 const events: KernelEvent[] = [];
 for (let i = 0; i < 500; i++) {
@@ -95,5 +91,4 @@ ok('a missing report makes the stages around it gaps, and leaves the rest alone'
 const withHole = stageStats([{ ...one, s: holed }]);
 ok('and the stage reports it as not reported', withHole.find((x) => x.stage === 'discharge')!.reported === 0 && withHole.find((x) => x.stage === 'discharge')!.actualH === null && withHole.find((x) => x.stage === 'discharge')!.n === 1);
 
-console.log(fails ? `\n${fails} FAILED` : '\nall passed');
-process.exit(fails ? 1 : 0);
+done();

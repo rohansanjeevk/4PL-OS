@@ -2,6 +2,16 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Test suite and CI (2026-12-15, code session)
+
+Not a published slice: no change to the app. Closes #7.
+
+- GitHub Actions (`.github/workflows/ci.yml`) on every pull request and push to `main`: Type check, Unit tests, Build, Artifact bundle, Browser tests
+- Unit tests: the seven asserting checks in `tests/logic` run under Vitest (`pnpm test`, 154 assertions) through a shared `ok`/`done` helper (`tests/logic/_ok.ts`); each file still runs as a script with `pnpm check <name>`
+- `pnpm check:bundle`: `bundle.html` must not load a script, stylesheet or dynamic chunk from beside it, and code may load only from the hosts in `scripts/bundle-hosts.mjs`
+- Browser tests in Playwright Test (`pnpm test:browser`, `tests/browser/*.spec.ts`): the bundle opened alone from an empty folder requests nothing beside it; every app opens without an error on an empty book and with 100 simulated shipments; the guided demo's data feeds the process map (drawing, no overlapping steps, a traced path lists its shipments and hands them to Shipments)
+- `pnpm-workspace.yaml` allows the build scripts pnpm 12 needs (esbuild, swc, Parcel's watcher, lmdb, msgpackr)
+
 ## 0.9.0 – slice 18: stock at risk (2026-12-15)
 
 Published artifact version: `1797347343-1c8b`. Closes #14.

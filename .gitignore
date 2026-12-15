@@ -29,3 +29,7 @@ bundle.html
 /*.png
 /tests/**/*.png
 /tests/**/*.jpg
+
+# test output
+/test-results
+/playwright-report

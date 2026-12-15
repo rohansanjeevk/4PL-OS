@@ -32,6 +32,34 @@ pnpm build:artifact   # single-file bundle.html, the form published as a Claude 
 pnpm check            # list the headless checks; `pnpm check co2test` runs one
 ```
 
+## Test it
+
+The same checks run in GitHub Actions on every pull request and every push to `main`
+(`.github/workflows/ci.yml`); a red check blocks a merge.
+
+```bash
+pnpm typecheck                       # Type check
+pnpm test                            # Unit tests: the asserting checks in tests/logic, under Vitest
+pnpm build                           # Build
+pnpm build:artifact && pnpm check:bundle   # Artifact bundle: bundle.html must be one self-contained file
+pnpm exec playwright install chromium      # once
+pnpm test:browser                    # Browser tests: tests/browser/*.spec.ts against bundle.html
+```
+
+- A unit test is a file in `tests/logic` that imports `ok` and `done` from `./_ok`; Vitest finds it by
+  that import. The same file still runs as a script with `pnpm check <name>`.
+- The other files in `tests/logic` are diagnostics that print; `tests/browser/smoke*.py` are older
+  walk-throughs that print and take screenshots (`python3 tests/browser/smoke22.py`).
+- `BUNDLE=path/to/bundle.html pnpm test:browser` tests another copy of the bundle.
+- Playwright's Chromium needs macOS 14 or later, and the swc binary behind `pnpm build:artifact` needs a
+  recent macOS too. On an older Mac, run the browser tests in Docker:
+
+  ```bash
+  docker run --rm -v "$PWD":/src:ro mcr.microsoft.com/playwright:v1.66.0-noble bash -c \
+    'cp -r /src /work && cd /work && rm -rf node_modules && npm i -g pnpm@12.29.0 && \
+     pnpm install --frozen-lockfile && pnpm build:artifact && pnpm check:bundle && pnpm test:browser'
+  ```
+
 Outside Claude the app runs in "This browser only" mode: data is kept in the browser's local storage and the
 AI features use their rule-based fallbacks. See `docs/ARCHITECTURE.md` for what each environment supplies.
 
@@ -39,7 +67,8 @@ AI features use their rule-based fallbacks. See `docs/ARCHITECTURE.md` for what 
 
 - `src/kernel/` – the engine: events, projections, rules, simulator, radar, twin, agents, carbon, evolution
 - `src/ui/` – the apps on top
-- `tests/logic/` – headless checks of the engine; `tests/browser/` – Playwright walk-throughs of the bundle
+- `tests/logic/` – checks of the engine (unit tests and diagnostics); `tests/browser/` – Playwright tests and walk-throughs of the bundle
+- `.github/workflows/ci.yml` – the checks that gate `main`
 - GitHub Issues – the backlog, labelled `artifact` or `code`
 - `docs/STATUS.md` – read first: what changed that others depend on; `docs/BACKLOG.md` – what gets built where
 - `docs/` – architecture, spec, roadmap, changelog
