@@ -112,6 +112,8 @@ interface EvolutionApi {
   draftView: (question: string) => Promise<{ module: ModuleDef; spec: ViewSpec }>;
   runView: (code: string) => Promise<ViewSpec>;
   pinView: (module: ModuleDef) => Promise<void>;
+  /** keep a written view's code in the log without pinning it for the team (personal boards) */
+  proposeView: (module: ModuleDef) => Promise<void>;
   unpinView: (m: ModuleState) => Promise<void>;
   teachFormat: (headers: string[], rows: Record<string, string>[]) => Promise<{ module: ModuleDef; metrics: Metrics }>;
   adoptMapper: (module: ModuleDef, metrics: Metrics) => Promise<void>;
@@ -646,6 +648,9 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
     await write({ type: 'MODULE_PROMOTED', moduleId: module.id, kind: 'view', expectedLift: 0, auto: false }, `${module.id}:promote:${Date.now()}`);
   };
   const unpinView = (m: ModuleState) => rollback(m, 'Unpinned');
+  const proposeView = async (module: ModuleDef) => {
+    if (!evo.modules.has(module.id)) await write({ type: 'MODULE_PROPOSED', module }, `${module.id}:proposed`);
+  };
 
   // ---------- learned importers ----------
   const teachFormat = async (headers: string[], rows: Record<string, string>[]) => {
@@ -710,6 +715,7 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
     draftView,
     runView,
     pinView,
+    proposeView,
     unpinView,
     teachFormat,
     adoptMapper,

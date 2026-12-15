@@ -20,6 +20,7 @@ import { cleanFilter, projectViews, type SavedView, type ViewPage } from './view
 import { projectPlaybooks } from './playbooks';
 import { projectForecasts, type KeptForecast, type MonthEnd } from './monthend';
 import { projectTargets } from './slabudget';
+import { projectBoards, type Board, type PinSource } from './boards';
 import { projectClaims, recoveredByShipment, type Claim, type ClaimState } from './claims';
 import { projectEvolve, SEED, type EvolveState } from './evolve';
 import { features, HistCache, NetIndex } from './features';
@@ -165,6 +166,12 @@ export interface KernelApi {
   keptForecasts: KeptForecast[];
   /** on-time targets set per client (a client without one uses its tier's default) */
   targets: Map<string, { onTime: number; by: string; at: number }>;
+  /** personal boards by owner; a board is shown to others only when its owner shares it */
+  boards: Map<string, Board>;
+  boardPin: (title: string, source: PinSource) => Promise<void>;
+  boardUnpin: (pinId: string) => Promise<void>;
+  boardOrder: (order: string[]) => Promise<void>;
+  boardShare: (shared: boolean) => Promise<void>;
   setTarget: (clientId: string, onTime: number | null) => Promise<void>;
   /** keep a month-end forecast as an event, so its accuracy can be scored once the month is over */
   keepForecast: (m: MonthEnd, scope: { client?: string; mode?: string }) => Promise<void>;
@@ -570,6 +577,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const playbooks = useMemo(() => projectPlaybooks(events), [events]);
   const keptForecasts = useMemo(() => projectForecasts(events), [events]);
   const targets = useMemo(() => projectTargets(events), [events]);
+  const boards = useMemo(() => projectBoards(events), [events]);
   const exceptions = useMemo(
     () => deriveExceptions(shipments, events, now, Infinity, [...(ruleMod && evoOut.ruleId === ruleMod.id ? evoOut.rules : []), ...radarHits, ...dndHits(dndBoxes, now), ...docHits(shipments, docsP)]),
     [shipments, events, now, evoOut, ruleMod, radarHits, dndBoxes, docsP],
@@ -1169,6 +1177,17 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     },
     [writeEvent, me],
   );
+  const boardWrite = useCallback(
+    async (kind: string, body: Record<string, unknown>) => {
+      const t = Date.now();
+      await writeEvent({ id: evtId('manual', 'board', me, kind, t), aggregateId: `_board:${me}`, shipmentId: '_board', type: kind, owner: me, ...body, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as unknown as KernelEvent);
+    },
+    [writeEvent, me],
+  );
+  const boardPin = useCallback((title: string, source: PinSource) => boardWrite('BOARD_PINNED', { pinId: `p${Date.now().toString(36)}`, title: title.slice(0, 90), view: source }), [boardWrite]);
+  const boardUnpin = useCallback((pinId: string) => boardWrite('BOARD_UNPINNED', { pinId }), [boardWrite]);
+  const boardOrder = useCallback((order: string[]) => boardWrite('BOARD_ORDERED', { order }), [boardWrite]);
+  const boardShare = useCallback((shared: boolean) => boardWrite('BOARD_SHARED', { shared }), [boardWrite]);
   const setTarget = useCallback(
     async (clientId: string, onTime: number | null) => {
       const t = Date.now();
@@ -1408,6 +1427,11 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     keepForecast,
     targets,
     setTarget,
+    boards,
+    boardPin,
+    boardUnpin,
+    boardOrder,
+    boardShare,
     notices,
     approveNotice,
     skipNotice,

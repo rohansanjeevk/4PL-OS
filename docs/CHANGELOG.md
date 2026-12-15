@@ -2,6 +2,18 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.26.0 – slice 35: personal boards (2026-12-16)
+
+Closes #35.
+
+- Analytics → My board: ask for a chart in plain words and pin it. Built from the question, the matching shipments are counted by client, carrier, lane, status, mode, destination or week, with no model and no code; or Claude writes the view, whose code runs only in the sandbox (and the question is built by rule when no model is available)
+- Pinned charts re-run on current data every time the board opens; pins move up and down and unpin
+- A board can be shared with the team read-only; teammates' shared boards are listed to view
+- Pins, order and sharing are events per person (`BOARD_PINNED`, `BOARD_UNPINNED`, `BOARD_ORDERED`, `BOARD_SHARED`). A written view's code is kept with `MODULE_PROPOSED` without pinning it for the whole team
+- Ask the OS reads "deliveries" as delivered unless the question says due
+- New `kernel/boards.ts`, `ui/Board.tsx`; `evolution.tsx` gains `proposeView`
+- Tests: `boardtest` (8) and `board.spec.ts`
+
 ## 0.25.0 – slice 34: carrier scorecards (2026-12-16)
 
 Published artifact version: `1797370409-65ac`. Closes #34.

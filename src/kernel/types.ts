@@ -112,6 +112,7 @@ export type KernelEvent =
   | (Base & import('./playbooks').PlaybookEvent)
   | (Base & import('./monthend').ForecastEvent)
   | (Base & import('./slabudget').TargetEvent)
+  | (Base & import('./boards').BoardEvent)
   | (Base & {
       type: 'EXC_RESOLVE';
       exceptionId: string;
