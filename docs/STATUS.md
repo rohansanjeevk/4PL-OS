@@ -103,6 +103,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797351780-c730` | `3f95cb2` | 2026-12-15 | Slice 22: what worked last time (#18) |
 | `1797351338-72f2` | `a7c0b88` | 2026-12-15 | Slice 21: contract reader (#17) |
 | `1797350762-760b` | `20a2e0c` | 2026-12-15 | Slice 20: consolidation finder (#16) |
 | `1797350083-e15e` | `0be3ae5` | 2026-12-15 | Slice 19: stress test (#15) |

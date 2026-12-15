@@ -22,7 +22,7 @@ Not a published slice: no change to the app. Closes #7.
 
 ## 0.13.0 – slice 22: what worked last time (2026-12-15)
 
-Published artifact version: recorded below once published from `main`. Closes #18.
+Published artifact version: `1797351780-c730`. Closes #18.
 
 - `kernel/precedent.ts`: every resolved exception is a case (rule; the place, carrier and mode of its leg; the resolution recorded plus any lever pulled while it was open; time to close; whether the delivery was then on time). For an open exception, cases with the same rule on other shipments are matched on place and carrier first, then either, then the rule alone, and grouped by what was done, with the share of deliveries saved and its range
 - Each suggestion cites the cases it rests on. With fewer than 4 similar cases the panel says there is too little to go on and suggests nothing. No model is used; the screen says the figures show what went with saved deliveries, not that the action caused it
