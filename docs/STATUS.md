@@ -127,6 +127,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797370045-f08b` | `46ca20f` | 2026-12-16 | Slice 33: opportunity finder (#33) |
 | `1797369671-abc2` | `6ca5fbb` | 2026-12-16 | Slice 32: prediction quality (#32) |
 | `1797369313-1390` | `92182db` | 2026-12-16 | Slice 31: SLA budget per client (#31) |
 | `1797368640-1214` | `11e8360` | 2026-12-16 | Slice 30: month-end forecast (#30) |

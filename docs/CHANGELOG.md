@@ -4,7 +4,7 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 ## 0.24.0 – slice 33: opportunity finder (2026-12-16)
 
-Closes #33.
+Published artifact version: `1797370045-f08b`. Closes #33.
 
 - Analytics → Opportunities: savings worth a look, ranked by INR or by CO2e, each with its service risk, the assumption it rests on and the shipments behind it. Nothing is acted on, and the savings are not added up because they overlap
 - Carrier on a lane: the period's legs priced at another carrier's rate card on the same lane against their own contract; service risk from each carrier's on-time record on that lane with ranges (better or worse when the ranges part, possibly when the rates differ by 15 points, unknown under 5 legs)
