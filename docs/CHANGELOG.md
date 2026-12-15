@@ -22,7 +22,7 @@ Not a published slice: no change to the app. Closes #7.
 
 ## 0.12.0 – slice 21: contract reader (2026-12-15)
 
-Published artifact version: recorded below once published from `main`. Closes #17.
+Published artifact version: `1797351338-72f2`. Closes #17.
 
 - `kernel/contract.ts`: a carrier contract (PDF with text, text file or pasted text) read into terms: base rates per container type, kg or trip; surcharges with their own currency and basis; free time and daily charges for demurrage, detention and airport storage; validity; carrier; lane. Each term carries the exact passage it came from
 - Two readers with the same output: Claude through `ai.ts` (`readContractWithClaude`), and a rule-based reader that needs no AI. Claude's reading is checked: a quoted passage not in the document, or an amount not in its own passage, is rejected and listed
