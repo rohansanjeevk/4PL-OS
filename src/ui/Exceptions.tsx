@@ -5,6 +5,7 @@ import { Btn, cx, Empty, Sev, SlaClock } from './bits';
 import { CLIENT, LOC } from '@/kernel/ref';
 import { isBreached, RULES, DERIVED_RULES, ruleName } from '@/kernel/rules';
 import { ExcActions } from './ExcActions';
+import { Precedents } from './Precedents';
 import { abs, rel, signedH } from './format';
 
 type View = 'live' | 'mine' | 'breached' | 'unacked' | 'closed';
@@ -167,6 +168,7 @@ function ExcPanel({ id, resolveSig }: { id: string; resolveSig: number }) {
         <dd className="capitalize">{CLIENT[s.plan.clientId]?.sla}</dd>
       </dl>
       <ExcActions x={x} resolveSignal={resolveSig} />
+      <Precedents x={x} s={s} />
       <div className="rounded-[4px] border border-line bg-raise p-3">
         <div className="flex items-center justify-between">
           <span className="mono font-semibold">{s.plan.ref}</span>

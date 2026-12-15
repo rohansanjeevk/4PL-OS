@@ -23,7 +23,7 @@ The owner asked each session to choose its own order. Artifact session, as of 20
 5. ~~#27 value delivered~~ (done)
 6. ~~#28 process map~~ (done)
 7. ~~#14 stock at risk~~, ~~#15 stress test~~ (done)
-8. ~~#16 consolidation finder~~, ~~#17 contract reader~~ (done); the rest in number order
+8. ~~#16 consolidation finder~~, ~~#17 contract reader~~, ~~#18 what worked last time~~ (done); the rest in number order
 
 Code session: #7 first, then #42 (preview deployments), then number order.
 
@@ -135,6 +135,9 @@ Newest first, a few lines each: what was done, what was left, what to do next.
   to asserting tests; type-checking the test files. Branch protection on `main` set at the owner's choice
   (five required checks, up to date with `main`, admins may bypass); a probe PR (#47) with one failing test
   was reported BLOCKED, then closed. Next: #42.
+- **2026-12-15 · artifact** – Slice 22 merged (#18). `KernelApi` gained `addPracticeHistory` (sandbox only:
+  writes `EXC_ACK` and `EXC_RESOLVE` events with source `sim` for exceptions that opened on delivered
+  simulated shipments). New `kernel/precedent.ts`. Not done: the optional AI summary of the cases.
 - **2026-12-15 · artifact** – Built slice 21 (#17): contract reader in Audit. `RateCard` gained optional
   `source`; `ai.ts` gained `readContractWithClaude` (prompt and checks in `contract.ts`). Not done: the
   Claude path has been checked with a stand-in reply, not live Claude; a contract with several carriers or
