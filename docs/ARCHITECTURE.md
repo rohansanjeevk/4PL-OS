@@ -33,6 +33,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `carbon.ts` | Tonne-km × intensity emissions per leg |
 | `intake.ts`, `ai.ts` | Document, email and spreadsheet intake; every model call and connector call |
 | `orders.ts` | Orders, loads, tendering, carrier ranking, FX |
+| `promise.ts` | Delivery dates at a stated likelihood from the twin, the lever cost of an earlier date, and how quoted dates held |
 | `precedent.ts` | How exceptions like this one were closed before: similar cases by rule, place, carrier and mode, grouped by action, with deliveries saved |
 | `contract.ts` | Carrier contracts read into terms beside their passages (Claude, checked against the text, or rules), unclear clauses listed, rate cards drafted for approval |
 | `consolidate.ts` | Open orders on the same client, lane and week that are cheaper as one load: saving, CO2e and the cost of waiting |

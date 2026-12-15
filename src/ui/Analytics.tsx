@@ -35,6 +35,9 @@ import { Explain } from './Explain';
 import { Value } from './Value';
 import { ProcessMapView } from './ProcessMap';
 import { gapText } from './Stock';
+import { useTwinModel } from './twinModel';
+import { runTwin } from '@/kernel/twin';
+import { forecastOf, type Forecast } from '@/kernel/promise';
 import { lineOtif, ordersByShipment, stockAtRisk } from '@/kernel/stock';
 import { MEASURE, OTHER_DEFINITIONS, wilson } from '@/kernel/metrics';
 import { emissions, fmtKg, HUB_KG_PER_T, INTENSITY, type Emissions } from '@/kernel/carbon';
@@ -599,7 +602,7 @@ function TableView({ a }: { a: A }) {
 }
 
 // ---------------- client report pack ----------------
-function buildReport(clientId: string, a: A, f: Filter, k: ReturnType<typeof useKernel>, summary?: string) {
+function buildReport(clientId: string, a: A, f: Filter, k: ReturnType<typeof useKernel>, summary?: string, fc?: Map<string, Forecast>) {
   const c = CLIENT[clientId];
   const late = [...a.delivered].filter((s) => !onTime(s)).sort((x, y) => y.actualDelivery! - y.plannedEta - (x.actualDelivery! - x.plannedEta)).slice(0, 8);
   const live = k.list.filter((s) => s.plan.clientId === clientId && !s.actualDelivery);
@@ -662,12 +665,18 @@ function buildReport(clientId: string, a: A, f: Filter, k: ReturnType<typeof use
     lines.push('');
     lines.push('## In transit now');
     lines.push('');
-    lines.push('| Shipment | Route | Status | Predicted delivery |');
+    lines.push(fc ? '| Shipment | Route | Status | Forecast delivery |' : '| Shipment | Route | Status | Predicted delivery |');
     lines.push('| --- | --- | --- | --- |');
     for (const s of live.slice(0, 25)) {
       const leg = s.legs.find((l) => l.seq === s.currentLeg);
       const next = leg?.milestones.find((m) => m.act == null);
-      lines.push(`| ${s.plan.ref} | ${LOC[s.plan.origin]?.name} → ${LOC[s.plan.destination]?.name} | ${s.status}${next ? ` (next: ${MILESTONE_LABEL[next.code]})` : ''} | ${day(s.predictedEta)} (${signedH(s.driftH)}) |`);
+      const g = fc?.get(s.id);
+      const when = g ? `90% likely by ${day(g.by[0.9])} (80% likely ${day(g.range80[0])} to ${day(g.range80[1])})` : `${day(s.predictedEta)} (${signedH(s.driftH)})`;
+      lines.push(`| ${s.plan.ref} | ${LOC[s.plan.origin]?.name} → ${LOC[s.plan.destination]?.name} | ${s.status}${next ? ` (next: ${MILESTONE_LABEL[next.code]})` : ''} | ${when} |`);
+    }
+    if (fc) {
+      lines.push('');
+      lines.push('Forecast dates are likelihoods from simulating the rest of each journey many times, not commitments.');
     }
   }
   const byShip = ordersByShipment(k.orders);
@@ -727,7 +736,15 @@ function Report({ a, f }: { a: A; f: Filter }) {
   const [summary, setSummary] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; t: string; url?: string } | null>(null);
-  const md = useMemo(() => (clientId ? buildReport(clientId, a, f, k, summary || undefined) : ''), [clientId, a, f, k, summary]);
+  const model = useTwinModel();
+  const fc = useMemo(() => {
+    if (!model || !clientId) return undefined;
+    const live = k.list.filter((s) => s.plan.clientId === clientId && !s.actualDelivery);
+    if (!live.length) return undefined;
+    return new Map(runTwin(model, live, Date.now(), null, k.radar?.incidents ?? [], 300).ships.map((t) => [t.sid, forecastOf(t)]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [model, clientId, k.list.length]);
+  const md = useMemo(() => (clientId ? buildReport(clientId, a, f, k, summary || undefined, fc) : ''), [clientId, a, f, k, summary, fc]);
   useEffect(() => {
     setSummary('');
     setMsg(null);
