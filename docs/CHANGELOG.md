@@ -14,7 +14,7 @@ Not a published slice: no change to the app. Closes #7.
 
 ## 0.10.0 – slice 19: stress test (2026-12-15)
 
-Published artifact version: recorded below once published from `main`. Closes #15.
+Published artifact version: `1797350083-e15e`. Closes #15.
 
 - `kernel/stress.ts`: a library of eight named scenarios (Red Sea closure with Cape routing, port strikes at Nhava Sheva and Rotterdam, a monsoon week in western India, a customs outage, an air capacity crunch, a road carrier and an ocean carrier stopping), each with its parameters and assumptions written out; replays of shocks seen by the radar or, in the sandbox, in the simulated world's last 90 days, as if they started now
 - Each run, against the baseline future of the same shipments on the same draws: extra late deliveries with their range across futures, extra days late and their cost at the stated rate, extra freight for rerouting or rebooking, extra CO2e for a longer route, and resilience (of the shipments on time as things stand, the share still on time) by client and by lane, with the weakest lanes named. Cost of the delay and extra freight are separate estimates and are not added together

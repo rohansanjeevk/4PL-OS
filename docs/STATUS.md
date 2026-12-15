@@ -96,6 +96,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797350083-e15e` | `0be3ae5` | 2026-12-15 | Slice 19: stress test (#15) |
 | `1797347343-1c8b` | `17bf9ab` | 2026-12-15 | Slice 18: stock at risk (#14) |
 | `1797345508-5d28` | `4870229` | 2026-12-15 | Slice 17: process map (#28) |
 | `1797343897-80ec` | `979ee4d` | 2026-12-15 | Slice 16: value delivered (#27) |
