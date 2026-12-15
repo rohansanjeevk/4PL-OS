@@ -109,7 +109,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next.
 
 - **2026-12-15 · code** – Built #7 (test suite and CI) through a pull request. Checks: typecheck, `pnpm test`
-  (154 assertions), `pnpm build`; `build:artifact`, `check:bundle` and the browser tests in Linux Docker,
+  (186 assertions, `stocktest` included), `pnpm build`; `build:artifact`, `check:bundle` and the browser tests in Linux Docker,
   plus a probe bundle that throws and fetches a stray file, which the browser tests caught. This Mac
   (macOS 13.5) cannot run `pnpm build:artifact` (swc's binary needs a newer macOS) or Playwright 1.66's
   Chromium; both run in CI and in Docker (README). Not done: porting the other `smoke*.py` walk-throughs
