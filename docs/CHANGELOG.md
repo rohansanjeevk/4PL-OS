@@ -124,6 +124,10 @@ Published artifact version: `1797355134-63ca`. Closes #2.
 - New `kernel/docs.ts`; events `DOC_ATTACHED`, `DOC_MISMATCH_DECIDED`; `KernelApi` `docs`, `docDecisions`, `attachDoc`, `decideMismatch`; `ai.ts` `readDocWithClaude`
 - Tests: `docstest` (14) and `documents.spec.ts`
 
+## Backend and sign-in live (2026-12-16, code session)
+
+Closes #8. Hosted Supabase project in Mumbai: migrations applied, sign-up off, invite-only. Two real accounts sign in at https://4pl-os.pages.dev and share one team's data. Role and privacy rules checked on the hosted project
+
 ## Deployment banner tells the truth (2026-12-16, code session)
 
 - The banner on repository builds now says where data is kept (your team's database when signed in to Supabase, otherwise this browser) and whether Claude is connected. A build of `main` is called a standalone build rather than a review preview
