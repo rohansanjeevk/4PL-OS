@@ -122,6 +122,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797356439-f710` | `7e800ab` | 2026-12-15 | Slice 27: client updates (#3) |
 | `1797355134-63ca` | `925104b` | 2026-12-15 | Slice 26: documents on the shipment (#2) |
 | `1797354613-cb25` | `485b81d` | 2026-12-15 | Slice 25: tamper-evident log (#21), proof export via downloads (#60) |
 | `1797353774-ec0f` | `edc912a` | 2026-12-15 | Slice 24: claims desk (#20) |

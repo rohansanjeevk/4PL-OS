@@ -4,7 +4,7 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 ## 0.18.0 – slice 27: client updates (2026-12-15)
 
-Closes #3.
+Published artifact version: `1797356439-f710`. Closes #3.
 
 - A Client updates app (`#clients`, key U). Tracking: the read-only view one client would see, its own shipments only, with status, planned and expected delivery, how far off plan, the latest update and its own references. No prices, carriers' rates, cost or margin, and no other client
 - Delay notices: offered when a shipment is past its plan by twice the internal delay threshold (ocean 48 h, air 12 h, road 8 h; stated on screen as an assumption until agreed per client), and again after each further slip of that size. Each is a rule-based draft with both dates, the latest update and a plain cause (never an internal data gap); Claude can rewrite it, and a rewrite that drops a date, reference or figure is refused. A person approves or skips; nothing is sent. Approved notices can be copied or saved as a Gmail draft
