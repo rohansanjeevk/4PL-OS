@@ -2,6 +2,13 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.26.1 – simulator fix: every shipment is delivered (2026-12-16)
+
+Closes #74.
+
+- **Fix:** about 7% of two-step legs (picked up, delivered) lost their delivery to the simulator's "carrier never reports this step" gap, so those shipments were never delivered and sat at Out for delivery for weeks, swelling exceptions, client delay notices and analytics. The gap now falls only on an interior step, with the same random draws, so nothing else changes. Stored practice shipments heal on the next simulator tick
+- Tests: `simgaptest` (4)
+
 ## 0.26.0 – slice 35: personal boards (2026-12-16)
 
 Published artifact version: `1797370756-ee9e`. Closes #35.
