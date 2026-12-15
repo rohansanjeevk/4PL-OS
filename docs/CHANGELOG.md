@@ -2,6 +2,16 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.8.0 – slice 17: process map (2026-12-15)
+
+Published artifact version: `1797345508-5d28`. Closes #28.
+
+- `kernel/process.ts`: each delivered shipment as a trace read from the event log (reported milestones in the order they happened, further delays as they were announced, recorded disruptions, interventions, proof of delivery arriving later); a directly-follows graph with shipments, hours and planned hours on every connection; variants with their share (and its range) and duration; each leg checked against its plan and counted against the carrier of that leg; a layout that follows the planned order
+- Process map tab in Analytics: flow diagram with thickness by volume and colour by hours (between steps, or over plan); main, most or every path; a step, a connection, a path or a carrier can be selected to list its shipments and hand them to Shipments; lane and carrier filters on top of the page's client, mode and period; the same figures as a table
+- Two definitions added to the catalogue: followed the plan, further delay announced
+- Simulator fix found by the map: a leg could start before the leg ahead of it had finished (a truck collecting a container before it was released, in 36 of 195 simulated deliveries in the test book). A leg now starts no earlier than four hours after the previous one ends. Simulated delivery times on those shipments are later than before
+- `processtest`: 31 assertions; `smoke22` browser walk-through
+
 ## 0.7.0 – slice 16: value delivered (2026-12-15)
 
 Published artifact version: `1797343897-80ec`. Closes #27.
