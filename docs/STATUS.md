@@ -163,6 +163,10 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-16 · code** – Closed #9. The Claude proxy is live on https://4pl-os.pages.dev, and its key sits only in Cloudflare
+  Production. The ops room and Evolution ran live, with a \$2 a day budget per person and calls logged in `ai_calls`. #77 fixed an uncaught
+  error on the first live call. Photos and scans in Intake are not yet tried live; that is #79, the owner's to test.
+  The owner is planning more issues in this area.
 - **2026-12-16 · code** – Closed #8. The hosted Supabase project `4pl-os` is live behind https://4pl-os.pages.dev with
   two invited accounts. Checked on the hosted project: shared writes, a viewer's write refused, an outsider sees
   nothing. lore-staging was paused (at the owner's request) to stay inside the free plan's two active projects.
