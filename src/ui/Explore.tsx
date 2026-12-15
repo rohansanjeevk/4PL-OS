@@ -51,7 +51,7 @@ export function Def({ name, text, align = 'left' }: { name: string; text: string
 }
 
 const sign = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '');
-function fmtDelta(m: Measure, d: number) {
+export function fmtDelta(m: Measure, d: number) {
   const a = Math.abs(d);
   if (m.kind === 'rate') return `${sign(d)}${(a * 100).toFixed(1)} pts`;
   if (m.kind === 'median') return a < 0.05 ? 'no change' : `${a >= 48 ? `${(a / 24).toFixed(1)} d` : `${a.toFixed(a < 10 ? 1 : 0)} h`} ${d > 0 ? 'later' : 'earlier'}`;
