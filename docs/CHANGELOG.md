@@ -20,6 +20,15 @@ Not a published slice: no change to the app. Closes #7.
 - Browser tests in Playwright Test (`pnpm test:browser`, `tests/browser/*.spec.ts`): the bundle opened alone from an empty folder requests nothing beside it; every app opens without an error on an empty book and with 100 simulated shipments; the guided demo's data feeds the process map (drawing, no overlapping steps, a traced path lists its shipments and hands them to Shipments)
 - `pnpm-workspace.yaml` allows the build scripts pnpm 12 needs (esbuild, swc, Parcel's watcher, lmdb, msgpackr)
 
+## 0.13.0 – slice 22: what worked last time (2026-12-15)
+
+Published artifact version: recorded below once published from `main`. Closes #18.
+
+- `kernel/precedent.ts`: every resolved exception is a case (rule; the place, carrier and mode of its leg; the resolution recorded plus any lever pulled while it was open; time to close; whether the delivery was then on time). For an open exception, cases with the same rule on other shipments are matched on place and carrier first, then either, then the rule alone, and grouped by what was done, with the share of deliveries saved and its range
+- Each suggestion cites the cases it rests on. With fewer than 4 similar cases the panel says there is too little to go on and suggests nothing. No model is used; the screen says the figures show what went with saved deliveries, not that the action caused it
+- Panel beside the exception in Exceptions. In the sandbox, "Fill in practice history" records how past exceptions on delivered simulated shipments were plausibly closed, inferred from what each event log shows happened next, and the panel flags those cases as practice history
+- `precedenttest`: 11 assertions; `precedent.spec.ts` browser test
+
 ## 0.12.0 – slice 21: contract reader (2026-12-15)
 
 Published artifact version: `1797351338-72f2`. Closes #17.

@@ -11,6 +11,7 @@ import type { MilestoneCode } from './types';
 import { buildEquipment, nextToTender, projectOrders, scorecards, simResponse, tenderEvent, type LoadState, type Order, type OrderState, type Ranked, type Scorecard, type TenderState } from './orders';
 import { bookLegs } from './sim';
 import { setFx, type Ccy } from './orders';
+import { practiceHistory } from './precedent';
 import { projectEvolve, SEED, type EvolveState } from './evolve';
 import { features, HistCache, NetIndex } from './features';
 import { runModule } from './sandbox';
@@ -138,6 +139,8 @@ export interface KernelApi {
   setShipmentRef: (shipmentId: string, key: string, value: string) => Promise<void>;
   /** quantities counted at the receiving site against a shipment's order lines */
   recordReceipt: (shipmentId: string, lines: { sku: string; po?: string; qty: number }[], note?: string) => Promise<void>;
+  /** sandbox only: record how past exceptions on delivered simulated shipments were plausibly closed; returns how many */
+  addPracticeHistory: () => Promise<number>;
 }
 
 const Ctx = createContext<KernelApi | null>(null);
@@ -1072,7 +1075,13 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [put],
-  );
+  );  const addPracticeHistory = useCallback(async () => {
+    if (wsRef.current === 'live') throw new Error('Practice history is for the sandbox only.');
+    const evs = practiceHistory([...archived.values(), ...shipments.values()], new Set(exceptions.map((x) => x.id)), Date.now());
+    if (evs.length) await putBatch(evs, 'sim', `${evs.length / 2} practice resolutions`);
+    return evs.length / 2;
+  }, [archived, shipments, exceptions, putBatch]);
+
   const ev0 = (agg: string, source: KernelEvent['source'] = 'manual') => {
     const t = Date.now();
     return { aggregateId: agg, shipmentId: agg, occurredAt: t, recordedAt: t, source, actor: me };
@@ -1234,6 +1243,7 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
     createShipment,
     setShipmentRef,
     recordReceipt,
+    addPracticeHistory,
     dnd: dndBoxes,
     recordReturn,
     clientRates: billing.rates,
