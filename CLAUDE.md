@@ -126,9 +126,9 @@ owner does those.
 
 - The Evolution engine and the ops room have been exercised with stand-in model replies only, not live Claude.
 - Not tested with several simultaneous users on the shared store, or beyond a few hundred shipments.
-- Only eight of the scripts in `tests/logic` assert (they run under Vitest); the rest print. The browser
-  tests cover loading, every app, the guided demo and the process map; the `smoke*.py` walk-throughs
-  of other screens are not yet ported to asserting Playwright tests.
+- Most scripts in `tests/logic` assert (they run under Vitest); the rest are diagnostics that print. The browser
+  tests cover loading, every app, the guided demo, the process map and each screen built since; the older
+  `smoke.py`–`smoke15.py` and `smoke22.py` walk-throughs still print rather than assert (#76 ported the others).
 - Live workspace: SLA values are per mode and per client tier, not per client or lane.
 - Client billing: rates are per client and mode, not per lane; no credit notes; an approved invoice is not
   sent anywhere.

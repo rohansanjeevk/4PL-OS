@@ -163,6 +163,8 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-16 · artifact** – #76 ported seven walk-throughs to asserting tests. Still print-only: `smoke.py`–`smoke15.py`, `smoke22.py`. Found while porting: the customs-dwell rule keeps an exception open on a shipment whose clearance was never reported but which has since moved on or delivered (next issue).
+
 - **2026-12-16 · artifact** – #74 simulator fix (0.26.1): two-step legs no longer lose their delivery. Practice data heals on the next tick.
 
 - **2026-12-16 · artifact** – #35 personal boards (0.26.0). All artifact issues except #6 (needs a person running live Claude) are now done.

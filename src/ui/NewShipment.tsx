@@ -160,7 +160,7 @@ export function NewShipment({ onClose, onCreated }: { onClose: () => void; onCre
               {legs.map((l, i) => {
                 const carriers = PARTIES.filter((p) => p.kind === l.mode);
                 return (
-                  <div key={i} className="rounded-[5px] border border-line bg-raise p-3">
+                  <div key={i} className="rounded-[5px] border border-line bg-raise p-3" role="group" aria-label={`Leg ${i + 1}`}>
                     <div className="mb-2 flex items-center justify-between">
                       <span className="text-[12.5px] font-medium">Leg {i + 1}</span>
                       {legs.length > 1 && <Btn onClick={() => setLegs(legs.filter((_, j) => j !== i))}>Remove leg</Btn>}

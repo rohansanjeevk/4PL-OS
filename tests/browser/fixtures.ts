@@ -48,3 +48,18 @@ export const test = base.extend<{ app: App }>({
   },
 });
 export { expect };
+
+/** Loads the guided demo's practice network (about 100 shipments in flight and 60 days of history), then leaves the demo. */
+export async function loadDemo(app: App) {
+  const { page } = app;
+  await app.open();
+  await page.getByRole('button', { name: 'Guided demo' }).click();
+  await page.getByRole('button', { name: 'Load the demo data' }).click();
+  await expect
+    .poll(async () => {
+      const m = /(\d+) shipments tracked, (\d+) delivered/.exec(await page.locator('body').innerText());
+      return m ? Number(m[1]) >= 60 && Number(m[2]) >= 20 : false;
+    }, { timeout: 90_000, message: 'demo data loaded' })
+    .toBe(true);
+  await page.getByRole('button', { name: 'Exit the guided demo' }).click();
+}
