@@ -18,6 +18,7 @@ import { projectNotices, type NoticeRecord } from './client';
 import { applySla, type SlaChange } from './sla';
 import { cleanFilter, projectViews, type SavedView, type ViewPage } from './views';
 import { projectPlaybooks } from './playbooks';
+import { projectForecasts, type KeptForecast, type MonthEnd } from './monthend';
 import { projectClaims, recoveredByShipment, type Claim, type ClaimState } from './claims';
 import { projectEvolve, SEED, type EvolveState } from './evolve';
 import { features, HistCache, NetIndex } from './features';
@@ -160,6 +161,9 @@ export interface KernelApi {
   views: SavedView[];
   saveView: (page: ViewPage, name: string, filter: Record<string, string>, removed?: boolean) => Promise<void>;
   playbooks: Map<string, Map<number, { by: string; at: number }>>;
+  keptForecasts: KeptForecast[];
+  /** keep a month-end forecast as an event, so its accuracy can be scored once the month is over */
+  keepForecast: (m: MonthEnd, scope: { client?: string; mode?: string }) => Promise<void>;
   tickStep: (x: ExceptionState, step: number, done: boolean) => Promise<void>;
   /** change an SLA row (mode thresholds or a client tier's clocks); null puts it back to the default */
   setSla: (scope: 'mode' | 'tier', key: string, values: Record<string, unknown> | null) => Promise<void>;
@@ -560,6 +564,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const notices = useMemo(() => projectNotices(events), [events]);
   const views = useMemo(() => projectViews(events, me), [events, me]);
   const playbooks = useMemo(() => projectPlaybooks(events), [events]);
+  const keptForecasts = useMemo(() => projectForecasts(events), [events]);
   const exceptions = useMemo(
     () => deriveExceptions(shipments, events, now, Infinity, [...(ruleMod && evoOut.ruleId === ruleMod.id ? evoOut.rules : []), ...radarHits, ...dndHits(dndBoxes, now), ...docHits(shipments, docsP)]),
     [shipments, events, now, evoOut, ruleMod, radarHits, dndBoxes, docsP],
@@ -1159,6 +1164,13 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     },
     [writeEvent, me],
   );
+  const keepForecast = useCallback(
+    async (m: MonthEnd, scope: { client?: string; mode?: string }) => {
+      const t = Date.now();
+      await writeEvent({ id: evtId('manual', 'mfc', m.month, scope.client ?? '', scope.mode ?? '', t), aggregateId: `_forecast:${m.month}`, shipmentId: '_forecast', type: 'MONTH_FORECAST_KEPT', month: m.month, scope, madeAt: m.madeAt, onTime: m.onTimeBand, delivered: m.deliveredBand, exceptions: m.excBand, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
+    },
+    [writeEvent, me],
+  );
   const tickStep = useCallback(
     async (x: ExceptionState, step: number, done: boolean) => {
       const t = Date.now();
@@ -1380,6 +1392,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     saveView,
     playbooks,
     tickStep,
+    keptForecasts,
+    keepForecast,
     notices,
     approveNotice,
     skipNotice,

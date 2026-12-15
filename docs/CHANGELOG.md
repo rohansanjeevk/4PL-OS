@@ -2,6 +2,19 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.21.0 – slice 30: month-end forecast (2026-12-16)
+
+Closes #30.
+
+- Analytics → Month end: on-time rate, deliveries and exceptions opened, each with where the month is landing and the 10–90% range, beside what is measured so far. Freight cost is shown as measured so far and, separately, an estimate for what is still due (never added)
+- Open shipments draw a delivery delay from the twin's forecast in each of 1,000 runs; deliveries already made count as they happened. Exceptions still to come assume the last 28 days' daily rate. The definition is in the metrics catalogue (`monthEnd`)
+- A cumulative deliveries chart: measured to today, forecast range and middle after; hover per day
+- The board states its limits: the twin is pessimistic in the middle of its range, and draws are independent between shipments
+- Keep this forecast writes `MONTH_FORECAST_KEPT`; once a month is over each kept forecast is scored on whether the actual landed inside its range
+- `metrics.ts` gains `contractCostInr()`, now the one definition of freight cost (used by `buildRows`)
+- New `kernel/monthend.ts`, `ui/MonthEnd.tsx`
+- Tests: `monthtest` (12) and `monthend.spec.ts`
+
 ## 0.20.0 – slice 29: smaller gaps (2026-12-16)
 
 Published artifact version: `1797368219-9497`. Closes #5.
