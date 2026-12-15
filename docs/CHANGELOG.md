@@ -2,6 +2,18 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.25.0 – slice 34: carrier scorecards (2026-12-16)
+
+Closes #34.
+
+- Analytics → Carriers: one score per carrier, by mode, from five parts out of 100: on time, honest ETAs (estimates a day ahead within 12 hours), invoice accuracy, tender response and emissions. Weights are on screen as sliders; a part with no records is left out and the score says what it rests on
+- A carrier row opens to each part's basis and range, the shipments behind it (as a Shipments filter) and the invoices behind invoice accuracy
+- A review pack per carrier, created as a Claude Doc (or copied as text where Docs is not available)
+- A suggested split of each lane's volume among carriers with rate cards, leaning to higher scores, with its estimated effect on cost and on-time against the period's actual split. Advice only
+- In the sandbox the screen says carrier figures, invoices and emissions are simulated
+- New `kernel/carrierscore.ts`, `ui/Carriers.tsx`
+- Tests: `carriertest` (10) and `carriers.spec.ts`
+
 ## 0.24.0 – slice 33: opportunity finder (2026-12-16)
 
 Published artifact version: `1797370045-f08b`. Closes #33.

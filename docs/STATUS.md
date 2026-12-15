@@ -159,6 +159,8 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-16 · artifact** – #34 carrier scorecards (0.25.0). Weights are per visit, not saved. Next: #35 personal boards.
+
 - **2026-12-16 · artifact** – #33 opportunity finder (0.24.0). Next: #34 carrier scorecards.
 
 - **2026-12-16 · artifact** – #32 prediction quality (0.23.0). Next: #33 opportunity finder.
