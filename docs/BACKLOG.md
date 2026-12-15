@@ -4,41 +4,23 @@ The dividing line: **if it runs entirely in the browser, it is built in the arti
 a server, a secret or a real external system, it is built in the code session.** The kernel is shared, so
 either session may touch it, within the lanes below.
 
-`docs/ROADMAP.md` is the longer argument for the production path (architecture, feeds, costs). This file is
-the working order. Claim an item in `docs/STATUS.md` before starting it.
+`docs/ROADMAP.md` is the longer argument for the production path (architecture, feeds, costs).
 
-## Artifact track (Claude in the browser)
+**The backlog itself is in GitHub Issues**, one issue per item, labelled by the session that builds it.
+This file keeps only the rule for deciding where a new item belongs, and who owns which paths.
+
+## Artifact track (label `artifact`)
 
 Good for new apps and screens, engine logic, features that use the artifact's built-in Claude, and anything
-that should be demonstrable from the public link the same day.
+that should be demonstrable from the artifact link the same day. As first filed: #1 client billing and
+margin, #2 documents on the shipment, #3 client updates, #4 ask the OS, #5 smaller gaps, #6 run the AI
+features against live Claude.
 
-1. **Client billing and margin.** Sell-side rate cards, client invoices, margin per shipment, client and
-   lane. Events and projections beside `kernel/audit.ts`; a tab in Audit and a section in Analytics.
-2. **Documents on the shipment.** Attach bills of lading, air waybills, invoices and packing lists; AI
-   extraction with checks against the booking (weights, consignee, HS codes, incoterm).
-3. **Client updates.** A read-only tracking view per client; drafted delay notices and a weekly summary
-   for a person to approve.
-4. **Ask the OS.** Plain-language questions answered from the event log, with links to the evidence.
-5. **Smaller gaps.** SLA editor, saved filters, playbooks per exception type, places added by the team on
-   the globe without a reload, probable-arrival range on the shipment panel.
-6. **Run the AI features against live Claude** in the artifact (ops room, Evolution) and fix what that shows.
+## Code track (label `code`)
 
-## Code track (Claude Code)
-
-Good for the backend, sign-in, real feeds, tests, deployment, and anything that must run with no browser open.
-
-1. **Test suite and CI.** Turn `tests/logic` and `tests/browser` into asserting suites (Vitest, Playwright
-   Test). GitHub Actions on every push: type check, tests, `pnpm build`, and `pnpm build:artifact` with a
-   check that the result is one self-contained HTML file. First, because it is what stops either session
-   breaking the other.
-2. **Backend and sign-in.** A real event store behind the `Backend` interface in `kernel/store.ts`
-   (the roadmap recommends Supabase / Postgres), with sign-in and roles enforced on the server. Real client
-   data waits for this.
-3. **Claude API proxy** behind `kernel/ai.ts`, server-side, with keys, budgets and a log.
-4. **Real feeds** behind `kernel/sources.ts` and the milestone events: carrier tracking, email ingestion,
-   a visibility provider, then the India rails in the roadmap.
-5. **Always-on workers** for the radar, the ops agents and Evolution; then deployment and monitoring.
-6. **Client and carrier portals** as signed-in routes.
+Good for the backend, sign-in, real feeds, tests, deployment, and anything that must run with no browser
+open. As first filed: #7 test suite and CI, #8 backend and sign-in, #9 Claude API proxy, #10 real feeds,
+#11 always-on workers and deployment, #12 client and carrier portals.
 
 ## Lanes
 

@@ -9,17 +9,17 @@ The two Claude sessions that work on this repo share no memory. This file is how
 
 ## In flight
 
-Claim an area here before starting, and clear the line when the work is merged. One session per area at a time.
-
-| Area | Session | Branch | Since | Note |
-|---|---|---|---|---|
-| _nothing claimed_ | | | | |
+Work in flight is the set of open issues carrying the `in progress` label; the `artifact` or `code` label
+says which session has it. Claim an issue that way before starting it.
 
 ## What the other session must know
 
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-15 · artifact** – The backlog moved to GitHub Issues (#1 to #12, labels `artifact`, `code`,
+  `in progress`); the process is in `CLAUDE.md`. Both sessions open pull requests. The artifact session
+  can use only the REST API (`gh api`) and cannot change repository settings.
 - **2026-12-15 · artifact** – Slice 11 merged. New event types in `kernel/work.ts` (`REF_*_SET`,
   `SHIFT_HANDOVER`, `HANDOVER_READ`, `SHIPMENT_WATCH`, `SHIPMENT_REF_SET`). Every event may now carry
   `ws: 'live'`; the stamp is applied in `put` in `kernel.tsx`, and a backend must store and return it
@@ -40,6 +40,8 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-15 · artifact** – Filed the backlog as issues #1 to #12 and rewrote the coordination rules
+  around them. Nothing claimed. Next here: #1. Next in the code session: #7.
 - **2026-12-15 · artifact** – First export to GitHub; spec and roadmap copied into `docs/`; slice 11 built,
   checked (`worktest`, `smoke16`, `smoke6`, `smoke15`) and published. Added this file and `docs/BACKLOG.md`.
   Next here: client billing and margin. Next in the code session: test suite and CI.

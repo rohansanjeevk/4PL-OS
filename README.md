@@ -40,6 +40,7 @@ AI features use their rule-based fallbacks. See `docs/ARCHITECTURE.md` for what 
 - `src/kernel/` – the engine: events, projections, rules, simulator, radar, twin, agents, carbon, evolution
 - `src/ui/` – the apps on top
 - `tests/logic/` – headless checks of the engine; `tests/browser/` – Playwright walk-throughs of the bundle
-- `docs/STATUS.md` – read first: what is in flight and what changed; `docs/BACKLOG.md` – what gets built where
+- GitHub Issues – the backlog, labelled `artifact` or `code`
+- `docs/STATUS.md` – read first: what changed that others depend on; `docs/BACKLOG.md` – what gets built where
 - `docs/` – architecture, spec, roadmap, changelog
 - `CLAUDE.md` – instructions for Claude Code and Claude sessions working on this repo

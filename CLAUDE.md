@@ -58,18 +58,24 @@ Artifact constraints to respect in shared code:
 ## Working between the two sessions
 
 Two Claude sessions work on this repo and share no memory: the **artifact session** (Claude in the browser,
-which also publishes the artifact) and the **code session** (Claude Code). The repo is the only thing they
-have in common.
+which also publishes the artifact) and the **code session** (Claude Code). The repo and its GitHub Issues
+are the only things they have in common.
 
-- **Start of every session:** `git pull`, then read `docs/STATUS.md`. Do not start work before both.
-- **End of every session:** update `docs/STATUS.md` (session log; anything the other session must know;
-  clear your claim) and push it with the work.
-- **Before starting an item:** claim its area in `docs/STATUS.md`. One session per area at a time.
+- **What to build lives in GitHub Issues.** One issue per item, labelled `artifact` or `code` for the
+  session that builds it. Lower numbers within a label come first unless the owner says otherwise. A new
+  idea becomes a new issue with the right label, not an edit to a file.
+- **Start of every session:** `git pull`, read `docs/STATUS.md`, then list the open issues with your label.
+- **Claim before starting:** add the `in progress` label to the issue and comment which session took it.
+  One session per issue. Do not start an issue that already carries `in progress`.
+- **Branches and pull requests:** branch `artifact/<issue>-<slug>` or `code/<issue>-<slug>`; open a pull
+  request whose description says `Closes #<issue>`; merging closes the issue. Remove `in progress` if you
+  stop without finishing, and say where you got to in a comment.
+- **Merging:** until CI exists (issue #7), a session merges its own pull request once its checks pass,
+  unless the owner has asked to review it first. After CI exists, a red check blocks the merge.
+- **End of every session:** update `docs/STATUS.md` (session log; anything the other session must know)
+  and push it with the work.
 - **What goes where** and who owns which paths: `docs/BACKLOG.md`. In short: browser-only work in the
   artifact session; anything needing a server, a secret or a real external system in the code session.
-- **Branches:** `artifact/<slice>` or `code/<topic>`. `main` is the source of truth. The code session
-  merges through pull requests. The artifact session cannot open pull requests, so it pushes its branch
-  and fast-forwards `main` after its checks pass.
 - **Shared files** (`kernel.tsx`, `types.ts`, `Shell.tsx`, `package.json`): small, additive edits, pushed
   quickly. Pull immediately before touching them.
 - **Contracts:** a new event type, a changed seam or a changed `KernelApi` member is recorded under
@@ -78,6 +84,19 @@ have in common.
   `pnpm build:artifact`, publishes `bundle.html`, and records the version in `docs/STATUS.md`,
   `docs/CHANGELOG.md` and the commit message. The code session must leave `pnpm build:artifact` working.
 - Record each finished slice in `docs/CHANGELOG.md`.
+
+GitHub from the artifact session (the browser): `gh auth status` reports an invalid token, but requests go
+through. Only the REST API works there, so use `gh api`, not the shortcut commands:
+
+```bash
+gh api "repos/{owner}/{repo}/issues?labels=artifact&state=open" --jq '.[] | "#\(.number) \(.title)"'
+gh api -X POST repos/{owner}/{repo}/issues/<n>/labels -f 'labels[]=in progress'
+gh api -X POST repos/{owner}/{repo}/issues/<n>/comments -f body='Claimed by the artifact session.'
+gh api -X POST repos/{owner}/{repo}/pulls -f title='…' -f head='artifact/<n>-slug' -f base=main -f body='Closes #<n>'
+```
+
+It cannot change repository settings (visibility, branch protection, secrets) or create a repository; the
+owner does those.
 
 ## Known gaps (as of the first export)
 
