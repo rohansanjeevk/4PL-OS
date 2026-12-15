@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { ShipmentLines } from './Stock';
 import { PromiseDates } from './PromiseDates';
+import { VerifyHistory } from './Integrity';
 import { project, predictedAt } from '@/kernel/projector';
 import { deriveExceptions } from '@/kernel/rules';
 import { CLIENT, LOC, MILESTONE_LABEL, PARTY, STD_CODE, MODE_LABEL } from '@/kernel/ref';
@@ -134,7 +135,7 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
             </ul>
           </section>
         )}
-        {tab === 'timeline' ? <Timeline s={s} now={asOf ?? k.now} canRecord={asOf == null && k.canWrite} /> : <EventLog events={s.events} />}
+        {tab === 'timeline' ? <Timeline s={s} now={asOf ?? k.now} canRecord={asOf == null && k.canWrite} /> : (<>{asOf == null && <VerifyHistory s={live} />}<EventLog events={s.events} /></>)}
         {asOf == null && <PromiseDates s={s} />}
         <ShipmentLines s={s} canWrite={asOf == null && k.canWrite} />
         <section className="border-t border-line px-4 py-3">
@@ -314,6 +315,8 @@ function describe(e: KernelEvent): string {
       return `Shipment created with ${e.plan.legs.length} legs`;
     case 'MILESTONE':
       return `${e.classifier === 'EST' ? 'Estimate: ' : ''}${MILESTONE_LABEL[e.code]} · leg ${e.legSeq} · ${LOC[e.locationId]?.name ?? e.locationId} · ${abs(e.at)}${e.note ? ` — ${e.note}` : ''}`;
+    case 'CHAIN_SEALED':
+      return `History sealed: ${e.seal.count} events, chain head ${e.seal.head.slice(0, 12)}…`;
     case 'POD_UPLOADED':
       return 'Proof of delivery received';
     case 'CONTAINER_RETURNED':

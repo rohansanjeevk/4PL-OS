@@ -12,6 +12,7 @@ import { buildEquipment, nextToTender, projectOrders, scorecards, simResponse, t
 import { bookLegs } from './sim';
 import { setFx, type Ccy } from './orders';
 import { practiceHistory } from './precedent';
+import { makeSeal } from './chain';
 import { projectClaims, recoveredByShipment, type Claim, type ClaimState } from './claims';
 import { projectEvolve, SEED, type EvolveState } from './evolve';
 import { features, HistCache, NetIndex } from './features';
@@ -147,6 +148,8 @@ export interface KernelApi {
   recordReceipt: (shipmentId: string, lines: { sku: string; po?: string; qty: number }[], note?: string) => Promise<void>;
   /** sandbox only: record how past exceptions on delivered simulated shipments were plausibly closed; returns how many */
   addPracticeHistory: () => Promise<number>;
+  /** seal the history of these shipments (all, when none are given): a CHAIN_SEALED event for each one with something new; returns how many */
+  sealHistories: (ids?: string[]) => Promise<number>;
 }
 
 const Ctx = createContext<KernelApi | null>(null);
@@ -1108,7 +1111,22 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       }
     },
     [put],
-  );  const addPracticeHistory = useCallback(async () => {
+  );  const sealHistories = useCallback(
+    async (ids?: string[]) => {
+      const t = Date.now();
+      const all = new Map([...archived, ...shipments]);
+      const evs: KernelEvent[] = [];
+      for (const s of ids ? ids.map((i) => all.get(i)).filter((x): x is ShipmentState => !!x) : all.values()) {
+        const prev = s.events.filter((e) => e.type === 'CHAIN_SEALED').map((e) => (e as Extract<KernelEvent, { type: 'CHAIN_SEALED' }>).seal).sort((a, b) => a.at - b.at).pop() ?? null;
+        const seal = await makeSeal(s.id, s.events, prev, t);
+        if (seal) evs.push({ id: evtId('manual', 'seal', s.id, seal.head), aggregateId: `chain:${s.id}`, shipmentId: s.id, type: 'CHAIN_SEALED', seal, occurredAt: t, recordedAt: t, source: 'system', actor: me } as KernelEvent);
+      }
+      if (evs.length) await putBatch(evs, 'system', `${evs.length} history seals`);
+      return evs.length;
+    },
+    [archived, shipments, putBatch, me],
+  );
+  const addPracticeHistory = useCallback(async () => {
     if (wsRef.current === 'live') throw new Error('Practice history is for the sandbox only.');
     const evs = practiceHistory([...archived.values(), ...shipments.values()], new Set(exceptions.map((x) => x.id)), Date.now());
     if (evs.length) await putBatch(evs, 'sim', `${evs.length / 2} practice resolutions`);
@@ -1278,6 +1296,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     setShipmentRef,
     recordReceipt,
     addPracticeHistory,
+    sealHistories,
     dnd: dndBoxes,
     recordReturn,
     clientRates: billing.rates,

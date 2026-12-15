@@ -23,7 +23,7 @@ The owner asked each session to choose its own order. Artifact session, as of 20
 5. ~~#27 value delivered~~ (done)
 6. ~~#28 process map~~ (done)
 7. ~~#14 stock at risk~~, ~~#15 stress test~~ (done)
-8. ~~#16 consolidation finder~~, ~~#17 contract reader~~, ~~#18 what worked last time~~, ~~#19 promise dates~~, ~~#20 claims desk~~ (done); the rest in number order
+8. ~~#16 consolidation finder~~, ~~#17 contract reader~~, ~~#18 what worked last time~~, ~~#19 promise dates~~, ~~#20 claims desk~~, ~~#21 tamper-evident log~~ (done); the rest in number order
 
 Code session: #7 first, then #42 (preview deployments), then number order.
 
@@ -168,6 +168,11 @@ Newest first, a few lines each: what was done, what was left, what to do next.
   to asserting tests; type-checking the test files. Branch protection on `main` set at the owner's choice
   (five required checks, up to date with `main`, admins may bypass); a probe PR (#47) with one failing test
   was reported BLOCKED, then closed. Next: #42.
+- **2026-12-15 · artifact** – Slice 25 merged (#21). **New event** `CHAIN_SEALED` (`kernel/chain.ts`;
+  aggregate `chain:<shipmentId>`, shipmentId is the shipment). `KernelApi` gained `sealHistories`. For the
+  backend (#8): anchoring the latest seal server-side (a row the client cannot delete, or a signed head)
+  would close the one gap left. `scripts/check.mjs` builds ES modules now (a `require` shim is in the banner).
+  Any code that rewrites an event document would now show as a broken chain once sealed.
 - **2026-12-15 · artifact** – Slice 24 merged (#20). **New events** `CLAIM_OPENED`, `CLAIM_NOTICE_SENT`,
   `CLAIM_FILED`, `CLAIM_SETTLED`, `CLAIM_CLOSED` (`kernel/claims.ts`; aggregate is the claim id, shipmentId
   is the shipment). `KernelApi` gained `claims`, `openClaim`, `claimStep`. `BillRow` gained `recoveredInr`
