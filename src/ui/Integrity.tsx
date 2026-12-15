@@ -6,6 +6,30 @@ import { useUi } from './Shell';
 import { Btn, cx } from './bits';
 import { abs } from './format';
 
+/**
+ * Hand the viewer a file. Inside the Claude artifact a page may not start a download itself, so the save
+ * goes through the artifact's downloads capability; standalone it is an ordinary browser download.
+ */
+async function saveFile(filename: string, text: string, type: string): Promise<string> {
+  if (window.claude?.use) {
+    const d = await window.claude.use('downloads').catch(() => null);
+    if (!d) return 'Saving files is not available in this view.';
+    try {
+      await d.save({ filename, data: text });
+      return `Saved ${filename}.`;
+    } catch {
+      return 'The save was declined or failed.';
+    }
+  }
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  return `Downloaded ${filename}.`;
+}
+
 const when = (t?: number) => (t ? new Date(t).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : '');
 
 /** Sim & data: seal every shipment's history and verify it, and see what a tampered copy looks like. */
@@ -173,21 +197,12 @@ export function VerifyHistory({ s }: { s: ShipmentState }) {
         disabled={busy}
         onClick={async () => {
           const p = await proofOf(s.id, s.plan.ref, s.events);
-          const url = URL.createObjectURL(new Blob([JSON.stringify(p, null, 1)], { type: 'application/json' }));
-          setLink(url);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `${s.plan.ref} history proof.json`;
-          a.click();
+          setLink(await saveFile(`${s.plan.ref} history proof.json`, JSON.stringify(p, null, 1), 'application/json'));
         }}
       >
         Export with proof
       </Btn>
-      {link && (
-        <a className="text-ai hover:underline" href={link} download={`${s.plan.ref} history proof.json`}>
-          download again
-        </a>
-      )}
+      {link && <span className="text-muted">{link}</span>}
       {v && (
         <span className={cx(v.status === 'broken' ? 'font-medium text-red' : v.status === 'intact' ? 'text-ok' : 'text-muted')}>
           {v.status === 'intact'
