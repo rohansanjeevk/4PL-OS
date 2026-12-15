@@ -2,6 +2,17 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.5.0 – slice 14: client billing and margin (2026-12-15)
+
+Published artifact version: `1797342339-32af`. Closes #1.
+
+- `kernel/billing.ts`: client rates as events (carrier cost plus a percentage; or per kg, TEU, km, shipment), revenue per shipment from the rates in force at delivery, margin against the contract cost freight audit uses
+- Client billing tab in Audit: revenue, cost and margin by client and by shipment; rates; invoices drafted for a period and approved or voided by a person; GST passed through on its own line at a rate the user enters
+- A shipment that cannot be priced says which leg and why; it is never guessed
+- Revenue, gross margin and margin rate added to the metrics catalogue, so Explore and Explain cover them; the client report pack does not show margin
+- Sample client rates are offered only in the sandbox
+- `billingtest`: 23 assertions; `smoke19` browser walk-through
+
 ## 0.4.0 – slice 13: change explainer and where the hours go (2026-12-15)
 
 Published artifact version: `1797340675-6e70`. Closes #24, #25.

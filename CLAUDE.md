@@ -11,8 +11,8 @@ Read `docs/ARCHITECTURE.md` before changing the kernel.
 - `pnpm build:artifact` – single-file `bundle.html` (Parcel + html-inline) for the Claude artifact
 - `pnpm check` / `pnpm check <name>` – headless engine checks in `tests/logic` (they print findings; they are
   diagnostics, not a pass/fail suite)
-- `pnpm check worktest`, `metricstest`, `explaintest` – asserting tests (workspaces and My work; the metrics
-  catalogue; the change explainer and journey stages)
+- `pnpm check worktest`, `metricstest`, `explaintest`, `billingtest` – asserting tests (workspaces and My
+  work; the metrics catalogue; the change explainer and journey stages; client billing)
 - `python3 tests/browser/smoke6.py` – regression walk-through of the built bundle (needs Playwright for
   Python and a fresh `pnpm build:artifact`)
 
@@ -38,7 +38,8 @@ Read `docs/ARCHITECTURE.md` before changing the kernel.
 9. **One definition per figure.** A measure shown on any screen is defined in `kernel/metrics.ts` and read
    from there; do not compute the same figure a second way inside a screen. A rate or a median is shown with
    its range, and a change is called real only by `change()`.
-10. Plain interface text: sentence case, no jargon, numbers with units. Chart colours and rules are in
+10. **Margin is internal.** Revenue, cost and margin never appear in anything a client can see.
+11. Plain interface text: sentence case, no jargon, numbers with units. Chart colours and rules are in
    `docs/ARCHITECTURE.md`.
 
 ## Two environments, one codebase
@@ -109,6 +110,8 @@ owner does those.
 - Most of `tests/` are scripts that print (`worktest` asserts); turning them into an asserting suite
   (Vitest + Playwright test) is open work.
 - Live workspace: SLA values are not editable; places added by the team appear on the globe only after a
-  reload; no client billing or margin yet; no saved filters.
+  reload; no saved filters.
+- Client billing: rates are per client and mode, not per lane; no credit notes; an approved invoice is not
+  sent anywhere.
 - Role permissions exist but are not enforced action by action.
 - `src/components/ui/` is unused shadcn scaffolding; the apps use `src/ui/bits.tsx`.

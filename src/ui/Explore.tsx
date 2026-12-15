@@ -53,7 +53,7 @@ export function Def({ name, text, align = 'left' }: { name: string; text: string
 const sign = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '');
 export function fmtDelta(m: Measure, d: number) {
   const a = Math.abs(d);
-  if (m.kind === 'rate') return `${sign(d)}${(a * 100).toFixed(1)} pts`;
+  if (m.kind === 'rate' || m.unit.startsWith('%')) return `${sign(d)}${(a * 100).toFixed(1)} pts`;
   if (m.kind === 'median') return a < 0.05 ? 'no change' : `${a >= 48 ? `${(a / 24).toFixed(1)} d` : `${a.toFixed(a < 10 ? 1 : 0)} h`} ${d > 0 ? 'later' : 'earlier'}`;
   if (m.kind === 'count') return `${sign(d)}${a.toLocaleString('en-IN')}`;
   return `${sign(d)}${m.format(a)}`;
@@ -64,6 +64,7 @@ const tone = (c: Change) => (c.verdict === 'better' ? 'text-ok' : c.verdict === 
 /** Group any measure by any dimension, compare two periods, and open the shipments behind any number. */
 export function Explore({ f, ships }: { f: Filter; ships: Map<string, ShipmentState> }) {
   const k = useKernel();
+  const revenueOf = useMemo(() => (s: ShipmentState) => k.billRow(s).revenueInr, [k.billRow]);
   const ui = useUi();
   const [dimId, setDimId] = useState('lane');
   const [picked, setPicked] = useState<string[]>(['shipments', 'onTime', 'delay', 'costPerKg']);
@@ -79,9 +80,9 @@ export function Explore({ f, ships }: { f: Filter; ships: Map<string, ShipmentSt
   const measures = MEASURES.filter((m) => picked.includes(m.id));
   const chartM = MEASURE[chartId];
   const calcM = useMemo(() => MEASURES.filter((m) => picked.includes(m.id) || m.id === chartId || m.id === 'shipments'), [picked, chartId]);
-  const rows = useMemo(() => buildRows(f, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads), [f, ships, k.exceptions, k.contractFor, k.orders, k.loads]);
+  const rows = useMemo(() => buildRows(f, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf), [revenueOf, f, ships, k.exceptions, k.contractFor, k.orders, k.loads]);
   const pf = useMemo(() => previous(f), [f]);
-  const prevRows = useMemo(() => (compare ? buildRows(pf, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads) : []), [compare, pf, ships, k.exceptions, k.contractFor, k.orders, k.loads]);
+  const prevRows = useMemo(() => (compare ? buildRows(pf, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf) : []), [revenueOf, compare, pf, ships, k.exceptions, k.contractFor, k.orders, k.loads]);
   const now = useMemo(() => pivot(rows, dim, calcM), [rows, dim, calcM]);
   const before = useMemo(() => pivot(prevRows, dim, calcM), [prevRows, dim, calcM]);
   const beforeBy = useMemo(() => new Map(before.groups.map((g) => [g.key, g])), [before]);

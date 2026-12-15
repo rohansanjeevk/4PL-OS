@@ -17,6 +17,8 @@ import { runModule } from './sandbox';
 import type { RuleHit } from './rules';
 import { sources } from './sources';
 import { applyReference, type Client, type CustomRef, type Location, type Party } from './ref';
+import { draftInvoice, projectBilling, revenueFor, type BillRow, type ClientInvoiceState, type ClientRate } from './billing';
+import { conv } from './audit';
 import { inWorkspace, manualLegs, projectReference, projectWork, stampWorkspace, type Handover, type NewShipment, type Workspace } from './work';
 import { projectPlans, type Plan, type PlanState } from './ops';
 type Panel = Awaited<ReturnType<(typeof sources)['network']['load']>>;
@@ -119,6 +121,14 @@ export interface KernelApi {
   watching: Set<string>;
   setWatch: (shipmentId: string, on: boolean) => Promise<void>;
   /** register a shipment by hand: no simulator, no invented references */
+  // the sell side: client rates, revenue and margin, client invoices
+  clientRates: ClientRate[];
+  clientInvoices: ClientInvoiceState[];
+  /** revenue, contract cost and margin for a shipment, from the rates in force */
+  billRow: (s: ShipmentState) => BillRow;
+  saveClientRate: (r: ClientRate, removed?: boolean) => Promise<void>;
+  draftClientInvoice: (clientId: string, from: number, to: number, gstPct: number) => Promise<string | null>;
+  decideClientInvoice: (invoiceId: string, decision: 'approved' | 'void') => Promise<void>;
   createShipment: (n: NewShipment) => Promise<string>;
   setShipmentRef: (shipmentId: string, key: string, value: string) => Promise<void>;
 }
@@ -485,6 +495,21 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
   const auditP = useMemo(() => projectAudit(events, shipments, ord.loads), [events, shipments, ord.loads]);
   const audit = useMemo(() => matchInvoices(auditP), [auditP]);
   const accrualRows = useMemo(() => accruals(shipments, audit.contractFor, audit.invoices), [shipments, audit]);
+  const billing = useMemo(() => projectBilling(events), [events]);
+  const billRow = useCallback(
+    (s: ShipmentState): BillRow => {
+      const legCost = (seq: number) => {
+        const c = audit.contractFor(s.id, seq);
+        return c.source === 'none' ? null : c.expected.reduce((a, x) => a + conv(x.amount, x.ccy, 'INR'), 0);
+      };
+      const costs = s.legs.map((l) => legCost(l.seq));
+      const costInr = costs.some((c) => c != null) ? costs.reduce<number>((a, c) => a + (c ?? 0), 0) : null;
+      const revenue = revenueFor(s, billing.rates, legCost);
+      const revenueInr = revenue && revenue.complete ? revenue.inr : null;
+      return { s, revenue, revenueInr, costInr, marginInr: revenueInr != null && costInr != null ? revenueInr - costInr : null, invoiceId: billing.billed.get(s.id) };
+    },
+    [audit, billing],
+  );
   const cards = useMemo(() => scorecards(shipments.values(), ord.tenders), [shipments, ord.tenders]);
 
   // names for actors / assignees
@@ -770,6 +795,21 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
     return writeEvent({ ...b, type: 'SHIFT_HANDOVER', handoverId: hash(b.id).slice(0, 10), text, open, ...(to ? { to } : {}) });
   };
   const markHandoverRead = (id: string) => writeEvent({ ...workEvent(`read:${id}`), id: evtId('manual', 'work', 'read', id, me), type: 'HANDOVER_READ', handoverId: id });
+  const billEvent = (key: string) => {
+    const t = Date.now();
+    return { id: evtId('manual', 'billing', key, t), aggregateId: '_billing', shipmentId: '_billing', occurredAt: t, recordedAt: t, source: 'manual' as const, actor: me };
+  };
+  const saveClientRate = (rate: ClientRate, removed = false) => writeEvent({ ...billEvent(`rate:${rate.id}`), type: 'CLIENT_RATE_SET', rate, ...(removed ? { removed } : {}) });
+  const draftClientInvoice = async (clientId: string, from: number, to: number, gstPct: number) => {
+    const b = billEvent(`inv:${clientId}`);
+    const rows = [...shipments.values()].map(billRow);
+    const inv = draftInvoice(rows, clientId, from, to, gstPct, billing.invoices.filter((i) => i.clientId === clientId).length + 1, `CI${hash(b.id).slice(0, 9).toUpperCase()}`);
+    if (!inv) return null;
+    await writeEvent({ ...b, type: 'CLIENT_INVOICE_DRAFTED', invoice: inv });
+    return inv.id;
+  };
+  // approving an invoice is a person's decision: it is what goes to the client
+  const decideClientInvoice = (invoiceId: string, decision: 'approved' | 'void') => writeEvent({ ...billEvent(`dec:${invoiceId}:${decision}`), type: 'CLIENT_INVOICE_DECIDED', invoiceId, decision });
   const createShipment = async (n: NewShipment) => {
     const t = Date.now();
     const sid = `S${hash(`manual:${me}:${t}:${n.clientId}`).slice(0, 9).toUpperCase()}`;
@@ -1164,6 +1204,12 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
     setWatch,
     createShipment,
     setShipmentRef,
+    clientRates: billing.rates,
+    clientInvoices: billing.invoices,
+    billRow,
+    saveClientRate,
+    draftClientInvoice,
+    decideClientInvoice,
   };
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }

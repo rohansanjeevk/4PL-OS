@@ -33,6 +33,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `carbon.ts` | Tonne-km × intensity emissions per leg |
 | `intake.ts`, `ai.ts` | Document, email and spreadsheet intake; every model call and connector call |
 | `orders.ts` | Orders, loads, tendering, carrier ranking, FX |
+| `billing.ts` | The sell side: client rates, revenue and margin per shipment, client invoices approved by a person |
 | `audit.ts` | Freight audit and pay: rate cards, three-way match, disputes, approvals, accruals |
 | `analytics.ts` | KPI and report calculations |
 | `explain.ts` | Why a figure moved (exact split by group, performance against mix) and lead time by journey stage |

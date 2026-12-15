@@ -1,0 +1,490 @@
+import { useMemo, useState } from 'react';
+import { useKernel } from '@/kernel/kernel';
+import { CLIENT, CLIENTS, MODE_LABEL } from '@/kernel/ref';
+import { BASIS_LABEL, sampleClientRates, type BillRow, type ClientInvoiceState, type RateBasis } from '@/kernel/billing';
+import type { Mode } from '@/kernel/types';
+import type { Ccy } from '@/kernel/orders';
+import { useUi } from './Shell';
+import { Btn, cx } from './bits';
+import { day } from './format';
+
+const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
+const head = 'border-b border-line px-3 py-1.5 text-left text-[11.5px] font-medium text-muted';
+const cell = 'border-b border-line px-3 py-1.5';
+const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
+const pct = (m: number, r: number) => (r ? `${((m / r) * 100).toFixed(1)}%` : '—');
+const monthStart = (t: number, back = 0) => {
+  const d = new Date(t);
+  return new Date(d.getFullYear(), d.getMonth() - back, 1).getTime();
+};
+
+/** The sell side: client rates, what each delivered shipment earns, and client invoices. */
+export function Billing() {
+  const k = useKernel();
+  const ui = useUi();
+  const [busy, setBusy] = useState('');
+  const [clientId, setClientId] = useState('');
+  const [open, setOpen] = useState<string | null>(null);
+  const [gst, setGst] = useState('18');
+  const [period, setPeriod] = useState<'this' | 'last' | 'all'>('all');
+  const [msg, setMsg] = useState('');
+
+  const rows = useMemo(() => k.list.filter((s) => s.actualDelivery).map(k.billRow), [k.list, k.billRow]);
+  const [from, to] = period === 'this' ? [monthStart(k.now), k.now + 1] : period === 'last' ? [monthStart(k.now, 1), monthStart(k.now)] : [0, k.now + 1];
+  const inPeriod = rows.filter((r) => r.s.actualDelivery! >= from && r.s.actualDelivery! < to);
+  const byClient = useMemo(() => {
+    const m = new Map<string, { rows: BillRow[]; ready: BillRow[]; unpriced: number; billed: number; revenue: number; cost: number; margin: number; marginRev: number }>();
+    for (const r of inPeriod) {
+      let a = m.get(r.s.plan.clientId);
+      if (!a) m.set(r.s.plan.clientId, (a = { rows: [], ready: [], unpriced: 0, billed: 0, revenue: 0, cost: 0, margin: 0, marginRev: 0 }));
+      a.rows.push(r);
+      if (r.revenueInr == null) a.unpriced++;
+      else {
+        a.revenue += r.revenueInr;
+        if (r.invoiceId) a.billed++;
+        else a.ready.push(r);
+        if (r.marginInr != null) {
+          a.margin += r.marginInr;
+          a.marginRev += r.revenueInr;
+          a.cost += r.costInr!;
+        }
+      }
+    }
+    return [...m.entries()].sort((a, b) => b[1].revenue - a[1].revenue);
+  }, [inPeriod]);
+  const tot = byClient.reduce((a, [, c]) => ({ revenue: a.revenue + c.revenue, margin: a.margin + c.margin, marginRev: a.marginRev + c.marginRev, ready: a.ready + c.ready.length, unpriced: a.unpriced + c.unpriced }), { revenue: 0, margin: 0, marginRev: 0, ready: 0, unpriced: 0 });
+  const sel = clientId ? byClient.find(([id]) => id === clientId)?.[1] : null;
+  const run = async (key: string, fn: () => Promise<unknown>) => {
+    setBusy(key);
+    setMsg('');
+    try {
+      await fn();
+    } finally {
+      setBusy('');
+    }
+  };
+
+  if (!k.clientRates.length)
+    return (
+      <div className="h-full overflow-y-auto">
+        <div className="max-w-[80ch] px-5 py-5">
+          <h2 className="text-[16px] font-semibold">Client billing has no rates yet</h2>
+          <p className="mt-1 text-[13px] text-muted">
+            Add what each client is charged: carrier cost plus a percentage, or agreed amounts per kg, TEU, km or shipment. Revenue and margin are then worked out for every delivered shipment, and client invoices can be drafted for a person to approve.
+          </p>
+          {k.canSimulate && (
+            <Btn kind="solid" className="mt-3" disabled={!k.canWrite || !!busy} onClick={() => run('sample', async () => void (await Promise.all(sampleClientRates(CLIENTS.map((c) => c.id), Date.now()).map((r) => k.saveClientRate(r)))))} title="A different commercial arrangement for each sample shipper">
+              {busy === 'sample' ? 'Adding…' : 'Use sample client rates'}
+            </Btn>
+          )}
+        </div>
+        <Rates />
+      </div>
+    );
+
+  return (
+    <div className="h-full overflow-y-auto">
+      <div className="grid grid-cols-2 border-b border-line bg-raise md:grid-cols-5">
+        <Tile label="Revenue, delivered" value={inr(tot.revenue)} sub="before GST, at client rates" />
+        <Tile label="Gross margin" value={inr(tot.margin)} sub={`${pct(tot.margin, tot.marginRev)} of revenue, where cost is known`} />
+        <Tile label="Ready to invoice" value={String(tot.ready)} sub="delivered, priced, not yet billed" />
+        <Tile label="Not priced" value={String(tot.unpriced)} sub="a leg has no client rate or no cost" tone={tot.unpriced ? 'amber' : undefined} />
+        <Tile label="Invoices awaiting approval" value={String(k.clientInvoices.filter((i) => i.status === 'draft').length)} sub="a person approves each one" />
+      </div>
+      {k.workspace === 'sandbox' && <p className="border-b border-line bg-amberbg px-4 py-1.5 text-[12px] text-amber">Sandbox: shipments, carrier costs and client rates here are simulated.</p>}
+
+      <section className="border-b border-line">
+        <div className="flex flex-wrap items-center gap-3 px-4 pb-1.5 pt-3">
+          <h2 className="text-[14px] font-semibold">By client</h2>
+          <div className="flex overflow-hidden rounded-[4px] border border-line text-[12px]" role="group" aria-label="Period">
+            {(
+              [
+                ['all', 'All delivered'],
+                ['this', 'This month'],
+                ['last', 'Last month'],
+              ] as const
+            ).map(([v, l]) => (
+              <button key={v} onClick={() => setPeriod(v)} className={cx('h-[26px] px-2', period === v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
+                {l}
+              </button>
+            ))}
+          </div>
+          {msg && <span className="text-[12px] text-muted">{msg}</span>}
+        </div>
+        <table className="w-full border-collapse text-[13px]">
+          <thead>
+            <tr>
+              <th className={head}>Client</th>
+              <th className={cx(head, 'text-right')}>Delivered</th>
+              <th className={cx(head, 'text-right')}>Revenue</th>
+              <th className={cx(head, 'text-right')}>Carrier cost</th>
+              <th className={cx(head, 'text-right')}>Gross margin</th>
+              <th className={cx(head, 'text-right')}>Margin rate</th>
+              <th className={cx(head, 'text-right')}>Billed</th>
+              <th className={cx(head, 'text-right')}>Not priced</th>
+              <th className={head} />
+            </tr>
+          </thead>
+          <tbody>
+            {byClient.map(([id, c]) => (
+              <tr key={id} className={cx('hover:bg-raise', clientId === id && 'bg-aibg')}>
+                <td className={cell}>
+                  <button className="font-medium hover:underline" onClick={() => setClientId(clientId === id ? '' : id)}>
+                    {CLIENT[id]?.name ?? id}
+                  </button>
+                </td>
+                <td className={cx(cell, 'tnum text-right')}>{c.rows.length}</td>
+                <td className={cx(cell, 'tnum text-right')}>{inr(c.revenue)}</td>
+                <td className={cx(cell, 'tnum text-right')}>{c.marginRev ? inr(c.cost) : '—'}</td>
+                <td className={cx(cell, 'tnum text-right font-medium')}>{c.marginRev ? inr(c.margin) : '—'}</td>
+                <td className={cx(cell, 'tnum text-right')}>{pct(c.margin, c.marginRev)}</td>
+                <td className={cx(cell, 'tnum text-right')}>
+                  {c.billed} of {c.rows.length - c.unpriced}
+                </td>
+                <td className={cx(cell, 'tnum text-right', c.unpriced > 0 && 'text-amber')}>{c.unpriced || ''}</td>
+                <td className={cx(cell, 'whitespace-nowrap text-right')}>
+                  <Btn
+                    kind="line"
+                    disabled={!k.canWrite || !c.ready.length || !!busy}
+                    title={c.ready.length ? `Draft an invoice for ${c.ready.length} shipment${c.ready.length === 1 ? '' : 's'}` : 'Nothing ready to invoice in this period'}
+                    onClick={() =>
+                      run(`inv:${id}`, async () => {
+                        const g = Number(gst);
+                        const made = await k.draftClientInvoice(id, from, to, Number.isFinite(g) && g >= 0 ? g : 0);
+                        if (made) setOpen(made);
+                        else setMsg('Nothing to invoice for that client in this period.');
+                      })
+                    }
+                  >
+                    Draft invoice ({c.ready.length})
+                  </Btn>
+                </td>
+              </tr>
+            ))}
+            {!byClient.length && (
+              <tr>
+                <td className={cx(cell, 'text-muted')} colSpan={9}>
+                  Nothing delivered in this period.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+        <div className="flex flex-wrap items-center gap-2 px-4 py-2 text-[12px] text-muted">
+          <label className="flex items-center gap-1.5">
+            GST on new invoices
+            <input className={cx(field, 'tnum w-14')} value={gst} onChange={(e) => setGst(e.target.value)} inputMode="decimal" aria-label="GST percentage for new invoices" />%
+          </label>
+          <span>GST is passed through and shown on its own line. Enter the rate that applies to the service; the OS does not decide it.</span>
+        </div>
+      </section>
+
+      {sel && (
+        <section className="border-b border-line">
+          <div className="flex items-baseline justify-between px-4 pb-1.5 pt-3">
+            <h2 className="text-[14px] font-semibold">
+              {CLIENT[clientId]?.name}: delivered shipments <span className="font-normal text-muted">· least profitable first</span>
+            </h2>
+            <Btn onClick={() => setClientId('')}>Close</Btn>
+          </div>
+          <div className="max-h-[360px] overflow-auto">
+            <table className="w-full border-collapse text-[12.5px]">
+              <thead className="sticky top-0 bg-panel">
+                <tr>
+                  <th className={head}>Shipment</th>
+                  <th className={head}>Delivered</th>
+                  <th className={cx(head, 'text-right')}>Revenue</th>
+                  <th className={cx(head, 'text-right')}>Carrier cost</th>
+                  <th className={cx(head, 'text-right')}>Margin</th>
+                  <th className={head}>How the charge is made up</th>
+                  <th className={head}>Invoice</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...sel.rows]
+                  .sort((a, b) => (a.marginInr ?? Infinity) - (b.marginInr ?? Infinity))
+                  .map((r) => (
+                    <tr key={r.s.id} className="hover:bg-raise">
+                      <td className={cx(cell, 'mono')}>
+                        <button className="hover:underline" onClick={() => ui.select(r.s.id)}>
+                          {r.s.plan.ref}
+                        </button>
+                      </td>
+                      <td className={cx(cell, 'tnum whitespace-nowrap')}>{day(r.s.actualDelivery!)}</td>
+                      <td className={cx(cell, 'tnum text-right')}>{r.revenueInr == null ? '—' : inr(r.revenueInr)}</td>
+                      <td className={cx(cell, 'tnum text-right')}>{r.costInr == null ? '—' : inr(r.costInr)}</td>
+                      <td className={cx(cell, 'tnum text-right font-medium', r.marginInr != null && r.marginInr < 0 && 'text-red')}>{r.marginInr == null ? '—' : inr(r.marginInr)}</td>
+                      <td className={cx(cell, 'text-muted')}>{r.revenue ? (r.revenue.complete ? r.revenue.lines.map((l) => l.how).join('; ') : <span className="text-amber">Not priced: {r.revenue.missing.join('; ')}</span>) : <span className="text-amber">No client rates</span>}</td>
+                      <td className={cx(cell, 'mono whitespace-nowrap')}>{r.invoiceId ? (k.clientInvoices.find((i) => i.id === r.invoiceId)?.number ?? '') : ''}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      <Invoices open={open} setOpen={setOpen} />
+      <Rates />
+    </div>
+  );
+}
+
+function Tile({ label, value, sub, tone }: { label: string; value: string; sub: string; tone?: 'amber' }) {
+  return (
+    <div className="border-r border-line px-4 py-3 last:border-r-0">
+      <div className="text-[11.5px] text-muted">{label}</div>
+      <div className={cx('mt-0.5 text-[22px] font-semibold leading-none', tone === 'amber' && 'text-amber')}>{value}</div>
+      <div className="mt-1 text-[11.5px] text-muted">{sub}</div>
+    </div>
+  );
+}
+
+function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string | null) => void }) {
+  const k = useKernel();
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState('');
+  if (!k.clientInvoices.length) return null;
+  const inv = open ? k.clientInvoices.find((i) => i.id === open) : null;
+  const tone = (s: ClientInvoiceState['status']) => (s === 'approved' ? 'text-ok' : s === 'void' ? 'text-muted line-through' : 'text-amber');
+  const text = (i: ClientInvoiceState) =>
+    [
+      `${i.number}\t${CLIENT[i.clientId]?.name ?? i.clientId}`,
+      `Period\t${day(i.from || i.lines[0].deliveredAt)} to ${day(i.to - 1)}`,
+      '',
+      'Shipment\tDelivered\tAmount (INR)\tBasis',
+      ...i.lines.map((l) => `${l.ref}\t${day(l.deliveredAt)}\t${l.amountInr.toFixed(2)}\t${l.how}`),
+      '',
+      `Subtotal\t\t${i.subtotalInr.toFixed(2)}`,
+      `GST ${i.gstPct}%\t\t${i.gstInr.toFixed(2)}`,
+      `Total\t\t${i.totalInr.toFixed(2)}`,
+    ].join('\n');
+  const act = async (id: string, d: 'approved' | 'void') => {
+    setBusy(true);
+    try {
+      await k.decideClientInvoice(id, d);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="border-b border-line">
+      <h2 className="px-4 pb-1.5 pt-3 text-[14px] font-semibold">Client invoices</h2>
+      <table className="w-full border-collapse text-[13px]">
+        <thead>
+          <tr>
+            <th className={head}>Invoice</th>
+            <th className={head}>Client</th>
+            <th className={cx(head, 'text-right')}>Shipments</th>
+            <th className={cx(head, 'text-right')}>Subtotal</th>
+            <th className={cx(head, 'text-right')}>GST</th>
+            <th className={cx(head, 'text-right')}>Total</th>
+            <th className={head}>Status</th>
+            <th className={head} />
+          </tr>
+        </thead>
+        <tbody>
+          {k.clientInvoices.map((i) => (
+            <tr key={i.id} className={cx('hover:bg-raise', open === i.id && 'bg-aibg')}>
+              <td className={cx(cell, 'mono')}>
+                <button className="hover:underline" onClick={() => setOpen(open === i.id ? null : i.id)}>
+                  {i.number}
+                </button>
+              </td>
+              <td className={cell}>{CLIENT[i.clientId]?.short ?? i.clientId}</td>
+              <td className={cx(cell, 'tnum text-right')}>{i.lines.length}</td>
+              <td className={cx(cell, 'tnum text-right')}>{inr(i.subtotalInr)}</td>
+              <td className={cx(cell, 'tnum text-right')}>
+                {inr(i.gstInr)} <span className="text-faint">· {i.gstPct}%</span>
+              </td>
+              <td className={cx(cell, 'tnum text-right font-medium')}>{inr(i.totalInr)}</td>
+              <td className={cx(cell, tone(i.status))}>
+                {i.status === 'draft' ? 'Draft: needs approval' : i.status === 'approved' ? `Approved by ${k.nameOf(i.decidedBy ?? '')}` : 'Void'}
+              </td>
+              <td className={cx(cell, 'whitespace-nowrap text-right')}>
+                {i.status === 'draft' && (
+                  <>
+                    <Btn kind="solid" disabled={!k.canWrite || busy} onClick={() => act(i.id, 'approved')}>
+                      Approve
+                    </Btn>{' '}
+                  </>
+                )}
+                {i.status !== 'void' && (
+                  <Btn disabled={!k.canWrite || busy} onClick={() => act(i.id, 'void')} title="Voiding frees its shipments to be invoiced again">
+                    Void
+                  </Btn>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {inv && (
+        <div className="border-t border-line bg-raise px-4 py-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="mono text-[13px] font-semibold">{inv.number}</span>
+            <span className="text-[12.5px] text-muted">
+              {CLIENT[inv.clientId]?.name} · drafted by {k.nameOf(inv.draftedBy)} on {day(inv.draftedAt)}
+            </span>
+            <span className="ml-auto flex items-center gap-2">
+              {copied === inv.id && <span className="text-[12px] text-muted">Copied. Paste into a spreadsheet.</span>}
+              <Btn
+                kind="line"
+                onClick={() =>
+                  navigator.clipboard
+                    ?.writeText(text(inv))
+                    .then(() => setCopied(inv.id))
+                    .catch(() => setCopied(''))
+                }
+              >
+                Copy invoice lines
+              </Btn>
+            </span>
+          </div>
+          <table className="mt-2 w-full max-w-[1100px] border-collapse text-[12.5px]">
+            <tbody>
+              {inv.lines.map((l) => (
+                <tr key={l.shipmentId}>
+                  <td className={cx(cell, 'mono w-[130px]')}>{l.ref}</td>
+                  <td className={cx(cell, 'tnum w-[90px] whitespace-nowrap')}>{day(l.deliveredAt)}</td>
+                  <td className={cx(cell, 'text-muted')}>{l.how}</td>
+                  <td className={cx(cell, 'tnum w-[120px] text-right')}>{inr(l.amountInr)}</td>
+                </tr>
+              ))}
+              <tr>
+                <td className="px-3 py-1 text-right" colSpan={3}>
+                  Subtotal
+                </td>
+                <td className="tnum px-3 py-1 text-right">{inr(inv.subtotalInr)}</td>
+              </tr>
+              <tr>
+                <td className="px-3 py-1 text-right" colSpan={3}>
+                  GST at {inv.gstPct}%, passed through
+                </td>
+                <td className="tnum px-3 py-1 text-right">{inr(inv.gstInr)}</td>
+              </tr>
+              <tr className="font-semibold">
+                <td className="px-3 py-1 text-right" colSpan={3}>
+                  Total
+                </td>
+                <td className="tnum px-3 py-1 text-right">{inr(inv.totalInr)}</td>
+              </tr>
+            </tbody>
+          </table>
+          <p className="mt-1 text-[12px] text-muted">Nothing is sent from here. Approval records that a person has checked it; the lines can then be copied into your invoicing system.</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Rates() {
+  const k = useKernel();
+  const today = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const [f, setF] = useState({ clientId: CLIENTS[0]?.id ?? '', mode: 'any' as Mode | 'any', basis: 'markup' as RateBasis, value: '', ccy: 'INR' as Ccy, from: today() });
+  const v = Number(f.value);
+  const fromT = new Date(`${f.from}T00:00:00`).getTime();
+  const ok = !!f.clientId && f.value !== '' && Number.isFinite(v) && v >= 0 && Number.isFinite(fromT);
+  return (
+    <section>
+      <h2 className="px-4 pb-1.5 pt-3 text-[14px] font-semibold">Client rates</h2>
+      <form
+        className="flex flex-wrap items-end gap-2 border-b border-line px-4 pb-3"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!ok) return;
+          const t = Date.now();
+          await k.saveClientRate({ id: `CR-${f.clientId}-${t.toString(36)}`, clientId: f.clientId, mode: f.mode, basis: f.basis, value: v, ccy: f.basis === 'markup' ? 'INR' : f.ccy, validFrom: fromT });
+          setF({ ...f, value: '' });
+        }}
+      >
+        <label className="text-[12px] text-muted">
+          Client
+          <select className={cx(field, 'mt-0.5 block')} value={f.clientId} onChange={(e) => setF({ ...f, clientId: e.target.value })}>
+            {CLIENTS.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.short}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-[12px] text-muted">
+          Applies to
+          <select className={cx(field, 'mt-0.5 block')} value={f.mode} onChange={(e) => setF({ ...f, mode: e.target.value as Mode | 'any' })}>
+            <option value="any">Every mode</option>
+            {(['ocean', 'air', 'road', 'warehouse'] as Mode[]).map((m) => (
+              <option key={m} value={m}>
+                {MODE_LABEL[m]} legs
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-[12px] text-muted">
+          Charged as
+          <select className={cx(field, 'mt-0.5 block')} value={f.basis} onChange={(e) => setF({ ...f, basis: e.target.value as RateBasis })}>
+            {(Object.keys(BASIS_LABEL) as RateBasis[]).map((b) => (
+              <option key={b} value={b}>
+                {BASIS_LABEL[b]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-[12px] text-muted">
+          {f.basis === 'markup' ? 'Percentage' : 'Amount'}
+          <input className={cx(field, 'tnum mt-0.5 block w-24')} value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} inputMode="decimal" placeholder={f.basis === 'markup' ? '12' : '0'} />
+        </label>
+        {f.basis !== 'markup' && (
+          <label className="text-[12px] text-muted">
+            Currency
+            <select className={cx(field, 'mt-0.5 block')} value={f.ccy} onChange={(e) => setF({ ...f, ccy: e.target.value as Ccy })}>
+              {(['INR', 'USD', 'EUR'] as Ccy[]).map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label className="text-[12px] text-muted">
+          Valid from
+          <input type="date" className={cx(field, 'mt-0.5 block')} value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} />
+        </label>
+        <Btn kind="solid" type="submit" disabled={!ok || !k.canWrite}>
+          Add rate
+        </Btn>
+        <span className="self-center text-[12px] text-muted">A rate applies to shipments delivered on or after its start date. A mode’s own rate is used before a client’s general one.</span>
+      </form>
+      {k.clientRates.length > 0 && (
+        <table className="w-full border-collapse text-[13px]">
+          <thead>
+            <tr>
+              <th className={head}>Client</th>
+              <th className={head}>Applies to</th>
+              <th className={head}>Charged as</th>
+              <th className={cx(head, 'text-right')}>Rate</th>
+              <th className={head}>Valid from</th>
+              <th className={head} />
+            </tr>
+          </thead>
+          <tbody>
+            {k.clientRates.map((r) => (
+              <tr key={r.id}>
+                <td className={cell}>{CLIENT[r.clientId]?.short ?? r.clientId}</td>
+                <td className={cell}>{r.mode === 'any' ? 'Every mode' : `${MODE_LABEL[r.mode]} legs`}</td>
+                <td className={cell}>{BASIS_LABEL[r.basis]}</td>
+                <td className={cx(cell, 'tnum text-right')}>{r.basis === 'markup' ? `${r.value}%` : `${r.ccy} ${r.value.toLocaleString('en-IN')}`}</td>
+                <td className={cx(cell, 'tnum')}>{day(r.validFrom)}</td>
+                <td className={cx(cell, 'text-right')}>
+                  <Btn disabled={!k.canWrite} onClick={() => k.saveClientRate(r, true)}>
+                    Remove
+                  </Btn>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}

@@ -29,6 +29,11 @@ function partsFor(m: Measure, cap: [number, number]): ((rows: Row[]) => Parts) |
         const p = r.filter((x) => x.costInr != null);
         return { num: p.reduce((a, x) => a + x.costInr!, 0), den: p.reduce((a, x) => a + x.kg, 0) };
       };
+    case 'marginPct':
+      return (r) => {
+        const p = r.filter((x) => x.revenueInr != null && x.costInr != null);
+        return { num: p.reduce((a, x) => a + x.revenueInr! - x.costInr!, 0), den: p.reduce((a, x) => a + x.revenueInr!, 0) };
+      };
     case 'intensity':
       return (r) => ({ num: r.reduce((a, x) => a + x.co2Kg * 1000, 0), den: r.reduce((a, x) => a + x.tkm, 0) });
     case 'exceptions':
@@ -166,7 +171,7 @@ export function clearest(m: Measure, now: Row[], before: Row[], dims: Dimension[
 
 const pts = (m: Measure, v: number) => {
   const a = Math.abs(v);
-  if (m.kind === 'rate') return `${(a * 100).toFixed(1)} points`;
+  if (m.kind === 'rate' || m.unit.startsWith('%')) return `${(a * 100).toFixed(1)} points`;
   if (m.id === 'delay') return a >= 48 ? `${(a / 24).toFixed(1)} days` : `${a.toFixed(1)} hours`;
   return m.format(a);
 };
