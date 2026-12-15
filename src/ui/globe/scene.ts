@@ -242,12 +242,23 @@ export class GlobeScene {
     );
     this.scene.add(land);
 
-    // places
+    this.setPlaces();
+  }
+
+  private places?: THREE.Points;
+  /** the places on the globe; called again when the team adds, moves or removes a place */
+  setPlaces() {
+    if (this.places) {
+      this.scene.remove(this.places);
+      this.places.geometry.dispose();
+      (this.places.material as THREE.Material).dispose();
+    }
     const pg = new THREE.BufferGeometry();
     const pp = new Float32Array(LOCATIONS.length * 3);
     LOCATIONS.forEach((l, i) => pp.set(toV(l.lat, l.lon, 1.004), i * 3));
     pg.setAttribute('position', new THREE.BufferAttribute(pp, 3));
-    this.scene.add(new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xdfe9ff, size: 3.2, sizeAttenuation: false, transparent: true, opacity: 0.9, depthWrite: false })));
+    this.places = new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xdfe9ff, size: 3.2, sizeAttenuation: false, transparent: true, opacity: 0.9, depthWrite: false }));
+    this.scene.add(this.places);
   }
 
   /** a lane the network uses: a faint line with light streaming along it in the direction of travel */

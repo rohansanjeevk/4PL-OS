@@ -5,6 +5,8 @@ import { Btn, cx, Empty, Sev, SlaClock } from './bits';
 import { CLIENT, LOC } from '@/kernel/ref';
 import { isBreached, RULES, DERIVED_RULES, ruleName } from '@/kernel/rules';
 import { ExcActions } from './ExcActions';
+import { Playbook } from './Playbook';
+import { SavedViews } from './SavedViews';
 import { Precedents } from './Precedents';
 import { OpenClaim } from './Claims';
 import { useState as useStateC } from 'react';
@@ -90,7 +92,10 @@ export function Exceptions() {
             {l} <span className={cx('tnum', view === v ? 'opacity-70' : v === 'breached' && counts.breached ? 'font-semibold text-red' : 'text-muted')}>{counts[v]}</span>
           </button>
         ))}
-        <select value={rule} onChange={(e) => setRule(e.target.value)} className="ml-auto h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]" aria-label="Rule">
+        <span className="ml-auto">
+          <SavedViews page="exceptions" current={{ view: view === 'live' ? undefined : view, rule: rule || undefined }} apply={(f) => (setView((f.view as View) ?? 'live'), setRule(f.rule ?? ''))} />
+        </span>
+        <select value={rule} onChange={(e) => setRule(e.target.value)} className="h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]" aria-label="Rule">
           <option value="">All rules</option>
           {[...RULES, ...DERIVED_RULES].map((r) => (
             <option key={r.id} value={r.id}>
@@ -171,6 +176,7 @@ function ExcPanel({ id, resolveSig }: { id: string; resolveSig: number }) {
         <dd className="capitalize">{CLIENT[s.plan.clientId]?.sla}</dd>
       </dl>
       <ExcActions x={x} resolveSignal={resolveSig} />
+      <Playbook x={x} />
       <ClaimLink x={x} s={s} />
       <Precedents x={x} s={s} />
       <div className="rounded-[4px] border border-line bg-raise p-3">

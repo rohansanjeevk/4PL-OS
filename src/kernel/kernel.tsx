@@ -15,6 +15,9 @@ import { practiceHistory } from './precedent';
 import { makeSeal } from './chain';
 import { docHits, projectDocs, type Doc, type Mismatch } from './docs';
 import { projectNotices, type NoticeRecord } from './client';
+import { applySla, type SlaChange } from './sla';
+import { cleanFilter, projectViews, type SavedView, type ViewPage } from './views';
+import { projectPlaybooks } from './playbooks';
 import { projectClaims, recoveredByShipment, type Claim, type ClaimState } from './claims';
 import { projectEvolve, SEED, type EvolveState } from './evolve';
 import { features, HistCache, NetIndex } from './features';
@@ -152,6 +155,14 @@ export interface KernelApi {
   addPracticeHistory: () => Promise<number>;
   /** seal the history of these shipments (all, when none are given): a CHAIN_SEALED event for each one with something new; returns how many */
   sealHistories: (ids?: string[]) => Promise<number>;
+  slaLog: SlaChange[];
+  /** the signed-in person's saved filters */
+  views: SavedView[];
+  saveView: (page: ViewPage, name: string, filter: Record<string, string>, removed?: boolean) => Promise<void>;
+  playbooks: Map<string, Map<number, { by: string; at: number }>>;
+  tickStep: (x: ExceptionState, step: number, done: boolean) => Promise<void>;
+  /** change an SLA row (mode thresholds or a client tier's clocks); null puts it back to the default */
+  setSla: (scope: 'mode' | 'tier', key: string, values: Record<string, unknown> | null) => Promise<void>;
   notices: NoticeRecord[];
   /** record a client notice a person approved (nothing is sent from here); shipmentId '_client' for a weekly summary */
   approveNotice: (shipmentId: string, n: { clientId: string; kind: 'delay' | 'weekly'; subject: string; body: string; driftH?: number; periodFrom?: number; periodTo?: number; by: 'claude' | 'rules' }) => Promise<void>;
@@ -327,10 +338,10 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const allEvents = useMemo(() => flatten(docs), [docs]);
   const events = useMemo(() => allEvents.filter((e) => inWorkspace(e, workspace)), [allEvents, workspace]);
   // team master data is folded into the reference lists before anything is projected from them
-  const customRef = useMemo(() => {
+  const [customRef, slaLog] = useMemo(() => {
     const c = projectReference(events);
     applyReference(c, workspace === 'sandbox');
-    return c;
+    return [c, applySla(events)] as const; // team SLA changes too, before anything reads the thresholds
   }, [events, workspace]);
   const docIndex = useMemo(() => {
     const m = new Map<string, Set<string>>();
@@ -547,6 +558,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   }, [shipments, events, now, audit, auditP, ord.loads, workspace]);
   const docsP = useMemo(() => projectDocs(events), [events]);
   const notices = useMemo(() => projectNotices(events), [events]);
+  const views = useMemo(() => projectViews(events, me), [events, me]);
+  const playbooks = useMemo(() => projectPlaybooks(events), [events]);
   const exceptions = useMemo(
     () => deriveExceptions(shipments, events, now, Infinity, [...(ruleMod && evoOut.ruleId === ruleMod.id ? evoOut.rules : []), ...radarHits, ...dndHits(dndBoxes, now), ...docHits(shipments, docsP)]),
     [shipments, events, now, evoOut, ruleMod, radarHits, dndBoxes, docsP],
@@ -1139,6 +1152,27 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     },
     [archived, shipments, putBatch, me],
   );
+  const saveView = useCallback(
+    async (page: ViewPage, name: string, filter: Record<string, string>, removed?: boolean) => {
+      const t = Date.now();
+      await writeEvent({ id: evtId('manual', 'view', me, page, name.trim().toLowerCase(), t), aggregateId: `_view:${me}`, shipmentId: '_view', type: 'VIEW_SAVED', owner: me, page, name: name.trim().slice(0, 60), filter: cleanFilter(filter), removed: removed || undefined, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
+    },
+    [writeEvent, me],
+  );
+  const tickStep = useCallback(
+    async (x: ExceptionState, step: number, done: boolean) => {
+      const t = Date.now();
+      await writeEvent({ id: evtId('manual', 'pb', x.id, step, t), aggregateId: x.id, shipmentId: x.shipmentId, type: 'PLAYBOOK_STEP', exceptionId: x.id, step, done, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
+    },
+    [writeEvent, me],
+  );
+  const setSla = useCallback(
+    async (scope: 'mode' | 'tier', key: string, values: Record<string, unknown> | null) => {
+      const t = Date.now();
+      await writeEvent({ id: evtId('manual', 'sla', scope, key, t), aggregateId: '_sla', shipmentId: '_sla', type: 'SLA_SET', scope, key, values, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
+    },
+    [writeEvent, me],
+  );
   const approveNotice = useCallback(
     async (shipmentId: string, n: { clientId: string; kind: 'delay' | 'weekly'; subject: string; body: string; driftH?: number; periodFrom?: number; periodTo?: number; by: 'claude' | 'rules' }) => {
       const t = Date.now();
@@ -1340,6 +1374,12 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     recordReceipt,
     addPracticeHistory,
     sealHistories,
+    slaLog,
+    setSla,
+    views,
+    saveView,
+    playbooks,
+    tickStep,
     notices,
     approveNotice,
     skipNotice,

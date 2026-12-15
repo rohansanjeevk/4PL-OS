@@ -125,6 +125,9 @@ export function Globe() {
   useEffect(() => sc.current?.setPillars(pillars), [pillars]);
   useEffect(() => sc.current?.setRings(rings), [rings]);
   useEffect(() => sc.current?.setSun(t), [t]);
+  // places the team adds or moves appear without a reload
+  const placesKey = LOCATIONS.map((l) => `${l.id}:${l.lat}:${l.lon}`).join('|');
+  useEffect(() => sc.current?.setPlaces(), [placesKey]);
   useEffect(() => {
     const s = ui.selected ? own.get(ui.selected) : null;
     if (!s) return sc.current?.setSelected([]);
@@ -137,7 +140,8 @@ export function Globe() {
     const hot = new Set(rings.map((r) => r.loc));
     const rank = (id: string) => (hot.has(id) ? 0 : LOC[id].kind === 'port' ? 1 : LOC[id].kind === 'airport' ? 2 : 3);
     return { order: [...LOCATIONS].sort((a, b) => rank(a.id) - rank(b.id)).map((l) => l.id), hot };
-  }, [rings]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rings, placesKey]);
   useEffect(() => {
     const scene = sc.current;
     if (!scene) return;

@@ -2,6 +2,18 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.20.0 – slice 29: smaller gaps (2026-12-16)
+
+Closes #5.
+
+- SLA thresholds by mode and exception clocks by client tier are editable in Sim & data (Edit thresholds). Each change is an `SLA_SET` event, replayed over the defaults so every rule and screen reads the team's values; Reset returns a row to its default; each row says who changed it and when. Only positive hours up to 90 days are accepted
+- Saved views on Shipments and Exceptions, per person (`VIEW_SAVED`): save the current filter under a name, pick it again, remove it. A set of ids handed over from Analytics or Ask is never saved
+- A playbook beside each exception: a short checklist per rule, each tick recorded with who and when (`PLAYBOOK_STEP`). The steps are labelled as suggestions for the prototype
+- Places added by the team appear on the globe straight away
+- The probable-arrival range on the shipment panel was already delivered by promise dates (#19)
+- New `kernel/views.ts`, `kernel/playbooks.ts`, `ui/SlaEditor.tsx`, `ui/SavedViews.tsx`, `ui/Playbook.tsx`; `sla.ts` gains `applySla`; event log lines for playbook ticks and client notices
+- Tests: `gapstest` (14) and `gaps.spec.ts`
+
 ## 0.19.0 – slice 28: ask the OS (2026-12-16)
 
 Published artifact version: `1797367572-4682`. Closes #4.

@@ -1,3 +1,4 @@
+import { SavedViews } from './SavedViews';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
@@ -158,6 +159,7 @@ export function Shipments() {
             Clear
           </button>
         )}
+        <SavedViews page="shipments" current={f} apply={(v) => ui.setShipFilter(v)} />
         <span className="tnum ml-auto text-[12px] text-muted">
           {rows.length} of {k.list.length}
         </span>

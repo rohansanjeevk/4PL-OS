@@ -34,3 +34,56 @@ export const CLIENT_PROFILES: Record<string, ClientProfile> = {
     podH: 12,
   },
 };
+
+// ---------- team changes to the thresholds ----------
+// The tables above are the defaults. A team changes them with SLA_SET events; applySla() puts the defaults
+// back and replays the changes in order, in place, so every screen and rule reading MODE_SLA or
+// CLIENT_PROFILES sees the team's values. A change with `values: null` returns that row to its default.
+const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
+const DEFAULT_MODE = clone(MODE_SLA);
+const DEFAULT_PROFILES = clone(CLIENT_PROFILES);
+export const defaultModeSla = (m: Mode) => DEFAULT_MODE[m];
+export const defaultProfile = (tier: string) => DEFAULT_PROFILES[tier];
+
+export type SlaEvent =
+  | { type: 'SLA_SET'; scope: 'mode'; key: Mode; values: Partial<ModeThresholds> | null }
+  | { type: 'SLA_SET'; scope: 'tier'; key: string; values: Partial<ClientProfile> | null };
+export interface SlaChange {
+  scope: 'mode' | 'tier';
+  key: string;
+  at: number;
+  actor: string;
+  reset: boolean;
+}
+const MAX_H = 24 * 90;
+const okH = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= MAX_H;
+/** Only positive hours up to 90 days are accepted; anything else in a change is ignored. */
+export function cleanMode(v: Partial<ModeThresholds>): Partial<ModeThresholds> {
+  const out: Partial<ModeThresholds> = {};
+  for (const k of ['etaDriftH', 'milestoneGraceH', 'silenceH', 'customsH'] as const) if (okH(v[k])) out[k] = v[k];
+  return out;
+}
+export function cleanProfile(v: Partial<ClientProfile>): Partial<ClientProfile> {
+  const out: Partial<ClientProfile> = {};
+  for (const k of ['ackH', 'resolveH'] as const) {
+    const r = v[k];
+    if (r && (['critical', 'high', 'medium', 'low'] as Severity[]).every((s) => okH(r[s]))) out[k] = { ...r };
+  }
+  if (okH(v.podH)) out.podH = v.podH;
+  return out;
+}
+export function applySla(events: { type: string; recordedAt: number; actor: string }[]): SlaChange[] {
+  for (const m of Object.keys(DEFAULT_MODE) as Mode[]) MODE_SLA[m] = clone(DEFAULT_MODE[m]);
+  for (const k of Object.keys(CLIENT_PROFILES)) if (!DEFAULT_PROFILES[k]) delete CLIENT_PROFILES[k];
+  for (const k of Object.keys(DEFAULT_PROFILES)) CLIENT_PROFILES[k] = clone(DEFAULT_PROFILES[k]);
+  const log: SlaChange[] = [];
+  for (const e0 of events) {
+    if (e0.type !== 'SLA_SET') continue;
+    const e = e0 as unknown as SlaEvent & { recordedAt: number; actor: string };
+    if (e.scope === 'mode' && DEFAULT_MODE[e.key]) MODE_SLA[e.key] = e.values ? { ...MODE_SLA[e.key], ...cleanMode(e.values) } : clone(DEFAULT_MODE[e.key]);
+    else if (e.scope === 'tier' && DEFAULT_PROFILES[e.key]) CLIENT_PROFILES[e.key] = e.values ? { ...CLIENT_PROFILES[e.key], ...cleanProfile(e.values) } : clone(DEFAULT_PROFILES[e.key]);
+    else continue;
+    log.push({ scope: e.scope, key: e.key, at: e.recordedAt, actor: e.actor, reset: !e.values });
+  }
+  return log;
+}

@@ -107,6 +107,9 @@ export type KernelEvent =
   | (Base & import('./chain').ChainEvent)
   | (Base & import('./docs').DocEvent)
   | (Base & import('./client').NoticeEvent)
+  | (Base & import('./sla').SlaEvent)
+  | (Base & import('./views').ViewEvent)
+  | (Base & import('./playbooks').PlaybookEvent)
   | (Base & {
       type: 'EXC_RESOLVE';
       exceptionId: string;
