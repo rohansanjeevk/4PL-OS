@@ -11,9 +11,9 @@ Read `docs/ARCHITECTURE.md` before changing the kernel.
 - `pnpm build:artifact` – single-file `bundle.html` (Parcel + html-inline) for the Claude artifact
 - `pnpm check` / `pnpm check <name>` – headless engine checks in `tests/logic` (they print findings; they are
   diagnostics, not a pass/fail suite)
-- `pnpm check worktest`, `metricstest`, `explaintest`, `billingtest`, `dndtest` – asserting tests
-  (workspaces and My work; the metrics catalogue; the change explainer and journey stages; client billing;
-  demurrage and detention)
+- `pnpm check worktest`, `metricstest`, `explaintest`, `billingtest`, `dndtest`, `valuetest` – asserting
+  tests (workspaces and My work; the metrics catalogue; the change explainer and journey stages; client
+  billing; demurrage and detention; value delivered)
 - `python3 tests/browser/smoke6.py` – regression walk-through of the built bundle (needs Playwright for
   Python and a fresh `pnpm build:artifact`)
 
@@ -39,8 +39,9 @@ Read `docs/ARCHITECTURE.md` before changing the kernel.
 9. **One definition per figure.** A measure shown on any screen is defined in `kernel/metrics.ts` and read
    from there; do not compute the same figure a second way inside a screen. A rate or a median is shown with
    its range, and a change is called real only by `change()`.
-10. **Margin is internal.** Revenue, cost and margin never appear in anything a client can see.
-11. Plain interface text: sentence case, no jargon, numbers with units. Chart colours and rules are in
+10. **Measured and estimated figures are never added together**, and an estimate states its assumption.
+11. **Margin is internal.** Revenue, cost and margin never appear in anything a client can see.
+12. Plain interface text: sentence case, no jargon, numbers with units. Chart colours and rules are in
    `docs/ARCHITECTURE.md`.
 
 ## Two environments, one codebase

@@ -2,6 +2,15 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.7.0 – slice 16: value delivered (2026-12-15)
+
+Published artifact version: `1797343897-80ec`. Closes #27.
+
+- `kernel/value.ts`: what the OS delivered in a period, each figure traceable to its records: overbilling caught by freight audit (measured), delay cost avoided by approved ops-room plans at the twin's estimate (estimated, with its assumption stated and the outcome so far), early warnings raised (measured count), manual work replaced (measured counts, hours estimated from editable minutes)
+- Measured and estimated rupees are shown side by side and never added together
+- Value delivered tab in Analytics, scoped by the period and client filters
+- `valuetest`: 12 assertions; `smoke21` browser walk-through
+
 ## 0.6.0 – slice 15: demurrage and detention clock (2026-12-15)
 
 Published artifact version: `1797343269-8230`. Closes #13.
