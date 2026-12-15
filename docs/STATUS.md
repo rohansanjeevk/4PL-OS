@@ -23,7 +23,7 @@ The owner asked each session to choose its own order. Artifact session, as of 20
 5. ~~#27 value delivered~~ (done)
 6. ~~#28 process map~~ (done)
 7. ~~#14 stock at risk~~, ~~#15 stress test~~ (done)
-8. The rest in number order
+8. ~~#16 consolidation finder~~ (done); the rest in number order
 
 Code session: #7 first, then #42 (preview deployments), then number order.
 
@@ -133,6 +133,9 @@ Newest first, a few lines each: what was done, what was left, what to do next.
   to asserting tests; type-checking the test files. Branch protection on `main` set at the owner's choice
   (five required checks, up to date with `main`, admins may bypass); a probe PR (#47) with one failing test
   was reported BLOCKED, then closed. Next: #42.
+- **2026-12-15 · artifact** – Built slice 20 (#16): consolidation finder in Orders. No new events or
+  contracts; `orders.ts` gained `unitCapacityKg`. Not done: open orders are not offered for loads already
+  being planned; groups never mix clients. Next: #17, #18.
 - **2026-12-15 · artifact** – Built slice 19 (#15) under CI for the first time: unit test in the `_ok`
   style, a Playwright spec, merge after the five checks. Locally the Playwright browser could not be
   downloaded (the host is blocked here), so the specs ran against the preinstalled Chromium through an
