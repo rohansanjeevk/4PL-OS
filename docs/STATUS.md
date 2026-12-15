@@ -18,7 +18,7 @@ The owner asked each session to choose its own order. Artifact session, as of 20
 
 1. ~~#36, #29, #26 analytics core~~ (done)
 2. ~~#24 and #25: change explainer, where the hours go~~ (done)
-3. #1 client billing and margin
+3. ~~#1 client billing and margin~~ (done)
 4. #13 demurrage and detention clock
 5. #27 value delivered
 6. #28 process map
@@ -32,6 +32,11 @@ Code session: #7 first, then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-15 · artifact** – Slice 14 merged. New events in `kernel/billing.ts` (`CLIENT_RATE_SET`,
+  `CLIENT_INVOICE_DRAFTED`, `CLIENT_INVOICE_DECIDED`) on the `_billing` aggregate. `KernelApi` gained
+  `clientRates`, `clientInvoices`, `billRow`, `saveClientRate`, `draftClientInvoice`, `decideClientInvoice`.
+  `buildRows` takes an optional `revenueOf`; `Row` has `revenueInr`. Margin is internal: never add it to
+  anything a client sees (report pack, tracking view, portal).
 - **2026-12-15 · artifact** – Slice 13 merged. `kernel/explain.ts` adds `explain`, `clearest`, `sentence`
   (change decomposition) and `spans`, `stageStats` (journey stages from milestones). The stage mapping
   in `stageOf` must be extended if a new milestone code or mode is introduced.
@@ -53,6 +58,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797342339-32af` | slice 14 merge | 2026-12-15 | Slice 14: client billing and margin (#1) |
 | `1797340675-6e70` | `1c8507e` | 2026-12-15 | Slice 13: change explainer, where the hours go (#24, #25) |
 | `1797340171-c117` | `2ca75f6` | 2026-12-15 | Slice 12: analytics core (#26, #29, #36) |
 | `1797331025-6b3d` | `4bbc0d8` | 2026-12-15 | Slice 11: live workspace and My work |
@@ -65,6 +71,9 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-15 · artifact** – Built and published slice 14 (#1) through a pull request. Checks:
+  `billingtest` and the three earlier asserting tests, `smoke19` and four earlier walk-throughs. Not done:
+  rate cards by lane (rates are per client and mode), credit notes, sending an invoice anywhere. Next: #13.
 - **2026-12-15 · artifact** – Built and published slice 13 (#24, #25) through a pull request. Checks:
   `explaintest`, `metricstest`, `smoke18`, `smoke17`, `smoke6`. Next here: #1.
 - **2026-12-15 · artifact** – Filed #13 to #37 (new features and the analytics roadmap). Built and published

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Billing } from './Billing';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, ModeIcon, Stat } from './bits';
@@ -9,7 +10,7 @@ import { AiError, draftDispute, gmailCreateDraft } from '@/kernel/ai';
 import { hash } from '@/kernel/ids';
 import { abs, day, rel } from './format';
 
-type Tab = 'invoices' | 'accruals' | 'cards' | 'fx';
+type Tab = 'invoices' | 'accruals' | 'cards' | 'fx' | 'billing';
 const inr = (v: number) => money(Math.round(v), 'INR');
 const ST: Record<LineStatus, { label: string; tone: string }> = {
   ok: { label: 'Matches', tone: 'text-ok' },
@@ -29,11 +30,13 @@ export function Audit() {
   const k = useKernel();
   const [tab, setTab] = useState<Tab>('invoices');
   const review = k.invoices.filter((i) => i.status === 'Review').length;
+  const draftsN = k.clientInvoices.filter((i) => i.status === 'draft').length;
   const tabs: [Tab, string][] = [
     ['invoices', `Invoices${review ? ` (${review} to review)` : ''}`],
     ['accruals', 'Accruals'],
     ['cards', `Rate cards (${k.rateCards.size})`],
     ['fx', 'Exchange rates'],
+    ['billing', `Client billing${draftsN ? ` (${draftsN} to approve)` : ''}`],
   ];
   return (
     <div className="flex h-full flex-col">
@@ -50,6 +53,7 @@ export function Audit() {
         {tab === 'accruals' && <Accruals />}
         {tab === 'cards' && (k.rateCards.size ? <Cards /> : <Setup />)}
         {tab === 'fx' && <Fx />}
+        {tab === 'billing' && <Billing />}
       </div>
     </div>
   );

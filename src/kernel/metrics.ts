@@ -21,6 +21,7 @@ export interface Row {
   onTime: boolean;
   delayH: number; // delivered minus planned, hours; positive = late
   costInr: number | null; // contract cost of its legs; null when no rate applies
+  revenueInr: number | null; // what the client is charged; null when a leg has no client rate
   kg: number;
   co2Kg: number;
   tkm: number;
@@ -37,6 +38,7 @@ export function buildRows(
   contractFor: (sid: string, seq: number) => LegContract,
   orders: Map<string, OrderState>,
   loads: Map<string, LoadState>,
+  revenueOf?: (s: ShipmentState) => number | null,
 ): Row[] {
   const required = new Map<string, number>();
   for (const l of loads.values()) if (l.shipmentId) required.set(l.shipmentId, Math.min(...l.orderIds.map((id) => orders.get(id)?.requiredAt ?? Infinity)));
@@ -65,6 +67,7 @@ export function buildRows(
       onTime: onTime(s, Number.isFinite(req) ? req : undefined),
       delayH: (s.actualDelivery - s.plannedEta) / H,
       costInr: priced && cost > 0 ? cost : null,
+      revenueInr: revenueOf ? revenueOf(s) : null,
       kg: s.plan.weightKg,
       co2Kg: co2.kg,
       tkm: co2.tkm,
@@ -198,6 +201,48 @@ export const MEASURES: Measure[] = [
       return { value: kg ? p.reduce((a, x) => a + x.costInr!, 0) / kg : null, n: p.length };
     },
     format: (v) => `₹${v.toFixed(v < 10 ? 2 : v < 100 ? 1 : 0)}`,
+  },
+  {
+    id: 'revenue',
+    name: 'Revenue',
+    short: 'Revenue',
+    unit: 'INR',
+    kind: 'sum',
+    definition: 'What clients are charged for the delivered shipments, before GST, worked out from the client rates in force at delivery: carrier cost plus a percentage, or agreed amounts per kg, TEU, km or shipment. A shipment with a leg that no client rate covers is left out, and the count shows how many were priced.',
+    calc: (r) => {
+      const p = r.filter((x) => x.revenueInr != null);
+      return { value: p.length ? p.reduce((a, x) => a + x.revenueInr!, 0) : null, n: p.length };
+    },
+    format: inr,
+  },
+  {
+    id: 'margin',
+    name: 'Gross margin',
+    short: 'Margin',
+    unit: 'INR',
+    kind: 'sum',
+    better: 'high',
+    definition: 'Revenue minus the contract cost of the same shipments. Only shipments with both a revenue and a cost are included. It is a gross figure: it takes no account of staff, systems or overheads.',
+    calc: (r) => {
+      const p = r.filter((x) => x.revenueInr != null && x.costInr != null);
+      return { value: p.length ? p.reduce((a, x) => a + x.revenueInr! - x.costInr!, 0) : null, n: p.length };
+    },
+    format: inr,
+  },
+  {
+    id: 'marginPct',
+    name: 'Gross margin rate',
+    short: 'Margin %',
+    unit: '% of revenue',
+    kind: 'ratio',
+    better: 'high',
+    definition: 'Gross margin divided by revenue, for shipments that have both a revenue and a cost.',
+    calc: (r) => {
+      const p = r.filter((x) => x.revenueInr != null && x.costInr != null);
+      const rev = p.reduce((a, x) => a + x.revenueInr!, 0);
+      return { value: rev ? p.reduce((a, x) => a + x.revenueInr! - x.costInr!, 0) / rev : null, n: p.length };
+    },
+    format: (v) => `${(v * 100).toFixed(1)}%`,
   },
   {
     id: 'co2',
