@@ -30,6 +30,8 @@ type Range = '30' | '60' | '90' | 'mtd';
 
 import { GeneratedViews } from './Evolution';
 import { useDemoCmd } from './demoBus';
+import { Def, Explore } from './Explore';
+import { MEASURE, OTHER_DEFINITIONS, wilson } from '@/kernel/metrics';
 import { emissions, fmtKg, HUB_KG_PER_T, INTENSITY, type Emissions } from '@/kernel/carbon';
 
 function EmissionsView({ em }: { em: Emissions }) {
@@ -102,7 +104,7 @@ export function Analytics() {
   }, [range, client, mode, k.now]);
   const allShips = useMemo(() => (k.archived.size ? new Map([...k.archived, ...k.shipments]) : k.shipments), [k.archived, k.shipments]);
   const a = useMemo(() => compute(f, allShips, k.exceptions, k.invoices, k.contractFor, k.orders, k.loads), [f, allShips, k.exceptions, k.invoices, k.contractFor, k.orders, k.loads]);
-  const [tab, setTab] = useState<'dash' | 'report' | 'gen' | 'co2'>('dash');
+  const [tab, setTab] = useState<'dash' | 'explore' | 'report' | 'gen' | 'co2'>('dash');
   const em = useMemo(() => emissions(allShips.values(), f), [allShips, f]);
 
   useDemoCmd<'co2' | 'dash' | 'report' | 'gen'>('analytics-tab', (t) => {
@@ -149,6 +151,7 @@ export function Analytics() {
           {(
             [
               ['dash', 'Dashboard'],
+              ['explore', 'Explore'],
               ['co2', 'Emissions'],
               ['report', 'Client report pack'],
               ['gen', 'Generated views'],
@@ -160,13 +163,14 @@ export function Analytics() {
           ))}
         </div>
       </div>
-      <div className="min-h-0 flex-1">{tab === 'dash' ? <Dashboard a={a} f={f} /> : tab === 'gen' ? <GeneratedViews /> : tab === 'co2' ? <EmissionsView em={em} /> : <Report a={a} f={f} />}</div>
+      <div className="min-h-0 flex-1">{tab === 'dash' ? <Dashboard a={a} f={f} /> : tab === 'explore' ? <Explore f={f} ships={allShips} /> : tab === 'gen' ? <GeneratedViews /> : tab === 'co2' ? <EmissionsView em={em} /> : <Report a={a} f={f} />}</div>
     </div>
   );
 }
 
 function Dashboard({ a, f }: { a: A; f: Filter }) {
   const k = useKernel();
+  const [otLo, otHi] = wilson(a.onTimeN, a.delivered.length);
   if (!a.delivered.length)
     return (
       <Empty title="Nothing delivered in this range yet">
@@ -188,11 +192,11 @@ function Dashboard({ a, f }: { a: A; f: Filter }) {
         </p>
       </div>
       <div className="grid grid-cols-2 border-b border-line bg-panel md:grid-cols-5">
-        <Tile label="On time" value={pct(a.otif)} sub={`${a.onTimeN} of ${a.delivered.length} delivered`} />
-        <Tile label="Median delivery vs plan" value={Number.isFinite(a.medianDelayH) ? signedH(a.medianDelayH) : '—'} sub="positive = late" />
-        <Tile label="Freight cost" value={inr(a.costTotalInr)} sub={Number.isFinite(a.costPerKg) ? `${inr(a.costPerKg)} per kg shipped` : 'at contract rates'} />
-        <Tile label="Exceptions opened" value={String(a.excOpened)} sub={a.resolveMedianH != null ? `median ${dur(a.resolveMedianH * 3600_000)} to resolve` : a.ackMedianH != null ? `median ${dur(a.ackMedianH * 3600_000)} to acknowledge` : 'none worked yet'} />
-        <Tile label="Overbilling caught" value={inr(a.overbilledInr)} sub={a.recoveredInr ? `${inr(a.recoveredInr)} recovered` : `${a.invoicesN} invoices audited`} />
+        <Tile label="On time" value={pct(a.otif)} sub={`${a.onTimeN} of ${a.delivered.length} delivered · likely range ${Math.round(otLo * 100)} to ${Math.round(otHi * 100)}%`} def={MEASURE.onTime} />
+        <Tile label="Median delivery vs plan" value={Number.isFinite(a.medianDelayH) ? signedH(a.medianDelayH) : '—'} sub="positive = late" def={MEASURE.delay} />
+        <Tile def={MEASURE.cost} label="Freight cost" value={inr(a.costTotalInr)} sub={Number.isFinite(a.costPerKg) ? `${inr(a.costPerKg)} per kg shipped` : 'at contract rates'} />
+        <Tile def={OTHER_DEFINITIONS.excOpened} label="Exceptions opened" value={String(a.excOpened)} sub={a.resolveMedianH != null ? `median ${dur(a.resolveMedianH * 3600_000)} to resolve` : a.ackMedianH != null ? `median ${dur(a.ackMedianH * 3600_000)} to acknowledge` : 'none worked yet'} />
+        <Tile def={OTHER_DEFINITIONS.overbilled} label="Overbilling caught" value={inr(a.overbilledInr)} sub={a.recoveredInr ? `${inr(a.recoveredInr)} recovered` : `${a.invoicesN} invoices audited`} />
       </div>
 
       <div className="grid gap-px bg-line xl:grid-cols-2">
@@ -247,10 +251,13 @@ function BackfillButton() {
   );
 }
 
-function Tile({ label, value, sub }: { label: string; value: string; sub?: string }) {
+function Tile({ label, value, sub, def }: { label: string; value: string; sub?: string; def?: { name: string; definition: string } }) {
   return (
     <div className="border-r border-line px-4 py-3 last:border-r-0">
-      <div className="text-[11.5px] text-muted">{label}</div>
+      <div className="text-[11.5px] text-muted">
+        {label}
+        {def && <Def name={def.name} text={def.definition} />}
+      </div>
       <div className="mt-0.5 text-[24px] font-semibold leading-none">{value}</div>
       {sub && <div className="mt-1 text-[11.5px] text-muted">{sub}</div>}
     </div>
@@ -647,7 +654,8 @@ function buildReport(clientId: string, a: A, f: Filter, k: ReturnType<typeof use
     lines.push('Calculated per leg as tonne-km × a well-to-wheel intensity for the mode, plus hub handling, following the structure of ISO 14083 and the GLEC Framework. Intensities are indicative, not carrier-reported.');
   }
   lines.push('');
-  lines.push(`On time means delivered within the mode's grace of plan (ocean 24 h, air 6 h, road 4 h), or by the order's required date where one exists. Costs are at contracted rates, converted to INR at the rates in force on ${day(Date.now())}.`);
+  lines.push('## How these figures are calculated');
+  for (const id of ['onTime', 'delay', 'cost', 'co2']) lines.push(`- **${MEASURE[id].name}.** ${MEASURE[id].definition}`);
   return lines.join('\n');
 }
 
