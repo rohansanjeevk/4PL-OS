@@ -33,6 +33,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `carbon.ts` | Tonne-km × intensity emissions per leg |
 | `intake.ts`, `ai.ts` | Document, email and spreadsheet intake; every model call and connector call |
 | `orders.ts` | Orders, loads, tendering, carrier ranking, FX |
+| `process.ts` | The paths shipments actually took, from the event log: traces, a directly-follows graph, variants, each leg against its plan, and where to draw it |
 | `value.ts` | What the OS delivered in a period: measured and estimated figures, kept apart, each with its evidence |
 | `dnd.ts` | Demurrage and detention clocks per ocean container leg, their cost and forecast, and the free-time exception |
 | `billing.ts` | The sell side: client rates, revenue and margin per shipment, client invoices approved by a person |
@@ -88,6 +89,7 @@ strategy text itself is rewritten. Everything is an event, so the whole history 
 
 - Dense operations layout; system font stack; tabular numbers.
 - Chart series colours `#257de0` and `#f47230`; status colours (red, amber, green) are reserved for status.
+  An amount shown on a mark uses one hue from light to dark (`--q1` to `--q5`), never a rainbow.
   One axis per chart, a legend for two or more series, hover detail on every mark.
 - Sentence case, plain words, units on numbers.
 

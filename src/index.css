@@ -26,6 +26,12 @@
   --aibg: light-dark(#e2e9f8, #1b2440);
   --s1: light-dark(#257de0, #338ced);
   --s2: light-dark(#f47230, #e76624);
+  /* one hue, light to dark: an amount on a mark (the process map's hours) */
+  --q1: light-dark(#94bbeb, #1f4675);
+  --q2: light-dark(#6aa2e6, #255c9f);
+  --q3: light-dark(#3f88df, #2c76cf);
+  --q4: light-dark(#1c62b8, #5ea6f3);
+  --q5: light-dark(#0e3a74, #b8d7fb);
   --grid: light-dark(#e7e4dc, #2c2e33);
   --axis: light-dark(#c2bfb6, #4a4c52);
   /* shadcn compatibility */

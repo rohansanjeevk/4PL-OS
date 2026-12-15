@@ -220,6 +220,7 @@ export function script(id: string, plan: ShipmentPlan, injected: Extract<KernelE
   const doc = W.docRisk(plan.clientId);
 
   let carry = 0;
+  let prevEnd = -Infinity; // when the leg before really finished
   for (const l of plan.legs) {
     const inj = injected.filter((d) => d.legSeq === l.seq);
     const mits = mitigations.filter((g) => g.legSeq === l.seq);
@@ -229,6 +230,8 @@ export function script(id: string, plan: ShipmentPlan, injected: Extract<KernelE
     const gapIdx = r() < 0.07 ? 1 + Math.floor(r() * Math.max(1, l.milestones.length - 2)) : -1;
     // handover slack absorbs part of the delay carried in from the previous leg
     carry = carry > 0 ? carry * (0.55 + r() * 0.3) : carry;
+    // but a leg cannot start before the one ahead of it has finished: allow a few hours to hand over
+    if (prevEnd > -Infinity) carry = Math.max(carry, (prevEnd + 4 * H - l.milestones[0].plannedAt) / H);
     l.milestones.forEach((m, mi) => {
       const tm = m.plannedAt + carry * H; // when this step is really happening
       const cm = W.carrier(l.partyId, tm);
@@ -322,6 +325,7 @@ export function script(id: string, plan: ShipmentPlan, injected: Extract<KernelE
       }
       carry += Math.max(-6, noise) + extra;
       const at = Math.round(m.plannedAt + carry * H);
+      prevEnd = at;
       // estimates: big delays become known ahead of time, but carriers differ in how much of it they admit
       // what would have been announced without any lever decides how many random draws are used,
       // so pulling a lever changes that step and nothing else about the shipment's luck

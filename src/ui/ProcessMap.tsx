@@ -1,0 +1,532 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useKernel } from '@/kernel/kernel';
+import { PARTY } from '@/kernel/ref';
+import type { Filter } from '@/kernel/analytics';
+import { DIMENSION, OTHER_DEFINITIONS, buildRows } from '@/kernel/metrics';
+import { layout, nodeTitle, processMap, type PEdge, type PNode, type ProcessMap, type Variant } from '@/kernel/process';
+import type { ShipmentState } from '@/kernel/types';
+import { useUi } from './Shell';
+import { Def, Drill } from './Explore';
+import { Btn, Empty, cx } from './bits';
+import { day } from './format';
+
+const hrs = (h: number) => (Math.abs(h) >= 48 ? `${(h / 24).toFixed(1)} d` : `${h.toFixed(Math.abs(h) < 10 ? 1 : 0)} h`);
+const pct = (v: number) => `${Math.round(v * 100)}%`;
+const rng = (lo: number, hi: number) => `${Math.round(lo * 100)} to ${Math.round(hi * 100)}%`;
+const plural = (n: number, w: string) => `${n.toLocaleString('en-IN')} ${w}${n === 1 ? '' : 's'}`;
+
+// one hue, light to dark: the hours on a connection
+const RAMP = ['var(--q1)', 'var(--q2)', 'var(--q3)', 'var(--q4)', 'var(--q5)'];
+const SCALE = {
+  time: { name: 'Time between the two steps', cuts: [6, 24, 72, 168], labels: ['under 6 h', '6 to 24 h', '1 to 3 days', '3 to 7 days', 'over 7 days'] },
+  over: { name: 'Time over plan', cuts: [0.5, 3, 6, 12], labels: ['on or under plan', 'up to 3 h over', '3 to 6 h over', '6 to 12 h over', 'more than 12 h over'] },
+};
+type Colour = keyof typeof SCALE;
+const bucket = (v: number, cuts: number[]) => cuts.filter((c) => v >= c).length;
+
+type Sel = { kind: 'node' | 'edge' | 'variant' | 'carrier'; key: string };
+const DETAIL = [
+  ['main', 'Main paths'],
+  ['most', 'Most paths'],
+  ['all', 'Every path'],
+] as const;
+
+/** The paths delivered shipments actually took, drawn from the event log and set against the plan. */
+export function ProcessMapView({ f, ships }: { f: Filter; ships: Map<string, ShipmentState> }) {
+  const k = useKernel();
+  const ui = useUi();
+  const [lane, setLane] = useState('');
+  const [carrier, setCarrier] = useState('');
+  const [detail, setDetail] = useState<(typeof DETAIL)[number][0]>('main');
+  const [colour, setColour] = useState<Colour>('time');
+  const [sel, setSel] = useState<Sel | null>(null);
+  const [allVariants, setAllVariants] = useState(false);
+  const [table, setTable] = useState(false);
+
+  const all = useMemo(() => buildRows(f, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads), [f, ships, k.exceptions, k.contractFor, k.orders, k.loads]);
+  const lanes = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const r of all) m.set(DIMENSION.lane.key(r), (m.get(DIMENSION.lane.key(r)) ?? 0) + 1);
+    return [...m].sort((a, b) => b[1] - a[1]);
+  }, [all]);
+  const carriers = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const r of all) for (const id of new Set(r.s.legs.map((l) => l.partyId))) m.set(id, (m.get(id) ?? 0) + 1);
+    return [...m].sort((a, b) => b[1] - a[1]);
+  }, [all]);
+  const rows = useMemo(() => all.filter((r) => (!lane || DIMENSION.lane.key(r) === lane) && (!carrier || r.s.legs.some((l) => l.partyId === carrier))), [all, lane, carrier]);
+  const map = useMemo(() => processMap(rows), [rows]);
+  // a selection made under one set of filters means nothing under another. The clock ticking does not
+  // clear it: the map is redrawn from the same shipments and the selection is looked up again by its key.
+  useEffect(() => {
+    setSel(null);
+  }, [lane, carrier, f.client, f.mode]);
+  const mapRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    // a path is chosen from the table underneath: bring the map, where it is traced, back into view
+    if (sel?.kind === 'variant') mapRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, [sel]);
+
+  const minN = detail === 'all' ? 1 : detail === 'most' ? Math.max(1, Math.ceil(map.n * 0.01)) : Math.max(2, Math.ceil(map.n * 0.05));
+  const selVariant = sel?.kind === 'variant' ? map.variants.find((v) => v.key === sel.key) : undefined;
+  const onPath = useMemo(() => {
+    if (!selVariant) return null;
+    const s = new Set<string>();
+    for (let i = 1; i < selVariant.nodes.length; i++) s.add(`${selVariant.nodes[i - 1]}>${selVariant.nodes[i]}`);
+    return s;
+  }, [selVariant]);
+  const shown = useMemo(() => map.edges.filter((e) => e.n >= minN || onPath?.has(e.key) || (sel?.kind === 'edge' && sel.key === e.key)), [map, minN, onPath, sel]);
+  const hidden = map.edges.length - shown.length;
+
+  const picked: { title: string; ids: string[] } | null = useMemo(() => {
+    if (!sel) return null;
+    if (sel.kind === 'node') {
+      const n = map.nodes.find((x) => x.id === sel.key);
+      return n ? { title: nodeTitle(n.id), ids: n.ids } : null;
+    }
+    if (sel.kind === 'edge') {
+      const e = map.edges.find((x) => x.key === sel.key);
+      return e ? { title: `${nodeTitle(e.from)} → ${nodeTitle(e.to)}`, ids: e.ids } : null;
+    }
+    if (sel.kind === 'variant') return selVariant ? { title: `${selVariant.journey}: ${selVariant.note}`, ids: selVariant.ids } : null;
+    const c = map.carriers.find((x) => x.partyId === sel.key);
+    return c ? { title: `${c.name}: legs that left the plan`, ids: c.ids } : null;
+  }, [sel, map, selVariant]);
+  const idsKey = picked?.ids.join(',') ?? '';
+  // kept the same object while the same shipments are picked, so the list does not jump back into view on every clock tick
+  const group = useMemo(() => {
+    if (!picked) return null;
+    const s = new Set(picked.ids);
+    return { key: sel!.key, label: picked.title, rows: rows.filter((r) => s.has(r.id)), cells: {} };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sel?.kind, sel?.key, idsKey]);
+  const drill = group && picked && (
+    <Drill
+      g={group}
+      title={picked.title}
+      onClose={() => setSel(null)}
+      onOpenList={(ids) => {
+        ui.setShipFilter({ ids: ids.join(','), idsLabel: `Process map: ${picked.title}` });
+        ui.go('shipments');
+      }}
+    />
+  );
+
+  const field = 'h-7 max-w-[240px] rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
+  const filters = (
+    <div className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-2">
+      <select aria-label="Lane" value={lane} onChange={(e) => setLane(e.target.value)} className={field}>
+        <option value="">All lanes</option>
+        {lanes.map(([key, n]) => (
+          <option key={key} value={key}>
+            {DIMENSION.lane.label(key)} ({n})
+          </option>
+        ))}
+      </select>
+      <select aria-label="Carrier" value={carrier} onChange={(e) => setCarrier(e.target.value)} className={field}>
+        <option value="">All carriers</option>
+        {carriers.map(([id, n]) => (
+          <option key={id} value={id}>
+            {PARTY[id]?.name ?? id} ({n})
+          </option>
+        ))}
+      </select>
+      {(lane || carrier) && (
+        <Btn
+          onClick={() => {
+            setLane('');
+            setCarrier('');
+          }}
+        >
+          Clear
+        </Btn>
+      )}
+      <span className="text-[12px] text-muted">Client and mode are set at the top of the page.</span>
+    </div>
+  );
+
+  if (!map.n)
+    return (
+      <div className="h-full overflow-y-auto">
+        {filters}
+        <Empty title="No delivered shipments in this view">The map is drawn from shipments delivered in the period. Widen the period or clear a filter.</Empty>
+      </div>
+    );
+
+  const top = map.variants.slice(0, 5).reduce((a, v) => a + v.n, 0);
+  const slow = map.edges.filter((e) => e.planned && e.overH != null && e.n >= 6).sort((a, b) => b.overH! - a.overH!)[0];
+  const variants = allVariants ? map.variants : map.variants.slice(0, 8);
+  const head = 'border-b border-line px-3 py-1.5 text-[11.5px] font-medium text-muted';
+  const cell = 'border-b border-line px-3 py-1.5';
+  const is = (kind: Sel['kind'], key: string) => sel?.kind === kind && sel.key === key;
+  const toggle = (kind: Sel['kind'], key: string) => setSel(is(kind, key) ? null : { kind, key });
+
+  return (
+    <div className="h-full overflow-y-auto">
+      <div className="border-b border-line bg-raise px-5 py-4">
+        <div className="text-[12px] text-muted">
+          Process map · {plural(map.n, 'shipment')} delivered {day(f.from)} to {day(f.to)}
+        </div>
+        <h2 className="mt-0.5 max-w-[110ch] text-[18px] font-semibold leading-snug">
+          {map.followed.n.toLocaleString('en-IN')} of {plural(map.n, 'shipment')} followed the planned steps from start to finish ({pct(map.followed.rate)}, range {rng(map.followed.lo, map.followed.hi)}).
+          <Def name={OTHER_DEFINITIONS.followedPlan.name} text={OTHER_DEFINITIONS.followedPlan.definition} />
+        </h2>
+        <p className="mt-1 max-w-[110ch] text-[12.5px] text-muted">
+          They took {plural(map.variants.length, 'different path')}; the {Math.min(5, map.variants.length)} most common carry {pct(top / map.n)} of them.
+          {slow && slow.overH! > 0.5 ? ` The planned step running furthest over is ${nodeTitle(slow.from).toLowerCase()} to ${nodeTitle(slow.to).toLowerCase()}: ${hrs(slow.overH!)} over plan on the middle shipment.` : ' No planned step is running meaningfully over its plan.'}
+          {map.loops.length > 0 && ` Shipments came back to the same step ${plural(map.loops.reduce((a, l) => a + l.n, 0), 'time')}, most often ${nodeTitle(map.loops[0].node).toLowerCase()}.`}
+        </p>
+      </div>
+      {k.workspace === 'sandbox' && <p className="border-b border-line bg-amberbg px-5 py-1.5 text-[12px] text-amber">Sandbox: these shipments and their events are simulated.</p>}
+      {filters}
+
+      <section ref={mapRef} className="border-b border-line px-5 py-3">
+        <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="flex items-center gap-1" role="group" aria-label="How many paths to draw">
+            {DETAIL.map(([v, l]) => (
+              <button key={v} onClick={() => setDetail(v)} aria-pressed={detail === v} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', detail === v ? 'bg-ink text-bg' : 'border border-line bg-raise hover:bg-hover')}>
+                {l}
+              </button>
+            ))}
+          </div>
+          <label className="flex items-center gap-1.5 text-[12.5px]">
+            <span className="text-muted">Colour shows</span>
+            <select value={colour} onChange={(e) => setColour(e.target.value as Colour)} className={field} aria-label="What the colour of a connection shows">
+              <option value="time">time between the two steps</option>
+              <option value="over">time over plan</option>
+            </select>
+          </label>
+          <span className="text-[12px] text-muted">
+            {detail === 'all' ? 'Every connection is drawn.' : `Drawn: connections taken by at least ${plural(minN, 'shipment')}.`} {hidden > 0 && `${plural(hidden, 'rarer connection')} not drawn.`}
+          </span>
+        </div>
+        <Diagram map={map} edges={shown} colour={colour} sel={sel} onPath={onPath} onSelect={(kind, key) => toggle(kind, key)} />
+        <button className="mt-2 text-[12.5px] text-muted hover:text-ink hover:underline" onClick={() => setTable((v) => !v)} aria-expanded={table}>
+          {table ? '▾' : '▸'} The same connections as a table
+        </button>
+        {table && (
+          <div className="mt-2 max-h-[360px] max-w-[1100px] overflow-auto">
+            <table className="w-full border-collapse text-[12.5px]">
+              <thead className="sticky top-0 bg-bg">
+                <tr>
+                  <th className={cx(head, 'text-left')}>From</th>
+                  <th className={cx(head, 'text-left')}>To</th>
+                  <th className={cx(head, 'text-right')}>Shipments</th>
+                  <th className={cx(head, 'text-right')}>Middle shipment</th>
+                  <th className={cx(head, 'text-right')}>Middle half</th>
+                  <th className={cx(head, 'text-right')}>Planned</th>
+                  <th className={cx(head, 'text-right')}>Against plan</th>
+                </tr>
+              </thead>
+              <tbody>
+                {map.edges.map((e) => (
+                  <tr key={e.key} className={cx('cursor-pointer hover:bg-raise', is('edge', e.key) && 'bg-sel')} onClick={() => toggle('edge', e.key)}>
+                    <td className={cell}>{nodeTitle(e.from)}</td>
+                    <td className={cell}>{nodeTitle(e.to)}</td>
+                    <td className={cx(cell, 'tnum text-right')}>{e.n}</td>
+                    <td className={cx(cell, 'tnum text-right')}>{hrs(e.medianH)}</td>
+                    <td className={cx(cell, 'tnum text-right text-muted')}>
+                      {hrs(e.p25)} to {hrs(e.p75)}
+                    </td>
+                    <td className={cx(cell, 'tnum text-right')}>{e.plannedH == null ? <span className="text-muted">not in any plan</span> : hrs(e.plannedH)}</td>
+                    <td className={cx(cell, 'tnum text-right')}>{e.overH == null ? '—' : `${e.overH > 0 ? '+' : e.overH < 0 ? '−' : ''}${hrs(Math.abs(e.overH))}`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {sel?.kind !== 'carrier' && drill}
+
+      <section className="border-b border-line px-5 py-3">
+        <h3 className="text-[14px] font-semibold">The paths taken</h3>
+        <p className="mt-0.5 max-w-[110ch] text-[12.5px] text-muted">Each row is one distinct sequence of steps. Select a row to trace it on the map and list its shipments under it. The time is from the first reported step to the last.</p>
+        <div className="mt-2 max-w-[1100px] overflow-x-auto">
+          <table className="w-full border-collapse text-[12.5px]">
+            <thead>
+              <tr>
+                <th className={cx(head, 'text-left')}>Journey</th>
+                <th className={cx(head, 'text-left')}>Against the plan</th>
+                <th className={cx(head, 'text-right')}>Shipments</th>
+                <th className={cx(head, 'w-[250px] text-left')}>Share, with its range</th>
+                <th className={cx(head, 'text-right')}>Middle shipment</th>
+                <th className={cx(head, 'text-right')}>Middle half</th>
+              </tr>
+            </thead>
+            <tbody>
+              {variants.map((v) => (
+                <VariantRow key={v.key} v={v} max={map.variants[0].hi} on={is('variant', v.key)} onClick={() => toggle('variant', v.key)} cell={cell} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {map.variants.length > 8 && (
+          <div className="mt-1.5 flex items-center gap-3 text-[12px] text-muted">
+            <span>{allVariants ? `All ${map.variants.length} paths.` : `The 8 most common of ${map.variants.length} paths, covering ${pct(variants.reduce((a, v) => a + v.n, 0) / map.n)} of shipments.`}</span>
+            <Btn onClick={() => setAllVariants((x) => !x)}>{allVariants ? 'Show the top 8' : `Show all ${map.variants.length}`}</Btn>
+          </div>
+        )}
+      </section>
+
+      <section className="border-b border-line px-5 py-3">
+        <h3 className="text-[14px] font-semibold">
+          Leaving the plan, by carrier
+          <Def name={OTHER_DEFINITIONS.followedPlan.name} text={OTHER_DEFINITIONS.followedPlan.definition} />
+        </h3>
+        <p className="mt-0.5 max-w-[110ch] text-[12.5px] text-muted">Counted leg by leg against the carrier of that leg. A leg can appear under more than one reason. With few legs the range is wide: read the range, not the percentage.</p>
+        <div className="mt-2 max-w-[1100px] overflow-x-auto">
+          <table className="w-full border-collapse text-[12.5px]">
+            <thead>
+              <tr>
+                <th className={cx(head, 'text-left')}>Carrier</th>
+                <th className={cx(head, 'text-right')}>Legs</th>
+                <th className={cx(head, 'text-right')}>Left the plan</th>
+                <th className={cx(head, 'w-[270px] text-left')}>Share of legs, with its range</th>
+                <th className={cx(head, 'text-right')}>Step not reported</th>
+                <th className={cx(head, 'text-right')}>Steps out of order</th>
+                <th className={cx(head, 'text-right')}>
+                  Further delay
+                  <Def name={OTHER_DEFINITIONS.delayAnnounced.name} text={OTHER_DEFINITIONS.delayAnnounced.definition} align="right" />
+                </th>
+                <th className={cx(head, 'text-right')}>Disruption or intervention</th>
+              </tr>
+            </thead>
+            <tbody>
+              {map.carriers.map((c) => (
+                <tr key={c.partyId} className={cx(c.off > 0 && 'cursor-pointer', 'hover:bg-raise', is('carrier', c.partyId) && 'bg-sel')} onClick={() => c.off > 0 && toggle('carrier', c.partyId)}>
+                  <td className={cell}>{c.name}</td>
+                  <td className={cx(cell, 'tnum text-right')}>{c.legs}</td>
+                  <td className={cx(cell, 'tnum text-right')}>{c.off}</td>
+                  <td className={cell}>
+                    <RateBar rate={c.rate} lo={c.lo} hi={c.hi} max={1} faint={c.legs < 8} />
+                  </td>
+                  <td className={cx(cell, 'tnum text-right')}>{c.notReported || ''}</td>
+                  <td className={cx(cell, 'tnum text-right')}>{c.outOfOrder || ''}</td>
+                  <td className={cx(cell, 'tnum text-right')}>{c.delayed || ''}</td>
+                  <td className={cx(cell, 'tnum text-right')}>{c.other || ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {sel?.kind === 'carrier' && drill}
+    </div>
+  );
+}
+
+/** A share drawn against a common scale, with the range it could plausibly lie in. */
+function RateBar({ rate, lo, hi, max, faint }: { rate: number; lo: number; hi: number; max: number; faint?: boolean }) {
+  const x = (v: number) => Math.max(0, Math.min(100, (v / max) * 100));
+  return (
+    <div className="flex items-center gap-2">
+      <div className="relative h-[14px] min-w-0 flex-1">
+        <div className="absolute inset-y-[2px] left-0" style={{ width: `${Math.max(x(rate), 0.6)}%`, background: 'var(--s1)', borderRadius: '0 4px 4px 0', opacity: faint ? 0.45 : 1 }} />
+        <div className="absolute top-1/2 h-px -translate-y-1/2 bg-ink" style={{ left: `${x(lo)}%`, width: `${Math.max(0, x(hi) - x(lo))}%` }} />
+      </div>
+      <span className="tnum w-[118px] shrink-0 whitespace-nowrap text-[12px]">
+        {pct(rate)} <span className="text-muted">({rng(lo, hi)})</span>
+      </span>
+    </div>
+  );
+}
+
+function VariantRow({ v, max, on, onClick, cell }: { v: Variant; max: number; on: boolean; onClick: () => void; cell: string }) {
+  return (
+    <tr className={cx('cursor-pointer hover:bg-raise', on && 'bg-sel')} onClick={onClick} aria-selected={on}>
+      <td className={cx(cell, 'whitespace-nowrap')}>{v.journey}</td>
+      <td className={cx(cell, v.asPlanned ? 'text-muted' : '')}>{v.note.charAt(0).toUpperCase() + v.note.slice(1)}</td>
+      <td className={cx(cell, 'tnum text-right')}>{v.n}</td>
+      <td className={cell}>
+        <RateBar rate={v.share} lo={v.lo} hi={v.hi} max={max} />
+      </td>
+      <td className={cx(cell, 'tnum whitespace-nowrap text-right')}>{hrs(v.medianH)}</td>
+      <td className={cx(cell, 'tnum whitespace-nowrap text-right text-muted')}>{v.n > 1 ? `${hrs(v.p25)} to ${hrs(v.p75)}` : '—'}</td>
+    </tr>
+  );
+}
+
+// ---------- the drawing ----------
+const NODE_H = 46,
+  ROW_H = 96,
+  PAD_X = 10,
+  PAD_Y = 30;
+const wrap = (label: string): string[] => {
+  if (label.length <= 13) return [label];
+  const w = label.split(' ');
+  let best = 1,
+    gap = Infinity;
+  for (let i = 1; i < w.length; i++) {
+    const g = Math.abs(w.slice(0, i).join(' ').length - w.slice(i).join(' ').length);
+    if (g < gap) {
+      gap = g;
+      best = i;
+    }
+  }
+  return w.length > 1 ? [w.slice(0, best).join(' '), w.slice(best).join(' ')] : [label];
+};
+
+function Diagram({ map, edges, colour, sel, onPath, onSelect }: { map: ProcessMap; edges: PEdge[]; colour: Colour; sel: Sel | null; onPath: Set<string> | null; onSelect: (kind: 'node' | 'edge', key: string) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(1100);
+  const [hover, setHover] = useState<Sel | null>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    ro.observe(el);
+    setWidth(el.clientWidth);
+    return () => ro.disconnect();
+  }, []);
+  const visible = useMemo(() => new Set(edges.flatMap((e) => [e.from, e.to])), [edges]);
+  const L = useMemo(() => layout(map, visible), [map, visible]);
+  const nodes = useMemo(() => map.nodes.filter((n) => L.pos.has(n.id)), [map, L]);
+  const colW = Math.max(104, Math.min(136, (width - 2 * PAD_X) / Math.max(1, L.cols)));
+  const nodeW = colW - 22;
+  const W = L.cols * colW + 2 * PAD_X,
+    Ht = L.lanes * ROW_H - (ROW_H - NODE_H) + 2 * PAD_Y;
+  const at = (id: string) => {
+    const p = L.pos.get(id)!;
+    return { x: PAD_X + p.col * colW + (colW - nodeW) / 2, y: PAD_Y + p.lane * ROW_H, col: p.col, lane: p.lane };
+  };
+  const maxN = Math.max(1, ...edges.map((e) => e.n));
+  const scale = SCALE[colour];
+  const stroke = (e: PEdge) => {
+    const v = colour === 'time' ? e.medianH : e.overH;
+    return v == null ? 'var(--faint)' : RAMP[bucket(v, scale.cuts)];
+  };
+  const focus = hover ?? (sel && (sel.kind === 'node' || sel.kind === 'edge') ? sel : null);
+  const lit = (e: PEdge) => (onPath ? onPath.has(e.key) : !focus ? true : focus.kind === 'edge' ? focus.key === e.key : e.from === focus.key || e.to === focus.key);
+  const nodeLit = (n: PNode) => (onPath ? [...onPath].some((key) => key.startsWith(`${n.id}>`) || key.endsWith(`>${n.id}`)) : !focus ? true : focus.kind === 'node' ? focus.key === n.id || edges.some((e) => (e.from === focus.key && e.to === n.id) || (e.to === focus.key && e.from === n.id)) : edges.some((e) => e.key === focus.key && (e.from === n.id || e.to === n.id)));
+
+  const geometry = (e: PEdge) => {
+    const a = at(e.from),
+      b = at(e.to);
+    const w = Math.max(1.25, (10 * e.n) / maxN);
+    const ah = Math.max(6, w * 0.9 + 4); // arrowhead length
+    const cxA = a.x + nodeW / 2,
+      cxB = b.x + nodeW / 2;
+    if (a.lane === b.lane && b.col === a.col + 1) {
+      const y = a.y + NODE_H / 2;
+      return { w, ah, d: `M${a.x + nodeW},${y} L${b.x - ah},${y}`, tip: [b.x, y], dir: 'right' as const };
+    }
+    if (a.lane === b.lane) {
+      // skipping ahead arcs over the steps in between; going back arcs under them
+      const fwd = b.col > a.col;
+      const span = Math.abs(b.col - a.col);
+      const y0 = fwd ? a.y : a.y + NODE_H;
+      const bend = Math.min(40, 16 + 9 * span) * (fwd ? -1 : 1);
+      const x0 = cxA + (fwd ? 14 : -14),
+        x1 = cxB + (fwd ? -14 : 14);
+      const yEnd = y0 + (fwd ? -ah : ah);
+      return { w, ah, d: `M${x0},${y0} C${x0},${y0 + bend} ${x1},${yEnd + bend} ${x1},${yEnd}`, tip: [x1, y0], dir: fwd ? ('down' as const) : ('up' as const) };
+    }
+    // between rows: leave and arrive vertically, travelling through the gap between the rows
+    const down = b.lane > a.lane;
+    // each end leans toward the other; straight up and down keep to one side each, so a pair does not overlap
+    const lean = b.col > a.col ? 14 : b.col < a.col ? -14 : 0;
+    const x0 = cxA + (lean || (down ? -14 : 14)),
+      x1 = cxB + (lean ? -lean : down ? -14 : 14);
+    const y0 = down ? a.y + NODE_H : a.y,
+      yT = down ? b.y : b.y + NODE_H;
+    const y1 = yT + (down ? -ah : ah);
+    const c = Math.max(16, Math.abs(y1 - y0) * 0.5);
+    return { w, ah, d: `M${x0},${y0} C${x0},${y0 + (down ? c : -c)} ${x1},${y1 + (down ? -c : c)} ${x1},${y1}`, tip: [x1, yT], dir: down ? ('down' as const) : ('up' as const) };
+  };
+  const head = (g: ReturnType<typeof geometry>) => {
+    const [x, y] = g.tip;
+    const h = g.ah,
+      s = Math.max(3.5, g.w * 0.5 + 2.5);
+    return g.dir === 'right' ? `${x},${y} ${x - h},${y - s} ${x - h},${y + s}` : g.dir === 'down' ? `${x},${y} ${x - s},${y - h} ${x + s},${y - h}` : `${x},${y} ${x - s},${y + h} ${x + s},${y + h}`;
+  };
+
+  const he = hover?.kind === 'edge' ? edges.find((e) => e.key === hover.key) : undefined;
+  const hn = hover?.kind === 'node' ? nodes.find((n) => n.id === hover.key) : undefined;
+  const readout = he
+    ? `${nodeTitle(he.from)} → ${nodeTitle(he.to)}: ${plural(he.n, 'shipment')} of ${map.n.toLocaleString('en-IN')}${he.times > he.n ? `, ${he.times} times` : ''}. Middle shipment ${hrs(he.medianH)} (middle half ${hrs(he.p25)} to ${hrs(he.p75)}). ${he.plannedH == null ? 'Not a step in any plan.' : `Planned ${hrs(he.plannedH)}: ${Math.abs(he.overH!) < 0.05 ? 'on plan' : `${hrs(Math.abs(he.overH!))} ${he.overH! > 0 ? 'over' : 'under'}`}.`}`
+    : hn
+      ? `${nodeTitle(hn.id)}: ${plural(hn.n, 'shipment')} of ${map.n.toLocaleString('en-IN')} pass through it${hn.visits > hn.n ? `, ${hn.visits} times in all (some come back to it)` : ''}. ${hn.planned ? '' : 'Not a step in any plan.'}`
+      : 'Hover a step or a connection for its figures. Select one to list its shipments.';
+  const sorted = useMemo(() => [...edges].sort((a, b) => b.n - a.n), [edges]); // thin ones on top, so they can be reached
+
+  return (
+    <div>
+      <div className="mb-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted">
+        <span className="flex items-center gap-1.5">
+          <svg width="44" height="12" aria-hidden>
+            <line x1="0" y1="6" x2="14" y2="6" stroke="var(--muted)" strokeWidth="1.25" />
+            <line x1="20" y1="6" x2="44" y2="6" stroke="var(--muted)" strokeWidth="9" />
+          </svg>
+          thickness: shipments (1 to {maxN})
+        </span>
+        <span className="flex items-center gap-1.5">
+          {scale.name.toLowerCase()}:
+          {scale.labels.map((l, i) => (
+            <span key={l} className="flex items-center gap-1">
+              <span className="inline-block h-2.5 w-4 rounded-[2px]" style={{ background: RAMP[i] }} />
+              {l}
+            </span>
+          ))}
+        </span>
+        <span className="flex items-center gap-1.5">
+          <svg width="26" height="12" aria-hidden>
+            <line x1="0" y1="6" x2="26" y2="6" stroke={colour === 'over' ? 'var(--faint)' : 'var(--muted)'} strokeWidth="2" strokeDasharray="5 4" />
+          </svg>
+          dashed: not a step in any plan{colour === 'over' && ' (no plan to compare, so no colour)'}
+        </span>
+      </div>
+      <div className="min-h-[34px] text-[12.5px] leading-[1.35]" aria-live="polite" data-testid="process-readout">
+        {readout}
+      </div>
+      <div ref={box} className="overflow-x-auto rounded-[5px] border border-line bg-panel">
+        <svg width={W} height={Ht} role="img" aria-label={`Process map: ${nodes.length} steps and ${edges.length} connections across ${map.n} delivered shipments. The same figures are in the table below.`} style={{ display: 'block' }}>
+          <g fill="none">
+            {sorted.map((e) => {
+              const g = geometry(e);
+              const on = lit(e);
+              const chosen = sel?.kind === 'edge' && sel.key === e.key;
+              const c = chosen || hover?.key === e.key ? 'var(--ink)' : stroke(e);
+              return (
+                <g key={e.key} opacity={on ? 1 : 0.12} data-edge={e.key} data-n={e.n} className="cursor-pointer" onMouseEnter={() => setHover({ kind: 'edge', key: e.key })} onMouseLeave={() => setHover(null)} onClick={() => onSelect('edge', e.key)}>
+                  <path d={g.d} stroke="var(--panel)" strokeWidth={g.w + 3} strokeLinecap="butt" />
+                  <path d={g.d} stroke={c} strokeWidth={g.w} strokeLinecap="butt" strokeDasharray={e.planned ? undefined : `${Math.max(5, g.w * 1.6)} ${Math.max(4, g.w * 1.1)}`} />
+                  <polygon points={head(g)} fill={c} />
+                  <path d={g.d} stroke="transparent" strokeWidth={Math.max(14, g.w + 8)} />
+                </g>
+              );
+            })}
+          </g>
+          {nodes.map((n) => {
+            const p = at(n.id);
+            const lines = wrap(n.label);
+            const chosen = sel?.kind === 'node' && sel.key === n.id;
+            const on = nodeLit(n);
+            return (
+              <g key={n.id} transform={`translate(${p.x},${p.y})`} opacity={on ? 1 : 0.3} data-node={n.id} className="cursor-pointer" tabIndex={0} role="button" aria-label={`${nodeTitle(n.id)}, ${n.n} shipments`} onMouseEnter={() => setHover({ kind: 'node', key: n.id })} onMouseLeave={() => setHover(null)} onFocus={() => setHover({ kind: 'node', key: n.id })} onBlur={() => setHover(null)} onClick={() => onSelect('node', n.id)} onKeyDown={(ev) => (ev.key === 'Enter' || ev.key === ' ') && (ev.preventDefault(), onSelect('node', n.id))}>
+                <rect width={nodeW} height={NODE_H} rx={5} fill={n.planned ? 'var(--raise)' : 'var(--bg)'} stroke={chosen || hover?.key === n.id ? 'var(--ink)' : 'var(--axis)'} strokeWidth={chosen ? 2 : 1} strokeDasharray={n.planned ? undefined : '4 3'} />
+                <text x={7} y={13} fontSize="9.5" fill="var(--muted)">
+                  {n.group}
+                </text>
+                <text x={nodeW - 7} y={13} fontSize="9.5" fill="var(--muted)" textAnchor="end" className="tnum">
+                  {n.n}
+                </text>
+                {lines.map((l, i) => (
+                  <text key={l} x={nodeW / 2} y={(lines.length === 1 ? 32 : 27) + i * 12.5} fontSize="11.5" fontWeight={500} fill="var(--ink)" textAnchor="middle">
+                    {l}
+                  </text>
+                ))}
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+      <p className="mt-1.5 max-w-[120ch] text-[12px] text-muted">
+        Boxes are steps, with the number of shipments that passed through each; a dashed box is something that happened that is in no plan. Columns follow the planned order. A connection means one step came straight after the other, by the time each happened.
+      </p>
+    </div>
+  );
+}
+

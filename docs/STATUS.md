@@ -21,7 +21,7 @@ The owner asked each session to choose its own order. Artifact session, as of 20
 3. ~~#1 client billing and margin~~ (done)
 4. ~~#13 demurrage and detention clock~~ (done)
 5. ~~#27 value delivered~~ (done)
-6. #28 process map
+6. ~~#28 process map~~ (done)
 7. #14 stock at risk, #15 stress test
 8. The rest in number order
 
@@ -32,6 +32,13 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-15 · artifact** – Slice 17 merged. `kernel/process.ts` adds `trace`, `plannedPath`, `checkLegs`,
+  `processMap` and `layout`; the naming of journey parts in `legGroups` must be extended if a new mode is
+  introduced. **The simulator changed** (`sim.ts`, `script`): a leg now starts no earlier than four hours
+  after the leg before it really ended. Before, a delayed sea leg could be followed by a road leg timed
+  ahead of it. Random draws are unchanged, so only those shipments move, and they move later. `Drill` is
+  now exported from `ui/Explore.tsx` for any screen that lists the shipments behind a figure. New colour
+  variables `--q1` to `--q5` (one hue, light to dark) for an amount shown on a mark.
 - **2026-12-15 · artifact** – Slice 15 merged. New event `CONTAINER_RETURNED` (on the shipment, with
   `legSeq` and `at`). `RateCard` gained optional `detention` terms. `audit.gateOut()` is now the one
   definition of when a container left the terminal (the following road leg's pick-up, else release), and
@@ -64,6 +71,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797345508-5d28` | slice 17 merge | 2026-12-15 | Slice 17: process map (#28) |
 | `1797343897-80ec` | `979ee4d` | 2026-12-15 | Slice 16: value delivered (#27) |
 | `1797343269-8230` | `245eb64` | 2026-12-15 | Slice 15: demurrage and detention clock (#13) |
 | `1797342339-32af` | `1e499b6` | 2026-12-15 | Slice 14: client billing and margin (#1) |
@@ -79,6 +87,11 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-15 · artifact** – Built and published slice 17 (#28) through a pull request. Checks:
+  `processtest` and the six earlier asserting tests; `smoke22` and eight earlier walk-throughs, the guided
+  demo included. Found on the way, not fixed: three old diagnostic scripts (`evotest`, `evotest2`,
+  `radardbg`) no longer run on `main`; they import names that have since changed. Not done: the map covers
+  delivered shipments only; a period-against-period comparison of the map. Next: #14, then #15.
 - **2026-12-15 · artifact** – Filed #42 (preview deployments, code track, after #7) at the owner's request.
   Built and published slice 16 (#27) through a pull request. Checks: `valuetest` and the five earlier
   asserting tests, `smoke21` and three earlier walk-throughs. Not done: the value page is not in the client

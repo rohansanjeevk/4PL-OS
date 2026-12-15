@@ -297,6 +297,8 @@ export const MEASURE: Record<string, Measure> = Object.fromEntries(MEASURES.map(
 export const OTHER_DEFINITIONS: Record<string, { name: string; definition: string }> = {
   excOpened: { name: 'Exceptions opened', definition: 'Exceptions whose clock started inside the period, on any shipment in scope, delivered or not. The time to resolve is the median from opening to a person marking it resolved.' },
   overbilled: { name: 'Overbilling caught', definition: 'The amount by which carrier invoices received in the period exceeded the contracted amount, as found by freight audit. Recovered is the part carriers have since credited or corrected.' },
+  followedPlan: { name: 'Followed the plan', definition: 'Delivered shipments on which every planned step was reported, in the planned order, with no further delay announced, no disruption recorded and no intervention made. Proof of delivery arriving after delivery does not count against it. For a carrier, the same test is applied to each leg it carried.' },
+  delayAnnounced: { name: 'Further delay announced', definition: 'A revised time for a step that is later than the shipment was already running by more than the standard delay limit for the mode: 24 hours at sea and in a warehouse, 6 hours by air, 4 hours by road. Repeating a delay already known does not count again.' },
   unitCost: { name: 'Unit cost by mode', definition: 'Contract cost of delivered legs divided by the natural unit of the mode: TEU for ocean, chargeable kg for air, km for road, pallet for warehousing.' },
 };
 

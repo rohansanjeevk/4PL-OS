@@ -33,6 +33,7 @@ import { useDemoCmd } from './demoBus';
 import { Def, Explore } from './Explore';
 import { Explain } from './Explain';
 import { Value } from './Value';
+import { ProcessMapView } from './ProcessMap';
 import { MEASURE, OTHER_DEFINITIONS, wilson } from '@/kernel/metrics';
 import { emissions, fmtKg, HUB_KG_PER_T, INTENSITY, type Emissions } from '@/kernel/carbon';
 
@@ -106,7 +107,7 @@ export function Analytics() {
   }, [range, client, mode, k.now]);
   const allShips = useMemo(() => (k.archived.size ? new Map([...k.archived, ...k.shipments]) : k.shipments), [k.archived, k.shipments]);
   const a = useMemo(() => compute(f, allShips, k.exceptions, k.invoices, k.contractFor, k.orders, k.loads), [f, allShips, k.exceptions, k.invoices, k.contractFor, k.orders, k.loads]);
-  const [tab, setTab] = useState<'dash' | 'explore' | 'explain' | 'value' | 'report' | 'gen' | 'co2'>('dash');
+  const [tab, setTab] = useState<'dash' | 'explore' | 'explain' | 'process' | 'value' | 'report' | 'gen' | 'co2'>('dash');
   const [explainM, setExplainM] = useState('onTime');
   const openExplain = (id: string) => {
     setExplainM(id);
@@ -160,6 +161,7 @@ export function Analytics() {
               ['dash', 'Dashboard'],
               ['explore', 'Explore'],
               ['explain', 'Explain'],
+              ['process', 'Process map'],
               ['value', 'Value delivered'],
               ['co2', 'Emissions'],
               ['report', 'Client report pack'],
@@ -172,7 +174,7 @@ export function Analytics() {
           ))}
         </div>
       </div>
-      <div className="min-h-0 flex-1">{tab === 'dash' ? <Dashboard a={a} f={f} onExplain={openExplain} /> : tab === 'value' ? <Value f={f} /> : tab === 'explain' ? <Explain f={f} ships={allShips} measureId={explainM} setMeasureId={setExplainM} /> : tab === 'explore' ? <Explore f={f} ships={allShips} /> : tab === 'gen' ? <GeneratedViews /> : tab === 'co2' ? <EmissionsView em={em} /> : <Report a={a} f={f} />}</div>
+      <div className="min-h-0 flex-1">{tab === 'dash' ? <Dashboard a={a} f={f} onExplain={openExplain} /> : tab === 'value' ? <Value f={f} /> : tab === 'process' ? <ProcessMapView f={f} ships={allShips} /> : tab === 'explain' ? <Explain f={f} ships={allShips} measureId={explainM} setMeasureId={setExplainM} /> : tab === 'explore' ? <Explore f={f} ships={allShips} /> : tab === 'gen' ? <GeneratedViews /> : tab === 'co2' ? <EmissionsView em={em} /> : <Report a={a} f={f} />}</div>
     </div>
   );
 }

@@ -330,7 +330,7 @@ export function Explore({ f, ships }: { f: Filter; ships: Map<string, ShipmentSt
   );
 }
 
-function Drill({ g, title, onClose, onOpenList }: { g: Group; title: string; onClose: () => void; onOpenList: (ids: string[]) => void }) {
+export function Drill({ g, title, onClose, onOpenList }: { g: Group; title: string; onClose: () => void; onOpenList: (ids: string[]) => void }) {
   const k = useKernel();
   const ui = useUi();
   const rows = useMemo(() => [...g.rows].sort((a, b) => b.delayH - a.delayH), [g]);
