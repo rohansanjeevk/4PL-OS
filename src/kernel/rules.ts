@@ -114,9 +114,16 @@ export const RULES: Rule[] = [
     name: 'Customs clearance taking too long',
     evaluate(s, now) {
       const hits: RuleHit[] = [];
+      if (s.actualDelivery) return hits;
+      const flat = s.legs.flatMap((l) => l.milestones);
+      let lastAct = -1;
+      flat.forEach((m, i) => m.act != null && (lastAct = i));
       for (const l of s.legs) {
         const cc = l.milestones.find((m) => m.code === 'CUSTOMS_CLEARED');
         if (!cc || cc.act != null) continue;
+        // a later step was reported, so the goods were released: the missing clearance is a data gap
+        // (the missing-milestone rule's business), not goods still held
+        if (flat.indexOf(cc) < lastAct) continue;
         const arr = l.milestones.find((m) => m.code === 'DISCHARGED' && m.act != null) ?? l.milestones.find((m) => m.code === 'ARRIVED' && m.act != null);
         if (!arr?.act) continue;
         const lim = (MODE_SLA[l.mode].customsH ?? 48) * H;

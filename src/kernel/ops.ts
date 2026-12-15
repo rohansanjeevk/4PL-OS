@@ -166,6 +166,13 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
   options.sort((a, b) => b.avoidedInr - b.costInr - (a.avoidedInr - a.costInr));
   const short = new Map(options.map((o, i) => [`a${i + 1}`, o]));
   const sid2short = new Map([...short].map(([k, o]) => [o.id, k]));
+  // the model talks about moves by their board ids (a1, a2…); people read shipment references instead
+  const named = (text: string) => text.replace(/\b[aA](\d{1,3})\b/g, (m, n) => {
+    const o = short.get(`a${n}`);
+    return o ? `${o.ref} (${LEVER[o.kind].label.toLowerCase()})` : m;
+  });
+  const said = (x: unknown, n: number) => named(clip(x, n));
+  const why = (o: PlanAction) => `avoids ${inr(o.avoidedInr)} of exposure for ${inr(o.costInr)}; late chance ${pct(o.pBase)} → ${pct(o.pPlan)}`;
   const nothing = runTwin(ctx.model, ships, t, null, ctx.incidents, 300, ctx.cost);
   say({
     agent: 'twin',
@@ -183,12 +190,12 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
     `BUDGET for this incident: ${inr(ctx.budgetInr)}. Nobody can end the disruption itself.`,
   ].join('\n');
   const frame = (who: AgentId, task: string, shape: string) =>
-    `You are the ${AGENT[who].name} in a 4PL control tower's incident room (${AGENT[who].role}). Speak like a seasoned logistics operator: concrete, brief, no filler. Use only the facts on the board; do not invent numbers, carriers' statements or options.\n\n${board}\n\nYOUR TASK: ${task}\n\nReturn only JSON: ${shape}`;
+    `You are the ${AGENT[who].name} in a 4PL control tower's incident room (${AGENT[who].role}). Speak like a seasoned logistics operator: concrete, brief, no filler. Use only the facts on the board; do not invent numbers, carriers' statements or options. Ids like a1 are for the pick lists only: in your text, name a move by its shipment reference.\n\n${board}\n\nYOUR TASK: ${task}\n\nReturn only JSON: ${shape}`;
   const valid = (ids: unknown, desk?: 'carrier' | 'customs') =>
     (Array.isArray(ids) ? ids : [])
       .map((x) => String(x))
       .filter((k) => short.has(k) && (!desk || LEVER[short.get(k)!.kind].desk === desk));
-  const cutsOf = (x: unknown) => (Array.isArray(x) ? x : []).filter((c: any) => short.has(String(c?.id))).slice(0, 4).map((c: any) => ({ id: short.get(String(c.id))!.id, why: clip(c.why, 140) }));
+  const cutsOf = (x: unknown) => (Array.isArray(x) ? x : []).filter((c: any) => short.has(String(c?.id))).slice(0, 4).map((c: any) => ({ id: short.get(String(c.id))!.id, why: named(clip(c.why, 140)) }));
   const worth = (o: PlanAction) => o.avoidedInr >= o.costInr || (CLIENT[o.clientId]?.sla === 'premium' && o.pBase - o.pPlan >= 0.2);
 
   let mode: Plan['mode'] = ctx.ask ? 'agents' : 'rules';
@@ -199,14 +206,14 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
   let notices: Notice[] = [];
   const ruleDesk = (desk: 'carrier' | 'customs') => {
     const mine = options.filter((o) => LEVER[o.kind].desk === desk && worth(o));
-    for (const o of mine) picked.set(o.id, { by: desk, reason: `Avoids ${inr(o.avoidedInr)} of exposure for ${inr(o.costInr)}` });
+    for (const o of mine) picked.set(o.id, { by: desk, reason: `By rule: ${why(o)}` });
     say({ agent: desk, byRule: true, text: mine.length ? `By rule: take every move whose avoided exposure covers its cost, and any that cuts a premium client's late chance by 20 points.` : 'By rule: no move here pays for itself.', picks: mine.map((o) => o.id) });
   };
 
   if (options.length && ctx.ask) {
     try {
       const r = await ctx.ask(frame('lead', 'Open the incident. Say what matters most here and which shipments or clients to protect first, given the SLA tiers and late chances.', '{"assessment":"under 60 words","priorities":["up to 3 short priorities"]}'), signal);
-      say({ agent: 'lead', text: [clip(r?.assessment, 500), ...(Array.isArray(r?.priorities) ? r.priorities.slice(0, 3).map((p: unknown, i: number) => `${i + 1}. ${clip(p, 160)}`) : [])].filter(Boolean).join('\n') });
+      say({ agent: 'lead', text: [said(r?.assessment, 500), ...(Array.isArray(r?.priorities) ? r.priorities.slice(0, 3).map((p: unknown, i: number) => `${i + 1}. ${said(p, 160)}`) : [])].filter(Boolean).join('\n') });
     } catch {
       mode = 'rules';
     }
@@ -227,9 +234,9 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
           signal,
         );
         const ids = valid(r?.pick, who);
-        for (const k of ids) picked.set(short.get(k)!.id, { by: who, reason: clip(r?.say, 200) });
+        for (const k of ids) picked.set(short.get(k)!.id, { by: who, reason: `${AGENT[who].name}: ${why(short.get(k)!)}` });
         if (who === 'carrier') carrierAsk = clip(r?.carrierAsk, 400);
-        say({ agent: who, text: clip(r?.say, 600) || 'No comment.', picks: ids.map((k) => short.get(k)!.id), cuts: cutsOf(r?.skip) });
+        say({ agent: who, text: said(r?.say, 600) || 'No comment.', picks: ids.map((k) => short.get(k)!.id), cuts: cutsOf(r?.skip) });
       } catch {
         ruleDesk(who);
       }
@@ -243,7 +250,7 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
         const ok = new Set(valid(r?.approve).map((k) => short.get(k)!.id));
         const cuts = cutsOf(r?.cut);
         if (ok.size || cuts.length) for (const id of [...picked.keys()]) if (!ok.has(id)) picked.delete(id);
-        say({ agent: 'finance', text: clip(r?.say, 600) || 'Approved as proposed.', picks: [...picked.keys()], cuts });
+        say({ agent: 'finance', text: said(r?.say, 600) || 'Approved as proposed.', picks: [...picked.keys()], cuts });
       } catch {
         say({ agent: 'finance', byRule: true, text: 'Finance did not answer. Keeping the desks’ picks, subject to the budget.' });
       }
@@ -306,8 +313,8 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
     ]);
     const ns = (Array.isArray(c?.notices) ? c.notices : []).filter((n: any) => clients.includes(String(n?.client))).map((n: any) => ({ clientId: String(n.client), subject: clip(n.subject, 140), body: String(n.body ?? '').trim().slice(0, 1200) }));
     notices = ns.length ? ns : ruleNotices();
-    say({ agent: 'comms', byRule: !ns.length, text: ns.length ? `${clip(c?.say, 300)} Drafted ${ns.length} client ${ns.length === 1 ? 'notice' : 'notices'}.` : `Drafted ${notices.length} plain client notices from the forecast dates.` });
-    summary = clip(w?.summary, 500);
+    say({ agent: 'comms', byRule: !ns.length, text: ns.length ? `${said(c?.say, 300)} Drafted ${ns.length} client ${ns.length === 1 ? 'notice' : 'notices'}.` : `Drafted ${notices.length} plain client notices from the forecast dates.` });
+    summary = said(w?.summary, 500);
     watch = Array.isArray(w?.watch) ? w.watch.slice(0, 3).map((x: unknown) => clip(x, 140)) : [];
     if (summary) say({ agent: 'lead', text: summary });
   } else if (ships.length) {
