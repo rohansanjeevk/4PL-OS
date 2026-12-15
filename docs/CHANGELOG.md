@@ -12,6 +12,16 @@ Not a published slice: no change to the app. Closes #7.
 - Browser tests in Playwright Test (`pnpm test:browser`, `tests/browser/*.spec.ts`): the bundle opened alone from an empty folder requests nothing beside it; every app opens without an error on an empty book and with 100 simulated shipments; the guided demo's data feeds the process map (drawing, no overlapping steps, a traced path lists its shipments and hands them to Shipments)
 - `pnpm-workspace.yaml` allows the build scripts pnpm 12 needs (esbuild, swc, Parcel's watcher, lmdb, msgpackr)
 
+## 0.10.0 – slice 19: stress test (2026-12-15)
+
+Published artifact version: recorded below once published from `main`. Closes #15.
+
+- `kernel/stress.ts`: a library of eight named scenarios (Red Sea closure with Cape routing, port strikes at Nhava Sheva and Rotterdam, a monsoon week in western India, a customs outage, an air capacity crunch, a road carrier and an ocean carrier stopping), each with its parameters and assumptions written out; replays of shocks seen by the radar or, in the sandbox, in the simulated world's last 90 days, as if they started now
+- Each run, against the baseline future of the same shipments on the same draws: extra late deliveries with their range across futures, extra days late and their cost at the stated rate, extra freight for rerouting or rebooking, extra CO2e for a longer route, and resilience (of the shipments on time as things stand, the share still on time) by client and by lane, with the weakest lanes named. Cost of the delay and extra freight are separate estimates and are not added together
+- The twin takes a list of effects (`Effect` in `twin.ts`): port, customs, air capacity, canal, road and carrier shapes. `TwinShip` gained expected days late and the assumed cost of a day late
+- Stress test tab in the Twin app, with a banner saying every figure on it is simulated
+- `stresstest`: 17 assertions (Vitest); `stress.spec.ts`: browser test of the stress test and of stock at risk on the tower
+
 ## 0.9.0 – slice 18: stock at risk (2026-12-15)
 
 Published artifact version: `1797347343-1c8b`. Closes #14.

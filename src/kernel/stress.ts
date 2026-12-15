@@ -1,0 +1,339 @@
+// Stress test: a named shock run through the twin against the shipments in flight now.
+//
+// Each scenario in the library is a set of effects (twin.ts `Effect`) with its parameters and assumptions
+// written out, so the screen can state exactly what was simulated. A run gives, against the baseline future
+// of the same shipments on the same random draws: late deliveries, days late and the cost of them, extra
+// freight paid, and extra CO2e; and, by client and by lane, a resilience score: of the shipments that would
+// be on time as things stand, the share still on time under the shock.
+//
+// All of it is a simulation. Delay shapes, surcharges and the cost of a day late are assumptions; the twin
+// learned how delays behave from the event log, not from the shock being simulated.
+import type { ShipmentState } from './types';
+import { CLIENT, LOC, PARTY } from './ref';
+import { canalPassAt, runTwin, type CostModel, type Effect, type Scenario, type StepModel, type TwinResult } from './twin';
+import type { Incident } from './radar';
+import type { Shock } from './world';
+import { INTENSITY, shipmentCo2 } from './carbon';
+import { D, H } from './ids';
+
+export interface StressInput {
+  start: number;
+  party?: string; // for a carrier stopping
+}
+export interface StressDef {
+  id: string;
+  name: string;
+  /** what it is modelled on, in a few words */
+  shape: string;
+  /** the carrier mode to choose from, for scenarios where a carrier stops */
+  needsParty?: 'road' | 'ocean';
+  days: number;
+  effects: (i: StressInput) => Effect[];
+  /** parameters, written for the screen */
+  params: (i: StressInput) => { label: string; value: string }[];
+  assumes: string[];
+  /** extra freight paid per affected leg (rerouting, rebooking at spot rates), INR; an assumption */
+  extraFreightInr?: number;
+  /** extra sea distance per affected leg, km; an assumption */
+  extraKm?: number;
+}
+
+const EUROPE = ['NL', 'DE', 'BE', 'FR', 'GB', 'IT', 'ES'];
+const EAST_OF_SUEZ = ['IN', 'AE', 'SG', 'CN'];
+const place = (id: string) => LOC[id]?.name ?? id;
+const dayRange = (i: StressInput, days: number) => `${new Date(i.start).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })} to ${new Date(i.start + days * D).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })} (${days} days)`;
+
+export const STRESS_LIBRARY: StressDef[] = [
+  {
+    id: 'canal',
+    name: 'Red Sea closed: ships go round the Cape',
+    shape: 'Shaped like the diversions of 2024',
+    days: 28,
+    effects: (i) => [{ kind: 'canal', a: EAST_OF_SUEZ, b: EUROPE, start: i.start, end: i.start + 28 * D, hours: 288 }],
+    params: (i) => [
+      { label: 'Window', value: `vessels reaching the Red Sea ${dayRange(i, 28)}` },
+      { label: 'Affects', value: 'sea legs between India, the Gulf, Singapore or China and Europe' },
+      { label: 'Extra transit', value: '12 days (11 to 13) per affected sea leg, for vessels that reach the canal in the window (about a third of the way into the passage)' },
+      { label: 'Extra distance', value: '8,000 km per affected sea leg' },
+      { label: 'Extra freight', value: '₹1.5 lakh per affected sea leg' },
+    ],
+    assumes: ['Every affected vessel is rerouted; none waits for the canal to reopen.', 'The surcharge and the extra distance are round figures for the route, not quotes.'],
+    extraFreightInr: 150000,
+    extraKm: 8000,
+  },
+  {
+    id: 'strike-innsa',
+    name: 'Nhava Sheva port strike',
+    shape: 'A five-day stoppage at the main container port',
+    days: 5,
+    effects: (i) => [{ kind: 'port', loc: 'INNSA', start: i.start, end: i.start + 5 * D, hours: 110 }],
+    params: (i) => [
+      { label: 'Window', value: dayRange(i, 5) },
+      { label: 'Where', value: place('INNSA') },
+      { label: 'Effect', value: 'arrivals 82 to 138 h later at the peak, discharge 28 h, about one sailing in seven rolls a week' },
+    ],
+    assumes: ['The strike eases over its last quarter.', 'No freight is diverted to another port.'],
+  },
+  {
+    id: 'strike-nlrtm',
+    name: 'Rotterdam port strike',
+    shape: 'A five-day stoppage at the European gateway',
+    days: 5,
+    effects: (i) => [{ kind: 'port', loc: 'NLRTM', start: i.start, end: i.start + 5 * D, hours: 110 }],
+    params: (i) => [
+      { label: 'Window', value: dayRange(i, 5) },
+      { label: 'Where', value: place('NLRTM') },
+      { label: 'Effect', value: 'arrivals 82 to 138 h later at the peak, discharge 28 h, about one sailing in seven rolls a week' },
+    ],
+    assumes: ['No freight is diverted to Antwerp or Hamburg.'],
+  },
+  {
+    id: 'monsoon',
+    name: 'Monsoon week in western India',
+    shape: 'A week of heavy rain on the west coast',
+    days: 7,
+    effects: (i) => [
+      { kind: 'road', country: 'IN', start: i.start, end: i.start + 7 * D, factor: 0.25 },
+      { kind: 'port', loc: 'INNSA', start: i.start, end: i.start + 7 * D, hours: 40 },
+      { kind: 'port', loc: 'INMUN', start: i.start, end: i.start + 7 * D, hours: 40 },
+      { kind: 'customs', loc: 'INNSA', start: i.start, end: i.start + 7 * D, hours: 24 },
+    ],
+    params: (i) => [
+      { label: 'Window', value: dayRange(i, 7) },
+      { label: 'Roads', value: 'trucks in India take 15 to 35% longer than planned' },
+      { label: 'Ports', value: `${place('INNSA')} and ${place('INMUN')}: arrivals 30 to 50 h later` },
+      { label: 'Customs', value: `${place('INNSA')}: clearance 17 to 31 h later` },
+    ],
+    assumes: ['Every road leg in India is affected, wherever it runs.', 'No warehouse closes.'],
+  },
+  {
+    id: 'customs-innsa',
+    name: 'Customs system outage at Nhava Sheva',
+    shape: 'Three days with the filing system down',
+    days: 3,
+    effects: (i) => [{ kind: 'customs', loc: 'INNSA', start: i.start, end: i.start + 3 * D, hours: 60 }],
+    params: (i) => [
+      { label: 'Window', value: dayRange(i, 3) },
+      { label: 'Where', value: place('INNSA') },
+      { label: 'Effect', value: 'clearance 42 to 78 h later' },
+    ],
+    assumes: ['Manual filing does not clear anything faster while the system is down.'],
+  },
+  {
+    id: 'aircap',
+    name: 'Air capacity crunch at Chennai and Mumbai',
+    shape: 'Belly capacity cut for a week',
+    days: 7,
+    effects: (i) => [
+      { kind: 'aircap', loc: 'MAA', start: i.start, end: i.start + 7 * D },
+      { kind: 'aircap', loc: 'BOM', start: i.start, end: i.start + 7 * D },
+    ],
+    params: (i) => [
+      { label: 'Window', value: dayRange(i, 7) },
+      { label: 'Where', value: `${place('MAA')} and ${place('BOM')}` },
+      { label: 'Effect', value: 'a little under half of departures offloaded: a day late, one in five of those two days' },
+    ],
+    assumes: ['Offloaded freight goes on the next flight with space.'],
+  },
+  {
+    id: 'carrier-road',
+    name: 'A road carrier stops',
+    shape: 'A trucking company fails overnight',
+    needsParty: 'road',
+    days: 10,
+    effects: (i) => (i.party ? [{ kind: 'carrier', party: i.party, start: i.start, end: i.start + 10 * D, hours: 48 }] : []),
+    params: (i) => [
+      { label: 'Window', value: dayRange(i, 10) },
+      { label: 'Carrier', value: PARTY[i.party ?? '']?.name ?? 'choose one' },
+      { label: 'Effect', value: 'each of its legs still to finish waits 34 to 62 h to be rebooked' },
+      { label: 'Extra freight', value: '₹15,000 per rebooked leg at spot rates' },
+    ],
+    assumes: ['Another carrier can always be found within three days.', 'The spot premium is a round figure, not a quote.'],
+    extraFreightInr: 15000,
+  },
+  {
+    id: 'carrier-ocean',
+    name: 'An ocean carrier stops',
+    shape: 'A shipping line fails, as one did in 2016',
+    needsParty: 'ocean',
+    days: 30,
+    effects: (i) => (i.party ? [{ kind: 'carrier', party: i.party, start: i.start, end: i.start + 30 * D, hours: 240 }] : []),
+    params: (i) => [
+      { label: 'Window', value: dayRange(i, 30) },
+      { label: 'Carrier', value: PARTY[i.party ?? '']?.name ?? 'choose one' },
+      { label: 'Effect', value: 'containers on its legs released 7 to 13 days later' },
+      { label: 'Extra freight', value: '₹2 lakh per affected sea leg to release and rebook' },
+    ],
+    assumes: ['Terminals hold its containers until fees are paid.', 'The release cost is a round figure, not a quote.'],
+    extraFreightInr: 200000,
+  },
+];
+
+/** A shock from the radar, or from the simulated world's past, replayed as if it started now. */
+export function replayDef(src: { title: string; kind: 'port' | 'customs' | 'aircap' | 'road' | 'roll'; locs: string[]; hours: number; days: number; when: string }): StressDef {
+  const days = Math.max(2, Math.min(14, Math.round(src.days)));
+  const hours = Math.max(12, Math.round(src.hours));
+  return {
+    id: `replay:${src.title}`,
+    name: `Replay: ${src.title}`,
+    shape: `As seen ${src.when}`,
+    days,
+    effects: (i) =>
+      src.locs.map((loc): Effect => {
+        const w = { start: i.start, end: i.start + days * D };
+        if (src.kind === 'customs') return { kind: 'customs', loc, hours, ...w };
+        if (src.kind === 'aircap') return { kind: 'aircap', loc, ...w };
+        if (src.kind === 'road') return { kind: 'road', country: LOC[loc]?.country ?? 'IN', factor: Math.min(1, hours / 24), ...w };
+        return { kind: 'port', loc, hours, ...w };
+      }),
+    params: (i) => [
+      { label: 'Window', value: dayRange(i, days) },
+      { label: 'Where', value: src.locs.map(place).join(', ') },
+      { label: 'Size', value: src.kind === 'aircap' ? 'freight offloaded as observed' : `${hours} h added per shipment at the peak, as observed` },
+    ],
+    assumes: ['It runs at the size observed, from the start date chosen, against today’s shipments.'],
+  };
+}
+export function replaysFromRadar(incidents: Incident[]): StressDef[] {
+  return incidents
+    .filter((x) => x.kind !== 'carrier' && x.locs.length)
+    .map((x) => replayDef({ title: x.title, kind: x.kind as 'port', locs: x.locs, hours: x.excessH, days: (x.windowTo - x.startedAt) / D + 3, when: 'by the radar' }));
+}
+const SHOCK_KIND: Record<Shock['kind'], 'port' | 'customs' | 'aircap'> = { 'Port strike': 'port', 'Typhoon / storm': 'port', 'Customs system outage': 'customs', 'Airport capacity crunch': 'aircap' };
+export function replaysFromWorld(shocks: Shock[]): StressDef[] {
+  return shocks
+    .sort((a, b) => b.start - a.start)
+    .slice(0, 6)
+    .map((s) => replayDef({ title: `${s.kind.replace('Typhoon / storm', 'Storm')} at ${place(s.loc)}`, kind: SHOCK_KIND[s.kind], locs: [s.loc], hours: s.magnitudeH, days: (s.end - s.start) / D, when: `in the simulated world from ${new Date(s.start).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}` }));
+}
+
+// ---------- a run ----------
+export interface Group {
+  key: string;
+  label: string;
+  n: number;
+  lateBase: number; // expected late deliveries as things stand
+  lateScen: number; // under the shock
+  extraLate: number;
+  extraDays: number; // extra days late, expected
+  exposureInr: number; // the cost of those days, at the assumed rate
+  resilience: number | null; // of those on time as things stand, the share still on time; null when none are
+  hit: number; // shipments some future of which the shock touched
+}
+export interface StressResult {
+  def: StressDef;
+  input: StressInput;
+  res: TwinResult;
+  n: number;
+  hit: number;
+  extraLate: number;
+  extraLateRange: [number, number]; // 10th to 90th percentile across futures
+  extraDays: number;
+  exposureInr: number;
+  affectedLegs: number; // legs that pay the extra freight or go the longer way
+  extraFreightInr: number;
+  co2BaseKg: number; // the in-flight book, as planned
+  co2ExtraKg: number;
+  resilience: number | null;
+  byClient: Group[];
+  byLane: Group[];
+  /** the lanes that hold up worst, with at least two shipments: the weakest points */
+  weakest: Group[];
+}
+const laneKey = (s: ShipmentState) => `${s.plan.origin}>${s.plan.destination}`;
+export const laneLabel = (k: string) => k.split('>').map(place).join(' → ');
+const resil = (n: number, base: number, scen: number) => (n - base < 0.05 ? null : Math.max(0, Math.min(1, (n - scen) / (n - base))));
+
+/** Legs that pay extra freight or travel further under these effects (decided on the known schedule, not per future). */
+export function affectedLegs(s: ShipmentState, effects: Effect[], _now: number): { legSeq: number; km: number }[] {
+  const out: { legSeq: number; km: number }[] = [];
+  const drift = Math.max(0, s.driftH) * H;
+  for (const l of s.legs) {
+    const last = l.milestones[l.milestones.length - 1];
+    if (last.act != null) continue;
+    for (const e of effects) {
+      if (e.kind === 'canal' && l.mode === 'ocean') {
+        const fc = LOC[l.from]?.country ?? '',
+          tc = LOC[l.to]?.country ?? '';
+        const at = canalPassAt(l, s.driftH);
+        const arrived = l.milestones.find((m) => m.code === 'ARRIVED')?.act != null;
+        if (!arrived && ((e.a.includes(fc) && e.b.includes(tc)) || (e.b.includes(fc) && e.a.includes(tc))) && at >= e.start && at < e.end) out.push({ legSeq: l.seq, km: 1 });
+      } else if (e.kind === 'carrier' && l.partyId === e.party) {
+        const end = (last.est ?? last.plannedAt + drift) as number;
+        if (end >= e.start && end < e.end) out.push({ legSeq: l.seq, km: 0 });
+      }
+    }
+  }
+  return out;
+}
+
+export function runStress(model: StepModel, own: ShipmentState[], now: number, def: StressDef, input: StressInput, incidents: Incident[] = [], runs = 400, cost?: CostModel): StressResult {
+  const effects = def.effects(input);
+  const sc: Scenario = { kind: 'Port strike', loc: '', start: input.start, end: input.start + def.days * D, magnitudeH: 0, effects };
+  const live = own.filter((s) => !s.actualDelivery);
+  const res = runTwin(model, live, now, sc, incidents, runs, cost);
+  const byId = new Map(live.map((s) => [s.id, s]));
+  const group = (keyOf: (s: ShipmentState) => string, labelOf: (k: string) => string): Group[] => {
+    const m = new Map<string, Group>();
+    for (const t of res.ships) {
+      const s = byId.get(t.sid);
+      if (!s) continue;
+      const k = keyOf(s);
+      const g = m.get(k) ?? { key: k, label: labelOf(k), n: 0, lateBase: 0, lateScen: 0, extraLate: 0, extraDays: 0, exposureInr: 0, resilience: null, hit: 0 };
+      g.n++;
+      g.lateBase += t.base.pLate;
+      g.lateScen += t.scen.pLate;
+      g.extraDays += t.lateDays.scen - t.lateDays.base;
+      g.exposureInr += (t.lateDays.scen - t.lateDays.base) * t.ratePerDay;
+      if (t.hit) g.hit++;
+      m.set(k, g);
+    }
+    for (const g of m.values()) {
+      g.extraLate = g.lateScen - g.lateBase;
+      g.resilience = resil(g.n, g.lateBase, g.lateScen);
+    }
+    return [...m.values()].sort((a, b) => b.extraLate - a.extraLate || b.n - a.n);
+  };
+  const byClient = group((s) => s.plan.clientId, (k) => CLIENT[k]?.short ?? k);
+  const byLane = group(laneKey, laneLabel);
+  let legs = 0,
+    co2Extra = 0,
+    co2Base = 0;
+  for (const s of live) {
+    co2Base += shipmentCo2(s).kg;
+    for (const a of affectedLegs(s, effects, now)) {
+      legs++;
+      if (a.km && def.extraKm) co2Extra += ((s.plan.weightKg / 1000) * def.extraKm * INTENSITY.ocean) / 1000;
+    }
+  }
+  const diffs = res.lateScen.map((v, i) => v - res.lateBase[i]).sort((a, b) => a - b);
+  const q = (p: number) => diffs[Math.min(diffs.length - 1, Math.floor(p * diffs.length))] ?? 0;
+  const n = res.ships.length;
+  const weakest = byLane.filter((g) => g.n >= 2 && g.resilience != null && g.extraLate > 0.2).sort((a, b) => a.resilience! - b.resilience!).slice(0, 3);
+  return {
+    def,
+    input,
+    res,
+    n,
+    hit: res.ships.filter((t) => t.hit).length,
+    extraLate: res.expScen - res.expBase,
+    extraLateRange: [q(0.1), q(0.9)],
+    extraDays: res.lateDaysScen - res.lateDaysBase,
+    exposureInr: res.costScen - res.costBase,
+    affectedLegs: legs,
+    extraFreightInr: legs * (def.extraFreightInr ?? 0),
+    co2BaseKg: co2Base,
+    co2ExtraKg: co2Extra,
+    resilience: resil(n, res.expBase, res.expScen),
+    byClient,
+    byLane,
+    weakest,
+  };
+}
+
+/** The carrier with the most legs still to run in this mode: the default for "a carrier stops". */
+export function busiestCarrier(own: ShipmentState[], mode: 'road' | 'ocean'): string | undefined {
+  const m = new Map<string, number>();
+  for (const s of own) if (!s.actualDelivery) for (const l of s.legs) if (l.mode === mode && l.milestones[l.milestones.length - 1].act == null) m.set(l.partyId, (m.get(l.partyId) ?? 0) + 1);
+  return [...m].sort((a, b) => b[1] - a[1])[0]?.[0];
+}

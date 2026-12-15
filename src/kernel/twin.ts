@@ -3,7 +3,7 @@
 // log (how much each place and step adds, each carrier's habits, how far carriers' estimates miss), never
 // from the simulator's hidden rules, so it runs unchanged on real data.
 import type { MilestoneCode, Mode, ShipmentState } from './types';
-import { CLIENT } from './ref';
+import { CLIENT, LOC } from './ref';
 import { MODE_SLA } from './sla';
 import { D, H, rng } from './ids';
 import { primaryMode } from './analytics';
@@ -147,6 +147,50 @@ export interface Scenario {
   start: number;
   end: number;
   magnitudeH: number; // hours added per shipment at the peak
+  /** when given, these replace the single shock above: several effects at once (see stress.ts) */
+  effects?: Effect[];
+}
+/**
+ * One way a stress scenario delays freight. Times are when the affected step would happen. Each shape is an
+ * assumption stated on screen with the scenario, not a measurement.
+ */
+export type Effect =
+  | { kind: 'port'; loc: string; start: number; end: number; hours: number } // berths and yards: arrivals and discharges slow, some sailings roll
+  | { kind: 'customs'; loc: string; start: number; end: number; hours: number }
+  | { kind: 'aircap'; loc: string; start: number; end: number } // freight offloaded: a day, sometimes two
+  | { kind: 'canal'; a: string[]; b: string[]; start: number; end: number; hours: number } // sea legs between the two sets of countries that sail in the window go the long way round
+  | { kind: 'road'; country: string; start: number; end: number; factor: number } // road legs in the country take this share longer
+  | { kind: 'carrier'; party: string; start: number; end: number; hours: number }; // the carrier stops: its remaining legs wait to be rebooked
+/** Where a vessel reaches the canal: about a third of the way through its sea passage. */
+export const CANAL_SHARE = 0.35;
+/** When a sea leg passes the canal: its departure (actual, revised or planned plus the delay known now) plus a third of its sea time. */
+export function canalPassAt(l: { milestones: { code: MilestoneCode; plannedAt: number; act?: number; est?: number }[] }, driftH: number): number {
+  const dep = l.milestones.find((x) => x.code === 'DEPARTED') ?? l.milestones[0];
+  const arr = l.milestones.find((x) => x.code === 'ARRIVED') ?? l.milestones[l.milestones.length - 1];
+  return (dep.act ?? dep.est ?? dep.plannedAt + Math.max(0, driftH) * H) + CANAL_SHARE * (arr.plannedAt - dep.plannedAt);
+}
+/** the extra hours one effect adds to one step */
+function effectHours(e: Effect, st: Step, tm: number, u: number): number {
+  if (tm < e.start || tm >= e.end + (e.kind === 'canal' ? e.hours * H : 0)) return 0;
+  switch (e.kind) {
+    case 'port':
+      if (st.kd === 'port' && st.loc === e.loc) return e.hours * (st.code === 'ARRIVED' ? 0.75 + 0.5 * u : 0.25);
+      if (st.kd === 'roll' && st.loc === e.loc) return u < 0.15 * Math.min(1, e.hours / 100) ? 168 : 0;
+      return 0;
+    case 'customs':
+      return st.kd === 'customs' && st.loc === e.loc ? e.hours * (0.7 + 0.6 * u) * (st.mode === 'air' ? 0.4 : 1) : 0;
+    case 'aircap':
+      return st.kd === 'aircap' && st.loc === e.loc && u < 0.45 ? (u < 0.09 ? 48 : 24) : 0;
+    case 'canal': {
+      if (st.mode !== 'ocean' || st.code !== 'ARRIVED') return 0;
+      const across = (e.a.includes(st.fromC) && e.b.includes(st.toC)) || (e.b.includes(st.fromC) && e.a.includes(st.toC));
+      return across && st.departAt >= e.start && st.departAt < e.end ? e.hours * (0.9 + 0.2 * u) : 0;
+    }
+    case 'road':
+      return st.mode === 'road' && st.legEnd && st.fromC === e.country ? e.factor * st.transitH * (0.6 + 0.8 * u) : 0;
+    case 'carrier':
+      return st.party === e.party && st.legEnd ? e.hours * (0.7 + 0.6 * u) : 0;
+  }
 }
 /** extra hours a scenario adds to one step due at time tm. `u` is a uniform draw shared with the baseline run. */
 function shockHours(sc: Scenario, kd: IncidentKind | null, mode: Mode, code: MilestoneCode, loc: string, tm: number, u: number): number {
@@ -178,6 +222,8 @@ export interface TwinShip {
   base: Quant;
   scen: Quant;
   hit: boolean; // some future of this shipment passes through the scenario
+  lateDays: { base: number; scen: number }; // expected days late beyond its allowance, across the futures
+  ratePerDay: number; // the cost of a day late assumed for this shipment
 }
 export interface TwinResult {
   at: number;
@@ -216,6 +262,10 @@ interface Step {
   legSeq: number;
   legEnd: boolean;
   transitH: number; // planned duration of the leg
+  party: string;
+  fromC: string; // countries the leg runs between
+  toC: string;
+  departAt: number; // for a sea leg, when it passes the canal (canalPassAt); otherwise when it departs
 }
 const quant = (a: Float32Array, thr: number): Quant => {
   const s = Float32Array.from(a).sort();
@@ -280,6 +330,13 @@ export function runTwin(M: StepModel, own: ShipmentState[], t: number, sc: Scena
           legSeq: l.seq,
           legEnd: mi === l.milestones.length - 1,
           transitH: (l.milestones[l.milestones.length - 1].plannedAt - l.milestones[0].plannedAt) / H,
+          party: l.partyId,
+          fromC: LOC[l.from]?.country ?? '',
+          toC: LOC[l.to]?.country ?? '',
+          departAt: l.mode === 'ocean' ? canalPassAt(l, prev0) : (() => {
+            const d = l.milestones.find((x) => x.code === 'DEPARTED') ?? l.milestones[0];
+            return d.act ?? d.est ?? d.plannedAt + Math.max(0, prev0) * H;
+          })(),
         });
       }),
     );
@@ -290,6 +347,8 @@ export function runTwin(M: StepModel, own: ShipmentState[], t: number, sc: Scena
     const outB = new Float32Array(n),
       outS = new Float32Array(n);
     let hit = false;
+    let dB = 0,
+      dS = 0;
     const mine = mods?.get(s.id);
     for (let k = 0; k < n; k++) {
       const r = rng((si + 1) * 7919 + k * 104729 + 13);
@@ -340,7 +399,8 @@ export function runTwin(M: StepModel, own: ShipmentState[], t: number, sc: Scena
         }
         // the scenario, on the same draws, so the difference between the two futures is the scenario alone
         if (sc) {
-          const add = shockHours(sc, st.kd, st.mode, st.code, st.loc, st.planned + c * H, u2);
+          const tm = st.planned + c * H;
+          const add = sc.effects ? sc.effects.reduce((a, e) => a + effectHours(e, st, e.kind === 'canal' ? st.departAt : tm, u2), 0) : shockHours(sc, st.kd, st.mode, st.code, st.loc, tm, u2);
           if (add > 0) {
             nc += add;
             hit = true;
@@ -351,6 +411,8 @@ export function runTwin(M: StepModel, own: ShipmentState[], t: number, sc: Scena
       }
       outB[k] = b;
       outS[k] = c;
+      if (b > thr) dB += (b - thr) / 24;
+      if (c > thr) dS += (c - thr) / 24;
       if (b > thr) {
         lateBase[k]++;
         lateDaysBase += (b - thr) / 24;
@@ -362,7 +424,7 @@ export function runTwin(M: StepModel, own: ShipmentState[], t: number, sc: Scena
         costScen += ((c - thr) / 24) * rate;
       }
     }
-    ships.push({ sid: s.id, ref: s.plan.ref, clientId: s.plan.clientId, premium, plannedEta: s.plannedEta, base: quant(outB, thr), scen: quant(outS, thr), hit });
+    ships.push({ sid: s.id, ref: s.plan.ref, clientId: s.plan.clientId, premium, plannedEta: s.plannedEta, base: quant(outB, thr), scen: quant(outS, thr), hit, lateDays: { base: dB / n, scen: dS / n }, ratePerDay: rate });
   });
   const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
   const clients = new Map<string, { clientId: string; ships: number; base: number; scen: number }>();

@@ -22,7 +22,7 @@ The owner asked each session to choose its own order. Artifact session, as of 20
 4. ~~#13 demurrage and detention clock~~ (done)
 5. ~~#27 value delivered~~ (done)
 6. ~~#28 process map~~ (done)
-7. ~~#14 stock at risk~~ (done), #15 stress test
+7. ~~#14 stock at risk~~, ~~#15 stress test~~ (done)
 8. The rest in number order
 
 Code session: #7 first, then #42 (preview deployments), then number order.
@@ -32,6 +32,11 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-15 · artifact** – Slice 19 merged. `twin.ts`: `Scenario` gained optional `effects` (a list of
+  `Effect`: port, customs, aircap, canal, road, carrier), which replaces the single shock when given; the
+  existing what-if is unchanged. `TwinShip` gained `lateDays` and `ratePerDay`; the internal `Step`
+  gained party, countries and `departAt`. New `kernel/stress.ts` (scenario library, `runStress`). Replays
+  of past simulated shocks read `sources.truth`, only in the sandbox.
 - **2026-12-15 · code** – Test suite and CI (#7). **CI runs on every pull request and push to `main`**
   (jobs: Type check, Unit tests, Build, Artifact bundle, Browser tests). New commands: `pnpm test`,
   `pnpm check:bundle`, `pnpm test:browser` (README "Test it"). **A new asserting logic test** imports
@@ -116,6 +121,12 @@ Newest first, a few lines each: what was done, what was left, what to do next.
   to asserting tests; type-checking the test files. Branch protection on `main` set at the owner's choice
   (five required checks, up to date with `main`, admins may bypass); a probe PR (#47) with one failing test
   was reported BLOCKED, then closed. Next: #42.
+- **2026-12-15 · artifact** – Built slice 19 (#15) under CI for the first time: unit test in the `_ok`
+  style, a Playwright spec, merge after the five checks. Locally the Playwright browser could not be
+  downloaded (the host is blocked here), so the specs ran against the preinstalled Chromium through an
+  untracked local config. Not done: scenarios cannot be edited or saved; a scenario's effect on cost
+  uses the twin's default cost of a day late, not the figure set on the What if tab. Next: #16 onwards in
+  number order.
 - **2026-12-15 · artifact** – Built and published slice 18 (#14) while the code session works on #7.
   Checks: `stocktest` and every other logic script that runs on `main`; `smoke23` and nine earlier
   walk-throughs, the guided demo included. Not done: lines on a shipment cannot be edited after it is

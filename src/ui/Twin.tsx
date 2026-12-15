@@ -9,6 +9,7 @@ import type { Shock } from '@/kernel/world';
 import { Btn, cx } from './bits';
 import { day } from './format';
 import { useDemoCmd } from './demoBus';
+import { StressTest } from './StressTest';
 
 const D = 864e5,
   H = 36e5;
@@ -43,6 +44,7 @@ export function Twin() {
   const [form, setForm] = useState<Form>(PRESETS[0].f);
   const [cost, setCost] = useState<CostModel>(DEFAULT_COST);
   const [res, setRes] = useState<TwinResult | null>(null);
+  const [view, setView] = useState<'whatif' | 'stress'>('whatif');
   const [busy, setBusy] = useState(false);
   const [made, setMade] = useState(false);
   const own = useMemo(() => [...k.shipments.values()], [k.shipments]);
@@ -103,8 +105,30 @@ export function Twin() {
   const worst = res && sc ? res.byClient.filter((c) => c.scen - c.base > 0.25)[0] : null;
   const sel = 'h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px] text-ink';
 
+  const tabs = (
+    <div className="flex gap-1 border-b border-line bg-panel px-3 pt-1.5" role="tablist">
+      {(
+        [
+          ['whatif', 'What if'],
+          ['stress', 'Stress test'],
+        ] as const
+      ).map(([v, l]) => (
+        <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)} className={cx('-mb-px border-b-2 px-2 pb-1.5 text-[12.5px]', view === v ? 'border-ink font-medium' : 'border-transparent text-muted hover:text-ink')}>
+          {l}
+        </button>
+      ))}
+    </div>
+  );
+  if (view === 'stress')
+    return (
+      <div className="scroll-y h-full">
+        {tabs}
+        <StressTest model={model} own={own} />
+      </div>
+    );
   return (
     <div className="scroll-y h-full">
+      {tabs}
       {/* headline */}
       <div className="border-b border-line bg-panel px-4 py-4">
         <div className="text-[12px] text-muted">
