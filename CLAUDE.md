@@ -55,12 +55,28 @@ Artifact constraints to respect in shared code:
 - Shared store limits: 25,000 documents, 256 KB each, last writer wins. Batch events into documents.
 - Anything that needs a server must sit behind a seam with a fallback, so the artifact build still runs.
 
-## Working between Claude (artifact) and Claude Code
+## Working between the two sessions
 
-- `main` is the source of truth. Pull before starting; commit and push before finishing.
-- Work on a branch for anything larger than a small fix and merge through a pull request.
-- A Claude session that publishes the artifact builds from a clean `main` with `pnpm build:artifact` and
-  publishes `bundle.html`; note the published version in the commit message.
+Two Claude sessions work on this repo and share no memory: the **artifact session** (Claude in the browser,
+which also publishes the artifact) and the **code session** (Claude Code). The repo is the only thing they
+have in common.
+
+- **Start of every session:** `git pull`, then read `docs/STATUS.md`. Do not start work before both.
+- **End of every session:** update `docs/STATUS.md` (session log; anything the other session must know;
+  clear your claim) and push it with the work.
+- **Before starting an item:** claim its area in `docs/STATUS.md`. One session per area at a time.
+- **What goes where** and who owns which paths: `docs/BACKLOG.md`. In short: browser-only work in the
+  artifact session; anything needing a server, a secret or a real external system in the code session.
+- **Branches:** `artifact/<slice>` or `code/<topic>`. `main` is the source of truth. The code session
+  merges through pull requests. The artifact session cannot open pull requests, so it pushes its branch
+  and fast-forwards `main` after its checks pass.
+- **Shared files** (`kernel.tsx`, `types.ts`, `Shell.tsx`, `package.json`): small, additive edits, pushed
+  quickly. Pull immediately before touching them.
+- **Contracts:** a new event type, a changed seam or a changed `KernelApi` member is recorded under
+  "What the other session must know" in `docs/STATUS.md`.
+- **Publishing:** only the artifact session publishes. It builds from a clean `main` with
+  `pnpm build:artifact`, publishes `bundle.html`, and records the version in `docs/STATUS.md`,
+  `docs/CHANGELOG.md` and the commit message. The code session must leave `pnpm build:artifact` working.
 - Record each finished slice in `docs/CHANGELOG.md`.
 
 ## Known gaps (as of the first export)

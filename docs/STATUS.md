@@ -1,0 +1,45 @@
+# Status
+
+The two Claude sessions that work on this repo share no memory. This file is how they stay aligned.
+
+**Every session: read this file first, update it last, in the same push as the work.**
+
+- **Artifact session** – Claude in the browser (claude.ai). Builds browser-only slices and publishes the artifact.
+- **Code session** – Claude Code in VS Code. Builds everything that needs a server, a secret or a real external system.
+
+## In flight
+
+Claim an area here before starting, and clear the line when the work is merged. One session per area at a time.
+
+| Area | Session | Branch | Since | Note |
+|---|---|---|---|---|
+| _nothing claimed_ | | | | |
+
+## What the other session must know
+
+Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
+a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
+
+- **2026-12-15 · artifact** – Slice 11 merged. New event types in `kernel/work.ts` (`REF_*_SET`,
+  `SHIFT_HANDOVER`, `HANDOVER_READ`, `SHIPMENT_WATCH`, `SHIPMENT_REF_SET`). Every event may now carry
+  `ws: 'live'`; the stamp is applied in `put` in `kernel.tsx`, and a backend must store and return it
+  unchanged. `KernelApi` gained `workspace`, `canSimulate`, `createShipment` and the My work commands.
+  Exception clocks are floored at the shipment's `createdAt` (`rules.ts`).
+
+## Published artifact
+
+| Artifact version | Commit | Date | What |
+|---|---|---|---|
+| `1797331025-6b3d` | `4bbc0d8` | 2026-12-15 | Slice 11: live workspace and My work |
+| `1797325706-a4bc` | `acbf33c` | 2026-12-15 | Slice 10: guided demo (first export) |
+
+The artifact session adds a row each time it publishes. If `main` is ahead of the newest row, the artifact
+is behind the repo: the next artifact session pulls, runs the checks, builds and publishes.
+
+## Session log
+
+Newest first, a few lines each: what was done, what was left, what to do next.
+
+- **2026-12-15 · artifact** – First export to GitHub; spec and roadmap copied into `docs/`; slice 11 built,
+  checked (`worktest`, `smoke16`, `smoke6`, `smoke15`) and published. Added this file and `docs/BACKLOG.md`.
+  Next here: client billing and margin. Next in the code session: test suite and CI.
