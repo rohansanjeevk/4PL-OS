@@ -72,7 +72,7 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
       <Empty title="No orders yet">
         <p className="mb-3">Orders are client demand: a PO with goods ready at an origin and needed at a destination by a date. You plan them into loads, tender each leg to carriers, and booking turns the load into a tracked shipment.</p>
         <div className="flex flex-wrap gap-2">
-          <Btn kind="solid" disabled={!k.canWrite || busy} onClick={async () => { setBusy(true); try { await k.createOrders(sampleOrders(12, Date.now(), Math.floor(Math.random() * 1e9)), 'sim'); } finally { setBusy(false); } }}>
+          <Btn kind="solid" disabled={!k.canWrite || busy || !k.canSimulate} title={k.canSimulate ? undefined : 'Sample data is for the sandbox only'} onClick={async () => { setBusy(true); try { await k.createOrders(sampleOrders(12, Date.now(), Math.floor(Math.random() * 1e9)), 'sim'); } finally { setBusy(false); } }}>
             Generate 12 sample orders
           </Btn>
           <Btn kind="line" disabled={!k.canWrite} onClick={() => setCreating(true)}>New order</Btn>
@@ -93,7 +93,7 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
         </div>
         <Btn kind="line" disabled={!k.canWrite} onClick={() => setCreating(true)}>New order</Btn>
         <Btn kind="line" disabled={!k.canWrite} onClick={() => setImporting(true)}>Import CSV</Btn>
-        <Btn disabled={!k.canWrite || busy} onClick={async () => { setBusy(true); try { await k.createOrders(sampleOrders(10, Date.now(), Math.floor(Math.random() * 1e9)), 'sim'); } finally { setBusy(false); } }}>
+        <Btn disabled={!k.canWrite || busy || !k.canSimulate} title={k.canSimulate ? undefined : 'Sample data is for the sandbox only'} onClick={async () => { setBusy(true); try { await k.createOrders(sampleOrders(10, Date.now(), Math.floor(Math.random() * 1e9)), 'sim'); } finally { setBusy(false); } }}>
           + 10 sample orders
         </Btn>
         <div className="ml-auto flex items-center gap-2">
@@ -284,14 +284,14 @@ function PlanDialog({ orders, onClose, onDone }: { orders: OrderState[]; onClose
               </dd>
             </dl>
             <label className="flex items-start gap-2 text-[12.5px]">
-              <input type="checkbox" checked={simulated} onChange={(e) => setSimulated(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--ink)]" />
+              <input type="checkbox" checked={simulated && k.canSimulate} disabled={!k.canSimulate} onChange={(e) => setSimulated(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--ink)]" />
               <span>
                 Simulated carriers
                 <span className="block text-muted">Carriers answer tenders by themselves, and once booked the shipment moves in the simulator. Turn off to record real carrier answers.</span>
               </span>
             </label>
             <label className="flex items-start gap-2 text-[12.5px]">
-              <input type="checkbox" checked={autopilot} onChange={(e) => setAutopilot(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--ink)]" />
+              <input type="checkbox" checked={autopilot && k.canSimulate} disabled={!k.canSimulate} title={k.canSimulate ? undefined : 'In Live, a person sends each tender'} onChange={(e) => setAutopilot(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--ink)]" />
               <span>
                 Autopilot
                 <span className="block text-muted">Tender the top-ranked carrier on every leg now, move to the next one on a rejection or expiry, and book as soon as every leg is covered. Runs while someone has the OS open.</span>
@@ -313,7 +313,7 @@ function PlanDialog({ orders, onClose, onDone }: { orders: OrderState[]; onClose
             }
           }}
         >
-          {autopilot ? 'Plan and start tendering' : 'Plan load'}
+          {autopilot && k.canSimulate ? 'Plan and start tendering' : 'Plan load'}
         </Btn>
         <Btn onClick={onClose}>Cancel</Btn>
       </div>
@@ -325,7 +325,7 @@ const ENDPOINTS = LOCATIONS.filter((l) => PROFILES.some((p) => p.legs[0].from ==
 
 function NewOrder({ onClose }: { onClose: () => void }) {
   const k = useKernel();
-  const [f, setF] = useState({ ref: '', clientId: 'KES', origin: 'CNSHA', destination: 'BHW', ready: '', required: '', incoterm: 'FOB', desc: '', qty: '100', weight: '5000', volume: '20' });
+  const [f, setF] = useState({ ref: '', clientId: CLIENTS[0]?.id ?? '', origin: 'CNSHA', destination: 'BHW', ready: '', required: '', incoterm: 'FOB', desc: '', qty: '100', weight: '5000', volume: '20' });
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const lane = lanesFor(f.origin, f.destination)[0];

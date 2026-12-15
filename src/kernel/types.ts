@@ -58,6 +58,7 @@ interface Base {
   recordedAt: number;
   source: Source;
   actor: string; // user id, 'sim', 'system'
+  ws?: 'live'; // written in the live workspace; absent = sandbox (see work.ts)
 }
 
 export type KernelEvent =
@@ -97,6 +98,7 @@ export type KernelEvent =
   | (Base & import('./evolve').EvolveEvent)
   | (Base & import('./world').WorldEvent)
   | (Base & import('./ops').OpsEvent)
+  | (Base & import('./work').WorkEvent)
   | (Base & {
       type: 'EXC_RESOLVE';
       exceptionId: string;

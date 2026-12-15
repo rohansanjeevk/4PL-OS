@@ -620,3 +620,20 @@ A **Guided demo** button in the top bar opens a strip under it that walks throug
 **Fix that came out of testing.** A hundred writes started from one click could raise React's update-depth error in browser-only mode, because the local store told listeners inside every write. The local store now tells listeners once per burst, after the write returns (as the shared store does), and the saving counter updates once per burst.
 
 **Checked.** Full ten-step run in a headless browser with stand-in agent replies: twin ran the Nhava Sheva scenario, radar found the incident, ops plan was produced and waited for approval, emissions opened on 60 days, strike ended, no page errors. Regression run clean. Not checked: the run with real Claude agents, and timing on the shared store with several people watching.
+## Built as: slice 11, live workspace and My work
+
+**Two workspaces in one store.** A switch in the top bar chooses **Live** or **Sandbox**. Every event written while in Live is stamped `ws: 'live'` at the one place writes pass through; the kernel filters the log to the current workspace before anything is projected. Nothing simulated can appear in Live and nothing live appears in the sandbox. Code the OS wrote for itself (Evolution) is shared by both.
+
+**What is off in Live.** The simulator, the sample generators (shipments, orders, rate cards, invoices), triggered disruptions, the guided demo and the simulated network feed. The radar listens to tracked shipments only. A load booked in Live carries no generated vessel, container or bill numbers, and tenders are sent by a person.
+
+**First run and master data.** An empty Live workspace opens on a four-step setup: add clients, check carriers and places, bring in shipments, publish contracted rates. Clients, carriers and places a team adds are events (`REF_CLIENT_SET`, `REF_PARTY_SET`, `REF_LOCATION_SET`) folded into the reference lists before projection. The sample shippers are offered only in the sandbox; built-in carriers and places in both. Editing is under Network, Master data.
+
+**New shipment.** Freight that is already booked is registered by hand: client, incoterm, weight, real references, and one to five legs with carrier, places and planned dates. The steps around each departure and arrival are placed at typical offsets; no reference is invented. References can be added or corrected later from the shipment (`SHIPMENT_REF_SET`), which is what Intake matches carrier updates on.
+
+**My work.** One person's desk: exceptions assigned to them (most urgent first), the team queue of open exceptions with no owner and a Take it button, decisions waiting (ops plans, intake items, invoices in review), shipments they watch, and shift handover. A handover note is drafted from the person's open work, edited, and saved as an event; the rest of the team sees it at the top of My work until they mark it read.
+
+**A rule change.** An exception's clock cannot start before the shipment was registered, so freight entered part-way through its journey does not arrive already past its SLA.
+
+**Checked.** `worktest` (27 assertions: stamping, separation of the two books, hand-registered legs, references, master data, exception clocks, My work, handover). `smoke16` in a headless browser: sandbox data, assign, hand over, watch; switch to Live, set up a client, register a two-leg shipment, add a reference, visit every app; switch back. No page errors; the earlier regression and guided-demo runs still pass.
+
+**Not done.** SLA values are not editable. Places added by the team appear on the globe after a reload. No saved filters. No client billing or margin. Handover was tested with one user, so the "unread handover from a teammate" banner is covered by the logic test only. In the public artifact the Live book is as public as the link: it is for trying the flow, not for real client data.

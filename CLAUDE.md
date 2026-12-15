@@ -11,6 +11,7 @@ Read `docs/ARCHITECTURE.md` before changing the kernel.
 - `pnpm build:artifact` – single-file `bundle.html` (Parcel + html-inline) for the Claude artifact
 - `pnpm check` / `pnpm check <name>` – headless engine checks in `tests/logic` (they print findings; they are
   diagnostics, not a pass/fail suite)
+- `pnpm check worktest` – asserting test of workspaces, hand-registered shipments and My work
 - `python3 tests/browser/smoke6.py` – regression walk-through of the built bundle (needs Playwright for
   Python and a fresh `pnpm build:artifact`)
 
@@ -27,8 +28,13 @@ Read `docs/ARCHITECTURE.md` before changing the kernel.
    enforced in code, not left to the model (`kernel/ops.ts`).
 5. **Code written by the model runs only in the sandbox** (`kernel/sandbox.ts`) and is promoted only by
    the frozen harness in `kernel/evolve.ts`. Do not loosen the gate or let the harness be rewritten by it.
-6. **Say when something is simulated.** Screens, exports and docs must not present simulated figures as real.
-7. Plain interface text: sentence case, no jargon, numbers with units. Chart colours and rules are in
+6. **Two workspaces, never mixed.** Events written in the live workspace carry `ws: 'live'`
+   (`kernel/work.ts`); everything else is the sandbox. The simulator, sample generators and the simulated
+   network run only in the sandbox (`k.canSimulate`). A new command that writes events needs no extra
+   work (the stamp is applied in `put`), but a new generator of sample data must be gated.
+7. **Never invent a fact for a live shipment**: no made-up reference numbers, vessels or actual times.
+8. **Say when something is simulated.** Screens, exports and docs must not present simulated figures as real.
+9. Plain interface text: sentence case, no jargon, numbers with units. Chart colours and rules are in
    `docs/ARCHITECTURE.md`.
 
 ## Two environments, one codebase
@@ -61,6 +67,9 @@ Artifact constraints to respect in shared code:
 
 - The Evolution engine and the ops room have been exercised with stand-in model replies only, not live Claude.
 - Not tested with several simultaneous users on the shared store, or beyond a few hundred shipments.
-- `tests/` are scripts that print; turning them into an asserting suite (Vitest + Playwright test) is open work.
+- Most of `tests/` are scripts that print (`worktest` asserts); turning them into an asserting suite
+  (Vitest + Playwright test) is open work.
+- Live workspace: SLA values are not editable; places added by the team appear on the globe only after a
+  reload; no client billing or margin yet; no saved filters.
 - Role permissions exist but are not enforced action by action.
 - `src/components/ui/` is unused shadcn scaffolding; the apps use `src/ui/bits.tsx`.

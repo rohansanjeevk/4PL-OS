@@ -16,6 +16,8 @@ import { features, HistCache, NetIndex } from './features';
 import { runModule } from './sandbox';
 import type { RuleHit } from './rules';
 import { sources } from './sources';
+import { applyReference, type Client, type CustomRef, type Location, type Party } from './ref';
+import { inWorkspace, manualLegs, projectReference, projectWork, stampWorkspace, type Handover, type NewShipment, type Workspace } from './work';
 import { projectPlans, type Plan, type PlanState } from './ops';
 type Panel = Awaited<ReturnType<(typeof sources)['network']['load']>>;
 import { computeRadar, ObsIndex, type RadarState } from './radar';
@@ -102,6 +104,23 @@ export interface KernelApi {
   evo: EvolveState;
   evoRuntime: { etaN: number; ruleN: number; etaError?: string; ruleError?: string; at?: number };
   writeRaw: (e: KernelEvent) => Promise<void>;
+  // workspaces, team master data, personal work
+  workspace: Workspace;
+  /** the simulator and sample-data generators only run in the sandbox */
+  canSimulate: boolean;
+  setWorkspace: (w: Workspace) => void;
+  customRef: CustomRef;
+  saveClient: (c: Client, removed?: boolean) => Promise<void>;
+  saveParty: (p: Party, removed?: boolean) => Promise<void>;
+  saveLocation: (l: Location, removed?: boolean) => Promise<void>;
+  handovers: Handover[];
+  handOver: (text: string, open: { mine: number; pastSla: number; team: number }, to?: string) => Promise<void>;
+  markHandoverRead: (id: string) => Promise<void>;
+  watching: Set<string>;
+  setWatch: (shipmentId: string, on: boolean) => Promise<void>;
+  /** register a shipment by hand: no simulator, no invented references */
+  createShipment: (n: NewShipment) => Promise<string>;
+  setShipmentRef: (shipmentId: string, key: string, value: string) => Promise<void>;
 }
 
 const Ctx = createContext<KernelApi | null>(null);
@@ -146,6 +165,13 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
   const [names, setNames] = useState<Record<string, string>>({});
   const [autoSim, setAutoSimState] = useState(ls.get('fourpl.autoSim') !== '0');
   const [lastTick, setLastTick] = useState<number | null>(null);
+  const [workspace, setWorkspaceState] = useState<Workspace>(ls.get('fourpl.ws') === 'live' ? 'live' : 'sandbox');
+  const wsRef = useRef(workspace);
+  wsRef.current = workspace;
+  const setWorkspace = (w: Workspace) => {
+    setWorkspaceState(w);
+    ls.set('fourpl.ws', w);
+  };
   const userRef = useRef<any>(null);
   const queue = useRef<WriteQueue | null>(null);
   const queued = useRef(new Set<string>());
@@ -243,7 +269,15 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
     return () => clearInterval(t);
   }, []);
 
-  const events = useMemo(() => flatten(docs), [docs]);
+  // one store, two books: a screen only sees the events of the workspace it is in
+  const allEvents = useMemo(() => flatten(docs), [docs]);
+  const events = useMemo(() => allEvents.filter((e) => inWorkspace(e, workspace)), [allEvents, workspace]);
+  // team master data is folded into the reference lists before anything is projected from them
+  const customRef = useMemo(() => {
+    const c = projectReference(events);
+    applyReference(c, workspace === 'sandbox');
+    return c;
+  }, [events, workspace]);
   const docIndex = useMemo(() => {
     const m = new Map<string, Set<string>>();
     for (const d of docs) {
@@ -272,10 +306,11 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
     const evs: KernelEvent[] = [];
     for (const d of archiveDocs) {
       const a = d.data as { events?: KernelEvent[] };
-      if (Array.isArray(a?.events)) evs.push(...a.events);
+      if (Array.isArray(a?.events)) evs.push(...a.events.filter((e) => inWorkspace(e, workspace)));
     }
     return project(evs.sort((x, y) => x.recordedAt - y.recordedAt), Date.now());
-  }, [archiveDocs]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [archiveDocs, workspace, customRef]);
   const baseShipments = useMemo(() => {
     const m = project(events, now);
     for (const s of m.values()) {
@@ -286,7 +321,8 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
       }
     }
     return m;
-  }, [events, now, telemetry]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [events, now, telemetry, customRef]);
 
   // ---- evolved modules run live: sandboxed, off the main thread ----
   const evo = useMemo(() => projectEvolve(events), [events]);
@@ -364,6 +400,7 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
   const worldRev = overlays.map((o) => `${o.id}:${o.end}`).join(',');
   const [panel, setPanel] = useState<Panel | null>(null);
   const [radarSource, setRadarSourceState] = useState<'network' | 'tracked'>(ls.get('fourpl.radarSource') === 'tracked' ? 'tracked' : 'network');
+  const effSource: 'network' | 'tracked' = workspace === 'live' && sources.network.simulated ? 'tracked' : radarSource;
   const setRadarSource = (v: 'network' | 'tracked') => {
     setRadarSourceState(v);
     ls.set('fourpl.radarSource', v);
@@ -375,6 +412,10 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
   const lastWorldRev = useRef('');
   useEffect(() => {
     if (status !== 'ready') return;
+    if (workspace === 'live' && sources.network.simulated) {
+      setPanel(null); // a simulated network has no place beside real shipments
+      return;
+    }
     let dead = false;
     LIVE_WORLD.overlays = overlays;
     if (lastWorldRev.current !== worldRev) {
@@ -387,16 +428,17 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
       clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, worldRev, panelSlot]);
+  }, [status, worldRev, panelSlot, workspace]);
   const radarSlot = Math.floor(now / (hotEvent ? 20_000 : freshEvent ? 60_000 : 2 * 60_000));
   const sensed = useMemo(() => {
+    const radarSource = effSource;
     if (!panel && radarSource === 'network') return null;
     const own = [...shipments.values(), ...archived.values()];
     const ix = new ObsIndex(radarSource === 'network' && panel ? [...panel.ships, ...own] : own);
     return { ix, radar: computeRadar(ix, [...shipments.values()], Date.now()) };
     // re-sense every couple of minutes, or when something new is reported
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [panel, radarSource, events.length, archived, radarSlot, evoOut]);
+  }, [panel, effSource, events.length, archived, radarSlot, evoOut, workspace]);
   const radar = sensed?.radar ?? null;
   const radarRaised = useMemo(() => {
     const m = new Map<string, number>();
@@ -481,7 +523,7 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
 
   const put = useCallback(async (path: string, data: Record<string, unknown>) => {
     if (!queue.current) throw new Error('not connected');
-    await queue.current.put(path, data);
+    await queue.current.put(path, stampWorkspace(path, data, wsRef.current));
   }, []);
 
   const writeEvent = useCallback(
@@ -523,6 +565,7 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
   // ---- simulator ----
   const simGenerate = useCallback(
     async (n: number, onProgress?: (done: number) => void, historyDays = 0) => {
+      if (wsRef.current === 'live') throw new Error('The simulator only runs in the sandbox workspace.');
       const t = Date.now();
       const batchSeed = Math.floor(Math.random() * 1e9);
       const startNo = shipments.size + 1;
@@ -557,13 +600,17 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
       const { legs, refs } = bookLegs(load.laneId, start, load.legs.map((l) => l.accepted?.partyId ?? ''), seed, load.equipment.type);
       const os = load.orderIds.map((id) => orders.get(id)).filter(Boolean) as OrderState[];
       const d = new Date(t);
+      // the lane template fills in vessel, container and bill numbers for practice data; a live booking
+      // must not carry made-up references, so they are left for the team to add
+      const real = wsRef.current === 'live';
+      if (real) for (const l of legs) l.details = l.details.equipment ? { equipment: l.details.equipment } : {};
       const plan = {
         ref: `4PL-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(shipCount + 1).padStart(4, '0')}`,
         clientId: load.clientId,
         origin: legs[0].from,
         destination: legs[legs.length - 1].to,
         incoterm: os[0]?.incoterm ?? 'DAP',
-        refs: { ...refs, PO: os.map((o) => o.ref).join(', '), Load: load.ref },
+        refs: { ...(real ? {} : refs), PO: os.map((o) => o.ref).join(', '), Load: load.ref },
         legs,
         weightKg: Math.round(load.weightKg),
         pieces: os.reduce((a, o) => a + o.lines.reduce((b, l) => b + l.qty, 0), 0),
@@ -704,6 +751,49 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
 
   // ---- ops room: plans are events; approving one orders its levers and takes ownership of its exceptions ----
   const plans = useMemo(() => projectPlans(events), [events]);
+
+  // ---- team master data, handover, watching ----
+  const work = useMemo(() => projectWork(events, me), [events, me]);
+  const refEvent = (key: string) => {
+    const t = Date.now();
+    return { id: evtId('manual', 'ref', key, t), aggregateId: '_ref', shipmentId: '_ref', occurredAt: t, recordedAt: t, source: 'manual' as const, actor: me };
+  };
+  const saveClient = (client: Client, removed = false) => writeEvent({ ...refEvent(`c:${client.id}`), type: 'REF_CLIENT_SET', client, ...(removed ? { removed } : {}) });
+  const saveParty = (party: Party, removed = false) => writeEvent({ ...refEvent(`p:${party.id}`), type: 'REF_PARTY_SET', party, ...(removed ? { removed } : {}) });
+  const saveLocation = (location: Location, removed = false) => writeEvent({ ...refEvent(`l:${location.id}`), type: 'REF_LOCATION_SET', location, ...(removed ? { removed } : {}) });
+  const workEvent = (key: string) => {
+    const t = Date.now();
+    return { id: evtId('manual', 'work', key, me, t), aggregateId: '_work', shipmentId: '_work', occurredAt: t, recordedAt: t, source: 'manual' as const, actor: me };
+  };
+  const handOver = (text: string, open: { mine: number; pastSla: number; team: number }, to?: string) => {
+    const b = workEvent('handover');
+    return writeEvent({ ...b, type: 'SHIFT_HANDOVER', handoverId: hash(b.id).slice(0, 10), text, open, ...(to ? { to } : {}) });
+  };
+  const markHandoverRead = (id: string) => writeEvent({ ...workEvent(`read:${id}`), id: evtId('manual', 'work', 'read', id, me), type: 'HANDOVER_READ', handoverId: id });
+  const createShipment = async (n: NewShipment) => {
+    const t = Date.now();
+    const sid = `S${hash(`manual:${me}:${t}:${n.clientId}`).slice(0, 9).toUpperCase()}`;
+    const legs = manualLegs(n.legs);
+    const d = new Date(t);
+    const plan = {
+      ref: `4PL-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(shipments.size + archived.size + 1).padStart(4, '0')}`,
+      clientId: n.clientId,
+      origin: legs[0].from,
+      destination: legs[legs.length - 1].to,
+      incoterm: n.incoterm,
+      refs: Object.fromEntries(Object.entries(n.refs).filter(([, v]) => v.trim()).map(([a, b]) => [a, b.trim()])),
+      legs,
+      weightKg: Math.round(n.weightKg),
+      pieces: Math.max(1, Math.round(n.pieces || 1)),
+    };
+    await writeEvent({ id: evtId('manual', sid, 'CREATED'), aggregateId: sid, shipmentId: sid, type: 'SHIPMENT_CREATED', plan, occurredAt: t, recordedAt: t, source: 'manual', actor: me });
+    return sid;
+  };
+  const setShipmentRef = (shipmentId: string, key: string, value: string) => {
+    const t = Date.now();
+    return writeEvent({ id: evtId('manual', shipmentId, 'REF', key, t), aggregateId: shipmentId, shipmentId, type: 'SHIPMENT_REF_SET', key, value, occurredAt: t, recordedAt: t, source: 'manual', actor: me });
+  };
+  const setWatch = (shipmentId: string, on: boolean) => writeEvent({ ...workEvent(`watch:${shipmentId}`), type: 'SHIPMENT_WATCH', watchId: shipmentId, on });
   const savePlan = useCallback(
     async (plan: Plan) => {
       const t = Date.now();
@@ -741,6 +831,7 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
 
   const triggerWorldEvent = useCallback(
     async (kind: Shock['kind'], loc: string, days: number, magnitudeH: number, fast = false) => {
+      if (wsRef.current === 'live') throw new Error('The simulator only runs in the sandbox workspace.');
       const t = Date.now();
       const overlay: Overlay = { id: hash(`${kind}|${loc}|${t}`).slice(0, 8), kind, loc, start: t, end: t + days * D, magnitudeH, createdAt: t, ...(fast ? { fast: true } : {}) };
       await writeEvent({ id: evtId('sim', 'world', overlay.id), aggregateId: '_world', shipmentId: '_world', type: 'WORLD_EVENT', overlay, occurredAt: t, recordedAt: t, source: 'sim', actor: me } as KernelEvent);
@@ -782,9 +873,9 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
     () =>
       stagingDocs
         .map((d) => d.data as unknown as StagingItem)
-        .filter((x) => x && typeof x.id === 'string' && Array.isArray(x.candidates))
+        .filter((x) => x && typeof x.id === 'string' && Array.isArray(x.candidates) && ((x as { ws?: string }).ws === 'live') === (workspace === 'live'))
         .sort((a, b) => b.createdAt - a.createdAt),
-    [stagingDocs],
+    [stagingDocs, workspace],
   );
   const stage = useCallback(
     async (item: Omit<StagingItem, 'id' | 'createdAt' | 'createdBy' | 'status'>) => {
@@ -856,6 +947,7 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
   const sendTender = useCallback(async (load: LoadState, legSeq: number, r: Ranked) => writeEvent(tenderEvent(load, legSeq, r, me)), [writeEvent, me]);
   const planLoad = useCallback(
     async (orderIds: string[], laneId: string, opts: { simulated: boolean; autopilot: boolean }) => {
+      if (wsRef.current === 'live') opts = { simulated: false, autopilot: false }; // real carriers answer real tenders
       const t = Date.now();
       const os = orderIds.map((id) => ord.orders.get(id)!).filter(Boolean);
       const wt = os.reduce((a, o) => a + o.weightKg, 0);
@@ -1047,7 +1139,7 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
     panel,
     radar,
     radarIndex: sensed?.ix ?? null,
-    radarSource,
+    radarSource: effSource,
     setRadarSource,
     overlays,
     triggerWorldEvent,
@@ -1058,6 +1150,20 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
     evo,
     evoRuntime: evoOut.rt,
     writeRaw: writeEvent,
+    workspace,
+    canSimulate: workspace === 'sandbox',
+    setWorkspace,
+    customRef,
+    saveClient,
+    saveParty,
+    saveLocation,
+    handovers: work.handovers,
+    handOver,
+    markHandoverRead,
+    watching: work.watching,
+    setWatch,
+    createShipment,
+    setShipmentRef,
   };
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }

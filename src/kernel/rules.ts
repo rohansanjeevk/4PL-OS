@@ -230,6 +230,9 @@ export function deriveExceptions(
     for (const r of RULES) {
       for (const h of r.evaluate(s, t)) {
         const id = excId(s.id, r.id, h.legSeq);
+        // a clock cannot start before the shipment was in the system: freight registered part-way
+        // through its journey must not arrive already past its SLA
+        const opened = Math.max(h.openedAt, s.createdAt);
         out.set(id, {
           id,
           shipmentId: s.id,
@@ -238,9 +241,9 @@ export function deriveExceptions(
           detail: h.detail,
           severity: h.severity,
           legSeq: h.legSeq,
-          openedAt: h.openedAt,
-          ackDueAt: h.openedAt + profile.ackH[h.severity] * H,
-          resolveDueAt: h.openedAt + profile.resolveH[h.severity] * H,
+          openedAt: opened,
+          ackDueAt: opened + profile.ackH[h.severity] * H,
+          resolveDueAt: opened + profile.resolveH[h.severity] * H,
           state: 'open',
           comments: [],
         });

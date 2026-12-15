@@ -35,14 +35,24 @@ inputs (seams) ──> events ──> projections ──> apps
 | `orders.ts` | Orders, loads, tendering, carrier ranking, FX |
 | `audit.ts` | Freight audit and pay: rate cards, three-way match, disputes, approvals, accruals |
 | `analytics.ts` | KPI and report calculations |
+| `work.ts` | Workspaces (live and sandbox), team master data, shipments registered by hand, My work and shift handover |
 | `features.ts`, `evolve.ts`, `evolution.tsx`, `sandbox.ts` | Self-evolution: features, the frozen scoring harness, the improvement loop, the worker sandbox |
 
 ## Apps (`src/ui`)
 
 `Shell.tsx` is the frame and router (hash routes, one-key shortcuts). One file per app: `Overview` (tower),
 `Globe` (+ `globe/scene.ts`, three.js), `Radar`, `Twin`, `Ops`, `Shipments`, `Detail`, `Exceptions`,
-`Intake`, `Network`, `SimData`, `Orders`, `Audit`, `Analytics`, `Evolution`. `Demo.tsx` and `demoBus.ts`
+`MyWork`, `NewShipment`, `Setup` (first run of Live, master data), `Intake`, `Network`, `SimData`, `Orders`, `Audit`, `Analytics`, `Evolution`. `Demo.tsx` and `demoBus.ts`
 drive the guided demo by sending commands to the apps. Shared pieces are in `bits.tsx` and `format.ts`.
+
+## Workspaces
+
+One store holds two books. `put` stamps every event written in the live workspace with `ws: 'live'`; the
+kernel filters the log to the current workspace before projecting anything, so no screen can mix them.
+Evolution events are shared. Team master data (`REF_*_SET` events) is folded into the reference lists in
+`ref.ts` before projection: the sample shippers are offered only in the sandbox, built-in carriers and
+places in both. In Live the simulator, sample generators, triggered disruptions and the simulated network
+feed are off, booked loads carry no generated references, and tenders are sent by a person.
 
 ## Seams: what to replace to go to production
 

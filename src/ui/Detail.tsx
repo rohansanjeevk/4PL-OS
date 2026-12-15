@@ -5,6 +5,7 @@ import { deriveExceptions } from '@/kernel/rules';
 import { CLIENT, LOC, MILESTONE_LABEL, PARTY, STD_CODE, MODE_LABEL } from '@/kernel/ref';
 import type { DisruptionKind, KernelEvent, ShipmentState } from '@/kernel/types';
 import { Btn, cx, ModeIcon, Sev, SlaClock, Status } from './bits';
+import { REF_NAMES } from '@/kernel/work';
 import { abs, absAt, dur, rel, signedH } from './format';
 import { ExcActions } from './ExcActions';
 import { profileLabel } from '@/kernel/sim';
@@ -42,6 +43,16 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
             {CLIENT[s.plan.clientId]?.name} · {LOC[s.plan.origin]?.name} → {LOC[s.plan.destination]?.name} · {s.plan.incoterm} · {s.plan.pieces} pcs · {s.plan.weightKg.toLocaleString('en-IN')} kg
           </div>
         </div>
+        {k.canWrite && (
+          <button
+            onClick={() => k.setWatch(s.id, !k.watching.has(s.id))}
+            aria-pressed={k.watching.has(s.id)}
+            title={k.watching.has(s.id) ? 'Stop watching: takes it off My work' : 'Watch: keeps this shipment on My work'}
+            className={cx('h-7 shrink-0 rounded-[4px] border px-2 text-[12.5px] font-medium', k.watching.has(s.id) ? 'border-transparent bg-aibg text-ai' : 'border-line bg-raise hover:bg-hover')}
+          >
+            {k.watching.has(s.id) ? 'Watching' : 'Watch'}
+          </button>
+        )}
         <button onClick={onClose} className="rounded-[4px] px-2 py-1 text-muted hover:bg-hover hover:text-ink" aria-label="Close (Esc)" title="Close (Esc)">
           ✕
         </button>
@@ -134,6 +145,7 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
             <dt className="text-muted">Lane</dt>
             <dd>{profileLabel(s.plan.sim?.profile)}</dd>
           </dl>
+          {asOf == null && k.canWrite && !s.plan.sim && <AddRef id={s.id} />}
         </section>
         {s.plan.sim && asOf == null && k.canWrite && !s.actualDelivery && <Inject s={live} />}
       </div>
@@ -300,6 +312,8 @@ function describe(e: KernelEvent): string {
       return `${e.classifier === 'EST' ? 'Estimate: ' : ''}${MILESTONE_LABEL[e.code]} · leg ${e.legSeq} · ${LOC[e.locationId]?.name ?? e.locationId} · ${abs(e.at)}${e.note ? ` — ${e.note}` : ''}`;
     case 'POD_UPLOADED':
       return 'Proof of delivery received';
+    case 'SHIPMENT_REF_SET':
+      return e.value.trim() ? `Reference ${e.key} set to ${e.value.trim()}` : `Reference ${e.key} removed`;
     case 'DISRUPTION':
       return `${e.note} (+${e.hours}h on leg ${e.legSeq})`;
     case 'EXC_ACK':
@@ -337,6 +351,34 @@ function EventLog({ events }: { events: KernelEvent[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+function AddRef({ id }: { id: string }) {
+  const k = useKernel();
+  const [key, setKey] = useState<string>('MBL');
+  const [value, setValue] = useState('');
+  const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
+  return (
+    <form
+      className="mt-2 flex flex-wrap items-center gap-1.5"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!value.trim()) return;
+        await k.setShipmentRef(id, key, value);
+        setValue('');
+      }}
+    >
+      <select className={field} value={key} onChange={(e) => setKey(e.target.value)} aria-label="Reference type">
+        {REF_NAMES.map((n) => (
+          <option key={n}>{n}</option>
+        ))}
+      </select>
+      <input className={cx(field, 'mono w-44')} value={value} onChange={(e) => setValue(e.target.value)} placeholder="Add or correct a reference" aria-label="Reference number" />
+      <Btn kind="line" type="submit" disabled={!value.trim()}>
+        Save
+      </Btn>
+    </form>
   );
 }
 

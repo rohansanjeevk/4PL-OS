@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
-import { cx, ModeIcon, Sev, Status } from './bits';
+import { Btn, cx, ModeIcon, Sev, Status } from './bits';
 import { CLIENTS, CLIENT, LOC, PARTY } from '@/kernel/ref';
 import type { Mode, Severity, ShipmentState, ShipmentStatus } from '@/kernel/types';
 import { abs, rel, signedH } from './format';
@@ -151,6 +151,9 @@ export function Shipments() {
         <span className="tnum ml-auto text-[12px] text-muted">
           {rows.length} of {k.list.length}
         </span>
+        <Btn kind="solid" disabled={!k.canWrite} onClick={ui.newShipment} title="Register a shipment that is already booked">
+          New shipment
+        </Btn>
       </div>
       <div className="scroll-y scroll-x min-h-0 flex-1">
         <table className="w-full min-w-[980px] border-collapse">

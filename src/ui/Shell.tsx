@@ -20,10 +20,12 @@ import { Radar } from './Radar';
 import { Twin } from './Twin';
 import { Ops } from './Ops';
 import { Demo } from './Demo';
+import { MyWork } from './MyWork';
+import { NewShipment } from './NewShipment';
 import { isBreached } from '@/kernel/rules';
 
-export type Route = 'tower' | 'shipments' | 'exceptions' | 'intake' | 'network' | 'data' | 'orders' | 'audit' | 'analytics' | 'evolution' | 'globe' | 'radar' | 'twin' | 'ops';
-const ROUTES: Route[] = ['tower', 'shipments', 'exceptions', 'intake', 'network', 'data', 'orders', 'audit', 'analytics', 'evolution', 'globe', 'radar', 'twin', 'ops'];
+export type Route = 'tower' | 'shipments' | 'exceptions' | 'intake' | 'network' | 'data' | 'orders' | 'audit' | 'analytics' | 'evolution' | 'globe' | 'radar' | 'twin' | 'ops' | 'mywork';
+const ROUTES: Route[] = ['tower', 'shipments', 'exceptions', 'intake', 'network', 'data', 'orders', 'audit', 'analytics', 'evolution', 'globe', 'radar', 'twin', 'ops', 'mywork'];
 
 interface UiApi {
   route: Route;
@@ -35,12 +37,14 @@ interface UiApi {
   setShipFilter: (f: UiApi['shipFilter']) => void;
   excSel: string | null;
   setExcSel: (id: string | null) => void;
+  newShipment: () => void;
 }
 const UiCtx = createContext<UiApi | null>(null);
 export const useUi = () => useContext(UiCtx)!;
 
 const NAV: { r: Route; label: string; key: string; icon: React.ReactNode; slice?: number }[] = [
   { r: 'tower', label: 'Tower', key: 't', icon: <path d="M3 13h10M5 13V7h6v6M8 7V3m-3 1 3-1 3 1" /> },
+  { r: 'mywork', label: 'My work', key: 'm', icon: <><circle cx="8" cy="5.2" r="2.4" /><path d="M3.2 13.2c.6-2.6 2.4-3.9 4.8-3.9s4.2 1.3 4.8 3.9" /></> },
   { r: 'globe', label: 'Globe', key: 'w', icon: <><circle cx="8" cy="8" r="5.5" /><path d="M2.5 8h11M8 2.5c2 1.6 2 9.4 0 11M8 2.5c-2 1.6-2 9.4 0 11" /></> },
   { r: 'radar', label: 'Radar', key: 'r', icon: <><circle cx="8" cy="8" r="5.5" /><circle cx="8" cy="8" r="2.2" /><path d="M8 8l4-4" /></> },
   { r: 'twin', label: 'Twin', key: 'f', icon: <path d="M2.5 8h3.5c2 0 2-4 4-4h3.5M6 8c2 0 2 4 4 4h3.5M12 2.5 13.5 4 12 5.5M12 10.5l1.5 1.5-1.5 1.5" /> },
@@ -67,6 +71,7 @@ export function Shell() {
   const [selected, setSelected] = useState<string | null>(null);
   const [palette, setPalette] = useState(false);
   const [demo, setDemo] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [help, setHelp] = useState(false);
   const [shipFilter, setShipFilter] = useState<UiApi['shipFilter']>({});
   const [excSel, setExcSel] = useState<string | null>(null);
@@ -134,9 +139,11 @@ export function Shell() {
   const plansWaiting = k.plans.filter((p) => !p.decided && Date.now() - p.createdAt < 3 * 864e5).length;
   const radarN = k.radar?.incidents.length ?? 0;
   const radarCrit = !!k.radar?.incidents.some((i) => i.severity === 'critical');
+  const myOpen = k.exceptions.filter((x) => (x.state === 'open' || x.state === 'acknowledged') && x.assignee === k.me).length;
+  const handoversNew = k.handovers.filter((h) => h.by !== k.me && (!h.to || h.to === k.me) && !h.readBy.has(k.me) && Date.now() - h.at < 3 * 864e5).length;
   const stagePending = k.staging.filter((x) => x.status === 'pending').length;
 
-  const ui: UiApi = { route, go, selected, select: setSelected, openPalette: () => setPalette(true), shipFilter, setShipFilter, excSel, setExcSel };
+  const ui: UiApi = { route, go, selected, select: setSelected, openPalette: () => setPalette(true), shipFilter, setShipFilter, excSel, setExcSel, newShipment: () => setCreating(true) };
 
   return (
     <UiCtx.Provider value={ui}>
@@ -162,6 +169,7 @@ export function Shell() {
                 {n.icon}
               </svg>
               {n.label}
+              {n.r === 'mywork' && myOpen + handoversNew > 0 && <span className={cx('tnum absolute right-1.5 top-1 rounded-[3px] px-1 text-[10px] font-semibold text-white', handoversNew ? 'bg-amber' : 'bg-[#3a3d42]')} title={handoversNew ? 'A handover is waiting for you' : undefined}>{myOpen || handoversNew}</span>}
               {n.r === 'radar' && radarN > 0 && <span className={cx('tnum absolute right-1.5 top-1 rounded-[3px] px-1 text-[10px] font-semibold text-white', radarCrit ? 'bg-red' : 'bg-[#3a3d42]')}>{radarN}</span>}
               {n.r === 'ops' && plansWaiting > 0 && <span className="tnum absolute right-1.5 top-1 rounded-[3px] bg-ai px-1 text-[10px] font-semibold text-white">{plansWaiting}</span>}
               {n.r === 'evolution' && evoPending > 0 && <span className="tnum absolute right-1.5 top-1 rounded-[3px] bg-ai px-1 text-[10px] font-semibold text-white">{evoPending}</span>}
@@ -194,7 +202,26 @@ export function Shell() {
               <Kbd>⌘K</Kbd>
             </button>
             <div className="ml-auto flex items-center gap-3 whitespace-nowrap text-[12px]">
-              {!demo && k.status === 'ready' && (
+              <div className="flex h-7 items-center overflow-hidden rounded-[4px] border border-line text-[12.5px]" role="group" aria-label="Workspace">
+                {(['live', 'sandbox'] as const).map((w) => (
+                  <button
+                    key={w}
+                    onClick={() => {
+                      if (w === k.workspace) return;
+                      setDemo(false);
+                      setSelected(null);
+                      k.setWorkspace(w);
+                    }}
+                    aria-pressed={k.workspace === w}
+                    title={w === 'live' ? 'Live: your real shipments. The simulator is off and nothing simulated is shown.' : 'Sandbox: simulated shipments for practice and demos. Kept apart from live work.'}
+                    className={cx('flex h-full items-center gap-1.5 px-2.5', k.workspace === w ? (w === 'live' ? 'bg-okbg font-semibold text-ok' : 'bg-amberbg font-semibold text-amber') : 'text-muted hover:bg-hover')}
+                  >
+                    {k.workspace === w && <span className={cx('h-1.5 w-1.5 rounded-full', w === 'live' ? 'bg-ok' : 'bg-amber')} />}
+                    {w === 'live' ? 'Live' : 'Sandbox'}
+                  </button>
+                ))}
+              </div>
+              {!demo && k.status === 'ready' && k.workspace === 'sandbox' && (
                 <button onClick={() => setDemo(true)} className="h-7 rounded-[4px] bg-aibg px-2.5 text-[12.5px] font-medium text-ai hover:opacity-90" title="A ten-step walk through the whole system">
                   Guided demo
                 </button>
@@ -223,6 +250,8 @@ export function Shell() {
                 <Radar />
               ) : route === 'twin' ? (
                 <Twin />
+              ) : route === 'mywork' ? (
+                <MyWork />
               ) : route === 'ops' ? (
                 <Ops />
               ) : route === 'evolution' ? (
@@ -248,6 +277,16 @@ export function Shell() {
         </div>
       </div>
       {palette && <Palette onClose={() => setPalette(false)} />}
+      {creating && (
+        <NewShipment
+          onClose={() => setCreating(false)}
+          onCreated={(id) => {
+            setCreating(false);
+            go('shipments');
+            setSelected(id);
+          }}
+        />
+      )}
       {help && <Help onClose={() => setHelp(false)} />}
     </UiCtx.Provider>
   );

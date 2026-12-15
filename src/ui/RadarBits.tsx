@@ -52,6 +52,7 @@ export function SimTrigger({ compact }: { compact?: boolean }) {
   const active = k.overlays.filter((o) => o.end > k.now);
   const sel = 'h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px] text-ink';
   const K = KINDS[ki];
+  if (!k.canSimulate) return null; // only the sandbox has a simulated world to disturb
   return (
     <div className={cx('space-y-2', compact ? '' : 'rounded-[5px] border border-line bg-panel p-3')}>
       <div>

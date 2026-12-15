@@ -62,7 +62,7 @@ function Setup() {
     <Empty title="No rate cards yet">
       <p className="mb-3">Freight audit needs a contract to check invoices against. Shipments booked through tenders already have one (the accepted all-in rate). Everything else is checked against rate cards: base rates per container, kg or trip, surcharges, and the free time behind demurrage and storage.</p>
       {k.isAdmin ? (
-        <Btn kind="solid" disabled={busy || !k.canWrite} onClick={async () => { setBusy(true); try { await k.publishCards(marketCards(Date.now()), true); } finally { setBusy(false); } }}>
+        <Btn kind="solid" disabled={busy || !k.canWrite || !k.canSimulate} title={k.canSimulate ? undefined : 'Sample rate cards are for the sandbox. In Live, add your contracted rates.'} onClick={async () => { setBusy(true); try { await k.publishCards(marketCards(Date.now()), true); } finally { setBusy(false); } }}>
           Publish rate cards from current market quotes
         </Btn>
       ) : (
@@ -123,7 +123,8 @@ function Invoices() {
         </div>
         <Btn
           kind="line"
-          disabled={!!busy || !k.canWrite}
+          disabled={!!busy || !k.canWrite || !k.canSimulate}
+          title={k.canSimulate ? undefined : 'Simulated invoices are for the sandbox only'}
           onClick={async () => {
             setBusy('Generating…');
             try {

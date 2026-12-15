@@ -124,3 +124,44 @@ export const MODE_LABEL: Record<Mode, string> = {
   road: 'Road',
   warehouse: 'Warehouse',
 };
+
+// ---------- master data a team adds for itself ----------
+// The lists above are what the OS ships with. A workspace can add its own clients, carriers and places
+// (events of type REF_*_SET); the kernel folds them in here before anything is projected. The arrays and
+// lookup records are changed in place, so every reader sees the current picture.
+const BUILTIN = { locations: [...LOCATIONS], parties: [...PARTIES], clients: [...CLIENTS] };
+export const isBuiltin = {
+  client: (id: string) => BUILTIN.clients.some((c) => c.id === id),
+  party: (id: string) => BUILTIN.parties.some((p) => p.id === id),
+  location: (id: string) => BUILTIN.locations.some((l) => l.id === id),
+};
+export interface CustomRef {
+  clients: (Client & { removed?: boolean })[];
+  parties: (Party & { removed?: boolean })[];
+  locations: (Location & { removed?: boolean })[];
+}
+function refill<T extends { id: string }>(list: T[], map: Record<string, T>, builtin: T[], listBuiltin: boolean, custom: (T & { removed?: boolean })[]) {
+  list.length = 0;
+  for (const k of Object.keys(map)) delete map[k];
+  for (const b of builtin) {
+    map[b.id] = b; // always resolvable, so an old reference never breaks a screen
+    if (listBuiltin) list.push(b);
+  }
+  for (const c of custom) {
+    const { removed, ...rest } = c;
+    const v = rest as unknown as T;
+    map[v.id] = v;
+    const i = list.findIndex((x) => x.id === v.id);
+    if (i >= 0) list.splice(i, 1);
+    if (!removed) list.push(v);
+  }
+}
+/**
+ * Rebuild the reference lists for a workspace. The sample shippers are offered only in the sandbox;
+ * a live workspace lists the clients the team added. Carriers and places are offered in both.
+ */
+export function applyReference(custom: CustomRef, sampleClients: boolean) {
+  refill(LOCATIONS, LOC, BUILTIN.locations, true, custom.locations);
+  refill(PARTIES, PARTY, BUILTIN.parties, true, custom.parties);
+  refill(CLIENTS, CLIENT, BUILTIN.clients, sampleClients, custom.clients);
+}

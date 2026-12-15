@@ -54,6 +54,7 @@ function foldShipment(id: string, evs: KernelEvent[], now: number, cfg: LearnedC
   const disruptions: ShipmentState['disruptions'] = [];
   const mitigations: NonNullable<ShipmentState['mitigations']> = [];
   let podUploaded = false;
+  let refs = plan.refs; // references can be added or corrected after creation
   let lastEventAt = created.occurredAt;
 
   for (const e of evs) {
@@ -79,6 +80,10 @@ function foldShipment(id: string, evs: KernelEvent[], now: number, cfg: LearnedC
       if (m) m.pod = true;
     } else if (e.type === 'DISRUPTION') {
       disruptions.push(e);
+    } else if (e.type === 'SHIPMENT_REF_SET') {
+      refs = { ...refs };
+      if (e.value.trim()) refs[e.key] = e.value.trim();
+      else delete refs[e.key];
     } else if (e.type === 'MITIGATION') {
       mitigations.push({ kind: e.kind, legSeq: e.legSeq, at: e.occurredAt, id: e.id });
     }
@@ -127,7 +132,7 @@ function foldShipment(id: string, evs: KernelEvent[], now: number, cfg: LearnedC
 
   return {
     id,
-    plan,
+    plan: refs === plan.refs ? plan : { ...plan, refs },
     createdAt: created.occurredAt,
     legs,
     status: statusOf(legs, cur, !!delivered, now),

@@ -3,6 +3,7 @@ import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, ModeIcon, Sev, SlaClock, Stat } from './bits';
 import { CLIENTS, CLIENT, LOC } from '@/kernel/ref';
+import { LiveSetup } from './Setup';
 import { isBreached } from '@/kernel/rules';
 import { MODE_SLA } from '@/kernel/sla';
 import type { Mode, ShipmentState } from '@/kernel/types';
@@ -54,6 +55,7 @@ export function Overview() {
     };
   }, [live, breached, k.list, k.events]);
 
+  if (k.workspace === 'live' && !k.list.length) return <LiveSetup />;
   if (!k.list.length)
     return (
       <Empty title="No shipments in the network yet">
@@ -111,7 +113,7 @@ export function Overview() {
               : 'Network is on plan'}
         </h1>
         <div className="mt-0.5 text-muted">
-          {active.length} active shipments across {CLIENTS.length} clients · updated {rel(Math.max(...k.list.map((s) => s.lastEventAt)), k.now)}
+          {active.length} active shipment{active.length === 1 ? '' : 's'} across {CLIENTS.length} client{CLIENTS.length === 1 ? '' : 's'} · updated {rel(Math.max(...k.list.map((s) => s.lastEventAt)), k.now)}
         </div>
       </div>
       <div className="grid grid-cols-2 border-b border-line bg-panel md:grid-cols-5">

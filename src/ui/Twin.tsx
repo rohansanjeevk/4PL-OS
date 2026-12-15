@@ -236,9 +236,11 @@ export function Twin() {
               </span>
             ) : (
               <>
-                <span className="text-muted">This one starts now, so you can test the forecast against the simulated world.</span>
+                <span className="text-muted">{k.canSimulate ? 'This one starts now, so you can test the forecast against the simulated world.' : 'A what-if only: nothing is changed.'}</span>
                 <Btn
                   kind="line"
+                  disabled={!k.canSimulate}
+                  title={k.canSimulate ? undefined : 'Only the sandbox has a simulated world to change'}
                   onClick={async () => {
                     await k.triggerWorldEvent(sc.kind, sc.loc, Math.round((sc.end - sc.start) / D), sc.magnitudeH);
                     setMade(true);

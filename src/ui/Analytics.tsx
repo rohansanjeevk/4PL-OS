@@ -239,6 +239,7 @@ function Dashboard({ a, f }: { a: A; f: Filter }) {
 function BackfillButton() {
   const k = useKernel();
   const [n, setN] = useState<number | null>(null);
+  if (!k.canSimulate) return <span className="text-[12.5px] text-muted">These fill in as your live shipments deliver.</span>;
   return (
     <Btn kind="solid" disabled={n !== null || !k.canWrite} onClick={async () => { setN(0); try { await k.simGenerate(150, (d) => setN(d), 60); } finally { setN(null); } }}>
       {n !== null ? `Backfilling… ${n}/150` : 'Backfill 60 days of history'}

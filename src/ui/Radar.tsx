@@ -50,7 +50,7 @@ export function Radar() {
               ['tracked', 'Tracked shipments only'],
             ] as const
           ).map(([v, l]) => (
-            <button key={v} onClick={() => k.setRadarSource(v)} className={cx('h-[26px] px-2.5 text-[12px]', k.radarSource === v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
+            <button key={v} disabled={!k.canSimulate && v === 'network'} title={!k.canSimulate && v === 'network' ? 'No network feed is connected in Live yet; the only one today is simulated' : undefined} onClick={() => k.setRadarSource(v)} className={cx('h-[26px] px-2.5 text-[12px]', k.radarSource === v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
               {l}
             </button>
           ))}

@@ -6,6 +6,7 @@ import type { LegState, ShipmentState } from '@/kernel/types';
 import { isLate } from './Overview';
 import { predictedAt } from '@/kernel/projector';
 import { cx } from './bits';
+import { MasterData } from './Setup';
 import { signedH } from './format';
 
 interface Box {
@@ -24,7 +25,7 @@ function legWindow(s: ShipmentState, l: LegState): [number, number] {
   return [predictedAt(s, dep), predictedAt(s, arr)];
 }
 
-export function Network() {
+function NetworkMap() {
   const k = useKernel();
   const ui = useUi();
   const [focus, setFocus] = useState<'global' | 'india'>('global');
@@ -185,6 +186,29 @@ function MapSvg({ box, active, exc, onPick, onHover, now }: { box: Box; active: 
           ))}
         </g>
       </svg>
+    </div>
+  );
+}
+
+export function Network() {
+  const k = useKernel();
+  const [tab, setTab] = useState<'map' | 'master'>('map');
+  const added = k.customRef.clients.length + k.customRef.parties.length + k.customRef.locations.length;
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex items-center gap-1 border-b border-line bg-raise px-3 pt-1.5 text-[12.5px]">
+        {(
+          [
+            ['map', 'Map'],
+            ['master', `Master data${added ? ` (${added} added)` : ''}`],
+          ] as const
+        ).map(([id, label]) => (
+          <button key={id} onClick={() => setTab(id)} className={cx('-mb-px rounded-t-[4px] border border-b-0 px-3 py-1', tab === id ? 'border-line bg-panel font-semibold' : 'border-transparent text-muted hover:text-ink')}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="min-h-0 flex-1">{tab === 'map' ? <NetworkMap /> : <MasterData />}</div>
     </div>
   );
 }

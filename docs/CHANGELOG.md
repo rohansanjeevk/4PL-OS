@@ -2,6 +2,18 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.2.0 – slice 11: live workspace and My work (2026-12-15)
+
+Published artifact version: `1797331025-6b3d`.
+
+- Live and Sandbox workspaces in one store, kept apart by a stamp on every event; switch in the top bar
+- First-run setup for Live; master data (clients, carriers, places) added by the team, as events
+- New shipment: register booked freight by hand with real references; add or correct references later
+- My work: personal queue, team queue with Take it, decisions waiting, watched shipments, shift handover
+- Exception clocks no longer start before a shipment was registered
+- Simulator, sample generators and the simulated network are off in Live
+- `worktest`: first asserting test (27 checks); `smoke16` browser walk-through of Live and My work
+
 ## 0.1.0 – first export to GitHub (2026-12-15)
 
 Published artifact version at export: `1797325706-a4bc`.

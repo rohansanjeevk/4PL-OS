@@ -39,23 +39,24 @@ export function SimData() {
       <div className="grid gap-px bg-line lg:grid-cols-2">
         <section className="space-y-3 bg-bg p-5">
           <h2 className={h2}>Simulator</h2>
+          {!k.canSimulate && <p className="max-w-[62ch] rounded-[4px] bg-okbg px-3 py-2 text-ok">The simulator is off in the live workspace. Nothing here creates or moves live shipments. Switch to Sandbox at the top right to use it.</p>}
           <p className="max-w-[62ch] text-muted">
             Each simulated shipment's future is a pure function of its plan and seed. Any open copy of the OS computes which milestones are now due and writes them with fixed ids, so two people with the page open never create duplicates. Delays, customs holds, missed connections, breakdowns and unreported milestones are built in.
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-2">
-              <input type="checkbox" checked={k.autoSim} onChange={(e) => k.setAutoSim(e.target.checked)} className="h-4 w-4 accent-[var(--ink)]" />
+              <input type="checkbox" checked={k.autoSim && k.canSimulate} disabled={!k.canSimulate} onChange={(e) => k.setAutoSim(e.target.checked)} className="h-4 w-4 accent-[var(--ink)]" />
               Advance automatically every minute while this page is open
             </label>
           </div>
           <div className="text-[12.5px] text-muted">Last advanced {k.lastTick ? rel(k.lastTick, k.now) : 'not yet in this session'}.</div>
           <div className="flex flex-wrap gap-2">
-            <Btn kind="line" disabled={busy || !k.canWrite} onClick={() => run(async () => `${await k.simTick()} new events written.`)}>
+            <Btn kind="line" disabled={busy || !k.canWrite || !k.canSimulate} onClick={() => run(async () => `${await k.simTick()} new events written.`)}>
               Advance now
             </Btn>
             <Btn
               kind="solid"
-              disabled={busy || !k.canWrite || topUp === 0}
+              disabled={busy || !k.canWrite || !k.canSimulate || topUp === 0}
               onClick={() =>
                 run(async () => {
                   setGen(0);
@@ -70,7 +71,7 @@ export function SimData() {
           </div>
           <Btn
             kind="line"
-            disabled={busy || !k.canWrite}
+            disabled={busy || !k.canWrite || !k.canSimulate}
             onClick={() =>
               run(async () => {
                 setGen(0);
