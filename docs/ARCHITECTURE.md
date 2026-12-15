@@ -78,6 +78,6 @@ strategy text itself is rewritten. Everything is an event, so the whole history 
 
 ## Related documents
 
-- Technical spec with a "built as" section per slice: https://claude.ai/artifact/QKfQjhxRJmuKP7Ggr9x7PN
-- From MVP to a real 4PL OS (target architecture, feeds, roadmap, costs): https://claude.ai/artifact/PAKAHPteUe4zTzEhMQyGCf
+- `docs/SPEC.md` – technical spec with a "built as" section per slice (live copy: https://claude.ai/artifact/QKfQjhxRJmuKP7Ggr9x7PN)
+- `docs/ROADMAP.md` – from MVP to a real 4PL OS: target architecture, feeds, roadmap, costs (live copy: https://claude.ai/artifact/PAKAHPteUe4zTzEhMQyGCf)
 - Published artifact: https://claude.ai/artifact/LCoiPLr7KNSPtGzm62Gqnx
