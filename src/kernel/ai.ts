@@ -11,7 +11,19 @@ export const PROMPT_VERSION = { extract: 'extract-v1', escalation: 'escalation-v
 
 let samplePromise: Promise<any> | null = null;
 let mcpPromise: Promise<any> | null = null;
-export const getSample = () => (samplePromise ??= window.claude?.use ? window.claude.use('sample').catch(() => null) : Promise.resolve(null));
+// Outside the artifact, a provider can stand in for the artifact's `sample` capability: the Claude proxy
+// (providers/claude-proxy.ts), registered after sign-in. It resolves to null when the proxy is off.
+let sampleProvider: (() => Promise<any>) | null = null;
+export const setSampleProvider = (p: (() => Promise<any>) | null) => {
+  sampleProvider = p;
+  samplePromise = null;
+};
+export const getSample = () =>
+  (samplePromise ??= window.claude?.use
+    ? window.claude.use('sample').catch(() => null)
+    : sampleProvider
+      ? sampleProvider().catch(() => null)
+      : Promise.resolve(null));
 export const getMcp = () => (mcpPromise ??= window.claude?.use ? window.claude.use('mcp').catch(() => null) : Promise.resolve(null));
 
 export class AiError extends Error {
@@ -43,7 +55,9 @@ export function aiMessage(code: string): string {
     case 'images_unavailable':
       return 'Image reading isn’t available in this view. Upload a text-based PDF instead.';
     case 'session_expired':
-      return 'Your session expired. Sign in to claude.ai again.';
+      return 'Your session expired. Sign in again.';
+    case 'budget_exceeded':
+      return 'Today’s Claude budget for your account is used up. It resets at midnight UTC; the rule-based answers still work.';
     case 'cancelled':
       return 'Stopped.';
     default:

@@ -1,0 +1,214 @@
+// Claude API proxy (issue #9). Runs on the server only: a Cloudflare Pages Function (functions/api/ai.ts).
+// The browser reaches it through the kernel's AI seam (src/kernel/ai.ts, src/kernel/providers/claude-proxy.ts).
+//
+//   GET  /api/ai   -> { enabled }: whether the proxy is switched on (no sign-in needed)
+//   POST /api/ai   -> { text } or { json }: one Claude call, for a signed-in member of a team
+//
+// Rules enforced here, not in the browser:
+//   - the Claude API key, and the Supabase service-role key used for the log, stay in Cloudflare secrets
+//   - the caller must hold a valid Supabase session and belong to a team
+//   - each person has a daily budget (AI_DAILY_BUDGET_USD, default 2): a call is reserved at the most it
+//     could cost before it runs, then settled at what it did cost; one that would go over is refused
+//   - every call is logged in ai_calls (size, tokens, estimated cost, outcome), never the prompt itself
+// With any of the required settings missing, the proxy is off and the app uses its rule-based fallbacks.
+import Anthropic from '@anthropic-ai/sdk';
+
+export interface Env {
+  ANTHROPIC_API_KEY?: string;
+  ANTHROPIC_BASE_URL?: string; // tests point this at a stub
+  SUPABASE_URL?: string;
+  SUPABASE_PUBLISHABLE_KEY?: string;
+  SUPABASE_SERVICE_ROLE_KEY?: string;
+  AI_DAILY_BUDGET_USD?: string;
+  AI_MODEL?: string;
+}
+
+export const MODEL = 'claude-opus-5-5';
+// List prices for claude-opus-5-5, in millionths of a dollar per token. The cost in the log is an estimate
+// at these prices; a call served by a fallback model is still counted at them.
+const MICRO_USD_PER_INPUT_TOKEN = 4;
+const MICRO_USD_PER_OUTPUT_TOKEN = 20;
+const MAX_PROMPT_CHARS = 400_000;
+const MAX_IMAGES = 20;
+const MAX_IMAGE_BASE64 = 7_000_000; // about 5 MB of image
+const MAX_OUTPUT_TOKENS = 32_000;
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'] as const;
+
+export interface AiRequest {
+  kind: 'text' | 'json';
+  prompt: string;
+  tier?: 'default' | 'complex';
+  maxTokens?: number;
+  images?: { mediaType: string; data: string }[];
+  teamId?: string;
+}
+
+const JSON_SYSTEM =
+  'Reply with one JSON value and nothing else: no prose before or after it, no markdown code fence. Follow the shape the request asks for exactly.';
+const TEXT_SYSTEM = 'Follow the request exactly. Use only the facts it gives; do not invent numbers, names or causes.';
+
+const reply = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+const fail = (status: number, code: string, message = code) => reply(status, { code, message });
+
+export const enabled = (env: Env) => !!(env.ANTHROPIC_API_KEY && env.SUPABASE_URL && env.SUPABASE_PUBLISHABLE_KEY && env.SUPABASE_SERVICE_ROLE_KEY);
+
+/** The most a call could cost, used to reserve budget before it runs. */
+export function maxCost(req: Pick<AiRequest, 'prompt' | 'images' | 'maxTokens'>): number {
+  const inputTokens = Math.ceil(req.prompt.length / 3) + (req.images?.length ?? 0) * 1600 + 200;
+  return inputTokens * MICRO_USD_PER_INPUT_TOKEN + (req.maxTokens ?? 16_000) * MICRO_USD_PER_OUTPUT_TOKEN;
+}
+
+export function validate(body: unknown): AiRequest | string {
+  const b = body as Partial<AiRequest> | null;
+  if (!b || (b.kind !== 'text' && b.kind !== 'json')) return 'kind must be text or json';
+  if (typeof b.prompt !== 'string' || !b.prompt.trim()) return 'prompt is required';
+  if (b.prompt.length > MAX_PROMPT_CHARS) return 'prompt_too_large';
+  if (b.tier != null && b.tier !== 'default' && b.tier !== 'complex') return 'tier must be default or complex';
+  if (b.maxTokens != null && !(Number.isInteger(b.maxTokens) && b.maxTokens > 0 && b.maxTokens <= MAX_OUTPUT_TOKENS)) return `maxTokens must be 1 to ${MAX_OUTPUT_TOKENS}`;
+  if (b.images != null) {
+    if (!Array.isArray(b.images) || b.images.length > MAX_IMAGES) return `at most ${MAX_IMAGES} images`;
+    for (const i of b.images) {
+      if (!IMAGE_TYPES.includes(i?.mediaType as (typeof IMAGE_TYPES)[number]) || typeof i.data !== 'string') return 'image_rejected';
+      if (i.data.length > MAX_IMAGE_BASE64) return 'image_rejected';
+    }
+  }
+  if (b.teamId != null && typeof b.teamId !== 'string') return 'teamId must be a string';
+  return { kind: b.kind, prompt: b.prompt, tier: b.tier ?? 'default', maxTokens: b.maxTokens, images: b.images ?? [], teamId: b.teamId };
+}
+
+/** Reads one JSON value out of a model reply, tolerating a code fence or stray text around it. */
+export function parseJson(text: string): unknown {
+  const t = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  try {
+    return JSON.parse(t);
+  } catch {
+    const start = t.search(/[[{]/);
+    const end = Math.max(t.lastIndexOf('}'), t.lastIndexOf(']'));
+    if (start < 0 || end <= start) throw new Error('no JSON in reply');
+    return JSON.parse(t.slice(start, end + 1));
+  }
+}
+
+// ---------- Supabase, through its REST API ----------
+async function supa(env: Env, path: string, init: RequestInit & { asUser?: string } = {}) {
+  const { asUser, ...rest } = init;
+  const key = asUser ? env.SUPABASE_PUBLISHABLE_KEY! : env.SUPABASE_SERVICE_ROLE_KEY!;
+  return fetch(`${env.SUPABASE_URL}${path}`, {
+    ...rest,
+    headers: { apikey: key, authorization: `Bearer ${asUser ?? key}`, 'content-type': 'application/json', ...(rest.headers ?? {}) },
+  });
+}
+
+async function signedInUser(env: Env, token: string): Promise<string | null> {
+  const r = await supa(env, '/auth/v1/user', { asUser: token });
+  if (!r.ok) return null;
+  const u = (await r.json()) as { id?: string };
+  return u.id ?? null;
+}
+
+async function teamOf(env: Env, userId: string, wanted?: string): Promise<string | null> {
+  const r = await supa(env, `/rest/v1/memberships?select=team_id&user_id=eq.${encodeURIComponent(userId)}`);
+  if (!r.ok) throw new Error(`memberships ${r.status}`);
+  const rows = (await r.json()) as { team_id: string }[];
+  if (wanted) return rows.some((m) => m.team_id === wanted) ? wanted : null;
+  return rows[0]?.team_id ?? null;
+}
+
+async function spentToday(env: Env, userId: string, now: Date): Promise<number> {
+  const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
+  const r = await supa(env, `/rest/v1/ai_calls?select=cost_micro_usd&user_id=eq.${encodeURIComponent(userId)}&at=gte.${encodeURIComponent(day)}`);
+  if (!r.ok) throw new Error(`ai_calls ${r.status}`);
+  return ((await r.json()) as { cost_micro_usd: number }[]).reduce((s, x) => s + Number(x.cost_micro_usd), 0);
+}
+
+async function logCall(env: Env, row: Record<string, unknown>): Promise<string> {
+  const r = await supa(env, '/rest/v1/ai_calls', { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify(row) });
+  if (!r.ok) throw new Error(`ai_calls insert ${r.status}`);
+  return ((await r.json()) as { id: string }[])[0].id;
+}
+
+async function settle(env: Env, id: string, patch: Record<string, unknown>) {
+  await supa(env, `/rest/v1/ai_calls?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify(patch) });
+}
+
+// ---------- the handler ----------
+export async function handle(request: Request, env: Env, now = new Date()): Promise<Response> {
+  if (request.method === 'GET') return reply(200, { enabled: enabled(env), images: true, model: env.AI_MODEL ?? MODEL });
+  if (request.method !== 'POST') return fail(405, 'method_not_allowed');
+  if (!enabled(env)) return fail(503, 'unavailable', 'The Claude proxy is switched off.');
+
+  const token = /^Bearer\s+(.+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
+  if (!token) return fail(401, 'session_expired', 'Sign in first.');
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return fail(400, 'bad_request', 'The request was not JSON.');
+  }
+  const req = validate(body);
+  if (typeof req === 'string') return fail(req === 'prompt_too_large' ? 413 : 400, req === 'prompt_too_large' || req === 'image_rejected' ? req : 'bad_request', req);
+
+  const userId = await signedInUser(env, token);
+  if (!userId) return fail(401, 'session_expired', 'Your sign-in has expired. Sign in again.');
+  const teamId = await teamOf(env, userId, req.teamId);
+  if (!teamId) return fail(403, 'not_granted', 'You are not on a team.');
+
+  const model = env.AI_MODEL ?? MODEL;
+  const limit = Math.round(Number(env.AI_DAILY_BUDGET_USD ?? '2') * 1e6);
+  const reserve = maxCost(req);
+  // Reserve first, then count: two calls at once both see each other's reservation, so neither slips past.
+  const id = await logCall(env, {
+    team_id: teamId, user_id: userId, kind: req.kind, tier: req.tier, model,
+    prompt_chars: req.prompt.length, images: req.images?.length ?? 0, status: 'reserved', cost_micro_usd: reserve,
+  });
+  if ((await spentToday(env, userId, now)) > limit) {
+    await settle(env, id, { status: 'error', cost_micro_usd: 0 });
+    return fail(429, 'budget_exceeded', 'Today’s Claude budget for your account is used up.');
+  }
+
+  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: env.ANTHROPIC_BASE_URL, maxRetries: 2 });
+  try {
+    const content: Anthropic.Beta.BetaContentBlockParam[] = [
+      ...(req.images ?? []).map((i) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: i.mediaType as (typeof IMAGE_TYPES)[number], data: i.data } })),
+      { type: 'text' as const, text: req.prompt },
+    ];
+    // streamed, so a long answer (up to 32,000 tokens) cannot hit an HTTP timeout
+    const msg = await client.beta.messages
+      .stream(
+      {
+        model,
+        max_tokens: req.maxTokens ?? 16_000,
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
+        output_config: { effort: req.tier === 'complex' ? 'high' : 'medium' },
+        system: req.kind === 'json' ? JSON_SYSTEM : TEXT_SYSTEM,
+        messages: [{ role: 'user', content }],
+      },
+      { signal: request.signal },
+      )
+      .finalMessage();
+    const usage = { input_tokens: msg.usage.input_tokens + (msg.usage.cache_read_input_tokens ?? 0) + (msg.usage.cache_creation_input_tokens ?? 0), output_tokens: msg.usage.output_tokens };
+    const cost = usage.input_tokens * MICRO_USD_PER_INPUT_TOKEN + usage.output_tokens * MICRO_USD_PER_OUTPUT_TOKEN;
+    if (msg.stop_reason === 'refusal') {
+      await settle(env, id, { status: 'refused', ...usage, cost_micro_usd: cost });
+      return fail(422, 'refused', 'Claude declined to process this content.');
+    }
+    await settle(env, id, { status: 'ok', ...usage, cost_micro_usd: cost });
+    const text = msg.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
+    if (req.kind === 'text') return reply(200, { text });
+    try {
+      return reply(200, { json: parseJson(text) });
+    } catch {
+      return fail(422, 'invalid_json', 'The answer could not be read as structured data.');
+    }
+  } catch (e) {
+    await settle(env, id, { status: 'error', cost_micro_usd: 0 }).catch(() => {});
+    if (e instanceof Anthropic.APIUserAbortError) return fail(499, 'cancelled');
+    if (e instanceof Anthropic.RateLimitError) return fail(429, 'rate_limited', 'Claude is busy just now. Try again in a little while.');
+    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return fail(503, 'unavailable', 'The proxy’s Claude key was refused.');
+    if (e instanceof Anthropic.BadRequestError) return fail(400, /too long|too many tokens|prompt is too/i.test(e.message) ? 'prompt_too_large' : 'upstream_error', e.message.slice(0, 300));
+    if (e instanceof Anthropic.APIError) return fail(502, 'upstream_error', `Claude API error ${e.status ?? ''}`.trim());
+    return fail(502, 'upstream_error', String((e as Error)?.message ?? e).slice(0, 300));
+  }
+}

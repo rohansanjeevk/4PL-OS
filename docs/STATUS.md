@@ -32,6 +32,13 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-15 · code** – Claude API proxy (#9; open until it runs live with #8's hosted project and a key).
+  `ai.ts` gained `setSampleProvider()`: outside the artifact, `getSample()` returns the proxy (an object
+  shaped like the artifact's `sample`: callable for text, `.json()`, `.limits()`), or null when the proxy is
+  off. **New AI features need nothing extra** if they go through `getSample()`/`sampleJson()`. Options the
+  proxy reads: `modelTier` (`complex` means high effort), `maxTokens` (at most 32,000), `images`, `signal`.
+  New error code `budget_exceeded` in `aiMessage`. New top-level `functions/` (Cloudflare Pages Functions,
+  deployed with every preview) and `server/` (code lane); `pnpm typecheck:server`. New table `ai_calls`.
 - **2026-12-15 · code** – Backend and sign-in, first part (#8; stays open until the owner creates the hosted
   project). `Backend` (`store.ts`) gained optional `identity()` and `signOut()`. `KernelProvider` takes an
   optional `backend` prop, used instead of `connect()`. `KernelApi` gained optional `signOut`. New
