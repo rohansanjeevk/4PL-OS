@@ -33,6 +33,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `carbon.ts` | Tonne-km × intensity emissions per leg |
 | `intake.ts`, `ai.ts` | Document, email and spreadsheet intake; every model call and connector call |
 | `orders.ts` | Orders, loads, tendering, carrier ranking, FX |
+| `ask.ts` | Ask the OS: reading a question into filters, retrieval over projections with reasons, fact lines for the model, checking its citations |
 | `client.ts` | Client updates: the client-safe tracking view, delay notices due, rule drafts and the fact check on rewrites, the weekly summary |
 | `docs.ts` | Shipping documents: rule and Claude readers with checked passages, differences from the booking, the DOC_MISMATCH exception |
 | `chain.ts` | Tamper evidence: per-shipment SHA-256 chains, seals, verification naming the first broken link, proof export |

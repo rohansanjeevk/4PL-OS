@@ -13,7 +13,7 @@ interface Item {
   run: () => void;
 }
 
-export function Palette({ onClose }: { onClose: () => void }) {
+export function Palette({ onClose, onAsk }: { onClose: () => void; onAsk?: (q: string) => void }) {
   const k = useKernel();
   const ui = useUi();
   const [q, setQ] = useState('');
@@ -65,8 +65,10 @@ export function Palette({ onClose }: { onClose: () => void }) {
       }
     }
     const c = t ? cmds.filter((x) => x.label.toLowerCase().includes(t)) : cmds;
-    return [...ships, ...c];
-  }, [q, k, ui]);
+    const question = q.trim().endsWith('?') || q.trim().split(/\s+/).length >= 3;
+    const ask: Item[] = onAsk ? [{ id: 'ask', group: 'Ask the OS', label: t ? `Ask: “${q.trim()}”` : 'Ask a question about your shipments', run: () => onAsk(q.trim()) }] : [];
+    return question ? [...ask, ...ships, ...c] : [...ships, ...c, ...ask];
+  }, [q, k, ui, onAsk]);
 
   useEffect(() => setI(0), [q]);
   const go = (it?: Item) => {
@@ -93,7 +95,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
             } else if (e.key === 'Enter') go(items[i]);
             else if (e.key === 'Escape') onClose();
           }}
-          placeholder="Shipment ref, container, AWB, PO, e-way bill, carrier… or a command"
+          placeholder="Shipment ref, container, AWB, PO, carrier, a command… or a question"
           className="h-11 w-full border-b border-line bg-transparent px-4 text-[16px] outline-none sm:text-[14px]"
           aria-label="Search"
         />

@@ -2,6 +2,16 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.19.0 – slice 28: ask the OS (2026-12-16)
+
+Closes #4.
+
+- Type a question in the command bar ("which Kestrel shipments are at risk this week, and why?") and choose Ask. The question is read for a client, mode, carrier, place, reference, state (late, at risk, in customs, delivered, with exceptions) and time window, and shown back as it was read
+- Retrieval is rule-based over the current workspace's projected state, with the reason each shipment matched. Claude answers from one line of recorded facts per matching shipment (no money) and must name the shipments it relies on; a shipment it names that it was not given is flagged
+- With no model the matches and their reasons are the answer. Either way the cited shipments open one by one or as a filter on Shipments
+- New `kernel/ask.ts`, `ui/Ask.tsx`; `ai.ts` `askWithClaude`; `Palette` takes `onAsk`
+- Tests: `asktest` (18) and `ask.spec.ts`
+
 ## 0.18.0 – slice 27: client updates (2026-12-15)
 
 Published artifact version: `1797356439-f710`. Closes #3.

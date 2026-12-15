@@ -5,6 +5,7 @@ import type { Candidate, RefType } from './intake';
 import { contractPrompt, fromClaude, verify, type Reading } from './contract';
 import { docPrompt, fromClaudeDoc } from './docs';
 import { keepsFacts } from './client';
+import { askPrompt, checkAnswer, type Answer, type Match, type Parsed } from './ask';
 import { codeFromText, parseWhen, resolveLocation } from './intake';
 import type { ExceptionState, ShipmentState } from './types';
 import { CLIENT, LOC, MILESTONE_LABEL, PARTY } from './ref';
@@ -492,4 +493,13 @@ export async function rewriteNotice(start: { subject: string; body: string }, pr
   if (!body) throw new AiError('invalid_json', aiMessage('invalid_json'));
   const subject = typeof r?.subject === 'string' && r.subject.trim() ? r.subject.slice(0, 300) : start.subject;
   return { subject, body, missing: keepsFacts(`${start.subject}\n${start.body}`, `${subject}\n${body}`) };
+}
+
+// ---------- ask the OS ----------
+/** Claude answers a question from the retrieved fact lines only; every shipment it names is checked against them (ask.ts). */
+export async function askWithClaude(q: string, facts: string[], p: Parsed, total: number, simulated: boolean, matches: Match[], signal?: AbortSignal): Promise<Answer> {
+  const j = await sampleJson(askPrompt(q, facts, p, total, simulated), { signal, cache: false, maxTokens: 1500 });
+  const a = checkAnswer(j, matches);
+  if (!a.text) throw new AiError('invalid_json', aiMessage('invalid_json'));
+  return a;
 }

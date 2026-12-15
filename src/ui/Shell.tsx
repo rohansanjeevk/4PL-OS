@@ -22,6 +22,7 @@ import { Ops } from './Ops';
 import { Demo } from './Demo';
 import { MyWork } from './MyWork';
 import { ClientView } from './ClientView';
+import { Ask } from './Ask';
 import { NewShipment } from './NewShipment';
 import { isBreached } from '@/kernel/rules';
 
@@ -72,6 +73,7 @@ export function Shell() {
   const [route, setRoute] = useState<Route>(fromHash);
   const [selected, setSelected] = useState<string | null>(null);
   const [palette, setPalette] = useState(false);
+  const [asking, setAsking] = useState<string | null>(null);
   const [demo, setDemo] = useState(false);
   const [creating, setCreating] = useState(false);
   const [help, setHelp] = useState(false);
@@ -200,7 +202,7 @@ export function Shell() {
                 <circle cx="7" cy="7" r="4.5" />
                 <path d="m10.5 10.5 3 3" />
               </svg>
-              <span className="flex-1 truncate">Find a shipment by any reference, or run a command</span>
+              <span className="flex-1 truncate">Find a shipment, run a command, or ask a question</span>
               <Kbd>⌘K</Kbd>
             </button>
             <div className="ml-auto flex items-center gap-3 whitespace-nowrap text-[12px]">
@@ -286,7 +288,8 @@ export function Shell() {
           </div>
         </div>
       </div>
-      {palette && <Palette onClose={() => setPalette(false)} />}
+      {palette && <Palette onClose={() => setPalette(false)} onAsk={(q) => setAsking(q)} />}
+      {asking != null && <Ask initial={asking} onClose={() => setAsking(null)} />}
       {creating && (
         <NewShipment
           onClose={() => setCreating(false)}
