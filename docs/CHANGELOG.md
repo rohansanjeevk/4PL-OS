@@ -43,6 +43,17 @@ Not a published slice: no change to the app. Closes #7.
 - Browser tests in Playwright Test (`pnpm test:browser`, `tests/browser/*.spec.ts`): the bundle opened alone from an empty folder requests nothing beside it; every app opens without an error on an empty book and with 100 simulated shipments; the guided demo's data feeds the process map (drawing, no overlapping steps, a traced path lists its shipments and hands them to Shipments)
 - `pnpm-workspace.yaml` allows the build scripts pnpm 12 needs (esbuild, swc, Parcel's watcher, lmdb, msgpackr)
 
+## 0.16.0 – slice 25: tamper-evident event log (2026-12-15)
+
+Published artifact version: recorded below once published from `main`. Closes #21.
+
+- `kernel/chain.ts`: each shipment's events chained with SHA-256 (Web Crypto) in a fixed order (time recorded, then id) over canonical JSON; per shipment, because the shared store has several writers. A seal (new event `CHAIN_SEALED`) records every link and the head of the seal before it. Events recorded in the last 15 minutes are left for the next seal, so a late-delivered event is not mistaken for back-dating
+- Verification recomputes the chain and names the first link that no longer matches: an event changed, missing, out of place or added with an earlier date; a seal that does not follow from the one before; events recorded since the last seal are reported as not yet covered, not as a break
+- Sim & data: "History integrity" (seal every history, verify every history, alter a copy in memory to see a change caught, check a proof file). Shipment event log: verify this history, seal it, export it with its proof (events, links and seals as JSON, with how to recompute them)
+- Limits, stated in the code: on the shared store, removing the newest seal cannot be detected; anchoring seals in the backend (#8) closes that
+- `scripts/check.mjs` now bundles checks as ES modules, so a check may use top-level await as Vitest allows
+- `chaintest`: 16 assertions; `integrity.spec.ts` browser test
+
 ## 0.15.0 – slice 24: claims desk (2026-12-15)
 
 Published artifact version: `1797353774-ec0f`. Closes #20.

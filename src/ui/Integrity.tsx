@@ -1,0 +1,202 @@
+import { useState } from 'react';
+import { useKernel } from '@/kernel/kernel';
+import { proofOf, verify, verifyProof, type Verdict } from '@/kernel/chain';
+import type { KernelEvent, ShipmentState } from '@/kernel/types';
+import { useUi } from './Shell';
+import { Btn, cx } from './bits';
+import { abs } from './format';
+
+const when = (t?: number) => (t ? new Date(t).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : '');
+
+/** Sim & data: seal every shipment's history and verify it, and see what a tampered copy looks like. */
+export function HistoryIntegrity() {
+  const k = useKernel();
+  const ui = useUi();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [res, setRes] = useState<Verdict[] | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [demo, setDemo] = useState<string | null>(null);
+  const all = (): ShipmentState[] => [...k.archived.values(), ...k.shipments.values()];
+  const verifyAll = async () => {
+    setBusy('Verifying…');
+    try {
+      const out: Verdict[] = [];
+      for (const s of all()) out.push(await verify(s.id, s.events));
+      setRes(out);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const broken = res?.filter((v) => v.status === 'broken') ?? [];
+  const intact = res?.filter((v) => v.status === 'intact') ?? [];
+  const unsealed = res?.filter((v) => v.status === 'unsealed') ?? [];
+  const pending = res?.reduce((a, v) => a + v.since, 0) ?? 0;
+  return (
+    <section className="space-y-3 bg-bg p-5" aria-label="History integrity">
+      <h2 className="text-[14px] font-semibold">History integrity</h2>
+      <p className="max-w-[70ch] text-muted">
+        Each shipment's events are chained with SHA-256: every link covers its event and the link before it, so changing, removing, reordering or back-dating any event changes every link after it. A seal records the links as they stood; verifying recomputes them and names the first one that no longer matches. Chains are per shipment because the store has several writers.
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Btn
+          kind="solid"
+          disabled={!!busy || !k.canWrite}
+          onClick={async () => {
+            setBusy('Sealing…');
+            try {
+              const n = await k.sealHistories();
+              setMsg(n ? `Sealed ${n} shipment histor${n === 1 ? 'y' : 'ies'}.` : 'Nothing new to seal.');
+              setRes(null);
+            } finally {
+              setBusy(null);
+            }
+          }}
+        >
+          Seal every history
+        </Btn>
+        <Btn kind="line" disabled={!!busy} onClick={verifyAll}>
+          Verify every history
+        </Btn>
+        {busy && <span className="text-[12.5px] text-ai">{busy}</span>}
+        {msg && !busy && <span className="text-[12.5px] text-ok">{msg}</span>}
+      </div>
+      {res && (
+        <div className="text-[12.5px]">
+          <p>
+            <span className={cx(broken.length ? 'font-medium text-red' : 'text-ok')}>{broken.length ? `${broken.length} broken` : 'None broken'}</span> · {intact.length} intact · {unsealed.length} never sealed{pending ? ` · ${pending} events recorded since their last seal, not yet covered` : ''}.
+          </p>
+          {broken.length > 0 && (
+            <ul className="mt-1 space-y-1">
+              {broken.slice(0, 10).map((v) => (
+                <li key={v.shipmentId} className="rounded-[4px] border border-line bg-raise px-2.5 py-1.5">
+                  <button className="mono hover:underline" onClick={() => ui.select(v.shipmentId)}>
+                    {k.shipments.get(v.shipmentId)?.plan.ref ?? k.archived.get(v.shipmentId)?.plan.ref ?? v.shipmentId}
+                  </button>{' '}
+                  <span className="text-red">{v.firstBreak?.what}</span> <span className="text-muted">Sealed {when(v.sealedAt)}.</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      <div className="rounded-[4px] border border-line bg-raise p-3 text-[12.5px]">
+        <div className="font-medium">See it catch a change</div>
+        <p className="text-muted">Verifies a copy of one sealed history, in memory, with one event altered. Nothing in the store is changed.</p>
+        <Btn
+          className="mt-1.5"
+          kind="line"
+          disabled={!!busy}
+          onClick={async () => {
+            const s = all().find((x) => x.events.some((e) => e.type === 'CHAIN_SEALED') && x.events.filter((e) => e.type === 'MILESTONE').length > 2);
+            if (!s) return setDemo('Seal the histories first, then try again.');
+            const ms = s.events.filter((e) => e.type === 'MILESTONE');
+            const target = ms[Math.floor(ms.length / 2)] as Extract<KernelEvent, { type: 'MILESTONE' }>;
+            const copy = s.events.map((e) => (e.id === target.id ? { ...target, at: target.at - 6 * 36e5 } : e));
+            const v = await verify(s.id, copy);
+            setDemo(`${s.plan.ref}: moved one milestone six hours earlier. ${v.status === 'broken' ? `Verification says: ${v.firstBreak?.what}` : 'Verification did not catch it (the event was recorded after the last seal).'}`);
+          }}
+        >
+          Alter a copy and verify it
+        </Btn>
+        {demo && <p className="mt-1.5">{demo}</p>}
+      </div>
+      <ProofCheck />
+    </section>
+  );
+}
+
+/** Check an exported proof file, as a client or auditor would. */
+function ProofCheck() {
+  const [out, setOut] = useState<{ ok: boolean; what: string } | null>(null);
+  return (
+    <div className="text-[12.5px]">
+      <label className="inline-flex cursor-pointer items-center gap-2 text-ai hover:underline">
+        Check a proof file
+        <input
+          type="file"
+          accept=".json,application/json"
+          className="hidden"
+          aria-label="Proof file"
+          onChange={async (e) => {
+            const f = e.target.files?.[0];
+            if (!f) return;
+            try {
+              setOut(await verifyProof(JSON.parse(await f.text())));
+            } catch {
+              setOut({ ok: false, what: 'This is not a proof file the OS can read.' });
+            }
+          }}
+        />
+      </label>
+      {out && <span className={cx('ml-2', out.ok ? 'text-ok' : 'font-medium text-red')}>{out.what}</span>}
+    </div>
+  );
+}
+
+/** On a shipment's event log: verify its history, seal what is new, and export it with its proof. */
+export function VerifyHistory({ s }: { s: ShipmentState }) {
+  const k = useKernel();
+  const [v, setV] = useState<Verdict | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [link, setLink] = useState<string | null>(null);
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2 text-[12.5px]">
+      <Btn
+        kind="line"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            setV(await verify(s.id, s.events));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        Verify this history
+      </Btn>
+      <Btn
+        disabled={busy || !k.canWrite}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            await k.sealHistories([s.id]);
+            setV(null);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        Seal it
+      </Btn>
+      <Btn
+        disabled={busy}
+        onClick={async () => {
+          const p = await proofOf(s.id, s.plan.ref, s.events);
+          const url = URL.createObjectURL(new Blob([JSON.stringify(p, null, 1)], { type: 'application/json' }));
+          setLink(url);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `${s.plan.ref} history proof.json`;
+          a.click();
+        }}
+      >
+        Export with proof
+      </Btn>
+      {link && (
+        <a className="text-ai hover:underline" href={link} download={`${s.plan.ref} history proof.json`}>
+          download again
+        </a>
+      )}
+      {v && (
+        <span className={cx(v.status === 'broken' ? 'font-medium text-red' : v.status === 'intact' ? 'text-ok' : 'text-muted')}>
+          {v.status === 'intact'
+            ? `Intact: ${v.covered} events match the seal of ${abs(v.sealedAt!)}${v.since ? `; ${v.since} recorded since, not yet sealed` : ''}.`
+            : v.status === 'broken'
+              ? v.firstBreak?.what
+              : 'Never sealed: seal it to be able to show later that it was not changed.'}
+        </span>
+      )}
+    </div>
+  );
+}

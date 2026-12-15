@@ -26,8 +26,9 @@ for (const n of run) {
     console.error(`No check called ${n}`);
     process.exit(1);
   }
-  const outfile = join(out, `${n}.cjs`);
-  await build({ entryPoints: [join(dir, `${n}.ts`)], bundle: true, platform: 'node', format: 'cjs', outfile, logLevel: 'error', tsconfig: join(root, 'tsconfig.app.json') });
+  // ES modules, so a check may use top-level await (as Vitest allows); require() is provided for bundled CommonJS
+  const outfile = join(out, `${n}.mjs`);
+  await build({ entryPoints: [join(dir, `${n}.ts`)], bundle: true, platform: 'node', format: 'esm', outfile, logLevel: 'error', tsconfig: join(root, 'tsconfig.app.json'), banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" } });
   console.log(`\n=== ${n} ===`);
   const r = spawnSync(process.execPath, [outfile], { stdio: 'inherit' });
   if (r.status !== 0) failed++;

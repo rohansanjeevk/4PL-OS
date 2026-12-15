@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { HistoryIntegrity } from './Integrity';
 import { useKernel } from '@/kernel/kernel';
 import { Btn, cx, ModeIcon } from './bits';
 import { PARTIES, MILESTONE_LABEL, STD_CODE, CLIENTS } from '@/kernel/ref';
@@ -110,6 +111,7 @@ export function SimData() {
           </table>
         </section>
 
+        <HistoryIntegrity />
         <section className="space-y-3 bg-bg p-5">
           <h2 className={h2}>Store</h2>
           <dl className="grid grid-cols-[160px_minmax(0,1fr)] gap-y-1 text-[12.5px]">
