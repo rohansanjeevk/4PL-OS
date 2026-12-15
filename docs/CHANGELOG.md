@@ -45,7 +45,7 @@ Not a published slice: no change to the app. Closes #7.
 
 ## 0.15.0 – slice 24: claims desk (2026-12-15)
 
-Published artifact version: recorded below once published from `main`. Closes #20.
+Published artifact version: `1797353774-ec0f`. Closes #20.
 
 - `kernel/claims.ts`: damage, shortage and delay claims against carriers as events (`CLAIM_OPENED`, `CLAIM_NOTICE_SENT`, `CLAIM_FILED`, `CLAIM_SETTLED`, `CLAIM_CLOSED`) on the shipment; evidence gathered from the event log (planned and actual times, revised estimates, disruptions, proof of delivery, the count at the site, the exception's notes)
 - Two clocks from delivery of the leg: notice to the carrier and the time bar, at the usual limits for the mode (Montreal Convention for air, Hague-Visby for sea, CMR for international road), stated on screen as not legal advice; domestic road and warehousing are marked as assumed, and the contract's own limits can be entered

@@ -120,6 +120,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797353774-ec0f` | `edc912a` | 2026-12-15 | Slice 24: claims desk (#20) |
 | `1797353145-b9c0` | `0969e91` | 2026-12-15 | Slice 23: promise dates (#19) |
 | `1797351780-c730` | `3f95cb2` | 2026-12-15 | Slice 22: what worked last time (#18) |
 | `1797351338-72f2` | `a7c0b88` | 2026-12-15 | Slice 21: contract reader (#17) |
