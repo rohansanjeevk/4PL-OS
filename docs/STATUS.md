@@ -50,7 +50,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
-| `1797340171-c117` | slice 12 merge | 2026-12-15 | Slice 12: analytics core (#26, #29, #36) |
+| `1797340171-c117` | `2ca75f6` | 2026-12-15 | Slice 12: analytics core (#26, #29, #36) |
 | `1797331025-6b3d` | `4bbc0d8` | 2026-12-15 | Slice 11: live workspace and My work |
 | `1797325706-a4bc` | `acbf33c` | 2026-12-15 | Slice 10: guided demo (first export) |
 
