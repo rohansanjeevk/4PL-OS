@@ -49,7 +49,7 @@ Not a published slice: no change to the app. Closes #7.
 
 ## 0.16.0 – slice 25: tamper-evident event log (2026-12-15)
 
-Published artifact version: recorded below once published from `main`. Closes #21.
+Published artifact version: `1797354613-cb25` (with #60, the proof export through the downloads capability, declared on the artifact). Closes #21.
 
 - `kernel/chain.ts`: each shipment's events chained with SHA-256 (Web Crypto) in a fixed order (time recorded, then id) over canonical JSON; per shipment, because the shared store has several writers. A seal (new event `CHAIN_SEALED`) records every link and the head of the seal before it. Events recorded in the last 15 minutes are left for the next seal, so a late-delivered event is not mistaken for back-dating
 - Verification recomputes the chain and names the first link that no longer matches: an event changed, missing, out of place or added with an earlier date; a seal that does not follow from the one before; events recorded since the last seal are reported as not yet covered, not as a break

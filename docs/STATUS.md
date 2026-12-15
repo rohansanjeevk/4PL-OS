@@ -120,6 +120,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797354613-cb25` | `485b81d` | 2026-12-15 | Slice 25: tamper-evident log (#21), proof export via downloads (#60) |
 | `1797353774-ec0f` | `edc912a` | 2026-12-15 | Slice 24: claims desk (#20) |
 | `1797353145-b9c0` | `0969e91` | 2026-12-15 | Slice 23: promise dates (#19) |
 | `1797351780-c730` | `3f95cb2` | 2026-12-15 | Slice 22: what worked last time (#18) |
@@ -168,6 +169,9 @@ Newest first, a few lines each: what was done, what was left, what to do next.
   to asserting tests; type-checking the test files. Branch protection on `main` set at the owner's choice
   (five required checks, up to date with `main`, admins may bypass); a probe PR (#47) with one failing test
   was reported BLOCKED, then closed. Next: #42.
+- **2026-12-15 · artifact** – The artifact now declares the `downloads` capability. Inside the artifact a page
+  cannot start a download with a link or `a.click()`; offer a file through `claude.use('downloads').save()`
+  (see `saveFile` in `ui/Integrity.tsx`).
 - **2026-12-15 · artifact** – Slice 25 merged (#21). **New event** `CHAIN_SEALED` (`kernel/chain.ts`;
   aggregate `chain:<shipmentId>`, shipmentId is the shipment). `KernelApi` gained `sealHistories`. For the
   backend (#8): anchoring the latest seal server-side (a row the client cannot delete, or a signed head)
