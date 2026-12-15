@@ -2,6 +2,18 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.24.0 – slice 33: opportunity finder (2026-12-16)
+
+Closes #33.
+
+- Analytics → Opportunities: savings worth a look, ranked by INR or by CO2e, each with its service risk, the assumption it rests on and the shipments behind it. Nothing is acted on, and the savings are not added up because they overlap
+- Carrier on a lane: the period's legs priced at another carrier's rate card on the same lane against their own contract; service risk from each carrier's on-time record on that lane with ranges (better or worse when the ranges part, possibly when the rates differ by 15 points, unknown under 5 legs)
+- Mode: air shipments that arrived with more spare time before the order's required date than ocean's extra transit on the same client lane, priced at that lane's ocean cost per kg
+- Port: the same origin and final destination discharged at different ports, compared on cost per kg and door-to-door time
+- Consolidation: open orders the consolidation finder would group, with its own saving
+- New `kernel/opportunity.ts`, `ui/Opportunities.tsx`
+- Tests: `opptest` (11) and `opportunities.spec.ts`
+
 ## 0.23.0 – slice 32: prediction quality (2026-12-16)
 
 Published artifact version: `1797369671-abc2`. Closes #32.
