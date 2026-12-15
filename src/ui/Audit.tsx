@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Billing } from './Billing';
 import { Dnd } from './Dnd';
+import { ContractReader } from './ContractReader';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, ModeIcon, Stat } from './bits';
@@ -54,11 +55,33 @@ export function Audit() {
       <div className="min-h-0 flex-1">
         {tab === 'invoices' && (k.rateCards.size ? <Invoices /> : <Setup />)}
         {tab === 'accruals' && <Accruals />}
-        {tab === 'cards' && (k.rateCards.size ? <Cards /> : <Setup />)}
+        {tab === 'cards' && <CardsTab />}
         {tab === 'fx' && <Fx />}
         {tab === 'billing' && <Billing />}
         {tab === 'dnd' && <Dnd />}
       </div>
+    </div>
+  );
+}
+
+function CardsTab() {
+  const k = useKernel();
+  const [reading, setReading] = useState(false);
+  return (
+    <div className="flex h-full flex-col">
+      {reading ? (
+        <div className="scroll-y max-h-[75%] shrink-0">
+          <ContractReader onClose={() => setReading(false)} />
+        </div>
+      ) : (
+        <div className="flex items-center gap-2 border-b border-line bg-panel px-3 py-2">
+          <Btn kind="line" disabled={!k.canWrite} onClick={() => setReading(true)}>
+            Read a contract
+          </Btn>
+          <span className="text-[12px] text-muted">Turn a carrier contract into rate cards and free-time terms, checked against its text and approved by you.</span>
+        </div>
+      )}
+      <div className="min-h-0 flex-1">{k.rateCards.size ? <Cards /> : <Setup />}</div>
     </div>
   );
 }
@@ -827,6 +850,7 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
           v{c.version}
           <div className="text-[11px] text-faint">
             {k.nameOf(c.publishedBy)} · {rel(c.publishedAt, k.now)}
+            {c.source && <div title="Read from this document and approved before publishing">from {c.source}</div>}
           </div>
         </td>
         <td className="px-2 py-1.5">

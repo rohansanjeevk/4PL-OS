@@ -45,6 +45,8 @@ export interface RateCard {
   storage?: { freeHours: number; perKgDay: number; ccy: Ccy };
   validFrom: number;
   validTo: number;
+  /** the document the card was read from, when it came from the contract reader */
+  source?: string;
 }
 export interface InvoiceLine {
   n: number;
