@@ -26,6 +26,8 @@ jobs:
       - run: pnpm typecheck
       - name: Server code (Claude proxy)
         run: pnpm typecheck:server
+      - name: Tests and scripts
+        run: pnpm typecheck:tests
 
   unit:
     name: Unit tests

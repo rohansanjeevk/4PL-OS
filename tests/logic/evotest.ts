@@ -1,13 +1,20 @@
 import { makePlan, creationEvent, dueEvents } from '../../src/kernel/sim';
 import { project } from '../../src/kernel/projector';
-import { buildDataset, split, SEED } from '../../src/kernel/evolve';
+import { buildBench, split, SEED } from '../../src/kernel/evolve';
+// buildDataset became the async buildBench (it replays history in chunks); this keeps the old call shape.
+const buildDataset = (evs: any[], all: Map<string, any>, now: number) => {
+  const by = new Map<string, any[]>();
+  for (const e of evs) by.set(e.shipmentId, [...(by.get(e.shipmentId) ?? []), e]);
+  return buildBench(by, all, now, { source: 'world', label: 'diagnostic', max: 1000 });
+};
+(async () => {
 const now = Date.now();
 const evs:any[] = [];
 for (let i=0;i<140;i++){ const {id,plan,createdAt}=makePlan(i,777,now,60); plan.ref='R'+i; const c=creationEvent(id,plan,createdAt); const f=project([c],now).get(id)!; evs.push(c,...dueEvents(f,new Set(),now)); }
 evs.sort((a,b)=>a.recordedAt-b.recordedAt);
 const all = project(evs, now);
 const t0=Date.now();
-const ds = buildDataset(evs, all, now);
+const ds = await buildDataset(evs, all, now);
 console.log('delivered', ds.deliveredN, 'eta items', ds.eta.length, 'rule items', ds.rule.length, 'late', ds.rule.filter(r=>r.late).length, 'ms', Date.now()-t0);
 const fn = (code:string, name:string) => new Function(code + `; return ${name};`)();
 const mae = (code:string) => { const f = fn(code,'predictDelayH'); const {test}=split(ds.eta); return test.reduce((a,i)=>a+Math.abs(f(i.f)-i.target),0)/test.length; };
@@ -24,3 +31,4 @@ for (const c of [
  'function predictDelayH(f){ var od=f.overdue.length?Math.max.apply(null,f.overdue.map(function(o){return o.lateH})):0; return Math.max(f.carriedDelayH, od); }',
  'function predictDelayH(f){ var od=f.overdue.length?Math.max.apply(null,f.overdue.map(function(o){return o.lateH})):0; var w=Math.min(1,f.laneStats.n/12); return Math.max(f.carriedDelayH, od) + 0.5*w*Math.max(0,f.laneStats.medianH)*(1-f.fractionDone); }',
 ]) console.log(mae(c).toFixed(2), c.slice(25,90));
+})();

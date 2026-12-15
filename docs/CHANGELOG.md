@@ -2,6 +2,11 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Tests are type-checked (2026-12-15, code session)
+
+- `pnpm typecheck:tests` type-checks `tests/`, `src/` and the config files, and CI runs it under "Type check". It fixed 11 errors in test fixtures that had drifted from the types (`Row.revenueInr`, `OrderState`, a typed event spread, and a declaration for `scripts/bundle-hosts.mjs`)
+- The diagnostic scripts `evotest`, `evotest2` and `radardbg` run again: `buildDataset` had become the async `buildBench`, and the radar panel no longer always has an incident at DUS
+
 ## Claude API proxy (2026-12-15, code session)
 
 Part of #9. Off until the owner adds the key; nothing changes in the artifact.
