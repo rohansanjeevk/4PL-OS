@@ -22,6 +22,9 @@ describe('handler rules that need no servers', () => {
     expect(validate({ kind: 'json', prompt: 'x'.repeat(400_001) })).toBe('prompt_too_large');
     expect(validate({ kind: 'json', prompt: 'x', maxTokens: 999_999 })).toBeTypeOf('string');
     expect(validate({ kind: 'json', prompt: 'x', images: [{ mediaType: 'application/pdf', data: '' }] })).toBe('image_rejected');
+    const big = { mediaType: 'image/png', data: 'A'.repeat(6_000_000) };
+    expect(validate({ kind: 'json', prompt: 'x', images: [big, big, big] })).toMatchObject({ kind: 'json' });
+    expect(validate({ kind: 'json', prompt: 'x', images: [big, big, big, big] })).toBe('prompt_too_large');
   });
   test('a JSON reply is read even inside a code fence or prose', () => {
     expect(parseJson('```json\n{"a":1}\n```')).toEqual({ a: 1 });
