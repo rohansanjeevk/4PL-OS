@@ -7,7 +7,7 @@ import { defineConfig } from 'vitest/config';
 const dir = path.resolve(import.meta.dirname, 'tests/logic');
 const asserting = readdirSync(dir)
   .filter((f) => f.endsWith('.ts') && !f.startsWith('_'))
-  .filter((f) => /from '\.\/_ok'/.test(readFileSync(path.join(dir, f), 'utf8')))
+  .filter((f) => /from\s+['"]\.\/_ok(?:\.ts)?['"]/.test(readFileSync(path.join(dir, f), 'utf8')))
   .map((f) => `tests/logic/${f}`);
 
 export default defineConfig({

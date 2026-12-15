@@ -84,7 +84,10 @@ are the only things they have in common.
   request whose description says `Closes #<issue>`; merging closes the issue. Remove `in progress` if you
   stop without finishing, and say where you got to in a comment.
 - **Merging:** a session merges its own pull request once CI is green, unless the owner has asked to review
-  it first. A red check blocks the merge.
+  it first. `main` requires the five CI checks to pass and the branch to be up to date with `main`. The
+  owner's account can bypass the rule, and both sessions use it, so the rule only holds if neither session
+  bypasses it: never `gh pr merge --admin`, and never push code straight to `main`. The one exception is the
+  small docs commit that records a published version in STATUS and CHANGELOG, which may still go straight to `main`.
 - **End of every session:** update `docs/STATUS.md` (session log; anything the other session must know)
   and push it with the work.
 - **What goes where** and who owns which paths: `docs/BACKLOG.md`. In short: browser-only work in the

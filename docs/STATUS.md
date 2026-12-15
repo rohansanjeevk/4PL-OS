@@ -40,7 +40,10 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
   `tests/browser/*.spec.ts` (Playwright Test, shared set-up in `fixtures.ts`). New `pnpm-workspace.yaml`:
   pnpm 12 refuses to install without its `allowBuilds` list. The bundle loads two outside resources today
   (Google Fonts in `main.tsx`, pdf.js from cdnjs in `ai.ts`); they are on the allowed list in
-  `scripts/bundle-hosts.mjs`, and anything new fails `check:bundle` or the browser tests.
+  `scripts/bundle-hosts.mjs`, and anything new fails `check:bundle` or the browser tests. **`main` is now
+  protected**: the five checks must pass and the branch must be up to date with `main`. The owner's account,
+  which both sessions use, can bypass the rule, so do not: no `gh pr merge --admin`, and no code pushed
+  straight to `main` (CLAUDE.md, Merging).
 - **2026-12-15 · artifact** – Slice 18 merged. New event `LINES_RECEIVED` (`kernel/stock.ts`) on the shipment.
   `ShipmentPlan` gained optional `lines` (`PlanLine`: sku, description, qty, needBy, site, po), and
   `NewShipment` the same. `KernelApi` gained `recordReceipt`. Booking a load now copies its orders' lines onto

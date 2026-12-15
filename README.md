@@ -35,7 +35,7 @@ pnpm check            # list the headless checks; `pnpm check co2test` runs one
 ## Test it
 
 The same checks run in GitHub Actions on every pull request and every push to `main`
-(`.github/workflows/ci.yml`); a red check blocks a merge.
+(`.github/workflows/ci.yml`). `main` requires all five to pass before a pull request merges.
 
 ```bash
 pnpm typecheck                       # Type check

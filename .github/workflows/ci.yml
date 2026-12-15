@@ -1,5 +1,6 @@
 # Checks every pull request and every push to main. The job names are the required checks on main:
-# rename one only together with the branch protection rule.
+# rename one only together with the branch protection rule. Never add workflow-level paths or paths-ignore:
+# a required check that never reports leaves a pull request blocked for good.
 name: CI
 
 on:
