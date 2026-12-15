@@ -17,7 +17,7 @@ says which session has it. Claim an issue that way before starting it.
 The owner asked each session to choose its own order. Artifact session, as of 2026-12-15:
 
 1. ~~#36, #29, #26 analytics core~~ (done)
-2. #24 and #25: change explainer, where the hours go
+2. ~~#24 and #25: change explainer, where the hours go~~ (done)
 3. #1 client billing and margin
 4. #13 demurrage and detention clock
 5. #27 value delivered
@@ -32,6 +32,9 @@ Code session: #7 first, then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-15 · artifact** – Slice 13 merged. `kernel/explain.ts` adds `explain`, `clearest`, `sentence`
+  (change decomposition) and `spans`, `stageStats` (journey stages from milestones). The stage mapping
+  in `stageOf` must be extended if a new milestone code or mode is introduced.
 - **2026-12-15 · artifact** – Slice 12 merged. `kernel/metrics.ts` is now the one place a measure is
   defined (`MEASURES`, `DIMENSIONS`, `buildRows`, `pivot`, `change`). New analytics figures are added
   there, not computed inline in a screen; a feed for BI tools (#37) should export from the same catalogue.
@@ -50,6 +53,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797340675-6e70` | slice 13 merge | 2026-12-15 | Slice 13: change explainer, where the hours go (#24, #25) |
 | `1797340171-c117` | `2ca75f6` | 2026-12-15 | Slice 12: analytics core (#26, #29, #36) |
 | `1797331025-6b3d` | `4bbc0d8` | 2026-12-15 | Slice 11: live workspace and My work |
 | `1797325706-a4bc` | `acbf33c` | 2026-12-15 | Slice 10: guided demo (first export) |
@@ -61,6 +65,8 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-15 · artifact** – Built and published slice 13 (#24, #25) through a pull request. Checks:
+  `explaintest`, `metricstest`, `smoke18`, `smoke17`, `smoke6`. Next here: #1.
 - **2026-12-15 · artifact** – Filed #13 to #37 (new features and the analytics roadmap). Built and published
   slice 12 (#26, #29, #36) through a pull request. Checks: `metricstest`, `worktest`, `smoke17`, `smoke6`,
   `smoke16`. Excel file download is not built: the artifact has no download path, so the table is copied

@@ -35,6 +35,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `orders.ts` | Orders, loads, tendering, carrier ranking, FX |
 | `audit.ts` | Freight audit and pay: rate cards, three-way match, disputes, approvals, accruals |
 | `analytics.ts` | KPI and report calculations |
+| `explain.ts` | Why a figure moved (exact split by group, performance against mix) and lead time by journey stage |
 | `metrics.ts` | The catalogue of measures and dimensions: one definition per figure, grouping, ranges, and the test for real change against noise |
 | `work.ts` | Workspaces (live and sandbox), team master data, shipments registered by hand, My work and shift handover |
 | `features.ts`, `evolve.ts`, `evolution.tsx`, `sandbox.ts` | Self-evolution: features, the frozen scoring harness, the improvement loop, the worker sandbox |
@@ -43,7 +44,7 @@ inputs (seams) ──> events ──> projections ──> apps
 
 `Shell.tsx` is the frame and router (hash routes, one-key shortcuts). One file per app: `Overview` (tower),
 `Globe` (+ `globe/scene.ts`, three.js), `Radar`, `Twin`, `Ops`, `Shipments`, `Detail`, `Exceptions`,
-`MyWork`, `NewShipment`, `Setup` (first run of Live, master data), `Intake`, `Network`, `SimData`, `Orders`, `Audit`, `Analytics` (with `Explore`), `Evolution`. `Demo.tsx` and `demoBus.ts`
+`MyWork`, `NewShipment`, `Setup` (first run of Live, master data), `Intake`, `Network`, `SimData`, `Orders`, `Audit`, `Analytics` (with `Explore` and `Explain`), `Evolution`. `Demo.tsx` and `demoBus.ts`
 drive the guided demo by sending commands to the apps. Shared pieces are in `bits.tsx` and `format.ts`.
 
 ## Workspaces

@@ -2,6 +2,16 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.4.0 – slice 13: change explainer and where the hours go (2026-12-15)
+
+Published artifact version: `1797340675-6e70`. Closes #24, #25.
+
+- `kernel/explain.ts`: a change in any figure split exactly into each group's part, and for rates and ratios into its own performance and the change in mix; the clearest grouping is chosen automatically
+- A plain sentence written from the numbers; a change that is within chance is not explained unless asked
+- Lead time by stage from reported milestones, against plan and against the period before; an unreported step is a gap, never a zero
+- Explain tab in Analytics (waterfall, driver table, stage chart); "Why did it move?" on the dashboard tiles
+- `explaintest`: 14 assertions; `smoke18` browser walk-through
+
 ## 0.3.0 – slice 12: analytics core (2026-12-15)
 
 Published artifact version: `1797340171-c117`. Closes #26, #29, #36.
