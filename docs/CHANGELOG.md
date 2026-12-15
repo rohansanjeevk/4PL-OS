@@ -2,6 +2,17 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.17.0 – slice 26: documents on the shipment (2026-12-15)
+
+Closes #2.
+
+- A Documents tab on the shipment: attach a bill of lading, air waybill, commercial invoice or packing list (PDF with selectable text, a text file, or pasted text). Claude reads it into fields, each with the passage it came from, and every passage is checked against the text; a passage not found, or a weight or package count not in its passage, is dropped and listed. The rule-based reader does the same without AI
+- Fields are compared with the booking (gross weight beyond 2% or 50 kg, packages, incoterm, the client as shipper or consignee, loading and discharge ports on a bill or waybill, bill, waybill, container and PO references) and HS codes across documents. Each difference shows both values side by side with the document's passage
+- A person settles each one ("document is right" or "booking is right", with a note). When the document is right about a reference, the shipment's reference is corrected (`SHIPMENT_REF_SET`). Until then the shipment carries a `DOC_MISMATCH` exception
+- The file is not stored: only the fields, a short excerpt and the file's SHA-256 (store documents are limited to 256 KB). The sample document is built from the shipment with one planted difference, sandbox only
+- New `kernel/docs.ts`; events `DOC_ATTACHED`, `DOC_MISMATCH_DECIDED`; `KernelApi` `docs`, `docDecisions`, `attachDoc`, `decideMismatch`; `ai.ts` `readDocWithClaude`
+- Tests: `docstest` (14) and `documents.spec.ts`
+
 ## Claude proxy: total image size (2026-12-15, code session)
 
 - `/api/ai` refuses a request whose images together exceed about 15 MB, as `prompt_too_large`. Before, the request failed upstream with a vague error

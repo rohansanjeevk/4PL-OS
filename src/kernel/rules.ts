@@ -29,6 +29,7 @@ export const DERIVED_RULES: { id: string; name: string }[] = [
   { id: 'RADAR', name: 'Radar early warning' },
   { id: 'EVOLVED', name: 'Self-written early warning' },
   { id: 'FREE_TIME', name: 'Container free time' },
+  { id: 'DOC_MISMATCH', name: 'Document differs from the booking' },
 ];
 export const ruleName = (id: string): string => RULES.find((r) => r.id === id)?.name ?? DERIVED_RULES.find((r) => r.id === id)?.name ?? id;
 

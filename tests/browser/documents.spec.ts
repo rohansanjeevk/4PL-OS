@@ -1,0 +1,36 @@
+// Documents on the shipment: a document is attached and read, each difference from the booking is listed
+// with both values side by side, an open difference raises an exception, and a person settles it.
+import { test, expect } from './fixtures';
+
+test('a document attached, read by rules, and its difference settled', async ({ app }) => {
+  const { page } = app;
+  await app.open();
+  await page.getByRole('button', { name: 'Guided demo' }).click();
+  await page.getByRole('button', { name: 'Load the demo data' }).click();
+  await expect
+    .poll(async () => {
+      const m = /(\d+) shipments tracked, (\d+) delivered/.exec(await page.locator('body').innerText());
+      return m ? Number(m[1]) >= 60 && Number(m[2]) >= 20 : false;
+    }, { timeout: 90_000, message: 'demo data loaded' })
+    .toBe(true);
+  await page.getByRole('button', { name: 'Exit the guided demo' }).click();
+  await page.evaluate(() => (location.hash = 'shipments'));
+  const main = page.locator('main');
+  await main.getByLabel('Status').selectOption('In transit');
+  await main.locator('tbody tr').first().click();
+  const aside = page.locator('aside');
+  await aside.getByRole('button', { name: /^Documents/ }).click();
+  await expect(aside).toContainText('No documents yet.');
+  await aside.getByRole('button', { name: 'Attach a document' }).click();
+  await aside.getByRole('button', { name: 'Use a sample document' }).click();
+  await expect(aside.getByLabel('Document text')).toHaveValue(/Gross weight/);
+  await aside.getByRole('button', { name: 'Read with rules and attach' }).click();
+  await expect(aside).toContainText('1 difference from the booking to settle');
+  await expect(aside).toContainText('Gross weight');
+  await expect(aside.getByRole('button', { name: /^Documents \(1\)/ })).toBeVisible();
+  await aside.getByLabel('Note on Gross weight').fill('Weighbridge ticket checked');
+  await aside.getByRole('button', { name: 'Booking is right' }).click();
+  await expect(aside).toContainText('no open differences');
+  await expect(aside).toContainText(/the booking is right\. Weighbridge ticket checked/);
+  expect(app.errors).toEqual([]);
+});

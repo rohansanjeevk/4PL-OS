@@ -33,6 +33,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `carbon.ts` | Tonne-km × intensity emissions per leg |
 | `intake.ts`, `ai.ts` | Document, email and spreadsheet intake; every model call and connector call |
 | `orders.ts` | Orders, loads, tendering, carrier ranking, FX |
+| `docs.ts` | Shipping documents: rule and Claude readers with checked passages, differences from the booking, the DOC_MISMATCH exception |
 | `chain.ts` | Tamper evidence: per-shipment SHA-256 chains, seals, verification naming the first broken link, proof export |
 | `claims.ts` | Claims against carriers: evidence from the event log, notice and time-bar clocks by mode, recovered amounts into margin |
 | `promise.ts` | Delivery dates at a stated likelihood from the twin, the lever cost of an earlier date, and how quoted dates held |

@@ -3,6 +3,7 @@ import { useKernel } from '@/kernel/kernel';
 import { ShipmentLines } from './Stock';
 import { PromiseDates } from './PromiseDates';
 import { VerifyHistory } from './Integrity';
+import { Documents } from './Documents';
 import { project, predictedAt } from '@/kernel/projector';
 import { deriveExceptions } from '@/kernel/rules';
 import { CLIENT, LOC, MILESTONE_LABEL, PARTY, STD_CODE, MODE_LABEL } from '@/kernel/ref';
@@ -20,7 +21,7 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
   const k = useKernel();
   const live = k.shipments.get(id)!;
   const [asOf, setAsOf] = useState<number | null>(null);
-  const [tab, setTab] = useState<'timeline' | 'events'>('timeline');
+  const [tab, setTab] = useState<'timeline' | 'events' | 'documents'>('timeline');
 
   const view = useMemo(() => {
     if (asOf == null) return { s: live, exc: k.exceptions.filter((x) => x.shipmentId === id) };
@@ -107,9 +108,9 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
       </div>
 
       <div className="flex gap-1 border-b border-line px-3 pt-1.5">
-        {(['timeline', 'events'] as const).map((t) => (
+        {(['timeline', 'documents', 'events'] as const).map((t) => (
           <button key={t} onClick={() => setTab(t)} className={cx('-mb-px border-b-2 px-2 pb-1.5 text-[12.5px] capitalize', tab === t ? 'border-ink font-medium' : 'border-transparent text-muted hover:text-ink')}>
-            {t === 'events' ? `Event log (${s.events.length})` : 'Timeline'}
+            {t === 'events' ? `Event log (${s.events.length})` : t === 'documents' ? `Documents${(k.docs.get(s.id)?.length ?? 0) ? ` (${k.docs.get(s.id)!.length})` : ''}` : 'Timeline'}
           </button>
         ))}
       </div>
@@ -135,7 +136,7 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
             </ul>
           </section>
         )}
-        {tab === 'timeline' ? <Timeline s={s} now={asOf ?? k.now} canRecord={asOf == null && k.canWrite} /> : (<>{asOf == null && <VerifyHistory s={live} />}<EventLog events={s.events} /></>)}
+        {tab === 'timeline' ? <Timeline s={s} now={asOf ?? k.now} canRecord={asOf == null && k.canWrite} /> : tab === 'documents' ? <Documents s={live} canWrite={asOf == null && k.canWrite} /> : (<>{asOf == null && <VerifyHistory s={live} />}<EventLog events={s.events} /></>)}
         {asOf == null && <PromiseDates s={s} />}
         <ShipmentLines s={s} canWrite={asOf == null && k.canWrite} />
         <section className="border-t border-line px-4 py-3">
@@ -315,6 +316,10 @@ function describe(e: KernelEvent): string {
       return `Shipment created with ${e.plan.legs.length} legs`;
     case 'MILESTONE':
       return `${e.classifier === 'EST' ? 'Estimate: ' : ''}${MILESTONE_LABEL[e.code]} · leg ${e.legSeq} · ${LOC[e.locationId]?.name ?? e.locationId} · ${abs(e.at)}${e.note ? ` — ${e.note}` : ''}`;
+    case 'DOC_ATTACHED':
+      return `Document attached: ${e.doc.name}`;
+    case 'DOC_MISMATCH_DECIDED':
+      return `Document difference settled: ${e.field}, the ${e.right} is right`;
     case 'CHAIN_SEALED':
       return `History sealed: ${e.seal.count} events, chain head ${e.seal.head.slice(0, 12)}…`;
     case 'POD_UPLOADED':
