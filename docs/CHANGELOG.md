@@ -124,6 +124,10 @@ Published artifact version: `1797355134-63ca`. Closes #2.
 - New `kernel/docs.ts`; events `DOC_ATTACHED`, `DOC_MISMATCH_DECIDED`; `KernelApi` `docs`, `docDecisions`, `attachDoc`, `decideMismatch`; `ai.ts` `readDocWithClaude`
 - Tests: `docstest` (14) and `documents.spec.ts`
 
+## Server read path for the live workspace (2026-12-16, code session)
+
+Groundwork for #12, #23 and #37, with no route yet. `server/read/live.ts` loads a team's event documents with the caller's sign-in (row-level security applies, pages past the row limit), keeps live-workspace events only, and projects them without leaking one team's settings into another's. Tests: `livereadtest` (12 checks) and 3 backend tests. Measured on the hosted data: about 10–15 ms of CPU to read and project 250 shipments, borderline on Cloudflare's free plan. The hosting decision is on #11
+
 ## Claude live in the standalone build (2026-12-16, code session)
 
 Closes #9. Ops room and Evolution run on real Claude at https://4pl-os.pages.dev, through the server proxy with a budget per person and a call log. The proxy no longer throws on a failed step (#77)
