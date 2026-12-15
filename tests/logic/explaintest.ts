@@ -48,7 +48,7 @@ const ot = explain(MEASURE.onTime, rows, before, DIMENSION.lane)!;
 ok('the on-time figures being explained are the catalogue\'s own', Math.abs(ot.now - MEASURE.onTime.calc(rows).value!) < 1e-12 && Math.abs(ot.before - MEASURE.onTime.calc(before).value!) < 1e-12);
 
 // 2. constructed cases with a known answer
-const mk = (g: string, n: number, on: number): Row[] => Array.from({ length: n }, (_, i) => ({ s: { plan: { clientId: g } } as ShipmentState, id: `${g}${i}`, onTime: i < on, delayH: i < on ? 0 : 30, costInr: 1000, kg: 100, co2Kg: 10, tkm: 100, exceptions: 0, mode: 'road', carrier: g, deliveredAt: now }));
+const mk = (g: string, n: number, on: number): Row[] => Array.from({ length: n }, (_, i) => ({ s: { plan: { clientId: g } } as ShipmentState, id: `${g}${i}`, onTime: i < on, delayH: i < on ? 0 : 30, costInr: 1000, revenueInr: 0, kg: 100, co2Kg: 10, tkm: 100, exceptions: 0, mode: 'road', carrier: g, deliveredAt: now }));
 const perf = explain(MEASURE.onTime, [...mk('A', 100, 60), ...mk('B', 100, 80)], [...mk('A', 100, 90), ...mk('B', 100, 80)], DIMENSION.client)!;
 ok('one group performing worse is all performance, none mix', Math.abs(perf.delta + 0.15) < 1e-9 && perf.drivers[0].key === 'A' && Math.abs(perf.drivers[0].performance + 0.15) < 1e-9 && Math.abs(perf.mix) < 1e-9, sentence(perf));
 const mix = explain(MEASURE.onTime, [...mk('A', 40, 36), ...mk('B', 160, 80)], [...mk('A', 100, 90), ...mk('B', 100, 50)], DIMENSION.client)!;

@@ -6,7 +6,8 @@ Read `docs/ARCHITECTURE.md` before changing the kernel.
 ## Commands
 
 - `pnpm install`, `pnpm dev`
-- `pnpm typecheck` – must be clean before committing
+- `pnpm typecheck` – must be clean before committing; `pnpm typecheck:tests` (tests, scripts and configs) and
+  `pnpm typecheck:server` (the Claude proxy) run in CI too
 - `pnpm build` – standard Vite build
 - `pnpm build:artifact` – single-file `bundle.html` (Parcel + html-inline) for the Claude artifact
 - `pnpm test` – unit tests (Vitest): every file in `tests/logic` that imports `ok`/`done` from `./_ok`.

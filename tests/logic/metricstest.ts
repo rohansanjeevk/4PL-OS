@@ -61,7 +61,7 @@ ok('every rate and median carries a range when there are enough shipments', lane
 // 4. real change or noise, on constructed samples
 let seed = 12345;
 const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
-const fake = (n: number, pOn: number, shift: number): Row[] => Array.from({ length: n }, (_, i) => ({ s: {} as ShipmentState, id: `x${i}`, onTime: rnd() < pOn, delayH: shift + (rnd() + rnd() + rnd() - 1.5) * 20, costInr: 1000, kg: 100, co2Kg: 10, tkm: 100, exceptions: 0, mode: 'road', carrier: 'c', deliveredAt: now }));
+const fake = (n: number, pOn: number, shift: number): Row[] => Array.from({ length: n }, (_, i) => ({ s: {} as ShipmentState, id: `x${i}`, onTime: rnd() < pOn, delayH: shift + (rnd() + rnd() + rnd() - 1.5) * 20, costInr: 1000, revenueInr: 0, kg: 100, co2Kg: 10, tkm: 100, exceptions: 0, mode: 'road', carrier: 'c', deliveredAt: now }));
 const big = change(MEASURE.onTime, fake(400, 0.7, 0), fake(400, 0.85, 0));
 ok('a 15-point fall on 400 shipments is a real decline', big.verdict === 'worse', `p ${big.p?.toExponential(1)}`);
 const up = change(MEASURE.onTime, fake(400, 0.9, 0), fake(400, 0.75, 0));
