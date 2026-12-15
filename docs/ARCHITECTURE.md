@@ -37,6 +37,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `views.ts` | Saved views: per-person named filters as events |
 | `playbooks.ts` | Checklists per exception rule; ticks as events |
 | `monthend.ts` | Month-end forecast: measured so far plus twin draws for open shipments, kept forecasts and their scoring |
+| `slabudget.ts` | SLA budget: per-client on-time targets, late deliveries the month can still absorb, shipments ranked by chance of being late |
 | `client.ts` | Client updates: the client-safe tracking view, delay notices due, rule drafts and the fact check on rewrites, the weekly summary |
 | `docs.ts` | Shipping documents: rule and Claude readers with checked passages, differences from the booking, the DOC_MISMATCH exception |
 | `chain.ts` | Tamper evidence: per-shipment SHA-256 chains, seals, verification naming the first broken link, proof export |
