@@ -28,6 +28,7 @@ const primaryMode = (s: ShipmentState): Mode =>
 export const DERIVED_RULES: { id: string; name: string }[] = [
   { id: 'RADAR', name: 'Radar early warning' },
   { id: 'EVOLVED', name: 'Self-written early warning' },
+  { id: 'FREE_TIME', name: 'Container free time' },
 ];
 export const ruleName = (id: string): string => RULES.find((r) => r.id === id)?.name ?? DERIVED_RULES.find((r) => r.id === id)?.name ?? id;
 

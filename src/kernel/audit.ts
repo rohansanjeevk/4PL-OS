@@ -40,6 +40,8 @@ export interface RateCard {
   base: Record<string, number>; // equipment type -> amount per unit; '*' for any
   charges: RateCharge[];
   demurrage?: { freeDays: number; perDay: number; ccy: Ccy };
+  /** container held outside the terminal: free days from gate-out to empty return, then a daily charge */
+  detention?: { freeDays: number; perDay: number; ccy: Ccy };
   storage?: { freeHours: number; perKgDay: number; ccy: Ccy };
   validFrom: number;
   validTo: number;
@@ -110,6 +112,7 @@ export function marketCards(now: number): RateCard[] {
         const charges: RateCharge[] = [];
         let demurrage: RateCard['demurrage'];
         let storage: RateCard['storage'];
+        let detention: RateCard['detention'];
         if (leg.mode === 'ocean') {
           basis = 'container';
           ccy = 'USD';
@@ -118,6 +121,7 @@ export function marketCards(now: number): RateCard[] {
           if (LOC[leg.to].country === 'IN') charges.push({ code: 'THC', amount: 7800, ccy: 'INR', per: 'container' }, { code: 'DO', amount: 4500, ccy: 'INR', per: 'shipment' });
           else charges.push({ code: 'THC', amount: 210, ccy: 'EUR', per: 'container' });
           demurrage = { freeDays: 4, perDay: 85, ccy: 'USD' };
+          detention = { freeDays: 5, perDay: 40, ccy: 'USD' };
         } else if (leg.mode === 'air') {
           basis = 'kg';
           ccy = 'USD';
@@ -133,7 +137,7 @@ export function marketCards(now: number): RateCard[] {
           ccy = q.ccy;
           base = { '*': q.rate };
         }
-        out.push({ id, version: 1, partyId: party.id, from: leg.from, to: leg.to, mode: leg.mode, ccy, basis, base, charges, demurrage, storage, validFrom: now - 180 * D, validTo: now + 185 * D });
+        out.push({ id, version: 1, partyId: party.id, from: leg.from, to: leg.to, mode: leg.mode, ccy, basis, base, charges, demurrage, detention, storage, validFrom: now - 180 * D, validTo: now + 185 * D });
       }
     });
   return out;
@@ -164,7 +168,19 @@ export interface CardState extends RateCard {
   history: { version: number; publishedBy: string; publishedAt: number }[];
 }
 
-function unitsFor(_s: ShipmentState, load?: LoadState) {
+/** Terms used when a leg has no rate card of its own. */
+export const DEFAULT_DEMURRAGE = { freeDays: 4, perDay: 85, ccy: 'USD' as Ccy };
+/**
+ * When a container left the terminal: the pick-up of the road leg that follows the ocean leg, or, where
+ * nothing follows, the moment it was available to collect. `est` gives the expected time instead.
+ */
+export function gateOut(s: ShipmentState, legSeq: number, est = false): number | undefined {
+  const leg = s.legs.find((l) => l.seq === legSeq);
+  const next = s.legs.find((l) => l.seq === legSeq + 1);
+  const m = next?.mode === 'road' ? next.milestones[0] : leg?.milestones.find((x) => x.code === 'AVAILABLE');
+  return est ? (m?.act ?? m?.est ?? m?.plannedAt) : m?.act;
+}
+export function unitsFor(_s: ShipmentState, load?: LoadState) {
   return load?.equipment.mode === 'ocean' || load?.equipment.mode === 'road' ? load.equipment.count : 1;
 }
 
@@ -195,8 +211,8 @@ export function legContract(s: ShipmentState, legSeq: number, cards: Map<string,
   const terms = card ?? undefined;
   if (leg.mode === 'ocean') {
     const disc = leg.milestones.find((m) => m.code === 'DISCHARGED')?.act;
-    const out_ = leg.milestones.find((m) => m.code === 'AVAILABLE')?.act;
-    const dm = terms?.demurrage ?? { freeDays: 4, perDay: 85, ccy: 'USD' as Ccy };
+    const out_ = gateOut(s, legSeq);
+    const dm = terms?.demurrage ?? DEFAULT_DEMURRAGE;
     if (disc && out_) {
       const days = Math.ceil((out_ - disc) / D);
       const over = Math.max(0, days - dm.freeDays);

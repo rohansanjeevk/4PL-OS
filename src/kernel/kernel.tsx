@@ -24,6 +24,8 @@ import { projectPlans, type Plan, type PlanState } from './ops';
 type Panel = Awaited<ReturnType<(typeof sources)['network']['load']>>;
 import { computeRadar, ObsIndex, type RadarState } from './radar';
 import { LIVE_WORLD, type Overlay, type Shock } from './world';
+import { boxes, dndHits, projectReturns, DEFAULT_TERMS, type Box, type Terms } from './dnd';
+import { unitsFor } from './audit';
 import { accruals, matchInvoices, projectAudit, type AccrualRow, type CardState, type Invoice, type InvoiceState, type LegContract, type RateCard } from './audit';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -121,6 +123,9 @@ export interface KernelApi {
   watching: Set<string>;
   setWatch: (shipmentId: string, on: boolean) => Promise<void>;
   /** register a shipment by hand: no simulator, no invented references */
+  /** demurrage and detention clocks for every ocean container leg, most avoidable cost first */
+  dnd: Box[];
+  recordReturn: (shipmentId: string, legSeq: number, at: number) => Promise<void>;
   // the sell side: client rates, revenue and margin, client invoices
   clientRates: ClientRate[];
   clientInvoices: ClientInvoiceState[];
@@ -476,10 +481,6 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
       }
     return out;
   }, [radar, radarRaised]);
-  const exceptions = useMemo(
-    () => deriveExceptions(shipments, events, now, Infinity, [...(ruleMod && evoOut.ruleId === ruleMod.id ? evoOut.rules : []), ...radarHits]),
-    [shipments, events, now, evoOut, ruleMod, radarHits],
-  );
   const eventIds = useMemo(() => new Set(events.map((e) => e.id)), [events]);
   // finance's FX entries override the sample rates everywhere money is converted
   const fxLatest = useMemo(() => {
@@ -494,6 +495,21 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
   }, [events, shipments, now, fxLatest]);
   const auditP = useMemo(() => projectAudit(events, shipments, ord.loads), [events, shipments, ord.loads]);
   const audit = useMemo(() => matchInvoices(auditP), [auditP]);
+  // demurrage and detention clocks, on the carrier terms of each ocean leg
+  const dndBoxes = useMemo(() => {
+    const loadBy = new Map<string, (typeof ord.loads extends Map<string, infer L> ? L : never)>();
+    for (const l of ord.loads.values()) if (l.shipmentId) loadBy.set(l.shipmentId, l);
+    const termsFor = (s: ShipmentState, seq: number): Terms => {
+      const id = audit.contractFor(s.id, seq).card?.id;
+      const card = id ? auditP.cards.get(id) : undefined;
+      return card ? { demurrage: card.demurrage ?? DEFAULT_TERMS.demurrage, detention: card.detention, source: card.demurrage ? 'rate card' : 'default' } : DEFAULT_TERMS;
+    };
+    return boxes(shipments.values(), termsFor, (s) => unitsFor(s, loadBy.get(s.id)), projectReturns(events), Math.floor(now / 60_000) * 60_000, workspace === 'sandbox');
+  }, [shipments, events, now, audit, auditP, ord.loads, workspace]);
+  const exceptions = useMemo(
+    () => deriveExceptions(shipments, events, now, Infinity, [...(ruleMod && evoOut.ruleId === ruleMod.id ? evoOut.rules : []), ...radarHits, ...dndHits(dndBoxes, now)]),
+    [shipments, events, now, evoOut, ruleMod, radarHits, dndBoxes],
+  );
   const accrualRows = useMemo(() => accruals(shipments, audit.contractFor, audit.invoices), [shipments, audit]);
   const billing = useMemo(() => projectBilling(events), [events]);
   const billRow = useCallback(
@@ -795,6 +811,10 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
     return writeEvent({ ...b, type: 'SHIFT_HANDOVER', handoverId: hash(b.id).slice(0, 10), text, open, ...(to ? { to } : {}) });
   };
   const markHandoverRead = (id: string) => writeEvent({ ...workEvent(`read:${id}`), id: evtId('manual', 'work', 'read', id, me), type: 'HANDOVER_READ', handoverId: id });
+  const recordReturn = (shipmentId: string, legSeq: number, at: number) => {
+    const t = Date.now();
+    return writeEvent({ id: evtId('manual', shipmentId, 'RETURNED', legSeq), aggregateId: shipmentId, shipmentId, type: 'CONTAINER_RETURNED', legSeq, at, occurredAt: at, recordedAt: t, source: 'manual', actor: me });
+  };
   const billEvent = (key: string) => {
     const t = Date.now();
     return { id: evtId('manual', 'billing', key, t), aggregateId: '_billing', shipmentId: '_billing', occurredAt: t, recordedAt: t, source: 'manual' as const, actor: me };
@@ -1204,6 +1224,8 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
     setWatch,
     createShipment,
     setShipmentRef,
+    dnd: dndBoxes,
+    recordReturn,
     clientRates: billing.rates,
     clientInvoices: billing.invoices,
     billRow,

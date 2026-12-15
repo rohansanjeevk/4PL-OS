@@ -100,6 +100,7 @@ export type KernelEvent =
   | (Base & import('./ops').OpsEvent)
   | (Base & import('./work').WorkEvent)
   | (Base & import('./billing').BillingEvent)
+  | (Base & import('./dnd').DndEvent)
   | (Base & {
       type: 'EXC_RESOLVE';
       exceptionId: string;
