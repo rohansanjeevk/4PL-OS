@@ -10,6 +10,7 @@ import { parseCsv, parseWhen, resolveLocation } from '@/kernel/intake';
 import { AiError, classifyTenderReply, gmailCreateDraft } from '@/kernel/ai';
 import { abs, day, dur, rel } from './format';
 import { hash } from '@/kernel/ids';
+import { REFERENCE_FILL, WINDOW_D, findConsolidations, type Candidate } from '@/kernel/consolidate';
 
 type Tab = 'orders' | 'loads' | 'carriers';
 const inr = (v: number) => fmtMoney(Math.round(v), 'INR');
@@ -108,6 +109,7 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
         </div>
       </div>
       <div className="scroll-y scroll-x min-h-0 flex-1">
+        {show === 'open' && <Consolidations onPlan={(os) => setPlanning(os)} />}
         <table className="w-full min-w-[960px] border-collapse">
           <thead>
             <tr className="text-left text-[11.5px] text-muted">
@@ -182,6 +184,111 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
       )}
       {creating && <NewOrder onClose={() => setCreating(false)} />}
       {importing && <ImportOrders onClose={() => setImporting(false)} />}
+    </div>
+  );
+}
+
+// ---------------- consolidation finder ----------------
+function Consolidations({ onPlan }: { onPlan: (orders: OrderState[]) => void }) {
+  const k = useKernel();
+  const [open, setOpen] = useState(true);
+  // recompute when orders change; the clock moving a few minutes does not change a grouping worth showing
+  const groups = useMemo(() => findConsolidations(k.orders.values(), k.cards, Date.now()), [k.orders, k.cards]);
+  if (!groups.length) return null;
+  const total = groups.reduce((a, g) => a + g.savingInr, 0);
+  const co2 = groups.reduce((a, g) => a + g.co2SavedKg, 0);
+  return (
+    <section className="border-b border-line bg-panel" aria-label="Could travel together">
+      <button className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-2 text-left hover:bg-hover" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        <span className="text-[12px] text-muted">{open ? '▾' : '▸'}</span>
+        <span className="text-[13px] font-semibold">Could travel together</span>
+        <span className="text-[12.5px] text-muted">
+          {groups.length} group{groups.length === 1 ? '' : 's'} of open orders, about {inr(total)} cheaper{co2 > 0 ? ` and ${fmtKg(co2)} CO2e less` : ''} than moving each on its own, at the best-ranked quotes. Nothing is merged until you plan it.
+        </span>
+      </button>
+      {open && (
+        <div className="space-y-2 px-3 pb-3">
+          {groups.slice(0, 6).map((g) => (
+            <Group key={g.key} g={g} onPlan={() => onPlan(g.members.map((m) => m.order))} />
+          ))}
+          {groups.length > 6 && <p className="text-[12px] text-muted">The 6 largest savings of {groups.length}.</p>}
+          <p className="max-w-[120ch] text-[12px] text-muted">
+            Orders for the same client on the same origin and destination, ready within {WINDOW_D} days of each other. The group starts when its last order is ready; an order that would then miss its required date is left out. CO2e saved assumes a truck or container emits about the same full or not, so a unit taken off a leg saves its whole trip (intensities taken at {Math.round(REFERENCE_FILL * 100)}% fill); a bigger unit replacing two small ones can save money without saving CO2e. {k.canSimulate && 'Rates here are sample figures.'}
+          </p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Group({ g, onPlan }: { g: Candidate; onPlan: () => void }) {
+  const k = useKernel();
+  const fill = (v: number) => (
+    <div className="flex items-center gap-1.5">
+      <div className="h-2 w-16 overflow-hidden rounded-[2px] bg-line2">
+        <div className={cx('h-full', v > 0.95 ? 'bg-amber' : 'bg-ink/70')} style={{ width: `${Math.min(100, v * 100)}%` }} />
+      </div>
+      <span className="tnum">{Math.round(v * 100)}%</span>
+    </div>
+  );
+  const sep = new Map<string, number>();
+  for (const e of g.separately) sep.set(e.label.replace(/^\d+ × /, ''), (sep.get(e.label.replace(/^\d+ × /, '')) ?? 0) + (e.mode === 'air' ? 1 : e.count));
+  return (
+    <div className="rounded-[5px] border border-line bg-raise p-3">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="font-semibold">{CLIENT[g.clientId]?.short ?? g.clientId}</span>
+        <span className="text-muted">
+          {LOC[g.origin]?.name} → {LOC[g.destination]?.name} · {g.members.length} orders · {Math.round(g.weightKg).toLocaleString('en-IN')} kg · {g.volumeCbm.toFixed(1)} cbm
+        </span>
+        <span className="ml-auto flex items-center gap-3">
+          <span className="tnum font-semibold text-ok">saves {inr(g.savingInr)}</span>
+          {g.co2SavedKg > 0 && <span className="tnum text-[12.5px] text-muted">{fmtKg(g.co2SavedKg)} CO2e</span>}
+          <Btn kind="solid" disabled={!k.canWrite} onClick={onPlan}>
+            Plan as one load
+          </Btn>
+        </span>
+      </div>
+      <div className="mt-2 grid gap-x-6 gap-y-1 text-[12.5px] md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+        <div>
+          <div>
+            Together: <span className="font-medium">{g.together.label}</span> <span className="text-muted">instead of {[...sep].map(([l, n]) => `${n} × ${l}`).join(' + ')}</span>
+          </div>
+          {g.together.mode !== 'air' && (
+            <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted">
+              <span className="flex items-center gap-1.5">Volume used {fill(g.together.utilVol)}</span>
+              <span className="flex items-center gap-1.5">Weight used {fill(g.together.utilWt)}</span>
+            </div>
+          )}
+          <div className="mt-1 text-[12px] text-muted">
+            {inr(g.costTogether)} as one load, {inr(g.costSeparately)} separately · pickup {abs(g.startAt)} · delivery {abs(g.delivery)}
+          </div>
+        </div>
+        <table className="w-full border-collapse text-[12px]">
+          <thead>
+            <tr className="text-muted">
+              <th className="px-1.5 py-0.5 text-left font-medium">Order</th>
+              <th className="px-1.5 py-0.5 text-right font-medium">Weight</th>
+              <th className="px-1.5 py-0.5 text-right font-medium">Waits</th>
+              <th className="px-1.5 py-0.5 text-right font-medium">Against required date</th>
+            </tr>
+          </thead>
+          <tbody>
+            {g.members.map((m) => (
+              <tr key={m.order.id} className="border-t border-line2">
+                <td className="mono px-1.5 py-0.5">{m.order.ref}</td>
+                <td className="tnum px-1.5 py-0.5 text-right">{Math.round(m.order.weightKg).toLocaleString('en-IN')} kg</td>
+                <td className="tnum px-1.5 py-0.5 text-right">{m.waitH < 0.5 ? '—' : dur(m.waitH * 3600_000)}</td>
+                <td className={cx('tnum px-1.5 py-0.5 text-right', m.spareH < 12 && 'text-amber')}>{dur(m.spareH * 3600_000)} to spare</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {g.left.length > 0 && (
+        <p className="mt-1.5 text-[12px] text-muted">
+          Left out: {g.left.map((l) => `${l.order.ref} (would miss its required date by ${dur(l.lateH * 3600_000)} if it waited)`).join('; ')}.
+        </p>
+      )}
     </div>
   );
 }

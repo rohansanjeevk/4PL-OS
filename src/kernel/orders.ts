@@ -94,6 +94,13 @@ const ROAD_IN = [
   { type: '32 ft MXL (15 t)', cbm: 62, kg: 15000, perKm: 62, min: 11000 },
 ];
 
+/** The payload one unit of this equipment carries, kg (a container or a truck); air has no units. */
+export function unitCapacityKg(eq: Equipment): number {
+  if (eq.mode === 'ocean') return OCEAN_EQ.find((x) => x.type === eq.type)?.kg ?? 26500;
+  if (eq.mode === 'road') return ROAD_IN.find((x) => x.type === eq.type)?.kg ?? 24000;
+  return 0;
+}
+
 export function buildEquipment(laneId: string, weightKg: number, volumeCbm: number): Equipment {
   const lane = laneById(laneId);
   const modes = lane.legs.map((l) => l.mode);
