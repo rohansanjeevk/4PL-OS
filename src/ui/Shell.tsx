@@ -21,11 +21,12 @@ import { Twin } from './Twin';
 import { Ops } from './Ops';
 import { Demo } from './Demo';
 import { MyWork } from './MyWork';
+import { ClientView } from './ClientView';
 import { NewShipment } from './NewShipment';
 import { isBreached } from '@/kernel/rules';
 
-export type Route = 'tower' | 'shipments' | 'exceptions' | 'intake' | 'network' | 'data' | 'orders' | 'audit' | 'analytics' | 'evolution' | 'globe' | 'radar' | 'twin' | 'ops' | 'mywork';
-const ROUTES: Route[] = ['tower', 'shipments', 'exceptions', 'intake', 'network', 'data', 'orders', 'audit', 'analytics', 'evolution', 'globe', 'radar', 'twin', 'ops', 'mywork'];
+export type Route = 'tower' | 'shipments' | 'exceptions' | 'intake' | 'network' | 'data' | 'orders' | 'audit' | 'analytics' | 'evolution' | 'globe' | 'radar' | 'twin' | 'ops' | 'mywork' | 'clients';
+const ROUTES: Route[] = ['tower', 'shipments', 'exceptions', 'intake', 'network', 'data', 'orders', 'audit', 'analytics', 'evolution', 'globe', 'radar', 'twin', 'ops', 'mywork', 'clients'];
 
 interface UiApi {
   route: Route;
@@ -56,6 +57,7 @@ const NAV: { r: Route; label: string; key: string; icon: React.ReactNode; slice?
   { r: 'data', label: 'Sim & data', key: 'd', icon: <><ellipse cx="8" cy="4" rx="5" ry="1.8" /><path d="M3 4v8c0 1 2.2 1.8 5 1.8s5-.8 5-1.8V4M3 8c0 1 2.2 1.8 5 1.8S13 9 13 8" /></> },
   { r: 'orders', label: 'Orders', key: 'o', icon: <path d="M3.5 2.5h9v11h-9zM6 5.5h4M6 8h4M6 10.5h2.5" /> },
   { r: 'audit', label: 'Audit', key: 'a', icon: <path d="M3.5 2.5h9v11l-1.5-1-1.5 1-1.5-1-1.5 1-1.5-1-1.5 1zM6 6h4M6 8.5h4" /> },
+  { r: 'clients', label: 'Client updates', key: 'u', icon: <><path d="M2.5 4h11v7h-6l-3 2.5V11h-2z" /><path d="M5 6.5h6M5 8.5h4" /></> },
   { r: 'analytics', label: 'Analytics', key: 'y', icon: <path d="M3 13V8M6.5 13V4M10 13V9.5M13.5 13V6" /> },
   { r: 'evolution', label: 'Evolution', key: 'v', icon: <path d="M5 2.5c0 3 6 3 6 5.5S5 10.5 5 13.5M11 2.5c0 3-6 3-6 5.5s6 2.5 6 5.5M6 4.5h4M6 11.5h4" /> },
 ];
@@ -262,6 +264,8 @@ export function Shell() {
                 <Ops />
               ) : route === 'evolution' ? (
                 <Evolution />
+              ) : route === 'clients' ? (
+                <ClientView />
               ) : route === 'analytics' ? (
                 <Analytics />
               ) : route === 'audit' ? (

@@ -14,6 +14,7 @@ import { setFx, type Ccy } from './orders';
 import { practiceHistory } from './precedent';
 import { makeSeal } from './chain';
 import { docHits, projectDocs, type Doc, type Mismatch } from './docs';
+import { projectNotices, type NoticeRecord } from './client';
 import { projectClaims, recoveredByShipment, type Claim, type ClaimState } from './claims';
 import { projectEvolve, SEED, type EvolveState } from './evolve';
 import { features, HistCache, NetIndex } from './features';
@@ -151,6 +152,10 @@ export interface KernelApi {
   addPracticeHistory: () => Promise<number>;
   /** seal the history of these shipments (all, when none are given): a CHAIN_SEALED event for each one with something new; returns how many */
   sealHistories: (ids?: string[]) => Promise<number>;
+  notices: NoticeRecord[];
+  /** record a client notice a person approved (nothing is sent from here); shipmentId '_client' for a weekly summary */
+  approveNotice: (shipmentId: string, n: { clientId: string; kind: 'delay' | 'weekly'; subject: string; body: string; driftH?: number; periodFrom?: number; periodTo?: number; by: 'claude' | 'rules' }) => Promise<void>;
+  skipNotice: (shipmentId: string, clientId: string, driftH: number, note?: string) => Promise<void>;
   docs: Map<string, Doc[]>;
   docDecisions: Map<string, Mismatch['decided']>;
   attachDoc: (shipmentId: string, doc: Doc) => Promise<void>;
@@ -541,6 +546,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     return boxes(shipments.values(), termsFor, (s) => unitsFor(s, loadBy.get(s.id)), projectReturns(events), Math.floor(now / 60_000) * 60_000, workspace === 'sandbox');
   }, [shipments, events, now, audit, auditP, ord.loads, workspace]);
   const docsP = useMemo(() => projectDocs(events), [events]);
+  const notices = useMemo(() => projectNotices(events), [events]);
   const exceptions = useMemo(
     () => deriveExceptions(shipments, events, now, Infinity, [...(ruleMod && evoOut.ruleId === ruleMod.id ? evoOut.rules : []), ...radarHits, ...dndHits(dndBoxes, now), ...docHits(shipments, docsP)]),
     [shipments, events, now, evoOut, ruleMod, radarHits, dndBoxes, docsP],
@@ -1133,6 +1139,20 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     },
     [archived, shipments, putBatch, me],
   );
+  const approveNotice = useCallback(
+    async (shipmentId: string, n: { clientId: string; kind: 'delay' | 'weekly'; subject: string; body: string; driftH?: number; periodFrom?: number; periodTo?: number; by: 'claude' | 'rules' }) => {
+      const t = Date.now();
+      await writeEvent({ id: evtId('manual', 'notice', shipmentId, n.clientId, n.kind, t), aggregateId: shipmentId === '_client' ? `_client:${n.clientId}` : shipmentId, shipmentId, type: 'CLIENT_NOTICE_APPROVED', ...n, subject: n.subject.slice(0, 300), body: n.body.slice(0, 8000), occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
+    },
+    [writeEvent, me],
+  );
+  const skipNotice = useCallback(
+    async (shipmentId: string, clientId: string, driftH: number, note?: string) => {
+      const t = Date.now();
+      await writeEvent({ id: evtId('manual', 'noticeskip', shipmentId, t), aggregateId: shipmentId, shipmentId, type: 'CLIENT_NOTICE_SKIPPED', clientId, driftH, note: note?.trim() || undefined, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
+    },
+    [writeEvent, me],
+  );
   const attachDoc = useCallback(
     async (shipmentId: string, doc: Doc) => {
       const t = Date.now();
@@ -1320,6 +1340,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     recordReceipt,
     addPracticeHistory,
     sealHistories,
+    notices,
+    approveNotice,
+    skipNotice,
     docs: docsP.docs,
     docDecisions: docsP.decisions,
     attachDoc,
