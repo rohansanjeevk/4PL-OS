@@ -15,6 +15,11 @@ export interface Backend {
   ): () => void;
   set(path: string, data: Record<string, unknown>): Promise<void>;
   del(path: string): Promise<void>;
+  /** Optional: who is signed in and what they may do, for backends that sign people in themselves
+   * (the Supabase provider). Without it the kernel asks window.claude, or assumes a single local user. */
+  identity?: () => Promise<{ id: string; name?: string; canWrite: boolean; isAdmin: boolean } | null>;
+  /** Optional: sign out, for backends that sign people in. */
+  signOut?: () => Promise<void>;
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */

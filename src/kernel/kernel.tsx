@@ -35,6 +35,8 @@ export interface KernelApi {
   status: 'connecting' | 'ready' | 'error';
   loadNote: string | null;
   mode: 'shared' | 'local' | null;
+  /** Present when the backend signs people in (the Supabase provider). */
+  signOut?: () => Promise<void>;
   canWrite: boolean;
   now: number;
   events: KernelEvent[];
@@ -167,7 +169,9 @@ const ls = {
   },
 };
 
-export function KernelProvider({ children }: { children: React.ReactNode }) {
+// `backend`: a backend prepared before the kernel starts (the Supabase provider, after sign-in).
+// Without it the kernel connects as before: the artifact's shared store, else this browser only.
+export function KernelProvider({ children, backend: prepared }: { children: React.ReactNode; backend?: Backend }) {
   const [backend, setBackend] = useState<Backend | null>(null);
   const [status, setStatus] = useState<KernelApi['status']>('connecting');
   const [loadNote, setLoadNote] = useState<string | null>(null);
@@ -204,7 +208,7 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
   // connect
   useEffect(() => {
     let alive = true;
-    connect().then(async (b) => {
+    (prepared ? Promise.resolve(prepared) : connect()).then(async (b) => {
       if (!alive) return;
       const q = new WriteQueue(b, 3);
       // the queue reports on every write; show the latest count once per burst
@@ -228,7 +232,19 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
         );
       queue.current = q;
       setBackend(b);
-      if (b.mode === 'shared' && window.claude) {
+      if (b.identity) {
+        try {
+          const u = await b.identity();
+          if (u) {
+            setMe(u.id);
+            if (u.name) setNames((n) => ({ ...n, [u.id]: u.name! }));
+            setCanWrite(u.canWrite);
+            setIsAdmin(u.isAdmin);
+          }
+        } catch {
+          /* identity optional */
+        }
+      } else if (b.mode === 'shared' && window.claude) {
         try {
           const u = await window.claude.use('user');
           userRef.current = u;
@@ -1158,6 +1174,7 @@ export function KernelProvider({ children }: { children: React.ReactNode }) {
     status,
     loadNote,
     mode: backend?.mode ?? null,
+    signOut: backend?.signOut,
     canWrite,
     now,
     events,

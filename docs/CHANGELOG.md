@@ -2,6 +2,16 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Backend and sign-in, first part (2026-12-15, code session)
+
+Part of #8. Nothing changes in the artifact, or in a build without a Supabase config.
+
+- `supabase/migrations`: teams, memberships (viewer, contributor, admin) and the documents the app writes, per team, under row-level security. Events are append-only, an event document is deleted only after its shipment is archived, sign-up is off and admins invite members
+- `kernel/providers/supabase.ts`: the Supabase provider behind the `Backend` seam, with a full first load, then live changes, then a reload once the live subscription is confirmed. Refused writes show as view-only, and network errors are retried
+- Sign-in by emailed link (`ui/SignIn.tsx`), the user's identity and role passed to the kernel, and a sign-out button
+- Configuration at build time from `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (the build refuses a secret key). Only `main` deploys are connected; pull request previews are not
+- Tests against the local Supabase stack: 9 provider and policy tests (`pnpm test:backend`) and 2 browser tests (sign-in screen; a contributor's writes reach a viewer live, and the viewer cannot write). New CI job `Backend`; manual workflow "Supabase migrations"
+
 ## Preview deployments (2026-12-15, code session)
 
 Closes #42.

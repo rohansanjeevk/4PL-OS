@@ -19,6 +19,9 @@ Read `docs/ARCHITECTURE.md` before changing the kernel.
 - `pnpm check` / `pnpm check <name>` – runs one file in `tests/logic` as a script; the files that do not
   import `./_ok` are diagnostics that print findings, not tests
 - `pnpm check:bundle` – after `pnpm build:artifact`: `bundle.html` must be one self-contained file
+- `pnpm test:backend` – the Supabase provider and row-level security against a running Supabase
+  (`pnpm supabase start`); the sign-in browser test is `playwright test --config tests/backend/playwright.config.ts`
+  (README "Backend and sign-in")
 - `pnpm test:browser` – Playwright tests (`tests/browser/*.spec.ts`) against `bundle.html`; the older
   `tests/browser/smoke*.py` walk-throughs print rather than assert (`python3 tests/browser/smoke6.py`)
 - CI (`.github/workflows/ci.yml`) runs type check, unit tests, build, artifact bundle and browser tests on
@@ -57,10 +60,10 @@ The same source is published as a Claude artifact and runs standalone. Keep both
 
 | | Claude artifact | Standalone (this repo) |
 |---|---|---|
-| Storage | shared artifact database (`window.claude.use('db')`) | local storage fallback, until a real backend is added |
+| Storage | shared artifact database (`window.claude.use('db')`) | Supabase when the build carries `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (`kernel/providers/supabase.ts`); local storage otherwise |
 | AI | `window.claude.use('sample')` | none yet: rule fallbacks. Add a server-side Claude API proxy; never put a key in the browser |
 | Mail intake | Gmail via `window.claude.use('mcp')` | not available yet |
-| Identity | `window.claude.use('user')` | single local user |
+| Identity | `window.claude.use('user')` | Supabase sign-in by emailed link, roles from `memberships` (`ui/SignIn.tsx`); single local user without Supabase |
 
 Artifact constraints to respect in shared code:
 
@@ -68,6 +71,9 @@ Artifact constraints to respect in shared code:
 - No network calls from the page except through the capabilities above.
 - Shared store limits: 25,000 documents, 256 KB each, last writer wins. Batch events into documents.
 - Anything that needs a server must sit behind a seam with a fallback, so the artifact build still runs.
+- The Supabase URL and publishable (anon) key are public by design, and row-level security is the guard,
+  so a build may carry them. A service-role key may not, anywhere. Server-side rules live in
+  `supabase/migrations`: a new collection, or a change to who may write or delete, is a new migration.
 
 ## Working between the two sessions
 

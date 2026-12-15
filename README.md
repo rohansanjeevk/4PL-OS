@@ -80,6 +80,49 @@ The workflow creates the Pages project on its first run. Until the secrets exist
 notice saying it skipped. Pull requests from forks are not deployed. The job is not a required check, so a
 problem at Cloudflare does not block merges.
 
+## Backend and sign-in (Supabase)
+
+The standalone app can keep a team's data in Supabase (Postgres), with sign-in by emailed link and roles
+enforced on the server by row-level security. The schema is in `supabase/migrations`, and the provider
+sits behind the `Backend` seam (`src/kernel/providers/supabase.ts`). A build uses it only when
+`SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` are set; without them the app runs in "This browser only"
+mode as before. The Claude artifact always uses its own shared store.
+
+- **Roles:** viewer (reads), contributor (writes), admin (also manages members). Events are append-only
+  on the server. An event document can be deleted only once its shipment is archived (compaction).
+- **Privacy:** everything a team writes is visible only to its members, the live workspace included.
+  Sign-up is off: an admin invites people.
+- **Keys:** the project URL and the publishable (anon) key are public by design, and row-level security is
+  what protects the data. The service-role key never goes into the browser, a build or this repository.
+  The build refuses a key that looks secret.
+- **Previews:** only `main` is connected to the real project. Pull request previews stay in "This browser
+  only" mode, because their code has not been reviewed.
+
+Local development, with Docker:
+
+```bash
+pnpm supabase start         # local Supabase; prints the URL and keys
+pnpm supabase status -o env
+SUPABASE_URL=http://127.0.0.1:54321 SUPABASE_PUBLISHABLE_KEY=<ANON_KEY> pnpm dev
+# tests: provider and row-level security, then sign-in in the browser
+SUPABASE_URL=... SUPABASE_ANON_KEY=... SUPABASE_SERVICE_ROLE_KEY=... pnpm test:backend
+```
+
+Setting up the hosted project (owner, once):
+
+1. Create a Supabase project. The region is an open question in `docs/ROADMAP.md`: Mumbai or Singapore.
+2. Under Authentication, then Sign In / Providers, turn off "Allow new users to sign up". Under URL
+   Configuration, set the site URL to `https://4pl-os.pages.dev`.
+3. Apply the schema: add the secrets `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` and the variable
+   `SUPABASE_PROJECT_REF`, then run the "Supabase migrations" workflow by hand (first with dry run).
+4. Add the repository variables `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (Project Settings, then API).
+   The next deploy of `main` signs people in.
+5. Invite yourself under Authentication, then Users. Sign in once at https://4pl-os.pages.dev, then
+   create the team in the SQL editor:
+   `insert into teams (name) values ('Your team') returning id;` followed by
+   `insert into memberships (team_id, user_id, role) values ('<team id>', '<your user id>', 'admin');`.
+   Add others the same way, as `viewer` or `contributor`.
+
 Outside Claude the app runs in "This browser only" mode: data is kept in the browser's local storage and the
 AI features use their rule-based fallbacks. See `docs/ARCHITECTURE.md` for what each environment supplies.
 
