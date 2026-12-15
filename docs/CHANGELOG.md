@@ -4,7 +4,7 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 ## 0.21.0 – slice 30: month-end forecast (2026-12-16)
 
-Closes #30.
+Published artifact version: `1797368640-1214`. Closes #30.
 
 - Analytics → Month end: on-time rate, deliveries and exceptions opened, each with where the month is landing and the 10–90% range, beside what is measured so far. Freight cost is shown as measured so far and, separately, an estimate for what is still due (never added)
 - Open shipments draw a delivery delay from the twin's forecast in each of 1,000 runs; deliveries already made count as they happened. Exceptions still to come assume the last 28 days' daily rate. The definition is in the metrics catalogue (`monthEnd`)
