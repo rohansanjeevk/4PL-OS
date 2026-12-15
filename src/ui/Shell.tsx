@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
+import { getSample } from '@/kernel/ai';
 import { useEvolution } from '@/kernel/evolution';
 import { cx, Kbd } from './bits';
 import { Overview } from './Overview';
@@ -306,13 +307,30 @@ export function Shell() {
 }
 
 // A preview deployment (scripts/mark-preview.mjs) says so on every screen: it is not the published artifact.
+/** Shown on builds deployed from the repository (scripts/mark-preview.mjs), never in the artifact. It says
+ *  what this build actually does: where data is kept and whether Claude is connected. */
 function PreviewBanner() {
+  const k = useKernel();
+  const [ai, setAi] = useState<boolean | null>(null);
   const d = (window as { __DEPLOY?: { label?: string; commit?: string } }).__DEPLOY;
+  useEffect(() => {
+    if (!d?.label || k.status === 'connecting') return;
+    let live = true;
+    getSample().then((s) => live && setAi(!!s), () => live && setAi(false));
+    return () => {
+      live = false;
+    };
+  }, [d?.label, k.status]);
   if (!d?.label) return null;
+  const main = d.label === 'main';
+  const where = k.mode === 'shared' ? 'data is saved to your team’s database' : 'data stays in this browser';
+  const claude = ai === null ? '' : ai ? 'AI features use Claude' : 'AI features use their rule-based fallbacks';
   return (
     <div className="border-b border-line bg-aibg px-3 py-1.5 text-[12.5px] text-ai" role="note" aria-label="Preview deployment">
-      Preview of {d.label}
-      {d.commit ? ` at ${d.commit}` : ''}, for review only. Not the published artifact: data stays in this browser, AI features use their rule-based fallbacks, and the sandbox is simulated.
+      {main ? 'Standalone build of main' : `Preview of ${d.label}`}
+      {d.commit ? ` at ${d.commit}` : ''}
+      {main ? '.' : ', for review only.'} Not the published artifact: {where}
+      {claude ? `, ${claude}` : ''}, and the sandbox is simulated.
     </div>
   );
 }
