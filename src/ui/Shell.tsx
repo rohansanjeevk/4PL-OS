@@ -33,7 +33,7 @@ interface UiApi {
   selected: string | null;
   select: (id: string | null) => void;
   openPalette: () => void;
-  shipFilter: Partial<Record<'client' | 'mode' | 'status' | 'risk' | 'q', string>>;
+  shipFilter: Partial<Record<'client' | 'mode' | 'status' | 'risk' | 'q' | 'ids' | 'idsLabel', string>>;
   setShipFilter: (f: UiApi['shipFilter']) => void;
   excSel: string | null;
   setExcSel: (id: string | null) => void;

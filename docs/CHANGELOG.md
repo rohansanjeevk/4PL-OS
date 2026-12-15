@@ -2,6 +2,18 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.3.0 – slice 12: analytics core (2026-12-15)
+
+Published artifact version: `1797340171-c117`. Closes #26, #29, #36.
+
+- `kernel/metrics.ts`: one catalogue of measures (definition, unit, calculation, 95% range) and dimensions
+- Explore tab in Analytics: any measure by any dimension, bar chart with ranges, sortable table, copy for spreadsheets
+- Compare with the previous period, with a verdict per change: real improvement, real decline, no clear change, too few shipments
+- Drill-through: any number lists the shipments behind it and hands them to the Shipments list
+- "How is this calculated?" on dashboard tiles and explorer columns; the on-time tile shows its likely range; the client report lists its definitions
+- Fix: an effect returned the promise newer browsers give from `scrollIntoView`, which crashed on unmount
+- `metricstest`: 27 assertions; `smoke17` browser walk-through
+
 ## 0.2.0 – slice 11: live workspace and My work (2026-12-15)
 
 Published artifact version: `1797331025-6b3d`.

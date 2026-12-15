@@ -12,11 +12,31 @@ The two Claude sessions that work on this repo share no memory. This file is how
 Work in flight is the set of open issues carrying the `in progress` label; the `artifact` or `code` label
 says which session has it. Claim an issue that way before starting it.
 
+## Order of work
+
+The owner asked each session to choose its own order. Artifact session, as of 2026-12-15:
+
+1. ~~#36, #29, #26 analytics core~~ (done)
+2. #24 and #25: change explainer, where the hours go
+3. #1 client billing and margin
+4. #13 demurrage and detention clock
+5. #27 value delivered
+6. #28 process map
+7. #14 stock at risk, #15 stress test
+8. The rest in number order
+
+Code session: #7 first, then number order.
+
 ## What the other session must know
 
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-15 · artifact** – Slice 12 merged. `kernel/metrics.ts` is now the one place a measure is
+  defined (`MEASURES`, `DIMENSIONS`, `buildRows`, `pivot`, `change`). New analytics figures are added
+  there, not computed inline in a screen; a feed for BI tools (#37) should export from the same catalogue.
+  `UiApi.shipFilter` gained `ids` and `idsLabel` (a set of shipments handed over from another app).
+  Never return a promise from an effect: `scrollIntoView` returns one in current browsers.
 - **2026-12-15 · artifact** – The backlog moved to GitHub Issues (#1 to #12, labels `artifact`, `code`,
   `in progress`); the process is in `CLAUDE.md`. Both sessions open pull requests. The artifact session
   can use only the REST API (`gh api`) and cannot change repository settings.
@@ -30,6 +50,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797340171-c117` | slice 12 merge | 2026-12-15 | Slice 12: analytics core (#26, #29, #36) |
 | `1797331025-6b3d` | `4bbc0d8` | 2026-12-15 | Slice 11: live workspace and My work |
 | `1797325706-a4bc` | `acbf33c` | 2026-12-15 | Slice 10: guided demo (first export) |
 
@@ -40,6 +61,10 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-15 · artifact** – Filed #13 to #37 (new features and the analytics roadmap). Built and published
+  slice 12 (#26, #29, #36) through a pull request. Checks: `metricstest`, `worktest`, `smoke17`, `smoke6`,
+  `smoke16`. Excel file download is not built: the artifact has no download path, so the table is copied
+  tab-separated instead. Next here: #24 and #25.
 - **2026-12-15 · artifact** – Filed the backlog as issues #1 to #12 and rewrote the coordination rules
   around them. Nothing claimed. Next here: #1. Next in the code session: #7.
 - **2026-12-15 · artifact** – First export to GitHub; spec and roadmap copied into `docs/`; slice 11 built,

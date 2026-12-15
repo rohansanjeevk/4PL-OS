@@ -32,7 +32,9 @@ export function Shipments() {
 
   const rows = useMemo(() => {
     const q = (f.q ?? '').trim().toLowerCase();
+    const only = f.ids ? new Set(f.ids.split(',')) : null; // a set handed over from Analytics
     let r = k.list.filter((s) => {
+      if (only && !only.has(s.id)) return false;
       if (f.client && s.plan.clientId !== f.client) return false;
       if (f.mode && !s.modes.includes(f.mode as Mode)) return false;
       if (f.status && s.status !== f.status) return false;
@@ -143,6 +145,14 @@ export function Shipments() {
             </button>
           ))}
         </div>
+        {f.ids && (
+          <span className="flex h-[26px] items-center gap-1.5 rounded-[4px] bg-aibg px-2 text-[12px] text-ai">
+            {f.idsLabel ?? 'From Analytics'} · {f.ids.split(',').length}
+            <button aria-label="Remove this filter" className="font-semibold hover:text-ink" onClick={() => set({ ids: undefined, idsLabel: undefined })}>
+              ✕
+            </button>
+          </span>
+        )}
         {Object.values(f).some(Boolean) && (
           <button className="text-[12px] text-muted hover:text-ink" onClick={() => ui.setShipFilter({})}>
             Clear

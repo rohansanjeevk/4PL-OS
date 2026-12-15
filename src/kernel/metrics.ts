@@ -1,0 +1,390 @@
+// One definition per measure, used everywhere a figure is shown.
+//
+// A measure says, in words, what it counts and how; computes itself from a set of delivered shipments;
+// and carries the range its value could plausibly lie in, so a small or lucky sample is not read as a
+// result. The explorer, the dashboard tiles and the client report all read from this catalogue.
+import type { ExceptionState, Mode, ShipmentState } from './types';
+import { conv, type LegContract } from './audit';
+import type { LoadState, OrderState } from './orders';
+import { CLIENT, LOC, MODE_LABEL, PARTY } from './ref';
+import { MODE_SLA } from './sla';
+import { shipmentCo2 } from './carbon';
+import { onTime, primaryMode, type Filter } from './analytics';
+
+const H = 36e5,
+  D = 864e5;
+
+/** One delivered shipment with everything the measures need, worked out once. */
+export interface Row {
+  s: ShipmentState;
+  id: string;
+  onTime: boolean;
+  delayH: number; // delivered minus planned, hours; positive = late
+  costInr: number | null; // contract cost of its legs; null when no rate applies
+  kg: number;
+  co2Kg: number;
+  tkm: number;
+  exceptions: number;
+  mode: Mode;
+  carrier: string;
+  deliveredAt: number;
+}
+
+export function buildRows(
+  f: Filter,
+  shipments: Iterable<ShipmentState>,
+  exceptions: ExceptionState[],
+  contractFor: (sid: string, seq: number) => LegContract,
+  orders: Map<string, OrderState>,
+  loads: Map<string, LoadState>,
+): Row[] {
+  const required = new Map<string, number>();
+  for (const l of loads.values()) if (l.shipmentId) required.set(l.shipmentId, Math.min(...l.orderIds.map((id) => orders.get(id)?.requiredAt ?? Infinity)));
+  const exc = new Map<string, number>();
+  for (const x of exceptions) exc.set(x.shipmentId, (exc.get(x.shipmentId) ?? 0) + 1);
+  const out: Row[] = [];
+  for (const s of shipments) {
+    if (!s.actualDelivery || s.actualDelivery < f.from || s.actualDelivery >= f.to) continue;
+    if (f.client && s.plan.clientId !== f.client) continue;
+    if (f.mode && !s.modes.includes(f.mode)) continue;
+    let cost = 0,
+      priced = false;
+    for (const l of s.legs) {
+      const c = contractFor(s.id, l.seq);
+      if (c.source === 'none') continue;
+      priced = true;
+      cost += c.expected.reduce((a, x) => a + conv(x.amount, x.ccy, 'INR'), 0);
+    }
+    const mode = primaryMode(s);
+    const main = s.legs.find((l) => l.mode === mode) ?? s.legs[0];
+    const co2 = shipmentCo2(s);
+    const req = required.get(s.id);
+    out.push({
+      s,
+      id: s.id,
+      onTime: onTime(s, Number.isFinite(req) ? req : undefined),
+      delayH: (s.actualDelivery - s.plannedEta) / H,
+      costInr: priced && cost > 0 ? cost : null,
+      kg: s.plan.weightKg,
+      co2Kg: co2.kg,
+      tkm: co2.tkm,
+      exceptions: exc.get(s.id) ?? 0,
+      mode,
+      carrier: main?.partyId ?? '',
+      deliveredAt: s.actualDelivery,
+    });
+  }
+  return out;
+}
+
+// ---------- measures ----------
+export interface Cell {
+  value: number | null;
+  n: number; // shipments the value rests on
+  lo?: number; // 95% range, where one can be stated
+  hi?: number;
+}
+export type MeasureKind = 'count' | 'rate' | 'median' | 'sum' | 'ratio';
+export interface Measure {
+  id: string;
+  name: string;
+  short: string;
+  unit: string;
+  kind: MeasureKind;
+  /** which direction is good, for wording a change; undefined when neither is */
+  better?: 'high' | 'low';
+  definition: string;
+  calc: (rows: Row[]) => Cell;
+  format: (v: number) => string;
+}
+
+const sorted = (a: number[]) => [...a].sort((x, y) => x - y);
+const quant = (s: number[], p: number) => {
+  if (!s.length) return NaN;
+  const i = (s.length - 1) * p;
+  const lo = Math.floor(i);
+  return s[lo] + (s[Math.min(s.length - 1, lo + 1)] - s[lo]) * (i - lo);
+};
+/** Wilson score interval for a share: behaves sensibly at 0%, 100% and small counts. */
+export function wilson(k: number, n: number): [number, number] {
+  if (!n) return [NaN, NaN];
+  const z = 1.96,
+    p = k / n,
+    d = 1 + (z * z) / n;
+  const c = p + (z * z) / (2 * n),
+    w = z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n));
+  return [Math.max(0, (c - w) / d), Math.min(1, (c + w) / d)];
+}
+/** Range for a median from the order statistics around it (distribution-free). */
+function medianRange(s: number[]): [number, number] | null {
+  const n = s.length;
+  if (n < 6) return null;
+  const h = 0.98 * Math.sqrt(n);
+  return [s[Math.max(0, Math.floor(n / 2 - h))], s[Math.min(n - 1, Math.ceil(n / 2 + h))]];
+}
+const inr = (v: number) => (Math.abs(v) >= 1e7 ? `₹${(v / 1e7).toFixed(2)} cr` : Math.abs(v) >= 1e5 ? `₹${(v / 1e5).toFixed(2)} lakh` : `₹${Math.round(v).toLocaleString('en-IN')}`);
+const hrs = (v: number) => {
+  const a = Math.abs(v);
+  const t = a >= 48 ? `${(a / 24).toFixed(1)} d` : `${a.toFixed(a < 10 ? 1 : 0)} h`;
+  return Math.abs(v) < 0.05 ? 'on plan' : v > 0 ? `${t} late` : `${t} early`;
+};
+const grace = (['ocean', 'air', 'road'] as Mode[]).map((m) => `${MODE_LABEL[m].toLowerCase()} ${MODE_SLA[m].etaDriftH} h`).join(', ');
+
+export const MEASURES: Measure[] = [
+  {
+    id: 'shipments',
+    name: 'Shipments delivered',
+    short: 'Delivered',
+    unit: 'shipments',
+    kind: 'count',
+    definition: 'Shipments whose final delivery was recorded inside the period. Shipments still in transit are not counted.',
+    calc: (r) => ({ value: r.length, n: r.length }),
+    format: (v) => v.toLocaleString('en-IN'),
+  },
+  {
+    id: 'onTime',
+    name: 'On-time rate',
+    short: 'On time',
+    unit: '%',
+    kind: 'rate',
+    better: 'high',
+    definition: `Share of delivered shipments that arrived on time. On time means within the mode's grace of the planned delivery (${grace}), or by the order's required date where the shipment came from an order. The range is a 95% Wilson interval: with few shipments it is wide.`,
+    calc: (r) => {
+      const k = r.filter((x) => x.onTime).length;
+      const [lo, hi] = wilson(k, r.length);
+      return { value: r.length ? k / r.length : null, n: r.length, lo, hi };
+    },
+    format: (v) => `${(v * 100).toFixed(v > 0.995 || v < 0.005 ? 0 : 1)}%`,
+  },
+  {
+    id: 'delay',
+    name: 'Median delivery against plan',
+    short: 'Median vs plan',
+    unit: 'hours',
+    kind: 'median',
+    better: 'low',
+    definition: 'The middle shipment’s actual delivery minus its planned delivery. Half the shipments did better than this and half worse. A median is used because a few very late shipments would distort an average. The range comes from the shipments ranked around the middle.',
+    calc: (r) => {
+      const s = sorted(r.map((x) => x.delayH));
+      const m = medianRange(s);
+      return { value: s.length ? quant(s, 0.5) : null, n: s.length, lo: m?.[0], hi: m?.[1] };
+    },
+    format: hrs,
+  },
+  {
+    id: 'cost',
+    name: 'Freight cost',
+    short: 'Cost',
+    unit: 'INR',
+    kind: 'sum',
+    definition: 'Contract cost of the delivered shipments’ legs: the tendered rate where the load was tendered, otherwise the published rate card, plus charges that follow from events (demurrage, storage). Converted to INR at the rates finance has set. Shipments with no applicable rate are left out, and the count shows how many were priced.',
+    calc: (r) => {
+      const p = r.filter((x) => x.costInr != null);
+      return { value: p.length ? p.reduce((a, x) => a + x.costInr!, 0) : null, n: p.length };
+    },
+    format: inr,
+  },
+  {
+    id: 'costPerKg',
+    name: 'Cost per kg shipped',
+    short: 'Cost / kg',
+    unit: 'INR per kg',
+    kind: 'ratio',
+    better: 'low',
+    definition: 'Freight cost divided by the gross weight of the same shipments. Only shipments with an applicable rate are included, in both the cost and the weight.',
+    calc: (r) => {
+      const p = r.filter((x) => x.costInr != null);
+      const kg = p.reduce((a, x) => a + x.kg, 0);
+      return { value: kg ? p.reduce((a, x) => a + x.costInr!, 0) / kg : null, n: p.length };
+    },
+    format: (v) => `₹${v.toFixed(v < 10 ? 2 : v < 100 ? 1 : 0)}`,
+  },
+  {
+    id: 'co2',
+    name: 'Emissions',
+    short: 'CO2e',
+    unit: 'kg CO2e',
+    kind: 'sum',
+    better: 'low',
+    definition: 'Well-to-wheel CO2e of the delivered shipments: tonne-km of each leg multiplied by an intensity for its mode, plus handling at hubs, on the structure of ISO 14083 and the GLEC Framework. The intensities are indicative placeholders, not carrier-reported figures.',
+    calc: (r) => ({ value: r.length ? r.reduce((a, x) => a + x.co2Kg, 0) : null, n: r.length }),
+    format: (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)} t` : `${Math.round(v)} kg`),
+  },
+  {
+    id: 'intensity',
+    name: 'Emission intensity',
+    short: 'g CO2e / t-km',
+    unit: 'g CO2e per tonne-km',
+    kind: 'ratio',
+    better: 'low',
+    definition: 'Emissions divided by the tonne-km moved by the same shipments. It allows freight of different sizes and distances to be compared; air freight raises it sharply.',
+    calc: (r) => {
+      const t = r.reduce((a, x) => a + x.tkm, 0);
+      return { value: t ? (r.reduce((a, x) => a + x.co2Kg, 0) * 1000) / t : null, n: r.length };
+    },
+    format: (v) => `${v.toFixed(v < 100 ? 1 : 0)} g`,
+  },
+  {
+    id: 'exceptions',
+    name: 'Exceptions per shipment',
+    short: 'Exceptions / shipment',
+    unit: 'per shipment',
+    kind: 'ratio',
+    better: 'low',
+    definition: 'Exceptions raised on the delivered shipments at any point in their journey, divided by the number of shipments. It counts every rule that fired, whether or not it was later resolved.',
+    calc: (r) => ({ value: r.length ? r.reduce((a, x) => a + x.exceptions, 0) / r.length : null, n: r.length }),
+    format: (v) => v.toFixed(2),
+  },
+  {
+    id: 'weight',
+    name: 'Weight shipped',
+    short: 'Weight',
+    unit: 'tonnes',
+    kind: 'sum',
+    definition: 'Gross weight of the delivered shipments, in tonnes.',
+    calc: (r) => ({ value: r.length ? r.reduce((a, x) => a + x.kg, 0) / 1000 : null, n: r.length }),
+    format: (v) => `${v.toFixed(v < 100 ? 1 : 0)} t`,
+  },
+];
+export const MEASURE: Record<string, Measure> = Object.fromEntries(MEASURES.map((m) => [m.id, m]));
+
+/** Figures shown on the dashboard that are not computed per group of shipments. Same rule: one definition. */
+export const OTHER_DEFINITIONS: Record<string, { name: string; definition: string }> = {
+  excOpened: { name: 'Exceptions opened', definition: 'Exceptions whose clock started inside the period, on any shipment in scope, delivered or not. The time to resolve is the median from opening to a person marking it resolved.' },
+  overbilled: { name: 'Overbilling caught', definition: 'The amount by which carrier invoices received in the period exceeded the contracted amount, as found by freight audit. Recovered is the part carriers have since credited or corrected.' },
+  unitCost: { name: 'Unit cost by mode', definition: 'Contract cost of delivered legs divided by the natural unit of the mode: TEU for ocean, chargeable kg for air, km for road, pallet for warehousing.' },
+};
+
+// ---------- dimensions ----------
+export interface Dimension {
+  id: string;
+  name: string;
+  key: (r: Row) => string;
+  label: (key: string) => string;
+  /** time dimensions sort by key, the rest by the measure being looked at */
+  ordered?: boolean;
+}
+const place = (id: string) => LOC[id]?.name ?? id;
+const weekStart = (t: number) => {
+  const d = new Date(t);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d.getTime();
+};
+const dayFmt = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+export const DIMENSIONS: Dimension[] = [
+  { id: 'client', name: 'Client', key: (r) => r.s.plan.clientId, label: (k) => CLIENT[k]?.short ?? k },
+  { id: 'lane', name: 'Lane', key: (r) => `${r.s.plan.origin}>${r.s.plan.destination}`, label: (k) => k.split('>').map(place).join(' → ') },
+  { id: 'trade', name: 'Trade (countries)', key: (r) => `${LOC[r.s.plan.origin]?.country ?? '?'}>${LOC[r.s.plan.destination]?.country ?? '?'}`, label: (k) => k.replace('>', ' → ') },
+  { id: 'carrier', name: 'Main carrier', key: (r) => r.carrier, label: (k) => PARTY[k]?.name ?? (k || 'Not set') },
+  { id: 'mode', name: 'Mode', key: (r) => r.mode, label: (k) => MODE_LABEL[k as Mode] ?? k },
+  { id: 'origin', name: 'Origin', key: (r) => r.s.plan.origin, label: place },
+  { id: 'destination', name: 'Destination', key: (r) => r.s.plan.destination, label: place },
+  { id: 'week', name: 'Week delivered', key: (r) => String(weekStart(r.deliveredAt)), label: (k) => `Week of ${dayFmt(Number(k))}`, ordered: true },
+  {
+    id: 'month',
+    name: 'Month delivered',
+    key: (r) => {
+      const d = new Date(r.deliveredAt);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    },
+    label: (k) => new Date(`${k}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }),
+    ordered: true,
+  },
+];
+export const DIMENSION: Record<string, Dimension> = Object.fromEntries(DIMENSIONS.map((d) => [d.id, d]));
+
+// ---------- grouping ----------
+export interface Group {
+  key: string;
+  label: string;
+  rows: Row[];
+  cells: Record<string, Cell>;
+}
+export function pivot(rows: Row[], dim: Dimension, measures: Measure[]): { groups: Group[]; total: Group } {
+  const by = new Map<string, Row[]>();
+  for (const r of rows) {
+    const k = dim.key(r);
+    let a = by.get(k);
+    if (!a) by.set(k, (a = []));
+    a.push(r);
+  }
+  const mk = (key: string, label: string, rs: Row[]): Group => ({ key, label, rows: rs, cells: Object.fromEntries(measures.map((m) => [m.id, m.calc(rs)])) });
+  return { groups: [...by.entries()].map(([k, rs]) => mk(k, dim.label(k), rs)), total: mk('', 'All', rows) };
+}
+
+// ---------- real change or noise ----------
+export type Verdict =
+  | 'better' // a clear change in the good direction
+  | 'worse'
+  | 'changed' // clear, but neither direction is good or bad
+  | 'unclear' // the difference is within what chance alone produces
+  | 'few' // too few shipments on one side to say anything
+  | 'untested'; // a total or a ratio: it moves with volume and mix, so no test is applied
+export interface Change {
+  delta: number | null; // now minus before, in the measure's own unit
+  verdict: Verdict;
+  p?: number;
+}
+export const MIN_N = 8;
+const phi = (z: number) => {
+  // standard normal upper tail, Abramowitz and Stegun 26.2.17
+  const t = 1 / (1 + 0.2316419 * Math.abs(z));
+  const d = 0.3989423 * Math.exp((-z * z) / 2);
+  const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+  return z > 0 ? p : 1 - p;
+};
+/** Two-sided p for a difference between two shares. */
+function pRates(k1: number, n1: number, k2: number, n2: number) {
+  const p = (k1 + k2) / (n1 + n2);
+  const se = Math.sqrt(p * (1 - p) * (1 / n1 + 1 / n2));
+  if (!se) return 1;
+  return 2 * phi(Math.abs(k1 / n1 - k2 / n2) / se);
+}
+/** Two-sided p that two samples come from the same distribution (Mann-Whitney, normal approximation with ties). */
+function pRanks(a: number[], b: number[]) {
+  const all = [...a.map((v) => ({ v, g: 0 })), ...b.map((v) => ({ v, g: 1 }))].sort((x, y) => x.v - y.v);
+  const n = all.length;
+  let ra = 0,
+    tie = 0;
+  for (let i = 0; i < n; ) {
+    let j = i;
+    while (j < n && all[j].v === all[i].v) j++;
+    const rank = (i + j + 1) / 2;
+    const t = j - i;
+    tie += t * t * t - t;
+    for (let k = i; k < j; k++) if (all[k].g === 0) ra += rank;
+    i = j;
+  }
+  const n1 = a.length,
+    n2 = b.length;
+  const u = ra - (n1 * (n1 + 1)) / 2;
+  const mu = (n1 * n2) / 2;
+  const sd = Math.sqrt(((n1 * n2) / 12) * (n + 1 - tie / (n * (n - 1))));
+  if (!sd) return 1;
+  return 2 * phi(Math.abs(u - mu) / sd);
+}
+/** How a measure moved between two sets of shipments, and whether the movement is more than chance. */
+export function change(m: Measure, now: Row[], before: Row[]): Change {
+  const a = m.calc(now),
+    b = m.calc(before);
+  const delta = a.value != null && b.value != null ? a.value - b.value : null;
+  if (delta == null) return { delta, verdict: 'few' };
+  if (m.kind === 'count' || m.kind === 'sum' || m.kind === 'ratio') return { delta, verdict: 'untested' };
+  if (a.n < MIN_N || b.n < MIN_N) return { delta, verdict: 'few' };
+  const p = m.kind === 'rate' ? pRates(now.filter((r) => r.onTime).length, a.n, before.filter((r) => r.onTime).length, b.n) : pRanks(now.map((r) => r.delayH), before.map((r) => r.delayH));
+  if (p >= 0.05 || delta === 0) return { delta, verdict: 'unclear', p };
+  if (!m.better) return { delta, verdict: 'changed', p };
+  return { delta, verdict: (delta > 0) === (m.better === 'high') ? 'better' : 'worse', p };
+}
+export const VERDICT_TEXT: Record<Verdict, string> = {
+  better: 'a real improvement',
+  worse: 'a real decline',
+  changed: 'a real change',
+  unclear: 'no clear change',
+  few: 'too few shipments to say',
+  untested: 'moves with volume and mix',
+};
+/** The period of the same length immediately before the one being looked at. */
+export const previous = (f: Filter): Filter => ({ ...f, from: f.from - (f.to - f.from), to: f.from });
+export const DAY = D;

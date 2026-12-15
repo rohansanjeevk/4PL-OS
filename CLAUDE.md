@@ -11,7 +11,7 @@ Read `docs/ARCHITECTURE.md` before changing the kernel.
 - `pnpm build:artifact` – single-file `bundle.html` (Parcel + html-inline) for the Claude artifact
 - `pnpm check` / `pnpm check <name>` – headless engine checks in `tests/logic` (they print findings; they are
   diagnostics, not a pass/fail suite)
-- `pnpm check worktest` – asserting test of workspaces, hand-registered shipments and My work
+- `pnpm check worktest`, `pnpm check metricstest` – asserting tests (workspaces and My work; the metrics catalogue)
 - `python3 tests/browser/smoke6.py` – regression walk-through of the built bundle (needs Playwright for
   Python and a fresh `pnpm build:artifact`)
 
@@ -34,7 +34,10 @@ Read `docs/ARCHITECTURE.md` before changing the kernel.
    work (the stamp is applied in `put`), but a new generator of sample data must be gated.
 7. **Never invent a fact for a live shipment**: no made-up reference numbers, vessels or actual times.
 8. **Say when something is simulated.** Screens, exports and docs must not present simulated figures as real.
-9. Plain interface text: sentence case, no jargon, numbers with units. Chart colours and rules are in
+9. **One definition per figure.** A measure shown on any screen is defined in `kernel/metrics.ts` and read
+   from there; do not compute the same figure a second way inside a screen. A rate or a median is shown with
+   its range, and a change is called real only by `change()`.
+10. Plain interface text: sentence case, no jargon, numbers with units. Chart colours and rules are in
    `docs/ARCHITECTURE.md`.
 
 ## Two environments, one codebase
