@@ -4,7 +4,7 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 ## 0.17.0 – slice 26: documents on the shipment (2026-12-15)
 
-Closes #2.
+Published artifact version: `1797355134-63ca`. Closes #2.
 
 - A Documents tab on the shipment: attach a bill of lading, air waybill, commercial invoice or packing list (PDF with selectable text, a text file, or pasted text). Claude reads it into fields, each with the passage it came from, and every passage is checked against the text; a passage not found, or a weight or package count not in its passage, is dropped and listed. The rule-based reader does the same without AI
 - Fields are compared with the booking (gross weight beyond 2% or 50 kg, packages, incoterm, the client as shipper or consignee, loading and discharge ports on a bill or waybill, bill, waybill, container and PO references) and HS codes across documents. Each difference shows both values side by side with the document's passage
