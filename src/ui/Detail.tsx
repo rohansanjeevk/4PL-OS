@@ -312,6 +312,8 @@ function describe(e: KernelEvent): string {
       return `${e.classifier === 'EST' ? 'Estimate: ' : ''}${MILESTONE_LABEL[e.code]} · leg ${e.legSeq} · ${LOC[e.locationId]?.name ?? e.locationId} · ${abs(e.at)}${e.note ? ` — ${e.note}` : ''}`;
     case 'POD_UPLOADED':
       return 'Proof of delivery received';
+    case 'CONTAINER_RETURNED':
+      return 'Empty container returned';
     case 'SHIPMENT_REF_SET':
       return e.value.trim() ? `Reference ${e.key} set to ${e.value.trim()}` : `Reference ${e.key} removed`;
     case 'DISRUPTION':

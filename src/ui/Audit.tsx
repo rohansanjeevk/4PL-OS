@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Billing } from './Billing';
+import { Dnd } from './Dnd';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, ModeIcon, Stat } from './bits';
@@ -10,7 +11,7 @@ import { AiError, draftDispute, gmailCreateDraft } from '@/kernel/ai';
 import { hash } from '@/kernel/ids';
 import { abs, day, rel } from './format';
 
-type Tab = 'invoices' | 'accruals' | 'cards' | 'fx' | 'billing';
+type Tab = 'invoices' | 'accruals' | 'cards' | 'fx' | 'billing' | 'dnd';
 const inr = (v: number) => money(Math.round(v), 'INR');
 const ST: Record<LineStatus, { label: string; tone: string }> = {
   ok: { label: 'Matches', tone: 'text-ok' },
@@ -30,12 +31,14 @@ export function Audit() {
   const k = useKernel();
   const [tab, setTab] = useState<Tab>('invoices');
   const review = k.invoices.filter((i) => i.status === 'Review').length;
+  const dndHot = k.dnd.filter((b) => b.daysToCharge != null && b.daysToCharge <= 2).length;
   const draftsN = k.clientInvoices.filter((i) => i.status === 'draft').length;
   const tabs: [Tab, string][] = [
     ['invoices', `Invoices${review ? ` (${review} to review)` : ''}`],
     ['accruals', 'Accruals'],
     ['cards', `Rate cards (${k.rateCards.size})`],
     ['fx', 'Exchange rates'],
+    ['dnd', `Demurrage and detention${dndHot ? ` (${dndHot})` : ''}`],
     ['billing', `Client billing${draftsN ? ` (${draftsN} to approve)` : ''}`],
   ];
   return (
@@ -54,6 +57,7 @@ export function Audit() {
         {tab === 'cards' && (k.rateCards.size ? <Cards /> : <Setup />)}
         {tab === 'fx' && <Fx />}
         {tab === 'billing' && <Billing />}
+        {tab === 'dnd' && <Dnd />}
       </div>
     </div>
   );

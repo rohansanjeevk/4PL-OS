@@ -2,6 +2,18 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.6.0 – slice 15: demurrage and detention clock (2026-12-15)
+
+Published artifact version: `1797343269-8230`. Closes #13.
+
+- `kernel/dnd.ts`: a demurrage clock (discharge to gate-out) and a detention clock (gate-out to empty return) for every ocean container leg, on the free days and daily rates of the carrier's rate card
+- What has been charged, what one more day costs, what seven idle days would add, and what demurrage will come to if the box leaves when expected; ranked by avoidable cost
+- New exception rule, Container free time: medium in the last two free days, high once charging
+- New event `CONTAINER_RETURNED`, recorded by a person; simulated shipments get a stand-in return in the sandbox only
+- Freight audit now counts demurrage to the same gate-out (the pick-up of the road leg that follows), so the clock and the audited invoice agree; rate cards can carry detention terms
+- Demurrage and detention tab in Audit
+- `dndtest`: 20 assertions; `smoke20` browser walk-through
+
 ## 0.5.0 – slice 14: client billing and margin (2026-12-15)
 
 Published artifact version: `1797342339-32af`. Closes #1.

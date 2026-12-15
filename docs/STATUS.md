@@ -19,7 +19,7 @@ The owner asked each session to choose its own order. Artifact session, as of 20
 1. ~~#36, #29, #26 analytics core~~ (done)
 2. ~~#24 and #25: change explainer, where the hours go~~ (done)
 3. ~~#1 client billing and margin~~ (done)
-4. #13 demurrage and detention clock
+4. ~~#13 demurrage and detention clock~~ (done)
 5. #27 value delivered
 6. #28 process map
 7. #14 stock at risk, #15 stress test
@@ -32,6 +32,12 @@ Code session: #7 first, then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-15 · artifact** – Slice 15 merged. New event `CONTAINER_RETURNED` (on the shipment, with
+  `legSeq` and `at`). `RateCard` gained optional `detention` terms. `audit.gateOut()` is now the one
+  definition of when a container left the terminal (the following road leg's pick-up, else release), and
+  freight audit's demurrage uses it: expected demurrage amounts changed slightly as a result. In
+  `kernel.tsx` the exceptions memo moved below the audit memos, because free-time exceptions need the
+  rate-card terms. New derived rule id `FREE_TIME`.
 - **2026-12-15 · artifact** – Slice 14 merged. New events in `kernel/billing.ts` (`CLIENT_RATE_SET`,
   `CLIENT_INVOICE_DRAFTED`, `CLIENT_INVOICE_DECIDED`) on the `_billing` aggregate. `KernelApi` gained
   `clientRates`, `clientInvoices`, `billRow`, `saveClientRate`, `draftClientInvoice`, `decideClientInvoice`.
@@ -58,6 +64,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797343269-8230` | slice 15 merge | 2026-12-15 | Slice 15: demurrage and detention clock (#13) |
 | `1797342339-32af` | `1e499b6` | 2026-12-15 | Slice 14: client billing and margin (#1) |
 | `1797340675-6e70` | `1c8507e` | 2026-12-15 | Slice 13: change explainer, where the hours go (#24, #25) |
 | `1797340171-c117` | `2ca75f6` | 2026-12-15 | Slice 12: analytics core (#26, #29, #36) |
@@ -71,6 +78,11 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-15 · artifact** – Built and published slice 15 (#13) through a pull request. Checks: `dndtest`
+  and the four earlier asserting tests, `smoke20` and three earlier walk-throughs. Not done: freight audit
+  does not yet check a detention invoice line against the clock; the return is recorded as "now", with no
+  date picker. Seen in the sandbox: simulated shipments stuck undelivered for weeks show very large
+  detention, which is true to the simulated data but worth fixing in the simulator. Next: #27.
 - **2026-12-15 · artifact** – Built and published slice 14 (#1) through a pull request. Checks:
   `billingtest` and the three earlier asserting tests, `smoke19` and four earlier walk-throughs. Not done:
   rate cards by lane (rates are per client and mode), credit notes, sending an invoice anywhere. Next: #13.
