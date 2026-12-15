@@ -4,7 +4,7 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 ## 0.23.0 – slice 32: prediction quality (2026-12-16)
 
-Closes #32.
+Published artifact version: `1797369671-abc2`. Closes #32.
 
 - Analytics → Prediction quality: every carrier estimate sent at least a day ahead is scored against when the step happened, and this OS's predicted delivery is replayed from the log as it stood 3 days and 1 day before each delivery. Both are judged the same way: median error, middle half, typical miss and share within 12 hours, with the number of estimates
 - A source is called routinely optimistic (or pessimistic) only when the whole middle half of its errors sits on one side of zero, and nothing is claimed below 8 estimates
