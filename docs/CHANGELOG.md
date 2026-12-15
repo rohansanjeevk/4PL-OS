@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Claude proxy: total image size (2026-12-15, code session)
+
+- `/api/ai` refuses a request whose images together exceed about 15 MB, as `prompt_too_large`. Before, the request failed upstream with a vague error
+
 ## Tests are type-checked (2026-12-15, code session)
 
 - `pnpm typecheck:tests` type-checks `tests/`, `src/` and the config files, and CI runs it under "Type check". It fixed 11 errors in test fixtures that had drifted from the types (`Row.revenueInr`, `OrderState`, a typed event spread, and a declaration for `scripts/bundle-hosts.mjs`)

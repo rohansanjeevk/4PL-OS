@@ -31,6 +31,8 @@ const MICRO_USD_PER_OUTPUT_TOKEN = 20;
 const MAX_PROMPT_CHARS = 400_000;
 const MAX_IMAGES = 20;
 const MAX_IMAGE_BASE64 = 7_000_000; // about 5 MB of image
+// all images together: stays well under the Claude API's 32 MB request limit, with room for the prompt
+const MAX_IMAGES_BASE64 = 20_000_000;
 const MAX_OUTPUT_TOKENS = 32_000;
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'] as const;
 
@@ -72,6 +74,7 @@ export function validate(body: unknown): AiRequest | string {
       if (!IMAGE_TYPES.includes(i?.mediaType as (typeof IMAGE_TYPES)[number]) || typeof i.data !== 'string') return 'image_rejected';
       if (i.data.length > MAX_IMAGE_BASE64) return 'image_rejected';
     }
+    if (b.images.reduce((n, i) => n + i.data.length, 0) > MAX_IMAGES_BASE64) return 'prompt_too_large';
   }
   if (b.teamId != null && typeof b.teamId !== 'string') return 'teamId must be a string';
   return { kind: b.kind, prompt: b.prompt, tier: b.tier ?? 'default', maxTokens: b.maxTokens, images: b.images ?? [], teamId: b.teamId };
