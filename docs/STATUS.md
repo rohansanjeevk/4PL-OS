@@ -164,6 +164,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-16 · artifact** – #76 ported seven walk-throughs to asserting tests. Still print-only: `smoke.py`–`smoke15.py`, `smoke22.py`. Found while porting: the customs-dwell rule keeps an exception open on a shipment whose clearance was never reported but which has since moved on or delivered (next issue).
 - **2026-12-16 · code (overnight)** – Merged #81 (server read path for the live workspace, no route). Left notes on
   #11, #12, #22, #23 and #37. **Owner decisions waiting**, all spelled out on #11:
   - Where server code runs: Cloudflare Workers paid (about \$5/month, cron, and a CI token with Workers permission)

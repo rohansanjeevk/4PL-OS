@@ -2,6 +2,13 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.26.2 – asserting browser tests for older screens (2026-12-16)
+
+Closes #76.
+
+- Seven print-only walk-throughs became asserting Playwright tests: `billing.spec.ts` (client billing, and no margin, revenue or freight cost in a client's report pack), `dnd.spec.ts` (demurrage and detention), `value.spec.ts` (value delivered), `stock.spec.ts` (stock at risk and a count received), `explore.spec.ts` (explorer, drill-through, hand-off, explain), `live.spec.ts` (the two workspaces, a hand-registered shipment, the handover). `smoke16`–`smoke21` and `smoke23` are removed
+- `fixtures.ts` gains `loadDemo(app)`; the new-shipment dialog labels each leg (`Leg 1`, `Leg 2`) for tests and screen readers
+
 ## 0.26.1 – simulator fix: every shipment is delivered (2026-12-16)
 
 Published artifact version: `1797371141-18da`. Closes #74.
