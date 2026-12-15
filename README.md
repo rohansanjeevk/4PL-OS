@@ -123,6 +123,39 @@ Setting up the hosted project (owner, once):
    `insert into memberships (team_id, user_id, role) values ('<team id>', '<your user id>', 'admin');`.
    Add others the same way, as `viewer` or `contributor`.
 
+## Claude API proxy
+
+In the standalone app the AI features (ops room agents, intake extraction, Evolution, drafts and briefs)
+call Claude through a server route, `/api/ai`. It is a Cloudflare Pages Function (`functions/api/ai.ts`;
+the logic is in `server/ai/handler.ts`), and the browser reaches it through the same seam the artifact
+uses (`getSample()` and `sampleJson()` in `src/kernel/ai.ts`).
+
+- The Claude API key and the Supabase service-role key exist only as Cloudflare secrets.
+- A call needs a signed-in member of a team (#8). Each person has a daily budget
+  (`AI_DAILY_BUDGET_USD`, default $2). A call is reserved at the most it could cost before it runs, and one
+  that would go over is refused.
+- Every call is logged in `ai_calls`: size, tokens, estimated cost at list price, and outcome, never the
+  prompt itself. People read their own calls, and admins read the team's.
+- Model `claude-opus-5-5` with server-side fallbacks on a refusal. The effort is medium, or high for
+  Evolution's harder tasks.
+- With the proxy off (any setting missing), `GET /api/ai` says so, and every feature uses its
+  rule-based fallback.
+
+Switching it on (owner, after #8's hosted project exists): in Cloudflare, open Workers & Pages, then
+`4pl-os`, then Settings, then Variables and secrets. For the **Production** environment only (pull
+request previews must stay off), add:
+
+| Name | Type | Value |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | secret | a Claude API key from the Claude Console |
+| `SUPABASE_SERVICE_ROLE_KEY` | secret | Supabase, then Project Settings, then API keys |
+| `SUPABASE_URL` | text | the project URL |
+| `SUPABASE_PUBLISHABLE_KEY` | text | the publishable (anon) key |
+| `AI_DAILY_BUDGET_USD` | text | optional, default `2` |
+
+The next deploy of `main` picks them up. The tests run the proxy against a stub of the Claude API
+(`pnpm test:backend`), so they spend nothing.
+
 Outside Claude the app runs in "This browser only" mode: data is kept in the browser's local storage and the
 AI features use their rule-based fallbacks. See `docs/ARCHITECTURE.md` for what each environment supplies.
 

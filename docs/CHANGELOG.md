@@ -2,6 +2,14 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Claude API proxy (2026-12-15, code session)
+
+Part of #9. Off until the owner adds the key; nothing changes in the artifact.
+
+- `/api/ai` (Cloudflare Pages Function, logic in `server/ai/handler.ts`): one Claude call per request with the official SDK, `claude-opus-5-5` with server-side fallbacks, streamed. It needs a valid Supabase sign-in and team membership, enforces a per-person daily budget (reserved before the call, settled after) and logs every call in `ai_calls` (no prompt text)
+- `providers/claude-proxy.ts` and `setSampleProvider()` in `ai.ts`: the proxy stands in for the artifact's `sample` capability, so the ops room, intake, Evolution, drafts and briefs run unchanged. With the proxy off they use their rule-based fallbacks
+- Tests: 20 in `pnpm test:backend` (rules; the provider through the handler to a stub Claude API, with the local Supabase: JSON, text, refusal, unreadable answer, no sign-in, no team, the log and who can read it, the budget, the proxy off). Also checked once in Cloudflare's own runtime (`wrangler pages dev`)
+
 ## Backend and sign-in, first part (2026-12-15, code session)
 
 Part of #8. Nothing changes in the artifact, or in a build without a Supabase config.
