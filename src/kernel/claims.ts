@@ -1,0 +1,204 @@
+// Claims desk: damage, shortage and delay claims against carriers.
+//
+// A claim is opened from an exception, from a delivery whose count came up short, or by hand. Its evidence
+// is gathered from the shipment's event log (planned and actual times, revised estimates, disruptions,
+// proof of delivery, the count at the site, the exception's notes). Two clocks run from delivery of the leg:
+// the notice deadline (when the carrier must be told) and the time bar (when the claim is lost). The limits
+// are the usual ones under the convention for the mode, stated on screen, and are not legal advice; a
+// person can override them from the contract. A recovered amount reduces the shipment's net cost, so it
+// shows in gross margin.
+import type { Mode, ShipmentState } from './types';
+import { CLIENT, LOC, MILESTONE_LABEL, PARTY } from './ref';
+import { conv } from './audit';
+import { receivedOf, linesOf } from './stock';
+import type { Ccy } from './orders';
+
+const H = 36e5,
+  D = 864e5;
+export type ClaimKind = 'damage' | 'shortage' | 'delay';
+export const KIND_LABEL: Record<ClaimKind, string> = { damage: 'Damage', shortage: 'Shortage', delay: 'Delay' };
+export interface Claim {
+  id: string;
+  shipmentId: string;
+  legSeq: number;
+  partyId: string;
+  kind: ClaimKind;
+  amount: number;
+  ccy: Ccy;
+  description: string;
+  exceptionId?: string;
+  from: 'exception' | 'receipt' | 'manual';
+  /** limits from the contract, when they differ from the convention's */
+  noticeDays?: number;
+  barDays?: number;
+}
+export type ClaimEvent =
+  | { type: 'CLAIM_OPENED'; claim: Claim }
+  | { type: 'CLAIM_NOTICE_SENT'; claimId: string; ref?: string }
+  | { type: 'CLAIM_FILED'; claimId: string; ref?: string; amount?: number }
+  | { type: 'CLAIM_SETTLED'; claimId: string; recovered: number; ccy: Ccy; note?: string }
+  | { type: 'CLAIM_CLOSED'; claimId: string; outcome: 'rejected' | 'withdrawn'; note?: string };
+
+// ---------- limits ----------
+export interface Limits {
+  noticeDays: number;
+  barDays: number;
+  source: string;
+  assumed: boolean; // true when no convention applies and the figures are a placeholder for the contract's
+}
+/** The usual limits for the mode and kind of claim. Days run from delivery of the leg. */
+export function limitsFor(mode: Mode, kind: ClaimKind, international: boolean): Limits {
+  if (mode === 'air') return kind === 'delay' ? { noticeDays: 21, barDays: 730, source: 'Montreal Convention: complaint within 21 days for delay; action within 2 years', assumed: false } : { noticeDays: 14, barDays: 730, source: 'Montreal Convention: complaint within 14 days for damage; action within 2 years', assumed: false };
+  if (mode === 'ocean') return { noticeDays: 3, barDays: 365, source: 'Hague-Visby Rules: notice within 3 days where loss or damage is not apparent at delivery; suit within 1 year', assumed: false };
+  if (mode === 'road' && international) return kind === 'delay' ? { noticeDays: 21, barDays: 365, source: 'CMR: reservation within 21 days for delay; action within 1 year', assumed: false } : { noticeDays: 7, barDays: 365, source: 'CMR: reservation within 7 days where loss or damage is not apparent; action within 1 year', assumed: false };
+  return { noticeDays: 7, barDays: 180, source: 'No convention applies: 7 days for notice and 6 months to claim are assumed. Check the contract and enter its limits', assumed: true };
+}
+
+// ---------- state ----------
+export type ClaimStatus = 'Open' | 'Notice given' | 'Filed' | 'Settled' | 'Rejected' | 'Withdrawn';
+export interface ClaimState extends Claim {
+  status: ClaimStatus;
+  openedAt: number;
+  openedBy: string;
+  noticeAt?: number;
+  noticeRef?: string;
+  filedAt?: number;
+  filedRef?: string;
+  settledAt?: number;
+  recovered?: number;
+  recoveredCcy?: Ccy;
+  recoveredInr: number; // 0 until settled
+  amountInr: number;
+  closedAt?: number;
+  note?: string;
+  startsAt: number | null; // when the clocks start: delivery of the leg; null while it is not delivered
+  limits: Limits;
+  noticeDue: number | null;
+  barDue: number | null;
+  ref: string; // the shipment's reference
+  clientId: string;
+}
+type Ev = { type: string; recordedAt: number; actor: string } & Record<string, unknown>;
+export function legDelivered(s: ShipmentState, legSeq: number): number | null {
+  const l = s.legs.find((x) => x.seq === legSeq);
+  return l?.milestones[l.milestones.length - 1]?.act ?? null;
+}
+export function projectClaims(events: { type: string }[], ships: Map<string, ShipmentState>): Map<string, ClaimState> {
+  const out = new Map<string, ClaimState>();
+  for (const e0 of events) {
+    const e = e0 as Ev;
+    if (e.type === 'CLAIM_OPENED') {
+      const c = e.claim as Claim;
+      const s = ships.get(c.shipmentId);
+      const leg = s?.legs.find((l) => l.seq === c.legSeq);
+      const intl = !!leg && LOC[leg.from]?.country !== LOC[leg.to]?.country;
+      const base = limitsFor(leg?.mode ?? 'road', c.kind, intl);
+      const limits = c.noticeDays != null || c.barDays != null ? { noticeDays: c.noticeDays ?? base.noticeDays, barDays: c.barDays ?? base.barDays, source: 'From the contract, entered when the claim was opened', assumed: false } : base;
+      const startsAt = s ? legDelivered(s, c.legSeq) : null;
+      out.set(c.id, {
+        ...c,
+        status: 'Open',
+        openedAt: e.recordedAt,
+        openedBy: e.actor,
+        recoveredInr: 0,
+        amountInr: conv(c.amount, c.ccy, 'INR'),
+        startsAt,
+        limits,
+        noticeDue: startsAt == null ? null : startsAt + limits.noticeDays * D,
+        barDue: startsAt == null ? null : startsAt + limits.barDays * D,
+        ref: s?.plan.ref ?? c.shipmentId,
+        clientId: s?.plan.clientId ?? '',
+      });
+      continue;
+    }
+    const c = out.get(e.claimId as string);
+    if (!c) continue;
+    if (e.type === 'CLAIM_NOTICE_SENT' && c.status === 'Open') {
+      c.status = 'Notice given';
+      c.noticeAt = e.recordedAt;
+      c.noticeRef = e.ref as string | undefined;
+    } else if (e.type === 'CLAIM_FILED' && (c.status === 'Open' || c.status === 'Notice given')) {
+      c.status = 'Filed';
+      c.filedAt = e.recordedAt;
+      c.filedRef = e.ref as string | undefined;
+      c.noticeAt ??= e.recordedAt; // filing a claim gives notice too
+      if (typeof e.amount === 'number') {
+        c.amount = e.amount;
+        c.amountInr = conv(e.amount, c.ccy, 'INR');
+      }
+    } else if (e.type === 'CLAIM_SETTLED' && c.status !== 'Settled' && c.status !== 'Rejected' && c.status !== 'Withdrawn') {
+      c.status = 'Settled';
+      c.settledAt = e.recordedAt;
+      c.recovered = e.recovered as number;
+      c.recoveredCcy = e.ccy as Ccy;
+      c.recoveredInr = conv(e.recovered as number, e.ccy as Ccy, 'INR');
+      c.note = e.note as string | undefined;
+    } else if (e.type === 'CLAIM_CLOSED' && c.status !== 'Settled') {
+      c.status = (e.outcome as string) === 'rejected' ? 'Rejected' : 'Withdrawn';
+      c.closedAt = e.recordedAt;
+      c.note = e.note as string | undefined;
+    }
+  }
+  return out;
+}
+/** Recovered amounts by shipment, INR: settled claims only. */
+export function recoveredByShipment(claims: Map<string, ClaimState>): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const c of claims.values()) if (c.recoveredInr) m.set(c.shipmentId, (m.get(c.shipmentId) ?? 0) + c.recoveredInr);
+  return m;
+}
+export type Clock = { which: 'notice' | 'bar'; due: number; leftH: number; missed: boolean } | null;
+/** The clock that matters now: notice until it is given, then the time bar until filed. */
+export function clockOf(c: ClaimState, now: number): Clock {
+  if (c.status === 'Settled' || c.status === 'Rejected' || c.status === 'Withdrawn' || c.status === 'Filed') return null;
+  if (c.noticeDue == null || c.barDue == null) return null;
+  if (c.status === 'Open') return { which: 'notice', due: c.noticeDue, leftH: (c.noticeDue - now) / H, missed: now > c.noticeDue };
+  return { which: 'bar', due: c.barDue, leftH: (c.barDue - now) / H, missed: now > c.barDue };
+}
+
+// ---------- evidence ----------
+export interface Evidence {
+  at: number;
+  what: string;
+}
+/** What the event log holds that bears on a claim about one leg. */
+export function evidenceFor(s: ShipmentState, legSeq: number, kind: ClaimKind, comments: { at: number; text: string }[] = []): Evidence[] {
+  const out: Evidence[] = [];
+  const l = s.legs.find((x) => x.seq === legSeq);
+  if (!l) return out;
+  const carrier = PARTY[l.partyId]?.name ?? l.partyId;
+  out.push({ at: Math.min(l.milestones[0].plannedAt, l.milestones[0].act ?? Infinity) - 1, what: `Leg ${l.seq}: ${carrier}, ${LOC[l.from]?.name ?? l.from} → ${LOC[l.to]?.name ?? l.to}` });
+  for (const m of l.milestones) {
+    if (m.act == null) continue;
+    const late = (m.act - m.plannedAt) / H;
+    out.push({ at: m.act, what: `${MILESTONE_LABEL[m.code]} at ${LOC[m.locationId]?.name ?? m.locationId}${Math.abs(late) >= 1 ? `, ${Math.round(Math.abs(late))} h ${late > 0 ? 'after' : 'before'} plan` : ', on plan'}` });
+  }
+  for (const e of s.events) {
+    if (e.type === 'MILESTONE' && e.classifier === 'EST' && e.legSeq === legSeq && e.note) out.push({ at: e.recordedAt, what: `Carrier revised ${MILESTONE_LABEL[e.code]}: ${e.note}` });
+    else if (e.type === 'DISRUPTION' && e.legSeq === legSeq) out.push({ at: e.recordedAt, what: `Disruption recorded: ${e.note || e.kind}` });
+    else if (e.type === 'POD_UPLOADED' && e.legSeq === legSeq) out.push({ at: e.recordedAt, what: 'Proof of delivery received' });
+  }
+  const last = l.milestones[l.milestones.length - 1];
+  if (last.code === 'DELIVERED' && last.act != null && last.pod) out.push({ at: last.act, what: 'Proof of delivery received with the delivery' });
+  if (kind !== 'delay') {
+    const rec = receivedOf(s);
+    if (rec)
+      for (const ln of linesOf(s)) {
+        const got = rec.get(`${ln.po ?? ''}|${ln.sku}`);
+        if (got && got.qty < ln.qty) out.push({ at: got.at, what: `Counted at the site: ${ln.description} ${got.qty} of ${ln.qty} (${ln.qty - got.qty} short)` });
+      }
+  }
+  for (const c of comments) out.push({ at: c.at, what: `Note on the exception: ${c.text}` });
+  if (kind === 'delay' && last.act != null) out.push({ at: last.act, what: `Leg completed ${Math.round((last.act - last.plannedAt) / H)} h after plan` });
+  return out.sort((a, b) => a.at - b.at);
+}
+/** Shortages on a delivered shipment, for opening a claim from the count. */
+export function shortages(s: ShipmentState): { description: string; short: number; of: number }[] {
+  const rec = receivedOf(s);
+  if (!rec) return [];
+  return linesOf(s)
+    .map((ln) => ({ ln, got: rec.get(`${ln.po ?? ''}|${ln.sku}`) }))
+    .filter((x) => x.got && x.got.qty < x.ln.qty)
+    .map((x) => ({ description: x.ln.description, short: x.ln.qty - x.got!.qty, of: x.ln.qty }));
+}
+export const clientName = (id: string) => CLIENT[id]?.short ?? id;

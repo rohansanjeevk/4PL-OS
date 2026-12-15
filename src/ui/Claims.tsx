@@ -1,0 +1,309 @@
+import { useMemo, useState } from 'react';
+import { useKernel } from '@/kernel/kernel';
+import { LOC, PARTY, MODE_LABEL } from '@/kernel/ref';
+import { KIND_LABEL, clockOf, evidenceFor, limitsFor, shortages, type ClaimKind, type ClaimState } from '@/kernel/claims';
+import type { Ccy } from '@/kernel/orders';
+import type { ExceptionState, ShipmentState } from '@/kernel/types';
+import { useUi } from './Shell';
+import { Btn, cx, Empty } from './bits';
+import { abs, day } from './format';
+
+const money = (v: number, c: Ccy) => new Intl.NumberFormat(c === 'INR' ? 'en-IN' : 'en-GB', { style: 'currency', currency: c, maximumFractionDigits: 0 }).format(v);
+const inr = (v: number) => money(Math.round(v), 'INR');
+const left = (h: number) => (Math.abs(h) >= 48 ? `${Math.round(Math.abs(h) / 24)} days` : `${Math.round(Math.abs(h))} h`);
+const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
+const TONE: Record<string, string> = { Open: 'text-ink', 'Notice given': 'text-ai', Filed: 'text-ai', Settled: 'text-ok', Rejected: 'text-red', Withdrawn: 'text-faint' };
+
+/** The claims desk in Audit: open claims with their clocks, the evidence, and what was recovered. */
+export function Claims() {
+  const k = useKernel();
+  const ui = useUi();
+  const [sel, setSel] = useState<string | null>(k.claims[0]?.id ?? null);
+  const [show, setShow] = useState<'open' | 'all'>('open');
+  const list = useMemo(() => k.claims.filter((c) => show === 'all' || c.status === 'Open' || c.status === 'Notice given' || c.status === 'Filed'), [k.claims, show]);
+  const c = k.claims.find((x) => x.id === sel) ?? list[0];
+  const claimed = k.claims.reduce((a, x) => a + x.amountInr, 0);
+  const recovered = k.claims.reduce((a, x) => a + x.recoveredInr, 0);
+  const settledClaimed = k.claims.filter((x) => x.status === 'Settled').reduce((a, x) => a + x.amountInr, 0);
+  const dueSoon = k.claims.map((x) => ({ x, ck: clockOf(x, k.now) })).filter((y) => y.ck && (y.ck.missed || y.ck.leftH < 72));
+  if (!k.claims.length)
+    return (
+      <Empty title="No claims yet">
+        <p>Claims against carriers for damage, shortage or delay are opened from an exception (the button under it in Exceptions) or from a delivery whose count came up short (on the shipment, under its order lines). Each claim gathers its evidence from the event log and runs two clocks from delivery: the deadline to give the carrier notice, and the time bar.</p>
+      </Empty>
+    );
+  return (
+    <div className="flex h-full flex-col">
+      <div className="grid grid-cols-2 border-b border-line bg-panel md:grid-cols-4">
+        {[
+          ['Claims open', String(k.claims.filter((x) => x.status === 'Open' || x.status === 'Notice given' || x.status === 'Filed').length)],
+          ['Claimed', inr(claimed)],
+          ['Recovered', `${inr(recovered)}${settledClaimed ? ` (${Math.round((recovered / settledClaimed) * 100)}% of settled claims)` : ''}`],
+          ['Deadlines within 3 days or missed', String(dueSoon.length)],
+        ].map(([l, v]) => (
+          <div key={l} className="border-r border-line px-4 py-3 last:border-r-0">
+            <div className="text-[11.5px] text-muted">{l}</div>
+            <div className={cx('mt-0.5 text-[20px] font-semibold leading-none', l.startsWith('Deadlines') && dueSoon.length > 0 && 'text-red')}>{v}</div>
+          </div>
+        ))}
+      </div>
+      {k.workspace === 'sandbox' && <p className="border-b border-line bg-amberbg px-4 py-1.5 text-[12px] text-amber">Sandbox: the shipments behind these claims are simulated.</p>}
+      <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+        <div className="scroll-y border-r border-line">
+          <div className="flex gap-1 border-b border-line px-3 py-2">
+            {(['open', 'all'] as const).map((v) => (
+              <button key={v} onClick={() => setShow(v)} className={cx('h-[26px] rounded-[4px] px-2.5 text-[12px]', show === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                {v === 'open' ? 'Open' : 'All'}
+              </button>
+            ))}
+          </div>
+          <ul>
+            {list.map((x) => {
+              const ck = clockOf(x, k.now);
+              return (
+                <li key={x.id}>
+                  <button onClick={() => setSel(x.id)} className={cx('w-full border-b border-line2 px-3 py-2 text-left hover:bg-hover', c?.id === x.id && 'bg-sel')}>
+                    <div className="flex items-baseline gap-2">
+                      <span className="font-medium">{KIND_LABEL[x.kind]}</span>
+                      <span className="mono text-[12px] text-muted">{x.ref}</span>
+                      <span className={cx('ml-auto text-[12px]', TONE[x.status])}>{x.status}</span>
+                    </div>
+                    <div className="flex gap-2 text-[12px] text-muted">
+                      <span>{PARTY[x.partyId]?.name ?? x.partyId}</span>
+                      <span className="tnum">{money(x.amount, x.ccy)}</span>
+                      {ck && <span className={cx('ml-auto tnum', ck.missed ? 'font-medium text-red' : ck.leftH < 72 ? 'text-amber' : '')}>{ck.missed ? `${ck.which === 'notice' ? 'notice' : 'time bar'} missed` : `${ck.which === 'notice' ? 'notice' : 'time bar'} in ${left(ck.leftH)}`}</span>}
+                    </div>
+                  </button>
+                </li>
+              );
+            })}
+            {!list.length && <li className="px-3 py-6 text-muted">No open claims.</li>}
+          </ul>
+        </div>
+        <div className="scroll-y">{c && <ClaimPanel c={c} onShip={(id) => ui.select(id)} />}</div>
+      </div>
+    </div>
+  );
+}
+
+function ClaimPanel({ c, onShip }: { c: ClaimState; onShip: (id: string) => void }) {
+  const k = useKernel();
+  const s = k.shipments.get(c.shipmentId) ?? k.archived.get(c.shipmentId);
+  const x = c.exceptionId ? k.exceptions.find((e) => e.id === c.exceptionId) : undefined;
+  const ev = useMemo(() => (s ? evidenceFor(s, c.legSeq, c.kind, x?.comments ?? []) : []), [s, c.legSeq, c.kind, x]);
+  const ck = clockOf(c, k.now);
+  const [ref, setRef] = useState('');
+  const [rec, setRec] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const run = async (f: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await f();
+      setRef('');
+      setRec('');
+      setNote('');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const done = c.status === 'Settled' || c.status === 'Rejected' || c.status === 'Withdrawn';
+  return (
+    <div className="space-y-3 p-4">
+      <div>
+        <div className="text-[12px] text-muted">
+          {c.id} · opened {abs(c.openedAt)} by {k.nameOf(c.openedBy)} · from {c.from === 'exception' ? 'an exception' : c.from === 'receipt' ? 'the count at delivery' : 'a person'}
+        </div>
+        <h2 className="mt-0.5 text-[17px] font-semibold">
+          {KIND_LABEL[c.kind]} claim against {PARTY[c.partyId]?.name ?? c.partyId}: {money(c.amount, c.ccy)}
+        </h2>
+        <p className="mt-0.5 text-[12.5px]">{c.description}</p>
+        {s && (
+          <button className="mono mt-1 text-[12.5px] hover:underline" onClick={() => onShip(s.id)}>
+            {c.ref} · leg {c.legSeq}, {LOC[s.legs.find((l) => l.seq === c.legSeq)?.from ?? '']?.name} → {LOC[s.legs.find((l) => l.seq === c.legSeq)?.to ?? '']?.name}
+          </button>
+        )}
+      </div>
+      <div className="rounded-[4px] border border-line bg-raise p-3 text-[12.5px]">
+        <div className="font-medium">Deadlines</div>
+        {c.startsAt == null ? (
+          <p className="text-muted">The clocks start when the leg is delivered; it has not been yet.</p>
+        ) : (
+          <dl className="mt-1 grid grid-cols-[140px_minmax(0,1fr)] gap-y-0.5">
+            <dt className="text-muted">Delivered</dt>
+            <dd className="tnum">{abs(c.startsAt)}</dd>
+            <dt className="text-muted">Notice to the carrier</dt>
+            <dd className={cx('tnum', !c.noticeAt && ck?.which === 'notice' && (ck.missed ? 'font-medium text-red' : ck.leftH < 72 ? 'text-amber' : ''))}>
+              by {abs(c.noticeDue!)} {c.noticeAt ? `· given ${day(c.noticeAt)}${c.noticeAt > c.noticeDue! ? ', after the deadline' : ''}` : ck?.which === 'notice' ? (ck.missed ? '· missed' : `· ${left(ck.leftH)} left`) : ''}
+            </dd>
+            <dt className="text-muted">Time bar</dt>
+            <dd className={cx('tnum', ck?.which === 'bar' && (ck.missed ? 'font-medium text-red' : ck.leftH < 72 ? 'text-amber' : ''))}>
+              by {abs(c.barDue!)} {c.filedAt ? `· filed ${day(c.filedAt)}` : ck?.which === 'bar' ? (ck.missed ? '· missed' : `· ${left(ck.leftH)} left`) : ''}
+            </dd>
+          </dl>
+        )}
+        <p className="mt-1 text-[11.5px] text-muted">
+          {c.limits.source}. {c.limits.assumed ? '' : 'Usual limits, not legal advice; the contract may differ.'}
+        </p>
+      </div>
+      <div>
+        <div className="text-[12.5px] font-medium">Evidence from the event log</div>
+        <ul className="mt-1 space-y-0.5 text-[12.5px]">
+          {ev.map((e, i) => (
+            <li key={i} className="flex gap-2">
+              <span className="tnum w-[96px] shrink-0 text-muted">{day(e.at)}</span>
+              <span>{e.what}</span>
+            </li>
+          ))}
+          {!ev.length && <li className="text-muted">The shipment is no longer in the book.</li>}
+        </ul>
+      </div>
+      {!done && k.canWrite && (
+        <div className="space-y-2 rounded-[4px] border border-line bg-raise p-3">
+          <div className="text-[12.5px] font-medium">Next step</div>
+          <div className="flex flex-wrap items-end gap-2">
+            {(c.status === 'Open' || c.status === 'Notice given') && (
+              <input className={cx(field, 'w-56')} placeholder="Carrier's reference (optional)" value={ref} onChange={(e) => setRef(e.target.value)} aria-label="Carrier's reference" />
+            )}
+            {c.status === 'Open' && (
+              <Btn kind="line" disabled={busy} onClick={() => run(() => k.claimStep(c.id, c.shipmentId, { type: 'CLAIM_NOTICE_SENT', ref: ref.trim() || undefined }))}>
+                Record notice given
+              </Btn>
+            )}
+            {(c.status === 'Open' || c.status === 'Notice given') && (
+              <Btn kind="solid" disabled={busy} onClick={() => run(() => k.claimStep(c.id, c.shipmentId, { type: 'CLAIM_FILED', ref: ref.trim() || undefined }))}>
+                Record claim filed
+              </Btn>
+            )}
+          </div>
+          <div className="flex flex-wrap items-end gap-2 border-t border-line pt-2">
+            <label className="text-[12px] text-muted">
+              Recovered ({c.ccy})
+              <input className={cx(field, 'tnum mt-0.5 block w-28')} inputMode="decimal" value={rec} onChange={(e) => setRec(e.target.value)} />
+            </label>
+            <input className={cx(field, 'w-56')} placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} aria-label="Settlement note" />
+            <Btn kind="line" disabled={busy || !(Number(rec) >= 0) || rec.trim() === ''} onClick={() => run(() => k.claimStep(c.id, c.shipmentId, { type: 'CLAIM_SETTLED', recovered: Number(rec), ccy: c.ccy, note: note.trim() || undefined }))}>
+              Record settlement
+            </Btn>
+            <Btn disabled={busy} onClick={() => run(() => k.claimStep(c.id, c.shipmentId, { type: 'CLAIM_CLOSED', outcome: 'rejected', note: note.trim() || undefined }))}>
+              Carrier rejected it
+            </Btn>
+            <Btn disabled={busy} onClick={() => run(() => k.claimStep(c.id, c.shipmentId, { type: 'CLAIM_CLOSED', outcome: 'withdrawn', note: note.trim() || undefined }))}>
+              Withdraw
+            </Btn>
+          </div>
+          <p className="text-[11.5px] text-muted">Contacting the carrier happens outside the OS; these record that it was done. A recovered amount counts towards the shipment's gross margin.</p>
+        </div>
+      )}
+      {done && (
+        <p className={cx('text-[13px]', TONE[c.status])}>
+          {c.status === 'Settled' ? `Settled ${day(c.settledAt!)}: ${money(c.recovered!, c.recoveredCcy!)} recovered (${inr(c.recoveredInr)}).` : `${c.status} ${day(c.closedAt!)}.`} {c.note}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Opening a claim, from an exception, from the count at delivery, or by hand. */
+export function OpenClaim({ s, x, kind: kind0, onClose, onOpened }: { s: ShipmentState; x?: ExceptionState; kind?: ClaimKind; onClose: () => void; onOpened?: (id: string) => void }) {
+  const k = useKernel();
+  const short = shortages(s);
+  const defaultLeg = x?.legSeq && s.legs.some((l) => l.seq === x.legSeq) ? x.legSeq : s.legs[s.legs.length - 1].seq;
+  const [legSeq, setLegSeq] = useState(defaultLeg);
+  const [kind, setKind] = useState<ClaimKind>(kind0 ?? (short.length && !x ? 'shortage' : x && /late|drift|overdue|delay/i.test(x.title) ? 'delay' : 'damage'));
+  const [amount, setAmount] = useState('');
+  const [ccy, setCcy] = useState<Ccy>('INR');
+  const [desc, setDesc] = useState(kind0 === 'shortage' || (short.length && !x) ? short.map((v) => `${v.description}: ${v.short} of ${v.of} short`).join('; ') : x ? `${x.title}. ${x.detail}` : '');
+  const [own, setOwn] = useState(false);
+  const [nd, setNd] = useState('');
+  const [bd, setBd] = useState('');
+  const [busy, setBusy] = useState(false);
+  const leg = s.legs.find((l) => l.seq === legSeq)!;
+  const lim = limitsFor(leg.mode, kind, LOC[leg.from]?.country !== LOC[leg.to]?.country);
+  const valid = Number(amount) > 0 && desc.trim().length > 3 && (!own || (Number(nd) > 0 && Number(bd) > 0));
+  return (
+    <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/35 p-4 md:p-10" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-label="Open a claim" className="w-full max-w-[640px] rounded-[6px] border border-line bg-panel shadow-xl">
+        <div className="flex items-center justify-between border-b border-line px-4 py-3">
+          <h2 className="text-[15px] font-semibold">Open a claim · {s.plan.ref}</h2>
+          <button onClick={onClose} className="rounded-[4px] px-2 py-1 text-muted hover:bg-hover" aria-label="Close">
+            ✕
+          </button>
+        </div>
+        <div className="space-y-3 px-4 py-3 text-[12.5px]">
+          <div className="flex flex-wrap gap-3">
+            <label className="text-[12px] text-muted">
+              Kind
+              <select className={cx(field, 'mt-0.5 block')} value={kind} onChange={(e) => setKind(e.target.value as ClaimKind)}>
+                {(['damage', 'shortage', 'delay'] as const).map((v) => (
+                  <option key={v} value={v}>
+                    {KIND_LABEL[v]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="text-[12px] text-muted">
+              Against the carrier of
+              <select className={cx(field, 'mt-0.5 block')} value={legSeq} onChange={(e) => setLegSeq(Number(e.target.value))}>
+                {s.legs.map((l) => (
+                  <option key={l.seq} value={l.seq}>
+                    Leg {l.seq}: {PARTY[l.partyId]?.name} ({MODE_LABEL[l.mode]})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="text-[12px] text-muted">
+              Amount claimed
+              <span className="mt-0.5 flex gap-1">
+                <select className={field} value={ccy} onChange={(e) => setCcy(e.target.value as Ccy)} aria-label="Currency">
+                  {(['INR', 'USD', 'EUR'] as const).map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+                </select>
+                <input className={cx(field, 'tnum w-28')} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Amount claimed" />
+              </span>
+            </label>
+          </div>
+          <label className="block text-[12px] text-muted">
+            What happened
+            <textarea className="mt-0.5 block w-full rounded-[4px] border border-line bg-raise p-2 text-[16px] text-ink sm:text-[12.5px]" rows={3} value={desc} onChange={(e) => setDesc(e.target.value)} />
+          </label>
+          <div className="rounded-[4px] border border-line bg-raise p-2.5">
+            <div>
+              Limits: notice within <b>{own ? nd || '…' : lim.noticeDays} days</b> and claim within <b>{own ? bd || '…' : lim.barDays} days</b> of delivery.
+            </div>
+            <div className="text-[11.5px] text-muted">{lim.source}.</div>
+            <label className="mt-1 flex items-center gap-2 text-[12px]">
+              <input type="checkbox" checked={own} onChange={(e) => setOwn(e.target.checked)} className="h-4 w-4 accent-[var(--ink)]" /> The contract sets other limits
+            </label>
+            {own && (
+              <div className="mt-1 flex gap-2">
+                <input className={cx(field, 'tnum w-24')} placeholder="Notice days" value={nd} onChange={(e) => setNd(e.target.value)} aria-label="Notice days" />
+                <input className={cx(field, 'tnum w-24')} placeholder="Claim days" value={bd} onChange={(e) => setBd(e.target.value)} aria-label="Claim days" />
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="flex gap-2 border-t border-line px-4 py-2.5">
+          <Btn
+            kind="solid"
+            disabled={!valid || busy || !k.canWrite}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                const id = await k.openClaim({ shipmentId: s.id, legSeq, partyId: leg.partyId, kind, amount: Number(amount), ccy, description: desc.trim(), exceptionId: x?.id, from: x ? 'exception' : kind === 'shortage' && short.length ? 'receipt' : 'manual', noticeDays: own ? Number(nd) : undefined, barDays: own ? Number(bd) : undefined });
+                onOpened?.(id);
+                onClose();
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Open the claim
+          </Btn>
+          <Btn onClick={onClose}>Cancel</Btn>
+        </div>
+      </div>
+    </div>
+  );
+}

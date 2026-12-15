@@ -18,14 +18,15 @@ const signedHrs = (v: number) => (Math.abs(v) < 0.05 ? 'on plan' : `${v > 0 ? '+
 export function Explain({ f, ships, measureId, setMeasureId }: { f: Filter; ships: Map<string, ShipmentState>; measureId: string; setMeasureId: (id: string) => void }) {
   const k = useKernel();
   const revenueOf = useMemo(() => (s: ShipmentState) => k.billRow(s).revenueInr, [k.billRow]);
+  const recoveredOf = useMemo(() => (s: ShipmentState) => k.billRow(s).recoveredInr, [k.billRow]);
   const [dimId, setDimId] = useState('auto');
   const [anyway, setAnyway] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
   const [lane, setLane] = useState<string | null>(null);
 
   const pf = useMemo(() => previous(f), [f]);
-  const rows = useMemo(() => buildRows(f, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf), [revenueOf, f, ships, k.exceptions, k.contractFor, k.orders, k.loads]);
-  const before = useMemo(() => buildRows(pf, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf), [revenueOf, pf, ships, k.exceptions, k.contractFor, k.orders, k.loads]);
+  const rows = useMemo(() => buildRows(f, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf, recoveredOf), [revenueOf, f, ships, k.exceptions, k.contractFor, k.orders, k.loads]);
+  const before = useMemo(() => buildRows(pf, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf, recoveredOf), [revenueOf, pf, ships, k.exceptions, k.contractFor, k.orders, k.loads]);
   const m = MEASURE[measureId] ?? MEASURE.onTime;
   const e = useMemo(() => (dimId === 'auto' ? clearest(m, rows, before, DIMENSIONS) : explain(m, rows, before, DIMENSION[dimId])), [m, rows, before, dimId]);
 

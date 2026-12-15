@@ -32,7 +32,7 @@ function partsFor(m: Measure, cap: [number, number]): ((rows: Row[]) => Parts) |
     case 'marginPct':
       return (r) => {
         const p = r.filter((x) => x.revenueInr != null && x.costInr != null);
-        return { num: p.reduce((a, x) => a + x.revenueInr! - x.costInr!, 0), den: p.reduce((a, x) => a + x.revenueInr!, 0) };
+        return { num: p.reduce((a, x) => a + x.revenueInr! - x.costInr! + (x.recoveredInr ?? 0), 0), den: p.reduce((a, x) => a + x.revenueInr!, 0) };
       };
     case 'intensity':
       return (r) => ({ num: r.reduce((a, x) => a + x.co2Kg * 1000, 0), den: r.reduce((a, x) => a + x.tkm, 0) });

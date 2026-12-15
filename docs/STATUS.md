@@ -23,7 +23,7 @@ The owner asked each session to choose its own order. Artifact session, as of 20
 5. ~~#27 value delivered~~ (done)
 6. ~~#28 process map~~ (done)
 7. ~~#14 stock at risk~~, ~~#15 stress test~~ (done)
-8. ~~#16 consolidation finder~~, ~~#17 contract reader~~, ~~#18 what worked last time~~, ~~#19 promise dates~~ (done); the rest in number order
+8. ~~#16 consolidation finder~~, ~~#17 contract reader~~, ~~#18 what worked last time~~, ~~#19 promise dates~~, ~~#20 claims desk~~ (done); the rest in number order
 
 Code session: #7 first, then #42 (preview deployments), then number order.
 
@@ -153,6 +153,12 @@ Newest first, a few lines each: what was done, what was left, what to do next.
   to asserting tests; type-checking the test files. Branch protection on `main` set at the owner's choice
   (five required checks, up to date with `main`, admins may bypass); a probe PR (#47) with one failing test
   was reported BLOCKED, then closed. Next: #42.
+- **2026-12-15 · artifact** – Slice 24 merged (#20). **New events** `CLAIM_OPENED`, `CLAIM_NOTICE_SENT`,
+  `CLAIM_FILED`, `CLAIM_SETTLED`, `CLAIM_CLOSED` (`kernel/claims.ts`; aggregate is the claim id, shipmentId
+  is the shipment). `KernelApi` gained `claims`, `openClaim`, `claimStep`. `BillRow` gained `recoveredInr`
+  and its `marginInr` now adds it; `buildRows` takes an optional `recoveredOf` and `Row` has `recoveredInr`;
+  the margin measures include recovered claims. The Supabase `collection` check may need nothing (claims are
+  ordinary event documents), but worth confirming.
 - **2026-12-15 · artifact** – Built slice 23 (#19): promise dates. No new events or contracts. Found while
   testing: in the demo book, quoted 80% ranges held for under half the shipments (too narrow), which the
   shipment panel now says. A lever's effect shows on the twin's second track (`scen`), not on `base`.
