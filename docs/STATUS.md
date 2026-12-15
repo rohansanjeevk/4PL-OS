@@ -129,6 +129,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797374001-3a00` | `16b6669` | 2026-12-16 | Asserting tests for older screens (#76) |
 | `1797371141-18da` | `06755d9` | 2026-12-16 | Simulator fix: every shipment is delivered (#74) |
 | `1797370756-ee9e` | `99ec650` | 2026-12-16 | Slice 35: personal boards (#35) |
 | `1797370409-65ac` | `98d6c30` | 2026-12-16 | Slice 34: carrier scorecards (#34) |
