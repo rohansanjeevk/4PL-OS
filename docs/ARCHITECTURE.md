@@ -41,6 +41,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `quality.ts` | Prediction quality: carrier estimate errors and the OS's replayed predictions, grouped and judged the same way |
 | `opportunity.ts` | Opportunity finder: carrier, mode, port and consolidation savings with service risk and assumptions |
 | `carrierscore.ts` | Carrier scorecards: five parts with evidence, weighted; suggested split by lane |
+| `boards.ts` | Personal boards: pins, order and sharing as events; charts from a question by rule |
 | `client.ts` | Client updates: the client-safe tracking view, delay notices due, rule drafts and the fact check on rewrites, the weekly summary |
 | `docs.ts` | Shipping documents: rule and Claude readers with checked passages, differences from the booking, the DOC_MISMATCH exception |
 | `chain.ts` | Tamper evidence: per-shipment SHA-256 chains, seals, verification naming the first broken link, proof export |

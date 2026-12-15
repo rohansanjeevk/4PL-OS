@@ -32,6 +32,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-16 · artifact** – Personal boards (#35): new events `BOARD_PINNED` {owner, pinId, title, view: {kind 'question', q} | {kind 'module', moduleId}}, `BOARD_UNPINNED`, `BOARD_ORDERED` {order}, `BOARD_SHARED` {shared} (shipmentId `_board`). Note the pin field is `view`: every event already has `source`. `KernelApi` gains `boards`, `boardPin`, `boardUnpin`, `boardOrder`, `boardShare`; `EvolutionApi` gains `proposeView`.
 - **2026-12-16 · artifact** – SLA budget (#31): new event `CLIENT_TARGET_SET` {clientId, onTime: 0.5–1 | null} (shipmentId `_target`). `KernelApi` gains `targets`, `setTarget`. The client report pack no longer carries carrier cost (rule 11); keep it out.
 - **2026-12-16 · artifact** – Month-end forecast (#30): new event `MONTH_FORECAST_KEPT` {month 'YYYY-MM', scope {client?, mode?}, madeAt, onTime, delivered, exceptions} with bands {p10, p50, p90} (shipmentId `_forecast`). `KernelApi` gains `keptForecasts`, `keepForecast`. `metrics.ts` exports `contractCostInr(s, contractFor)`.
 - **2026-12-16 · artifact** – Smaller gaps (#5): new events `SLA_SET` {scope 'mode'|'tier', key, values|null} (shipmentId `_sla`), `VIEW_SAVED` {owner, page, name, filter, removed?} (shipmentId `_view`), `PLAYBOOK_STEP` {exceptionId, step, done}. `MODE_SLA` and `CLIENT_PROFILES` are now rewritten in place by `applySla(events)` in the kernel's reference memo: read them at use, never copy them at module load. `KernelApi` gains `slaLog`, `setSla`, `views`, `saveView`, `playbooks`, `tickStep`.
@@ -159,6 +160,8 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 ## Session log
 
 Newest first, a few lines each: what was done, what was left, what to do next.
+
+- **2026-12-16 · artifact** – #35 personal boards (0.26.0). All artifact issues except #6 (needs a person running live Claude) are now done.
 
 - **2026-12-16 · artifact** – #34 carrier scorecards (0.25.0). Weights are per visit, not saved. Next: #35 personal boards.
 

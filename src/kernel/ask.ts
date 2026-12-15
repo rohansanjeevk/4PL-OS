@@ -84,7 +84,7 @@ export function parseQuestion(q: string, now: number): Parsed {
     ['exceptions', ['exception', 'exceptions', 'problem', 'problems', 'issue', 'issues', 'alert', 'alerts']],
   ];
   for (const [s, ws] of st) if (ws.some((w) => t.includes(w))) p.states.push(s);
-  if (!p.states.includes('delivered') && /\bdeliver(ed)?\b/.test(t) && !/\b(will|to) deliver\b/.test(t)) p.states.push('delivered');
+  if (!p.states.includes('delivered') && /\bdeliver(ed|ies)?\b/.test(t) && !/\b(will|to) deliver\b|\bdue\b/.test(t)) p.states.push('delivered');
   if (p.states.includes('at_risk') && p.states.includes('late') && !/\blate\b/.test(t.replace(/(might|could|likely) be late/g, ''))) p.states = p.states.filter((x) => x !== 'late');
   if (p.states.length) p.words.push(p.states.map((s) => s.replace('_', ' ')).join(', '));
   p.past = /\b(were|was|did|had|last|past)\b/.test(t) || p.states.includes('delivered');
