@@ -70,6 +70,10 @@ Published artifact version: `1797355134-63ca`. Closes #2.
 - New `kernel/docs.ts`; events `DOC_ATTACHED`, `DOC_MISMATCH_DECIDED`; `KernelApi` `docs`, `docDecisions`, `attachDoc`, `decideMismatch`; `ai.ts` `readDocWithClaude`
 - Tests: `docstest` (14) and `documents.spec.ts`
 
+## Deployment banner tells the truth (2026-12-16, code session)
+
+- The banner on repository builds now says where data is kept (your team's database when signed in to Supabase, otherwise this browser) and whether Claude is connected. A build of `main` is called a standalone build rather than a review preview
+
 ## Claude proxy: total image size (2026-12-15, code session)
 
 - `/api/ai` refuses a request whose images together exceed about 15 MB, as `prompt_too_large`. Before, the request failed upstream with a vague error
