@@ -35,8 +35,10 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 - **2026-12-15 · code** – Preview deployments (#42). `Shell.tsx` gained `PreviewBanner` (a small additive
   edit), which shows only when the page carries `window.__DEPLOY`, written by `scripts/mark-preview.mjs`
   into a preview build; the artifact bundle never has it. A new workflow, `Preview`, deploys every pull
-  request and `main` to Cloudflare Pages. It is not a required check. Preview links: (recorded once the
-  Cloudflare secrets are added).
+  request and `main` to Cloudflare Pages. It is not a required check. Links: **`main` at
+  https://4pl-os.pages.dev**; each pull request at `https://<branch>.4pl-os.pages.dev` (posted on the pull
+  request). Secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` are set; Wrangler runs through
+  `pnpm dlx` because `cloudflare/wrangler-action` trips pnpm 12's build-script check.
 - **2026-12-15 · artifact** – Slice 19 merged. `twin.ts`: `Scenario` gained optional `effects` (a list of
   `Effect`: port, customs, aircap, canal, road, carrier), which replaces the single shock when given; the
   existing what-if is unchanged. `TwinShip` gained `lateDays` and `ratePerDay`; the internal `Step`
@@ -119,6 +121,10 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-15 · code** – Built #42 (preview deployments, Cloudflare Pages) through a pull request. The
+  owner chose Cloudflare and added the secrets. Checked: the Preview job deployed #48, the branch link
+  served the marked build with its banner, the link was posted on the pull request. `main` deploys to
+  https://4pl-os.pages.dev. Next: #8.
 - **2026-12-15 · code** – Built #7 (test suite and CI) through a pull request. Checks: typecheck, `pnpm test`
   (186 assertions, `stocktest` included), `pnpm build`; `build:artifact`, `check:bundle` and the browser tests in Linux Docker,
   plus a probe bundle that throws and fetches a stray file, which the browser tests caught. This Mac
