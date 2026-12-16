@@ -8,7 +8,7 @@ Part of #11. A Supabase Edge Function (`supabase/functions/worker`, logic in `se
 
 ## 0.30.0 – an untouched final test set for Evolution (2026-12-16)
 
-Closes #88.
+Published artifact version: `1797413425-34eb`. Closes #88.
 
 - Evolution reserves a final test set before anything is scored: the newest deliveries on the bench (a fifth, at least 30, never more than half of the fresh ones), recorded by `FINAL_SET_CHOSEN` so every session uses the same window. Training and held-out data come from what is left.
 - Attempts are still ranked on the held-out set. Only the held-out winner is then checked once on the final set (`FINAL_CHECKED`), and a version goes live, by a person or autonomously, only if it passes there too.
