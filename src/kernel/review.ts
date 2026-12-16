@@ -92,7 +92,8 @@ const median = (xs: number[]) => {
 
 /** How a decided plan turned out. `lateThrH` is the mode's allowance for the shipment. */
 export function reviewPlan(p: PlanState, ships: Map<string, ShipmentState>, lateThrH: (s: ShipmentState) => number, now: number): PlanReview | null {
-  if (!p.decided) return null;
+  // a plan turned down as a whole (from an alert link, #104) ordered nothing, so there is nothing to review
+  if (!p.decided || p.decided.rejected) return null;
   const approved = new Set(p.decided.approved);
   const isLate = (s: ShipmentState) => (s.actualDelivery! - s.plannedEta) / H > lateThrH(s);
   const moves: MoveReview[] = p.actions.map((a) => {

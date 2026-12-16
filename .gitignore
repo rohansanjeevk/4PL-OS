@@ -34,3 +34,4 @@ bundle.html
 /test-results
 /playwright-report
 supabase/functions/worker/worker.mjs
+supabase/functions/act/act.mjs

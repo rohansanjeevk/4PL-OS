@@ -2,7 +2,11 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
-## Carrier tracking connectors (2026-12-17, code session)
+## Alerts with approve and reject links (2026-12-16, code session)
+
+Part of #104. When the scheduled worker drafts an ops plan, each contributor and admin gets an alert with their own single-use link, valid for 72 hours. The link opens `act.html`, which shows the plan; approving or rejecting needs a click and goes through the new `act` Edge Function. Everything is checked at the click: the link, the person's role, and that the plan is still undecided. Approval uses the same `decisionEvents` as the ops room, which now checks the move ids and the plan's budget in code for both paths. Rejection is a new optional `rejected` flag on `OPS_PLAN_DECIDED`, shown as "Rejected" in the ops room. Links are stored only as hashes, and the notification log keeps no link. No email provider is chosen yet, so alerts are recorded as held. Migration `20261217010000_notify.sql` adds `notify_prefs`, `notifications`, `action_links` and `worker_runs.notified`. Tests: `alerttest` (13) and `tests/backend/notify.test.ts` (8)
+
+## Carrier tracking connectors (2026-12-16, code session)
 
 Part of #95. The scheduled worker asks the ocean carriers' DCSA Track & Trace 2.2 APIs about open live ocean shipments, by container or bill of lading, and records what they report as milestones. It records an event only where it matches a planned milestone exactly, never overwrites an actual, and leaves out planned times, empty boxes and transshipment ports. It covers Maersk, CMA CGM, Hapag-Lloyd, ONE, MSC, Evergreen, HMM, Yang Ming and ZIM. Each carrier is switched on by its key as an Edge Function secret. Endpoints are unverified until the portals approve the accounts (Maersk and CMA CGM are pending). Migration `20261217000000_carrier_tracking.sql` adds tracking counts to `worker_runs`. Tests: `dcsatest` (16) and a backend test with a stub carrier
 

@@ -7,8 +7,7 @@ import { exact, greedy, marginal, type Item } from './select';
 import type { LateCost } from './lateness';
 import type { ExceptionState, KernelEvent, ShipmentState } from './types';
 import { CLIENT, LOC } from './ref';
-import { H } from './ids';
-import { hash } from './ids';
+import { H, evtId, hash } from './ids';
 import type { Incident } from './radar';
 import { runTwin, type CostModel, type Mods, type StepModel } from './twin';
 import { candidatesFor, defaultCapacity, LEVER, resourceLabel, type Candidate, type LeverKind } from './mitigate';
@@ -95,10 +94,11 @@ export interface Selection {
 export type OpsEvent =
   | { type: 'MITIGATION'; kind: LeverKind; legSeq: number; costInr: number; planId: string }
   | { type: 'OPS_PLAN'; plan: Plan }
-  | { type: 'OPS_PLAN_DECIDED'; planId: string; approved: string[]; auto: boolean };
+  | { type: 'OPS_PLAN_DECIDED'; planId: string; approved: string[]; auto: boolean; rejected?: boolean };
 
 export interface PlanState extends Plan {
-  decided?: { at: number; by: string; approved: string[]; auto: boolean };
+  /** rejected: a person turned the whole plan down (from an alert link, #104); a later approval clears it */
+  decided?: { at: number; by: string; approved: string[]; auto: boolean; rejected?: boolean };
 }
 export function projectPlans(events: KernelEvent[]): PlanState[] {
   const m = new Map<string, PlanState>();
@@ -106,7 +106,10 @@ export function projectPlans(events: KernelEvent[]): PlanState[] {
     if (e.type === 'OPS_PLAN') m.set(e.plan.id, { ...e.plan });
     else if (e.type === 'OPS_PLAN_DECIDED') {
       const p = m.get(e.planId);
-      if (p) p.decided = { at: e.recordedAt, by: e.actor, approved: [...new Set([...(p.decided?.approved ?? []), ...e.approved])], auto: e.auto && (p.decided?.auto ?? true) };
+      if (p) {
+        const approved = [...new Set([...(p.decided?.approved ?? []), ...e.approved])];
+        p.decided = { at: e.recordedAt, by: e.actor, approved, auto: e.auto && (p.decided?.auto ?? true), ...(e.rejected && !approved.length ? { rejected: true } : {}) };
+      }
     }
   }
   return [...m.values()].sort((a, b) => b.createdAt - a.createdAt);
@@ -126,6 +129,44 @@ export function withinLimits(plan: Plan, lim: Limits): string[] {
   const caps = new Map((plan.resources ?? []).map((r) => [r.id, r.cap]));
   const items = plan.actions.filter((a) => a.costInr <= lim.perActionInr && a.avoidedInr >= a.costInr).map((a) => ({ id: a.id, value: Math.max(1, a.avoidedInr - a.costInr), cost: a.costInr, uses: a.uses ?? [] }));
   return exact(items, { budget: lim.perIncidentInr, capacity: (r) => caps.get(r) ?? defaultCapacity(r) }).ids;
+}
+
+/** The events that record a person's decision on a plan: the moves ordered, the plan's open exceptions taken
+ *  over, and the decision itself. One definition for the ops room (kernel.tsx) and for an approval by link
+ *  (server/notify). An approved move is ordered only if its shipment is still open and has not had that move. */
+export function decisionEvents(plan: Plan, approved: string[], ships: Map<string, ShipmentState>, exceptions: ExceptionState[], who: string, auto: boolean, t: number): { events: KernelEvent[]; moves: number; exceptions: number } {
+  // ids and budget are checked in code, whoever approves (rule 4)
+  const known = new Set(plan.actions.map((a) => a.id));
+  const bad = approved.filter((id) => !known.has(id));
+  if (bad.length) throw new Error(`Not moves of plan ${plan.ref}: ${bad.join(', ')}`);
+  const total = plan.actions.filter((a) => approved.includes(a.id)).reduce((s, a) => s + a.costInr, 0);
+  if (total > plan.budgetInr) throw new Error(`The moves cost ${Math.round(total)} INR, over the plan's budget of ${Math.round(plan.budgetInr)} INR`);
+  const events: KernelEvent[] = [];
+  let moves = 0;
+  for (const a of plan.actions) {
+    if (!approved.includes(a.id)) continue;
+    const s = ships.get(a.sid);
+    if (!s || s.actualDelivery || (s.mitigations ?? []).some((g) => g.kind === a.kind && g.legSeq === a.legSeq)) continue;
+    events.push({ id: evtId('ops', plan.id, a.id), aggregateId: a.sid, shipmentId: a.sid, type: 'MITIGATION', kind: a.kind, legSeq: a.legSeq, costInr: a.costInr, planId: plan.id, occurredAt: t, recordedAt: t, source: 'manual', actor: auto ? 'system' : who } as KernelEvent);
+    moves++;
+  }
+  let n = 0;
+  const base = (sid: string, id: string) => ({ aggregateId: id, shipmentId: sid, occurredAt: t, recordedAt: t, source: 'manual' as const, actor: who });
+  for (const x of plan.exceptions) {
+    const cur = exceptions.find((e) => e.id === x.id);
+    if (!cur || cur.state === 'resolved' || cur.state === 'cleared') continue;
+    if (cur.state === 'open') events.push({ ...base(x.sid, x.id), id: evtId('manual', x.id, 'ACK', who), type: 'EXC_ACK', exceptionId: x.id } as KernelEvent);
+    if (!cur.assignee) events.push({ ...base(x.sid, x.id), id: evtId('manual', x.id, 'ASSIGN', who, plan.id), type: 'EXC_ASSIGN', exceptionId: x.id, assignee: who } as KernelEvent);
+    events.push({ ...base(x.sid, x.id), id: evtId('manual', x.id, 'C', plan.id), type: 'EXC_COMMENT', exceptionId: x.id, text: `Handled under ops plan ${plan.ref}: ${plan.incidentTitle}.` } as KernelEvent);
+    n++;
+  }
+  events.push({ id: evtId('ops', plan.id, 'decided', t), aggregateId: plan.id, shipmentId: '_ops', type: 'OPS_PLAN_DECIDED', planId: plan.id, approved, auto, occurredAt: t, recordedAt: t, source: 'manual', actor: auto ? 'system' : who } as KernelEvent);
+  return { events, moves, exceptions: n };
+}
+
+/** A person turning the whole plan down: no moves ordered, nothing taken over. */
+export function rejectionEvent(plan: Plan, who: string, t: number): KernelEvent {
+  return { id: evtId('ops', plan.id, 'rejected', t), aggregateId: plan.id, shipmentId: '_ops', type: 'OPS_PLAN_DECIDED', planId: plan.id, approved: [], auto: false, rejected: true, occurredAt: t, recordedAt: t, source: 'manual', actor: who } as KernelEvent;
 }
 
 /** how a decided plan is turning out, from deliveries since */

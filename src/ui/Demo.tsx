@@ -74,7 +74,7 @@ export function Demo({ go, onExit }: { go: (r: Route) => void; onExit: () => voi
       title: 'Convene the ops room',
       body: 'Five agents work the incident. The twin prices every move still open; the carrier and customs desks choose among them; finance checks the money; client comms drafts the notices. Read the transcript, then approve the plan yourself. Nothing is ordered until you do.',
       route: 'ops',
-      status: plan ? (plan.decided ? `Plan ${plan.ref} approved: ${plan.decided.approved.length} moves ordered.` : `Plan ${plan.ref} is waiting for your approval on the right.`) : incident ? null : 'The radar has not raised the incident yet.',
+      status: plan ? (plan.decided?.rejected ? `Plan ${plan.ref} was rejected: nothing ordered.` : plan.decided ? `Plan ${plan.ref} approved: ${plan.decided.approved.length} moves ordered.` : `Plan ${plan.ref} is waiting for your approval on the right.`) : incident ? null : 'The radar has not raised the incident yet.',
       action: { label: 'Convene the room', done: !!plan, disabled: !incident, run: () => demoSend('ops-convene', { loc: PORT }) },
     },
     {

@@ -502,6 +502,12 @@
     "worker": {
       "verify_jwt": false,
       "entrypoint": "./functions/worker/index.ts"
+    },
+    // Approve or reject a plan from an alert link (issue #104). The single-use token in the request is the
+    // credential, so the platform's JWT check is off.
+    "act": {
+      "verify_jwt": false,
+      "entrypoint": "./functions/act/index.ts"
     }
   }
 }

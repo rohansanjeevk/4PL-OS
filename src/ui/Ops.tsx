@@ -156,7 +156,7 @@ export function Ops() {
           <button key={p.id} onClick={() => setSel(p.id)} className={cx('block w-full border-b border-line2 px-3 py-2 text-left', sel === p.id ? 'bg-sel' : 'hover:bg-hover')}>
             <div className="flex items-center gap-2 text-[12.5px]">
               <span className="mono font-medium">{p.ref}</span>
-              <span className={cx('rounded-[3px] px-1.5 py-0.5 text-[10.5px] font-medium', p.decided ? 'bg-okbg text-ok' : 'bg-aibg text-ai')}>{p.decided ? (p.decided.auto ? 'Acted within limits' : 'Approved') : 'Awaiting you'}</span>
+              <span className={cx('rounded-[3px] px-1.5 py-0.5 text-[10.5px] font-medium', p.decided?.rejected ? 'bg-raise text-muted' : p.decided ? 'bg-okbg text-ok' : 'bg-aibg text-ai')}>{p.decided ? (p.decided.rejected ? 'Rejected' : p.decided.auto ? 'Acted within limits' : 'Approved') : 'Awaiting you'}</span>
               <span className="ml-auto text-[11.5px] text-muted">{rel(p.createdAt, Date.now())}</span>
             </div>
             <div className="truncate text-[12px] text-muted">{p.incidentTitle}</div>
@@ -374,7 +374,7 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
   const pending = plan.actions.filter((a) => !approved.has(a.id));
   const chosen = pending.filter((a) => on.has(a.id));
   const cost = chosen.reduce((s, a) => s + a.costInr, 0);
-  const review = useMemo(() => (done ? reviewPlan(plan, k.archived.size ? new Map([...k.archived, ...k.shipments]) : k.shipments, (s) => MODE_SLA[primaryMode(s)].etaDriftH, Date.now()) : null), [plan, done, k.shipments, k.archived]);
+  const review = useMemo(() => (done && !done.rejected ? reviewPlan(plan, k.archived.size ? new Map([...k.archived, ...k.shipments]) : k.shipments, (s) => MODE_SLA[primaryMode(s)].etaDriftH, Date.now()) : null), [plan, done, k.shipments, k.archived]);
   const toggle = (id: string) => {
     const n = new Set(on);
     if (n.has(id)) n.delete(id);
@@ -396,7 +396,7 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
       <div>
         <div className="flex items-center gap-2">
           <span className="mono text-[12.5px] font-medium">{plan.ref}</span>
-          <span className={cx('rounded-[3px] px-1.5 py-0.5 text-[10.5px] font-medium', done ? 'bg-okbg text-ok' : 'bg-aibg text-ai')}>{done ? (done.auto ? 'Acted within limits' : 'Approved') : 'Awaiting your decision'}</span>
+          <span className={cx('rounded-[3px] px-1.5 py-0.5 text-[10.5px] font-medium', done?.rejected ? 'bg-raise text-muted' : done ? 'bg-okbg text-ok' : 'bg-aibg text-ai')}>{done ? (done.rejected ? 'Rejected' : done.auto ? 'Acted within limits' : 'Approved') : 'Awaiting your decision'}</span>
         </div>
         <p className="mt-1 text-[14px] font-medium leading-snug">{plan.summary}</p>
       </div>
