@@ -6,6 +6,15 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 Part of #11. A Supabase Edge Function (`supabase/functions/worker`, logic in `server/worker`) runs every 15 minutes over each team's **live** workspace: radar warnings (`RADAR_RAISED`) and ops room plans (`OPS_PLAN`) waiting for a person. It never approves or orders anything. Claude has a team budget for unattended calls (`WORKER_DAILY_BUDGET_USD`, default $5), and the room uses its rules without it. Runs are recorded in `worker_runs`, with an open health check watched by the **Worker health** workflow. Migration `20261216000000_worker.sql`: `docs.written_by` and `ai_calls.user_id` may be empty for the worker's writes, `ai_calls.unattended`, and `worker_runs`. The radar's exception list moved into `radar.ts` (`radarHits`, `radarRaisedAt`), so the browser and the worker share one definition. Tests: 8 backend tests (a port strike on a live fixture team, repeat runs, practice data untouched, Claude within and past the budget, run visibility, the HTTP secret and health)
 
+## 0.28.0 – capacity limits on recovery moves (2026-12-16)
+
+Closes #86.
+
+- Each recovery move takes up a named scarce resource: broker fast-track filings at a port, terminal priority moves, team-driver crews from a place. Defaults (4, 3 and 2 per incident) are assumptions until someone enters what is really available
+- The ops room enforces capacity in code alongside the budget, whoever chose the moves; the agents see the capacities on their board. Moves worth making but left out for lack of capacity are listed
+- A plan shows each resource with what was available (entered or assumed) and what it uses; capacity can be changed there and the room convened again with it
+- Tests: `capacitytest` (8) and `capacity.spec.ts`
+
 ## 0.27.0 – cost of lateness per shipment (2026-12-16)
 
 Closes #85.
