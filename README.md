@@ -191,6 +191,27 @@ Setting it up (done once; the code session does this with the owner's Supabase s
 3. Vault secrets `worker_url` (the function URL) and `worker_secret` (the same random value), then run
    `scripts/worker-schedule.sql` once. Nothing secret is in that file or in a migration.
 
+### Alerts with approve and reject links
+
+When the worker drafts an ops plan, each contributor and admin in the team gets an alert with their own link
+to approve or reject it (`server/notify`, issue #104). Viewers get nothing.
+
+- **The link** opens `act.html` on the app. The token is after the `#`, so it never reaches a server log.
+  Opening the page only shows the plan, because mail scanners open links on their own; a decision needs a
+  click. The page calls the `act` Edge Function.
+- **Checked at the click:** the link is unused and unexpired (72 hours), the person is still a contributor
+  or admin, and nobody has decided the plan yet, in the app or from another link. Approving orders all of the
+  plan's moves through the same code as the ops room (`decisionEvents` in `kernel/ops.ts`, ids and budget
+  checked), recorded under the person's name. Rejecting orders nothing; the ops room shows it as rejected.
+  To approve only some moves, use the ops room.
+- **Nothing usable is stored:** links are kept only as a hash, and the notification log holds the text
+  without the link.
+- **No email provider yet** (owner's decision pending). Until there is one, each alert is recorded in
+  `notifications` as `held`, with no link made. Choosing a provider means implementing `senderFrom` in
+  `server/notify/edge.ts`. Quiet hours (`notify_prefs`) hold an alert until they end.
+- **Settings:** `APP_URL` (for example `https://4pl-os.pages.dev`) as an Edge Function secret switches alerts
+  on; without it the worker sends none. `pnpm deploy:worker` deploys both functions.
+
 ### Carrier tracking
 
 Each run also asks the ocean carriers' own Track & Trace APIs about open live ocean shipments, by container
