@@ -6,6 +6,17 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 Part of #11. A Supabase Edge Function (`supabase/functions/worker`, logic in `server/worker`) runs every 15 minutes over each team's **live** workspace: radar warnings (`RADAR_RAISED`) and ops room plans (`OPS_PLAN`) waiting for a person. It never approves or orders anything. Claude has a team budget for unattended calls (`WORKER_DAILY_BUDGET_USD`, default $5), and the room uses its rules without it. Runs are recorded in `worker_runs`, with an open health check watched by the **Worker health** workflow. Migration `20261216000000_worker.sql`: `docs.written_by` and `ai_calls.user_id` may be empty for the worker's writes, `ai_calls.unattended`, and `worker_runs`. The radar's exception list moved into `radar.ts` (`radarHits`, `radarRaisedAt`), so the browser and the worker share one definition. Tests: 8 backend tests (a port strike on a live fixture team, repeat runs, practice data untouched, Claude within and past the budget, run visibility, the HTTP secret and health)
 
+## 0.30.0 – an untouched final test set for Evolution (2026-12-16)
+
+Closes #88.
+
+- Evolution reserves a final test set before anything is scored: the newest deliveries on the bench (a fifth, at least 30, never more than half of the fresh ones), recorded by `FINAL_SET_CHOSEN` so every session uses the same window. Training and held-out data come from what is left.
+- Attempts are still ranked on the held-out set. Only the held-out winner is then checked once on the final set (`FINAL_CHECKED`), and a version goes live, by a person or autonomously, only if it passes there too.
+- The strategy rewriter is told held-out results only (`rewriterAttempts` in `kernel/evolve.ts`); a test checks the prompt.
+- A final set is retired once it decides a promotion, or after 5 failed checks, and the next one is taken only from newer deliveries. Checks on a retired set count for nothing.
+- The Evolution screen shows the final check in its own panel, with the window, the checks used and whether the set is retired. Versions that passed held-out data before this change can be checked with “Check on the final set”.
+- Tests: `finaltest` (13 assertions) and `finalset.spec.ts`, which drives a rewrite with a stand-in for Claude.
+
 ## 0.29.0 – exact choice of recovery moves (2026-12-16)
 
 Published artifact version: `1797413052-308d`. Closes #87.

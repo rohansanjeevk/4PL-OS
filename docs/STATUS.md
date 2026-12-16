@@ -32,6 +32,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-16 · artifact** – #88: new events `FINAL_SET_CHOSEN {key, kind, bench, after, until, n}` and `FINAL_CHECKED {key, moduleId, metrics, baseline, conf, margin, passed}`; `EvolveState.finalSets`, `ModuleState.final`. `promote` for ETA and rule modules now throws unless the module passed an open final set. If the worker ever promotes modules, it must follow the same rule.
 - **2026-12-16 · artifact** – Exact selection (#87): new `kernel/select.ts` (`greedy`, `exact`, `marginal`). `Plan` gains `selection` {method, value, greedyValue, bound, ms, nodes, extra, budgetStep, budgetValue}; `withinLimits` now uses `exact` over the plan's paying moves and capacities.
 - **2026-12-16 · artifact** – Capacity limits (#86): `Candidate` (mitigate.ts) gains `uses: {resource, qty}[]`; `mitigate.ts` exports `resourceOf`, `resourceLabel`, `defaultCapacity`, `RESOURCE_KIND`. `convene` context gains optional `capacity: Record<resource, number>`; `Plan` gains `resources` and `cutForCapacity`. The scheduled worker can leave `capacity` out (defaults apply).
 - **2026-12-16 · artifact** – Cost of lateness (#85): new event `LATENESS_SET` {scope 'client'|'site', key, values {perDay?, perLate?, cap?, stockoutPerLineDay?, stoppagePerDay?, note?} | null} (shipmentId `_lateness`). `CostModel` (twin.ts) gains optional `of(s)`; `TwinShip` gains `lateCost` and `exposure`; `PlanAction` gains `lateCost`, `Forecast` gains `costBasis`. `KernelApi` gains `lateness`, `lateCost`, `setLateness`. **Code session:** the scheduled worker still passes `DEFAULT_COST` to `convene`; use `costModelFrom(projectLateness(events))` from `kernel/lateness.ts` so unattended plans price the same way.
@@ -172,6 +173,8 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 ## Session log
 
 Newest first, a few lines each: what was done, what was left, what to do next.
+
+- **2026-12-16 · artifact** – #88 final test set for Evolution (0.30.0). Held-out ranks attempts; one check on an untouched, event-recorded final set decides promotion; rewriter sees held-out only. The predictor that passed before this change now needs “Check on the final set” before it can be approved; its held-out score was taken on data that overlaps the new final set, so treat that check as a little generous.
 
 - **2026-12-16 · artifact** – #87 exact selection (0.29.0). Next: #88 untouched final test set for Evolution.
 

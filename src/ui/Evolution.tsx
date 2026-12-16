@@ -173,7 +173,7 @@ export function Evolution() {
                     <span className={cx('rounded-[3px] px-1.5 py-0.5 text-[11px] font-medium', STATUS_TONE[m.status])}>{STATUS_LABEL[m.status]}</span>
                     {m.status === 'proposed' && m.passed && <span className="ml-1 text-[11px] text-ok">passed held-out</span>}
                     {m.status === 'proposed' && m.final && <span className={cx('ml-1 text-[11px]', m.final.passed ? 'text-ok' : 'text-muted')}>{m.final.passed ? '· passed final' : '· failed final'}</span>}
-                    {m.status === 'proposed' && m.passed === false && <span className="ml-1 text-[11px] text-muted">failed test</span>}
+                    {m.status === 'proposed' && m.passed === false && <span className="ml-1 text-[11px] text-muted">failed held-out</span>}
                   </td>
                 </tr>
               ))}
