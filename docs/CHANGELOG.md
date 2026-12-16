@@ -2,6 +2,17 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.38.0 – a fuller guide: tours through every part of the OS (2026-12-16)
+
+- The guided demo is now a guide with eight tours: the story in ten steps (unchanged, still loading the demo data), running the day, disruption and recovery, money, carriers and procurement, clients, analytics and AI, and setup and control. 67 steps in all.
+- Each step opens its screen, clicks the tab or row it needs, draws a ring round the part it describes and follows it as the page moves, and says what it is for. Steps that need data say so when it is missing.
+- Some steps ask you to try something (acknowledge an exception, attach the sample document, draft a client invoice, open a tender, approve a plan) and tick off when the event log shows it done.
+- “All tours” lists the chapters with what each covers and how far you have got; progress is kept in this browser. The last step of a tour offers the next one.
+- Tours are data (`src/ui/tours.ts`); targets are found by aria-label or by the text a control starts with (`src/ui/guideTarget.ts`).
+- Tests: `guide.spec.ts` walks every step of every tour and fails if any step's target is not found, so a renamed control shows up in CI.
+
+Closes #118.
+
 ## EDI and file drops: status and invoices (2026-12-16, code session)
 
 Part of #105.

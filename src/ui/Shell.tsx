@@ -228,7 +228,7 @@ export function Shell() {
                 ))}
               </div>
               {!demo && k.status === 'ready' && k.workspace === 'sandbox' && (
-                <button onClick={() => setDemo(true)} className="h-7 rounded-[4px] bg-aibg px-2.5 text-[12.5px] font-medium text-ai hover:opacity-90" title="A ten-step walk through the whole system">
+                <button onClick={() => setDemo(true)} className="h-7 rounded-[4px] bg-aibg px-2.5 text-[12.5px] font-medium text-ai hover:opacity-90" title="Tours through every part of the OS, starting with a ten-step story">
                   Guided demo
                 </button>
               )}
