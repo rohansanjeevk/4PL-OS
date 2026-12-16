@@ -17,7 +17,7 @@ import type { InvoiceState } from './audit';
 import { conv, legContract, type CardState, type LegContract } from './audit';
 import type { LoadState, TenderState } from './orders';
 import { PARTIES, PARTY } from './ref';
-import { MODE_SLA } from './sla';
+import { MODE_SLA, legSla } from './sla';
 import { carrierIndex } from './carbon';
 import { carrierErrors, WITHIN_H } from './quality';
 import { wilson } from './metrics';
@@ -62,7 +62,7 @@ export function scoreCarriers(inp: { ships: ShipmentState[]; invoices: InvoiceSt
       if (end.act == null || end.act < inp.from || end.act >= inp.to) continue;
       const r = legs.get(l.partyId) ?? { k: 0, n: 0, ids: new Set() };
       r.n++;
-      if ((end.act - end.plannedAt) / H <= MODE_SLA[l.mode].etaDriftH) r.k++;
+      if ((end.act - end.plannedAt) / H <= legSla(l).etaDriftH) r.k++;
       r.ids.add(s.id);
       legs.set(l.partyId, r);
     }

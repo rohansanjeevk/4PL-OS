@@ -7,7 +7,7 @@ import { LiveSetup } from './Setup';
 import { StockPanel } from './Stock';
 import { SlaBudgetPanel } from './SlaBudget';
 import { isBreached } from '@/kernel/rules';
-import { MODE_SLA } from '@/kernel/sla';
+import { shipSla } from '@/kernel/sla';
 import type { Mode, ShipmentState } from '@/kernel/types';
 import { day, rel, signedH } from './format';
 
@@ -30,9 +30,7 @@ try {
   /* storage unavailable */
 }
 
-const primary = (s: ShipmentState): Mode =>
-  s.modes.includes('ocean') ? 'ocean' : s.modes.includes('air') ? 'air' : s.modes.includes('road') ? 'road' : 'warehouse';
-export const isLate = (s: ShipmentState) => s.driftH > MODE_SLA[primary(s)].etaDriftH;
+export const isLate = (s: ShipmentState) => s.driftH > shipSla(s).etaDriftH;
 
 export function Overview() {
   const k = useKernel();

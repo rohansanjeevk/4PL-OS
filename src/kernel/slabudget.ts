@@ -8,8 +8,7 @@
 // The two kinds are kept apart on screen: "late so far" is measured, "expected late" is an estimate.
 import type { ShipmentState } from './types';
 import { CLIENT } from './ref';
-import { MODE_SLA } from './sla';
-import { primaryMode } from './analytics';
+import { shipSla } from './sla';
 import { monthOf } from './monthend';
 
 const H = 3600_000;
@@ -86,7 +85,7 @@ export function slaBudget(inp: { ships: Iterable<ShipmentState>; clientId: strin
   let due = 0,
     expectedLate = 0;
   for (const s of open) {
-    const grace = MODE_SLA[primaryMode(s)].etaDriftH;
+    const grace = shipSla(s).etaDriftH;
     const g = basis === 'twin' ? inp.grids!.get(s.id) : undefined;
     const r: AtRisk = { s, predictedLateH: s.driftH, predictedLate: s.driftH > grace };
     if (g) {

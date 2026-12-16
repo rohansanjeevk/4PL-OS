@@ -7,8 +7,7 @@ import { project } from '@/kernel/projector';
 import { computeRadar, type Incident, type RadarState } from '@/kernel/radar';
 import { PROFILES } from '@/kernel/sim';
 import { CLIENT, LOC, LOCATIONS } from '@/kernel/ref';
-import { MODE_SLA } from '@/kernel/sla';
-import { primaryMode } from '@/kernel/analytics';
+import { shipSla } from '@/kernel/sla';
 import type { ShipmentState } from '@/kernel/types';
 import { Btn, cx } from './bits';
 import { abs, signedH } from './format';
@@ -80,7 +79,7 @@ export function Globe() {
       if (s.actualDelivery && s.actualDelivery <= t) continue;
       const w = whereIs(s, t);
       if (!w) continue;
-      const late = s.driftH > MODE_SLA[primaryMode(s)].etaDriftH;
+      const late = s.driftH > shipSla(s).etaDriftH;
       const tone: Tone = late ? 'late' : atRisk.has(s.id) || (live && excOpen.has(s.id)) ? 'risk' : 'ok';
       out.push({ id: s.id, pos: w.pos, tone, route: w.moving ? w.route : undefined, u: w.u, dim: focus ? !focus.has(s.id) : false, s });
     }
@@ -403,7 +402,7 @@ export function Globe() {
             {LOC[hs.plan.origin]?.name} → {LOC[hs.plan.destination]?.name}
           </div>
           <div className="mt-0.5">
-            {hs.status} · <span className={hs.driftH > MODE_SLA[primaryMode(hs)].etaDriftH ? 'text-red' : ''}>{signedH(hs.driftH)}</span>
+            {hs.status} · <span className={hs.driftH > shipSla(hs).etaDriftH ? 'text-red' : ''}>{signedH(hs.driftH)}</span>
           </div>
           <div className="text-[11.5px] text-muted">Click to open</div>
         </div>

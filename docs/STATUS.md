@@ -32,6 +32,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-16 · artifact** – #99: `SLA_SET` has a third scope, `lane` (key `mode|from|to`); use `legSla(l)` / `shipSla(s)` from `kernel/sla.ts` instead of `MODE_SLA[mode]` for a real leg or shipment. `ClientRate` may carry `from`/`to`. New events `CLIENT_CREDIT_DRAFTED`, `CLIENT_CREDIT_DECIDED`. KernelApi gains `role`, `actualRole`, `setPreviewRole`, `can`, `raiseCreditNote`, `decideCreditNote`; `canWrite` and `isAdmin` now follow the role in force. `put` throws `RoleError` for an event the role may not write unless its actor is `system`. The worker and Supabase row-level security should match `ADMIN_ONLY` in `kernel/roles.ts` (a migration for admin-only event types would make it hold server-side too).
 - **2026-12-16 · artifact** – #98: new event `OPS_REVIEWED {planId, review}` (shipmentId `_ops`, id `reviewEventId(planId)`), written by the page for a decided plan once `reviewPlan` says it is final. KernelApi gains `reviews`. The scheduled worker could write the same event with the same id for plans no one opens.
 - **2026-12-16 · artifact** – #97: new events `RFQ_OPENED {rfq}`, `RFQ_BID {bid}`, `RFQ_BID_WITHDRAWN`, `RFQ_AWARDED {rfqId, awards}`, `RFQ_CANCELLED` (aggregate `_rfq:<id>`, shipmentId `_rfq`). KernelApi gains `rfqs`, `rfqWrite`, `awardRfq`. An award publishes `RATECARD_PUBLISHED` for each winner with `source: 'Tender: <title>'`. Carrier bids by EDI or portal (#105, #12) would arrive as `RFQ_BID` with `via` set accordingly.
 - **2026-12-16 · artifact** – #88: new events `FINAL_SET_CHOSEN {key, kind, bench, after, until, n}` and `FINAL_CHECKED {key, moduleId, metrics, baseline, conf, margin, passed}`; `EvolveState.finalSets`, `ModuleState.final`. `promote` for ETA and rule modules now throws unless the module passed an open final set. If the worker ever promotes modules, it must follow the same rule.
@@ -187,6 +188,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-16 · artifact** – #99 known gaps (0.33.0): lane SLAs, lane client rates, credit notes, role permissions per action with an admin preview. Fixed the tender award rounding bug from 0.31.0.
 - **2026-12-16 · code** – #104 alerts built (PR "Part of #104"), except the sending, because the owner will choose an email provider later. Until then alerts are recorded as `held`. Left on #104:
   - choose a provider and implement `senderFrom`;
   - Slack and Teams;

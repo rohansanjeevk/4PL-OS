@@ -26,7 +26,7 @@ export function LatenessEditor() {
     <div>
       <div className="mt-5 flex items-center gap-2">
         <h2 className={h2}>Cost of lateness</h2>
-        {k.canWrite && (
+        {k.can('LATENESS_SET') && (
           <Btn className="ml-auto" onClick={() => setEdit((v) => !v)}>
             {edit ? 'Done' : 'Edit costs'}
           </Btn>

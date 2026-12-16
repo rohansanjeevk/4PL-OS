@@ -46,6 +46,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `select.ts` | Choosing recovery moves: exact branch and bound within budget and capacities, greedy baseline, value of more capacity or budget |
 | `rfq.ts` | Lane tenders: tenders and bids, carrier lateness on the lane or mode, ranking on price plus expected lateness, the suggested split, award checks, rate cards from an award |
 | `review.ts` | Review after each incident: a decided plan's expected late deliveries against actual, verdict per move, recorded once when final; plan accuracy across reviews |
+| `roles.ts` | Role permissions per action: which event types need admin, the check `put` applies, the admin's preview of a lower role |
 | `client.ts` | Client updates: the client-safe tracking view, delay notices due, rule drafts and the fact check on rewrites, the weekly summary |
 | `docs.ts` | Shipping documents: rule and Claude readers with checked passages, differences from the booking, the DOC_MISMATCH exception |
 | `chain.ts` | Tamper evidence: per-shipment SHA-256 chains, seals, verification naming the first broken link, proof export |

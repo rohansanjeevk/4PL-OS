@@ -6,9 +6,8 @@
 import type { KernelEvent, MilestoneCode, Mode, Severity, ShipmentState } from './types';
 import type { RuleHit } from './rules';
 import { CLIENT, LOC, PARTY } from './ref';
-import { MODE_SLA } from './sla';
+import { shipSla } from './sla';
 import { D, H } from './ids';
-import { primaryMode } from './analytics';
 import { PROFILES } from './sim';
 import type { Shock, World } from './world';
 
@@ -356,7 +355,7 @@ function carrierSignals(ix: ObsIndex, t: number): Signal[] {
   return out;
 }
 
-const lateThr = (s: ShipmentState) => MODE_SLA[primaryMode(s)].etaDriftH;
+const lateThr = (s: ShipmentState) => shipSla(s).etaDriftH;
 
 export function computeRadar(ix: ObsIndex, own: ShipmentState[], t: number, withAffected = true, withSeries = withAffected): RadarState {
   const signals: Signal[] = [];

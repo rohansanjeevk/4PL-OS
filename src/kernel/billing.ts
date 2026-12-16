@@ -24,6 +24,9 @@ export interface ClientRate {
   id: string;
   clientId: string;
   mode: Mode | 'any';
+  /** a lane's own rate (#99): applies only to legs from → to, before the mode's rate and the general one */
+  from?: string;
+  to?: string;
   basis: RateBasis;
   value: number; // a percentage for markup, otherwise an amount in ccy
   ccy: Ccy;
@@ -48,7 +51,27 @@ export interface ClientInvoice {
   gstInr: number;
   totalInr: number;
 }
+/** A credit note against an approved client invoice (#99): an amount before GST, with a reason; final once a person approves it. */
+export interface CreditNote {
+  id: string;
+  number: string;
+  invoiceId: string;
+  clientId: string;
+  amountInr: number; // before GST
+  gstInr: number;
+  totalInr: number;
+  reason: string;
+}
+export interface CreditNoteState extends CreditNote {
+  status: 'draft' | 'approved' | 'void';
+  draftedBy: string;
+  draftedAt: number;
+  decidedBy?: string;
+  decidedAt?: number;
+}
 export type BillingEvent =
+  | { type: 'CLIENT_CREDIT_DRAFTED'; note: CreditNote }
+  | { type: 'CLIENT_CREDIT_DECIDED'; creditId: string; decision: 'approved' | 'void' }
   | { type: 'CLIENT_RATE_SET'; rate: ClientRate; removed?: boolean }
   | { type: 'CLIENT_INVOICE_DRAFTED'; invoice: ClientInvoice }
   | { type: 'CLIENT_INVOICE_DECIDED'; invoiceId: string; decision: 'approved' | 'void' };
@@ -59,6 +82,20 @@ export interface ClientInvoiceState extends ClientInvoice {
   draftedAt: number;
   decidedBy?: string;
   decidedAt?: number;
+  credits: CreditNoteState[];
+  /** approved credit notes, before GST */
+  creditedInr: number;
+}
+/** Why a credit note cannot be raised: the invoice must be approved, and credits (not voided) may not exceed its subtotal. */
+export function creditErrors(inv: Pick<ClientInvoiceState, 'status' | 'subtotalInr' | 'credits'> | undefined, amountInr: number, reason: string): string[] {
+  const err: string[] = [];
+  if (!inv) return ['No such invoice.'];
+  if (inv.status !== 'approved') err.push('Credit notes are raised only against an approved invoice.');
+  if (!(amountInr > 0)) err.push('The amount must be above 0.');
+  if (!reason.trim()) err.push('Give a reason.');
+  const used = inv.credits.filter((c) => c.status !== 'void').reduce((a, c) => a + c.amountInr, 0);
+  if (amountInr > inv.subtotalInr - used + 0.005) err.push(`At most ₹${Math.max(0, inv.subtotalInr - used).toLocaleString('en-IN', { maximumFractionDigits: 2 })} can still be credited on this invoice.`);
+  return err;
 }
 export function projectBilling(events: KernelEvent[]) {
   const rates = new Map<string, ClientRate>();
@@ -67,7 +104,19 @@ export function projectBilling(events: KernelEvent[]) {
     if (e.type === 'CLIENT_RATE_SET') {
       if (e.removed) rates.delete(e.rate.id);
       else rates.set(e.rate.id, e.rate);
-    } else if (e.type === 'CLIENT_INVOICE_DRAFTED') inv.set(e.invoice.id, { ...e.invoice, status: 'draft', draftedBy: e.actor, draftedAt: e.occurredAt });
+    } else if (e.type === 'CLIENT_INVOICE_DRAFTED') inv.set(e.invoice.id, { ...e.invoice, status: 'draft', draftedBy: e.actor, draftedAt: e.occurredAt, credits: [], creditedInr: 0 });
+    else if (e.type === 'CLIENT_CREDIT_DRAFTED') {
+      const x = inv.get(e.note.invoiceId);
+      // a note that fails the checks is ignored, whoever wrote it
+      if (x && !x.credits.some((c) => c.id === e.note.id) && !creditErrors(x, e.note.amountInr, e.note.reason).length) x.credits.push({ ...e.note, status: 'draft', draftedBy: e.actor, draftedAt: e.occurredAt });
+    } else if (e.type === 'CLIENT_CREDIT_DECIDED') {
+      for (const x of inv.values()) {
+        const c = x.credits.find((n) => n.id === e.creditId);
+        if (!c) continue;
+        if (c.status === 'draft' || (c.status === 'approved' && e.decision === 'void')) Object.assign(c, { status: e.decision, decidedBy: e.actor, decidedAt: e.occurredAt });
+        x.creditedInr = x.credits.filter((n) => n.status === 'approved').reduce((a, n) => a + n.amountInr, 0);
+      }
+    }
     else if (e.type === 'CLIENT_INVOICE_DECIDED') {
       const x = inv.get(e.invoiceId);
       if (x && x.status === 'draft') Object.assign(x, { status: e.decision, decidedBy: e.actor, decidedAt: e.occurredAt });
@@ -90,11 +139,16 @@ export interface Revenue {
   complete: boolean;
   missing: string[]; // what is not covered, in words
 }
-/** The rate in force for a client, mode and moment: the latest one already valid, a mode's own rate before a general one. */
-function pick(rates: ClientRate[], clientId: string, mode: Mode, at: number, fee: boolean): ClientRate | null {
+/**
+ * The rate in force for a client, mode, lane and moment: the latest one already valid. A lane's own rate comes
+ * before the mode's, and the mode's before a general one. For a fee per shipment the lane is origin → destination.
+ */
+export function pick(rates: ClientRate[], clientId: string, mode: Mode, at: number, fee: boolean, lane?: { from: string; to: string }): ClientRate | null {
   const ok = rates.filter((r) => r.clientId === clientId && r.validFrom <= at && (r.basis === 'perShipment') === fee);
-  const own = ok.filter((r) => r.mode === mode).sort((a, b) => b.validFrom - a.validFrom)[0];
-  return own ?? ok.filter((r) => r.mode === 'any').sort((a, b) => b.validFrom - a.validFrom)[0] ?? null;
+  const latest = (xs: ClientRate[]) => xs.sort((a, b) => b.validFrom - a.validFrom)[0];
+  const onLane = lane ? latest(ok.filter((r) => r.from === lane.from && r.to === lane.to && (r.mode === mode || r.mode === 'any'))) : undefined;
+  const general = ok.filter((r) => r.from == null);
+  return onLane ?? latest(general.filter((r) => r.mode === mode)) ?? latest(general.filter((r) => r.mode === 'any')) ?? null;
 }
 /**
  * What the client is charged for a shipment. `legCostInr` gives the contract cost of a leg (null when no
@@ -106,14 +160,14 @@ export function revenueFor(s: ShipmentState, rates: ClientRate[], legCostInr: (l
   if (!mine.length) return null;
   const out: Revenue = { inr: 0, lines: [], complete: true, missing: [] };
   const mainMode: Mode = s.legs.some((l) => l.mode === 'ocean') ? 'ocean' : s.legs.some((l) => l.mode === 'air') ? 'air' : (s.legs[0]?.mode ?? 'road');
-  const fee = pick(mine, s.plan.clientId, mainMode, at, true);
+  const fee = pick(mine, s.plan.clientId, mainMode, at, true, { from: s.plan.origin, to: s.plan.destination });
   if (fee) {
     const v = conv(fee.value, fee.ccy, 'INR');
     out.inr += v;
     out.lines.push({ legSeq: null, inr: v, how: `Fee per shipment, ${money(v)}` });
   }
   for (const l of s.legs) {
-    const r = pick(mine, s.plan.clientId, l.mode, at, false);
+    const r = pick(mine, s.plan.clientId, l.mode, at, false, l);
     const name = `Leg ${l.seq} (${MODE_LABEL[l.mode].toLowerCase()})`;
     if (!r) {
       // a flat fee per shipment can be the whole arrangement; without one, the leg is simply not covered
@@ -147,6 +201,7 @@ export function revenueFor(s: ShipmentState, rates: ClientRate[], legCostInr: (l
       how = `${name}: ${Math.round(km).toLocaleString('en-IN')} km at ${money(conv(r.value, r.ccy, 'INR'))}`;
     }
     if (v != null) {
+      if (r.from) how += ' (lane rate)';
       out.inr += v;
       out.lines.push({ legSeq: l.seq, inr: v, how });
     }

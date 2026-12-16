@@ -203,10 +203,10 @@ function TenderDetail({ r }: { r: RfqState }) {
                 Back to the suggested shares
               </Btn>
             )}
-            <Btn kind="solid" disabled={!k.canWrite || check.length > 0 || !suggested.length && !edited} onClick={approve}>
+            <Btn kind="solid" disabled={!k.can('RFQ_AWARDED') || check.length > 0 || !suggested.length && !edited} onClick={approve} title={k.can('RFQ_AWARDED') ? undefined : 'Awarding a tender needs admin access'}>
               Approve the award
             </Btn>
-            <Btn kind="ghost" disabled={!k.canWrite} onClick={() => k.rfqWrite({ type: 'RFQ_CANCELLED', rfqId: r.id, reason: note.trim() || 'Cancelled by a person' })}>
+            <Btn kind="ghost" disabled={!k.can('RFQ_CANCELLED')} onClick={() => k.rfqWrite({ type: 'RFQ_CANCELLED', rfqId: r.id, reason: note.trim() || 'Cancelled by a person' })}>
               Cancel the tender
             </Btn>
           </div>

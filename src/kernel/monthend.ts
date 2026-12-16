@@ -8,8 +8,8 @@
 // come assume the last 28 days' daily rate continues. Cost is never summed across measured and estimated
 // (rule 10): the cost of deliveries so far and the estimated cost of those still due are shown apart.
 import type { ExceptionState, ShipmentState } from './types';
-import { MODE_SLA } from './sla';
-import { primaryMode, type Filter } from './analytics';
+import { shipSla } from './sla';
+import { type Filter } from './analytics';
 import { wilson } from './metrics';
 import { rng } from './ids';
 
@@ -49,7 +49,7 @@ export const monthOf = (t: number) => {
   const to = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
   return { month: new Date(from).toISOString().slice(0, 7), from, to };
 };
-const grace = (s: ShipmentState) => MODE_SLA[primaryMode(s)].etaDriftH;
+const grace = (s: ShipmentState) => shipSla(s).etaDriftH;
 const inScope = (s: ShipmentState, f: Pick<Filter, 'client' | 'mode'>) => (!f.client || s.plan.clientId === f.client) && (!f.mode || s.modes.includes(f.mode));
 /** A delay in hours at quantile u from a 21-point grid (0, 5%, …, 100%), linear between points. */
 export function delayAtU(grid: number[], u: number): number {

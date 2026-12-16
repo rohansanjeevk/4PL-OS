@@ -9,7 +9,7 @@ import { conv } from './audit';
 import type { PlanState } from './ops';
 import type { StagingItem } from './intake';
 import { DEFAULT_COST } from './twin';
-import { MODE_SLA } from './sla';
+import { shipSla } from './sla';
 import { PARTY } from './ref';
 
 const H = 36e5;
@@ -76,8 +76,7 @@ export function valueDelivered(
     const done = p.perShip.filter((x) => ctx.shipments.get(x.sid)?.actualDelivery);
     const late = done.filter((x) => {
       const s = ctx.shipments.get(x.sid)!;
-      const mode = s.modes.includes('ocean') ? 'ocean' : s.modes.includes('air') ? 'air' : 'road';
-      return (s.actualDelivery! - s.plannedEta) / H > MODE_SLA[mode].etaDriftH;
+      return (s.actualDelivery! - s.plannedEta) / H > shipSla(s).etaDriftH;
     }).length;
     const expected = done.reduce((s, x) => s + x.pBase, 0);
     planItems.push({

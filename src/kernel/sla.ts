@@ -16,6 +16,28 @@ export const MODE_SLA: Record<Mode, ModeThresholds> = {
   warehouse: { etaDriftH: 24, milestoneGraceH: 24 },
 };
 
+/** Per-lane overrides of the mode thresholds, keyed `mode|from|to` (#99). Filled by applySla from SLA_SET events. */
+export const LANE_SLA: Record<string, Partial<ModeThresholds>> = {};
+export const laneSlaKey = (mode: Mode, from: string, to: string) => `${mode}|${from}|${to}`;
+/** The thresholds for one leg: its lane's own values where set, its mode's otherwise. */
+export function legSla(l: { mode: Mode; from: string; to: string }): ModeThresholds {
+  const o = LANE_SLA[laneSlaKey(l.mode, l.from, l.to)];
+  return o ? { ...MODE_SLA[l.mode], ...o } : MODE_SLA[l.mode];
+}
+const mainMode = (modes: Mode[]): Mode => (modes.includes('ocean') ? 'ocean' : modes.includes('air') ? 'air' : modes.includes('road') ? 'road' : 'warehouse');
+/** A shipment's main-leg lane override, if the team set one (more specific than any mode-level tuning). */
+export function shipLaneOverride(s: { modes: Mode[]; legs: { mode: Mode; from: string; to: string }[] }): Partial<ModeThresholds> | undefined {
+  const m = mainMode(s.modes ?? []);
+  const l = s.legs?.find((x) => x.mode === m);
+  return l ? LANE_SLA[laneSlaKey(l.mode, l.from, l.to)] : undefined;
+}
+/** The thresholds for a whole shipment: those of its main leg (the first leg of its main mode). */
+export function shipSla(s: { modes: Mode[]; legs: { mode: Mode; from: string; to: string }[] }): ModeThresholds {
+  const m = mainMode(s.modes ?? []);
+  const l = s.legs?.find((x) => x.mode === m);
+  return l ? legSla(l) : MODE_SLA[m];
+}
+
 export interface ClientProfile {
   ackH: Record<Severity, number>;
   resolveH: Record<Severity, number>;
@@ -47,9 +69,10 @@ export const defaultProfile = (tier: string) => DEFAULT_PROFILES[tier];
 
 export type SlaEvent =
   | { type: 'SLA_SET'; scope: 'mode'; key: Mode; values: Partial<ModeThresholds> | null }
+  | { type: 'SLA_SET'; scope: 'lane'; key: string; values: Partial<ModeThresholds> | null }
   | { type: 'SLA_SET'; scope: 'tier'; key: string; values: Partial<ClientProfile> | null };
 export interface SlaChange {
-  scope: 'mode' | 'tier';
+  scope: 'mode' | 'tier' | 'lane';
   key: string;
   at: number;
   actor: string;
@@ -76,12 +99,17 @@ export function applySla(events: { type: string; recordedAt: number; actor: stri
   for (const m of Object.keys(DEFAULT_MODE) as Mode[]) MODE_SLA[m] = clone(DEFAULT_MODE[m]);
   for (const k of Object.keys(CLIENT_PROFILES)) if (!DEFAULT_PROFILES[k]) delete CLIENT_PROFILES[k];
   for (const k of Object.keys(DEFAULT_PROFILES)) CLIENT_PROFILES[k] = clone(DEFAULT_PROFILES[k]);
+  for (const k of Object.keys(LANE_SLA)) delete LANE_SLA[k];
   const log: SlaChange[] = [];
   for (const e0 of events) {
     if (e0.type !== 'SLA_SET') continue;
     const e = e0 as unknown as SlaEvent & { recordedAt: number; actor: string };
     if (e.scope === 'mode' && DEFAULT_MODE[e.key]) MODE_SLA[e.key] = e.values ? { ...MODE_SLA[e.key], ...cleanMode(e.values) } : clone(DEFAULT_MODE[e.key]);
-    else if (e.scope === 'tier' && DEFAULT_PROFILES[e.key]) CLIENT_PROFILES[e.key] = e.values ? { ...CLIENT_PROFILES[e.key], ...cleanProfile(e.values) } : clone(DEFAULT_PROFILES[e.key]);
+    else if (e.scope === 'lane' && /^(ocean|air|road|warehouse)\|[^|]+\|[^|]+$/.test(e.key)) {
+      const v = e.values ? cleanMode(e.values) : null;
+      if (v && Object.keys(v).length) LANE_SLA[e.key] = { ...(LANE_SLA[e.key] ?? {}), ...v };
+      else delete LANE_SLA[e.key];
+    } else if (e.scope === 'tier' && DEFAULT_PROFILES[e.key]) CLIENT_PROFILES[e.key] = e.values ? { ...CLIENT_PROFILES[e.key], ...cleanProfile(e.values) } : clone(DEFAULT_PROFILES[e.key]);
     else continue;
     log.push({ scope: e.scope, key: e.key, at: e.recordedAt, actor: e.actor, reset: !e.values });
   }

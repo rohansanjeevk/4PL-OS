@@ -182,7 +182,7 @@ function Invoices() {
         <div className="ml-auto flex flex-wrap gap-2">
           <Btn
             kind="solid"
-            disabled={!clean.length || !!busy || !k.canWrite}
+            disabled={!clean.length || !!busy || !k.can('INVOICE_APPROVED')}
             onClick={async () => {
               setBusy('Approving…');
               try {
@@ -408,7 +408,7 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
       <div className="flex flex-wrap items-center gap-2 border-t border-line bg-panel px-4 py-2">
         {sodBlocked && (inv.status === 'Clean' || inv.status === 'Review' || inv.status === 'Disputed') && <span className="w-full text-[12px] text-amber">You published a rate card this invoice is checked against within the last 7 days, so someone else must approve it (separation of duties).</span>}
         {inv.status === 'Clean' && (
-          <Btn kind="solid" disabled={busy || sodBlocked || !k.canWrite} onClick={() => run(() => k.approveInvoice(inv, inv.total, 'Matched contract and events'))}>
+          <Btn kind="solid" disabled={busy || sodBlocked || !k.can('INVOICE_APPROVED')} onClick={() => run(() => k.approveInvoice(inv, inv.total, 'Matched contract and events'))}>
             Approve {money(inv.total, inv.ccy)}
           </Btn>
         )}

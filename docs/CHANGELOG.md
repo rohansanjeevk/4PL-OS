@@ -14,6 +14,17 @@ Part of #95. The scheduled worker asks the ocean carriers' DCSA Track & Trace 2.
 
 Part of #11. A Supabase Edge Function (`supabase/functions/worker`, logic in `server/worker`) runs every 15 minutes over each team's **live** workspace: radar warnings (`RADAR_RAISED`) and ops room plans (`OPS_PLAN`) waiting for a person. It never approves or orders anything. Claude has a team budget for unattended calls (`WORKER_DAILY_BUDGET_USD`, default $5), and the room uses its rules without it. Runs are recorded in `worker_runs`, with an open health check watched by the **Worker health** workflow. Migration `20261216000000_worker.sql`: `docs.written_by` and `ai_calls.user_id` may be empty for the worker's writes, `ai_calls.unattended`, and `worker_runs`. The radar's exception list moved into `radar.ts` (`radarHits`, `radarRaisedAt`), so the browser and the worker share one definition. Tests: 8 backend tests (a port strike on a live fixture team, repeat runs, practice data untouched, Claude within and past the budget, run visibility, the HTTP secret and health)
 
+## 0.33.0 – known gaps closed: lane SLAs and rates, credit notes, role permissions (2026-12-16)
+
+Closes #99.
+
+- **SLA values per lane.** Sim & data → Lane overrides: a lane can have its own ETA drift, milestone grace and customs time (`SLA_SET` with scope `lane`, key `mode|from|to`). Legs use `legSla(l)`, shipments the lane of their main leg via `shipSla(s)`; every screen and rule that read `MODE_SLA[...]` for a shipment or leg now reads these. The Evolution features keep the mode value so the frozen harness is unchanged.
+- **Client rates per lane.** A client rate can name a lane; the lane's rate is used before the mode's, and the mode's before the general one. Invoice lines say "(lane rate)".
+- **Credit notes.** Against an approved client invoice: an amount before GST and a reason, final once a person approves (`CLIENT_CREDIT_DRAFTED`, `CLIENT_CREDIT_DECIDED`). Credits may not exceed the invoice subtotal; a failing note in the log is ignored.
+- **Role permissions per action** (`kernel/roles.ts`). Viewers write nothing; contributors run the day; admins also change agreed values and approve money (SLA, lateness, rates, rate cards, FX, reference data, client invoice and credit approvals, carrier invoice approvals and settlements, tender awards, promoting code, adopting a strategy). The kernel refuses what the role does not allow in `put`, whatever the screen did; screens disable it with `k.can(type)`. An admin can see the app as a contributor or viewer (Sim & data → Roles), with a reminder in the top bar.
+- Fix: a tender award with shares rounded to 4 decimals could be refused as over capacity (0.31.0).
+- Tests: `gaps99test` (25 assertions) and `roles.spec.ts`.
+
 ## 0.32.0 – review after each incident (2026-12-16)
 
 Published artifact version: `1797415211-500d`. Closes #98.

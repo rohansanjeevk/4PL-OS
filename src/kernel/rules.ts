@@ -1,6 +1,6 @@
 import type { ExceptionState, KernelEvent, Mode, Severity, ShipmentState } from './types';
 import { CLIENT, LOC, MILESTONE_LABEL } from './ref';
-import { CLIENT_PROFILES, MODE_SLA } from './sla';
+import { CLIENT_PROFILES, MODE_SLA, legSla, shipLaneOverride } from './sla';
 import { H } from './ids';
 import { active } from './config';
 
@@ -40,7 +40,7 @@ export const RULES: Rule[] = [
     name: 'Delivery ETA drift',
     evaluate(s) {
       if (s.actualDelivery) return [];
-      const lim = active().rules.etaDriftH[primaryMode(s)] ?? MODE_SLA[primaryMode(s)].etaDriftH;
+      const lim = shipLaneOverride(s)?.etaDriftH ?? active().rules.etaDriftH[primaryMode(s)] ?? MODE_SLA[primaryMode(s)].etaDriftH;
       if (s.driftH <= lim) return [];
       const sev: Severity = s.driftH > lim * 6 ? 'critical' : s.driftH > lim * 3 ? 'high' : 'medium';
       return [
@@ -67,7 +67,7 @@ export const RULES: Rule[] = [
         for (const m of l.milestones) {
           if (m.act != null) continue;
           if (flat.indexOf(m) < lastAct) continue; // a later milestone was reported: that's a data gap, not a delay
-          const grace = MODE_SLA[l.mode].milestoneGraceH * H;
+          const grace = legSla(l).milestoneGraceH * H;
           if (m.est != null && m.est > now) return [];
           if (now <= m.plannedAt + grace) return [];
           const lateH = (now - m.plannedAt) / H;
@@ -126,7 +126,7 @@ export const RULES: Rule[] = [
         if (flat.indexOf(cc) < lastAct) continue;
         const arr = l.milestones.find((m) => m.code === 'DISCHARGED' && m.act != null) ?? l.milestones.find((m) => m.code === 'ARRIVED' && m.act != null);
         if (!arr?.act) continue;
-        const lim = (MODE_SLA[l.mode].customsH ?? 48) * H;
+        const lim = (legSla(l).customsH ?? 48) * H;
         if (now - arr.act <= lim) continue;
         hits.push({
           legSeq: l.seq,

@@ -15,9 +15,9 @@ import { practiceHistory } from './precedent';
 import { makeSeal } from './chain';
 import { docHits, projectDocs, type Doc, type Mismatch } from './docs';
 import { projectNotices, type NoticeRecord } from './client';
-import { applySla, MODE_SLA, type SlaChange } from './sla';
+import { applySla, type SlaChange, shipSla } from './sla';
+import { allows, lower, refused, RoleError, type Role } from './roles';
 import { projectReviews, reviewEventId, reviewPlan, toRecord, type RecordedReview } from './review';
-import { primaryMode } from './analytics';
 import { cleanFilter, projectViews, type SavedView, type ViewPage } from './views';
 import { projectPlaybooks } from './playbooks';
 import { projectForecasts, type KeptForecast, type MonthEnd } from './monthend';
@@ -33,7 +33,7 @@ import { runModule } from './sandbox';
 import type { RuleHit } from './rules';
 import { sources } from './sources';
 import { applyReference, type Client, type CustomRef, type Location, type Party } from './ref';
-import { draftInvoice, projectBilling, revenueFor, type BillRow, type ClientInvoiceState, type ClientRate } from './billing';
+import { creditErrors, draftInvoice, projectBilling, revenueFor, type BillRow, type ClientInvoiceState, type ClientRate } from './billing';
 import { conv } from './audit';
 import { inWorkspace, manualLegs, projectReference, projectWork, stampWorkspace, type Handover, type NewShipment, type Workspace } from './work';
 import { decisionEvents, projectPlans, type Plan, type PlanState } from './ops';
@@ -96,6 +96,14 @@ export interface KernelApi {
   withdrawTender: (t: TenderState) => Promise<void>;
   bookLoad: (load: LoadState) => Promise<string>;
   isAdmin: boolean;
+  /** the role in force: the signed-in role, or a lower one an admin is previewing (kernel/roles.ts) */
+  role: Role;
+  /** the signed-in role, before any preview */
+  actualRole: Role;
+  /** an admin can see the app as a contributor or viewer; null returns to their own role */
+  setPreviewRole: (r: Role | null) => void;
+  /** whether the role in force may write this event type */
+  can: (eventType: string) => boolean;
   rateCards: Map<string, CardState>;
   fxEntries: { ccy: Ccy; rate: number; date: number; by: string; at: number }[];
   invoices: InvoiceState[];
@@ -156,6 +164,9 @@ export interface KernelApi {
   claimStep: (claimId: string, shipmentId: string, step: { type: 'CLAIM_NOTICE_SENT' | 'CLAIM_FILED'; ref?: string; amount?: number } | { type: 'CLAIM_SETTLED'; recovered: number; ccy: Ccy; note?: string } | { type: 'CLAIM_CLOSED'; outcome: 'rejected' | 'withdrawn'; note?: string }) => Promise<void>;
   saveClientRate: (r: ClientRate, removed?: boolean) => Promise<void>;
   draftClientInvoice: (clientId: string, from: number, to: number, gstPct: number) => Promise<string | null>;
+  /** a credit note against an approved client invoice; returns the reasons it was refused, if any */
+  raiseCreditNote: (invoiceId: string, amountInr: number, reason: string) => Promise<string[]>;
+  decideCreditNote: (creditId: string, decision: 'approved' | 'void') => Promise<void>;
   decideClientInvoice: (invoiceId: string, decision: 'approved' | 'void') => Promise<void>;
   createShipment: (n: NewShipment) => Promise<string>;
   setShipmentRef: (shipmentId: string, key: string, value: string) => Promise<void>;
@@ -194,7 +205,7 @@ export interface KernelApi {
   keepForecast: (m: MonthEnd, scope: { client?: string; mode?: string }) => Promise<void>;
   tickStep: (x: ExceptionState, step: number, done: boolean) => Promise<void>;
   /** change an SLA row (mode thresholds or a client tier's clocks); null puts it back to the default */
-  setSla: (scope: 'mode' | 'tier', key: string, values: Record<string, unknown> | null) => Promise<void>;
+  setSla: (scope: 'mode' | 'tier' | 'lane', key: string, values: Record<string, unknown> | null) => Promise<void>;
   notices: NoticeRecord[];
   /** record a client notice a person approved (nothing is sent from here); shipmentId '_client' for a weekly summary */
   approveNotice: (shipmentId: string, n: { clientId: string; kind: 'delay' | 'weekly'; subject: string; body: string; driftH?: number; periodFrom?: number; periodTo?: number; by: 'claude' | 'rules' }) => Promise<void>;
@@ -247,6 +258,23 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const [me, setMe] = useState('local-user');
   const [canWrite, setCanWrite] = useState(true);
   const [isAdmin, setIsAdmin] = useState(true);
+  const [previewRole, setPreviewRoleState] = useState<Role | null>(() => {
+    try {
+      const v = localStorage.getItem('fourpl-role-preview');
+      return v === 'viewer' || v === 'contributor' ? v : null;
+    } catch {
+      return null;
+    }
+  });
+  const setPreviewRole = useCallback((r: Role | null) => {
+    setPreviewRoleState(r);
+    try {
+      if (r && r !== 'admin') localStorage.setItem('fourpl-role-preview', r);
+      else localStorage.removeItem('fourpl-role-preview');
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
   const [names, setNames] = useState<Record<string, string>>({});
   const [autoSim, setAutoSimState] = useState(ls.get('fourpl.autoSim') !== '0');
   const [lastTick, setLastTick] = useState<number | null>(null);
@@ -633,8 +661,16 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const lateCost = useMemo(() => costModelFrom(lateness, undefined, (id) => nameOf(id)), [lateness, nameOf]);
 
+  const actualRole: Role = !canWrite ? 'viewer' : isAdmin ? 'admin' : 'contributor';
+  const role: Role = lower(actualRole, previewRole);
+  const roleRef = useRef(role);
+  roleRef.current = role;
+  const can = useCallback((t: string) => allows(role, t), [role]);
   const put = useCallback(async (path: string, data: Record<string, unknown>) => {
     if (!queue.current) throw new Error('not connected');
+    // role permissions, action by action: the kernel refuses what the role may not write, whatever the screen did
+    const no = refused(roleRef.current, data as Parameters<typeof refused>[1]);
+    if (no) throw new RoleError(no.type, roleRef.current);
     await queue.current.put(path, stampWorkspace(path, data, wsRef.current));
   }, []);
 
@@ -873,7 +909,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const all = archived.size ? new Map([...archived, ...shipments]) : shipments;
     for (const p of plans) {
       if (!p.decided || reviews.has(p.id)) continue;
-      const r = reviewPlan(p, all, (s) => MODE_SLA[primaryMode(s)].etaDriftH, now);
+      const r = reviewPlan(p, all, (s) => shipSla(s).etaDriftH, now);
       if (!r?.final) continue;
       writeEvent({ id: reviewEventId(p.id), aggregateId: p.id, shipmentId: '_ops', type: 'OPS_REVIEWED', planId: p.id, review: toRecord(r), occurredAt: now, recordedAt: now, source: 'system', actor: 'system' } as KernelEvent).catch(() => {});
     }
@@ -907,6 +943,18 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     return { id: evtId('manual', 'billing', key, t), aggregateId: '_billing', shipmentId: '_billing', occurredAt: t, recordedAt: t, source: 'manual' as const, actor: me };
   };
   const saveClientRate = (rate: ClientRate, removed = false) => writeEvent({ ...billEvent(`rate:${rate.id}`), type: 'CLIENT_RATE_SET', rate, ...(removed ? { removed } : {}) });
+  const raiseCreditNote = async (invoiceId: string, amountInr: number, reason: string) => {
+    const inv = billing.invoices.find((i) => i.id === invoiceId);
+    const amt = Math.round(amountInr * 100) / 100;
+    const err = creditErrors(inv, amt, reason);
+    if (err.length || !inv) return err;
+    const n = inv.credits.length + 1;
+    const gstInr = Math.round(amt * inv.gstPct) / 100;
+    const id = `CN${hash(`${invoiceId}:${n}:${Date.now()}`).slice(0, 9).toUpperCase()}`;
+    await writeEvent({ ...billEvent(`credit:${id}`), type: 'CLIENT_CREDIT_DRAFTED', note: { id, number: `CN-${inv.number.replace(/^INV-/, '')}-${n}`, invoiceId, clientId: inv.clientId, amountInr: amt, gstInr, totalInr: Math.round((amt + gstInr) * 100) / 100, reason: reason.trim().slice(0, 300) } });
+    return [];
+  };
+  const decideCreditNote = (creditId: string, decision: 'approved' | 'void') => writeEvent({ ...billEvent(`cdec:${creditId}:${decision}`), type: 'CLIENT_CREDIT_DECIDED', creditId, decision });
   const draftClientInvoice = async (clientId: string, from: number, to: number, gstPct: number) => {
     const b = billEvent(`inv:${clientId}`);
     const rows = [...shipments.values()].map(billRow);
@@ -1221,7 +1269,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     [writeEvent, me],
   );
   const setSla = useCallback(
-    async (scope: 'mode' | 'tier', key: string, values: Record<string, unknown> | null) => {
+    async (scope: 'mode' | 'tier' | 'lane', key: string, values: Record<string, unknown> | null) => {
       const t = Date.now();
       await writeEvent({ id: evtId('manual', 'sla', scope, key, t), aggregateId: '_sla', shipmentId: '_sla', type: 'SLA_SET', scope, key, values, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
     },
@@ -1354,7 +1402,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     loadNote,
     mode: backend?.mode ?? null,
     signOut: backend?.signOut,
-    canWrite,
+    canWrite: role !== 'viewer',
     now,
     events,
     shipments,
@@ -1395,7 +1443,11 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     respondTender,
     withdrawTender,
     bookLoad,
-    isAdmin,
+    isAdmin: role === 'admin',
+    role,
+    actualRole,
+    setPreviewRole,
+    can,
     archived,
     rateCards: auditP.cards,
     fxEntries: auditP.fx,
@@ -1479,6 +1531,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     clientInvoices: billing.invoices,
     billRow,
     saveClientRate,
+    raiseCreditNote,
+    decideCreditNote,
     draftClientInvoice,
     decideClientInvoice,
   };
