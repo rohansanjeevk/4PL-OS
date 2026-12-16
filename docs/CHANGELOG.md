@@ -8,7 +8,7 @@ Part of #11. A Supabase Edge Function (`supabase/functions/worker`, logic in `se
 
 ## 0.28.0 – capacity limits on recovery moves (2026-12-16)
 
-Closes #86.
+Published artifact version: `1797412843-8d73`. Closes #86.
 
 - Each recovery move takes up a named scarce resource: broker fast-track filings at a port, terminal priority moves, team-driver crews from a place. Defaults (4, 3 and 2 per incident) are assumptions until someone enters what is really available
 - The ops room enforces capacity in code alongside the budget, whoever chose the moves; the agents see the capacities on their board. Moves worth making but left out for lack of capacity are listed
