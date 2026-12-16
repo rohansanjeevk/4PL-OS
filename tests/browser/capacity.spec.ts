@@ -14,6 +14,7 @@ test('ops room plan shows capacity and reconvenes with a change', async ({ app }
   await expect(cap).toBeVisible({ timeout: 90_000 });
   await expect(cap).toContainText(/Broker fast-track filings|Terminal priority moves|Team-driver crews/);
   await expect(cap).toContainText('assumed');
+  await expect(main.locator('section[aria-label="How the moves were chosen"]')).toContainText(/Best set (within the limits|found in the time allowed)/);
   const input = cap.getByRole('textbox').first();
   await input.fill('0');
   await cap.getByRole('button', { name: 'Convene again with this capacity' }).click();

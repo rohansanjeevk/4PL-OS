@@ -43,6 +43,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `carrierscore.ts` | Carrier scorecards: five parts with evidence, weighted; suggested split by lane |
 | `boards.ts` | Personal boards: pins, order and sharing as events; charts from a question by rule |
 | `lateness.ts` | Cost of lateness per shipment: client penalties, stock-out and stoppage costs with sources; the flat fallback |
+| `select.ts` | Choosing recovery moves: exact branch and bound within budget and capacities, greedy baseline, value of more capacity or budget |
 | `client.ts` | Client updates: the client-safe tracking view, delay notices due, rule drafts and the fact check on rewrites, the weekly summary |
 | `docs.ts` | Shipping documents: rule and Claude readers with checked passages, differences from the booking, the DOC_MISMATCH exception |
 | `chain.ts` | Tamper evidence: per-shipment SHA-256 chains, seals, verification naming the first broken link, proof export |

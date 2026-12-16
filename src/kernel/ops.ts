@@ -3,6 +3,7 @@
 // money at stake, comms drafts the client notices, and the tower lead assembles a plan. Nothing happens
 // until a person approves it, or until it falls inside the limits they set for acting alone.
 // The numbers in a plan come from the twin, never from the language model.
+import { exact, greedy, marginal, type Item } from './select';
 import type { LateCost } from './lateness';
 import type { ExceptionState, KernelEvent, ShipmentState } from './types';
 import { CLIENT, LOC } from './ref';
@@ -75,8 +76,21 @@ export interface Plan {
   budgetInr: number;
   /** scarce capacity the moves draw on: what was available, where it came from, and how much the plan uses */
   resources?: { id: string; label: string; cap: number; used: number; source: 'default' | 'set' }[];
+  /** how the set of moves was chosen within the limits */
+  selection?: Selection;
   /** moves worth making that were left out because a resource ran out */
   cutForCapacity?: { id: string; ref: string; resource: string }[];
+}
+export interface Selection {
+  method: 'exact' | 'best found' | 'greedy';
+  value: number; // net value of the chosen set, INR, as if moves add up
+  greedyValue: number; // the same, taking the best moves one by one
+  bound: number; // the most any set could be worth (equals value when exact)
+  ms: number;
+  nodes: number;
+  extra: { resource: string; label: string; value: number }[]; // what one more unit of each fully used resource is worth
+  budgetStep: number;
+  budgetValue: number; // what that much more budget is worth
 }
 export type OpsEvent =
   | { type: 'MITIGATION'; kind: LeverKind; legSeq: number; costInr: number; planId: string }
@@ -107,14 +121,11 @@ export const DEFAULT_LIMITS: Limits = { level: 1, perActionInr: 15000, perIncide
 /** what the room may do without asking: small, clearly worthwhile moves, up to a ceiling */
 export function withinLimits(plan: Plan, lim: Limits): string[] {
   if (lim.level < 2) return [];
-  let spent = 0;
-  const out: string[] = [];
-  for (const a of [...plan.actions].sort((x, y) => y.avoidedInr - y.costInr - (x.avoidedInr - x.costInr))) {
-    if (a.costInr > lim.perActionInr || a.avoidedInr < a.costInr || spent + a.costInr > lim.perIncidentInr) continue;
-    spent += a.costInr;
-    out.push(a.id);
-  }
-  return out;
+  // only moves that pay for themselves and are within the per-move limit; the best set of them within the
+  // per-incident limit and the plan's capacities
+  const caps = new Map((plan.resources ?? []).map((r) => [r.id, r.cap]));
+  const items = plan.actions.filter((a) => a.costInr <= lim.perActionInr && a.avoidedInr >= a.costInr).map((a) => ({ id: a.id, value: Math.max(1, a.avoidedInr - a.costInr), cost: a.costInr, uses: a.uses ?? [] }));
+  return exact(items, { budget: lim.perIncidentInr, capacity: (r) => caps.get(r) ?? defaultCapacity(r) }).ids;
 }
 
 /** how a decided plan is turning out, from deliveries since */
@@ -273,27 +284,33 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
     ruleDesk('carrier');
     ruleDesk('customs');
   }
-  // the budget and the capacity limits are enforced in code, whoever chose
-  let spent = 0;
-  const trimmed: string[] = [];
+  // the budget and the capacity limits are enforced in code, whoever chose: the best set of the moves
+  // chosen, found exactly (kernel/select.ts), with greedy as the baseline it must match or beat
+  const items: Item[] = options
+    .filter((o) => picked.has(o.id))
+    // a move kept to protect a premium client, though it costs more than it avoids, counts as worth ₹1 so it stays when it fits
+    .map((o) => ({ id: o.id, value: Math.max(1, o.avoidedInr - o.costInr), cost: o.costInr, uses: o.uses }));
+  const lim = { budget: ctx.budgetInr, capacity: capOf };
+  const sel = exact(items, lim);
+  const base = greedy(items, lim);
+  const keep = new Set(sel.ids);
   const used = new Map<string, number>();
+  for (const it of items) if (keep.has(it.id)) for (const u of it.uses) used.set(u.resource, (used.get(u.resource) ?? 0) + u.qty);
+  const spent = sel.cost;
+  const trimmed: string[] = [];
   const cutForCapacity: { id: string; ref: string; resource: string }[] = [];
   for (const o of options) {
-    if (!picked.has(o.id)) continue;
+    if (!picked.has(o.id) || keep.has(o.id)) continue;
+    picked.delete(o.id);
     const full = o.uses.find((u) => (used.get(u.resource) ?? 0) + u.qty > capOf(u.resource));
-    if (full) {
-      picked.delete(o.id);
-      cutForCapacity.push({ id: o.id, ref: o.ref, resource: full.resource });
-    } else if (spent + o.costInr > ctx.budgetInr) {
-      picked.delete(o.id);
-      trimmed.push(o.ref);
-    } else {
-      spent += o.costInr;
-      for (const u of o.uses) used.set(u.resource, (used.get(u.resource) ?? 0) + u.qty);
-    }
+    if (full) cutForCapacity.push({ id: o.id, ref: o.ref, resource: full.resource });
+    else trimmed.push(o.ref);
   }
+  const mg = items.length ? marginal(items, lim, sel) : { perResource: [], budgetStep: 100_000, budgetValue: 0 };
+  const selection: Selection = { method: sel.method, value: Math.round(sel.value), greedyValue: Math.round(base.value), bound: Math.round(sel.bound), ms: sel.ms, nodes: sel.nodes, extra: mg.perResource.map((x) => ({ resource: x.resource, label: resourceLabel(x.resource), value: Math.round(x.value) })), budgetStep: mg.budgetStep, budgetValue: Math.round(mg.budgetValue) };
   if (cutForCapacity.length) say({ agent: 'lead', byRule: true, text: `Left out for lack of capacity: ${cutForCapacity.map((c) => `${c.ref} (${resourceLabel(c.resource).toLowerCase()} all taken)`).join(', ')}.` });
-  if (trimmed.length) say({ agent: 'finance', byRule: true, text: `Trimmed to the ${inr(ctx.budgetInr)} budget: dropped the lowest-value moves (${[...new Set(trimmed)].join(', ')}).` });
+  if (trimmed.length) say({ agent: 'finance', byRule: true, text: `Trimmed to the ${inr(ctx.budgetInr)} budget: left out ${[...new Set(trimmed)].join(', ')}, keeping the set of moves worth the most.` });
+  if (items.length && sel.value > base.value + 1) say({ agent: 'finance', byRule: true, text: `The best set within the limits is worth ${inr(sel.value)} net, against ${inr(base.value)} taking the best moves one by one.` });
 
   const actions = options.filter((o) => picked.has(o.id)).map((o) => ({ ...o, ...picked.get(o.id)! }));
   const mods: Mods = new Map();
@@ -368,6 +385,7 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
     perShip,
     exceptions: open,
     budgetInr: ctx.budgetInr,
+    selection,
     resources: resIds.map((id) => ({ id, label: resourceLabel(id), cap: capOf(id), used: used.get(id) ?? 0, source: ctx.capacity?.[id] != null ? 'set' : 'default' })),
     cutForCapacity,
   };

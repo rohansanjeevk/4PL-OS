@@ -6,6 +6,19 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 Part of #11. A Supabase Edge Function (`supabase/functions/worker`, logic in `server/worker`) runs every 15 minutes over each team's **live** workspace: radar warnings (`RADAR_RAISED`) and ops room plans (`OPS_PLAN`) waiting for a person. It never approves or orders anything. Claude has a team budget for unattended calls (`WORKER_DAILY_BUDGET_USD`, default $5), and the room uses its rules without it. Runs are recorded in `worker_runs`, with an open health check watched by the **Worker health** workflow. Migration `20261216000000_worker.sql`: `docs.written_by` and `ai_calls.user_id` may be empty for the worker's writes, `ai_calls.unattended`, and `worker_runs`. The radar's exception list moved into `radar.ts` (`radarHits`, `radarRaisedAt`), so the browser and the worker share one definition. Tests: 8 backend tests (a port strike on a live fixture team, repeat runs, practice data untouched, Claude within and past the budget, run visibility, the HTTP secret and health)
 
+## 0.29.0 – exact choice of recovery moves (2026-12-16)
+
+Closes #87.
+
+- The ops room chooses the set of moves worth the most within the budget and the capacity limits by a small branch and bound in the browser (no new dependency), instead of taking the best moves one by one. Greedy stays as the baseline: the search starts from it, so it is never worse, and the plan shows both values
+- If the search stops at its time or node limit it says so and gives the most any set could be worth
+- The plan says what one more unit of each fully used resource, and ₹1 lakh more budget, would be worth, by solving again
+- Acting within limits uses the same search over the moves that pay for themselves
+- The choice treats moves as adding up; the forecast still runs the chosen moves together through the twin, and the plan says so. A move kept to protect a premium client although it costs more than it avoids counts as worth ₹1, so it stays when it fits
+- The plan's capacity list shows the resources in use first, the rest on request
+- New `kernel/select.ts`
+- Tests: `selecttest` (11: brute-force agreement on 60 random cases, the case where greedy loses, an early stop with its bound)
+
 ## 0.28.0 – capacity limits on recovery moves (2026-12-16)
 
 Published artifact version: `1797412843-8d73`. Closes #86.
