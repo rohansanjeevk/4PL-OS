@@ -16,7 +16,7 @@ Part of #11. A Supabase Edge Function (`supabase/functions/worker`, logic in `se
 
 ## 0.35.0 – emissions per shipment for clients and in tenders (2026-12-16)
 
-Closes #101.
+Published artifact version: `1797416941-14e6`. Closes #101.
 
 - Emissions per shipment were already worked out once (`kernel/carbon.ts`, the `co2` measure in `kernel/metrics.ts`: tonne-km × an indicative intensity per mode plus handling at hubs, on the structure of ISO 14083 and the GLEC Framework) and shown on the shipment, in Analytics → Emissions, on ops room moves and in the consolidation finder.
 - New: the client tracking view shows each shipment's estimated CO2e (no money field is added), and the weekly summary gives the week's deliveries' total, saying it is an estimate from distance, weight and indicative factors, not carrier-reported figures.
