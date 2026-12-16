@@ -92,7 +92,7 @@ export function chargeFromText(t: string): ChargeCode {
   if (/thc|terminal/.test(s)) return 'THC';
   if (/delivery order|\bdo\b|d\.o\./.test(s)) return 'DO';
   if (/doc|b\/l fee|bl fee|awb fee/.test(s)) return 'DOC';
-  if (/freight|transport|haulage|trucking|base|line haul|carriage|ocean|air/.test(s)) return 'BASE';
+  if (/freight|transport|haulage|trucking|base|line ?haul|carriage|ocean|air/.test(s)) return 'BASE';
   return 'OTHER';
 }
 

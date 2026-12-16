@@ -191,6 +191,26 @@ Setting it up (done once; the code session does this with the owner's Supabase s
 3. Vault secrets `worker_url` (the function URL) and `worker_secret` (the same random value), then run
    `scripts/worker-schedule.sql` once. Nothing secret is in that file or in a migration.
 
+### EDI and file drops
+
+Each run also reads the files waiting in the team's inbox folder of the private Storage bucket `edi`
+(`<team_id>/inbox/`), writes what they say, and moves each file to `processed/` or `rejected/`. Every file is
+logged in `edi_files` with its hash, so a file dropped twice is read once; files are never deleted
+(`server/edi`, issue #105). Partners drop files through Storage's S3-compatible endpoint; a person can upload in
+the Supabase dashboard. An SFTP bridge comes later.
+
+- **Status files:** EDIFACT IFTSTA (ocean) and X12 214 (road). A status becomes a milestone only by the same
+  rule as carrier tracking (`server/carriers/match.ts`): its references point to exactly one shipment, the
+  sender is the carrier on that leg, the status maps (`EDI_CODE` in `kernel/ref.ts`), and it happened at the
+  milestone's own place. Everything else (an unknown reference, status, place or time zone) goes to the intake
+  queue for a person. Progress notes and empty container moves are left out. The code maps come from published
+  guides (Hapag-Lloyd's IFTSTA D99B guide, C.H. Robinson's and ArcBest's 214 specs); check them against each
+  sender's own guide.
+- **Invoices:** EDIFACT INVOIC, X12 210 and CSV (carrier, invoice, date, currency, reference, description,
+  amount) become `INVOICE_RECEIVED` for the freight audit, where the three-way match and a person decide.
+- **Rejected files** get a reason that names the problem: a segment count, a control number that does not
+  match, a cut-off file, an unknown carrier or currency, lines that do not add up to the total.
+
 ### Alerts with approve and reject links
 
 When the worker drafts an ops plan, each contributor and admin in the team gets an alert with their own link

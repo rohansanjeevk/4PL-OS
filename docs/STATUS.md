@@ -43,6 +43,15 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 - **2026-12-16 · artifact** – Exact selection (#87): new `kernel/select.ts` (`greedy`, `exact`, `marginal`). `Plan` gains `selection` {method, value, greedyValue, bound, ms, nodes, extra, budgetStep, budgetValue}; `withinLimits` now uses `exact` over the plan's paying moves and capacities.
 - **2026-12-16 · artifact** – Capacity limits (#86): `Candidate` (mitigate.ts) gains `uses: {resource, qty}[]`; `mitigate.ts` exports `resourceOf`, `resourceLabel`, `defaultCapacity`, `RESOURCE_KIND`. `convene` context gains optional `capacity: Record<resource, number>`; `Plan` gains `resources` and `cutForCapacity`. The scheduled worker can leave `capacity` out (defaults apply).
 - **2026-12-16 · artifact** – Cost of lateness (#85): new event `LATENESS_SET` {scope 'client'|'site', key, values {perDay?, perLate?, cap?, stockoutPerLineDay?, stoppagePerDay?, note?} | null} (shipmentId `_lateness`). `CostModel` (twin.ts) gains optional `of(s)`; `TwinShip` gains `lateCost` and `exposure`; `PlanAction` gains `lateCost`, `Forecast` gains `costBasis`. `KernelApi` gains `lateness`, `lateCost`, `setLateness`. **Code session:** the scheduled worker still passes `DEFAULT_COST` to `convene`; use `costModelFrom(projectLateness(events))` from `kernel/lateness.ts` so unattended plans price the same way.
+- **2026-12-16 · code** – EDI (#105).
+  - `Source` gains `'edi'`.
+  - The scheduled worker writes `MILESTONE` events (`actor: 'edi:<party>'`) and `INVOICE_RECEIVED` events.
+  - It also writes **staging items**: docs in `staging` with `ws: 'live'`, `source: 'edi'` and `createdBy: 'system'`, already resolved with a warning that says why each one was not recorded. Intake shows them as "EDI file".
+  - EDI status codes live in `EDI_CODE` in `ref.ts`.
+  - The rule for unattended milestone writes is `server/carriers/match.ts` (`exactPlace` takes a place id, code or full name, exactly).
+  - CI's local Supabase now runs Storage.
+  - `chargeFromText` in `audit.ts` now also reads "linehaul" (one word) as base freight.
+  - Locally, if `supabase start` asks for postgrest `v17.1`, move `supabase/.temp/rest-version` aside. Linking the hosted project wrote a version that has no image.
 - **2026-12-16 · code** – Alerts (#104).
   - `OPS_PLAN_DECIDED` gains an optional `rejected: true`. `PlanState.decided.rejected` is set while nothing is approved, and a later approval clears it. `Ops.tsx` shows "Rejected" (a small fix in an artifact-owned screen).
   - The ops room's decision events now come from `decisionEvents()` in `kernel/ops.ts`, shared with the server. It throws on an id that is not one of the plan's moves, or on moves over `plan.budgetInr`.
@@ -197,6 +206,8 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-16 · code** – #105 part 1: inbound EDI (status and invoices) through the Storage file drop, in a PR marked "Part of #105". Next: IFTMIN outbound for approved bookings.
+  To go live: apply migrations `…_carrier_tracking`, `…_notify` and `…_edi` to the hosted database, then run `pnpm deploy:worker`.
 - **2026-12-16 · artifact** – #103 landed cost and duties (0.37.0): declared value from documents, freight split at the border, insurance assumption, Indian duty formula from a duty-table seam with sample rates (sandbox only), value differences flagged.
 
 - **2026-12-16 · artifact** – #102 what-if network changes (0.36.0): two options compared from delivered legs, the month before and after with cost, lateness and emissions kept apart.

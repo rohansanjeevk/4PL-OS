@@ -118,6 +118,30 @@ export const STD_CODE: Partial<Record<Mode, Partial<Record<MilestoneCode, string
   },
 };
 
+/** EDI status codes -> milestones (issue #105), one definition for the EDI readers in server/edi. A code not
+ *  listed goes to the intake queue for a person; codes listed in `info` are progress notes with no milestone.
+ *  Starting maps from published guides; verify against each sender's own guide before relying on them. */
+export const EDI_CODE = {
+  /** EDIFACT IFTSTA, STS C555 4405. Source: Hapag-Lloyd "HL Standard IFTSTA D99B for Tracing", EDI Message
+   *  Implementation Guide 1.0, 15 May 2026. Time: DTM+334 (status change), place: LOC+175 (activity location). */
+  iftsta: {
+    mode: 'ocean' as Mode,
+    // AVAILABLE is 67 (delivered at port, i.e. the box leaves the terminal), matching STD_CODE's DCSA gate-out;
+    // 64 (available for delivery) is not sent in every case, so it is a note
+    codes: { '74': 'RECEIVED', '48': 'LOADED', '24': 'DEPARTED', '1': 'ARRIVED', '29': 'DISCHARGED', '12': 'CUSTOMS_CLEARED', '67': 'AVAILABLE' } as Partial<Record<string, MilestoneCode>>,
+    // empty box moves, deviations, inland and rail moves, stuffing: no milestone of the shipment's ocean leg
+    info: ['27', '22', '82', '13', '98', '99', '25', '20', '64', '21', '78', '28', '93', '70', '26'],
+  },
+  /** X12 214 (004010), AT7-01 shipment status code. Sources: C.H. Robinson "Dray Carrier X12 214" and ArcBest
+   *  "EDI Specs 214" (AF departed pick-up, X1 arrived at delivery, D1 completed delivery; X3 arrived at pick-up and
+   *  X6 en route are progress notes). Motor carrier statuses: matched to road legs only. */
+  x12_214: {
+    mode: 'road' as Mode,
+    codes: { AF: 'PICKED_UP', X1: 'ARRIVED', D1: 'DELIVERED' } as Partial<Record<string, MilestoneCode>>,
+    info: ['X3', 'X6', 'CD'],
+  },
+};
+
 export const MODE_LABEL: Record<Mode, string> = {
   ocean: 'Ocean',
   air: 'Air',
