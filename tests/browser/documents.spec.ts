@@ -27,6 +27,11 @@ test('a document attached, read by rules, and its difference settled', async ({ 
   await aside.getByRole('button', { name: 'Read with rules and attach' }).click();
   await expect(aside).toContainText('1 difference from the booking to settle');
   await expect(aside).toContainText('Gross weight');
+  // landed cost from the declared value (#103)
+  const landed = aside.getByRole('region', { name: 'Landed cost' });
+  await expect(landed).toContainText('Goods, declared');
+  await expect(landed).toContainText('USD 48,200');
+  await expect(landed).toContainText('not added into one total');
   await expect(aside.getByRole('button', { name: /^Documents \(1\)/ })).toBeVisible();
   await aside.getByLabel('Note on Gross weight').fill('Weighbridge ticket checked');
   await aside.getByRole('button', { name: 'Booking is right' }).click();
