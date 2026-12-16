@@ -2,6 +2,7 @@ import { Fragment, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, PARTY, MODE_LABEL } from '@/kernel/ref';
 import { MIN_CASES, casesFrom, context, precedents } from '@/kernel/precedent';
+import { VERDICT_LABEL, verdictsByShipment, type Verdict } from '@/kernel/review';
 import { deriveExceptions } from '@/kernel/rules';
 import type { ExceptionState, ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
@@ -21,9 +22,9 @@ export function Precedents({ x, s }: { x: ExceptionState; s: ShipmentState }) {
   // cases on shipments still in the working list, and on archived ones (their exceptions are worked out here)
   const cases = useMemo(() => {
     const archivedExc = k.archived.size ? deriveExceptions(k.archived, k.events, k.now).filter((e) => e.state === 'resolved') : [];
-    return casesFrom([...k.exceptions, ...archivedExc], ships);
+    return casesFrom([...k.exceptions, ...archivedExc], ships, verdictsByShipment(k.reviews.values()));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [k.exceptions, k.archived, k.events.length, ships]);
+  }, [k.exceptions, k.archived, k.events.length, ships, k.reviews]);
   const p = useMemo(() => precedents(x, s, cases), [x, s, cases]);
   const me = context(x, s);
   const fromPractice = p.similar.some((c) => c.by === 'sim');
@@ -109,6 +110,7 @@ export function Precedents({ x, s }: { x: ExceptionState; s: ShipmentState }) {
                               )}
                               <span className="text-muted">
                                 {day(c.openedAt)} · {LOC[c.place]?.name ?? c.place} · {PARTY[c.carrier]?.name ?? '—'} · closed in {dur(c.hours * 3600_000)} · {c.saved == null ? 'not yet delivered' : c.saved ? 'delivered on time' : 'delivered late'}
+                                {c.review ? ` · ops plan ${c.review.ref}: ${c.review.lever}, ${VERDICT_LABEL[c.review.verdict as Verdict].toLowerCase()}` : ''}
                               </span>
                             </li>
                           ))}

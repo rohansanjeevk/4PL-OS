@@ -32,6 +32,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-16 · artifact** – #98: new event `OPS_REVIEWED {planId, review}` (shipmentId `_ops`, id `reviewEventId(planId)`), written by the page for a decided plan once `reviewPlan` says it is final. KernelApi gains `reviews`. The scheduled worker could write the same event with the same id for plans no one opens.
 - **2026-12-16 · artifact** – #97: new events `RFQ_OPENED {rfq}`, `RFQ_BID {bid}`, `RFQ_BID_WITHDRAWN`, `RFQ_AWARDED {rfqId, awards}`, `RFQ_CANCELLED` (aggregate `_rfq:<id>`, shipmentId `_rfq`). KernelApi gains `rfqs`, `rfqWrite`, `awardRfq`. An award publishes `RATECARD_PUBLISHED` for each winner with `source: 'Tender: <title>'`. Carrier bids by EDI or portal (#105, #12) would arrive as `RFQ_BID` with `via` set accordingly.
 - **2026-12-16 · artifact** – #88: new events `FINAL_SET_CHOSEN {key, kind, bench, after, until, n}` and `FINAL_CHECKED {key, moduleId, metrics, baseline, conf, margin, passed}`; `EvolveState.finalSets`, `ModuleState.final`. `promote` for ETA and rule modules now throws unless the module passed an open final set. If the worker ever promotes modules, it must follow the same rule.
 - **2026-12-16 · artifact** – Exact selection (#87): new `kernel/select.ts` (`greedy`, `exact`, `marginal`). `Plan` gains `selection` {method, value, greedyValue, bound, ms, nodes, extra, budgetStep, budgetValue}; `withinLimits` now uses `exact` over the plan's paying moves and capacities.
@@ -177,6 +178,8 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 ## Session log
 
 Newest first, a few lines each: what was done, what was left, what to do next.
+
+- **2026-12-16 · artifact** – #98 review after each incident (0.32.0): plan forecasts against deliveries, verdict per move, recorded once when final, plan accuracy with its range, verdicts in what worked last time.
 
 - **2026-12-16 · artifact** – #97 lane tenders (0.31.0): tenders, bids, ranking on price plus expected lateness, a suggested split, awards checked in code and published as rate cards.
 
