@@ -20,6 +20,8 @@ import { D, evtId } from '../../src/kernel/ids';
 import type { KernelEvent, ShipmentState } from '../../src/kernel/types';
 import type { RawDoc } from '../../src/kernel/store';
 import { holdTeam, liveEvents, releaseTeam } from '../read/live';
+import type { CarrierClient } from '../carriers/carriers';
+import { trackShipments } from '../carriers/track';
 
 export type Ask = (prompt: string, signal?: AbortSignal) => Promise<unknown>;
 
@@ -43,6 +45,10 @@ export interface RunRow {
   plans: number;
   ai: 'none' | 'claude' | 'rules';
   ms: number;
+  /** milestones recorded from carrier tracking APIs, the calls made, and the carriers that failed */
+  tracked?: number;
+  carrier_calls?: number;
+  carrier_errors?: number;
   detail?: string;
 }
 
@@ -55,6 +61,9 @@ export interface WorkerOptions {
   /** each Claude call gives up after this long, and the room carries on by its rules */
   askTimeoutMs?: number;
   runId?: string;
+  /** carrier tracking clients by SCAC (server/carriers); none switched on means no tracking pass */
+  carriers?: Map<string, CarrierClient>;
+  trackSlots?: number;
 }
 
 const PLAN_EVERY = 3 * D; // as the ops room in the browser: one plan per incident in three days
@@ -86,10 +95,10 @@ export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | nul
   try {
     const [docs, archive] = await Promise.all([store.docs(teamId, 'events'), store.docs(teamId, 'archive')]);
     await exclusive(async () => {
-      const events = liveEvents(docs);
+      let events = liveEvents(docs);
       holdTeam(`worker:${teamId}`, events);
       try {
-        const shipments = project(events, now);
+        let shipments = project(events, now);
         const archivedEvents = archive
           .flatMap((d) => ((d.data as { events?: KernelEvent[] }).events ?? []))
           .filter((e) => inWorkspace(e, 'live'))
@@ -97,6 +106,20 @@ export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | nul
         const archived = project(archivedEvents, now);
         row.live_shipments = shipments.size;
         if (!shipments.size) return;
+
+        // 1. carrier tracking: real milestones first, so the radar sees them
+        if (opts.carriers?.size) {
+          const t = await trackShipments(shipments.values(), opts.carriers, now, { slots: opts.trackSlots });
+          row.carrier_calls = t.calls;
+          row.carrier_errors = t.errors.length;
+          if (t.errors.length) row.detail = `Carrier tracking: ${t.errors.join('; ')}`.slice(0, 300);
+          if (t.events.length) {
+            await store.insertEvents(teamId, t.events);
+            row.tracked = t.events.length;
+            events = [...events, ...t.events].sort((a, b) => a.recordedAt - b.recordedAt);
+            shipments = project(events, now);
+          }
+        }
 
         const ix = new ObsIndex([...shipments.values(), ...archived.values()]);
         const radar = computeRadar(ix, [...shipments.values()], now);

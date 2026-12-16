@@ -12,6 +12,9 @@ import { flatten } from '../../src/kernel/projector';
 import type { KernelEvent } from '../../src/kernel/types';
 import { handleWorker, releaseStale, restStore, unattendedAsk, type WorkerEnv } from '../../server/worker/edge';
 import { runAll, type WorkerStore } from '../../server/worker/run';
+import { carrierClients } from '../../server/carriers/carriers';
+import { makePlan, creationEvent } from '../../src/kernel/sim';
+import { project } from '../../src/kernel/projector';
 
 const URL = process.env.SUPABASE_URL;
 const ANON = process.env.SUPABASE_ANON_KEY;
@@ -133,8 +136,10 @@ describe.skipIf(!(URL && ANON && SERVICE))('scheduled worker against Supabase', 
 
   test('later runs pick up what one run left (40 warnings and one plan at most), then add nothing', async () => {
     const counts: { raised: number; plans: number }[] = [];
+    // the same moment each time: as time moves on, the radar may rightly find more
+    const at = now + 60_000;
     for (let i = 1; i <= 5; i++) {
-      const [row] = await runAll(only(teams.live), () => null, { now: now + i * 60_000 });
+      const [row] = await runAll(only(teams.live), () => null, { now: at });
       expect(row.status).toBe('ok');
       expect(row.raised).toBeLessThanOrEqual(40);
       expect(row.plans).toBeLessThanOrEqual(1);
@@ -143,7 +148,7 @@ describe.skipIf(!(URL && ANON && SERVICE))('scheduled worker against Supabase', 
     }
     expect(counts.at(-1)).toEqual({ raised: 0, plans: 0 });
     const before = (await eventsOf(teams.live)).length;
-    const [row] = await runAll(only(teams.live), () => null, { now: now + 10 * 60_000 });
+    const [row] = await runAll(only(teams.live), () => null, { now: at });
     expect(row).toMatchObject({ status: 'ok', raised: 0, plans: 0 });
     expect((await eventsOf(teams.live)).length).toBe(before);
     // one plan per incident, each still waiting for a person
@@ -204,6 +209,55 @@ describe.skipIf(!(URL && ANON && SERVICE))('scheduled worker against Supabase', 
     const { data } = await admin.from('ai_calls').select('status, cost_micro_usd').eq('id', ins.data.id).single();
     expect(data).toMatchObject({ status: 'error', cost_micro_usd: 0 });
   });
+
+  test('carrier tracking: a real load event from the carrier becomes a live milestone, once', async () => {
+    // one live shipment with an ocean leg run by Maersk, nothing reported yet
+    let found: { id: string; plan: any; createdAt: number } | undefined;
+    for (let i = 0; i < 300 && !found; i++) {
+      const p = makePlan(i, 31, now);
+      const l = p.plan.legs.find((x) => x.mode === 'ocean');
+      if (l && l.milestones.some((m) => m.code === 'LOADED')) found = p;
+    }
+    const legPlan = found!.plan.legs.find((x: any) => x.mode === 'ocean');
+    legPlan.partyId = 'MAEU';
+    legPlan.details = { ...legPlan.details, container: 'MSKU7654321' };
+    found!.plan.refs = { ...found!.plan.refs, Container: 'MSKU7654321' };
+    const created = { ...creationEvent(found!.id, found!.plan, now - 864e5), ws: 'live' } as KernelEvent;
+    const t = await admin.from('teams').insert({ name: `Worker tracking ${tag}` }).select('id').single();
+    teams.tracking = t.data!.id;
+    await admin.from('docs').insert({ team_id: teams.tracking, collection: 'events', id: created.id, data: { kind: 'event', event: created } });
+    const ship = project([created], now).get(found!.id)!;
+    const loaded = ship.legs.find((l) => l.seq === legPlan.seq)!.milestones.find((m) => m.code === 'LOADED')!;
+    const at = Math.min(now - 3600_000, loaded.plannedAt);
+
+    // a stub of the carrier's DCSA events endpoint
+    const asked: string[] = [];
+    const carrier = createServer((req, res) => {
+      asked.push(`${req.headers['consumer-key']} ${req.url}`);
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify([
+        { eventType: 'EQUIPMENT', eventClassifierCode: 'ACT', equipmentEventTypeCode: 'LOAD', eventDateTime: new Date(at).toISOString(), emptyIndicatorCode: 'LADEN', equipmentReference: 'MSKU7654321', eventLocation: { UNLocationCode: loaded.locationId } },
+        { eventType: 'EQUIPMENT', eventClassifierCode: 'ACT', equipmentEventTypeCode: 'LOAD', eventDateTime: new Date(at).toISOString(), emptyIndicatorCode: 'LADEN', equipmentReference: 'MSKU7654321', eventLocation: { UNLocationCode: 'SGSIN' } },
+      ]));
+    });
+    await new Promise<void>((r) => carrier.listen(0, '127.0.0.1', r));
+    try {
+      const carriers = carrierClients({ CARRIER_MAEU_KEY: 'test-key', CARRIER_MAEU_URL: `http://127.0.0.1:${(carrier.address() as AddressInfo).port}/events` });
+      const [row] = await runAll(only(teams.tracking), () => null, { now, carriers, trackSlots: 1 });
+      expect(row).toMatchObject({ status: 'ok', tracked: 1, carrier_calls: 1, carrier_errors: 0 });
+      expect(asked[0]).toMatch(/^test-key \/events\?equipmentReference=MSKU7654321/);
+      const ms = (await eventsOf(teams.tracking)).filter((e) => e.type === 'MILESTONE') as Extract<KernelEvent, { type: 'MILESTONE' }>[];
+      expect(ms).toHaveLength(1);
+      expect(ms[0]).toMatchObject({ code: 'LOADED', classifier: 'ACT', at, locationId: loaded.locationId, ws: 'live', actor: 'carrier:MAEU' });
+      const { data } = await admin.from('worker_runs').select('tracked, carrier_calls').eq('team_id', teams.tracking);
+      expect(data).toEqual([{ tracked: 1, carrier_calls: 1 }]);
+      const [again] = await runAll(only(teams.tracking), () => null, { now: now + 60_000, carriers, trackSlots: 1 });
+      expect(again.tracked ?? 0).toBe(0);
+      expect((await eventsOf(teams.tracking)).filter((e) => e.type === 'MILESTONE')).toHaveLength(1);
+    } finally {
+      carrier.close();
+    }
+  }, 60_000);
 
   test('runs are recorded; an admin reads their own team’s, an outsider none', async () => {
     await runAll(only(teams.live), () => null, { now: now + 120_000 });

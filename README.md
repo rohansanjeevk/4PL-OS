@@ -191,6 +191,25 @@ Setting it up (done once; the code session does this with the owner's Supabase s
 3. Vault secrets `worker_url` (the function URL) and `worker_secret` (the same random value), then run
    `scripts/worker-schedule.sql` once. Nothing secret is in that file or in a migration.
 
+### Carrier tracking
+
+Each run also asks the ocean carriers' own Track & Trace APIs about open live ocean shipments, by container
+number (or bill of lading), and records what they report as milestones (`server/carriers`, issue #95). All
+of them speak DCSA Track & Trace 2.2, so it is one connector with a small entry per carrier
+(`server/carriers/carriers.ts`). Each leg is asked roughly every two hours, at most 60 calls per team per run.
+
+- An event is recorded only when it matches a planned milestone exactly: the carrier runs the leg, the event
+  maps to the milestone (by `STD_CODE` in `kernel/ref.ts`), and it happened at that milestone's place. Planned
+  times, empty containers, transshipment ports and unknown places are left out. An actual already recorded is
+  never overwritten. The milestone's note says which carrier reported it.
+- A carrier is switched on by its key, as an Edge Function secret: `CARRIER_<SCAC>_KEY` (for example
+  `CARRIER_MAEU_KEY`), plus `CARRIER_<SCAC>_SECRET` where the carrier issues an id and a secret (Hapag-Lloyd).
+  The endpoint and key header in the code are unverified until each portal approves the account, and can be
+  overridden with `CARRIER_<SCAC>_URL` and `CARRIER_<SCAC>_HEADER`.
+- Accounts: Maersk and CMA CGM have applications pending (as ceo-dashboards, ops@ceo-dashboards.com).
+  Hapag-Lloyd and MSC need a customer or partner review. ONE, Evergreen, HMM, Yang Ming and ZIM go through
+  each carrier.
+
 The tests run the worker against the local Supabase and a stub of the Claude API (`pnpm test:backend`).
 There is no hosted preview of the worker: the free plan allows two active projects. The local stack is its
 preview.
