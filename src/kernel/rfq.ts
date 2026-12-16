@@ -25,6 +25,7 @@ import { legSla } from './sla';
 import { PARTIES, PARTY } from './ref';
 import { wilson } from './metrics';
 import { rng } from './ids';
+import { quoteCo2 } from './carbon';
 
 const H = 3600_000;
 const D = 864e5;
@@ -41,6 +42,8 @@ export interface RfqLane {
   units: number; // units per shipment, in the basis below
   basis: RateCard['basis'];
   equipment: string; // e.g. 40HC; '*' for any
+  /** typical weight of a shipment on the lane, kg, for the emissions estimate (#101) */
+  weightKg?: number;
 }
 export interface Rfq {
   id: string;
@@ -224,6 +227,8 @@ export interface RankedBid {
   costInr: number; // price + expected lateness (estimate)
   maxShare: number; // the most this bid may take: capacity and the tender's cap
   suggested: number; // suggested share of the lane's volume
+  /** estimated emissions of a typical shipment with this carrier, kg CO2e (kernel/carbon.ts); null without a weight */
+  co2Kg: number | null;
 }
 export interface LaneRanking {
   lane: RfqLane;
@@ -275,6 +280,7 @@ export function rankLane(r: Pick<Rfq, 'lateCostPerDayInr' | 'maxShare'>, lane: R
       costInr: priceInr + lateInr,
       maxShare: lane.volume > 0 ? Math.min(r.maxShare, bid.capacity / lane.volume) : 0,
       suggested: 0,
+      co2Kg: lane.weightKg ? quoteCo2(bid.partyId, lane.mode, lane.from, lane.to, lane.weightKg).kg : null,
     };
   });
   rows.sort((a, b) => a.costInr - b.costInr || a.priceInr - b.priceInr);
@@ -329,6 +335,7 @@ export interface LaneVolume {
   to: string;
   perMonth: number;
   carriers: string[];
+  avgWeightKg: number;
 }
 /** Lanes by delivered legs a month over the window, busiest first. */
 export function laneVolumes(ships: Iterable<ShipmentState>, from: number, to: number): LaneVolume[] {
@@ -340,13 +347,14 @@ export function laneVolumes(ships: Iterable<ShipmentState>, from: number, to: nu
       const t = end.act ?? end.plannedAt;
       if (t < from || t >= to) continue;
       const k = laneKey(l.mode, l.from, l.to);
-      const r = m.get(k) ?? { key: k, mode: l.mode, from: l.from, to: l.to, perMonth: 0, carriers: [], n: 0 };
+      const r = m.get(k) ?? { key: k, mode: l.mode, from: l.from, to: l.to, perMonth: 0, carriers: [], avgWeightKg: 0, n: 0 };
       r.n++;
+      r.avgWeightKg += (s.plan.weightKg - r.avgWeightKg) / r.n;
       if (!r.carriers.includes(l.partyId)) r.carriers.push(l.partyId);
       m.set(k, r);
     }
   const months = Math.max(1, (to - from) / (30 * D));
-  return [...m.values()].map(({ n, ...r }) => ({ ...r, perMonth: Math.round((n / months) * 10) / 10 })).sort((a, b) => b.perMonth - a.perMonth);
+  return [...m.values()].map(({ n, ...r }) => ({ ...r, avgWeightKg: Math.round(r.avgWeightKg), perMonth: Math.round((n / months) * 10) / 10 })).sort((a, b) => b.perMonth - a.perMonth);
 }
 export const DEFAULT_BASIS: Record<Mode, { basis: RateCard['basis']; equipment: string; units: number }> = {
   ocean: { basis: 'container', equipment: '40HC', units: 1 },

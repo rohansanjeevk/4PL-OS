@@ -2,6 +2,7 @@
 // a threshold, and a weekly summary built from the event log. Nothing here sends anything: every notice is
 // a draft that a person approves (or skips), and approving it records what was approved. Revenue, cost and
 // margin never enter these views (rule 11); only facts recorded on the shipment do (rule 7).
+import { fmtKg, shipmentCo2 } from './carbon';
 import type { DisruptionKind, Mode, ShipmentState } from './types';
 import { CLIENT, LOC, MILESTONE_LABEL, MODE_LABEL } from './ref';
 import { MODE_SLA } from './sla';
@@ -27,6 +28,8 @@ export interface TrackRow {
   last?: { what: string; where: string; at: number };
   next?: { what: string; where: string; at: number };
   refs: Record<string, string>;
+  /** estimated emissions of the whole shipment, kg CO2e (kernel/carbon.ts: indicative factors, ISO 14083 structure) */
+  co2Kg: number;
 }
 
 /** The rows one client may see. Another client's shipment never enters, and no money field exists on a row. */
@@ -54,6 +57,7 @@ export function trackingView(ships: Iterable<ShipmentState>, clientId: string): 
       last: done ? { what: MILESTONE_LABEL[done.code] ?? done.code, where: LOC[done.locationId]?.name ?? done.locationId, at: done.act! } : undefined,
       next: next && !s.actualDelivery ? { what: MILESTONE_LABEL[next.code] ?? next.code, where: LOC[next.locationId]?.name ?? next.locationId, at: next.est ?? next.plannedAt } : undefined,
       refs,
+      co2Kg: shipmentCo2(s).kg,
     });
   }
   return out.sort((a, b) => Number(a.delivered) - Number(b.delivered) || b.lateH - a.lateH || a.expectedDelivery - b.expectedDelivery);
@@ -169,6 +173,8 @@ export interface Weekly {
   inTransit: TrackRow[];
   late: TrackRow[]; // in transit and expected later than the notice threshold
   noticesSent: number;
+  /** estimated emissions of this week's deliveries, kg CO2e */
+  deliveredCo2Kg: number;
   onTime?: { value: number | null; n: number; lo?: number; hi?: number }; // from metrics.ts, passed in
 }
 export function weekly(ships: ShipmentState[], clientId: string, to: number, notices: NoticeRecord[], onTime?: Weekly['onTime']): Weekly {
@@ -177,15 +183,17 @@ export function weekly(ships: ShipmentState[], clientId: string, to: number, not
   const rows = new Map(trackingView(mine, clientId).map((r) => [r.id, r]));
   const row = (s: ShipmentState) => rows.get(s.id)!;
   const inTransit = mine.filter((s) => !s.actualDelivery && s.createdAt < to).map(row);
+  const delivered = mine.filter((s) => s.actualDelivery && s.actualDelivery >= from && s.actualDelivery < to).map(row);
   return {
     clientId,
     from,
     to,
-    delivered: mine.filter((s) => s.actualDelivery && s.actualDelivery >= from && s.actualDelivery < to).map(row),
+    delivered,
     booked: mine.filter((s) => s.createdAt >= from && s.createdAt < to).map(row),
     inTransit,
     late: inTransit.filter((r) => r.lateH >= noticeAfterH(r.mode)),
     noticesSent: notices.filter((n) => n.clientId === clientId && n.kind === 'delay' && n.at >= from && n.at < to).length,
+    deliveredCo2Kg: Math.round(delivered.reduce((a, r) => a + r.co2Kg, 0)),
     onTime,
   };
 }
@@ -203,7 +211,7 @@ Your shipments for the week of ${dayOf(w.from)} to ${dayOf(w.to - 1)}:
 Delivered: ${w.delivered.length}, ${ot}
 New bookings: ${w.booked.length}
 In transit: ${w.inTransit.length}, of which ${w.late.length} expected later than planned
-
+${w.delivered.length ? `Estimated emissions of this week's deliveries: ${fmtKg(w.deliveredCo2Kg)} CO2e (an estimate from distance, weight and indicative factors per mode, not carrier-reported figures)\n` : ''}
 Running late:
 ${list(w.late, (r) => `${r.ref}${r.refs.PO ? ` (PO ${r.refs.PO})` : ''}, ${r.from} to ${r.to}: expected ${dayOf(r.expectedDelivery)}, ${span(r.lateH)} after plan`)}
 
