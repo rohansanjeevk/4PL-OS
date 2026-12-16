@@ -26,7 +26,7 @@ Closes #103.
 
 ## 0.36.0 – what-if network changes (2026-12-16)
 
-Closes #102.
+Published artifact version: `1797417193-c364`. Closes #102.
 
 - Twin → Network change: move a share of a lane's monthly volume to another option (another lane, or one carrier on a lane) and compare, from delivered history in the last 90, 180 or 365 days (`kernel/netchange.ts`, defined as `networkChange` in `kernel/metrics.ts`).
 - Each option shows its delivered legs, median transit with the 10th and 90th percentile, late share with its range, days late when late, median contract cost of a leg from the rate cards (with how many were priced), and the estimated CO2e of a typical shipment.
