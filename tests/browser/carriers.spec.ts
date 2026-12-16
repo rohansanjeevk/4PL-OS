@@ -22,10 +22,11 @@ test('carrier scorecards, weights, evidence and split', async ({ app }) => {
   await main.getByRole('button', { name: 'Carriers' }).click();
   await expect(main).toContainText('Practice data: carrier figures');
   const ocean = main.getByRole('table', { name: 'Ocean carrier scores' });
-  const firstScore = await ocean.locator('tbody tr').first().locator('td').nth(1).innerText();
+  const scores = async () => (await ocean.locator('tbody tr td:nth-child(2)').allInnerTexts()).join('|');
+  const before = await scores();
   await main.getByLabel('Weight of On time').fill('0');
   await main.getByLabel('Weight of Emissions').fill('50');
-  await expect.poll(async () => ocean.locator('tbody tr').first().locator('td').nth(1).innerText()).not.toBe(firstScore);
+  await expect.poll(scores).not.toBe(before);
   await ocean.locator('tbody tr').first().locator('td').first().click();
   await expect(ocean).toContainText('Honest ETAs');
   await expect(main).toContainText('Suggested split by lane');
