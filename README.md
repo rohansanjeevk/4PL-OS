@@ -159,6 +159,42 @@ The next deploy of `main` picks them up. The tests run the proxy against a stub 
 Outside Claude the app runs in "This browser only" mode: data is kept in the browser's local storage and the
 AI features use their rule-based fallbacks. See `docs/ARCHITECTURE.md` for what each environment supplies.
 
+## Scheduled worker
+
+The disruption radar and the ops room also run with no browser open, every 15 minutes, as a Supabase Edge
+Function (`supabase/functions/worker`; the logic is in `server/worker`, issue #11). For each team, on the
+**live workspace only**, it:
+
+- looks for disruptions in the team's own tracked shipments (the simulated network is never used);
+- records the first warning about each shipment (`RADAR_RAISED`), so its SLA clock starts even if nobody is
+  looking (at most 40 per run);
+- convenes the ops room for an incident that puts shipments at risk of going late and has had no plan in three
+  days, and saves the plan (`OPS_PLAN`, at most one per run). **It never approves a plan or orders a move**:
+  plans wait in the ops room for a person, whatever the autonomy setting in their browser.
+
+Claude takes part only with `ANTHROPIC_API_KEY` set as an Edge Function secret, and only within the team's
+daily budget for unattended calls (`WORKER_DAILY_BUDGET_USD`, default $5). Each call is logged in `ai_calls`
+against the team, with no person (`unattended`). Without a key, or past the budget, the room drafts by its
+rules. Evolution does not run here: a run takes minutes, and an Edge Function stops at 150 seconds.
+
+Every run writes one row per team to `worker_runs` (admins read their team's). `GET` on the function is an
+open health check (when the last run was, and whether it failed, with no team data), and the **Worker
+health** workflow checks it every three hours, so a failure becomes a failed GitHub workflow, which GitHub
+emails to the owner. It runs once the repository variable `WORKER_SCHEDULED` is `true`.
+
+Setting it up (done once; the code session does this with the owner's Supabase sign-in):
+
+1. Apply the migrations (`supabase/migrations`), then `pnpm deploy:worker`, which bundles the worker with
+   `pnpm build:worker` and deploys it (`supabase functions deploy worker --use-api`).
+2. Edge Function secrets: `WORKER_SECRET` (random), and optionally `ANTHROPIC_API_KEY` and
+   `WORKER_DAILY_BUDGET_USD`. The owner adds the Claude key in Supabase, then Edge Functions, then Secrets.
+3. Vault secrets `worker_url` (the function URL) and `worker_secret` (the same random value), then run
+   `scripts/worker-schedule.sql` once. Nothing secret is in that file or in a migration.
+
+The tests run the worker against the local Supabase and a stub of the Claude API (`pnpm test:backend`).
+There is no hosted preview of the worker: the free plan allows two active projects. The local stack is its
+preview.
+
 ## Where things are
 
 - `src/kernel/` – the engine: events, projections, rules, simulator, radar, twin, agents, carbon, evolution

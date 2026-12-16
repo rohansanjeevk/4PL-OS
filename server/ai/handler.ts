@@ -93,8 +93,44 @@ export function parseJson(text: string): unknown {
   }
 }
 
+export interface ClaudeResult {
+  status: 'ok' | 'refused';
+  text: string;
+  input_tokens: number;
+  output_tokens: number;
+  /** estimated, in millionths of a dollar */
+  cost: number;
+}
+/** One Claude call, streamed so a long answer (up to 32,000 tokens) cannot hit an HTTP timeout. Shared by the
+ *  proxy and the scheduled worker (server/worker). Throws the SDK's errors; budgets and logging are the caller's. */
+export async function callClaude(env: Env, req: AiRequest, model: string, signal?: AbortSignal): Promise<ClaudeResult> {
+  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: env.ANTHROPIC_BASE_URL, maxRetries: 2 });
+  const content: Anthropic.Beta.BetaContentBlockParam[] = [
+    ...(req.images ?? []).map((i) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: i.mediaType as (typeof IMAGE_TYPES)[number], data: i.data } })),
+    { type: 'text' as const, text: req.prompt },
+  ];
+  const msg = await client.beta.messages
+    .stream(
+      {
+        model,
+        max_tokens: req.maxTokens ?? 16_000,
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
+        output_config: { effort: req.tier === 'complex' ? 'high' : 'medium' },
+        system: req.kind === 'json' ? JSON_SYSTEM : TEXT_SYSTEM,
+        messages: [{ role: 'user', content }],
+      },
+      { signal },
+    )
+    .finalMessage();
+  const input_tokens = msg.usage.input_tokens + (msg.usage.cache_read_input_tokens ?? 0) + (msg.usage.cache_creation_input_tokens ?? 0);
+  const output_tokens = msg.usage.output_tokens;
+  const text = msg.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
+  return { status: msg.stop_reason === 'refusal' ? 'refused' : 'ok', text, input_tokens, output_tokens, cost: input_tokens * MICRO_USD_PER_INPUT_TOKEN + output_tokens * MICRO_USD_PER_OUTPUT_TOKEN };
+}
+
 // ---------- Supabase, through its REST API ----------
-async function supa(env: Env, path: string, init: RequestInit & { asUser?: string } = {}) {
+export async function supa(env: Env, path: string, init: RequestInit & { asUser?: string } = {}) {
   const { asUser, ...rest } = init;
   const key = asUser ? env.SUPABASE_PUBLISHABLE_KEY! : env.SUPABASE_SERVICE_ROLE_KEY!;
   return fetch(`${env.SUPABASE_URL}${path}`, {
@@ -125,19 +161,19 @@ async function spentToday(env: Env, userId: string, now: Date): Promise<number> 
   return ((await r.json()) as { cost_micro_usd: number }[]).reduce((s, x) => s + Number(x.cost_micro_usd), 0);
 }
 
-async function logCall(env: Env, row: Record<string, unknown>): Promise<string> {
+export async function logCall(env: Env, row: Record<string, unknown>): Promise<string> {
   const r = await supa(env, '/rest/v1/ai_calls', { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify(row) });
   if (!r.ok) throw new Error(`ai_calls insert ${r.status}`);
   return ((await r.json()) as { id: string }[])[0].id;
 }
 
-async function settle(env: Env, id: string, patch: Record<string, unknown>) {
+export async function settle(env: Env, id: string, patch: Record<string, unknown>) {
   await supa(env, `/rest/v1/ai_calls?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify(patch) });
 }
 
 // ---------- the handler ----------
 /** Settings as pasted into a dashboard: no stray spaces or newlines, no trailing slash on the URL. */
-const clean = (env: Env): Env => {
+export const clean = (env: Env): Env => {
   const t = (v?: string) => v?.trim() || undefined;
   return {
     ...env,
@@ -199,35 +235,16 @@ async function run(request: Request, env: Env, now: Date, at: { step: string }):
   }
 
   at.step = 'calling Claude';
-  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: env.ANTHROPIC_BASE_URL, maxRetries: 2 });
   try {
-    const content: Anthropic.Beta.BetaContentBlockParam[] = [
-      ...(req.images ?? []).map((i) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: i.mediaType as (typeof IMAGE_TYPES)[number], data: i.data } })),
-      { type: 'text' as const, text: req.prompt },
-    ];
-    // streamed, so a long answer (up to 32,000 tokens) cannot hit an HTTP timeout
-    const msg = await client.beta.messages
-      .stream(
-      {
-        model,
-        max_tokens: req.maxTokens ?? 16_000,
-        betas: ['server-side-fallback-2026-07-01'],
-        fallbacks: 'default',
-        output_config: { effort: req.tier === 'complex' ? 'high' : 'medium' },
-        system: req.kind === 'json' ? JSON_SYSTEM : TEXT_SYSTEM,
-        messages: [{ role: 'user', content }],
-      },
-      { signal: request.signal },
-      )
-      .finalMessage();
-    const usage = { input_tokens: msg.usage.input_tokens + (msg.usage.cache_read_input_tokens ?? 0) + (msg.usage.cache_creation_input_tokens ?? 0), output_tokens: msg.usage.output_tokens };
-    const cost = usage.input_tokens * MICRO_USD_PER_INPUT_TOKEN + usage.output_tokens * MICRO_USD_PER_OUTPUT_TOKEN;
-    if (msg.stop_reason === 'refusal') {
+    const r = await callClaude(env, req, model, request.signal);
+    const usage = { input_tokens: r.input_tokens, output_tokens: r.output_tokens };
+    const cost = r.cost;
+    if (r.status === 'refused') {
       await settle(env, id, { status: 'refused', ...usage, cost_micro_usd: cost });
       return fail(422, 'refused', 'Claude declined to process this content.');
     }
     await settle(env, id, { status: 'ok', ...usage, cost_micro_usd: cost });
-    const text = msg.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
+    const text = r.text;
     if (req.kind === 'text') return reply(200, { text });
     try {
       return reply(200, { json: parseJson(text) });

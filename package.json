@@ -17,7 +17,9 @@
     "test:backend": "vitest run --config vitest.backend.config.ts",
     "supabase": "pnpm dlx supabase@3.6.0",
     "typecheck:server": "tsc -p tsconfig.server.json",
-    "typecheck:tests": "tsc -p tsconfig.tests.json --noEmit"
+    "typecheck:tests": "tsc -p tsconfig.tests.json --noEmit",
+    "build:worker": "node scripts/build-worker.mjs",
+    "deploy:worker": "node scripts/build-worker.mjs && pnpm dlx supabase@3.6.0 functions deploy worker --use-api"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "~1.20.0",

@@ -33,7 +33,7 @@ import { conv } from './audit';
 import { inWorkspace, manualLegs, projectReference, projectWork, stampWorkspace, type Handover, type NewShipment, type Workspace } from './work';
 import { projectPlans, type Plan, type PlanState } from './ops';
 type Panel = Awaited<ReturnType<(typeof sources)['network']['load']>>;
-import { computeRadar, ObsIndex, type RadarState } from './radar';
+import { computeRadar, ObsIndex, radarHits as radarHitsOf, radarRaisedAt, type RadarState } from './radar';
 import { LIVE_WORLD, type Overlay, type Shock } from './world';
 import { boxes, dndHits, projectReturns, DEFAULT_TERMS, type Box, type Terms } from './dnd';
 import { unitsFor } from './audit';
@@ -520,32 +520,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [panel, effSource, events.length, archived, radarSlot, evoOut, workspace]);
   const radar = sensed?.radar ?? null;
-  const radarRaised = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const e of events) if (e.type === 'RADAR_RAISED' && !m.has(e.exceptionId)) m.set(e.exceptionId, e.recordedAt);
-    return m;
-  }, [events]);
-  const radarHits = useMemo(() => {
-    const out: { shipmentId: string; rule: string; hit: RuleHit }[] = [];
-    const seen = new Set<string>();
-    for (const inc of radar?.incidents ?? [])
-      for (const a of inc.affected) {
-        if (!a.willGoLate || a.advised || seen.has(a.sid)) continue;
-        seen.add(a.sid);
-        out.push({
-          shipmentId: a.sid,
-          rule: 'RADAR',
-          hit: {
-            legSeq: a.legSeq,
-            openedAt: radarRaised.get(`exc:${a.sid}:RADAR:${a.legSeq}`) ?? Math.floor(Date.now() / 60_000) * 60_000,
-            severity: a.premium ? 'high' : 'medium',
-            title: inc.kind === 'carrier' ? `Carrier risk: ${inc.title}` : `Heading into trouble: ${inc.title}`,
-            detail: `Expect about +${Math.round(a.addH)} h ${inc.kind === 'carrier' ? `on the ${inc.place} leg` : `at ${inc.place}`}, which would make this delivery late. The network is running ${Math.round(inc.excessH)} h over normal there (${inc.n} shipments observed). The carrier has not revised its estimate yet.`,
-          },
-        });
-      }
-    return out;
-  }, [radar, radarRaised]);
+  const radarRaised = useMemo(() => radarRaisedAt(events), [events]);
+  const radarHits = useMemo(() => radarHitsOf(radar, radarRaised, Date.now()), [radar, radarRaised]);
   const eventIds = useMemo(() => new Set(events.map((e) => e.id)), [events]);
   // finance's FX entries override the sample rates everywhere money is converted
   const fxLatest = useMemo(() => {

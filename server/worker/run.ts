@@ -1,0 +1,191 @@
+// The scheduled worker (issue #11): what the browser does while someone has the OS open, done on a schedule
+// with no browser. For each team, on its live workspace only:
+//   1. the disruption radar looks at the team's own tracked shipments (the simulated network is never used:
+//      it has no place beside real shipments, as in the browser);
+//   2. the first warning about each shipment is recorded (RADAR_RAISED), so its SLA clock starts even if
+//      nobody is looking;
+//   3. for an incident that puts shipments at risk of going late, and has had no plan in three days, the ops
+//      room is convened and its plan saved (OPS_PLAN), waiting for a person. The worker never approves a plan
+//      or orders a move (CLAUDE.md rule 4): the autonomy limits live in each person's browser, not here.
+// Claude takes part only through `ask`, which is null without a key or once the team's unattended budget is
+// spent; the room then works by its rules. Evolution does not run here (a run takes minutes; see #11).
+// Platform-neutral: the Edge Function (supabase/functions/worker) and the tests both call it.
+import { project } from '../../src/kernel/projector';
+import { inWorkspace } from '../../src/kernel/work';
+import { computeRadar, ObsIndex, radarHits, radarRaisedAt, type Incident } from '../../src/kernel/radar';
+import { deriveExceptions } from '../../src/kernel/rules';
+import { convene, DEFAULT_LIMITS, projectPlans, type Plan } from '../../src/kernel/ops';
+import { DEFAULT_COST, fitSteps } from '../../src/kernel/twin';
+import { D, evtId } from '../../src/kernel/ids';
+import type { KernelEvent, ShipmentState } from '../../src/kernel/types';
+import type { RawDoc } from '../../src/kernel/store';
+import { holdTeam, liveEvents, releaseTeam } from '../read/live';
+
+export type Ask = (prompt: string, signal?: AbortSignal) => Promise<unknown>;
+
+export interface WorkerStore {
+  teams(): Promise<string[]>;
+  docs(teamId: string, collection: 'events' | 'archive'): Promise<RawDoc[]>;
+  /** insert, ignoring an id that is already there (event ids are deterministic) */
+  insertEvents(teamId: string, events: KernelEvent[]): Promise<void>;
+  recordRun(row: RunRow): Promise<void>;
+}
+
+export interface RunRow {
+  run_id: string;
+  team_id: string | null;
+  started_at: string;
+  finished_at: string;
+  status: 'ok' | 'error';
+  live_shipments: number;
+  incidents: number;
+  raised: number;
+  plans: number;
+  ai: 'none' | 'claude' | 'rules';
+  ms: number;
+  detail?: string;
+}
+
+export interface WorkerOptions {
+  now?: number;
+  /** plans drafted per team per run; each can take a minute with Claude */
+  maxPlans?: number;
+  /** stop drafting plans once this much of the run has gone (Edge Functions stop at 150 s on the free plan) */
+  budgetMs?: number;
+  /** each Claude call gives up after this long, and the room carries on by its rules */
+  askTimeoutMs?: number;
+  runId?: string;
+}
+
+const PLAN_EVERY = 3 * D; // as the ops room in the browser: one plan per incident in three days
+const MAX_RAISED = 40;
+
+// One team at a time: the kernel holds one team's settings in module state while the room runs.
+let chain: Promise<unknown> = Promise.resolve();
+function exclusive<T>(fn: () => Promise<T>): Promise<T> {
+  const r = chain.then(fn, fn);
+  chain = r.catch(() => undefined);
+  return r;
+}
+
+const scrub = (e: unknown) => String((e as Error)?.message ?? e).replace(/(sb_[a-z]+_|eyJ|sk-ant-)[A-Za-z0-9._-]+/g, '[key]').slice(0, 300);
+
+/** An incident worth a plan: it puts at least one shipment at risk of going late that the carrier has not
+ *  advised, and it has had no plan in three days. */
+export function needsPlan(inc: Incident, plans: { incidentId: string; createdAt: number }[], now: number) {
+  if (!inc.affected.some((a) => a.willGoLate && !a.advised)) return false;
+  return !plans.some((p) => p.incidentId === inc.id && now - p.createdAt < PLAN_EVERY);
+}
+
+const stamp = (e: Omit<KernelEvent, 'ws'>) => ({ ...e, ws: 'live' }) as KernelEvent;
+
+export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | null, opts: WorkerOptions = {}): Promise<RunRow> {
+  const t0 = Date.now();
+  const now = opts.now ?? t0;
+  const row: RunRow = { run_id: opts.runId ?? '', team_id: teamId, started_at: new Date(t0).toISOString(), finished_at: '', status: 'ok', live_shipments: 0, incidents: 0, raised: 0, plans: 0, ai: 'none', ms: 0 };
+  try {
+    const [docs, archive] = await Promise.all([store.docs(teamId, 'events'), store.docs(teamId, 'archive')]);
+    await exclusive(async () => {
+      const events = liveEvents(docs);
+      holdTeam(`worker:${teamId}`, events);
+      try {
+        const shipments = project(events, now);
+        const archivedEvents = archive
+          .flatMap((d) => ((d.data as { events?: KernelEvent[] }).events ?? []))
+          .filter((e) => inWorkspace(e, 'live'))
+          .sort((a, b) => a.recordedAt - b.recordedAt);
+        const archived = project(archivedEvents, now);
+        row.live_shipments = shipments.size;
+        if (!shipments.size) return;
+
+        const ix = new ObsIndex([...shipments.values(), ...archived.values()]);
+        const radar = computeRadar(ix, [...shipments.values()], now);
+        row.incidents = radar.incidents.length;
+
+        // 2. the first warning about each shipment
+        const raisedAt = radarRaisedAt(events);
+        const hits = radarHits(radar, raisedAt, now);
+        const fresh = hits.filter((h) => !raisedAt.has(`exc:${h.shipmentId}:RADAR:${h.hit.legSeq}`)).slice(0, MAX_RAISED);
+        if (fresh.length) {
+          await store.insertEvents(
+            teamId,
+            fresh.map((h) => {
+              const exceptionId = `exc:${h.shipmentId}:RADAR:${h.hit.legSeq}`;
+              return stamp({ id: evtId('radar', exceptionId), aggregateId: exceptionId, shipmentId: h.shipmentId, type: 'RADAR_RAISED', exceptionId, occurredAt: now, recordedAt: now, source: 'system', actor: 'system' } as KernelEvent);
+            }),
+          );
+          row.raised = fresh.length;
+        }
+
+        // 3. a plan for each incident that needs one, most severe first
+        const plans = projectPlans(events);
+        const due = radar.incidents.filter((i) => needsPlan(i, plans, now)).slice(0, opts.maxPlans ?? 1);
+        if (!due.length) return;
+        const exceptions = deriveExceptions(shipments, events, now, Infinity, hits);
+        const model = fitSteps([...shipments.values(), ...archived.values()], now);
+        for (const inc of due) {
+          if (Date.now() - t0 > (opts.budgetMs ?? 90_000)) {
+            row.detail = 'Out of time: the remaining incidents wait for the next run.';
+            break;
+          }
+          const plan = await convene(
+            { incident: inc, incidents: radar.incidents, own: shipments as Map<string, ShipmentState>, exceptions, model, cost: DEFAULT_COST, budgetInr: DEFAULT_LIMITS.perIncidentInr, me: 'system', ask: ask && timed(ask, opts.askTimeoutMs ?? 40_000) },
+            () => {},
+          );
+          await store.insertEvents(teamId, [planEvent(plan, inc, now)]);
+          row.plans++;
+          row.ai = plan.mode === 'agents' ? 'claude' : row.ai === 'claude' ? 'claude' : 'rules';
+        }
+      } finally {
+        releaseTeam();
+      }
+    });
+  } catch (e) {
+    row.status = 'error';
+    row.detail = scrub(e);
+  }
+  row.finished_at = new Date().toISOString();
+  row.ms = Date.now() - t0;
+  return row;
+}
+
+/** The plan as an event. Its id is fixed per incident and day, so two runs at once cannot both save one. */
+function planEvent(plan: Plan, inc: Incident, now: number): KernelEvent {
+  return stamp({ id: evtId('ops', 'worker', inc.id, Math.floor(now / D)), aggregateId: plan.id, shipmentId: '_ops', type: 'OPS_PLAN', plan: JSON.parse(JSON.stringify(plan)), occurredAt: now, recordedAt: now, source: 'system', actor: 'system' } as KernelEvent);
+}
+
+function timed(ask: Ask, ms: number): Ask {
+  return async (prompt, signal) => {
+    const ctl = new AbortController();
+    const stop = () => ctl.abort();
+    signal?.addEventListener('abort', stop);
+    const timer = setTimeout(stop, ms);
+    try {
+      return await ask(prompt, ctl.signal);
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', stop);
+    }
+  };
+}
+
+/** Every team, one after another. A team that fails is recorded and the others still run. */
+export async function runAll(store: WorkerStore, askFor: (teamId: string) => Ask | null, opts: WorkerOptions = {}): Promise<RunRow[]> {
+  const runId = opts.runId ?? crypto.randomUUID();
+  const t0 = Date.now();
+  const rows: RunRow[] = [];
+  try {
+    for (const team of await store.teams()) {
+      const left = (opts.budgetMs ?? 90_000) - (Date.now() - t0);
+      const row = await runTeam(store, team, askFor(team), { ...opts, runId, budgetMs: Math.max(0, left) });
+      rows.push(row);
+      await store.recordRun(row).catch(() => {});
+    }
+  } catch (e) {
+    const row: RunRow = { run_id: runId, team_id: null, started_at: new Date(t0).toISOString(), finished_at: new Date().toISOString(), status: 'error', live_shipments: 0, incidents: 0, raised: 0, plans: 0, ai: 'none', ms: Date.now() - t0, detail: scrub(e) };
+    rows.push(row);
+    await store.recordRun(row).catch(() => {});
+  }
+  return rows;
+}
+

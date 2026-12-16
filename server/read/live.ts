@@ -25,19 +25,43 @@ export interface LiveTeam {
 
 const NO_CUSTOM = { clients: [], parties: [], locations: [] };
 
-/** Project a team's live workspace and hand it to `read`, synchronously. The kernel's reference lists and
- *  SLA thresholds hold this team's settings only while `read` runs. */
-export function withLiveTeam<T>(docs: RawDoc[], now: number, read: (team: LiveTeam) => T): T {
-  const events = flatten(docs).filter((e) => inWorkspace(e, 'live') && !SHARED_ONLY.has(e.type));
+/** A team's live-workspace events, oldest first: practice data and Evolution's code events left out. */
+export function liveEvents(docs: RawDoc[]): KernelEvent[] {
+  return flatten(docs).filter((e) => inWorkspace(e, 'live') && !SHARED_ONLY.has(e.type));
+}
+
+// Whose settings the kernel holds right now. Only one team at a time, in one isolate.
+let holding: string | null = null;
+/** Put one team's settings into the kernel. Pair every call with `releaseTeam()` in a `finally`. The scheduled
+ *  worker holds them across awaits (the ops room calls Claude), so it serialises teams itself (server/worker). */
+export function holdTeam(owner: string, events: KernelEvent[]) {
+  if (holding) throw new Error(`team settings are already held by ${holding}`);
+  holding = owner;
   try {
     applyReference(projectReference(events), false); // a live workspace lists only the clients the team added
     applySla(events);
+  } catch (e) {
+    releaseTeam();
+    throw e;
+  }
+}
+export function releaseTeam() {
+  applyReference(NO_CUSTOM, true);
+  applySla([]);
+  holding = null;
+}
+
+/** Project a team's live workspace and hand it to `read`, synchronously. The kernel's reference lists and
+ *  SLA thresholds hold this team's settings only while `read` runs. */
+export function withLiveTeam<T>(docs: RawDoc[], now: number, read: (team: LiveTeam) => T): T {
+  const events = liveEvents(docs);
+  holdTeam('withLiveTeam', events);
+  try {
     const out = read({ events, shipments: project(events, now), now });
     if (out && typeof (out as { then?: unknown }).then === 'function') throw new Error('withLiveTeam: the reader must be synchronous');
     return out;
   } finally {
-    applyReference(NO_CUSTOM, true);
-    applySla([]);
+    releaseTeam();
   }
 }
 // Evolution's module events are shared by both workspaces in the app; they are code, not business data,
