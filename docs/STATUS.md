@@ -137,6 +137,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797415211-500d` | `0cb1382` | 2026-12-16 | 0.32.0 incident review (#98) |
 | `1797414963-767a` | `b042d80` | 2026-12-16 | 0.31.0 lane tenders (#97) |
 | `1797413425-34eb` | `4b97a9e` | 2026-12-16 | 0.30.0 final test set (#88) |
 | `1797413052-308d` | `7d50ceb` | 2026-12-16 | 0.29.0 exact selection (#87) |
