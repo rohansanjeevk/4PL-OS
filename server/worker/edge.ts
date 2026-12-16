@@ -86,6 +86,13 @@ export function unattendedAsk(env: WorkerEnv, teamId: string): Ask | null {
   };
 }
 
+/** A run cut off by the platform can leave a call reserved at its maximum cost, counted against the day's
+ *  budget. Anything still reserved after ten minutes did not finish: release it. */
+export async function releaseStale(env: Env, now = Date.now()) {
+  const before = new Date(now - 10 * 60_000).toISOString();
+  await supa(env, `/rest/v1/ai_calls?unattended=is.true&status=eq.reserved&at=lt.${encodeURIComponent(before)}`, { method: 'PATCH', body: JSON.stringify({ status: 'error', cost_micro_usd: 0 }) });
+}
+
 function sameSecret(a: string, b: string) {
   if (a.length !== b.length) return false;
   let d = 0;
@@ -117,6 +124,7 @@ export async function handleWorker(request: Request, rawEnv: WorkerEnv, opts: Wo
     if (request.method !== 'POST') return reply(405, { ok: false, reason: 'method not allowed' });
     const given = request.headers.get('x-worker-secret') ?? '';
     if (!env.WORKER_SECRET || !sameSecret(given, env.WORKER_SECRET)) return reply(401, { ok: false, reason: 'unauthorised' });
+    await releaseStale(env);
     const rows = await runAll(restStore(env), (team) => unattendedAsk(env, team), opts);
     return reply(200, {
       ok: rows.every((r) => r.status === 'ok'),

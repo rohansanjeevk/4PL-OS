@@ -123,15 +123,27 @@ export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | nul
         if (!due.length) return;
         const exceptions = deriveExceptions(shipments, events, now, Infinity, hits);
         const model = fitSteps([...shipments.values(), ...archived.values()], now);
+        const budget = opts.budgetMs ?? 90_000;
         for (const inc of due) {
-          if (Date.now() - t0 > (opts.budgetMs ?? 90_000)) {
+          const left = budget - (Date.now() - t0);
+          if (left <= 0) {
             row.detail = 'Out of time: the remaining incidents wait for the next run.';
             break;
           }
-          const plan = await convene(
-            { incident: inc, incidents: radar.incidents, own: shipments as Map<string, ShipmentState>, exceptions, model, cost: DEFAULT_COST, budgetInr: DEFAULT_LIMITS.perIncidentInr, me: 'system', ask: ask && timed(ask, opts.askTimeoutMs ?? 40_000) },
-            () => {},
-          );
+          // The whole room, not only each call, must finish in time: past the deadline every Claude call is
+          // cancelled, the room completes by its rules, and the plan is still saved. Room is kept for the writes.
+          const deadline = new AbortController();
+          const timer = setTimeout(() => deadline.abort(), Math.max(0, left - Math.min(15_000, left * 0.2)));
+          let plan: Plan;
+          try {
+            plan = await convene(
+              { incident: inc, incidents: radar.incidents, own: shipments as Map<string, ShipmentState>, exceptions, model, cost: DEFAULT_COST, budgetInr: DEFAULT_LIMITS.perIncidentInr, me: 'system', ask: ask && timed(ask, opts.askTimeoutMs ?? 40_000) },
+              () => {},
+              deadline.signal,
+            );
+          } finally {
+            clearTimeout(timer);
+          }
           await store.insertEvents(teamId, [planEvent(plan, inc, now)]);
           row.plans++;
           row.ai = plan.mode === 'agents' ? 'claude' : row.ai === 'claude' ? 'claude' : 'rules';
@@ -156,6 +168,7 @@ function planEvent(plan: Plan, inc: Incident, now: number): KernelEvent {
 
 function timed(ask: Ask, ms: number): Ask {
   return async (prompt, signal) => {
+    if (signal?.aborted) throw new Error('out of time'); // past the deadline: no new call
     const ctl = new AbortController();
     const stop = () => ctl.abort();
     signal?.addEventListener('abort', stop);

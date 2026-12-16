@@ -10,7 +10,7 @@ import { buildPanel, resetPanel } from '../../src/kernel/panel';
 import { LIVE_WORLD } from '../../src/kernel/world';
 import { flatten } from '../../src/kernel/projector';
 import type { KernelEvent } from '../../src/kernel/types';
-import { handleWorker, restStore, unattendedAsk, type WorkerEnv } from '../../server/worker/edge';
+import { handleWorker, releaseStale, restStore, unattendedAsk, type WorkerEnv } from '../../server/worker/edge';
 import { runAll, type WorkerStore } from '../../server/worker/run';
 
 const URL = process.env.SUPABASE_URL;
@@ -29,6 +29,7 @@ describe.skipIf(!(URL && ANON && SERVICE))('scheduled worker against Supabase', 
   const made: string[] = [];
   let fixture: KernelEvent[] = [];
   let claudeCalls = 0;
+  let stubDelayMs = 0;
 
   // one team only, so other test files' teams are left alone
   const only = (team: string): WorkerStore => ({ ...restStore(env), teams: async () => [team] });
@@ -68,8 +69,9 @@ describe.skipIf(!(URL && ANON && SERVICE))('scheduled worker against Supabase', 
     stub = createServer((req, res) => {
       let raw = '';
       req.on('data', (c) => (raw += c));
-      req.on('end', () => {
+      req.on('end', async () => {
         claudeCalls++;
+        if (stubDelayMs) await new Promise((r) => setTimeout(r, stubDelayMs));
         const body = JSON.parse(raw);
         res.setHeader('content-type', 'text/event-stream');
         const send = (event: string, data: unknown) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
@@ -89,6 +91,7 @@ describe.skipIf(!(URL && ANON && SERVICE))('scheduled worker against Supabase', 
     await seed('practice', false);
     await seed('claude', true);
     await seed('broke', true);
+    await seed('slow', true);
   }, 120_000);
 
   afterAll(async () => {
@@ -174,6 +177,33 @@ describe.skipIf(!(URL && ANON && SERVICE))('scheduled worker against Supabase', 
     expect(data!.length).toBeGreaterThan(0);
     expect(data!.every((c) => c.status === 'error' && Number(c.cost_micro_usd) === 0)).toBe(true);
   }, 120_000);
+
+  test('a slow Claude cannot run the room past its deadline: the plan is still saved, nothing left reserved', async () => {
+    stubDelayMs = 2_000;
+    try {
+      const ask = unattendedAsk({ ...env, ANTHROPIC_API_KEY: 'test-key', ANTHROPIC_BASE_URL: `http://127.0.0.1:${(stub.address() as AddressInfo).port}`, WORKER_DAILY_BUDGET_USD: '5' }, teams.slow);
+      const [row] = await runAll(only(teams.slow), () => ask, { now, budgetMs: 3_000 });
+      expect(row).toMatchObject({ status: 'ok', plans: 1 });
+      expect(row.ms).toBeLessThan(4_000); // without the deadline, six calls of 2 s each
+      const plans = (await eventsOf(teams.slow)).filter((e) => e.type === 'OPS_PLAN');
+      expect(plans).toHaveLength(1);
+      const { data } = await admin.from('ai_calls').select('status').eq('team_id', teams.slow);
+      expect(data!.length).toBeGreaterThan(0);
+      expect(data!.length).toBeLessThan(6); // calls past the deadline were never made
+      expect(data!.some((c) => c.status === 'reserved')).toBe(false);
+    } finally {
+      stubDelayMs = 0;
+    }
+  }, 60_000);
+
+  test('a call left reserved by a run that was cut off is released after ten minutes', async () => {
+    const old = new Date(Date.now() - 11 * 60_000).toISOString();
+    const ins = await admin.from('ai_calls').insert({ team_id: teams.slow, user_id: null, unattended: true, at: old, kind: 'json', tier: 'default', model: 'm', prompt_chars: 1, status: 'reserved', cost_micro_usd: 999_999 }).select('id').single();
+    if (ins.error) throw ins.error;
+    await releaseStale(env);
+    const { data } = await admin.from('ai_calls').select('status, cost_micro_usd').eq('id', ins.data.id).single();
+    expect(data).toMatchObject({ status: 'error', cost_micro_usd: 0 });
+  });
 
   test('runs are recorded; an admin reads their own team’s, an outsider none', async () => {
     await runAll(only(teams.live), () => null, { now: now + 120_000 });
