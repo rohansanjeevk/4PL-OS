@@ -14,7 +14,7 @@ import type { Mode, ShipmentState } from './types';
 import { legContract, conv, type CardState, type LegContract } from './audit';
 import type { LoadState, OrderState } from './orders';
 import { LOC, PARTY } from './ref';
-import { MODE_SLA } from './sla';
+import { MODE_SLA, legSla } from './sla';
 import { quoteCo2, shipmentCo2 } from './carbon';
 import { wilson } from './metrics';
 import { primaryMode } from './analytics';
@@ -54,7 +54,7 @@ function legRecord(ships: ShipmentState[], party: string, from: string, to: stri
       const end = l.milestones[l.milestones.length - 1];
       if (end.act == null) continue;
       n++;
-      if ((end.act - end.plannedAt) / H <= MODE_SLA[l.mode].etaDriftH) k++;
+      if ((end.act - end.plannedAt) / H <= legSla(l).etaDriftH) k++;
     }
   const [lo, hi] = wilson(k, n);
   return { k, n, rate: n ? k / n : NaN, lo, hi };

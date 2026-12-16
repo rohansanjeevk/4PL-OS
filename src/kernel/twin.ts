@@ -5,9 +5,8 @@
 import { chargeFor, type LateCost } from './lateness';
 import type { MilestoneCode, Mode, ShipmentState } from './types';
 import { CLIENT, LOC } from './ref';
-import { MODE_SLA } from './sla';
+import { shipSla } from './sla';
 import { D, H, rng } from './ids';
-import { primaryMode } from './analytics';
 import { kindOf, type Incident, type IncidentKind } from './radar';
 import type { Shock } from './world';
 import { CUSTOMS_KEEP, DISCHARGE_KEEP, EXPRESS_CUT, type LeverKind } from './mitigate';
@@ -346,7 +345,7 @@ export function runTwin(M: StepModel, own: ShipmentState[], t: number, sc: Scena
       }),
     );
     if (!steps.length) return;
-    const thr = MODE_SLA[primaryMode(s)].etaDriftH;
+    const thr = shipSla(s).etaDriftH;
     const premium = CLIENT[s.plan.clientId]?.sla === 'premium';
     const lc: LateCost = cost.of?.(s) ?? { perDay: premium ? cost.premium : cost.standard, perLate: 0, parts: [], assumed: true };
     const rate = lc.perDay;
@@ -494,10 +493,10 @@ export function calibrate(then: ShipmentState[], nowById: Map<string, ShipmentSt
     // score only shipments whose outcome is certain by now: planned to deliver at least 3 days ago.
     // (Scoring whatever happens to have been delivered would leave the late ones out and flatter nobody.)
     if (!out || out.plannedEta > tNow - 3 * D) continue;
-    if (s0.plannedEta + MODE_SLA[primaryMode(s0)].etaDriftH * H <= tThen) continue; // already late back then: nothing to forecast
+    if (s0.plannedEta + shipSla(s0).etaDriftH * H <= tThen) continue; // already late back then: nothing to forecast
     const delivered = out.actualDelivery != null;
     const actual = delivered ? (out.actualDelivery! - out.plannedEta) / H : (tNow - out.plannedEta) / H; // still out: at least this late
-    rows.push({ p: r.base.pLate, late: actual > MODE_SLA[primaryMode(out)].etaDriftH ? 1 : 0, p50: r.base.p50, p90: r.base.p90, actual, builtin: s0.driftH, delivered });
+    rows.push({ p: r.base.pLate, late: actual > shipSla(out).etaDriftH ? 1 : 0, p50: r.base.p50, p90: r.base.p90, actual, builtin: s0.driftH, delivered });
   }
   const n = rows.length || 1;
   const baseRate = rows.reduce((a, r) => a + r.late, 0) / n;

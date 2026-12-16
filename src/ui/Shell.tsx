@@ -1,3 +1,4 @@
+import { RolePreviewChip } from './RolePanel';
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { getSample } from '@/kernel/ai';
@@ -231,6 +232,7 @@ export function Shell() {
                   Guided demo
                 </button>
               )}
+              <RolePreviewChip />
               {k.pendingWrites > 0 && <span className="tnum text-muted">Saving {k.pendingWrites}…</span>}
               <SyncBadge />
               {k.signOut && (

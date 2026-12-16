@@ -78,4 +78,7 @@ const leg = (party: string, from: string, lateH: number) => ({ partyId: party, m
 const ships = [{ legs: [leg('MAEU', 'INNSA', 0), leg('MAEU', 'INNSA', 48)] }, { legs: Array.from({ length: 8 }, (_, i) => leg('MAEU', 'CNSHA', i < 4 ? 72 : 0)) }] as any;
 const p = carrierPerf(ships, 'MAEU', rfq.lanes[0], -1);
 ok('with few legs on the lane, lateness comes from the mode', p.basis === 'mode' && p.n === 10 && p.late === 5 && Math.abs(p.daysWhenLate - (48 + 4 * 72) / 24 / 5) < 1e-9);
+// shares rounded to 4 decimals (5/12 of 12 shipments) still pass
+const r12 = { ...r, lanes: [{ ...r.lanes[0], volume: 12 }], bids: r.bids.map((b) => ({ ...b, capacity: 5 })) };
+ok('rounded shares within capacity are not refused', awardErrors(r12 as any, [{ laneKey: lk, partyId: 'MAEU', bidId: 'b_MAEU', share: 0.4167 }, { laneKey: lk, partyId: 'HLCU', bidId: 'b_HLCU', share: 0.4167 }, { laneKey: lk, partyId: 'CMDU', bidId: 'b_CMDU', share: 0.1667 }]).length === 0);
 done();

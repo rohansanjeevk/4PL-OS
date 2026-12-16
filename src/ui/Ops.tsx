@@ -7,8 +7,7 @@ import type { LateCost } from '@/kernel/lateness';
 import { LEVER, resourceLabel } from '@/kernel/mitigate';
 import { getSample, gmailCreateDraft, sampleJson } from '@/kernel/ai';
 import { CLIENT } from '@/kernel/ref';
-import { MODE_SLA } from '@/kernel/sla';
-import { primaryMode } from '@/kernel/analytics';
+import { shipSla } from '@/kernel/sla';
 import type { Incident } from '@/kernel/radar';
 import { Btn, cx } from './bits';
 import { rel } from './format';
@@ -374,7 +373,7 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
   const pending = plan.actions.filter((a) => !approved.has(a.id));
   const chosen = pending.filter((a) => on.has(a.id));
   const cost = chosen.reduce((s, a) => s + a.costInr, 0);
-  const review = useMemo(() => (done ? reviewPlan(plan, k.archived.size ? new Map([...k.archived, ...k.shipments]) : k.shipments, (s) => MODE_SLA[primaryMode(s)].etaDriftH, Date.now()) : null), [plan, done, k.shipments, k.archived]);
+  const review = useMemo(() => (done ? reviewPlan(plan, k.archived.size ? new Map([...k.archived, ...k.shipments]) : k.shipments, (s) => shipSla(s).etaDriftH, Date.now()) : null), [plan, done, k.shipments, k.archived]);
   const toggle = (id: string) => {
     const n = new Set(on);
     if (n.has(id)) n.delete(id);

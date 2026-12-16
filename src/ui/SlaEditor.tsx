@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { CLIENT_PROFILES, MODE_SLA, defaultModeSla, defaultProfile, type ClientProfile, type ModeThresholds } from '@/kernel/sla';
+import { CLIENT_PROFILES, LANE_SLA, MODE_SLA, defaultModeSla, defaultProfile, laneSlaKey, type ClientProfile, type ModeThresholds } from '@/kernel/sla';
+import { laneVolumes } from '@/kernel/rfq';
+import { LOC } from '@/kernel/ref';
+import { useMemo } from 'react';
 import { CLIENTS } from '@/kernel/ref';
 import type { Mode, Severity } from '@/kernel/types';
 import { Btn, cx } from './bits';
@@ -20,7 +23,7 @@ export function SlaEditor() {
     <div>
       <div className="mt-5 flex items-center gap-2">
         <h2 className={h2}>SLA thresholds by mode</h2>
-        {k.canWrite && (
+        {k.can('SLA_SET') && (
           <Btn className="ml-auto" onClick={() => setEdit((v) => !v)}>
             {edit ? 'Done' : 'Edit thresholds'}
           </Btn>
@@ -55,6 +58,7 @@ export function SlaEditor() {
           )}
         </tbody>
       </table>
+      <LaneSla edit={edit} />
       <h2 className={cx(h2, 'mt-5')}>Exception clocks by client tier</h2>
       <table className="mt-2 w-full text-[12.5px]" aria-label="Exception clocks by client tier">
         <thead>
@@ -173,5 +177,88 @@ function TierRow({ tier }: { tier: string }) {
         {!isDefault && <Btn onClick={() => k.setSla('tier', tier, null)}>Reset</Btn>}
       </td>
     </tr>
+  );
+}
+
+const place = (id: string) => LOC[id]?.name ?? id;
+/** Lane overrides (#99): a lane can have its own ETA drift, milestone grace and customs time; every other lane uses its mode's. */
+function LaneSla({ edit }: { edit: boolean }) {
+  const k = useKernel();
+  const lanes = useMemo(() => {
+    const now = Date.now();
+    return laneVolumes(k.archived.size ? [...k.archived.values(), ...k.shipments.values()] : k.shipments.values(), now - 120 * 864e5, now + 60 * 864e5).slice(0, 30);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [k.archived, k.shipments]);
+  const [lk, setLk] = useState('');
+  const [v, setV] = useState({ etaDriftH: '', milestoneGraceH: '', customsH: '' });
+  const rows = Object.entries(LANE_SLA);
+  const key = lk || lanes[0]?.key || '';
+  const [mode, from, to] = key.split('|') as [Mode, string, string];
+  const parsed = Object.fromEntries(Object.entries(v).filter(([, x]) => x !== '').map(([a, x]) => [a, Number(x)]));
+  const valid = Object.keys(parsed).length > 0 && Object.values(parsed).every((x) => Number.isFinite(x) && x > 0 && x <= 2160);
+  const last = (key: string) => [...k.slaLog].reverse().find((c) => c.scope === 'lane' && c.key === key);
+  return (
+    <section aria-label="Lane SLA overrides">
+      <h2 className="mt-5 text-[13px] font-semibold">Lane overrides</h2>
+      <p className="mt-0.5 text-[12px] text-muted">A lane with its own values uses them for delays, overdue milestones and customs time; every other lane uses its mode’s values above.</p>
+      {rows.length ? (
+        <table className="mt-2 w-full text-[12.5px]" aria-label="Lane SLA overrides table">
+          <thead>
+            <tr className="text-left text-[11.5px] text-muted">
+              <th className="py-1 font-medium">Lane</th>
+              <th className="py-1 font-medium">ETA drift</th>
+              <th className="py-1 font-medium">Milestone grace</th>
+              <th className="py-1 font-medium">Customs</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(([key, o]) => {
+              const [m, f, t] = key.split('|');
+              return (
+                <tr key={key} className="tnum border-t border-line2">
+                  <td className="py-1">
+                    <span className="capitalize">{m}</span> {place(f)} → {place(t)}
+                  </td>
+                  <td className="py-1">{hours(o.etaDriftH)}</td>
+                  <td className="py-1">{hours(o.milestoneGraceH)}</td>
+                  <td className="py-1">{hours(o.customsH)}</td>
+                  <td className="py-1 text-[11.5px] text-muted">
+                    {changed(last(key), k.nameOf)}
+                    {edit && (
+                      <button className="ml-2 hover:text-ink" onClick={() => k.setSla('lane', key, null)}>
+                        Remove
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      ) : (
+        <p className="mt-1 text-[12px] text-muted">No lane has its own values yet.</p>
+      )}
+      {edit && lanes.length > 0 && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px]">
+          <select className="h-7 rounded-[4px] border border-line bg-raise px-2" aria-label="Lane for an override" value={key} onChange={(e) => setLk(e.target.value)}>
+            {lanes.map((l) => (
+              <option key={l.key} value={l.key}>
+                {l.mode} {place(l.from)} → {place(l.to)}
+              </option>
+            ))}
+          </select>
+          {(['etaDriftH', 'milestoneGraceH', 'customsH'] as const).map((x) => (
+            <label key={x} className="flex items-center gap-1 text-muted">
+              {x === 'etaDriftH' ? 'ETA drift' : x === 'milestoneGraceH' ? 'Milestone grace' : 'Customs'}
+              <input className={num} inputMode="decimal" aria-label={`Lane ${x}`} placeholder={String(MODE_SLA[mode]?.[x] ?? '')} value={v[x]} onChange={(e) => setV({ ...v, [x]: e.target.value })} />h
+            </label>
+          ))}
+          <Btn kind="line" disabled={!valid || !key} onClick={async () => { await k.setSla('lane', laneSlaKey(mode, from, to), parsed); setV({ etaDriftH: '', milestoneGraceH: '', customsH: '' }); }}>
+            Save lane values
+          </Btn>
+        </div>
+      )}
+    </section>
   );
 }

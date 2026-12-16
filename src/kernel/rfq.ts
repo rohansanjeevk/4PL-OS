@@ -21,7 +21,7 @@ import type { CardState, RateCard } from './audit';
 import { conv } from './audit';
 import type { Ccy } from './orders';
 import type { KernelEvent } from './types';
-import { MODE_SLA } from './sla';
+import { legSla } from './sla';
 import { PARTIES, PARTY } from './ref';
 import { wilson } from './metrics';
 import { rng } from './ids';
@@ -158,10 +158,11 @@ export function awardErrors(r: Pick<RfqState, 'lanes' | 'bids' | 'status'>, awar
     }
     if (!(a.share > 0) || a.share > 1) err.push(`${PARTY[a.partyId]?.name ?? a.partyId} on ${laneLabel(lane)}: the share must be above 0 and at most 100%.`);
     const shipments = a.share * lane.volume;
-    if (shipments > bid.capacity + 1e-6) err.push(`${PARTY[a.partyId]?.name ?? a.partyId} on ${laneLabel(lane)}: ${fmt(shipments)} shipments a month is more than the ${fmt(bid.capacity)} it offered.`);
+    // shares are stored to 4 decimals, so allow the rounding: a hundredth of a shipment, 0.05% of the volume
+    if (shipments > bid.capacity + 0.01) err.push(`${PARTY[a.partyId]?.name ?? a.partyId} on ${laneLabel(lane)}: ${fmt(shipments)} shipments a month is more than the ${fmt(bid.capacity)} it offered.`);
     sum.set(a.laneKey, (sum.get(a.laneKey) ?? 0) + a.share);
   }
-  for (const [k, s] of sum) if (s > 1 + 1e-6) err.push(`${laneLabel(lanes.get(k)!)}: the shares add up to ${Math.round(s * 100)}%, more than the volume.`);
+  for (const [k, s] of sum) if (s > 1.0005) err.push(`${laneLabel(lanes.get(k)!)}: the shares add up to ${Math.round(s * 100)}%, more than the volume.`);
   return err;
 }
 const fmt = (v: number) => (Math.round(v * 10) / 10).toString();
@@ -182,14 +183,13 @@ export interface Perf {
 export function carrierPerf(ships: Iterable<ShipmentState>, partyId: string, lane: Pick<RfqLane, 'mode' | 'from' | 'to'>, since: number): Perf {
   const onLane = { n: 0, late: 0, days: 0 };
   const inMode = { n: 0, late: 0, days: 0 };
-  const grace = MODE_SLA[lane.mode].etaDriftH;
   for (const s of ships)
     for (const l of s.legs) {
       if (l.partyId !== partyId || l.mode !== lane.mode) continue;
       const end = l.milestones[l.milestones.length - 1];
       if (end.act == null || end.act < since) continue;
       const lateH = (end.act - end.plannedAt) / H;
-      const isLate = lateH > grace;
+      const isLate = lateH > legSla(l).etaDriftH;
       for (const r of l.from === lane.from && l.to === lane.to ? [onLane, inMode] : [inMode]) {
         r.n++;
         if (isLate) (r.late++, (r.days += lateH / 24));

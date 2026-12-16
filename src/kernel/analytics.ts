@@ -3,7 +3,7 @@ import type { ExceptionState, Mode, ShipmentState } from './types';
 import type { InvoiceState, LegContract } from './audit';
 import type { LoadState, OrderState } from './orders';
 import { conv } from './audit';
-import { MODE_SLA } from './sla';
+import { shipSla, legSla } from './sla';
 import { distanceKm, profileLabel } from './sim';
 import { D, H } from './ids';
 
@@ -20,7 +20,7 @@ export const primaryMode = (s: ShipmentState): Mode => (s.modes.includes('ocean'
 export function onTime(s: ShipmentState, required?: number) {
   if (!s.actualDelivery) return false;
   if (required) return s.actualDelivery <= required;
-  return s.actualDelivery - s.plannedEta <= MODE_SLA[primaryMode(s)].etaDriftH * H;
+  return s.actualDelivery - s.plannedEta <= shipSla(s).etaDriftH * H;
 }
 
 export interface Analytics {
@@ -142,7 +142,7 @@ export function compute(
       if (end.act == null || end.act < f.from || end.act >= f.to) continue;
       const r = legRows.get(l.partyId) ?? { mode: l.mode, w: weeks.map(() => ({ n: 0, ok: 0 })), legs: 0, ok: 0 };
       const wi = weeks.findIndex((w) => end.act! >= w && end.act! < w + 7 * D);
-      const good = (end.act - end.plannedAt) / H <= MODE_SLA[l.mode].etaDriftH;
+      const good = (end.act - end.plannedAt) / H <= legSla(l).etaDriftH;
       if (wi >= 0) {
         r.w[wi].n++;
         if (good) r.w[wi].ok++;

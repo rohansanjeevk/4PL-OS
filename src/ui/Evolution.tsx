@@ -487,7 +487,7 @@ function ModuleDetail({ m }: { m: ModuleState }) {
       <div className="flex flex-wrap items-center gap-2">
         {m.status === 'proposed' && (m.kind === 'eta' || m.kind === 'rule') && (
           <>
-            <Btn kind="solid" disabled={!canGate || !m.passed || !finalOk} onClick={() => ev.promote(m)} title={finalOk ? 'Ship this version live' : 'Only versions that pass held-out data and then the untouched final set can go live'}>
+            <Btn kind="solid" disabled={!canGate || !m.passed || !finalOk || !k.can('MODULE_PROMOTED')} onClick={() => ev.promote(m)} title={finalOk ? 'Ship this version live' : 'Only versions that pass held-out data and then the untouched final set can go live'}>
               Approve and ship live
             </Btn>
             {m.passed && !m.final && (

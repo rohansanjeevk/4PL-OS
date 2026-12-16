@@ -8,7 +8,7 @@
 // that opens as a filter on Shipments.
 import type { ExceptionState, Mode, ShipmentState } from './types';
 import { CLIENTS, LOC, LOCATIONS, MILESTONE_LABEL, PARTIES, PARTY } from './ref';
-import { MODE_SLA } from './sla';
+import { shipSla } from './sla';
 import { primaryMode } from './analytics';
 
 const H = 3600_000;
@@ -113,7 +113,7 @@ export interface Match {
   score: number;
   why: string[];
 }
-const lateAfter = (s: ShipmentState) => MODE_SLA[primaryMode(s)].etaDriftH;
+const lateAfter = (s: ShipmentState) => shipSla(s).etaDriftH;
 const deliveryAt = (s: ShipmentState) => s.actualDelivery ?? s.predictedEta;
 
 /** Shipments that fit the question, best first, with the reasons. Nothing is guessed: a shipment matches on recorded state only. */

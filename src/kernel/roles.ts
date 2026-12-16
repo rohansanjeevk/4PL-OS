@@ -1,0 +1,56 @@
+// Role permissions, checked action by action (#99).
+//
+//   viewer       reads everything, writes nothing
+//   contributor  runs the day: exceptions, shipments, orders, intake, claims, the ops room within its limits,
+//                drafts of invoices, credit notes and tenders, bids
+//   admin        also changes what the business has agreed or decided: SLA thresholds, lateness costs, rates
+//                and rate cards, exchange rates, reference data, approving client invoices and credit notes,
+//                carrier invoice approvals and settlements, tender awards, promoting self-written code and
+//                adopting a rewritten strategy
+//
+// The kernel refuses an event the writer's role does not allow (kernel.tsx `put`), whatever the screen does,
+// and the screens disable what a role cannot do with `k.can(type)`. Writes by the system itself (the radar,
+// the simulator, recorded reviews) carry actor 'system' and are not a person's action.
+export type Role = 'viewer' | 'contributor' | 'admin';
+export const ROLE_LABEL: Record<Role, string> = { viewer: 'Viewer', contributor: 'Contributor', admin: 'Admin' };
+const RANK: Record<Role, number> = { viewer: 0, contributor: 1, admin: 2 };
+
+export const ADMIN_ONLY = new Set<string>([
+  'SLA_SET',
+  'LATENESS_SET',
+  'CLIENT_RATE_SET',
+  'CLIENT_INVOICE_DECIDED',
+  'CLIENT_CREDIT_DECIDED',
+  'CLIENT_TARGET_SET',
+  'RATECARD_PUBLISHED',
+  'FX_RATE_SET',
+  'REF_CLIENT_SET',
+  'REF_LOCATION_SET',
+  'REF_PARTY_SET',
+  'INVOICE_APPROVED',
+  'DISPUTE_SETTLED',
+  'CLAIM_SETTLED',
+  'RFQ_AWARDED',
+  'RFQ_CANCELLED',
+  'MODULE_PROMOTED',
+  'STRATEGY_ADOPTED',
+]);
+export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) ? 'admin' : 'contributor');
+export const allows = (role: Role, type: string) => RANK[role] >= RANK[roleFor(type)];
+/** The lower of two roles: an admin previewing the app as a contributor or viewer gets that role's permissions. */
+export const lower = (a: Role, b: Role | null | undefined): Role => (b && RANK[b] < RANK[a] ? b : a);
+
+export class RoleError extends Error {
+  type: string;
+  role: Role;
+  constructor(type: string, role: Role) {
+    super(`${ROLE_LABEL[role]}s cannot do this (${type.toLowerCase().replace(/_/g, ' ')}): it needs ${ROLE_LABEL[roleFor(type)].toLowerCase()} access.`);
+    this.type = type;
+    this.role = role;
+  }
+}
+/** The events in a stored document that the role may not write. System writes are not checked. */
+export function refused(role: Role, doc: { kind?: string; event?: { type: string; actor?: string }; events?: { type: string; actor?: string }[] }): { type: string } | null {
+  const evs = doc.kind === 'event' && doc.event ? [doc.event] : doc.kind === 'batch' && doc.events ? doc.events : [];
+  return evs.find((e) => e.actor !== 'system' && !allows(role, e.type)) ?? null;
+}

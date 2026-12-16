@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { CLIENT, CLIENTS, MODE_LABEL } from '@/kernel/ref';
+import { CLIENT, CLIENTS, LOC, MODE_LABEL } from '@/kernel/ref';
+import { laneVolumes } from '@/kernel/rfq';
 import { BASIS_LABEL, sampleClientRates, type BillRow, type ClientInvoiceState, type RateBasis } from '@/kernel/billing';
 import type { Mode } from '@/kernel/types';
 import type { Ccy } from '@/kernel/orders';
@@ -304,13 +305,13 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
               <td className={cx(cell, 'whitespace-nowrap text-right')}>
                 {i.status === 'draft' && (
                   <>
-                    <Btn kind="solid" disabled={!k.canWrite || busy} onClick={() => act(i.id, 'approved')}>
+                    <Btn kind="solid" disabled={!k.can('CLIENT_INVOICE_DECIDED') || busy} onClick={() => act(i.id, 'approved')} title={k.can('CLIENT_INVOICE_DECIDED') ? undefined : 'Approving an invoice needs admin access'}>
                       Approve
                     </Btn>{' '}
                   </>
                 )}
                 {i.status !== 'void' && (
-                  <Btn disabled={!k.canWrite || busy} onClick={() => act(i.id, 'void')} title="Voiding frees its shipments to be invoiced again">
+                  <Btn disabled={!k.can('CLIENT_INVOICE_DECIDED') || busy} onClick={() => act(i.id, 'void')} title="Voiding frees its shipments to be invoiced again">
                     Void
                   </Btn>
                 )}
@@ -372,6 +373,7 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
             </tbody>
           </table>
           <p className="mt-1 text-[12px] text-muted">Nothing is sent from here. Approval records that a person has checked it; the lines can then be copied into your invoicing system.</p>
+          <CreditNotes inv={inv} />
         </div>
       )}
     </section>
@@ -384,7 +386,14 @@ function Rates() {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   };
-  const [f, setF] = useState({ clientId: CLIENTS[0]?.id ?? '', mode: 'any' as Mode | 'any', basis: 'markup' as RateBasis, value: '', ccy: 'INR' as Ccy, from: today() });
+  const [f, setF] = useState({ clientId: CLIENTS[0]?.id ?? '', mode: 'any' as Mode | 'any', lane: '', basis: 'markup' as RateBasis, value: '', ccy: 'INR' as Ccy, from: today() });
+  const lanes = useMemo(() => {
+    const now = Date.now();
+    const all = k.archived.size ? [...k.archived.values(), ...k.shipments.values()] : [...k.shipments.values()];
+    return laneVolumes(all.filter((s) => s.plan.clientId === f.clientId), now - 180 * 864e5, now + 60 * 864e5).filter((l) => f.mode === 'any' || l.mode === f.mode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [k.archived, k.shipments, f.clientId, f.mode]);
+  const laneOf = lanes.find((l) => l.key === f.lane);
   const v = Number(f.value);
   const fromT = new Date(`${f.from}T00:00:00`).getTime();
   const ok = !!f.clientId && f.value !== '' && Number.isFinite(v) && v >= 0 && Number.isFinite(fromT);
@@ -397,7 +406,7 @@ function Rates() {
           e.preventDefault();
           if (!ok) return;
           const t = Date.now();
-          await k.saveClientRate({ id: `CR-${f.clientId}-${t.toString(36)}`, clientId: f.clientId, mode: f.mode, basis: f.basis, value: v, ccy: f.basis === 'markup' ? 'INR' : f.ccy, validFrom: fromT });
+          await k.saveClientRate({ id: `CR-${f.clientId}-${t.toString(36)}`, clientId: f.clientId, mode: laneOf ? laneOf.mode : f.mode, ...(laneOf ? { from: laneOf.from, to: laneOf.to } : {}), basis: f.basis, value: v, ccy: f.basis === 'markup' ? 'INR' : f.ccy, validFrom: fromT });
           setF({ ...f, value: '' });
         }}
       >
@@ -418,6 +427,17 @@ function Rates() {
             {(['ocean', 'air', 'road', 'warehouse'] as Mode[]).map((m) => (
               <option key={m} value={m}>
                 {MODE_LABEL[m]} legs
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-[12px] text-muted">
+          Lane
+          <select className={cx(field, 'mt-0.5 block max-w-[260px]')} aria-label="Lane for the rate" value={f.lane} onChange={(e) => setF({ ...f, lane: e.target.value })}>
+            <option value="">Every lane</option>
+            {lanes.map((l) => (
+              <option key={l.key} value={l.key}>
+                {LOC[l.from]?.name ?? l.from} → {LOC[l.to]?.name ?? l.to} ({MODE_LABEL[l.mode].toLowerCase()})
               </option>
             ))}
           </select>
@@ -450,10 +470,10 @@ function Rates() {
           Valid from
           <input type="date" className={cx(field, 'mt-0.5 block')} value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} />
         </label>
-        <Btn kind="solid" type="submit" disabled={!ok || !k.canWrite}>
+        <Btn kind="solid" type="submit" disabled={!ok || !k.can('CLIENT_RATE_SET')}>
           Add rate
         </Btn>
-        <span className="self-center text-[12px] text-muted">A rate applies to shipments delivered on or after its start date. A mode’s own rate is used before a client’s general one.</span>
+        <span className="self-center text-[12px] text-muted">A rate applies to shipments delivered on or after its start date. A lane’s own rate is used before the mode’s, and the mode’s before a client’s general one.</span>
       </form>
       {k.clientRates.length > 0 && (
         <table className="w-full border-collapse text-[13px]">
@@ -471,12 +491,12 @@ function Rates() {
             {k.clientRates.map((r) => (
               <tr key={r.id}>
                 <td className={cell}>{CLIENT[r.clientId]?.short ?? r.clientId}</td>
-                <td className={cell}>{r.mode === 'any' ? 'Every mode' : `${MODE_LABEL[r.mode]} legs`}</td>
+                <td className={cell}>{r.from ? `${LOC[r.from]?.name ?? r.from} → ${LOC[r.to!]?.name ?? r.to}` : r.mode === 'any' ? 'Every mode' : `${MODE_LABEL[r.mode]} legs`}</td>
                 <td className={cell}>{BASIS_LABEL[r.basis]}</td>
                 <td className={cx(cell, 'tnum text-right')}>{r.basis === 'markup' ? `${r.value}%` : `${r.ccy} ${r.value.toLocaleString('en-IN')}`}</td>
                 <td className={cx(cell, 'tnum')}>{day(r.validFrom)}</td>
                 <td className={cx(cell, 'text-right')}>
-                  <Btn disabled={!k.canWrite} onClick={() => k.saveClientRate(r, true)}>
+                  <Btn disabled={!k.can('CLIENT_RATE_SET')} onClick={() => k.saveClientRate(r, true)}>
                     Remove
                   </Btn>
                 </td>
@@ -486,5 +506,71 @@ function Rates() {
         </table>
       )}
     </section>
+  );
+}
+
+/** Credit notes against an approved invoice (#99): raised with an amount and a reason, final once a person approves. */
+function CreditNotes({ inv }: { inv: ClientInvoiceState }) {
+  const k = useKernel();
+  const [amt, setAmt] = useState('');
+  const [why, setWhy] = useState('');
+  const [err, setErr] = useState<string[]>([]);
+  const used = inv.credits.filter((c) => c.status !== 'void').reduce((a, c) => a + c.amountInr, 0);
+  if (inv.status !== 'approved' && !inv.credits.length) return null;
+  return (
+    <div className="mt-3 border-t border-line pt-2" aria-label="Credit notes">
+      <h3 className="text-[13px] font-semibold">Credit notes</h3>
+      {inv.credits.length > 0 && (
+        <table className="mt-1 w-full max-w-[1100px] border-collapse text-[12.5px]">
+          <tbody>
+            {inv.credits.map((c) => (
+              <tr key={c.id}>
+                <td className={cx(cell, 'mono w-[170px]')}>{c.number}</td>
+                <td className={cell}>{c.reason}</td>
+                <td className={cx(cell, 'tnum w-[200px] text-right')}>
+                  {inr(c.amountInr)} <span className="text-faint">+ GST {inr(c.gstInr)}</span>
+                </td>
+                <td className={cx(cell, 'w-[220px]', c.status === 'approved' ? 'text-ok' : c.status === 'void' ? 'text-muted line-through' : 'text-amber')}>
+                  {c.status === 'draft' ? 'Draft: needs approval' : c.status === 'approved' ? `Approved by ${k.nameOf(c.decidedBy ?? '')}` : 'Void'}
+                </td>
+                <td className={cx(cell, 'whitespace-nowrap text-right')}>
+                  {c.status === 'draft' && (
+                    <>
+                      <Btn kind="solid" disabled={!k.can('CLIENT_CREDIT_DECIDED')} onClick={() => k.decideCreditNote(c.id, 'approved')}>
+                        Approve
+                      </Btn>{' '}
+                    </>
+                  )}
+                  {c.status !== 'void' && (
+                    <Btn disabled={!k.can('CLIENT_CREDIT_DECIDED')} onClick={() => k.decideCreditNote(c.id, 'void')}>
+                      Void
+                    </Btn>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {inv.status === 'approved' && (
+        <form
+          className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px]"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const r = await k.raiseCreditNote(inv.id, Number(amt), why);
+            setErr(r);
+            if (!r.length) (setAmt(''), setWhy(''));
+          }}
+        >
+          <input className={cx(field, 'tnum w-28')} aria-label="Credit amount before GST" inputMode="decimal" placeholder="Amount ₹" value={amt} onChange={(e) => setAmt(e.target.value)} />
+          <input className={cx(field, 'min-w-[260px] flex-1')} aria-label="Reason for the credit" placeholder="Reason, e.g. SLA penalty for late deliveries" value={why} onChange={(e) => setWhy(e.target.value)} />
+          <Btn kind="line" type="submit" disabled={!k.canWrite}>
+            Raise a credit note
+          </Btn>
+          <span className="text-muted">{inr(Math.max(0, inv.subtotalInr - used))} can still be credited.</span>
+          {err.length > 0 && <span className="w-full text-red">{err.join(' ')}</span>}
+        </form>
+      )}
+    </div>
   );
 }
