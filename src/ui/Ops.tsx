@@ -270,11 +270,40 @@ function Thread({ title, msgs, live, onStop, endRef, plan }: { title: string; ms
   );
 }
 
+/** How the set of moves was chosen within the budget and capacities, and what more of either would be worth. */
+function Chosen({ sel }: { sel: NonNullable<PlanState['selection']> }) {
+  return (
+    <section className="rounded-[5px] border border-line bg-panel px-3 py-2 text-[12px]" aria-label="How the moves were chosen">
+      <div>
+        {sel.method === 'exact' ? (
+          <>
+            <span className="font-medium">Best set within the limits</span>, worth {inr(sel.value)} net{sel.value > sel.greedyValue + 1 ? `, against ${inr(sel.greedyValue)} taking the best moves one by one` : ', the same as taking the best moves one by one'}. Solved exactly in {sel.ms} ms.
+          </>
+        ) : (
+          <>
+            <span className="font-medium">Best set found in the time allowed</span>, worth {inr(sel.value)} net (no set can be worth more than {inr(sel.bound)}); taking the best moves one by one gives {inr(sel.greedyValue)}.
+          </>
+        )}
+      </div>
+      {(sel.extra.length > 0 || sel.budgetValue > 0) && (
+        <div className="mt-0.5 text-muted">
+          Worth more: {[...sel.extra.map((x) => `one more of ${x.label.toLowerCase()} ${x.value ? inr(x.value) : 'nothing'}`), `${inr(sel.budgetStep)} more budget ${sel.budgetValue ? inr(sel.budgetValue) : 'nothing'}`].join(' · ')}.
+        </div>
+      )}
+      <div className="mt-0.5 text-[11px] text-muted">The choice treats moves as adding up; the forecast above runs the chosen moves together.</div>
+    </section>
+  );
+}
+
 /** The scarce capacity the moves draw on, what the plan uses, and what was left out for lack of it. */
 function Capacity({ plan, onCapacity, canReconvene }: { plan: PlanState; onCapacity: (caps: Record<string, number>) => void; canReconvene: boolean }) {
   const [caps, setCaps] = useState<Record<string, string>>(() => Object.fromEntries(plan.resources!.map((r) => [r.id, String(r.cap)])));
   const changed = plan.resources!.some((r) => Number(caps[r.id]) !== r.cap);
   const valid = plan.resources!.every((r) => Number.isInteger(Number(caps[r.id])) && Number(caps[r.id]) >= 0 && Number(caps[r.id]) <= 99);
+  const [all, setAll] = useState(false);
+  const cutRes = new Set((plan.cutForCapacity ?? []).map((c) => c.resource));
+  const busy = plan.resources!.filter((r) => r.used > 0 || cutRes.has(r.id) || r.source === 'set');
+  const shown = all ? plan.resources! : busy;
   return (
     <section aria-label="Capacity">
       <h3 className="text-[13px] font-semibold">Capacity</h3>
@@ -287,7 +316,7 @@ function Capacity({ plan, onCapacity, canReconvene }: { plan: PlanState; onCapac
           </tr>
         </thead>
         <tbody>
-          {plan.resources!.map((r) => (
+          {shown.map((r) => (
             <tr key={r.id} className="tnum border-t border-line2">
               <td className="py-1">
                 {r.label} <span className="text-[11px] text-muted">{r.source === 'set' ? 'entered' : 'assumed'}</span>
@@ -300,6 +329,11 @@ function Capacity({ plan, onCapacity, canReconvene }: { plan: PlanState; onCapac
           ))}
         </tbody>
       </table>
+      {plan.resources!.length > busy.length && (
+        <button className="mt-1 text-[11.5px] text-muted hover:text-ink" onClick={() => setAll((v) => !v)}>
+          {all ? 'Show only the resources in use' : `Show ${plan.resources!.length - busy.length} more resources the open moves could use`}
+        </button>
+      )}
       {plan.cutForCapacity && plan.cutForCapacity.length > 0 && (
         <p className="mt-1 text-[12px] text-amber">Left out for lack of capacity: {plan.cutForCapacity.map((c) => `${c.ref} (${resourceLabel(c.resource).toLowerCase()})`).join(', ')}.</p>
       )}
@@ -383,6 +417,7 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
       </div>
       <div className="text-[11.5px] text-muted">Forecast by the digital twin over 400 simulated futures, with and without the moves. {plan.options} possible moves were priced.</div>
 
+      {plan.selection && plan.actions.length > 0 && <Chosen sel={plan.selection} />}
       {plan.resources && plan.resources.length > 0 && <Capacity plan={plan} onCapacity={onCapacity} canReconvene={canReconvene && !plan.decided} />}
 
       <div>

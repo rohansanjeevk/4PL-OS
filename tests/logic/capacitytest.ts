@@ -41,4 +41,6 @@ ok('capacity, not budget, is now the binding limit and is never exceeded', usedT
 ok('the moves left out for capacity are listed', tight.cutForCapacity!.length >= busiest[1] - 1, JSON.stringify(tight.cutForCapacity));
 ok('capacity entered for the incident is marked as entered; the rest as assumed', tight.resources!.find((r) => r.id === busiest[0])!.source === 'set' && tight.resources!.filter((r) => r.id !== busiest[0]).every((r) => r.source === 'default'));
 ok('no resource is used beyond its capacity anywhere', [wide, tight].every((pl) => pl.resources!.every((r) => r.used <= r.cap)));
+ok('the plan says how the set was chosen and that it matches or beats greedy', !!tight.selection && tight.selection.value >= tight.selection.greedyValue && ['exact', 'best found'].includes(tight.selection.method));
+ok('with a resource fully used, the plan says what one more unit is worth', tight.selection!.extra.some((x) => x.resource === busiest[0]) || tight.cutForCapacity!.length === 0);
 done();
