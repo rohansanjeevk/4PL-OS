@@ -68,7 +68,9 @@ export type OrderEvent =
   | { type: 'TENDER_SENT'; tender: Tender }
   | { type: 'TENDER_RESPONSE'; tenderId: string; loadId: string; response: 'accepted' | 'rejected'; reason?: string; via: 'manual' | 'email' | 'sim' }
   | { type: 'TENDER_WITHDRAWN'; tenderId: string; loadId: string }
-  | { type: 'LOAD_BOOKED'; loadId: string; bookedShipmentId: string };
+  | { type: 'LOAD_BOOKED'; loadId: string; bookedShipmentId: string }
+  // a booking message written to the team's EDI outbox by the scheduled worker; never sent by the OS (#105)
+  | { type: 'BOOKING_MESSAGE_WRITTEN'; loadId: string; legSeq: number; partyId: string; format: 'IFTMIN'; path: string; controlRef: string };
 
 // ---------- money (sample rates; finance enters real ones in slice 3) ----------
 export const FX_SAMPLE: Record<Ccy, number> = { INR: 1, USD: 84.5, EUR: 91.2 };
@@ -300,6 +302,7 @@ export interface LoadState extends LoadPlan {
   requiredAt: number;
   shipmentId?: string;
   costInr: number; // accepted legs + best quote for the rest
+  messages?: { legSeq: number; partyId: string; format: 'IFTMIN'; path: string; at: number }[]; // booking messages in the outbox, not sent
 }
 export type OrderStatus = 'Open' | 'Planned' | 'Tendering' | 'Covered' | 'Booked' | 'In transit' | 'Delivered' | 'Cancelled';
 export interface OrderState extends Order {
@@ -371,6 +374,12 @@ export function projectOrders(events: KernelEvent[], shipments: Map<string, Ship
           l.status = 'Booked';
           l.shipmentId = b.bookedShipmentId;
         }
+        break;
+      }
+      case 'BOOKING_MESSAGE_WRITTEN': {
+        const m = e as Ev<'BOOKING_MESSAGE_WRITTEN'>;
+        const l = loads.get(m.loadId);
+        if (l) (l.messages ??= []).push({ legSeq: m.legSeq, partyId: m.partyId, format: m.format, path: m.path, at: m.occurredAt });
         break;
       }
     }

@@ -210,6 +210,17 @@ the Supabase dashboard. An SFTP bridge comes later.
   amount) become `INVOICE_RECEIVED` for the freight audit, where the three-way match and a person decide.
 - **Rejected files** get a reason that names the problem: a segment count, a control number that does not
   match, a cut-off file, an unknown carrier or currency, lines that do not add up to the total.
+- **Booking messages out:** once a person books a load in the live workspace, the worker writes an EDIFACT
+  IFTMIN booking request for each ocean leg to `<team_id>/outbox/` and records it as
+  `BOOKING_MESSAGE_WRITTEN`, so it is written once (`server/edi/booking.ts`). **Nothing is sent**: a person
+  passes the file on until a transport is agreed. The message holds only what the plan holds (our shipment
+  reference, the carrier's SCAC, UN/LOCODEs, planned dates in each port's time zone, ISO equipment codes,
+  weight, pieces, goods description and purchase orders), never a vessel, voyage, container or bill number. A
+  leg missing one of those facts is skipped with the reason in the run log. Bookings by the system or an agent,
+  sandbox bookings, bookings over 14 days old and legs already under way get none. Road (X12 204) and air are
+  not covered. It is off until `EDI_SENDER_ID` (our interchange id, agreed with the carriers) is set as an Edge
+  Function secret. The layout follows the UN/EDIFACT D.99B definitions; check it against each carrier's
+  booking guide.
 
 ### Alerts with approve and reject links
 

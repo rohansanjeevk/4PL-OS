@@ -24,7 +24,10 @@ const tag = Math.random().toString(36).slice(2, 8);
 
 describe.skipIf(!(URL && ANON && SERVICE))('alerts with approve and reject links', () => {
   let admin: SupabaseClient;
-  const now = Date.now();
+  // a fixed instant: the simulated history behind the fixture moves with the clock, and at some times only one
+  // incident has shipments the carrier has not advised; at this one two do, every time
+  const now = Date.UTC(2026, 11, 16, 9);
+  const clock = () => now + 60_000; // the link page's clock, a minute after the run
   const env: WorkerEnv = {};
   let team = '';
   const people: Record<'contributor' | 'admin' | 'viewer', { id: string; email: string }> = {} as never;
@@ -37,7 +40,7 @@ describe.skipIf(!(URL && ANON && SERVICE))('alerts with approve and reject links
     if (error) throw error;
     return flatten(data as { id: string; data: Record<string, unknown> }[]);
   };
-  const post = (body: unknown, method = 'POST') => handleAct(new Request('http://fn.test/act', { method, body: method === 'POST' ? JSON.stringify(body) : undefined }), env, Date.now());
+  const post = (body: unknown, method = 'POST') => handleAct(new Request('http://fn.test/act', { method, body: method === 'POST' ? JSON.stringify(body) : undefined }), env, clock());
   const tokenFor = (email: string, planRef: string) => {
     const m = sent.filter((x) => x.to === email && x.text.includes(`ops plan ${planRef} `)).at(-1);
     return /act\.html#t=([A-Za-z0-9_-]+)/.exec(m?.text ?? '')?.[1] ?? '';
@@ -166,7 +169,7 @@ describe.skipIf(!(URL && ANON && SERVICE))('alerts with approve and reject links
 
   test('an expired link is refused, and so is a person who can no longer decide plans', async () => {
     const second = projectPlans(await eventsOf()).find((p) => p.id !== first.id)!;
-    await admin.from('action_links').update({ expires_at: new Date(Date.now() - 1000).toISOString() }).eq('team_id', team).eq('user_id', people.admin.id).eq('plan_id', second.id);
+    await admin.from('action_links').update({ expires_at: new Date(clock() - 1000).toISOString() }).eq('team_id', team).eq('user_id', people.admin.id).eq('plan_id', second.id);
     const r = await post({ t: tokenFor(people.admin.email, second.ref), op: 'view' });
     expect(r.status).toBe(410);
     // a third plan for the same incident is not drafted for three days, so use the admin's first link after

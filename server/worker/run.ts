@@ -23,6 +23,7 @@ import { holdTeam, liveEvents, releaseTeam } from '../read/live';
 import type { CarrierClient } from '../carriers/carriers';
 import { trackShipments } from '../carriers/track';
 import { processDrop, type EdiStore } from '../edi/drop';
+import { writeBookings, type OutboxStore } from '../edi/booking';
 import { flushWaiting, notifyPlan, type NotifyStore, type Sender } from '../notify/notify';
 
 export type Ask = (prompt: string, signal?: AbortSignal) => Promise<unknown>;
@@ -54,6 +55,8 @@ export interface RunRow {
   carrier_errors?: number;
   /** files read from the team's EDI inbox in this run */
   edi_files?: number;
+  /** booking messages (IFTMIN) written to the team's EDI outbox in this run; never sent */
+  booking_messages?: number;
   /** people told about the plans drafted in this run (recorded as held while there is no email provider) */
   notified?: number;
   detail?: string;
@@ -73,6 +76,8 @@ export interface WorkerOptions {
   trackSlots?: number;
   /** the EDI file drop (server/edi); none means no files are read */
   edi?: EdiStore;
+  /** booking messages out (server/edi/booking): where to write them and our interchange id; none means none */
+  outbox?: { store: OutboxStore; sender: string };
   /** alerts (server/notify): who to tell about drafted plans, and how; none means no alerts */
   notify?: { store: NotifyStore; appUrl: string; sender: Sender | null };
 }
@@ -142,6 +147,14 @@ export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | nul
             events = [...events, ...f.events].sort((a, b) => a.recordedAt - b.recordedAt);
             shipments = project(events, now);
           }
+        }
+
+        // 1c. booking messages for loads a person has just booked, into the outbox; nothing is sent
+        if (opts.outbox && shipments.size) {
+          const b = await writeBookings(opts.outbox.store, teamId, opts.outbox.sender, events, shipments, now);
+          row.booking_messages = b.written.length;
+          if (b.skipped.length) row.detail = `${row.detail ? `${row.detail} ` : ''}Booking messages not written: ${b.skipped.slice(0, 5).join('; ')}`.slice(0, 600);
+          if (b.written.length) events = [...events, ...b.written].sort((a, b) => a.recordedAt - b.recordedAt);
         }
         if (!shipments.size) return;
 
