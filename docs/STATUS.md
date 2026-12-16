@@ -132,6 +132,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797412578-a8c4` | `5717c7c` | 2026-12-16 | Cost of lateness per shipment (#85) |
 | `1797374765-0e7e` | `e16ab62` | 2026-12-16 | Ops room text after the live run, customs-dwell fix (#83) |
 | `1797374001-3a00` | `16b6669` | 2026-12-16 | Asserting tests for older screens (#76) |
 | `1797371141-18da` | `06755d9` | 2026-12-16 | Simulator fix: every shipment is delivered (#74) |
