@@ -1,7 +1,7 @@
 // Alerts (issue #104): when the scheduled worker drafts an ops plan, the team's contributors and admins hear
 // about it, each with their own single-use link to approve or reject it (server/notify/act.ts).
 //
-// Sending is behind `Sender`. No provider is chosen yet (owner, 2026-12-17), so there is no sender: every
+// Sending is behind `Sender`. No provider is chosen yet (owner, 2026-12-16), so there is no sender: every
 // notification is still written, with its link, and marked 'held'. With a sender, a notification inside the
 // person's quiet hours is marked 'waiting' and sent by a later run once they end.
 import type { Plan } from '../../src/kernel/ops';

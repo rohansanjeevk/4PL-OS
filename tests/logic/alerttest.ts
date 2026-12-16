@@ -58,4 +58,6 @@ const later = decisionEvents(plan, ['a1'], ships, [], 'user-2', false, at(7)).ev
 const p2 = projectPlans([created, rej, ...later])[0];
 ok('approving later in the app clears the rejection', !p2.decided?.rejected && p2.decided?.approved.join() === 'a1');
 
+ok('a rejected plan counts as decided, with nothing approved', !!p1.decided && p1.decided.approved.length === 0);
+
 done();

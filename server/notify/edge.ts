@@ -35,10 +35,9 @@ export function restActStore(env: Env): ActStore {
       return ((await r.json()) as LinkRow[])[0] ?? null;
     },
     async claim(hash, decision, now) {
-      const r = await ok(
-        await supa(env, `/rest/v1/action_links?token_hash=eq.${q(hash)}&used_at=is.null&expires_at=gt.${q(now)}`, { method: 'PATCH', headers: { prefer: 'return=representation' }, body: JSON.stringify({ used_at: now, decision }) }),
-        'claim',
-      );
+      const res = await supa(env, `/rest/v1/action_links?token_hash=eq.${q(hash)}&used_at=is.null&expires_at=gt.${q(now)}`, { method: 'PATCH', headers: { prefer: 'return=representation' }, body: JSON.stringify({ used_at: now, decision }) });
+      if (res.status === 409) return 'taken'; // another person's link for this plan was just used
+      const r = await ok(res, 'claim');
       return ((await r.json()) as unknown[]).length === 1;
     },
     async unclaim(hash) {
@@ -92,7 +91,7 @@ export function restNotifyStore(env: Env): NotifyStore {
   };
 }
 
-/** The email provider. None is chosen yet (owner, 2026-12-17): notifications are recorded as 'held'. */
+/** The email provider. None is chosen yet (owner, 2026-12-16): notifications are recorded as 'held'. */
 export function senderFrom(_env: Record<string, string | undefined>): Sender | null {
   return null;
 }

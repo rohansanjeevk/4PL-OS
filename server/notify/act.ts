@@ -30,8 +30,9 @@ export interface LinkRow {
 
 export interface ActStore {
   link(hash: string): Promise<LinkRow | null>;
-  /** marks the link used if it is still unused and unexpired; false if it was not */
-  claim(hash: string, decision: 'approve' | 'reject', now: string): Promise<boolean>;
+  /** marks the link used if it is still unused and unexpired; false if it was not, 'taken' if another link
+   *  for the same plan was used first */
+  claim(hash: string, decision: 'approve' | 'reject', now: string): Promise<boolean | 'taken'>;
   unclaim(hash: string): Promise<void>;
   role(teamId: string, userId: string): Promise<'viewer' | 'contributor' | 'admin' | null>;
   docs(teamId: string, collection: 'events' | 'archive'): Promise<RawDoc[]>;
@@ -100,7 +101,9 @@ export async function act(store: ActStore, token: string, op: 'view' | 'approve'
   }
   if (op === 'view') return { ok: true, state: 'open', plan };
 
-  if (!(await store.claim(hash, op, new Date(now).toISOString()))) return { ok: false, status: 409, plan, reason: 'This link was just used, or has expired.' };
+  const claimed = await store.claim(hash, op, new Date(now).toISOString());
+  if (claimed === 'taken') return { ok: false, status: 409, plan, reason: 'Someone else on the team has just decided this plan.' };
+  if (!claimed) return { ok: false, status: 409, plan, reason: 'This link was just used, or has expired.' };
   try {
     await store.insertEvents(link.team_id, found.events.map((e) => ({ ...e, ws: 'live' }) as KernelEvent));
   } catch (e) {

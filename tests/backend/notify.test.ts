@@ -129,6 +129,7 @@ describe.skipIf(!(URL && ANON && SERVICE))('alerts with approve and reject links
     expect(moves).toHaveLength(body.moves);
     expect(moves.every((e) => e.ws === 'live' && e.actor === people.contributor.id)).toBe(true);
     // the plan's warnings are taken over, as when approving in the app
+    expect(plan.exceptions.length).toBeGreaterThan(0);
     const taken = evs.filter((e) => e.type === 'EXC_COMMENT' && e.text.includes(`ops plan ${first.ref}`));
     expect(taken.length).toBe(plan.exceptions.length);
     const again = await post({ t: tokenFor(people.contributor.email, first.ref), op: 'approve' });
@@ -157,6 +158,12 @@ describe.skipIf(!(URL && ANON && SERVICE))('alerts with approve and reject links
     expect(p.decided).toMatchObject({ by: people.contributor.id, approved: [], rejected: true });
   }, 120_000);
 
+  test('once one link for a plan is used, no other link for it can be claimed', async () => {
+    const second = projectPlans(await eventsOf()).find((p) => p.id !== first.id)!;
+    const { error } = await admin.from('action_links').update({ used_at: new Date().toISOString(), decision: 'approve' }).eq('team_id', team).eq('user_id', people.admin.id).eq('plan_id', second.id);
+    expect(error?.code).toBe('23505');
+  });
+
   test('an expired link is refused, and so is a person who can no longer decide plans', async () => {
     const second = projectPlans(await eventsOf()).find((p) => p.id !== first.id)!;
     await admin.from('action_links').update({ expires_at: new Date(Date.now() - 1000).toISOString() }).eq('team_id', team).eq('user_id', people.admin.id).eq('plan_id', second.id);
@@ -182,7 +189,7 @@ describe.skipIf(!(URL && ANON && SERVICE))('alerts with approve and reject links
     expect(await notifyPlan(restNotifyStore(env), team, { ...plan, id: `${plan.id}-held` }, { now, appUrl: 'https://app.test', sender: null })).toBe(0);
   });
 
-  test('people read their own notifications and settings only', async () => {
+  test('without a sign-in, no notification or link can be read', async () => {
     const anon = createClient(URL!, ANON!, { auth: { persistSession: false } });
     const { data } = await anon.from('notifications').select('id').eq('team_id', team);
     expect(data ?? []).toHaveLength(0);

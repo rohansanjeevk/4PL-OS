@@ -59,6 +59,9 @@ create table public.action_links (
 );
 alter table public.action_links enable row level security;
 -- no policies: only the server reads or writes links
+-- one decision per plan from links: once one person's link is used, a second link for the same plan cannot be
+-- claimed, so an approval and a rejection can never both land
+create unique index action_links_one_decision on public.action_links (team_id, plan_id) where used_at is not null;
 
 -- How many people each worker run told about the plans it drafted.
 alter table public.worker_runs add column notified integer not null default 0;
