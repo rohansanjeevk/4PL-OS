@@ -16,7 +16,7 @@ Part of #11. A Supabase Edge Function (`supabase/functions/worker`, logic in `se
 
 ## 0.37.0 – landed cost and duties (2026-12-16)
 
-Closes #103.
+Published artifact version: `1797417430-0b87`. Closes #103.
 
 - Documents read a declared value ("Total invoice value", "Declared value", "Assessable value"…) as currency and amount, by Claude or the rule reader, checked against its passage; bills of entry are a document kind of their own. A different value on the bill of entry and the invoice is a document difference to settle, like HS codes.
 - Shipment → Documents → Landed cost: goods as declared, contract freight split at the border, insurance at the stated 1.125% assumption, the assessable value, and for imports into India basic customs duty, the 10% social welfare surcharge and IGST, with the duties and taxes totalled as an estimate. Declared and contract figures are not added to the assumed and estimated ones. Defined once as `landedCost` in `kernel/metrics.ts`.
