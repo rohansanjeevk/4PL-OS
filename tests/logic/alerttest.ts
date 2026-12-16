@@ -4,6 +4,7 @@ import { ok, done } from './_ok';
 import { sendAfter, planMessage, withLink, newToken, tokenHash } from '../../server/notify/notify';
 import { decisionEvents, projectPlans, rejectionEvent, type Plan } from '../../src/kernel/ops';
 import type { KernelEvent } from '../../src/kernel/types';
+import { reviewPlan } from '../../src/kernel/review';
 
 const at = (h: number, m = 0) => Date.UTC(2026, 11, 17, h, m); // UTC; Asia/Kolkata is +5:30
 // quiet 22:00 to 07:00 in India
@@ -59,5 +60,6 @@ const p2 = projectPlans([created, rej, ...later])[0];
 ok('approving later in the app clears the rejection', !p2.decided?.rejected && p2.decided?.approved.join() === 'a1');
 
 ok('a rejected plan counts as decided, with nothing approved', !!p1.decided && p1.decided.approved.length === 0);
+ok('a rejected plan is not reviewed (it ordered nothing)', reviewPlan(p1, new Map(), () => 24, at(9)) === null);
 
 done();
