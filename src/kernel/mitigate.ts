@@ -34,6 +34,29 @@ export interface Candidate {
   costInr: number;
   where: string;
   co2Kg: number; // extra emissions the move causes
+  uses: { resource: string; qty: number }[]; // scarce capacity the move takes up
+}
+
+// ---------- capacity ----------
+// Each move takes up something scarce at a place: a broker's fast-track filings, a terminal's priority
+// moves, team-driver crews. How much is available is an ASSUMPTION until the team enters it for an incident.
+export const RESOURCE_KIND: Record<LeverKind, { prefix: string; label: (place: string) => string; defaultCap: number }> = {
+  PRIORITY_CUSTOMS: { prefix: 'broker', label: (p) => `Broker fast-track filings at ${p}`, defaultCap: 4 },
+  HOT_BOX: { prefix: 'terminal', label: (p) => `Terminal priority moves at ${p}`, defaultCap: 3 },
+  EXPRESS_ROAD: { prefix: 'teams', label: (p) => `Team-driver crews from ${p}`, defaultCap: 2 },
+};
+export function resourceOf(kind: LeverKind, loc: string) {
+  return `${RESOURCE_KIND[kind].prefix}:${loc}`;
+}
+export function resourceLabel(id: string): string {
+  const [prefix, loc] = id.split(':');
+  const k = (Object.keys(RESOURCE_KIND) as LeverKind[]).find((x) => RESOURCE_KIND[x].prefix === prefix);
+  return k ? RESOURCE_KIND[k].label(LOC[loc]?.name ?? loc) : id;
+}
+export function defaultCapacity(id: string): number {
+  const prefix = id.split(':')[0];
+  const k = (Object.keys(RESOURCE_KIND) as LeverKind[]).find((x) => RESOURCE_KIND[x].prefix === prefix);
+  return k ? RESOURCE_KIND[k].defaultCap : 1;
 }
 /** the levers still open for one shipment, given the steps it has left */
 export function candidatesFor(s: ShipmentState): Candidate[] {
@@ -43,8 +66,9 @@ export function candidatesFor(s: ShipmentState): Candidate[] {
   s.legs.forEach((l, li) => {
     const open = (code: string) => l.milestones.some((m) => m.code === code && m.act == null);
     const add = (kind: LeverKind, costInr: number, where: string) => {
+      const loc = kind === 'EXPRESS_ROAD' ? l.from : l.to;
       const co2Kg = kind === 'EXPRESS_ROAD' ? +(quoteCo2(l.partyId, l.mode, l.from, l.to, s.plan.weightKg).transportKg * EXPRESS_UPLIFT).toFixed(1) : 0;
-      if (!taken.has(`${kind}:${l.seq}`)) out.push({ id: `${s.id}:${kind}:${l.seq}`, kind, sid: s.id, ref: s.plan.ref, clientId: s.plan.clientId, legSeq: l.seq, costInr, where, co2Kg });
+      if (!taken.has(`${kind}:${l.seq}`)) out.push({ id: `${s.id}:${kind}:${l.seq}`, kind, sid: s.id, ref: s.plan.ref, clientId: s.plan.clientId, legSeq: l.seq, costInr, where, co2Kg, uses: [{ resource: resourceOf(kind, loc), qty: 1 }] });
     };
     if (open('CUSTOMS_CLEARED')) add('PRIORITY_CUSTOMS', l.mode === 'air' ? 4000 : 5000, LOC[l.to]?.name ?? l.to);
     if (l.mode === 'ocean' && open('DISCHARGED')) add('HOT_BOX', 7000, LOC[l.to]?.name ?? l.to);

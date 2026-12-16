@@ -4,7 +4,7 @@ import { useUi } from './Shell';
 import { AGENT, convene, DEFAULT_LIMITS, planOutcome, withinLimits, type AgentId, type Limits, type Msg, type Plan, type PlanState } from '@/kernel/ops';
 import { fitSteps } from '@/kernel/twin';
 import type { LateCost } from '@/kernel/lateness';
-import { LEVER } from '@/kernel/mitigate';
+import { LEVER, resourceLabel } from '@/kernel/mitigate';
 import { getSample, gmailCreateDraft, sampleJson } from '@/kernel/ai';
 import { CLIENT } from '@/kernel/ref';
 import { MODE_SLA } from '@/kernel/sla';
@@ -49,6 +49,7 @@ export function Ops() {
   const [running, setRunning] = useState<{ incidentId: string; title: string; msgs: Msg[] } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [draftPlan, setDraftPlan] = useState<Plan | null>(null); // just built, until the saved copy arrives
+  const [capacity, setCapacity] = useState<Record<string, Record<string, number>>>({}); // per incident, as entered
   const ctl = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const incidents = k.radar?.incidents ?? [];
@@ -59,7 +60,7 @@ export function Ops() {
     endRef.current?.scrollIntoView({ block: 'end' });
   }, [running?.msgs.length]);
 
-  const start = async (inc: Incident) => {
+  const start = async (inc: Incident, caps?: Record<string, number>) => {
     if (running) return;
     setErr(null);
     setSel(null);
@@ -78,6 +79,7 @@ export function Ops() {
           model,
           cost: k.lateCost,
           budgetInr: limits.perIncidentInr,
+          capacity: caps ?? capacity[inc.id],
           me: k.me,
           ask: hasAi ? (prompt, signal) => sampleJson(prompt, { modelTier: 'default', cache: false, signal }) : null,
         },
@@ -191,7 +193,19 @@ export function Ops() {
       </section>
 
       {/* the plan */}
-      <section className="scroll-y bg-bg">{plan && !running ? <PlanPanel key={plan.id} plan={plan} limits={limits} /> : <div className="p-4 text-[12.5px] text-muted">{running ? 'The plan appears here when the room closes.' : 'No plan selected.'}</div>}</section>
+      <section className="scroll-y bg-bg">{plan && !running ? (
+          <PlanPanel
+            key={plan.id}
+            plan={plan}
+            limits={limits}
+            onCapacity={(caps) => {
+              setCapacity((c) => ({ ...c, [plan.incidentId]: caps }));
+              const inc = incidents.find((i) => i.id === plan.incidentId);
+              if (inc) start(inc, caps);
+            }}
+            canReconvene={incidents.some((i) => i.id === plan.incidentId)}
+          />
+        ) : <div className="p-4 text-[12.5px] text-muted">{running ? 'The plan appears here when the room closes.' : 'No plan selected.'}</div>}</section>
     </div>
   );
 }
@@ -256,6 +270,51 @@ function Thread({ title, msgs, live, onStop, endRef, plan }: { title: string; ms
   );
 }
 
+/** The scarce capacity the moves draw on, what the plan uses, and what was left out for lack of it. */
+function Capacity({ plan, onCapacity, canReconvene }: { plan: PlanState; onCapacity: (caps: Record<string, number>) => void; canReconvene: boolean }) {
+  const [caps, setCaps] = useState<Record<string, string>>(() => Object.fromEntries(plan.resources!.map((r) => [r.id, String(r.cap)])));
+  const changed = plan.resources!.some((r) => Number(caps[r.id]) !== r.cap);
+  const valid = plan.resources!.every((r) => Number.isInteger(Number(caps[r.id])) && Number(caps[r.id]) >= 0 && Number(caps[r.id]) <= 99);
+  return (
+    <section aria-label="Capacity">
+      <h3 className="text-[13px] font-semibold">Capacity</h3>
+      <table className="mt-1 w-full text-[12px]">
+        <thead className="text-left text-[11px] text-muted">
+          <tr>
+            <th className="font-normal">Resource</th>
+            <th className="text-right font-normal">Available</th>
+            <th className="text-right font-normal">Used</th>
+          </tr>
+        </thead>
+        <tbody>
+          {plan.resources!.map((r) => (
+            <tr key={r.id} className="tnum border-t border-line2">
+              <td className="py-1">
+                {r.label} <span className="text-[11px] text-muted">{r.source === 'set' ? 'entered' : 'assumed'}</span>
+              </td>
+              <td className="py-1 text-right">
+                {canReconvene ? <input className="h-6 w-12 rounded-[4px] border border-line bg-raise px-1 text-right text-[16px] sm:text-[12px]" inputMode="numeric" value={caps[r.id]} onChange={(e) => setCaps({ ...caps, [r.id]: e.target.value })} aria-label={`Available: ${r.label}`} /> : r.cap}
+              </td>
+              <td className={cx('py-1 text-right', r.used >= r.cap && 'font-semibold')}>{r.used}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {plan.cutForCapacity && plan.cutForCapacity.length > 0 && (
+        <p className="mt-1 text-[12px] text-amber">Left out for lack of capacity: {plan.cutForCapacity.map((c) => `${c.ref} (${resourceLabel(c.resource).toLowerCase()})`).join(', ')}.</p>
+      )}
+      {canReconvene && (
+        <div className="mt-1.5 flex items-center gap-2">
+          <Btn kind="line" disabled={!changed || !valid} onClick={() => onCapacity(Object.fromEntries(plan.resources!.map((r) => [r.id, Number(caps[r.id])])))}>
+            Convene again with this capacity
+          </Btn>
+          <span className="text-[11.5px] text-muted">Assumed figures are defaults until someone confirms what is really available.</span>
+        </div>
+      )}
+    </section>
+  );
+}
+
 /** What lateness costs on this shipment, part by part, as the move was priced. */
 function LateCostLine({ lc }: { lc: LateCost }) {
   return (
@@ -267,7 +326,7 @@ function LateCostLine({ lc }: { lc: LateCost }) {
   );
 }
 
-function PlanPanel({ plan, limits }: { plan: PlanState; limits: Limits }) {
+function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState; limits: Limits; onCapacity: (caps: Record<string, number>) => void; canReconvene: boolean }) {
   const k = useKernel();
   const ui = useUi();
   const [on, setOn] = useState<Set<string>>(() => new Set(plan.actions.map((a) => a.id)));
@@ -323,6 +382,8 @@ function PlanPanel({ plan, limits }: { plan: PlanState; limits: Limits }) {
         ))}
       </div>
       <div className="text-[11.5px] text-muted">Forecast by the digital twin over 400 simulated futures, with and without the moves. {plan.options} possible moves were priced.</div>
+
+      {plan.resources && plan.resources.length > 0 && <Capacity plan={plan} onCapacity={onCapacity} canReconvene={canReconvene && !plan.decided} />}
 
       <div>
         <h3 className="text-[13px] font-semibold">Moves</h3>

@@ -32,6 +32,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-16 · artifact** – Capacity limits (#86): `Candidate` (mitigate.ts) gains `uses: {resource, qty}[]`; `mitigate.ts` exports `resourceOf`, `resourceLabel`, `defaultCapacity`, `RESOURCE_KIND`. `convene` context gains optional `capacity: Record<resource, number>`; `Plan` gains `resources` and `cutForCapacity`. The scheduled worker can leave `capacity` out (defaults apply).
 - **2026-12-16 · artifact** – Cost of lateness (#85): new event `LATENESS_SET` {scope 'client'|'site', key, values {perDay?, perLate?, cap?, stockoutPerLineDay?, stoppagePerDay?, note?} | null} (shipmentId `_lateness`). `CostModel` (twin.ts) gains optional `of(s)`; `TwinShip` gains `lateCost` and `exposure`; `PlanAction` gains `lateCost`, `Forecast` gains `costBasis`. `KernelApi` gains `lateness`, `lateCost`, `setLateness`. **Code session:** the scheduled worker still passes `DEFAULT_COST` to `convene`; use `costModelFrom(projectLateness(events))` from `kernel/lateness.ts` so unattended plans price the same way.
 - **2026-12-16 · code** – Scheduled worker (#11): a Supabase Edge Function writes to the **live** workspace with no browser: `RADAR_RAISED` and `OPS_PLAN` events with `actor: 'system'` and `source: 'system'`. A worker plan's event id is `evtId('ops', 'worker', incidentId, day)`, not `evtId('ops', plan.id)`. It never writes `OPS_PLAN_DECIDED` or `MITIGATION`. The radar's exception list now lives in `radar.ts` (`radarHits(radar, raisedAt, now)`, `radarRaisedAt(events)`), and `kernel.tsx` calls them: **change what the radar raises there, not in `kernel.tsx`**. `server/read/live.ts` gained `holdTeam`/`releaseTeam`. Schema: `docs.written_by` may be null (worker writes), `ai_calls.user_id` may be null when `unattended`, and there is a new table `worker_runs`.
 - **2026-12-16 · code** – New `server/read/live.ts`: groundwork for server routes (#12, #23, #37), with no route yet. It reads a team's documents with the caller's sign-in and keeps **live-workspace events only**. `withLiveTeam()` is the only safe way to project on a server: the kernel's `applyReference`/`applySla` mutate module state, so apply, project and read happen in one synchronous block and the defaults are put back afterwards. **If you add module-level state to a kernel file reachable from `projector.ts`, `ref.ts` or `sla.ts`, reset it there too.**
@@ -168,6 +169,8 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 ## Session log
 
 Newest first, a few lines each: what was done, what was left, what to do next.
+
+- **2026-12-16 · artifact** – #86 capacity limits (0.28.0). Next: #87 exact selection.
 
 - **2026-12-16 · artifact** – #85 cost of lateness (0.27.0). Next: #86 capacity limits.
 

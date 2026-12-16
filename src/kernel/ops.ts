@@ -10,7 +10,7 @@ import { H } from './ids';
 import { hash } from './ids';
 import type { Incident } from './radar';
 import { runTwin, type CostModel, type Mods, type StepModel } from './twin';
-import { candidatesFor, LEVER, type Candidate, type LeverKind } from './mitigate';
+import { candidatesFor, defaultCapacity, LEVER, resourceLabel, type Candidate, type LeverKind } from './mitigate';
 
 export type AgentId = 'twin' | 'lead' | 'carrier' | 'customs' | 'finance' | 'comms';
 export const AGENT: Record<AgentId, { name: string; role: string }> = {
@@ -73,6 +73,10 @@ export interface Plan {
   perShip: { sid: string; ref: string; clientId: string; plannedEta: number; pBase: number; pPlan: number; etaPlan: number }[];
   exceptions: { id: string; sid: string }[];
   budgetInr: number;
+  /** scarce capacity the moves draw on: what was available, where it came from, and how much the plan uses */
+  resources?: { id: string; label: string; cap: number; used: number; source: 'default' | 'set' }[];
+  /** moves worth making that were left out because a resource ran out */
+  cutForCapacity?: { id: string; ref: string; resource: string }[];
 }
 export type OpsEvent =
   | { type: 'MITIGATION'; kind: LeverKind; legSeq: number; costInr: number; planId: string }
@@ -136,6 +140,8 @@ export interface RoomCtx {
   model: StepModel;
   cost: CostModel;
   budgetInr: number;
+  /** capacity per resource for this incident, as entered by a person; anything missing uses its default (an assumption) */
+  capacity?: Record<string, number>;
   me: string;
   /** one call to Claude that returns JSON; null when Claude is not available */
   ask: ((prompt: string, signal?: AbortSignal) => Promise<any>) | null;
@@ -170,6 +176,8 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
   }
   options.sort((a, b) => b.avoidedInr - b.costInr - (a.avoidedInr - a.costInr));
   const short = new Map(options.map((o, i) => [`a${i + 1}`, o]));
+  const resIds = [...new Set(options.flatMap((o) => o.uses.map((u) => u.resource)))];
+  const capOf = (id: string) => ctx.capacity?.[id] ?? defaultCapacity(id);
   const sid2short = new Map([...short].map(([k, o]) => [o.id, k]));
   // the model talks about moves by their board ids (a1, a2…); people read shipment references instead
   const named = (text: string) => text.replace(/\b[aA](\d{1,3})\b/g, (m, n) => {
@@ -193,6 +201,7 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
     `POSSIBLE MOVES (priced by the digital twin; you may ONLY choose ids from this list):`,
     ...[...short].map(([k, o]) => `- ${k} | ${o.ref} | ${CLIENT[o.clientId]?.short ?? o.clientId} | ${LEVER[o.kind].label} at ${o.where} | cost ${inr(o.costInr)} | late chance ${pct(o.pBase)} -> ${pct(o.pPlan)} | saves ${o.savedH} h | exposure avoided ${inr(o.avoidedInr)}${o.co2Kg ? ` | adds ${Math.round(o.co2Kg)} kg CO2e` : ''}`),
     `BUDGET for this incident: ${inr(ctx.budgetInr)}. Nobody can end the disruption itself.`,
+    ...(resIds.length ? [`CAPACITY (hard limits; each move uses one): ${resIds.map((id) => `${resourceLabel(id)}: ${capOf(id)}`).join('; ')}.`] : []),
   ].join('\n');
   const frame = (who: AgentId, task: string, shape: string) =>
     `You are the ${AGENT[who].name} in a 4PL control tower's incident room (${AGENT[who].role}). Speak like a seasoned logistics operator: concrete, brief, no filler. Use only the facts on the board; do not invent numbers, carriers' statements or options. Ids like a1 are for the pick lists only: in your text, name a move by its shipment reference.\n\n${board}\n\nYOUR TASK: ${task}\n\nReturn only JSON: ${shape}`;
@@ -264,16 +273,26 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
     ruleDesk('carrier');
     ruleDesk('customs');
   }
-  // the budget is enforced in code, whoever chose
+  // the budget and the capacity limits are enforced in code, whoever chose
   let spent = 0;
   const trimmed: string[] = [];
+  const used = new Map<string, number>();
+  const cutForCapacity: { id: string; ref: string; resource: string }[] = [];
   for (const o of options) {
     if (!picked.has(o.id)) continue;
-    if (spent + o.costInr > ctx.budgetInr) {
+    const full = o.uses.find((u) => (used.get(u.resource) ?? 0) + u.qty > capOf(u.resource));
+    if (full) {
+      picked.delete(o.id);
+      cutForCapacity.push({ id: o.id, ref: o.ref, resource: full.resource });
+    } else if (spent + o.costInr > ctx.budgetInr) {
       picked.delete(o.id);
       trimmed.push(o.ref);
-    } else spent += o.costInr;
+    } else {
+      spent += o.costInr;
+      for (const u of o.uses) used.set(u.resource, (used.get(u.resource) ?? 0) + u.qty);
+    }
   }
+  if (cutForCapacity.length) say({ agent: 'lead', byRule: true, text: `Left out for lack of capacity: ${cutForCapacity.map((c) => `${c.ref} (${resourceLabel(c.resource).toLowerCase()} all taken)`).join(', ')}.` });
   if (trimmed.length) say({ agent: 'finance', byRule: true, text: `Trimmed to the ${inr(ctx.budgetInr)} budget: dropped the lowest-value moves (${[...new Set(trimmed)].join(', ')}).` });
 
   const actions = options.filter((o) => picked.has(o.id)).map((o) => ({ ...o, ...picked.get(o.id)! }));
@@ -349,5 +368,7 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
     perShip,
     exceptions: open,
     budgetInr: ctx.budgetInr,
+    resources: resIds.map((id) => ({ id, label: resourceLabel(id), cap: capOf(id), used: used.get(id) ?? 0, source: ctx.capacity?.[id] != null ? 'set' : 'default' })),
+    cutForCapacity,
   };
 }
