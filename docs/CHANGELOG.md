@@ -8,7 +8,7 @@ Part of #11. A Supabase Edge Function (`supabase/functions/worker`, logic in `se
 
 ## 0.27.0 – cost of lateness per shipment (2026-12-16)
 
-Closes #85.
+Published artifact version: `1797412578-a8c4`. Closes #85.
 
 - Each shipment has its own cost of lateness, built from parts that name who set them: the client's late-delivery penalty (per late shipment, per day, with a cap), a stock-out cost for order lines needed within 7 days of plan, and a line-stoppage cost where lines are needed within 2 days. The flat ₹18,000 / ₹45,000 a day is used only when nothing is set, and is labelled as an assumption
 - Entered in Sim & data → Cost of lateness, per client and per receiving site, each with a source note (`LATENESS_SET`)
