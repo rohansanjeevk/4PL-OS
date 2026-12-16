@@ -374,7 +374,7 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
   const pending = plan.actions.filter((a) => !approved.has(a.id));
   const chosen = pending.filter((a) => on.has(a.id));
   const cost = chosen.reduce((s, a) => s + a.costInr, 0);
-  const review = useMemo(() => (done ? reviewPlan(plan, k.shipments, (s) => MODE_SLA[primaryMode(s)].etaDriftH, Date.now()) : null), [plan, done, k.shipments]);
+  const review = useMemo(() => (done ? reviewPlan(plan, k.archived.size ? new Map([...k.archived, ...k.shipments]) : k.shipments, (s) => MODE_SLA[primaryMode(s)].etaDriftH, Date.now()) : null), [plan, done, k.shipments, k.archived]);
   const toggle = (id: string) => {
     const n = new Set(on);
     if (n.has(id)) n.delete(id);

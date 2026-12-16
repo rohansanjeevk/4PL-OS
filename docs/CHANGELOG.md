@@ -10,6 +10,17 @@ Part of #95. The scheduled worker asks the ocean carriers' DCSA Track & Trace 2.
 
 Part of #11. A Supabase Edge Function (`supabase/functions/worker`, logic in `server/worker`) runs every 15 minutes over each team's **live** workspace: radar warnings (`RADAR_RAISED`) and ops room plans (`OPS_PLAN`) waiting for a person. It never approves or orders anything. Claude has a team budget for unattended calls (`WORKER_DAILY_BUDGET_USD`, default $5), and the room uses its rules without it. Runs are recorded in `worker_runs`, with an open health check watched by the **Worker health** workflow. Migration `20261216000000_worker.sql`: `docs.written_by` and `ai_calls.user_id` may be empty for the worker's writes, `ai_calls.unattended`, and `worker_runs`. The radar's exception list moved into `radar.ts` (`radarHits`, `radarRaisedAt`), so the browser and the worker share one definition. Tests: 8 backend tests (a port strike on a live fixture team, repeat runs, practice data untouched, Claude within and past the budget, run visibility, the HTTP secret and health)
 
+## 0.32.0 – review after each incident (2026-12-16)
+
+Closes #98.
+
+- A decided ops room plan now shows a review: how many of its delivered shipments it expected to be late, given the moves actually carried out, against how many were; the median gap between its predicted and actual arrival; and a verdict per approved move (delivered on time, late anyway, approved but not carried out, still in flight).
+- The review is provisional until every shipment has delivered, or 21 days after the decision, then recorded once as `OPS_REVIEWED` with a fixed id per plan, so a second viewer's write is harmless.
+- Across reviewed plans the ops room shows late deliveries seen against late deliveries expected, with its 95% range, and says whether plans are over-promising. Defined once as `planAccuracy` in `kernel/metrics.ts`.
+- What would have happened without a move cannot be measured, so the review never claims a saving: it checks the plan's own forecast.
+- What worked last time shows the ops plan and verdict on a case's shipment.
+- Tests: `reviewtest` (21 assertions) and `review.spec.ts`.
+
 ## 0.31.0 – lane tenders (2026-12-16)
 
 Published artifact version: `1797414963-767a`. Closes #97.

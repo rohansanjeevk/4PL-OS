@@ -870,14 +870,15 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   useEffect(() => {
     if (status !== 'ready' || !canWrite) return;
     const now = Date.now();
+    const all = archived.size ? new Map([...archived, ...shipments]) : shipments;
     for (const p of plans) {
       if (!p.decided || reviews.has(p.id)) continue;
-      const r = reviewPlan(p, shipments, (s) => MODE_SLA[primaryMode(s)].etaDriftH, now);
+      const r = reviewPlan(p, all, (s) => MODE_SLA[primaryMode(s)].etaDriftH, now);
       if (!r?.final) continue;
       writeEvent({ id: reviewEventId(p.id), aggregateId: p.id, shipmentId: '_ops', type: 'OPS_REVIEWED', planId: p.id, review: toRecord(r), occurredAt: now, recordedAt: now, source: 'system', actor: 'system' } as KernelEvent).catch(() => {});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, canWrite, plans, reviews, shipments]);
+  }, [status, canWrite, plans, reviews, shipments, archived]);
 
   // ---- team master data, handover, watching ----
   const work = useMemo(() => projectWork(events, me), [events, me]);
