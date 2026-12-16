@@ -10,6 +10,18 @@ Part of #95. The scheduled worker asks the ocean carriers' DCSA Track & Trace 2.
 
 Part of #11. A Supabase Edge Function (`supabase/functions/worker`, logic in `server/worker`) runs every 15 minutes over each team's **live** workspace: radar warnings (`RADAR_RAISED`) and ops room plans (`OPS_PLAN`) waiting for a person. It never approves or orders anything. Claude has a team budget for unattended calls (`WORKER_DAILY_BUDGET_USD`, default $5), and the room uses its rules without it. Runs are recorded in `worker_runs`, with an open health check watched by the **Worker health** workflow. Migration `20261216000000_worker.sql`: `docs.written_by` and `ai_calls.user_id` may be empty for the worker's writes, `ai_calls.unattended`, and `worker_runs`. The radar's exception list moved into `radar.ts` (`radarHits`, `radarRaisedAt`), so the browser and the worker share one definition. Tests: 8 backend tests (a port strike on a live fixture team, repeat runs, practice data untouched, Claude within and past the budget, run visibility, the HTTP secret and health)
 
+## 0.31.0 – lane tenders (2026-12-16)
+
+Closes #97.
+
+- Analytics → Tenders: open a tender on lanes picked from the last 90 days' volume, with the volume on offer, the cost of a day late (the standard fallback by default, labelled as an assumption) and a cap on any one carrier's share.
+- Bids entered by hand, pasted from a sheet (carrier, from, to, rate, currency, shipments a month), or, in the sandbox only, generated as practice bids marked as simulated. A revised bid replaces the carrier's earlier one on the lane.
+- Each bid shows its price per shipment, the change against the carrier's current card, its late legs with the range (on the lane, or in the mode when the lane has fewer than 8), the expected lateness cost with its range, and the estimated cost per shipment. Defined once as `tenderCost` in `kernel/metrics.ts`.
+- The suggested split fills each lane from the lowest estimated cost within capacity and the cap, and is compared with picking on price alone. Shares can be edited.
+- Approving is checked in code (`awardErrors`): shares within the volume, each within the bid's capacity, the bid on that lane. A failing award in the log is ignored by the projection. An approved award publishes each winning bid as the next version of the carrier's rate card on the lane, keeping its other charges.
+- Events `RFQ_OPENED`, `RFQ_BID`, `RFQ_BID_WITHDRAWN`, `RFQ_AWARDED`, `RFQ_CANCELLED` in `kernel/rfq.ts`.
+- Tests: `tendertest` (23 assertions, including a check that no split within the limits is cheaper) and `tenders.spec.ts`.
+
 ## 0.30.0 – an untouched final test set for Evolution (2026-12-16)
 
 Published artifact version: `1797413425-34eb`. Closes #88.
