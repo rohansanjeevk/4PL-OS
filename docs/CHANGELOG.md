@@ -8,7 +8,7 @@ Part of #11. A Supabase Edge Function (`supabase/functions/worker`, logic in `se
 
 ## 0.29.0 – exact choice of recovery moves (2026-12-16)
 
-Closes #87.
+Published artifact version: `1797413052-308d`. Closes #87.
 
 - The ops room chooses the set of moves worth the most within the budget and the capacity limits by a small branch and bound in the browser (no new dependency), instead of taking the best moves one by one. Greedy stays as the baseline: the search starts from it, so it is never worse, and the plan shows both values
 - If the search stops at its time or node limit it says so and gives the most any set could be worth
