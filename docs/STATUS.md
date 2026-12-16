@@ -32,6 +32,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-16 · artifact** – #102: `kernel/netchange.ts` (`optionStats`, `compareChange`); no new events.
 - **2026-12-16 · artifact** – #101: `TrackRow.co2Kg`, `Weekly.deliveredCo2Kg`, `RfqLane.weightKg`, `RankedBid.co2Kg`, `LaneVolume.avgWeightKg`. A client portal (#12) can show `co2Kg` from the tracking view as it is.
 - **2026-12-16 · artifact** – #100: `foldShipment` is exported from `kernel/projector.ts`; the kernel's main projection goes through `makeProjector()` in `kernel/snapshot.ts`, which reuses delivered shipment objects between renders, so never mutate a delivered `ShipmentState` in place. KernelApi gains `simScale` and `perf`.
 - **2026-12-16 · artifact** – #99: `SLA_SET` has a third scope, `lane` (key `mode|from|to`); use `legSla(l)` / `shipSla(s)` from `kernel/sla.ts` instead of `MODE_SLA[mode]` for a real leg or shipment. `ClientRate` may carry `from`/`to`. New events `CLIENT_CREDIT_DRAFTED`, `CLIENT_CREDIT_DECIDED`. KernelApi gains `role`, `actualRole`, `setPreviewRole`, `can`, `raiseCreditNote`, `decideCreditNote`; `canWrite` and `isAdmin` now follow the role in force. `put` throws `RoleError` for an event the role may not write unless its actor is `system`. The worker and Supabase row-level security should match `ADMIN_ONLY` in `kernel/roles.ts` (a migration for admin-only event types would make it hold server-side too).
@@ -148,8 +149,8 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
 | `1797416941-14e6` | `949e821` | 2026-12-16 | 0.35.0 emissions (#101) |
-| `1797416367-3052` | `3ea535e` | 2026-12-16 | 0.33.0 known gaps (#99) |
 | `1797416717-46cf` | `2a294d8` | 2026-12-16 | 0.34.0 scale (#100) |
+| `1797416367-3052` | `3ea535e` | 2026-12-16 | 0.33.0 known gaps (#99) |
 | `1797415211-500d` | `0cb1382` | 2026-12-16 | 0.32.0 incident review (#98) |
 | `1797414963-767a` | `b042d80` | 2026-12-16 | 0.31.0 lane tenders (#97) |
 | `1797413425-34eb` | `4b97a9e` | 2026-12-16 | 0.30.0 final test set (#88) |
@@ -192,6 +193,8 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 ## Session log
 
 Newest first, a few lines each: what was done, what was left, what to do next.
+
+- **2026-12-16 · artifact** – #102 what-if network changes (0.36.0): two options compared from delivered legs, the month before and after with cost, lateness and emissions kept apart.
 
 - **2026-12-16 · artifact** – #101 emissions (0.35.0): estimates in the client view, weekly summary and tender bids, from the existing carbon definition. The intensities are still indicative placeholders until real GLEC defaults or carrier data are loaded.
 
