@@ -14,6 +14,15 @@ Part of #95. The scheduled worker asks the ocean carriers' DCSA Track & Trace 2.
 
 Part of #11. A Supabase Edge Function (`supabase/functions/worker`, logic in `server/worker`) runs every 15 minutes over each team's **live** workspace: radar warnings (`RADAR_RAISED`) and ops room plans (`OPS_PLAN`) waiting for a person. It never approves or orders anything. Claude has a team budget for unattended calls (`WORKER_DAILY_BUDGET_USD`, default $5), and the room uses its rules without it. Runs are recorded in `worker_runs`, with an open health check watched by the **Worker health** workflow. Migration `20261216000000_worker.sql`: `docs.written_by` and `ai_calls.user_id` may be empty for the worker's writes, `ai_calls.unattended`, and `worker_runs`. The radar's exception list moved into `radar.ts` (`radarHits`, `radarRaisedAt`), so the browser and the worker share one definition. Tests: 8 backend tests (a port strike on a live fixture team, repeat runs, practice data untouched, Claude within and past the budget, run visibility, the HTTP secret and health)
 
+## 0.36.0 – what-if network changes (2026-12-16)
+
+Closes #102.
+
+- Twin → Network change: move a share of a lane's monthly volume to another option (another lane, or one carrier on a lane) and compare, from delivered history in the last 90, 180 or 365 days (`kernel/netchange.ts`, defined as `networkChange` in `kernel/metrics.ts`).
+- Each option shows its delivered legs, median transit with the 10th and 90th percentile, late share with its range, days late when late, median contract cost of a leg from the rate cards (with how many were priced), and the estimated CO2e of a typical shipment.
+- The month before and after: contract cost (measured), late shipments expected with a range, lateness cost at the stated cost of a day late (an estimate) and emissions (an estimate), side by side and never added together. Moving nothing or moving to the same option changes nothing; an option with no history or no rate card gives no figure and says why. Legs before and after are assumed unchanged.
+- Tests: `netchangetest` (15 assertions) and `netchange.spec.ts`.
+
 ## 0.35.0 – emissions per shipment for clients and in tenders (2026-12-16)
 
 Closes #101.

@@ -48,6 +48,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `review.ts` | Review after each incident: a decided plan's expected late deliveries against actual, verdict per move, recorded once when final; plan accuracy across reviews |
 | `roles.ts` | Role permissions per action: which event types need admin, the check `put` applies, the admin's preview of a lower role |
 | `snapshot.ts` | Projection snapshots: delivered shipments reused until an event about them arrives; the kernel's projector |
+| `netchange.ts` | What-if network changes: an option's figures from its delivered legs, and a share of volume moved between two options |
 | `client.ts` | Client updates: the client-safe tracking view, delay notices due, rule drafts and the fact check on rewrites, the weekly summary |
 | `docs.ts` | Shipping documents: rule and Claude readers with checked passages, differences from the booking, the DOC_MISMATCH exception |
 | `chain.ts` | Tamper evidence: per-shipment SHA-256 chains, seals, verification naming the first broken link, proof export |
