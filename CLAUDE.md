@@ -12,10 +12,10 @@ Read `docs/ARCHITECTURE.md` before changing the kernel.
 - `pnpm build:artifact` – single-file `bundle.html` (Parcel + html-inline) for the Claude artifact
 - `pnpm test` – unit tests (Vitest): every file in `tests/logic` that imports `ok`/`done` from `./_ok`.
   The asserting checks are `worktest`, `metricstest`, `explaintest`, `billingtest`, `dndtest`, `valuetest`,
-  `processtest`, `stocktest`, `stresstest`, `consoltest`, `contracttest`, `precedenttest`, `livereadtest`, `dcsatest`, `alerttest`, `promisetest`, `claimstest`, `chaintest`, `docstest`, `clienttest`, `asktest`, `gapstest`, `monthtest`, `budgettest`, `qualitytest`, `opptest`, `carriertest`, `boardtest`, `simgaptest`, `opsnametest`, `customstest`, `latetest`, `capacitytest`, `selecttest`, `finaltest`, `tendertest`, `reviewtest`, `gaps99test` (workspaces and My work; the
+  `processtest`, `stocktest`, `stresstest`, `consoltest`, `contracttest`, `precedenttest`, `livereadtest`, `dcsatest`, `alerttest`, `promisetest`, `claimstest`, `chaintest`, `docstest`, `clienttest`, `asktest`, `gapstest`, `monthtest`, `budgettest`, `qualitytest`, `opptest`, `carriertest`, `boardtest`, `simgaptest`, `opsnametest`, `customstest`, `latetest`, `capacitytest`, `selecttest`, `finaltest`, `tendertest`, `reviewtest`, `gaps99test`, `snapshottest` (workspaces and My work; the
   metrics catalogue; the change explainer and journey stages; client billing; demurrage and detention; value
   delivered; the process map; stock at risk; the stress test; the consolidation finder; the contract reader;
-  what worked last time; promise dates; the claims desk; the tamper-evident log; documents on the shipment; client updates; ask the OS; SLA edits, saved views and playbooks; the month-end forecast; the SLA budget; prediction quality; the opportunity finder; carrier scorecards; personal boards; the simulator's unreported steps; the cost of lateness; capacity limits; exact selection of moves; the untouched final test set; lane tenders; the review after each incident; alerts and the decision rules; lane SLAs and rates, credit notes and role permissions). A new one: import
+  what worked last time; promise dates; the claims desk; the tamper-evident log; documents on the shipment; client updates; ask the OS; SLA edits, saved views and playbooks; the month-end forecast; the SLA budget; prediction quality; the opportunity finder; carrier scorecards; personal boards; the simulator's unreported steps; the cost of lateness; capacity limits; exact selection of moves; the untouched final test set; lane tenders; the review after each incident; alerts and the decision rules; lane SLAs and rates, credit notes and role permissions; projection snapshots). A new one: import
   `{ ok, done } from './_ok'`, call `ok(name, condition, detail?)` for each assertion and `done()` at the end
 - `pnpm check` / `pnpm check <name>` – runs one file in `tests/logic` as a script; the files that do not
   import `./_ok` are diagnostics that print findings, not tests
@@ -126,7 +126,7 @@ owner does those.
 ## Known gaps (as of the first export)
 
 - The Evolution engine and the ops room have been exercised with stand-in model replies only, not live Claude.
-- Not tested with several simultaneous users on the shared store, or beyond a few hundred shipments.
+- Not tested with several simultaneous users on the shared store. Measured at 10,000 shipments (#100, STATUS).
 - Most scripts in `tests/logic` assert (they run under Vitest); the rest are diagnostics that print. The browser
   tests cover loading, every app, the guided demo, the process map and each screen built since; the older
   `smoke.py`–`smoke15.py` and `smoke22.py` walk-throughs still print rather than assert (#76 ported the others).

@@ -41,7 +41,7 @@ export function project(events: KernelEvent[], now: number, asOf = Infinity, cfg
   return out;
 }
 
-function foldShipment(id: string, evs: KernelEvent[], now: number, cfg: LearnedConfig): ShipmentState | null {
+export function foldShipment(id: string, evs: KernelEvent[], now: number, cfg: LearnedConfig): ShipmentState | null {
   const created = evs.find((e) => e.type === 'SHIPMENT_CREATED');
   if (!created || created.type !== 'SHIPMENT_CREATED') return null;
   const plan = created.plan;
