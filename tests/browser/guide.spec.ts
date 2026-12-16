@@ -1,0 +1,34 @@
+// The guide (#118): every step of every tour opens its screen and finds what it points at, the picker lists the
+// tours with progress, and progress is kept.
+import { test, expect, loadDemo } from './fixtures';
+
+test('every step of every tour finds what it points at', async ({ app }) => {
+  const { page } = app;
+  test.setTimeout(600_000);
+  await loadDemo(app);
+  await page.getByRole('button', { name: 'Guided demo' }).click();
+  const bar = page.getByRole('region', { name: 'Guided demo' });
+  await bar.getByRole('button', { name: 'All tours' }).click();
+  const titles = await page.getByRole('list', { name: 'Tours' }).getByRole('listitem').evaluateAll((els) => els.map((e) => e.querySelector('span')?.textContent ?? ''));
+  expect(titles.length).toBeGreaterThanOrEqual(8);
+  const missing: string[] = [];
+  for (const title of titles) {
+    if (!(await page.getByRole('list', { name: 'Tours' }).isVisible())) await bar.getByRole('button', { name: 'All tours' }).click();
+    await page.getByRole('list', { name: 'Tours' }).getByRole('listitem').filter({ hasText: title }).first().click();
+    for (;;) {
+      const head = await bar.locator('span.text-ai').first().innerText();
+      const step = await bar.locator('span.text-\\[14px\\]').first().innerText();
+      // the story's action steps change the world; this test only checks the guide finds its targets
+      await page.waitForTimeout(700);
+      const notFound = await bar.getByText('The part this step describes is not on screen yet').count();
+      if (notFound) missing.push(`${head} — ${step}`);
+      const nextBtn = bar.getByRole('button', { name: 'Next', exact: true });
+      if (!(await nextBtn.count())) break;
+      await nextBtn.click();
+    }
+  }
+  expect(missing, `steps whose target was not found:\n${missing.join('\n')}`).toEqual([]);
+  await bar.getByRole('button', { name: 'All tours' }).click();
+  await expect(page.getByRole('list', { name: 'Tours' })).toContainText('Done');
+  expect(app.errors).toEqual([]);
+});

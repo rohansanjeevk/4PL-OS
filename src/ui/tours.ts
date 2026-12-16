@@ -1,0 +1,244 @@
+// The guide's tours (#118). Each tour is a chapter; each step opens a screen, may click a tab on it, points at
+// the part it describes, and says what it is for. Some steps ask the user to try something and tick off when
+// they have, read from the kernel's state. Targets are found by aria-label or by the visible text a control
+// starts with, or by a CSS selector after `sel:`; tests/browser/guide.spec.ts walks every step and checks each
+// target is found, so a renamed button shows up as a failing test rather than a guide that points at nothing.
+import type { KernelApi } from '@/kernel/kernel';
+import type { Route } from './Shell';
+import { demoSend } from './demoBus';
+import { findTarget } from './guideTarget';
+
+export interface GuideStep {
+  title: string;
+  body: string;
+  route: Route;
+  /** controls to click on arrival, in order: tabs, a first row */
+  click?: string[];
+  /** the part of the screen this step is about */
+  target?: string;
+  enter?: () => void;
+  action?: { label: string; run: () => Promise<void> | void; done: boolean; disabled?: boolean };
+  status?: string | null;
+  /** something to do by hand, ticked when the kernel shows it done */
+  try?: { label: string; done: boolean };
+}
+export interface Tour {
+  id: string;
+  title: string;
+  blurb: string;
+  steps: GuideStep[];
+}
+
+const PORT = 'INNSA';
+const FIRST_ROW = 'sel:main tbody tr';
+const FIRST_EXC = 'sel:main [role="listbox"] [role="option"] button';
+
+export function tours(k: KernelApi): Tour[] {
+  const delivered = k.list.filter((s) => s.actualDelivery).length + k.archived.size;
+  const strike = k.overlays.find((o) => o.loc === PORT && o.end > Date.now() && o.kind === 'Port strike');
+  const incident = k.radar?.incidents.find((x) => x.locs.includes(PORT) && x.kind !== 'carrier');
+  const plan = incident ? k.plans.find((p) => p.incidentId === incident.id && k.now - p.createdAt < 864e5) : undefined;
+  const loaded = k.list.length >= 60 && delivered >= 20;
+  const needData = loaded ? null : 'Load the demo data first: the first step of “The story in ten steps”.';
+  const decided = k.plans.some((p) => p.decided && !p.decided.rejected);
+  const anyPlan = k.plans.some((p) => k.now - p.createdAt < 864e5);
+
+  const story: Tour = {
+    id: 'story',
+    title: 'The story in ten steps',
+    blurb: 'A port strike nobody announces: sensed, sized, answered with a plan a person approves. Start here; it also loads the demo data.',
+    steps: [
+      {
+        title: 'Load a network',
+        body: 'A 4PL’s book for four clients: about 100 shipments in flight by ocean, air and road between India, Europe, China, the Gulf and the US, plus 60 days of delivered history. All of it is simulated.',
+        route: 'tower',
+        status: `${k.list.length} shipments tracked, ${delivered} delivered`,
+        action: {
+          label: 'Load the demo data',
+          done: loaded,
+          run: async () => {
+            if (k.list.filter((s) => !s.actualDelivery).length < 60) await k.simGenerate(100);
+            if (delivered < 20) await k.simGenerate(150, undefined, 60);
+          },
+        },
+      },
+      {
+        title: 'The network, live',
+        body: 'Every tracked shipment on its real sea lane, air arc or road leg, coloured by status. The small lights are the wider network: thousands of other journeys through the same ports. Columns show how much delay each place is adding right now. Drag to turn it; click a shipment to open it.',
+        route: 'globe',
+        target: 'Time',
+      },
+      {
+        title: 'Now break something',
+        body: 'Start a five-day port strike at Nhava Sheva in the simulated world. Nothing announces it to the OS. In this demo carriers’ revised schedules arrive in about a minute; normally they take up to fifteen.',
+        route: 'globe',
+        status: strike ? 'The strike is on. The OS has not been told.' : null,
+        action: { label: 'Trigger the strike', done: !!strike, disabled: !k.canWrite, run: () => k.triggerWorldEvent('Port strike', PORT, 5, 110, true) },
+      },
+      {
+        title: 'While the news travels, ask the twin',
+        body: 'The digital twin runs 400 futures of every shipment in flight, with and without a strike like this one, and says which deliveries, clients and costs would be hit. It has learned how delays behave from the event log alone.',
+        route: 'twin',
+        enter: () => demoSend('twin-run', { kind: 'Port strike', loc: PORT, startD: 0, days: 5, sev: 1 }),
+        target: 'How many deliveries end up late',
+      },
+      {
+        title: 'The radar finds it',
+        body: 'The radar compares what every port, customs point and carrier is doing with its own recent normal. It picks this one out of carriers’ revised schedules without knowing the cause, and lists which of our shipments are heading into it and whether their carrier has said anything yet.',
+        route: 'radar',
+        target: 'Network pulse',
+        status: incident ? `Found: ${incident.title}. ${incident.affected.length} of ours in its path, ${incident.unadvised} with no word from the carrier.` : strike ? 'Listening… schedules are still being revised. It usually takes a minute or two.' : 'Trigger the strike first (step 3).',
+      },
+      {
+        title: 'See it on the globe',
+        body: 'The incident pulses over the port and the column of delay rises. Shipments heading into it turn amber, and the panel on the right lists them with what each carrier has said so far.',
+        route: 'globe',
+        enter: () => demoSend('globe-focus', { loc: PORT }),
+      },
+      {
+        title: 'Convene the ops room',
+        body: 'Five agents work the incident. The twin prices every move still open; the carrier and customs desks choose among them within the budget and each broker’s, terminal’s and team’s capacity; finance checks the money; client comms drafts the notices. Read the transcript, then approve the plan yourself. Nothing is ordered until you do.',
+        route: 'ops',
+        target: 'Autonomy level',
+        status: plan ? (plan.decided?.rejected ? `Plan ${plan.ref} was rejected: nothing ordered.` : plan.decided ? `Plan ${plan.ref} approved: ${plan.decided.approved.length} moves ordered.` : `Plan ${plan.ref} is waiting for your approval on the right.`) : incident ? null : 'The radar has not raised the incident yet.',
+        action: { label: 'Convene the room', done: !!plan, disabled: !incident, run: () => demoSend('ops-convene', { loc: PORT }) },
+      },
+      {
+        title: 'What it costs the planet',
+        body: 'Every shipment and leg carries its CO2e, worked out from tonne-km over the actual sailing route. Here it is by mode, client, lane and carrier; the same estimates appear beside cost in tenders, in each client’s tracking view and in their weekly summary.',
+        route: 'analytics',
+        enter: () => demoSend('analytics-tab', 'co2'),
+      },
+      {
+        title: 'It rewrites its own code',
+        body: 'The Evolution engine has Claude write competing versions of the OS’s own ETA predictor and warning rules, ranks them on held-out history, checks the winner once more on deliveries nothing has learned from, and ships only what is better with 95% confidence. Anything that slips on live deliveries is rolled back.',
+        route: 'evolution',
+        target: 'Training data',
+      },
+      {
+        title: 'That is the arc',
+        body: 'A disruption was sensed without being announced, sized before it bit, and answered with a costed plan a person approved. End the strike to return the simulated world to normal. The other tours in “All tours” go through each part of the OS in turn.',
+        route: 'tower',
+        status: strike ? null : 'The simulated world is back to normal.',
+        action: { label: 'End the simulated strike', done: !strike, disabled: !k.canWrite, run: async () => void (strike && (await k.endWorldEvent(strike.id))) },
+      },
+    ],
+  };
+
+  const day: Tour = {
+    id: 'day',
+    title: 'Running the day',
+    blurb: 'The control tower, your own queue, shipments and their documents, exceptions and what worked last time, intake and orders.',
+    steps: [
+      { title: 'The control tower', body: 'The day at a glance: deliveries due, the shipments furthest behind plan, where cargo is now and how each client stands. Every number here opens the shipments behind it.', route: 'tower', target: 'Deliveries due', status: needData },
+      { title: 'Stock at risk', body: 'Order lines whose stock will run out before their shipment arrives, worst first. It reads the order lines on each shipment against the client’s cover, so a late container of a fast-moving line shows up before the shelf is empty.', route: 'tower', target: 'Stock at risk' },
+      { title: 'The SLA budget', body: 'How much lateness each client’s service levels can still absorb this month, and how fast it is being spent. It tells you which client to protect first when everything cannot be on time.', route: 'tower', target: 'SLA budget' },
+      { title: 'My work', body: 'Your own queue: what is open with you, what waits for your decision, what the team has not picked up, and what you are watching. Hand over at the end of a shift with a note, and the next person sees it here.', route: 'mywork', target: 'Open with me', try: { label: 'Take an exception from the team queue or write a handover note', done: k.exceptions.some((x) => !!x.assignee) } },
+      { title: 'Shipments', body: 'Every shipment with filters by client, mode, status and risk. Save a set of filters as a view for later. Click a row to open the shipment on the right.', route: 'shipments', target: 'Filter shipments', click: [FIRST_ROW] },
+      { title: 'One shipment', body: 'The timeline shows each leg’s steps with planned, estimated and actual times, the promise dates given to the client and the order lines on board. Corrections are new events; nothing is overwritten.', route: 'shipments', click: [FIRST_ROW, 'Timeline'], target: 'Timeline' },
+      { title: 'Documents and landed cost', body: 'Attach a bill of lading, invoice or bill of entry and the OS reads it, by Claude or by rules, and lists every difference from the booking for a person to settle. The declared value gives the landed cost: goods, contract freight split at the border, insurance and, for imports into India, estimated duties.', route: 'shipments', click: [FIRST_ROW, 'Documents'], target: 'Documents', try: { label: 'Attach the sample document to a shipment', done: [...k.docs.values()].some((d) => d.length > 0) } },
+      { title: 'The event log', body: 'Every fact about the shipment as it arrived, with who or what sent it. The log is chained, so changing an old event would break the chain and show up in the integrity check.', route: 'shipments', click: [FIRST_ROW, 'Event log'], target: 'Event log' },
+      { title: 'Exceptions', body: 'Rules raise an exception when a shipment drifts, a step is overdue or customs is slow. Each has a clock to acknowledge it and a clock to resolve it, set per client tier, mode and lane. Filter by what is past its SLA or not yet acknowledged.', route: 'exceptions', target: 'Exceptions', try: { label: 'Acknowledge an exception', done: k.exceptions.some((x) => !!x.ackedBy) } },
+      { title: 'What worked last time', body: 'For the selected exception, how similar cases were closed before and whether the shipment then delivered on time, including the verdict of any ops room move made on it. A playbook lists the steps the team agreed for this kind of exception.', route: 'exceptions', click: [FIRST_EXC], target: 'What worked last time' },
+      { title: 'Intake', body: 'Bring outside information in: import a carrier’s status file, read a document, or read emails. Unknown references go to a queue for a person; nothing is guessed onto a shipment.', route: 'intake', target: 'Import a file' },
+      { title: 'Orders, loads and tenders', body: 'Purchase orders become loads; a load is tendered to carriers and covered. Acceptance and cost by carrier sit beside each other.', route: 'orders', click: ['Loads & tenders'], target: 'Loads & tenders' },
+      { title: 'Search, commands and questions', body: 'Press ⌘K (Ctrl K) anywhere to find a shipment, run a command, or ask a question in plain words. Answers cite the shipments they come from.', route: 'tower', target: 'Find a shipment, run a command, or ask a question' },
+    ],
+  };
+
+  const disruption: Tour = {
+    id: 'disruption',
+    title: 'Disruption and recovery',
+    blurb: 'The radar and globe, the twin’s what-ifs, the stress test and network changes, the ops room’s plans, capacity and how moves are chosen, and the review after the incident.',
+    steps: [
+      { title: 'The radar', body: 'It learns what normal looks like for every port, customs point and carrier and raises an incident when one drifts, before anyone announces it. Each incident lists the blast radius: our shipments heading into it and what their carriers have said.', route: 'radar', target: 'Network pulse', status: needData },
+      { title: 'What the radar listens to', body: 'The signals behind each warning and how much weight each carries. Nothing here is hand-tuned per port: the normal is learned from the event log.', route: 'radar', target: 'What the radar listens to' },
+      { title: 'The globe', body: 'The same picture in space: shipments on their routes, the wider network as lights, delay as columns. Scrub the time control to see where cargo was or is expected to be.', route: 'globe', target: 'Time' },
+      { title: 'What if', body: 'Pick an event, a place, when it starts and how long it lasts. The twin runs hundreds of futures of every shipment in flight with and without it, and shows the late deliveries by client with their ranges and the cost of the lateness.', route: 'twin', click: ['What if'], target: 'Event' },
+      { title: 'Stress test', body: 'The same twin against a list of standard shocks at once, ranked by what each would cost. It shows where the book is fragile before anything happens.', route: 'twin', click: ['Stress test'], target: 'Stress test' },
+      { title: 'Network change', body: 'Move part of a lane’s volume to another route or carrier and compare, from delivered history: transit, late legs, contract cost and emissions for each option, and the month before and after. Cost, lateness and emissions are shown apart and never added together.', route: 'twin', click: ['Network change'], target: 'Share to move' },
+      { title: 'The ops room', body: 'Convene it on an incident. Agents price every move, keep within the money you allow and the capacity of brokers, terminals and site teams, and draft client notices. The autonomy level says what may happen without you: by default, nothing that spends money.', route: 'ops', target: 'Autonomy level' },
+      {
+        title: 'Capacity and how moves were chosen',
+        body: 'Each broker, terminal and site team can take only so many moves at once; change the limits and convene again. The moves are chosen exactly within budget and capacity, and the room shows how much better that is than picking one at a time, and what one more slot or more budget would add.',
+        route: 'ops',
+        target: anyPlan ? 'Capacity' : 'Convene the room',
+        status: anyPlan ? null : k.radar?.incidents.length ? 'Convene the room on an open incident to see the plan.' : 'No open incident yet: the radar raises one when a port, customs point or carrier drifts.',
+        action: k.radar?.incidents.length ? { label: 'Convene the room', done: anyPlan, run: () => void findTarget('Convene the room')?.click() } : undefined,
+      },
+      { title: 'Review after the incident', body: 'Once a plan is approved, the room compares the late deliveries it expected with what happened, gives each move a verdict, and records the review when the shipments have delivered. Across plans it shows whether plans are over- or under-promising.', route: 'ops', target: decided ? 'Review after the incident' : 'Autonomy level', try: { label: 'Approve a plan in the ops room', done: decided } },
+    ],
+  };
+
+  const money: Tour = {
+    id: 'money',
+    title: 'Money',
+    blurb: 'Carrier invoices and rate cards, accruals and exchange rates, demurrage and detention, claims, client billing with lane rates and credit notes, the cost of lateness and the month-end forecast.',
+    steps: [
+      { title: 'Carrier invoices', body: 'Each carrier invoice is checked line by line against the rate card and the load. Differences are listed for a person; approving an invoice needs admin access.', route: 'audit', click: ['Invoices'], target: 'Invoices', status: needData },
+      { title: 'Rate cards and contracts', body: 'Rate cards per carrier and lane, versioned. Paste a contract and the reader proposes the card, with each figure tied to the passage it came from. Tender awards publish cards here too.', route: 'audit', click: ['Rate cards'], target: 'Rate cards' },
+      { title: 'Accruals and exchange rates', body: 'What has been delivered but not yet invoiced, so the month closes on the right number; and the exchange rates every conversion uses.', route: 'audit', click: ['Accruals'], target: 'Accruals' },
+      { title: 'Demurrage and detention', body: 'Containers whose free days are running out, with the day charges start and what they will cost. Act on the ones closest to charging first.', route: 'audit', click: ['Demurrage and detention'], target: 'Demurrage and detention' },
+      { title: 'Claims', body: 'Damage, loss and delay claims with their deadlines for notice and filing. Settling a claim needs admin access.', route: 'audit', click: ['Claims'], target: 'Claims' },
+      { title: 'Client billing', body: 'Rates per client, by mode or for one lane. Invoices are drafted from delivered shipments; a person approves them, and credit notes can be raised against an approved invoice with an amount and a reason. Margin stays internal.', route: 'audit', click: ['Client billing'], target: 'Client billing', try: { label: 'Draft a client invoice', done: k.clientInvoices.length > 0 } },
+      { title: 'The cost of lateness', body: 'What a late delivery costs each client or site: per late shipment, per day with a cap, stock-outs and line stoppages. The ops room, twin and tenders use these; where none is set, a stated fallback is used.', route: 'data', target: 'Client late-delivery penalties' },
+      { title: 'Month end', body: 'Deliveries this month against the plan, and a forecast of where the month will land with its range. The forecasts kept from earlier in the month show how good it has been.', route: 'analytics', click: ['Month end'], target: 'Month end' },
+      { title: 'Value delivered', body: 'What the OS has saved or protected this period, each figure tied to its evidence: measured where it can be, estimated with its assumption where not, and never added together.', route: 'analytics', click: ['Value delivered'], target: 'Value delivered' },
+    ],
+  };
+
+  const carriers: Tour = {
+    id: 'carriers',
+    title: 'Carriers and procurement',
+    blurb: 'Scorecards with ranges, lane tenders ranked on price plus expected lateness, consolidation and opportunities.',
+    steps: [
+      { title: 'Carrier scorecards', body: 'Each carrier scored on on-time delivery, invoice accuracy, tender acceptance and cost, every rate with its range. Change the weights to suit the lane; the suggested split of volume follows.', route: 'analytics', click: ['Carriers'], target: 'Carriers', status: needData },
+      { title: 'Lane tenders', body: 'Open a tender on lanes picked from recent volume and collect bids by hand, from a sheet, or as practice bids. Each bid shows its price per shipment, the lateness it is expected to cost with a range, and its emissions. The suggested split stays within capacity and a cap on any one carrier; an admin approves the award, and the winning bids become the lanes’ rate cards.', route: 'analytics', click: ['Tenders'], target: 'New tender', try: { label: 'Open a tender', done: k.rfqs.size > 0 } },
+      { title: 'Opportunities', body: 'Shipments that could travel together, lanes paying more than their peers, and carriers worth a second look, each with what it would be worth and how sure that is.', route: 'analytics', click: ['Opportunities'], target: 'Opportunities' },
+    ],
+  };
+
+  const clients: Tour = {
+    id: 'clients',
+    title: 'Clients',
+    blurb: 'What each client sees: tracking with emissions, delay notices a person approves, the weekly summary and the report pack.',
+    steps: [
+      { title: 'The client’s view', body: 'Exactly what a client would see: their shipments, the latest update and estimated CO2e. No costs or margin ever appear here.', route: 'clients', click: ['Tracking'], target: 'Client tracking view', status: needData },
+      { title: 'Delay notices', body: 'When a shipment will be late, a notice is drafted. A person reads it and sends it or skips it with a reason; nothing goes to a client on its own.', route: 'clients', click: ['Delay notices'], target: 'Delay notices' },
+      { title: 'The weekly summary', body: 'Delivered, in transit, late and on-time rate with its range, the week’s emissions as an estimate, and the notices sent. Drafted by Claude or by rules, approved by a person.', route: 'clients', click: ['Weekly summary'], target: 'Weekly summary' },
+      { title: 'The report pack', body: 'A client’s quarter on one page: service, exceptions, lanes and emissions, ready to share.', route: 'analytics', click: ['Client report pack'], target: 'Client report pack' },
+    ],
+  };
+
+  const analytics: Tour = {
+    id: 'analytics',
+    title: 'Analytics and AI',
+    blurb: 'The dashboard, explaining a change, the process map, prediction quality, your own board, and how Evolution improves the OS’s own code safely.',
+    steps: [
+      { title: 'The dashboard', body: 'On-time rate, transit, exceptions and cost for the period, each from one definition in the metrics catalogue and shown with its range. A change is called real only when the data supports it.', route: 'analytics', click: ['Dashboard'], target: 'Dashboard', status: needData },
+      { title: 'Explain a change', body: 'Pick a measure and the OS breaks its change down by client, mode, lane and carrier to show where it came from.', route: 'analytics', click: ['Explain'], target: 'Explain' },
+      { title: 'The process map', body: 'The paths shipments actually took, step by step, with where the hours go. The unusual paths are where the trouble is.', route: 'analytics', click: ['Process map'], target: 'Process map' },
+      { title: 'Prediction quality', body: 'How good the estimates have been: arrival error by source, and whether the twin’s ranges held as often as they claimed.', route: 'analytics', click: ['Prediction quality'], target: 'Prediction quality' },
+      { title: 'My board', body: 'Ask for a chart in plain words and pin it. Each chart is built from the same definitions as the rest of the OS.', route: 'analytics', click: ['My board'], target: 'My board' },
+      { title: 'Evolution', body: 'Claude writes competing versions of the ETA predictor and warning rules. They run only in a sandbox, are ranked on held-out history, and the winner is checked once on deliveries nothing has learned from. Only a version that passes both can go live, and promoting it needs an admin.', route: 'evolution', target: 'Training data' },
+      { title: 'The improvement strategy', body: 'Between rounds Claude rewrites the strategy it follows, learning from held-out results only; the final check’s results are kept from it so it cannot fit them.', route: 'evolution', target: 'Improvement strategy v' },
+    ],
+  };
+
+  const setup: Tour = {
+    id: 'setup',
+    title: 'Setup and control',
+    blurb: 'Live and sandbox workspaces, the simulator and scale test, SLA values by mode and lane, the cost of lateness, roles, the inputs map, master data and the integrity of history.',
+    steps: [
+      { title: 'Live and sandbox', body: 'Two workspaces that never mix. Live holds your real shipments with the simulator off; the sandbox holds simulated data for practice and demos. Everything you see in this guide is in the sandbox.', route: 'tower', target: 'Workspace' },
+      { title: 'The simulator', body: 'Generate shipments, backfill history, or add up to 10,000 shipments for a scale test. The line beside it shows how long the last projection took.', route: 'data', target: 'Simulator' },
+      { title: 'SLA values', body: 'The clocks behind every exception, by mode and client tier, with a lane’s own values where it needs them. Each change is recorded with who made it.', route: 'data', target: 'Lane SLA overrides' },
+      { title: 'Roles', body: 'Viewers read; contributors run the day; admins also change agreed values and approve money. The kernel refuses what a role may not do. An admin can see the app as a contributor or viewer to check.', route: 'data', target: 'Roles' },
+      { title: 'What feeds the OS', body: 'Every input, what feeds it today and what replaces it in production, and the seam in the code where the real source plugs in. Simulated inputs are marked.', route: 'data', target: 'Data sources: what feeds the OS today, and what replaces it in production' },
+      { title: 'The integrity of history', body: 'Every event is chained to the one before it. Check the chain here: an edited or missing event shows up.', route: 'data', target: 'History integrity' },
+      { title: 'Network and master data', body: 'Ports, airports, sites, carriers and clients, with the reference data the OS checks every booking against.', route: 'network', click: ['Master data'], target: 'Master data' },
+    ],
+  };
+
+  return [story, day, disruption, money, carriers, clients, analytics, setup];
+}
