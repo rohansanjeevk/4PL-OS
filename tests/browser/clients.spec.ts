@@ -19,6 +19,9 @@ test('client tracking view, a delay notice approved, and the weekly summary', as
   await expect(main.getByRole('table', { name: 'Client tracking view' })).toBeVisible();
   await expect(main).toContainText('Practice data');
   await expect(main.getByRole('table', { name: 'Client tracking view' })).not.toContainText(/INR|₹|margin/i);
+  // emissions per shipment, called an estimate (#101)
+  await expect(main.getByRole('table', { name: 'Client tracking view' })).toContainText('CO2e (estimate)');
+  await expect(main.getByRole('table', { name: 'Client tracking view' })).toContainText(/\d+ kg|\d+\.\d t/);
   // find a client with a delay to report
   const select = main.getByLabel('Client', { exact: true });
   const ids = await select.locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));

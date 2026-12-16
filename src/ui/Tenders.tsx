@@ -22,6 +22,7 @@ import {
   type RfqState,
 } from '@/kernel/rfq';
 import { Btn, cx, Empty, ModeIcon } from './bits';
+import { fmtKg } from '@/kernel/carbon';
 import { day } from './format';
 
 const D = 864e5;
@@ -79,7 +80,7 @@ function NewTender({ onDone }: { onDone: (id: string) => void }) {
   const chosen = lanes.filter((l) => picked[l.key] != null);
   const open = async () => {
     const id = `rfq_${Date.now().toString(36)}`;
-    const rl: RfqLane[] = chosen.map((l) => ({ key: l.key, mode: l.mode, from: l.from, to: l.to, volume: Math.max(1, picked[l.key]), ...DEFAULT_BASIS[l.mode] }));
+    const rl: RfqLane[] = chosen.map((l) => ({ key: l.key, mode: l.mode, from: l.from, to: l.to, volume: Math.max(1, picked[l.key]), ...DEFAULT_BASIS[l.mode], weightKg: l.avgWeightKg || undefined }));
     const rfq: Rfq = { id, title: title.trim() || 'Tender', lanes: rl, dueAt: Date.now() + days * D, lateCostPerDayInr: Math.max(0, lateDay), maxShare: Math.min(1, Math.max(0.1, maxShare / 100)), note: lateDay === FALLBACK.standard ? 'standard fallback, an assumption' : undefined };
     await k.rfqWrite({ type: 'RFQ_OPENED', rfq });
     onDone(id);
@@ -243,6 +244,7 @@ function LaneTable({ r, lr, shares, setShares, open }: { r: RfqState; lr: LaneRa
                 <th className="text-right font-normal">Late legs</th>
                 <th className="text-right font-normal">Expected lateness a shipment (estimate)</th>
                 <th className="text-right font-normal">Estimated cost a shipment</th>
+                <th className="text-right font-normal" title="A typical shipment on the lane, from distance, weight and indicative factors with the carrier's fleet index; not used in the ranking">CO2e a shipment (estimate)</th>
                 <th className="text-right font-normal">Capacity a month</th>
                 <th className="text-right font-normal">{open ? 'Share' : 'Awarded'}</th>
               </tr>
@@ -269,6 +271,7 @@ function LaneTable({ r, lr, shares, setShares, open }: { r: RfqState; lr: LaneRa
                       {inr(x.lateInr)} <span className="text-[11px] text-muted">({inr(x.lateLoInr)}–{inr(x.lateHiInr)})</span>
                     </td>
                     <td className="text-right">{inr(x.costInr)}</td>
+                    <td className="text-right">{x.co2Kg == null ? <span className="text-muted">—</span> : fmtKg(x.co2Kg)}</td>
                     <td className="text-right">{x.bid.capacity}</td>
                     <td className="text-right">
                       {open ? (

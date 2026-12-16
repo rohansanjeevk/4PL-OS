@@ -14,6 +14,15 @@ Part of #95. The scheduled worker asks the ocean carriers' DCSA Track & Trace 2.
 
 Part of #11. A Supabase Edge Function (`supabase/functions/worker`, logic in `server/worker`) runs every 15 minutes over each team's **live** workspace: radar warnings (`RADAR_RAISED`) and ops room plans (`OPS_PLAN`) waiting for a person. It never approves or orders anything. Claude has a team budget for unattended calls (`WORKER_DAILY_BUDGET_USD`, default $5), and the room uses its rules without it. Runs are recorded in `worker_runs`, with an open health check watched by the **Worker health** workflow. Migration `20261216000000_worker.sql`: `docs.written_by` and `ai_calls.user_id` may be empty for the worker's writes, `ai_calls.unattended`, and `worker_runs`. The radar's exception list moved into `radar.ts` (`radarHits`, `radarRaisedAt`), so the browser and the worker share one definition. Tests: 8 backend tests (a port strike on a live fixture team, repeat runs, practice data untouched, Claude within and past the budget, run visibility, the HTTP secret and health)
 
+## 0.35.0 – emissions per shipment for clients and in tenders (2026-12-16)
+
+Closes #101.
+
+- Emissions per shipment were already worked out once (`kernel/carbon.ts`, the `co2` measure in `kernel/metrics.ts`: tonne-km × an indicative intensity per mode plus handling at hubs, on the structure of ISO 14083 and the GLEC Framework) and shown on the shipment, in Analytics → Emissions, on ops room moves and in the consolidation finder.
+- New: the client tracking view shows each shipment's estimated CO2e (no money field is added), and the weekly summary gives the week's deliveries' total, saying it is an estimate from distance, weight and indicative factors, not carrier-reported figures.
+- New: each tender bid shows the estimated CO2e of a typical shipment on the lane with that carrier's fleet index, beside the cost; it does not change the ranking. Lanes now carry their typical shipment weight.
+- Tests: `emissionstest` (13 assertions: totals equal the sum of their legs and shipments, the client view and weekly use the same definition, the summary says estimate, bids differ by fleet, no guess without a weight) and an added check in `clients.spec.ts`.
+
 ## 0.34.0 – scale: 10,000 shipments, projection snapshots (2026-12-16)
 
 Closes #100.
