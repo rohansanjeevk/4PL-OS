@@ -10,6 +10,7 @@ import {
   pairedConfidence,
   f1Confidence,
   TEST_CAP,
+  MIN_FINAL as MIN_FINAL_N,
   BASE_MARGIN,
   evolvePrompt,
   lift,
@@ -19,6 +20,15 @@ import {
   scoreRule,
   split,
   strategyPrompt,
+  benchKey,
+  chooseFinal,
+  finalKey,
+  lastFinalUntil,
+  openFinal,
+  partition,
+  passes,
+  rewriterAttempts,
+  type FinalSet,
   validateCode,
   viewPrompt,
   SEED,
@@ -102,6 +112,10 @@ interface EvolutionApi {
   nextCycleAt: number | null;
   improve: (kind: 'eta' | 'rule', auto?: boolean) => Promise<void>;
   evaluate: (m: ModuleState) => Promise<void>;
+  /** the one check of a held-out winner on the untouched final set (#88) */
+  checkFinal: (m: ModuleState) => Promise<void>;
+  /** the open final set for a kind on the current bench */
+  finalSet: (kind: 'eta' | 'rule') => FinalSet | undefined;
   promote: (m: ModuleState, auto?: boolean) => Promise<void>;
   reject: (m: ModuleState, reason: string) => Promise<void>;
   rollback: (m: ModuleState, reason: string, auto?: boolean) => Promise<void>;
@@ -329,9 +343,30 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
   const ensureBench = async () => datasetRef.current ?? (source === 'world' ? await generateWorld() : await build());
 
   // incumbent scores on the held-out half
+  // the final set (#88) is cut out first; train and held-out come from what is left
+  const evoRef = useRef(evo);
+  evoRef.current = evo;
+  const parts = (kind: 'eta' | 'rule', ds: Dataset, fs?: FinalSet | null) => {
+    const set = fs === undefined ? openFinal(evoRef.current, kind, benchKey(ds)) : fs;
+    const items = (kind === 'eta' ? ds.eta : ds.rule) as { deliveredAt: number }[];
+    const { pool, final } = partition(items, set);
+    return { set, final, ...split(pool, kind === 'eta' ? TEST_CAP.eta : TEST_CAP.rule) };
+  };
+  /** the open final set for this bench, or a new one from deliveries newer than any earlier final set */
+  const ensureFinal = async (kind: 'eta' | 'rule', ds: Dataset): Promise<FinalSet | null> => {
+    const bench = benchKey(ds);
+    const open = openFinal(evoRef.current, kind, bench);
+    if (open) return open;
+    const c = chooseFinal((kind === 'eta' ? ds.eta : ds.rule) as { deliveredAt: number }[], kind, lastFinalUntil(evoRef.current, kind, bench));
+    if (!c) return null;
+    const key = finalKey(kind, bench, c.after);
+    await write({ type: 'FINAL_SET_CHOSEN', key, kind, bench, ...c }, `final:${key}`);
+    return { key, kind, bench, ...c, chosenAt: Date.now(), checks: [], retired: null };
+  };
   const scoreKind = async (kind: 'eta' | 'rule', code: string, items: Dataset) => {
-    if (kind === 'eta') return (await scoreEta(code, split(items.eta, TEST_CAP.eta).test)).metrics;
-    return (await scoreRule(code, split(items.rule, TEST_CAP.rule).test)).metrics;
+    const { test } = parts(kind, items);
+    if (kind === 'eta') return (await scoreEta(code, test as Dataset['eta'])).metrics;
+    return (await scoreRule(code, test as Dataset['rule'])).metrics;
   };
   useEffect(() => {
     if (!dataset) return;
@@ -350,23 +385,24 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
       dead = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dataset, evo.active.eta?.id, evo.active.rule?.id]);
+  }, [dataset, evo.active.eta?.id, evo.active.rule?.id, evo.finalSets.size]);
 
   // ---------- evaluate / promote / reject / rollback ----------
   const marginFor = (n: number) => +((n >= 800 ? 0.01 : BASE_MARGIN) / evo.trust).toFixed(3);
-  const evaluateOn = async (m: ModuleDef, ds: Dataset) => {
+  const evaluateOn = async (m: ModuleDef, ds: Dataset, fs?: FinalSet | null) => {
     const kind = m.kind as 'eta' | 'rule';
     const inc = evo.active[kind] ?? (SEED[kind] as ModuleState);
     let metrics: Metrics | null, baseline: Metrics | null, conf: number;
+    const held = parts(kind, ds, fs).test;
     if (kind === 'eta') {
-      const test = split(ds.eta, TEST_CAP.eta).test;
+      const test = held as Dataset['eta'];
       const a = await scoreEta(m.code, test);
       const b = await scoreEta(inc.code, test);
       metrics = a.metrics;
       baseline = b.metrics;
       conf = a.metrics && b.metrics ? pairedConfidence(b.errs, a.errs, true) : 0;
     } else {
-      const test = split(ds.rule, TEST_CAP.rule).test;
+      const test = held as Dataset['rule'];
       const a = await scoreRule(m.code, test);
       const b = await scoreRule(inc.code, test);
       metrics = a.metrics;
@@ -380,17 +416,58 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
     const margin = marginFor(metrics.n);
     const l = lift(metrics, baseline);
     metrics.detail = { ...metrics.detail, 'Confidence it is better': `${Math.round(conf * 100)}%`, Bench: ds.label };
-    const passed = l >= margin && conf >= 0.95 && metrics.errors <= Math.max(1, metrics.n * 0.02);
+    const passed = passes(l, margin, conf, metrics);
     await write({ type: 'MODULE_EVALUATED', moduleId: m.id, metrics, baseline, passed, margin }, `${m.id}:eval:${ds.builtAt}:${ds.source}`);
     return { passed, lift: l, metrics, conf, margin };
   };
   const evaluate = async (m: ModuleState) => {
     const ds = await ensureBench();
     if (!ds) return;
-    await evaluateOn(m, ds);
+    const fs = m.kind === 'eta' || m.kind === 'rule' ? await ensureFinal(m.kind, ds) : null;
+    await evaluateOn(m, ds, fs);
   };
+  /** score a held-out winner and the live version once on the final set; the result is never shown to the rewriter */
+  const finalCheckOn = async (m: ModuleDef, ds: Dataset, fs: FinalSet) => {
+    const kind = m.kind as 'eta' | 'rule';
+    const inc = evoRef.current.active[kind] ?? (SEED[kind] as ModuleState);
+    const { final } = parts(kind, ds, fs);
+    let metrics: Metrics | null, baseline: Metrics | null, conf: number;
+    if (kind === 'eta') {
+      const a = await scoreEta(m.code, final as Dataset['eta']);
+      const b = await scoreEta(inc.code, final as Dataset['eta']);
+      metrics = a.metrics;
+      baseline = b.metrics;
+      conf = a.metrics && b.metrics ? pairedConfidence(b.errs, a.errs, true) : 0;
+    } else {
+      const items = final as Dataset['rule'];
+      const a = await scoreRule(m.code, items);
+      const b = await scoreRule(inc.code, items);
+      metrics = a.metrics;
+      baseline = b.metrics;
+      conf = a.metrics && b.metrics ? f1Confidence(b.fired, a.fired, items.map((t) => t.late)) : 0;
+    }
+    if (!metrics || !baseline) return null;
+    const margin = marginFor(metrics.n);
+    const l = lift(metrics, baseline);
+    const passed = passes(l, margin, conf, metrics);
+    await write({ type: 'FINAL_CHECKED', key: fs.key, moduleId: m.id, metrics, baseline, conf, margin, passed }, `${m.id}:final:${fs.key}`);
+    return { passed, lift: l, conf, margin, metrics, baseline };
+  };
+  const checkFinal = async (m: ModuleState) => {
+    if (m.kind !== 'eta' && m.kind !== 'rule') return;
+    const ds = await ensureBench();
+    if (!ds) return;
+    const fs = await ensureFinal(m.kind, ds);
+    if (!fs) {
+      setError(`No untouched final set on this bench: it needs at least ${MIN_FINAL_N} deliveries newer than the last final set.`);
+      return;
+    }
+    await finalCheckOn(m, ds, fs);
+  };
+  const finalSet = (kind: 'eta' | 'rule') => (dataset ? openFinal(evo, kind, benchKey(dataset)) : undefined);
   const promote = async (m: ModuleState | ModuleDef, auto = false) => {
     const st = evo.modules.get(m.id);
+    if ((m.kind === 'eta' || m.kind === 'rule') && !(st?.final?.passed && !evo.finalSets.get(st.final.key)?.retired)) throw new Error('Only a version that passed the untouched final set can go live.');
     const expectedLift = st?.metrics && st?.baseline ? +lift(st.metrics, st.baseline).toFixed(4) : 0;
     await write({ type: 'MODULE_PROMOTED', moduleId: m.id, kind: m.kind, expectedLift, auto }, `${m.id}:promote:${Date.now()}`);
   };
@@ -416,12 +493,15 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
       if (!ds || ds.eta.length < 12) throw new Error(source === 'live' ? `Needs at least ${MIN_DELIVERED} delivered shipments. Backfill history in Sim & data, or switch to a simulated world.` : 'The simulated world produced too few deliveries.');
       const inc = evo.active[kind] ?? (SEED[kind] as ModuleState);
       const items = kind === 'eta' ? ds.eta : ds.rule;
-      const sp = split(items as { deliveredAt: number }[], kind === 'eta' ? TEST_CAP.eta : TEST_CAP.rule);
-      step(`${ds.label}: ${items.length.toLocaleString('en-IN')} delivered journeys replayed; ${sp.train.length.toLocaleString('en-IN')} to learn from, newest ${sp.test.length.toLocaleString('en-IN')} held back for the test`);
+      // the final set is reserved before anything is scored, so no attempt or rewrite ever learns from it
+      const fs = await ensureFinal(kind, ds);
+      const sp = parts(kind, ds, fs);
+      step(`${ds.label}: ${items.length.toLocaleString('en-IN')} delivered journeys replayed; ${sp.train.length.toLocaleString('en-IN')} to learn from, ${sp.test.length.toLocaleString('en-IN')} held out to rank attempts, ${fs ? `newest ${sp.final.length.toLocaleString('en-IN')} kept untouched for the final check` : 'no untouched final set available yet'}`);
       let examples: unknown[] = [];
       let incMetrics: Metrics | null = null;
       if (kind === 'eta') {
-        const { train, test } = split(ds.eta, TEST_CAP.eta);
+        const train = sp.train as Dataset['eta'];
+        const test = sp.test as Dataset['eta'];
         const tsample = train.slice(-2000);
         const tr = await scoreEta(inc.code, tsample);
         incMetrics = (await scoreEta(inc.code, test)).metrics;
@@ -431,7 +511,8 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
           .slice(0, 10)
           .map(({ it, p }) => ({ predicted: +p.toFixed(1), actualDelayH: it.target, f: { ...it.f, ref: undefined } }));
       } else {
-        const { train, test } = split(ds.rule, TEST_CAP.rule);
+        const train = sp.train as Dataset['rule'];
+        const test = sp.test as Dataset['rule'];
         const rtrain = train.slice(-1200);
         const tr = await scoreRule(inc.code, rtrain);
         incMetrics = (await scoreRule(inc.code, test)).metrics;
@@ -471,17 +552,27 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
         const id = moduleId(kind, code);
         const mod: ModuleDef = { id, kind, version: (inc.version ?? 0) + 1, title: String(c.title ?? 'Untitled idea').slice(0, 80), code, parentId: inc.id, author: 'claude', strategyVersion: evo.strategy.version, rationale: String(c.rationale ?? '').slice(0, 500) };
         await write({ type: 'MODULE_PROPOSED', module: mod }, `${id}:proposed`);
-        const res = await evaluateOn(mod, ds);
+        const res = await evaluateOn(mod, ds, fs);
         if (!res.metrics) step(`“${mod.title}”: crashed or timed out in the sandbox. Discarded.`);
         else {
           step(`“${mod.title}”: ${res.metrics.score} vs ${incMetrics.score} (${Math.abs((res.lift ?? 0) * 100).toFixed(1)}% ${(res.lift ?? 0) >= 0 ? 'better' : 'worse'}, ${Math.round(res.conf * 100)}% confident; needs ${(res.margin * 100).toFixed(1)}% at 95%): ${res.passed ? 'PASSED' : 'not good enough'}`);
           if (res.passed && (!best || (res.lift ?? 0) > best.lift)) best = { id, lift: res.lift ?? 0, passed: true };
         }
       }
-      if (best && auto) {
+      // only the held-out winner is checked, once, on the untouched final set
+      let finalPassed = false;
+      if (best && !fs) step(`The winner waits: there is no untouched final set yet (needs ${MIN_FINAL_N} deliveries newer than the last one). Check it on the final set once more deliveries arrive.`);
+      else if (best && fs) {
+        const winner = cands.map((c) => String(c.code)).find((code) => moduleId(kind, code) === best!.id)!;
+        const mod: ModuleDef = { id: best.id, kind, version: (inc.version ?? 0) + 1, title: '', code: winner, author: 'claude', strategyVersion: evo.strategy.version, rationale: '' };
+        const fr = await finalCheckOn(mod, ds, fs);
+        finalPassed = !!fr?.passed;
+        step(fr ? `Final check on ${fr.metrics.n.toLocaleString('en-IN')} untouched deliveries: ${fr.metrics.score} vs ${fr.baseline.score} (${Math.abs(fr.lift * 100).toFixed(1)}% ${fr.lift >= 0 ? 'better' : 'worse'}, ${Math.round(fr.conf * 100)}% confident): ${fr.passed ? 'PASSED' : 'not confirmed, so it does not go live'}` : 'Final check crashed. The winner does not go live.');
+      }
+      if (best && finalPassed && auto) {
         await write({ type: 'MODULE_PROMOTED', moduleId: best.id, kind, expectedLift: +best.lift.toFixed(4), auto: true }, `${best.id}:promote:auto`);
-        step(`Autonomous mode: shipped the winner (${(best.lift * 100).toFixed(1)}% better). It is watched on live deliveries and rolled back if it underperforms.`);
-      } else if (best) step('A winner is waiting for your approval below.');
+        step(`Autonomous mode: shipped the winner (${(best.lift * 100).toFixed(1)}% better on held-out). The final set it used is now retired. It is watched on live deliveries and rolled back if it underperforms.`);
+      } else if (best && finalPassed) step('A winner passed both checks and is waiting for your approval below.');
       // recursive step: every 8 attempts under a strategy, the strategy itself is rewritten
       const under = [...evo.modules.values()].filter((m) => m.author === 'claude' && m.strategyVersion === evo.strategy.version && (m.kind === 'eta' || m.kind === 'rule')).length + cands.length;
       if (under >= 8) {
@@ -513,11 +604,8 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
         return;
       }
     }
-    const attempts = [...evo.modules.values()]
-      .filter((m) => m.author === 'claude' && (m.kind === 'eta' || m.kind === 'rule') && m.metrics)
-      .sort((a, b) => b.proposedAt - a.proposedAt)
-      .slice(0, 10)
-      .map((m) => ({ kind: m.kind, title: m.title, rationale: m.rationale, lift: m.metrics && m.baseline ? lift(m.metrics, m.baseline) : null, passed: !!m.passed }));
+    // held-out results only: the final set's results never reach the rewriter (#88)
+    const attempts = rewriterAttempts(evo);
     if (attempts.length < 2) throw new Error('Needs at least two scored attempts before the strategy can learn from them.');
     const r = await sampleJson(strategyPrompt(cur, attempts), { modelTier: 'complex', cache: false });
     const text = String(r?.text ?? '').trim();
@@ -706,6 +794,8 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
     nextCycleAt,
     improve,
     evaluate,
+    checkFinal,
+    finalSet,
     promote,
     reject,
     rollback,
