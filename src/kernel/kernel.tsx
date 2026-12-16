@@ -15,7 +15,9 @@ import { practiceHistory } from './precedent';
 import { makeSeal } from './chain';
 import { docHits, projectDocs, type Doc, type Mismatch } from './docs';
 import { projectNotices, type NoticeRecord } from './client';
-import { applySla, type SlaChange } from './sla';
+import { applySla, MODE_SLA, type SlaChange } from './sla';
+import { projectReviews, reviewEventId, reviewPlan, toRecord, type RecordedReview } from './review';
+import { primaryMode } from './analytics';
 import { cleanFilter, projectViews, type SavedView, type ViewPage } from './views';
 import { projectPlaybooks } from './playbooks';
 import { projectForecasts, type KeptForecast, type MonthEnd } from './monthend';
@@ -118,6 +120,8 @@ export interface KernelApi {
   endWorldEvent: (id: string) => Promise<void>;
   // ops room
   plans: PlanState[];
+  /** reviews of decided ops plans once their shipments have delivered (kernel/review.ts) */
+  reviews: Map<string, RecordedReview>;
   savePlan: (plan: Plan) => Promise<void>;
   decidePlan: (plan: Plan, approved: string[], auto: boolean) => Promise<{ moves: number; exceptions: number }>;
   // self-evolution
@@ -861,6 +865,19 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
 
   // ---- ops room: plans are events; approving one orders its levers and takes ownership of its exceptions ----
   const plans = useMemo(() => projectPlans(events), [events]);
+  const reviews = useMemo(() => projectReviews(events), [events]);
+  // record a plan's review once it is final: a deterministic id makes a repeat by another viewer harmless
+  useEffect(() => {
+    if (status !== 'ready' || !canWrite) return;
+    const now = Date.now();
+    for (const p of plans) {
+      if (!p.decided || reviews.has(p.id)) continue;
+      const r = reviewPlan(p, shipments, (s) => MODE_SLA[primaryMode(s)].etaDriftH, now);
+      if (!r?.final) continue;
+      writeEvent({ id: reviewEventId(p.id), aggregateId: p.id, shipmentId: '_ops', type: 'OPS_REVIEWED', planId: p.id, review: toRecord(r), occurredAt: now, recordedAt: now, source: 'system', actor: 'system' } as KernelEvent).catch(() => {});
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, canWrite, plans, reviews, shipments]);
 
   // ---- team master data, handover, watching ----
   const work = useMemo(() => projectWork(events, me), [events, me]);
@@ -1416,6 +1433,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     triggerWorldEvent,
     endWorldEvent,
     plans,
+    reviews,
     savePlan,
     decidePlan,
     evo,

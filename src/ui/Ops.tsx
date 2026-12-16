@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
-import { AGENT, convene, DEFAULT_LIMITS, planOutcome, withinLimits, type AgentId, type Limits, type Msg, type Plan, type PlanState } from '@/kernel/ops';
+import { AGENT, convene, DEFAULT_LIMITS, withinLimits, type AgentId, type Limits, type Msg, type Plan, type PlanState } from '@/kernel/ops';
 import { fitSteps } from '@/kernel/twin';
 import type { LateCost } from '@/kernel/lateness';
 import { LEVER, resourceLabel } from '@/kernel/mitigate';
@@ -14,6 +14,7 @@ import { Btn, cx } from './bits';
 import { rel } from './format';
 import { sevDot } from './RadarBits';
 import { useDemoCmd } from './demoBus';
+import { planAccuracy, reviewPlan, REVIEW_AFTER_D, VERDICT_LABEL, type PlanReview } from '@/kernel/review';
 
 const inr = (v: number) => (Math.abs(v) >= 1e5 ? `₹${(v / 1e5).toFixed(1)} lakh` : `₹${Math.round(v).toLocaleString('en-IN')}`);
 const pct = (p: number) => `${Math.round(p * 100)}%`;
@@ -161,6 +162,7 @@ export function Ops() {
             <div className="truncate text-[12px] text-muted">{p.incidentTitle}</div>
           </button>
         ))}
+        <PlanAccuracyLine />
         <Autonomy limits={limits} set={setLimits} />
       </aside>
 
@@ -372,7 +374,7 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
   const pending = plan.actions.filter((a) => !approved.has(a.id));
   const chosen = pending.filter((a) => on.has(a.id));
   const cost = chosen.reduce((s, a) => s + a.costInr, 0);
-  const outcome = useMemo(() => (done ? planOutcome(plan, k.shipments, (s) => MODE_SLA[primaryMode(s)].etaDriftH) : null), [plan, done, k.shipments]);
+  const review = useMemo(() => (done ? reviewPlan(plan, k.shipments, (s) => MODE_SLA[primaryMode(s)].etaDriftH, Date.now()) : null), [plan, done, k.shipments]);
   const toggle = (id: string) => {
     const n = new Set(on);
     if (n.has(id)) n.delete(id);
@@ -477,14 +479,9 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
       {done && (
         <div className="rounded-[5px] border border-line bg-panel px-3 py-2 text-[12.5px]">
           {done.auto ? 'The room acted inside your limits' : `Approved by ${k.nameOf(done.by)}`} {rel(done.at, Date.now())}: {done.approved.length} {done.approved.length === 1 ? 'move' : 'moves'} ordered.
-          {outcome && outcome.delivered > 0 && (
-            <div className="mt-1">
-              <span className="font-medium">So far:</span> {outcome.delivered} of {outcome.total} delivered, {outcome.late} late. For those, the twin expected {outcome.expectedLateBase.toFixed(1)} late with no action and {outcome.expectedLatePlan.toFixed(1)} with the plan.
-            </div>
-          )}
-          {outcome && outcome.delivered === 0 && <div className="mt-1 text-muted">Outcomes appear here as these shipments deliver.</div>}
         </div>
       )}
+      {review && <ReviewPanel r={review} recorded={k.reviews.get(plan.id)?.at} />}
       {note && <div className="text-[12.5px] text-ok">{note}</div>}
 
       {plan.notices.length > 0 && (
@@ -572,6 +569,78 @@ function Autonomy({ limits, set }: { limits: Limits; set: (l: Limits) => void })
         </label>
       )}
       <div className="text-[11.5px] text-muted">Emails are never sent, at any level. Each session uses your Claude usage (about six calls).</div>
+    </div>
+  );
+}
+
+const inrS = (v: number) => (Math.abs(v) >= 1e5 ? `₹${(v / 1e5).toFixed(1)} lakh` : `₹${Math.round(v).toLocaleString('en-IN')}`);
+/** Review after the incident: what the plan expected against what happened (kernel/review.ts). */
+function ReviewPanel({ r, recorded }: { r: PlanReview; recorded?: number }) {
+  const ui = useUi();
+  const moves = r.moves.filter((m) => m.approved);
+  return (
+    <div className="rounded-[5px] border border-line" data-testid="plan-review">
+      <div className="flex flex-wrap items-baseline gap-x-2 border-b border-line px-3 py-1.5">
+        <span className="text-[13px] font-semibold">Review after the incident</span>
+        <span className="text-[11.5px] text-muted">{r.final ? (recorded ? `final, recorded ${rel(recorded, Date.now())}` : 'final') : `provisional: closes when every shipment has delivered, or ${REVIEW_AFTER_D} days after the decision`}</span>
+      </div>
+      <div className="space-y-1 px-3 py-2 text-[12.5px]">
+        {r.delivered === 0 ? (
+          <div className="text-muted">Nothing has delivered yet. The review fills in as these shipments arrive.</div>
+        ) : (
+          <div>
+            {r.delivered} of {r.total} delivered. The plan expected about <span className="tnum font-medium">{r.expectedLate.toFixed(1)}</span> of them to be late, given the moves actually made; <span className="tnum font-medium">{r.actualLate}</span> were.
+            {r.etaErrMedianH != null && ` Its predicted arrival was ${Math.abs(r.etaErrMedianH).toFixed(1)} h ${r.etaErrMedianH >= 0 ? 'early' : 'late'} at the median.`}
+            {moves.length > 0 && ` Moves carried out cost ${inrS(r.spentInr)} against ${inrS(r.promisedInr)} of avoided lateness promised; what would have happened without them cannot be measured, so this is a check on the forecast, not a saving.`}
+          </div>
+        )}
+        {moves.length > 0 && (
+          <table className="mt-1 w-full text-[12.5px]">
+            <thead className="text-left text-[11.5px] text-muted">
+              <tr className="border-b border-line">
+                <th className="py-1 font-normal">Shipment</th>
+                <th className="font-normal">Move</th>
+                <th className="text-right font-normal">Chance of late with it</th>
+                <th className="text-right font-normal">Verdict</th>
+              </tr>
+            </thead>
+            <tbody>
+              {moves.map((m) => (
+                <tr key={m.id} className="border-b border-line2">
+                  <td className="py-1">
+                    <button className="mono hover:underline" onClick={() => ui.select(m.sid)}>
+                      {m.ref}
+                    </button>
+                  </td>
+                  <td>{m.lever}</td>
+                  <td className="tnum text-right">{Math.round(m.pLate * 100)}%</td>
+                  <td className={cx('text-right', m.verdict === 'on time' ? 'text-ok' : m.verdict === 'late anyway' ? 'text-red' : 'text-muted')}>{VERDICT_LABEL[m.verdict]}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Across reviewed plans: late deliveries seen against late deliveries expected. */
+function PlanAccuracyLine() {
+  const k = useKernel();
+  const a = useMemo(() => planAccuracy(k.reviews.values()), [k.reviews]);
+  if (!a.plans) return null;
+  return (
+    <div className="border-t border-line px-3 py-2 text-[12px]" data-testid="plan-accuracy">
+      <div className="text-[11.5px] text-muted">How plans have turned out</div>
+      {a.ratio == null ? (
+        <div className="text-muted">{a.plans} reviewed, too few late deliveries expected to judge.</div>
+      ) : (
+        <div>
+          {a.plans} reviewed plans, {a.delivered} deliveries: {a.actualLate} late where {a.expectedLate.toFixed(1)} were expected, so <span className="tnum font-medium">{a.ratio.toFixed(2)}×</span> ({a.lo!.toFixed(2)}–{a.hi!.toFixed(2)}).{' '}
+          {a.lo! > 1 ? 'Plans are over-promising: discount their avoided cost.' : a.hi! < 1 ? 'Plans are cautious: fewer late than expected.' : 'Within the range of what the plans expected.'}
+        </div>
+      )}
     </div>
   );
 }

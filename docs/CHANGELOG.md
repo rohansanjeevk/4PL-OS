@@ -12,7 +12,7 @@ Part of #11. A Supabase Edge Function (`supabase/functions/worker`, logic in `se
 
 ## 0.31.0 – lane tenders (2026-12-16)
 
-Closes #97.
+Published artifact version: `1797414963-767a`. Closes #97.
 
 - Analytics → Tenders: open a tender on lanes picked from the last 90 days' volume, with the volume on offer, the cost of a day late (the standard fallback by default, labelled as an assumption) and a cap on any one carrier's share.
 - Bids entered by hand, pasted from a sheet (carrier, from, to, rate, currency, shipments a month), or, in the sandbox only, generated as practice bids marked as simulated. A revised bid replaces the carrier's earlier one on the lane.
