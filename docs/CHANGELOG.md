@@ -6,6 +6,18 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 Part of #11. A Supabase Edge Function (`supabase/functions/worker`, logic in `server/worker`) runs every 15 minutes over each team's **live** workspace: radar warnings (`RADAR_RAISED`) and ops room plans (`OPS_PLAN`) waiting for a person. It never approves or orders anything. Claude has a team budget for unattended calls (`WORKER_DAILY_BUDGET_USD`, default $5), and the room uses its rules without it. Runs are recorded in `worker_runs`, with an open health check watched by the **Worker health** workflow. Migration `20261216000000_worker.sql`: `docs.written_by` and `ai_calls.user_id` may be empty for the worker's writes, `ai_calls.unattended`, and `worker_runs`. The radar's exception list moved into `radar.ts` (`radarHits`, `radarRaisedAt`), so the browser and the worker share one definition. Tests: 8 backend tests (a port strike on a live fixture team, repeat runs, practice data untouched, Claude within and past the budget, run visibility, the HTTP secret and health)
 
+## 0.27.0 – cost of lateness per shipment (2026-12-16)
+
+Closes #85.
+
+- Each shipment has its own cost of lateness, built from parts that name who set them: the client's late-delivery penalty (per late shipment, per day, with a cap), a stock-out cost for order lines needed within 7 days of plan, and a line-stoppage cost where lines are needed within 2 days. The flat ₹18,000 / ₹45,000 a day is used only when nothing is set, and is labelled as an assumption
+- Entered in Sim & data → Cost of lateness, per client and per receiving site, each with a source note (`LATENESS_SET`)
+- The twin charges the per-shipment amount once and the daily amount for each day beyond the allowance, up to the cap. The ops room, the what-if, the stress test and promise dates all price with it; each twin shipment carries its cost and expected exposure
+- The ops room shows each move's cost of lateness and its parts, and whether exposure used shipments' own costs, the flat figure or a mix
+- Definition in the metrics catalogue (`costOfLateness`)
+- New `kernel/lateness.ts`, `ui/LatenessEditor.tsx`
+- Tests: `latetest` (12) and `lateness.spec.ts`
+
 ## 0.26.3 – ops room text after the live run; customs-dwell fix (2026-12-16)
 
 Part of #6. Published artifact version: `1797374765-0e7e`. Closes #83.

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
+import { lateCostOf } from '@/kernel/lateness';
 import { calibrate, DEFAULT_COST, fitSteps, runTwin, type Calibration, type CostModel, type Scenario, type TwinResult } from '@/kernel/twin';
 import { computeRadar, ObsIndex } from '@/kernel/radar';
 import { sources } from '@/kernel/sources';
@@ -67,7 +68,7 @@ export function Twin() {
     setMade(false);
     setTimeout(() => {
       try {
-        setRes(runTwin(model, own, Date.now(), f ? toScenario(f) : null, k.radar?.incidents ?? [], RUNS, cost));
+        setRes(runTwin(model, own, Date.now(), f ? toScenario(f) : null, k.radar?.incidents ?? [], RUNS, { ...cost, of: (s) => lateCostOf(s, k.lateness, cost, k.nameOf) }));
       } finally {
         setBusy(false);
       }
@@ -241,7 +242,7 @@ export function Twin() {
             </button>
           ))}
           <span className="ml-auto flex items-center gap-1.5 text-muted">
-            A day late costs
+            Where nothing is set for the client or site, a day late costs
             <input type="number" className={cx(sel, 'w-[84px]')} value={cost.standard} min={0} step={1000} onChange={(e) => setCost({ ...cost, standard: Math.max(0, Number(e.target.value) || 0) })} aria-label="Cost per late day, standard clients, rupees" />
             standard,
             <input type="number" className={cx(sel, 'w-[84px]')} value={cost.premium} min={0} step={1000} onChange={(e) => setCost({ ...cost, premium: Math.max(0, Number(e.target.value) || 0) })} aria-label="Cost per late day, premium clients, rupees" />
