@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useEvolution, type ViewSpec } from '@/kernel/evolution';
-import { lift, SEED, BASE_MARGIN, type ModuleDef, type ModuleKind, type ModuleState } from '@/kernel/evolve';
+import { lift, SEED, BASE_MARGIN, MAX_FINAL_CHECKS, type ModuleDef, type ModuleKind, type ModuleState } from '@/kernel/evolve';
 import { Btn, cx } from './bits';
 import { rel } from './format';
 
@@ -171,7 +171,8 @@ export function Evolution() {
                   <td className={cx('tnum py-1.5 pr-2', m.metrics && m.baseline ? (lift(m.metrics, m.baseline) >= 0 ? 'text-ok' : 'text-red') : 'text-muted')}>{m.metrics && m.baseline ? pct(lift(m.metrics, m.baseline)) : '—'}</td>
                   <td className="py-1.5 pr-3">
                     <span className={cx('rounded-[3px] px-1.5 py-0.5 text-[11px] font-medium', STATUS_TONE[m.status])}>{STATUS_LABEL[m.status]}</span>
-                    {m.status === 'proposed' && m.passed && <span className="ml-1 text-[11px] text-ok">passed</span>}
+                    {m.status === 'proposed' && m.passed && <span className="ml-1 text-[11px] text-ok">passed held-out</span>}
+                    {m.status === 'proposed' && m.final && <span className={cx('ml-1 text-[11px]', m.final.passed ? 'text-ok' : 'text-muted')}>{m.final.passed ? '· passed final' : '· failed final'}</span>}
                     {m.status === 'proposed' && m.passed === false && <span className="ml-1 text-[11px] text-muted">failed test</span>}
                   </td>
                 </tr>
@@ -350,9 +351,54 @@ function Live({ kind }: { kind: 'eta' | 'rule' }) {
   );
 }
 
+/** the untouched final set (#88): shown apart from held-out results, because only promotion may use it */
+function FinalPanel({ m }: { m: ModuleState }) {
+  const k = useKernel();
+  const ev = useEvolution();
+  const kind = m.kind as 'eta' | 'rule';
+  const open = ev.finalSet(kind);
+  const f = m.final;
+  const set = f ? k.evo.finalSets.get(f.key) : open;
+  const day = (t: number) => new Date(t).toISOString().slice(0, 10);
+  return (
+    <div className="rounded-[5px] border border-line" data-testid="final-panel">
+      <div className="border-b border-line px-3 py-1.5 text-[11.5px] font-medium text-muted">Final check on untouched deliveries</div>
+      {f ? (
+        <table className="w-full text-[12.5px]">
+          <tbody>
+            <tr className="text-left text-[11.5px] text-muted">
+              <td className="px-3 py-1.5">Final set ({f.metrics.n} shipments)</td>
+              <td className="py-1.5 pr-2">This version</td>
+              <td className="py-1.5 pr-3">Live at the time</td>
+            </tr>
+            <tr className="border-t border-line2">
+              <td className="px-3 py-1.5">{f.metrics.label}</td>
+              <td className="tnum py-1.5 pr-2 font-semibold">{f.metrics.score}</td>
+              <td className="tnum py-1.5 pr-3">{f.baseline.score}</td>
+            </tr>
+            <tr className="border-t border-line2">
+              <td className={cx('px-3 py-1.5', f.passed ? 'text-ok' : 'text-muted')} colSpan={3}>
+                {pct(lift(f.metrics, f.baseline))} vs live, {Math.round(f.conf * 100)}% confident; needed {pct(f.margin)} at 95%. {f.passed ? 'Confirmed on data no attempt or strategy rewrite has seen.' : 'Not confirmed, so it cannot go live.'}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      ) : (
+        <div className="px-3 py-1.5 text-[12.5px] text-muted">{m.passed ? 'Not checked yet. Only a held-out winner is checked, once.' : 'Only versions that pass on held-out data are checked here.'}</div>
+      )}
+      <div className="border-t border-line px-3 py-1.5 text-[11.5px] text-muted">
+        {set
+          ? `Set: ${set.n} deliveries from ${day(set.after)} to ${day(set.until)}${set.retired ? `; retired (${set.retired.reason})` : `; ${set.checks.length} of ${MAX_FINAL_CHECKS} checks used`}. The strategy rewriter is never told these results.`
+          : 'No final set yet: one is reserved from the newest deliveries the next time an attempt is scored.'}
+      </div>
+    </div>
+  );
+}
+
 function ModuleDetail({ m }: { m: ModuleState }) {
   const k = useKernel();
   const ev = useEvolution();
+  const finalOk = !!(m.final?.passed && !k.evo.finalSets.get(m.final.key)?.retired);
   const [reason, setReason] = useState('');
   const parent = m.parentId ? k.evo.modules.get(m.parentId) : undefined;
   const [viewSpec, setViewSpec] = useState<ViewSpec | null>(null);
@@ -413,11 +459,12 @@ function ModuleDetail({ m }: { m: ModuleState }) {
           </table>
           {m.baseline && (
             <div className={cx('border-t border-line px-3 py-1.5 text-[12.5px]', m.passed ? 'text-ok' : 'text-muted')}>
-              {pct(lift(m.metrics, m.baseline))} vs live; needed {pct(m.margin ?? 0)}. {m.passed ? 'Passed the gate.' : 'Did not pass the gate.'}
+              {pct(lift(m.metrics, m.baseline))} vs live; needed {pct(m.margin ?? 0)}. {m.passed ? 'Passed on held-out data, where attempts are ranked.' : 'Did not pass on held-out data.'}
             </div>
           )}
         </div>
       )}
+      {(m.kind === 'eta' || m.kind === 'rule') && m.author === 'claude' && <FinalPanel m={m} />}
       {m.status === 'active' && m.promotedAt && (m.kind === 'eta' || m.kind === 'rule') && m.author !== 'system' && (
         <div className="rounded-[5px] border border-line bg-panel px-3 py-2 text-[12.5px]">
           {m.watch ? (
@@ -440,9 +487,14 @@ function ModuleDetail({ m }: { m: ModuleState }) {
       <div className="flex flex-wrap items-center gap-2">
         {m.status === 'proposed' && (m.kind === 'eta' || m.kind === 'rule') && (
           <>
-            <Btn kind="solid" disabled={!canGate || !m.passed} onClick={() => ev.promote(m)} title={m.passed ? 'Ship this version live' : 'Only versions that pass the frozen test can go live'}>
+            <Btn kind="solid" disabled={!canGate || !m.passed || !finalOk} onClick={() => ev.promote(m)} title={finalOk ? 'Ship this version live' : 'Only versions that pass held-out data and then the untouched final set can go live'}>
               Approve and ship live
             </Btn>
+            {m.passed && !m.final && (
+              <Btn kind="line" disabled={!canGate} onClick={() => ev.checkFinal(m)}>
+                Check on the final set
+              </Btn>
+            )}
             <Btn kind="line" disabled={!canGate} onClick={() => ev.evaluate(m)}>
               Re-test on current history
             </Btn>

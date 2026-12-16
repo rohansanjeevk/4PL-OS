@@ -46,7 +46,11 @@ export type EvolveEvent =
   | { type: 'MODULE_ROLLED_BACK'; moduleId: string; kind: ModuleKind; reason: string; auto: boolean; realizedLift?: number }
   | { type: 'WATCH_CLOSED'; moduleId: string; expectedLift: number; realizedLift: number; n: number; verdict: 'held' | 'rolled_back' }
   | { type: 'STRATEGY_PROPOSED'; strategy: Strategy }
-  | { type: 'STRATEGY_ADOPTED'; version: number; reason: string };
+  | { type: 'STRATEGY_ADOPTED'; version: number; reason: string }
+  /** a final test set reserved for promotion: deliveries in [after, until] on one bench, never scored for anything else */
+  | { type: 'FINAL_SET_CHOSEN'; key: string; kind: 'eta' | 'rule'; bench: string; after: number; until: number; n: number }
+  /** the one check of a held-out winner on the final set */
+  | { type: 'FINAL_CHECKED'; key: string; moduleId: string; metrics: Metrics; baseline: Metrics; conf: number; margin: number; passed: boolean };
 
 type Ev<T extends EvolveEvent['type']> = Extract<KernelEvent, { type: T }>;
 
@@ -107,6 +111,29 @@ export interface ModuleState extends ModuleDef {
   expectedLift?: number;
   rolledBackReason?: string;
   watch?: { realizedLift: number; n: number; verdict: string };
+  /** result on the untouched final set (never shown to the strategy rewriter) */
+  final?: FinalResult;
+}
+export interface FinalResult {
+  key: string;
+  metrics: Metrics;
+  baseline: Metrics;
+  conf: number;
+  margin: number;
+  passed: boolean;
+  at: number;
+}
+export interface FinalSet {
+  key: string;
+  kind: 'eta' | 'rule';
+  bench: string;
+  after: number;
+  until: number;
+  n: number;
+  chosenAt: number;
+  checks: { moduleId: string; passed: boolean; at: number }[];
+  /** retired after a promotion it decided, or after MAX_FINAL_CHECKS checks */
+  retired: null | { at: number; reason: string };
 }
 export interface EvolveState {
   modules: Map<string, ModuleState>;
@@ -118,6 +145,7 @@ export interface EvolveState {
   strategyHistory: { version: number; reason: string; at: number }[];
   watches: { moduleId: string; expectedLift: number; realizedLift: number; n: number; verdict: string; at: number }[];
   trust: number; // how far backtests can be believed: median realized/expected lift
+  finalSets: Map<string, FinalSet>;
   log: KernelEvent[];
 }
 
@@ -128,6 +156,7 @@ export function projectEvolve(events: KernelEvent[]): EvolveState {
   let strategyVersion = 1;
   const watches: EvolveState['watches'] = [];
   const log: KernelEvent[] = [];
+  const finalSets = new Map<string, FinalSet>();
   for (const k of ['eta', 'rule'] as const) modules.set(SEED[k].id, { ...SEED[k], proposedAt: 0, proposedBy: 'system', status: 'active' });
   for (const e of events) {
     switch (e.type) {
@@ -149,6 +178,9 @@ export function projectEvolve(events: KernelEvent[]): EvolveState {
         if (!m) break;
         if (x.kind === 'eta' || x.kind === 'rule') for (const o of modules.values()) if (o.kind === x.kind && o.status === 'active') o.status = 'retired';
         Object.assign(m, { status: 'active', promotedAt: e.recordedAt, promotedAuto: x.auto, expectedLift: x.expectedLift });
+        // the final set that decided this promotion has now been used: retire it
+        const fs = m.final?.passed ? finalSets.get(m.final.key) : undefined;
+        if (fs && !fs.retired) fs.retired = { at: e.recordedAt, reason: `Used to promote “${m.title}”` };
         log.push(e);
         break;
       }
@@ -177,6 +209,23 @@ export function projectEvolve(events: KernelEvent[]): EvolveState {
         watches.push({ moduleId: x.moduleId, expectedLift: x.expectedLift, realizedLift: x.realizedLift, n: x.n, verdict: x.verdict, at: e.recordedAt });
         const m = modules.get(x.moduleId);
         if (m) m.watch = { realizedLift: x.realizedLift, n: x.n, verdict: x.verdict };
+        log.push(e);
+        break;
+      }
+      case 'FINAL_SET_CHOSEN': {
+        const x = e as Ev<'FINAL_SET_CHOSEN'>;
+        if (!finalSets.has(x.key)) finalSets.set(x.key, { key: x.key, kind: x.kind, bench: x.bench, after: x.after, until: x.until, n: x.n, chosenAt: e.recordedAt, checks: [], retired: null });
+        log.push(e);
+        break;
+      }
+      case 'FINAL_CHECKED': {
+        const x = e as Ev<'FINAL_CHECKED'>;
+        const fs = finalSets.get(x.key);
+        const m = modules.get(x.moduleId);
+        if (!fs || fs.retired || !m) break; // a check on a retired set counts for nothing
+        fs.checks.push({ moduleId: x.moduleId, passed: x.passed, at: e.recordedAt });
+        m.final = { key: x.key, metrics: x.metrics, baseline: x.baseline, conf: x.conf, margin: x.margin, passed: x.passed, at: e.recordedAt };
+        if (fs.checks.filter((c) => !c.passed).length >= MAX_FINAL_CHECKS) fs.retired = { at: e.recordedAt, reason: `${MAX_FINAL_CHECKS} winners failed on it` };
         log.push(e);
         break;
       }
@@ -215,6 +264,7 @@ export function projectEvolve(events: KernelEvent[]): EvolveState {
     strategyHistory,
     watches,
     trust,
+    finalSets,
     log,
   };
 }
@@ -224,6 +274,63 @@ export const BASE_MARGIN = 0.03;
 export const requiredMargin = (trust: number) => +(BASE_MARGIN / trust).toFixed(3);
 
 // ---------- the frozen harness ----------
+
+// ---------- the final test set (#88) ----------
+// Attempts are ranked on the held-out set, and the strategy rewriter learns from those results. Over many rounds that
+// feedback can fit the held-out set itself, so promotion also needs one pass on a final set nobody has learned from.
+// The final set is a time window of deliveries, recorded by event so every session uses the same one. It is checked
+// only for a held-out winner, its results never reach the rewriter, and it is retired once it has decided a promotion
+// (or after MAX_FINAL_CHECKS failures, so repeated looks cannot leak it). The next one is taken from newer deliveries.
+export const FINAL_SHARE = 0.2;
+export const MIN_FINAL = 30;
+export const FINAL_CAP = { eta: 1500, rule: 800 };
+export const MAX_FINAL_CHECKS = 5;
+
+/** which bench a final set belongs to: live history, or one particular simulated world */
+export const benchKey = (ds: Pick<Dataset, 'source' | 'label'>) => (ds.source === 'live' ? 'live' : `world:${ds.label}`);
+export const finalKey = (kind: 'eta' | 'rule', bench: string, after: number) => `${kind}|${bench}|${after}`;
+
+/** the open final set for a kind on a bench, if any */
+export function openFinal(st: Pick<EvolveState, 'finalSets'>, kind: 'eta' | 'rule', bench: string): FinalSet | undefined {
+  return [...st.finalSets.values()].filter((f) => f.kind === kind && f.bench === bench && !f.retired).sort((a, b) => b.chosenAt - a.chosenAt)[0];
+}
+/** the latest end of any final set on this bench: a new set must start after it */
+export function lastFinalUntil(st: Pick<EvolveState, 'finalSets'>, kind: 'eta' | 'rule', bench: string): number {
+  return Math.max(-Infinity, ...[...st.finalSets.values()].filter((f) => f.kind === kind && f.bench === bench).map((f) => f.until));
+}
+
+/** pick a new final set: the newest share of deliveries, all newer than any earlier final set. Null if too few. */
+export function chooseFinal<T extends { deliveredAt: number }>(items: T[], kind: 'eta' | 'rule', after = -Infinity): { after: number; until: number; n: number } | null {
+  const sorted = [...items].sort((a, b) => a.deliveredAt - b.deliveredAt);
+  const fresh = sorted.filter((i) => i.deliveredAt > after);
+  const n = Math.min(FINAL_CAP[kind], Math.max(MIN_FINAL, Math.floor(sorted.length * FINAL_SHARE)));
+  // never take more than half the fresh deliveries, so the held-out set keeps recent data too
+  const take = Math.min(n, Math.floor(fresh.length / 2) || 0, fresh.length);
+  if (take < MIN_FINAL) return null;
+  const pick = fresh.slice(-take);
+  return { after: pick[0].deliveredAt, until: pick[pick.length - 1].deliveredAt, n: pick.length };
+}
+
+/** split a bench into the final set (if one is open) and everything else, which goes on to train / held-out */
+export function partition<T extends { deliveredAt: number }>(items: T[], fs?: Pick<FinalSet, 'after' | 'until'> | null): { pool: T[]; final: T[] } {
+  if (!fs) return { pool: items, final: [] };
+  const final: T[] = [];
+  const pool: T[] = [];
+  for (const i of items) (i.deliveredAt >= fs.after && i.deliveredAt <= fs.until ? final : pool).push(i);
+  return { pool, final };
+}
+
+/** the pass rule, shared by the held-out check and the final check */
+export const passes = (l: number, margin: number, conf: number, m: Metrics) => l >= margin && conf >= 0.95 && m.errors <= Math.max(1, m.n * 0.02);
+
+/** what the strategy rewriter is told: held-out results only. Final-set results are left out on purpose. */
+export function rewriterAttempts(st: Pick<EvolveState, 'modules'>, max = 10) {
+  return [...st.modules.values()]
+    .filter((m) => m.author === 'claude' && (m.kind === 'eta' || m.kind === 'rule') && m.metrics)
+    .sort((a, b) => b.proposedAt - a.proposedAt)
+    .slice(0, max)
+    .map((m) => ({ kind: m.kind, title: m.title, rationale: m.rationale, lift: m.metrics && m.baseline ? lift(m.metrics, m.baseline) : null, passed: !!m.passed }));
+}
 export interface EtaItem {
   sid: string;
   ref: string;
