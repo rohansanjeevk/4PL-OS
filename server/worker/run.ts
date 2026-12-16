@@ -22,6 +22,7 @@ import type { RawDoc } from '../../src/kernel/store';
 import { holdTeam, liveEvents, releaseTeam } from '../read/live';
 import type { CarrierClient } from '../carriers/carriers';
 import { trackShipments } from '../carriers/track';
+import { processDrop, type EdiStore } from '../edi/drop';
 import { flushWaiting, notifyPlan, type NotifyStore, type Sender } from '../notify/notify';
 
 export type Ask = (prompt: string, signal?: AbortSignal) => Promise<unknown>;
@@ -50,6 +51,8 @@ export interface RunRow {
   tracked?: number;
   carrier_calls?: number;
   carrier_errors?: number;
+  /** files read from the team's EDI inbox in this run */
+  edi_files?: number;
   /** people told about the plans drafted in this run (recorded as held while there is no email provider) */
   notified?: number;
   detail?: string;
@@ -67,6 +70,8 @@ export interface WorkerOptions {
   /** carrier tracking clients by SCAC (server/carriers); none switched on means no tracking pass */
   carriers?: Map<string, CarrierClient>;
   trackSlots?: number;
+  /** the EDI file drop (server/edi); none means no files are read */
+  edi?: EdiStore;
   /** alerts (server/notify): who to tell about drafted plans, and how; none means no alerts */
   notify?: { store: NotifyStore; appUrl: string; sender: Sender | null };
 }
@@ -111,7 +116,6 @@ export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | nul
           .sort((a, b) => a.recordedAt - b.recordedAt);
         const archived = project(archivedEvents, now);
         row.live_shipments = shipments.size;
-        if (!shipments.size) return;
 
         // 1. carrier tracking: real milestones first, so the radar sees them
         if (opts.carriers?.size) {
@@ -126,6 +130,19 @@ export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | nul
             shipments = project(events, now);
           }
         }
+
+        // 1b. files in the team's EDI inbox, read against what the carriers' APIs just reported
+        if (opts.edi) {
+          const f = await processDrop(opts.edi, teamId, events, now);
+          row.edi_files = f.files;
+          if (f.errors.length) row.detail = `${row.detail ? `${row.detail} ` : ''}EDI: ${f.errors.join('; ')}`.slice(0, 500);
+          if (f.events.length) {
+            row.tracked = (row.tracked ?? 0) + f.events.filter((e) => e.type === 'MILESTONE').length;
+            events = [...events, ...f.events].sort((a, b) => a.recordedAt - b.recordedAt);
+            shipments = project(events, now);
+          }
+        }
+        if (!shipments.size) return;
 
         const ix = new ObsIndex([...shipments.values(), ...archived.values()]);
         const radar = computeRadar(ix, [...shipments.values()], now);

@@ -3,7 +3,7 @@
 
 export type Mode = 'ocean' | 'air' | 'road' | 'warehouse';
 export type Classifier = 'PLN' | 'EST' | 'ACT';
-export type Source = 'manual' | 'csv' | 'email' | 'document' | 'sim' | 'system';
+export type Source = 'manual' | 'csv' | 'email' | 'document' | 'sim' | 'system' | 'edi';
 
 // Internal milestone vocabulary (mapped to DCSA / IATA in ref.ts)
 export type MilestoneCode =

@@ -9,6 +9,7 @@
 // live shipment never gets a guessed fact (CLAUDE.md rule 7). An actual already recorded is never overwritten.
 import { STD_CODE } from '../../src/kernel/ref';
 import { evtId } from '../../src/kernel/ids';
+import { matchMilestone } from './match';
 import type { KernelEvent, MilestoneCode, ShipmentState } from '../../src/kernel/types';
 
 /** The fields of a DCSA 2.2 event this connector reads (camelCase, as carriers send them). */
@@ -61,22 +62,13 @@ export function toMilestones(s: ShipmentState, legSeq: number, scac: string, car
       out.unmatched++;
       continue;
     }
-    const ms = leg.milestones.filter((m) => m.code === code && m.locationId === where);
-    if (ms.length !== 1) {
+    const m = matchMilestone(leg, { code, classifier, at, place: where }, now);
+    if (m.kind === 'known') {
+      out.skipped++;
+      continue;
+    }
+    if (m.kind === 'unmatched') {
       out.unmatched++;
-      continue;
-    }
-    const m = ms[0];
-    if (classifier === 'ACT' && at > now + 2 * 3600_000) {
-      out.unmatched++; // an "actual" in the future is not a fact
-      continue;
-    }
-    if (classifier === 'ACT' && m.act != null) {
-      out.skipped++;
-      continue;
-    }
-    if (classifier === 'EST' && (m.act != null || m.est === at)) {
-      out.skipped++;
       continue;
     }
     out.events.push({
@@ -88,7 +80,7 @@ export function toMilestones(s: ShipmentState, legSeq: number, scac: string, car
       code,
       legSeq,
       at,
-      locationId: where,
+      locationId: m.locationId,
       note: `From ${carrierName} tracking (DCSA ${e.eventType === 'TRANSPORT' ? e.transportEventTypeCode : e.equipmentEventTypeCode}${classifier === 'EST' ? ', estimate' : ''})`,
       occurredAt: at,
       recordedAt: now,

@@ -14,6 +14,7 @@ import type { KernelEvent } from '../../src/kernel/types';
 import type { RawDoc } from '../../src/kernel/store';
 import { carrierClients, type CarrierEnv } from '../carriers/carriers';
 import { restNotifyStore, senderFrom } from '../notify/edge';
+import type { EdiStore } from '../edi/drop';
 import { runAll, type Ask, type RunRow, type WorkerOptions, type WorkerStore } from './run';
 
 export interface WorkerEnv extends Env {
@@ -54,6 +55,41 @@ export function restStore(env: Env): WorkerStore {
     },
     async recordRun(row: RunRow) {
       await ok(await supa(env, '/rest/v1/worker_runs', { method: 'POST', headers: { prefer: 'return=minimal' }, body: JSON.stringify(row) }), 'worker_runs insert');
+    },
+  };
+}
+
+/** The EDI drop through Supabase Storage and PostgREST (server/edi/drop.ts). */
+export function restEdiStore(env: Env): EdiStore {
+  const ok = async (r: Response, what: string) => {
+    if (!r.ok) throw new Error(`${what} ${r.status}`);
+    return r;
+  };
+  const enc = (path: string) => path.split('/').map(encodeURIComponent).join('/');
+  return {
+    async inbox(teamId, max) {
+      const r = await ok(await supa(env, '/storage/v1/object/list/edi', { method: 'POST', body: JSON.stringify({ prefix: `${teamId}/inbox/`, limit: max, offset: 0, sortBy: { column: 'created_at', order: 'asc' } }) }), 'edi list');
+      const rows = (await r.json()) as { name: string; id: string | null }[];
+      return rows.filter((x) => x.id && !x.name.startsWith('.')).map((x) => `${teamId}/inbox/${x.name}`);
+    },
+    async read(path) {
+      const r = await ok(await supa(env, `/storage/v1/object/edi/${enc(path)}`), 'edi read');
+      return new Uint8Array(await r.arrayBuffer());
+    },
+    async seen(teamId, sha) {
+      const r = await ok(await supa(env, `/rest/v1/edi_files?select=id&team_id=eq.${encodeURIComponent(teamId)}&sha256=eq.${sha}`), 'edi log');
+      return ((await r.json()) as unknown[]).length > 0;
+    },
+    async move(from, to) {
+      await ok(await supa(env, '/storage/v1/object/move', { method: 'POST', body: JSON.stringify({ bucketId: 'edi', sourceKey: from, destinationKey: to }) }), 'edi move');
+    },
+    async log(row) {
+      await ok(await supa(env, '/rest/v1/edi_files?on_conflict=team_id,sha256', { method: 'POST', headers: { prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify(row) }), 'edi log insert');
+    },
+    insertEvents: (teamId, events) => restStore(env).insertEvents(teamId, events),
+    async insertStaging(teamId, item) {
+      const row = { team_id: teamId, collection: 'staging', id: item.id, data: item };
+      await ok(await supa(env, '/rest/v1/docs?on_conflict=team_id,collection,id', { method: 'POST', headers: { prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify(row) }), 'staging insert');
     },
   };
 }
@@ -132,7 +168,7 @@ export async function handleWorker(request: Request, rawEnv: WorkerEnv, opts: Wo
     await releaseStale(env);
     const appUrl = rawEnv.APP_URL?.trim();
     const notify = appUrl ? { store: restNotifyStore(env), appUrl, sender: senderFrom(rawEnv as Record<string, string | undefined>) } : undefined;
-    const rows = await runAll(restStore(env), (team) => unattendedAsk(env, team), { carriers: carrierClients(rawEnv as CarrierEnv), notify, ...opts });
+    const rows = await runAll(restStore(env), (team) => unattendedAsk(env, team), { carriers: carrierClients(rawEnv as CarrierEnv), edi: restEdiStore(env), notify, ...opts });
     return reply(200, {
       ok: rows.every((r) => r.status === 'ok'),
       teams: rows.length,
@@ -141,6 +177,7 @@ export async function handleWorker(request: Request, rawEnv: WorkerEnv, opts: Wo
       claude: !!env.ANTHROPIC_API_KEY,
       tracked: rows.reduce((s, r) => s + (r.tracked ?? 0), 0),
       notified: rows.reduce((s, r) => s + (r.notified ?? 0), 0),
+      edi_files: rows.reduce((s, r) => s + (r.edi_files ?? 0), 0),
     });
   } catch (e) {
     return reply(500, { ok: false, reason: String((e as Error)?.message ?? e).replace(/(sb_[a-z]+_|eyJ)[A-Za-z0-9._-]+/g, '[key]').slice(0, 200) });

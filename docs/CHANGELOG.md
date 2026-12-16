@@ -2,6 +2,21 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## EDI and file drops: status and invoices (2026-12-16, code session)
+
+Part of #105.
+- **What it does.** The scheduled worker reads files dropped in each team's inbox folder of the private Storage bucket `edi`, logs each file in `edi_files` with its hash, and moves it to `processed/` or `rejected/`.
+- **Status files.** IFTSTA and X12 214 statuses become live milestones only by the rule carrier tracking uses, now shared in `server/carriers/match.ts`. Everything else goes to the intake queue.
+- **Invoices.** INVOIC, X12 210 and CSV invoices become `INVOICE_RECEIVED`.
+- **Rejections.** A bad file is rejected with a reason that names the segment.
+- **Code maps.** New `EDI_CODE` in `ref.ts`, sourced from published guides.
+- **New source.** `'edi'` is added to `Source`.
+- **Migration.** `20261217020000_edi.sql` adds the bucket and its policies, `edi_files`, and `worker_runs.edi_files`.
+- **CI.** The local stack now starts Storage.
+- **Charge reader.** "linehaul" is now read as base freight.
+- **Tests.** `editest` (32) and `tests/backend/edi.test.ts` (3).
+- **Not in this part.** IFTMIN (outbound bookings) follows separately.
+
 ## Alerts with approve and reject links (2026-12-16, code session)
 
 Part of #104. When the scheduled worker drafts an ops plan, each contributor and admin gets an alert with their own single-use link, valid for 72 hours. The link opens `act.html`, which shows the plan; approving or rejecting needs a click and goes through the new `act` Edge Function. Everything is checked at the click: the link, the person's role, and that the plan is still undecided. Approval uses the same `decisionEvents` as the ops room, which now checks the move ids and the plan's budget in code for both paths. Rejection is a new optional `rejected` flag on `OPS_PLAN_DECIDED`, shown as "Rejected" in the ops room. Links are stored only as hashes, and the notification log keeps no link. No email provider is chosen yet, so alerts are recorded as held. Migration `20261217010000_notify.sql` adds `notify_prefs`, `notifications`, `action_links` and `worker_runs.notified`. Tests: `alerttest` (13) and `tests/backend/notify.test.ts` (8)

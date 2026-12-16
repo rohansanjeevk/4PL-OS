@@ -99,7 +99,7 @@ jobs:
           version: 3.6.0
       - name: Start Supabase
         run: |
-          supabase start -x studio,storage-api,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,mailpit
+          supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,mailpit
           supabase status -o env | sed -E 's/^([A-Z_]+)="?([^"]*)"?$/\1=\2/' > sb.env
           {
             echo "SUPABASE_URL=$(grep '^API_URL=' sb.env | cut -d= -f2-)"
