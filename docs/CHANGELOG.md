@@ -25,7 +25,7 @@ Closes #101.
 
 ## 0.34.0 – scale: 10,000 shipments, projection snapshots (2026-12-16)
 
-Closes #100.
+Published artifact version: `1797416717-46cf`. Closes #100.
 
 - **Projection snapshots** (`kernel/snapshot.ts`). A delivered shipment's state no longer depends on the clock, so the kernel keeps it with its event count and last event id and reuses it until an event about it arrives; everything else is folded afresh. Derived and in memory only, rebuilt when the learned configuration changes; `projectFrom(snapshot, events, now)` equals `project(events, now)`.
 - **Scale test** in Sim & data (sandbox only): add 1,000, 5,000 or 10,000 simulated shipments with 180 days of history, twenty to a stored document (500 documents for 10,000, well inside the store's limits), written in groups so screens recompute a few times rather than hundreds. A line shows how long the last projection took and how many shipments the snapshot saved.
