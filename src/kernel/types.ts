@@ -114,6 +114,7 @@ export type KernelEvent =
   | (Base & import('./slabudget').TargetEvent)
   | (Base & import('./boards').BoardEvent)
   | (Base & import('./lateness').LatenessEvent)
+  | (Base & import('./rfq').RfqEvent)
   | (Base & {
       type: 'EXC_RESOLVE';
       exceptionId: string;

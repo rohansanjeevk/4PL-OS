@@ -22,6 +22,7 @@ import { projectForecasts, type KeptForecast, type MonthEnd } from './monthend';
 import { projectTargets } from './slabudget';
 import { projectBoards, type Board, type PinSource } from './boards';
 import { cleanValues, costModelFrom, projectLateness, type LatenessSettings, type LatenessValues } from './lateness';
+import { awardErrors, cardsFor, projectRfqs, type Award, type RfqEvent, type RfqState } from './rfq';
 import type { CostModel } from './twin';
 import { projectClaims, recoveredByShipment, type Claim, type ClaimState } from './claims';
 import { projectEvolve, SEED, type EvolveState } from './evolve';
@@ -173,6 +174,12 @@ export interface KernelApi {
   lateness: LatenessSettings;
   lateCost: CostModel;
   setLateness: (scope: 'client' | 'site', key: string, values: LatenessValues | null) => Promise<void>;
+  /** lane tenders (kernel/rfq.ts) */
+  rfqs: Map<string, RfqState>;
+  /** open a tender, add or withdraw a bid, or cancel; awards go through awardRfq */
+  rfqWrite: (e: Exclude<RfqEvent, { type: 'RFQ_AWARDED' }>) => Promise<void>;
+  /** approve an award: checked in code, then each winning bid is published as the lane's rate card. Returns the reasons it was refused, if any. */
+  awardRfq: (rfqId: string, awards: Award[], note?: string) => Promise<string[]>;
   boards: Map<string, Board>;
   boardPin: (title: string, source: PinSource) => Promise<void>;
   boardUnpin: (pinId: string) => Promise<void>;
@@ -561,6 +568,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const targets = useMemo(() => projectTargets(events), [events]);
   const boards = useMemo(() => projectBoards(events), [events]);
   const lateness = useMemo(() => projectLateness(events), [events]);
+  const rfqs = useMemo(() => projectRfqs(events), [events]);
   const exceptions = useMemo(
     () => deriveExceptions(shipments, events, now, Infinity, [...(ruleMod && evoOut.ruleId === ruleMod.id ? evoOut.rules : []), ...radarHits, ...dndHits(dndBoxes, now), ...docHits(shipments, docsP)]),
     [shipments, events, now, evoOut, ruleMod, radarHits, dndBoxes, docsP],
@@ -1168,6 +1176,15 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     },
     [writeEvent, me],
   );
+  const rfqWrite = useCallback(
+    async (e: Exclude<RfqEvent, { type: 'RFQ_AWARDED' }>) => {
+      const t = Date.now();
+      const rid = e.type === 'RFQ_OPENED' ? e.rfq.id : e.type === 'RFQ_BID' ? e.bid.rfqId : e.rfqId;
+      const sub = e.type === 'RFQ_BID' ? e.bid.id : e.type === 'RFQ_BID_WITHDRAWN' ? e.bidId : '';
+      await writeEvent({ id: evtId('manual', 'rfq', rid, e.type, sub, t), aggregateId: `_rfq:${rid}`, shipmentId: '_rfq', ...e, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
+    },
+    [writeEvent, me],
+  );
   const boardWrite = useCallback(
     async (kind: string, body: Record<string, unknown>) => {
       const t = Date.now();
@@ -1255,6 +1272,19 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [putBatch, me],
+  );
+  const awardRfq = useCallback(
+    async (rfqId: string, awards: Award[], note?: string) => {
+      const r = rfqs.get(rfqId);
+      if (!r) return ['No such tender.'];
+      const err = awardErrors(r, awards);
+      if (err.length) return err;
+      const t = Date.now();
+      await writeEvent({ id: evtId('manual', 'rfq', rfqId, 'RFQ_AWARDED', t), aggregateId: `_rfq:${rfqId}`, shipmentId: '_rfq', type: 'RFQ_AWARDED', rfqId, awards, note, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
+      await publishCards(cardsFor(r, awards, auditP.cards, t));
+      return [];
+    },
+    [rfqs, writeEvent, me, publishCards, auditP.cards],
   );
   const setFxRate = useCallback(
     async (ccy: Ccy, rate: number) => {
@@ -1419,6 +1449,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     targets,
     setTarget,
     lateness,
+    rfqs,
+    rfqWrite,
+    awardRfq,
     lateCost,
     setLateness,
     boards,
