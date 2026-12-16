@@ -32,6 +32,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-16 · artifact** – #103: new seam `sources.duty: DutyTable` (`kernel/landed.ts`); a real tariff provider replaces `sampleDutyTable` with `simulated: false`, which also turns on duty estimates for live shipments. `FieldKey` gains `value`, `DocKind` gains `BOE`.
 - **2026-12-16 · artifact** – #102: `kernel/netchange.ts` (`optionStats`, `compareChange`); no new events.
 - **2026-12-16 · artifact** – #101: `TrackRow.co2Kg`, `Weekly.deliveredCo2Kg`, `RfqLane.weightKg`, `RankedBid.co2Kg`, `LaneVolume.avgWeightKg`. A client portal (#12) can show `co2Kg` from the tracking view as it is.
 - **2026-12-16 · artifact** – #100: `foldShipment` is exported from `kernel/projector.ts`; the kernel's main projection goes through `makeProjector()` in `kernel/snapshot.ts`, which reuses delivered shipment objects between renders, so never mutate a delivered `ShipmentState` in place. KernelApi gains `simScale` and `perf`.
@@ -194,6 +195,8 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 ## Session log
 
 Newest first, a few lines each: what was done, what was left, what to do next.
+
+- **2026-12-16 · artifact** – #103 landed cost and duties (0.37.0): declared value from documents, freight split at the border, insurance assumption, Indian duty formula from a duty-table seam with sample rates (sandbox only), value differences flagged.
 
 - **2026-12-16 · artifact** – #102 what-if network changes (0.36.0): two options compared from delivered legs, the month before and after with cost, lateness and emissions kept apart.
 

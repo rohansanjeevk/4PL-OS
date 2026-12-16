@@ -14,6 +14,16 @@ Part of #95. The scheduled worker asks the ocean carriers' DCSA Track & Trace 2.
 
 Part of #11. A Supabase Edge Function (`supabase/functions/worker`, logic in `server/worker`) runs every 15 minutes over each team's **live** workspace: radar warnings (`RADAR_RAISED`) and ops room plans (`OPS_PLAN`) waiting for a person. It never approves or orders anything. Claude has a team budget for unattended calls (`WORKER_DAILY_BUDGET_USD`, default $5), and the room uses its rules without it. Runs are recorded in `worker_runs`, with an open health check watched by the **Worker health** workflow. Migration `20261216000000_worker.sql`: `docs.written_by` and `ai_calls.user_id` may be empty for the worker's writes, `ai_calls.unattended`, and `worker_runs`. The radar's exception list moved into `radar.ts` (`radarHits`, `radarRaisedAt`), so the browser and the worker share one definition. Tests: 8 backend tests (a port strike on a live fixture team, repeat runs, practice data untouched, Claude within and past the budget, run visibility, the HTTP secret and health)
 
+## 0.37.0 – landed cost and duties (2026-12-16)
+
+Closes #103.
+
+- Documents read a declared value ("Total invoice value", "Declared value", "Assessable value"…) as currency and amount, by Claude or the rule reader, checked against its passage; bills of entry are a document kind of their own. A different value on the bill of entry and the invoice is a document difference to settle, like HS codes.
+- Shipment → Documents → Landed cost: goods as declared, contract freight split at the border, insurance at the stated 1.125% assumption, the assessable value, and for imports into India basic customs duty, the 10% social welfare surcharge and IGST, with the duties and taxes totalled as an estimate. Declared and contract figures are not added to the assumed and estimated ones. Defined once as `landedCost` in `kernel/metrics.ts`.
+- Duty rates sit behind a new seam, `sources.duty` (a `DutyTable`). The built-in table holds sample rates by HS chapter, labelled as such, and is not used for live shipments (rule 7): a live shipment gets no duty estimate until a real tariff table is connected. Added to the map of inputs.
+- Landed cost is shown per shipment; an order's shipments carry its documents.
+- Tests: `landedtest` (20 assertions) and an added check in `documents.spec.ts`.
+
 ## 0.36.0 – what-if network changes (2026-12-16)
 
 Published artifact version: `1797417193-c364`. Closes #102.

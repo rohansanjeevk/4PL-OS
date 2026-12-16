@@ -1,3 +1,6 @@
+import { landedCost } from '@/kernel/landed';
+import { sources } from '@/kernel/sources';
+import { conv } from '@/kernel/audit';
 import { useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { AiError, getSample, readDocWithClaude, readPdf } from '@/kernel/ai';
@@ -39,10 +42,56 @@ export function Documents({ s, canWrite }: { s: ShipmentState; canWrite: boolean
           </ul>
         </section>
       )}
+      {docs.length > 0 && <LandedPanel s={s} />}
       {docs.map((d) => (
         <DocCard key={d.id} d={d} />
       ))}
     </div>
+  );
+}
+
+const rupees = (v: number | null) => (v == null ? '—' : `₹${Math.round(v).toLocaleString('en-IN')}`);
+/** Landed cost (#103): declared goods, contract freight, assumed insurance and estimated duties, side by side. */
+function LandedPanel({ s }: { s: ShipmentState }) {
+  const k = useKernel();
+  const docs = k.docs.get(s.id) ?? [];
+  const legInr = (seq: number) => {
+    const lc = k.contractFor(s.id, seq);
+    return lc.source === 'none' ? null : lc.expected.reduce((a, x) => a + conv(x.amount, x.ccy, 'INR'), 0);
+  };
+  const l = landedCost(s, docs, legInr, sources.duty, { live: k.workspace === 'live' });
+  const row = (label: string, v: number | null, note: string) => (
+    <tr className="border-t border-line2">
+      <td className="py-1 pr-3">{label}</td>
+      <td className="tnum py-1 pr-3 text-right">{rupees(v)}</td>
+      <td className="py-1 text-[11.5px] text-muted">{note}</td>
+    </tr>
+  );
+  return (
+    <section aria-label="Landed cost" className="rounded-[5px] border border-line px-3 py-2">
+      <h3 className="text-[12.5px] font-semibold">Landed cost</h3>
+      <table className="mt-1 w-full max-w-[860px] text-[12.5px]">
+        <tbody>
+          {row('Goods, declared', l.goods?.inr ?? null, l.goods ? `${l.goods.ccy} ${l.goods.amount.toLocaleString('en-IN')} on ${l.goods.doc}` : 'not read yet')}
+          {row('Freight to the port of import', l.freightIntlInr, `contract cost, ${l.legsPriced} of ${l.legs} legs priced`)}
+          {l.importInto && row('Freight inside the country', l.freightDomesticInr, 'contract cost; not part of the assessable value')}
+          {row('Insurance', l.insuranceInr, 'assumed 1.125% of the goods, as customs does when none is declared')}
+          {l.importInto && row('Assessable value', l.assessableInr, 'goods + freight to the port + insurance')}
+          {l.rate && row('Basic customs duty', l.bcdInr, `${Math.round(l.rate.bcd * 1000) / 10}% (HS ${l.rate.hs}, ${l.rate.label})`)}
+          {l.rate && row('Social welfare surcharge', l.swsInr, '10% of the basic duty')}
+          {l.rate && row('IGST', l.igstInr, `${Math.round(l.rate.igst * 100)}% of the assessable value plus duties`)}
+          {l.dutiesInr != null && (
+            <tr className="border-t border-line font-medium">
+              <td className="py-1 pr-3">Duties and taxes (estimate)</td>
+              <td className="tnum py-1 pr-3 text-right">{rupees(l.dutiesInr)}</td>
+              <td className="py-1 text-[11.5px] font-normal text-muted">{sources.duty.label}</td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+      {l.notes.length > 0 && <ul className="mt-1 list-disc pl-5 text-[12px] text-muted">{l.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
+      <p className="mt-1 text-[11.5px] text-muted">The declared and contract figures are kept apart from the assumed and estimated ones; they are not added into one total.</p>
+    </section>
   );
 }
 
