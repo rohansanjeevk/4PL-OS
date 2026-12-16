@@ -8,6 +8,7 @@ import { project } from '../../src/kernel/projector';
 import { LOC } from '../../src/kernel/ref';
 import { readEdifact, readX12 } from '../../server/edi/envelope';
 import { ingest } from '../../server/edi/ingest';
+import { processDrop, readers, type EdiLogRow } from '../../server/edi/drop';
 import type { KernelEvent, ShipmentPlan, ShipmentState } from '../../src/kernel/types';
 
 const now = Date.UTC(2026, 11, 16, 6);
@@ -142,5 +143,31 @@ const csv = ingest('dlv.csv', 'Carrier,Invoice,Date,Currency,Reference,Descripti
 ok('a CSV invoice is read', csv.status === 'ok' && csv.format === 'CSV invoice' && (csv.events[0] as Extract<KernelEvent, { type: 'INVOICE_RECEIVED' }>).invoice.total === 14160, csv.reason);
 ok('an invoice id is the same when the file is sent again', ingest('dlv-again.csv', 'Carrier,Invoice,Date,Currency,Reference,Description,Amount\nDLV,D-1,2026-12-14,INR,LBD778899,Line haul,12000\nDLV,D-1,2026-12-14,INR,LBD778899,GST,2160\n', ships, now).events[0].id === csv.events[0].id);
 ok('an invoice from an unknown carrier is rejected', ingest('x.csv', 'Carrier,Invoice,Date,Currency,Description,Amount\nZZZZ,1,2026-12-14,INR,Freight,10\n', ships, now).status === 'rejected');
+
+const noC3 = ingest('lbd-noc3.210', x12('210', [['B3**LBD-INV-78*LBD778899*PP**20261214*35000**20261214*035*LBD', 'LX*1', 'L1*1*350*FR*35000****400****Linehaul', 'L3*****35000']]), ships, now);
+ok('a 210 without a currency is rejected, never assumed to be dollars', noC3.status === 'rejected' && /currency "none"/.test(noC3.reason ?? ''), noC3.reason);
+const taxed = ingest('hl-inv4.edi', edifact('INVOIC', [['BGM+380+HLINV-004+9', 'DTM+137:20261215:102', 'CUX+2:INR:4', 'NAD+CA+HLCU::166', 'LIN+1++OF', 'IMD+F++:::Ocean freight', 'MOA+203:1000', 'UNS+S', 'MOA+79:1000', 'MOA+124:180', 'MOA+77:1180']]), ships, now);
+const te = taxed.events[0] as Extract<KernelEvent, { type: 'INVOICE_RECEIVED' }> | undefined;
+ok('invoice-level tax becomes a tax line, and the totals add up', taxed.status === 'ok' && te?.invoice.total === 1180 && te.invoice.lines.at(-1)?.code === 'TAX', taxed.reason);
+
+// the drop: a file the readers choke on is rejected and moved, not left in the inbox
+const moved: string[] = [];
+const logged: EdiLogRow[] = [];
+const fake = {
+  inbox: async () => ['t1/inbox/odd.edi'],
+  read: async () => new TextEncoder().encode('UNB+x'),
+  seen: async () => false,
+  move: async (_from: string, to: string) => void moved.push(to),
+  log: async (r: EdiLogRow) => void logged.push(r),
+  insertEvents: async () => {},
+  insertStaging: async () => {},
+};
+const real = readers.ingest;
+readers.ingest = () => {
+  throw new Error('boom');
+};
+const dropped = await processDrop(fake, 't1', [], now);
+readers.ingest = real;
+ok('a file that makes the reader fail is logged as rejected and moved out of the inbox', dropped.files === 1 && logged[0]?.status === 'rejected' && /Could not read the file: boom/.test(logged[0].reason ?? '') && /^t1\/rejected\//.test(moved[0] ?? ''), JSON.stringify({ logged, moved }));
 
 done();

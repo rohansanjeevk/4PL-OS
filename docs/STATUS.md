@@ -50,6 +50,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
   - EDI status codes live in `EDI_CODE` in `ref.ts`.
   - The rule for unattended milestone writes is `server/carriers/match.ts` (`exactPlace` takes a place id, code or full name, exactly).
   - CI's local Supabase now runs Storage.
+  - `chargeFromText` in `audit.ts` now also reads "linehaul" (one word) as base freight.
   - Locally, if `supabase start` asks for postgrest `v17.1`, move `supabase/.temp/rest-version` aside. Linking the hosted project wrote a version that has no image.
 - **2026-12-16 · code** – Alerts (#104).
   - `OPS_PLAN_DECIDED` gains an optional `rejected: true`. `PlanState.decided.rejected` is set while nothing is approved, and a later approval clears it. `Ops.tsx` shows "Rejected" (a small fix in an artifact-owned screen).

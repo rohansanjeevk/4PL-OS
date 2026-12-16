@@ -4,7 +4,11 @@
 import { project } from '../../src/kernel/projector';
 import type { KernelEvent } from '../../src/kernel/types';
 import type { StagingItem } from '../../src/kernel/intake';
-import { ingest, type FileResult } from './ingest';
+import { ingest as readFile, type FileResult } from './ingest';
+
+/** The reader, replaceable in tests. */
+export const readers = { ingest: readFile };
+const ingest: typeof readFile = (...a) => readers.ingest(...a);
 
 export interface EdiLogRow {
   team_id: string;
@@ -46,6 +50,8 @@ const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16)
 export async function processDrop(store: EdiStore, teamId: string, events: KernelEvent[], now: number, max = 20): Promise<DropResult> {
   const out: DropResult = { files: 0, events: [], errors: [] };
   let all = events;
+  let ships: ReturnType<typeof project> | null = null;
+  let changed = false;
   for (const path of await store.inbox(teamId, max)) {
     const name = path.split('/').pop()!;
     try {
@@ -58,11 +64,22 @@ export async function processDrop(store: EdiStore, teamId: string, events: Kerne
         continue;
       }
       const text = new TextDecoder('utf-8').decode(bytes);
-      const r: FileResult = ingest(name, text, project(all, now), now, sha);
+      if (!ships || changed) {
+        ships = project(all, now);
+        changed = false;
+      }
+      let r: FileResult;
+      try {
+        r = ingest(name, text, ships, now, sha);
+      } catch (e) {
+        // a file the readers choke on is rejected, not left to block the inbox
+        r = { format: 'unknown', status: 'rejected', reason: `Could not read the file: ${String((e as Error)?.message ?? e).slice(0, 200)}`, events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
+      }
       if (r.events.length) {
         await store.insertEvents(teamId, r.events);
         out.events.push(...r.events);
         all = [...all, ...r.events].sort((a, b) => a.recordedAt - b.recordedAt);
+        changed = true;
       }
       if (r.staging) await store.insertStaging(teamId, r.staging);
       const dest = `${teamId}/${r.status === 'ok' ? 'processed' : 'rejected'}/${stamp}-${name}`;

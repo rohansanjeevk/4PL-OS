@@ -14,7 +14,7 @@ Part of #105.
 - **Migration.** `20261217020000_edi.sql` adds the bucket and its policies, `edi_files`, and `worker_runs.edi_files`.
 - **CI.** The local stack now starts Storage.
 - **Charge reader.** "linehaul" is now read as base freight.
-- **Tests.** `editest` (32) and `tests/backend/edi.test.ts` (3).
+- **Tests.** `editest` (35) and `tests/backend/edi.test.ts` (3).
 - **Not in this part.** IFTMIN (outbound bookings) follows separately.
 
 ## Alerts with approve and reject links (2026-12-16, code session)

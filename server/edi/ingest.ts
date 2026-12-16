@@ -74,6 +74,13 @@ function statuses(format: string, reports: StatusReport[], name: string, ships: 
   const staged: Candidate[] = [];
   const idx = buildIndex([...ships.values()]);
   const norm = (s: string) => s.toUpperCase().replace(/[\s-]/g, '');
+  // reference value -> shipments, once per file
+  const byRef = new Map<string, Set<string>>();
+  for (const [k, sid] of idx) {
+    const v = k.slice(k.indexOf(':') + 1);
+    if (!byRef.has(v)) byRef.set(v, new Set());
+    byRef.get(v)!.add(sid);
+  }
   reports.forEach((r, i) => {
     if (r.info || r.empty) {
       counts.ignored++;
@@ -82,7 +89,7 @@ function statuses(format: string, reports: StatusReport[], name: string, ships: 
     const why = (reason: string) => staged.push(candidate(r, i, reason, idx, ships));
     if (!r.code) return why(`Status "${r.rawCode}" is not in the ${format} map`);
     const hits = new Set<string>();
-    for (const ref of r.refs) for (const [k, sid] of idx) if (k.endsWith(`:${norm(ref)}`)) hits.add(sid);
+    for (const ref of r.refs) for (const sid of byRef.get(norm(ref)) ?? []) hits.add(sid);
     if (hits.size !== 1) return why(hits.size ? `The references point to ${hits.size} shipments` : 'No shipment has these references');
     const s = ships.get([...hits][0])!;
     const party = partyOf(r.carrier);

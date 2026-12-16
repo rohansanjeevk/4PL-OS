@@ -47,7 +47,8 @@ export interface RunRow {
   plans: number;
   ai: 'none' | 'claude' | 'rules';
   ms: number;
-  /** milestones recorded from carrier tracking APIs, the calls made, and the carriers that failed */
+  /** milestones recorded with no person in the loop (carrier APIs and EDI files), the carrier API calls made,
+   *  and the carriers that failed */
   tracked?: number;
   carrier_calls?: number;
   carrier_errors?: number;

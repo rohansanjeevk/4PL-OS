@@ -126,6 +126,8 @@ export const EDI_CODE = {
    *  Implementation Guide 1.0, 15 May 2026. Time: DTM+334 (status change), place: LOC+175 (activity location). */
   iftsta: {
     mode: 'ocean' as Mode,
+    // AVAILABLE is 67 (delivered at port, i.e. the box leaves the terminal), matching STD_CODE's DCSA gate-out;
+    // 64 (available for delivery) is not sent in every case, so it is a note
     codes: { '74': 'RECEIVED', '48': 'LOADED', '24': 'DEPARTED', '1': 'ARRIVED', '29': 'DISCHARGED', '12': 'CUSTOMS_CLEARED', '67': 'AVAILABLE' } as Partial<Record<string, MilestoneCode>>,
     // empty box moves, deviations, inland and rail moves, stuffing: no milestone of the shipment's ocean leg
     info: ['27', '22', '82', '13', '98', '99', '25', '20', '64', '21', '78', '28', '93', '70', '26'],
