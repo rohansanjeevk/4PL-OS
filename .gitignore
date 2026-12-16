@@ -33,3 +33,4 @@ bundle.html
 # test output
 /test-results
 /playwright-report
+supabase/functions/worker/worker.mjs

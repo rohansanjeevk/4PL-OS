@@ -63,6 +63,7 @@ The same source is published as a Claude artifact and runs standalone. Keep both
 |---|---|---|
 | Storage | shared artifact database (`window.claude.use('db')`) | Supabase when the build carries `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (`kernel/providers/supabase.ts`); local storage otherwise |
 | AI | `window.claude.use('sample')` | the Claude proxy `/api/ai` (`server/ai`, `providers/claude-proxy.ts`) for signed-in members, with a daily budget and a call log; rule fallbacks when it is off. Never put a key in the browser |
+| Background work | none: the radar and agents run only while the page is open | the scheduled worker (`server/worker`, a Supabase Edge Function every 15 minutes): radar warnings and ops plan drafts on the live workspace, never approvals; Claude within a team budget for unattended calls |
 | Mail intake | Gmail via `window.claude.use('mcp')` | not available yet |
 | Identity | `window.claude.use('user')` | Supabase sign-in by emailed link, roles from `memberships` (`ui/SignIn.tsx`); single local user without Supabase |
 

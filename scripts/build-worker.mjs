@@ -1,0 +1,30 @@
+// Bundles the scheduled worker (server/worker, with the kernel files it uses and the Anthropic SDK) into one
+// ES module for the Supabase Edge Function: Deno cannot resolve the repo's extensionless imports itself.
+// Fails if React or the UI slipped into the bundle.
+import { build } from 'esbuild';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const outfile = join(root, 'supabase', 'functions', 'worker', 'worker.mjs');
+const r = await build({
+  entryPoints: [join(root, 'server', 'worker', 'edge.ts')],
+  bundle: true,
+  format: 'esm',
+  platform: 'neutral',
+  target: 'es2022',
+  mainFields: ['module', 'main'],
+  conditions: ['worker', 'import'],
+  alias: { '@': join(root, 'src') },
+  outfile,
+  metafile: true,
+  logLevel: 'warning',
+});
+const inputs = Object.keys(r.metafile.inputs);
+const bad = inputs.filter((f) => /node_modules\/(react|react-dom)\/|src\/ui\/|\.tsx$/.test(f));
+if (bad.length) {
+  console.error('The worker bundle must not contain UI code:', bad.slice(0, 10));
+  process.exit(1);
+}
+const size = Object.values(r.metafile.outputs)[0].bytes;
+console.log(`worker.mjs: ${(size / 1024).toFixed(0)} KB from ${inputs.length} files (${inputs.filter((f) => f.startsWith('src/kernel')).length} kernel files)`);

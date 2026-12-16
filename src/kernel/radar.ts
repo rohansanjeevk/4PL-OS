@@ -3,7 +3,8 @@
 // has jumped against their own recent normal, groups the evidence into incidents, and works out which
 // tracked shipments are heading into each one. Pure and replayable: computeRadar(index, own, t) gives
 // the radar exactly as it would have looked at time t.
-import type { MilestoneCode, Mode, Severity, ShipmentState } from './types';
+import type { KernelEvent, MilestoneCode, Mode, Severity, ShipmentState } from './types';
+import type { RuleHit } from './rules';
 import { CLIENT, LOC, PARTY } from './ref';
 import { MODE_SLA } from './sla';
 import { D, H } from './ids';
@@ -482,6 +483,36 @@ export function computeRadar(ix: ObsIndex, own: ShipmentState[], t: number, with
   const order: Record<Severity, number> = { critical: 0, high: 1, medium: 2, low: 3 };
   incidents.sort((a, b) => order[a.severity] - order[b.severity] || b.affected.length - a.affected.length || b.z - a.z);
   return { at: t, levels, incidents, signals, scanned: ix.byKey.size + ix.parties.size, journeys: ix.journeys };
+}
+
+/** When the radar first warned about each exception (RADAR_RAISED), so its SLA clock is the same for everyone. */
+export function radarRaisedAt(events: KernelEvent[]): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const e of events) if (e.type === 'RADAR_RAISED' && !m.has(e.exceptionId)) m.set(e.exceptionId, e.recordedAt);
+  return m;
+}
+/** The exceptions the radar raises: one per own shipment it expects to go late that the carrier has not
+ *  advised. One definition for the browser (kernel.tsx) and the server worker (server/worker). */
+export function radarHits(radar: RadarState | null, raisedAt: Map<string, number>, now: number): { shipmentId: string; rule: string; hit: RuleHit }[] {
+  const out: { shipmentId: string; rule: string; hit: RuleHit }[] = [];
+  const seen = new Set<string>();
+  for (const inc of radar?.incidents ?? [])
+    for (const a of inc.affected) {
+      if (!a.willGoLate || a.advised || seen.has(a.sid)) continue;
+      seen.add(a.sid);
+      out.push({
+        shipmentId: a.sid,
+        rule: 'RADAR',
+        hit: {
+          legSeq: a.legSeq,
+          openedAt: raisedAt.get(`exc:${a.sid}:RADAR:${a.legSeq}`) ?? Math.floor(now / 60_000) * 60_000,
+          severity: a.premium ? 'high' : 'medium',
+          title: inc.kind === 'carrier' ? `Carrier risk: ${inc.title}` : `Heading into trouble: ${inc.title}`,
+          detail: `Expect about +${Math.round(a.addH)} h ${inc.kind === 'carrier' ? `on the ${inc.place} leg` : `at ${inc.place}`}, which would make this delivery late. The network is running ${Math.round(inc.excessH)} h over normal there (${inc.n} shipments observed). The carrier has not revised its estimate yet.`,
+        },
+      });
+    }
+  return out;
 }
 
 // ---------------- the answer key (only possible because the world is simulated) ----------------

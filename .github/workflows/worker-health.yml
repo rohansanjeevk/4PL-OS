@@ -1,0 +1,29 @@
+# Watches the scheduled worker (issue #11) so a failure reaches a person: GitHub emails the owner when a
+# scheduled workflow fails. Reads the worker's open health check, which carries no team data. Runs only once
+# the repository variable WORKER_SCHEDULED is "true" (set when the pg_cron job is switched on); before that the
+# worker has no runs and every check would fail.
+name: Worker health
+
+on:
+  schedule:
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  health:
+    name: Worker ran recently and without errors
+    if: vars.WORKER_SCHEDULED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the last runs
+        env:
+          URL: ${{ vars.SUPABASE_URL }}/functions/v1/worker
+        run: |
+          body=$(curl -fsS --max-time 30 "$URL")
+          echo "$body"
+          echo "$body" | jq -e '.ok == true and .minutesSinceLastRun != null and .minutesSinceLastRun <= 45' > /dev/null \
+            || { echo "::error::The worker has not run in the last 45 minutes, or its last run failed. See worker_runs in Supabase."; exit 1; }

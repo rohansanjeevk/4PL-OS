@@ -494,5 +494,14 @@
       // and column/key alignment. Set to "null" to emit raw, unformatted SQL.
       // "format_options": "{\"keywordCase\":\"upper\",\"indent\":2,\"maxWidth\":180,\"commaStyle\":\"trailing\"}",
     }
+  },
+
+  // The scheduled worker (issue #11). It checks its own secret (x-worker-secret) and serves an open health
+  // check on GET, so the platform's JWT check is off. pg_cron calls it; see README "Scheduled worker".
+  "functions": {
+    "worker": {
+      "verify_jwt": false,
+      "entrypoint": "./functions/worker/index.ts"
+    }
   }
 }
