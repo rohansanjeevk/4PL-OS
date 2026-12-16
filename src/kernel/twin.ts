@@ -2,6 +2,7 @@
 // and without a hypothetical event. It learns how delays behave ONLY from reported milestones in the event
 // log (how much each place and step adds, each carrier's habits, how far carriers' estimates miss), never
 // from the simulator's hidden rules, so it runs unchanged on real data.
+import { chargeFor, type LateCost } from './lateness';
 import type { MilestoneCode, Mode, ShipmentState } from './types';
 import { CLIENT, LOC } from './ref';
 import { MODE_SLA } from './sla';
@@ -224,6 +225,8 @@ export interface TwinShip {
   hit: boolean; // some future of this shipment passes through the scenario
   lateDays: { base: number; scen: number }; // expected days late beyond its allowance, across the futures
   ratePerDay: number; // the cost of a day late assumed for this shipment
+  lateCost: LateCost; // what a late delivery costs on this shipment, with its parts
+  exposure: { base: number; scen: number }; // expected cost of lateness across the futures, INR
 }
 export interface TwinResult {
   at: number;
@@ -242,6 +245,8 @@ export interface TwinResult {
   ms: number;
 }
 export interface CostModel {
+  /** the shipment's own cost of lateness (kernel/lateness.ts); without it, the flat rate per tier below */
+  of?: (s: ShipmentState) => LateCost;
   standard: number; // per day late, in INR
   premium: number;
 }
@@ -343,12 +348,15 @@ export function runTwin(M: StepModel, own: ShipmentState[], t: number, sc: Scena
     if (!steps.length) return;
     const thr = MODE_SLA[primaryMode(s)].etaDriftH;
     const premium = CLIENT[s.plan.clientId]?.sla === 'premium';
-    const rate = premium ? cost.premium : cost.standard;
+    const lc: LateCost = cost.of?.(s) ?? { perDay: premium ? cost.premium : cost.standard, perLate: 0, parts: [], assumed: true };
+    const rate = lc.perDay;
     const outB = new Float32Array(n),
       outS = new Float32Array(n);
     let hit = false;
     let dB = 0,
-      dS = 0;
+      dS = 0,
+      cB = 0,
+      cS = 0;
     const mine = mods?.get(s.id);
     for (let k = 0; k < n; k++) {
       const r = rng((si + 1) * 7919 + k * 104729 + 13);
@@ -416,15 +424,19 @@ export function runTwin(M: StepModel, own: ShipmentState[], t: number, sc: Scena
       if (b > thr) {
         lateBase[k]++;
         lateDaysBase += (b - thr) / 24;
-        costBase += ((b - thr) / 24) * rate;
+        const x = chargeFor(lc, (b - thr) / 24);
+        costBase += x;
+        cB += x;
       }
       if (c > thr) {
         lateScen[k]++;
         lateDaysScen += (c - thr) / 24;
-        costScen += ((c - thr) / 24) * rate;
+        const x = chargeFor(lc, (c - thr) / 24);
+        costScen += x;
+        cS += x;
       }
     }
-    ships.push({ sid: s.id, ref: s.plan.ref, clientId: s.plan.clientId, premium, plannedEta: s.plannedEta, base: quant(outB, thr), scen: quant(outS, thr), hit, lateDays: { base: dB / n, scen: dS / n }, ratePerDay: rate });
+    ships.push({ sid: s.id, ref: s.plan.ref, clientId: s.plan.clientId, premium, plannedEta: s.plannedEta, base: quant(outB, thr), scen: quant(outS, thr), hit, lateDays: { base: dB / n, scen: dS / n }, ratePerDay: rate, lateCost: lc, exposure: { base: cB / n, scen: cS / n } });
   });
   const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
   const clients = new Map<string, { clientId: string; ships: number; base: number; scen: number }>();

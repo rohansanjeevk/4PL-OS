@@ -284,7 +284,7 @@ export function runStress(model: StepModel, own: ShipmentState[], now: number, d
       g.lateBase += t.base.pLate;
       g.lateScen += t.scen.pLate;
       g.extraDays += t.lateDays.scen - t.lateDays.base;
-      g.exposureInr += (t.lateDays.scen - t.lateDays.base) * t.ratePerDay;
+      g.exposureInr += t.exposure.scen - t.exposure.base;
       if (t.hit) g.hit++;
       m.set(k, g);
     }

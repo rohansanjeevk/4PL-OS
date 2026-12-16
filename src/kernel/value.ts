@@ -93,7 +93,7 @@ export function valueDelivered(
     unit: 'INR',
     basis: 'estimated',
     headline: planItems.length ? `${money(net)} net across ${planItems.length} approved plan${planItems.length === 1 ? '' : 's'}` : 'No ops room plan was approved in this period',
-    how: `An estimate, not a measurement. For each move a person approved, the twin's forecast at the time of how much late-delivery cost it would avoid, less what the move cost. A late delivery is costed at ${money(DEFAULT_COST.standard)} (${money(DEFAULT_COST.premium)} for a premium client): an assumption, not a contract term. What would have happened without the plan can never be observed.`,
+    how: `An estimate, not a measurement. For each move a person approved, the twin's forecast at the time of how much late-delivery cost it would avoid, less what the move cost. Lateness is costed at each shipment's cost of lateness when the plan was made: agreed penalties and stock-out costs where they were set, otherwise ${money(DEFAULT_COST.standard)} a day (${money(DEFAULT_COST.premium)} for a premium client) as an assumption. What would have happened without the plan can never be observed.`,
     items: planItems.sort((x, y) => (y.amount ?? 0) - (x.amount ?? 0)),
   };
 

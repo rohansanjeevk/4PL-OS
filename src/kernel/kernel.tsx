@@ -21,6 +21,8 @@ import { projectPlaybooks } from './playbooks';
 import { projectForecasts, type KeptForecast, type MonthEnd } from './monthend';
 import { projectTargets } from './slabudget';
 import { projectBoards, type Board, type PinSource } from './boards';
+import { cleanValues, costModelFrom, projectLateness, type LatenessSettings, type LatenessValues } from './lateness';
+import type { CostModel } from './twin';
 import { projectClaims, recoveredByShipment, type Claim, type ClaimState } from './claims';
 import { projectEvolve, SEED, type EvolveState } from './evolve';
 import { features, HistCache, NetIndex } from './features';
@@ -167,6 +169,10 @@ export interface KernelApi {
   /** on-time targets set per client (a client without one uses its tier's default) */
   targets: Map<string, { onTime: number; by: string; at: number }>;
   /** personal boards by owner; a board is shown to others only when its owner shares it */
+  /** cost of lateness settings per client and site, and the cost model built from them (kernel/lateness.ts) */
+  lateness: LatenessSettings;
+  lateCost: CostModel;
+  setLateness: (scope: 'client' | 'site', key: string, values: LatenessValues | null) => Promise<void>;
   boards: Map<string, Board>;
   boardPin: (title: string, source: PinSource) => Promise<void>;
   boardUnpin: (pinId: string) => Promise<void>;
@@ -554,6 +560,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const keptForecasts = useMemo(() => projectForecasts(events), [events]);
   const targets = useMemo(() => projectTargets(events), [events]);
   const boards = useMemo(() => projectBoards(events), [events]);
+  const lateness = useMemo(() => projectLateness(events), [events]);
   const exceptions = useMemo(
     () => deriveExceptions(shipments, events, now, Infinity, [...(ruleMod && evoOut.ruleId === ruleMod.id ? evoOut.rules : []), ...radarHits, ...dndHits(dndBoxes, now), ...docHits(shipments, docsP)]),
     [shipments, events, now, evoOut, ruleMod, radarHits, dndBoxes, docsP],
@@ -612,6 +619,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     },
     [names, me],
   );
+  const lateCost = useMemo(() => costModelFrom(lateness, undefined, (id) => nameOf(id)), [lateness, nameOf]);
 
   const put = useCallback(async (path: string, data: Record<string, unknown>) => {
     if (!queue.current) throw new Error('not connected');
@@ -1153,6 +1161,13 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     },
     [writeEvent, me],
   );
+  const setLateness = useCallback(
+    async (scope: 'client' | 'site', key: string, values: LatenessValues | null) => {
+      const t = Date.now();
+      await writeEvent({ id: evtId('manual', 'late', scope, key, t), aggregateId: '_lateness', shipmentId: '_lateness', type: 'LATENESS_SET', scope, key, values: values ? cleanValues(values) : null, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
+    },
+    [writeEvent, me],
+  );
   const boardWrite = useCallback(
     async (kind: string, body: Record<string, unknown>) => {
       const t = Date.now();
@@ -1403,6 +1418,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     keepForecast,
     targets,
     setTarget,
+    lateness,
+    lateCost,
+    setLateness,
     boards,
     boardPin,
     boardUnpin,

@@ -3,6 +3,7 @@
 // money at stake, comms drafts the client notices, and the tower lead assembles a plan. Nothing happens
 // until a person approves it, or until it falls inside the limits they set for acting alone.
 // The numbers in a plan come from the twin, never from the language model.
+import type { LateCost } from './lateness';
 import type { ExceptionState, KernelEvent, ShipmentState } from './types';
 import { CLIENT, LOC } from './ref';
 import { H } from './ids';
@@ -35,6 +36,8 @@ export interface PlanAction extends Candidate {
   avoidedInr: number;
   by: AgentId;
   reason: string;
+  /** what lateness costs on this shipment, as used to price the move (kernel/lateness.ts) */
+  lateCost?: LateCost;
 }
 export interface Notice {
   clientId: string;
@@ -48,6 +51,8 @@ export interface Forecast {
   exposureBase: number;
   exposurePlan: number;
   costInr: number;
+  /** how lateness was costed: each shipment's own figures, the flat assumption, or a mix */
+  costBasis?: 'own' | 'flat' | 'mixed';
 }
 export interface Plan {
   id: string;
@@ -160,7 +165,7 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
       if (!x) continue;
       const savedH = x.base.p50 - x.scen.p50;
       if (savedH < 1 && x.base.pLate - x.scen.pLate < 0.03) continue;
-      options.push({ ...c, pBase: x.base.pLate, pPlan: x.scen.pLate, savedH: +savedH.toFixed(1), avoidedInr: Math.round(r.costBase - r.costScen), by: 'twin', reason: '' });
+      options.push({ ...c, pBase: x.base.pLate, pPlan: x.scen.pLate, savedH: +savedH.toFixed(1), avoidedInr: Math.round(r.costBase - r.costScen), by: 'twin', reason: '', lateCost: x.lateCost });
     }
   }
   options.sort((a, b) => b.avoidedInr - b.costInr - (a.avoidedInr - a.costInr));
@@ -275,7 +280,7 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
   const mods: Mods = new Map();
   for (const a of actions) mods.set(a.sid, [...(mods.get(a.sid) ?? []), { kind: a.kind, legSeq: a.legSeq }]);
   const fc = runTwin(ctx.model, ships, t, null, ctx.incidents, 400, ctx.cost, mods);
-  const forecast: Forecast = { ships: ships.length, lateBase: +fc.expBase.toFixed(1), latePlan: +fc.expScen.toFixed(1), exposureBase: Math.round(fc.costBase), exposurePlan: Math.round(fc.costScen), costInr: spent };
+  const forecast: Forecast = { ships: ships.length, lateBase: +fc.expBase.toFixed(1), latePlan: +fc.expScen.toFixed(1), exposureBase: Math.round(fc.costBase), exposurePlan: Math.round(fc.costScen), costInr: spent, costBasis: fc.ships.every((x) => x.lateCost.assumed) ? 'flat' : fc.ships.some((x) => x.lateCost.assumed) ? 'mixed' : 'own' };
   const perShip = fc.ships.map((x) => ({ sid: x.sid, ref: x.ref, clientId: x.clientId, plannedEta: x.plannedEta, pBase: +x.base.pLate.toFixed(3), pPlan: +x.scen.pLate.toFixed(3), etaPlan: Math.round(x.plannedEta + x.scen.p50 * H) }));
   if (ships.length)
     say({

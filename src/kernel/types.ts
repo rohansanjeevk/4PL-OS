@@ -113,6 +113,7 @@ export type KernelEvent =
   | (Base & import('./monthend').ForecastEvent)
   | (Base & import('./slabudget').TargetEvent)
   | (Base & import('./boards').BoardEvent)
+  | (Base & import('./lateness').LatenessEvent)
   | (Base & {
       type: 'EXC_RESOLVE';
       exceptionId: string;

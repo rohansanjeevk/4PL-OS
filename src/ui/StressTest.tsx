@@ -48,7 +48,7 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
       setBusy(d.id);
       setTimeout(() => {
         try {
-          const r = runStress(model, own, Date.now(), d, inputFor(d), k.radar?.incidents ?? [], RUNS);
+          const r = runStress(model, own, Date.now(), d, inputFor(d), k.radar?.incidents ?? [], RUNS, k.lateCost);
           setResults((x) => ({ ...x, [d.id]: r }));
         } finally {
           step();
@@ -107,7 +107,7 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
   return (
     <div>
       <div className="border-b border-line bg-amberbg px-4 py-2 text-[12.5px] text-amber">
-        Every figure on this page is simulated: the twin's {RUNS} futures of the {liveN} shipments in flight now, with and without the scenario, on the same random draws. Nothing here has happened. Each scenario lists what it assumes; a day late is costed at {inr(DEFAULT_COST.standard)} for a standard client and {inr(DEFAULT_COST.premium)} for a premium one.
+        Every figure on this page is simulated: the twin's {RUNS} futures of the {liveN} shipments in flight now, with and without the scenario, on the same random draws. Nothing here has happened. Each scenario lists what it assumes; lateness is costed at each shipment's own cost of lateness (Sim & data), or at {inr(DEFAULT_COST.standard)} a day for a standard client and {inr(DEFAULT_COST.premium)} for a premium one where nothing is set.
       </div>
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
         <span className="text-[13px] font-semibold">Stress test</span>

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { AGENT, convene, DEFAULT_LIMITS, planOutcome, withinLimits, type AgentId, type Limits, type Msg, type Plan, type PlanState } from '@/kernel/ops';
-import { DEFAULT_COST, fitSteps } from '@/kernel/twin';
+import { fitSteps } from '@/kernel/twin';
+import type { LateCost } from '@/kernel/lateness';
 import { LEVER } from '@/kernel/mitigate';
 import { getSample, gmailCreateDraft, sampleJson } from '@/kernel/ai';
 import { CLIENT } from '@/kernel/ref';
@@ -75,7 +76,7 @@ export function Ops() {
           own: k.shipments,
           exceptions: k.exceptions,
           model,
-          cost: DEFAULT_COST,
+          cost: k.lateCost,
           budgetInr: limits.perIncidentInr,
           me: k.me,
           ask: hasAi ? (prompt, signal) => sampleJson(prompt, { modelTier: 'default', cache: false, signal }) : null,
@@ -255,6 +256,17 @@ function Thread({ title, msgs, live, onStop, endRef, plan }: { title: string; ms
   );
 }
 
+/** What lateness costs on this shipment, part by part, as the move was priced. */
+function LateCostLine({ lc }: { lc: LateCost }) {
+  return (
+    <div className={cx('text-[11.5px]', lc.assumed ? 'text-amber' : 'text-muted')} title={lc.parts.map((p) => `${p.label}: ${p.source}`).join('\n')}>
+      Cost of lateness: {lc.perLate ? `${inr(lc.perLate)} once, plus ` : ''}
+      {inr(lc.perDay)} a day{lc.cap ? `, at most ${inr(lc.cap)}` : ''} · {lc.parts.map((p) => p.label).join('; ')}
+      {lc.assumed ? ' (assumption)' : ''}
+    </div>
+  );
+}
+
 function PlanPanel({ plan, limits }: { plan: PlanState; limits: Limits }) {
   const k = useKernel();
   const ui = useUi();
@@ -298,7 +310,7 @@ function PlanPanel({ plan, limits }: { plan: PlanState; limits: Limits }) {
         {(
           [
             ['Late deliveries', `${f.lateBase} → ${f.latePlan}`, `of ${f.ships} in its path`],
-            ['Exposure', `${inr(f.exposureBase)} → ${inr(f.exposurePlan)}`, 'at ₹18,000 / ₹45,000 per late day'],
+            ['Exposure', `${inr(f.exposureBase)} → ${inr(f.exposurePlan)}`, f.costBasis === 'own' ? 'at each shipment’s cost of lateness' : f.costBasis === 'mixed' ? 'own costs where set, else the flat figure' : 'at the flat ₹18,000 / ₹45,000 per late day (assumption)'],
             ['Cost of the moves', inr(f.costInr), `budget ${inr(plan.budgetInr)}`],
             ['Net benefit', inr(f.exposureBase - f.exposurePlan - f.costInr), 'exposure avoided minus cost'],
           ] as const
@@ -337,6 +349,7 @@ function PlanPanel({ plan, limits }: { plan: PlanState; limits: Limits }) {
                   <div className="text-[11.5px] text-muted">
                     {AGENT[a.by].name}: {a.reason || LEVER[a.kind].what}
                   </div>
+                  {a.lateCost && <LateCostLine lc={a.lateCost} />}
                 </div>
               </li>
             );
