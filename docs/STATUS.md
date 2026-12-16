@@ -185,6 +185,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 | `1797340171-c117` | `2ca75f6` | 2026-12-15 | Slice 12: analytics core (#26, #29, #36) |
 | `1797331025-6b3d` | `4bbc0d8` | 2026-12-15 | Slice 11: live workspace and My work |
 | `1797325706-a4bc` | `acbf33c` | 2026-12-15 | Slice 10: guided demo (first export) |
+| `1797416941-14e6` | `949e821` | 2026-12-16 | 0.35.0 emissions (#101) |
 
 The artifact session adds a row each time it publishes. If `main` is ahead of the newest row, the artifact
 is behind the repo: the next artifact session pulls, runs the checks, builds and publishes.
