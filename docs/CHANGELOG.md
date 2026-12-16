@@ -16,7 +16,7 @@ Part of #11. A Supabase Edge Function (`supabase/functions/worker`, logic in `se
 
 ## 0.33.0 – known gaps closed: lane SLAs and rates, credit notes, role permissions (2026-12-16)
 
-Closes #99.
+Published artifact version: `1797416367-3052`. Closes #99.
 
 - **SLA values per lane.** Sim & data → Lane overrides: a lane can have its own ETA drift, milestone grace and customs time (`SLA_SET` with scope `lane`, key `mode|from|to`). Legs use `legSla(l)`, shipments the lane of their main leg via `shipSla(s)`; every screen and rule that read `MODE_SLA[...]` for a shipment or leg now reads these. The Evolution features keep the mode value so the frozen harness is unchanged.
 - **Client rates per lane.** A client rate can name a lane; the lane's rate is used before the mode's, and the mode's before the general one. Invoice lines say "(lane rate)".
