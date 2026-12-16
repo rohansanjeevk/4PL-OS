@@ -73,6 +73,10 @@ if (roadLeg) {
   const r = buildIftmin({ sender: '4PLOS', shipment, leg: { ...leg, partyId: roadLeg.partyId }, now });
   ok('a carrier without a SCAC is not written, with the reason', !r.ok && /no SCAC/.test(r.reason), r.ok ? '' : r.reason);
 }
+{
+  const greek = buildIftmin({ sender: '4PLOS', shipment: { ...shipment, plan: { ...shipment.plan, lines: [{ sku: 'G', description: 'Αντλίες', qty: 1, needBy: now, site: 'x', po: 'P' }] } }, leg, now });
+  ok('Latin-1 text declares UNOC; anything else UNOW (UTF-8)', built.ok && built.text.includes('UNB+UNOC:3+') && greek.ok && greek.text.includes('UNB+UNOW:4+') && greek.ok && el(readEdifact(greek.text).messages[0].segs.find((x) => tag(x) === 'FTX')!, 4) === 'Αντλίες');
+}
 const odd = buildIftmin({ sender: '4PLOS', shipment, leg: { ...leg, details: { equipment: '45RF' } }, now });
 ok('unknown equipment is not written, with the reason', !odd.ok && /45RF/.test(odd.reason));
 
@@ -91,7 +95,7 @@ const base = [f.created, booked()];
   const { s, files, events } = store();
   const r = await writeBookings(s, 'team-1', '4PLOS', base, ships(base), now);
   const oceanLegs = f.plan.legs.filter((l) => l.mode === 'ocean').length;
-  ok('a live booking by a person: one file per ocean leg in the outbox', r.written.length === oceanLegs && files.size === oceanLegs && [...files.keys()].every((p) => p.startsWith('team-1/outbox/') && p.endsWith('.iftmin.edi')), [...files.keys()].join(' '));
+  ok('a live booking by a person: one file per ocean leg in the outbox', r.written.length === oceanLegs && files.size === oceanLegs && [...files.keys()].every((p) => p.startsWith(`team-1/outbox/4PL-2612-0042-${f.id}-leg`) && p.endsWith('.iftmin.edi')), [...files.keys()].join(' '));
   ok('each recorded as BOOKING_MESSAGE_WRITTEN, live, with a fixed id', events.length === oceanLegs && events.every((e) => e.type === 'BOOKING_MESSAGE_WRITTEN' && e.ws === 'live') && events[0].id === messageEventId(f.id, leg.seq));
   const again = store();
   const r2 = await writeBookings(again.s, 'team-1', '4PLOS', [...base, ...events], ships([...base, ...events]), now + 15 * 60_000);

@@ -91,8 +91,10 @@ export function buildIftmin({ sender, shipment, leg, load, now }: BookingInput):
   body.push(`EQN+${count}`);
   body.push(`UNT+${body.length + 1}+1`);
 
+  // UNOC (Latin-1) is what carriers expect; a text outside Latin-1 needs UNOW, UTF-8 in syntax version 4
+  const latin1 = body.every((x) => /^[\x00-\xff]*$/.test(x));
   const segs = [
-    `UNB+UNOC:3+${esc(sender)}+${party.code}+${yy}${two(d.getUTCMonth() + 1)}${two(d.getUTCDate())}:${two(d.getUTCHours())}${two(d.getUTCMinutes())}+${ref}`,
+    `UNB+${latin1 ? 'UNOC:3' : 'UNOW:4'}+${esc(sender)}+${party.code}+${yy}${two(d.getUTCMonth() + 1)}${two(d.getUTCDate())}:${two(d.getUTCHours())}${two(d.getUTCMinutes())}+${ref}`,
     ...body,
     `UNZ+1+${ref}`,
   ];
@@ -134,7 +136,8 @@ export async function writeBookings(store: OutboxStore, teamId: string, sender: 
         out.skipped.push(`${s.plan.ref} leg ${leg.seq}: ${built.reason}`);
         continue;
       }
-      const path = `${teamId}/outbox/${s.plan.ref.replace(/[^A-Za-z0-9-]/g, '_')}-leg${leg.seq}.iftmin.edi`;
+      // the shipment id keeps two shipments that share a reference from overwriting each other's file
+      const path = `${teamId}/outbox/${s.plan.ref.replace(/[^A-Za-z0-9-]/g, '_')}-${s.id.replace(/[^A-Za-z0-9-]/g, '_')}-leg${leg.seq}.iftmin.edi`;
       await store.put(path, built.text);
       const ev = { id, aggregateId: b.loadId, shipmentId: s.id, type: 'BOOKING_MESSAGE_WRITTEN', loadId: b.loadId, legSeq: leg.seq, partyId: leg.partyId, format: 'IFTMIN', path, controlRef: built.controlRef, occurredAt: now, recordedAt: now, source: 'edi', actor: 'system', ws: 'live' } as KernelEvent;
       await store.insertEvents(teamId, [ev]);

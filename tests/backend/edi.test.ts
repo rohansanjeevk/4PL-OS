@@ -169,7 +169,7 @@ describe.skipIf(!(URL && ANON && SERVICE))('EDI file drop', () => {
     expect(row.status).toBe('ok');
     expect(row.booking_messages).toBe(oceanLegs);
     const files = await listed('outbox');
-    expect(files.filter((n) => n.startsWith(`4PL-OUT-${tag}-leg`)).length).toBe(oceanLegs);
+    expect(files.filter((n) => n.startsWith(`4PL-OUT-${tag}-${sid}-leg`)).length).toBe(oceanLegs);
     const { data: blob } = await admin.storage.from('edi').download(`${team}/outbox/${files.find((n) => n.startsWith(`4PL-OUT-${tag}`))}`);
     const ic = readEdifact(await blob!.text());
     expect(ic.receiver).toBe('MAEU');
