@@ -19,6 +19,7 @@ export function SimData() {
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [gen, setGen] = useState<number | null>(null);
+  const [scale, setScale] = useState<{ n: number; done: number } | null>(null);
   const active = k.list.filter((s) => !s.actualDelivery).length;
   const docCount = new Set([...k.docIndex.values()].flatMap((s) => [...s])).size;
   const topUp = Math.max(0, 100 - active);
@@ -86,6 +87,30 @@ export function SimData() {
           >
             Backfill 60 days of history (150 shipments)
           </Btn>
+          <div role="group" className="flex flex-wrap items-center gap-2 text-[12.5px]" aria-label="Scale test">
+            <span className="text-muted">Scale test, 180 days of history:</span>
+            {[1000, 5000, 10000].map((n) => (
+              <Btn
+                key={n}
+                kind="line"
+                disabled={busy || !k.canWrite || !k.canSimulate}
+                onClick={() =>
+                  run(async () => {
+                    setScale({ n, done: 0 });
+                    const t0 = performance.now();
+                    await k.simScale(n, 180, (d) => setScale({ n, done: d }));
+                    setScale(null);
+                    return `${n.toLocaleString('en-IN')} simulated shipments added in ${((performance.now() - t0) / 1000).toFixed(1)} s.`;
+                  })
+                }
+              >
+                {scale?.n === n ? `Adding… ${scale.done.toLocaleString('en-IN')}` : `+${n.toLocaleString('en-IN')}`}
+              </Btn>
+            ))}
+            <span className="tnum text-muted" data-testid="perf">
+              Last projection: {k.perf.shipments.toLocaleString('en-IN')} shipments from {k.perf.events.toLocaleString('en-IN')} events in {k.perf.projectMs} ms, {k.perf.reused.toLocaleString('en-IN')} delivered ones reused from the snapshot.
+            </span>
+          </div>
           {msg && <div className="text-[12.5px]">{msg}</div>}
           <table className="w-full text-[12.5px]">
             <thead>

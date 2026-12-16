@@ -14,6 +14,15 @@ Part of #95. The scheduled worker asks the ocean carriers' DCSA Track & Trace 2.
 
 Part of #11. A Supabase Edge Function (`supabase/functions/worker`, logic in `server/worker`) runs every 15 minutes over each team's **live** workspace: radar warnings (`RADAR_RAISED`) and ops room plans (`OPS_PLAN`) waiting for a person. It never approves or orders anything. Claude has a team budget for unattended calls (`WORKER_DAILY_BUDGET_USD`, default $5), and the room uses its rules without it. Runs are recorded in `worker_runs`, with an open health check watched by the **Worker health** workflow. Migration `20261216000000_worker.sql`: `docs.written_by` and `ai_calls.user_id` may be empty for the worker's writes, `ai_calls.unattended`, and `worker_runs`. The radar's exception list moved into `radar.ts` (`radarHits`, `radarRaisedAt`), so the browser and the worker share one definition. Tests: 8 backend tests (a port strike on a live fixture team, repeat runs, practice data untouched, Claude within and past the budget, run visibility, the HTTP secret and health)
 
+## 0.34.0 – scale: 10,000 shipments, projection snapshots (2026-12-16)
+
+Closes #100.
+
+- **Projection snapshots** (`kernel/snapshot.ts`). A delivered shipment's state no longer depends on the clock, so the kernel keeps it with its event count and last event id and reuses it until an event about it arrives; everything else is folded afresh. Derived and in memory only, rebuilt when the learned configuration changes; `projectFrom(snapshot, events, now)` equals `project(events, now)`.
+- **Scale test** in Sim & data (sandbox only): add 1,000, 5,000 or 10,000 simulated shipments with 180 days of history, twenty to a stored document (500 documents for 10,000, well inside the store's limits), written in groups so screens recompute a few times rather than hundreds. A line shows how long the last projection took and how many shipments the snapshot saved.
+- Measured with 10,000 shipments (105,000 events), headless Chromium: adding them 2.7 s (was 5.4 minutes before grouping the writes); projection 33 ms; the slowest screen to open is the control tower at 1.5 s, every other under 1.1 s (all in STATUS). The shipments list was 5.8 s and now draws 500 rows, then more on request.
+- Tests: `snapshottest` (7 assertions), `scale.spec.ts` (1,000 in CI; `SCALE_N=10000` locally), and the `scalediag` diagnostic for the kernel steps.
+
 ## 0.33.0 – known gaps closed: lane SLAs and rates, credit notes, role permissions (2026-12-16)
 
 Published artifact version: `1797416367-3052`. Closes #99.

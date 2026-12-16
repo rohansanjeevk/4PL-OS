@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import type { DisruptionKind, ExceptionState, KernelEvent, ResolutionCode, ShipmentState, StoredDoc, Telemetry } from './types';
 import { connect, WriteQueue, type Backend, type RawDoc } from './store';
 import { flatten, project } from './projector';
+import { makeProjector } from './snapshot';
 import { deriveExceptions } from './rules';
 import { creationEvent, dueEvents, makePlan, silentWindow } from './sim';
 import { evtId, hash, H, D } from './ids';
@@ -71,6 +72,10 @@ export interface KernelApi {
   comment: (excId: string, shipmentId: string, text: string) => Promise<void>;
   resolve: (excId: string, shipmentId: string, reason: ResolutionCode, text?: string) => Promise<void>;
   simGenerate: (n: number, onProgress?: (done: number) => void, historyDays?: number) => Promise<void>;
+  /** sandbox only: many shipments with history, twenty to a stored document, for the scale test (#100) */
+  simScale: (n: number, historyDays: number, onProgress?: (done: number) => void) => Promise<void>;
+  /** how long the main projection took, and how much the snapshot saved (#100) */
+  perf: { projectMs: number; shipments: number; events: number; reused: number };
   archived: Map<string, ShipmentState>;
   simTick: () => Promise<number>;
   simInject: (shipmentId: string, kind: DisruptionKind, hours: number) => Promise<void>;
@@ -436,8 +441,13 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     return project(evs.sort((x, y) => x.recordedAt - y.recordedAt), Date.now());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [archiveDocs, workspace, customRef]);
+  const projector = useRef(makeProjector());
+  const perfRef = useRef<KernelApi['perf']>({ projectMs: 0, shipments: 0, events: 0, reused: 0 });
   const baseShipments = useMemo(() => {
-    const m = project(events, now);
+    const t0 = performance.now();
+    const r = projector.current(events, now);
+    const m = r.ships;
+    perfRef.current = { projectMs: Math.round(performance.now() - t0), shipments: m.size, events: events.length, reused: r.reused };
     for (const s of m.values()) {
       const t = telemetry.get(s.id);
       if (t && !s.actualDelivery && t.legSeq === s.currentLeg) {
@@ -739,6 +749,38 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     [put, shipments.size],
   );
 
+  const simScale = useCallback(
+    async (n: number, historyDays: number, onProgress?: (done: number) => void) => {
+      if (wsRef.current === 'live') throw new Error('The simulator only runs in the sandbox workspace.');
+      const t = Date.now();
+      const batchSeed = Math.floor(Math.random() * 1e9);
+      const startNo = shipments.size + 1;
+      let chunk: KernelEvent[] = [];
+      let pending: Promise<void>[] = [];
+      let first = 0;
+      for (let i = 0; i < n; i++) {
+        const { id, plan, createdAt } = makePlan(i, batchSeed, t, historyDays);
+        const d = new Date(createdAt);
+        plan.ref = `4PL-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(startNo + i).padStart(5, '0')}`;
+        const created = creationEvent(id, plan, createdAt);
+        const fake = project([created], t).get(id)!;
+        chunk.push(created, ...dueEvents(fake, new Set(), t));
+        if ((i + 1) % 20 === 0 || i === n - 1) {
+          pending.push(put(`events/bat_${hash(`${batchSeed}:${first}`)}`, { kind: 'batch', source: 'sim', label: `Scale test, shipments ${first + 1} to ${i + 1}`, events: chunk } as unknown as Record<string, unknown>));
+          chunk = [];
+          first = i + 1;
+        }
+        // write in groups of 2,000 shipments: every write burst makes every screen recompute, so fewer bursts load faster
+        if ((i + 1) % 2000 === 0 || i === n - 1) {
+          await Promise.all(pending);
+          pending = [];
+          onProgress?.(i + 1);
+          await new Promise((r) => setTimeout(r, 0));
+        }
+      }
+    },
+    [put, shipments.size],
+  );
   const bookLoadWith = useCallback(
     async (load: LoadState, orders: Map<string, OrderState>, shipCount: number, actor: string, source: KernelEvent['source']) => {
       const t = Date.now();
@@ -1420,6 +1462,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     comment,
     resolve,
     simGenerate,
+    simScale,
+    perf: perfRef.current,
     simTick,
     simInject,
     compact,

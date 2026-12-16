@@ -17,6 +17,8 @@ export function Shipments() {
   const ui = useUi();
   const f = ui.shipFilter;
   const set = (patch: Partial<typeof f>) => ui.setShipFilter({ ...f, ...patch });
+  // rendering thousands of rows at once is what made this screen slow at scale (#100): draw 500, then more on request
+  const [limit, setLimit] = useState(500);
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'predicted', dir: 1 });
   const [cursor, setCursor] = useState(0);
   const bodyRef = useRef<HTMLTableSectionElement>(null);
@@ -184,7 +186,7 @@ export function Shipments() {
             </tr>
           </thead>
           <tbody ref={bodyRef}>
-            {rows.map((s, i) => {
+            {rows.slice(0, limit).map((s, i) => {
               const leg = s.legs.find((l) => l.seq === s.currentLeg)!;
               const sev = excBy.get(s.id);
               return (
@@ -220,6 +222,19 @@ export function Shipments() {
               );
             })}
           </tbody>
+          {rows.length > limit && (
+            <tfoot>
+              <tr>
+                <td colSpan={20} className="px-3 py-2 text-[12.5px] text-muted">
+                  Showing {limit.toLocaleString('en-IN')} of {rows.length.toLocaleString('en-IN')}.{' '}
+                  <button className="text-ink underline" onClick={() => setLimit((l) => l + 1000)}>
+                    Show {Math.min(1000, rows.length - limit).toLocaleString('en-IN')} more
+                  </button>{' '}
+                  or narrow the filters.
+                </td>
+              </tr>
+            </tfoot>
+          )}
         </table>
         {!rows.length && <div className="px-4 py-8 text-muted">No shipments match these filters.</div>}
       </div>
