@@ -32,6 +32,12 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **New event `BOOKING_MESSAGE_WRITTEN`** (in `OrderEvent`, `orders.ts`; code session, #105 part 2): written by
+  the scheduled worker when it puts an IFTMIN booking request in the team's EDI outbox. Fields: `loadId`,
+  `legSeq`, `partyId`, `format: 'IFTMIN'`, `path`, `controlRef`; source `edi`, actor `system`, always live.
+  `projectOrders` lists them on the load as `LoadState.messages`. Nothing is sent: a screen showing them should
+  say "in the outbox, not sent". No UI yet; a line on a booked load in Orders is the natural place.
+
 - **#118 (artifact):** tours live in `src/ui/tours.ts` and point at controls by aria-label or visible text. When you rename a visible label or aria-label in a screen, run `guide.spec.ts`; it names any step that lost its target.
 - **2026-12-16 · artifact** – #103: new seam `sources.duty: DutyTable` (`kernel/landed.ts`); a real tariff provider replaces `sampleDutyTable` with `simulated: false`, which also turns on duty estimates for live shipments. `FieldKey` gains `value`, `DocKind` gains `BOE`.
 - **2026-12-16 · artifact** – #102: `kernel/netchange.ts` (`optionStats`, `compareChange`); no new events.
@@ -208,9 +214,11 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-16 · code** – #105 part 2: IFTMIN booking messages written to the team's EDI outbox for loads a person books (never sent), new event `BOOKING_MESSAGE_WRITTEN`, migration `…_outbox` (`worker_runs.booking_messages`). Off until the owner sets `EDI_SENDER_ID`. Also pinned the clock in `tests/backend/notify.test.ts`: at some times of day the simulated fixture had only one incident worth a plan, and three tests failed on `main`.
+  To go live: apply `…_outbox` to the hosted database, then `pnpm deploy:worker` (in that order: the worker writes the new column).
+- **2026-12-16 · code** – Hosted go-live for #95, #104 and #105 part 1: migrations `…_carrier_tracking`, `…_notify` and `…_edi` applied to the hosted database (through the Management API, each in one transaction with its `schema_migrations` row), both functions (`worker`, `act`) deployed. `APP_URL` is not set yet, so alerts are still off on the hosted project. The CLI now refuses hosted changes without `--yes` in agent runs, and hangs on a keychain prompt; pass the CLI's saved token as `SUPABASE_ACCESS_TOKEN` in the command.
 - **2026-12-16 · artifact** – #118 the guide (0.38.0): eight tours, 67 steps, rings round what each step describes, try-it ticks, progress kept per browser. A renamed button that a tour points at fails `guide.spec.ts`; fix the target in `src/ui/tours.ts`.
-- **2026-12-16 · code** – #105 part 1: inbound EDI (status and invoices) through the Storage file drop, in a PR marked "Part of #105". Next: IFTMIN outbound for approved bookings.
-  To go live: apply migrations `…_carrier_tracking`, `…_notify` and `…_edi` to the hosted database, then run `pnpm deploy:worker`.
+- **2026-12-16 · code** – #105 part 1: inbound EDI (status and invoices) through the Storage file drop, in a PR marked "Part of #105".
 - **2026-12-16 · artifact** – #103 landed cost and duties (0.37.0): declared value from documents, freight split at the border, insurance assumption, Indian duty formula from a duty-table seam with sample rates (sandbox only), value differences flagged.
 
 - **2026-12-16 · artifact** – #102 what-if network changes (0.36.0): two options compared from delivered legs, the month before and after with cost, lateness and emissions kept apart.
@@ -224,7 +232,7 @@ Newest first, a few lines each: what was done, what was left, what to do next.
   - choose a provider and implement `senderFrom`;
   - Slack and Teams;
   - a settings screen for `notify_prefs`.
-  To go live: apply the migration to the hosted database, run `pnpm deploy:worker` (now both functions), and set `APP_URL`.
+  Live on the hosted project since the go-live entry above, except `APP_URL`, which is still to be set.
 
 - **2026-12-16 · artifact** – #98 review after each incident (0.32.0): plan forecasts against deliveries, verdict per move, recorded once when final, plan accuracy with its range, verdicts in what worked last time.
 

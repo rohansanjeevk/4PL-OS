@@ -15,6 +15,7 @@ import type { RawDoc } from '../../src/kernel/store';
 import { carrierClients, type CarrierEnv } from '../carriers/carriers';
 import { restNotifyStore, senderFrom } from '../notify/edge';
 import type { EdiStore } from '../edi/drop';
+import type { OutboxStore } from '../edi/booking';
 import { runAll, type Ask, type RunRow, type WorkerOptions, type WorkerStore } from './run';
 
 export interface WorkerEnv extends Env {
@@ -22,6 +23,8 @@ export interface WorkerEnv extends Env {
   WORKER_DAILY_BUDGET_USD?: string;
   /** the app's address, for the links in alerts (https://4pl-os.pages.dev); no alerts without it */
   APP_URL?: string;
+  /** our EDI interchange id, agreed with the carriers; no booking messages without it */
+  EDI_SENDER_ID?: string;
 }
 
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -60,7 +63,7 @@ export function restStore(env: Env): WorkerStore {
 }
 
 /** The EDI drop through Supabase Storage and PostgREST (server/edi/drop.ts). */
-export function restEdiStore(env: Env): EdiStore {
+export function restEdiStore(env: Env): EdiStore & OutboxStore {
   const ok = async (r: Response, what: string) => {
     if (!r.ok) throw new Error(`${what} ${r.status}`);
     return r;
@@ -87,6 +90,9 @@ export function restEdiStore(env: Env): EdiStore {
       await ok(await supa(env, '/rest/v1/edi_files?on_conflict=team_id,sha256', { method: 'POST', headers: { prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify(row) }), 'edi log insert');
     },
     insertEvents: (teamId, events) => restStore(env).insertEvents(teamId, events),
+    async put(path, text) {
+      await ok(await supa(env, `/storage/v1/object/edi/${enc(path)}`, { method: 'POST', headers: { 'content-type': 'text/plain; charset=utf-8', 'x-upsert': 'true' }, body: text }), 'edi outbox write');
+    },
     async insertStaging(teamId, item) {
       const row = { team_id: teamId, collection: 'staging', id: item.id, data: item };
       await ok(await supa(env, '/rest/v1/docs?on_conflict=team_id,collection,id', { method: 'POST', headers: { prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify(row) }), 'staging insert');
@@ -168,7 +174,11 @@ export async function handleWorker(request: Request, rawEnv: WorkerEnv, opts: Wo
     await releaseStale(env);
     const appUrl = rawEnv.APP_URL?.trim();
     const notify = appUrl ? { store: restNotifyStore(env), appUrl, sender: senderFrom(rawEnv as Record<string, string | undefined>) } : undefined;
-    const rows = await runAll(restStore(env), (team) => unattendedAsk(env, team), { carriers: carrierClients(rawEnv as CarrierEnv), edi: restEdiStore(env), notify, ...opts });
+    const edi = restEdiStore(env);
+    // booking messages are written only once the owner has set our interchange id (up to 35 characters)
+    const sender = rawEnv.EDI_SENDER_ID?.trim();
+    const outbox = sender && /^[A-Za-z0-9 ._-]{1,35}$/.test(sender) ? { store: edi, sender } : undefined;
+    const rows = await runAll(restStore(env), (team) => unattendedAsk(env, team), { carriers: carrierClients(rawEnv as CarrierEnv), edi, outbox, notify, ...opts });
     return reply(200, {
       ok: rows.every((r) => r.status === 'ok'),
       teams: rows.length,
@@ -178,6 +188,7 @@ export async function handleWorker(request: Request, rawEnv: WorkerEnv, opts: Wo
       tracked: rows.reduce((s, r) => s + (r.tracked ?? 0), 0),
       notified: rows.reduce((s, r) => s + (r.notified ?? 0), 0),
       edi_files: rows.reduce((s, r) => s + (r.edi_files ?? 0), 0),
+      booking_messages: rows.reduce((s, r) => s + (r.booking_messages ?? 0), 0),
     });
   } catch (e) {
     return reply(500, { ok: false, reason: String((e as Error)?.message ?? e).replace(/(sb_[a-z]+_|eyJ)[A-Za-z0-9._-]+/g, '[key]').slice(0, 200) });

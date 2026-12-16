@@ -2,6 +2,7 @@
 // of the Storage bucket "edi" are read by the scheduled worker, logged, and moved; a status that matches the plan
 // becomes a live milestone, the rest goes to the intake queue; an invoice becomes INVOICE_RECEIVED; a bad file
 // is rejected with a reason; the same file dropped again is read once; contributors drop only in their own team.
+// A load a person books gets an IFTMIN booking request in the team's outbox, written once (#105 part 2).
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { makePlan, creationEvent } from '../../src/kernel/sim';
@@ -10,6 +11,7 @@ import { LOC } from '../../src/kernel/ref';
 import type { KernelEvent, ShipmentPlan } from '../../src/kernel/types';
 import { restEdiStore, restStore, type WorkerEnv } from '../../server/worker/edge';
 import { runAll, type WorkerStore } from '../../server/worker/run';
+import { readEdifact } from '../../server/edi/envelope';
 
 const URL = process.env.SUPABASE_URL;
 const ANON = process.env.SUPABASE_ANON_KEY;
@@ -72,7 +74,7 @@ describe.skipIf(!(URL && ANON && SERVICE))('EDI file drop', () => {
   afterAll(async () => {
     if (!admin) return;
     for (const t of teams) {
-      for (const folder of ['inbox', 'processed', 'rejected']) {
+      for (const folder of ['inbox', 'processed', 'rejected', 'outbox']) {
         const names = ((await admin.storage.from('edi').list(`${t}/${folder}`)).data ?? []).map((x) => `${t}/${folder}/${x.name}`);
         if (names.length) await admin.storage.from('edi').remove(names);
       }
@@ -137,7 +139,48 @@ describe.skipIf(!(URL && ANON && SERVICE))('EDI file drop', () => {
     expect(theirs.error).not.toBeNull();
     const outside = await me.storage.from('edi').upload(`${team}/processed/sneaky.csv`, new Blob(['x']));
     expect(outside.error).not.toBeNull();
+    const outbox = await me.storage.from('edi').upload(`${team}/outbox/forged.iftmin.edi`, new Blob(['x']));
+    expect(outbox.error).not.toBeNull();
     const { data: log } = await me.from('edi_files').select('name').eq('team_id', team);
     expect(log!.length).toBe(3);
+  }, 60_000);
+
+  test('a load a person books gets one booking message per ocean leg in the outbox, written once', async () => {
+    // a second live shipment that starts in three days, booked by a person
+    let created: KernelEvent | undefined;
+    for (let i = 0; i < 400 && !created; i++) {
+      const p = makePlan(i, 92, now, 0, now + 3 * 864e5);
+      if (!p.plan.legs.some((l) => l.mode === 'ocean')) continue;
+      const plan: ShipmentPlan = JSON.parse(JSON.stringify(p.plan));
+      plan.ref = `4PL-OUT-${tag}`;
+      for (const l of plan.legs) {
+        if (l.mode === 'ocean') l.partyId = 'MAEU';
+        l.details = l.details.equipment ? { equipment: l.details.equipment } : {};
+      }
+      created = { ...creationEvent(p.id, plan, now - 60_000), ws: 'live' } as KernelEvent;
+    }
+    const sid = created!.shipmentId;
+    const booking = { id: `evt_manual_book_${tag}`, aggregateId: `L-${tag}`, shipmentId: `L-${tag}`, type: 'LOAD_BOOKED', loadId: `L-${tag}`, bookedShipmentId: sid, occurredAt: now - 30_000, recordedAt: now - 30_000, source: 'manual', actor: users[0] ?? 'user', ws: 'live' } as KernelEvent;
+    for (const e of [created!, booking]) await admin.from('docs').insert({ team_id: team, collection: 'events', id: e.id, data: { kind: 'event', event: e } });
+    const edi = restEdiStore(env);
+    const book = () => runAll(only(), () => null, { now, edi, outbox: { store: edi, sender: '4PLOS' } });
+    const oceanLegs = (created as Extract<KernelEvent, { type: 'SHIPMENT_CREATED' }>).plan.legs.filter((l) => l.mode === 'ocean').length;
+    const [row] = await book();
+    expect(row.status).toBe('ok');
+    expect(row.booking_messages).toBe(oceanLegs);
+    const files = await listed('outbox');
+    expect(files.filter((n) => n.startsWith(`4PL-OUT-${tag}-leg`)).length).toBe(oceanLegs);
+    const { data: blob } = await admin.storage.from('edi').download(`${team}/outbox/${files.find((n) => n.startsWith(`4PL-OUT-${tag}`))}`);
+    const ic = readEdifact(await blob!.text());
+    expect(ic.receiver).toBe('MAEU');
+    expect(ic.messages[0].type).toBe('IFTMIN');
+    const written = (await docsOf('events')).map((d) => (d.data as { event: KernelEvent }).event).filter((e) => e.type === 'BOOKING_MESSAGE_WRITTEN');
+    expect(written.length).toBe(oceanLegs);
+    expect(written.every((e) => e.ws === 'live')).toBe(true);
+    const { data: runs } = await admin.from('worker_runs').select('booking_messages').eq('team_id', team).order('id', { ascending: false }).limit(1);
+    expect(runs![0].booking_messages).toBe(oceanLegs);
+    // the next run writes nothing again
+    const [again] = await book();
+    expect(again.booking_messages).toBe(0);
   }, 60_000);
 });

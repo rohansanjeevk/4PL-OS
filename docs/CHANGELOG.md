@@ -2,6 +2,14 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Booking messages out: IFTMIN (2026-12-16, code session)
+
+Part of #105.
+- **What it does.** Once a person books a load in the live workspace, the scheduled worker writes an EDIFACT IFTMIN booking request for each ocean leg to the team's `outbox/` folder of the `edi` bucket, and records it as a new event, `BOOKING_MESSAGE_WRITTEN`, so it is written once. Nothing is sent.
+- **Only what the plan holds** (rule 7): the shipment reference, the carrier's SCAC, ports as UN/LOCODEs, planned departure and arrival in each port's time zone, equipment as ISO 6346 codes, weight, pieces, goods description and purchase orders. A leg missing one of these is skipped, with the reason in the run log.
+- **None for** bookings by the system or an agent, sandbox bookings, bookings over 14 days old, or legs already under way. Road and air are not covered.
+- **Off until** the owner sets `EDI_SENDER_ID`. Migration `…_outbox` adds `worker_runs.booking_messages`.
+- **Tests.** `iftmintest` (27 checks), including a round trip through our own reader with `'`, `+`, `:` and `?` in the text; a backend test writes to real Storage and checks a second run writes nothing. `tests/backend/notify.test.ts` now runs at a fixed instant, because at some times of day its simulated fixture had only one incident worth a plan.
 ## 0.38.0 – a fuller guide: tours through every part of the OS (2026-12-16)
 
 - The guided demo is now a guide with eight tours: the story in ten steps (unchanged, still loading the demo data), running the day, disruption and recovery, money, carriers and procurement, clients, analytics and AI, and setup and control. 67 steps in all.
