@@ -22,6 +22,7 @@ import type { RawDoc } from '../../src/kernel/store';
 import { holdTeam, liveEvents, releaseTeam } from '../read/live';
 import type { CarrierClient } from '../carriers/carriers';
 import { trackShipments } from '../carriers/track';
+import { flushWaiting, notifyPlan, type NotifyStore, type Sender } from '../notify/notify';
 
 export type Ask = (prompt: string, signal?: AbortSignal) => Promise<unknown>;
 
@@ -49,6 +50,8 @@ export interface RunRow {
   tracked?: number;
   carrier_calls?: number;
   carrier_errors?: number;
+  /** people told about the plans drafted in this run (recorded as held while there is no email provider) */
+  notified?: number;
   detail?: string;
 }
 
@@ -64,6 +67,8 @@ export interface WorkerOptions {
   /** carrier tracking clients by SCAC (server/carriers); none switched on means no tracking pass */
   carriers?: Map<string, CarrierClient>;
   trackSlots?: number;
+  /** alerts (server/notify): who to tell about drafted plans, and how; none means no alerts */
+  notify?: { store: NotifyStore; appUrl: string; sender: Sender | null };
 }
 
 const PLAN_EVERY = 3 * D; // as the ops room in the browser: one plan per incident in three days
@@ -94,6 +99,7 @@ export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | nul
   const row: RunRow = { run_id: opts.runId ?? '', team_id: teamId, started_at: new Date(t0).toISOString(), finished_at: '', status: 'ok', live_shipments: 0, incidents: 0, raised: 0, plans: 0, ai: 'none', ms: 0 };
   try {
     const [docs, archive] = await Promise.all([store.docs(teamId, 'events'), store.docs(teamId, 'archive')]);
+    const drafted: Plan[] = [];
     await exclusive(async () => {
       let events = liveEvents(docs);
       holdTeam(`worker:${teamId}`, events);
@@ -168,6 +174,7 @@ export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | nul
             clearTimeout(timer);
           }
           await store.insertEvents(teamId, [planEvent(plan, inc, now)]);
+          drafted.push(plan);
           row.plans++;
           row.ai = plan.mode === 'agents' ? 'claude' : row.ai === 'claude' ? 'claude' : 'rules';
         }
@@ -175,6 +182,15 @@ export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | nul
         releaseTeam();
       }
     });
+    // alerts go out once the team's settings are released; a failure to notify does not fail the run
+    if (opts.notify && drafted.length) {
+      try {
+        row.notified = 0;
+        for (const plan of drafted) row.notified += await notifyPlan(opts.notify.store, teamId, plan, { now, appUrl: opts.notify.appUrl, sender: opts.notify.sender });
+      } catch (e) {
+        row.detail = `${row.detail ? `${row.detail} ` : ''}Alerts: ${scrub(e)}`.slice(0, 500);
+      }
+    }
   } catch (e) {
     row.status = 'error';
     row.detail = scrub(e);
@@ -211,6 +227,7 @@ export async function runAll(store: WorkerStore, askFor: (teamId: string) => Ask
   const t0 = Date.now();
   const rows: RunRow[] = [];
   try {
+    if (opts.notify) await flushWaiting(opts.notify.store, opts.notify.sender, { now: opts.now ?? Date.now(), appUrl: opts.notify.appUrl }).catch(() => 0);
     for (const team of await store.teams()) {
       const left = (opts.budgetMs ?? 90_000) - (Date.now() - t0);
       const row = await runTeam(store, team, askFor(team), { ...opts, runId, budgetMs: Math.max(0, left) });

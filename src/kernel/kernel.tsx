@@ -36,7 +36,7 @@ import { applyReference, type Client, type CustomRef, type Location, type Party 
 import { draftInvoice, projectBilling, revenueFor, type BillRow, type ClientInvoiceState, type ClientRate } from './billing';
 import { conv } from './audit';
 import { inWorkspace, manualLegs, projectReference, projectWork, stampWorkspace, type Handover, type NewShipment, type Workspace } from './work';
-import { projectPlans, type Plan, type PlanState } from './ops';
+import { decisionEvents, projectPlans, type Plan, type PlanState } from './ops';
 type Panel = Awaited<ReturnType<(typeof sources)['network']['load']>>;
 import { computeRadar, ObsIndex, radarHits as radarHitsOf, radarRaisedAt, type RadarState } from './radar';
 import { LIVE_WORLD, type Overlay, type Shock } from './world';
@@ -965,25 +965,10 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const decidePlan = useCallback(
     async (plan: Plan, approved: string[], auto: boolean) => {
-      const t = Date.now();
-      let moves = 0;
-      for (const a of plan.actions) {
-        if (!approved.includes(a.id)) continue;
-        const s = shipments.get(a.sid);
-        if (!s || s.actualDelivery || (s.mitigations ?? []).some((g) => g.kind === a.kind && g.legSeq === a.legSeq)) continue;
-        await writeEvent({ id: evtId('ops', plan.id, a.id), aggregateId: a.sid, shipmentId: a.sid, type: 'MITIGATION', kind: a.kind, legSeq: a.legSeq, costInr: a.costInr, planId: plan.id, occurredAt: t, recordedAt: t, source: 'manual', actor: auto ? 'system' : me } as KernelEvent);
-        moves++;
-      }
-      let n = 0;
-      for (const x of plan.exceptions) {
-        const cur = exceptions.find((e) => e.id === x.id);
-        if (!cur || cur.state === 'resolved' || cur.state === 'cleared') continue;
-        if (cur.state === 'open') await writeEvent({ ...base(x.sid, x.id), id: evtId('manual', x.id, 'ACK', me), type: 'EXC_ACK', exceptionId: x.id });
-        if (!cur.assignee) await writeEvent({ ...base(x.sid, x.id), id: evtId('manual', x.id, 'ASSIGN', me, plan.id), type: 'EXC_ASSIGN', exceptionId: x.id, assignee: me });
-        await writeEvent({ ...base(x.sid, x.id), id: evtId('manual', x.id, 'C', plan.id), type: 'EXC_COMMENT', exceptionId: x.id, text: `Handled under ops plan ${plan.ref}: ${plan.incidentTitle}.` });
-        n++;
-      }
-      await writeEvent({ id: evtId('ops', plan.id, 'decided', t), aggregateId: plan.id, shipmentId: '_ops', type: 'OPS_PLAN_DECIDED', planId: plan.id, approved, auto, occurredAt: t, recordedAt: t, source: 'manual', actor: auto ? 'system' : me } as KernelEvent);
+      const d = decisionEvents(plan, approved, shipments, exceptions, me, auto, Date.now());
+      for (const e of d.events) await writeEvent(e);
+      const moves = d.moves,
+        n = d.exceptions;
       setTimeout(() => tickRef.current().catch(() => {}), 1500);
       return { moves, exceptions: n };
     },

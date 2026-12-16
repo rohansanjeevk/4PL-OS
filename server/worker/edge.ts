@@ -7,16 +7,20 @@
 //
 // Settings (Edge Function secrets): SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase;
 // WORKER_SECRET is required; ANTHROPIC_API_KEY switches Claude on (rules without it);
-// WORKER_DAILY_BUDGET_USD is the per-team daily limit for unattended Claude calls (default 5).
+// WORKER_DAILY_BUDGET_USD is the per-team daily limit for unattended Claude calls (default 5); APP_URL switches
+// on alerts about drafted plans (server/notify); CARRIER_<SCAC>_KEY switches on a carrier's tracking.
 import { callClaude, clean, logCall, maxCost, MODEL, parseJson, settle, supa, type AiRequest, type Env } from '../ai/handler';
 import type { KernelEvent } from '../../src/kernel/types';
 import type { RawDoc } from '../../src/kernel/store';
 import { carrierClients, type CarrierEnv } from '../carriers/carriers';
+import { restNotifyStore, senderFrom } from '../notify/edge';
 import { runAll, type Ask, type RunRow, type WorkerOptions, type WorkerStore } from './run';
 
 export interface WorkerEnv extends Env {
   WORKER_SECRET?: string;
   WORKER_DAILY_BUDGET_USD?: string;
+  /** the app's address, for the links in alerts (https://4pl-os.pages.dev); no alerts without it */
+  APP_URL?: string;
 }
 
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -126,7 +130,9 @@ export async function handleWorker(request: Request, rawEnv: WorkerEnv, opts: Wo
     const given = request.headers.get('x-worker-secret') ?? '';
     if (!env.WORKER_SECRET || !sameSecret(given, env.WORKER_SECRET)) return reply(401, { ok: false, reason: 'unauthorised' });
     await releaseStale(env);
-    const rows = await runAll(restStore(env), (team) => unattendedAsk(env, team), { carriers: carrierClients(rawEnv as CarrierEnv), ...opts });
+    const appUrl = rawEnv.APP_URL?.trim();
+    const notify = appUrl ? { store: restNotifyStore(env), appUrl, sender: senderFrom(rawEnv as Record<string, string | undefined>) } : undefined;
+    const rows = await runAll(restStore(env), (team) => unattendedAsk(env, team), { carriers: carrierClients(rawEnv as CarrierEnv), notify, ...opts });
     return reply(200, {
       ok: rows.every((r) => r.status === 'ok'),
       teams: rows.length,
@@ -134,6 +140,7 @@ export async function handleWorker(request: Request, rawEnv: WorkerEnv, opts: Wo
       plans: rows.reduce((s, r) => s + r.plans, 0),
       claude: !!env.ANTHROPIC_API_KEY,
       tracked: rows.reduce((s, r) => s + (r.tracked ?? 0), 0),
+      notified: rows.reduce((s, r) => s + (r.notified ?? 0), 0),
     });
   } catch (e) {
     return reply(500, { ok: false, reason: String((e as Error)?.message ?? e).replace(/(sb_[a-z]+_|eyJ)[A-Za-z0-9._-]+/g, '[key]').slice(0, 200) });

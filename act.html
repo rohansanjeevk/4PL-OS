@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Ops plan · 4PL OS</title>
+    <style>
+      body { font: 14px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; color: #1f2328; background: #f6f7f9; margin: 0; }
+      main { max-width: 640px; margin: 32px auto; padding: 24px; background: #fff; border: 1px solid #e3e6ea; border-radius: 8px; }
+      h1 { font-size: 18px; margin: 0 0 4px; }
+      .muted { color: #6a737d; }
+      table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+      td { padding: 6px 4px; border-top: 1px solid #eef0f2; vertical-align: top; }
+      td.n { text-align: right; white-space: nowrap; }
+      .row { display: flex; gap: 8px; margin-top: 16px; }
+      button { font: inherit; padding: 8px 16px; border-radius: 6px; border: 1px solid #c9ced4; background: #fff; cursor: pointer; }
+      button.go { background: #1a7f37; border-color: #1a7f37; color: #fff; }
+      button:disabled { opacity: 0.5; cursor: default; }
+      .note { margin-top: 16px; padding: 10px 12px; border-radius: 6px; background: #f1f3f5; }
+      .bad { background: #fff1f0; color: #a40e26; }
+      .good { background: #ecfdf0; color: #116329; }
+    </style>
+  </head>
+  <body>
+    <main id="app"><p class="muted">Loading the plan…</p></main>
+    <script type="module">
+      // The page behind an alert link (issue #104). Opening it only shows the plan: a decision needs a click,
+      // because mail scanners open links on their own. The token is after the #, so it never reaches a server log.
+      const app = document.getElementById('app');
+      const token = new URLSearchParams(location.hash.slice(1)).get('t') ?? '';
+      const base = window.__BACKEND?.supabaseUrl;
+      const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+      const inr = (v) => '₹' + Math.round(v).toLocaleString('en-IN');
+      const call = async (op) => {
+        const r = await fetch(`${base}/functions/v1/act`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t: token, op }) });
+        return r.json().catch(() => ({ ok: false, reason: `The server answered ${r.status}.` }));
+      };
+      const planHtml = (p) => `
+        <h1>Ops plan ${esc(p.ref)}</h1>
+        <p class="muted">${esc(p.title)}</p>
+        <p>${esc(p.summary)}</p>
+        ${p.moves.length ? `<table>${p.moves.map((m) => `<tr><td>${esc(m.ref)}</td><td>${esc(m.what)} at ${esc(m.where)}</td><td class="n">${inr(m.costInr)}</td></tr>`).join('')}
+          <tr><td></td><td><b>Total</b></td><td class="n"><b>${inr(p.totalInr)}</b></td></tr></table>` : '<p>No paid moves proposed: watch and inform clients.</p>'}
+        <p class="muted">If nothing is done, about ${p.late.base.toFixed(1)} of ${p.late.ships} shipments deliver late; with the plan, about ${p.late.plan.toFixed(1)}.
+        ${p.drafted === 'rules' ? 'Drafted by the rules.' : 'Drafted by the ops room agents with Claude; the numbers come from the simulation, not the model.'}</p>`;
+      const show = (html) => (app.innerHTML = html);
+      async function start() {
+        if (!base) return show('<p class="note bad">This copy of the app is not connected to a team, so it cannot open alert links.</p>');
+        if (!token) return show('<p class="note bad">This link is incomplete. Open it again from the email.</p>');
+        const r = await call('view');
+        if (!r.ok) return show(`${r.plan ? planHtml(r.plan) : ''}<p class="note bad">${esc(r.reason)}</p>`);
+        show(`${planHtml(r.plan)}
+          <div class="row"><button class="go" data-op="approve">Approve ${r.plan.moves.length ? `all ${r.plan.moves.length} moves` : 'the plan'}</button><button data-op="reject">Reject</button></div>
+          <p class="muted">To approve only some moves, open the ops room in the app instead.</p>`);
+        app.querySelectorAll('button').forEach((b) =>
+          b.addEventListener('click', async () => {
+            app.querySelectorAll('button').forEach((x) => (x.disabled = true));
+            const d = await call(b.dataset.op);
+            if (!d.ok) return app.insertAdjacentHTML('beforeend', `<p class="note bad">${esc(d.reason)}</p>`);
+            app.querySelector('.row').remove();
+            app.insertAdjacentHTML('beforeend', d.decision === 'approve'
+              ? `<p class="note good">Approved. ${d.moves} move${d.moves === 1 ? '' : 's'} ordered, recorded under your name.</p>`
+              : '<p class="note good">Rejected. Nothing was ordered; the decision is recorded under your name.</p>');
+          }),
+        );
+      }
+      start().catch((e) => show(`<p class="note bad">Could not reach the server: ${esc(e.message)}</p>`));
+    </script>
+  </body>
+</html>
