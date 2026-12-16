@@ -12,7 +12,7 @@ Part of #11. A Supabase Edge Function (`supabase/functions/worker`, logic in `se
 
 ## 0.32.0 – review after each incident (2026-12-16)
 
-Closes #98.
+Published artifact version: `1797415211-500d`. Closes #98.
 
 - A decided ops room plan now shows a review: how many of its delivered shipments it expected to be late, given the moves actually carried out, against how many were; the median gap between its predicted and actual arrival; and a verdict per approved move (delivered on time, late anyway, approved but not carried out, still in flight).
 - The review is provisional until every shipment has delivered, or 21 days after the decision, then recorded once as `OPS_REVIEWED` with a fixed id per plan, so a second viewer's write is harmless.
