@@ -11,7 +11,7 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 - Tours are data (`src/ui/tours.ts`); targets are found by aria-label or by the text a control starts with (`src/ui/guideTarget.ts`).
 - Tests: `guide.spec.ts` walks every step of every tour and fails if any step's target is not found, so a renamed control shows up in CI.
 
-Closes #118.
+Published artifact version: `1797422550-0b57`. Closes #118.
 
 ## EDI and file drops: status and invoices (2026-12-16, code session)
 

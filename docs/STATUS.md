@@ -159,6 +159,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797422550-0b57` | `4d6c9b5` | 2026-12-16 | 0.38.0 the guide (#118) |
 | `1797417430-0b87` | `9ef141b` | 2026-12-16 | 0.37.0 landed cost (#103) |
 | `1797417193-c364` | `791a127` | 2026-12-16 | 0.36.0 network change (#102) |
 | `1797416941-14e6` | `949e821` | 2026-12-16 | 0.35.0 emissions (#101) |
