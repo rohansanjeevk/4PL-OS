@@ -4,8 +4,8 @@
 // Two rules this file enforces so the routes built on it need not:
 //   - Only the live workspace is ever read (`ws: 'live'`): practice data must never reach a client, a
 //     BI tool or an assistant presented as real (CLAUDE.md rules 6 and 8).
-//   - Team settings (places, carriers, clients the team added; SLA changes) live in module state inside
-//     the kernel (`applyReference`, `applySla`). Both rebuild from the defaults, so a server may use them
+//   - Team settings (places, carriers, clients the team added; SLA changes; finance's exchange rates) live in
+//     module state inside the kernel (`applyReference`, `applySla`, `setFx`). Both rebuild from the defaults, so a server may use them
 //     only inside one synchronous block per request: apply, project, read, put the defaults back. A
 //     server worker serves many teams from one module, and anything awaited in between could let one
 //     team's settings leak into another's answer. `withLiveTeam` takes care of this and refuses an async reader.
@@ -13,6 +13,7 @@ import { flatten, project } from '../../src/kernel/projector';
 import { inWorkspace, projectReference } from '../../src/kernel/work';
 import { applyReference } from '../../src/kernel/ref';
 import { applySla } from '../../src/kernel/sla';
+import { fxFromEvents, setFx } from '../../src/kernel/orders';
 import type { RawDoc } from '../../src/kernel/store';
 import type { KernelEvent, ShipmentState } from '../../src/kernel/types';
 
@@ -40,6 +41,7 @@ export function holdTeam(owner: string, events: KernelEvent[]) {
   try {
     applyReference(projectReference(events), false); // a live workspace lists only the clients the team added
     applySla(events);
+    setFx(fxFromEvents(events));
   } catch (e) {
     releaseTeam();
     throw e;
@@ -48,6 +50,7 @@ export function holdTeam(owner: string, events: KernelEvent[]) {
 export function releaseTeam() {
   applyReference(NO_CUSTOM, true);
   applySla([]);
+  setFx({});
   holding = null;
 }
 
@@ -75,15 +78,38 @@ export interface SupabaseRead {
 
 /** A team's event documents, read with the caller's own sign-in, so row-level security decides what they
  *  may see. Pages through PostgREST's row limit (1,000 by default on hosted projects). */
-export async function loadTeamDocs(sb: SupabaseRead, token: string, teamId: string, page = 1000): Promise<RawDoc[]> {
+export async function loadTeamDocs(sb: SupabaseRead, token: string, teamId: string, page = 1000, collection: 'events' | 'archive' = 'events'): Promise<RawDoc[]> {
   const out: RawDoc[] = [];
   for (let from = 0; ; from += page) {
-    const r = await fetch(`${sb.url}/rest/v1/docs?select=id,data&collection=eq.events&team_id=eq.${encodeURIComponent(teamId)}&order=id`, {
+    const r = await fetch(`${sb.url}/rest/v1/docs?select=id,data&collection=eq.${collection}&team_id=eq.${encodeURIComponent(teamId)}&order=id`, {
       headers: { apikey: sb.publishableKey, authorization: `Bearer ${token}`, range: `${from}-${from + page - 1}`, 'range-unit': 'items' },
     });
     if (!r.ok && r.status !== 206) throw new Error(`docs ${r.status}`);
     const rows = (await r.json()) as { id: string; data: Record<string, unknown> }[];
     for (const x of rows) out.push({ id: x.id, data: x.data } as RawDoc);
+    if (rows.length < page) return out;
+  }
+}
+
+/** Live events of archived shipments (compacted out of the live views, still in analytics), oldest first. */
+export function archivedEvents(docs: RawDoc[]): KernelEvent[] {
+  return docs
+    .flatMap((d) => (d.data as { events?: KernelEvent[] }).events ?? [])
+    .filter((e) => inWorkspace(e, 'live') && !SHARED_ONLY.has(e.type))
+    .sort((a, b) => a.recordedAt - b.recordedAt);
+}
+
+/** One client's copy of the event log (client_events: live only, built from an allowlist with no money in it),
+ *  read with the caller's own sign-in: a portal user reads only their own client, a team member any. */
+export async function loadClientEvents(sb: SupabaseRead, token: string, teamId: string, clientId: string, page = 1000): Promise<KernelEvent[]> {
+  const out: KernelEvent[] = [];
+  for (let from = 0; ; from += page) {
+    const r = await fetch(`${sb.url}/rest/v1/client_events?select=data&team_id=eq.${encodeURIComponent(teamId)}&client_id=eq.${encodeURIComponent(clientId)}&order=recorded_at,id`, {
+      headers: { apikey: sb.publishableKey, authorization: `Bearer ${token}`, range: `${from}-${from + page - 1}`, 'range-unit': 'items' },
+    });
+    if (!r.ok && r.status !== 206) throw new Error(`client events ${r.status}`);
+    const rows = (await r.json()) as { data: KernelEvent }[];
+    for (const x of rows) if (x.data?.ws === 'live') out.push(x.data);
     if (rows.length < page) return out;
   }
 }

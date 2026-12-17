@@ -79,6 +79,15 @@ const FX: Record<Ccy, number> = { ...FX_SAMPLE };
 export function setFx(r: Partial<Record<Ccy, number>>) {
   Object.assign(FX, FX_SAMPLE, r);
 }
+/** Finance's latest rate per currency from FX_RATE_SET events, for `setFx` (the app's kernel does the same). */
+export function fxFromEvents(events: Iterable<{ type: string }>): Partial<Record<Ccy, number>> {
+  const m: Partial<Record<Ccy, number>> = {};
+  for (const e of events) if (e.type === 'FX_RATE_SET') {
+    const x = e as unknown as { ccy: Ccy; rate: number };
+    if (x.rate > 0) m[x.ccy] = x.rate;
+  }
+  return m;
+}
 export const fxRate = (c: Ccy) => FX[c];
 export const toInr = (v: number, c: Ccy) => v * FX[c];
 export const fmtMoney = (v: number, c: Ccy) =>

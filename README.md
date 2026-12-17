@@ -424,6 +424,38 @@ The tests run the worker against the local Supabase and a stub of the Claude API
 There is no hosted preview of the worker: the free plan allows two active projects. The local stack is its
 preview.
 
+## Analytics feed for BI tools
+
+Power BI, Excel or a client's data warehouse can read a team's live figures as flat tables, with the same
+definitions the app uses (the `feed` Edge Function, `server/feed`, `kernel/feed.ts`, issue #37). Nothing is
+worked out a second way: delivered shipments become rows through `buildRows` and every value in the measures
+table is that measure's own calculation from `kernel/metrics.ts`.
+
+```
+GET <SUPABASE_URL>/functions/v1/feed?team=<team id>&from=2026-11-01&to=2026-12-01
+Authorization: Bearer <your Supabase access token>
+```
+
+- **Tables:** `shipments`, `legs`, `milestones`, `exceptions`, `costs`, `emissions`, `measures` (each measure
+  for the whole period and per month delivered, with its range) and `definitions`. Add `table=shipments` for
+  one table, and `format=csv` to download it as a file. Columns and their meaning come with the JSON.
+- **Period and filters:** `from` and `to` are days (UTC midnight; `to` is not included) or ISO times, 90 days
+  by default, at most two years. `client=` and `mode=` narrow a team feed as the app's filters do.
+- **Who gets what.** Everything is read with the caller's own sign-in, so row-level security decides; the
+  function holds no key but the public one. An admin gets every table, money included; another member gets
+  them without costs, revenue or margin. A client portal user gets their own client's feed, worked out from
+  the client-safe copy of the log: no money and no exceptions. A team member can see exactly what a client
+  would get with `scope=client&client=<id>`.
+- **Live only.** Practice data from the sandbox never enters. Emissions are labelled as estimates, and the
+  notes in `meta` say what may not be added together.
+- **Matching the app:** the measures table gives each tile's value for the period and filters. A rate, a
+  median or a ratio cannot be summed or averaged across months in a report; take it from the measures table.
+  Months are grouped in UTC, the app in the viewer's time zone.
+- **Deploy:** `pnpm build:worker && pnpm dlx supabase@3.6.0 functions deploy feed --use-api`. It needs only
+  `SUPABASE_URL` and the publishable key, which Supabase gives every function.
+- **Not yet:** an access token lasts an hour, so a scheduled Power BI refresh needs a longer-lived key for the
+  feed, which is a follow-up. Until then, refresh by hand or download CSV files.
+
 ## Production basics
 
 ### Monitoring
@@ -487,7 +519,7 @@ not covered.
 
 - `src/kernel/` – the engine: events, projections, rules, simulator, radar, twin, agents, carbon, evolution
 - `src/ui/` – the apps on top
-- `server/`, `functions/`, `supabase/` – the standalone form's backend: the Claude proxy, the scheduled worker, EDI, alerts, carrier tracking, and the database schema with its row-level security
+- `server/`, `functions/`, `supabase/` – the standalone form's backend: the Claude proxy, the scheduled worker, EDI, alerts, carrier tracking, the analytics feed, and the database schema with its row-level security
 - `tools/` – things that run on their own, such as the log verifier for an auditor
 - `tests/logic/` – checks of the engine (unit tests and diagnostics); `tests/browser/` – Playwright tests and walk-throughs of the bundle
 - `.github/workflows/ci.yml` – the checks that gate `main`
