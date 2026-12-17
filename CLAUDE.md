@@ -123,6 +123,25 @@ gh api -X POST repos/{owner}/{repo}/pulls -f title='…' -f head='artifact/<n>-s
 It cannot change repository settings (visibility, branch protection, secrets) or create a repository; the
 owner does those.
 
+## The third builder
+
+A third Claude session, the **third builder** (a cloud session started from the owner's Claude app), also
+works on this repo. It takes self-contained items that neither session above is on: docs, test coverage,
+importers and similar small slices. It shares no memory with the other two; the repo and Issues are again
+the only common ground.
+
+- **It marks what it takes** with the `third builder` label plus `in progress`, and a comment on the issue.
+  When it has no existing issue to take, it files one first with those labels. **Artifact and code
+  sessions: skip any issue carrying `third builder`**, and do not change files its open pull requests touch
+  without saying so on that pull request.
+- **Branches** are `claude/<issue>-<slug>`. It opens a pull request with `Closes #<issue>` and the
+  `third builder` label, and **never merges**: the owner reviews and merges its pull requests. It never
+  pushes to `main` and never force-pushes another session's branch.
+- **It stays out of** migrations, secrets and env files, deployment and CI deployment settings, and
+  Supabase or Cloudflare configuration. Those stay with the code session and the owner.
+- It follows the lanes in `docs/BACKLOG.md` as the code session would for `tests/**` and docs, keeps edits
+  to shared files small, and records contract changes in `docs/STATUS.md` like the other two.
+
 ## Known gaps (as of the first export)
 
 - The Evolution engine and the ops room have been exercised with stand-in model replies only, not live Claude.

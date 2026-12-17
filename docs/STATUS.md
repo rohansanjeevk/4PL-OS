@@ -32,6 +32,8 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-17 · third builder** – #140: a third Claude session now works here (CLAUDE.md "The third builder"). It labels what it takes `third builder` + `in progress`, works on `claude/<issue>-<slug>` branches and opens pull requests for the owner to merge. Skip issues with that label.
+
 - **2026-12-17 · artifact** – #122: new events `ALLOCATION_SET {allocation}`, `ALLOCATION_REMOVED {allocationId}` (both admin only, in `ADMIN_ONLY`) and `ALLOCATION_SPLIT_AGREED {laneKey, week, split}` (shipmentId `_alloc`). `kernel/allocation.ts` has `weeklyVolumes`, `forecastLane`, `laneWeek`; a tendering or booking step could read the agreed split.
 - **2026-12-17 · artifact** – #121: new events `QUOTE_DRAFTED {quote}`, `QUOTE_SENT {quoteId, version, lines, margin, validTo}`, `QUOTE_OUTCOME {quoteId, outcome, reason}` (shipmentId `_quote`). New `KernelApi.record(e, area, key)`: writes any module event with id `evtId('manual', area, key, type)`, aggregate `_<area>:<key>`, shipmentId `_<area>`; the modules from #121 on use it and project from `k.events` in their own files, so they add no other kernel members.
 - **New event `BOOKING_MESSAGE_WRITTEN`** (in `OrderEvent`, `orders.ts`; code session, #105 part 2): written by
