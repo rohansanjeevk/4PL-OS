@@ -10,13 +10,10 @@ Read `docs/ARCHITECTURE.md` before changing the kernel.
   `pnpm typecheck:server` (the Claude proxy) run in CI too
 - `pnpm build` – standard Vite build
 - `pnpm build:artifact` – single-file `bundle.html` (Parcel + html-inline) for the Claude artifact
-- `pnpm test` – unit tests (Vitest): every file in `tests/logic` that imports `ok`/`done` from `./_ok`.
-  The asserting checks are `worktest`, `metricstest`, `explaintest`, `billingtest`, `dndtest`, `valuetest`,
-  `processtest`, `stocktest`, `stresstest`, `consoltest`, `contracttest`, `precedenttest`, `livereadtest`, `dcsatest`, `alerttest`, `editest`, `iftmintest`, `auditexporttest`, `promisetest`, `claimstest`, `chaintest`, `docstest`, `clienttest`, `asktest`, `gapstest`, `monthtest`, `budgettest`, `qualitytest`, `opptest`, `carriertest`, `boardtest`, `simgaptest`, `opsnametest`, `customstest`, `latetest`, `capacitytest`, `selecttest`, `finaltest`, `tendertest`, `reviewtest`, `gaps99test`, `snapshottest`, `emissionstest`, `netchangetest`, `landedtest`, `quotetest`, `alloctest`, `servetest`, `paytest`, `compliancetest`, `clientcontracttest`, `channeltest`, `inventorytest`, `dockstest`, `onboardingtest`, `feedtest`, `portaltest`, `whtwintest`, `slottingtest`, `labourtest`, `boxtest`, `changestest`, `dqtest`, `sensortest`, `securetest`, `briefingtest`, `mforecasttest`, `scenariotest`, `mtargetstest`, `spendtest`, `factorstest` (workspaces and My work; the
-  metrics catalogue; the change explainer and journey stages; client billing; demurrage and detention; value
-  delivered; the process map; stock at risk; the stress test; the consolidation finder; the contract reader;
-  what worked last time; promise dates; the claims desk; the tamper-evident log; documents on the shipment; client updates; ask the OS; SLA edits, saved views and playbooks; the month-end forecast; the SLA budget; prediction quality; the opportunity finder; carrier scorecards; personal boards; the simulator's unreported steps; the cost of lateness; capacity limits; exact selection of moves; the untouched final test set; lane tenders; the review after each incident; alerts and the decision rules; lane SLAs and rates, credit notes and role permissions; projection snapshots; emissions per shipment for clients and tenders; what-if network changes; landed cost and duties; alerts and the decision rules; EDI files; booking messages out; quotes and the pipeline; the volume forecast and carrier allocations; cost to serve; paying carriers and cash; trade compliance; client contracts and quarterly reviews; alerts to Slack and Teams; inventory across sites; dock appointments; carrier and supplier onboarding; the analytics feed for BI tools; the client portal; the warehouse twin; slotting; labour planning; container choice; what changed this week; the data quality score; cargo sensors; load securing; the daily briefing; forecasts for every measure; the scenario room; targets on any measure; freight spend and the market benchmark; what explains a measure). A new one: import
-  `{ ok, done } from './_ok'`, call `ok(name, condition, detail?)` for each assertion and `done()` at the end
+- `pnpm test` – unit tests (Vitest): every file in `tests/logic` that imports `ok`/`done` from `./_ok`
+  (list them with `grep -l "from './_ok'" tests/logic/*.ts`). A new one: import `{ ok, done } from './_ok'`,
+  call `ok(name, condition, detail?)` for each assertion and `done()` at the end. Do not list test names here:
+  a shared list in this file made nearly every builder's pull request conflict
 - `pnpm check` / `pnpm check <name>` – runs one file in `tests/logic` as a script; the files that do not
   import `./_ok` are diagnostics that print findings, not tests
 - `pnpm check:bundle` – after `pnpm build:artifact`: `bundle.html` must be one self-contained file
@@ -97,6 +94,11 @@ are the only things they have in common.
   owner's account can bypass the rule, and both sessions use it, so the rule only holds if neither session
   bypasses it: never `gh pr merge --admin`, and never push code straight to `main`. The one exception is the
   small docs commit that records a published version in STATUS and CHANGELOG, which may still go straight to `main`.
+- **Keeping merges moving:** `main` moves every few minutes, so merge `main` in only when GitHub says the branch
+  is behind or conflicting, then merge as soon as the checks go green. Never add your item to a running list in
+  this file: that line becomes a conflict for every open pull request.
+  `docs/CHANGELOG.md` and `docs/STATUS.md` merge with git's union driver (`.gitattributes`), so when you merge
+  `main` in locally, both sides' added lines are kept; check the result reads in order.
 - **End of every session:** update `docs/STATUS.md` (session log; anything the other session must know)
   and push it with the work.
 - **What goes where** and who owns which paths: `docs/BACKLOG.md`. In short: browser-only work in the
@@ -171,7 +173,7 @@ ChatGPT, working through its GitHub connector, is another builder. It labels its
 - Every other rule under "The third builder" holds for it: merging only its own pull requests once CI is green and
   the branch is up to date with `main` (merge `main` in, never rebase), squash merge, never `--admin`, never
   pushing to `main`, and staying out of migrations, secrets and env files, deployment and Supabase or Cloudflare
-  configuration. A migration it adds is named in its pull request so the owner can apply it.
+  configuration. An issue that needs a migration is left for the code session.
 - If its connector cannot add labels, comment or merge, it tells the owner, who claims or merges for it.
 
 ## Claimed issues: every builder
