@@ -68,6 +68,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `slotting.ts` | Slotting: locations at two levels, picks and partners from the site's records, the proposal, walking per order, moves approved and recorded as done |
 | `labour.ts` | Labour planning: work per unit as the twin counts it, the forecast index and weekday shape for a site, people needed per shift against planned, the cost to close a gap |
 | `changes.ts` | What changed this week: every testable measure over every slice, last 7 days against 28, Benjamini-Hochberg control, impact ranking, wider findings folded under the narrower one that explains them |
+| `dataquality.ts` | Data quality: steps never reported, late messages, times out of order, silent shipments and conflicting times per carrier, source and client, scored against their chances; the trust note |
 | `client.ts` | Client updates: the client-safe tracking view, delay notices due, rule drafts and the fact check on rewrites, the weekly summary |
 | `docs.ts` | Shipping documents: rule and Claude readers with checked passages, differences from the booking, the DOC_MISMATCH exception |
 | `chain.ts` | Tamper evidence: per-shipment SHA-256 chains, seals, verification naming the first broken link, proof export |

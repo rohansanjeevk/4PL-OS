@@ -40,7 +40,8 @@ export interface Finding {
   explainedBy?: string;
   internal: boolean;
   estimate: boolean;
-  sids: string[]; // the slice's shipments this week, worst first
+  sids: string[]; // the worst eight of the slice's shipments this week
+  all: string[]; // every shipment in the slice this week
 }
 
 /** Benjamini-Hochberg: which of these p-values to keep at the given false discovery rate. */
@@ -88,7 +89,7 @@ export function scan(rows: Row[], now: number, opts: { internal?: boolean; measu
   const cur = rows.filter((r) => r.deliveredAt >= cut && r.deliveredAt < now);
   const base = rows.filter((r) => r.deliveredAt >= from && r.deliveredAt < cut);
   const ms = (opts.measures ?? SCAN_MEASURES).map((id) => MEASURE[id]).filter((m) => m && (opts.internal || !m.internal));
-  const cand: Omit<Finding, 'impact' | 'effect' | 'sids'>[] = [];
+  const cand: Omit<Finding, 'impact' | 'effect' | 'sids' | 'all'>[] = [];
   const rowsOf = new Map<string, [Row[], Row[]]>();
   const slices: { dim: string | null; key: string; label: string; a: Row[]; b: Row[] }[] = [{ dim: null, key: '', label: 'All shipments', a: cur, b: base }];
   for (const d of SCAN_DIMS) {
@@ -134,7 +135,7 @@ export function scan(rows: Row[], now: number, opts: { internal?: boolean; measu
       const m = MEASURE[c.measure];
       const [a] = rowsOf.get(`${c.dim}|${c.key}`)!;
       const rel = Math.min(2, Math.abs(c.delta) / Math.max(Math.abs(c.before.value), m.kind === 'rate' ? 0.05 : 1e-9));
-      return { ...c, impact: a.length * rel, effect: effectOf(m, a, c.delta), sids: worst(m, a) };
+      return { ...c, impact: a.length * rel, effect: effectOf(m, a, c.delta), sids: worst(m, a), all: a.map((r) => r.id) };
     });
   // a wider finding is explained by a narrower one of the same measure and direction when taking the narrower
   // slice's shipments out leaves no real change: it is folded under the narrower one

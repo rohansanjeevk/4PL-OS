@@ -4,6 +4,8 @@ import type { Filter } from '@/kernel/analytics';
 import type { ShipmentState } from '@/kernel/types';
 import { MEASURE, OTHER_DEFINITIONS, VERDICT_TEXT, buildRows } from '@/kernel/metrics';
 import { BASE_D, WEEK_D, headline, scan, type Finding } from '@/kernel/changes';
+import { POOR, dataQuality, trust } from '@/kernel/dataquality';
+import { PARTY } from '@/kernel/ref';
 import { Btn, cx, Empty } from './bits';
 import { Def } from './Explore';
 import { useUi } from './Shell';
@@ -25,6 +27,7 @@ export function ChangesView({ f, ships, onExplain }: { f: Filter; ships: Map<str
   const rows = useMemo(() => buildRows({ ...f, from: now - (WEEK_D + BASE_D) * D, to: now }, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf), [f, now, ships, k.exceptions, k.contractFor, k.orders, k.loads, revenueOf]);
   const found = useMemo(() => scan(rows, now, { internal: true }), [rows, now]);
   const h = headline(found);
+  const dq = useMemo(() => dataQuality(ships.values(), now), [ships, now]);
   const sim = k.workspace === 'sandbox';
   const card = (x: Finding) => {
     const id = `${x.measure}|${x.dim}|${x.key}`;
@@ -46,6 +49,10 @@ export function ChangesView({ f, ships, onExplain }: { f: Filter; ships: Map<str
         </div>
         <div className="text-muted">That is {x.effect}.</div>
         {x.explainedBy && <div className="mt-1 text-[12px] text-muted">Explained by {x.explainedBy}: without those shipments there is no real change here.</div>}
+        {(() => {
+          const t = trust(x.all.map((sid) => ships.get(sid)).filter((s): s is ShipmentState => !!s), dq.carrier);
+          return t.warn ? <div className="mt-1 text-[12px] text-amber">Rests mostly on data scoring under {POOR} ({t.poor.map((p) => PARTY[p]?.name ?? p).join(', ')}): check Data quality before acting on it.</div> : null;
+        })()}
         <div className="mt-1.5 flex flex-wrap gap-2">
           <Btn kind="line" onClick={() => onExplain(x.measure)}>
             Explain {m.short.toLowerCase()}
