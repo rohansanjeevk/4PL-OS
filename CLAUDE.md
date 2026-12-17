@@ -90,12 +90,16 @@ are the only things they have in common.
   request whose description says `Closes #<issue>`; merging closes the issue. Remove `in progress` if you
   stop without finishing, and say where you got to in a comment.
 - **Merging:** a session merges its own pull request once CI is green, unless the owner has asked to review
-  it first. `main` requires the five CI checks to pass and the branch to be up to date with `main`. The
-  owner's account can bypass the rule, and both sessions use it, so the rule only holds if neither session
-  bypasses it: never `gh pr merge --admin`, and never push code straight to `main`. The one exception is the
+  it first. `main` requires the five CI checks to pass; it does not require the branch to be up to date with
+  `main`. The owner's account can bypass the rule, and every session uses it, so the rule only holds if no
+  session bypasses it: never `gh pr merge --admin`, and never push code straight to `main`. The one exception is the
   small docs commit that records a published version in STATUS and CHANGELOG, which may still go straight to `main`.
-- **Keeping merges moving:** `main` moves every few minutes, so merge `main` in only when GitHub says the branch
-  is behind or conflicting, then merge as soon as the checks go green. Never add your item to a running list in
+- **Auto-merge:** as soon as your pull request is open, turn on auto-merge with squash and move on; GitHub
+  merges it once the five checks pass. `gh pr merge <n> --auto --squash`, or where only the REST API works,
+  `gh api -X PUT repos/{owner}/{repo}/pulls/<n>/ccr/auto_merge -f merge_method=squash`. Do not chase `main`:
+  merge `main` in only when GitHub reports a conflict. If you cannot turn on auto-merge, merge it yourself
+  (squash) once the checks are green. If `main` goes red after a merge, the session whose pull request broke
+  it fixes it first. Never add your item to a running list in
   this file: that line becomes a conflict for every open pull request.
   `docs/CHANGELOG.md` and `docs/STATUS.md` merge with git's union driver (`.gitattributes`), so when you merge
   `main` in locally, both sides' added lines are kept; check the result reads in order.
@@ -143,7 +147,7 @@ the only common ground.
   without saying so on that pull request.
 - **Branches** are `claude/<issue>-<slug>`. It opens a pull request with `Closes #<issue>` and the
   `third builder` label, and **merges only its own pull requests**, by the rules under "Merging" above: CI
-  green, branch up to date with `main` (it merges `main` in, never rebases), squash merge, never `--admin`.
+  green (auto-merge on; it merges `main` in only on a conflict, never rebases), squash merge, never `--admin`.
   It never merges another session's pull request, never pushes to `main` and never force-pushes another
   session's branch.
 - **It stays out of** migrations, secrets and env files, deployment and CI deployment settings, and
@@ -160,7 +164,7 @@ way as the third builder, with its own label.
   prefers issues at the end of the backlog or in an area nobody else has open. **Artifact and code sessions and the
   third builder: skip any issue carrying `fourth builder`**; the fourth builder skips issues carrying `third builder`.
 - Every other rule under "The third builder" holds for it: `claude/<issue>-<slug>` branches, `Closes #<issue>`,
-  merging only its own pull requests once CI is green and the branch is up to date with `main`, never `--admin`,
+  merging only its own pull requests once CI is green (auto-merge, as under "Merging"), never `--admin`,
   and staying out of migrations, secrets, deployment and Supabase or Cloudflare configuration.
 
 ## Codex (ChatGPT)
@@ -170,8 +174,9 @@ ChatGPT, working through its GitHub connector, is another builder. It labels its
 - **It marks what it takes** with the `codex` label plus `in progress`, and a comment on the issue saying Codex
   (ChatGPT) took it. When it has no existing issue to take, it files one first with those labels.
 - **Branches** are `codex/<issue>-<slug>`. Its pull requests say `Closes #<issue>` and carry the `codex` label.
-- Every other rule under "The third builder" holds for it: merging only its own pull requests once CI is green and
-  the branch is up to date with `main` (merge `main` in, never rebase), squash merge, never `--admin`, never
+- Every other rule under "The third builder" holds for it: merging only its own pull requests once CI is green
+  (auto-merge where its connector allows it; merge `main` in only on a conflict, never rebase), squash merge,
+  never `--admin`, never
   pushing to `main`, and staying out of migrations, secrets and env files, deployment and Supabase or Cloudflare
   configuration. An issue that needs a migration is left for the code session.
 - If its connector cannot add labels, comment or merge, it tells the owner, who claims or merges for it.

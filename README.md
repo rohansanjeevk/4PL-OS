@@ -9,7 +9,7 @@ rates, duty tables and emission intensities all come from a seeded simulator or 
 on screen. Carrier names are real company names used as labels; nothing here describes their actual
 performance.
 
-**Current version: 0.56.0 (17 December 2026).** Every change is in [`docs/CHANGELOG.md`](docs/CHANGELOG.md);
+**Current version: 0.57.0 (17 December 2026).** Every change is in [`docs/CHANGELOG.md`](docs/CHANGELOG.md);
 what is being worked on now is in [`docs/STATUS.md`](docs/STATUS.md) and the open issues.
 
 ## Two ways it runs
@@ -83,6 +83,7 @@ otherwise.
 | Forecast and space | Volume per lane week by week with its range, space held with carriers and minimum commitments |
 | Stock at risk | Order lines that will arrive after the site needs them |
 | Stock by site | What is held at each site, days of cover with its range, what is on its way and when, transfers and replenishments suggested for a person to approve, and site capacity |
+| Stock and transport cost | For each lane and mode: contract cost, door-to-door transit and its spread, the safety stock that spread needs for a chosen service level and the stock in transit, the cost of holding both, and the total a year, with the value of a unit and the holding rate entered per client or item as assumptions |
 | Dock appointments | A slot on a dock for each delivery, moved when the arrival time moves, with waiting and detention measured at the gate |
 | Carriers and suppliers | Insurance, licences and certificates with expiry; a carrier with a lapsed document cannot be booked until an admin lifts the block; onboarding checklists and supplier performance |
 | Client handling instructions | Written once per client, site, lane or item and shown at the step they apply to; a person ticks each one, and missed instructions are counted |
@@ -131,6 +132,7 @@ otherwise.
 | Forecasts | The next 8 weeks of on time, delay, exceptions, cost, emissions and volume per client, lane and carrier, with ranges from past errors and how often past ranges held |
 | Targets | A target on any measure for the book, a client, lane or carrier, and whether the forecast says it will be met |
 | Freight spend | Where approved carrier spend goes, charges with no contract basis, and contract rates against a market index typed in by hand |
+| Peers | Each lane, carrier and client ranked among like-for-like peers, with a range |
 
 ### The system itself
 
@@ -483,8 +485,10 @@ Authorization: Bearer <your Supabase access token, or a feed key>
   team key only to someone you would add as a viewer; anyone outside the team gets a client key. A key lasts 1 to 730 days (365 by default), records when it was last used
   (`feed_keys_list(team)`) and stops working at once when revoked (`revoke_feed_key(id)`); a revoked, expired or
   unknown key gets 401. The function checks the key through security-definer database functions that return
-  only what its scope allows, so it still holds no key but the public one. Until the admin screen (#191) is built,
-  make a key in the Supabase SQL editor, e.g. `select create_feed_key('<team id>', 'Power BI', 'team');`. In
+  only what its scope allows, so it still holds no key but the public one. An admin makes, copies and revokes
+  keys in **Sim & data → Feed keys for Power BI** (#191): the key is shown once, the list shows when each was last
+  used, and the feed address is there to copy. The SQL editor still works, e.g.
+  `select create_feed_key('<team id>', 'Power BI', 'team');`. In
   Power BI: Get data → Web → Advanced, the feed URL with `table=…&format=csv`, and an `Authorization` header
   of `Bearer fk_…`.
 - **Live only.** Practice data from the sandbox never enters. Emissions are labelled as estimates, and the

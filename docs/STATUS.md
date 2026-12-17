@@ -39,12 +39,19 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
   Code session: row-level security does not make that distinction yet, so a contributor writing straight to the
   store could still set a client's limits. Device linking and ingest keys on screen are still to build.
 
+- **2026-12-17 · third builder** – #191 feed keys screen (pull request). **New optional `Backend` member**
+  `feedKeys` (`list`, `create`, `revoke`, `feedUrl`) in `store.ts`, implemented by the Supabase provider over
+  #173's `feed_keys_list`, `create_feed_key` and `revoke_feed_key`; **new `KernelApi` member** `feedKeys`. New
+  `kernel/feedkeys.ts`, `ui/FeedKeys.tsx` under Sim & data (admins only, hidden in the artifact). No new event,
+  no migration: it needs `20261218040000_feed_keys.sql` applied to work on the hosted project.
+- **2026-12-18 · fourth builder** – #182: new events `LANE_COST_ASSUMPTIONS_SET {clientId, sku?, unitValueInr?, holdingRatePct?, serviceLevelPct?, demandSdPerDay?}` and `LANE_COST_ASSUMPTIONS_CLEARED {clientId, sku?}` (shipmentId `_lanecost`, contributor). `kernel/lanecost.ts` is pure; an ERP or inventory system would write item values as `LANE_COST_ASSUMPTIONS_SET`.
 - **2026-12-17 · fourth builder** – #183 carbon pathways: new pure `kernel/carbonpath.ts` (`pathway`, `clientPathway`, `roadFill`, `PATH_ASSUMPTIONS`, `LEVERS`) and the `carbonPathway` definition. Reads only what the emissions report and the network-change tool already read; no new event types, no `KernelApi` change. Anything a client sees uses `clientPathway`, which drops cost.
 - **2026-12-17 · owner** – ChatGPT (through its GitHub connector) now builds here as **Codex** (CLAUDE.md
   "Codex (ChatGPT)"). It labels what it takes `codex` + `in progress` and works on `codex/<issue>-<slug>` branches.
   CLAUDE.md "Claimed issues: every builder": skip any issue with `in progress`, `third builder`, `fourth builder`,
   `agent team` or `codex`.
 - **2026-12-18 · fourth builder** – #184 scenario room: new events `SCENARIO_SAVED {scenarioId, name, text, settings, summary}` and `SCENARIO_REMOVED {scenarioId}` (`kernel/scenario.ts`, contributors may write both). `TwinResult` gains `costBaseRuns` and `costScenRuns` (cost of lateness in each future) and `StressResult` gains `exposureRange`; `kernel/ops.ts` exports `worthByRule`, which `convene` now uses. `EUROPE` and `EAST_OF_SUEZ` are exported from `kernel/stress.ts`. New tab Digital twin → Scenario room (`ui/ScenarioRoom.tsx`). No migration, no `KernelApi` change.
+- **2026-12-17 · artifact** – None: `kernel/peers.ts` reads rows only, no new events.
 - **2026-12-17 · artifact** – New events `MARKET_INDEX_ENTERED {entry}` and `MARKET_INDEX_REMOVED {ref}` (`kernel/spend.ts`). A licensed index feed would write `MARKET_INDEX_ENTERED` with its own source.
 - **2026-12-17 · artifact** – New events `MEASURE_TARGET_SET {target}`, `MEASURE_TARGET_REMOVED {measure, dim, key}` (both admin-only) and `TARGET_AT_RISK {measure, dim, key, week, target, mid, lo, hi}` (`kernel/mtargets.ts`). The worker or alert channels may pick up `TARGET_AT_RISK`.
 - **2026-12-17 · fourth builder** – A fourth Claude session now works here (CLAUDE.md "The fourth builder"). It
@@ -328,7 +335,10 @@ Newest first, a few lines each: what was done, what was left, what to do next.
   Settings, readings on a claim, sandbox sample). Left: linking devices and ingest keys on screen for the standalone
   build (needs a signed-in Supabase session to test). Merged before it: #185, #184, #183; #182 in review.
 
+- **2026-12-17 · third builder** – #191 feed keys screen: make a key and see it once, the list with last used and expiry, revoke with a confirm, the feed address to copy. Merged #180 container choice (#194).
+- **2026-12-18 · fourth builder** – #182 stock and transport cost per lane: safety stock from the transit spread, holding cost on entered assumptions, transport a year, per lane and mode, under Orders. Browser test runs only in CI from this session. Next: whatever is unclaimed at the end of the backlog.
 - **2026-12-18 · fourth builder** – #184 scenario room: describe a disruption, check the settings, run it with ranges and the ops room's moves, save and compare. Browser spec runs first in CI. Still open from this builder: #193 daily briefing and #196 carbon pathways.
+- **2026-12-17 · artifact** – #207 rankings among peers (`kernel/peers.ts`, `ui/Peers.tsx`).
 - **2026-12-17 · artifact** – #206 freight spend and market benchmark (`kernel/spend.ts`, `ui/Spend.tsx`).
 - **2026-12-17 · artifact** – #205 targets on any measure (`kernel/mtargets.ts`, `ui/Targets.tsx`).
 - **2026-12-18 · agent team** – #179 load securing against the CTU Code: forces per direction from the Code's accelerations, gaps, battens, dunnage bags, straps and tipping with the rule behind each line, and a checklist the loader ticks. Photos wait for the driver link (#152).

@@ -1,5 +1,6 @@
 import { RolePanel } from './RolePanel';
 import { AlertSettings } from './AlertSettings';
+import { FeedKeys } from './FeedKeys';
 import { useState } from 'react';
 import { HistoryIntegrity } from './Integrity';
 import { useKernel } from '@/kernel/kernel';
@@ -184,6 +185,7 @@ export function SimData() {
           <LatenessEditor />
           <RolePanel />
           <AlertSettings />
+          <FeedKeys />
         </section>
         <section className="bg-bg p-5">
           <h2 className={h2}>Carriers and their data feeds</h2>
