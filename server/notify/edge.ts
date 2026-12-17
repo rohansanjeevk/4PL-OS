@@ -5,6 +5,7 @@
 //                            The token is the only credential: one person, one plan, one use, 72 hours.
 //
 // The worker uses `restNotifyStore` to find who to tell and to keep the notification log.
+import type { Channel, ChannelStore } from './channels';
 import { supa, type Env } from '../ai/handler';
 import type { KernelEvent } from '../../src/kernel/types';
 import type { RawDoc } from '../../src/kernel/store';
@@ -51,6 +52,26 @@ export function restActStore(env: Env): ActStore {
     async insertEvents(teamId, events: KernelEvent[]) {
       const rows = events.map((e) => ({ team_id: teamId, collection: 'events', id: e.id, data: { kind: 'event', event: e } }));
       await ok(await supa(env, '/rest/v1/docs?on_conflict=team_id,collection,id', { method: 'POST', headers: { prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify(rows) }), 'docs insert');
+    },
+  };
+}
+
+/** The team's Slack and Teams channels, and the log of posts to them. */
+export function restChannelStore(env: Env): ChannelStore {
+  return {
+    async channels(teamId) {
+      const r = await ok(await supa(env, `/rest/v1/team_channels?select=kind,url&team_id=eq.${q(teamId)}`), 'channels');
+      return (await r.json()) as Channel[];
+    },
+    async insertPost(row) {
+      const r = await ok(
+        await supa(env, '/rest/v1/notifications?on_conflict=team_id,user_id,channel,kind,ref&select=id', { method: 'POST', headers: { prefer: 'resolution=ignore-duplicates,return=representation' }, body: JSON.stringify({ ...row, user_id: null }) }),
+        'channel post insert',
+      );
+      return ((await r.json()) as { id: string }[])[0]?.id ?? null;
+    },
+    async updatePost(id, patch) {
+      await ok(await supa(env, `/rest/v1/notifications?id=eq.${q(id)}`, { method: 'PATCH', headers: { prefer: 'return=minimal' }, body: JSON.stringify(patch) }), 'channel post update');
     },
   };
 }

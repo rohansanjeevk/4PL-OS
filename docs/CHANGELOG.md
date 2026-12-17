@@ -30,6 +30,14 @@ Published artifact version: `1797495114-2c3e`. Closes #126.
 - **Quarterly review** (Client updates → Quarterly review): the client's own results against its own contract from the dashboard's measures, with ranges, the change on the quarter before as judged by `change()`, late deliveries, exceptions, penalties and credits, emissions as an estimate, and the contract dates. No cost, revenue or margin. Copied or created as a Claude Doc by a person; nothing is sent.
 - Defined as `contractPenalty` and `contractRenewal` in `kernel/metrics.ts`. Two steps added to the Clients tour. The report preview now shows an italic note as italic.
 - Tests: `clientcontracttest` (42 assertions) and `clientcontracts.spec.ts`.
+## Container and truck loading (2026-12-17, third builder)
+
+Closes #128. First published in the artifact with 0.44.0.
+
+- **Orders → Loading**: a packing plan for each group of orders that could travel together and each load being planned or tendered, with a floor plan per unit, fill by volume, weight and floor (lowest and highest unit as the range), axle loads or container balance, and checks. The plan is a floor plan of stacked columns, not a full 3D search.
+- The consolidation finder's cards say whether a group fits the units its saving was priced on.
+- `kernel/loading.ts` is pure and writes no events. Package sizes and axle allowances are sample figures, and the screen says so.
+- Defined as `loadFill`, `loadBalance` and `loadCostPerPiece` in `kernel/metrics.ts`. Tests: `loadingtest` and `loading.spec.ts`.
 
 ## 0.43.0 – trade compliance (2026-12-17)
 
@@ -57,6 +65,14 @@ Closes #135.
 - **The phone page** `pod.html`: photo, receiver's name, signature, location only if allowed. Kept on the phone until sent, retried when back online. Opening the page with no signal at all does not work yet (no service worker).
 - **Recorded as events, never guessed.** New event `POD_CAPTURED` (files with SHA-256, capture and receipt times), `POD_UPLOADED`, and the delivery actual through the carrier tracking rule; anything that does not fit goes to the intake queue. New source `driver`.
 - Evidence cannot be replaced once recorded; a retry writes nothing; the client copy leaves out the photo, name and location. Backend test `pod.test.ts` (5 tests). The button to make a link is #152.
+
+## Alerts to Slack and Teams (2026-12-17, code session)
+
+Part of #104.
+
+- **One message per drafted plan to each team channel,** through its incoming webhook: the plan, how many moves, the late forecast and a link to the ops room. No costs and no approve link, because a channel can be shared.
+- `set_team_channel` (admins; Slack and Teams webhook addresses only) and `team_channel_status` (members; never shows the address). Posts are logged in `notifications` and counted in `worker_runs.channel_posts`.
+- Tests: `channeltest` (17 checks) and `tests/backend/channels.test.ts` (4 tests). The settings screen is #160.
 
 ## Production basics, part 1: monitoring and the auditor's log (2026-12-17, code session)
 

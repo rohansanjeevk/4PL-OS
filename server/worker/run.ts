@@ -25,6 +25,7 @@ import { trackShipments } from '../carriers/track';
 import { processDrop, type EdiStore } from '../edi/drop';
 import { writeBookings, type OutboxStore } from '../edi/booking';
 import { flushWaiting, notifyPlan, type NotifyStore, type Sender } from '../notify/notify';
+import { postPlan, type ChannelStore, type Poster } from '../notify/channels';
 
 export type Ask = (prompt: string, signal?: AbortSignal) => Promise<unknown>;
 
@@ -59,6 +60,8 @@ export interface RunRow {
   booking_messages?: number;
   /** people told about the plans drafted in this run (recorded as held while there is no email provider) */
   notified?: number;
+  /** messages posted to the team's Slack or Teams channels */
+  channel_posts?: number;
   detail?: string;
 }
 
@@ -79,7 +82,7 @@ export interface WorkerOptions {
   /** booking messages out (server/edi/booking): where to write them and our interchange id; none means none */
   outbox?: { store: OutboxStore; sender: string };
   /** alerts (server/notify): who to tell about drafted plans, and how; none means no alerts */
-  notify?: { store: NotifyStore; appUrl: string; sender: Sender | null };
+  notify?: { store: NotifyStore; appUrl: string; sender: Sender | null; channels?: { store: ChannelStore; post: Poster } };
 }
 
 const PLAN_EVERY = 3 * D; // as the ops room in the browser: one plan per incident in three days
@@ -220,6 +223,15 @@ export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | nul
         for (const plan of drafted) row.notified += await notifyPlan(opts.notify.store, teamId, plan, { now, appUrl: opts.notify.appUrl, sender: opts.notify.sender });
       } catch (e) {
         row.detail = `${row.detail ? `${row.detail} ` : ''}Alerts: ${scrub(e)}`.slice(0, 500);
+      }
+      const ch = opts.notify.channels;
+      if (ch) {
+        try {
+          row.channel_posts = 0;
+          for (const plan of drafted) row.channel_posts += await postPlan(ch.store, ch.post, teamId, plan, opts.notify.appUrl);
+        } catch (e) {
+          row.detail = `${row.detail ? `${row.detail} ` : ''}Channels: ${scrub(e)}`.slice(0, 500);
+        }
       }
     }
   } catch (e) {
