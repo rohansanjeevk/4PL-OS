@@ -57,6 +57,7 @@ import { monthOf } from '@/kernel/monthend';
 import { slaBudget, targetFor } from '@/kernel/slabudget';
 import { emissions, fmtKg, HUB_KG_PER_T, INTENSITY, type Emissions } from '@/kernel/carbon';
 import { clientReport, modalShift, projectEmissionTargets, targetStatus, trend } from '@/kernel/carbonreport';
+import { DEFAULT_PATH_SETTINGS, PATH_ASSUMPTIONS, clientPathway, pathway } from '@/kernel/carbonpath';
 
 function EmissionsView({ em, extra }: { em: Emissions; extra?: React.ReactNode }) {
   if (!em.shipments) return <Empty title="No deliveries in this period">Emissions are counted for shipments delivered in the selected range. Widen the range, or backfill history in Sim &amp; data.</Empty>;
@@ -780,13 +781,31 @@ function buildReport(clientId: string, a: A, f: Filter, k: ReturnType<typeof use
       lines.push('');
       lines.push('Estimates at your volume and typical weight in this period. Legs before and after are assumed unchanged.');
     }
+    if (tgt) {
+      // client-safe: clientPathway drops every cost field (#183)
+      const pw = clientPathway(pathway(shipsAll, clientId, k.now, tgt, DEFAULT_PATH_SETTINGS, k.rateCards, k.loads));
+      const lastM = pw.months[pw.months.length - 1];
+      if (pw.shipments && lastM && pw.goal != null) {
+        lines.push('');
+        lines.push('### A pathway to your target');
+        lines.push(`With all four levers below, your intensity would go from ${pw.current.kg} g per tonne-km now to ${lastM.projected.kg} g (likely ${lastM.projected.lo} to ${lastM.projected.hi} g) by ${new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(lastM.month)}, against a goal of ${pw.goal} g: ${pw.meets ? 'enough to meet the target' : `${+(lastM.projected.kg - pw.goal).toFixed(1)} g short of it`}.`);
+        lines.push('');
+        lines.push('| Lever | Saved a month | Likely range | Full effect after | Transit change |');
+        lines.push('| --- | --- | --- | --- | --- |');
+        for (const l of pw.levers) lines.push(`| ${l.label} (${l.scope}) | ${fmtKg(l.savedKgMonth.kg)} CO2e | ${fmtKg(l.savedKgMonth.lo)} to ${fmtKg(l.savedKgMonth.hi)} | ${l.rampMonths} ${l.rampMonths === 1 ? 'month' : 'months'} | ${l.transitDays == null ? 'not measured' : `${l.transitDays > 0 ? '+' : ''}${l.transitDays} days`} |`);
+        lines.push('');
+        for (const l of pw.levers) lines.push(`- **${l.label}.** ${l.assumption}`);
+        lines.push('');
+        lines.push(`Estimates from your last ${PATH_ASSUMPTIONS.windowDays} days of deliveries, with volume and the mix of lanes held at that level. Each lever works on what the ones before it leave, so no tonne is counted twice.`);
+      }
+    }
   }
   lines.push('');
   lines.push('## How these figures are calculated');
   for (const id of ['onTime', 'delay', 'co2']) lines.push(`- **${MEASURE[id].name}.** ${MEASURE[id].definition}`);
   if (risk.lines.length) lines.push(`- **${OTHER_DEFINITIONS.stockAtRisk.name}.** ${OTHER_DEFINITIONS.stockAtRisk.definition}`);
   if (lo.lines) lines.push(`- **${OTHER_DEFINITIONS.lineOtif.name}.** ${OTHER_DEFINITIONS.lineOtif.definition}`);
-  if (em.shipments) for (const id of ['emissionsReport', 'emissionsTarget', 'modalShift']) lines.push(`- **${OTHER_DEFINITIONS[id].name}.** ${OTHER_DEFINITIONS[id].definition}`);
+  if (em.shipments) for (const id of ['emissionsReport', 'emissionsTarget', 'modalShift', ...(clientId && projectEmissionTargets(k.events).has(clientId) ? ['carbonPathway'] : [])]) lines.push(`- **${OTHER_DEFINITIONS[id].name}.** ${OTHER_DEFINITIONS[id].definition}`);
   return lines.join('\n');
 }
 
