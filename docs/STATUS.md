@@ -32,6 +32,16 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-17 · fourth builder** – A fourth Claude session now works here (CLAUDE.md "The fourth builder"). It
+  labels what it takes `fourth builder` + `in progress`, works on `claude/<issue>-<slug>` branches and merges its own
+  pull requests by the same rules as the third builder. Skip issues with that label.
+- **2026-12-17 · fourth builder** – #185 daily briefing (pull request): new `kernel/briefing.ts` (pure, no events)
+  and `ui/Briefing.tsx`, shown at the top of the Tower (`Overview.tsx`). New `briefingProse` in `kernel/ai.ts` and
+  the `briefing` definition in `metrics.ts`. It reads `k.events`, shipments, exceptions, plans, staging, tenders,
+  handovers, notices, carrier and client invoices, claims and lane tenders; a new decision queue that should show
+  in the briefing is a new item in `buildBriefing`. Reading state is kept in local storage
+  (`fourpl.briefing.read.<me>`, `fourpl.briefing.role.<me>`). No new event types, no `KernelApi` change and no
+  migration. The worker preparing it in the standalone app (as #185 says) is left for the code session.
 - **2026-12-17 · third builder** – #12 client portal, client half (pull request; the carrier half waits on the
   owner's decision on carrier accounts, so #12 stays open). **Changed sign-in**: `ui/SignIn.tsx` now checks
   `client_members` when a person has no `memberships`, and shows `ui/ClientPortal.tsx` in place of the app; the

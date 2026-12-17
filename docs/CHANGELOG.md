@@ -2,6 +2,24 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Daily briefing per role (2026-12-17, fourth builder)
+
+Closes #185. Both forms of the product; in the Claude artifact it builds when the Tower opens.
+
+- **A daily briefing at the top of the Tower**: what changed since you last read it (or in the last 16 hours),
+  what waits on a decision today, and what the OS did on its own, each as a figure that opens the screen it comes
+  from (deliveries and late shipments open the shipment list filtered to them).
+- **For your role**: operations (exceptions past their clock or due within 24 hours, ops room plans, intake,
+  tenders, handovers), account manager (client delay updates due, shipments running late, open claims, client
+  invoices in draft) or admin (client invoices and credit notes, carrier invoices, lane tenders, plans). It opens
+  on admin for admins and operations for everyone else; the choice is kept in the browser.
+- **Worded by rules, or by Claude on request.** Claude gets only the figures; a wording that brings in a number
+  the figures do not hold is refused and the rule-written text stays. Sandbox figures are labelled simulated.
+- "Mark as read" folds it to one line until the next period; how and when you read it is kept in this browser.
+- New `kernel/briefing.ts`, `ui/Briefing.tsx`, `briefingProse` in `kernel/ai.ts` and one definition
+  (`briefing`) in `metrics.ts`. No new event types, no `KernelApi` change, no migration. Test: `briefingtest`.
+- Left for the code session: the scheduled worker preparing the briefing in the standalone app.
+
 ## Client portal (2026-12-17, third builder)
 
 Part of #12: the client half. Standalone only, signed in to Supabase; the Claude artifact has no client users.

@@ -435,6 +435,25 @@ ${facts.slice(0, 12000)}`,
   }
 }
 
+// ---------- daily briefing (#185) ----------
+/** Claude's wording of a person's daily briefing, from the facts only. The caller refuses a text that brings in a new number (briefing.ts `newNumbers`). */
+export async function briefingProse(facts: string, signal?: AbortSignal): Promise<string> {
+  const sample = await getSample();
+  if (!sample) throw new AiError('unavailable', aiMessage('unavailable'));
+  try {
+    const r = await sample(
+      `Write a short morning briefing for one person at a 4PL control tower, for the role named in the facts. Three or four plain sentences: what changed in the period, what waits on their decision today (most urgent first), and what the system did on its own. Use only the facts below and only the numbers in them, written as digits; do not invent causes, names, references or figures, and do not add up figures. If the data is simulated, say so in the last sentence. Plain text, no markdown, no greeting.
+
+FACTS:
+${facts.slice(0, 6000)}`,
+      { signal, cache: false },
+    );
+    return String(r.text).trim().slice(0, 1200);
+  } catch (e: any) {
+    throw new AiError(e?.code ?? 'upstream_error', aiMessage(e?.code ?? 'upstream_error'));
+  }
+}
+
 // ---------- radar incident brief ----------
 export async function incidentBrief(facts: string, signal?: AbortSignal): Promise<string> {
   const sample = await getSample();
