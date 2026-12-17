@@ -134,6 +134,12 @@ Closes #184.
 - The twin now keeps the cost of lateness in each future, so the stress test gives a range on cost too
   (`StressResult.exposureRange`). The ops room's rule for a move worth making is shared as `worthByRule`.
   Figure defined once as `scenarioImpact`; tests in `scenariotest` and `tests/browser/scenario.spec.ts`.
+## KPI tree for leadership (#208) (2026-12-17)
+
+Closes #208.
+
+- Analytics → KPI tree: the on-time rate, exceptions, cost per kg (internal) and emission intensity (an estimate) for the period, broken down by mode and then carrier or lane, the on-time rate also by journey stage and cost also by approved spend per charge type. Each line shows the catalogue's value with its range and the change verdict against the period before, and opens the shipments behind it. A client-safe version leaves out cost and charges. The Analytics tabs now wrap onto full rows.
+
 ## Rankings among peers (#207) (2026-12-17)
 
 Closes #207.
