@@ -153,6 +153,7 @@ export type KernelEvent =
   | (Base & import('./instructions').InstructionEvent)
   | (Base & import('./scenario').ScenarioEvent)
   | (Base & import('./sensors').SensorEvent)
+  | (Base & import('./overrides').OverrideEvent)
   | (Base & {
       type: 'EXC_RESOLVE';
       exceptionId: string;

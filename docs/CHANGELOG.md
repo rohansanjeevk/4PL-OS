@@ -45,6 +45,11 @@ Closes #244.
 Closes #245.
 
 - Every shipment in transit shows an 80% range around its predicted delivery, from adaptive conformal prediction over the OS's own past errors (the predicted delivery replayed from the log at four points of each delivered shipment's journey), by mode and how far ahead. Walking the deliveries in time order, each prediction's range comes only from earlier errors and the level is nudged after every outcome, so coverage holds when the network drifts. Prediction quality shows the record (on the simulated history 79%, 75% to 82%, aimed at 80%) beside a fixed range built once (66% on the latest deliveries), per mode, with ranges.
+## Learning from overrides (#246) (2026-12-17)
+
+Closes #246.
+
+- Ops room: every move a person turned down can carry a reason, and the room counts what people approve of each kind of move in the plans they decided, with ranges and the latest reasons. Once a kind has 8 or more decisions and even the top of its range is under half, the room proposes it only where it pays back at least twice its cost, and says so in the plan. Fewer decisions change nothing; plans the room carried out alone do not count.
 
 ## True 3D loading with handling rules (2026-12-17, third builder)
 

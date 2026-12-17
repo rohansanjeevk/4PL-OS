@@ -4,6 +4,7 @@ import { useUi } from './Shell';
 import { AGENT, convene, DEFAULT_LIMITS, withinLimits, type AgentId, type Limits, type Msg, type Plan, type PlanState } from '@/kernel/ops';
 import { fitSteps, runTwin, type Mods } from '@/kernel/twin';
 import { frontier, revisedPlan, type FrontierPoint } from '@/kernel/frontier';
+import { acceptance, decidedMoves, PAYBACK } from '@/kernel/overrides';
 import type { LateCost } from '@/kernel/lateness';
 import { LEVER, resourceLabel } from '@/kernel/mitigate';
 import { getSample, gmailCreateDraft, sampleJson } from '@/kernel/ai';
@@ -80,6 +81,7 @@ export function Ops() {
           model,
           cost: k.lateCost,
           budgetInr: limits.perIncidentInr,
+          acceptance: acceptance(decidedMoves(k.plans, k.events)),
           capacity: caps ?? capacity[inc.id],
           me: k.me,
           ask: hasAi ? (prompt, signal) => sampleJson(prompt, { modelTier: 'default', cache: false, signal }) : null,
@@ -163,6 +165,7 @@ export function Ops() {
           </button>
         ))}
         <PlanAccuracyLine />
+        <Approvals />
         <Autonomy limits={limits} set={setLimits} />
       </aside>
 
@@ -471,6 +474,53 @@ function TradeOff({ plan }: { plan: PlanState }) {
     </div>
   );
 }
+const WHY = ['Too expensive for what it saves', 'The carrier or broker cannot be relied on for this', 'The client would not want it', 'Not needed: the shipment will be fine', 'Already handled another way'];
+/** A reason for turning down a move (#246), kept so the room can learn from it. */
+function WhyNot({ planId, moveId }: { planId: string; moveId: string }) {
+  const k = useKernel();
+  const given = useMemo(() => k.events.find((e) => e.type === 'MOVE_DECLINED' && (e as any).planId === planId && (e as any).moveId === moveId) as any, [k.events, planId, moveId]);
+  if (given) return <div className="mt-0.5 text-[11.5px] text-muted">Turned down: {given.reason}</div>;
+  if (!k.canWrite) return null;
+  return (
+    <select className="mt-1 h-6 max-w-full rounded-[4px] border border-line bg-raise px-1 text-[11.5px] text-muted" defaultValue="" aria-label="Why was this move turned down" onChange={(e) => e.target.value && k.record({ type: 'MOVE_DECLINED', planId, moveId, reason: e.target.value }, 'ops', `${planId}|${moveId}`)}>
+      <option value="">Turned down. Why? (optional)</option>
+      {WHY.map((w) => (
+        <option key={w}>{w}</option>
+      ))}
+    </select>
+  );
+}
+/** What people approve of the room's moves (#246). */
+function Approvals() {
+  const k = useKernel();
+  const acc = useMemo(() => acceptance(decidedMoves(k.plans, k.events)), [k.plans, k.events]);
+  if (!acc.length) return null;
+  return (
+    <div className="border-t border-line px-3 py-3 text-[12px]" aria-label="What people approve">
+      <div className="font-semibold">What people approve</div>
+      <div className="mt-0.5 text-[11.5px] text-muted">Of the moves the room proposed, in plans a person decided. A kind people keep turning down is proposed only where it pays back {PAYBACK} times its cost.</div>
+      <table className="tnum mt-1.5 w-full">
+        <tbody>
+          {acc.map((a) => (
+            <tr key={a.kind} className="border-b border-line2 align-top">
+              <td className="py-1">
+                {LEVER[a.kind].label}
+                {a.held && <div className="text-[11px] text-amber">held to a higher bar</div>}
+                {a.reasons.length > 0 && <div className="text-[11px] text-muted" title={a.reasons.join('\n')}>“{a.reasons[a.reasons.length - 1]}”</div>}
+              </td>
+              <td className="text-right">
+                {a.approved} of {a.n}
+                <div className="text-[11px] text-muted">
+                  {Math.round(a.lo * 100)}% to {Math.round(a.hi * 100)}%
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 function LateCostLine({ lc }: { lc: LateCost }) {
   return (
@@ -569,6 +619,7 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
                     {AGENT[a.by].name}: {a.reason || LEVER[a.kind].what}
                   </div>
                   {a.lateCost && <LateCostLine lc={a.lateCost} />}
+                  {done && !done.auto && !isDone && <WhyNot planId={plan.id} moveId={a.id} />}
                 </div>
               </li>
             );
