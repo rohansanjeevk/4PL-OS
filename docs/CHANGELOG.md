@@ -19,6 +19,7 @@ Closes #202.
   internal. Effects are estimates from a model and say so.
 - Tests: `factorstest` (worked examples for the fit and its ranges, a slow port found and its carrier not blamed)
   and `factors.spec.ts`.
+
 ## Pathways to a client's carbon target (2026-12-17, fourth builder)
 
 Closes #183. Both forms of the product.
