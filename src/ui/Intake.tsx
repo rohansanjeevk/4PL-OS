@@ -13,7 +13,7 @@ import type { MilestoneCode, Source } from '@/kernel/types';
 
 type Tab = 'inbox' | 'file' | 'document' | 'email';
 
-const SRC_LABEL: Record<Source, string> = { csv: 'File', email: 'Email', document: 'Document', manual: 'Manual', sim: 'Simulator', system: 'System', edi: 'EDI file', driver: 'Driver' };
+const SRC_LABEL: Record<Source, string> = { csv: 'File', email: 'Email', document: 'Document', manual: 'Manual', sim: 'Simulator', system: 'System', edi: 'EDI file', driver: 'Driver', sensor: 'Sensor' };
 
 export function Intake() {
   const k = useKernel();

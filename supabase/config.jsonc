@@ -514,6 +514,11 @@
       "verify_jwt": false,
       "entrypoint": "./functions/pod/index.ts"
     },
+    // cargo sensor readings (#186): the team's ingest key is the credential, checked in the code
+    "sensors": {
+      "verify_jwt": false,
+      "entrypoint": "./functions/sensors/index.ts"
+    },
     // the analytics feed (#37): it checks a sign-in token itself (auth/v1/user) or a feed key (#173), which is not
     // a JWT, so the platform's JWT check is off
     "feed": {
