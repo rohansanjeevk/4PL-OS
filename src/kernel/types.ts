@@ -144,6 +144,7 @@ export type KernelEvent =
   | (Base & import('./onboarding').OnboardingEvent)
   | (Base & import('./whtwin').WhEvent)
   | (Base & import('./instructions').InstructionEvent)
+  | (Base & import('./scenario').ScenarioEvent)
   | (Base & {
       type: 'EXC_RESOLVE';
       exceptionId: string;

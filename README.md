@@ -60,7 +60,7 @@ otherwise.
 | Area | What it does |
 |---|---|
 | Disruption radar | Finds port congestion, customs outages, rolled sailings and slipping carriers from network signals |
-| Digital twin | Learns delay behaviour from the log and runs Monte Carlo futures for what-if scenarios, a stress test and changes to the network |
+| Digital twin | Learns delay behaviour from the log and runs Monte Carlo futures for what-if scenarios, a stress test and changes to the network; a scenario room turns a disruption described in your own words into settings you check, then shows the impact with ranges and the recovery moves the ops room would make, and keeps saved runs to compare |
 | Ops room | Five AI agents build a costed recovery plan within capacity limits; a person approves it, and each incident is reviewed afterwards |
 | What worked last time | Past incidents like this one, and how the moves made then turned out |
 | Promise dates | A delivery date with the chance of meeting it |

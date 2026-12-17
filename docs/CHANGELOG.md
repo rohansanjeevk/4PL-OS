@@ -2,6 +2,27 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Scenario room (2026-12-18, fourth builder)
+
+Closes #184.
+
+- **Digital twin → Scenario room.** Describe a disruption in your own words ("Nhava Sheva closed for 10 days from
+  next Monday"). Claude, or a keyword reader when there is no AI, turns it into settings: what happens (a port,
+  customs, air capacity, roads, a carrier stopping or the Red Sea closing), where or which carrier, when, for
+  how long and how big. The reader never guesses a place or a carrier; what it could not read or had to assume
+  is listed, and Claude's reply is checked against the places and carriers the OS knows.
+- **Nothing runs until a person checks the settings** and presses Run. The settings are shown as what will be
+  simulated, with their assumptions, and can be corrected first.
+- **The result**, all simulated: extra late deliveries, days late and the cost of the delay, each with its 10th
+  to 90th percentile across the futures, the hardest-hit clients and weakest lanes; extra freight is an
+  estimate shown apart and not added. Then **what the ops room would do**: its levers priced under the scenario
+  for the 16 hardest-hit shipments, kept by its rule and chosen exactly within the incident budget and capacity
+  limits. When no move pays for itself, it says so.
+- **Saved scenarios** are events (`SCENARIO_SAVED`, `SCENARIO_REMOVED`) and show in a table to compare.
+- The twin now keeps the cost of lateness in each future, so the stress test gives a range on cost too
+  (`StressResult.exposureRange`). The ops room's rule for a move worth making is shared as `worthByRule`.
+  Figure defined once as `scenarioImpact`; tests in `scenariotest` and `tests/browser/scenario.spec.ts`.
+
 ## Feed keys for a scheduled refresh (2026-12-18, code session)
 
 Closes #173. Standalone only.
