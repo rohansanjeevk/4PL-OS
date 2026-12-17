@@ -65,6 +65,8 @@ export type OrderEvent =
   | { type: 'ORDER_CANCELLED'; orderId: string }
   | { type: 'LOAD_PLANNED'; load: LoadPlan }
   | { type: 'LOAD_CANCELLED'; loadId: string }
+  // a person picked the container option for a load before any tender went out (#180)
+  | { type: 'LOAD_EQUIPMENT_SET'; loadId: string; equipment: Equipment; was: string }
   | { type: 'TENDER_SENT'; tender: Tender }
   | { type: 'TENDER_RESPONSE'; tenderId: string; loadId: string; response: 'accepted' | 'rejected'; reason?: string; via: 'manual' | 'email' | 'sim' }
   | { type: 'TENDER_WITHDRAWN'; tenderId: string; loadId: string }
@@ -104,6 +106,12 @@ const ROAD_IN = [
   { type: '20 ft SXL (7 t)', cbm: 32, kg: 7000, perKm: 44, min: 7500 },
   { type: '32 ft MXL (15 t)', cbm: 62, kg: 15000, perKm: 62, min: 11000 },
 ];
+
+/** Usable volume and payload of one ocean container type, as the load builder counts them. */
+export function oceanUnit(type: string): { cbm: number; kg: number } {
+  const u = OCEAN_EQ.find((x) => x.type === type) ?? OCEAN_EQ[2];
+  return { cbm: u.cbm, kg: u.kg };
+}
 
 /** The payload one unit of this equipment carries, kg (a container or a truck); air has no units. */
 export function unitCapacityKg(eq: Equipment): number {
@@ -165,6 +173,13 @@ export function quote(partyId: string, leg: { mode: Mode; from: string; to: stri
   const km = distanceKm(leg.from, leg.to);
   const m = mult(partyId, `${leg.from}-${leg.to}`);
   const tm = mult(partyId, `${leg.from}-${leg.to}-t`, 0.9, 1.12);
+  if (leg.mode === 'ocean' && eq.type === 'LCL') {
+    // a share of a consolidator's box, by the revenue tonne: the larger of cbm and tonnes, at least one (#180)
+    const wm = Math.max(1, volumeCbm, weightKg / 1000);
+    const per = Math.round(((380 + km * 0.11) * m) / 16);
+    const rate = Math.round(per * wm);
+    return { partyId, rate, ccy: 'USD', rateInr: toInr(rate, 'USD'), transitH: leg.transitH * tm, basis: `${fmtMoney(per, 'USD')} per W/M × ${wm.toFixed(1)}` };
+  }
   if (leg.mode === 'ocean') {
     const per = Math.round((380 + km * 0.11) * m * (eq.type === '20GP' ? 0.62 : eq.type === '40GP' ? 0.94 : 1));
     const rate = per * eq.count;
@@ -320,6 +335,7 @@ export interface LoadState extends LoadPlan {
   shipmentId?: string;
   costInr: number; // accepted legs + best quote for the rest
   messages?: { legSeq: number; partyId: string; format: 'IFTMIN'; path: string; at: number }[]; // booking messages in the outbox, not sent
+  equipmentSet?: { by: string; at: number; was: string }; // a person chose the container option (#180); was: the label before
 }
 export type OrderStatus = 'Open' | 'Planned' | 'Tendering' | 'Covered' | 'Booked' | 'In transit' | 'Delivered' | 'Cancelled';
 export interface OrderState extends Order {
@@ -359,6 +375,16 @@ export function projectOrders(events: KernelEvent[], shipments: Map<string, Ship
       case 'LOAD_CANCELLED': {
         const l = loads.get((e as Ev<'LOAD_CANCELLED'>).loadId);
         if (l && l.status !== 'Booked') l.status = 'Cancelled';
+        break;
+      }
+      case 'LOAD_EQUIPMENT_SET': {
+        // only while the load is still being planned: tenders already sent were priced for the old equipment
+        const x = e as Ev<'LOAD_EQUIPMENT_SET'>;
+        const l = loads.get(x.loadId);
+        if (l && l.status === 'Planning' && l.legs.every((g) => g.tenders.length === 0) && x.equipment?.mode === l.equipment.mode) {
+          l.equipment = x.equipment;
+          l.equipmentSet = { by: e.actor, at: e.recordedAt, was: x.was };
+        }
         break;
       }
       case 'TENDER_SENT': {
