@@ -2,6 +2,12 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Lane heatmaps on the globe (#210) (2026-12-17)
+
+Closes #210.
+
+- Globe: colour every lane by median delay, on-time rate, exceptions, cost per kg (internal, not for viewers) or emission intensity (an estimate) over the last 30, 90 or 180 days. One hue in five even steps from the best lane to the worst, with a legend giving the values at each end; lanes with fewer than 3 shipments in grey. Hovering a lane shows its value with its range and the number of shipments; clicking opens the lane with every measure and its shipments.
+
 ## Analyst workbench (#209) (2026-12-17)
 
 Closes #209.
