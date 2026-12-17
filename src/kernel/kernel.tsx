@@ -9,9 +9,10 @@ import { evtId, hash, H, D } from './ids';
 import { LOC, PARTY } from './ref';
 import { toEvents, type Candidate, type StagingItem } from './intake';
 import type { MilestoneCode } from './types';
-import { buildEquipment, oneClient, nextToTender, projectOrders, scorecards, simResponse, tenderEvent, type LoadState, type Order, type OrderState, type Ranked, type Scorecard, type TenderState } from './orders';
+import { buildEquipment, oneClient, nextToTender, projectOrders, scorecards, simResponse, tenderEvent, type Equipment, type LoadState, type Order, type OrderState, type Ranked, type Scorecard, type TenderState } from './orders';
 import { bookLegs } from './sim';
 import { setFx, type Ccy } from './orders';
+import { BOX_TYPES, oceanLeg } from './boxchoice';
 import { practiceHistory } from './precedent';
 import { makeSeal } from './chain';
 import { docHits, projectDocs, type Doc, type Mismatch } from './docs';
@@ -103,6 +104,8 @@ export interface KernelApi {
   cancelOrder: (id: string) => Promise<void>;
   planLoad: (orderIds: string[], laneId: string, opts: { simulated: boolean; autopilot: boolean }) => Promise<string>;
   cancelLoad: (load: LoadState) => Promise<void>;
+  /** Set the container option of a load still being planned, before any tender (#180). */
+  setLoadEquipment: (loadId: string, equipment: Equipment) => Promise<void>;
   sendTender: (load: LoadState, legSeq: number, r: Ranked) => Promise<void>;
   respondTender: (t: TenderState, response: 'accepted' | 'rejected', reason: string | undefined, via: 'manual' | 'email') => Promise<void>;
   withdrawTender: (t: TenderState) => Promise<void>;
@@ -1238,6 +1241,18 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     },
     [ord, events, shipments, cards, writeEvent, me],
   );
+  const setLoadEquipment = useCallback(
+    async (loadId: string, equipment: Equipment) => {
+      const load = ord.loads.get(loadId);
+      if (!load) throw new Error('No such load.');
+      if (load.status !== 'Planning' || load.legs.some((g) => g.tenders.length)) throw new Error(`${load.ref} has tenders out, so its equipment can no longer change.`);
+      if (!oceanLeg(load.laneId) || equipment.mode !== 'ocean' || !(BOX_TYPES as string[]).includes(equipment.type) || !(equipment.count >= 1 && equipment.count <= 40)) throw new Error('Only a container option for a sea lane can be set here.');
+      if (equipment.type === load.equipment.type && equipment.count === load.equipment.count) return;
+      const t = Date.now();
+      await writeEvent({ id: evtId('manual', loadId, 'EQ', equipment.type, equipment.count, t), aggregateId: loadId, shipmentId: loadId, type: 'LOAD_EQUIPMENT_SET', loadId, equipment, was: load.equipment.label, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
+    },
+    [ord, writeEvent, me],
+  );
   const cancelLoad = useCallback(
     async (load: LoadState) => {
       const t = Date.now();
@@ -1531,6 +1546,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     cancelOrder,
     planLoad,
     cancelLoad,
+    setLoadEquipment,
     sendTender,
     respondTender,
     withdrawTender,

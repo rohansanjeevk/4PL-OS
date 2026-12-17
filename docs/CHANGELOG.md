@@ -20,6 +20,22 @@ Closes #185. Both forms of the product; in the Claude artifact it builds when th
   (`briefing`) in `metrics.ts`. No new event types, no `KernelApi` change, no migration. Test: `briefingtest`.
 - Left for the code session: the scheduled worker preparing the briefing in the standalone app.
 
+## Container choice (2026-12-17, third builder)
+
+Closes #180.
+
+- **Logistics → Loading shows the container options** for a sea group or load: 20 ft, 40 ft, 40 ft high cube and
+  LCL, each with how many boxes it needs, whether the goods fit, the cost from the cheapest valid rate card on the
+  ocean leg (with the carrier and card version), the cost per piece and per cbm, and the paid-for space left empty.
+  The cheapest option that fits is marked; a missing rate says so rather than guessing.
+- **A load's container can be set before tendering** ("Use 40 ft high cube"), recorded as a new event with who set
+  it and what it was; it is refused once a tender has gone out.
+- **LCL is carried through**: quotes price it per revenue tonne (the larger of cbm and tonnes, at least 1), the
+  sample rate cards carry an LCL rate, freight audit bills it per revenue tonne with no per-container charges or
+  demurrage, and the packing plan says there is no box to plan.
+- Defined as `boxCost` and `boxLeftover` in `kernel/metrics.ts`. Simulated rate cards stay labelled as such.
+- Tests: `boxtest` (45 assertions) and `boxchoice.spec.ts`.
+
 ## 0.51.0 – labour planning (2026-12-17)
 
 Published artifact version: `1797536277-a5ee`. Closes #176.
