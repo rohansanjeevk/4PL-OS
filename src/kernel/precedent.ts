@@ -43,6 +43,8 @@ export interface Case {
   by: string;
   /** when an ops room move on this shipment was reviewed after the incident (kernel/review.ts) */
   review?: { ref: string; lever: string; verdict: string };
+  /** handling instructions missed on this shipment (instructions.ts); absent where none was in force */
+  missed?: number;
 }
 const legOf = (s: ShipmentState, seq: number) => s.legs.find((l) => l.seq === seq) ?? s.legs.find((l) => l.mode === primaryMode(s)) ?? s.legs[0];
 /** Where, with whom and by what mode an exception happened: the place its leg ends, its carrier, its mode. */
@@ -50,7 +52,7 @@ export function context(x: { legSeq: number }, s: ShipmentState) {
   const l = legOf(s, x.legSeq);
   return { place: l?.to ?? s.plan.destination, carrier: l?.partyId ?? '', mode: (l?.mode ?? primaryMode(s)) as Mode };
 }
-export function casesFrom(exceptions: ExceptionState[], ships: Map<string, ShipmentState>, reviewed?: Map<string, { ref: string; lever: string; verdict: string }>): Case[] {
+export function casesFrom(exceptions: ExceptionState[], ships: Map<string, ShipmentState>, reviewed?: Map<string, { ref: string; lever: string; verdict: string }>, instructions?: Map<string, number>): Case[] {
   const out: Case[] = [];
   for (const x of exceptions) {
     if (x.state !== 'resolved' || !x.reason || x.resolvedAt == null) continue;
@@ -72,6 +74,7 @@ export function casesFrom(exceptions: ExceptionState[], ships: Map<string, Shipm
       saved: s.actualDelivery ? onTime(s) : null,
       by: x.resolvedBy ?? '',
       ...(reviewed?.get(s.id) ? { review: reviewed.get(s.id) } : {}),
+      ...(instructions?.has(s.id) ? { missed: instructions.get(s.id) } : {}),
     });
   }
   return out;

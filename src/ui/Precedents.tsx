@@ -2,6 +2,9 @@ import { Fragment, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, PARTY, MODE_LABEL } from '@/kernel/ref';
 import { MIN_CASES, casesFrom, context, precedents } from '@/kernel/precedent';
+import { missedInstructions, projectInstructions, savedByFollowed } from '@/kernel/instructions';
+import { OTHER_DEFINITIONS } from '@/kernel/metrics';
+import { Def } from './Explore';
 import { VERDICT_LABEL, verdictsByShipment, type Verdict } from '@/kernel/review';
 import { deriveExceptions } from '@/kernel/rules';
 import type { ExceptionState, ShipmentState } from '@/kernel/types';
@@ -22,12 +25,15 @@ export function Precedents({ x, s }: { x: ExceptionState; s: ShipmentState }) {
   // cases on shipments still in the working list, and on archived ones (their exceptions are worked out here)
   const cases = useMemo(() => {
     const archivedExc = k.archived.size ? deriveExceptions(k.archived, k.events, k.now).filter((e) => e.state === 'resolved') : [];
-    return casesFrom([...k.exceptions, ...archivedExc], ships, verdictsByShipment(k.reviews.values()));
+    const hi = projectInstructions(k.events);
+    const missed = hi.history.length ? missedInstructions(ships.values(), hi, 0, Infinity, k.now).perShipment : undefined;
+    return casesFrom([...k.exceptions, ...archivedExc], ships, verdictsByShipment(k.reviews.values()), missed);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [k.exceptions, k.archived, k.events.length, ships, k.reviews]);
   const p = useMemo(() => precedents(x, s, cases), [x, s, cases]);
   const me = context(x, s);
   const fromPractice = p.similar.some((c) => c.by === 'sim');
+  const hi = useMemo(() => savedByFollowed(p.similar), [p.similar]);
   return (
     <section className="rounded-[4px] border border-line bg-raise p-3" aria-label="What worked last time">
       <h3 className="text-[13px] font-semibold">What worked last time</h3>
@@ -123,6 +129,12 @@ export function Precedents({ x, s }: { x: ExceptionState; s: ShipmentState }) {
               ))}
             </tbody>
           </table>
+          {hi.followed.delivered > 0 && hi.missed.delivered > 0 && (
+            <p className="mt-1.5 text-[12px]" data-testid="precedent-instructions">
+              Handling instructions: delivered on time in {hi.followed.saved} of {hi.followed.delivered} cases where every instruction was followed ({pct(hi.followed.rate!)}, range {pct(hi.followed.lo)} to {pct(hi.followed.hi)}) and {hi.missed.saved} of {hi.missed.delivered} where one was missed ({pct(hi.missed.rate!)}, range {pct(hi.missed.lo)} to {pct(hi.missed.hi)}).
+              <Def name={OTHER_DEFINITIONS.instructionsAndSaved.name} text={OTHER_DEFINITIONS.instructionsAndSaved.definition} />
+            </p>
+          )}
           <p className="mt-1.5 text-[11.5px] text-muted">A lookup over past cases, not a model. What was done is the resolution recorded, plus any lever pulled on the shipment while the exception was open. It shows what went with saved deliveries, not that the action caused it.</p>
         </>
       )}
