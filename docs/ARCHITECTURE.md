@@ -66,6 +66,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `onboarding.ts` | Partner documents with expiry, the carrier block and its lift, onboarding checklists, supplier performance, sample documents |
 | `whtwin.ts` | Warehouse twin: site layout and roster, a minute-by-minute day with docks and staging as limits, 30 runs with ranges, what-ifs, sizing from stock records, sample setups |
 | `slotting.ts` | Slotting: locations at two levels, picks and partners from the site's records, the proposal, walking per order, moves approved and recorded as done |
+| `labour.ts` | Labour planning: work per unit as the twin counts it, the forecast index and weekday shape for a site, people needed per shift against planned, the cost to close a gap |
 | `client.ts` | Client updates: the client-safe tracking view, delay notices due, rule drafts and the fact check on rewrites, the weekly summary |
 | `docs.ts` | Shipping documents: rule and Claude readers with checked passages, differences from the booking, the DOC_MISMATCH exception |
 | `chain.ts` | Tamper evidence: per-shipment SHA-256 chains, seals, verification naming the first broken link, proof export |

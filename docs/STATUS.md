@@ -32,6 +32,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-17 · artifact** – #176: new events `LABOUR_PLANNED {site, day, shift, people}` and admin-only `LABOUR_RATES_SET {site, overtime, agency}` (shipmentId `_labour`). `kernel/labour.ts` is pure; a workforce or rostering system would write `LABOUR_PLANNED`.
 - **2026-12-17 · artifact** – #175: new events `SLOTS_RECORDED {site, slots}`, `SLOTTING_APPROVED {site, ref, moves[]}` and `SLOTTING_CLOSED {site, ref, outcome}` (shipmentId `_slot`). `WhatIf` in `kernel/whtwin.ts` gains `pickM`. A warehouse management system would write `SLOTS_RECORDED` as the current slotting.
 - **2026-12-17 · artifact** – #174: new event `WH_SETUP_SET {setup: {site, layout, pace, paceOwn, shifts[]}}` (shipmentId `_wh`). `kernel/whtwin.ts` `simulate(setup, day, whatIf)` is pure and deterministic. A real layout or a warehouse management system would write `WH_SETUP_SET`, and could later supply the day's actual orders and trucks in place of `sampleDay`.
 - **2026-12-17 · third builder** – #12 client portal, client half (pull request; the carrier half waits on the
@@ -275,6 +276,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-17 · artifact** – #176 labour planning (0.51.0): people needed per shift for two weeks from the twin's work and the forecast, against planned, with the cost to close gaps.
 - **2026-12-17 · artifact** – #175 slotting (0.50.0): busiest items nearest, partners side by side, heavy items on the floor, walking saved as an estimate and through the twin, a re-slot approved then recorded as done.
 - **2026-12-18 · code** – #173 feed keys for a scheduled Power BI refresh. Next for the code label: #186 cargo sensors, #187 photos with damage spotted, #188 self-service quotes, #189 the spot market.
 
