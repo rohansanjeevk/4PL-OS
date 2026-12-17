@@ -123,6 +123,24 @@ Setting up the hosted project (owner, once):
    `insert into memberships (team_id, user_id, role) values ('<team id>', '<your user id>', 'admin');`.
    Add others the same way, as `viewer` or `contributor`.
 
+### Client organisations (for the portal)
+
+People at a client are never team members: every policy above lets a member read the team's documents, so a
+client user goes in `client_members` instead (one client per person per team), and reads only
+`client_events` for their own client (issue #106, migration `…_client_portal`).
+
+- `client_events` is a copy of the event log made by a trigger on `docs`, from an allowlist: live events only,
+  of four types (`SHIPMENT_CREATED`, `MILESTONE`, `POD_UPLOADED`, `CLIENT_NOTICE_APPROVED`), each rebuilt from
+  named fields. Costs, rates, tenders, invoices, billing, margin, free-text notes and actors never enter
+  (rules 8 and 11). Adding a type or field means changing `client_safe()` in a new migration.
+- Each shipment's client comes from its `SHIPMENT_CREATED` (`shipment_clients`). An event stored before its
+  shipment's creation is not copied; `select rebuild_client_events('<team id>');` fills in what a team's copy is missing (it only adds, never deletes).
+- A failure in the copy never blocks an event from being stored; it is logged as a warning.
+- Add a client user: invite them under Authentication, then
+  `insert into client_members (team_id, user_id, client_id) values ('<team id>', '<user id>', 'KES');`.
+  Team members can read every client's copy, to preview what a client sees.
+- The Claude artifact's shared store has no such separation: the portal runs only on Supabase.
+
 ## Claude API proxy
 
 In the standalone app the AI features (ops room agents, intake extraction, Evolution, drafts and briefs)
