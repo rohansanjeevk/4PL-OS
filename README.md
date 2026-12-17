@@ -1,25 +1,126 @@
 # 4PL OS
 
-A working prototype of an operating system for fourth-party logistics that runs in the browser.
+A working prototype of an operating system for a fourth-party logistics provider (a 4PL: the company that
+runs a client's whole supply chain through other carriers and warehouses). It runs in the browser.
 Everything is built on an append-only event log; every screen is a projection of it.
 
-**Status: prototype on simulated data.** Shipments, network traffic, disruptions, carrier performance and
-emission intensities all come from a seeded simulator. Carrier names are real company names used as labels;
-nothing here describes their actual performance.
+**Status: prototype on simulated data.** Shipments, network traffic, disruptions, carrier performance,
+rates, duty tables and emission intensities all come from a seeded simulator or from sample records that say so
+on screen. Carrier names are real company names used as labels; nothing here describes their actual
+performance.
+
+**Current version: 0.44.0 (17 December 2026).** Every change is in [`docs/CHANGELOG.md`](docs/CHANGELOG.md);
+what is being worked on now is in [`docs/STATUS.md`](docs/STATUS.md) and the open issues.
+
+## Two ways it runs
+
+The same source is published in two forms. Every screen in "What is in it" below runs in both; what differs
+is where the data lives, how Claude is reached, and what can run with no browser open.
+
+| | Claude artifact | Standalone app with the backend |
+|---|---|---|
+| What it is | One HTML file (`pnpm build:artifact`), published as a Claude artifact and opened inside Claude | The Vite build on Cloudflare Pages (https://4pl-os.pages.dev) with Supabase behind it |
+| Who it is for | Trying the whole product on practice data, with nothing to set up | A team working on its own live shipments |
+| Sign-in | The Claude account of whoever opens it | An emailed link; an admin invites people, sign-up is off |
+| Roles | Viewer, contributor and admin, checked in the app | The same roles, also enforced on the server by row-level security |
+| Storage | The artifact's shared store | Supabase (Postgres), each team's data visible only to its members. With no backend configured: the browser's local storage |
+| Claude | Through the artifact, as the person using it | Through a server route, `/api/ai`, with a daily budget per person and a log of every call. No key is ever in the browser |
+| With no Claude | Every AI feature falls back to rules | The same |
+| With no browser open | Nothing runs | A worker every 15 minutes: radar warnings and draft ops plans on the live workspace. It never approves a plan |
+| Mail intake | Gmail, through the artifact's connector | Not yet |
+| Files from partners | Paste or upload on the intake screen | EDI and file drops: IFTSTA and X12 214 status, INVOIC, X12 210 and CSV invoices in; IFTMIN booking requests written to an outbox (nothing is sent) |
+| Carrier tracking | Simulated | Connectors to ocean carriers' DCSA Track & Trace APIs, switched on per carrier by its key |
+| Alerts | On screen | Approve and reject links per person (held until an email provider is chosen) |
+| Clients | Client updates shows what a client would see | Client organisations read only an allowlisted copy of their own live events; the portal screens are still to come (#12) |
+| Built by | The artifact session (Claude in the browser), which also publishes | The code session (Claude Code), behind the same seams |
+
+Both forms keep a **sandbox** (simulated shipments for practice) apart from the **live** workspace, and no
+simulated figure is ever written into live data. The sections from "Backend and sign-in" down describe the
+standalone form in detail.
 
 ## What is in it
 
+Sixteen apps in the left rail. Each row below is built, tested and in the published artifact unless it says
+otherwise.
+
+### Seeing what is happening
+
 | Area | What it does |
 |---|---|
-| Control tower, shipments, exceptions | Ocean, air, road and warehouse shipments, DCSA / IATA-mapped milestones, SLA clocks, escalation |
+| Control tower, shipments, exceptions | Ocean, air, road and warehouse shipments on DCSA and IATA-mapped milestones, SLA clocks, escalation, and a My work list with handover notes |
 | Globe | Every shipment on its sea lane or air arc in 3D, with delay building at ports |
+| Documents on the shipment | Bills of lading, invoices, packing lists and customs papers read by Claude or by rules, each field tied to its passage |
+| Ask the OS | Questions in plain words answered from the log, with the shipments behind each answer |
+| Saved views, playbooks, personal boards | The filters, steps and charts a person keeps for themselves |
+| Tamper-evident log | Every event is chained and sealed, so a changed or missing event shows |
+
+### Predicting and responding
+
+| Area | What it does |
+|---|---|
 | Disruption radar | Finds port congestion, customs outages, rolled sailings and slipping carriers from network signals |
-| Digital twin | Learns delay behaviour from the log, runs 400 Monte Carlo futures per what-if scenario |
-| Ops room | Five AI agents build a costed mitigation plan; a person approves it |
-| Carbon | CO2e per shipment and leg on the ISO 14083 / GLEC structure |
-| Evolution | The system rewrites its own ETA predictor and warning rule, tests candidates in a sandbox, promotes winners, rolls back regressions |
-| Intake, orders, audit, analytics | AI document intake, tendering, freight audit, client report packs |
-| Guided demo | A ten-step walk through the whole arc |
+| Digital twin | Learns delay behaviour from the log and runs Monte Carlo futures for what-if scenarios, a stress test and changes to the network |
+| Ops room | Five AI agents build a costed recovery plan within capacity limits; a person approves it, and each incident is reviewed afterwards |
+| What worked last time | Past incidents like this one, and how the moves made then turned out |
+| Promise dates | A delivery date with the chance of meeting it |
+| Cost of lateness | What a day late costs on each shipment, from penalty clauses and stock-outs, with its sources |
+
+### Planning and buying
+
+| Area | What it does |
+|---|---|
+| Intake | Orders and documents from pasted text, files and photos (and Gmail, in the artifact) into a queue, read by Claude or by rules |
+| Orders, loads and tendering | Orders grouped into loads, tendered to carriers ranked on cost, on-time record, acceptance and carbon |
+| Consolidation finder | Orders that could travel together, and what that saves |
+| Container and truck loading | A packing plan per load: fill by volume, weight and floor, axle loads and balance |
+| Lane tenders | A request for quotes per lane, bids compared on cost, service and emissions, an award a person approves |
+| Quotes and pipeline | A client's request priced from contract costs and a target margin, through to won or lost |
+| Forecast and space | Volume per lane week by week with its range, space held with carriers and minimum commitments |
+| Stock at risk | Order lines that will arrive after the site needs them |
+
+### Money
+
+| Area | What it does |
+|---|---|
+| Freight audit | Carrier invoices matched to contract rates and to what happened; disputes with their evidence |
+| Contract reader | A carrier contract read into rate cards, each term tied to its passage, approved by a person |
+| Demurrage and detention | The free-time clock on every container, and what it will cost if nothing changes |
+| Client billing | Client rates per lane, invoices and credit notes a person approves; margin stays internal |
+| Month-end forecast and accruals | What the month will close at, and freight delivered but not yet invoiced |
+| Claims desk | Loss and damage claims against carriers, with deadlines and evidence |
+| Landed cost and duties | Freight, insurance, duty and tax per shipment and per unit |
+| Cost to serve | What each client, lane, mode and carrier really earns |
+| Payables and cash | What is owed to carriers and by clients, payment runs a person approves, ageing, cash by week |
+| Value delivered | What the 4PL saved or recovered for a client, measured and estimated kept apart |
+
+### Clients and compliance
+
+| Area | What it does |
+|---|---|
+| Client updates | The tracking view a client would see, delay notices and weekly summaries a person approves |
+| Client contracts and quarterly reviews | Each client's own late allowances, target, penalty clause and payment terms read from its agreement; penalties and renewal reminders; a review pack with nothing internal in it |
+| SLA settings and budget | Thresholds per mode, lane and client; how many late deliveries a client's target still allows this month |
+| Trade compliance | Denied-party screening with a hold a person clears, duty under trade agreements, Indian road papers |
+| Roles | Viewer, contributor and admin, with the actions only an admin may take |
+
+### Analytics
+
+| Area | What it does |
+|---|---|
+| Dashboard and metrics catalogue | On-time rate, transit, exceptions and cost, each defined once and shown with its range |
+| Explain a change, explore, process map | Where a change came from; any measure by any dimension; the paths shipments actually took |
+| Prediction quality | How good the arrival estimates and the twin's ranges have been |
+| Opportunity finder and carrier scorecards | Where money or time is being lost, and how each carrier performs |
+| Emissions | CO2e per shipment and leg on the ISO 14083 and GLEC structure, for clients and in tenders |
+| Client report packs | A client's period on one page, created as a document a person shares |
+
+### The system itself
+
+| Area | What it does |
+|---|---|
+| Evolution | The system rewrites its own ETA predictor and warning rule, tests candidates in a sandbox, promotes winners only past a frozen gate, and rolls back regressions |
+| Guide | Tours through every part of the OS, each step pointing at the real screen |
+| Sim and data | The simulator, the map of every input and what would replace it with a real feed, and scale to 10,000 shipments |
 
 ## Run it
 
@@ -380,9 +481,11 @@ not covered.
 
 - `src/kernel/` – the engine: events, projections, rules, simulator, radar, twin, agents, carbon, evolution
 - `src/ui/` – the apps on top
+- `server/`, `functions/`, `supabase/` – the standalone form's backend: the Claude proxy, the scheduled worker, EDI, alerts, carrier tracking, and the database schema with its row-level security
+- `tools/` – things that run on their own, such as the log verifier for an auditor
 - `tests/logic/` – checks of the engine (unit tests and diagnostics); `tests/browser/` – Playwright tests and walk-throughs of the bundle
 - `.github/workflows/ci.yml` – the checks that gate `main`
-- GitHub Issues – the backlog, labelled `artifact` or `code`
+- GitHub Issues – the backlog, labelled `artifact`, `code` or `third builder` for the session that builds each item
 - `docs/STATUS.md` – read first: what changed that others depend on; `docs/BACKLOG.md` – what gets built where
 - `docs/` – architecture, spec, roadmap, changelog
 - `CLAUDE.md` – instructions for Claude Code and Claude sessions working on this repo
