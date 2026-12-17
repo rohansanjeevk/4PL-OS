@@ -246,6 +246,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797540283-86f7` | `b475c32` | 2026-12-17 | 0.56.0 freight spend and market benchmark (#206) |
 | `1797539833-99c8` | `4c1af6c` | 2026-12-17 | 0.55.0 targets on any measure (#205) |
 | `1797539144-212d` | `d8f028c` | 2026-12-17 | 0.54.0 forecasts for every measure (#204) |
 | `1797537673-7194` | `60221b1` | 2026-12-17 | 0.53.0 data quality score (#203) |

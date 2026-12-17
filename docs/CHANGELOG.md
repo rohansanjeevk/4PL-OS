@@ -24,7 +24,7 @@ Closes #184.
   Figure defined once as `scenarioImpact`; tests in `scenariotest` and `tests/browser/scenario.spec.ts`.
 ## Freight spend breakdown and market benchmark (#206) (2026-12-17)
 
-Closes #206.
+Published artifact version: `1797540283-86f7`. Closes #206.
 
 - Analytics → Freight spend (internal): approved carrier spend by month, carrier, lane, mode and charge type, adding up to the approved invoices; leakage, the approved charges with no contract basis and the part above the contract on lines a person accepted; and contract rates set against a market index a person types in with its source and date. Nothing is fetched until a licensed feed exists.
 
