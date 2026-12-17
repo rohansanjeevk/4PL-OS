@@ -19,6 +19,7 @@ Closes #202.
   internal. Effects are estimates from a model and say so.
 - Tests: `factorstest` (worked examples for the fit and its ranges, a slow port found and its carrier not blamed)
   and `factors.spec.ts`.
+
 ## Cargo sensor screens (2026-12-18, fourth builder)
 
 Closes #197. Both forms of the product; the standalone screens for linking devices and ingest keys are not built yet.
