@@ -30,7 +30,7 @@ export function Load3DPanel({ orders, equipment }: { orders: OrderState[]; equip
       <h3 className="text-[13px] font-semibold">3D loading plan</h3>
       <Compare c={choice} />
       {d3.checks.some((c) => c.level !== 'ok') && (
-        <ul className="space-y-0.5" aria-label="3D checks">
+        <ul className="space-y-0.5" aria-label="Warnings on the 3D plan">
           {d3.checks
             .filter((c) => c.level !== 'ok')
             .map((c, i) => (
