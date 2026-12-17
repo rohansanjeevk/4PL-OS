@@ -42,6 +42,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
   in the briefing is a new item in `buildBriefing`. Reading state is kept in local storage
   (`fourpl.briefing.read.<me>`, `fourpl.briefing.role.<me>`). No new event types, no `KernelApi` change and no
   migration. The worker preparing it in the standalone app (as #185 says) is left for the code session.
+- **2026-12-17 · artifact** – #174: new event `WH_SETUP_SET {setup: {site, layout, pace, paceOwn, shifts[]}}` (shipmentId `_wh`). `kernel/whtwin.ts` `simulate(setup, day, whatIf)` is pure and deterministic. A real layout or a warehouse management system would write `WH_SETUP_SET`, and could later supply the day's actual orders and trucks in place of `sampleDay`.
 - **2026-12-17 · third builder** – #12 client portal, client half (pull request; the carrier half waits on the
   owner's decision on carrier accounts, so #12 stays open). **Changed sign-in**: `ui/SignIn.tsx` now checks
   `client_members` when a person has no `memberships`, and shows `ui/ClientPortal.tsx` in place of the app; the
@@ -222,6 +223,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797534598-5760` | `f16d920` | 2026-12-17 | 0.49.0 warehouse twin (#174) |
 | `1797512834-14b9` | `baeea04` | 2026-12-17 | 0.48.0 returns, handling instructions, emissions reports, delivery links, alert settings (#131, #133, #134, #152, #160) |
 | `1797498322-753c` | `419e10f` | 2026-12-17 | 0.47.0 carrier and supplier onboarding (#130) |
 | `1797497602-4332` | `cbfff1f` | 2026-12-17 | 0.46.0 stock by site, dock appointments, the log export for an auditor (#127, #129, #150) |
@@ -280,6 +282,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-17 · artifact** – #174 warehouse twin (0.49.0): a day at a site simulated with ranges, the bottleneck, and what-ifs.
 - **2026-12-17 · artifact** – Session ended at 0.47.0, published as `1797498322-753c`. Left for the artifact label: #131 returns, #133 handling instructions, #152 delivery links for drivers, #160 alert settings, #6 live Claude runs (owner). #128, #132 and #134 went to the third builder. With three sessions merging, a pull request often needs several rounds to be up to date with `main`; one pull request may close several small issues to cut the rounds (#163 did).
 - **2026-12-17 · artifact** – #130 carrier and supplier onboarding (0.47.0): documents with expiry, a block on booking that an admin can lift, checklists, supplier performance.
 - **2026-12-17 · artifact** – #129 dock appointments (0.46.0): slots per site and dock, appointments against expected arrivals with moves proposed when the ETA moves, waiting and detention measured from gate times, a day view.
