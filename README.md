@@ -257,6 +257,14 @@ to approve or reject it (`server/notify`, issue #104). Viewers get nothing.
 - **No email provider yet** (owner's decision pending). Until there is one, each alert is recorded in
   `notifications` as `held`, with no link made. Choosing a provider means implementing `senderFrom` in
   `server/notify/edge.ts`. Quiet hours (`notify_prefs`) hold an alert until they end.
+- **Slack and Teams:** besides the per-person alerts, each drafted plan is posted once to each channel the team
+  has added, through the channel's incoming webhook (`server/notify/channels.ts`). A channel can hold people
+  from outside the team, so the message carries no costs and no approve link: it names the plan, the number of
+  moves and the late forecast, and links to the ops room. An admin adds a channel with
+  `set_team_channel(team, 'slack' | 'teams', '<webhook address>')` (a null address removes it); only Slack and
+  Teams webhook addresses are accepted, nobody signed in can read them back, and members see how the last post
+  went with `team_channel_status(team)`. Each post is logged in `notifications` with no person. The screen for
+  it is issue #160.
 - **Settings:** `APP_URL` (for example `https://4pl-os.pages.dev`) as an Edge Function secret switches alerts
   on; without it the worker sends none. `pnpm deploy:worker` deploys both functions.
 

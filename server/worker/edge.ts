@@ -13,7 +13,8 @@ import { callClaude, clean, logCall, maxCost, MODEL, parseJson, settle, supa, ty
 import type { KernelEvent } from '../../src/kernel/types';
 import type { RawDoc } from '../../src/kernel/store';
 import { carrierClients, type CarrierEnv } from '../carriers/carriers';
-import { restNotifyStore, senderFrom } from '../notify/edge';
+import { restChannelStore, restNotifyStore, senderFrom } from '../notify/edge';
+import { fetchPoster } from '../notify/channels';
 import type { EdiStore } from '../edi/drop';
 import type { OutboxStore } from '../edi/booking';
 import { runAll, type Ask, type RunRow, type WorkerOptions, type WorkerStore } from './run';
@@ -173,7 +174,7 @@ export async function handleWorker(request: Request, rawEnv: WorkerEnv, opts: Wo
     if (!env.WORKER_SECRET || !sameSecret(given, env.WORKER_SECRET)) return reply(401, { ok: false, reason: 'unauthorised' });
     await releaseStale(env);
     const appUrl = rawEnv.APP_URL?.trim();
-    const notify = appUrl ? { store: restNotifyStore(env), appUrl, sender: senderFrom(rawEnv as Record<string, string | undefined>) } : undefined;
+    const notify = appUrl ? { store: restNotifyStore(env), appUrl, sender: senderFrom(rawEnv as Record<string, string | undefined>), channels: { store: restChannelStore(env), post: fetchPoster } } : undefined;
     const edi = restEdiStore(env);
     // booking messages are written only once the owner has set our interchange id (up to 35 characters)
     const sender = rawEnv.EDI_SENDER_ID?.trim();
@@ -187,6 +188,7 @@ export async function handleWorker(request: Request, rawEnv: WorkerEnv, opts: Wo
       claude: !!env.ANTHROPIC_API_KEY,
       tracked: rows.reduce((s, r) => s + (r.tracked ?? 0), 0),
       notified: rows.reduce((s, r) => s + (r.notified ?? 0), 0),
+      channel_posts: rows.reduce((s, r) => s + (r.channel_posts ?? 0), 0),
       edi_files: rows.reduce((s, r) => s + (r.edi_files ?? 0), 0),
       booking_messages: rows.reduce((s, r) => s + (r.booking_messages ?? 0), 0),
     });
