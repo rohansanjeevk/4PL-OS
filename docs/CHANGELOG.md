@@ -20,6 +20,19 @@ Closes #202.
 - Tests: `factorstest` (worked examples for the fit and its ranges, a slow port found and its carrier not blamed)
   and `factors.spec.ts`.
 
+## Feed keys screen (2026-12-17, third builder)
+
+Closes #191. Standalone only, admins only.
+
+- **Sim & data → Feed keys for Power BI.** An admin makes a key with a name, what it reads (the team without
+  money, the team with money, or one client) and how long it lasts. The key is shown once with a copy button and
+  the words "This key is shown once. Store it in Power BI now."; it is gone once the panel is closed.
+- The screen says plainly that a team key reads the team's log as a viewer could, money in the raw events
+  included, so anyone outside the team gets a client key.
+- The team's keys are listed with when each was made, expires and was last used, and whether it still works;
+  revoking asks once and stops the key at once. The feed address to paste into Power BI is there to copy.
+- The form is checked by the same rules as the database before anything is sent. Hidden in the Claude artifact,
+  which has no Supabase. Tests: `feedkeystest` (36 assertions) and `feedkeys.spec.ts`.
 ## Stock and transport cost per lane (2026-12-18, fourth builder)
 
 Closes #182.
@@ -77,6 +90,11 @@ Closes #184.
 - The twin now keeps the cost of lateness in each future, so the stress test gives a range on cost too
   (`StressResult.exposureRange`). The ops room's rule for a move worth making is shared as `worthByRule`.
   Figure defined once as `scenarioImpact`; tests in `scenariotest` and `tests/browser/scenario.spec.ts`.
+## Rankings among peers (#207) (2026-12-17)
+
+Closes #207.
+
+- Analytics → Peers: each lane, carrier and client ranked among like-for-like peers on any rate, median or ratio, as a percentile from 0 (the worst) to 100 (the best) with a range. Lanes are compared within their mode and trade, carriers within their mode, a carrier on a lane with the other carriers there (so one that leads on a lane and trails on another shows both), clients with all clients. A rate's range comes from what its shipments allow, so few shipments give a wide range rather than being hidden.
 
 ## Freight spend breakdown and market benchmark (#206) (2026-12-17)
 

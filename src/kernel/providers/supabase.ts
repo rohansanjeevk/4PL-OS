@@ -9,6 +9,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Backend, RawDoc } from '../store';
 import type { KernelEvent } from '../types';
 import type { ChannelKind, ChannelStatus } from '../alertsettings';
+import { KEY_RE, feedUrl, fromRow, newKeyErrors, type FeedKey } from '../feedkeys';
 
 export interface SupabaseConfig {
   url: string;
@@ -133,6 +134,29 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
         const { data, error } = await sb.storage.from('pod').createSignedUrl(path, 600);
         if (error || !data?.signedUrl) throw new Error(error?.message ?? 'The file could not be opened.');
         return data.signedUrl;
+      },
+    },
+    feedKeys: {
+      async list() {
+        const { data, error } = await sb.rpc('feed_keys_list', { team });
+        if (error) throw new Error(error.message);
+        return ((data ?? []) as Record<string, unknown>[]).map(fromRow).filter((k): k is FeedKey => k !== null);
+      },
+      async create(k) {
+        const errs = newKeyErrors(k);
+        if (errs.length) throw new Error(errs.join(' '));
+        const { data, error } = await sb.rpc('create_feed_key', { team, name: k.name.trim(), scope: k.scope, client: k.scope === 'client' ? k.client : null, days: k.days });
+        if (error) throw new Error(error.message);
+        if (typeof data !== 'string' || !KEY_RE.test(data)) throw new Error('No key came back.');
+        return data;
+      },
+      async revoke(id) {
+        const { error } = await sb.rpc('revoke_feed_key', { key_id: id });
+        if (error) throw new Error(error.message);
+      },
+      feedUrl(client) {
+        const base = supabaseConfig()?.url;
+        return base ? feedUrl(base, team, client) : null;
       },
     },
     alerts: {
