@@ -2,6 +2,17 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.52.0 – what changed this week (2026-12-17)
+
+Closes #201.
+
+- **Analytics → What changed.** Every testable measure (on time, median delivery against plan, exceptions per shipment, cost per kg, emission intensity) for the whole book and each client, lane, carrier, mode, origin, destination and carrier on a lane, over the last 7 days against the 28 before. Findings need a real change by `change()` and must also pass a false discovery control (Benjamini-Hochberg at 10%), since hundreds of slices are tested at once.
+- **Ranked** by shipments in the slice times the size of the change; each finding gives both periods with ranges and counts, what it means in its own terms (late deliveries, hours, exceptions, rupees internal, CO2e as an estimate), opens Explain on its measure and lists the shipments behind it.
+- **Folding**: a wider finding whose change disappears once a narrower finding's shipments are taken out is shown as explained by it, trying the narrowest first, so the whole book getting later is credited to the carrier on the lane that caused it.
+- **`change()` now tests ratios** that name a per-shipment value (`testOn`): exceptions per shipment, cost per kg and emission intensity were 'moves with volume and mix' and now get real verdicts in Explore and Explain too. When fewer than 8 shipments differ from the most common value (most shipments with no exception, say), the verdict is 'too few shipments to say' rather than a test the approximation cannot support.
+- Defined as `whatChanged` in `kernel/metrics.ts`. A step in the Analytics tour.
+- Tests: `changestest` (15 assertions) and `changes.spec.ts`.
+
 ## Container choice (2026-12-17, third builder)
 
 Closes #180.
