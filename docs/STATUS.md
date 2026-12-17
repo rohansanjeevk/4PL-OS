@@ -32,6 +32,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-17 · artifact** – #121: new events `QUOTE_DRAFTED {quote}`, `QUOTE_SENT {quoteId, version, lines, margin, validTo}`, `QUOTE_OUTCOME {quoteId, outcome, reason}` (shipmentId `_quote`). New `KernelApi.record(e, area, key)`: writes any module event with id `evtId('manual', area, key, type)`, aggregate `_<area>:<key>`, shipmentId `_<area>`; the modules from #121 on use it and project from `k.events` in their own files, so they add no other kernel members.
 - **New event `BOOKING_MESSAGE_WRITTEN`** (in `OrderEvent`, `orders.ts`; code session, #105 part 2): written by
   the scheduled worker when it puts an IFTMIN booking request in the team's EDI outbox. Fields: `loadId`,
   `legSeq`, `partyId`, `format: 'IFTMIN'`, `path`, `controlRef`; source `edi`, actor `system`, always live.
@@ -214,6 +215,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-17 · artifact** – #121 quotes (0.39.0): lanes priced from rate cards and a margin, lateness kept apart, client copy without cost, pipeline to won or lost, lane rates from a won quote.
 - **2026-12-16 · code** – #105 done (part 2): IFTMIN booking messages written to the team's EDI outbox for loads a person books (never sent), new event `BOOKING_MESSAGE_WRITTEN`, migration `…_outbox` (`worker_runs.booking_messages`). Off until the owner sets `EDI_SENDER_ID`. Also pinned the clock in `tests/backend/notify.test.ts`: at some times of day the simulated fixture had only one incident worth a plan, and three tests failed on `main`.
   To go live: apply `…_outbox` to the hosted database, then `pnpm deploy:worker` (in that order: the worker writes the new column).
 - **2026-12-16 · code** – Hosted go-live for #95, #104 and #105 part 1: migrations `…_carrier_tracking`, `…_notify` and `…_edi` applied to the hosted database (through the Management API, each in one transaction with its `schema_migrations` row), both functions (`worker`, `act`) deployed. `APP_URL` is not set yet, so alerts are still off on the hosted project. The CLI now refuses hosted changes without `--yes` in agent runs, and hangs on a keychain prompt; pass the CLI's saved token as `SUPABASE_ACCESS_TOKEN` in the command.

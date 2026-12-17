@@ -50,6 +50,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `snapshot.ts` | Projection snapshots: delivered shipments reused until an event about them arrives; the kernel's projector |
 | `netchange.ts` | What-if network changes: an option's figures from its delivered legs, and a share of volume moved between two options |
 | `landed.ts` | Landed cost and duties: declared value, contract freight split at the border, insurance assumption, Indian duty formula, the duty-table seam with sample rates |
+| `quote.ts` | Quotes: a lane priced from its cheapest rate card and a target margin, the lateness estimate apart, the client's copy, the pipeline, rates from a won quote, win rate |
 | `client.ts` | Client updates: the client-safe tracking view, delay notices due, rule drafts and the fact check on rewrites, the weekly summary |
 | `docs.ts` | Shipping documents: rule and Claude readers with checked passages, differences from the booking, the DOC_MISMATCH exception |
 | `chain.ts` | Tamper evidence: per-shipment SHA-256 chains, seals, verification naming the first broken link, proof export |

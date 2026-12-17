@@ -196,6 +196,8 @@ export interface KernelApi {
   setLateness: (scope: 'client' | 'site', key: string, values: LatenessValues | null) => Promise<void>;
   /** lane tenders (kernel/rfq.ts) */
   rfqs: Map<string, RfqState>;
+  /** write a module's event (quotes, allocations, payables and the rest): a person's action, id fixed by `key` so a repeat is harmless. Each module projects its own state from `events`. */
+  record: (e: { type: string } & Record<string, unknown>, area: string, key: string) => Promise<void>;
   /** open a tender, add or withdraw a bid, or cancel; awards go through awardRfq */
   rfqWrite: (e: Exclude<RfqEvent, { type: 'RFQ_AWARDED' }>) => Promise<void>;
   /** approve an award: checked in code, then each winning bid is published as the lane's rate card. Returns the reasons it was refused, if any. */
@@ -1278,6 +1280,13 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     },
     [writeEvent, me],
   );
+  const record = useCallback(
+    async (e: { type: string } & Record<string, unknown>, area: string, key: string) => {
+      const t = Date.now();
+      await writeEvent({ ...e, id: evtId('manual', area, key, e.type), aggregateId: `_${area}:${key}`, shipmentId: `_${area}`, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as unknown as KernelEvent);
+    },
+    [writeEvent, me],
+  );
   const boardWrite = useCallback(
     async (kind: string, body: Record<string, unknown>) => {
       const t = Date.now();
@@ -1551,6 +1560,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     lateness,
     rfqs,
     rfqWrite,
+    record,
     awardRfq,
     lateCost,
     setLateness,

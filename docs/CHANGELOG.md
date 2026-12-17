@@ -2,6 +2,18 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.39.0 – quotes and the sales pipeline (2026-12-17)
+
+Closes #121.
+
+- Orders → Quotes: draft a quote for a client or a prospect on any lanes, with a target margin. Each lane's freight cost is the lowest valid rate card on it (or a cost a person enters); the price is that cost divided by one minus the margin.
+- The lane's expected lateness cost, from its carriers' history with a 95% range, sits on its own line and can be offered as a separate delay-risk surcharge. It is never added into the cost (rule 10). A lane with no rate card and no entered cost has no price rather than a guess.
+- The client's copy shows prices and any surcharge, never cost or margin (rule 11). Nothing is sent from the page: approving a version records who checked it (rule 4). Only a sent quote can be won or lost; a decided quote is closed.
+- A won quote's prices become the client's lane rates (admin access, like any rate change). The win rate is shown with its range. Defined as `quotePrice` and `quoteWinRate` in `kernel/metrics.ts`.
+- KernelApi gains `record(event, area, key)`, a general writer for a module's events with a fixed id per key; new modules project their own state from `k.events`.
+- The guide gains a tour, “Winning and planning work”.
+- Tests: `quotetest` (18 assertions) and `quotes.spec.ts`.
+
 ## Booking messages out: IFTMIN (2026-12-16, code session)
 
 Closes #105 (with part 1 below).
