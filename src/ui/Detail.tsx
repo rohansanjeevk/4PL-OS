@@ -4,6 +4,7 @@ import { ShipmentLines } from './Stock';
 import { PromiseDates } from './PromiseDates';
 import { VerifyHistory } from './Integrity';
 import { Documents } from './Documents';
+import { ShipmentInstructions } from './Instructions';
 import { project, predictedAt } from '@/kernel/projector';
 import { deriveExceptions } from '@/kernel/rules';
 import { CLIENT, LOC, MILESTONE_LABEL, PARTY, STD_CODE, MODE_LABEL } from '@/kernel/ref';
@@ -136,6 +137,7 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
             </ul>
           </section>
         )}
+        <ShipmentInstructions s={s} canWrite={asOf == null && k.canWrite} asOf={asOf} />
         {tab === 'timeline' ? <Timeline s={s} now={asOf ?? k.now} canRecord={asOf == null && k.canWrite} /> : tab === 'documents' ? <Documents s={live} canWrite={asOf == null && k.canWrite} /> : (<>{asOf == null && <VerifyHistory s={live} />}<EventLog events={s.events} /></>)}
         {asOf == null && <PromiseDates s={s} />}
         <ShipmentLines s={s} canWrite={asOf == null && k.canWrite} />

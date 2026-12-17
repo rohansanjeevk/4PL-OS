@@ -6,6 +6,7 @@ import { CLIENT, LOC } from '@/kernel/ref';
 import { isBreached, RULES, DERIVED_RULES, ruleName } from '@/kernel/rules';
 import { ExcActions } from './ExcActions';
 import { Playbook } from './Playbook';
+import { ShipmentInstructions } from './Instructions';
 import { SavedViews } from './SavedViews';
 import { Precedents } from './Precedents';
 import { OpenClaim } from './Claims';
@@ -176,6 +177,7 @@ function ExcPanel({ id, resolveSig }: { id: string; resolveSig: number }) {
         <dd className="capitalize">{CLIENT[s.plan.clientId]?.sla}</dd>
       </dl>
       <ExcActions x={x} resolveSignal={resolveSig} />
+      <ShipmentInstructions s={s} legSeq={x.legSeq} canWrite={k.canWrite} />
       <Playbook x={x} />
       <ClaimLink x={x} s={s} />
       <Precedents x={x} s={s} />

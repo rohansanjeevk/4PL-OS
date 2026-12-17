@@ -2,9 +2,20 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Client handling instructions (2026-12-17, third builder)
+
+Closes #133. Not yet in a published version.
+
+- **Orders → Handling instructions.** An instruction is written once for a client, a site, a lane or an item, with the step it applies to (pickup, receipt at origin, loading, customs, warehouse in or out, delivery). Removing one keeps it as it was for steps that already happened.
+- **At the right step**: the shipment panel lists the instructions for each leg at their step, and an exception lists those for its leg beside the playbook. A person ticks one when it was followed, with who and when; a step coming up within a day shows its instructions as due now.
+- **Missed instructions counted**: a step that happened with no tick by 2 hours after is a miss. The missed share over 90 days, by instruction, client and step, each with its Wilson range, and the latest misses linked to their shipments.
+- **What worked last time** shows how often past cases were delivered on time with every instruction followed and with one missed, each with its range.
+- Defined as `instructionsMissed` and `instructionsAndSaved` in `kernel/metrics.ts`. New `kernel/instructions.ts`. Sample instructions and ticks are sandbox only and say so.
+- Tests: `instructionstest` and `instructions.spec.ts`.
+
 ## Returns (2026-12-17, third builder)
 
-Closes #131. Not yet in a published version.
+Closes #131 (#165). Not yet in a published version.
 
 - **Orders → Returns.** A return is its own record linked to the delivered shipment: requested for some of its units, authorised or refused by an admin (with an RMA), then picked up, received at the return site, inspected line by line and disposed of as restock, repair or scrap. Each step is recorded by a person with when it happened; nothing is sent to the client or a carrier.
 - **SLAs per step** from the step before (2 days to authorise, 3 to pick up, the trip back by road distance, 2 to inspect, 3 to dispose of). Late and overdue steps are shown, and returns on time with a range and the median days to disposal with its range.
