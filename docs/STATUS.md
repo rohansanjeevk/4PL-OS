@@ -32,6 +32,14 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-17 · third builder** – #180 container choice (pull request). **New event** `LOAD_EQUIPMENT_SET`
+  (`loadId`, `equipment`, `was`): sets a load's equipment while it is `Planning` with no tender sent, same mode
+  only; `LoadState.equipmentSet` records who and what it was. **New `KernelApi` member** `setLoadEquipment(loadId,
+  equipment)`. **New equipment type `LCL`** (`mode: 'ocean'`, `count: 1`): `quote()` prices it per W/M, the
+  sample rate cards carry a `base.LCL` rate per W/M, `legContract` bills it per W/M with no per-container
+  charges or demurrage, and `planPacking` says there is no box to plan. New `kernel/boxchoice.ts`
+  (`chooseBox`, `oceanLeg`, `revenueTonnes`), `orders.ts` exports `oceanUnit`. Metrics `boxCost`, `boxLeftover`.
+  Test `boxtest`, browser test `boxchoice.spec.ts`. No migration.
 - **2026-12-17 · third builder** – #12 client portal, client half (pull request; the carrier half waits on the
   owner's decision on carrier accounts, so #12 stays open). **Changed sign-in**: `ui/SignIn.tsx` now checks
   `client_members` when a person has no `memberships`, and shows `ui/ClientPortal.tsx` in place of the app; the
@@ -270,6 +278,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-17 · third builder** – #180 container choice: options priced from rate cards, the cheapest that fits, a load's container set before tendering, LCL carried through quotes, packing and audit. #173 feed keys went to the code session (#192).
 - **2026-12-17 · artifact** – Session ended at 0.47.0, published as `1797498322-753c`. Left for the artifact label: #131 returns, #133 handling instructions, #152 delivery links for drivers, #160 alert settings, #6 live Claude runs (owner). #128, #132 and #134 went to the third builder. With three sessions merging, a pull request often needs several rounds to be up to date with `main`; one pull request may close several small issues to cut the rounds (#163 did).
 - **2026-12-17 · artifact** – #130 carrier and supplier onboarding (0.47.0): documents with expiry, a block on booking that an admin can lift, checklists, supplier performance.
 - **2026-12-17 · artifact** – #129 dock appointments (0.46.0): slots per site and dock, appointments against expected arrivals with moves proposed when the ETA moves, waiting and detention measured from gate times, a day view.
