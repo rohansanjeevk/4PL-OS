@@ -6,6 +6,7 @@ import { VerifyHistory } from './Integrity';
 import { Documents } from './Documents';
 import { ShipmentInstructions } from './Instructions';
 import { DriverPod } from './DriverPod';
+import { ShipmentSensors } from './Sensors';
 import { project, predictedAt } from '@/kernel/projector';
 import { deriveExceptions } from '@/kernel/rules';
 import { CLIENT, LOC, MILESTONE_LABEL, PARTY, STD_CODE, MODE_LABEL } from '@/kernel/ref';
@@ -142,6 +143,7 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
         {tab === 'timeline' ? <Timeline s={s} now={asOf ?? k.now} canRecord={asOf == null && k.canWrite} /> : tab === 'documents' ? <Documents s={live} canWrite={asOf == null && k.canWrite} /> : (<>{asOf == null && <VerifyHistory s={live} />}<EventLog events={s.events} /></>)}
         {asOf == null && <PromiseDates s={s} />}
         <DriverPod s={s} live={asOf == null} />
+        <ShipmentSensors s={s} live={asOf == null} now={asOf ?? k.now} />
         <ShipmentLines s={s} canWrite={asOf == null && k.canWrite} />
         <section className="border-t border-line px-4 py-3">
           <h3 className="mb-1.5 text-[12.5px] font-semibold">References</h3>
