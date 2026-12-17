@@ -45,6 +45,14 @@ export function contractCostInr(s: ShipmentState, contractFor: (sid: string, seq
   return priced ? cost : null;
 }
 
+/** Transit time of a delivered shipment in hours: its first recorded step (the earliest actual time on its first leg) to delivery. Null when no step on the first leg has an actual time. The one definition of transit (#202). */
+export function transitH(s: ShipmentState): number | null {
+  if (!s.actualDelivery) return null;
+  const acts = (s.legs[0]?.milestones ?? []).map((m) => m.act).filter((t): t is number => t != null);
+  if (!acts.length) return null;
+  return (s.actualDelivery - Math.min(...acts)) / H;
+}
+
 export function buildRows(
   f: Filter,
   shipments: Iterable<ShipmentState>,
@@ -366,6 +374,8 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   tradeCompliance: { name: 'Trade compliance checks', definition: 'Screening compares the client, the carriers of the legs and the shipper and consignee read from documents with the denied-party list: a name matches when at least three quarters of its words, ignoring company suffixes, are the entry\'s words. A match is a possible match and holds the shipment until an admin clears it with a reason. The duty saving under a trade agreement is the duty at the normal rate less the duty at the agreement\'s basic rate on the same assessable value, an estimate, and counts only with a certificate of origin from that country. Road papers: an e-way bill present, unexpired and valid to the expected arrival on unfinished road legs inside India, and an e-invoice reference on an attached commercial invoice.' },
   tenderCost: { name: 'Estimated cost per shipment in a tender', definition: 'For each bid: the quoted rate times the units in a shipment, in rupees, plus an estimate of the lateness it will cost. The estimate is the carrier\'s share of late legs (past the mode\'s delay allowance) on the lane in the 180 days before the tender opened, or on all its legs in the mode when the lane has fewer than 8, times the mean days late of those late legs, times the cost of a day late set on the tender. A carrier with no delivered legs takes the average of the bidders in the mode. The range uses the 95% range of the late share. The suggested split fills each lane from the lowest estimated cost, within each bid\'s capacity and the tender\'s cap on one carrier.' },
   unitCost: { name: 'Unit cost by mode', definition: 'Contract cost of delivered legs divided by the natural unit of the mode: TEU for ocean, chargeable kg for air, km for road, pallet for warehousing.' },
+  transit: { name: 'Transit time', definition: 'For a delivered shipment: delivery minus its first recorded step, the earliest actual time reported on its first leg, in hours. A shipment with no actual time on its first leg has no transit time and is left out.' },
+  factors: { name: 'What explains a measure', definition: "For the delivered shipments in the period, one outcome per shipment (on time or not, transit time in hours, or contract cost in rupees) is fitted by least squares on eight factors at once: main carrier, lane, the port or airport the main sea or air leg leaves from and arrives at (no port for road), weekday of the planned first pick-up (India time), mode, order size by weight (under 1 t, 1 to 5 t, 5 to 15 t, 15 t and over) and booking lead time (booking to planned pick-up: under 2 days, 2 to 7, 7 to 14, 14 days or more). Each value's effect is against the factor's most common value, holding the other factors fixed, with a 95% range from robust (HC1) standard errors. Values with fewer than 8 shipments are pooled as other; a factor left with one value is left out and listed. Where a value always comes with a value of a factor fitted before it (every carrier has one mode, for instance), the two cannot be told apart and no effect is given. A factor's share is the part of the variation between shipments that the fit loses when that factor is taken out. An estimate from a linear model: it shows association holding the other factors fixed, not proof of cause, and factors not in the model (the weather, a shipment's goods) are not accounted for." },
 };
 
 // ---------- dimensions ----------

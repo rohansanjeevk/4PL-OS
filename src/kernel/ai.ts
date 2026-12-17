@@ -435,6 +435,24 @@ ${facts.slice(0, 12000)}`,
   }
 }
 
+// ---------- what explains a measure (#202) ----------
+export async function factorSummary(facts: string, signal?: AbortSignal): Promise<string> {
+  const sample = await getSample();
+  if (!sample) throw new AiError('unavailable', aiMessage('unavailable'));
+  try {
+    const r = await sample(
+      `You are an analyst at a 4PL. Below is the output of a linear model that explains one logistics measure across delivered shipments by several factors at once. Write 2-3 plain sentences for an operations manager saying which factor explains the measure most and whether the carrier is to blame once the other factors are held fixed. Use only these facts and figures; do not invent numbers or causes. Call an effect real only if the facts say its range excludes zero. If the data is simulated, say so. Plain text, no markdown.
+
+FACTS:
+${facts.slice(0, 8000)}`,
+      { signal, cache: false },
+    );
+    return String(r.text).trim().slice(0, 1500);
+  } catch (e: any) {
+    throw new AiError(e?.code ?? 'upstream_error', aiMessage(e?.code ?? 'upstream_error'));
+  }
+}
+
 // ---------- radar incident brief ----------
 export async function incidentBrief(facts: string, signal?: AbortSignal): Promise<string> {
   const sample = await getSample();
