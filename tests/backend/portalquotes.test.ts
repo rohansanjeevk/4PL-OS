@@ -67,7 +67,7 @@ describe.skipIf(!(URL && ANON && SERVICE))('client portal quotes: request, price
   });
 
   test('a bad request, another client reusing the id, or a team member are refused', async () => {
-    expect((await kes.rpc('request_portal_quote', { team, request: { ...request, id: newRequestId(), to: 'INNSA' } })).error).not.toBeNull();
+    expect((await kes.rpc('request_portal_quote', { team, request: { ...request, id: newRequestId(), to: 'PNQ' } })).error).not.toBeNull();
     expect((await kes.rpc('request_portal_quote', { team, request: { ...request, id: newRequestId(), pieces: 2.5 } })).error).not.toBeNull();
     expect((await aur.rpc('request_portal_quote', { team, request })).error).not.toBeNull();
     expect((await viewer.rpc('request_portal_quote', { team, request: { ...request, id: newRequestId() } })).error).not.toBeNull();
