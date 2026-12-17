@@ -1282,6 +1282,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const record = useCallback(
     async (e: { type: string } & Record<string, unknown>, area: string, key: string) => {
+      // these names belong to every event: a payload field with one of them would be silently overwritten
+      const clash = ['id', 'aggregateId', 'shipmentId', 'occurredAt', 'recordedAt', 'source', 'actor', 'ws'].find((f) => f in e);
+      if (clash) throw new Error(`A module event may not carry a field named ${clash}.`);
       const t = Date.now();
       await writeEvent({ ...e, id: evtId('manual', area, key, e.type), aggregateId: `_${area}:${key}`, shipmentId: `_${area}`, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as unknown as KernelEvent);
     },

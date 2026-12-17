@@ -32,6 +32,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-17 · artifact** – #125: new seam `sources.denied: DeniedList` and optional `DutyTable.preferential(hs, into, origin)`; new admin-only event `COMPLIANCE_CLEARED {sid, key, reason}` (the shipment is in `sid`, not `shipmentId`); `DocKind` gains `COO`, `FieldKey` gains `origin` and `irn`. `k.record` throws if a payload carries a base event field name. A real screening provider replaces `sampleDeniedList` with `simulated: false`, which also turns screening on for live shipments.
 - **2026-12-17 · artifact** – #124: new events `PAY_TERMS_SET {scope, key, days}` and `PAYRUN_DECIDED {runId, decision}` (admin only), `PAYRUN_DRAFTED {run}`, `RECEIPT_RECORDED {invoiceId, amountInr}` (shipmentId `_pay`). An approved `PayRunState` in `kernel/payables.ts` is what a bank or ERP connector (a future code issue) would read and execute; nothing in the page pays.
 - **2026-12-17 · artifact** – #122: new events `ALLOCATION_SET {allocation}`, `ALLOCATION_REMOVED {allocationId}` (both admin only, in `ADMIN_ONLY`) and `ALLOCATION_SPLIT_AGREED {laneKey, week, split}` (shipmentId `_alloc`). `kernel/allocation.ts` has `weeklyVolumes`, `forecastLane`, `laneWeek`; a tendering or booking step could read the agreed split.
 - **2026-12-17 · artifact** – #121: new events `QUOTE_DRAFTED {quote}`, `QUOTE_SENT {quoteId, version, lines, margin, validTo}`, `QUOTE_OUTCOME {quoteId, outcome, reason}` (shipmentId `_quote`). New `KernelApi.record(e, area, key)`: writes any module event with id `evtId('manual', area, key, type)`, aggregate `_<area>:<key>`, shipmentId `_<area>`; the modules from #121 on use it and project from `k.events` in their own files, so they add no other kernel members.
@@ -221,6 +222,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-17 · artifact** – #125 trade compliance (0.43.0): denied-party screening with a hold a person clears, duty under trade agreements with a certificate of origin, e-way bill and IRN checks.
 - **2026-12-17 · artifact** – #124 payables and cash (0.42.0): payables on terms, disputes held, payment runs approved by an admin, receivables net of credits and receipts, ageing, cash by week.
 - **2026-12-17 · artifact** – #123 cost to serve (0.41.0): measured contribution per shipment and by client, lane, mode and carrier; handling and penalties as separate estimates; repricing to a target.
 - **2026-12-17 · artifact** – #122 forecast and allocations (0.40.0): weekly lane volumes, forecast with range and backtest, space held and minimums, measured penalties, suggested split.
