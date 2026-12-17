@@ -9,7 +9,7 @@ rates, duty tables and emission intensities all come from a seeded simulator or 
 on screen. Carrier names are real company names used as labels; nothing here describes their actual
 performance.
 
-**Current version: 0.51.0 (17 December 2026).** Every change is in [`docs/CHANGELOG.md`](docs/CHANGELOG.md);
+**Current version: 0.54.0 (17 December 2026).** Every change is in [`docs/CHANGELOG.md`](docs/CHANGELOG.md);
 what is being worked on now is in [`docs/STATUS.md`](docs/STATUS.md) and the open issues.
 
 ## Two ways it runs
@@ -50,6 +50,7 @@ otherwise.
 | Control tower, shipments, exceptions | Ocean, air, road and warehouse shipments on DCSA and IATA-mapped milestones, SLA clocks, escalation, and a My work list with handover notes |
 | Globe | Every shipment on its sea lane or air arc in 3D, with delay building at ports |
 | Documents on the shipment | Bills of lading, invoices, packing lists and customs papers read by Claude or by rules, each field tied to its passage |
+| Daily briefing | At the top of the Tower: what changed since you last read it, what waits on your decision today and what the OS did on its own, for operations, account managers or admins, each figure opening its screen; worded by rules or by Claude, never with a figure that is not in the list |
 | Ask the OS | Questions in plain words answered from the log, with the shipments behind each answer |
 | Team workload | For team leads: open work, pace and people needed by shift and person, with a suggested rebalance a lead assigns |
 | Saved views, playbooks, personal boards | The filters, steps and charts a person keeps for themselves |
@@ -60,7 +61,7 @@ otherwise.
 | Area | What it does |
 |---|---|
 | Disruption radar | Finds port congestion, customs outages, rolled sailings and slipping carriers from network signals |
-| Digital twin | Learns delay behaviour from the log and runs Monte Carlo futures for what-if scenarios, a stress test and changes to the network |
+| Digital twin | Learns delay behaviour from the log and runs Monte Carlo futures for what-if scenarios, a stress test and changes to the network; a scenario room turns a disruption described in your own words into settings you check, then shows the impact with ranges and the recovery moves the ops room would make, and keeps saved runs to compare |
 | Ops room | Five AI agents build a costed recovery plan within capacity limits; a person approves it, and each incident is reviewed afterwards |
 | What worked last time | Past incidents like this one, and how the moves made then turned out |
 | Promise dates | A delivery date with the chance of meeting it |
@@ -74,6 +75,7 @@ otherwise.
 | Orders, loads and tendering | Orders grouped into loads, tendered to carriers ranked on cost, on-time record, acceptance and carbon |
 | Consolidation finder | Orders that could travel together, and what that saves |
 | Container and truck loading | A packing plan per load: fill by volume, weight and floor, axle loads and balance |
+| Load securing | For each container or truck in a packing plan: the forces the goods put on their securing by the CTU Code's accelerations for road and sea, what friction and the walls hold, and the gaps, dunnage bags, battens, straps and lashing points needed, each with the rule behind it; a checklist the loader ticks |
 | Container choice | For sea orders: what 20 ft, 40 ft, high cube and LCL cost from the contract rates, the space left over, the cheapest that fits, and a button that sets a load's container before it is tendered |
 | Lane tenders | A request for quotes per lane, bids compared on cost, service and emissions, an award a person approves |
 | Quotes and pipeline | A client's request priced from contract costs and a target margin, through to won or lost |
@@ -123,6 +125,9 @@ otherwise.
 | Opportunity finder and carrier scorecards | Where money or time is being lost, and how each carrier performs |
 | Emissions | CO2e per shipment and leg on the ISO 14083 and GLEC structure, for clients and in tenders; a report per client with its range, intensity targets, what moving freight to another mode would save, and a pathway of levers to a client's target |
 | Client report packs | A client's period on one page, created as a document a person shares |
+| What changed this week | Every measure checked across every client, lane, carrier and port each week; only changes too large to be chance are listed, ranked, with the shipments behind them |
+| Data quality | How far the figures can be trusted, per carrier, source and client: steps never reported, late messages, times out of order, shipments gone quiet; findings resting on poor data say so |
+| Forecasts | The next 8 weeks of on time, delay, exceptions, cost, emissions and volume per client, lane and carrier, with ranges from past errors and how often past ranges held |
 
 ### The system itself
 
@@ -486,6 +491,45 @@ Authorization: Bearer <your Supabase access token, or a feed key>
   Months are grouped in UTC, the app in the viewer's time zone.
 - **Deploy:** `pnpm build:worker && pnpm dlx supabase@3.6.0 functions deploy feed --use-api`. It needs only
   `SUPABASE_URL` and the publishable key, which Supabase gives every function.
+
+## Cargo sensors
+
+Trackers travelling with the goods (temperature, humidity, shock, light, door, position) post their readings to
+the `sensors` Edge Function (`server/sensors`, `kernel/sensors.ts`, issue #186). They become `SENSOR_READINGS`
+events on the live shipment the device is linked to; excursions against the limits raise exceptions, and the
+readings go into a damage or shortage claim's evidence.
+
+```
+POST <SUPABASE_URL>/functions/v1/sensors
+Authorization: Bearer sk_…
+{ "deviceId": "TRK-0042", "provider": "acme",
+  "readings": [ { "at": "2026-12-18T10:00:00Z", "tempC": 5.2, "humidityPct": 41, "shockG": 0.3,
+                  "lux": 0, "door": "closed", "lat": 19.07, "lon": 72.88 } ] }
+```
+
+- **The format is our own.** Every field but `at` (an ISO time with its zone, or epoch milliseconds) is optional;
+  out-of-range values are left out, not clipped; up to 2,880 readings and 1 MB a request. Readings denser than two
+  per device per 10 minutes are thinned on arrival to the coolest and warmest of each window, carrying its highest
+  shock, light and humidity and any door-open, so a long voyage's archive stays within the store's 1 MB a document. No tracker vendor's own
+  format is read yet: a platform that cannot send this shape needs an adapter written from its documentation.
+- **The key.** An admin makes the team's ingest key with `create_sensor_key(team, name)`, which returns it once
+  (only its SHA-256 is stored); `sensor_keys_list(team)` shows when each was last used, `revoke_sensor_key(id)`
+  stops it at once. Revoked or unknown keys get 401.
+- **Which shipment.** A contributor links a device to a live shipment with `link_sensor(team, device, shipment)`
+  (again to move it; `unlink_sensor` to stop). Readings from a device linked to nothing wait in the intake queue
+  and are never put on a shipment by guesswork. Practice shipments cannot be linked.
+- **Limits** are set per client or per shipment (`SENSOR_LIMITS_SET`; the shipment's own win): a temperature
+  band, a humidity and a shock limit, light inside the unit, a door alarm while a leg is under way, and how many
+  minutes temperature or humidity may stay outside before it counts (15 by default). With no limits nothing is
+  an excursion. One exception per measure per leg (`SENSOR_TEMP`, `SENSOR_HUMIDITY`, `SENSOR_SHOCK`,
+  `SENSOR_DOOR`), with the peak, the time outside and the device in its detail. The scheduled worker and alert
+  links derive exceptions the same way, with the team's limits; no alert is sent for a sensor exception on its
+  own yet.
+- Readings never reach a client: the client-safe copy of the log does not include them. A resent upload is
+  recorded once. Forty days at the densest rate kept fit in a shipment's archive (measured
+  against the local database); compaction skips a shipment whose archive the store refuses, leaving its events in place.
+- **Deploy:** `pnpm deploy:worker` deploys `sensors` with the others (its JWT check is off: the ingest key is the
+  credential). The screens (readings, limits, linking devices, keys) are #197.
 
 ## Production basics
 

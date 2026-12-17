@@ -38,8 +38,8 @@ export interface StressDef {
   extraKm?: number;
 }
 
-const EUROPE = ['NL', 'DE', 'BE', 'FR', 'GB', 'IT', 'ES'];
-const EAST_OF_SUEZ = ['IN', 'AE', 'SG', 'CN'];
+export const EUROPE = ['NL', 'DE', 'BE', 'FR', 'GB', 'IT', 'ES'];
+export const EAST_OF_SUEZ = ['IN', 'AE', 'SG', 'CN'];
 const place = (id: string) => LOC[id]?.name ?? id;
 const dayRange = (i: StressInput, days: number) => `${new Date(i.start).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })} to ${new Date(i.start + days * D).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })} (${days} days)`;
 
@@ -230,6 +230,7 @@ export interface StressResult {
   extraLateRange: [number, number]; // 10th to 90th percentile across futures
   extraDays: number;
   exposureInr: number;
+  exposureRange: [number, number]; // 10th to 90th percentile of the extra cost of lateness across futures
   affectedLegs: number; // legs that pay the extra freight or go the longer way
   extraFreightInr: number;
   co2BaseKg: number; // the in-flight book, as planned
@@ -308,6 +309,8 @@ export function runStress(model: StepModel, own: ShipmentState[], now: number, d
   }
   const diffs = res.lateScen.map((v, i) => v - res.lateBase[i]).sort((a, b) => a - b);
   const q = (p: number) => diffs[Math.min(diffs.length - 1, Math.floor(p * diffs.length))] ?? 0;
+  const costDiffs = res.costScenRuns.map((v, i) => v - res.costBaseRuns[i]).sort((a, b) => a - b);
+  const qc = (p: number) => costDiffs[Math.min(costDiffs.length - 1, Math.floor(p * costDiffs.length))] ?? 0;
   const n = res.ships.length;
   const weakest = byLane.filter((g) => g.n >= 2 && g.resilience != null && g.extraLate > 0.2).sort((a, b) => a.resilience! - b.resilience!).slice(0, 3);
   return {
@@ -320,6 +323,7 @@ export function runStress(model: StepModel, own: ShipmentState[], now: number, d
     extraLateRange: [q(0.1), q(0.9)],
     extraDays: res.lateDaysScen - res.lateDaysBase,
     exposureInr: res.costScen - res.costBase,
+    exposureRange: [qc(0.1), qc(0.9)],
     affectedLegs: legs,
     extraFreightInr: legs * (def.extraFreightInr ?? 0),
     co2BaseKg: co2Base,

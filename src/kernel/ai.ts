@@ -7,6 +7,7 @@ import { clientContractPrompt, fromClaudeClient, verifyClient, type CReading } f
 import { docPrompt, fromClaudeDoc } from './docs';
 import { keepsFacts } from './client';
 import { askPrompt, checkAnswer, type Answer, type Match, type Parsed } from './ask';
+import { scenarioPrompt, settingsFromJson, type Reading as ScenarioReading } from './scenario';
 import { codeFromText, parseWhen, resolveLocation } from './intake';
 import type { ExceptionState, ShipmentState } from './types';
 import { CLIENT, LOC, MILESTONE_LABEL, PARTY } from './ref';
@@ -435,6 +436,25 @@ ${facts.slice(0, 12000)}`,
   }
 }
 
+// ---------- daily briefing (#185) ----------
+/** Claude's wording of a person's daily briefing, from the facts only. The caller refuses a text that brings in a new number (briefing.ts `newNumbers`). */
+export async function briefingProse(facts: string, signal?: AbortSignal): Promise<string> {
+  const sample = await getSample();
+  if (!sample) throw new AiError('unavailable', aiMessage('unavailable'));
+  try {
+    const r = await sample(
+      `Write a short morning briefing for one person at a 4PL control tower, for the role named in the facts. Three or four plain sentences: what changed in the period, what waits on their decision today (most urgent first), and what the system did on its own. Use only the facts below and only the numbers in them, written as digits; do not invent causes, names, references or figures, and do not add up figures. If the data is simulated, say so in the last sentence. Plain text, no markdown, no greeting.
+
+FACTS:
+${facts.slice(0, 6000)}`,
+      { signal, cache: false },
+    );
+    return String(r.text).trim().slice(0, 1200);
+  } catch (e: any) {
+    throw new AiError(e?.code ?? 'upstream_error', aiMessage(e?.code ?? 'upstream_error'));
+  }
+}
+
 // ---------- radar incident brief ----------
 export async function incidentBrief(facts: string, signal?: AbortSignal): Promise<string> {
   const sample = await getSample();
@@ -509,4 +529,11 @@ export async function askWithClaude(q: string, facts: string[], p: Parsed, total
   const a = checkAnswer(j, matches);
   if (!a.text) throw new AiError('invalid_json', aiMessage('invalid_json'));
   return a;
+}
+
+// ---------- the scenario room: a description into settings ----------
+export async function scenarioFromText(text: string, now: number, signal?: AbortSignal): Promise<ScenarioReading> {
+  const j = await sampleJson(scenarioPrompt(text, now), { modelTier: 'quick', signal, cache: false });
+  if (!j || typeof j !== 'object') throw new AiError('invalid_json', aiMessage('invalid_json'));
+  return settingsFromJson(j, now);
 }

@@ -1,3 +1,4 @@
+import { applySensorLimits } from './sensors';
 import type { Mode, Severity } from './types';
 
 // SLA profiles. Benchmarked/assumed defaults (not contract values) — replace per client.
@@ -117,6 +118,7 @@ export function applySla(events: { type: string; recordedAt: number; actor: stri
   for (const k of Object.keys(DEFAULT_PROFILES)) CLIENT_PROFILES[k] = clone(DEFAULT_PROFILES[k]);
   for (const k of Object.keys(LANE_SLA)) delete LANE_SLA[k];
   for (const k of Object.keys(CLIENT_SLA)) delete CLIENT_SLA[k];
+  applySensorLimits(events); // a client's cargo sensor limits are held the same way (#186)
   const log: SlaChange[] = [];
   for (const e0 of events) {
     if (e0.type === 'CLIENT_CONTRACT_SET') {

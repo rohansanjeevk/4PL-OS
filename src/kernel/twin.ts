@@ -234,6 +234,8 @@ export interface TwinResult {
   ships: TwinShip[];
   lateBase: number[]; // late deliveries in each future
   lateScen: number[];
+  costBaseRuns: number[]; // cost of lateness in each future, INR
+  costScenRuns: number[];
   expBase: number;
   expScen: number;
   lateDaysBase: number; // expected total days late (beyond each shipment's allowance)
@@ -289,7 +291,9 @@ export function runTwin(M: StepModel, own: ShipmentState[], t: number, sc: Scena
       if (young > 0) for (const l of i.locs) hot.set(`${i.code}|${l}`, Math.max(hot.get(`${i.code}|${l}`) ?? 0, i.excessH * young));
     }
   const lateBase = new Array<number>(n).fill(0),
-    lateScen = new Array<number>(n).fill(0);
+    lateScen = new Array<number>(n).fill(0),
+    costBaseRuns = new Array<number>(n).fill(0),
+    costScenRuns = new Array<number>(n).fill(0);
   const ships: TwinShip[] = [];
   let lateDaysBase = 0,
     lateDaysScen = 0,
@@ -425,6 +429,7 @@ export function runTwin(M: StepModel, own: ShipmentState[], t: number, sc: Scena
         lateDaysBase += (b - thr) / 24;
         const x = chargeFor(lc, (b - thr) / 24);
         costBase += x;
+        costBaseRuns[k] += x;
         cB += x;
       }
       if (c > thr) {
@@ -432,6 +437,7 @@ export function runTwin(M: StepModel, own: ShipmentState[], t: number, sc: Scena
         lateDaysScen += (c - thr) / 24;
         const x = chargeFor(lc, (c - thr) / 24);
         costScen += x;
+        costScenRuns[k] += x;
         cS += x;
       }
     }
@@ -453,6 +459,8 @@ export function runTwin(M: StepModel, own: ShipmentState[], t: number, sc: Scena
     ships,
     lateBase,
     lateScen,
+    costBaseRuns,
+    costScenRuns,
     expBase: mean(lateBase),
     expScen: mean(lateScen),
     lateDaysBase: lateDaysBase / n,
