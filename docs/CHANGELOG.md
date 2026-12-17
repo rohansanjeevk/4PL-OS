@@ -4,7 +4,7 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 ## 0.52.0 – what changed this week (2026-12-17)
 
-Closes #201.
+Published artifact version: `1797537157-ef12`. Closes #201.
 
 - **Analytics → What changed.** Every testable measure (on time, median delivery against plan, exceptions per shipment, cost per kg, emission intensity) for the whole book and each client, lane, carrier, mode, origin, destination and carrier on a lane, over the last 7 days against the 28 before. Findings need a real change by `change()` and must also pass a false discovery control (Benjamini-Hochberg at 10%), since hundreds of slices are tested at once.
 - **Ranked** by shipments in the slice times the size of the change; each finding gives both periods with ranges and counts, what it means in its own terms (late deliveries, hours, exceptions, rupees internal, CO2e as an estimate), opens Explain on its measure and lists the shipments behind it.
