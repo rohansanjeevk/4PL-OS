@@ -1,0 +1,189 @@
+import { useMemo, useState } from 'react';
+import { useKernel } from '@/kernel/kernel';
+import type { Filter } from '@/kernel/analytics';
+import type { ShipmentState } from '@/kernel/types';
+import { MEASURE, OTHER_DEFINITIONS, buildRows, type Row } from '@/kernel/metrics';
+import { FC_DIMS, FC_MEASURES, HISTORY_W, bySlice, forecast, type Forecast } from '@/kernel/mforecast';
+import { cx, Empty } from './bits';
+import { Def } from './Explore';
+
+const D = 864e5;
+const PAST = '#257de0';
+const AHEAD = '#f47230';
+const DIM_WORD: Record<string, string> = { client: 'Client', lane: 'Lane', carrier: 'Carrier' };
+const wk = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+
+/** Past weeks and the 8 ahead with their range; one axis, two series and a legend, values on hover. */
+function Chart({ fc }: { fc: Forecast }) {
+  const m = MEASURE[fc.measure];
+  const W = 720,
+    Hh = 190,
+    L = 56,
+    R = 10,
+    T = 12,
+    B = 26;
+  const pts = [...fc.history.map((p) => ({ week: p.week, v: p.value })), ...fc.ahead.map((a) => ({ week: a.week, v: a.mid }))];
+  const vals = [...fc.history.map((p) => p.value).filter((v): v is number => v != null), ...fc.ahead.flatMap((a) => [a.lo, a.hi])];
+  if (!vals.length) return null;
+  let lo = Math.min(...vals),
+    hi = Math.max(...vals);
+  if (hi === lo) (lo -= 1), (hi += 1);
+  const pad = (hi - lo) * 0.08;
+  lo -= pad;
+  hi += pad;
+  if (m.kind === 'rate') (lo = Math.max(0, lo)), (hi = Math.min(1, hi)); // a share stays between 0% and 100%
+  const x = (i: number) => L + (i / Math.max(1, pts.length - 1)) * (W - L - R);
+  const y = (v: number) => T + (1 - (v - lo) / (hi - lo)) * (Hh - T - B);
+  const n = fc.history.length;
+  const past = fc.history.map((p, i) => (p.value == null ? null : `${x(i)},${y(p.value)}`));
+  const pathOf = (a: (string | null)[]) => a.reduce<string>((d, p, i) => (p == null ? d : `${d}${d && a[i - 1] != null ? 'L' : 'M'}${p}`), '');
+  const band = fc.ahead.length ? `M${fc.ahead.map((a, i) => `${x(n + i)},${y(a.hi)}`).join('L')}L${[...fc.ahead].reverse().map((a, i) => `${x(n + fc.ahead.length - 1 - i)},${y(a.lo)}`).join('L')}Z` : '';
+  const last = [...fc.history].reverse().find((p) => p.value != null);
+  const aheadLine = fc.ahead.length ? `M${last ? `${x(n - 1 - [...fc.history].reverse().indexOf(last))},${y(last.value!)}L` : ''}${fc.ahead.map((a, i) => `${x(n + i)},${y(a.mid)}`).join('L')}` : '';
+  return (
+    <div>
+      <svg width="100%" viewBox={`0 0 ${W} ${Hh}`} className="max-w-[760px]" role="img" aria-label={`${m.name}: past weeks and forecast`}>
+        {[0, 0.5, 1].map((f) => (
+          <g key={f}>
+            <line x1={L} x2={W - R} y1={y(lo + f * (hi - lo))} y2={y(lo + f * (hi - lo))} stroke="currentColor" strokeOpacity={0.08} />
+            <text x={L - 6} y={y(lo + f * (hi - lo)) + 4} textAnchor="end" fontSize={10.5} fill="currentColor" fillOpacity={0.55}>
+              {m.format(lo + f * (hi - lo))}
+            </text>
+          </g>
+        ))}
+        {[0, Math.floor(n / 2), n, pts.length - 1].map((i) => (
+          <text key={i} x={x(i)} y={Hh - 8} textAnchor="middle" fontSize={10.5} fill="currentColor" fillOpacity={0.55}>
+            {wk(pts[i].week)}
+          </text>
+        ))}
+        <line x1={x(n - 0.5)} x2={x(n - 0.5)} y1={T} y2={Hh - B} stroke="currentColor" strokeOpacity={0.2} strokeDasharray="2 3" />
+        {band ? <path d={band} fill={AHEAD} fillOpacity={0.14} /> : null}
+        <path d={pathOf(past)} fill="none" stroke={PAST} strokeWidth={2} />
+        {aheadLine ? <path d={aheadLine} fill="none" stroke={AHEAD} strokeWidth={2} strokeDasharray="5 3" /> : null}
+        {fc.history.map((p, i) =>
+          p.value == null ? null : (
+            <circle key={`p${i}`} cx={x(i)} cy={y(p.value)} r={3} fill={PAST}>
+              <title>
+                Week of {wk(p.week)}: {m.format(p.value)} on {p.n} shipments
+              </title>
+            </circle>
+          ),
+        )}
+        {fc.ahead.map((a, i) => (
+          <circle key={`a${i}`} cx={x(n + i)} cy={y(a.mid)} r={3} fill={AHEAD}>
+            <title>
+              Week of {wk(a.week)}: {m.format(a.mid)} ({m.format(a.lo)} to {m.format(a.hi)})
+            </title>
+          </circle>
+        ))}
+      </svg>
+      <div className="flex gap-4 text-[11.5px] text-muted">
+        <span className="flex items-center gap-1.5">
+          <span className="inline-block h-[2px] w-4" style={{ background: PAST }} /> Past weeks
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="inline-block h-[2px] w-4" style={{ background: AHEAD }} /> Forecast, with its 10% to 90% range
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** Analytics → Forecasts (#204): the next 8 weeks of every measure, for the book and each slice. */
+export function ForecastsView({ f, ships }: { f: Filter; ships: Map<string, ShipmentState> }) {
+  const k = useKernel();
+  const now = k.now;
+  const [measure, setMeasure] = useState<string>('onTime');
+  const [dim, setDim] = useState<(typeof FC_DIMS)[number]>('carrier');
+  const [pick, setPick] = useState<string | null>(null);
+  const revenueOf = useMemo(() => (s: ShipmentState) => k.billRow(s).revenueInr, [k.billRow]);
+  const rows: Row[] = useMemo(() => buildRows({ ...f, from: now - (HISTORY_W + 1) * 7 * D, to: now }, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf), [f, now, ships, k.exceptions, k.contractFor, k.orders, k.loads, revenueOf]);
+  const whole = useMemo(() => forecast(rows, measure, now)!, [rows, measure, now]);
+  const slices = useMemo(() => bySlice(rows, measure, dim, now), [rows, measure, dim, now]);
+  const shown = pick ? (slices.find((s) => s.key === pick)?.fc ?? whole) : whole;
+  const m = MEASURE[measure];
+  const sim = k.workspace === 'sandbox';
+  const covText = (fc: Forecast) => (fc.coverage && fc.coverage.n >= 5 ? `${Math.round(fc.coverage.share * 100)}% of ${fc.coverage.n} past weeks inside their range` : 'too few past weeks to check the range');
+  return (
+    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="Forecasts">
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <h2 className="text-[14px] font-semibold">
+          Forecasts, next 8 weeks
+          <Def name={OTHER_DEFINITIONS.measureForecast.name} text={OTHER_DEFINITIONS.measureForecast.definition} />
+        </h2>
+        {sim && <span className="text-[12px] text-amber">Practice data: the shipments are simulated.</span>}
+      </div>
+      <p className="mt-1 max-w-[980px] text-muted">The average of the last 6 weeks carried forward, with a range from how wrong the same method has been before. Coverage says how often past weeks fell inside their range: about 80% means the range can be believed. {f.client || f.mode ? 'The client and mode filters above apply; the date range does not.' : 'The date range above does not apply.'}</p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <select className="h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]" value={measure} onChange={(e) => (setMeasure(e.target.value), setPick(null))} aria-label="Measure">
+          {FC_MEASURES.map((id) => (
+            <option key={id} value={id}>
+              {MEASURE[id].name}
+              {MEASURE[id].internal ? ' (internal)' : MEASURE[id].estimate ? ' (an estimate)' : ''}
+            </option>
+          ))}
+        </select>
+        <span className="text-muted">{pick ? slices.find((s) => s.key === pick)?.label : 'All shipments'}</span>
+        {pick && (
+          <button className="text-ai hover:underline" onClick={() => setPick(null)}>
+            Show all shipments
+          </button>
+        )}
+      </div>
+      {!shown.ahead.length ? (
+        <div className="mt-3">
+          <Empty title="Not enough weeks to forecast">Only {shown.weeksWithValue} of the last {HISTORY_W} weeks have a value; a forecast needs 8.</Empty>
+        </div>
+      ) : (
+        <div className="mt-3" data-testid="fc-main">
+          <div className="tnum mb-1">
+            Next week: <b>{m.format(shown.ahead[0].mid)}</b> ({m.format(shown.ahead[0].lo)} to {m.format(shown.ahead[0].hi)}) · in 8 weeks {m.format(shown.ahead[7].mid)} ({m.format(shown.ahead[7].lo)} to {m.format(shown.ahead[7].hi)}) · <span className={cx(shown.coverage && shown.coverage.n >= 5 && (shown.coverage.share < 0.65 || shown.coverage.share > 0.95) && 'text-amber')}>{covText(shown)}</span>
+          </div>
+          <Chart fc={shown} />
+        </div>
+      )}
+      <div className="mt-5 flex flex-wrap items-center gap-2">
+        <h3 className="text-[13px] font-semibold">By</h3>
+        {FC_DIMS.map((d) => (
+          <button key={d} onClick={() => (setDim(d), setPick(null))} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', dim === d ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+            {DIM_WORD[d]}
+          </button>
+        ))}
+      </div>
+      {slices.length === 0 ? (
+        <p className="mt-1 text-muted">No {DIM_WORD[dim].toLowerCase()} has 8 weeks with a value yet.</p>
+      ) : (
+        <table className="mt-1 w-full max-w-[1100px]" aria-label="Forecasts by slice">
+          <thead>
+            <tr className="border-b border-line text-left text-muted">
+              <th className="py-1 font-medium">{DIM_WORD[dim]}</th>
+              <th className="text-right font-medium">Last 6 weeks</th>
+              <th className="text-right font-medium">Next week</th>
+              <th className="text-right font-medium">In 8 weeks</th>
+              <th className="pl-4 font-medium">Coverage</th>
+            </tr>
+          </thead>
+          <tbody>
+            {slices.slice(0, 40).map((s) => (
+              <tr key={s.key} className={cx('tnum border-b border-line2', pick === s.key && 'bg-sel/40')}>
+                <td className="py-1.5">
+                  <button className="hover:underline" onClick={() => setPick(s.key)}>
+                    {s.label}
+                  </button>
+                </td>
+                <td className="text-right">{m.format(s.fc.ahead[0].mid)}</td>
+                <td className="text-right">
+                  {m.format(s.fc.ahead[0].lo)} to {m.format(s.fc.ahead[0].hi)}
+                </td>
+                <td className="text-right">
+                  {m.format(s.fc.ahead[7].lo)} to {m.format(s.fc.ahead[7].hi)}
+                </td>
+                <td className={cx('pl-4', s.fc.coverage && s.fc.coverage.n >= 5 && (s.fc.coverage.share < 0.65 || s.fc.coverage.share > 0.95) && 'text-amber')}>{covText(s.fc)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
