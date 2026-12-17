@@ -146,6 +146,7 @@ export type KernelEvent =
   | (Base & import('./slotting').SlotEvent)
   | (Base & import('./labour').LabourEvent)
   | (Base & import('./yard').YardEvent)
+  | (Base & import('./lanecost').LaneCostEvent)
   | (Base & import('./mtargets').MTargetEvent)
   | (Base & import('./spend').SpendEvent)
   | (Base & import('./instructions').InstructionEvent)
