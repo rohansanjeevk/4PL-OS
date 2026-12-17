@@ -1123,7 +1123,11 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       if (!s.actualDelivery || !s.podUploaded || t - s.actualDelivery < 3 * D || openFor.has(s.id)) continue;
       const ids = docIndex.get(s.id);
       if (!ids) continue;
-      await put(`archive/${s.id}`, { shipmentId: s.id, ref: s.plan.ref, archivedAt: t, events: s.events } as unknown as Record<string, unknown>);
+      try {
+        await put(`archive/${s.id}`, { shipmentId: s.id, ref: s.plan.ref, archivedAt: t, events: s.events } as unknown as Record<string, unknown>);
+      } catch {
+        continue; // its events stay where they are; one shipment the store refuses must not stop the rest
+      }
       for (const d of ids) await queue.current.remove(`events/${d}`);
       await queue.current.remove(`telemetry/${s.id}`);
       n++;
