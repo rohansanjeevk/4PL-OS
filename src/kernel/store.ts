@@ -87,15 +87,22 @@ function localBackend(): Backend {
   }
   const subs = new Set<{ col: string; cb: (d: RawDoc[], m: { fromCache: boolean }) => void }>();
   let persistTimer: number | undefined;
+  const flush = () => {
+    if (persistTimer === undefined) return;
+    window.clearTimeout(persistTimer);
+    persistTimer = undefined;
+    window.removeEventListener('pagehide', flush);
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify(Object.fromEntries(docs)));
+    } catch {
+      /* quota or unavailable */
+    }
+  };
   const persist = () => {
-    clearTimeout(persistTimer);
-    persistTimer = window.setTimeout(() => {
-      try {
-        localStorage.setItem(LS_KEY, JSON.stringify(Object.fromEntries(docs)));
-      } catch {
-        /* quota or unavailable */
-      }
-    }, 300);
+    // A reload can discard the timer. Only a page with pending edits should save on exit.
+    if (persistTimer === undefined) window.addEventListener('pagehide', flush);
+    else window.clearTimeout(persistTimer);
+    persistTimer = window.setTimeout(flush, 300);
   };
   const emit = (col: string) => {
     const list: RawDoc[] = [];

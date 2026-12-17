@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Local saves (2026-12-18, Codex)
+
+#242 saves pending local edits and deletions when the browser fires `pagehide`, even before the usual 300 ms timer runs.
+
 ## What explains a measure (2026-12-18, agent team)
 
 Closes #202.
