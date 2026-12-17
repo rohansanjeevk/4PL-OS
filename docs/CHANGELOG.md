@@ -2,6 +2,16 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.40.0 – volume forecast and carrier allocations (2026-12-17)
+
+Closes #122.
+
+- Orders → Forecast & space: each lane week by week. What shipped or is booked (measured), a forecast for coming weeks (the mean of the last 8 complete weeks with the 10th to 90th percentile as its range, an estimate, shown beside the booked figure and never added to it), and how the forecast would have done over past weeks.
+- Allocations: space a carrier holds on a lane per week, with an optional minimum and a penalty per shipment short. Recording one needs admin access. Practice allocations in the sandbox, marked as simulated.
+- Finished weeks short of a minimum show the penalty incurred (measured). Coming weeks show where the forecast is above the space held, which minimums the unbooked volume cannot cover and roughly what that would cost, and a suggested split of the unbooked volume: minimums first, dearest penalty first. A person can agree the split; nothing is booked from the page.
+- Defined once as `volumeForecast` in `kernel/metrics.ts`. The guide's “Winning and planning work” tour gains a step.
+- Tests: `alloctest` (17 assertions) and `allocations.spec.ts`.
+
 ## 0.39.0 – quotes and the sales pipeline (2026-12-17)
 
 Published artifact version: `1797491647-b635`. Closes #121.

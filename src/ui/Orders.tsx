@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { QuotesView } from './Quotes';
+import { AllocationsView } from './Allocations';
 import { Btn, cx, Empty, ModeIcon } from './bits';
 import { CLIENTS, CLIENT, LOC, LOCATIONS, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
 import { CARBON_PRICE_DEFAULT, fmtKg } from '@/kernel/carbon';
@@ -13,7 +14,7 @@ import { abs, day, dur, rel } from './format';
 import { hash } from '@/kernel/ids';
 import { REFERENCE_FILL, WINDOW_D, findConsolidations, type Candidate } from '@/kernel/consolidate';
 
-type Tab = 'orders' | 'loads' | 'carriers' | 'quotes';
+type Tab = 'orders' | 'loads' | 'carriers' | 'quotes' | 'space';
 const inr = (v: number) => fmtMoney(Math.round(v), 'INR');
 
 export function Orders() {
@@ -27,6 +28,7 @@ export function Orders() {
     ['loads', `Loads & tenders${active ? ` (${active})` : ''}`],
     ['carriers', 'Carrier scorecards'],
     ['quotes', 'Quotes'],
+    ['space', 'Forecast & space'],
   ];
   return (
     <div className="flex h-full flex-col">
@@ -50,6 +52,7 @@ export function Orders() {
         {tab === 'loads' && <Loads open={openLoad} setOpen={setOpenLoad} />}
         {tab === 'carriers' && <Carriers />}
         {tab === 'quotes' && <QuotesView />}
+        {tab === 'space' && <AllocationsView />}
       </div>
     </div>
   );
