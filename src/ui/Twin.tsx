@@ -12,6 +12,7 @@ import { day } from './format';
 import { useDemoCmd } from './demoBus';
 import { StressTest } from './StressTest';
 import { NetChange } from './NetChange';
+import { ScenarioRoom } from './ScenarioRoom';
 
 const D = 864e5,
   H = 36e5;
@@ -46,7 +47,7 @@ export function Twin() {
   const [form, setForm] = useState<Form>(PRESETS[0].f);
   const [cost, setCost] = useState<CostModel>(DEFAULT_COST);
   const [res, setRes] = useState<TwinResult | null>(null);
-  const [view, setView] = useState<'whatif' | 'stress' | 'network'>('whatif');
+  const [view, setView] = useState<'whatif' | 'stress' | 'scenario' | 'network'>('whatif');
   const [busy, setBusy] = useState(false);
   const [made, setMade] = useState(false);
   const own = useMemo(() => [...k.shipments.values()], [k.shipments]);
@@ -113,6 +114,7 @@ export function Twin() {
         [
           ['whatif', 'What if'],
           ['stress', 'Stress test'],
+          ['scenario', 'Scenario room'],
           ['network', 'Network change'],
         ] as const
       ).map(([v, l]) => (
@@ -127,6 +129,13 @@ export function Twin() {
       <div className="scroll-y h-full">
         {tabs}
         <NetChange />
+      </div>
+    );
+  if (view === 'scenario')
+    return (
+      <div className="scroll-y h-full">
+        {tabs}
+        <ScenarioRoom model={model} own={own} />
       </div>
     );
   if (view === 'stress')

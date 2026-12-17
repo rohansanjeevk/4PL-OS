@@ -7,6 +7,7 @@ import { clientContractPrompt, fromClaudeClient, verifyClient, type CReading } f
 import { docPrompt, fromClaudeDoc } from './docs';
 import { keepsFacts } from './client';
 import { askPrompt, checkAnswer, type Answer, type Match, type Parsed } from './ask';
+import { scenarioPrompt, settingsFromJson, type Reading as ScenarioReading } from './scenario';
 import { codeFromText, parseWhen, resolveLocation } from './intake';
 import type { ExceptionState, ShipmentState } from './types';
 import { CLIENT, LOC, MILESTONE_LABEL, PARTY } from './ref';
@@ -546,4 +547,11 @@ export async function askWithClaude(q: string, facts: string[], p: Parsed, total
   const a = checkAnswer(j, matches);
   if (!a.text) throw new AiError('invalid_json', aiMessage('invalid_json'));
   return a;
+}
+
+// ---------- the scenario room: a description into settings ----------
+export async function scenarioFromText(text: string, now: number, signal?: AbortSignal): Promise<ScenarioReading> {
+  const j = await sampleJson(scenarioPrompt(text, now), { modelTier: 'quick', signal, cache: false });
+  if (!j || typeof j !== 'object') throw new AiError('invalid_json', aiMessage('invalid_json'));
+  return settingsFromJson(j, now);
 }

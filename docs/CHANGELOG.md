@@ -20,6 +20,27 @@ Closes #202.
 - Tests: `factorstest` (worked examples for the fit and its ranges, a slow port found and its carrier not blamed)
   and `factors.spec.ts`.
 
+## Scenario room (2026-12-18, fourth builder)
+
+Closes #184.
+
+- **Digital twin → Scenario room.** Describe a disruption in your own words ("Nhava Sheva closed for 10 days from
+  next Monday"). Claude, or a keyword reader when there is no AI, turns it into settings: what happens (a port,
+  customs, air capacity, roads, a carrier stopping or the Red Sea closing), where or which carrier, when, for
+  how long and how big. The reader never guesses a place or a carrier; what it could not read or had to assume
+  is listed, and Claude's reply is checked against the places and carriers the OS knows.
+- **Nothing runs until a person checks the settings** and presses Run. The settings are shown as what will be
+  simulated, with their assumptions, and can be corrected first.
+- **The result**, all simulated: extra late deliveries, days late and the cost of the delay, each with its 10th
+  to 90th percentile across the futures, the hardest-hit clients and weakest lanes; extra freight is an
+  estimate shown apart and not added. Then **what the ops room would do**: its levers priced under the scenario
+  for the 16 hardest-hit shipments, kept by its rule and chosen exactly within the incident budget and capacity
+  limits. When no move pays for itself, it says so.
+- **Saved scenarios** are events (`SCENARIO_SAVED`, `SCENARIO_REMOVED`) and show in a table to compare.
+- The twin now keeps the cost of lateness in each future, so the stress test gives a range on cost too
+  (`StressResult.exposureRange`). The ops room's rule for a move worth making is shared as `worthByRule`.
+  Figure defined once as `scenarioImpact`; tests in `scenariotest` and `tests/browser/scenario.spec.ts`.
+
 ## Daily briefing per role (2026-12-17, fourth builder)
 
 Closes #185. Both forms of the product; in the Claude artifact it builds when the Tower opens.
@@ -72,6 +93,7 @@ Closes #186 (the screens are #197).
 - **Claims carry the readings**: a damage or shortage claim's evidence lists the leg's readings and each excursion.
 - Readings never reach a client. Practice readings for the sandbox are ready (`sampleReadings`) for the screens to
   use. New migration `20261218050000_sensors.sql`; tests `sensortest` and `tests/backend/sensors.test.ts`.
+
 ## 0.54.0 – forecasts for every measure (2026-12-17)
 
 Published artifact version: `1797539144-212d`. Closes #204.
