@@ -171,7 +171,7 @@ ChatGPT, working through its GitHub connector, is another builder. It labels its
 - Every other rule under "The third builder" holds for it: merging only its own pull requests once CI is green and
   the branch is up to date with `main` (merge `main` in, never rebase), squash merge, never `--admin`, never
   pushing to `main`, and staying out of migrations, secrets and env files, deployment and Supabase or Cloudflare
-  configuration. A migration it adds is named in its pull request so the owner can apply it.
+  configuration. An issue that needs a migration is left for the code session.
 - If its connector cannot add labels, comment or merge, it tells the owner, who claims or merges for it.
 
 ## Claimed issues: every builder
