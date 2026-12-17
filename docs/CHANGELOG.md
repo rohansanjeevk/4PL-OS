@@ -13,6 +13,21 @@ Closes #177.
 - Simulated figures are labelled and never added to the measured waiting and detention. Defined as `yardTwin` in `kernel/metrics.ts`. A step in the Setup tour.
 - Tests: `yardtest` (32 assertions, including a worked queue at one door) and `yard.spec.ts`.
 
+## Cargo sensors (2026-12-18, code session)
+
+Closes #186 (the screens are #197).
+
+- **Readings from trackers travelling with the goods** (temperature, humidity, shock, light, door, position) are
+  posted to a new `sensors` Edge Function with the team's ingest key and recorded on the live shipment the device
+  is linked to. Readings from a device linked to nothing wait in the intake queue. The format is a documented
+  generic JSON; no tracker vendor's own format is read yet.
+- **Limits per client or per shipment**, and excursions against them raise exceptions: temperature outside its
+  band for longer than the allowed minutes, humidity, shock, or the unit opened while a leg is under way. With no
+  limits, nothing is an excursion. Readings before the first reported step or after delivery are not judged, and
+  each tracker on a shipment is judged on its own readings.
+- **Claims carry the readings**: a damage or shortage claim's evidence lists the leg's readings and each excursion.
+- Readings never reach a client. Practice readings for the sandbox are ready (`sampleReadings`) for the screens to
+  use. New migration `20261218050000_sensors.sql`; tests `sensortest` and `tests/backend/sensors.test.ts`.
 ## 0.53.0 – data quality score (2026-12-17)
 
 Published artifact version: `1797537673-7194`. Closes #203.

@@ -490,6 +490,45 @@ Authorization: Bearer <your Supabase access token, or a feed key>
 - **Deploy:** `pnpm build:worker && pnpm dlx supabase@3.6.0 functions deploy feed --use-api`. It needs only
   `SUPABASE_URL` and the publishable key, which Supabase gives every function.
 
+## Cargo sensors
+
+Trackers travelling with the goods (temperature, humidity, shock, light, door, position) post their readings to
+the `sensors` Edge Function (`server/sensors`, `kernel/sensors.ts`, issue #186). They become `SENSOR_READINGS`
+events on the live shipment the device is linked to; excursions against the limits raise exceptions, and the
+readings go into a damage or shortage claim's evidence.
+
+```
+POST <SUPABASE_URL>/functions/v1/sensors
+Authorization: Bearer sk_…
+{ "deviceId": "TRK-0042", "provider": "acme",
+  "readings": [ { "at": "2026-12-18T10:00:00Z", "tempC": 5.2, "humidityPct": 41, "shockG": 0.3,
+                  "lux": 0, "door": "closed", "lat": 19.07, "lon": 72.88 } ] }
+```
+
+- **The format is our own.** Every field but `at` (an ISO time with its zone, or epoch milliseconds) is optional;
+  out-of-range values are left out, not clipped; up to 2,880 readings and 1 MB a request. Readings denser than two
+  per device per 10 minutes are thinned on arrival to the coolest and warmest of each window, carrying its highest
+  shock, light and humidity and any door-open, so a long voyage's archive stays within the store's 1 MB a document. No tracker vendor's own
+  format is read yet: a platform that cannot send this shape needs an adapter written from its documentation.
+- **The key.** An admin makes the team's ingest key with `create_sensor_key(team, name)`, which returns it once
+  (only its SHA-256 is stored); `sensor_keys_list(team)` shows when each was last used, `revoke_sensor_key(id)`
+  stops it at once. Revoked or unknown keys get 401.
+- **Which shipment.** A contributor links a device to a live shipment with `link_sensor(team, device, shipment)`
+  (again to move it; `unlink_sensor` to stop). Readings from a device linked to nothing wait in the intake queue
+  and are never put on a shipment by guesswork. Practice shipments cannot be linked.
+- **Limits** are set per client or per shipment (`SENSOR_LIMITS_SET`; the shipment's own win): a temperature
+  band, a humidity and a shock limit, light inside the unit, a door alarm while a leg is under way, and how many
+  minutes temperature or humidity may stay outside before it counts (15 by default). With no limits nothing is
+  an excursion. One exception per measure per leg (`SENSOR_TEMP`, `SENSOR_HUMIDITY`, `SENSOR_SHOCK`,
+  `SENSOR_DOOR`), with the peak, the time outside and the device in its detail. The scheduled worker and alert
+  links derive exceptions the same way, with the team's limits; no alert is sent for a sensor exception on its
+  own yet.
+- Readings never reach a client: the client-safe copy of the log does not include them. A resent upload is
+  recorded once. Forty days at the densest rate kept fit in a shipment's archive (measured
+  against the local database); compaction skips a shipment whose archive the store refuses, leaving its events in place.
+- **Deploy:** `pnpm deploy:worker` deploys `sensors` with the others (its JWT check is off: the ingest key is the
+  credential). The screens (readings, limits, linking devices, keys) are #197.
+
 ## Production basics
 
 ### Monitoring
