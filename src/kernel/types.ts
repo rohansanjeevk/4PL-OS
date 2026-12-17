@@ -138,6 +138,8 @@ export type KernelEvent =
   | (Base & import('./payables').PayEvent)
   | (Base & import('./compliance').ComplianceEvent)
   | (Base & import('./clientcontract').ClientContractEvent)
+  | (Base & import('./inventory').InventoryEvent)
+  | (Base & import('./docks').DockEvent)
   | (Base & {
       type: 'EXC_RESOLVE';
       exceptionId: string;

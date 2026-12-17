@@ -57,6 +57,8 @@ inputs (seams) ──> events ──> projections ──> apps
 | `payables.ts` | Paying carriers and cash: payables on terms, payment runs checked in code, receivables net of credits and receipts, ageing, cash by week |
 | `compliance.ts` | Trade compliance: denied-party screening and the hold, clearances, duty under trade agreements, Indian road papers; the denied-list seam with made-up names |
 | `clientcontract.ts` | Client contracts: terms per client, penalties from the clauses, the feeds into targets, the cost of lateness and payment terms, renewal reminders, the agreement reader, the quarterly review |
+| `inventory.ts` | Stock by site: positions from counts, receipts and dispatches, the rate of use and days of cover, inbound with its arrival range, transfer and replenishment suggestions, site capacity, sample stock for the sandbox |
+| `docks.ts` | Dock appointments: site setups, slots on the site's clock, bookings and moves checked in code, gate times, waiting and detention, proposals when the ETA moves, the day view, sample records |
 | `client.ts` | Client updates: the client-safe tracking view, delay notices due, rule drafts and the fact check on rewrites, the weekly summary |
 | `docs.ts` | Shipping documents: rule and Claude readers with checked passages, differences from the booking, the DOC_MISMATCH exception |
 | `chain.ts` | Tamper evidence: per-shipment SHA-256 chains, seals, verification naming the first broken link, proof export |
