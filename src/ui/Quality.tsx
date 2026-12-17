@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
+import { COVERAGE, rangeFor } from '@/kernel/conformal';
+import { useArrival } from './useArrival';
 import { project } from '@/kernel/projector';
 import type { Filter } from '@/kernel/analytics';
 import { carrierErrors, carrierLabel, group, LEAD_MIN_H, MIN_N, osErrors, WITHIN_H, type Row } from '@/kernel/quality';
@@ -56,6 +58,7 @@ export function QualityView({ f }: { f: Filter }) {
           {optimistic.length ? `Routinely optimistic: ${optimistic.map((r) => `${r.label} (median ${sh(r.st.biasH)})`).join(', ')}.` : 'No carrier is routinely optimistic in this range.'}
         </p>
       </div>
+      <ArrivalRanges />
       <section className="bg-bg p-5">
         <h3 className="text-[13px] font-semibold">Error by source</h3>
         <p className="mb-2 mt-0.5 text-[12px] text-muted">Dot: median error. Bar: the middle half of errors. A bias is called only when the whole middle half sits on one side of zero.</p>
@@ -241,5 +244,52 @@ function ErrorChart({ rows }: { rows: Row[] }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** Arrival ranges with a stated coverage (#245): what the conformal ranges promise, and how often they held. */
+function ArrivalRanges() {
+  const k = useKernel();
+  const { cal, check, errs, adaptive } = useArrival();
+  const inTransit = [...k.shipments.values()].filter((s) => s.actualDelivery == null);
+  const ranged = inTransit.map((s) => rangeFor(s, cal, k.now)).filter((x): x is NonNullable<typeof x> => !!x);
+  const c = Math.round(COVERAGE * 100);
+  const width = (r: { lo: number; hi: number }) => (r.hi - r.lo) / 3600_000;
+  const med = (xs: number[]) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] : null);
+  return (
+    <section className="border-b border-line bg-bg p-5" aria-label="Arrival ranges">
+      <h3 className="text-[13px] font-semibold">Arrival ranges with a stated coverage</h3>
+      <p className="mt-0.5 max-w-[900px] text-[12px] text-muted">
+        Each shipment in transit gets an {c}% range around its predicted delivery, built by adaptive conformal prediction from this OS&apos;s own recent errors for the same mode and about as far ahead ({errs.length} replayed predictions). Walking the deliveries in time order, each prediction got a range from earlier errors only, and the level was nudged after every outcome, so the share inside stays near {c}% even when the network drifts. A fixed range built once is shown for comparison.{k.workspace === 'sandbox' ? ' Practice data.' : ''}
+      </p>
+      <div className="tnum mt-2 flex flex-wrap gap-x-8 gap-y-2 text-[12.5px]" data-testid="coverage">
+        <div>
+          <div className="text-[11.5px] text-muted">Arrivals inside their range</div>
+          <div className="text-[16px] font-semibold">{adaptive.overall ? `${Math.round(adaptive.overall.rate * 100)}%` : '—'}</div>
+          <div className="text-[11.5px] text-muted">{adaptive.overall ? `${Math.round(adaptive.overall.lo * 100)}% to ${Math.round(adaptive.overall.hi * 100)}%, ${adaptive.overall.n} predictions; aimed at ${c}%` : 'too few deliveries to check yet'}</div>
+        </div>
+        <div>
+          <div className="text-[11.5px] text-muted">A fixed range built once</div>
+          <div className="text-[16px] font-semibold text-muted">{check.overall ? `${Math.round(check.overall.rate * 100)}%` : '—'}</div>
+          <div className="text-[11.5px] text-muted">{check.overall ? `on the latest third of deliveries, ${check.overall.n} predictions` : 'too few deliveries'}</div>
+        </div>
+        <div>
+          <div className="text-[11.5px] text-muted">Shipments in transit with a range</div>
+          <div className="text-[16px] font-semibold">
+            {ranged.length} of {inTransit.length}
+          </div>
+          <div className="text-[11.5px] text-muted">{ranged.length ? `typical width ${Math.round(med(ranged.map(width))!)} h` : 'not enough past errors for their mode yet'}</div>
+        </div>
+        {adaptive.byMode.map((m) => (
+          <div key={m.mode}>
+            <div className="text-[11.5px] text-muted">{m.mode[0].toUpperCase() + m.mode.slice(1)}</div>
+            <div className="text-[16px] font-semibold">{Math.round(m.rate * 100)}%</div>
+            <div className="text-[11.5px] text-muted">
+              {Math.round(m.lo * 100)}% to {Math.round(m.hi * 100)}%, {m.n} predictions
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }

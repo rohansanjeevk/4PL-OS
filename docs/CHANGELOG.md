@@ -2,6 +2,12 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Arrival ranges with a stated coverage (#245) (2026-12-17)
+
+Closes #245.
+
+- Every shipment in transit shows an 80% range around its predicted delivery, from adaptive conformal prediction over the OS's own past errors (the predicted delivery replayed from the log at four points of each delivered shipment's journey), by mode and how far ahead. Walking the deliveries in time order, each prediction's range comes only from earlier errors and the level is nudged after every outcome, so coverage holds when the network drifts. Prediction quality shows the record (on the simulated history 79%, 75% to 82%, aimed at 80%) beside a fixed range built once (66% on the latest deliveries), per mode, with ranges.
+
 ## True 3D loading with handling rules (2026-12-17, third builder)
 
 Closes #178. Both forms of the product.

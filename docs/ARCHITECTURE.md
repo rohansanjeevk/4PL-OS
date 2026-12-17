@@ -74,6 +74,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `kernel/mtargets.ts` | Targets on any measure and their standing from `mforecast.forecast` |
 | `kernel/spend.ts` | Freight spend from approved carrier invoices, leakage, and the typed-in market benchmark |
 | `kernel/peers.ts` | Percentiles among like-for-like peers, with ranges |
+| `kernel/conformal.ts` | Arrival ranges with a stated coverage: split and adaptive conformal prediction on the OS's own errors |
 | `client.ts` | Client updates: the client-safe tracking view, delay notices due, rule drafts and the fact check on rewrites, the weekly summary |
 | `docs.ts` | Shipping documents: rule and Claude readers with checked passages, differences from the booking, the DOC_MISMATCH exception |
 | `chain.ts` | Tamper evidence: per-shipment SHA-256 chains, seals, verification naming the first broken link, proof export |
