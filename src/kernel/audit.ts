@@ -344,7 +344,12 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>) {
   const contractFor = (sid: string, seq: number) => {
     const key = `${sid}|${seq}`;
     let c = contracts.get(key);
-    if (!c) contracts.set(key, (c = legContract(shipments.get(sid)!, seq, cards, loadByShipment)));
+    if (!c) {
+      const s = shipments.get(sid);
+      // an archived shipment is out of this map: no contract is worked out for it (it used to throw)
+      c = s ? legContract(s, seq, cards, loadByShipment) : { shipmentId: sid, legSeq: seq, partyId: '', source: 'none', allIn: false, expected: [], evidenceMissing: [], delivered: false };
+      contracts.set(key, c);
+    }
     return c;
   };
 

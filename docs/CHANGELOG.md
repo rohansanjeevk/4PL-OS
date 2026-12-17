@@ -2,6 +2,27 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Analytics feed for BI tools (2026-12-17, third builder)
+
+Closes #37. Standalone only: the Claude artifact has no server to serve it.
+
+- **A new `feed` Edge Function** gives Power BI, Excel or a warehouse a team's live figures as flat tables:
+  shipments, legs, milestones, exceptions, costs, emissions, measures and definitions, as JSON or one table as a
+  CSV file, for a period (90 days by default) and the app's client and mode filters.
+- **Same numbers as the app.** Rows come from `buildRows` with the app's contracts, billing rates, returns,
+  claims, radar and exceptions, and each figure in the measures table is that measure's own calculation, for the
+  whole period and per month, with its range. Archived shipments are included.
+- **Who sees what is decided by row-level security**, as the function reads with the caller's own sign-in and
+  holds no secret key. Admins get money; other members get no costs, revenue or margin; a client portal user
+  gets only their own client's feed, from the client-safe copy of the log, with no money and no exceptions, and a
+  member can preview that client feed.
+- Live data only; emissions are marked as estimates, and the notes say which figures may not be added up.
+- Measures now carry `internal` (money) and `estimate` flags in `kernel/metrics.ts`, which the feed uses.
+- Fixed: the invoice audit no longer fails on an invoice for an archived shipment (it now finds no contract).
+- New `kernel/feed.ts`, `server/feed/edge.ts` and `supabase/functions/feed`. Tests: `feedtest` and
+  `tests/backend/feed.test.ts` (against local Supabase in CI). Not deployed from here, and a scheduled Power BI
+  refresh needs a longer-lived feed key (an access token lasts an hour).
+
 ## 0.48.0 – returns, handling instructions, emissions reports, delivery links, alert settings (2026-12-17)
 
 Published artifact version: `1797512834-14b9`. Five slices by the third builder, merged after 0.47.0 and first published together in this version. Delivery links and alert settings appear only in the standalone app signed in to Supabase; the artifact shows nothing for them.

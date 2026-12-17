@@ -107,6 +107,10 @@ export interface Measure {
   /** which direction is good, for wording a change; undefined when neither is */
   better?: 'high' | 'low';
   definition: string;
+  /** money a client must never see (rule 11): only an admin reads it outside the app */
+  internal?: true;
+  /** worked out from assumed factors, not measured; never added to a measured figure (rule 10) */
+  estimate?: true;
   calc: (rows: Row[]) => Cell;
   format: (v: number) => string;
 }
@@ -186,6 +190,7 @@ export const MEASURES: Measure[] = [
   },
   {
     id: 'cost',
+    internal: true,
     name: 'Freight cost',
     short: 'Cost',
     unit: 'INR',
@@ -199,6 +204,7 @@ export const MEASURES: Measure[] = [
   },
   {
     id: 'costPerKg',
+    internal: true,
     name: 'Cost per kg shipped',
     short: 'Cost / kg',
     unit: 'INR per kg',
@@ -214,6 +220,7 @@ export const MEASURES: Measure[] = [
   },
   {
     id: 'revenue',
+    internal: true,
     name: 'Revenue',
     short: 'Revenue',
     unit: 'INR',
@@ -227,6 +234,7 @@ export const MEASURES: Measure[] = [
   },
   {
     id: 'margin',
+    internal: true,
     name: 'Gross margin',
     short: 'Margin',
     unit: 'INR',
@@ -241,6 +249,7 @@ export const MEASURES: Measure[] = [
   },
   {
     id: 'marginPct',
+    internal: true,
     name: 'Gross margin rate',
     short: 'Margin %',
     unit: '% of revenue',
@@ -256,6 +265,7 @@ export const MEASURES: Measure[] = [
   },
   {
     id: 'co2',
+    estimate: true,
     name: 'Emissions',
     short: 'CO2e',
     unit: 'kg CO2e',
@@ -267,6 +277,7 @@ export const MEASURES: Measure[] = [
   },
   {
     id: 'intensity',
+    estimate: true,
     name: 'Emission intensity',
     short: 'g CO2e / t-km',
     unit: 'g CO2e per tonne-km',

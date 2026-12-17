@@ -84,6 +84,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `analytics.ts` | KPI and report calculations |
 | `explain.ts` | Why a figure moved (exact split by group, performance against mix) and lead time by journey stage |
 | `metrics.ts` | The catalogue of measures and dimensions: one definition per figure, grouping, ranges, and the test for real change against noise |
+| `feed.ts` | The analytics feed for BI tools (#37): a team's or one client's live figures as flat tables (shipments, legs, milestones, exceptions, costs, emissions, measures, definitions), built with `buildRows` and each measure's own calculation; money only in an admin's feed, exceptions only in a team's, emissions marked as estimates. Served by `server/feed` (Edge Function `feed`) |
 | `work.ts` | Workspaces (live and sandbox), team master data, shipments registered by hand, My work and shift handover |
 | `features.ts`, `evolve.ts`, `evolution.tsx`, `sandbox.ts` | Self-evolution: features, the frozen scoring harness, the improvement loop, the worker sandbox |
 
