@@ -1,0 +1,86 @@
+# Uptime and error monitoring for the hosted build (issue #108; replaces the worker-only health check of #11).
+# Every 30 minutes it checks the page, the Claude proxy, the approve/reject function and the scheduled worker,
+# using only their open endpoints, which carry no team data. A failure fails the run (GitHub emails the owner
+# about a failed scheduled workflow) and opens an issue labelled "incident", or comments on the open one, so
+# every session sees it too. The worker check runs once the repository variable WORKER_SCHEDULED is "true".
+name: Monitor
+
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: monitor
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Page, Claude proxy, link page and worker are up
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      APP: https://4pl-os.pages.dev
+      SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      WORKER_SCHEDULED: ${{ vars.WORKER_SCHEDULED }}
+    steps:
+      - name: Check each part
+        id: checks
+        run: |
+          problems=()
+          get() { curl -sS --max-time 30 -o body.txt -w '%{http_code}' "$@" || echo 000; }
+
+          code=$(get "$APP/")
+          { [ "$code" = 200 ] && grep -q '<title>' body.txt; } || problems+=("The page answered $code.")
+
+          code=$(get "$APP/api/ai?health=1")
+          if [ "$code" != 200 ]; then problems+=("The Claude proxy answered $code.")
+          elif ! jq -e . body.txt >/dev/null 2>&1; then problems+=("The Claude proxy did not answer with JSON.")
+          else
+            cat body.txt; echo
+            jq -e '.enabled == true' body.txt >/dev/null || problems+=("The Claude proxy is switched off.")
+            errs=$(jq -r '.errorsLastHour // 0' body.txt)
+            [ "$errs" -le 5 ] || problems+=("The Claude proxy had $errs failed calls in the last hour (ai_calls).")
+          fi
+
+          if [ -n "$SUPABASE_URL" ]; then
+            code=$(get -X POST -H 'content-type: application/json' --data '{"t":"monitor-check-not-a-real-link-0000000000000","op":"view"}' "$SUPABASE_URL/functions/v1/act")
+            [ "$code" = 404 ] || problems+=("The approve/reject function answered $code to an unknown link (expected 404).")
+            if [ "$WORKER_SCHEDULED" = true ]; then
+              code=$(get "$SUPABASE_URL/functions/v1/worker")
+              cat body.txt; echo
+              if [ "$code" != 200 ]; then problems+=("The worker health check answered $code.")
+              elif ! jq -e . body.txt >/dev/null 2>&1; then problems+=("The worker health check did not answer with JSON.")
+              else
+                jq -e '.ok == true and .minutesSinceLastRun != null and .minutesSinceLastRun <= 45' body.txt >/dev/null \
+                  || problems+=("The worker has not run in the last 45 minutes, or its last run failed (worker_runs).")
+                fails=$(jq -r '.failuresIn24h // 0' body.txt)
+                [ "$fails" -le 2 ] || problems+=("The worker failed $fails times in 24 hours (worker_runs).")
+              fi
+            fi
+          fi
+
+          if [ ${#problems[@]} -gt 0 ]; then
+            printf '%s\n' "${problems[@]}" > problems.txt
+            for p in "${problems[@]}"; do echo "::error::$p"; done
+            echo "failed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "All parts are up."
+          fi
+
+      - name: Open or update the incident issue
+        if: steps.checks.outputs.failed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          body="$(date -u '+%Y-%m-%d %H:%M UTC'): $(paste -sd ' ' problems.txt) Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          gh label create incident --color B60205 --description 'Raised by the Monitor workflow' 2>/dev/null || true
+          open=$(gh issue list --label incident --state open --json number --jq '.[0].number')
+          if [ -n "$open" ]; then gh issue comment "$open" --body "$body"
+          else gh issue create --title "Monitor: a part of the hosted build is down" --label incident --body "$body"; fi
+          exit 1
