@@ -19,6 +19,41 @@ Closes #181.
 - Defined as `designCost`, `designOnTime` and `designCo2` in `kernel/metrics.ts`.
 - Tests: `designtest` (30 assertions: the search matches brute force on 150 random small networks and on the
   simulated one, the carbon price path on a 65,536-combination case) and `netdesign.spec.ts`.
+## True 3D loading with handling rules (2026-12-17, third builder)
+
+Closes #178. Both forms of the product.
+
+- **Logistics → Loading has a 3D loading plan** under the column plan, for the same goods. Every package is placed
+  as a box: a this-side-up package only turns on the floor, other cartons may lie on any face, nothing goes on a
+  fragile or no-stacking package, no package carries more than its stacking limit allows, and each package off the
+  floor rests on at least 75% of its base. Handling rules for the demo SKUs are sample figures.
+- **Multi-stop loads unload in order**: stops are taken by the earliest required date, the last stop's goods go in
+  first, and nothing for a later stop stands between an earlier stop's goods and the doors.
+- **Centre of gravity, axle loads and container balance** are measured the same way as the column plan, and the
+  block is moved back from the front when that keeps a truck's front axle within its allowance.
+- **Compared with the column plan**: units, volume used and floor used side by side, and which plan to load by.
+  The 3D plan is kept only when it places everything in no more units; otherwise the column plan stands, with why.
+- **A 3D view you can turn**, step through by loading order, and a loading sheet (step, order, package, turn,
+  position, handling) to print. Securing still follows the column plan.
+- Tests check each rule against plans and against deliberately broken plans.
+## What explains a measure (2026-12-18, agent team)
+
+Closes #202.
+
+- **Analytics → What explains it.** For on time, transit time or cost per shipment over the delivered shipments in
+  the period: which of carrier, lane, departure and arrival port, pick-up weekday, mode, order size and booking lead
+  time explain it, fitted together in the browser by least squares so each factor's effect holds the others fixed.
+- **Each value's effect** is against the factor's most common value, or against the most common value it can be
+  compared with (an air carrier against another air carrier), with a 95% range from robust (HC1) errors; a value
+  that always comes with a value of another factor is shown as "cannot be told apart" (mode, once carrier is in).
+  Values with fewer than 8 shipments are pooled as other, a factor with one value is left out, and the screen lists both.
+- **Factors are ranked** by the share of the variation the fit loses without them. The summary is written by rules
+  ("late more because of the arrival port than the carrier"), with Claude as an option from the same figures.
+- Transit time is defined once as `transitH` in `kernel/metrics.ts`; the method as `factors`. Cost per shipment is
+  internal. Effects are estimates from a model and say so.
+- Tests: `factorstest` (worked examples for the fit and its ranges, a slow port found and its carrier not blamed)
+  and `factors.spec.ts`.
+
 ## Cargo sensor screens (2026-12-18, fourth builder)
 
 Closes #197. Both forms of the product; the standalone screens for linking devices and ingest keys are not built yet.
@@ -37,6 +72,10 @@ Closes #197. Both forms of the product; the standalone screens for linking devic
 - New `kernel/sensorview.ts` (pure), `ui/Sensors.tsx`, `tests/logic/sensorviewtest.ts` (44 checks),
   `tests/browser/sensors.spec.ts`. New `KernelApi` members `setSensorLimits` and `simSensors`; no new event types,
   no migration.
+
+## Write queue (2026-12-18, Codex)
+
+#240 reports a failed save after the sixth attempt without waiting another 19–38 seconds. Queued writes can continue immediately.
 
 ## Feed keys screen (2026-12-17, third builder)
 
@@ -70,6 +109,10 @@ Closes #182.
   costed; without a rate card the transport cost is unknown, not zero; under 5 deliveries no spread is claimed.
 - The measured contract cost of a shipment is shown apart; the totals add estimated transport to estimated holding.
   Figure defined once as `laneTotalCost`; browser test `tests/browser/lanecost.spec.ts`.
+## Event ID compatibility (2026-12-18, Codex)
+
+#235 adds regression tests for repeated imports, source separation, Unicode and empty fields.
+
 ## Pathways to a client's carbon target (2026-12-17, fourth builder)
 
 Closes #183. Both forms of the product.

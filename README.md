@@ -77,6 +77,7 @@ otherwise.
 | Orders, loads and tendering | Orders grouped into loads, tendered to carriers ranked on cost, on-time record, acceptance and carbon |
 | Consolidation finder | Orders that could travel together, and what that saves |
 | Container and truck loading | A packing plan per load: fill by volume, weight and floor, axle loads and balance |
+| 3D loading with handling rules | Mixed cartons and pallets packed in three dimensions, keeping this side up, fragile on top, no stacking and stacking limits by weight, with the last stop's goods loaded first; compared with the column plan, shown as a view you can turn and step through, with a loading sheet to print |
 | Load securing | For each container or truck in a packing plan: the forces the goods put on their securing by the CTU Code's accelerations for road and sea, what friction and the walls hold, and the gaps, dunnage bags, battens, straps and lashing points needed, each with the rule behind it; a checklist the loader ticks |
 | Container choice | For sea orders: what 20 ft, 40 ft, high cube and LCL cost from the contract rates, the space left over, the cheapest that fits, and a button that sets a load's container before it is tendered |
 | Lane tenders | A request for quotes per lane, bids compared on cost, service and emissions, an award a person approves |
@@ -124,6 +125,7 @@ otherwise.
 |---|---|
 | Dashboard and metrics catalogue | On-time rate, transit, exceptions and cost, each defined once and shown with its range |
 | Explain a change, explore, process map | Where a change came from; any measure by any dimension; the paths shipments actually took |
+| What explains it | Which of carrier, lane, ports, pick-up weekday, mode, order size and booking lead time explain on-time, transit or cost once the others are held fixed, each effect with its range, and a plain summary ("late more because of the port than the carrier") |
 | Prediction quality | How good the arrival estimates and the twin's ranges have been |
 | Opportunity finder and carrier scorecards | Where money or time is being lost, and how each carrier performs |
 | Emissions | CO2e per shipment and leg on the ISO 14083 and GLEC structure, for clients and in tenders; a report per client with its range, intensity targets, what moving freight to another mode would save, and a pathway of levers to a client's target |

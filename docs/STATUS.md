@@ -33,12 +33,15 @@ Newest first. Record anything that changes a shared contract: a new event type, 
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
 - **2026-12-18 · agent team** – #181 network design (pull request): new pure `kernel/netdesign.ts` (`buildProblem`, `search`, `assign`, `bruteForce`, `onTimeOf`), a Network design tab in the Twin (`ui/NetDesign.tsx`), metrics `designCost`, `designOnTime`, `designCo2`. No new events, no `KernelApi` change, no migration.
+- **2026-12-17 · third builder** – #178 3D loading: new pure `kernel/pack3d.ts` (`plan3d`, `choosePlan`, `verify3d`, `HANDLING`) and the view `ui/Load3D.tsx` + `ui/load3d/scene.ts` (three.js) under Logistics → Loading. `kernel/loading.ts` now exports `measureStacks` (the measuring half of the old `measure`) and `Stack` gains an optional `z`. Handling rules for the demo SKUs live in `HANDLING`; a live item master would replace them. No new event types, no `KernelApi` change, no migration.
 - **2026-12-18 · fourth builder** – #197 cargo sensor screens: new `KernelApi` members `setSensorLimits(scope, key,
   limits | null)` (client scope stored under `_sensor`, shipment scope on the shipment) and `simSensors()` (sandbox
   only; throws in Live). `roles.ts` gains `roleForEvent`/`allowsEvent`: a `SENSOR_LIMITS_SET` with `scope: 'client'`
   needs an admin, and `refused()` (kernel `put`) checks it; `RoleError` takes the role needed as a third argument.
   Code session: row-level security does not make that distinction yet, so a contributor writing straight to the
   store could still set a client's limits. Device linking and ingest keys on screen are still to build.
+
+- **2026-12-18 · Codex** – #240 removes the idle wait after the final failed write in `kernel/store.ts`. Six attempts, five delays, no interface change.
 
 - **2026-12-17 · third builder** – #191 feed keys screen (pull request). **New optional `Backend` member**
   `feedKeys` (`list`, `create`, `revoke`, `feedUrl`) in `store.ts`, implemented by the Supabase provider over
@@ -51,6 +54,8 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
   "Codex (ChatGPT)"). It labels what it takes `codex` + `in progress` and works on `codex/<issue>-<slug>` branches.
   CLAUDE.md "Claimed issues: every builder": skip any issue with `in progress`, `third builder`, `fourth builder`,
   `agent team` or `codex`.
+- **2026-12-18 · Codex** – #235 adds replay and compatibility checks in `tests/logic/eventids.ts`. No runtime or contract changes.
+
 - **2026-12-18 · fourth builder** – #184 scenario room: new events `SCENARIO_SAVED {scenarioId, name, text, settings, summary}` and `SCENARIO_REMOVED {scenarioId}` (`kernel/scenario.ts`, contributors may write both). `TwinResult` gains `costBaseRuns` and `costScenRuns` (cost of lateness in each future) and `StressResult` gains `exposureRange`; `kernel/ops.ts` exports `worthByRule`, which `convene` now uses. `EUROPE` and `EAST_OF_SUEZ` are exported from `kernel/stress.ts`. New tab Digital twin → Scenario room (`ui/ScenarioRoom.tsx`). No migration, no `KernelApi` change.
 - **2026-12-17 · artifact** – None: `kernel/peers.ts` reads rows only, no new events.
 - **2026-12-17 · artifact** – New events `MARKET_INDEX_ENTERED {entry}` and `MARKET_INDEX_REMOVED {ref}` (`kernel/spend.ts`). A licensed index feed would write `MARKET_INDEX_ENTERED` with its own source.
@@ -333,6 +338,8 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next.
 
 - **2026-12-18 · agent team** – #181 network design: the cheapest layout of gateways and DCs and each flow's route within service and carbon limits, the best few beside today's; checked against brute force.
+- **2026-12-17 · third builder** – #178 3D loading: packer with handling rules and stop order, an independent rule check, comparison with the column plan, a 3D view to turn and step through, and a printable loading sheet. Securing still reads the column plan. On sample groups the 3D plan often saves a container (e.g. 7 × 40HC against 8).
+- **2026-12-18 · agent team (gamma)** – #202 what explains a measure: on time, transit or cost fitted on eight factors at once, effects with ranges, factors that cannot be told apart said so, rules summary with Claude as an option. New `kernel/factors.ts` (pure), `ui/Factors.tsx` (Analytics tab), `transitH` in `metrics.ts`, `factorSummary` in `ai.ts`. No new events, no migration.
 - **2026-12-18 · fourth builder** – #197 cargo sensor screens (shipment charts and limits, client limits in
   Settings, readings on a claim, sandbox sample). Left: linking devices and ingest keys on screen for the standalone
   build (needs a signed-in Supabase session to test). Merged before it: #185, #184, #183; #182 in review.

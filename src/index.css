@@ -65,3 +65,11 @@ button { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 @keyframes pulse-dot { 0%,100% { opacity: 1 } 50% { opacity: .35 } }
 .live-dot { animation: pulse-dot 2s ease-in-out infinite; }
+
+/* Loading sheet (#178): "Print loading sheet" prints only the sheet, every row, without the scroll box. */
+@media print {
+  body.print-sheet * { visibility: hidden; }
+  body.print-sheet [data-print-sheet], body.print-sheet [data-print-sheet] * { visibility: visible; }
+  body.print-sheet [data-print-sheet] { position: absolute; left: 0; top: 0; width: 100%; max-height: none !important; overflow: visible !important; border: 0; }
+  body.print-sheet [data-print-sheet] .print\:block { display: block; }
+}
