@@ -119,6 +119,7 @@ export interface Stack {
   h: number; // height of the column
   layers: number;
   kg: number;
+  z?: number; // 3D plans (pack3d.ts): height of the box's bottom above the floor; columns stand on the floor
 }
 export type CheckLevel = 'ok' | 'warn' | 'stop';
 export interface Check {
@@ -265,6 +266,13 @@ function measure(index: number, rows: Row[], s: UnitSpec, start: number): UnitPl
       });
     x += r.depth;
   }
+  return measureStacks(index, stacks, s, start);
+}
+
+/** Measures a unit from where its stacks or boxes stand: weight, volume, fill, centre of gravity, and the axle or
+ * balance checks. Shared by the column planner and the 3D planner (pack3d.ts); `start` is how far the cargo was
+ * moved back from the front, for the bracing note. */
+export function measureStacks(index: number, stacks: Stack[], s: UnitSpec, start: number): UnitPlan {
   const kg = stacks.reduce((a, st) => a + st.kg, 0);
   const cbm = stacks.reduce((a, st) => a + st.l * st.w * st.h, 0);
   const pieces = stacks.reduce((a, st) => a + st.layers, 0);

@@ -11,6 +11,7 @@ import { combineFit, fillOf, planPacking, type FitCheck, type PackingPlan, type 
 import type { LoadState, OrderState } from '@/kernel/orders';
 import { laneModes, planSecuring, TRANSPORT_LABEL, type SecuringPlan } from '@/kernel/securing';
 import { Def } from './Explore';
+import { Load3DPanel } from './Load3D';
 import { cx, Empty } from './bits';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
@@ -76,6 +77,7 @@ function PickRow({ active, onClick, title, sub }: { active: boolean; onClick: ()
 
 function GroupPlan({ g }: { g: Candidate }) {
   const fit = useMemo(() => combineFit(g), [g]);
+  const orders = useMemo(() => g.members.map((m) => m.order), [g]);
   const p = fit.together;
   return (
     <section aria-label="Packing plan" data-testid="loading-plan">
@@ -86,8 +88,9 @@ function GroupPlan({ g }: { g: Candidate }) {
         {g.members.map((m) => m.order.ref).join(', ')} · {kgs(g.weightKg)} · {g.volumeCbm.toFixed(1)} cbm · {p.pieces.toLocaleString('en-IN')} packages
       </p>
       <BeforeAfter fit={fit} />
-      <BoxChoicePanel orders={g.members.map((m) => m.order)} laneId={g.laneId} />
+      <BoxChoicePanel orders={orders} laneId={g.laneId} />
       <PlanBody p={p} />
+      <Load3DPanel orders={orders} equipment={g.together} />
       <SecuringPanel p={p} modes={laneModes(g.laneId)} />
     </section>
   );
@@ -110,6 +113,7 @@ function LoadPlanView({ l, orders }: { l: LoadState; orders: OrderState[] }) {
       )}
       <BoxChoicePanel orders={orders} laneId={l.laneId} load={l} />
       <PlanBody p={p} />
+      <Load3DPanel orders={orders} equipment={l.equipment} />
       <SecuringPanel p={p} modes={l.legs.length ? l.legs.map((g) => g.mode) : laneModes(l.laneId)} load={l} />
     </section>
   );
