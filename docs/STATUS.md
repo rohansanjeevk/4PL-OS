@@ -33,6 +33,7 @@ Newest first. Record anything that changes a shared contract: a new event type, 
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
 - **2026-12-17 · third builder** – #178 3D loading: new pure `kernel/pack3d.ts` (`plan3d`, `choosePlan`, `verify3d`, `HANDLING`) and the view `ui/Load3D.tsx` + `ui/load3d/scene.ts` (three.js) under Logistics → Loading. `kernel/loading.ts` now exports `measureStacks` (the measuring half of the old `measure`) and `Stack` gains an optional `z`. Handling rules for the demo SKUs live in `HANDLING`; a live item master would replace them. No new event types, no `KernelApi` change, no migration.
+- **2026-12-18 · fourth builder** – #182: new events `LANE_COST_ASSUMPTIONS_SET {clientId, sku?, unitValueInr?, holdingRatePct?, serviceLevelPct?, demandSdPerDay?}` and `LANE_COST_ASSUMPTIONS_CLEARED {clientId, sku?}` (shipmentId `_lanecost`, contributor). `kernel/lanecost.ts` is pure; an ERP or inventory system would write item values as `LANE_COST_ASSUMPTIONS_SET`.
 - **2026-12-17 · fourth builder** – #183 carbon pathways: new pure `kernel/carbonpath.ts` (`pathway`, `clientPathway`, `roadFill`, `PATH_ASSUMPTIONS`, `LEVERS`) and the `carbonPathway` definition. Reads only what the emissions report and the network-change tool already read; no new event types, no `KernelApi` change. Anything a client sees uses `clientPathway`, which drops cost.
 - **2026-12-17 · owner** – ChatGPT (through its GitHub connector) now builds here as **Codex** (CLAUDE.md
   "Codex (ChatGPT)"). It labels what it takes `codex` + `in progress` and works on `codex/<issue>-<slug>` branches.
@@ -319,6 +320,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next.
 
 - **2026-12-17 · third builder** – #178 3D loading: packer with handling rules and stop order, an independent rule check, comparison with the column plan, a 3D view to turn and step through, and a printable loading sheet. Securing still reads the column plan. On sample groups the 3D plan often saves a container (e.g. 7 × 40HC against 8).
+- **2026-12-18 · fourth builder** – #182 stock and transport cost per lane: safety stock from the transit spread, holding cost on entered assumptions, transport a year, per lane and mode, under Orders. Browser test runs only in CI from this session. Next: whatever is unclaimed at the end of the backlog.
 - **2026-12-18 · fourth builder** – #184 scenario room: describe a disruption, check the settings, run it with ranges and the ops room's moves, save and compare. Browser spec runs first in CI. Still open from this builder: #193 daily briefing and #196 carbon pathways.
 - **2026-12-17 · artifact** – #206 freight spend and market benchmark (`kernel/spend.ts`, `ui/Spend.tsx`).
 - **2026-12-17 · artifact** – #205 targets on any measure (`kernel/mtargets.ts`, `ui/Targets.tsx`).
