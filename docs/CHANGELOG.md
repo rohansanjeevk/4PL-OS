@@ -2,6 +2,17 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.51.0 – labour planning (2026-12-17)
+
+Closes #176.
+
+- **Network → Warehouse twin → Labour plan.** People needed per shift and step for the next 14 days: the day's work as the twin counts it (travel included for put away and picking), scaled each week by the volume forecast (#122) for lanes ending at the site with its 10% to 90% range, and each day by that weekday's share of recent arrivals at the site, split over the shifts by their hours, at 85% of each shift on task.
+- **Against the people planned**: the twin's roster, or people entered for a day and shift (`LABOUR_PLANNED`). Shifts short at the middle volume, and those short even at the low end, are marked, with the steps short.
+- **Cost to close a gap** with overtime or agency staff at hourly rates for the site (typical rates until an admin enters the site's own, said on screen). Internal.
+- With no forecast for the site's lanes, each day is the twin's day with no range, and the screen says so. With under 50 recent arrivals the week is even. Team workload (#132) measures exceptions handled per shift, so its pace is not used here; the site's pace from the twin is.
+- Defined as `labourNeed` in `kernel/metrics.ts`. A step in the Setup tour.
+- Tests: `labourtest` (21 assertions) and `labour.spec.ts`.
+
 ## 0.50.0 – slotting (2026-12-17)
 
 Published artifact version: `1797535624-a7c5`. Closes #175.
