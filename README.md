@@ -9,7 +9,7 @@ rates, duty tables and emission intensities all come from a seeded simulator or 
 on screen. Carrier names are real company names used as labels; nothing here describes their actual
 performance.
 
-**Current version: 0.44.0 (17 December 2026).** Every change is in [`docs/CHANGELOG.md`](docs/CHANGELOG.md);
+**Current version: 0.46.0 (17 December 2026).** Every change is in [`docs/CHANGELOG.md`](docs/CHANGELOG.md);
 what is being worked on now is in [`docs/STATUS.md`](docs/STATUS.md) and the open issues.
 
 ## Two ways it runs
@@ -51,8 +51,9 @@ otherwise.
 | Globe | Every shipment on its sea lane or air arc in 3D, with delay building at ports |
 | Documents on the shipment | Bills of lading, invoices, packing lists and customs papers read by Claude or by rules, each field tied to its passage |
 | Ask the OS | Questions in plain words answered from the log, with the shipments behind each answer |
+| Team workload | For team leads: open work, pace and people needed by shift and person, with a suggested rebalance a lead assigns |
 | Saved views, playbooks, personal boards | The filters, steps and charts a person keeps for themselves |
-| Tamper-evident log | Every event is chained and sealed, so a changed or missing event shows |
+| Tamper-evident log | Every event is chained and sealed, so a changed or missing event shows; an admin can export the whole log for an auditor to verify on their own |
 
 ### Predicting and responding
 
@@ -77,6 +78,8 @@ otherwise.
 | Quotes and pipeline | A client's request priced from contract costs and a target margin, through to won or lost |
 | Forecast and space | Volume per lane week by week with its range, space held with carriers and minimum commitments |
 | Stock at risk | Order lines that will arrive after the site needs them |
+| Stock by site | What is held at each site, days of cover with its range, what is on its way and when, transfers and replenishments suggested for a person to approve, and site capacity |
+| Dock appointments | A slot on a dock for each delivery, moved when the arrival time moves, with waiting and detention measured at the gate |
 
 ### Money
 

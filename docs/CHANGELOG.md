@@ -2,6 +2,41 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.46.0 – dock appointments (2026-12-17)
+
+Closes #129.
+
+- **Network → Docks.** A site is set up with its docks, slot length, receiving hours on its own clock and free time. A day view shows docks down and slots across.
+- **Appointments** hold one dock and slot per delivery. A clash, a dock the site does not have, a time off the slot grid or outside receiving hours, and a second appointment for the same shipment are refused in code.
+- **When the ETA moves**: an appointment whose truck is now expected more than 30 minutes after its slot starts is marked, and the first free slot at or after the new arrival is proposed. Open deliveries with no appointment get a slot proposed too. A person books and moves; a move at a client's own site (a plant or consignee) is approved one at a time with a reason, and nothing is sent to a site or carrier.
+- **Waiting and detention, measured** from gate times (arrival, start on the dock, release): the share on time for the slot with its Wilson range, the median wait with its range, detention hours beyond the site's free time, and missed slots, per site over 30 days. Gate times can be recorded on the screen.
+- In the sandbox, sample dock records (setups, past appointments with gate times, appointments for part of what is on its way) are marked as sample.
+- Defined as `dockWaiting`, `dockDetention` and `dockFit` in `kernel/metrics.ts`. A step in the Setup tour.
+- Tests: `dockstest` (35 assertions) and `docks.spec.ts`.
+
+## 0.45.0 – inventory across sites (2026-12-17)
+
+Closes #127.
+
+- **Stock by site** (Orders → Stock by site). A position per item and site is the latest count plus receipts and less dispatches recorded after it; receipts include what sites counted in on delivered shipments. With no count the position rests on movements and says so; a negative one asks for a recount.
+- **Days of cover** from the dispatches of the last whole weeks on record (up to four), with the slowest and fastest week as the range. Under a week of history gives no rate.
+- **Inbound** is the order lines on shipments not yet delivered, at the middle of the twin's futures with the 10% to 90% range once the twin has run, the predicted ETA otherwise. Cover with inbound is shown as an estimate, with a second figure for arrivals at the late end. Lines delivered with no receipt recorded are listed apart and not counted.
+- **Suggestions**: where cover with inbound is under 14 days, move what a site in the same country holds beyond 30 days of its own use, then order the rest, to reach 30 days or to last until what is on its way lands. A person approves each (`STOCK_ACTION_APPROVED`); nothing is ordered or moved from the page, and an approved action counts as on order until it is recorded as moved or cancelled.
+- **Site capacity**: units held against the units a site can hold, with what is booked to arrive in 14 days and what would leave at the recent rate beside it, never added in.
+- Counts, receipts and dispatches can be recorded by hand. In the sandbox, sample stock records (a count five weeks ago, dispatches since, capacities) are made from the shipments' order lines and marked as sample.
+- Defined as `stockOnHand`, `daysOfCover` and `siteCapacity` in `kernel/metrics.ts`.
+- The guide gains steps for Stock by site and for Loading (#128, built by the third builder and first published with this version's predecessor).
+- Tests: `inventorytest` (44 assertions) and `inventory.spec.ts`.
+
+## 0.44.1 – the log for an auditor, from the data screen (2026-12-17)
+
+Closes #150.
+
+- **Sim & data → History integrity → Export the log for an auditor** (admins). One file with every shipment's chained history and seals, built by `logExport` in `kernel/chain.ts`, saved through the artifact's downloads or as a browser download.
+- The export's digest is shown with a copy button and the instruction to send it separately from the file, and how to check the file: `node tools/verify-log.mjs`.
+- In the sandbox the file name and the screen say it is practice data.
+- Test: `logexport.spec.ts` downloads the export and runs the standalone verifier on it.
+
 ## 0.44.0 – client contracts and quarterly reviews (2026-12-17)
 
 Published artifact version: `1797495114-2c3e`. Closes #126.

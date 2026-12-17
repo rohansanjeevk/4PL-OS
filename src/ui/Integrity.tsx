@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { proofOf, verify, verifyProof, type Verdict } from '@/kernel/chain';
+import { logExport, proofOf, verify, verifyProof, type Verdict } from '@/kernel/chain';
 import type { KernelEvent, ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
 import { Btn, cx } from './bits';
@@ -125,7 +125,66 @@ export function HistoryIntegrity() {
         {demo && <p className="mt-1.5">{demo}</p>}
       </div>
       <ProofCheck />
+      <LogExport all={all} />
     </section>
+  );
+}
+
+/** The whole log in one file for an auditor (#150), with the digest to send separately. Admins only. */
+function LogExport({ all }: { all: () => ShipmentState[] }) {
+  const k = useKernel();
+  const [busy, setBusy] = useState(false);
+  const [out, setOut] = useState<{ digest: string; file: string; said: string; n: number } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const practice = k.workspace === 'sandbox';
+  return (
+    <div className="rounded-[4px] border border-line bg-raise p-3 text-[12.5px]" aria-label="Log export for an auditor">
+      <div className="font-medium">Give the log to an auditor</div>
+      <p className="max-w-[70ch] text-muted">
+        One file with every shipment’s chained history and its seals, and a digest of the whole file. The auditor checks it with a short script that uses none of this app’s code.
+        {practice ? ' This workspace holds practice data, and the file name says so.' : ''}
+      </p>
+      <Btn
+        className="mt-1.5"
+        kind="line"
+        disabled={busy || !k.isAdmin}
+        title={k.isAdmin ? undefined : 'Only an admin can export the whole log'}
+        onClick={async () => {
+          setBusy(true);
+          setCopied(false);
+          try {
+            const ships = all();
+            const x = await logExport(practice ? 'Sandbox (practice data)' : 'Live workspace', ships.map((s) => ({ id: s.id, ref: s.plan.ref, events: s.events })));
+            const file = `4pl-os log export ${new Date(x.exportedAt).toISOString().slice(0, 10)}${practice ? ' (practice data)' : ''}.json`;
+            const said = await saveFile(file, JSON.stringify(x, null, 1), 'application/json');
+            setOut({ digest: x.digest, file, said, n: ships.length });
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {busy ? 'Building the export…' : 'Export the log for an auditor'}
+      </Btn>
+      {!k.isAdmin && <span className="ml-2 text-muted">Needs admin access.</span>}
+      {out && (
+        <div className="mt-2 space-y-1.5" data-testid="log-export">
+          <div>
+            {out.said} It holds {out.n} shipment histor{out.n === 1 ? 'y' : 'ies'}
+            {practice ? ' of practice data' : ''}.
+          </div>
+          <div>
+            Digest: <span className="mono break-all" data-testid="log-digest">{out.digest}</span>{' '}
+            <button className="text-ai hover:underline" onClick={() => navigator.clipboard?.writeText(out.digest).then(() => setCopied(true)).catch(() => setCopied(false))}>
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+          </div>
+          <div className="max-w-[70ch]">Send this digest separately from the file, in the email or the ticket, so the auditor can tell the file is the one you sent.</div>
+          <div className="max-w-[70ch] text-muted">
+            To check it, with Node 18 or later and <span className="mono">tools/verify-log.mjs</span> from this repository: <span className="mono">node tools/verify-log.mjs "{out.file}"</span>. Histories never sealed, and events recorded after a shipment’s latest seal, are reported as not yet protected: seal every history first.
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
