@@ -37,6 +37,10 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
   #173's `feed_keys_list`, `create_feed_key` and `revoke_feed_key`; **new `KernelApi` member** `feedKeys`. New
   `kernel/feedkeys.ts`, `ui/FeedKeys.tsx` under Sim & data (admins only, hidden in the artifact). No new event,
   no migration: it needs `20261218040000_feed_keys.sql` applied to work on the hosted project.
+- **2026-12-17 · owner** – ChatGPT (through its GitHub connector) now builds here as **Codex** (CLAUDE.md
+  "Codex (ChatGPT)"). It labels what it takes `codex` + `in progress` and works on `codex/<issue>-<slug>` branches.
+  CLAUDE.md "Claimed issues: every builder": skip any issue with `in progress`, `third builder`, `fourth builder`,
+  `agent team` or `codex`.
 - **2026-12-18 · fourth builder** – #184 scenario room: new events `SCENARIO_SAVED {scenarioId, name, text, settings, summary}` and `SCENARIO_REMOVED {scenarioId}` (`kernel/scenario.ts`, contributors may write both). `TwinResult` gains `costBaseRuns` and `costScenRuns` (cost of lateness in each future) and `StressResult` gains `exposureRange`; `kernel/ops.ts` exports `worthByRule`, which `convene` now uses. `EUROPE` and `EAST_OF_SUEZ` are exported from `kernel/stress.ts`. New tab Digital twin → Scenario room (`ui/ScenarioRoom.tsx`). No migration, no `KernelApi` change.
 - **2026-12-17 · artifact** – New events `MARKET_INDEX_ENTERED {entry}` and `MARKET_INDEX_REMOVED {ref}` (`kernel/spend.ts`). A licensed index feed would write `MARKET_INDEX_ENTERED` with its own source.
 - **2026-12-17 · artifact** – New events `MEASURE_TARGET_SET {target}`, `MEASURE_TARGET_REMOVED {measure, dim, key}` (both admin-only) and `TARGET_AT_RISK {measure, dim, key, week, target, mid, lo, hi}` (`kernel/mtargets.ts`). The worker or alert channels may pick up `TARGET_AT_RISK`.
