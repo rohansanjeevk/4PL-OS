@@ -3,6 +3,7 @@
 import { ok, done } from './_ok';
 import { delayNoticeByRules, keepsFacts, noticeAfterH, noticesDue, projectNotices, trackingView, weekly, weeklyByRules } from '../../src/kernel/client';
 import { project } from '../../src/kernel/projector';
+import { oneClient } from '../../src/kernel/orders';
 import { makePlan, creationEvent } from '../../src/kernel/sim';
 import type { KernelEvent, ShipmentState } from '../../src/kernel/types';
 
@@ -53,4 +54,13 @@ ok('the week counts come from the log', w.booked.length === mine.filter((s) => s
 const wb = weeklyByRules(w, true);
 ok('the summary states the on-time rate with its range, and no money', /80% on time \(5 delivered; likely range 38% to 96%\)/.test(wb.body) && !/INR|USD|₹/.test(wb.body) && /Practice data/.test(wb.body), wb.body.slice(0, 300));
 ok('another client\'s shipments never reach the summary', clients.slice(1).every((o) => !list.filter((s) => s.plan.clientId === o).some((s) => wb.body.includes(s.plan.ref))));
+// a load, and so a shipment and what a client portal shows of it, belongs to one client (#106)
+ok('a load of one client\'s orders is that client\'s', oneClient([{ clientId: 'KES' }, { clientId: 'KES' }]) === 'KES');
+let mixed = '';
+try {
+  oneClient([{ clientId: 'KES' }, { clientId: 'AUR' }]);
+} catch (e) {
+  mixed = (e as Error).message;
+}
+ok('orders of two clients are refused as one load', /one client's orders/.test(mixed) && /KES, AUR/.test(mixed), mixed);
 done();
