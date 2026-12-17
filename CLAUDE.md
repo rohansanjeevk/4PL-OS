@@ -163,6 +163,27 @@ way as the third builder, with its own label.
   merging only its own pull requests once CI is green and the branch is up to date with `main`, never `--admin`,
   and staying out of migrations, secrets, deployment and Supabase or Cloudflare configuration.
 
+## Codex (ChatGPT)
+
+ChatGPT, working through its GitHub connector, is another builder. It labels its work **`codex`**.
+
+- **It marks what it takes** with the `codex` label plus `in progress`, and a comment on the issue saying Codex
+  (ChatGPT) took it. When it has no existing issue to take, it files one first with those labels.
+- **Branches** are `codex/<issue>-<slug>`. Its pull requests say `Closes #<issue>` and carry the `codex` label.
+- Every other rule under "The third builder" holds for it: merging only its own pull requests once CI is green and
+  the branch is up to date with `main` (merge `main` in, never rebase), squash merge, never `--admin`, never
+  pushing to `main`, and staying out of migrations, secrets and env files, deployment and Supabase or Cloudflare
+  configuration. A migration it adds is named in its pull request so the owner can apply it.
+- If its connector cannot add labels, comment or merge, it tells the owner, who claims or merges for it.
+
+## Claimed issues: every builder
+
+An issue is taken when it carries `in progress` or any builder label: `third builder`, `fourth builder`,
+`agent team` or `codex`. **Every builder, including the artifact and code sessions, skips an issue that another
+builder has taken**, and does not change files another builder's open pull request touches without saying so on
+that pull request. A builder that stops without finishing removes `in progress` and its own label, and says where it
+got to in a comment.
+
 ## Known gaps (as of the first export)
 
 - The Evolution engine and the ops room have been exercised with stand-in model replies only, not live Claude.
