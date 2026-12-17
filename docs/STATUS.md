@@ -190,6 +190,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797498322-753c` | `419e10f` | 2026-12-17 | 0.47.0 carrier and supplier onboarding (#130) |
 | `1797497602-4332` | `cbfff1f` | 2026-12-17 | 0.46.0 stock by site, dock appointments, the log export for an auditor (#127, #129, #150) |
 | `1797495114-2c3e` | `bde7606` | 2026-12-17 | 0.44.0 client contracts and quarterly reviews; container loading (#128) (#126) |
 | `1797493182-2195` | `fcb29c7` | 2026-12-17 | 0.43.0 trade compliance (#125) |
@@ -246,6 +247,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-17 · artifact** – Session ended at 0.47.0, published as `1797498322-753c`. Left for the artifact label: #131 returns, #133 handling instructions, #152 delivery links for drivers, #160 alert settings, #6 live Claude runs (owner). #128, #132 and #134 went to the third builder. With three sessions merging, a pull request often needs several rounds to be up to date with `main`; one pull request may close several small issues to cut the rounds (#163 did).
 - **2026-12-17 · artifact** – #130 carrier and supplier onboarding (0.47.0): documents with expiry, a block on booking that an admin can lift, checklists, supplier performance.
 - **2026-12-17 · artifact** – #129 dock appointments (0.46.0): slots per site and dock, appointments against expected arrivals with moves proposed when the ETA moves, waiting and detention measured from gate times, a day view.
 - **2026-12-17 · artifact** – #127 inventory across sites (0.45.0): positions, days of cover, inbound with arrival ranges, transfer and replenishment suggestions a person approves, site capacity. Tour steps for Stock by site and Loading.

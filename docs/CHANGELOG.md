@@ -18,7 +18,7 @@ Closes #134. Not yet in a published version.
 Closes #132 (#153). My work → Team workload for admins: open and expected exceptions per person and shift (IST), time to acknowledge and resolve with ranges, people needed against the volume forecast, and a suggested rebalance that assigns only when pressed. Tests: `workloadtest` and `workload.spec.ts`.
 ## 0.47.0 – carrier and supplier onboarding (2026-12-17)
 
-Closes #130.
+Published artifact version: `1797498322-753c`. Closes #130.
 
 - **Network → Partners.** Insurance, licences and certificates per carrier or supplier, each with an expiry date. Within 30 days of expiry is a warning.
 - **The block.** A carrier with an expired document cannot be sent a tender or awarded a lane: refused in code in `sendTender` and `awardRfq`, and the autopilot passes over it (`nextToTender`). An admin lifts the block with a reason, for at most 30 days (`CARRIER_BLOCK_LIFTED`); the lift ends early if a further document expires. A document never entered blocks nothing. The ranked carriers on a load say when one is blocked.
