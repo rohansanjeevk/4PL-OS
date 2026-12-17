@@ -82,13 +82,13 @@ export function Claims() {
             {!list.length && <li className="px-3 py-6 text-muted">{show === 'urgent' ? 'No missed deadlines or deadlines due in the next 3 days.' : 'No open claims.'}</li>}
           </ul>
         </div>
-        <div className="scroll-y">{c && <ClaimPanel key={c.id} c={c} onShip={(id) => ui.select(id)} />}</div>
+        <div className="scroll-y">{c && <ClaimPanel key={c.id} c={c} onClosed={() => { setSel(c.id); setShow('all'); }} onShip={(id) => ui.select(id)} />}</div>
       </div>
     </div>
   );
 }
 
-function ClaimPanel({ c, onShip }: { c: ClaimState; onShip: (id: string) => void }) {
+function ClaimPanel({ c, onShip, onClosed }: { c: ClaimState; onClosed: () => void; onShip: (id: string) => void }) {
   const k = useKernel();
   const s = k.shipments.get(c.shipmentId) ?? k.archived.get(c.shipmentId);
   const x = c.exceptionId ? k.exceptions.find((e) => e.id === c.exceptionId) : undefined;
@@ -185,13 +185,13 @@ function ClaimPanel({ c, onShip }: { c: ClaimState; onShip: (id: string) => void
               <input className={cx(field, 'tnum mt-0.5 block w-28')} inputMode="decimal" value={rec} onChange={(e) => setRec(e.target.value)} />
             </label>
             <input className={cx(field, 'w-56')} placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} aria-label="Settlement note" />
-            <Btn kind="line" disabled={busy || !(Number(rec) >= 0) || rec.trim() === ''} onClick={() => run(() => k.claimStep(c.id, c.shipmentId, { type: 'CLAIM_SETTLED', recovered: Number(rec), ccy: c.ccy, note: note.trim() || undefined }))}>
+            <Btn kind="line" disabled={busy || !(Number(rec) >= 0) || rec.trim() === ''} onClick={() => run(() => k.claimStep(c.id, c.shipmentId, { type: 'CLAIM_SETTLED', recovered: Number(rec), ccy: c.ccy, note: note.trim() || undefined }).then(onClosed))}>
               Record settlement
             </Btn>
-            <Btn disabled={busy} onClick={() => run(() => k.claimStep(c.id, c.shipmentId, { type: 'CLAIM_CLOSED', outcome: 'rejected', note: note.trim() || undefined }))}>
+            <Btn disabled={busy} onClick={() => run(() => k.claimStep(c.id, c.shipmentId, { type: 'CLAIM_CLOSED', outcome: 'rejected', note: note.trim() || undefined }).then(onClosed))}>
               Carrier rejected it
             </Btn>
-            <Btn disabled={busy} onClick={() => run(() => k.claimStep(c.id, c.shipmentId, { type: 'CLAIM_CLOSED', outcome: 'withdrawn', note: note.trim() || undefined }))}>
+            <Btn disabled={busy} onClick={() => run(() => k.claimStep(c.id, c.shipmentId, { type: 'CLAIM_CLOSED', outcome: 'withdrawn', note: note.trim() || undefined }).then(onClosed))}>
               Withdraw
             </Btn>
           </div>
