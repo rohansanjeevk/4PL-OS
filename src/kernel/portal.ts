@@ -1,0 +1,106 @@
+// The client portal (#12): what a signed-in client user sees, worked out in the browser from the client-safe
+// copy of the event log (`client_events`, made by a database trigger from an allowlist). Nothing here reads
+// `docs`, and nothing writes. The copy holds only live shipment creations, steps, proof-of-delivery uploads and
+// the updates a person approved for this client, so no money field can reach a client (rule 11) and nothing
+// simulated is shown (rule 8). The figures are the app's own: rows from `buildRows`, values from each measure's
+// `calc` in `metrics.ts` (rule 9).
+import type { KernelEvent } from './types';
+import { CLIENT } from './ref';
+import { buildRows, MEASURE, type Cell } from './metrics';
+import { trackingView, type TrackRow } from './client';
+import { buildFeed, clientBook, toCsv } from './feed';
+import { inWorkspace } from './work';
+
+const D = 864e5;
+
+/** The event types the client-safe copy holds (supabase/migrations/…_client_portal.sql, `client_safe`). */
+export const PORTAL_EVENT_TYPES = ['SHIPMENT_CREATED', 'MILESTONE', 'POD_UPLOADED', 'CLIENT_NOTICE_APPROVED'] as const;
+const PROJECTED = new Set<string>(['SHIPMENT_CREATED', 'MILESTONE', 'POD_UPLOADED']);
+
+export interface PortalUpdate {
+  id: string;
+  at: number;
+  kind: 'delay' | 'weekly';
+  subject: string;
+  body: string;
+  /** the shipment's reference, for an update about one shipment */
+  shipmentRef?: string;
+}
+
+export interface PortalView {
+  clientId: string;
+  clientName: string;
+  /** this client's shipments, open ones first, then by how late */
+  rows: TrackRow[];
+  /** proof of delivery uploaded, by shipment id */
+  pod: Set<string>;
+  open: number;
+  /** the period the figures cover: the last `days` days, by delivery */
+  from: number;
+  to: number;
+  delivered: Cell;
+  onTime: Cell;
+  delay: Cell;
+  /** an estimate (rule 10): never added to a measured figure */
+  co2: Cell;
+  updates: PortalUpdate[];
+  /** when the newest event in the copy was recorded; 0 with none */
+  latestAt: number;
+}
+
+/** Only live events of this client's copy, whatever the caller passes. */
+export function portalEvents(events: KernelEvent[]): KernelEvent[] {
+  return events.filter((e) => inWorkspace(e, 'live') && (PORTAL_EVENT_TYPES as readonly string[]).includes(e.type));
+}
+
+export function portalView(events: KernelEvent[], clientId: string, now: number, days = 90): PortalView {
+  const evs = portalEvents(events);
+  const book = clientBook(
+    evs.filter((e) => PROJECTED.has(e.type)),
+    clientId,
+    now,
+  );
+  const to = now + 1;
+  const from = now - days * D;
+  const rows = buildRows({ from, to, client: clientId }, book.shipments.values(), [], book.contractFor, book.orders, book.loads);
+  const view = trackingView(book.shipments.values(), clientId);
+  const pod = new Set([...book.shipments.values()].filter((s) => s.legs.some((l) => l.milestones.some((m) => m.code === 'DELIVERED' && m.pod))).map((s) => s.id));
+  const updates: PortalUpdate[] = [];
+  for (const e of evs) {
+    if (e.type !== 'CLIENT_NOTICE_APPROVED' || e.clientId !== clientId) continue;
+    const s = book.shipments.get(e.shipmentId);
+    updates.push({ id: e.id, at: e.recordedAt, kind: e.kind, subject: e.subject, body: e.body, ...(s ? { shipmentRef: s.plan.ref } : {}) });
+  }
+  updates.sort((a, b) => b.at - a.at);
+  return {
+    clientId,
+    clientName: CLIENT[clientId]?.name ?? clientId,
+    rows: view,
+    pod,
+    open: view.filter((r) => !r.delivered).length,
+    from,
+    to,
+    delivered: MEASURE.shipments.calc(rows),
+    onTime: MEASURE.onTime.calc(rows),
+    delay: MEASURE.delay.calc(rows),
+    co2: MEASURE.co2.calc(rows),
+    updates,
+    latestAt: evs.reduce((a, e) => Math.max(a, e.recordedAt), 0),
+  };
+}
+
+/** The shipments table of this client's feed, as a CSV file: the same columns the analytics feed (#37) serves a client. */
+export function portalCsv(events: KernelEvent[], clientId: string, now: number, days = 90): string {
+  const evs = portalEvents(events).filter((e) => PROJECTED.has(e.type));
+  const feed = buildFeed(clientBook(evs, clientId, now), { from: now - days * D, to: now + 1, now, scope: { kind: 'client', clientId } });
+  return toCsv(feed.tables.shipments!);
+}
+
+/** A rate or median with its range, in plain words (rule 9: a rate is shown with its range). */
+export function withRange(id: 'onTime' | 'delay', c: Cell): string {
+  const m = MEASURE[id];
+  if (c.value == null) return 'none yet';
+  const v = m.format(c.value);
+  if (c.lo == null || c.hi == null || !Number.isFinite(c.lo) || !Number.isFinite(c.hi)) return v;
+  return `${v} (likely ${m.format(c.lo)} to ${m.format(c.hi)})`;
+}

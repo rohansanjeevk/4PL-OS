@@ -7,6 +7,7 @@
 // The service-role key never goes into the browser or a build.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Backend, RawDoc } from '../store';
+import type { KernelEvent } from '../types';
 import type { ChannelKind, ChannelStatus } from '../alertsettings';
 
 export interface SupabaseConfig {
@@ -47,6 +48,41 @@ export async function memberships(sb: SupabaseClient): Promise<Membership[]> {
     role: m.role as Membership['role'],
     teamName: ((m as { teams?: { name?: string } | null }).teams?.name ?? 'Team') as string,
   }));
+}
+
+/** A client portal user (#12): one client organisation of one team, from `client_members`, never `memberships`. */
+export interface ClientMembership {
+  teamId: string;
+  clientId: string;
+  displayName: string | null;
+}
+
+/** The client organisations the signed-in user may see as a portal user. Row-level security shows a person only their own rows. */
+export async function clientMemberships(sb: SupabaseClient): Promise<ClientMembership[]> {
+  const { data: u } = await sb.auth.getUser();
+  if (!u.user) return [];
+  const { data, error } = await sb.from('client_members').select('team_id, client_id, display_name').eq('user_id', u.user.id);
+  if (error) throw storeError(error);
+  return (data ?? []).map((m) => ({ teamId: m.team_id as string, clientId: m.client_id as string, displayName: (m.display_name as string | null) ?? null }));
+}
+
+/** One client's copy of the live event log, oldest first. Only `client_events` is read: a portal user cannot read `docs`. */
+export async function clientEvents(sb: SupabaseClient, teamId: string, clientId: string, page = 1000): Promise<KernelEvent[]> {
+  const out: KernelEvent[] = [];
+  for (let from = 0; ; from += page) {
+    const { data, error } = await sb
+      .from('client_events')
+      .select('data')
+      .eq('team_id', teamId)
+      .eq('client_id', clientId)
+      .order('recorded_at')
+      .order('id')
+      .range(from, from + page - 1);
+    if (error) throw storeError(error);
+    const rows = (data ?? []) as { data: KernelEvent | null }[];
+    for (const x of rows) if (x.data?.ws === 'live') out.push(x.data);
+    if (rows.length < page) return out;
+  }
 }
 
 /** The store errors the kernel and the write queue understand (store.ts, kernel.tsx). */
