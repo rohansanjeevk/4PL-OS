@@ -33,6 +33,7 @@ Newest first. Record anything that changes a shared contract: a new event type, 
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
 - **2026-12-17 · fourth builder** – #183 carbon pathways: new pure `kernel/carbonpath.ts` (`pathway`, `clientPathway`, `roadFill`, `PATH_ASSUMPTIONS`, `LEVERS`) and the `carbonPathway` definition. Reads only what the emissions report and the network-change tool already read; no new event types, no `KernelApi` change. Anything a client sees uses `clientPathway`, which drops cost.
+- **2026-12-17 · artifact** – #176: new events `LABOUR_PLANNED {site, day, shift, people}` and admin-only `LABOUR_RATES_SET {site, overtime, agency}` (shipmentId `_labour`). `kernel/labour.ts` is pure; a workforce or rostering system would write `LABOUR_PLANNED`.
 - **2026-12-17 · artifact** – #175: new events `SLOTS_RECORDED {site, slots}`, `SLOTTING_APPROVED {site, ref, moves[]}` and `SLOTTING_CLOSED {site, ref, outcome}` (shipmentId `_slot`). `WhatIf` in `kernel/whtwin.ts` gains `pickM`. A warehouse management system would write `SLOTS_RECORDED` as the current slotting.
 - **2026-12-17 · artifact** – #174: new event `WH_SETUP_SET {setup: {site, layout, pace, paceOwn, shifts[]}}` (shipmentId `_wh`). `kernel/whtwin.ts` `simulate(setup, day, whatIf)` is pure and deterministic. A real layout or a warehouse management system would write `WH_SETUP_SET`, and could later supply the day's actual orders and trucks in place of `sampleDay`.
 - **2026-12-17 · third builder** – #12 client portal, client half (pull request; the carrier half waits on the
@@ -216,6 +217,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797536277-a5ee` | `e31da89` | 2026-12-17 | 0.51.0 labour planning (#176) |
 | `1797535624-a7c5` | `94547a9` | 2026-12-17 | 0.50.0 slotting (#175) |
 | `1797534598-5760` | `f16d920` | 2026-12-17 | 0.49.0 warehouse twin (#174) |
 | `1797512834-14b9` | `baeea04` | 2026-12-17 | 0.48.0 returns, handling instructions, emissions reports, delivery links, alert settings (#131, #133, #134, #152, #160) |
@@ -276,6 +278,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-17 · artifact** – #176 labour planning (0.51.0): people needed per shift for two weeks from the twin's work and the forecast, against planned, with the cost to close gaps.
 - **2026-12-17 · artifact** – #175 slotting (0.50.0): busiest items nearest, partners side by side, heavy items on the floor, walking saved as an estimate and through the twin, a re-slot approved then recorded as done.
 - **2026-12-18 · code** – #173 feed keys for a scheduled Power BI refresh. Next for the code label: #186 cargo sensors, #187 photos with damage spotted, #188 self-service quotes, #189 the spot market.
 

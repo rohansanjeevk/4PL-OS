@@ -19,6 +19,18 @@ Closes #183. Both forms of the product.
 - Every assumption is stated with its lever and in `PATH_ASSUMPTIONS`; the definition is `carbonPathway` in
   `metrics.ts`. New `kernel/carbonpath.ts` (pure), `tests/logic/carbonpathtest.ts` (44 checks),
   `tests/browser/carbonpath.spec.ts`. No new event types, no `KernelApi` change, no migration.
+
+## 0.51.0 – labour planning (2026-12-17)
+
+Published artifact version: `1797536277-a5ee`. Closes #176.
+
+- **Network → Warehouse twin → Labour plan.** People needed per shift and step for the next 14 days: the day's work as the twin counts it (travel included for put away and picking), scaled each week by the volume forecast (#122) for lanes ending at the site with its 10% to 90% range, and each day by that weekday's share of recent arrivals at the site, split over the shifts by their hours, at 85% of each shift on task.
+- **Against the people planned**: the twin's roster, or people entered for a day and shift (`LABOUR_PLANNED`). Shifts short at the middle volume, and those short even at the low end, are marked, with the steps short.
+- **Cost to close a gap** with overtime or agency staff at hourly rates for the site (typical rates until an admin enters the site's own, said on screen). Internal.
+- With no forecast for the site's lanes, each day is the twin's day with no range, and the screen says so. With under 50 recent arrivals the week is even. Team workload (#132) measures exceptions handled per shift, so its pace is not used here; the site's pace from the twin is.
+- Defined as `labourNeed` in `kernel/metrics.ts`. A step in the Setup tour.
+- Tests: `labourtest` (21 assertions) and `labour.spec.ts`.
+
 ## 0.50.0 – slotting (2026-12-17)
 
 Published artifact version: `1797535624-a7c5`. Closes #175.
@@ -45,6 +57,7 @@ Closes #173. Standalone only.
 - The function checks the key through database functions that return only what its scope allows, so it holds no
   key but the public one. New migration `20261218040000_feed_keys.sql`; tests in `feedtest` and
   `tests/backend/feedkeys.test.ts`. The admin screen to make and revoke keys is #191.
+
 ## 0.49.0 – warehouse twin (2026-12-17)
 
 Published artifact version: `1797534598-5760`. Closes #174.
@@ -154,6 +167,7 @@ Closes #134. First published in 0.48.0.
 ## Team workload (2026-12-17, third builder)
 
 Closes #132 (#153). My work → Team workload for admins: open and expected exceptions per person and shift (IST), time to acknowledge and resolve with ranges, people needed against the volume forecast, and a suggested rebalance that assigns only when pressed. Tests: `workloadtest` and `workload.spec.ts`.
+
 ## 0.47.0 – carrier and supplier onboarding (2026-12-17)
 
 Published artifact version: `1797498322-753c`. Closes #130.
@@ -214,6 +228,7 @@ Published artifact version: `1797495114-2c3e`. Closes #126.
 - **Quarterly review** (Client updates → Quarterly review): the client's own results against its own contract from the dashboard's measures, with ranges, the change on the quarter before as judged by `change()`, late deliveries, exceptions, penalties and credits, emissions as an estimate, and the contract dates. No cost, revenue or margin. Copied or created as a Claude Doc by a person; nothing is sent.
 - Defined as `contractPenalty` and `contractRenewal` in `kernel/metrics.ts`. Two steps added to the Clients tour. The report preview now shows an italic note as italic.
 - Tests: `clientcontracttest` (42 assertions) and `clientcontracts.spec.ts`.
+
 ## Container and truck loading (2026-12-17, third builder)
 
 Closes #128. First published in the artifact with 0.44.0.
@@ -241,6 +256,7 @@ Part of #108.
 - **History of every change.** Inserts, changes and deletions to a team's documents, members and client users are kept with the row as it was, for 30 days, in a `backup` schema the API does not serve. A daily `pg_cron` job drops older history.
 - **Restore to a moment.** `backup_restore(team, back_to, apply)` (service key or SQL editor only) undoes every later change, newest first; a dry run reports first. A restore can itself be undone.
 - Protects against bad edits, not against losing the project; Storage files are not covered. Rehearsed by `tests/backend/backup.test.ts` (3 tests).
+
 ## Proof of delivery from the driver's phone (2026-12-17, code session)
 
 Closes #135.
@@ -266,6 +282,7 @@ Part of #108.
 - **Tests.** `auditexporttest` (8 checks) runs the standalone script: an untouched export passes; a changed event fails, naming the link; a change with recomputed links fails on the seal; a removed shipment or a careful change to an unsealed one passes alone but changes the digest sent separately; a wrong digest fails.
 - **Correction (part 2):** the seals travel in the same file, so a file changed after export with its seals rewritten passes on its own; only the digest sent separately shows it. The README, the script's notes and a ninth check now say so. Seals guard against changes in the store after sealing.
 - Left on #108: backups within the free plan, and single sign-on once the owner names a provider (no paid plans, owner's decision).
+
 ## Client organisations: separate data per client (2026-12-17, code session)
 
 Closes #106.
