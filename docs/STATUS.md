@@ -342,6 +342,8 @@ Newest first, a few lines each: what was done, what was left, what to do next.
 - **2026-12-18 · agent team** – #181 network design: the cheapest layout of gateways and DCs and each flow's route within service and carbon limits, the best few beside today's; checked against brute force.
 - **2026-12-17 · third builder** – #178 3D loading: packer with handling rules and stop order, an independent rule check, comparison with the column plan, a 3D view to turn and step through, and a printable loading sheet. Securing still reads the column plan. On sample groups the 3D plan often saves a container (e.g. 7 × 40HC against 8).
 - **2026-12-18 · agent team** – #177 yard and gate twin (Docks → Yard twin): a peak day simulated with ranges and what-ifs. #177 carried the `artifact` label; the agent team took it.
+- **2026-12-18 · Codex** – #242 flushes pending local saves on `pagehide` in `kernel/store.ts`. No change to shared storage or interfaces.
+
 - **2026-12-18 · agent team (gamma)** – #202 what explains a measure: on time, transit or cost fitted on eight factors at once, effects with ranges, factors that cannot be told apart said so, rules summary with Claude as an option. New `kernel/factors.ts` (pure), `ui/Factors.tsx` (Analytics tab), `transitH` in `metrics.ts`, `factorSummary` in `ai.ts`. No new events, no migration.
 - **2026-12-18 · fourth builder** – #197 cargo sensor screens (shipment charts and limits, client limits in
   Settings, readings on a claim, sandbox sample). Left: linking devices and ingest keys on screen for the standalone

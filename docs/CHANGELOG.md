@@ -56,6 +56,10 @@ Closes #177.
 - Simulated figures are labelled and never added to the measured waiting and detention. Defined as `yardTwin` in `kernel/metrics.ts`. A step in the Setup tour.
 - Tests: `yardtest` (32 assertions, including a worked queue at one door) and `yard.spec.ts`.
 
+## Local saves (2026-12-18, Codex)
+
+#242 saves pending local edits and deletions when the browser fires `pagehide`, even before the usual 300 ms timer runs.
+
 ## What explains a measure (2026-12-18, agent team)
 
 Closes #202.
