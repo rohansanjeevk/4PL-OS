@@ -6,6 +6,7 @@ import { CLIENTS, CLIENT, LOC } from '@/kernel/ref';
 import { LiveSetup } from './Setup';
 import { StockPanel } from './Stock';
 import { SlaBudgetPanel } from './SlaBudget';
+import { Briefing } from './Briefing';
 import { isBreached } from '@/kernel/rules';
 import { shipSla } from '@/kernel/sla';
 import type { Mode, ShipmentState } from '@/kernel/types';
@@ -116,6 +117,7 @@ export function Overview() {
           {active.length} active shipment{active.length === 1 ? '' : 's'} across {CLIENTS.length} client{CLIENTS.length === 1 ? '' : 's'} · updated {rel(Math.max(...k.list.map((s) => s.lastEventAt)), k.now)}
         </div>
       </div>
+      <Briefing />
       <div className="grid grid-cols-2 border-b border-line bg-panel md:grid-cols-5">
         <Stat label="Active shipments" value={active.length} sub={`${k.list.length - active.length} delivered in view`} />
         <Stat label="Running late" value={late.length} tone={late.length ? 'amber' : undefined} sub={`${Math.round((1 - late.length / Math.max(1, active.length)) * 100)}% predicted on time`} />
