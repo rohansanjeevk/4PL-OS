@@ -20,6 +20,25 @@ Closes #202.
 - Tests: `factorstest` (worked examples for the fit and its ranges, a slow port found and its carrier not blamed)
   and `factors.spec.ts`.
 
+## Stock and transport cost per lane (2026-12-18, fourth builder)
+
+Closes #182.
+
+- **Orders → Stock and transport cost.** Each lane (where the stock comes from, by country, to the site that holds
+  it) shows its modes side by side, from delivered shipments: the contract cost of a shipment with its range,
+  door-to-door transit as a median with its 10th to 90th percentile and its standard deviation, the safety stock
+  that spread needs at a chosen service level, the stock sitting in transit, the cost of holding both for a year,
+  transport a year at the lane's demand, and the total a year and per unit. Every option is costed at the same
+  demand, the units the lane carried a day, which can be overridden per lane.
+- **Safety stock is the standard formula**, z × √(L × σd² + d² × σL²), with z from the service level; with no
+  demand variability entered it is z × d × σL, the stock the transit spread alone needs. Tested against worked
+  cases (`lanecosttest`, 51 checks).
+- **Assumptions are entered per client or item** (value of a unit, holding rate a year, service level, demand
+  variability), labelled as assumptions, with the item's own over the client's over the defaults. They are events
+  (`LANE_COST_ASSUMPTIONS_SET`, `LANE_COST_ASSUMPTIONS_CLEARED`). Without a unit value the stock is counted but not
+  costed; without a rate card the transport cost is unknown, not zero; under 5 deliveries no spread is claimed.
+- The measured contract cost of a shipment is shown apart; the totals add estimated transport to estimated holding.
+  Figure defined once as `laneTotalCost`; browser test `tests/browser/lanecost.spec.ts`.
 ## Pathways to a client's carbon target (2026-12-17, fourth builder)
 
 Closes #183. Both forms of the product.
