@@ -33,6 +33,31 @@ Newest first. Record anything that changes a shared contract: a new event type, 
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
 - **2026-12-18 · fourth builder** – #182: new events `LANE_COST_ASSUMPTIONS_SET {clientId, sku?, unitValueInr?, holdingRatePct?, serviceLevelPct?, demandSdPerDay?}` and `LANE_COST_ASSUMPTIONS_CLEARED {clientId, sku?}` (shipmentId `_lanecost`, contributor). `kernel/lanecost.ts` is pure; an ERP or inventory system would write item values as `LANE_COST_ASSUMPTIONS_SET`.
+- **2026-12-17 · owner** – ChatGPT (through its GitHub connector) now builds here as **Codex** (CLAUDE.md
+  "Codex (ChatGPT)"). It labels what it takes `codex` + `in progress` and works on `codex/<issue>-<slug>` branches.
+  CLAUDE.md "Claimed issues: every builder": skip any issue with `in progress`, `third builder`, `fourth builder`,
+  `agent team` or `codex`.
+- **2026-12-18 · fourth builder** – #184 scenario room: new events `SCENARIO_SAVED {scenarioId, name, text, settings, summary}` and `SCENARIO_REMOVED {scenarioId}` (`kernel/scenario.ts`, contributors may write both). `TwinResult` gains `costBaseRuns` and `costScenRuns` (cost of lateness in each future) and `StressResult` gains `exposureRange`; `kernel/ops.ts` exports `worthByRule`, which `convene` now uses. `EUROPE` and `EAST_OF_SUEZ` are exported from `kernel/stress.ts`. New tab Digital twin → Scenario room (`ui/ScenarioRoom.tsx`). No migration, no `KernelApi` change.
+- **2026-12-17 · artifact** – New events `MARKET_INDEX_ENTERED {entry}` and `MARKET_INDEX_REMOVED {ref}` (`kernel/spend.ts`). A licensed index feed would write `MARKET_INDEX_ENTERED` with its own source.
+- **2026-12-17 · artifact** – New events `MEASURE_TARGET_SET {target}`, `MEASURE_TARGET_REMOVED {measure, dim, key}` (both admin-only) and `TARGET_AT_RISK {measure, dim, key, week, target, mid, lo, hi}` (`kernel/mtargets.ts`). The worker or alert channels may pick up `TARGET_AT_RISK`.
+- **2026-12-17 · fourth builder** – A fourth Claude session now works here (CLAUDE.md "The fourth builder"). It
+  labels what it takes `fourth builder` + `in progress`, works on `claude/<issue>-<slug>` branches and merges its own
+  pull requests by the same rules as the third builder. Skip issues with that label.
+- **2026-12-17 · fourth builder** – #185 daily briefing (pull request): new `kernel/briefing.ts` (pure, no events)
+  and `ui/Briefing.tsx`, shown at the top of the Tower (`Overview.tsx`). New `briefingProse` in `kernel/ai.ts` and
+  the `briefing` definition in `metrics.ts`. It reads `k.events`, shipments, exceptions, plans, staging, tenders,
+  handovers, notices, carrier and client invoices, claims and lane tenders; a new decision queue that should show
+  in the briefing is a new item in `buildBriefing`. Reading state is kept in local storage
+  (`fourpl.briefing.read.<me>`, `fourpl.briefing.role.<me>`). No new event types, no `KernelApi` change and no
+  migration. The worker preparing it in the standalone app (as #185 says) is left for the code session.
+- **2026-12-18 · agent team** – #179 load securing (pull request). **New event** `SECURING_TICKED` (`loadId`,
+  `item`, `done`; written with `k.record(…, 'securing', key)`, contributor): ticks or unticks a line of a load's
+  securing checklist; `LoadState.securing` maps line keys to who ticked them. New pure `kernel/securing.ts`
+  (`planSecuring(plan, modes)`, `CTU_ACCEL`, `laneModes`), metric `securingForce`. No new `KernelApi` member.
+  Test `securetest`, browser test `securing.spec.ts`. No migration.
+- **2026-12-17 · artifact** – #204: new pure `kernel/mforecast.ts` (`series`, `forecast`, `bySlice`, `weekOf`); no new events. #205 (targets) builds on `forecast`.
+- **2026-12-17 · artifact** – #203: new pure `kernel/dataquality.ts` (`dataQuality`, `trust`); no new events. A `Finding` from `kernel/changes.ts` gains `all` (every shipment in the slice this week).
+- **2026-12-17 · artifact** – #201: `Measure` gains optional `testOn(row)`; `change()` tests a ratio with `testOn` by ranks and returns `few` when under 8 shipments differ from the most common value. New pure `kernel/changes.ts` (`scan`, `bh`, `headline`); no new events.
 - **2026-12-17 · third builder** – #180 container choice (pull request). **New event** `LOAD_EQUIPMENT_SET`
   (`loadId`, `equipment`, `was`): sets a load's equipment while it is `Planning` with no tender sent, same mode
   only; `LoadState.equipmentSet` records who and what it was. **New `KernelApi` member** `setLoadEquipment(loadId,
@@ -73,6 +98,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 - **2026-12-17 · third builder** – #132 (merged, #153): new `kernel/workload.ts` (pure, no events) and My work → Team workload, shown only to admins (team leads). Shifts are fixed in IST (6–14, 14–22, 22–06). In the sandbox the simulator's steps are credited to six practice names (`PRACTICE_TEAM`, ids `practice:*`); the rebalance can assign to them through the existing `k.assign`, which is fine in the sandbox. `medianRange` in `metrics.ts` is now exported, and four definitions were added (`teamOpen`, `teamResponse`, `teamStaffing`, `teamRebalance`). No new event types, no `KernelApi` change.
 - **2026-12-17 · third builder** – #140: a third Claude session now works here (CLAUDE.md "The third builder"). It labels what it takes `third builder` + `in progress`, works on `claude/<issue>-<slug>` branches and opens pull requests, and merges its own once CI is green and the branch is up to date with `main`. Skip issues with that label.
 - **2026-12-17 · third builder** – #128 (merged, #149): new `kernel/loading.ts` (pure, no events) and Orders → Loading. `PACKAGING` holds sample package sizes per demo SKU; an unknown SKU is taken as a standard pallet and named. `UNIT_SPECS` holds inside dimensions per equipment type in `orders.ts`, so a new type there needs a row here. The consolidation finder's cards now say whether a group fits the units it was priced on (`combineFit`). New definitions `loadFill`, `loadBalance`, `loadCostPerPiece`. No version bump or CHANGELOG entry: left for publishing.
+- **2026-12-18 · code** – #186 cargo sensors: new events `SENSOR_READINGS {deviceId, provider, readings: {t[], tempC?[], humidityPct?[], shockG?[], lux?[], door?[], lat?[], lon?[]}}` (on the shipment; columns, not one object per reading) and `SENSOR_LIMITS_SET {scope: 'shipment'|'client', key, limits | null}` (shipmentId the shipment, or `_sensor` for a client); new `Source` `'sensor'` (actor `sensor:<device>`). `kernel/sensors.ts`; `applySla` now also fills `CLIENT_SENSOR_LIMITS`. Four rules join `RULES`: `SENSOR_TEMP`, `SENSOR_HUMIDITY`, `SENSOR_SHOCK`, `SENSOR_DOOR`; excursions are derived, never stored. `evidenceFor` adds readings to damage and shortage claims. `sampleReadings`/`SAMPLE_LIMITS` exist but are not wired: gate on `k.canSimulate`. `client_safe()` leaves readings out. New tables `sensor_keys`, `sensor_devices`, functions `create_sensor_key`, `sensor_keys_list`, `revoke_sensor_key`, `link_sensor`, `unlink_sensor`, Edge Function `sensors` (thins readings to at most two per device per 10 minutes). Readings are judged only between the first reported step and delivery, each device on its own. `kernel.tsx` `compact` now skips a shipment whose archive write the store refuses, instead of stopping. Screens: #197.
 - **2026-12-18 · code** – #173 feed keys: new table `feed_keys` (no policies; only the hash is stored) and functions `create_feed_key(team, name, scope, client, days)` returning the key once, `feed_keys_list(team)` and `revoke_feed_key(id)` (admins, or the SQL editor), plus `feed_key_check`, `feed_key_docs` and `feed_key_client_events`, which the `feed` function calls with the public key. Scopes: `team`, `team_money`, `client`. The `feed` function accepts `Authorization: Bearer fk_…` beside a sign-in. A team key can read raw `docs` as a viewer could (money in events included); only a client key is safe outside the team. Admin screen: #191.
 - **2026-12-17 · code** – #104 Slack and Teams: new table `team_channels` (no read policy), functions `set_team_channel(team, kind, url)` (admins) and `team_channel_status(team)` (members). `notifications.user_id` may now be null for a channel post (`channel` 'slack' or 'teams'); new constraint `notifications_one_post`. `worker_runs.channel_posts`. Settings screen: #160.
 - **2026-12-17 · code** – #108 backups: every insert, update and delete on `docs`, `memberships` and `client_members` now also writes a row to `backup.history` (trigger `backup_keep`), kept 30 days (`pg_cron` job `backup-purge`). `public.backup_restore(team, back_to, apply)` is service-role only. A new table that holds team data and should be restorable needs the same trigger and a branch in `backup_restore`.
@@ -225,6 +251,11 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797540283-86f7` | `b475c32` | 2026-12-17 | 0.56.0 freight spend and market benchmark (#206) |
+| `1797539833-99c8` | `4c1af6c` | 2026-12-17 | 0.55.0 targets on any measure (#205) |
+| `1797539144-212d` | `d8f028c` | 2026-12-17 | 0.54.0 forecasts for every measure (#204) |
+| `1797537673-7194` | `60221b1` | 2026-12-17 | 0.53.0 data quality score (#203) |
+| `1797537157-ef12` | `8bc8764` | 2026-12-17 | 0.52.0 what changed this week (#201) |
 | `1797536277-a5ee` | `e31da89` | 2026-12-17 | 0.51.0 labour planning (#176) |
 | `1797535624-a7c5` | `94547a9` | 2026-12-17 | 0.50.0 slotting (#175) |
 | `1797534598-5760` | `f16d920` | 2026-12-17 | 0.49.0 warehouse twin (#174) |
@@ -287,6 +318,14 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next.
 
 - **2026-12-18 · fourth builder** – #182 stock and transport cost per lane: safety stock from the transit spread, holding cost on entered assumptions, transport a year, per lane and mode, under Orders. Browser test runs only in CI from this session. Next: whatever is unclaimed at the end of the backlog.
+- **2026-12-18 · fourth builder** – #184 scenario room: describe a disruption, check the settings, run it with ranges and the ops room's moves, save and compare. Browser spec runs first in CI. Still open from this builder: #193 daily briefing and #196 carbon pathways.
+- **2026-12-17 · artifact** – #206 freight spend and market benchmark (`kernel/spend.ts`, `ui/Spend.tsx`).
+- **2026-12-17 · artifact** – #205 targets on any measure (`kernel/mtargets.ts`, `ui/Targets.tsx`).
+- **2026-12-18 · agent team** – #179 load securing against the CTU Code: forces per direction from the Code's accelerations, gaps, battens, dunnage bags, straps and tipping with the rule behind each line, and a checklist the loader ticks. Photos wait for the driver link (#152).
+- **2026-12-18 · code** – #186 cargo sensors: readings, limits, excursion exceptions, claim evidence and the `sensors` ingest function (generic JSON). Not live on hosted until its migration is applied and `sensors` deployed (owner's approval). Next: #187, #188, #189.
+- **2026-12-17 · artifact** – #204 forecasts for every measure (0.54.0): 8 weeks ahead per measure and slice, ranges from past errors, coverage shown.
+- **2026-12-17 · artifact** – #203 data quality score (0.53.0): five checks per carrier, source and client against their chances, a score with ranges and trend, and a trust note on findings.
+- **2026-12-17 · artifact** – #201 what changed this week (0.52.0): a scan of every testable measure and slice with a false discovery control, wider changes folded under the narrower one that explains them; ratios now tested.
 - **2026-12-17 · third builder** – #180 container choice: options priced from rate cards, the cheapest that fits, a load's container set before tendering, LCL carried through quotes, packing and audit. #173 feed keys went to the code session (#192).
 - **2026-12-17 · artifact** – #176 labour planning (0.51.0): people needed per shift for two weeks from the twin's work and the forecast, against planned, with the cost to close gaps.
 - **2026-12-17 · artifact** – #175 slotting (0.50.0): busiest items nearest, partners side by side, heavy items on the floor, walking saved as an estimate and through the twin, a re-slot approved then recorded as done.

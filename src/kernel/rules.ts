@@ -3,6 +3,7 @@ import { CLIENT, LOC, MILESTONE_LABEL } from './ref';
 import { CLIENT_PROFILES, MODE_SLA, clientLateH, legSla, podHours, shipLaneOverride } from './sla';
 import { H } from './ids';
 import { active } from './config';
+import { SENSOR_RULE, SENSOR_RULE_NAME, sensorHits, type SensorMetric } from './sensors';
 
 // Rules engine. Each rule is versioned and pure: (shipment, now) -> hits.
 // Exceptions are derived, so SLA breaches are always correct whenever anyone looks.
@@ -210,6 +211,16 @@ export const RULES: Rule[] = [
     },
   },
 ];
+
+// Cargo sensors (#186): one rule per measure, so a temperature and a shock exception on the same leg are two
+RULES.push(
+  ...(['temp', 'humidity', 'shock', 'door'] as SensorMetric[]).map((m): Rule => ({
+    id: SENSOR_RULE[m],
+    version: 1,
+    name: SENSOR_RULE_NAME[m],
+    evaluate: (s, now) => sensorHits(s, m, now),
+  })),
+);
 
 export function excId(shipmentId: string, rule: string, legSeq: number) {
   return `exc:${shipmentId}:${rule}:${legSeq}`;

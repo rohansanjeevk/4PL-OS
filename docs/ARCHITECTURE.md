@@ -67,6 +67,11 @@ inputs (seams) ──> events ──> projections ──> apps
 | `whtwin.ts` | Warehouse twin: site layout and roster, a minute-by-minute day with docks and staging as limits, 30 runs with ranges, what-ifs, sizing from stock records, sample setups |
 | `slotting.ts` | Slotting: locations at two levels, picks and partners from the site's records, the proposal, walking per order, moves approved and recorded as done |
 | `labour.ts` | Labour planning: work per unit as the twin counts it, the forecast index and weekday shape for a site, people needed per shift against planned, the cost to close a gap |
+| `changes.ts` | What changed this week: every testable measure over every slice, last 7 days against 28, Benjamini-Hochberg control, impact ranking, wider findings folded under the narrower one that explains them |
+| `dataquality.ts` | Data quality: steps never reported, late messages, times out of order, silent shipments and conflicting times per carrier, source and client, scored against their chances; the trust note |
+| `mforecast.ts` | Forecasts for every measure: weekly values from the catalogue, the level of the last 6 weeks, ranges from the method's past errors at each horizon, coverage |
+| `kernel/mtargets.ts` | Targets on any measure and their standing from `mforecast.forecast` |
+| `kernel/spend.ts` | Freight spend from approved carrier invoices, leakage, and the typed-in market benchmark |
 | `client.ts` | Client updates: the client-safe tracking view, delay notices due, rule drafts and the fact check on rewrites, the weekly summary |
 | `docs.ts` | Shipping documents: rule and Claude readers with checked passages, differences from the booking, the DOC_MISMATCH exception |
 | `chain.ts` | Tamper evidence: per-shipment SHA-256 chains, seals, verification naming the first broken link, proof export |
@@ -77,6 +82,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `consolidate.ts` | Open orders on the same client, lane and week that are cheaper as one load: saving, CO2e and the cost of waiting |
 | `loading.ts` | How goods sit in a container or truck: packages per SKU (sample sizes), a floor plan of stacked columns, fill by volume, weight and floor, axle loads or container balance, and whether a consolidation group fits the units it was priced on |
 | `boxchoice.ts` | Container choice for sea orders: 20 ft, 40 ft, high cube and LCL priced from the contract rate cards on the sea leg (LCL by the revenue tonne), box counts from the packing plan, the cost of the space left over, and the cheapest that fits; a person sets the load's container with `LOAD_EQUIPMENT_SET` before tendering |
+| `securing.ts` | Load securing against the CTU Code for each unit of a packing plan: the Code's acceleration rows (road, rail, sea areas A to C), the worst leg of the route per direction, friction, wall resistance, gaps, door-end battens, dunnage bags, top-over straps, lashing points and tipping, each line with the section it comes from; the loader's ticks are `SECURING_TICKED` events |
 | `workload.ts` | Team workload for team leads: open and expected exceptions per person and shift (IST), time to acknowledge and resolve with ranges, people needed against the volume forecast, and a suggested rebalance that assigns only when pressed; practice names stand in for the simulator in the sandbox |
 | `stress.ts` | Named shocks run through the twin against the book in flight: late deliveries, cost, extra freight and CO2e against the baseline, resilience by client and lane |
 | `stock.ts` | Order lines against need-by dates: stock at risk by client and site (on the ETA or the twin), and order-line OTIF |

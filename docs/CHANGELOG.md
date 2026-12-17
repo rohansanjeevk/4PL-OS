@@ -22,6 +22,126 @@ Closes #182.
 - The measured contract cost of a shipment is shown apart; the totals add estimated transport to estimated holding.
   Figure defined once as `laneTotalCost`; browser test `tests/browser/lanecost.spec.ts`.
 
+## Scenario room (2026-12-18, fourth builder)
+
+Closes #184.
+
+- **Digital twin → Scenario room.** Describe a disruption in your own words ("Nhava Sheva closed for 10 days from
+  next Monday"). Claude, or a keyword reader when there is no AI, turns it into settings: what happens (a port,
+  customs, air capacity, roads, a carrier stopping or the Red Sea closing), where or which carrier, when, for
+  how long and how big. The reader never guesses a place or a carrier; what it could not read or had to assume
+  is listed, and Claude's reply is checked against the places and carriers the OS knows.
+- **Nothing runs until a person checks the settings** and presses Run. The settings are shown as what will be
+  simulated, with their assumptions, and can be corrected first.
+- **The result**, all simulated: extra late deliveries, days late and the cost of the delay, each with its 10th
+  to 90th percentile across the futures, the hardest-hit clients and weakest lanes; extra freight is an
+  estimate shown apart and not added. Then **what the ops room would do**: its levers priced under the scenario
+  for the 16 hardest-hit shipments, kept by its rule and chosen exactly within the incident budget and capacity
+  limits. When no move pays for itself, it says so.
+- **Saved scenarios** are events (`SCENARIO_SAVED`, `SCENARIO_REMOVED`) and show in a table to compare.
+- The twin now keeps the cost of lateness in each future, so the stress test gives a range on cost too
+  (`StressResult.exposureRange`). The ops room's rule for a move worth making is shared as `worthByRule`.
+  Figure defined once as `scenarioImpact`; tests in `scenariotest` and `tests/browser/scenario.spec.ts`.
+
+## Freight spend breakdown and market benchmark (#206) (2026-12-17)
+
+Published artifact version: `1797540283-86f7`. Closes #206.
+
+- Analytics → Freight spend (internal): approved carrier spend by month, carrier, lane, mode and charge type, adding up to the approved invoices; leakage, the approved charges with no contract basis and the part above the contract on lines a person accepted; and contract rates set against a market index a person types in with its source and date. Nothing is fetched until a licensed feed exists.
+
+## Targets on any measure (#205) (2026-12-17)
+
+Published artifact version: `1797539833-99c8`. Closes #205.
+
+- Analytics → Targets: an admin sets a target on any measure for the book or a client, lane or carrier (at least or at most, from the measure's direction). Each target shows the last 4 weeks and the forecast for the next 4 with its range, and a standing: likely, uncertain or unlikely. Clients' on-time targets are read from the SLA budget or their defaults, so there is one target per thing. A target turning unlikely is recorded as at risk once that week for the alert channels.
+
+## Daily briefing per role (2026-12-17, fourth builder)
+
+Closes #185. Both forms of the product; in the Claude artifact it builds when the Tower opens.
+
+- **A daily briefing at the top of the Tower**: what changed since you last read it (or in the last 16 hours),
+  what waits on a decision today, and what the OS did on its own, each as a figure that opens the screen it comes
+  from (deliveries and late shipments open the shipment list filtered to them).
+- **For your role**: operations (exceptions past their clock or due within 24 hours, ops room plans, intake,
+  tenders, handovers), account manager (client delay updates due, shipments running late, open claims, client
+  invoices in draft) or admin (client invoices and credit notes, carrier invoices, lane tenders, plans). It opens
+  on admin for admins and operations for everyone else; the choice is kept in the browser.
+- **Worded by rules, or by Claude on request.** Claude gets only the figures; a wording that brings in a number
+  the figures do not hold is refused and the rule-written text stays. Sandbox figures are labelled simulated.
+- "Mark as read" folds it to one line until the next period; how and when you read it is kept in this browser.
+- New `kernel/briefing.ts`, `ui/Briefing.tsx`, `briefingProse` in `kernel/ai.ts` and one definition
+  (`briefing`) in `metrics.ts`. No new event types, no `KernelApi` change, no migration. Test: `briefingtest`.
+- Left for the code session: the scheduled worker preparing the briefing in the standalone app.
+
+## Load securing against the CTU Code (2026-12-18, agent team)
+
+Closes #179.
+
+- **Logistics → Loading shows what securing each container or truck needs**, under its packing plan: for each
+  direction, the force the goods put on their securing at the CTU Code's accelerations (road 0.8 g forward, 0.5 g
+  back and sideways; sea legs as the unrestricted area, 0.4 g lengthwise with 0.2 g down and 0.8 g sideways; the
+  worst leg of the route sets each direction), what friction and the walls hold, and what is left.
+- **Each line says what to do and the rule behind it**, with the Code's section: gaps to fill (no more than 15 cm
+  of voids), a fence of battens at the doors, a dunnage bag in a middle gap with the force on it and what the bag
+  takes, top-over straps and lashing points, and columns that would tip. Truck walls carry no rating, so they count
+  for nothing. Air and LCL say why they are not covered.
+- **A checklist the loader ticks** for a planned load, recorded as a new event with who ticked it. Photos come later
+  with the driver link (#152).
+- Assumptions are stated: sea area C, friction 0.3 with the floor not on file, sample straps, bag and battens.
+  Defined as `securingForce` in `kernel/metrics.ts`.
+- Tests: `securetest` (47 assertions, including the Code's worked example of six battens holding 7.5 t: 29 < 6 + 24
+  = 30 kN) and `securing.spec.ts`.
+
+## Cargo sensors (2026-12-18, code session)
+
+Closes #186 (the screens are #197).
+
+- **Readings from trackers travelling with the goods** (temperature, humidity, shock, light, door, position) are
+  posted to a new `sensors` Edge Function with the team's ingest key and recorded on the live shipment the device
+  is linked to. Readings from a device linked to nothing wait in the intake queue. The format is a documented
+  generic JSON; no tracker vendor's own format is read yet.
+- **Limits per client or per shipment**, and excursions against them raise exceptions: temperature outside its
+  band for longer than the allowed minutes, humidity, shock, or the unit opened while a leg is under way. With no
+  limits, nothing is an excursion. Readings before the first reported step or after delivery are not judged, and
+  each tracker on a shipment is judged on its own readings.
+- **Claims carry the readings**: a damage or shortage claim's evidence lists the leg's readings and each excursion.
+- Readings never reach a client. Practice readings for the sandbox are ready (`sampleReadings`) for the screens to
+  use. New migration `20261218050000_sensors.sql`; tests `sensortest` and `tests/backend/sensors.test.ts`.
+
+## 0.54.0 – forecasts for every measure (2026-12-17)
+
+Published artifact version: `1797539144-212d`. Closes #204.
+
+- **Analytics → Forecasts.** The next 8 weeks of on time, median delivery against plan, exceptions per shipment, cost per kg (internal), emission intensity (an estimate) and shipments, for the whole book and each client, lane and carrier.
+- **Method stated**: each past week's value from the measure's own definition (weeks under 8 shipments have none, except the count); the forecast is the average of the last 6 weeks with a value.
+- **Range from past errors**: the same method run as of every past week at each horizon, the 10th to 90th percentile of its errors added to the level, or the 1-week errors widened by √h where there are too few. Shares stay between 0 and 1.
+- **Coverage**: how often past weeks fell inside their range (about 80% means the range can be believed), shown beside each forecast once 5 past weeks can be checked.
+- A chart of past weeks and the forecast with its band, one axis and a legend, values on hover. Under 8 weeks with a value there is no forecast, and the screen says so.
+- Defined as `measureForecast` in `kernel/metrics.ts`. A step in the Analytics tour.
+- Tests: `mforecasttest` (13 assertions) and `forecasts.spec.ts`.
+
+## 0.53.0 – data quality score (2026-12-17)
+
+Published artifact version: `1797537673-7194`. Closes #203.
+
+- **Analytics → Data quality.** Every step and status message of the last 28 days checked, per carrier, message source and client: steps never reported though a later one was, actual times recorded over 6 hours late, times out of order, open steps 2 days past plan with no actual and no fresh estimate, and conflicting actual times. Each problem counted against the chances it had, so busy carriers are not marked down for volume.
+- **Score** = 100 × (1 − problems ÷ chances), under 80 is poor, with each check as a share with its 95% range and the last four weeks.
+- **Trust note**: a What changed finding whose shipments are more than 30% on carriers scoring under 80 says its figures rest mostly on poor data.
+- The simulator's unreported steps show up as missing steps, as they should.
+- Defined as `dataQuality` in `kernel/metrics.ts`. A step in the Analytics tour.
+- Tests: `dqtest` (14 assertions) and `dataquality.spec.ts`.
+
+## 0.52.0 – what changed this week (2026-12-17)
+
+Published artifact version: `1797537157-ef12`. Closes #201.
+
+- **Analytics → What changed.** Every testable measure (on time, median delivery against plan, exceptions per shipment, cost per kg, emission intensity) for the whole book and each client, lane, carrier, mode, origin, destination and carrier on a lane, over the last 7 days against the 28 before. Findings need a real change by `change()` and must also pass a false discovery control (Benjamini-Hochberg at 10%), since hundreds of slices are tested at once.
+- **Ranked** by shipments in the slice times the size of the change; each finding gives both periods with ranges and counts, what it means in its own terms (late deliveries, hours, exceptions, rupees internal, CO2e as an estimate), opens Explain on its measure and lists the shipments behind it.
+- **Folding**: a wider finding whose change disappears once a narrower finding's shipments are taken out is shown as explained by it, trying the narrowest first, so the whole book getting later is credited to the carrier on the lane that caused it.
+- **`change()` now tests ratios** that name a per-shipment value (`testOn`): exceptions per shipment, cost per kg and emission intensity were 'moves with volume and mix' and now get real verdicts in Explore and Explain too. When fewer than 8 shipments differ from the most common value (most shipments with no exception, say), the verdict is 'too few shipments to say' rather than a test the approximation cannot support.
+- Defined as `whatChanged` in `kernel/metrics.ts`. A step in the Analytics tour.
+- Tests: `changestest` (15 assertions) and `changes.spec.ts`.
+
 ## Container choice (2026-12-17, third builder)
 
 Closes #180.
