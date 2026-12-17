@@ -30,10 +30,15 @@ test('load securing lists what each unit needs and the loader ticks a line', asy
   await expect(sec).toContainText('annex 7');
   await expect(sec.getByRole('list', { name: 'Assumptions' })).toContainText('Floor material not on file');
 
-  const boxes = sec.getByRole('checkbox');
-  await expect(boxes.first()).toBeVisible();
+  // the box is controlled by the log: a click writes SECURING_TICKED and the box turns checked once the event is
+  // projected, so click it (not check(), which reads the state at once) and wait for the state with a retrying expect
+  const box = sec.getByRole('checkbox').first();
+  await expect(box).toBeVisible();
+  await expect(box).toBeEnabled();
+  await expect(box).not.toBeChecked();
   await expect(sec).toContainText(/0 of \d+ lines ticked/);
-  await boxes.first().check();
+  await box.click();
+  await expect(box).toBeChecked();
   await expect(sec).toContainText(/1 of \d+ lines ticked/);
   await expect(sec).toContainText('Ticked by');
   expect(app.errors).toEqual([]);
