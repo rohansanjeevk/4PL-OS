@@ -34,6 +34,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 - **2026-12-18 · agent team** – #181 network design (pull request): new pure `kernel/netdesign.ts` (`buildProblem`, `search`, `assign`, `bruteForce`, `onTimeOf`), a Network design tab in the Twin (`ui/NetDesign.tsx`), metrics `designCost`, `designOnTime`, `designCo2`. No new events, no `KernelApi` change, no migration.
 - **2026-12-18 · fourth builder** – #184 scenario room: new events `SCENARIO_SAVED {scenarioId, name, text, settings, summary}` and `SCENARIO_REMOVED {scenarioId}` (`kernel/scenario.ts`, contributors may write both). `TwinResult` gains `costBaseRuns` and `costScenRuns` (cost of lateness in each future) and `StressResult` gains `exposureRange`; `kernel/ops.ts` exports `worthByRule`, which `convene` now uses. `EUROPE` and `EAST_OF_SUEZ` are exported from `kernel/stress.ts`. New tab Digital twin → Scenario room (`ui/ScenarioRoom.tsx`). No migration, no `KernelApi` change.
+- **2026-12-17 · artifact** – New events `MARKET_INDEX_ENTERED {entry}` and `MARKET_INDEX_REMOVED {ref}` (`kernel/spend.ts`). A licensed index feed would write `MARKET_INDEX_ENTERED` with its own source.
 - **2026-12-17 · artifact** – New events `MEASURE_TARGET_SET {target}`, `MEASURE_TARGET_REMOVED {measure, dim, key}` (both admin-only) and `TARGET_AT_RISK {measure, dim, key, week, target, mid, lo, hi}` (`kernel/mtargets.ts`). The worker or alert channels may pick up `TARGET_AT_RISK`.
 - **2026-12-17 · fourth builder** – A fourth Claude session now works here (CLAUDE.md "The fourth builder"). It
   labels what it takes `fourth builder` + `in progress`, works on `claude/<issue>-<slug>` branches and merges its own
@@ -246,6 +247,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797540283-86f7` | `b475c32` | 2026-12-17 | 0.56.0 freight spend and market benchmark (#206) |
 | `1797539833-99c8` | `4c1af6c` | 2026-12-17 | 0.55.0 targets on any measure (#205) |
 | `1797539144-212d` | `d8f028c` | 2026-12-17 | 0.54.0 forecasts for every measure (#204) |
 | `1797537673-7194` | `60221b1` | 2026-12-17 | 0.53.0 data quality score (#203) |
@@ -313,6 +315,7 @@ Newest first, a few lines each: what was done, what was left, what to do next.
 
 - **2026-12-18 · agent team** – #181 network design: the cheapest layout of gateways and DCs and each flow's route within service and carbon limits, the best few beside today's; checked against brute force.
 - **2026-12-18 · fourth builder** – #184 scenario room: describe a disruption, check the settings, run it with ranges and the ops room's moves, save and compare. Browser spec runs first in CI. Still open from this builder: #193 daily briefing and #196 carbon pathways.
+- **2026-12-17 · artifact** – #206 freight spend and market benchmark (`kernel/spend.ts`, `ui/Spend.tsx`).
 - **2026-12-17 · artifact** – #205 targets on any measure (`kernel/mtargets.ts`, `ui/Targets.tsx`).
 - **2026-12-18 · agent team** – #179 load securing against the CTU Code: forces per direction from the Code's accelerations, gaps, battens, dunnage bags, straps and tipping with the rule behind each line, and a checklist the loader ticks. Photos wait for the driver link (#152).
 - **2026-12-18 · code** – #186 cargo sensors: readings, limits, excursion exceptions, claim evidence and the `sensors` ingest function (generic JSON). Not live on hosted until its migration is applied and `sensors` deployed (owner's approval). Next: #187, #188, #189.

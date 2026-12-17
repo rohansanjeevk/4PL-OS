@@ -72,6 +72,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `dataquality.ts` | Data quality: steps never reported, late messages, times out of order, silent shipments and conflicting times per carrier, source and client, scored against their chances; the trust note |
 | `mforecast.ts` | Forecasts for every measure: weekly values from the catalogue, the level of the last 6 weeks, ranges from the method's past errors at each horizon, coverage |
 | `kernel/mtargets.ts` | Targets on any measure and their standing from `mforecast.forecast` |
+| `kernel/spend.ts` | Freight spend from approved carrier invoices, leakage, and the typed-in market benchmark |
 | `client.ts` | Client updates: the client-safe tracking view, delay notices due, rule drafts and the fact check on rewrites, the weekly summary |
 | `docs.ts` | Shipping documents: rule and Claude readers with checked passages, differences from the booking, the DOC_MISMATCH exception |
 | `chain.ts` | Tamper evidence: per-shipment SHA-256 chains, seals, verification naming the first broken link, proof export |
