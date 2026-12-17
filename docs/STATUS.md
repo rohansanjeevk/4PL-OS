@@ -37,6 +37,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
   #173's `feed_keys_list`, `create_feed_key` and `revoke_feed_key`; **new `KernelApi` member** `feedKeys`. New
   `kernel/feedkeys.ts`, `ui/FeedKeys.tsx` under Sim & data (admins only, hidden in the artifact). No new event,
   no migration: it needs `20261218040000_feed_keys.sql` applied to work on the hosted project.
+- **2026-12-17 · artifact** – #201: `Measure` gains optional `testOn(row)`; `change()` tests a ratio with `testOn` by ranks and returns `few` when under 8 shipments differ from the most common value. New pure `kernel/changes.ts` (`scan`, `bh`, `headline`); no new events.
 - **2026-12-17 · third builder** – #180 container choice (pull request). **New event** `LOAD_EQUIPMENT_SET`
   (`loadId`, `equipment`, `was`): sets a load's equipment while it is `Planning` with no tender sent, same mode
   only; `LoadState.equipmentSet` records who and what it was. **New `KernelApi` member** `setLoadEquipment(loadId,
@@ -229,6 +230,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797537157-ef12` | `8bc8764` | 2026-12-17 | 0.52.0 what changed this week (#201) |
 | `1797536277-a5ee` | `e31da89` | 2026-12-17 | 0.51.0 labour planning (#176) |
 | `1797535624-a7c5` | `94547a9` | 2026-12-17 | 0.50.0 slotting (#175) |
 | `1797534598-5760` | `f16d920` | 2026-12-17 | 0.49.0 warehouse twin (#174) |
@@ -291,6 +293,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next.
 
 - **2026-12-17 · third builder** – #191 feed keys screen: make a key and see it once, the list with last used and expiry, revoke with a confirm, the feed address to copy. Merged #180 container choice (#194).
+- **2026-12-17 · artifact** – #201 what changed this week (0.52.0): a scan of every testable measure and slice with a false discovery control, wider changes folded under the narrower one that explains them; ratios now tested.
 - **2026-12-17 · third builder** – #180 container choice: options priced from rate cards, the cheapest that fits, a load's container set before tendering, LCL carried through quotes, packing and audit. #173 feed keys went to the code session (#192).
 - **2026-12-17 · artifact** – #176 labour planning (0.51.0): people needed per shift for two weeks from the twin's work and the forecast, against planned, with the cost to close gaps.
 - **2026-12-17 · artifact** – #175 slotting (0.50.0): busiest items nearest, partners side by side, heavy items on the floor, walking saved as an estimate and through the twin, a re-slot approved then recorded as done.

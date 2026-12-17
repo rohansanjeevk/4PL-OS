@@ -111,6 +111,11 @@ export interface Measure {
   internal?: true;
   /** worked out from assumed factors, not measured; never added to a measured figure (rule 10) */
   estimate?: true;
+  /**
+   * For a ratio: the value each shipment contributes, when comparing those values is a fair test of the ratio
+   * moving (per shipment, per kg, per tonne-km). Without it a ratio moves with mix and is not tested.
+   */
+  testOn?: (r: Row) => number | null;
   calc: (rows: Row[]) => Cell;
   format: (v: number) => string;
 }
@@ -216,6 +221,7 @@ export const MEASURES: Measure[] = [
       const kg = p.reduce((a, x) => a + x.kg, 0);
       return { value: kg ? p.reduce((a, x) => a + x.costInr!, 0) / kg : null, n: p.length };
     },
+    testOn: (r) => (r.costInr != null && r.kg > 0 ? r.costInr / r.kg : null),
     format: (v) => `₹${v.toFixed(v < 10 ? 2 : v < 100 ? 1 : 0)}`,
   },
   {
@@ -288,6 +294,7 @@ export const MEASURES: Measure[] = [
       const t = r.reduce((a, x) => a + x.tkm, 0);
       return { value: t ? (r.reduce((a, x) => a + x.co2Kg, 0) * 1000) / t : null, n: r.length };
     },
+    testOn: (r) => (r.tkm > 0 ? (r.co2Kg * 1000) / r.tkm : null),
     format: (v) => `${v.toFixed(v < 100 ? 1 : 0)} g`,
   },
   {
@@ -299,6 +306,7 @@ export const MEASURES: Measure[] = [
     better: 'low',
     definition: 'Exceptions raised on the delivered shipments at any point in their journey, divided by the number of shipments. It counts every rule that fired, whether or not it was later resolved.',
     calc: (r) => ({ value: r.length ? r.reduce((a, x) => a + x.exceptions, 0) / r.length : null, n: r.length }),
+    testOn: (r) => r.exceptions,
     format: (v) => v.toFixed(2),
   },
   {
@@ -316,6 +324,7 @@ export const MEASURE: Record<string, Measure> = Object.fromEntries(MEASURES.map(
 
 /** Figures shown on the dashboard that are not computed per group of shipments. Same rule: one definition. */
 export const OTHER_DEFINITIONS: Record<string, { name: string; definition: string }> = {
+  whatChanged: { name: 'What changed this week', definition: "Each measure that can be tested (on time, median delivery against plan, exceptions per shipment, cost per kg, emission intensity) for the whole book, each client, lane, carrier, mode, origin, destination and each carrier on each lane, comparing shipments delivered in the last 7 days with the 28 days before. A finding needs 8 shipments on each side, a real change by the same test as everywhere else, and must also pass a false discovery control (Benjamini-Hochberg at 10%), since hundreds of slices are tested at once. Ranked by shipments in the slice times the size of the change. A wider finding whose change disappears once a narrower finding's shipments are taken out is shown as explained by it." },
   labourNeed: { name: 'People needed per shift', definition: "For each shift of the next 14 days at a site: the day's work at each step (receive, put away, pick, pack, load), as the warehouse twin counts it, scaled each week by the volume forecast for lanes ending at the site (with the forecast's 10% to 90% range) and each day by that weekday's share of recent arrivals at the site (even with under 50 arrivals), split over the site's shifts by their hours, divided by the shift's minutes at 85% of the time on task and rounded up. Planned is the site's roster or the people entered for that day and shift. Short means planned is below the middle; sure to be short means below the low end. With no forecast for the site's lanes there is no range. An estimate." },
   slotting: { name: 'Slotting', definition: "Where each item sits in a site's racks: every bay at two levels, the floor and an upper level for items up to 20 kg a unit (an item whose weight is not known stays on the floor), one item per location. Picks a day are the item's recent dispatch rate at 12 units a line. The proposal puts the busiest items nearest, and an item's most frequent partner (when the two share at least a fifth of its orders) in the next location. Walking per order is out to its furthest item and back, over the site's own orders of the last 90 days: an estimate. Where no slotting is recorded, items are assumed in item-code order from the nearest location." },
   warehouseTwin: { name: 'Warehouse twin', definition: "A simulation of one day at a site, minute by minute: trucks unloaded at docks into staging, pallets put away, order lines picked, orders packed and loaded onto outbound trucks by their cut-off. People work a step only while rostered on it; a truck being unloaded or loaded holds a dock; staging holds received pallets until put away and packed orders until loaded, and when full it stops unloading and packing. Handling times are the site's own where entered, typical figures otherwise, and vary by up to a fifth either way. The day's volume comes from the site's stock records (12 units an order line, 48 units an inbound pallet), or typical volumes where the records give under 200 lines a day. Each figure is the middle of 30 runs with the 10% to 90% range across them. The bottleneck is the step where work piles up most, in hours of that step's work. Simulated, never measured." },
@@ -483,9 +492,23 @@ export function change(m: Measure, now: Row[], before: Row[]): Change {
     b = m.calc(before);
   const delta = a.value != null && b.value != null ? a.value - b.value : null;
   if (delta == null) return { delta, verdict: 'few' };
-  if (m.kind === 'count' || m.kind === 'sum' || m.kind === 'ratio') return { delta, verdict: 'untested' };
+  if (m.kind === 'count' || m.kind === 'sum' || (m.kind === 'ratio' && !m.testOn)) return { delta, verdict: 'untested' };
   if (a.n < MIN_N || b.n < MIN_N) return { delta, verdict: 'few' };
-  const p = m.kind === 'rate' ? pRates(now.filter((r) => r.onTime).length, a.n, before.filter((r) => r.onTime).length, b.n) : pRanks(now.map((r) => r.delayH), before.map((r) => r.delayH));
+  let p: number;
+  if (m.kind === 'rate') p = pRates(now.filter((r) => r.onTime).length, a.n, before.filter((r) => r.onTime).length, b.n);
+  else if (m.testOn) {
+    // a ratio with a per-shipment value: compare those values between the two sets
+    const xa = now.map(m.testOn).filter((v): v is number => v != null),
+      xb = before.map(m.testOn).filter((v): v is number => v != null);
+    if (xa.length < MIN_N || xb.length < MIN_N) return { delta, verdict: 'few' };
+    // nearly all the same value (most shipments with no exception, say): the rank test's approximation does not
+    // hold, so too few shipments differ to say anything
+    const all = [...xa, ...xb];
+    const counts = new Map<number, number>();
+    for (const v of all) counts.set(v, (counts.get(v) ?? 0) + 1);
+    if (all.length - Math.max(...counts.values()) < MIN_N) return { delta, verdict: 'few' };
+    p = pRanks(xa, xb);
+  } else p = pRanks(now.map((r) => r.delayH), before.map((r) => r.delayH));
   if (p >= 0.05 || delta === 0) return { delta, verdict: 'unclear', p };
   if (!m.better) return { delta, verdict: 'changed', p };
   return { delta, verdict: (delta > 0) === (m.better === 'high') ? 'better' : 'worse', p };

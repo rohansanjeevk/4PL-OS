@@ -1,0 +1,109 @@
+import { useMemo, useState } from 'react';
+import { useKernel } from '@/kernel/kernel';
+import type { Filter } from '@/kernel/analytics';
+import type { ShipmentState } from '@/kernel/types';
+import { MEASURE, OTHER_DEFINITIONS, VERDICT_TEXT, buildRows } from '@/kernel/metrics';
+import { BASE_D, WEEK_D, headline, scan, type Finding } from '@/kernel/changes';
+import { Btn, cx, Empty } from './bits';
+import { Def } from './Explore';
+import { useUi } from './Shell';
+
+const D = 864e5;
+const range = (m: string, x: { value: number; lo?: number; hi?: number }) => {
+  const f = MEASURE[m].format;
+  return x.lo != null && x.hi != null ? `${f(x.value)} (${f(x.lo)} to ${f(x.hi)})` : f(x.value);
+};
+const DIM_WORD: Record<string, string> = { client: 'Client', lane: 'Lane', carrier: 'Carrier', mode: 'Mode', origin: 'Origin', destination: 'Destination', carrierLane: 'Carrier on a lane' };
+
+/** Analytics → What changed (#201): real changes over the last week, found without being asked. */
+export function ChangesView({ f, ships, onExplain }: { f: Filter; ships: Map<string, ShipmentState>; onExplain: (measureId: string) => void }) {
+  const k = useKernel();
+  const ui = useUi();
+  const [open, setOpen] = useState<string | null>(null);
+  const now = k.now;
+  const revenueOf = useMemo(() => (s: ShipmentState) => k.billRow(s).revenueInr, [k.billRow]);
+  const rows = useMemo(() => buildRows({ ...f, from: now - (WEEK_D + BASE_D) * D, to: now }, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf), [f, now, ships, k.exceptions, k.contractFor, k.orders, k.loads, revenueOf]);
+  const found = useMemo(() => scan(rows, now, { internal: true }), [rows, now]);
+  const h = headline(found);
+  const sim = k.workspace === 'sandbox';
+  const card = (x: Finding) => {
+    const id = `${x.measure}|${x.dim}|${x.key}`;
+    const m = MEASURE[x.measure];
+    const ref = (sid: string) => ships.get(sid)?.plan.ref ?? sid;
+    return (
+      <li key={id} className="rounded-[4px] border border-line bg-raise p-3" data-testid="finding">
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <span className={cx('font-medium', x.verdict === 'worse' ? 'text-red' : x.verdict === 'better' ? 'text-ok' : '')}>{VERDICT_TEXT[x.verdict][0].toUpperCase() + VERDICT_TEXT[x.verdict].slice(1)}</span>
+          <span className="font-medium">
+            {m.name}, {x.label}
+          </span>
+          <span className="text-[11.5px] text-muted">{x.dim ? DIM_WORD[x.dim] : 'Whole book'}</span>
+          {x.internal && <span className="text-[11.5px] text-muted">· internal</span>}
+          {x.estimate && <span className="text-[11.5px] text-muted">· an estimate</span>}
+        </div>
+        <div className="tnum mt-1">
+          Last 7 days {range(x.measure, x.now)} on {x.now.n} shipments, against {range(x.measure, x.before)} on {x.before.n} in the 28 days before.
+        </div>
+        <div className="text-muted">That is {x.effect}.</div>
+        {x.explainedBy && <div className="mt-1 text-[12px] text-muted">Explained by {x.explainedBy}: without those shipments there is no real change here.</div>}
+        <div className="mt-1.5 flex flex-wrap gap-2">
+          <Btn kind="line" onClick={() => onExplain(x.measure)}>
+            Explain {m.short.toLowerCase()}
+          </Btn>
+          <Btn onClick={() => setOpen(open === id ? null : id)} aria-expanded={open === id}>
+            {open === id ? 'Hide shipments' : 'Shipments behind it'}
+          </Btn>
+        </div>
+        {open === id && (
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {x.sids.map((sid) => (
+              <button key={sid} className="mono rounded-[4px] border border-line px-1.5 py-0.5 text-[11.5px] hover:bg-hover" onClick={() => ui.select(sid)}>
+                {ref(sid)}
+              </button>
+            ))}
+          </div>
+        )}
+      </li>
+    );
+  };
+  return (
+    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="What changed">
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <h2 className="text-[14px] font-semibold">
+          What changed this week
+          <Def name={OTHER_DEFINITIONS.whatChanged.name} text={OTHER_DEFINITIONS.whatChanged.definition} />
+        </h2>
+        {sim && <span className="text-[12px] text-amber">Practice data: the shipments are simulated.</span>}
+      </div>
+      <p className="mt-1 max-w-[980px] text-muted">
+        Every measure that can be tested, for the whole book and every client, lane, carrier, port and carrier on a lane: the last 7 days against the 28 before. Only changes too large to be chance are shown, after allowing for how many slices were tested. {f.client || f.mode ? 'The client and mode filters above apply; the date range does not.' : 'The date range above does not apply.'}
+      </p>
+      <div className="tnum mt-2 flex flex-wrap gap-x-6 gap-y-1" data-testid="changes-summary">
+        <span className={cx(h.worse.length > 0 && 'text-red')}>
+          <b>{h.worse.length}</b> decline{h.worse.length === 1 ? '' : 's'}
+        </span>
+        <span className={cx(h.better.length > 0 && 'text-ok')}>
+          <b>{h.better.length}</b> improvement{h.better.length === 1 ? '' : 's'}
+        </span>
+        {h.explained.length > 0 && <span className="text-muted">{h.explained.length} wider change{h.explained.length === 1 ? '' : 's'} explained by a narrower one</span>}
+        <span className="text-muted">
+          from {rows.filter((r) => r.deliveredAt >= now - WEEK_D * D).length} shipments delivered in the last 7 days
+        </span>
+      </div>
+      {found.length === 0 ? (
+        <div className="mt-3">
+          <Empty title="Nothing changed beyond chance">No measure moved by more than chance alone would explain this week, for the book or any slice with at least 8 shipments on each side.</Empty>
+        </div>
+      ) : (
+        <>
+          {h.worse.length > 0 && <h3 className="mt-4 text-[13px] font-semibold">Declines</h3>}
+          <ul className="mt-1 max-w-[980px] space-y-2">{h.worse.map(card)}</ul>
+          {h.better.length + h.other.length > 0 && <h3 className="mt-4 text-[13px] font-semibold">Improvements and other changes</h3>}
+          <ul className="mt-1 max-w-[980px] space-y-2">{[...h.better, ...h.other].map(card)}</ul>
+          {h.explained.length > 0 && <h3 className="mt-4 text-[13px] font-semibold">Explained by a narrower change</h3>}
+          <ul className="mt-1 max-w-[980px] space-y-2">{h.explained.map(card)}</ul>
+        </>
+      )}
+    </div>
+  );
+}
