@@ -451,10 +451,11 @@ export function tenderEvent(load: LoadState, legSeq: number, r: Ranked, actor: s
   } as KernelEvent;
 }
 
-export function nextToTender(load: LoadState, legSeq: number, cards: Map<string, Scorecard>): Ranked | undefined {
+/** The best-ranked carrier not yet tried on this leg. `blocked` carriers (a lapsed document, #130) are passed over. */
+export function nextToTender(load: LoadState, legSeq: number, cards: Map<string, Scorecard>, blocked?: { has: (partyId: string) => boolean }): Ranked | undefined {
   const leg = load.legs.find((x) => x.seq === legSeq)!;
   const tried = new Set(leg.tenders.map((t) => t.partyId));
-  return rankLeg(load, legSeq, load.weightKg, load.volumeCbm, cards).find((r) => !tried.has(r.partyId));
+  return rankLeg(load, legSeq, load.weightKg, load.volumeCbm, cards).find((r) => !tried.has(r.partyId) && !blocked?.has(r.partyId));
 }
 
 // ---------- simulated carriers ----------

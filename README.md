@@ -9,7 +9,7 @@ rates, duty tables and emission intensities all come from a seeded simulator or 
 on screen. Carrier names are real company names used as labels; nothing here describes their actual
 performance.
 
-**Current version: 0.46.0 (17 December 2026).** Every change is in [`docs/CHANGELOG.md`](docs/CHANGELOG.md);
+**Current version: 0.47.0 (17 December 2026).** Every change is in [`docs/CHANGELOG.md`](docs/CHANGELOG.md);
 what is being worked on now is in [`docs/STATUS.md`](docs/STATUS.md) and the open issues.
 
 ## Two ways it runs
@@ -80,6 +80,7 @@ otherwise.
 | Stock at risk | Order lines that will arrive after the site needs them |
 | Stock by site | What is held at each site, days of cover with its range, what is on its way and when, transfers and replenishments suggested for a person to approve, and site capacity |
 | Dock appointments | A slot on a dock for each delivery, moved when the arrival time moves, with waiting and detention measured at the gate |
+| Carriers and suppliers | Insurance, licences and certificates with expiry; a carrier with a lapsed document cannot be booked until an admin lifts the block; onboarding checklists and supplier performance |
 
 ### Money
 
