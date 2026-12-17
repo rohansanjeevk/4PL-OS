@@ -32,6 +32,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-17 · fourth builder** – #183 carbon pathways: new pure `kernel/carbonpath.ts` (`pathway`, `clientPathway`, `roadFill`, `PATH_ASSUMPTIONS`, `LEVERS`) and the `carbonPathway` definition. Reads only what the emissions report and the network-change tool already read; no new event types, no `KernelApi` change. Anything a client sees uses `clientPathway`, which drops cost.
 - **2026-12-17 · artifact** – #174: new event `WH_SETUP_SET {setup: {site, layout, pace, paceOwn, shifts[]}}` (shipmentId `_wh`). `kernel/whtwin.ts` `simulate(setup, day, whatIf)` is pure and deterministic. A real layout or a warehouse management system would write `WH_SETUP_SET`, and could later supply the day's actual orders and trucks in place of `sampleDay`.
 - **2026-12-17 · third builder** – #12 client portal, client half (pull request; the carrier half waits on the
   owner's decision on carrier accounts, so #12 stays open). **Changed sign-in**: `ui/SignIn.tsx` now checks

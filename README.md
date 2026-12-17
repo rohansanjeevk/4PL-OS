@@ -118,7 +118,7 @@ otherwise.
 | Explain a change, explore, process map | Where a change came from; any measure by any dimension; the paths shipments actually took |
 | Prediction quality | How good the arrival estimates and the twin's ranges have been |
 | Opportunity finder and carrier scorecards | Where money or time is being lost, and how each carrier performs |
-| Emissions | CO2e per shipment and leg on the ISO 14083 and GLEC structure, for clients and in tenders; a report per client with its range, intensity targets, and what moving freight to another mode would save |
+| Emissions | CO2e per shipment and leg on the ISO 14083 and GLEC structure, for clients and in tenders; a report per client with its range, intensity targets, what moving freight to another mode would save, and a pathway of levers to a client's target |
 | Client report packs | A client's period on one page, created as a document a person shares |
 
 ### The system itself
