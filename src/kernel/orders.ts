@@ -67,6 +67,8 @@ export type OrderEvent =
   | { type: 'LOAD_CANCELLED'; loadId: string }
   // a person picked the container option for a load before any tender went out (#180)
   | { type: 'LOAD_EQUIPMENT_SET'; loadId: string; equipment: Equipment; was: string }
+  // the loader ticks (or unticks) a line of the load's securing checklist (#179); item is the line's key in kernel/securing.ts
+  | { type: 'SECURING_TICKED'; loadId: string; item: string; done: boolean }
   | { type: 'TENDER_SENT'; tender: Tender }
   | { type: 'TENDER_RESPONSE'; tenderId: string; loadId: string; response: 'accepted' | 'rejected'; reason?: string; via: 'manual' | 'email' | 'sim' }
   | { type: 'TENDER_WITHDRAWN'; tenderId: string; loadId: string }
@@ -336,6 +338,7 @@ export interface LoadState extends LoadPlan {
   costInr: number; // accepted legs + best quote for the rest
   messages?: { legSeq: number; partyId: string; format: 'IFTMIN'; path: string; at: number }[]; // booking messages in the outbox, not sent
   equipmentSet?: { by: string; at: number; was: string }; // a person chose the container option (#180); was: the label before
+  securing?: Record<string, { by: string; at: number }>; // securing checklist lines ticked by the loader (#179), by line key
 }
 export type OrderStatus = 'Open' | 'Planned' | 'Tendering' | 'Covered' | 'Booked' | 'In transit' | 'Delivered' | 'Cancelled';
 export interface OrderState extends Order {
@@ -384,6 +387,17 @@ export function projectOrders(events: KernelEvent[], shipments: Map<string, Ship
         if (l && l.status === 'Planning' && l.legs.every((g) => g.tenders.length === 0) && x.equipment?.mode === l.equipment.mode) {
           l.equipment = x.equipment;
           l.equipmentSet = { by: e.actor, at: e.recordedAt, was: x.was };
+        }
+        break;
+      }
+      case 'SECURING_TICKED': {
+        const x = e as Ev<'SECURING_TICKED'>;
+        const l = loads.get(x.loadId);
+        if (l && typeof x.item === 'string') {
+          const ticks = { ...(l.securing ?? {}) };
+          if (x.done) ticks[x.item] = { by: e.actor, at: e.recordedAt };
+          else delete ticks[x.item];
+          l.securing = ticks;
         }
         break;
       }
