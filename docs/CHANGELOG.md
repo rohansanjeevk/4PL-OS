@@ -4,7 +4,7 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 ## 0.42.0 – paying carriers and cash (2026-12-17)
 
-Closes #124.
+Published artifact version: `1797492772-23a8`. Closes #124.
 
 - Audit → Payables & cash: an approved carrier invoice is payable at its approved amount on its date plus the carrier's terms (30 days unless set). Disputed invoices are held in full; invoices still in review are not payable.
 - Payment runs: drafted from what is due within a chosen number of days and approved or voided by an admin (rule 4). The projection refuses a run that pays more than is owed, holds a disputed or unknown invoice, lists an invoice twice, or takes an invoice already in a live run. Nothing is paid from the page: an approved run is the instruction for a finance system or a later bank connection.
