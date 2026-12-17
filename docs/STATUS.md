@@ -243,6 +243,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797539144-212d` | `d8f028c` | 2026-12-17 | 0.54.0 forecasts for every measure (#204) |
 | `1797537673-7194` | `60221b1` | 2026-12-17 | 0.53.0 data quality score (#203) |
 | `1797537157-ef12` | `8bc8764` | 2026-12-17 | 0.52.0 what changed this week (#201) |
 | `1797536277-a5ee` | `e31da89` | 2026-12-17 | 0.51.0 labour planning (#176) |
