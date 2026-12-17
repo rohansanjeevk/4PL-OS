@@ -2,6 +2,12 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Rankings among peers (#207) (2026-12-17)
+
+Closes #207.
+
+- Analytics → Peers: each lane, carrier and client ranked among like-for-like peers on any rate, median or ratio, as a percentile from 0 (the worst) to 100 (the best) with a range. Lanes are compared within their mode and trade, carriers within their mode, a carrier on a lane with the other carriers there (so one that leads on a lane and trails on another shows both), clients with all clients. A rate's range comes from what its shipments allow, so few shipments give a wide range rather than being hidden.
+
 ## Freight spend breakdown and market benchmark (#206) (2026-12-17)
 
 Closes #206.
