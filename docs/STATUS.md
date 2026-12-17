@@ -32,6 +32,11 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-17 · third builder** – #191 feed keys screen (pull request). **New optional `Backend` member**
+  `feedKeys` (`list`, `create`, `revoke`, `feedUrl`) in `store.ts`, implemented by the Supabase provider over
+  #173's `feed_keys_list`, `create_feed_key` and `revoke_feed_key`; **new `KernelApi` member** `feedKeys`. New
+  `kernel/feedkeys.ts`, `ui/FeedKeys.tsx` under Sim & data (admins only, hidden in the artifact). No new event,
+  no migration: it needs `20261218040000_feed_keys.sql` applied to work on the hosted project.
 - **2026-12-17 · third builder** – #180 container choice (pull request). **New event** `LOAD_EQUIPMENT_SET`
   (`loadId`, `equipment`, `was`): sets a load's equipment while it is `Planning` with no tender sent, same mode
   only; `LoadState.equipmentSet` records who and what it was. **New `KernelApi` member** `setLoadEquipment(loadId,
@@ -285,6 +290,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-17 · third builder** – #191 feed keys screen: make a key and see it once, the list with last used and expiry, revoke with a confirm, the feed address to copy. Merged #180 container choice (#194).
 - **2026-12-17 · third builder** – #180 container choice: options priced from rate cards, the cheapest that fits, a load's container set before tendering, LCL carried through quotes, packing and audit. #173 feed keys went to the code session (#192).
 - **2026-12-17 · artifact** – #176 labour planning (0.51.0): people needed per shift for two weeks from the twin's work and the forecast, against planned, with the cost to close gaps.
 - **2026-12-17 · artifact** – #175 slotting (0.50.0): busiest items nearest, partners side by side, heavy items on the floor, walking saved as an estimate and through the twin, a re-slot approved then recorded as done.

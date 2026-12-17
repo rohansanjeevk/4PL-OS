@@ -2,6 +2,20 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Feed keys screen (2026-12-17, third builder)
+
+Closes #191. Standalone only, admins only.
+
+- **Sim & data → Feed keys for Power BI.** An admin makes a key with a name, what it reads (the team without
+  money, the team with money, or one client) and how long it lasts. The key is shown once with a copy button and
+  the words "This key is shown once. Store it in Power BI now."; it is gone once the panel is closed.
+- The screen says plainly that a team key reads the team's log as a viewer could, money in the raw events
+  included, so anyone outside the team gets a client key.
+- The team's keys are listed with when each was made, expires and was last used, and whether it still works;
+  revoking asks once and stops the key at once. The feed address to paste into Power BI is there to copy.
+- The form is checked by the same rules as the database before anything is sent. Hidden in the Claude artifact,
+  which has no Supabase. Tests: `feedkeystest` (36 assertions) and `feedkeys.spec.ts`.
+
 ## Container choice (2026-12-17, third builder)
 
 Closes #180.

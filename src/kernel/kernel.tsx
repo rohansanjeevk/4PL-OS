@@ -61,6 +61,8 @@ export interface KernelApi {
   pod?: Backend['pod'];
   /** alert settings (#160): the team's Slack or Teams channel and my own alerts; Supabase only */
   alerts?: Backend['alerts'];
+  /** feed keys for a scheduled refresh of the analytics feed (#191); Supabase only, admins only */
+  feedKeys?: Backend['feedKeys'];
   canWrite: boolean;
   now: number;
   events: KernelEvent[];
@@ -1507,6 +1509,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     signOut: backend?.signOut,
     pod: backend?.pod,
     alerts: backend?.alerts,
+    feedKeys: backend?.feedKeys,
     canWrite: role !== 'viewer',
     now,
     events,
