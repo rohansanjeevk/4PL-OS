@@ -58,6 +58,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `netchange.ts` | What-if network changes: an option's figures from its delivered legs, and a share of volume moved between two options |
 | `landed.ts` | Landed cost and duties: declared value, contract freight split at the border, insurance assumption, Indian duty formula, the duty-table seam with sample rates |
 | `quote.ts` | Quotes: a lane priced from its cheapest rate card and a target margin, the lateness estimate apart, the client's copy, the pipeline, rates from a won quote, win rate |
+| `portalquote.ts` | Self-service quotes: a client's request, the draft and offer from it, the client-safe allowlist (same as the migration's), the client's quotes, the order an acceptance creates |
 | `allocation.ts` | Weekly lane volumes, the forecast and its backtest, carrier allocations and minimums, penalties incurred, the suggested split of unbooked volume |
 | `costserve.ts` | Cost to serve: measured contribution per delivered shipment, roll-ups with the middle half of margins, handling and penalty estimates apart, the price rise to a target |
 | `payables.ts` | Paying carriers and cash: payables on terms, payment runs checked in code, receivables net of credits and receipts, ageing, cash by week |
