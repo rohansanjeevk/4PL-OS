@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Event ID compatibility (2026-12-18, Codex)
+
+#235 adds regression tests for repeated imports, source separation, Unicode and empty fields.
+
 ## Pathways to a client's carbon target (2026-12-17, fourth builder)
 
 Closes #183. Both forms of the product.
