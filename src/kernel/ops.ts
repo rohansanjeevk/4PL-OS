@@ -3,6 +3,7 @@
 // money at stake, comms drafts the client notices, and the tower lead assembles a plan. Nothing happens
 // until a person approves it, or until it falls inside the limits they set for acting alone.
 // The numbers in a plan come from the twin, never from the language model.
+import { PAYBACK, stillPropose } from './overrides';
 import { exact, greedy, marginal, type Item } from './select';
 import type { LateCost } from './lateness';
 import type { ExceptionState, KernelEvent, ShipmentState } from './types';
@@ -195,6 +196,8 @@ export interface RoomCtx {
   /** capacity per resource for this incident, as entered by a person; anything missing uses its default (an assumption) */
   capacity?: Record<string, number>;
   me: string;
+  /** what people have approved of each kind of move (#246); a kind they keep turning down is held to a higher bar */
+  acceptance?: import('./overrides').Acceptance[];
   /** one call to Claude that returns JSON; null when Claude is not available */
   ask: ((prompt: string, signal?: AbortSignal) => Promise<any>) | null;
 }
@@ -329,6 +332,16 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
   } else if (options.length) {
     ruleDesk('carrier');
     ruleDesk('customs');
+  }
+  // what people keep turning down is held to a higher bar (#246), and the room says so
+  const held = (ctx.acceptance ?? []).filter((x) => x.held);
+  if (held.length) {
+    const dropped = options.filter((o) => picked.has(o.id) && !stillPropose(ctx.acceptance, o));
+    for (const o of dropped) picked.delete(o.id);
+    for (const h of held) {
+      const mine = dropped.filter((o) => o.kind === h.kind);
+      say({ agent: 'lead', byRule: true, text: `People approved ${h.approved} of the last ${h.n} ${LEVER[h.kind].label.toLowerCase()} moves (${Math.round(h.rate * 100)}%, ${Math.round(h.lo * 100)}% to ${Math.round(h.hi * 100)}%), so I propose them only where they pay back at least ${PAYBACK} times their cost.${mine.length ? ` Left out: ${mine.map((o) => o.ref).join(', ')}.` : ''}` });
+    }
   }
   // the budget and the capacity limits are enforced in code, whoever chose: the best set of the moves
   // chosen, found exactly (kernel/select.ts), with greedy as the baseline it must match or beat
