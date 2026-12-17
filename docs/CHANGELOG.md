@@ -4,7 +4,7 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 ## 0.41.0 – cost to serve (2026-12-17)
 
-Closes #123.
+Published artifact version: `1797492447-d50a`. Closes #123.
 
 - Analytics → Cost to serve (internal): for each delivered shipment priced on both sides, revenue from the client rates, less contract freight, less demurrage and detention accrued, plus claims recovered. That contribution is measured.
 - Rolled up by client, lane, mode or carrier, worst margin first, with the middle half of the shipments' own margins as the range, the shipments at a loss, and for a group below the target margin the price rise that would reach it.
