@@ -169,6 +169,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797493182-2195` | `fcb29c7` | 2026-12-17 | 0.43.0 trade compliance (#125) |
 | `1797492772-23a8` | `86dcfcd` | 2026-12-17 | 0.42.0 payables and cash (#124) |
 | `1797492447-d50a` | `48f0e86` | 2026-12-17 | 0.41.0 cost to serve (#123) |
 | `1797491984-e050` | `26c538e` | 2026-12-17 | 0.40.0 forecast and allocations (#122) |

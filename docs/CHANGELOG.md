@@ -4,7 +4,7 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 ## 0.43.0 – trade compliance (2026-12-17)
 
-Closes #125.
+Published artifact version: `1797493182-2195`. Closes #125.
 
 - **Screening.** The client, the carriers of the legs and the shipper and consignee read from documents are compared with a denied-party list behind a new seam, `sources.denied`. A name close to an entry (three quarters of its words, ignoring company suffixes) is a possible match, not a finding: the shipment is on hold until an admin clears the match with a reason. The built-in list holds made-up names for the sandbox; live shipments are not screened against it and the screen says no list is connected.
 - **Origin and duty.** Certificates of origin are a document kind, with the country of origin read from them. Where the duty table has a lower basic duty for that origin under a trade agreement (sample agreements in the sandbox), the estimated saving is shown; without a certificate the goods do not qualify and the possibility is shown instead.
