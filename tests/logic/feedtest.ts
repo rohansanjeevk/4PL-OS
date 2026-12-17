@@ -11,7 +11,7 @@ import { makePlan, creationEvent, dueEvents } from '../../src/kernel/sim';
 import type { KernelEvent } from '../../src/kernel/types';
 import type { RawDoc } from '../../src/kernel/store';
 import { archivedEvents, holdTeam, releaseTeam, withLiveTeam } from '../../server/read/live';
-import { handleFeed, parseQuery, parseTime, type FeedSource } from '../../server/feed/edge';
+import { handleFeed, parseQuery, parseTime, type FeedKey, type FeedSource } from '../../server/feed/edge';
 
 const D = 864e5,
   now = Date.UTC(2026, 11, 15, 10);
@@ -201,6 +201,12 @@ const people: Record<string, { teams: { team_id: string; role: 'viewer' | 'contr
   out: { teams: [], portals: [] },
 };
 const asked: string[] = [];
+const fk = (c: string) => `fk_${c.repeat(43)}`;
+const keys: Record<string, FeedKey> = {
+  [fk('a')]: { team_id: TEAM, scope: 'team_money', client_id: null },
+  [fk('b')]: { team_id: TEAM, scope: 'team', client_id: null },
+  [fk('c')]: { team_id: TEAM, scope: 'client', client_id: someClient },
+};
 const fake: FeedSource = {
   user: async (t) => (people[t] ? t : null),
   memberships: async (t) => people[t].teams,
@@ -212,6 +218,17 @@ const fake: FeedSource = {
   clientEvents: async (t, team, client) => {
     asked.push(`client:${t}:${client}`);
     return team === TEAM ? copy.filter((e) => e.type !== 'SHIPMENT_CREATED' || (e as Extract<KernelEvent, { type: 'SHIPMENT_CREATED' }>).plan.clientId === client) : [];
+  },
+  feedKey: async (k) => keys[k] ?? null,
+  keyTeamDocs: async (k, c) => {
+    asked.push(`keydocs:${k.slice(0, 6)}:${c}`);
+    if (keys[k]?.scope === 'client') throw new Error('a client key reads only its client feed');
+    return c === 'events' ? docs : archiveDocs;
+  },
+  keyClientEvents: async (k, client) => {
+    asked.push(`keyclient:${k.slice(0, 6)}:${client}`);
+    if (keys[k]?.scope === 'client' && keys[k]?.client_id !== client) throw new Error('a client key reads only its own client');
+    return copy.filter((e) => e.type !== 'SHIPMENT_CREATED' || (e as Extract<KernelEvent, { type: 'SHIPMENT_CREATED' }>).plan.clientId === client);
   },
 };
 const call = async (who: string | null, qs: string, method = 'GET') => {
@@ -271,6 +288,25 @@ await (async () => {
   const broken = await handleFeed(new Request(`https://x.test/feed?${range}`, { headers: { authorization: 'Bearer ana' } }), {}, now, { ...fake, teamDocs: async () => { throw new Error('docs 500 eyJhbGciOiJIUzI1NiJ9.secret'); } });
   const bb = (await broken.json()) as { reason: string };
   ok('a failure comes back as a reason, without a key', broken.status === 500 && /docs 500/.test(bb.reason) && !/eyJ/.test(bb.reason));
+  // ---------- feed keys (#173) ----------
+  const km = await call(fk('a'), range);
+  ok('a team key with money gets what an admin gets', km.status === 200 && km.body.meta?.scope === 'admin' && JSON.stringify(km.body.tables?.measures) === JSON.stringify(admin.tables.measures));
+  ok('read through the key, not a sign-in', asked.includes('keydocs:fk_aaa:events') && asked.includes('keydocs:fk_aaa:archive'));
+  const kt = await call(fk('b'), range);
+  ok('a team key without money gets no costs', kt.status === 200 && kt.body.meta?.scope === 'team' && !kt.body.tables?.costs);
+  ok('a team key without money asking for costs is refused', (await call(fk('b'), `${range}&table=costs`)).status === 403);
+  const kc = await call(fk('c'), range);
+  ok('a client key gets its client’s feed, no money, no exceptions', kc.status === 200 && kc.body.meta?.scope === 'client' && kc.body.meta.clientId === someClient && !kc.body.tables?.costs && !kc.body.tables?.exceptions);
+  ok('a client key reads only the client-safe copy', asked.includes(`keyclient:fk_ccc:${someClient}`) && !asked.some((x) => x.startsWith('keydocs:fk_ccc')));
+  ok('a client key asking for another client is refused', (await call(fk('c'), `${range}&client=ZZZ`)).status === 403);
+  ok('a client key asking for team scope still gets only its client', (await call(fk('c'), `${range}&scope=team`)).body.meta?.scope === 'client');
+  ok('a client key asking for exceptions is refused', (await call(fk('c'), `${range}&table=exceptions`)).status === 403);
+  ok('a key for another team is refused', (await call(fk('a'), `${range}&team=${OTHER}`)).status === 403);
+  ok('an unknown, revoked or expired key gets 401', (await call(fk('z'), range)).status === 401);
+  ok('a malformed key gets 401 without a lookup', (await call('fk_short', range)).status === 401);
+  const kb = await handleFeed(new Request(`https://x.test/feed?${range}`, { headers: { authorization: `Bearer ${fk('a')}` } }), {}, now, { ...fake, keyTeamDocs: async () => { throw new Error(`docs 500 ${fk('a')}`); } });
+  const kbb = (await kb.json()) as { reason: string };
+  ok('a failure never repeats the key', kb.status === 500 && !kbb.reason.includes('aaaaaaaa'));
   ok('not configured says so', (await handleFeed(new Request('https://x.test/feed'), {}, now)).status === 503);
   done();
 })();
