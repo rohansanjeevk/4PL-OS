@@ -335,6 +335,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-18 · agent team (gamma)** – #202 what explains a measure: on time, transit or cost fitted on eight factors at once, effects with ranges, factors that cannot be told apart said so, rules summary with Claude as an option. New `kernel/factors.ts` (pure), `ui/Factors.tsx` (Analytics tab), `transitH` in `metrics.ts`, `factorSummary` in `ai.ts`. No new events, no migration.
 - **2026-12-18 · fourth builder** – #197 cargo sensor screens (shipment charts and limits, client limits in
   Settings, readings on a claim, sandbox sample). Left: linking devices and ingest keys on screen for the standalone
   build (needs a signed-in Supabase session to test). Merged before it: #185, #184, #183; #182 in review.

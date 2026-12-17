@@ -1,0 +1,179 @@
+import { useMemo, useState } from 'react';
+import { useKernel } from '@/kernel/kernel';
+import type { Filter } from '@/kernel/analytics';
+import { OTHER_DEFINITIONS, buildRows } from '@/kernel/metrics';
+import { OUTCOMES, effectWords, factLines, fitFactors, rangeWords, summarize, type FactorResult, type OutcomeId } from '@/kernel/factors';
+import { AiError, factorSummary } from '@/kernel/ai';
+import type { ShipmentState } from '@/kernel/types';
+import { Btn, Empty, cx } from './bits';
+import { Def } from './Explore';
+
+const BAR = '#257de0';
+const pct = (v: number) => `${(v * 100).toFixed(v < 0.1 ? 1 : 0)}%`;
+
+/** What explains a measure (#202): which factors explain on time, transit or cost once the others are held fixed. */
+export function FactorsView({ f, ships }: { f: Filter; ships: Map<string, ShipmentState> }) {
+  const k = useKernel();
+  const [oid, setOid] = useState<OutcomeId>('onTime');
+  const [open, setOpen] = useState<string | null>(null);
+  const [ai, setAi] = useState<{ for: string; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const rows = useMemo(() => buildRows(f, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads), [f, ships, k.exceptions, k.contractFor, k.orders, k.loads]);
+  const outcome = OUTCOMES.find((o) => o.id === oid)!;
+  const fit = useMemo(() => fitFactors(rows, outcome), [rows, outcome]);
+  const rules = useMemo(() => (fit ? summarize(fit) : ''), [fit]);
+  const sandbox = k.workspace === 'sandbox';
+  const key = `${oid}|${f.from}|${f.to}|${f.client ?? ''}|${f.mode ?? ''}`;
+
+  const picker = (
+    <div className="flex overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Outcome">
+      {OUTCOMES.map((o) => (
+        <button key={o.id} onClick={() => setOid(o.id)} className={cx('h-7 px-2.5', oid === o.id ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
+          {o.name}
+        </button>
+      ))}
+    </div>
+  );
+  if (!rows.length)
+    return (
+      <Empty title="Nothing delivered in this range yet">
+        The factors are fitted over delivered shipments. Widen the date range, or clear the client and mode filters above.
+      </Empty>
+    );
+  const maxShare = Math.max(0.0001, ...(fit?.factors.map((x) => x.share) ?? [0]));
+  return (
+    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="What explains it">
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <h2 className="text-[14px] font-semibold">What explains it</h2>
+        <Def name={OTHER_DEFINITIONS.factors.name} text={OTHER_DEFINITIONS.factors.definition} />
+        {outcome.internal && <span className="rounded-[3px] bg-hover px-1.5 text-[11px] text-muted">Internal: never shown to a client</span>}
+        {sandbox && <span className="text-[12px] text-amber">Practice data: shipments here are simulated.</span>}
+      </div>
+      <p className="mt-1 max-w-[980px] text-muted">
+        A measure moving is not the same as knowing why. This fits one outcome per delivered shipment on carrier, lane, ports, pick-up weekday, mode, order size and booking lead time at once, so each factor's effect is shown holding the others fixed. Effects are estimates from a model, with 95% ranges; they show association, not proof of cause.
+      </p>
+      <div className="mt-3 flex flex-wrap items-center gap-3">{picker}</div>
+      {!fit ? (
+        <p className="mt-3 text-muted" data-testid="factors-none">
+          Too few shipments with a value for {outcome.name.toLowerCase()} in this range to fit the model. Widen the date range.
+        </p>
+      ) : (
+        <>
+          <div className="mt-3 max-w-[980px] rounded-[4px] border border-line bg-panel p-3">
+            <p data-testid="factors-summary">{ai?.for === key ? ai.text : rules}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-muted">
+              <span>{ai?.for === key ? 'Written by Claude from the figures below.' : 'Written by rules from the figures below.'}</span>
+              <Btn
+                kind="ai"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setMsg(null);
+                  try {
+                    setAi({ for: key, text: await factorSummary(factLines(fit, sandbox).join('\n')) });
+                  } catch (e) {
+                    setMsg(e instanceof AiError ? `${e.message} The summary written by rules stays.` : 'Claude could not write the summary. The summary written by rules stays.');
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                {busy ? 'Claude is writing…' : 'Write with Claude'}
+              </Btn>
+              {ai?.for === key && (
+                <button className="underline" onClick={() => setAi(null)}>
+                  Show the rules summary
+                </button>
+              )}
+              {msg && <span className="text-red">{msg}</span>}
+            </div>
+          </div>
+          <p className="mt-2 text-muted" data-testid="factors-basis">
+            {fit.n.toLocaleString('en-IN')} delivered shipments fitted{fit.missing ? `, ${fit.missing.toLocaleString('en-IN')} left out (${outcome.missing})` : ''}. The model explains {pct(fit.r2)} of the variation between shipments.
+          </p>
+          <table className="mt-2 w-full max-w-[1100px]" aria-label="Factors ranked">
+            <thead className="text-left text-[11.5px] text-muted">
+              <tr className="border-b border-line">
+                <th className="py-1 pr-3 font-normal">Factor</th>
+                <th className="w-[220px] py-1 pr-3 font-normal">Share of the variation</th>
+                <th className="py-1 pr-3 font-normal">Clearest effect, holding the others fixed</th>
+                <th className="py-1 font-normal">95% range</th>
+              </tr>
+            </thead>
+            <tbody>
+              {fit.factors.map((x) => (
+                <FactorRow key={x.id} x={x} open={open === x.id} onToggle={() => setOpen(open === x.id ? null : x.id)} maxShare={maxShare} oid={oid} />
+              ))}
+            </tbody>
+          </table>
+          {fit.leftOut.length > 0 && (
+            <div className="mt-3 max-w-[980px]" data-testid="factors-left-out">
+              <div className="font-medium">Left out or pooled</div>
+              <ul className="mt-1 list-disc pl-5 text-muted">
+                {fit.leftOut.map((l) => (
+                  <li key={l.name + l.reason}>
+                    {l.name}: {l.reason}.
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+
+}
+
+function FactorRow({ x, open, onToggle, maxShare, oid }: { x: FactorResult; open: boolean; onToggle: () => void; maxShare: number; oid: OutcomeId }) {
+  const o = OUTCOMES.find((q) => q.id === oid)!;
+  const s = x.strongest;
+  return (
+    <>
+      <tr className="border-b border-line align-top hover:bg-hover">
+        <td className="py-1.5 pr-3">
+          <button className="text-left font-medium underline-offset-2 hover:underline" onClick={onToggle} aria-expanded={open}>
+            {x.name}
+          </button>
+        </td>
+        <td className="py-1.5 pr-3">
+          <div className="flex items-center gap-2" title={`${x.name}: ${pct(x.share)} of the variation between shipments is lost when it is taken out`}>
+            <div className="h-2 w-[140px] rounded-[2px] bg-hover">
+              <div className="h-2 rounded-[2px]" style={{ width: `${(x.share / maxShare) * 100}%`, background: BAR }} />
+            </div>
+            <span className="tabular-nums">{pct(x.share)}</span>
+          </div>
+        </td>
+        <td className="py-1.5 pr-3">{x.apartFrom ? <span className="text-muted">Cannot be told apart from {x.apartFrom.toLowerCase()}</span> : s ? <span className={s.clear ? '' : 'text-muted'}>{s.label}: {effectWords(o, s)}{s.clear ? '' : ' (not clear)'}</span> : <span className="text-muted">No comparison possible</span>}</td>
+        <td className="py-1.5 tabular-nums text-muted">{s && !x.apartFrom ? rangeWords(o, s) : ''}</td>
+      </tr>
+      {open && (
+        <tr className="border-b border-line bg-panel">
+          <td colSpan={4} className="px-3 py-2">
+            <table className="w-full" aria-label={`${x.name} values`}>
+              <thead className="text-left text-[11.5px] text-muted">
+                <tr>
+                  <th className="pr-3 font-normal">Value</th>
+                  <th className="pr-3 font-normal">Shipments</th>
+                  <th className="pr-3 font-normal">Effect, holding the others fixed</th>
+                  <th className="font-normal">95% range</th>
+                </tr>
+              </thead>
+              <tbody>
+                {x.levels.map((l) => (
+                  <tr key={l.key}>
+                    <td className="pr-3">{l.label}</td>
+                    <td className="pr-3 tabular-nums">{l.n.toLocaleString('en-IN')}</td>
+                    <td className={cx('pr-3', l.clear ? '' : 'text-muted')}>{l.reference ? 'Most common: the others are compared with it where they can be' : `${effectWords(o, l)}${l.effect != null && !l.clear ? ' (not clear)' : ''}`}</td>
+                    <td className="tabular-nums text-muted">{rangeWords(o, l)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}

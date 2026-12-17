@@ -2,6 +2,24 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## What explains a measure (2026-12-18, agent team)
+
+Closes #202.
+
+- **Analytics → What explains it.** For on time, transit time or cost per shipment over the delivered shipments in
+  the period: which of carrier, lane, departure and arrival port, pick-up weekday, mode, order size and booking lead
+  time explain it, fitted together in the browser by least squares so each factor's effect holds the others fixed.
+- **Each value's effect** is against the factor's most common value, or against the most common value it can be
+  compared with (an air carrier against another air carrier), with a 95% range from robust (HC1) errors; a value
+  that always comes with a value of another factor is shown as "cannot be told apart" (mode, once carrier is in).
+  Values with fewer than 8 shipments are pooled as other, a factor with one value is left out, and the screen lists both.
+- **Factors are ranked** by the share of the variation the fit loses without them. The summary is written by rules
+  ("late more because of the arrival port than the carrier"), with Claude as an option from the same figures.
+- Transit time is defined once as `transitH` in `kernel/metrics.ts`; the method as `factors`. Cost per shipment is
+  internal. Effects are estimates from a model and say so.
+- Tests: `factorstest` (worked examples for the fit and its ranges, a slow port found and its carrier not blamed)
+  and `factors.spec.ts`.
+
 ## Cargo sensor screens (2026-12-18, fourth builder)
 
 Closes #197. Both forms of the product; the standalone screens for linking devices and ingest keys are not built yet.
