@@ -63,6 +63,7 @@ otherwise.
 |---|---|
 | Disruption radar | Finds port congestion, customs outages, rolled sailings and slipping carriers from network signals |
 | Digital twin | Learns delay behaviour from the log and runs Monte Carlo futures for what-if scenarios, a stress test and changes to the network; a scenario room turns a disruption described in your own words into settings you check, then shows the impact with ranges and the recovery moves the ops room would make, and keeps saved runs to compare |
+| Network design | Searches the layout of ports, airports and DCs, and the route each flow takes, for the lowest yearly cost within service and carbon limits, and sets the best few beside today's: cost (internal), on time and CO2e, with the assumptions |
 | Ops room | Five AI agents build a costed recovery plan within capacity limits; a person approves it, and each incident is reviewed afterwards |
 | What worked last time | Past incidents like this one, and how the moves made then turned out |
 | Promise dates | A delivery date with the chance of meeting it |
@@ -76,6 +77,7 @@ otherwise.
 | Orders, loads and tendering | Orders grouped into loads, tendered to carriers ranked on cost, on-time record, acceptance and carbon |
 | Consolidation finder | Orders that could travel together, and what that saves |
 | Container and truck loading | A packing plan per load: fill by volume, weight and floor, axle loads and balance |
+| 3D loading with handling rules | Mixed cartons and pallets packed in three dimensions, keeping this side up, fragile on top, no stacking and stacking limits by weight, with the last stop's goods loaded first; compared with the column plan, shown as a view you can turn and step through, with a loading sheet to print |
 | Load securing | For each container or truck in a packing plan: the forces the goods put on their securing by the CTU Code's accelerations for road and sea, what friction and the walls hold, and the gaps, dunnage bags, battens, straps and lashing points needed, each with the rule behind it; a checklist the loader ticks |
 | Container choice | For sea orders: what 20 ft, 40 ft, high cube and LCL cost from the contract rates, the space left over, the cheapest that fits, and a button that sets a load's container before it is tendered |
 | Lane tenders | A request for quotes per lane, bids compared on cost, service and emissions, an award a person approves |
@@ -91,6 +93,7 @@ otherwise.
 | Warehouse twin | A day at a site simulated minute by minute from receiving to loading: which step runs out first and when, with ranges, and what another shift, more people, fast movers near the dock or a peak day would change |
 | Slotting | Where each item should sit in a site's racks, from how often it is picked and what it is ordered with, with the walking saved; a person approves the re-slot |
 | Labour plan | People needed per shift and step for the next two weeks from forecast volume, with its range, against the people planned, and the cost of closing a gap |
+| Yard twin | A peak day of trucks at a site's gate, yard and doors, simulated: the queue at the gate, waiting per truck, detention and door use with ranges, and what another door, longer receiving hours, a different slot length or tighter arrival windows would change |
 
 ### Money
 

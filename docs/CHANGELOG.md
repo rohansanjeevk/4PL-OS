@@ -2,6 +2,52 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Network design (2026-12-18, agent team)
+
+Closes #181.
+
+- **Twin → Network design** searches the layout of India's ports, airports and DCs, and the route each flow takes
+  (gateway and mode for international flows, the DC that receives an import or holds stock), for the lowest yearly
+  cost within a service limit (each flow on time at least 80 to 95% of the time) and a carbon limit (no more than
+  today, up to 5 or 10% over, or none).
+- **Today and the best few layouts side by side**: yearly cost (internal) with its range, fixed and freight parts,
+  on time and CO2e as estimates, what closes or opens, and the route of each flow in the chosen layout, with the
+  assumptions. Nothing changes in the live network; a person compares and decides.
+- Transit comes from delivered legs, the evidence the twin learns from; a gateway a flow has never used is planned
+  from distance at its mode's pace and says so. Costs come from the sample rate catalogue, fixed facility costs
+  are sample figures.
+- Defined as `designCost`, `designOnTime` and `designCo2` in `kernel/metrics.ts`.
+- Tests: `designtest` (30 assertions: the search matches brute force on 150 random small networks and on the
+  simulated one, the carbon price path on a 65,536-combination case) and `netdesign.spec.ts`.
+## True 3D loading with handling rules (2026-12-17, third builder)
+
+Closes #178. Both forms of the product.
+
+- **Logistics → Loading has a 3D loading plan** under the column plan, for the same goods. Every package is placed
+  as a box: a this-side-up package only turns on the floor, other cartons may lie on any face, nothing goes on a
+  fragile or no-stacking package, no package carries more than its stacking limit allows, and each package off the
+  floor rests on at least 75% of its base. Handling rules for the demo SKUs are sample figures.
+- **Multi-stop loads unload in order**: stops are taken by the earliest required date, the last stop's goods go in
+  first, and nothing for a later stop stands between an earlier stop's goods and the doors.
+- **Centre of gravity, axle loads and container balance** are measured the same way as the column plan, and the
+  block is moved back from the front when that keeps a truck's front axle within its allowance.
+- **Compared with the column plan**: units, volume used and floor used side by side, and which plan to load by.
+  The 3D plan is kept only when it places everything in no more units; otherwise the column plan stands, with why.
+- **A 3D view you can turn**, step through by loading order, and a loading sheet (step, order, package, turn,
+  position, handling) to print. Securing still follows the column plan.
+- Tests check each rule against plans and against deliberately broken plans.
+
+## Yard and gate twin (2026-12-18, agent team)
+
+Closes #177.
+
+- **Network → Docks → Yard twin.** A peak day of trucks at a site's gate, yard and doors, simulated minute by minute: trucks arrive by appointment with the spread of early and late arrivals, check in at a gate lane only when a door or a yard spot is free (so a full yard backs trucks up at the gate), wait in the yard for a door, and are brought over by a yard mover.
+- **Results with ranges** (the middle of 30 runs, 10% to 90%): the queue at the gate at its worst minute, waiting per truck, detention hours and trucks detained, yard at its fullest, door use in receiving hours, and how long the doors work past closing.
+- **What-ifs** side by side: another door, two more receiving hours, the other slot lengths, and tighter arrival windows (half the spread).
+- **Inputs**: doors, slots, hours and free time from the site's dock setup (#129); arrival spread and time on the door from the site's gate times of the last 90 days once there are 30, typical figures otherwise, said on screen. The peak day is the busiest of the last 30 days plus a quarter, or 9 in 10 slots with nothing recorded, and can be changed. Yard spots, gate lanes and yard movers are entered per site (`YARD_SETUP_SET`), typical until then.
+- Simulated figures are labelled and never added to the measured waiting and detention. Defined as `yardTwin` in `kernel/metrics.ts`. A step in the Setup tour.
+- Tests: `yardtest` (32 assertions, including a worked queue at one door) and `yard.spec.ts`.
+
 ## Local saves (2026-12-18, Codex)
 
 #242 saves pending local edits and deletions when the browser fires `pagehide`, even before the usual 300 ms timer runs.
