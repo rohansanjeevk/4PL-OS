@@ -32,7 +32,12 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-17 · owner** – ChatGPT (through its GitHub connector) now builds here as **Codex** (CLAUDE.md
+  "Codex (ChatGPT)"). It labels what it takes `codex` + `in progress` and works on `codex/<issue>-<slug>` branches.
+  CLAUDE.md "Claimed issues: every builder": skip any issue with `in progress`, `third builder`, `fourth builder`,
+  `agent team` or `codex`.
 - **2026-12-18 · fourth builder** – #184 scenario room: new events `SCENARIO_SAVED {scenarioId, name, text, settings, summary}` and `SCENARIO_REMOVED {scenarioId}` (`kernel/scenario.ts`, contributors may write both). `TwinResult` gains `costBaseRuns` and `costScenRuns` (cost of lateness in each future) and `StressResult` gains `exposureRange`; `kernel/ops.ts` exports `worthByRule`, which `convene` now uses. `EUROPE` and `EAST_OF_SUEZ` are exported from `kernel/stress.ts`. New tab Digital twin → Scenario room (`ui/ScenarioRoom.tsx`). No migration, no `KernelApi` change.
+- **2026-12-17 · artifact** – New events `MARKET_INDEX_ENTERED {entry}` and `MARKET_INDEX_REMOVED {ref}` (`kernel/spend.ts`). A licensed index feed would write `MARKET_INDEX_ENTERED` with its own source.
 - **2026-12-17 · artifact** – New events `MEASURE_TARGET_SET {target}`, `MEASURE_TARGET_REMOVED {measure, dim, key}` (both admin-only) and `TARGET_AT_RISK {measure, dim, key, week, target, mid, lo, hi}` (`kernel/mtargets.ts`). The worker or alert channels may pick up `TARGET_AT_RISK`.
 - **2026-12-17 · fourth builder** – A fourth Claude session now works here (CLAUDE.md "The fourth builder"). It
   labels what it takes `fourth builder` + `in progress`, works on `claude/<issue>-<slug>` branches and merges its own
@@ -245,6 +250,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797540283-86f7` | `b475c32` | 2026-12-17 | 0.56.0 freight spend and market benchmark (#206) |
 | `1797539833-99c8` | `4c1af6c` | 2026-12-17 | 0.55.0 targets on any measure (#205) |
 | `1797539144-212d` | `d8f028c` | 2026-12-17 | 0.54.0 forecasts for every measure (#204) |
 | `1797537673-7194` | `60221b1` | 2026-12-17 | 0.53.0 data quality score (#203) |
@@ -311,6 +317,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next.
 
 - **2026-12-18 · fourth builder** – #184 scenario room: describe a disruption, check the settings, run it with ranges and the ops room's moves, save and compare. Browser spec runs first in CI. Still open from this builder: #193 daily briefing and #196 carbon pathways.
+- **2026-12-17 · artifact** – #206 freight spend and market benchmark (`kernel/spend.ts`, `ui/Spend.tsx`).
 - **2026-12-17 · artifact** – #205 targets on any measure (`kernel/mtargets.ts`, `ui/Targets.tsx`).
 - **2026-12-18 · agent team** – #179 load securing against the CTU Code: forces per direction from the Code's accelerations, gaps, battens, dunnage bags, straps and tipping with the rule behind each line, and a checklist the loader ticks. Photos wait for the driver link (#152).
 - **2026-12-18 · code** – Live on hosted: migrations `20261218040000_feed_keys` and `20261218050000_sensors` applied (latest is `20261218050000`); Edge Functions `feed` and `sensors` deployed for the first time, both with `verify_jwt` off. Smoke tests passed: a team feed key read the feed (200), costs refused (403), no key, a made-up key and a revoked key 401; `sensors` refused no key, a made-up key and a revoked key (401) and bad uploads (400), writing nothing. Two revoked keys named "smoke test (code session)" remain. No real tracker has posted yet.
