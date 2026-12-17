@@ -53,6 +53,8 @@ inputs (seams) ──> events ──> projections ──> apps
 | `quote.ts` | Quotes: a lane priced from its cheapest rate card and a target margin, the lateness estimate apart, the client's copy, the pipeline, rates from a won quote, win rate |
 | `allocation.ts` | Weekly lane volumes, the forecast and its backtest, carrier allocations and minimums, penalties incurred, the suggested split of unbooked volume |
 | `costserve.ts` | Cost to serve: measured contribution per delivered shipment, roll-ups with the middle half of margins, handling and penalty estimates apart, the price rise to a target |
+| `payables.ts` | Paying carriers and cash: payables on terms, payment runs checked in code, receivables net of credits and receipts, ageing, cash by week |
+| `compliance.ts` | Trade compliance: denied-party screening and the hold, clearances, duty under trade agreements, Indian road papers; the denied-list seam with made-up names |
 | `client.ts` | Client updates: the client-safe tracking view, delay notices due, rule drafts and the fact check on rewrites, the weekly summary |
 | `docs.ts` | Shipping documents: rule and Claude readers with checked passages, differences from the booking, the DOC_MISMATCH exception |
 | `chain.ts` | Tamper evidence: per-shipment SHA-256 chains, seals, verification naming the first broken link, proof export |
@@ -61,6 +63,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `precedent.ts` | How exceptions like this one were closed before: similar cases by rule, place, carrier and mode, grouped by action, with deliveries saved |
 | `contract.ts` | Carrier contracts read into terms beside their passages (Claude, checked against the text, or rules), unclear clauses listed, rate cards drafted for approval |
 | `consolidate.ts` | Open orders on the same client, lane and week that are cheaper as one load: saving, CO2e and the cost of waiting |
+| `loading.ts` | How goods sit in a container or truck: packages per SKU (sample sizes), a floor plan of stacked columns, fill by volume, weight and floor, axle loads or container balance, and whether a consolidation group fits the units it was priced on |
 | `stress.ts` | Named shocks run through the twin against the book in flight: late deliveries, cost, extra freight and CO2e against the baseline, resilience by client and lane |
 | `stock.ts` | Order lines against need-by dates: stock at risk by client and site (on the ETA or the twin), and order-line OTIF |
 | `process.ts` | The paths shipments actually took, from the event log: traces, a directly-follows graph, variants, each leg against its plan, and where to draw it |

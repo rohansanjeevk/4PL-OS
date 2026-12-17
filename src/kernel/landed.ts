@@ -32,6 +32,8 @@ export interface DutyTable {
   simulated: boolean;
   /** the rate for an HS code imported into a country; null when the table has none */
   rate(hs: string, intoCountry: string): DutyRate | null;
+  /** a lower basic duty under a trade agreement for goods originating in a country, when one applies */
+  preferential?(hs: string, intoCountry: string, originCountry: string): { agreement: string; bcd: number } | null;
 }
 const CHAPTER: Record<string, [number, number, string]> = {
   '29': [0.075, 0.18, 'Organic chemicals'],
@@ -48,6 +50,7 @@ const CHAPTER: Record<string, [number, number, string]> = {
   '87': [0.15, 0.28, 'Vehicles and parts'],
   '90': [0.075, 0.18, 'Instruments'],
 };
+const SAMPLE_AGREEMENTS: Record<string, string> = { AE: 'India–UAE CEPA (sample rate)', SG: 'India–Singapore CECA (sample rate)' };
 /** Sample rates by HS chapter for imports into India, for the sandbox only: not the customs tariff. */
 export const sampleDutyTable: DutyTable = {
   id: 'sample-in',
@@ -58,8 +61,21 @@ export const sampleDutyTable: DutyTable = {
     const c = CHAPTER[hs.replace(/\D/g, '').slice(0, 2)];
     return c ? { bcd: c[0], sws: 0.1, igst: c[1], label: `Chapter ${hs.slice(0, 2)}, ${c[2]}` } : null;
   },
+  // sample agreements only: half the basic duty from the UAE and Singapore, nothing else
+  preferential(hs, into, origin) {
+    const r = this.rate(hs, into);
+    const ag = SAMPLE_AGREEMENTS[origin];
+    return r && ag ? { agreement: ag, bcd: r.bcd / 2 } : null;
+  },
 };
 export const INSURANCE_SHARE = 0.01125;
+/** The Indian duty formula on an assessable value: basic duty, the surcharge on it, IGST on all three. */
+export function dutyOn(assessableInr: number, rate: Pick<DutyRate, 'bcd' | 'sws' | 'igst'>) {
+  const bcdInr = assessableInr * rate.bcd;
+  const swsInr = bcdInr * rate.sws;
+  const igstInr = (assessableInr + bcdInr + swsInr) * rate.igst;
+  return { bcdInr, swsInr, igstInr, totalInr: bcdInr + swsInr + igstInr };
+}
 
 export interface Landed {
   importInto: string | null; // country code, when the shipment is an import into it
@@ -122,9 +138,10 @@ export function landedCost(s: ShipmentState, docs: Doc[], legCostInr: (seq: numb
   // assessable value: goods + international freight + insurance (CIF). Freight is needed in full.
   const assessableInr = goods && insuranceInr != null && allPriced ? goods.inr + intl + insuranceInr : null;
   if (goods && !allPriced && rate) notes.push('The assessable value needs the international freight, so duties wait for every leg to be priced.');
-  const bcdInr = rate && assessableInr != null ? assessableInr * rate.bcd : null;
-  const swsInr = rate && bcdInr != null ? bcdInr * rate.sws : null;
-  const igstInr = rate && assessableInr != null && bcdInr != null && swsInr != null ? (assessableInr + bcdInr + swsInr) * rate.igst : null;
+  const d = rate && assessableInr != null ? dutyOn(assessableInr, rate) : null;
+  const bcdInr = d?.bcdInr ?? null;
+  const swsInr = d?.swsInr ?? null;
+  const igstInr = d?.igstInr ?? null;
   return {
     importInto,
     goods,

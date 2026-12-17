@@ -1,3 +1,5 @@
+import { PayablesView } from './Payables';
+import { ComplianceView } from './Compliance';
 import { useEffect, useMemo, useState } from 'react';
 import { Billing } from './Billing';
 import { Dnd } from './Dnd';
@@ -13,7 +15,7 @@ import { AiError, draftDispute, gmailCreateDraft } from '@/kernel/ai';
 import { hash } from '@/kernel/ids';
 import { abs, day, rel } from './format';
 
-type Tab = 'invoices' | 'accruals' | 'cards' | 'fx' | 'billing' | 'dnd' | 'claims';
+type Tab = 'invoices' | 'accruals' | 'cards' | 'fx' | 'billing' | 'dnd' | 'claims' | 'pay' | 'comply';
 const inr = (v: number) => money(Math.round(v), 'INR');
 const ST: Record<LineStatus, { label: string; tone: string }> = {
   ok: { label: 'Matches', tone: 'text-ok' },
@@ -44,6 +46,8 @@ export function Audit() {
     ['dnd', `Demurrage and detention${dndHot ? ` (${dndHot})` : ''}`],
     ['claims', `Claims${claimsOpen ? ` (${claimsOpen} open)` : ''}`],
     ['billing', `Client billing${draftsN ? ` (${draftsN} to approve)` : ''}`],
+    ['pay', 'Payables & cash'],
+    ['comply', 'Compliance'],
   ];
   return (
     <div className="flex h-full flex-col">
@@ -61,6 +65,8 @@ export function Audit() {
         {tab === 'cards' && <CardsTab />}
         {tab === 'fx' && <Fx />}
         {tab === 'billing' && <Billing />}
+        {tab === 'pay' && <PayablesView />}
+        {tab === 'comply' && <ComplianceView />}
         {tab === 'dnd' && <Dnd />}
         {tab === 'claims' && <Claims />}
       </div>
