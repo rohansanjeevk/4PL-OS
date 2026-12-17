@@ -8,7 +8,7 @@ import { parseQuestion, retrieve } from './ask';
 import { CLIENT, LOC, PARTY } from './ref';
 import { primaryMode } from './analytics';
 
-export type PinSource = { kind: 'question'; q: string } | { kind: 'module'; moduleId: string };
+export type PinSource = { kind: 'question'; q: string } | { kind: 'module'; moduleId: string } | { kind: 'query'; ref: string }; // a saved workbench query (#209)
 export type BoardEvent =
   | { type: 'BOARD_PINNED'; owner: string; pinId: string; title: string; view: PinSource } // `view`, since every event already has a `source`
   | { type: 'BOARD_UNPINNED'; owner: string; pinId: string }
