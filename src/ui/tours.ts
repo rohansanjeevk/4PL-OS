@@ -203,10 +203,12 @@ export function tours(k: KernelApi): Tour[] {
   const commercial: Tour = {
     id: 'commercial',
     title: 'Winning and planning work',
-    blurb: 'Quotes for new lanes and the pipeline to won or lost; the volume forecast, space held with carriers and minimum commitments; and what each client and lane really earns.',
+    blurb: 'Quotes for new lanes and the pipeline to won or lost; the volume forecast, space held with carriers and minimum commitments; how each load packs; stock by site with days of cover; and what each client and lane really earns.',
     steps: [
       { title: 'Quotes', body: 'Price a client’s request for new lanes: the contract freight cost from the lowest rate card on each lane, divided by one minus the target margin. The expected lateness is kept on its own line as an optional surcharge. The client’s copy shows prices only. A person approves each version; a won quote’s prices become the client’s lane rates.', route: 'orders', click: ['Quotes'], target: 'New quote', status: needData, try: { label: 'Draft a quote', done: k.events.some((e) => e.type === 'QUOTE_DRAFTED') } },
       { title: 'Forecast and space', body: 'Each lane’s volume week by week: what shipped or is booked, a forecast for the coming weeks with its range, the space held with each carrier and any minimum you committed to. Finished weeks show penalties incurred; coming weeks show where the forecast outruns the space or cannot cover a minimum, with a suggested split of the volume not yet booked.', route: 'orders', click: ['Forecast & space'], target: 'Weeks on the lane' },
+      { title: 'Loading', body: 'A packing plan for each load and each group of orders that could travel together: the floor plan of every container or truck, fill by volume, weight and floor, axle loads or container balance, and whether a consolidation really fits the units its saving was priced on. Package sizes and axle allowances are sample figures.', route: 'orders', click: ['Loading'], target: 'Loads to pack' },
+      { title: 'Stock by site', body: 'What is held at each site: the latest count plus receipts and less dispatches, the rate of use over the last four weeks, and days of cover with its range. Order lines in transit count as inbound with their arrival range once the twin has run. Where cover runs short the OS suggests moving stock another site can spare, then ordering the rest; a person approves, and nothing is ordered or moved from the page.', route: 'orders', click: ['Stock by site'], target: 'Stock by site' },
       { title: 'Cost to serve', body: 'What each client, lane, mode and carrier really earns: revenue less contract freight, demurrage and detention, plus claims recovered, with the middle half of shipment margins as the range. Handling time and late penalties are estimates shown apart. Groups below the target margin show the price rise that would reach it. Internal only.', route: 'analytics', click: ['Cost to serve'], target: 'Cost to serve' },
     ],
   };
@@ -252,6 +254,7 @@ export function tours(k: KernelApi): Tour[] {
       { title: 'What feeds the OS', body: 'Every input, what feeds it today and what replaces it in production, and the seam in the code where the real source plugs in. Simulated inputs are marked.', route: 'data', target: 'Data sources: what feeds the OS today, and what replaces it in production' },
       { title: 'The integrity of history', body: 'Every event is chained to the one before it. Check the chain here: an edited or missing event shows up.', route: 'data', target: 'History integrity' },
       { title: 'Network and master data', body: 'Ports, airports, sites, carriers and clients, with the reference data the OS checks every booking against.', route: 'network', click: ['Master data'], target: 'Master data' },
+      { title: 'Dock appointments', body: 'A slot on a dock for each delivery into a site, booked against when the truck is expected. When the arrival time moves, the OS proposes the next free slot; a person books and moves, and a move at a client’s own site is approved on its own with a reason. Gate times give waiting and detention as measured.', route: 'network', click: ['Docks'], target: 'Dock appointments' },
     ],
   };
 
