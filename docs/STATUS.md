@@ -33,6 +33,7 @@ Newest first. Record anything that changes a shared contract: a new event type, 
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
 - **2026-12-18 · fourth builder** – #182: new events `LANE_COST_ASSUMPTIONS_SET {clientId, sku?, unitValueInr?, holdingRatePct?, serviceLevelPct?, demandSdPerDay?}` and `LANE_COST_ASSUMPTIONS_CLEARED {clientId, sku?}` (shipmentId `_lanecost`, contributor). `kernel/lanecost.ts` is pure; an ERP or inventory system would write item values as `LANE_COST_ASSUMPTIONS_SET`.
+- **2026-12-17 · fourth builder** – #183 carbon pathways: new pure `kernel/carbonpath.ts` (`pathway`, `clientPathway`, `roadFill`, `PATH_ASSUMPTIONS`, `LEVERS`) and the `carbonPathway` definition. Reads only what the emissions report and the network-change tool already read; no new event types, no `KernelApi` change. Anything a client sees uses `clientPathway`, which drops cost.
 - **2026-12-17 · owner** – ChatGPT (through its GitHub connector) now builds here as **Codex** (CLAUDE.md
   "Codex (ChatGPT)"). It labels what it takes `codex` + `in progress` and works on `codex/<issue>-<slug>` branches.
   CLAUDE.md "Claimed issues: every builder": skip any issue with `in progress`, `third builder`, `fourth builder`,
@@ -322,6 +323,7 @@ Newest first, a few lines each: what was done, what was left, what to do next.
 - **2026-12-17 · artifact** – #206 freight spend and market benchmark (`kernel/spend.ts`, `ui/Spend.tsx`).
 - **2026-12-17 · artifact** – #205 targets on any measure (`kernel/mtargets.ts`, `ui/Targets.tsx`).
 - **2026-12-18 · agent team** – #179 load securing against the CTU Code: forces per direction from the Code's accelerations, gaps, battens, dunnage bags, straps and tipping with the rule behind each line, and a checklist the loader ticks. Photos wait for the driver link (#152).
+- **2026-12-18 · code** – Live on hosted: migrations `20261218040000_feed_keys` and `20261218050000_sensors` applied (latest is `20261218050000`); Edge Functions `feed` and `sensors` deployed for the first time, both with `verify_jwt` off. Smoke tests passed: a team feed key read the feed (200), costs refused (403), no key, a made-up key and a revoked key 401; `sensors` refused no key, a made-up key and a revoked key (401) and bad uploads (400), writing nothing. Two revoked keys named "smoke test (code session)" remain. No real tracker has posted yet.
 - **2026-12-18 · code** – #186 cargo sensors: readings, limits, excursion exceptions, claim evidence and the `sensors` ingest function (generic JSON). Not live on hosted until its migration is applied and `sensors` deployed (owner's approval). Next: #187, #188, #189.
 - **2026-12-17 · artifact** – #204 forecasts for every measure (0.54.0): 8 weeks ahead per measure and slice, ranges from past errors, coverage shown.
 - **2026-12-17 · artifact** – #203 data quality score (0.53.0): five checks per carrier, source and client against their chances, a score with ranges and trend, and a trust note on findings.

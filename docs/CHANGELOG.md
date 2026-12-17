@@ -21,6 +21,23 @@ Closes #182.
   costed; without a rate card the transport cost is unknown, not zero; under 5 deliveries no spread is claimed.
 - The measured contract cost of a shipment is shown apart; the totals add estimated transport to estimated holding.
   Figure defined once as `laneTotalCost`; browser test `tests/browser/lanecost.spec.ts`.
+## Pathways to a client's carbon target (2026-12-17, fourth builder)
+
+Closes #183. Both forms of the product.
+
+- **Analytics → Emissions, with a client chosen: "Pathway to the target".** Four levers, applied in order so no
+  tonne counts twice: moving part of each lane to another mode (the share chosen for the modal shift table), fuller
+  trucks (fill from the client's planned road loads, or 65% with none), electric trucks on road lanes of 300 km or
+  less, and the lower-carbon carrier that has delivered on the same lane. Each shows CO2e saved a month with its
+  range, the same per tonne-km, months to full effect, transit change and cost a month, marked internal.
+- Month by month from next month to the target date (12 months with no target), each chosen lever ramping in; the
+  projection is drawn with its range against the straight path and the goal, with whether it meets the target.
+  A lever left out stays on the list as what it would add.
+- **The client report pack** carries the pathway when the client has a target, with no cost
+  (`clientPathway` drops every cost field), and its definition.
+- Every assumption is stated with its lever and in `PATH_ASSUMPTIONS`; the definition is `carbonPathway` in
+  `metrics.ts`. New `kernel/carbonpath.ts` (pure), `tests/logic/carbonpathtest.ts` (44 checks),
+  `tests/browser/carbonpath.spec.ts`. No new event types, no `KernelApi` change, no migration.
 
 ## Scenario room (2026-12-18, fourth builder)
 

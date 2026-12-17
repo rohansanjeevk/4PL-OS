@@ -1,5 +1,6 @@
 // One client's emissions report, their target and the trend against it, and what moving part of a lane to another
-// mode would save (#134). Shown in Analytics → Emissions when a client is chosen in the filter.
+// mode would save (#134), and a pathway of levers to the target (#183). Shown in Analytics → Emissions when a client
+// is chosen in the filter. Cost here is internal: this screen is for staff, and the report pack drops it.
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import type { Filter } from '@/kernel/analytics';
@@ -7,6 +8,7 @@ import { CLIENT, LOC, MODE_LABEL } from '@/kernel/ref';
 import { fmtKg } from '@/kernel/carbon';
 import { BASELINE_DAYS, MIN_BASELINE, clientReport, draftTarget, modalShift, projectEmissionTargets, targetStatus, trend, type EmissionsTarget, type Est, type TrendMonth } from '@/kernel/carbonreport';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
+import { DEFAULT_PATH_SETTINGS, LEVERS, LEVER_LABEL, PATH_ASSUMPTIONS, pathway, type LeverId, type PathMonth } from '@/kernel/carbonpath';
 import { money } from '@/kernel/audit';
 import type { ShipmentState } from '@/kernel/types';
 import { Btn, cx } from './bits';
@@ -105,6 +107,52 @@ function TrendChart({ months }: { months: TrendMonth[] }) {
   );
 }
 
+/** The pathway: projected intensity with its range as a band, the straight path to the target dashed, the goal as a line. */
+function PathChart({ months, current, goal }: { months: PathMonth[]; current: number; goal: number | null }) {
+  const W = 520,
+    H = 160,
+    L = 44,
+    B = 22;
+  const max = Math.max(1, current, ...months.map((m) => Math.max(m.projected.hi, m.path ?? 0))) * 1.08;
+  const step = (W - L - 10) / Math.max(1, months.length);
+  const x = (i: number) => L + step * (i + 0.5);
+  const y = (v: number) => H - B - (v / max) * (H - B - 6);
+  const band = [...months.map((m, i) => `${x(i)},${y(m.projected.hi)}`), ...months.map((m, i) => `${x(i)},${y(m.projected.lo)}`).reverse()].join(' ');
+  const line = [`${L},${y(current)}`, ...months.map((m, i) => `${x(i)},${y(m.projected.kg)}`)].join(' ');
+  const path = months.filter((m) => m.path != null).map((m) => `${x(months.indexOf(m))},${y(m.path!)}`).join(' ');
+  const every = Math.ceil(months.length / 8);
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full max-w-[560px]" role="img" aria-label="Pathway: projected emissions intensity, month by month, against the target path">
+      {[0, 0.5, 1].map((f) => (
+        <g key={f}>
+          <line x1={L} x2={W} y1={y(max * f)} y2={y(max * f)} stroke="var(--grid)" />
+          <text x={L - 6} y={y(max * f) + 4} textAnchor="end" fontSize="10" fill="var(--muted)">
+            {Math.round(max * f)}
+          </text>
+        </g>
+      ))}
+      <polygon points={band} fill="var(--s1)" opacity="0.18" />
+      <polyline points={line} fill="none" stroke="var(--s1)" strokeWidth="2" />
+      {path && <polyline points={path} fill="none" stroke="var(--s2)" strokeWidth="2" strokeDasharray="5 3" />}
+      {goal != null && <line x1={L} x2={W} y1={y(goal)} y2={y(goal)} stroke="var(--s2)" strokeWidth="1" opacity="0.6" />}
+      {months.map((m, i) => (
+        <g key={m.month}>
+          <circle cx={x(i)} cy={y(m.projected.kg)} r="5" fill="transparent">
+            <title>{`${month(m.month)}: ${g(m.projected)} per tonne-km projected${m.path != null ? `, path ${m.path} g` : ''}`}</title>
+          </circle>
+          {i % every === 0 && (
+            <text x={x(i)} y={H - 6} textAnchor="middle" fontSize="10" fill="var(--muted)">
+              {month(m.month)}
+            </text>
+          )}
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+const costText = (v: number | null) => (v == null ? 'no rate' : v < 0 ? `saves ${money(Math.abs(v), 'INR')}` : `${v > 0 ? '+' : ''}${money(v, 'INR')}`);
+
 export function ClientEmissions({ f, ships }: { f: Filter; ships: Map<string, ShipmentState> }) {
   const k = useKernel();
   const clientId = f.client;
@@ -114,10 +162,13 @@ export function ClientEmissions({ f, ships }: { f: Filter; ships: Map<string, Sh
   const [by, setBy] = useState(() => isoDate(k.now + 365 * D));
   const [share, setShare] = useState(0.5);
   const [msg, setMsg] = useState('');
+  const [levers, setLevers] = useState<LeverId[]>(DEFAULT_PATH_SETTINGS.levers);
+  const [fill, setFill] = useState(DEFAULT_PATH_SETTINGS.fillTarget);
   const r = useMemo(() => (clientId ? clientReport(list, clientId, f.from, f.to) : null), [list, clientId, f.from, f.to]);
   const target = clientId ? (targets.get(clientId) ?? null) : null;
   const months = useMemo(() => (clientId ? trend(list, clientId, k.now, target) : []), [list, clientId, k.now, target]);
   const shifts = useMemo(() => (clientId ? modalShift(list, clientId, f.from, f.to, share, k.now - 180 * D, k.rateCards, k.loads) : []), [list, clientId, f.from, f.to, share, k.now, k.rateCards, k.loads]);
+  const path = useMemo(() => (clientId ? pathway(list, clientId, k.now, target, { levers, shiftShare: share, fillTarget: fill }, k.rateCards, k.loads) : null), [list, clientId, k.now, target, levers, share, fill, k.rateCards, k.loads]);
 
   if (!clientId || !r)
     return (
@@ -257,6 +308,76 @@ export function ClientEmissions({ f, ships }: { f: Filter; ships: Map<string, Sh
               ]),
             )}
           />
+        )}
+      </div>
+
+      <div className="border-t border-line px-4 py-4" data-testid="carbon-pathway">
+        <Head
+          title="Pathway to the target"
+          def="carbonPathway"
+          note={`Levers applied in order, each on what the ones before leave, from the last ${PATH_ASSUMPTIONS.windowDays} days with volume held. The mode shift share is the one chosen above. Cost is internal and never added to emissions; the client's report pack leaves it out.`}
+        />
+        {!path || !path.shipments ? (
+          <p className="text-[12.5px] text-muted">{name} had no deliveries in the last {PATH_ASSUMPTIONS.windowDays} days, so there is nothing to build a pathway from.</p>
+        ) : (
+          <>
+            <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12.5px]">
+              <div className="flex flex-wrap items-center gap-3" role="group" aria-label="Levers in the pathway">
+                {LEVERS.map((id) => (
+                  <label key={id} className="flex items-center gap-1.5">
+                    <input type="checkbox" checked={levers.includes(id)} onChange={(e) => setLevers((xs) => LEVERS.filter((x) => (x === id ? e.target.checked : xs.includes(x))))} />
+                    {LEVER_LABEL[id]}
+                  </label>
+                ))}
+              </div>
+              <div className="flex items-center gap-2" role="group" aria-label="Road fill to reach">
+                <span className="text-muted">Fill trucks to</span>
+                {[0.75, 0.85, 0.95].map((v) => (
+                  <Btn key={v} kind={fill === v ? 'solid' : undefined} onClick={() => setFill(v)}>
+                    {Math.round(v * 100)}% full
+                  </Btn>
+                ))}
+              </div>
+            </div>
+            <p className="mb-2 text-[12.5px]" data-testid="pathway-summary">
+              {path.goal != null && path.months.length ? (
+                <>
+                  By {month(path.months[path.months.length - 1].month)} intensity would be {g(path.months[path.months.length - 1].projected)} per tonne-km against a goal of {path.goal} g:{' '}
+                  <span className={path.meets ? 'font-medium' : 'font-medium text-[var(--amber)]'}>
+                    {path.meets ? `meets the target${path.reachesGoal ? `, from ${month(path.reachesGoal)}` : ''}` : `short by ${+(path.months[path.months.length - 1].projected.kg - path.goal).toFixed(1)} g`}
+                  </span>
+                  . Now {path.current.kg} g.
+                </>
+              ) : (
+                <>
+                  No target set for {name}, so the pathway runs {path.months.length} months. Intensity would go from {path.current.kg} g to {g(path.months[path.months.length - 1]?.projected ?? path.current)} per tonne-km.
+                </>
+              )}
+            </p>
+            <PathChart months={path.months} current={path.current.kg} goal={path.goal} />
+            <div className="mt-3">
+              <Table
+                label="Levers in the pathway"
+                head={['Lever', 'Saved a month', 'Likely range', 'g per tonne-km', 'Full effect after', 'Transit change', 'Cost a month (internal)']}
+                rows={path.levers.map((l) => [
+                  `${l.on ? '' : 'Not chosen: '}${l.label} (${l.scope})`,
+                  `${l.on ? '' : 'would add '}${fmtKg(l.savedKgMonth.kg)} CO2e`,
+                  `${fmtKg(l.savedKgMonth.lo)} to ${fmtKg(l.savedKgMonth.hi)}`,
+                  `${l.gPerTkm.kg} (${l.gPerTkm.lo} to ${l.gPerTkm.hi})`,
+                  `${l.rampMonths} ${l.rampMonths === 1 ? 'month' : 'months'}`,
+                  l.transitDays == null ? 'not measured' : `${l.transitDays > 0 ? '+' : ''}${l.transitDays} days`,
+                  costText(l.costInrMonth),
+                ])}
+              />
+            </div>
+            <ul className="mt-2 list-disc space-y-0.5 pl-5 text-[12px] text-muted" aria-label="Pathway assumptions">
+              {path.levers.map((l) => (
+                <li key={l.id}>
+                  <span className="text-ink">{l.label}.</span> {l.assumption} Transit: {l.transitNote.charAt(0).toLowerCase() + l.transitNote.slice(1)}. Cost: {l.costNote.charAt(0).toLowerCase() + l.costNote.slice(1)}.
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </div>
     </div>
