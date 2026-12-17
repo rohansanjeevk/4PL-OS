@@ -53,6 +53,8 @@ inputs (seams) ──> events ──> projections ──> apps
 | `quote.ts` | Quotes: a lane priced from its cheapest rate card and a target margin, the lateness estimate apart, the client's copy, the pipeline, rates from a won quote, win rate |
 | `allocation.ts` | Weekly lane volumes, the forecast and its backtest, carrier allocations and minimums, penalties incurred, the suggested split of unbooked volume |
 | `costserve.ts` | Cost to serve: measured contribution per delivered shipment, roll-ups with the middle half of margins, handling and penalty estimates apart, the price rise to a target |
+| `payables.ts` | Paying carriers and cash: payables on terms, payment runs checked in code, receivables net of credits and receipts, ageing, cash by week |
+| `compliance.ts` | Trade compliance: denied-party screening and the hold, clearances, duty under trade agreements, Indian road papers; the denied-list seam with made-up names |
 | `client.ts` | Client updates: the client-safe tracking view, delay notices due, rule drafts and the fact check on rewrites, the weekly summary |
 | `docs.ts` | Shipping documents: rule and Claude readers with checked passages, differences from the booking, the DOC_MISMATCH exception |
 | `chain.ts` | Tamper evidence: per-shipment SHA-256 chains, seals, verification naming the first broken link, proof export |
