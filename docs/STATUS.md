@@ -182,6 +182,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797495114-2c3e` | `bde7606` | 2026-12-17 | 0.44.0 client contracts and quarterly reviews; container loading (#128) (#126) |
 | `1797493182-2195` | `fcb29c7` | 2026-12-17 | 0.43.0 trade compliance (#125) |
 | `1797492772-23a8` | `86dcfcd` | 2026-12-17 | 0.42.0 payables and cash (#124) |
 | `1797492447-d50a` | `48f0e86` | 2026-12-17 | 0.41.0 cost to serve (#123) |

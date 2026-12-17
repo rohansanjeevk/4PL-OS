@@ -4,7 +4,7 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 ## 0.44.0 – client contracts and quarterly reviews (2026-12-17)
 
-Closes #126.
+Published artifact version: `1797495114-2c3e`. Closes #126.
 
 - **A contract per client** (Client updates → Contract): when a delivery counts as late per mode, proof-of-delivery hours, the on-time target, the late-delivery penalty (per late delivery, per day beyond the allowance, a cap per shipment), payment terms, the end date and the notice period. Saved by an admin as `CLIENT_CONTRACT_SET`.
 - **Per-client SLAs.** The contract's late allowance and proof-of-delivery hours replace the lane, mode and tier values for that client's shipments everywhere (`shipSla`, the delay rule, on-time, the twin, the SLA budget). This closes the known gap that SLAs were per tier only; times to acknowledge and resolve exceptions remain per tier.
