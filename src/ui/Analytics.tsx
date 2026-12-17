@@ -40,6 +40,7 @@ import { CarriersView } from './Carriers';
 import { TendersView } from './Tenders';
 import { CostServeView } from './CostServe';
 import { BoardView } from './Board';
+import { ClientEmissions } from './EmissionsClient';
 import { ProcessMapView } from './ProcessMap';
 import { gapText } from './Stock';
 import { useTwinModel } from './twinModel';
@@ -50,8 +51,9 @@ import { buildRows, MEASURE, OTHER_DEFINITIONS, wilson } from '@/kernel/metrics'
 import { monthOf } from '@/kernel/monthend';
 import { slaBudget, targetFor } from '@/kernel/slabudget';
 import { emissions, fmtKg, HUB_KG_PER_T, INTENSITY, type Emissions } from '@/kernel/carbon';
+import { clientReport, modalShift, projectEmissionTargets, targetStatus, trend } from '@/kernel/carbonreport';
 
-function EmissionsView({ em }: { em: Emissions }) {
+function EmissionsView({ em, extra }: { em: Emissions; extra?: React.ReactNode }) {
   if (!em.shipments) return <Empty title="No deliveries in this period">Emissions are counted for shipments delivered in the selected range. Widen the range, or backfill history in Sim &amp; data.</Empty>;
   const air = em.byMode.find((m) => m.mode === 'air');
   const Bars = ({ rows, unit }: { rows: { label: string; value: number; note?: string }[]; unit: string }) => {
@@ -99,6 +101,7 @@ function EmissionsView({ em }: { em: Emissions }) {
           </Section>
         </div>
       </div>
+      {extra}
       <div className="border-t border-line bg-panel px-4 py-3 text-[12.5px] text-muted">
         <span className="font-medium text-ink">Method. </span>
         Follows the structure of ISO 14083 and the GLEC Framework: each leg is tonne-km × a well-to-wheel intensity for its mode ({INTENSITY.ocean} g ocean, {INTENSITY.air} g air, {INTENSITY.road} g road per tonne-km), adjusted by a carrier efficiency index, plus {HUB_KG_PER_T} kg per tonne for each port or airport
@@ -195,7 +198,7 @@ export function Analytics() {
           ))}
         </div>
       </div>
-      <div className="min-h-0 flex-1">{tab === 'dash' ? <Dashboard a={a} f={f} onExplain={openExplain} /> : tab === 'value' ? <Value f={f} /> : tab === 'process' ? <ProcessMapView f={f} ships={allShips} /> : tab === 'explain' ? <Explain f={f} ships={allShips} measureId={explainM} setMeasureId={setExplainM} /> : tab === 'explore' ? <Explore f={f} ships={allShips} /> : tab === 'month' ? <MonthEndView f={f} /> : tab === 'quality' ? <QualityView f={f} /> : tab === 'opps' ? <OpportunitiesView f={f} /> : tab === 'carriers' ? <CarriersView f={f} /> : tab === 'tenders' ? <TendersView /> : tab === 'serve' ? <CostServeView f={f} /> : tab === 'board' ? <BoardView /> : tab === 'gen' ? <GeneratedViews /> : tab === 'co2' ? <EmissionsView em={em} /> : <Report a={a} f={f} />}</div>
+      <div className="min-h-0 flex-1">{tab === 'dash' ? <Dashboard a={a} f={f} onExplain={openExplain} /> : tab === 'value' ? <Value f={f} /> : tab === 'process' ? <ProcessMapView f={f} ships={allShips} /> : tab === 'explain' ? <Explain f={f} ships={allShips} measureId={explainM} setMeasureId={setExplainM} /> : tab === 'explore' ? <Explore f={f} ships={allShips} /> : tab === 'month' ? <MonthEndView f={f} /> : tab === 'quality' ? <QualityView f={f} /> : tab === 'opps' ? <OpportunitiesView f={f} /> : tab === 'carriers' ? <CarriersView f={f} /> : tab === 'tenders' ? <TendersView /> : tab === 'serve' ? <CostServeView f={f} /> : tab === 'board' ? <BoardView /> : tab === 'gen' ? <GeneratedViews /> : tab === 'co2' ? <EmissionsView em={em} extra={<ClientEmissions f={f} ships={allShips} />} /> : <Report a={a} f={f} />}</div>
     </div>
   );
 }
@@ -742,12 +745,38 @@ function buildReport(clientId: string, a: A, f: Filter, k: ReturnType<typeof use
     for (const m of em.byMode.filter((x) => x.kg > 0)) lines.push(`| ${MODE_LABEL[m.mode]} | ${fmtKg(m.kg)} | ${Math.round((m.kg / em.kg) * 100)}% | ${m.tkm.toLocaleString('en-IN')} |`);
     lines.push('');
     lines.push('Calculated per leg as tonne-km × a well-to-wheel intensity for the mode, plus hub handling, following the structure of ISO 14083 and the GLEC Framework. Intensities are indicative, not carrier-reported.');
+    const shipsAll = k.archived.size ? [...k.archived.values(), ...k.shipments.values()] : [...k.shipments.values()];
+    const cr = clientReport(shipsAll, clientId, f.from, f.to);
+    lines.push('');
+    lines.push(`Because the factors are indicative, the total is likely between ${fmtKg(cr.total.lo)} and ${fmtKg(cr.total.hi)} CO2e, and the intensity between ${cr.intensity.lo} and ${cr.intensity.hi} g per tonne-km.`);
+    const tgt = projectEmissionTargets(k.events).get(clientId);
+    if (tgt) {
+      const st = targetStatus(trend(shipsAll, clientId, k.now, tgt), tgt);
+      lines.push('');
+      lines.push('### Your reduction target');
+      lines.push(`Cut emissions intensity by ${tgt.cutPct}% by ${day(tgt.byDate)} ${new Date(tgt.byDate).getUTCFullYear()}, from ${tgt.baseIntensity} g per tonne-km (delivered ${day(tgt.baseFrom)} to ${day(tgt.baseTo)}) to ${st.goal} g.`);
+      if (st.month) lines.push(`In the latest complete month your freight ran at ${st.month.intensity.kg} g per tonne-km, ${st.onPath ? 'at or under' : 'above'} the straight path to the target (${st.month.path} g).`);
+    }
+    const shift = modalShift(shipsAll, clientId, f.from, f.to, 0.5, k.now - 180 * 864e5, k.rateCards, k.loads)
+      .flatMap((s) => s.options.slice(0, 1).map((o) => ({ s, o })))
+      .filter(({ o }) => o.savedKgMonth.kg > 0)
+      .slice(0, 3);
+    if (shift.length) {
+      lines.push('');
+      lines.push('### Moving half of a lane to another mode');
+      lines.push('| Now | Instead | Saved a month | Likely range | Transit change |');
+      lines.push('| --- | --- | --- | --- | --- |');
+      for (const { s, o } of shift) lines.push(`| ${MODE_LABEL[s.base.option.mode]}, ${LOC[s.base.option.from]?.name ?? s.base.option.from} to ${LOC[s.base.option.to]?.name ?? s.base.option.to} | ${MODE_LABEL[o.alt.option.mode]}, ${LOC[o.alt.option.from]?.name ?? o.alt.option.from} to ${LOC[o.alt.option.to]?.name ?? o.alt.option.to} | ${fmtKg(o.savedKgMonth.kg)} CO2e | ${fmtKg(o.savedKgMonth.lo)} to ${fmtKg(o.savedKgMonth.hi)} | ${o.transitDelta == null ? 'no history' : `${o.transitDelta > 0 ? '+' : ''}${o.transitDelta} days`} |`);
+      lines.push('');
+      lines.push('Estimates at your volume and typical weight in this period. Legs before and after are assumed unchanged.');
+    }
   }
   lines.push('');
   lines.push('## How these figures are calculated');
   for (const id of ['onTime', 'delay', 'co2']) lines.push(`- **${MEASURE[id].name}.** ${MEASURE[id].definition}`);
   if (risk.lines.length) lines.push(`- **${OTHER_DEFINITIONS.stockAtRisk.name}.** ${OTHER_DEFINITIONS.stockAtRisk.definition}`);
   if (lo.lines) lines.push(`- **${OTHER_DEFINITIONS.lineOtif.name}.** ${OTHER_DEFINITIONS.lineOtif.definition}`);
+  if (em.shipments) for (const id of ['emissionsReport', 'emissionsTarget', 'modalShift']) lines.push(`- **${OTHER_DEFINITIONS[id].name}.** ${OTHER_DEFINITIONS[id].definition}`);
   return lines.join('\n');
 }
 

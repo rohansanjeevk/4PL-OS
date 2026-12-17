@@ -31,6 +31,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `twin.ts` | Step-time distributions learned from reported milestones; Monte Carlo futures; calibration |
 | `mitigate.ts`, `ops.ts` | Priced mitigation levers; the five-agent ops room, limits and plans |
 | `carbon.ts` | Tonne-km × intensity emissions per leg |
+| `carbonreport.ts` | A client's emissions report by mode, lane and carrier with a range from each mode's intensity spread; reduction targets per client (`EMISSIONS_TARGET_SET`) and the monthly trend against them; what moving part of a lane to another mode would save |
 | `intake.ts`, `ai.ts` | Document, email and spreadsheet intake; every model call and connector call |
 | `orders.ts` | Orders, loads, tendering, carrier ranking, FX |
 | `ask.ts` | Ask the OS: reading a question into filters, retrieval over projections with reasons, fact lines for the model, checking its citations |
