@@ -342,6 +342,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-18 · Codex** – #264 adds a read-only check to draft Ops plans and the decisionCheck metric definition. Inputs stay on screen. No events, approvals or seam changes.
 - **2026-12-18 · agent team** – #253: network design keeps stocking flows apart from direct flows on the same pair (flow id gains `>stock`).
 - **2026-12-18 · agent team** – #181 network design: the cheapest layout of gateways and DCs and each flow's route within service and carbon limits, the best few beside today's; checked against brute force.
 - **2026-12-18 · agent team** – #252 yard twin checked against recorded days: day-by-day replay beside the gate's measured waiting and detention, agreement share and gap. No new event; `YardInputs.slots` is new and optional.

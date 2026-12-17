@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Decision intelligence (2026-12-18, Codex)
+
+#264 ranks questions to check before committing to a recovery move. Draft Ops plans compare the estimated benefit of deciding now with waiting for a reliable answer, using the operator’s assumptions about costs, chance and time left.
+
 ## Network design: stocking flows kept apart (2026-12-18, agent team)
 
 Closes #253.
