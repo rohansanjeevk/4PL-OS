@@ -26,6 +26,7 @@ import {
 } from '@/kernel/whtwin';
 import { Btn, cx, Empty } from './bits';
 import { Def } from './Explore';
+import { SlottingView } from './Slotting';
 
 const place = (id: string) => LOC[id]?.name ?? id;
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -68,6 +69,7 @@ export function WarehouseView() {
   const [busy, setBusy] = useState(false);
   const [edit, setEdit] = useState<WhSetup | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const [mode, setMode] = useState<'day' | 'slotting'>('day');
   useEffect(() => {
     setAlt(null);
     if (!setup) return setBase(null);
@@ -141,7 +143,7 @@ export function WarehouseView() {
                 ))}
               </select>
               <span className="text-muted" data-testid="wh-day">
-                {day.orders.length} orders ({day.orders.reduce((a, o) => a + o.lines, 0).toLocaleString('en-IN')} lines) and {day.trucks.length} inbound trucks ({day.trucks.reduce((a, t) => a + t.pallets, 0)} pallets), from {day.basis === 'site records' ? `the site’s stock records at ${UNITS_PER_LINE} units a line and ${UNITS_PER_PALLET} a pallet` : 'typical volumes, as the site has no stock records'}
+                {day.orders.length} orders ({day.orders.reduce((a, o) => a + o.lines, 0).toLocaleString('en-IN')} lines) and {day.trucks.length} inbound trucks ({day.trucks.reduce((a, t) => a + t.pallets, 0)} pallets), from {day.basis === 'site records' ? `the site’s stock records at ${UNITS_PER_LINE} units a line and ${UNITS_PER_PALLET} a pallet` : 'typical volumes, as the site’s stock records are too few to size a working day'}
               </span>
               <span className="ml-auto flex gap-2">
                 <Btn kind="line" disabled={!k.canWrite} onClick={() => setEdit(JSON.parse(JSON.stringify(setup)))}>
@@ -155,6 +157,22 @@ export function WarehouseView() {
             <div className="mt-1 text-[12px] text-muted">
               {setup.layout.docks} docks, staging for {setup.layout.staging} pallets, {setup.layout.aisles} aisles of {setup.layout.bays} bays · {setup.shifts.map((s) => `${s.label} ${s.from}:00–${s.to % 24}:00`).join(', ')} · {setup.paceOwn ? 'the site’s own pace' : 'typical pace (the site’s own not entered)'}
             </div>
+            <div className="mt-3 flex gap-1" role="tablist">
+              {(
+                [
+                  ['day', 'A day'],
+                  ['slotting', 'Slotting'],
+                ] as const
+              ).map(([m, label]) => (
+                <button key={m} role="tab" aria-selected={mode === m} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', mode === m ? 'bg-ink text-bg' : 'hover:bg-hover')} onClick={() => setMode(m)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            {mode === 'slotting' ? (
+              <SlottingView site={site} setup={setup} positions={inv.positions} day={day} />
+            ) : (
+              <>
 
             <h3 className="mt-4 text-[13px] font-semibold">What if</h3>
             <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2" aria-label="What if">
@@ -239,6 +257,8 @@ export function WarehouseView() {
                   </tbody>
                 </table>
                 <p className="mt-1 text-[12px] text-muted">Work waiting is in hours of that step’s work at the people rostered. The bars run from midnight, one per hour; hover for the count.</p>
+              </>
+            )}
               </>
             )}
           </>
