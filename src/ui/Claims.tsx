@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, PARTY, MODE_LABEL } from '@/kernel/ref';
 import { ClaimSensors } from './Sensors';
-import { KIND_LABEL, clockOf, evidenceFor, limitsFor, shortages, type ClaimKind, type ClaimState } from '@/kernel/claims';
+import { CLAIM_WARNING_HOURS, urgentClaims, KIND_LABEL, clockOf, evidenceFor, limitsFor, shortages, type ClaimKind, type ClaimState } from '@/kernel/claims';
 import type { Ccy } from '@/kernel/orders';
 import type { ExceptionState, ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
@@ -19,14 +19,15 @@ const TONE: Record<string, string> = { Open: 'text-ink', 'Notice given': 'text-a
 export function Claims() {
   const k = useKernel();
   const ui = useUi();
-  const [sel, setSel] = useState<string | null>(k.claims[0]?.id ?? null);
-  const [show, setShow] = useState<'open' | 'all'>('open');
-  const list = useMemo(() => k.claims.filter((c) => show === 'all' || c.status === 'Open' || c.status === 'Notice given' || c.status === 'Filed'), [k.claims, show]);
-  const c = k.claims.find((x) => x.id === sel) ?? list[0];
+  const [sel, setSel] = useState<string | null>(null);
+  const [show, setShow] = useState<'open' | 'urgent' | 'all'>('open');
+  const open = useMemo(() => k.claims.filter((x) => x.status === 'Open' || x.status === 'Notice given' || x.status === 'Filed'), [k.claims]);
+  const dueSoon = useMemo(() => urgentClaims(k.claims, k.now), [k.claims, k.now]);
+  const list = show === 'urgent' ? dueSoon : show === 'open' ? open : k.claims;
+  const c = list.find((x) => x.id === sel) ?? list[0];
   const claimed = k.claims.reduce((a, x) => a + x.amountInr, 0);
   const recovered = k.claims.reduce((a, x) => a + x.recoveredInr, 0);
   const settledClaimed = k.claims.filter((x) => x.status === 'Settled').reduce((a, x) => a + x.amountInr, 0);
-  const dueSoon = k.claims.map((x) => ({ x, ck: clockOf(x, k.now) })).filter((y) => y.ck && (y.ck.missed || y.ck.leftH < 72));
   if (!k.claims.length)
     return (
       <Empty title="No claims yet">
@@ -37,7 +38,7 @@ export function Claims() {
     <div className="flex h-full flex-col">
       <div className="grid grid-cols-2 border-b border-line bg-panel md:grid-cols-4">
         {[
-          ['Claims open', String(k.claims.filter((x) => x.status === 'Open' || x.status === 'Notice given' || x.status === 'Filed').length)],
+          ['Claims open', String(open.length)],
           ['Claimed', inr(claimed)],
           ['Recovered', `${inr(recovered)}${settledClaimed ? ` (${Math.round((recovered / settledClaimed) * 100)}% of settled claims)` : ''}`],
           ['Deadlines within 3 days or missed', String(dueSoon.length)],
@@ -52,9 +53,9 @@ export function Claims() {
       <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
         <div className="scroll-y border-r border-line">
           <div className="flex gap-1 border-b border-line px-3 py-2">
-            {(['open', 'all'] as const).map((v) => (
-              <button key={v} onClick={() => setShow(v)} className={cx('h-[26px] rounded-[4px] px-2.5 text-[12px]', show === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                {v === 'open' ? 'Open' : 'All'}
+            {(['open', 'urgent', 'all'] as const).map((v) => (
+              <button key={v} aria-pressed={show === v} onClick={() => setShow(v)} className={cx('h-[26px] rounded-[4px] px-2.5 text-[12px]', show === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                {v === 'open' ? 'Open' : v === 'urgent' ? `Urgent (${dueSoon.length})` : 'All'}
               </button>
             ))}
           </div>
@@ -72,22 +73,22 @@ export function Claims() {
                     <div className="flex gap-2 text-[12px] text-muted">
                       <span>{PARTY[x.partyId]?.name ?? x.partyId}</span>
                       <span className="tnum">{money(x.amount, x.ccy)}</span>
-                      {ck && <span className={cx('ml-auto tnum', ck.missed ? 'font-medium text-red' : ck.leftH < 72 ? 'text-amber' : '')}>{ck.missed ? `${ck.which === 'notice' ? 'notice' : 'time bar'} missed` : `${ck.which === 'notice' ? 'notice' : 'time bar'} in ${left(ck.leftH)}`}</span>}
+                      {ck && <span className={cx('ml-auto tnum', ck.missed ? 'font-medium text-red' : ck.leftH < CLAIM_WARNING_HOURS ? 'text-amber' : '')}>{ck.missed ? `${ck.which === 'notice' ? 'notice' : 'time bar'} missed` : `${ck.which === 'notice' ? 'notice' : 'time bar'} in ${left(ck.leftH)}`}</span>}
                     </div>
                   </button>
                 </li>
               );
             })}
-            {!list.length && <li className="px-3 py-6 text-muted">No open claims.</li>}
+            {!list.length && <li className="px-3 py-6 text-muted">{show === 'urgent' ? 'No missed deadlines or deadlines due in the next 3 days.' : 'No open claims.'}</li>}
           </ul>
         </div>
-        <div className="scroll-y">{c && <ClaimPanel c={c} onShip={(id) => ui.select(id)} />}</div>
+        <div className="scroll-y">{c && <ClaimPanel key={c.id} c={c} onClosed={() => { setSel(c.id); setShow('all'); }} onShip={(id) => ui.select(id)} />}</div>
       </div>
     </div>
   );
 }
 
-function ClaimPanel({ c, onShip }: { c: ClaimState; onShip: (id: string) => void }) {
+function ClaimPanel({ c, onShip, onClosed }: { c: ClaimState; onClosed: () => void; onShip: (id: string) => void }) {
   const k = useKernel();
   const s = k.shipments.get(c.shipmentId) ?? k.archived.get(c.shipmentId);
   const x = c.exceptionId ? k.exceptions.find((e) => e.id === c.exceptionId) : undefined;
@@ -134,11 +135,11 @@ function ClaimPanel({ c, onShip }: { c: ClaimState; onShip: (id: string) => void
             <dt className="text-muted">Delivered</dt>
             <dd className="tnum">{abs(c.startsAt)}</dd>
             <dt className="text-muted">Notice to the carrier</dt>
-            <dd className={cx('tnum', !c.noticeAt && ck?.which === 'notice' && (ck.missed ? 'font-medium text-red' : ck.leftH < 72 ? 'text-amber' : ''))}>
+            <dd className={cx('tnum', !c.noticeAt && ck?.which === 'notice' && (ck.missed ? 'font-medium text-red' : ck.leftH < CLAIM_WARNING_HOURS ? 'text-amber' : ''))}>
               by {abs(c.noticeDue!)} {c.noticeAt ? `· given ${day(c.noticeAt)}${c.noticeAt > c.noticeDue! ? ', after the deadline' : ''}` : ck?.which === 'notice' ? (ck.missed ? '· missed' : `· ${left(ck.leftH)} left`) : ''}
             </dd>
             <dt className="text-muted">Time bar</dt>
-            <dd className={cx('tnum', ck?.which === 'bar' && (ck.missed ? 'font-medium text-red' : ck.leftH < 72 ? 'text-amber' : ''))}>
+            <dd className={cx('tnum', ck?.which === 'bar' && (ck.missed ? 'font-medium text-red' : ck.leftH < CLAIM_WARNING_HOURS ? 'text-amber' : ''))}>
               by {abs(c.barDue!)} {c.filedAt ? `· filed ${day(c.filedAt)}` : ck?.which === 'bar' ? (ck.missed ? '· missed' : `· ${left(ck.leftH)} left`) : ''}
             </dd>
           </dl>
@@ -184,13 +185,13 @@ function ClaimPanel({ c, onShip }: { c: ClaimState; onShip: (id: string) => void
               <input className={cx(field, 'tnum mt-0.5 block w-28')} inputMode="decimal" value={rec} onChange={(e) => setRec(e.target.value)} />
             </label>
             <input className={cx(field, 'w-56')} placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} aria-label="Settlement note" />
-            <Btn kind="line" disabled={busy || !(Number(rec) >= 0) || rec.trim() === ''} onClick={() => run(() => k.claimStep(c.id, c.shipmentId, { type: 'CLAIM_SETTLED', recovered: Number(rec), ccy: c.ccy, note: note.trim() || undefined }))}>
+            <Btn kind="line" disabled={busy || !(Number(rec) >= 0) || rec.trim() === ''} onClick={() => run(() => k.claimStep(c.id, c.shipmentId, { type: 'CLAIM_SETTLED', recovered: Number(rec), ccy: c.ccy, note: note.trim() || undefined }).then(onClosed))}>
               Record settlement
             </Btn>
-            <Btn disabled={busy} onClick={() => run(() => k.claimStep(c.id, c.shipmentId, { type: 'CLAIM_CLOSED', outcome: 'rejected', note: note.trim() || undefined }))}>
+            <Btn disabled={busy} onClick={() => run(() => k.claimStep(c.id, c.shipmentId, { type: 'CLAIM_CLOSED', outcome: 'rejected', note: note.trim() || undefined }).then(onClosed))}>
               Carrier rejected it
             </Btn>
-            <Btn disabled={busy} onClick={() => run(() => k.claimStep(c.id, c.shipmentId, { type: 'CLAIM_CLOSED', outcome: 'withdrawn', note: note.trim() || undefined }))}>
+            <Btn disabled={busy} onClick={() => run(() => k.claimStep(c.id, c.shipmentId, { type: 'CLAIM_CLOSED', outcome: 'withdrawn', note: note.trim() || undefined }).then(onClosed))}>
               Withdraw
             </Btn>
           </div>
