@@ -2,6 +2,24 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Network design (2026-12-18, agent team)
+
+Closes #181.
+
+- **Twin → Network design** searches the layout of India's ports, airports and DCs, and the route each flow takes
+  (gateway and mode for international flows, the DC that receives an import or holds stock), for the lowest yearly
+  cost within a service limit (each flow on time at least 80 to 95% of the time) and a carbon limit (no more than
+  today, up to 5 or 10% over, or none).
+- **Today and the best few layouts side by side**: yearly cost (internal) with its range, fixed and freight parts,
+  on time and CO2e as estimates, what closes or opens, and the route of each flow in the chosen layout, with the
+  assumptions. Nothing changes in the live network; a person compares and decides.
+- Transit comes from delivered legs, the evidence the twin learns from; a gateway a flow has never used is planned
+  from distance at its mode's pace and says so. Costs come from the sample rate catalogue, fixed facility costs
+  are sample figures.
+- Defined as `designCost`, `designOnTime` and `designCo2` in `kernel/metrics.ts`.
+- Tests: `designtest` (30 assertions: the search matches brute force on 150 random small networks and on the
+  simulated one, the carbon price path on a 65,536-combination case) and `netdesign.spec.ts`.
+
 ## Daily briefing per role (2026-12-17, fourth builder)
 
 Closes #185. Both forms of the product; in the Claude artifact it builds when the Tower opens.
