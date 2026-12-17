@@ -15,6 +15,40 @@ Closes #191. Standalone only, admins only.
   revoking asks once and stops the key at once. The feed address to paste into Power BI is there to copy.
 - The form is checked by the same rules as the database before anything is sent. Hidden in the Claude artifact,
   which has no Supabase. Tests: `feedkeystest` (36 assertions) and `feedkeys.spec.ts`.
+## Load securing against the CTU Code (2026-12-18, agent team)
+
+Closes #179.
+
+- **Logistics → Loading shows what securing each container or truck needs**, under its packing plan: for each
+  direction, the force the goods put on their securing at the CTU Code's accelerations (road 0.8 g forward, 0.5 g
+  back and sideways; sea legs as the unrestricted area, 0.4 g lengthwise with 0.2 g down and 0.8 g sideways; the
+  worst leg of the route sets each direction), what friction and the walls hold, and what is left.
+- **Each line says what to do and the rule behind it**, with the Code's section: gaps to fill (no more than 15 cm
+  of voids), a fence of battens at the doors, a dunnage bag in a middle gap with the force on it and what the bag
+  takes, top-over straps and lashing points, and columns that would tip. Truck walls carry no rating, so they count
+  for nothing. Air and LCL say why they are not covered.
+- **A checklist the loader ticks** for a planned load, recorded as a new event with who ticked it. Photos come later
+  with the driver link (#152).
+- Assumptions are stated: sea area C, friction 0.3 with the floor not on file, sample straps, bag and battens.
+  Defined as `securingForce` in `kernel/metrics.ts`.
+- Tests: `securetest` (47 assertions, including the Code's worked example of six battens holding 7.5 t: 29 < 6 + 24
+  = 30 kN) and `securing.spec.ts`.
+
+## Cargo sensors (2026-12-18, code session)
+
+Closes #186 (the screens are #197).
+
+- **Readings from trackers travelling with the goods** (temperature, humidity, shock, light, door, position) are
+  posted to a new `sensors` Edge Function with the team's ingest key and recorded on the live shipment the device
+  is linked to. Readings from a device linked to nothing wait in the intake queue. The format is a documented
+  generic JSON; no tracker vendor's own format is read yet.
+- **Limits per client or per shipment**, and excursions against them raise exceptions: temperature outside its
+  band for longer than the allowed minutes, humidity, shock, or the unit opened while a leg is under way. With no
+  limits, nothing is an excursion. Readings before the first reported step or after delivery are not judged, and
+  each tracker on a shipment is judged on its own readings.
+- **Claims carry the readings**: a damage or shortage claim's evidence lists the leg's readings and each excursion.
+- Readings never reach a client. Practice readings for the sandbox are ready (`sampleReadings`) for the screens to
+  use. New migration `20261218050000_sensors.sql`; tests `sensortest` and `tests/backend/sensors.test.ts`.
 ## 0.53.0 – data quality score (2026-12-17)
 
 Published artifact version: `1797537673-7194`. Closes #203.
