@@ -69,6 +69,12 @@ export function tours(k: KernelApi): Tour[] {
         target: 'Time',
       },
       {
+        title: 'Lanes coloured by a measure',
+        body: 'Colour every lane by delay, on-time rate, exceptions, cost per kg or emissions over the last 30, 90 or 180 days. One colour from dim (best) to bright (worst), with the values at each end in the legend. Hover a lane for its value and range; click it to open the lane with every measure and its shipments.',
+        route: 'globe',
+        target: 'Colour lanes by',
+      },
+      {
         title: 'Now break something',
         body: 'Start a five-day port strike at Nhava Sheva in the simulated world. Nothing announces it to the OS. In this demo carriers’ revised schedules arrive in about a minute; normally they take up to fifteen.',
         route: 'globe',

@@ -56,6 +56,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 - **2026-12-18 · Codex** – #235 adds replay and compatibility checks in `tests/logic/eventids.ts`. No runtime or contract changes.
 
 - **2026-12-18 · fourth builder** – #184 scenario room: new events `SCENARIO_SAVED {scenarioId, name, text, settings, summary}` and `SCENARIO_REMOVED {scenarioId}` (`kernel/scenario.ts`, contributors may write both). `TwinResult` gains `costBaseRuns` and `costScenRuns` (cost of lateness in each future) and `StressResult` gains `exposureRange`; `kernel/ops.ts` exports `worthByRule`, which `convene` now uses. `EUROPE` and `EAST_OF_SUEZ` are exported from `kernel/stress.ts`. New tab Digital twin → Scenario room (`ui/ScenarioRoom.tsx`). No migration, no `KernelApi` change.
+- **2026-12-17 · artifact** – None: `kernel/laneheat.ts` reads rows only; the globe scene gains `setHeat` and `pickLane`.
 - **2026-12-17 · artifact** – New events `SQL_QUERY_SAVED {ref, name, sql, shared}` and `SQL_QUERY_REMOVED {ref}` (`kernel/sqltables.ts`); a board pin's `view` may now be `{kind: 'query', ref}`.
 - **2026-12-17 · artifact** – None: `kernel/kpitree.ts` reads rows, journey stages and spend lines; no new events.
 - **2026-12-17 · artifact** – None: `kernel/peers.ts` reads rows only, no new events.
@@ -347,6 +348,7 @@ Newest first, a few lines each: what was done, what was left, what to do next.
 - **2026-12-17 · third builder** – #191 feed keys screen: make a key and see it once, the list with last used and expiry, revoke with a confirm, the feed address to copy. Merged #180 container choice (#194).
 - **2026-12-18 · fourth builder** – #182 stock and transport cost per lane: safety stock from the transit spread, holding cost on entered assumptions, transport a year, per lane and mode, under Orders. Browser test runs only in CI from this session. Next: whatever is unclaimed at the end of the backlog.
 - **2026-12-18 · fourth builder** – #184 scenario room: describe a disruption, check the settings, run it with ranges and the ops room's moves, save and compare. Browser spec runs first in CI. Still open from this builder: #193 daily briefing and #196 carbon pathways.
+- **2026-12-17 · artifact** – #210 lane heatmaps (`kernel/laneheat.ts`, `ui/Globe.tsx`, `ui/globe/scene.ts`).
 - **2026-12-17 · artifact** – #209 analyst workbench (`kernel/sqlmini.ts`, `kernel/sqltables.ts`, `ui/Workbench.tsx`).
 - **2026-12-17 · artifact** – #208 KPI tree (`kernel/kpitree.ts`, `ui/KpiTree.tsx`).
 - **2026-12-17 · artifact** – #207 rankings among peers (`kernel/peers.ts`, `ui/Peers.tsx`).

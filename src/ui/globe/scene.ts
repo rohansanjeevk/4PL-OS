@@ -89,6 +89,8 @@ export class GlobeScene {
   private pillars = new THREE.Group();
   private rings = new THREE.Group();
   private lanes = new THREE.Group();
+  private heat = new THREE.Group(); // lanes coloured by a measure (#210)
+  private heatRoutes: { key: string; pts: V3[] }[] = [];
   private laneKeys = new Set<string>();
   private selected = new THREE.Group();
   private fly: { from: THREE.Vector3; to: THREE.Vector3; t0: number; ms: number } | null = null;
@@ -136,7 +138,7 @@ export class GlobeScene {
     tg.setDrawRange(0, 0);
     this.trails = new THREE.LineSegments(tg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     this.trails.frustumCulled = false;
-    this.scene.add(this.trails, this.lanes, this.pillars, this.rings, this.selected);
+    this.scene.add(this.trails, this.lanes, this.heat, this.pillars, this.rings, this.selected);
 
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(el);
@@ -284,6 +286,48 @@ export class GlobeScene {
       blending: THREE.AdditiveBlending,
     });
     this.lanes.add(new THREE.Line(g, m));
+  }
+
+  /** lanes coloured by a measure, in place of the streaming lanes; null puts the streaming lanes back */
+  setHeat(items: { key: string; route: { pts: V3[] }; color: string; hot?: boolean }[] | null) {
+    for (const c of [...this.heat.children]) {
+      const l = c as THREE.Line;
+      l.geometry.dispose();
+      (l.material as THREE.Material).dispose();
+      this.heat.remove(c);
+    }
+    this.heatRoutes = [];
+    this.lanes.visible = !items;
+    if (!items) return;
+    for (const it of items) {
+      const g = new THREE.BufferGeometry();
+      const p = new Float32Array(it.route.pts.length * 3);
+      it.route.pts.forEach((v, i) => p.set([v[0] * 1.003, v[1] * 1.003, v[2] * 1.003], i * 3));
+      g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+      this.heat.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: new THREE.Color(it.color), transparent: true, opacity: it.hot ? 1 : 0.9, depthWrite: false })));
+      if (it.hot) this.heat.add(new THREE.Line(g.clone(), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false })));
+      this.heatRoutes.push({ key: it.key, pts: it.route.pts });
+    }
+  }
+  /** the coloured lane nearest a pointer position, within reach */
+  pickLane(x: number, y: number): string | null {
+    let best: string | null = null,
+      bd = 9 * 9;
+    const v = new THREE.Vector3();
+    for (const r of this.heatRoutes) {
+      const step = Math.max(1, Math.floor(r.pts.length / 80));
+      for (let i = 0; i < r.pts.length; i += step) {
+        v.set(r.pts[i][0], r.pts[i][1], r.pts[i][2]);
+        const p = this.project(v);
+        if (!p.front) continue;
+        const d = (p.x - x) ** 2 + (p.y - y) ** 2;
+        if (d < bd) {
+          bd = d;
+          best = r.key;
+        }
+      }
+    }
+    return best;
   }
 
   setSun(t: number) {
