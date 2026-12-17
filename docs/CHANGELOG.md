@@ -17,7 +17,7 @@ Closes #191. Standalone only, admins only.
   which has no Supabase. Tests: `feedkeystest` (36 assertions) and `feedkeys.spec.ts`.
 ## 0.53.0 – data quality score (2026-12-17)
 
-Closes #203.
+Published artifact version: `1797537673-7194`. Closes #203.
 
 - **Analytics → Data quality.** Every step and status message of the last 28 days checked, per carrier, message source and client: steps never reported though a later one was, actual times recorded over 6 hours late, times out of order, open steps 2 days past plan with no actual and no fresh estimate, and conflicting actual times. Each problem counted against the chances it had, so busy carriers are not marked down for volume.
 - **Score** = 100 × (1 − problems ÷ chances), under 80 is poor, with each check as a share with its 95% range and the last four weeks.
