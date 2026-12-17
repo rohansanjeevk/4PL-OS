@@ -70,6 +70,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `yard.ts` | Yard and gate twin: a peak day of trucks through the gate, yard spots, yard moves and doors from the dock setup, arrival spread and door times from gate records, 30 runs with ranges, what-ifs |
 | `changes.ts` | What changed this week: every testable measure over every slice, last 7 days against 28, Benjamini-Hochberg control, impact ranking, wider findings folded under the narrower one that explains them |
 | `dataquality.ts` | Data quality: steps never reported, late messages, times out of order, silent shipments and conflicting times per carrier, source and client, scored against their chances; the trust note |
+| `mforecast.ts` | Forecasts for every measure: weekly values from the catalogue, the level of the last 6 weeks, ranges from the method's past errors at each horizon, coverage |
 | `client.ts` | Client updates: the client-safe tracking view, delay notices due, rule drafts and the fact check on rewrites, the weekly summary |
 | `docs.ts` | Shipping documents: rule and Claude readers with checked passages, differences from the booking, the DOC_MISMATCH exception |
 | `chain.ts` | Tamper evidence: per-shipment SHA-256 chains, seals, verification naming the first broken link, proof export |
