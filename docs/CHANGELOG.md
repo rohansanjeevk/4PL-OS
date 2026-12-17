@@ -22,6 +22,11 @@ Closes #184.
 - The twin now keeps the cost of lateness in each future, so the stress test gives a range on cost too
   (`StressResult.exposureRange`). The ops room's rule for a move worth making is shared as `worthByRule`.
   Figure defined once as `scenarioImpact`; tests in `scenariotest` and `tests/browser/scenario.spec.ts`.
+## Targets on any measure (#205) (2026-12-17)
+
+Published artifact version: `1797539833-99c8`. Closes #205.
+
+- Analytics → Targets: an admin sets a target on any measure for the book or a client, lane or carrier (at least or at most, from the measure's direction). Each target shows the last 4 weeks and the forecast for the next 4 with its range, and a standing: likely, uncertain or unlikely. Clients' on-time targets are read from the SLA budget or their defaults, so there is one target per thing. A target turning unlikely is recorded as at risk once that week for the alert channels.
 
 ## Daily briefing per role (2026-12-17, fourth builder)
 
