@@ -3,7 +3,7 @@
 
 export type Mode = 'ocean' | 'air' | 'road' | 'warehouse';
 export type Classifier = 'PLN' | 'EST' | 'ACT';
-export type Source = 'manual' | 'csv' | 'email' | 'document' | 'sim' | 'system' | 'edi';
+export type Source = 'manual' | 'csv' | 'email' | 'document' | 'sim' | 'system' | 'edi' | 'driver';
 
 // Internal milestone vocabulary (mapped to DCSA / IATA in ref.ts)
 export type MilestoneCode =
@@ -75,6 +75,22 @@ export type KernelEvent =
       note?: string;
     })
   | (Base & { type: 'POD_UPLOADED'; legSeq: number })
+  /** what came from a driver's delivery link (#135): photo and signature, the receiver's name, the phone's capture
+   *  time and the server's receipt time, and the phone's location only if the driver allowed it; actor is the link */
+  | (Base & {
+      type: 'POD_CAPTURED';
+      legSeq: number;
+      captureId: string;
+      signedBy: string;
+      capturedAt: number;
+      receivedAt: number;
+      /** private "pod" bucket paths, with the SHA-256 of each file at the time it was recorded */
+      photo: { path: string; sha256: string };
+      signature: { path: string; sha256: string };
+      geo?: { lat: number; lon: number; accuracyM: number };
+      /** how the delivery milestone was handled: recorded, already known, or sent to the intake queue */
+      milestone: 'recorded' | 'known' | 'queued';
+    })
   | (Base & {
       type: 'DISRUPTION';
       kind: DisruptionKind;

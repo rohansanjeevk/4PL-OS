@@ -508,6 +508,11 @@
     "act": {
       "verify_jwt": false,
       "entrypoint": "./functions/act/index.ts"
+    },
+    // proof of delivery from the driver's phone (#135): the link's token is the credential, checked in the code
+    "pod": {
+      "verify_jwt": false,
+      "entrypoint": "./functions/pod/index.ts"
     }
   }
 }

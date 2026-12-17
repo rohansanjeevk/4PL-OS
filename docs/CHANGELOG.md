@@ -42,6 +42,15 @@ Published artifact version: `1797493182-2195`. Closes #125.
 - `KernelApi.record` now refuses a payload field named like a base event field (`shipmentId`, `source`, `actor`…), which would be silently overwritten.
 - Tests: `compliancetest` (25 assertions) and `compliance.spec.ts`.
 
+## Proof of delivery from the driver's phone (2026-12-17, code session)
+
+Closes #135.
+
+- **A link per delivery.** `create_pod_link` (contributors and admins, live shipments, delivery legs only) returns a token once; only its hash is kept. Expired links are refused.
+- **The phone page** `pod.html`: photo, receiver's name, signature, location only if allowed. Kept on the phone until sent, retried when back online. Opening the page with no signal at all does not work yet (no service worker).
+- **Recorded as events, never guessed.** New event `POD_CAPTURED` (files with SHA-256, capture and receipt times), `POD_UPLOADED`, and the delivery actual through the carrier tracking rule; anything that does not fit goes to the intake queue. New source `driver`.
+- Evidence cannot be replaced once recorded; a retry writes nothing; the client copy leaves out the photo, name and location. Backend test `pod.test.ts` (5 tests). The button to make a link is #152.
+
 ## Production basics, part 1: monitoring and the auditor's log (2026-12-17, code session)
 
 Part of #108.

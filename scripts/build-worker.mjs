@@ -6,10 +6,12 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-// two functions: the scheduled worker, and the page behind alert links (approve or reject a plan)
+// three functions: the scheduled worker, the page behind alert links (approve or reject a plan), and proof of
+// delivery from the driver's phone
 for (const [name, entry, file] of [
   ['worker', join(root, 'server', 'worker', 'edge.ts'), 'worker.mjs'],
   ['act', join(root, 'server', 'notify', 'edge.ts'), 'act.mjs'],
+  ['pod', join(root, 'server', 'pod', 'edge.ts'), 'pod.mjs'],
 ]) {
   const outfile = join(root, 'supabase', 'functions', name, file);
   const r = await build({

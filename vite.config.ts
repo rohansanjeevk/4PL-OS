@@ -32,8 +32,9 @@ function backendConfig(): Plugin {
 
 export default defineConfig({
   plugins: [react(), backendConfig()],
-  // act.html: the page behind alert links (issue #104); it gets the same backend settings as index.html
-  build: { rollupOptions: { input: { main: path.resolve(import.meta.dirname, "index.html"), act: path.resolve(import.meta.dirname, "act.html") } } },
+  // act.html: the page behind alert links (issue #104), pod.html: proof of delivery from the driver's phone (#135);
+  // both get the same backend settings as index.html
+  build: { rollupOptions: { input: { main: path.resolve(import.meta.dirname, "index.html"), act: path.resolve(import.meta.dirname, "act.html"), pod: path.resolve(import.meta.dirname, "pod.html") } } },
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "./src"),
