@@ -1,3 +1,4 @@
+import { QueryPin } from './Workbench';
 import { useEffect, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useEvolution, type ViewSpec } from '@/kernel/evolution';
@@ -144,7 +145,7 @@ function PinCard({ p, own, first, last, order }: { p: Pin; own: boolean; first: 
   return (
     <div className="bg-bg p-4" aria-label={`Pinned: ${p.title}`}>
       <div className="mb-1 flex items-center gap-2 text-[11.5px] text-muted">
-        <span className="min-w-0 flex-1 truncate">{p.source.kind === 'question' ? `“${p.source.q}” · by rule` : 'Written by Claude · sandbox'}</span>
+        <span className="min-w-0 flex-1 truncate">{p.source.kind === 'question' ? `“${p.source.q}” · by rule` : p.source.kind === 'query' ? 'Saved query · workbench' : 'Written by Claude · sandbox'}</span>
         {own && k.canWrite && (
           <span className="flex gap-1">
             <button className={cx('px-1 hover:text-ink', first && 'invisible')} onClick={() => k.boardOrder(moved(order, p.id, -1))} aria-label={`Move ${p.title} up`}>
@@ -159,7 +160,7 @@ function PinCard({ p, own, first, last, order }: { p: Pin; own: boolean; first: 
           </span>
         )}
       </div>
-      {err ? <div className="text-[12.5px] text-red">{err}</div> : shown ? <ViewRender spec={shown} /> : <div className="text-muted">Running…</div>}
+      {p.source.kind === 'query' ? <QueryPin refId={p.source.ref} title={p.title} /> : err ? <div className="text-[12.5px] text-red">{err}</div> : shown ? <ViewRender spec={shown} /> : <div className="text-muted">Running…</div>}
     </div>
   );
 }

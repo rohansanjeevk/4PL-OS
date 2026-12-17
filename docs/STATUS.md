@@ -32,6 +32,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-17 · artifact** – New events `SQL_QUERY_SAVED {ref, name, sql, shared}` and `SQL_QUERY_REMOVED {ref}` (`kernel/sqltables.ts`); a board pin's `view` may now be `{kind: 'query', ref}`.
 - **2026-12-17 · artifact** – None: `kernel/kpitree.ts` reads rows, journey stages and spend lines; no new events.
 - **2026-12-17 · artifact** – None: `kernel/peers.ts` reads rows only, no new events.
 - **2026-12-17 · artifact** – New events `MARKET_INDEX_ENTERED {entry}` and `MARKET_INDEX_REMOVED {ref}` (`kernel/spend.ts`). A licensed index feed would write `MARKET_INDEX_ENTERED` with its own source.
@@ -310,6 +311,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-17 · artifact** – #209 analyst workbench (`kernel/sqlmini.ts`, `kernel/sqltables.ts`, `ui/Workbench.tsx`).
 - **2026-12-17 · artifact** – #208 KPI tree (`kernel/kpitree.ts`, `ui/KpiTree.tsx`).
 - **2026-12-17 · artifact** – #207 rankings among peers (`kernel/peers.ts`, `ui/Peers.tsx`).
 - **2026-12-17 · artifact** – #206 freight spend and market benchmark (`kernel/spend.ts`, `ui/Spend.tsx`).

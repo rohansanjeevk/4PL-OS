@@ -2,6 +2,12 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Analyst workbench (#209) (2026-12-17)
+
+Closes #209.
+
+- Analytics → Workbench: read-only SQL over shipments, legs, exceptions, carrier invoices and the event log (without payloads), in the browser. A small query engine written for it (`kernel/sqlmini.ts`): SELECT only, one table at a time, with WHERE, GROUP BY, HAVING, ORDER BY, LIMIT, the usual aggregates and date functions, and no eval. Full engines were measured on #209 at 0.5 to 0.9 MB on the single-file artifact. Queries are saved and shared, results show as a table or a chart, and a saved query pins to a personal board and re-runs there. A viewer's tables have no cost, revenue, margin or invoice amounts.
+
 ## KPI tree for leadership (#208) (2026-12-17)
 
 Closes #208.
