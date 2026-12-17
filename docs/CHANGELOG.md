@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Claims desk (2026-12-18, Codex)
+
+#259 adds an Urgent filter for missed deadlines and deadlines under 72 hours away, earliest first. Switching claims clears unsaved case-specific fields.
+
 ## Network design: stocking flows kept apart (2026-12-18, agent team)
 
 Closes #253.
