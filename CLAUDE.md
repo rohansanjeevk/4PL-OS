@@ -12,10 +12,10 @@ Read `docs/ARCHITECTURE.md` before changing the kernel.
 - `pnpm build:artifact` – single-file `bundle.html` (Parcel + html-inline) for the Claude artifact
 - `pnpm test` – unit tests (Vitest): every file in `tests/logic` that imports `ok`/`done` from `./_ok`.
   The asserting checks are `worktest`, `metricstest`, `explaintest`, `billingtest`, `dndtest`, `valuetest`,
-  `processtest`, `stocktest`, `stresstest`, `consoltest`, `contracttest`, `precedenttest`, `livereadtest`, `dcsatest`, `alerttest`, `editest`, `iftmintest`, `auditexporttest`, `promisetest`, `claimstest`, `chaintest`, `docstest`, `clienttest`, `asktest`, `gapstest`, `monthtest`, `budgettest`, `qualitytest`, `opptest`, `carriertest`, `boardtest`, `simgaptest`, `opsnametest`, `customstest`, `latetest`, `capacitytest`, `selecttest`, `finaltest`, `tendertest`, `reviewtest`, `gaps99test`, `snapshottest`, `emissionstest`, `netchangetest`, `landedtest`, `quotetest`, `alloctest`, `servetest`, `paytest`, `compliancetest`, `clientcontracttest`, `channeltest`, `inventorytest`, `dockstest`, `onboardingtest`, `feedtest`, `portaltest`, `whtwintest`, `slottingtest`, `labourtest`, `boxtest`, `changestest`, `dqtest`, `sensortest`, `securetest`, `briefingtest`, `mforecasttest`, `scenariotest`, `mtargetstest`, `yardtest` (workspaces and My work; the
+  `processtest`, `stocktest`, `stresstest`, `consoltest`, `contracttest`, `precedenttest`, `livereadtest`, `dcsatest`, `alerttest`, `editest`, `iftmintest`, `auditexporttest`, `promisetest`, `claimstest`, `chaintest`, `docstest`, `clienttest`, `asktest`, `gapstest`, `monthtest`, `budgettest`, `qualitytest`, `opptest`, `carriertest`, `boardtest`, `simgaptest`, `opsnametest`, `customstest`, `latetest`, `capacitytest`, `selecttest`, `finaltest`, `tendertest`, `reviewtest`, `gaps99test`, `snapshottest`, `emissionstest`, `netchangetest`, `landedtest`, `quotetest`, `alloctest`, `servetest`, `paytest`, `compliancetest`, `clientcontracttest`, `channeltest`, `inventorytest`, `dockstest`, `onboardingtest`, `feedtest`, `portaltest`, `whtwintest`, `slottingtest`, `labourtest`, `boxtest`, `changestest`, `dqtest`, `sensortest`, `securetest`, `briefingtest`, `mforecasttest`, `scenariotest`, `mtargetstest`, `spendtest`, `yardtest` (workspaces and My work; the
   metrics catalogue; the change explainer and journey stages; client billing; demurrage and detention; value
   delivered; the process map; stock at risk; the stress test; the consolidation finder; the contract reader;
-  what worked last time; promise dates; the claims desk; the tamper-evident log; documents on the shipment; client updates; ask the OS; SLA edits, saved views and playbooks; the month-end forecast; the SLA budget; prediction quality; the opportunity finder; carrier scorecards; personal boards; the simulator's unreported steps; the cost of lateness; capacity limits; exact selection of moves; the untouched final test set; lane tenders; the review after each incident; alerts and the decision rules; lane SLAs and rates, credit notes and role permissions; projection snapshots; emissions per shipment for clients and tenders; what-if network changes; landed cost and duties; alerts and the decision rules; EDI files; booking messages out; quotes and the pipeline; the volume forecast and carrier allocations; cost to serve; paying carriers and cash; trade compliance; client contracts and quarterly reviews; alerts to Slack and Teams; inventory across sites; dock appointments; carrier and supplier onboarding; the analytics feed for BI tools; the client portal; the warehouse twin; slotting; labour planning; container choice; what changed this week; the data quality score; cargo sensors; load securing; the daily briefing; forecasts for every measure; the scenario room; targets on any measure; the yard and gate twin). A new one: import
+  what worked last time; promise dates; the claims desk; the tamper-evident log; documents on the shipment; client updates; ask the OS; SLA edits, saved views and playbooks; the month-end forecast; the SLA budget; prediction quality; the opportunity finder; carrier scorecards; personal boards; the simulator's unreported steps; the cost of lateness; capacity limits; exact selection of moves; the untouched final test set; lane tenders; the review after each incident; alerts and the decision rules; lane SLAs and rates, credit notes and role permissions; projection snapshots; emissions per shipment for clients and tenders; what-if network changes; landed cost and duties; alerts and the decision rules; EDI files; booking messages out; quotes and the pipeline; the volume forecast and carrier allocations; cost to serve; paying carriers and cash; trade compliance; client contracts and quarterly reviews; alerts to Slack and Teams; inventory across sites; dock appointments; carrier and supplier onboarding; the analytics feed for BI tools; the client portal; the warehouse twin; slotting; labour planning; container choice; what changed this week; the data quality score; cargo sensors; load securing; the daily briefing; forecasts for every measure; the scenario room; targets on any measure; freight spend and the market benchmark; the yard and gate twin). A new one: import
   `{ ok, done } from './_ok'`, call `ok(name, condition, detail?)` for each assertion and `done()` at the end
 - `pnpm check` / `pnpm check <name>` – runs one file in `tests/logic` as a script; the files that do not
   import `./_ok` are diagnostics that print findings, not tests
@@ -160,6 +160,27 @@ way as the third builder, with its own label.
 - Every other rule under "The third builder" holds for it: `claude/<issue>-<slug>` branches, `Closes #<issue>`,
   merging only its own pull requests once CI is green and the branch is up to date with `main`, never `--admin`,
   and staying out of migrations, secrets, deployment and Supabase or Cloudflare configuration.
+
+## Codex (ChatGPT)
+
+ChatGPT, working through its GitHub connector, is another builder. It labels its work **`codex`**.
+
+- **It marks what it takes** with the `codex` label plus `in progress`, and a comment on the issue saying Codex
+  (ChatGPT) took it. When it has no existing issue to take, it files one first with those labels.
+- **Branches** are `codex/<issue>-<slug>`. Its pull requests say `Closes #<issue>` and carry the `codex` label.
+- Every other rule under "The third builder" holds for it: merging only its own pull requests once CI is green and
+  the branch is up to date with `main` (merge `main` in, never rebase), squash merge, never `--admin`, never
+  pushing to `main`, and staying out of migrations, secrets and env files, deployment and Supabase or Cloudflare
+  configuration. A migration it adds is named in its pull request so the owner can apply it.
+- If its connector cannot add labels, comment or merge, it tells the owner, who claims or merges for it.
+
+## Claimed issues: every builder
+
+An issue is taken when it carries `in progress` or any builder label: `third builder`, `fourth builder`,
+`agent team` or `codex`. **Every builder, including the artifact and code sessions, skips an issue that another
+builder has taken**, and does not change files another builder's open pull request touches without saying so on
+that pull request. A builder that stops without finishing removes `in progress` and its own label, and says where it
+got to in a comment.
 
 ## Known gaps (as of the first export)
 
