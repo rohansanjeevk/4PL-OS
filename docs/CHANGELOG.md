@@ -17,6 +17,17 @@ Closes #180.
   demurrage, and the packing plan says there is no box to plan.
 - Defined as `boxCost` and `boxLeftover` in `kernel/metrics.ts`. Simulated rate cards stay labelled as such.
 - Tests: `boxtest` (45 assertions) and `boxchoice.spec.ts`.
+## 0.50.0 – slotting (2026-12-17)
+
+Published artifact version: `1797535624-a7c5`. Closes #175.
+
+- **Network → Warehouse twin → Slotting.** Where each item should sit: every bay of the site's layout at two levels, the floor and an upper level for items up to 20 kg a unit (an item whose weight is not known stays on the floor), one item per location.
+- **The proposal** puts the busiest items nearest the dock (picks a day from the site's stock records at 12 units a line) and an item's most frequent partner, when the two share at least a fifth of its orders, in the next location. Items beyond the layout's locations are left as they are, which the screen says.
+- **Walking per order** (out to the furthest item and back, over the site's orders of the last 90 days) is shown now and after, as an estimate. With no orders to judge by, items are not paired and the proposal is judged on the walk to an average pick. The twin runs the day with each slotting through a new `pickM` what-if.
+- **Approval**: a person approves the re-slot (`SLOTTING_APPROVED`); nothing moves from the page, and the moves become the current slotting only when recorded as done. With no slotting recorded, items are assumed in item-code order from the nearest location, which the screen says. A sample current slotting is sandbox only.
+- **Warehouse twin fixes**: a site whose stock records give under 200 lines a day uses typical volumes, keeping the site's own mix of busy and slow items, so practice stock no longer sizes a near-empty day.
+- Defined as `slotting` in `kernel/metrics.ts`. A step in the Setup tour.
+- Tests: `slottingtest` (25 assertions) and `slotting.spec.ts`.
 
 ## Feed keys for a scheduled refresh (2026-12-18, code session)
 

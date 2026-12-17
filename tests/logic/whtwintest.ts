@@ -57,8 +57,10 @@ ok('scaling a day keeps it ordered, and 100% leaves it as it was', scaleDay(big,
 
 // ---- sizing from stock records ----
 const pos = (site: string, sku: string, daily: number, inbound = 0): any => ({ site, sku, daily, inbound: inbound ? [{ at: Date.now() + 864e5, qty: inbound }] : [] });
-const v = volumeFrom([pos('BHW', 'a', 600, 3360), pos('BHW', 'b', 120), pos('BHW', 'c', 60), pos('BHW', 'd', 12), pos('BHW', 'e', 8), pos('GGN', 'a', 999)], 'BHW');
-ok('a day is sized from the site’s own dispatches, inbound and busiest items', v.basis === 'site records' && v.lines === Math.round(800 / 12) && v.pallets === Math.round(800 / 48) && Math.abs(v.fastShare - 600 / 800) < 1e-9);
+const v = volumeFrom([pos('BHW', 'a', 6000, 33600), pos('BHW', 'b', 1200), pos('BHW', 'c', 600), pos('BHW', 'd', 120), pos('BHW', 'e', 80), pos('GGN', 'a', 999)], 'BHW');
+ok('a day is sized from the site’s own dispatches, inbound and busiest items', v.basis === 'site records' && v.lines === Math.round(8000 / 12) && v.pallets === Math.round(8000 / 48) && Math.abs(v.fastShare - 6000 / 8000) < 1e-9);
+const thin = volumeFrom([pos('BHW', 'a', 60), pos('BHW', 'b', 12), pos('BHW', 'c', 6), pos('BHW', 'd', 1), pos('BHW', 'e', 1)], 'BHW');
+ok('records too thin to size a day give typical volumes, keeping the site’s mix of busy items', thin.basis === 'typical volumes' && thin.lines === TYPICAL_DAY.lines && Math.abs(thin.fastShare - 60 / 80) < 1e-9);
 ok('a site with no records uses typical volumes and says so', volumeFrom([pos('BHW', 'a', 10)], 'BHW').basis === 'typical volumes' && volumeFrom([], 'X').lines === TYPICAL_DAY.lines);
 
 // ---- setups ----
