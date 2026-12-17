@@ -13,6 +13,10 @@
 //   5. the digest is SHA-256 of the canonical JSON of the "shipments" array. It proves nothing on its own,
 //      because whoever changes the file can recompute it: compare it with the digest you were sent separately.
 //
+// The seals show that the log was not changed in the store after it was sealed. They are in this same file, so
+// a file changed after export, seals rewritten to match, passes these checks: only the digest sent separately
+// shows that.
+//
 // Usage: node tools/verify-log.mjs export.json     exit 0 when every check passes, 1 otherwise
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -72,4 +76,4 @@ if (bad || x.digest !== digest) {
   console.log(`FAILED: ${bad} shipment${bad === 1 ? '' : 's'} broken${x.digest !== digest ? ', digest mismatch' : ''}.`);
   process.exit(1);
 }
-console.log('PASSED: every link and seal matches.');
+console.log('PASSED: every link and seal matches. This proves the file you have only if its digest is the one you were sent.');
