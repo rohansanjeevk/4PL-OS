@@ -21,6 +21,10 @@ test('yard twin: a peak day with ranges, and what-ifs that change it', async ({ 
   await expect(table.getByRole('row')).toHaveCount(7);
   await expect(table).toContainText('Another door');
   await expect(table).toContainText('Tighter arrival windows');
+  // checked against recorded days (#252): the sample gate times are practice data
+  const bt = page.getByLabel('Twin against recorded days', { exact: true });
+  await expect(bt).toContainText('Practice data');
+  await expect(page.getByTestId('yard-bt-summary')).toContainText(/Not enough recorded days|inside the twin’s range on \d+ of \d+ days \(\d+% to \d+%\)/);
   const before = await page.getByTestId('yard-summary').innerText();
   await view.getByLabel('Trucks on the day').fill('80');
   await expect(page.getByTestId('yard-summary')).not.toHaveText(before);

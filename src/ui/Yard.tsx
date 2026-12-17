@@ -2,8 +2,24 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
-import type { DockState } from '@/kernel/docks';
-import { MIN_RECORDS, PEAK_FILL, fromRecords, okYard, peakTrucks, projectYard, simulate, typicalYard, type YardResult, type YardSetup, type YardWhatIf } from '@/kernel/yard';
+import { tzOffset, type DockState } from '@/kernel/docks';
+import {
+  BT_DAYS,
+  BT_MIN_DAYS,
+  BT_MIN_TRUCKS,
+  MIN_RECORDS,
+  PEAK_FILL,
+  backtest,
+  fromRecords,
+  okYard,
+  peakTrucks,
+  projectYard,
+  simulate,
+  typicalYard,
+  type YardResult,
+  type YardSetup,
+  type YardWhatIf,
+} from '@/kernel/yard';
 import type { Band } from '@/kernel/whtwin';
 import { Btn, cx } from './bits';
 import { Def } from './Explore';
@@ -15,6 +31,9 @@ const range = (b: Band, f: (v: number) => string) => (f(b.lo) === f(b.hi) ? f(b.
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 const hrs = (v: number) => `${v.toFixed(1)} h`;
 const n0 = (v: number) => String(Math.round(v));
+const gapMin = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${mins(Math.abs(v))}`;
+const gapH = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${hrs(Math.abs(v))}`;
+const dayOf = (site: string, t: number) => new Date(t + 12 * 36e5 + tzOffset(t, LOC[site]?.tz)).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 /** Network → Docks → Yard twin (#177): a peak day at one site's gate, yard and doors, simulated, with what-ifs. */
 export function YardView({ st, site, sites, setSite }: { st: DockState; site: string; sites: string[]; setSite: (s: string) => void }) {
@@ -49,6 +68,8 @@ export function YardView({ st, site, sites, setSite }: { st: DockState; site: st
     return list.map((c) => ({ ...c, r: simulate(x, c.w) }));
   }, [dock, yard, rec, trucks]);
   const base = cases[0].r;
+  const bt = useMemo(() => backtest(st, site, k.now, yard, rec), [st, site, k.now, yard, rec]);
+  const practice = k.workspace === 'sandbox';
   const save = async () => {
     if (!edit) return;
     if (!okYard(edit))
@@ -151,6 +172,70 @@ export function YardView({ st, site, sites, setSite }: { st: DockState; site: st
         </tbody>
       </table>
       <p className="mt-1 text-[12px] text-muted">Every figure here is simulated. Past closing is how long the doors work after the receiving hours end to finish the trucks on site.</p>
+
+      <h3 className="mt-5 text-[13px] font-semibold">
+        Checked against recorded days at {place(site)}
+        <Def name={OTHER_DEFINITIONS.yardBacktest.name} text={OTHER_DEFINITIONS.yardBacktest.definition} />
+      </h3>
+      <div aria-label="Twin against recorded days">
+        <p className="mt-1 max-w-[980px] text-muted">
+          The twin replays each of the last {BT_DAYS} days with at least {BT_MIN_TRUCKS} trucks fully recorded at the gate, with that day’s own appointments, beside what the gate measured. Simulated and measured are
+          shown side by side, never added.
+          {practice ? ' Practice data: these recorded days are simulated or sample gate times, not real ones.' : ''}
+        </p>
+        {!bt.enough ? (
+          <p className="mt-1" data-testid="yard-bt-summary">
+            Not enough recorded days: {bt.days.length} day{bt.days.length === 1 ? '' : 's'} with gate times for at least {BT_MIN_TRUCKS} trucks, {BT_MIN_DAYS} needed.
+          </p>
+        ) : (
+          <div className="tnum mt-2 flex flex-wrap gap-x-6 gap-y-1" data-testid="yard-bt-summary">
+            <span>
+              Waiting inside the twin’s range on{' '}
+              <b>
+                {bt.waitAgree.k} of {bt.waitAgree.n} days
+              </b>{' '}
+              ({pct(bt.waitAgree.lo)} to {pct(bt.waitAgree.hi)})
+            </span>
+            <span>
+              Detention inside on{' '}
+              <b>
+                {bt.detentionAgree.k} of {bt.detentionAgree.n} days
+              </b>{' '}
+              ({pct(bt.detentionAgree.lo)} to {pct(bt.detentionAgree.hi)})
+            </span>
+            <span>
+              Twin less measured: waiting <b>{range(bt.waitGapMin!, gapMin)}</b>, detention <b>{range(bt.detentionGapH!, gapH)}</b> a day
+            </span>
+          </div>
+        )}
+        {bt.days.length > 0 && (
+          <table className="mt-2 w-full max-w-[1000px]" aria-label="Recorded days">
+            <thead>
+              <tr className="border-b border-line text-left text-muted">
+                <th className="py-1 font-medium">Day</th>
+                <th className="text-right font-medium">Trucks</th>
+                <th className="text-right font-medium">Waiting measured</th>
+                <th className="text-right font-medium">Waiting simulated</th>
+                <th className="text-right font-medium">Detention measured</th>
+                <th className="text-right font-medium">Detention simulated</th>
+              </tr>
+            </thead>
+            <tbody>
+              {bt.days.map((d) => (
+                <tr key={d.day0} className="tnum border-b border-line2">
+                  <td className="py-1">{dayOf(site, d.day0)}</td>
+                  <td className="text-right">{d.trucks}</td>
+                  <td className="text-right">{mins(d.measuredWaitMin)}</td>
+                  <td className={cx('text-right', !d.waitInside && 'text-amber')}>{range(d.simWaitMin, mins)}</td>
+                  <td className="text-right">{hrs(d.measuredDetentionH)}</td>
+                  <td className={cx('text-right', !d.detentionInside && 'text-amber')}>{range(d.simDetentionH, hrs)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {bt.days.length > 0 && <p className="mt-1 text-[12px] text-muted">Amber: the measured figure is outside the twin’s 10% to 90% range that day.{practice ? ' Measured here means the practice gate times.' : ''}</p>}
+      </div>
 
       <h3 className="mt-5 text-[13px] font-semibold">The yard at {place(site)}</h3>
       {msg && <div className={cx('mt-1', msg.ok ? 'text-ok' : 'text-red')}>{msg.t}</div>}
