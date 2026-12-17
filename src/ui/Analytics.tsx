@@ -843,7 +843,7 @@ function Report({ a, f }: { a: A; f: Filter }) {
 }
 
 // tiny markdown renderer for our own generated report (headings, tables, paragraphs) — text only, no HTML
-function ReportPreview({ md }: { md: string }) {
+export function ReportPreview({ md }: { md: string }) {
   const blocks: React.ReactNode[] = [];
   const lines = md.split('\n');
   let i = 0;
@@ -882,7 +882,8 @@ function ReportPreview({ md }: { md: string }) {
         </table>,
       );
       continue;
-    } else if (l.trim()) blocks.push(<p key={i} className="mb-2 text-[13.5px] leading-relaxed">{l}</p>);
+    } else if (/^_.+_$/.test(l.trim())) blocks.push(<p key={i} className="mb-2 text-[13.5px] italic leading-relaxed text-muted">{l.trim().slice(1, -1)}</p>);
+    else if (l.trim()) blocks.push(<p key={i} className="mb-2 text-[13.5px] leading-relaxed">{l}</p>);
     i++;
   }
   return <>{blocks}</>;

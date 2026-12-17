@@ -8,7 +8,7 @@
 //   payment run    payables picked by due date, drafted, then approved or voided by an admin. An invoice sits
 //                  in at most one live run. Approved, it counts as leaving on the run's pay date
 //   receivable     an approved client invoice: its total less approved credit notes (with their GST), due the
-//                  approval date plus the client's terms (45 days unless set), less receipts recorded
+//                  approval date plus the client's terms (45 days unless set here or in the client's contract), less receipts recorded
 //   ageing         what is outstanding by how far past due: not due, 1 to 30 days, 31 to 60, over 60
 //   cash by week   money due out and in for each of the coming weeks, all measured from approved documents.
 //                  Freight delivered but not yet invoiced is an estimate with no due date, so it is shown as
@@ -18,6 +18,7 @@ import type { InvoiceState } from './audit';
 import { conv } from './audit';
 import type { ClientInvoiceState } from './billing';
 import { weekStart, WEEK } from './allocation';
+import { cleanTerms } from './clientcontract';
 
 const D = 864e5;
 export const DEFAULT_TERMS = { carrier: 30, client: 45 };
@@ -79,8 +80,15 @@ export function projectPay(events: KernelEvent[], invoices: InvoiceState[], clie
   let heldInr = 0,
     held = 0,
     inReview = 0;
-  const termEvents = events.filter((e) => e.type === 'PAY_TERMS_SET') as Ev<'PAY_TERMS_SET'>[];
-  for (const e of termEvents) if (e.days >= 0 && e.days <= 365) terms[e.scope][e.key] = Math.round(e.days);
+  // terms set here and the payment terms in a client's contract (#126), in the order they were recorded: the later one holds
+  for (const e of events) {
+    if (e.type === 'PAY_TERMS_SET') {
+      if (e.days >= 0 && e.days <= 365) terms[e.scope][e.key] = Math.round(e.days);
+    } else if (e.type === 'CLIENT_CONTRACT_SET') {
+      const d = e.terms ? cleanTerms(e.terms).paymentDays : undefined;
+      if (d != null) terms.client[e.clientId] = d;
+    }
+  }
   for (const i of invoices) {
     if (i.status === 'Approved' || i.status === 'Exported') {
       const amt = conv(i.approvedAmount ?? i.total, i.ccy, 'INR');

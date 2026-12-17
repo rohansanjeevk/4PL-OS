@@ -214,11 +214,13 @@ export function tours(k: KernelApi): Tour[] {
   const clients: Tour = {
     id: 'clients',
     title: 'Clients',
-    blurb: 'What each client sees: tracking with emissions, delay notices a person approves, the weekly summary and the report pack.',
+    blurb: 'What each client sees: tracking with emissions, delay notices a person approves, the weekly summary, the client’s contract and quarterly review, and the report pack.',
     steps: [
       { title: 'The client’s view', body: 'Exactly what a client would see: their shipments, the latest update and estimated CO2e. No costs or margin ever appear here.', route: 'clients', click: ['Tracking'], target: 'Client tracking view', status: needData },
       { title: 'Delay notices', body: 'When a shipment will be late, a notice is drafted. A person reads it and sends it or skips it with a reason; nothing goes to a client on its own.', route: 'clients', click: ['Delay notices'], target: 'Delay notices' },
       { title: 'The weekly summary', body: 'Delivered, in transit, late and on-time rate with its range, the week’s emissions as an estimate, and the notices sent. Drafted by Claude or by rules, approved by a person.', route: 'clients', click: ['Weekly summary'], target: 'Weekly summary' },
+      { title: 'The client’s contract', body: 'What was agreed with each client: when a delivery counts as late, the on-time target, the late-delivery penalty, payment terms and the end date. Paste the agreement and each term is read with the passage it came from; an admin saves it. The allowances then apply to that client’s shipments everywhere, penalties are worked out from recorded deliveries, and a credit note is drafted for a person to approve.', route: 'clients', click: ['Contract'], target: 'Client contract' },
+      { title: 'The quarterly review', body: 'One client’s quarter against its own contract: on time with its range against the target, late deliveries, exceptions, penalties and what has been credited. No cost or margin. You share it yourself; nothing is sent from here.', route: 'clients', click: ['Quarterly review'], target: 'Quarterly review' },
       { title: 'The report pack', body: 'A client’s quarter on one page: service, exceptions, lanes and emissions, ready to share.', route: 'analytics', click: ['Client report pack'], target: 'Client report pack' },
     ],
   };

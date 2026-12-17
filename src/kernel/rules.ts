@@ -1,6 +1,6 @@
 import type { ExceptionState, KernelEvent, Mode, Severity, ShipmentState } from './types';
 import { CLIENT, LOC, MILESTONE_LABEL } from './ref';
-import { CLIENT_PROFILES, MODE_SLA, legSla, shipLaneOverride } from './sla';
+import { CLIENT_PROFILES, MODE_SLA, clientLateH, legSla, podHours, shipLaneOverride } from './sla';
 import { H } from './ids';
 import { active } from './config';
 
@@ -40,7 +40,7 @@ export const RULES: Rule[] = [
     name: 'Delivery ETA drift',
     evaluate(s) {
       if (s.actualDelivery) return [];
-      const lim = shipLaneOverride(s)?.etaDriftH ?? active().rules.etaDriftH[primaryMode(s)] ?? MODE_SLA[primaryMode(s)].etaDriftH;
+      const lim = clientLateH(s) ?? shipLaneOverride(s)?.etaDriftH ?? active().rules.etaDriftH[primaryMode(s)] ?? MODE_SLA[primaryMode(s)].etaDriftH;
       if (s.driftH <= lim) return [];
       const sev: Severity = s.driftH > lim * 6 ? 'critical' : s.driftH > lim * 3 ? 'high' : 'medium';
       return [
@@ -196,7 +196,7 @@ export const RULES: Rule[] = [
     name: 'Proof of delivery missing',
     evaluate(s, now) {
       if (!s.actualDelivery || s.podUploaded) return [];
-      const lim = CLIENT_PROFILES[CLIENT[s.plan.clientId]?.sla ?? 'standard'].podH * H;
+      const lim = podHours(s.plan.clientId, CLIENT[s.plan.clientId]?.sla ?? 'standard') * H;
       if (now - s.actualDelivery <= lim) return [];
       return [
         {

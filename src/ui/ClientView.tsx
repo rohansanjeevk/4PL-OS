@@ -8,8 +8,10 @@ import { delayNoticeByRules, noticeAfterH, noticesDue, rewritePrompt, trackingVi
 import { primaryMode } from '@/kernel/analytics';
 import { Btn, cx, Empty, ModeIcon } from './bits';
 import { abs, day } from './format';
+import { renewals } from '@/kernel/clientcontract';
+import { ContractTab, ReviewTab } from './ClientContracts';
 
-type Tab = 'tracking' | 'notices' | 'weekly' | 'log';
+type Tab = 'tracking' | 'notices' | 'weekly' | 'log' | 'contract' | 'review';
 const lateText = (h: number) => (Math.abs(h) < 1 ? 'on plan' : `${h > 0 ? '+' : '−'}${Math.abs(h) >= 48 ? `${(Math.abs(h) / 24).toFixed(1)} d` : `${Math.round(Math.abs(h))} h`}`);
 
 /** Client updates: what a client sees of its own shipments, and the notices drafted for a person to approve. */
@@ -21,6 +23,7 @@ export function ClientView() {
   const due = useMemo(() => noticesDue(k.list, clientId, k.notices), [k.list, clientId, k.notices]);
   const log = k.notices.filter((n) => n.clientId === clientId);
   const sim = k.workspace === 'sandbox';
+  const renewDue = renewals(k.clientContracts, Date.now()).some((r) => r.clientId === clientId && r.state !== 'ok');
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-4 py-2">
@@ -39,6 +42,8 @@ export function ClientView() {
               ['notices', `Delay notices${due.length ? ` (${due.length} to review)` : ''}`],
               ['weekly', 'Weekly summary'],
               ['log', `Sent log (${log.length})`],
+              ['contract', `Contract${renewDue ? ' (renewal due)' : ''}`],
+              ['review', 'Quarterly review'],
             ] as [Tab, string][]
           ).map(([t, label]) => (
             <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', tab === t ? 'bg-sel font-medium' : 'text-muted hover:bg-hover')}>
@@ -48,14 +53,18 @@ export function ClientView() {
         </div>
         <span className="ml-auto text-[12px] text-muted">Nothing here is sent automatically: a person approves every message.</span>
       </div>
-      {sim && <div className="border-b border-line bg-amber/10 px-4 py-1.5 text-[12px]">Practice data: these shipments are simulated. Drafts made here say so.</div>}
-      <div className="scroll-y min-h-0 flex-1">
+      {sim && tab !== 'contract' && tab !== 'review' && <div className="border-b border-line bg-amber/10 px-4 py-1.5 text-[12px]">Practice data: these shipments are simulated. Drafts made here say so.</div>}
+      <div className={cx('min-h-0 flex-1', tab !== 'review' && 'scroll-y')}>
         {tab === 'tracking' ? (
           <Tracking rows={rows} clientId={clientId} />
         ) : tab === 'notices' ? (
           <Notices due={due} clientId={clientId} />
         ) : tab === 'weekly' ? (
           <WeeklyTab clientId={clientId} />
+        ) : tab === 'contract' ? (
+          <ContractTab clientId={clientId} />
+        ) : tab === 'review' ? (
+          <ReviewTab clientId={clientId} />
         ) : (
           <Log clientId={clientId} />
         )}
