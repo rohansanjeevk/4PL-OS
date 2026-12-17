@@ -3,15 +3,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Backend } from '@/kernel/store';
-import { memberships, supabaseBackend, supabaseClient, supabaseConfig, type Membership } from '@/kernel/providers/supabase';
+import { clientMemberships, memberships, supabaseBackend, supabaseClient, supabaseConfig, type ClientMembership, type Membership } from '@/kernel/providers/supabase';
 import { setSampleProvider } from '@/kernel/ai';
 import { claudeProxy } from '@/kernel/providers/claude-proxy';
 import { Btn } from './bits';
+import { ClientPortal } from './ClientPortal';
 
 type State =
   | { s: 'checking' }
   | { s: 'signed-out' }
   | { s: 'no-team'; email: string }
+  | { s: 'portal'; email: string; members: ClientMembership[] }
   | { s: 'error'; message: string }
   | { s: 'ready'; backend: Backend };
 
@@ -22,7 +24,11 @@ async function open(sb: SupabaseClient): Promise<State> {
   const user = data.session?.user;
   if (!user) return { s: 'signed-out' };
   const ms = await memberships(sb);
-  if (!ms.length) return { s: 'no-team', email: user.email ?? '' };
+  if (!ms.length) {
+    // a client user (#12) is never a team member: they get the client portal, which reads only their client's copy
+    const cms = await clientMemberships(sb);
+    return cms.length ? { s: 'portal', email: user.email ?? '', members: cms } : { s: 'no-team', email: user.email ?? '' };
+  }
   let saved: string | null = null;
   try {
     saved = localStorage.getItem(TEAM_KEY);
@@ -54,7 +60,7 @@ export function SignInGate({ children }: { children: (backend?: Backend) => Reac
     let alive = true;
     const check = () =>
       open(sb)
-        .then((st) => alive && setState((prev) => (prev.s === 'ready' && st.s === 'ready' ? prev : st)))
+        .then((st) => alive && setState((prev) => ((prev.s === 'ready' && st.s === 'ready') || (prev.s === 'portal' && st.s === 'portal') ? prev : st)))
         .catch((e) => alive && setState({ s: 'error', message: e?.message ?? String(e) }));
     void check();
     const { data } = sb.auth.onAuthStateChange((event) => {
@@ -68,6 +74,17 @@ export function SignInGate({ children }: { children: (backend?: Backend) => Reac
 
   if (!sb) return <>{children(undefined)}</>;
   if (state.s === 'ready') return <>{children(state.backend)}</>;
+  if (state.s === 'portal')
+    return (
+      <ClientPortal
+        sb={sb}
+        members={state.members}
+        email={state.email}
+        onSignOut={() => {
+          void sb.auth.signOut().then(() => location.reload());
+        }}
+      />
+    );
   return (
     <div className="flex min-h-screen items-center justify-center bg-bg p-6 text-ink">
       <div className="w-[min(420px,100%)] rounded-[6px] border border-line bg-raise p-5">

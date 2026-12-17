@@ -2,6 +2,23 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Client portal (2026-12-17, third builder)
+
+Part of #12: the client half. Standalone only, signed in to Supabase; the Claude artifact has no client users.
+
+- **A client user who signs in gets their own client's page** in place of the app: their shipments in transit
+  and delivered, with planned and expected delivery, how far each is from plan, the latest and next step, their
+  references, proof of delivery and estimated emissions, with a search and a filter.
+- **Figures with their ranges**: the on-time rate and the median delivery against plan for the last 90 days, and
+  the emissions of those shipments marked as an estimate, all from the app's own measures.
+- **Updates from the team**: the delay notices and weekly summaries a person approved for this client.
+- **A CSV download** of the shipments, with the columns the analytics feed gives a client.
+- It reads only the client-safe copy of the live log for that client and updates as new steps arrive. It writes
+  nothing and shows no money, carrier rates, exceptions, other clients or practice data.
+- Carrier pages (milestones and tender answers) are still to come: they need a decision on carrier accounts.
+- New `kernel/portal.ts` and `ui/ClientPortal.tsx`; sign-in routes client users there. Tests: `portaltest`,
+  `tests/backend/portal.test.ts` and `tests/backend/portal.spec.ts` (against local Supabase in CI).
+
 ## Analytics feed for BI tools (2026-12-17, third builder)
 
 Closes #37. Standalone only: the Claude artifact has no server to serve it.

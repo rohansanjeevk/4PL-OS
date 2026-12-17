@@ -32,7 +32,15 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
-- **2026-12-17 · third builder** – #37 analytics feed for BI tools (pull request). **New Edge Function `feed`**
+- **2026-12-17 · third builder** – #12 client portal, client half (pull request; the carrier half waits on the
+  owner's decision on carrier accounts, so #12 stays open). **Changed sign-in**: `ui/SignIn.tsx` now checks
+  `client_members` when a person has no `memberships`, and shows `ui/ClientPortal.tsx` in place of the app; the
+  kernel never starts for them. New in `kernel/providers/supabase.ts`: `clientMemberships(sb)` and
+  `clientEvents(sb, team, client)`. New `kernel/portal.ts` (`portalView`, `portalCsv`, `portalEvents`,
+  `withRange`). Bundle size grows by about 23 KB, since `kernel/feed.ts` is now in the app for the CSV. No new
+  event types, no `KernelApi` change and no migration. `ui/Analytics.tsx` still says reporting reaches clients
+  "until the client portal arrives": the artifact session may want to reword it (the portal is standalone only).
+- **2026-12-17 · third builder** – #37 analytics feed for BI tools (merged, #171). **New Edge Function `feed`**
   (`server/feed/edge.ts`, built by `pnpm build:worker` into `supabase/functions/feed/feed.mjs`; deploy with
   `pnpm dlx supabase@3.6.0 functions deploy feed --use-api`; the `deploy:worker` script is unchanged). It reads with
   the caller's token only, no service role. New `kernel/feed.ts`. `Measure` in `metrics.ts` gains optional

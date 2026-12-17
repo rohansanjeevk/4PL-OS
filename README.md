@@ -31,7 +31,7 @@ is where the data lives, how Claude is reached, and what can run with no browser
 | Files from partners | Paste or upload on the intake screen | EDI and file drops: IFTSTA and X12 214 status, INVOIC, X12 210 and CSV invoices in; IFTMIN booking requests written to an outbox (nothing is sent) |
 | Carrier tracking | Simulated | Connectors to ocean carriers' DCSA Track & Trace APIs, switched on per carrier by its key |
 | Alerts | On screen | Approve and reject links per person (held until an email provider is chosen); a team Slack or Teams channel and each person's own alert settings |
-| Clients | Client updates shows what a client would see | Client organisations read only an allowlisted copy of their own live events; the portal screens are still to come (#12) |
+| Clients | Client updates shows what a client would see | A client user who signs in gets the client portal: their own live shipments, figures and approved updates, from an allowlisted copy of their events. Carrier pages are still to come (#12) |
 | Built by | The artifact session (Claude in the browser), which also publishes | The code session (Claude Code), behind the same seams |
 
 Both forms keep a **sandbox** (simulated shipments for practice) apart from the **live** workspace, and no
@@ -247,6 +247,22 @@ client user goes in `client_members` instead (one client per person per team), a
   `insert into client_members (team_id, user_id, client_id) values ('<team id>', '<user id>', 'KES');`.
   Team members can read every client's copy, to preview what a client sees.
 - The Claude artifact's shared store has no such separation: the portal runs only on Supabase.
+
+**The client portal** (#12). A client user signs in on the same address with the same emailed link and gets
+their client's page in place of the app (`ui/ClientPortal.tsx`, `kernel/portal.ts`). It reads only
+`client_events`, and holds nothing a client should not see:
+
+- their shipments, in transit and delivered, with the planned and expected delivery, how far each is from plan,
+  the latest and next step, their references, proof of delivery when it arrived, and estimated emissions;
+- the on-time rate and the median delivery against plan for the last 90 days, each with its range, and the
+  emissions of those shipments as an estimate: the app's own measures, from `metrics.ts`;
+- the delay notices and weekly summaries the team approved for them;
+- a CSV download of the shipments, with the same columns as the analytics feed gives a client.
+
+It updates as new steps arrive. It writes nothing, shows no money, carrier rates, exceptions or other
+clients, and never shows practice data. Place names come from the built-in reference list, and on time uses
+each mode's grace without the team's own SLA changes or orders' required dates, which a client cannot read. A
+person in both `memberships` and `client_members` gets the app, not the portal.
 
 ## Claude API proxy
 
