@@ -196,9 +196,8 @@ against the team, with no person (`unattended`). Without a key, or past the budg
 rules. Evolution does not run here: a run takes minutes, and an Edge Function stops at 150 seconds.
 
 Every run writes one row per team to `worker_runs` (admins read their team's). `GET` on the function is an
-open health check (when the last run was, and whether it failed, with no team data), and the **Worker
-health** workflow checks it every three hours, so a failure becomes a failed GitHub workflow, which GitHub
-emails to the owner. It runs once the repository variable `WORKER_SCHEDULED` is `true`.
+open health check (when the last run was, and whether it failed, with no team data), watched by the
+**Monitor** workflow (below).
 
 Setting it up (done once; the code session does this with the owner's Supabase sign-in):
 
@@ -283,6 +282,36 @@ of them speak DCSA Track & Trace 2.2, so it is one connector with a small entry 
 The tests run the worker against the local Supabase and a stub of the Claude API (`pnpm test:backend`).
 There is no hosted preview of the worker: the free plan allows two active projects. The local stack is its
 preview.
+
+## Production basics
+
+### Monitoring
+
+The **Monitor** workflow (`.github/workflows/monitor.yml`, issue #108) checks every 30 minutes, through open
+endpoints that carry no team data:
+
+- the page answers;
+- the Claude proxy is on and had at most 5 failed calls in the last hour (`GET /api/ai?health=1`);
+- the approve/reject function answers an unknown link with 404, which also proves it reaches the database;
+- the worker ran in the last 45 minutes, its last run was fine, and it failed at most twice in 24 hours
+  (once the repository variable `WORKER_SCHEDULED` is `true`).
+
+A failure fails the run, which GitHub emails to the owner, and opens an issue labelled `incident` (or comments
+on the open one), so every session sees it. Errors inside the page itself are not reported yet.
+
+### The log for an auditor
+
+`logExport(team, shipments)` in `kernel/chain.ts` puts every shipment's chained history and seals in one file,
+with a digest of it all. Send the digest separately from the file (in the email or ticket): the file proves
+itself consistent, and the digest shows it is the file you sent. The auditor runs, with only Node 18:
+
+```bash
+node tools/verify-log.mjs export.json
+```
+
+The script uses none of the app's code and spells out every rule it checks. It names the first link that no
+longer matches, catches a changed event even when its links were recomputed (the seal still holds the old
+ones), and reports events recorded after their shipment's latest seal, which no seal protects yet.
 
 ## Where things are
 

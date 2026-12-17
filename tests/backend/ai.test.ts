@@ -183,6 +183,16 @@ describe.skipIf(!run)('Claude proxy against Supabase and a stub Claude API', () 
     expect(wipe.data ?? []).toEqual([]);
   });
 
+  test('the monitor reads counts of the last hour, with no team data (?health=1)', async () => {
+    const plain = await (await handle(new Request('http://x/api/ai'), env)).json();
+    expect(plain).not.toHaveProperty('errorsLastHour');
+    const h = await (await handle(new Request('http://x/api/ai?health=1'), env)).json();
+    expect(h).toMatchObject({ enabled: true });
+    expect(h.callsLastHour).toBeGreaterThanOrEqual(3);
+    expect(typeof h.errorsLastHour).toBe('number');
+    expect(Object.keys(h).sort()).toEqual(['callsLastHour', 'enabled', 'errorsLastHour', 'images', 'model']);
+  });
+
   test('the daily budget is enforced before Claude is called', async () => {
     const before = calls.length;
     const s = await proxy('ben', teams[0]);
