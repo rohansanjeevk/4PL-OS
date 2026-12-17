@@ -2,6 +2,23 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## True 3D loading with handling rules (2026-12-17, third builder)
+
+Closes #178. Both forms of the product.
+
+- **Logistics → Loading has a 3D loading plan** under the column plan, for the same goods. Every package is placed
+  as a box: a this-side-up package only turns on the floor, other cartons may lie on any face, nothing goes on a
+  fragile or no-stacking package, no package carries more than its stacking limit allows, and each package off the
+  floor rests on at least 75% of its base. Handling rules for the demo SKUs are sample figures.
+- **Multi-stop loads unload in order**: stops are taken by the earliest required date, the last stop's goods go in
+  first, and nothing for a later stop stands between an earlier stop's goods and the doors.
+- **Centre of gravity, axle loads and container balance** are measured the same way as the column plan, and the
+  block is moved back from the front when that keeps a truck's front axle within its allowance.
+- **Compared with the column plan**: units, volume used and floor used side by side, and which plan to load by.
+  The 3D plan is kept only when it places everything in no more units; otherwise the column plan stands, with why.
+- **A 3D view you can turn**, step through by loading order, and a loading sheet (step, order, package, turn,
+  position, handling) to print. Securing still follows the column plan.
+- Tests check each rule against plans and against deliberately broken plans.
 ## What explains a measure (2026-12-18, agent team)
 
 Closes #202.
