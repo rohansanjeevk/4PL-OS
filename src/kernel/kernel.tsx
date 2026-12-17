@@ -9,7 +9,7 @@ import { evtId, hash, H, D } from './ids';
 import { LOC } from './ref';
 import { toEvents, type Candidate, type StagingItem } from './intake';
 import type { MilestoneCode } from './types';
-import { buildEquipment, nextToTender, projectOrders, scorecards, simResponse, tenderEvent, type LoadState, type Order, type OrderState, type Ranked, type Scorecard, type TenderState } from './orders';
+import { buildEquipment, oneClient, nextToTender, projectOrders, scorecards, simResponse, tenderEvent, type LoadState, type Order, type OrderState, type Ranked, type Scorecard, type TenderState } from './orders';
 import { bookLegs } from './sim';
 import { setFx, type Ccy } from './orders';
 import { practiceHistory } from './precedent';
@@ -1189,13 +1189,14 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       if (wsRef.current === 'live') opts = { simulated: false, autopilot: false }; // real carriers answer real tenders
       const t = Date.now();
       const os = orderIds.map((id) => ord.orders.get(id)!).filter(Boolean);
+      const clientId = oneClient(os); // one client per load (#106)
       const wt = os.reduce((a, o) => a + o.weightKg, 0);
       const vol = os.reduce((a, o) => a + o.volumeCbm, 0);
       const d = new Date(t);
       const id = `L${hash(`${orderIds.join(',')}:${t}`).slice(0, 9).toUpperCase()}`;
       const ref = `LD-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(ord.loads.size + 1).padStart(4, '0')}`;
       const startAt = Math.max(t + 2 * H, ...os.map((o) => o.readyAt));
-      const ev = { id: evtId('manual', id, 'PLANNED'), aggregateId: id, shipmentId: id, type: 'LOAD_PLANNED', load: { id, ref, clientId: os[0].clientId, orderIds, laneId, equipment: buildEquipment(laneId, wt, vol), startAt, simulated: opts.simulated, autopilot: opts.autopilot }, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent;
+      const ev = { id: evtId('manual', id, 'PLANNED'), aggregateId: id, shipmentId: id, type: 'LOAD_PLANNED', load: { id, ref, clientId, orderIds, laneId, equipment: buildEquipment(laneId, wt, vol), startAt, simulated: opts.simulated, autopilot: opts.autopilot }, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent;
       await writeEvent(ev);
       if (opts.autopilot) {
         const load = projectOrders([...events, ev], shipments, t).loads.get(id)!;
@@ -1282,6 +1283,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const record = useCallback(
     async (e: { type: string } & Record<string, unknown>, area: string, key: string) => {
+      // these names belong to every event: a payload field with one of them would be silently overwritten
+      const clash = ['id', 'aggregateId', 'shipmentId', 'occurredAt', 'recordedAt', 'source', 'actor', 'ws'].find((f) => f in e);
+      if (clash) throw new Error(`A module event may not carry a field named ${clash}.`);
       const t = Date.now();
       await writeEvent({ ...e, id: evtId('manual', area, key, e.type), aggregateId: `_${area}:${key}`, shipmentId: `_${area}`, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as unknown as KernelEvent);
     },

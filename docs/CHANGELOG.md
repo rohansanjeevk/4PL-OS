@@ -2,6 +2,27 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.43.0 – trade compliance (2026-12-17)
+
+Published artifact version: `1797493182-2195`. Closes #125.
+
+- **Screening.** The client, the carriers of the legs and the shipper and consignee read from documents are compared with a denied-party list behind a new seam, `sources.denied`. A name close to an entry (three quarters of its words, ignoring company suffixes) is a possible match, not a finding: the shipment is on hold until an admin clears the match with a reason. The built-in list holds made-up names for the sandbox; live shipments are not screened against it and the screen says no list is connected.
+- **Origin and duty.** Certificates of origin are a document kind, with the country of origin read from them. Where the duty table has a lower basic duty for that origin under a trade agreement (sample agreements in the sandbox), the estimated saving is shown; without a certificate the goods do not qualify and the possibility is shown instead.
+- **Indian road papers.** Unfinished road legs inside India are checked for an e-way bill that is present, unexpired and valid to the expected arrival, and an attached commercial invoice for its e-invoice reference (IRN), which the document reader now takes.
+- Shown on each shipment's Documents tab and, for everything in flight, in Audit → Compliance. Defined as `tradeCompliance` in `kernel/metrics.ts`; `dutyOn` in `kernel/landed.ts` is the one duty formula. Added to the map of inputs and the guide.
+- `KernelApi.record` now refuses a payload field named like a base event field (`shipmentId`, `source`, `actor`…), which would be silently overwritten.
+- Tests: `compliancetest` (25 assertions) and `compliance.spec.ts`.
+
+## Client organisations: separate data per client (2026-12-17, code session)
+
+Closes #106.
+- **Client users are not team members.** They go in a new table, `client_members` (one client per person per team, managed by admins). Every existing policy keys on `memberships`, so they start with no access to documents, runs, files, alerts or members.
+- **What they read** is `client_events`: a copy of the event log made by a trigger on `docs` from an allowlist. Live events only, four types (shipment created, milestones, proof of delivery, approved client notices), each rebuilt from named fields, with open maps cut to named keys. Costs, rates, tenders, invoices, billing, margin, notes and actors never enter (rules 8 and 11).
+- **Ownership** comes from each shipment's creation (`shipment_clients`), not from stamping every writer. A notice naming the wrong client for its shipment is dropped. `rebuild_client_events(team)` adds events stored before their shipment's creation (it never deletes: realtime delete notices skip row-level security and would name other clients' rows); the migration backfills existing teams.
+- **The event log comes first:** a failure in the copy is logged as a warning and never blocks a write (fractional timestamps, found by the tests, are handled).
+- **One client per load.** `planLoad` now refuses orders of two clients in one load (`oneClient` in `orders.ts`); the Orders screen already did, the kernel did not.
+- **Tests.** `tests/backend/client.test.ts`: the Claude proxy refuses a client user (403); a client user reads nothing of nine team tables or the file folder, reads only their own client's live events with every key checked against the allowlist, cannot write, move to another client or rebuild; new events arrive as written; team members see every client.
+
 ## 0.42.0 – paying carriers and cash (2026-12-17)
 
 Published artifact version: `1797492772-23a8`. Closes #124.

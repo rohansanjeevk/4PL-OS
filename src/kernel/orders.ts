@@ -103,6 +103,14 @@ export function unitCapacityKg(eq: Equipment): number {
   return 0;
 }
 
+/** A load, and so a shipment, belongs to one client: a client portal shows a shipment's orders and lines to
+ *  that client only (#106), so orders of two clients never share a load. */
+export function oneClient(orders: { clientId: string }[]): string {
+  const ids = [...new Set(orders.map((o) => o.clientId))];
+  if (ids.length !== 1) throw new Error(ids.length ? `A load holds one client's orders; these belong to ${ids.join(', ')}.` : 'No orders to plan.');
+  return ids[0];
+}
+
 export function buildEquipment(laneId: string, weightKg: number, volumeCbm: number): Equipment {
   const lane = laneById(laneId);
   const modes = lane.legs.map((l) => l.mode);
