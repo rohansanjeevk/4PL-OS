@@ -1,6 +1,7 @@
 // Store adapter: one interface over the shared artifact database, with an
 // in-browser fallback so the OS still runs where the shared store isn't available.
 import type { ChannelKind, ChannelStatus, MyAlert, NotifyPrefs } from './alertsettings';
+import type { FeedKey, NewFeedKey } from './feedkeys';
 
 export interface RawDoc {
   id: string;
@@ -36,6 +37,15 @@ export interface Backend {
     myPrefs: () => Promise<NotifyPrefs | null>;
     savePrefs: (p: NotifyPrefs) => Promise<void>;
     myAlerts: (limit: number) => Promise<MyAlert[]>;
+  };
+  /** Optional: feed keys for a scheduled refresh of the analytics feed (#191, server side #173), for the Supabase
+   * provider only and admins only (the database refuses anyone else). `create` returns the key once; it is never
+   * stored or read back. `feedUrl` is the address to paste into Power BI, or null when the project URL is unknown. */
+  feedKeys?: {
+    list: () => Promise<FeedKey[]>;
+    create: (k: NewFeedKey) => Promise<string>;
+    revoke: (id: string) => Promise<void>;
+    feedUrl: (client?: string | null) => string | null;
   };
 }
 
