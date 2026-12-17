@@ -328,16 +328,19 @@ on the open one), so every session sees it. Errors inside the page itself are no
 ### The log for an auditor
 
 `logExport(team, shipments)` in `kernel/chain.ts` puts every shipment's chained history and seals in one file,
-with a digest of it all. Send the digest separately from the file (in the email or ticket): the file proves
-itself consistent, and the digest shows it is the file you sent. The auditor runs, with only Node 18:
+with a digest of it all. **Send the digest separately from the file** (in the email or ticket): the file only
+proves itself consistent, and the digest is what shows it is the file you sent. The auditor runs, with only
+Node 18:
 
 ```bash
 node tools/verify-log.mjs export.json
 ```
 
 The script uses none of the app's code and spells out every rule it checks. It names the first link that no
-longer matches, catches a changed event even when its links were recomputed (the seal still holds the old
-ones), and reports events recorded after their shipment's latest seal, which no seal protects yet.
+longer matches, catches a changed event whose links alone were recomputed (the seal still holds the old ones),
+and reports events recorded after their shipment's latest seal. What the seals protect is the log in the store:
+a change made there after sealing shows. They travel in the same file, so whoever changes the file after export
+can rewrite them too; that, and a removed shipment, show only as a digest different from the one you were sent.
 
 ## Where things are
 
