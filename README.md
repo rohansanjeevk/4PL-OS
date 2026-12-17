@@ -124,7 +124,7 @@ otherwise.
 | What explains it | Which of carrier, lane, ports, pick-up weekday, mode, order size and booking lead time explain on-time, transit or cost once the others are held fixed, each effect with its range, and a plain summary ("late more because of the port than the carrier") |
 | Prediction quality | How good the arrival estimates and the twin's ranges have been |
 | Opportunity finder and carrier scorecards | Where money or time is being lost, and how each carrier performs |
-| Emissions | CO2e per shipment and leg on the ISO 14083 and GLEC structure, for clients and in tenders; a report per client with its range, intensity targets, and what moving freight to another mode would save |
+| Emissions | CO2e per shipment and leg on the ISO 14083 and GLEC structure, for clients and in tenders; a report per client with its range, intensity targets, what moving freight to another mode would save, and a pathway of levers to a client's target |
 | Client report packs | A client's period on one page, created as a document a person shares |
 | What changed this week | Every measure checked across every client, lane, carrier and port each week; only changes too large to be chance are listed, ranked, with the shipments behind them |
 | Data quality | How far the figures can be trusted, per carrier, source and client: steps never reported, late messages, times out of order, shipments gone quiet; findings resting on poor data say so |

@@ -19,6 +19,23 @@ Closes #202.
   internal. Effects are estimates from a model and say so.
 - Tests: `factorstest` (worked examples for the fit and its ranges, a slow port found and its carrier not blamed)
   and `factors.spec.ts`.
+## Pathways to a client's carbon target (2026-12-17, fourth builder)
+
+Closes #183. Both forms of the product.
+
+- **Analytics → Emissions, with a client chosen: "Pathway to the target".** Four levers, applied in order so no
+  tonne counts twice: moving part of each lane to another mode (the share chosen for the modal shift table), fuller
+  trucks (fill from the client's planned road loads, or 65% with none), electric trucks on road lanes of 300 km or
+  less, and the lower-carbon carrier that has delivered on the same lane. Each shows CO2e saved a month with its
+  range, the same per tonne-km, months to full effect, transit change and cost a month, marked internal.
+- Month by month from next month to the target date (12 months with no target), each chosen lever ramping in; the
+  projection is drawn with its range against the straight path and the goal, with whether it meets the target.
+  A lever left out stays on the list as what it would add.
+- **The client report pack** carries the pathway when the client has a target, with no cost
+  (`clientPathway` drops every cost field), and its definition.
+- Every assumption is stated with its lever and in `PATH_ASSUMPTIONS`; the definition is `carbonPathway` in
+  `metrics.ts`. New `kernel/carbonpath.ts` (pure), `tests/logic/carbonpathtest.ts` (44 checks),
+  `tests/browser/carbonpath.spec.ts`. No new event types, no `KernelApi` change, no migration.
 
 ## Scenario room (2026-12-18, fourth builder)
 
@@ -40,6 +57,7 @@ Closes #184.
 - The twin now keeps the cost of lateness in each future, so the stress test gives a range on cost too
   (`StressResult.exposureRange`). The ops room's rule for a move worth making is shared as `worthByRule`.
   Figure defined once as `scenarioImpact`; tests in `scenariotest` and `tests/browser/scenario.spec.ts`.
+
 ## Freight spend breakdown and market benchmark (#206) (2026-12-17)
 
 Published artifact version: `1797540283-86f7`. Closes #206.
