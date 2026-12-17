@@ -1,0 +1,72 @@
+import { useState } from 'react';
+import { rankChecks, valueOfCheck } from '@/kernel/decisioncheck';
+import type { PlanAction } from '@/kernel/ops';
+import { LEVER, type LeverKind } from '@/kernel/mitigate';
+
+const question: Record<LeverKind, string> = {
+  PRIORITY_CUSTOMS: 'Can the broker still submit a priority filing with the documents available?',
+  HOT_BOX: 'Can the terminal still accept a priority discharge request for this container?',
+  EXPRESS_ROAD: 'Can the carrier supply a second driver in time for this leg?',
+};
+const money = (v: number) => '₹' + v.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+const fields = [
+  ['chance', 'Chance the answer is yes (%)'],
+  ['overhead', 'Cost of checking and waiting (₹)'],
+  ['replyMinutes', 'Time to a reliable answer (min)'],
+  ['cutoffMinutes', 'Time left to commit (min)'],
+] as const;
+
+function CheckMove({ move, threshold }: { move: PlanAction; threshold: number }) {
+  const [input, setInput] = useState({ chance: '', overhead: '', replyMinutes: '', cutoffMinutes: '' });
+  const complete = fields.every(([key]) => input[key].trim() !== '');
+  const result = complete ? valueOfCheck(move, {
+    chance: Number(input.chance), overhead: Number(input.overhead),
+    replyMinutes: Number(input.replyMinutes), cutoffMinutes: Number(input.cutoffMinutes),
+  }) : null;
+  return (
+    <div className="space-y-2 border-t border-line p-3">
+      <p className="font-medium">{question[move.kind]}</p>
+      <p>Leg {move.legSeq} · {move.where} · Estimated loss avoided if yes {money(move.avoidedInr)} · Move cost {money(move.costInr)}</p>
+      <p>Committing now breaks even at a {(threshold * 100).toFixed(1)}% chance of yes. Use this only if the cost is committed even on a no, and a no removes the entire benefit.</p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {fields.map(([key, label]) => (
+          <label key={key} className="block">{label}
+            <input type="number" min="0" step="any" max={key === 'chance' ? 100 : undefined}
+              className="mt-1 block w-full rounded border border-line bg-raise px-2 py-1 text-ink"
+              value={input[key]} onChange={(e) => setInput({ ...input, [key]: e.target.value })} />
+          </label>
+        ))}
+      </div>
+      <p className="text-muted">Your assumptions only. Include any loss from delay in the cost. Times are a snapshot, not a countdown.</p>
+      <div aria-live="polite" className="rounded bg-raise p-2">
+        {!complete ? 'Enter all four assumptions to compare choices.' : !result ? 'Use non-negative numbers and a chance from 0 to 100%.' :
+          result.status === 'late' ? 'No time to act after the reply. Decide before the cutoff using current information.' : (
+            <>
+              <p className="font-medium">{result.worthChecking ? 'Check first' : 'Checking adds no net value'} · {result.slack} min left after the reply</p>
+              <p>Best choice now: {result.immediate > 0 ? 'commit' : result.immediate < 0 ? 'skip' : 'either'} ({money(result.now)} estimated net benefit).</p>
+              <p>Check first: commit on yes, skip on no ({money(result.afterCheck)} estimated net benefit).</p>
+              <p>Checking adds {money(result.net)} after costs. Break-even cost of checking and waiting: {money(result.gross)}.</p>
+            </>
+          )}
+      </div>
+    </div>
+  );
+}
+
+export function DecisionCheck({ actions, sandbox }: { actions: PlanAction[]; sandbox: boolean }) {
+  const rows = rankChecks(actions);
+  if (!actions.length) return null;
+  return (
+    <details className="rounded-md border border-line bg-panel text-[12px]">
+      <summary className="cursor-pointer p-3 font-medium">Decision intelligence · What is worth checking?</summary>
+      <p className="px-3 pb-2 text-muted">{sandbox ? 'Simulated shipments. ' : ''}Ranked by the most a reliable answer could be worth, before checking costs. Each move stands alone. These estimates do not change the plan, reserve capacity or contact anyone.</p>
+      {!rows.length && <p className="p-3">No paid move has an estimated benefit above its cost. A check cannot improve the financial choice under these assumptions.</p>}
+      {rows.map(({ move, threshold, ceiling }) => (
+        <details key={move.id} className="border-t border-line">
+          <summary className="cursor-pointer p-3">{move.ref} · {LEVER[move.kind].label} · Up to {money(ceiling)}</summary>
+          <CheckMove move={move} threshold={threshold} />
+        </details>
+      ))}
+    </details>
+  );
+}
