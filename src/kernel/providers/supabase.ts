@@ -8,6 +8,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Backend, RawDoc } from '../store';
 import type { KernelEvent } from '../types';
+import type { QuoteRequest } from '../portalquote';
 import type { ChannelKind, ChannelStatus } from '../alertsettings';
 import { KEY_RE, feedUrl, fromRow, newKeyErrors, type FeedKey } from '../feedkeys';
 
@@ -84,6 +85,20 @@ export async function clientEvents(sb: SupabaseClient, teamId: string, clientId:
     for (const x of rows) if (x.data?.ws === 'live') out.push(x.data);
     if (rows.length < page) return out;
   }
+}
+
+/** A portal user asks for a quote (#188): the database function forces the client to their own and checks the request. */
+export async function requestPortalQuote(sb: SupabaseClient, teamId: string, request: Omit<QuoteRequest, 'clientId'>): Promise<string> {
+  const { data, error } = await sb.rpc('request_portal_quote', { team: teamId, request });
+  if (error) throw new Error(error.message);
+  return String(data ?? '');
+}
+
+/** A portal user accepts or declines the latest version of a quote; an acceptance also creates the order (#188). */
+export async function answerPortalQuote(sb: SupabaseClient, teamId: string, quoteId: string, version: number, answer: 'accepted' | 'declined', reason?: string): Promise<string> {
+  const { data, error } = await sb.rpc('answer_portal_quote', { team: teamId, quote: quoteId, version, answer, reason: reason?.trim() || null });
+  if (error) throw new Error(error.message);
+  return String(data ?? '');
 }
 
 /** The store errors the kernel and the write queue understand (store.ts, kernel.tsx). */
