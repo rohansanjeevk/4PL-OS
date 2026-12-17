@@ -3,7 +3,8 @@
 // tendering a load stay where they were, with a person deciding.
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { CLIENT, LOC } from '@/kernel/ref';
+import { CLIENT, LOC, PARTY } from '@/kernel/ref';
+import { BOX_LABEL, chooseBox, type BoxChoice } from '@/kernel/boxchoice';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { findConsolidations, type Candidate } from '@/kernel/consolidate';
 import { combineFit, fillOf, planPacking, type FitCheck, type PackingPlan, type Spread, type UnitPlan } from '@/kernel/loading';
@@ -84,6 +85,7 @@ function GroupPlan({ g }: { g: Candidate }) {
         {g.members.map((m) => m.order.ref).join(', ')} · {kgs(g.weightKg)} · {g.volumeCbm.toFixed(1)} cbm · {p.pieces.toLocaleString('en-IN')} packages
       </p>
       <BeforeAfter fit={fit} />
+      <BoxChoicePanel orders={g.members.map((m) => m.order)} laneId={g.laneId} />
       <PlanBody p={p} />
     </section>
   );
@@ -99,8 +101,104 @@ function LoadPlanView({ l, orders }: { l: LoadState; orders: OrderState[] }) {
       <p className="mt-0.5 text-[12.5px] text-muted">
         {orders.map((o) => o.ref).join(', ')} · {kgs(l.weightKg)} · {l.volumeCbm.toFixed(1)} cbm · {p.pieces.toLocaleString('en-IN')} packages
       </p>
+      {l.equipmentSet && (
+        <p className="mt-0.5 text-[12px] text-muted">
+          Equipment set to {l.equipment.label} by {l.equipmentSet.by}, was {l.equipmentSet.was}.
+        </p>
+      )}
+      <BoxChoicePanel orders={orders} laneId={l.laneId} load={l} />
       <PlanBody p={p} />
     </section>
+  );
+}
+
+// Container choice (#180): each option's cost from the contract rate cards, the cheapest that fits, and for a
+// load still being planned, a button that sets its equipment. A person chooses; nothing is set from here otherwise.
+function BoxChoicePanel({ orders, laneId, load }: { orders: OrderState[]; laneId: string; load?: LoadState }) {
+  const k = useKernel();
+  const c: BoxChoice = useMemo(() => chooseBox(orders, laneId, k.rateCards.values(), Date.now()), [orders, laneId, k.rateCards]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState('');
+  if (!c.leg) return null;
+  const cd = OTHER_DEFINITIONS.boxCost;
+  const ld = OTHER_DEFINITIONS.boxLeftover;
+  const canSet = !!load && load.status === 'Planning' && load.legs.every((g) => g.tenders.length === 0) && k.canWrite;
+  const current = (t: string, n: number) => !!load && load.equipment.type === t && (t === 'LCL' || load.equipment.count === n);
+  const money = (v: number | null) => (v == null ? '—' : inr(v));
+  return (
+    <div className="mt-3 rounded-[5px] border border-line bg-raise p-3 text-[12.5px]" data-testid="box-choice">
+      <div className="mb-1.5 flex items-center gap-1.5 font-medium">
+        Container choice, {LOC[c.leg.from]?.name ?? c.leg.from} → {LOC[c.leg.to]?.name ?? c.leg.to} <Def name={cd.name} text={cd.definition} />
+      </div>
+      <div className="overflow-x-auto">
+        <table className="border-collapse" aria-label="Container options">
+          <thead>
+            <tr className="text-[11.5px] text-muted">
+              <th className="pr-5 text-left font-medium">Option</th>
+              <th className="pr-5 text-left font-medium">Boxes</th>
+              <th className="pr-5 text-right font-medium">Cost</th>
+              <th className="pr-5 text-right font-medium">Per package</th>
+              <th className="pr-5 text-right font-medium">Per cbm</th>
+              <th className="pr-5 text-right font-medium">
+                <span className="inline-flex items-center gap-1">
+                  Space left over <Def name={ld.name} text={ld.definition} />
+                </span>
+              </th>
+              <th className="pr-5 text-left font-medium">Rate from</th>
+              {load && <th />}
+            </tr>
+          </thead>
+          <tbody>
+            {c.options.map((o) => (
+              <tr key={o.type} className={cx(o.type === c.cheapest && 'font-medium')} data-testid={`box-${o.type}`}>
+                <td className="pr-5">
+                  {BOX_LABEL[o.type]}
+                  {o.type === c.cheapest && <span className="ml-1.5 rounded-[3px] bg-okbg px-1 text-[11px] text-ok">cheapest that fits</span>}
+                </td>
+                <td className="tnum pr-5">{o.type === 'LCL' ? o.label.replace('LCL · ', '') : o.count}</td>
+                <td className="tnum pr-5 text-right" title={o.basis || o.why}>
+                  {o.fits ? money(o.costInr) : 'does not fit'}
+                </td>
+                <td className="tnum pr-5 text-right">{o.fits ? money(o.perPieceInr) : '—'}</td>
+                <td className="tnum pr-5 text-right">{o.fits ? money(o.perCbmInr) : '—'}</td>
+                <td className="tnum pr-5 text-right">{o.fits && o.leftoverInr != null ? `${inr(o.leftoverInr)} (${pct(1 - Math.min(1, o.used))})` : '—'}</td>
+                <td className="pr-5 text-muted">{o.card ? `${PARTY[o.card.partyId]?.name ?? o.card.partyId}, card v${o.card.version}` : (o.why ?? '')}</td>
+                {load && (
+                  <td>
+                    {current(o.type, o.count) ? (
+                      <span className="text-[12px] text-muted">current</span>
+                    ) : canSet && o.fits && o.costInr != null ? (
+                      <button
+                        className="text-[12px] text-ink underline disabled:opacity-40"
+                        disabled={busy !== null}
+                        onClick={async () => {
+                          setBusy(o.type);
+                          setErr('');
+                          try {
+                            await k.setLoadEquipment(load.id, o.equipment);
+                          } catch (e) {
+                            setErr(e instanceof Error ? e.message : String(e));
+                          } finally {
+                            setBusy(null);
+                          }
+                        }}
+                      >
+                        Use {o.label}
+                      </button>
+                    ) : null}
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-1.5 text-[12px] text-muted">
+        {c.note} Costs are contract rates in rupees; the box counts come from the packing plan, an estimate. LCL is charged by the revenue tonne and has no box to plan.{' '}
+        {load ? (canSet ? 'Choosing an option sets the load’s equipment before it is tendered.' : load.status === 'Planning' && !k.canWrite ? 'Viewers cannot change a load.' : 'Tenders are out, so the equipment stays as priced.') : 'Nothing is planned from here: plan the group under Orders, then choose its container here.'}
+      </p>
+      {err && <p className="mt-1 text-[12px] text-red">{err}</p>}
+    </div>
   );
 }
 
