@@ -9,7 +9,7 @@ rates, duty tables and emission intensities all come from a seeded simulator or 
 on screen. Carrier names are real company names used as labels; nothing here describes their actual
 performance.
 
-**Current version: 0.56.0 (17 December 2026).** Every change is in [`docs/CHANGELOG.md`](docs/CHANGELOG.md);
+**Current version: 0.57.0 (17 December 2026).** Every change is in [`docs/CHANGELOG.md`](docs/CHANGELOG.md);
 what is being worked on now is in [`docs/STATUS.md`](docs/STATUS.md) and the open issues.
 
 ## Two ways it runs
@@ -49,6 +49,7 @@ otherwise.
 |---|---|
 | Control tower, shipments, exceptions | Ocean, air, road and warehouse shipments on DCSA and IATA-mapped milestones, SLA clocks, escalation, and a My work list with handover notes |
 | Globe | Every shipment on its sea lane or air arc in 3D, with delay building at ports |
+| Cargo sensors | Temperature, humidity, shock and door readings from trackers charted on the shipment against the allowed band, with excursions marked and raised as exceptions; limits set per client by admins or per shipment, and the readings beside a damage or shortage claim. Linking devices and ingest keys on screen are not built yet. In the sandbox, practice readings are marked as such |
 | Documents on the shipment | Bills of lading, invoices, packing lists and customs papers read by Claude or by rules, each field tied to its passage |
 | Daily briefing | At the top of the Tower: what changed since you last read it, what waits on your decision today and what the OS did on its own, for operations, account managers or admins, each figure opening its screen; worded by rules or by Claude, never with a figure that is not in the list |
 | Ask the OS | Questions in plain words answered from the log, with the shipments behind each answer |
@@ -132,6 +133,7 @@ otherwise.
 | Forecasts | The next 8 weeks of on time, delay, exceptions, cost, emissions and volume per client, lane and carrier, with ranges from past errors and how often past ranges held |
 | Targets | A target on any measure for the book, a client, lane or carrier, and whether the forecast says it will be met |
 | Freight spend | Where approved carrier spend goes, charges with no contract basis, and contract rates against a market index typed in by hand |
+| Peers | Each lane, carrier and client ranked among like-for-like peers, with a range |
 
 ### The system itself
 
@@ -484,8 +486,10 @@ Authorization: Bearer <your Supabase access token, or a feed key>
   team key only to someone you would add as a viewer; anyone outside the team gets a client key. A key lasts 1 to 730 days (365 by default), records when it was last used
   (`feed_keys_list(team)`) and stops working at once when revoked (`revoke_feed_key(id)`); a revoked, expired or
   unknown key gets 401. The function checks the key through security-definer database functions that return
-  only what its scope allows, so it still holds no key but the public one. Until the admin screen (#191) is built,
-  make a key in the Supabase SQL editor, e.g. `select create_feed_key('<team id>', 'Power BI', 'team');`. In
+  only what its scope allows, so it still holds no key but the public one. An admin makes, copies and revokes
+  keys in **Sim & data → Feed keys for Power BI** (#191): the key is shown once, the list shows when each was last
+  used, and the feed address is there to copy. The SQL editor still works, e.g.
+  `select create_feed_key('<team id>', 'Power BI', 'team');`. In
   Power BI: Get data → Web → Advanced, the feed URL with `table=…&format=csv`, and an `Authorization` header
   of `Bearer fk_…`.
 - **Live only.** Practice data from the sandbox never enters. Emissions are labelled as estimates, and the
@@ -533,7 +537,8 @@ Authorization: Bearer sk_…
   recorded once. Forty days at the densest rate kept fit in a shipment's archive (measured
   against the local database); compaction skips a shipment whose archive the store refuses, leaving its events in place.
 - **Deploy:** `pnpm deploy:worker` deploys `sensors` with the others (its JWT check is off: the ingest key is the
-  credential). The screens (readings, limits, linking devices, keys) are #197.
+  credential). The screens for readings and limits are built (#197: the shipment, Sim & data → cargo sensor limits
+  by client, the claim). Linking a device and making ingest keys on screen are not built yet: use the functions above.
 
 ## Production basics
 

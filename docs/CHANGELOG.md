@@ -20,6 +20,38 @@ Closes #178. Both forms of the product.
   position, handling) to print. Securing still follows the column plan.
 - Tests check each rule against plans and against deliberately broken plans.
 
+## Cargo sensor screens (2026-12-18, fourth builder)
+
+Closes #197. Both forms of the product; the standalone screens for linking devices and ingest keys are not built yet.
+
+- **The shipment** has a Cargo sensors section: which device, how many readings and when, the latest reading, and
+  a chart per measure (temperature, humidity, shock, light) with the allowed band shaded and each excursion marked,
+  plus a strip for door openings. It says which limits apply: the shipment's own or its client's, or none, in which
+  case nothing is judged (a limit is never guessed). Contributors set and clear a shipment's own limits; clearing
+  falls back to the client's. The replay slider shows the readings as known then.
+- **Sim & data → Cargo sensor limits by client**: admins set, change and clear a client's limits, with who set them
+  and when. The kernel now refuses a client-scoped `SENSOR_LIMITS_SET` from anyone but an admin (`roleForEvent`).
+- **A damage or shortage claim** shows the readings for its leg beside the evidence.
+- **Sandbox only:** "Add sample readings" writes practice readings for the 12 most recently started simulated
+  Aurum Pharma shipments, and Aurum's practice limits (2 to 8 °C) when it has none. Practice readings are marked
+  as not real on every screen that shows them.
+- New `kernel/sensorview.ts` (pure), `ui/Sensors.tsx`, `tests/logic/sensorviewtest.ts` (44 checks),
+  `tests/browser/sensors.spec.ts`. New `KernelApi` members `setSensorLimits` and `simSensors`; no new event types,
+  no migration.
+
+## Feed keys screen (2026-12-17, third builder)
+
+Closes #191. Standalone only, admins only.
+
+- **Sim & data → Feed keys for Power BI.** An admin makes a key with a name, what it reads (the team without
+  money, the team with money, or one client) and how long it lasts. The key is shown once with a copy button and
+  the words "This key is shown once. Store it in Power BI now."; it is gone once the panel is closed.
+- The screen says plainly that a team key reads the team's log as a viewer could, money in the raw events
+  included, so anyone outside the team gets a client key.
+- The team's keys are listed with when each was made, expires and was last used, and whether it still works;
+  revoking asks once and stops the key at once. The feed address to paste into Power BI is there to copy.
+- The form is checked by the same rules as the database before anything is sent. Hidden in the Claude artifact,
+  which has no Supabase. Tests: `feedkeystest` (36 assertions) and `feedkeys.spec.ts`.
 ## Stock and transport cost per lane (2026-12-18, fourth builder)
 
 Closes #182.
@@ -77,6 +109,11 @@ Closes #184.
 - The twin now keeps the cost of lateness in each future, so the stress test gives a range on cost too
   (`StressResult.exposureRange`). The ops room's rule for a move worth making is shared as `worthByRule`.
   Figure defined once as `scenarioImpact`; tests in `scenariotest` and `tests/browser/scenario.spec.ts`.
+## Rankings among peers (#207) (2026-12-17)
+
+Closes #207.
+
+- Analytics → Peers: each lane, carrier and client ranked among like-for-like peers on any rate, median or ratio, as a percentile from 0 (the worst) to 100 (the best) with a range. Lanes are compared within their mode and trade, carriers within their mode, a carrier on a lane with the other carriers there (so one that leads on a lane and trails on another shows both), clients with all clients. A rate's range comes from what its shipments allow, so few shipments give a wide range rather than being hidden.
 
 ## Freight spend breakdown and market benchmark (#206) (2026-12-17)
 
