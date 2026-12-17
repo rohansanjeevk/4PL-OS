@@ -33,6 +33,21 @@ Newest first. Record anything that changes a shared contract: a new event type, 
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
 - **2026-12-18 · fourth builder** – #184 scenario room: new events `SCENARIO_SAVED {scenarioId, name, text, settings, summary}` and `SCENARIO_REMOVED {scenarioId}` (`kernel/scenario.ts`, contributors may write both). `TwinResult` gains `costBaseRuns` and `costScenRuns` (cost of lateness in each future) and `StressResult` gains `exposureRange`; `kernel/ops.ts` exports `worthByRule`, which `convene` now uses. `EUROPE` and `EAST_OF_SUEZ` are exported from `kernel/stress.ts`. New tab Digital twin → Scenario room (`ui/ScenarioRoom.tsx`). No migration, no `KernelApi` change.
+- **2026-12-17 · fourth builder** – A fourth Claude session now works here (CLAUDE.md "The fourth builder"). It
+  labels what it takes `fourth builder` + `in progress`, works on `claude/<issue>-<slug>` branches and merges its own
+  pull requests by the same rules as the third builder. Skip issues with that label.
+- **2026-12-17 · fourth builder** – #185 daily briefing (pull request): new `kernel/briefing.ts` (pure, no events)
+  and `ui/Briefing.tsx`, shown at the top of the Tower (`Overview.tsx`). New `briefingProse` in `kernel/ai.ts` and
+  the `briefing` definition in `metrics.ts`. It reads `k.events`, shipments, exceptions, plans, staging, tenders,
+  handovers, notices, carrier and client invoices, claims and lane tenders; a new decision queue that should show
+  in the briefing is a new item in `buildBriefing`. Reading state is kept in local storage
+  (`fourpl.briefing.read.<me>`, `fourpl.briefing.role.<me>`). No new event types, no `KernelApi` change and no
+  migration. The worker preparing it in the standalone app (as #185 says) is left for the code session.
+- **2026-12-18 · agent team** – #179 load securing (pull request). **New event** `SECURING_TICKED` (`loadId`,
+  `item`, `done`; written with `k.record(…, 'securing', key)`, contributor): ticks or unticks a line of a load's
+  securing checklist; `LoadState.securing` maps line keys to who ticked them. New pure `kernel/securing.ts`
+  (`planSecuring(plan, modes)`, `CTU_ACCEL`, `laneModes`), metric `securingForce`. No new `KernelApi` member.
+  Test `securetest`, browser test `securing.spec.ts`. No migration.
 - **2026-12-17 · artifact** – #203: new pure `kernel/dataquality.ts` (`dataQuality`, `trust`); no new events. A `Finding` from `kernel/changes.ts` gains `all` (every shipment in the slice this week).
 - **2026-12-17 · artifact** – #201: `Measure` gains optional `testOn(row)`; `change()` tests a ratio with `testOn` by ranks and returns `few` when under 8 shipments differ from the most common value. New pure `kernel/changes.ts` (`scan`, `bh`, `headline`); no new events.
 - **2026-12-17 · third builder** – #180 container choice (pull request). **New event** `LOAD_EQUIPMENT_SET`
@@ -292,6 +307,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next.
 
 - **2026-12-18 · fourth builder** – #184 scenario room: describe a disruption, check the settings, run it with ranges and the ops room's moves, save and compare. Browser spec runs first in CI. Still open from this builder: #193 daily briefing and #196 carbon pathways.
+- **2026-12-18 · agent team** – #179 load securing against the CTU Code: forces per direction from the Code's accelerations, gaps, battens, dunnage bags, straps and tipping with the rule behind each line, and a checklist the loader ticks. Photos wait for the driver link (#152).
 - **2026-12-18 · code** – #186 cargo sensors: readings, limits, excursion exceptions, claim evidence and the `sensors` ingest function (generic JSON). Not live on hosted until its migration is applied and `sensors` deployed (owner's approval). Next: #187, #188, #189.
 - **2026-12-17 · artifact** – #203 data quality score (0.53.0): five checks per carrier, source and client against their chances, a score with ranges and trend, and a trust note on findings.
 - **2026-12-17 · artifact** – #201 what changed this week (0.52.0): a scan of every testable measure and slice with a false discovery control, wider changes folded under the narrower one that explains them; ratios now tested.
