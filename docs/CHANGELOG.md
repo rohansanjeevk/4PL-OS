@@ -2,6 +2,12 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Targets on any measure (#205) (2026-12-17)
+
+Closes #205.
+
+- Analytics → Targets: an admin sets a target on any measure for the book or a client, lane or carrier (at least or at most, from the measure's direction). Each target shows the last 4 weeks and the forecast for the next 4 with its range, and a standing: likely, uncertain or unlikely. Clients' on-time targets are read from the SLA budget or their defaults, so there is one target per thing. A target turning unlikely is recorded as at risk once that week for the alert channels.
+
 ## Daily briefing per role (2026-12-17, fourth builder)
 
 Closes #185. Both forms of the product; in the Claude artifact it builds when the Tower opens.
