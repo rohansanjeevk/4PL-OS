@@ -2,6 +2,20 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.44.0 – client contracts and quarterly reviews (2026-12-17)
+
+Published artifact version: `1797495114-2c3e`. Closes #126.
+
+- **A contract per client** (Client updates → Contract): when a delivery counts as late per mode, proof-of-delivery hours, the on-time target, the late-delivery penalty (per late delivery, per day beyond the allowance, a cap per shipment), payment terms, the end date and the notice period. Saved by an admin as `CLIENT_CONTRACT_SET`.
+- **Per-client SLAs.** The contract's late allowance and proof-of-delivery hours replace the lane, mode and tier values for that client's shipments everywhere (`shipSla`, the delay rule, on-time, the twin, the SLA budget). This closes the known gap that SLAs were per tier only; times to acknowledge and resolve exceptions remain per tier.
+- **One place per figure.** The contract's target feeds the SLA budget, its penalty clause the cost of lateness, and its payment terms receivables. Where one of these is changed on its own screen after the contract was saved, the later change holds and the contract screen says so.
+- **Penalties** are worked out from recorded deliveries with the same sum the twin charges a late future, by quarter, with what is credited, awaiting approval and not yet credited. A credit note for the remainder is drafted against the approved invoice with the most room; it is final only when an admin approves it in Client billing.
+- **Renewal reminders** from 60 days before the notice deadline, on the tab and its label.
+- **The agreement reader**: paste the text and Claude or rules return terms, each with the passage it came from; every passage and value is checked against the text, a penalty left open or a date readable two ways is listed as unclear, and text addressed to the reader is reported, not followed. A made-up sample agreement is offered in the sandbox only.
+- **Quarterly review** (Client updates → Quarterly review): the client's own results against its own contract from the dashboard's measures, with ranges, the change on the quarter before as judged by `change()`, late deliveries, exceptions, penalties and credits, emissions as an estimate, and the contract dates. No cost, revenue or margin. Copied or created as a Claude Doc by a person; nothing is sent.
+- Defined as `contractPenalty` and `contractRenewal` in `kernel/metrics.ts`. Two steps added to the Clients tour. The report preview now shows an italic note as italic.
+- Tests: `clientcontracttest` (42 assertions) and `clientcontracts.spec.ts`.
+
 ## 0.43.0 – trade compliance (2026-12-17)
 
 Published artifact version: `1797493182-2195`. Closes #125.

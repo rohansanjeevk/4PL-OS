@@ -17,6 +17,7 @@ import { makeSeal } from './chain';
 import { docHits, projectDocs, type Doc, type Mismatch } from './docs';
 import { projectNotices, type NoticeRecord } from './client';
 import { applySla, type SlaChange, shipSla } from './sla';
+import { projectContracts, withContractPenalties, withContractTargets, type ContractState } from './clientcontract';
 import { allows, lower, refused, RoleError, type Role } from './roles';
 import { projectReviews, reviewEventId, reviewPlan, toRecord, type RecordedReview } from './review';
 import { cleanFilter, projectViews, type SavedView, type ViewPage } from './views';
@@ -187,6 +188,8 @@ export interface KernelApi {
   saveView: (page: ViewPage, name: string, filter: Record<string, string>, removed?: boolean) => Promise<void>;
   playbooks: Map<string, Map<number, { by: string; at: number }>>;
   keptForecasts: KeptForecast[];
+  /** each client's contract: its own late allowances, target, penalty clause, payment terms and end date (kernel/clientcontract.ts) */
+  clientContracts: Map<string, ContractState>;
   /** on-time targets set per client (a client without one uses its tier's default) */
   targets: Map<string, { onTime: number; by: string; at: number }>;
   /** personal boards by owner; a board is shown to others only when its owner shares it */
@@ -609,9 +612,11 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const views = useMemo(() => projectViews(events, me), [events, me]);
   const playbooks = useMemo(() => projectPlaybooks(events), [events]);
   const keptForecasts = useMemo(() => projectForecasts(events), [events]);
-  const targets = useMemo(() => projectTargets(events), [events]);
+  // what each client's contract says (#126); its target and penalty clause feed the figures below
+  const clientContracts = useMemo(() => projectContracts(events), [events]);
+  const targets = useMemo(() => withContractTargets(projectTargets(events), clientContracts), [events, clientContracts]);
   const boards = useMemo(() => projectBoards(events), [events]);
-  const lateness = useMemo(() => projectLateness(events), [events]);
+  const lateness = useMemo(() => withContractPenalties(projectLateness(events), clientContracts), [events, clientContracts]);
   const rfqs = useMemo(() => projectRfqs(events), [events]);
   const exceptions = useMemo(
     () => deriveExceptions(shipments, events, now, Infinity, [...(ruleMod && evoOut.ruleId === ruleMod.id ? evoOut.rules : []), ...radarHits, ...dndHits(dndBoxes, now), ...docHits(shipments, docsP)]),
@@ -1560,6 +1565,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     keptForecasts,
     keepForecast,
     targets,
+    clientContracts,
     setTarget,
     lateness,
     rfqs,

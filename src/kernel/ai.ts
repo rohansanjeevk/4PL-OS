@@ -3,6 +3,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { Candidate, RefType } from './intake';
 import { contractPrompt, fromClaude, verify, type Reading } from './contract';
+import { clientContractPrompt, fromClaudeClient, verifyClient, type CReading } from './clientcontract';
 import { docPrompt, fromClaudeDoc } from './docs';
 import { keepsFacts } from './client';
 import { askPrompt, checkAnswer, type Answer, type Match, type Parsed } from './ask';
@@ -476,6 +477,12 @@ export async function createClaudeDoc(name: string, markdown: string): Promise<{
 export async function readContractWithClaude(text: string): Promise<Reading> {
   const j = await sampleJson(contractPrompt(text), { maxTokens: 4000 });
   return verify(text, fromClaude(j));
+}
+
+/** Claude reads a client's service agreement into terms; every quoted passage and value is then checked against the document (clientcontract.ts). */
+export async function readClientContractWithClaude(text: string): Promise<CReading> {
+  const j = await sampleJson(clientContractPrompt(text), { maxTokens: 3000 });
+  return verifyClient(text, fromClaudeClient(j));
 }
 
 // ---------- shipping documents ----------
