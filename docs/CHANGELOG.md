@@ -2,7 +2,11 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
-## Alert settings (2026-12-17, third builder)
+## 0.48.0 – returns, handling instructions, emissions reports, delivery links, alert settings (2026-12-17)
+
+Five slices by the third builder, merged after 0.47.0 and first published together in this version. Delivery links and alert settings appear only in the standalone app signed in to Supabase; the artifact shows nothing for them.
+
+### Alert settings (2026-12-17, third builder)
 
 Closes #160. Not yet in a published version.
 
@@ -12,7 +16,7 @@ Closes #160. Not yet in a published version.
 - Only in the standalone app signed in to Supabase, through a new optional `alerts` member of the storage seam (`Backend.alerts`, `k.alerts`).
 - New `kernel/alertsettings.ts` and `ui/AlertSettings.tsx`. Tests: `alertsettingstest`, `tests/backend/alertsettings.test.ts` (against local Supabase in CI) and `alertsettings.spec.ts`.
 
-## Delivery links for drivers (2026-12-17, third builder)
+### Delivery links for drivers (2026-12-17, third builder)
 
 Closes #152 (#167). Not yet in a published version.
 
@@ -21,7 +25,7 @@ Closes #152 (#167). Not yet in a published version.
 - Only in the standalone app signed in to Supabase: the Claude artifact and practice shipments get no link and no empty section. The link goes through a new optional `pod` member of the storage seam (`Backend.pod`, `k.pod`).
 - New `kernel/podlink.ts` and `ui/DriverPod.tsx`. Tests: `podlinktest`, `tests/backend/podlink.test.ts` (against local Supabase in CI) and `podlink.spec.ts`.
 
-## Client handling instructions (2026-12-17, third builder)
+### Client handling instructions (2026-12-17, third builder)
 
 Closes #133 (#166). Not yet in a published version.
 
@@ -32,7 +36,7 @@ Closes #133 (#166). Not yet in a published version.
 - Defined as `instructionsMissed` and `instructionsAndSaved` in `kernel/metrics.ts`. New `kernel/instructions.ts`. Sample instructions and ticks are sandbox only and say so.
 - Tests: `instructionstest` and `instructions.spec.ts`.
 
-## Returns (2026-12-17, third builder)
+### Returns (2026-12-17, third builder)
 
 Closes #131 (#165). Not yet in a published version.
 
@@ -43,7 +47,7 @@ Closes #131 (#165). Not yet in a published version.
 - Defined as `returnRate`, `returnSla`, `returnCost` and `returnCharge` in `kernel/metrics.ts`. New `kernel/returns.ts`.
 - Tests: `returnstest` and `returns.spec.ts`.
 
-## Emissions reporting and targets (2026-12-17, third builder)
+### Emissions reporting and targets (2026-12-17, third builder)
 
 Closes #134. Not yet in a published version.
 
