@@ -21,6 +21,10 @@ Closes #197. Both forms of the product; the standalone screens for linking devic
   `tests/browser/sensors.spec.ts`. New `KernelApi` members `setSensorLimits` and `simSensors`; no new event types,
   no migration.
 
+## Write queue (2026-12-18, Codex)
+
+#240 reports a failed save after the sixth attempt without waiting another 19–38 seconds. Queued writes can continue immediately.
+
 ## Feed keys screen (2026-12-17, third builder)
 
 Closes #191. Standalone only, admins only.

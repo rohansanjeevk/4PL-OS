@@ -39,6 +39,8 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
   Code session: row-level security does not make that distinction yet, so a contributor writing straight to the
   store could still set a client's limits. Device linking and ingest keys on screen are still to build.
 
+- **2026-12-18 · Codex** – #240 removes the idle wait after the final failed write in `kernel/store.ts`. Six attempts, five delays, no interface change.
+
 - **2026-12-17 · third builder** – #191 feed keys screen (pull request). **New optional `Backend` member**
   `feedKeys` (`list`, `create`, `revoke`, `feedUrl`) in `store.ts`, implemented by the Supabase provider over
   #173's `feed_keys_list`, `create_feed_key` and `revoke_feed_key`; **new `KernelApi` member** `feedKeys`. New
