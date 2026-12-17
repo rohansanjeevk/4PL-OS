@@ -338,6 +338,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-18 · agent team** – #253: network design keeps stocking flows apart from direct flows on the same pair (flow id gains `>stock`).
 - **2026-12-18 · agent team** – #181 network design: the cheapest layout of gateways and DCs and each flow's route within service and carbon limits, the best few beside today's; checked against brute force.
 - **2026-12-17 · third builder** – #178 3D loading: packer with handling rules and stop order, an independent rule check, comparison with the column plan, a 3D view to turn and step through, and a printable loading sheet. Securing still reads the column plan. On sample groups the 3D plan often saves a container (e.g. 7 × 40HC against 8).
 - **2026-12-18 · agent team** – #177 yard and gate twin (Docks → Yard twin): a peak day simulated with ranges and what-ifs. #177 carried the `artifact` label; the agent team took it.

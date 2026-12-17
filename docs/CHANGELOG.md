@@ -2,6 +2,14 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Network design: stocking flows kept apart (2026-12-18, agent team)
+
+Closes #253.
+
+- A flow that holds stock at a DC and a direct flow on the same pair (Bhiwandi DC → Gurugram DC) are now separate
+  flows in Twin → Network design, so the stocking one keeps its routes through other DCs. Its label says "stock held".
+- Tests: 4 more assertions in `designtest`.
+
 ## Network design (2026-12-18, agent team)
 
 Closes #181.
