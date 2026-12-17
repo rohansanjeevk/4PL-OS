@@ -32,6 +32,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-17 · artifact** – None: `kernel/worstcase.ts` builds stress scenarios and runs `runStress`; no new events.
 - **2026-12-18 · agent team** – #181 network design (pull request): new pure `kernel/netdesign.ts` (`buildProblem`, `search`, `assign`, `bruteForce`, `onTimeOf`), a Network design tab in the Twin (`ui/NetDesign.tsx`), metrics `designCost`, `designOnTime`, `designCo2`. No new events, no `KernelApi` change, no migration.
 - **2026-12-17 · artifact** – `Plan` gains optional `candidates` (every move the twin priced) and `revises` (the plan a revision replaces); a revised plan is an ordinary `OPS_PLAN` event (`kernel/frontier.ts`).
 - **2026-12-17 · artifact** – None: `kernel/conformal.ts` reads shipments and replays the log; no new events.
@@ -346,6 +347,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next.
 
 - **2026-12-18 · agent team** – #253: network design keeps stocking flows apart from direct flows on the same pair (flow id gains `>stock`).
+- **2026-12-17 · artifact** – #248 worst-case search (`kernel/worstcase.ts`, `ui/StressTest.tsx`).
 - **2026-12-18 · agent team** – #181 network design: the cheapest layout of gateways and DCs and each flow's route within service and carbon limits, the best few beside today's; checked against brute force.
 - **2026-12-18 · agent team** – #252 yard twin checked against recorded days: day-by-day replay beside the gate's measured waiting and detention, agreement share and gap. No new event; `YardInputs.slots` is new and optional.
 - **2026-12-17 · artifact** – #244 trade-off frontier (`kernel/frontier.ts`, `ui/Ops.tsx`).

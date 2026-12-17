@@ -83,6 +83,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `kernel/frontier.ts` | The trade-off frontier: the best plan at each budget, run through the twin, and revised plans |
 | `kernel/conformal.ts` | Arrival ranges with a stated coverage: split and adaptive conformal prediction on the OS's own errors |
 | `kernel/overrides.ts` | Learning from overrides: acceptance per kind of move, reasons, and the higher bar for kinds people turn down |
+| `kernel/worstcase.ts` | Worst-case search: the combination of disruptions that would hurt the shipments in flight most |
 | `client.ts` | Client updates: the client-safe tracking view, delay notices due, rule drafts and the fact check on rewrites, the weekly summary |
 | `docs.ts` | Shipping documents: rule and Claude readers with checked passages, differences from the booking, the DOC_MISMATCH exception |
 | `chain.ts` | Tamper evidence: per-shipment SHA-256 chains, seals, verification naming the first broken link, proof export |

@@ -9,6 +9,11 @@ Closes #253.
 - A flow that holds stock at a DC and a direct flow on the same pair (Bhiwandi DC → Gurugram DC) are now separate
   flows in Twin → Network design, so the stocking one keeps its routes through other DCs. Its label says "stock held".
 - Tests: 4 more assertions in `designtest`.
+## Worst-case search (#248) (2026-12-17)
+
+Closes #248.
+
+- Stress test: “Find the worst case” searches the places and carriers the shipments in flight actually use (port congestion, customs outages, air capacity crunches, carriers stopping, each sized like the library's shocks, for 5 days) for the combination of up to three that would add the most late deliveries. A beam search runs each candidate through the twin on the same seeded draws; the worst three are run in full beside the library and named with every effect written out. On the simulated network it found three road carriers stopping together (+29.7 late deliveries, 27 to 32) against +24.4 for the worst library scenario.
 
 ## Network design (2026-12-18, agent team)
 
