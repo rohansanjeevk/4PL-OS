@@ -7,6 +7,7 @@
 // The service-role key never goes into the browser or a build.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Backend, RawDoc } from '../store';
+import type { ChannelKind, ChannelStatus } from '../alertsettings';
 
 export interface SupabaseConfig {
   url: string;
@@ -96,6 +97,46 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
         const { data, error } = await sb.storage.from('pod').createSignedUrl(path, 600);
         if (error || !data?.signedUrl) throw new Error(error?.message ?? 'The file could not be opened.');
         return data.signedUrl;
+      },
+    },
+    alerts: {
+      async channels() {
+        const { data, error } = await sb.rpc('team_channel_status', { team });
+        if (error) throw new Error(error.message);
+        const rows = (data ?? []) as { kind: string; added_at: string; last_status: string | null; last_at: string | null; last_detail: string | null }[];
+        return rows
+          .filter((r): r is typeof r & { kind: ChannelKind } => r.kind === 'slack' || r.kind === 'teams')
+          .map((r) => ({
+            kind: r.kind,
+            addedAt: Date.parse(r.added_at),
+            last: r.last_status ? { status: r.last_status as NonNullable<ChannelStatus['last']>['status'], at: r.last_at ? Date.parse(r.last_at) : Date.parse(r.added_at), detail: r.last_detail } : null,
+          }));
+      },
+      async setChannel(kind, url) {
+        const { error } = await sb.rpc('set_team_channel', { team, kind, url: url === null ? null : url.trim() });
+        if (error) throw new Error(error.message);
+      },
+      async myPrefs() {
+        const { data: u } = await sb.auth.getUser();
+        if (!u.user) return null;
+        const { data, error } = await sb.from('notify_prefs').select('plans, quiet_from, quiet_to, tz').eq('team_id', team).eq('user_id', u.user.id).maybeSingle();
+        if (error) throw new Error(error.message);
+        if (!data) return null;
+        return { plans: data.plans, quietFrom: data.quiet_from, quietTo: data.quiet_to, tz: data.tz };
+      },
+      async savePrefs(p) {
+        const { data: u } = await sb.auth.getUser();
+        if (!u.user) throw new Error('Sign in to change your alerts.');
+        const row = { team_id: team, user_id: u.user.id, plans: p.plans, quiet_from: p.quietFrom, quiet_to: p.quietTo, tz: p.tz, updated_at: new Date().toISOString() };
+        const { error } = await sb.from('notify_prefs').upsert(row, { onConflict: 'team_id,user_id' });
+        if (error) throw new Error(error.message);
+      },
+      async myAlerts(limit) {
+        const { data: u } = await sb.auth.getUser();
+        if (!u.user) return [];
+        const { data, error } = await sb.from('notifications').select('subject, status, created_at, send_after, detail').eq('team_id', team).eq('user_id', u.user.id).order('created_at', { ascending: false }).limit(limit);
+        if (error) throw new Error(error.message);
+        return (data ?? []).map((r) => ({ subject: r.subject, status: r.status, createdAt: Date.parse(r.created_at), sendAfter: Date.parse(r.send_after), detail: r.detail }));
       },
     },
     subscribe(collection, onDocs, onErr) {
