@@ -54,6 +54,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `review.ts` | Review after each incident: a decided plan's expected late deliveries against actual, verdict per move, recorded once when final; plan accuracy across reviews |
 | `roles.ts` | Role permissions per action: which event types need admin, the check `put` applies, the admin's preview of a lower role |
 | `snapshot.ts` | Projection snapshots: delivered shipments reused until an event about them arrives; the kernel's projector |
+| `netdesign.ts` | Network design: candidate gateways and DCs, flows and their routes from the log (transit from delivered legs, cost from the sample rate catalogue, CO2e from carbon.ts), the cheapest assignment within service and carbon limits, a local search over open facilities, and a brute-force check for small cases; writes nothing |
 | `netchange.ts` | What-if network changes: an option's figures from its delivered legs, and a share of volume moved between two options |
 | `landed.ts` | Landed cost and duties: declared value, contract freight split at the border, insurance assumption, Indian duty formula, the duty-table seam with sample rates |
 | `quote.ts` | Quotes: a lane priced from its cheapest rate card and a target margin, the lateness estimate apart, the client's copy, the pipeline, rates from a won quote, win rate |
