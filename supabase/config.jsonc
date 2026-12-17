@@ -513,6 +513,12 @@
     "pod": {
       "verify_jwt": false,
       "entrypoint": "./functions/pod/index.ts"
+    },
+    // the analytics feed (#37): it checks a sign-in token itself (auth/v1/user) or a feed key (#173), which is not
+    // a JWT, so the platform's JWT check is off
+    "feed": {
+      "verify_jwt": false,
+      "entrypoint": "./functions/feed/index.ts"
     }
   }
 }
