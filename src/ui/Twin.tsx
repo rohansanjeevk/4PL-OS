@@ -12,6 +12,7 @@ import { day } from './format';
 import { useDemoCmd } from './demoBus';
 import { StressTest } from './StressTest';
 import { NetChange } from './NetChange';
+import { NetDesign } from './NetDesign';
 
 const D = 864e5,
   H = 36e5;
@@ -46,7 +47,7 @@ export function Twin() {
   const [form, setForm] = useState<Form>(PRESETS[0].f);
   const [cost, setCost] = useState<CostModel>(DEFAULT_COST);
   const [res, setRes] = useState<TwinResult | null>(null);
-  const [view, setView] = useState<'whatif' | 'stress' | 'network'>('whatif');
+  const [view, setView] = useState<'whatif' | 'stress' | 'network' | 'design'>('whatif');
   const [busy, setBusy] = useState(false);
   const [made, setMade] = useState(false);
   const own = useMemo(() => [...k.shipments.values()], [k.shipments]);
@@ -114,6 +115,7 @@ export function Twin() {
           ['whatif', 'What if'],
           ['stress', 'Stress test'],
           ['network', 'Network change'],
+          ['design', 'Network design'],
         ] as const
       ).map(([v, l]) => (
         <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)} className={cx('-mb-px border-b-2 px-2 pb-1.5 text-[12.5px]', view === v ? 'border-ink font-medium' : 'border-transparent text-muted hover:text-ink')}>
@@ -122,6 +124,13 @@ export function Twin() {
       ))}
     </div>
   );
+  if (view === 'design')
+    return (
+      <div className="scroll-y h-full">
+        {tabs}
+        <NetDesign />
+      </div>
+    );
   if (view === 'network')
     return (
       <div className="scroll-y h-full">
