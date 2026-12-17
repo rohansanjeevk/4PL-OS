@@ -2,6 +2,21 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Emissions reporting and targets (2026-12-17, third builder)
+
+Closes #134. Not yet in a published version.
+
+- **A client's emissions report** (Analytics → Emissions, with a client chosen): total and intensity with a likely range from the published spread of each mode's intensity, by mode on the ISO 14083 structure (transport and hub handling), by lane and by carrier. The sandbox says the shipments are simulated.
+- **Targets per client**: an admin sets a cut in intensity by a date against the last 90 days as the baseline (`EMISSIONS_TARGET_SET`, admin only). The trend shows six months with their ranges against the straight path to the target, and whether the latest complete month is on the path.
+- **Moving freight to another mode**: for each of the client's lanes, the other modes between the same regions in the network, with the CO2e saved a month at the client's volume (25, 50 or 100% moved), its range and the transit change from the network-change tool. Cost is shown as internal and never added to emissions.
+- **The client report pack** adds the range, the target and how it stands, and the modal shift lines (emissions and transit only, no cost).
+- Defined as `emissionsReport`, `emissionsTarget` and `modalShift` in `kernel/metrics.ts`. New `kernel/carbonreport.ts`.
+- Tests: `carbonreporttest` and `emissions.spec.ts`.
+
+## Team workload (2026-12-17, third builder)
+
+Closes #132 (#153). My work → Team workload for admins: open and expected exceptions per person and shift (IST), time to acknowledge and resolve with ranges, people needed against the volume forecast, and a suggested rebalance that assigns only when pressed. Tests: `workloadtest` and `workload.spec.ts`.
+
 ## 0.46.0 – dock appointments (2026-12-17)
 
 Published artifact version: `1797497602-4332`. Closes #129.
