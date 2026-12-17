@@ -9,6 +9,7 @@ import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { findConsolidations, type Candidate } from '@/kernel/consolidate';
 import { combineFit, fillOf, planPacking, type FitCheck, type PackingPlan, type Spread, type UnitPlan } from '@/kernel/loading';
 import type { LoadState, OrderState } from '@/kernel/orders';
+import { laneModes, planSecuring, TRANSPORT_LABEL, type SecuringPlan } from '@/kernel/securing';
 import { Def } from './Explore';
 import { cx, Empty } from './bits';
 
@@ -87,6 +88,7 @@ function GroupPlan({ g }: { g: Candidate }) {
       <BeforeAfter fit={fit} />
       <BoxChoicePanel orders={g.members.map((m) => m.order)} laneId={g.laneId} />
       <PlanBody p={p} />
+      <SecuringPanel p={p} modes={laneModes(g.laneId)} />
     </section>
   );
 }
@@ -108,6 +110,7 @@ function LoadPlanView({ l, orders }: { l: LoadState; orders: OrderState[] }) {
       )}
       <BoxChoicePanel orders={orders} laneId={l.laneId} load={l} />
       <PlanBody p={p} />
+      <SecuringPanel p={p} modes={l.legs.length ? l.legs.map((g) => g.mode) : laneModes(l.laneId)} load={l} />
     </section>
   );
 }
@@ -199,6 +202,119 @@ function BoxChoicePanel({ orders, laneId, load }: { orders: OrderState[]; laneId
       </p>
       {err && <p className="mt-1 text-[12px] text-red">{err}</p>}
     </div>
+  );
+}
+
+// Load securing (#179): what each unit needs against the CTU Code, with the rule behind each line. For a load,
+// the loader ticks each line; a tick is a SECURING_TICKED event. Photos come later with the driver link (#152).
+function SecuringPanel({ p, modes, load }: { p: PackingPlan; modes: LoadState['legs'][number]['mode'][]; load?: LoadState }) {
+  const k = useKernel();
+  const sp: SecuringPlan = useMemo(() => planSecuring(p, modes), [p, modes]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState('');
+  const d = OTHER_DEFINITIONS.securingForce;
+  const canTick = !!load && k.canWrite && k.can('SECURING_TICKED');
+  const items = sp.units.flatMap((u) => u.lines.map((x) => x.key));
+  const ticked = items.filter((key) => load?.securing?.[key]).length;
+  return (
+    <section className="mt-3 rounded-[5px] border border-line bg-raise p-3 text-[12.5px]" aria-label="Load securing" data-testid="securing">
+      <div className="mb-1 flex flex-wrap items-center gap-1.5 font-medium">
+        Load securing against the CTU Code <Def name={d.name} text={d.definition} />
+        {load && items.length > 0 && (
+          <span className="tnum ml-2 text-[12px] font-normal text-muted">
+            {ticked} of {items.length} lines ticked
+          </span>
+        )}
+      </div>
+      {!sp.covered ? (
+        <p className="text-muted">{sp.why}</p>
+      ) : (
+        <>
+          <p className="mb-2 text-[12px] text-muted">
+            Route: {sp.transports.map((t) => TRANSPORT_LABEL[t]).join(', ')}. The worst leg sets each direction. Forces come from the packing plan, an estimate; straps, bags and battens are sample ratings{k.canSimulate ? ', and the orders are simulated' : ''}.
+          </p>
+          {sp.units.map((u) => (
+            <div key={u.index} className="mb-3" data-testid={`securing-unit-${u.index}`}>
+              <div className="mb-1 font-medium">
+                {u.type} {u.index} <span className="tnum font-normal text-muted">· {u.tonnes.toFixed(2)} t · friction {u.mu}</span>
+              </div>
+              <table className="mb-1.5 border-collapse text-[12px]" aria-label={`Forces on ${u.type} ${u.index}`}>
+                <thead>
+                  <tr className="text-[11.5px] text-muted">
+                    <th className="pr-5 text-left font-medium">Direction</th>
+                    <th className="pr-5 text-left font-medium">Governed by</th>
+                    <th className="pr-5 text-right font-medium">Pushes</th>
+                    <th className="pr-5 text-right font-medium">Friction holds</th>
+                    <th className="pr-5 text-right font-medium">Walls hold</th>
+                    <th className="pr-5 text-right font-medium">Left to secure</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {u.balance.map((b) => (
+                    <tr key={b.dir}>
+                      <td className="pr-5">{b.dir[0].toUpperCase() + b.dir.slice(1)}</td>
+                      <td className="pr-5 text-muted">
+                        {TRANSPORT_LABEL[b.transport]}, {b.row.c} g with {b.row.cz} g down
+                      </td>
+                      <td className="tnum pr-5 text-right">{b.externalKn.toFixed(1)} kN</td>
+                      <td className="tnum pr-5 text-right">{b.frictionKn.toFixed(1)} kN</td>
+                      <td className="tnum pr-5 text-right">{b.wallKn.toFixed(1)} kN</td>
+                      <td className={cx('tnum pr-5 text-right', b.shortKn > 0.05 && 'text-amber')}>{b.shortKn.toFixed(1)} kN</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <ul className="space-y-1" aria-label={`Securing lines for ${u.type} ${u.index}`}>
+                {u.lines.map((x) => {
+                  const tick = load?.securing?.[x.key];
+                  return (
+                    <li key={x.key} className="flex items-start gap-2">
+                      {load ? (
+                        <input
+                          type="checkbox"
+                          className="mt-0.5"
+                          aria-label={`Done: ${x.text}`}
+                          checked={!!tick}
+                          disabled={!canTick || busy !== null}
+                          onChange={async (ev) => {
+                            setBusy(x.key);
+                            setErr('');
+                            try {
+                              await k.record({ type: 'SECURING_TICKED', loadId: load.id, item: x.key, done: ev.target.checked }, 'securing', `${load.id}:${x.key}:${Date.now()}`);
+                            } catch (e) {
+                              setErr(e instanceof Error ? e.message : String(e));
+                            } finally {
+                              setBusy(null);
+                            }
+                          }}
+                        />
+                      ) : (
+                        <span className={cx('w-3', x.level === 'stop' ? 'text-red' : x.level === 'warn' ? 'text-amber' : 'text-muted')}>{x.level === 'ok' ? '✓' : x.level === 'warn' ? '!' : '✕'}</span>
+                      )}
+                      <span>
+                        <span className={cx(x.level === 'stop' && 'text-red')}>{x.text}</span>
+                        <span className="block text-[11.5px] text-muted">Rule: {x.rule}</span>
+                        {tick && <span className="block text-[11.5px] text-muted">Ticked by {tick.by}</span>}
+                      </span>
+                    </li>
+                  );
+                })}
+                {u.lines.length === 0 && <li className="text-muted">Held by friction and the walls; nothing extra needed.</li>}
+              </ul>
+            </div>
+          ))}
+          <ul className="list-disc pl-4 text-[11.5px] text-muted" aria-label="Assumptions">
+            {sp.assumptions.map((a, i) => (
+              <li key={i}>{a}</li>
+            ))}
+          </ul>
+          <p className="mt-1.5 text-[12px] text-muted">
+            {load ? (canTick ? 'The loader ticks each line once it is done. Photos of the secured load come later, through the driver link.' : 'Viewers cannot tick the checklist.') : 'Plan the group as a load to get a checklist the loader ticks.'}
+          </p>
+        </>
+      )}
+      {err && <p className="mt-1 text-[12px] text-red">{err}</p>}
+    </section>
   );
 }
 
