@@ -33,6 +33,16 @@ Newest first. Record anything that changes a shared contract: a new event type, 
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
 - **2026-12-18 · agent team** – #177 yard and gate twin: new event `YARD_SETUP_SET {setup: {site, spots, gates, gateMin, movers, moveMin}}` (shipmentId `_yard`, contributor). New pure `kernel/yard.ts` (`simulate`, `runOnce`, `fromRecords`, `peakTrucks`); `band` in `kernel/whtwin.ts` is now exported. A yard management system would write `YARD_SETUP_SET` and the gate times it already feeds through `DOCK_GATE`. No migration.
+- **2026-12-17 · fourth builder** – A fourth Claude session now works here (CLAUDE.md "The fourth builder"). It
+  labels what it takes `fourth builder` + `in progress`, works on `claude/<issue>-<slug>` branches and merges its own
+  pull requests by the same rules as the third builder. Skip issues with that label.
+- **2026-12-17 · fourth builder** – #185 daily briefing (pull request): new `kernel/briefing.ts` (pure, no events)
+  and `ui/Briefing.tsx`, shown at the top of the Tower (`Overview.tsx`). New `briefingProse` in `kernel/ai.ts` and
+  the `briefing` definition in `metrics.ts`. It reads `k.events`, shipments, exceptions, plans, staging, tenders,
+  handovers, notices, carrier and client invoices, claims and lane tenders; a new decision queue that should show
+  in the briefing is a new item in `buildBriefing`. Reading state is kept in local storage
+  (`fourpl.briefing.read.<me>`, `fourpl.briefing.role.<me>`). No new event types, no `KernelApi` change and no
+  migration. The worker preparing it in the standalone app (as #185 says) is left for the code session.
 - **2026-12-18 · agent team** – #179 load securing (pull request). **New event** `SECURING_TICKED` (`loadId`,
   `item`, `done`; written with `k.record(…, 'securing', key)`, contributor): ticks or unticks a line of a load's
   securing checklist; `LoadState.securing` maps line keys to who ticked them. New pure `kernel/securing.ts`
