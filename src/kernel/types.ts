@@ -145,7 +145,9 @@ export type KernelEvent =
   | (Base & import('./whtwin').WhEvent)
   | (Base & import('./slotting').SlotEvent)
   | (Base & import('./labour').LabourEvent)
+  | (Base & import('./mtargets').MTargetEvent)
   | (Base & import('./instructions').InstructionEvent)
+  | (Base & import('./scenario').ScenarioEvent)
   | (Base & import('./sensors').SensorEvent)
   | (Base & {
       type: 'EXC_RESOLVE';
