@@ -55,6 +55,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `costserve.ts` | Cost to serve: measured contribution per delivered shipment, roll-ups with the middle half of margins, handling and penalty estimates apart, the price rise to a target |
 | `payables.ts` | Paying carriers and cash: payables on terms, payment runs checked in code, receivables net of credits and receipts, ageing, cash by week |
 | `compliance.ts` | Trade compliance: denied-party screening and the hold, clearances, duty under trade agreements, Indian road papers; the denied-list seam with made-up names |
+| `clientcontract.ts` | Client contracts: terms per client, penalties from the clauses, the feeds into targets, the cost of lateness and payment terms, renewal reminders, the agreement reader, the quarterly review |
 | `client.ts` | Client updates: the client-safe tracking view, delay notices due, rule drafts and the fact check on rewrites, the weekly summary |
 | `docs.ts` | Shipping documents: rule and Claude readers with checked passages, differences from the booking, the DOC_MISMATCH exception |
 | `chain.ts` | Tamper evidence: per-shipment SHA-256 chains, seals, verification naming the first broken link, proof export |

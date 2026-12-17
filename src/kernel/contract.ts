@@ -133,7 +133,7 @@ export function placesIn(s: string): string[] {
 const carrierIn = (s: string) => PARTIES.find((p) => new RegExp(`\\b${p.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(s) || (p.code.length >= 3 && new RegExp(`\\b${p.code}\\b`).test(s)))?.id;
 
 /** Split into the passages the reader works on: lines, and sentences within long lines. */
-function passages(text: string): { s: string; at: number }[] {
+export function passages(text: string): { s: string; at: number }[] {
   const out: { s: string; at: number }[] = [];
   const re = /[^\n.;]+(?:\.(?=\d)[^\n.;]*)*[.;]?/g;
   let m: RegExpExecArray | null;

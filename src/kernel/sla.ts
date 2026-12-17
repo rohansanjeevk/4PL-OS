@@ -31,12 +31,28 @@ export function shipLaneOverride(s: { modes: Mode[]; legs: { mode: Mode; from: s
   const l = s.legs?.find((x) => x.mode === m);
   return l ? LANE_SLA[laneSlaKey(l.mode, l.from, l.to)] : undefined;
 }
-/** The thresholds for a whole shipment: those of its main leg (the first leg of its main mode). */
-export function shipSla(s: { modes: Mode[]; legs: { mode: Mode; from: string; to: string }[] }): ModeThresholds {
+/**
+ * What a client's own contract sets (#126), keyed by client id and filled by applySla from CLIENT_CONTRACT_SET
+ * events: the hours past plan before a delivery counts as late, per main mode, and the hours allowed for proof
+ * of delivery. More specific than the lane, the mode or the tier.
+ */
+export const CLIENT_SLA: Record<string, { late?: Partial<Record<Mode, number>>; podH?: number }> = {};
+type OfClient = { plan?: { clientId: string } };
+/** The client's own late allowance for this shipment's main mode, if its contract sets one. */
+export function clientLateH(s: { modes: Mode[] } & OfClient): number | undefined {
+  const c = s.plan && CLIENT_SLA[s.plan.clientId];
+  return c?.late?.[mainMode(s.modes ?? [])];
+}
+/** The thresholds for a whole shipment: those of its main leg (the first leg of its main mode), with the client's own late allowance where its contract sets one. */
+export function shipSla(s: { modes: Mode[]; legs: { mode: Mode; from: string; to: string }[] } & OfClient): ModeThresholds {
   const m = mainMode(s.modes ?? []);
   const l = s.legs?.find((x) => x.mode === m);
-  return l ? legSla(l) : MODE_SLA[m];
+  const base = l ? legSla(l) : MODE_SLA[m];
+  const own = clientLateH(s);
+  return own != null ? { ...base, etaDriftH: own } : base;
 }
+/** The hours allowed for proof of delivery: the client's contract where it says, the tier's otherwise. */
+export const podHours = (clientId: string, tier: string) => CLIENT_SLA[clientId]?.podH ?? (CLIENT_PROFILES[tier] ?? CLIENT_PROFILES.standard).podH;
 
 export interface ClientProfile {
   ackH: Record<Severity, number>;
@@ -100,8 +116,20 @@ export function applySla(events: { type: string; recordedAt: number; actor: stri
   for (const k of Object.keys(CLIENT_PROFILES)) if (!DEFAULT_PROFILES[k]) delete CLIENT_PROFILES[k];
   for (const k of Object.keys(DEFAULT_PROFILES)) CLIENT_PROFILES[k] = clone(DEFAULT_PROFILES[k]);
   for (const k of Object.keys(LANE_SLA)) delete LANE_SLA[k];
+  for (const k of Object.keys(CLIENT_SLA)) delete CLIENT_SLA[k];
   const log: SlaChange[] = [];
   for (const e0 of events) {
+    if (e0.type === 'CLIENT_CONTRACT_SET') {
+      // the client's own allowances from its contract; the rest of the contract is projected in clientcontract.ts
+      const c = e0 as unknown as { clientId?: string; terms?: { late?: Partial<Record<Mode, number>>; podH?: number } | null };
+      if (!c.clientId) continue;
+      delete CLIENT_SLA[c.clientId];
+      const late: Partial<Record<Mode, number>> = {};
+      for (const m of Object.keys(DEFAULT_MODE) as Mode[]) if (okH(c.terms?.late?.[m])) late[m] = c.terms!.late![m];
+      const podH = okH(c.terms?.podH) ? c.terms!.podH : undefined;
+      if (Object.keys(late).length || podH != null) CLIENT_SLA[c.clientId] = { ...(Object.keys(late).length ? { late } : {}), ...(podH != null ? { podH } : {}) };
+      continue;
+    }
     if (e0.type !== 'SLA_SET') continue;
     const e = e0 as unknown as SlaEvent & { recordedAt: number; actor: string };
     if (e.scope === 'mode' && DEFAULT_MODE[e.key]) MODE_SLA[e.key] = e.values ? { ...MODE_SLA[e.key], ...cleanMode(e.values) } : clone(DEFAULT_MODE[e.key]);
