@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, PARTY, MODE_LABEL } from '@/kernel/ref';
+import { ClaimSensors } from './Sensors';
 import { KIND_LABEL, clockOf, evidenceFor, limitsFor, shortages, type ClaimKind, type ClaimState } from '@/kernel/claims';
 import type { Ccy } from '@/kernel/orders';
 import type { ExceptionState, ShipmentState } from '@/kernel/types';
@@ -158,6 +159,7 @@ function ClaimPanel({ c, onShip }: { c: ClaimState; onShip: (id: string) => void
           {!ev.length && <li className="text-muted">The shipment is no longer in the book.</li>}
         </ul>
       </div>
+      {s && c.kind !== 'delay' && <ClaimSensors s={s} legSeq={c.legSeq} />}
       {!done && k.canWrite && (
         <div className="space-y-2 rounded-[4px] border border-line bg-raise p-3">
           <div className="text-[12.5px] font-medium">Next step</div>

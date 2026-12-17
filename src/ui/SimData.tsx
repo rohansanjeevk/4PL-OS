@@ -10,6 +10,7 @@ import { PROFILES } from '@/kernel/sim';
 import { RULES } from '@/kernel/rules';
 import { SOURCE_MAP } from '@/kernel/sources';
 import { SlaEditor } from './SlaEditor';
+import { SensorLimitsEditor } from './Sensors';
 import { LatenessEditor } from './LatenessEditor';
 import type { MilestoneCode } from '@/kernel/types';
 import { rel } from './format';
@@ -180,6 +181,7 @@ export function SimData() {
             </tbody>
           </table>
           <SlaEditor />
+          <SensorLimitsEditor />
           <LatenessEditor />
           <RolePanel />
           <AlertSettings />

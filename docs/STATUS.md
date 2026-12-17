@@ -32,6 +32,13 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-18 · fourth builder** – #197 cargo sensor screens: new `KernelApi` members `setSensorLimits(scope, key,
+  limits | null)` (client scope stored under `_sensor`, shipment scope on the shipment) and `simSensors()` (sandbox
+  only; throws in Live). `roles.ts` gains `roleForEvent`/`allowsEvent`: a `SENSOR_LIMITS_SET` with `scope: 'client'`
+  needs an admin, and `refused()` (kernel `put`) checks it; `RoleError` takes the role needed as a third argument.
+  Code session: row-level security does not make that distinction yet, so a contributor writing straight to the
+  store could still set a client's limits. Device linking and ingest keys on screen are still to build.
+
 - **2026-12-17 · third builder** – #191 feed keys screen (pull request). **New optional `Backend` member**
   `feedKeys` (`list`, `create`, `revoke`, `feedUrl`) in `store.ts`, implemented by the Supabase provider over
   #173's `feed_keys_list`, `create_feed_key` and `revoke_feed_key`; **new `KernelApi` member** `feedKeys`. New
@@ -325,6 +332,10 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next.
 
 - **2026-12-18 · agent team (gamma)** – #202 what explains a measure: on time, transit or cost fitted on eight factors at once, effects with ranges, factors that cannot be told apart said so, rules summary with Claude as an option. New `kernel/factors.ts` (pure), `ui/Factors.tsx` (Analytics tab), `transitH` in `metrics.ts`, `factorSummary` in `ai.ts`. No new events, no migration.
+- **2026-12-18 · fourth builder** – #197 cargo sensor screens (shipment charts and limits, client limits in
+  Settings, readings on a claim, sandbox sample). Left: linking devices and ingest keys on screen for the standalone
+  build (needs a signed-in Supabase session to test). Merged before it: #185, #184, #183; #182 in review.
+
 - **2026-12-17 · third builder** – #191 feed keys screen: make a key and see it once, the list with last used and expiry, revoke with a confirm, the feed address to copy. Merged #180 container choice (#194).
 - **2026-12-18 · fourth builder** – #182 stock and transport cost per lane: safety stock from the transit spread, holding cost on entered assumptions, transport a year, per lane and mode, under Orders. Browser test runs only in CI from this session. Next: whatever is unclaimed at the end of the backlog.
 - **2026-12-18 · fourth builder** – #184 scenario room: describe a disruption, check the settings, run it with ranges and the ops room's moves, save and compare. Browser spec runs first in CI. Still open from this builder: #193 daily briefing and #196 carbon pathways.

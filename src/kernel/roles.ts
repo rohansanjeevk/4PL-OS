@@ -50,20 +50,23 @@ export const ADMIN_ONLY = new Set<string>([
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) ? 'admin' : 'contributor');
 export const allows = (role: Role, type: string) => RANK[role] >= RANK[roleFor(type)];
+/** One event type, two levels: a client's cargo sensor limits are agreed terms (admins); one shipment's are the day's work (#197). */
+export const roleForEvent = (e: { type: string; scope?: unknown }): Role => (e.type === 'SENSOR_LIMITS_SET' && e.scope === 'client' ? 'admin' : roleFor(e.type));
+export const allowsEvent = (role: Role, e: { type: string; scope?: unknown }) => RANK[role] >= RANK[roleForEvent(e)];
 /** The lower of two roles: an admin previewing the app as a contributor or viewer gets that role's permissions. */
 export const lower = (a: Role, b: Role | null | undefined): Role => (b && RANK[b] < RANK[a] ? b : a);
 
 export class RoleError extends Error {
   type: string;
   role: Role;
-  constructor(type: string, role: Role) {
-    super(`${ROLE_LABEL[role]}s cannot do this (${type.toLowerCase().replace(/_/g, ' ')}): it needs ${ROLE_LABEL[roleFor(type)].toLowerCase()} access.`);
+  constructor(type: string, role: Role, need: Role = roleFor(type)) {
+    super(`${ROLE_LABEL[role]}s cannot do this (${type.toLowerCase().replace(/_/g, ' ')}): it needs ${ROLE_LABEL[need].toLowerCase()} access.`);
     this.type = type;
     this.role = role;
   }
 }
 /** The events in a stored document that the role may not write. System writes are not checked. */
-export function refused(role: Role, doc: { kind?: string; event?: { type: string; actor?: string }; events?: { type: string; actor?: string }[] }): { type: string } | null {
+export function refused(role: Role, doc: { kind?: string; event?: { type: string; actor?: string; scope?: unknown }; events?: { type: string; actor?: string; scope?: unknown }[] }): { type: string; scope?: unknown } | null {
   const evs = doc.kind === 'event' && doc.event ? [doc.event] : doc.kind === 'batch' && doc.events ? doc.events : [];
-  return evs.find((e) => e.actor !== 'system' && !allows(role, e.type)) ?? null;
+  return evs.find((e) => e.actor !== 'system' && !allowsEvent(role, e)) ?? null;
 }
