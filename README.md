@@ -260,6 +260,32 @@ to approve or reject it (`server/notify`, issue #104). Viewers get nothing.
 - **Settings:** `APP_URL` (for example `https://4pl-os.pages.dev`) as an Edge Function secret switches alerts
   on; without it the worker sends none. `pnpm deploy:worker` deploys both functions.
 
+### Proof of delivery from the driver's phone
+
+A contributor or admin makes a link for the delivery leg of a live shipment; the driver opens it on a phone,
+with nothing to install (`pod.html`, the `pod` Edge Function, `server/pod`, issue #135).
+
+- **The link** is made by `create_pod_link(team, shipment, leg, hours)` (1 to 168 hours, default 72), which
+  returns the token once and stores only its hash in `pod_links`. Viewers cannot make links, and practice
+  shipments get none. Only a leg that ends in delivery takes a link. The token is after the `#`.
+- **The phone** takes a photo (redrawn at most 1600 px, which also drops its own location data), the name of
+  the person receiving, a signature, and the phone's location only if the driver taps "Add my location". The
+  photo and signature go straight to the private `pod` bucket through upload URLs the function signs; members
+  of the team can read them.
+- **What is recorded** (live workspace, source `driver`, actor `driver:link-<first 8 of the hash>`): a
+  `POD_CAPTURED` event with the receiver's name, the phone's capture time, the server's receipt time, both file
+  paths with their SHA-256, and the location if shared; `POD_UPLOADED`; and the `DELIVERED` actual with
+  `pod: true`, only through the same rule as carrier tracking. An actual already known is never overwritten,
+  and a time in the future or from before the link was made goes to the intake queue for a person. The client
+  copy shows the delivery and the proof flag, never the photo, name or location.
+- **One capture per link.** A retry of the same capture returns the stored record and writes nothing; a
+  different capture is refused. Uploads never overwrite, and no upload URL is issued once the link is used.
+- **Weak signal:** a capture is kept on the phone until the server has it and sent again when the phone is
+  back online or the link is opened again; a refused one is kept, never deleted. There is no service worker,
+  so the page itself needs signal to open: open the link before setting off.
+- **To make a link** from the app: issue #152 (artifact session). Until then a contributor can call
+  `create_pod_link` with the Supabase client. `pnpm deploy:worker` deploys the `pod` function with the others.
+
 ### Carrier tracking
 
 Each run also asks the ocean carriers' own Track & Trace APIs about open live ocean shipments, by container

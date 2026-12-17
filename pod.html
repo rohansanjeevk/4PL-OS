@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Proof of delivery · 4PL OS</title>
+    <style>
+      body { font: 16px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; color: #1f2328; background: #f6f7f9; margin: 0; }
+      main { max-width: 520px; margin: 0 auto; padding: 20px 16px 40px; background: #fff; min-height: 100vh; box-sizing: border-box; }
+      h1 { font-size: 20px; margin: 0 0 4px; }
+      label { display: block; margin: 16px 0 6px; font-weight: 600; }
+      .muted { color: #6a737d; font-size: 14px; }
+      input[type='text'] { width: 100%; box-sizing: border-box; font: inherit; padding: 10px; border: 1px solid #c9ced4; border-radius: 6px; }
+      canvas { width: 100%; height: 180px; border: 1px dashed #8c959f; border-radius: 6px; touch-action: none; background: #fff; }
+      img.preview { max-width: 100%; border-radius: 6px; margin-top: 8px; }
+      button { font: inherit; padding: 12px 16px; border-radius: 6px; border: 1px solid #c9ced4; background: #fff; }
+      button.go { background: #1a7f37; border-color: #1a7f37; color: #fff; width: 100%; margin-top: 20px; }
+      button:disabled { opacity: 0.5; }
+      .row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+      .note { margin-top: 16px; padding: 10px 12px; border-radius: 6px; background: #f1f3f5; }
+      .bad { background: #fff1f0; color: #a40e26; }
+      .good { background: #ecfdf0; color: #116329; }
+    </style>
+  </head>
+  <body>
+    <main id="app"><p class="muted">Loading the delivery…</p></main>
+    <script type="module">
+      // Proof of delivery from the driver's phone (issue #135). The link's token is after the #, so it reaches no
+      // server log. The photo is redrawn through a canvas (at most 1600 px), which also drops the photo's own
+      // metadata, location included; the phone's location is sent only if the driver taps "Add my location".
+      // A capture is kept on the phone (IndexedDB) until the server has it, and sent again when the phone is back
+      // online or the link is opened again; a refused one is never deleted. There is no service worker, so the
+      // page itself needs signal to open: a driver should open the link before losing signal.
+      const app = document.getElementById('app');
+      const token = new URLSearchParams(location.hash.slice(1)).get('t') ?? '';
+      const base = window.__BACKEND?.supabaseUrl;
+      const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+      const show = (html) => (app.innerHTML = html);
+      const when = (ms) => (ms ? new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'not planned');
+      const call = async (op, extra = {}) => {
+        const r = await fetch(`${base}/functions/v1/pod`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t: token, op, ...extra }) });
+        return r.json().catch(() => ({ ok: false, status: r.status, reason: `The server answered ${r.status}.` }));
+      };
+
+      // ---- the queue on the phone ----
+      const db = () => new Promise((res, rej) => { const o = indexedDB.open('pod-queue', 1); o.onupgradeneeded = () => o.result.createObjectStore('q', { keyPath: 'token' }); o.onsuccess = () => res(o.result); o.onerror = () => rej(o.error); });
+      const tx = async (mode, fn) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction('q', mode); const r = fn(t.objectStore('q')); t.oncomplete = () => res(r?.result); t.onerror = () => rej(t.error); }); };
+      const saved = () => tx('readonly', (s) => s.get(token));
+      const keep = (item) => tx('readwrite', (s) => s.put(item));
+      const forget = () => tx('readwrite', (s) => s.delete(token));
+
+      async function send(item) {
+        const up = await call('upload', { captureId: item.captureId });
+        if (!up.ok || up.state === 'recorded') return up;
+        for (const [url, blob] of [[up.photo, item.photo], [up.signature, item.signature]]) {
+          const r = await fetch(url, { method: 'PUT', headers: { 'content-type': blob.type }, body: blob });
+          // a file sent before, on an earlier try, is already there: uploads never overwrite
+          const there = !r.ok && /already exists|duplicate/i.test(await r.text().catch(() => ''));
+          if (!r.ok && !there) return { ok: false, retry: true, reason: `The upload failed (${r.status}).` };
+        }
+        return call('submit', { captureId: item.captureId, name: item.name, capturedAt: item.capturedAt, ...(item.geo ? { geo: item.geo } : {}) });
+      }
+      async function flush() {
+        const item = await saved().catch(() => null);
+        if (!item) return;
+        show('<p class="muted">Sending the proof of delivery…</p>');
+        let r;
+        try { r = await send(item); } catch { r = { ok: false, retry: true, reason: 'No connection.' }; }
+        if (r.ok) { await forget(); return done(r.milestone); }
+        if (r.retry || !r.status || r.status >= 500) return show(`<p class="note">Saved on this phone. It will be sent when you are back online (${esc(r.reason)}). You can close this page and open the link again later.</p>`);
+        // refused (an expired link, for one): the photo and signature stay on this phone as evidence
+        show(`<p class="note bad">${esc(r.reason)}</p><p class="note">The photo and signature are kept on this phone. Call the office.</p>`);
+      }
+      const done = (milestone) => show(`<h1>Thank you</h1><p class="note good">Proof of delivery received.${milestone === 'queued' ? ' The office will check the delivery time.' : ''}</p>`);
+      addEventListener('online', flush);
+
+      // ---- capture ----
+      const shrink = (file) => new Promise((res, rej) => {
+        const img = new Image();
+        img.onload = () => {
+          const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+          const c = document.createElement('canvas');
+          c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          c.toBlob((b) => (b ? res(b) : rej(new Error('Could not read the photo.'))), 'image/jpeg', 0.8);
+          URL.revokeObjectURL(img.src);
+        };
+        img.onerror = () => rej(new Error('Could not read the photo.'));
+        img.src = URL.createObjectURL(file);
+      });
+
+      function form(d) {
+        show(`<h1>Proof of delivery</h1>
+          <p class="muted">Shipment ${esc(d.ref)} · delivery at ${esc(d.place)} · planned ${esc(when(d.plannedAt))}</p>
+          <label for="photo">Photo of the delivered goods</label>
+          <input id="photo" type="file" accept="image/*" capture="environment" />
+          <img id="preview" class="preview" alt="" hidden />
+          <label for="name">Name of the person receiving</label>
+          <input id="name" type="text" autocomplete="name" maxlength="80" />
+          <label>Their signature</label>
+          <canvas id="sig"></canvas>
+          <div class="row"><button id="clear" type="button">Clear signature</button></div>
+          <div class="row"><button id="geo" type="button">Add my location</button><span id="geoNote" class="muted">Optional</span></div>
+          <button id="go" class="go" type="button" disabled>Send proof of delivery</button>
+          <p id="msg"></p>`);
+        let photo = null, signed = false, geo = null;
+        const $ = (id) => document.getElementById(id);
+        const sig = $('sig'), ctx = sig.getContext('2d');
+        const fit = () => { const r = sig.getBoundingClientRect(); sig.width = r.width * devicePixelRatio; sig.height = r.height * devicePixelRatio; ctx.scale(devicePixelRatio, devicePixelRatio); ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.strokeStyle = '#111'; };
+        fit();
+        const ready = () => ($('go').disabled = !(photo && signed && $('name').value.trim()));
+        let drawing = false;
+        const at = (e) => { const r = sig.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+        sig.addEventListener('pointerdown', (e) => { drawing = true; sig.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.moveTo(...at(e)); });
+        sig.addEventListener('pointermove', (e) => { if (!drawing) return; ctx.lineTo(...at(e)); ctx.stroke(); signed = true; ready(); });
+        sig.addEventListener('pointerup', () => (drawing = false));
+        $('clear').onclick = () => { ctx.clearRect(0, 0, sig.width, sig.height); signed = false; ready(); };
+        $('name').oninput = ready;
+        $('photo').onchange = async (e) => {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          try { photo = await shrink(f); $('preview').src = URL.createObjectURL(photo); $('preview').hidden = false; } catch (err) { $('msg').innerHTML = `<span class="note bad">${esc(err.message)}</span>`; }
+          ready();
+        };
+        $('geo').onclick = () => navigator.geolocation?.getCurrentPosition(
+          (p) => { geo = { lat: p.coords.latitude, lon: p.coords.longitude, accuracyM: Math.round(p.coords.accuracy) }; $('geoNote').textContent = `Added (within ${geo.accuracyM} m)`; },
+          () => ($('geoNote').textContent = 'Location not shared'),
+          { enableHighAccuracy: true, timeout: 15000 },
+        );
+        $('go').onclick = async () => {
+          $('go').disabled = true;
+          const signature = await new Promise((res) => sig.toBlob(res, 'image/png'));
+          await keep({ token, captureId: crypto.randomUUID(), name: $('name').value.trim(), capturedAt: Date.now(), geo, photo, signature });
+          flush();
+        };
+      }
+
+      async function start() {
+        if (!base) return show('<p class="note bad">This copy of the app is not connected to a team, so it cannot open delivery links.</p>');
+        if (!token) return show('<p class="note bad">This link is incomplete. Open it again from the message you were sent.</p>');
+        if (await saved().catch(() => null)) return flush();
+        let r;
+        try { r = await call('view'); } catch { return show('<p class="note">No connection. Open the link again when you have signal.</p>'); }
+        if (!r.ok) return show(`<p class="note bad">${esc(r.reason)}</p>`);
+        if (r.state === 'done') return show(`<h1>Proof of delivery</h1><p class="muted">Shipment ${esc(r.delivery.ref)}</p><p class="note good">Proof of delivery has already been sent from this link.</p>`);
+        form(r.delivery);
+      }
+      start();
+    </script>
+  </body>
+</html>
