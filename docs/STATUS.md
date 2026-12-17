@@ -37,6 +37,8 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
   securing checklist; `LoadState.securing` maps line keys to who ticked them. New pure `kernel/securing.ts`
   (`planSecuring(plan, modes)`, `CTU_ACCEL`, `laneModes`), metric `securingForce`. No new `KernelApi` member.
   Test `securetest`, browser test `securing.spec.ts`. No migration.
+- **2026-12-17 · artifact** – #203: new pure `kernel/dataquality.ts` (`dataQuality`, `trust`); no new events. A `Finding` from `kernel/changes.ts` gains `all` (every shipment in the slice this week).
+- **2026-12-17 · artifact** – #201: `Measure` gains optional `testOn(row)`; `change()` tests a ratio with `testOn` by ranks and returns `few` when under 8 shipments differ from the most common value. New pure `kernel/changes.ts` (`scan`, `bh`, `headline`); no new events.
 - **2026-12-17 · third builder** – #180 container choice (pull request). **New event** `LOAD_EQUIPMENT_SET`
   (`loadId`, `equipment`, `was`): sets a load's equipment while it is `Planning` with no tender sent, same mode
   only; `LoadState.equipmentSet` records who and what it was. **New `KernelApi` member** `setLoadEquipment(loadId,
@@ -229,6 +231,8 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797537673-7194` | `60221b1` | 2026-12-17 | 0.53.0 data quality score (#203) |
+| `1797537157-ef12` | `8bc8764` | 2026-12-17 | 0.52.0 what changed this week (#201) |
 | `1797536277-a5ee` | `e31da89` | 2026-12-17 | 0.51.0 labour planning (#176) |
 | `1797535624-a7c5` | `94547a9` | 2026-12-17 | 0.50.0 slotting (#175) |
 | `1797534598-5760` | `f16d920` | 2026-12-17 | 0.49.0 warehouse twin (#174) |
@@ -291,6 +295,8 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next.
 
 - **2026-12-18 · agent team** – #179 load securing against the CTU Code: forces per direction from the Code's accelerations, gaps, battens, dunnage bags, straps and tipping with the rule behind each line, and a checklist the loader ticks. Photos wait for the driver link (#152).
+- **2026-12-17 · artifact** – #203 data quality score (0.53.0): five checks per carrier, source and client against their chances, a score with ranges and trend, and a trust note on findings.
+- **2026-12-17 · artifact** – #201 what changed this week (0.52.0): a scan of every testable measure and slice with a false discovery control, wider changes folded under the narrower one that explains them; ratios now tested.
 - **2026-12-17 · third builder** – #180 container choice: options priced from rate cards, the cheapest that fits, a load's container set before tendering, LCL carried through quotes, packing and audit. #173 feed keys went to the code session (#192).
 - **2026-12-17 · artifact** – #176 labour planning (0.51.0): people needed per shift for two weeks from the twin's work and the forecast, against planned, with the cost to close gaps.
 - **2026-12-17 · artifact** – #175 slotting (0.50.0): busiest items nearest, partners side by side, heavy items on the floor, walking saved as an estimate and through the twin, a re-slot approved then recorded as done.
