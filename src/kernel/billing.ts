@@ -218,12 +218,16 @@ export interface BillRow {
   revenue: Revenue | null;
   invoiceId?: string;
 }
-/** A draft invoice for one client's delivered, fully priced, not yet billed shipments in a period. */
-export function draftInvoice(rows: BillRow[], clientId: string, from: number, to: number, gstPct: number, seq: number, id: string): ClientInvoice | null {
+/**
+ * A draft invoice for one client's delivered, fully priced, not yet billed shipments in a period. `extra` adds lines
+ * that are not shipments (return charges, #131); their ids must not clash with a shipment's.
+ */
+export function draftInvoice(rows: BillRow[], clientId: string, from: number, to: number, gstPct: number, seq: number, id: string, extra: InvoiceLineOut[] = []): ClientInvoice | null {
   const lines: InvoiceLineOut[] = rows
     .filter((r) => r.s.plan.clientId === clientId && r.s.actualDelivery != null && r.s.actualDelivery >= from && r.s.actualDelivery < to && r.revenueInr != null && !r.invoiceId)
-    .sort((a, b) => a.s.actualDelivery! - b.s.actualDelivery!)
-    .map((r) => ({ shipmentId: r.s.id, ref: r.s.plan.ref, deliveredAt: r.s.actualDelivery!, amountInr: Math.round(r.revenueInr! * 100) / 100, how: r.revenue!.lines.map((l) => l.how).join('; ') }));
+    .map((r) => ({ shipmentId: r.s.id, ref: r.s.plan.ref, deliveredAt: r.s.actualDelivery!, amountInr: Math.round(r.revenueInr! * 100) / 100, how: r.revenue!.lines.map((l) => l.how).join('; ') }))
+    .concat(extra)
+    .sort((a, b) => a.deliveredAt - b.deliveredAt);
   if (!lines.length) return null;
   const subtotalInr = Math.round(lines.reduce((a, l) => a + l.amountInr, 0) * 100) / 100;
   const gstInr = Math.round(subtotalInr * gstPct) / 100;

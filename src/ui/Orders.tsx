@@ -3,6 +3,7 @@ import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { QuotesView } from './Quotes';
 import { InventoryView } from './Inventory';
+import { ReturnsView } from './Returns';
 import { AllocationsView } from './Allocations';
 import { LoadingView } from './Loading';
 import { Btn, cx, Empty, ModeIcon } from './bits';
@@ -17,7 +18,7 @@ import { hash } from '@/kernel/ids';
 import { REFERENCE_FILL, WINDOW_D, findConsolidations, type Candidate } from '@/kernel/consolidate';
 import { combineFit } from '@/kernel/loading';
 
-type Tab = 'orders' | 'loads' | 'carriers' | 'quotes' | 'space' | 'loading' | 'stock';
+type Tab = 'orders' | 'loads' | 'carriers' | 'quotes' | 'space' | 'loading' | 'stock' | 'returns';
 const inr = (v: number) => fmtMoney(Math.round(v), 'INR');
 
 export function Orders() {
@@ -34,6 +35,7 @@ export function Orders() {
     ['space', 'Forecast & space'],
     ['loading', 'Loading'],
     ['stock', 'Stock by site'],
+    ['returns', 'Returns'],
   ];
   return (
     <div className="flex h-full flex-col">
@@ -60,6 +62,7 @@ export function Orders() {
         {tab === 'space' && <AllocationsView />}
         {tab === 'loading' && <LoadingView />}
         {tab === 'stock' && <InventoryView />}
+        {tab === 'returns' && <ReturnsView />}
       </div>
     </div>
   );

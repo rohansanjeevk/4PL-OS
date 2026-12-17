@@ -2,6 +2,17 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Returns (2026-12-17, third builder)
+
+Closes #131. Not yet in a published version.
+
+- **Orders → Returns.** A return is its own record linked to the delivered shipment: requested for some of its units, authorised or refused by an admin (with an RMA), then picked up, received at the return site, inspected line by line and disposed of as restock, repair or scrap. Each step is recorded by a person with when it happened; nothing is sent to the client or a carrier.
+- **SLAs per step** from the step before (2 days to authorise, 3 to pick up, the trip back by road distance, 2 to inspect, 3 to dispose of). Late and overdue steps are shown, and returns on time with a range and the median days to disposal with its range.
+- **Cost and charge kept apart**: the trip back and handling as an internal estimate from stated assumptions, and the charge from the client's agreed return rate (admin only), billed as a line on the next client invoice draft, once.
+- **Return rates** by client, lane and item over 90 days, each with its Wilson range. Sandbox sample returns say they are practice data.
+- Defined as `returnRate`, `returnSla`, `returnCost` and `returnCharge` in `kernel/metrics.ts`. New `kernel/returns.ts`.
+- Tests: `returnstest` and `returns.spec.ts`.
+
 ## Emissions reporting and targets (2026-12-17, third builder)
 
 Closes #134. Not yet in a published version.
