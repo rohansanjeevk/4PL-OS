@@ -201,10 +201,11 @@ export function tours(k: KernelApi): Tour[] {
   const commercial: Tour = {
     id: 'commercial',
     title: 'Winning and planning work',
-    blurb: 'Quotes for new lanes and the pipeline to won or lost; the volume forecast, space held with carriers and minimum commitments.',
+    blurb: 'Quotes for new lanes and the pipeline to won or lost; the volume forecast, space held with carriers and minimum commitments; and what each client and lane really earns.',
     steps: [
       { title: 'Quotes', body: 'Price a client’s request for new lanes: the contract freight cost from the lowest rate card on each lane, divided by one minus the target margin. The expected lateness is kept on its own line as an optional surcharge. The client’s copy shows prices only. A person approves each version; a won quote’s prices become the client’s lane rates.', route: 'orders', click: ['Quotes'], target: 'New quote', status: needData, try: { label: 'Draft a quote', done: k.events.some((e) => e.type === 'QUOTE_DRAFTED') } },
       { title: 'Forecast and space', body: 'Each lane’s volume week by week: what shipped or is booked, a forecast for the coming weeks with its range, the space held with each carrier and any minimum you committed to. Finished weeks show penalties incurred; coming weeks show where the forecast outruns the space or cannot cover a minimum, with a suggested split of the volume not yet booked.', route: 'orders', click: ['Forecast & space'], target: 'Weeks on the lane' },
+      { title: 'Cost to serve', body: 'What each client, lane, mode and carrier really earns: revenue less contract freight, demurrage and detention, plus claims recovered, with the middle half of shipment margins as the range. Handling time and late penalties are estimates shown apart. Groups below the target margin show the price rise that would reach it. Internal only.', route: 'analytics', click: ['Cost to serve'], target: 'Cost to serve' },
     ],
   };
 

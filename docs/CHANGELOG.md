@@ -2,6 +2,16 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.41.0 – cost to serve (2026-12-17)
+
+Closes #123.
+
+- Analytics → Cost to serve (internal): for each delivered shipment priced on both sides, revenue from the client rates, less contract freight, less demurrage and detention accrued, plus claims recovered. That contribution is measured.
+- Rolled up by client, lane, mode or carrier, worst margin first, with the middle half of the shipments' own margins as the range, the shipments at a loss, and for a group below the target margin the price rise that would reach it.
+- Two estimates sit in their own columns and are never added in (rule 10): handling (exceptions × an assumed time × an assumed cost per hour, both editable) and late-delivery penalties from the client's agreed terms; nothing is counted where only the flat fallback is known. Credit notes are shown by client only.
+- Shipments with no client rate or no rate card are counted as not yet priced and left out, not guessed. Defined as `costToServe` in `kernel/metrics.ts`. The guide gains a step.
+- Tests: `servetest` (13 assertions) and `costserve.spec.ts`.
+
 ## 0.40.0 – volume forecast and carrier allocations (2026-12-17)
 
 Published artifact version: `1797491984-e050`. Closes #122.

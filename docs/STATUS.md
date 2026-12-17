@@ -218,6 +218,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-17 · artifact** – #123 cost to serve (0.41.0): measured contribution per shipment and by client, lane, mode and carrier; handling and penalties as separate estimates; repricing to a target.
 - **2026-12-17 · artifact** – #122 forecast and allocations (0.40.0): weekly lane volumes, forecast with range and backtest, space held and minimums, measured penalties, suggested split.
 - **2026-12-17 · artifact** – #121 quotes (0.39.0): lanes priced from rate cards and a margin, lateness kept apart, client copy without cost, pipeline to won or lost, lane rates from a won quote.
 - **2026-12-16 · code** – #105 done (part 2): IFTMIN booking messages written to the team's EDI outbox for loads a person books (never sent), new event `BOOKING_MESSAGE_WRITTEN`, migration `…_outbox` (`worker_runs.booking_messages`). Off until the owner sets `EDI_SENDER_ID`. Also pinned the clock in `tests/backend/notify.test.ts`: at some times of day the simulated fixture had only one incident worth a plan, and three tests failed on `main`.
