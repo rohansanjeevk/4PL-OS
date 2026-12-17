@@ -75,6 +75,7 @@ otherwise.
 | Orders, loads and tendering | Orders grouped into loads, tendered to carriers ranked on cost, on-time record, acceptance and carbon |
 | Consolidation finder | Orders that could travel together, and what that saves |
 | Container and truck loading | A packing plan per load: fill by volume, weight and floor, axle loads and balance |
+| Load securing | For each container or truck in a packing plan: the forces the goods put on their securing by the CTU Code's accelerations for road and sea, what friction and the walls hold, and the gaps, dunnage bags, battens, straps and lashing points needed, each with the rule behind it; a checklist the loader ticks |
 | Container choice | For sea orders: what 20 ft, 40 ft, high cube and LCL cost from the contract rates, the space left over, the cheapest that fits, and a button that sets a load's container before it is tendered |
 | Lane tenders | A request for quotes per lane, bids compared on cost, service and emissions, an award a person approves |
 | Quotes and pipeline | A client's request priced from contract costs and a target margin, through to won or lost |

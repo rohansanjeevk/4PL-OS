@@ -20,6 +20,25 @@ Closes #185. Both forms of the product; in the Claude artifact it builds when th
   (`briefing`) in `metrics.ts`. No new event types, no `KernelApi` change, no migration. Test: `briefingtest`.
 - Left for the code session: the scheduled worker preparing the briefing in the standalone app.
 
+## Load securing against the CTU Code (2026-12-18, agent team)
+
+Closes #179.
+
+- **Logistics → Loading shows what securing each container or truck needs**, under its packing plan: for each
+  direction, the force the goods put on their securing at the CTU Code's accelerations (road 0.8 g forward, 0.5 g
+  back and sideways; sea legs as the unrestricted area, 0.4 g lengthwise with 0.2 g down and 0.8 g sideways; the
+  worst leg of the route sets each direction), what friction and the walls hold, and what is left.
+- **Each line says what to do and the rule behind it**, with the Code's section: gaps to fill (no more than 15 cm
+  of voids), a fence of battens at the doors, a dunnage bag in a middle gap with the force on it and what the bag
+  takes, top-over straps and lashing points, and columns that would tip. Truck walls carry no rating, so they count
+  for nothing. Air and LCL say why they are not covered.
+- **A checklist the loader ticks** for a planned load, recorded as a new event with who ticked it. Photos come later
+  with the driver link (#152).
+- Assumptions are stated: sea area C, friction 0.3 with the floor not on file, sample straps, bag and battens.
+  Defined as `securingForce` in `kernel/metrics.ts`.
+- Tests: `securetest` (47 assertions, including the Code's worked example of six battens holding 7.5 t: 29 < 6 + 24
+  = 30 kN) and `securing.spec.ts`.
+
 ## Cargo sensors (2026-12-18, code session)
 
 Closes #186 (the screens are #197).
