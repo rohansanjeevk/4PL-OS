@@ -43,6 +43,14 @@ Closes #135.
 - **Recorded as events, never guessed.** New event `POD_CAPTURED` (files with SHA-256, capture and receipt times), `POD_UPLOADED`, and the delivery actual through the carrier tracking rule; anything that does not fit goes to the intake queue. New source `driver`.
 - Evidence cannot be replaced once recorded; a retry writes nothing; the client copy leaves out the photo, name and location. Backend test `pod.test.ts` (5 tests). The button to make a link is #152.
 
+## Alerts to Slack and Teams (2026-12-17, code session)
+
+Part of #104.
+
+- **One message per drafted plan to each team channel,** through its incoming webhook: the plan, how many moves, the late forecast and a link to the ops room. No costs and no approve link, because a channel can be shared.
+- `set_team_channel` (admins; Slack and Teams webhook addresses only) and `team_channel_status` (members; never shows the address). Posts are logged in `notifications` and counted in `worker_runs.channel_posts`.
+- Tests: `channeltest` (17 checks) and `tests/backend/channels.test.ts` (4 tests). The settings screen is #160.
+
 ## Production basics, part 1: monitoring and the auditor's log (2026-12-17, code session)
 
 Part of #108.
