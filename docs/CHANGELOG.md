@@ -4,7 +4,7 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 ## 0.51.0 – labour planning (2026-12-17)
 
-Closes #176.
+Published artifact version: `1797536277-a5ee`. Closes #176.
 
 - **Network → Warehouse twin → Labour plan.** People needed per shift and step for the next 14 days: the day's work as the twin counts it (travel included for put away and picking), scaled each week by the volume forecast (#122) for lanes ending at the site with its 10% to 90% range, and each day by that weekday's share of recent arrivals at the site, split over the shifts by their hours, at 85% of each shift on task.
 - **Against the people planned**: the twin's roster, or people entered for a day and shift (`LABOUR_PLANNED`). Shifts short at the middle volume, and those short even at the low end, are marked, with the steps short.
