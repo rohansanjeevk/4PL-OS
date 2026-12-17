@@ -1,6 +1,8 @@
 // The log export for an auditor (kernel/chain.ts logExport, tools/verify-log.mjs, issue #108): every shipment's
-// chained history and seals in one file, checked by a script that uses none of the app's code. A changed event,
-// a changed event with its links recomputed, and a removed shipment are each caught.
+// chained history and seals in one file, checked by a script that uses none of the app's code. A changed event is
+// caught, and so is one whose links alone were recomputed. The seals ride in the same file, though: someone who
+// rewrites the seals too, or removes a shipment, makes a file that passes on its own, and only the digest sent
+// separately shows it. Seals guard against changes made in the store after sealing, not after export.
 import { ok, done } from './_ok';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -53,7 +55,7 @@ changed.shipments[sealedAt].events[1].at += 3 * H;
 const c = run(changed);
 ok('a changed event is caught, naming the shipment and link', c.code === 1 && /BROKEN/.test(c.out) && /link 2/.test(c.out), c.out);
 
-// a careful tamperer recomputes the links and the digest; the seal still holds the old links
+// recomputing the links and the digest but not the seal: the seal still holds the old links
 const careful = clone();
 careful.shipments[sealedAt].events[1].at += 3 * H;
 careful.shipments[sealedAt].links = (await chainOf(careful.shipments[sealedAt].events)).map((l) => l.hash);
@@ -61,7 +63,18 @@ const { createHash } = await import('node:crypto');
 const { canon } = await import('../../src/kernel/chain');
 careful.digest = createHash('sha256').update(canon(careful.shipments)).digest('hex');
 const cc = run(careful);
-ok('recomputing the links does not help: the seal no longer matches', cc.code === 1 && /does not match the seal/.test(cc.out), cc.out);
+ok('recomputing only the links is caught: the seal no longer matches', cc.code === 1 && /does not match the seal/.test(cc.out), cc.out);
+
+// a tamperer who also rewrites the seal makes a file that passes on its own; only the digest sent separately shows it
+const resealed = clone();
+const rs = resealed.shipments[sealedAt];
+rs.events[1].at += 3 * H;
+rs.links = (await chainOf(rs.events)).map((l) => l.hash);
+const old = rs.seals[rs.seals.length - 1];
+rs.seals[rs.seals.length - 1] = (await makeSeal(old.shipmentId, rs.events, null, old.at))!;
+resealed.digest = createHash('sha256').update(canon(resealed.shipments)).digest('hex');
+const rr = run(resealed);
+ok('rewriting the seal as well passes on its own: the file proves itself only with the digest sent separately', rr.code === 0 && !rr.out.includes(exp.digest), rr.out);
 
 const removed = clone();
 removed.shipments.splice(unsealedAt, 1);

@@ -42,6 +42,13 @@ Published artifact version: `1797493182-2195`. Closes #125.
 - `KernelApi.record` now refuses a payload field named like a base event field (`shipmentId`, `source`, `actor`…), which would be silently overwritten.
 - Tests: `compliancetest` (25 assertions) and `compliance.spec.ts`.
 
+## Production basics: backups and restore on the free plan (2026-12-17, code session)
+
+Part of #108.
+
+- **History of every change.** Inserts, changes and deletions to a team's documents, members and client users are kept with the row as it was, for 30 days, in a `backup` schema the API does not serve. A daily `pg_cron` job drops older history.
+- **Restore to a moment.** `backup_restore(team, back_to, apply)` (service key or SQL editor only) undoes every later change, newest first; a dry run reports first. A restore can itself be undone.
+- Protects against bad edits, not against losing the project; Storage files are not covered. Rehearsed by `tests/backend/backup.test.ts` (3 tests).
 ## Proof of delivery from the driver's phone (2026-12-17, code session)
 
 Closes #135.
@@ -57,7 +64,8 @@ Part of #108.
 - **Monitor workflow** (replaces Worker health): every 30 minutes it checks the page, the Claude proxy (on, at most 5 failed calls in the last hour through a new `GET /api/ai?health=1`), the approve/reject function and the worker. A failure is emailed by GitHub and opens or updates an `incident` issue.
 - **The log for an auditor:** `logExport` puts every shipment's chained history and seals in one file with a digest; `tools/verify-log.mjs` verifies it with Node alone and none of the app's code.
 - **Tests.** `auditexporttest` (8 checks) runs the standalone script: an untouched export passes; a changed event fails, naming the link; a change with recomputed links fails on the seal; a removed shipment or a careful change to an unsealed one passes alone but changes the digest sent separately; a wrong digest fails.
-- Left on #108: single sign-on and backups, which wait on the owner's choices.
+- **Correction (part 2):** the seals travel in the same file, so a file changed after export with its seals rewritten passes on its own; only the digest sent separately shows it. The README, the script's notes and a ninth check now say so. Seals guard against changes in the store after sealing.
+- Left on #108: backups within the free plan, and single sign-on once the owner names a provider (no paid plans, owner's decision).
 ## Client organisations: separate data per client (2026-12-17, code session)
 
 Closes #106.

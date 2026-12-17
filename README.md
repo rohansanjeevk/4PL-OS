@@ -328,16 +328,45 @@ on the open one), so every session sees it. Errors inside the page itself are no
 ### The log for an auditor
 
 `logExport(team, shipments)` in `kernel/chain.ts` puts every shipment's chained history and seals in one file,
-with a digest of it all. Send the digest separately from the file (in the email or ticket): the file proves
-itself consistent, and the digest shows it is the file you sent. The auditor runs, with only Node 18:
+with a digest of it all. **Send the digest separately from the file** (in the email or ticket): the file only
+proves itself consistent, and the digest is what shows it is the file you sent. The auditor runs, with only
+Node 18:
 
 ```bash
 node tools/verify-log.mjs export.json
 ```
 
 The script uses none of the app's code and spells out every rule it checks. It names the first link that no
-longer matches, catches a changed event even when its links were recomputed (the seal still holds the old
-ones), and reports events recorded after their shipment's latest seal, which no seal protects yet.
+longer matches, catches a changed event whose links alone were recomputed (the seal still holds the old ones),
+and reports events recorded after their shipment's latest seal. What the seals protect is the log in the store:
+a change made there after sealing shows. They travel in the same file, so whoever changes the file after export
+can rewrite them too; that, and a removed shipment, show only as a digest different from the one you were sent.
+
+### Backups and restore
+
+The free plan has no downloadable backups or point-in-time recovery, and the project stays on the free plan, so
+the database keeps its own history (`…_backups.sql`, issue #108). **It protects against bad edits, not against
+losing the project:** the history lives in the same database, and files in Storage (POD photos, EDI files) are
+not covered.
+
+- **What is kept:** every insert, change and deletion to a team's documents (`docs`: the event log, staging,
+  telemetry, archive), its members (`memberships`) and its client users (`client_members`), with the row as it
+  was, for 30 days (a daily `pg_cron` job, `backup-purge`, drops older history). It sits in the `backup`
+  schema, which the API does not serve, so no signed-in user can read it.
+- **Restoring** a team to a moment, from the SQL editor or with the service key (signed-in users cannot):
+
+  ```sql
+  select * from public.backup_restore('<team id>', '2026-12-17 09:00+00');        -- dry run: what it would undo
+  select * from public.backup_restore('<team id>', '2026-12-17 09:00+00', true);  -- do it
+  ```
+
+  It undoes every change after that moment, newest first. The restore is recorded like any change, so it can
+  itself be undone the same way. A deleted team cannot be restored this way (its row is gone); a deleted user's
+  membership is skipped and reported. The client copy (#106) is add-only, so documents removed by a restore
+  stay in it until `rebuild_client_events` is run on a fresh copy.
+- **Rehearsed** by `tests/backend/backup.test.ts`: damage, dry run, restore to the exact earlier state (the
+  projected shipments included), undo of the restore, and no access for signed-in users.
+- **A copy outside the project** is not set up: the owner's choice (#108).
 
 ## Where things are
 
