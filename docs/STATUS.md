@@ -317,6 +317,8 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-18 · Codex** – #235 adds replay and compatibility checks in `tests/logic/eventids.ts`. No runtime or contract changes.
+
 - **2026-12-18 · fourth builder** – #184 scenario room: describe a disruption, check the settings, run it with ranges and the ops room's moves, save and compare. Browser spec runs first in CI. Still open from this builder: #193 daily briefing and #196 carbon pathways.
 - **2026-12-17 · artifact** – #206 freight spend and market benchmark (`kernel/spend.ts`, `ui/Spend.tsx`).
 - **2026-12-17 · artifact** – #205 targets on any measure (`kernel/mtargets.ts`, `ui/Targets.tsx`).
