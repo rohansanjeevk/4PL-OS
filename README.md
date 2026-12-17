@@ -9,7 +9,7 @@ rates, duty tables and emission intensities all come from a seeded simulator or 
 on screen. Carrier names are real company names used as labels; nothing here describes their actual
 performance.
 
-**Current version: 0.62.0 (17 December 2026).** Every change is in [`docs/CHANGELOG.md`](docs/CHANGELOG.md);
+**Current version: 0.63.0 (17 December 2026).** Every change is in [`docs/CHANGELOG.md`](docs/CHANGELOG.md);
 what is being worked on now is in [`docs/STATUS.md`](docs/STATUS.md) and the open issues.
 
 ## Two ways it runs
@@ -127,7 +127,7 @@ otherwise.
 | Dashboard and metrics catalogue | On-time rate, transit, exceptions and cost, each defined once and shown with its range |
 | Explain a change, explore, process map | Where a change came from; any measure by any dimension; the paths shipments actually took |
 | What explains it | Which of carrier, lane, ports, pick-up weekday, mode, order size and booking lead time explain on-time, transit or cost once the others are held fixed, each effect with its range, and a plain summary ("late more because of the port than the carrier") |
-| Prediction quality | How good the arrival estimates and the twin's ranges have been |
+| Prediction quality | How good the arrival estimates and the twin's ranges have been; every shipment in transit gets an 80% arrival range from adaptive conformal prediction, with its record shown |
 | Opportunity finder and carrier scorecards | Where money or time is being lost, and how each carrier performs |
 | Emissions | CO2e per shipment and leg on the ISO 14083 and GLEC structure, for clients and in tenders; a report per client with its range, intensity targets, what moving freight to another mode would save, and a pathway of levers to a client's target |
 | Client report packs | A client's period on one page, created as a document a person shares |

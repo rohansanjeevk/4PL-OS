@@ -8,6 +8,8 @@ import { ShipmentInstructions } from './Instructions';
 import { DriverPod } from './DriverPod';
 import { ShipmentSensors } from './Sensors';
 import { project, predictedAt } from '@/kernel/projector';
+import { COVERAGE, rangeFor } from '@/kernel/conformal';
+import { useArrival } from './useArrival';
 import { deriveExceptions } from '@/kernel/rules';
 import { CLIENT, LOC, MILESTONE_LABEL, PARTY, STD_CODE, MODE_LABEL } from '@/kernel/ref';
 import type { DisruptionKind, KernelEvent, ShipmentState } from '@/kernel/types';
@@ -34,6 +36,8 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
     return { s, exc: deriveExceptions(m, evs, k.now, asOf) };
   }, [asOf, live, k.events, k.exceptions, k.now, id]);
   const s = view.s;
+  const { cal } = useArrival();
+  const arrival = asOf == null ? rangeFor(s, cal, k.now) : null;
   const t0 = live.createdAt;
   const t1 = k.now;
 
@@ -73,6 +77,11 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
         <div className="border-r border-line px-4 py-2">
           <div className="text-[11.5px] text-muted">{s.actualDelivery ? 'Delivered' : 'Predicted delivery'}</div>
           <div className="tnum font-medium">{abs(s.predictedEta)}</div>
+          {arrival && (
+            <div className="tnum text-[11px] text-muted" title={`An ${Math.round(COVERAGE * 100)}% range from the OS's own past errors for ${arrival.band.from === 'bucket' ? 'this mode this far ahead' : 'this mode'} (${arrival.band.n} past predictions). Held-out coverage is shown in Analytics, Prediction quality.`} data-testid="arrival-range">
+              {Math.round(COVERAGE * 100)}% range: {abs(arrival.lo)} to {abs(arrival.hi)}
+            </div>
+          )}
         </div>
         <div className="px-4 py-2">
           <div className="text-[11.5px] text-muted">Drift</div>

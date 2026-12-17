@@ -81,6 +81,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `kernel/laneheat.ts` | Lane heatmaps: a catalogue measure per lane and its colour step |
 | `kernel/digest.ts` | Weekly digests per role, by rules, with an optional Claude wording checked against the figures |
 | `kernel/frontier.ts` | The trade-off frontier: the best plan at each budget, run through the twin, and revised plans |
+| `kernel/conformal.ts` | Arrival ranges with a stated coverage: split and adaptive conformal prediction on the OS's own errors |
 | `client.ts` | Client updates: the client-safe tracking view, delay notices due, rule drafts and the fact check on rewrites, the weekly summary |
 | `docs.ts` | Shipping documents: rule and Claude readers with checked passages, differences from the booking, the DOC_MISMATCH exception |
 | `chain.ts` | Tamper evidence: per-shipment SHA-256 chains, seals, verification naming the first broken link, proof export |
