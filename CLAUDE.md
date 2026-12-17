@@ -109,6 +109,11 @@ are the only things they have in common.
   `pnpm build:artifact`, publishes `bundle.html`, and records the version in `docs/STATUS.md`,
   `docs/CHANGELOG.md` and the commit message. The code session must leave `pnpm build:artifact` working.
 - Record each finished slice in `docs/CHANGELOG.md`.
+- **Keep `README.md` current.** It is the repository's front page and describes both forms of the product.
+  The pull request that lands a slice updates it: the artifact session keeps the current-version line and
+  "What is in it" (one row per area, in plain words); the code session keeps its column of "Two ways it runs"
+  and the sections from "Preview deployments" down; the third builder adds or corrects the row for what it
+  builds. A row is added when a slice merges, not when it is planned.
 
 GitHub from the artifact session (the browser): `gh auth status` reports an invalid token, but requests go
 through. Only the REST API works there, so use `gh api`, not the shortcut commands:

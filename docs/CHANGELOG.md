@@ -15,6 +15,14 @@ Published artifact version: `1797495114-2c3e`. Closes #126.
 - **Quarterly review** (Client updates → Quarterly review): the client's own results against its own contract from the dashboard's measures, with ranges, the change on the quarter before as judged by `change()`, late deliveries, exceptions, penalties and credits, emissions as an estimate, and the contract dates. No cost, revenue or margin. Copied or created as a Claude Doc by a person; nothing is sent.
 - Defined as `contractPenalty` and `contractRenewal` in `kernel/metrics.ts`. Two steps added to the Clients tour. The report preview now shows an italic note as italic.
 - Tests: `clientcontracttest` (42 assertions) and `clientcontracts.spec.ts`.
+## Container and truck loading (2026-12-17, third builder)
+
+Closes #128. First published in the artifact with 0.44.0.
+
+- **Orders → Loading**: a packing plan for each group of orders that could travel together and each load being planned or tendered, with a floor plan per unit, fill by volume, weight and floor (lowest and highest unit as the range), axle loads or container balance, and checks. The plan is a floor plan of stacked columns, not a full 3D search.
+- The consolidation finder's cards say whether a group fits the units its saving was priced on.
+- `kernel/loading.ts` is pure and writes no events. Package sizes and axle allowances are sample figures, and the screen says so.
+- Defined as `loadFill`, `loadBalance` and `loadCostPerPiece` in `kernel/metrics.ts`. Tests: `loadingtest` and `loading.spec.ts`.
 
 ## 0.43.0 – trade compliance (2026-12-17)
 
