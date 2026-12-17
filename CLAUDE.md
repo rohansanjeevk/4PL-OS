@@ -12,7 +12,7 @@ Read `docs/ARCHITECTURE.md` before changing the kernel.
 - `pnpm build:artifact` – single-file `bundle.html` (Parcel + html-inline) for the Claude artifact
 - `pnpm test` – unit tests (Vitest): every file in `tests/logic` that imports `ok`/`done` from `./_ok`.
   The asserting checks are `worktest`, `metricstest`, `explaintest`, `billingtest`, `dndtest`, `valuetest`,
-  `processtest`, `stocktest`, `stresstest`, `consoltest`, `contracttest`, `precedenttest`, `livereadtest`, `dcsatest`, `alerttest`, `editest`, `iftmintest`, `promisetest`, `claimstest`, `chaintest`, `docstest`, `clienttest`, `asktest`, `gapstest`, `monthtest`, `budgettest`, `qualitytest`, `opptest`, `carriertest`, `boardtest`, `simgaptest`, `opsnametest`, `customstest`, `latetest`, `capacitytest`, `selecttest`, `finaltest`, `tendertest`, `reviewtest`, `gaps99test`, `snapshottest`, `emissionstest`, `netchangetest`, `landedtest`, `quotetest`, `alloctest`, `servetest`, `paytest`, `compliancetest` (workspaces and My work; the
+  `processtest`, `stocktest`, `stresstest`, `consoltest`, `contracttest`, `precedenttest`, `livereadtest`, `dcsatest`, `alerttest`, `editest`, `iftmintest`, `auditexporttest`, `promisetest`, `claimstest`, `chaintest`, `docstest`, `clienttest`, `asktest`, `gapstest`, `monthtest`, `budgettest`, `qualitytest`, `opptest`, `carriertest`, `boardtest`, `simgaptest`, `opsnametest`, `customstest`, `latetest`, `capacitytest`, `selecttest`, `finaltest`, `tendertest`, `reviewtest`, `gaps99test`, `snapshottest`, `emissionstest`, `netchangetest`, `landedtest`, `quotetest`, `alloctest`, `servetest`, `paytest`, `compliancetest` (workspaces and My work; the
   metrics catalogue; the change explainer and journey stages; client billing; demurrage and detention; value
   delivered; the process map; stock at risk; the stress test; the consolidation finder; the contract reader;
   what worked last time; promise dates; the claims desk; the tamper-evident log; documents on the shipment; client updates; ask the OS; SLA edits, saved views and playbooks; the month-end forecast; the SLA budget; prediction quality; the opportunity finder; carrier scorecards; personal boards; the simulator's unreported steps; the cost of lateness; capacity limits; exact selection of moves; the untouched final test set; lane tenders; the review after each incident; alerts and the decision rules; lane SLAs and rates, credit notes and role permissions; projection snapshots; emissions per shipment for clients and tenders; what-if network changes; landed cost and duties; alerts and the decision rules; EDI files; booking messages out; quotes and the pipeline; the volume forecast and carrier allocations; cost to serve; paying carriers and cash; trade compliance). A new one: import
@@ -122,6 +122,27 @@ gh api -X POST repos/{owner}/{repo}/pulls -f title='…' -f head='artifact/<n>-s
 
 It cannot change repository settings (visibility, branch protection, secrets) or create a repository; the
 owner does those.
+
+## The third builder
+
+A third Claude session, the **third builder** (a cloud session started from the owner's Claude app), also
+works on this repo. It takes items that neither session above is on: docs, test coverage, importers and
+similar small slices, and larger issues one at a time. It shares no memory with the other two; the repo and Issues are again
+the only common ground.
+
+- **It marks what it takes** with the `third builder` label plus `in progress`, and a comment on the issue.
+  When it has no existing issue to take, it files one first with those labels. **Artifact and code
+  sessions: skip any issue carrying `third builder`**, and do not change files its open pull requests touch
+  without saying so on that pull request.
+- **Branches** are `claude/<issue>-<slug>`. It opens a pull request with `Closes #<issue>` and the
+  `third builder` label, and **merges only its own pull requests**, by the rules under "Merging" above: CI
+  green, branch up to date with `main` (it merges `main` in, never rebases), squash merge, never `--admin`.
+  It never merges another session's pull request, never pushes to `main` and never force-pushes another
+  session's branch.
+- **It stays out of** migrations, secrets and env files, deployment and CI deployment settings, and
+  Supabase or Cloudflare configuration. Those stay with the code session and the owner.
+- It follows the lanes in `docs/BACKLOG.md` as the code session would for `tests/**` and docs, keeps edits
+  to shared files small, and records contract changes in `docs/STATUS.md` like the other two.
 
 ## Known gaps (as of the first export)
 
