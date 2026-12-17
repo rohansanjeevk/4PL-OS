@@ -420,7 +420,7 @@ function RequestFacts({ r }: { r: RequestState }) {
   const k = useKernel();
   const q = r.request;
   return (
-    <div className="max-w-[1100px] rounded-[5px] border border-line bg-raise p-2 text-[12.5px]" aria-label="The client's request">
+    <div className="max-w-[1100px] rounded-[5px] border border-line bg-raise p-2 text-[12.5px]" aria-label="The client's request" data-testid="client-request">
       <span className="text-muted">Asked {day(r.askedAt)} by {askedByLabel(r, k.nameOf)}: </span>
       {q.description}, {q.pieces} pieces, {q.weightKg.toLocaleString('en-IN')} kg, {q.volumeCbm} cubic metres, {q.incoterm}; ready {day(q.readyAt)}, needed by {day(q.requiredAt)}
       {q.po ? `; their reference ${q.po}` : ''}.{q.note ? <span className="text-muted"> Note: {q.note}</span> : null}

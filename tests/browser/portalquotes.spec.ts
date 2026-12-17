@@ -27,7 +27,7 @@ test('a client request is priced, approved, accepted and becomes an order', asyn
   await draft.getByRole('button', { name: 'Add lane' }).click();
   await draft.getByRole('button', { name: 'Save the draft' }).click();
   const quote = page.getByRole('region', { name: 'Quote', exact: true });
-  await expect(quote.getByLabel('The client’s request')).toContainText('PO-TEST-188');
+  await expect(quote.getByTestId('client-request')).toContainText('PO-TEST-188');
   await quote.getByRole('button', { name: 'Approve and show the client' }).click();
   await expect(quote).toContainText('Waiting for the client’s answer to version 1');
   await quote.getByRole('button', { name: 'Client accepted' }).click();
