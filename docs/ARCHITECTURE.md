@@ -36,6 +36,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `instructions.ts` | Client handling instructions by client, site, lane or item and the step they apply to; which apply to each leg of a shipment, ticked when followed; misses counted with ranges by instruction, client and step; missed per shipment for what worked last time; sandbox sample instructions |
 | `podlink.ts` | Delivery links for drivers: which legs can have one, why one is refused (artifact, practice shipment, viewer), its lifetime and address (token after the #), and what the driver sent (`POD_CAPTURED`); the link and the photo come through `Backend.pod` (Supabase only) |
 | `alertsettings.ts` | Alert settings: which Slack and Teams webhook addresses are accepted and why one is refused, a person's quiet hours and time zone, and the words for the last channel post and each alert; read and written through `Backend.alerts` (Supabase only) |
+| `feedkeys.ts` | Feed keys for Power BI's scheduled refresh (#191): the scopes and what each reads, the same form checks as `create_feed_key`, a key's state and days left, and the feed address; made, listed and revoked through `Backend.feedKeys` (Supabase only, admins only); the key is shown once and never stored |
 | `intake.ts`, `ai.ts` | Document, email and spreadsheet intake; every model call and connector call |
 | `orders.ts` | Orders, loads, tendering, carrier ranking, FX |
 | `ask.ts` | Ask the OS: reading a question into filters, retrieval over projections with reasons, fact lines for the model, checking its citations |
@@ -73,6 +74,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `mforecast.ts` | Forecasts for every measure: weekly values from the catalogue, the level of the last 6 weeks, ranges from the method's past errors at each horizon, coverage |
 | `kernel/mtargets.ts` | Targets on any measure and their standing from `mforecast.forecast` |
 | `kernel/spend.ts` | Freight spend from approved carrier invoices, leakage, and the typed-in market benchmark |
+| `kernel/peers.ts` | Percentiles among like-for-like peers, with ranges |
 | `client.ts` | Client updates: the client-safe tracking view, delay notices due, rule drafts and the fact check on rewrites, the weekly summary |
 | `docs.ts` | Shipping documents: rule and Claude readers with checked passages, differences from the booking, the DOC_MISMATCH exception |
 | `chain.ts` | Tamper evidence: per-shipment SHA-256 chains, seals, verification naming the first broken link, proof export |
