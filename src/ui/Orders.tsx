@@ -3,6 +3,7 @@ import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { QuotesView } from './Quotes';
 import { AllocationsView } from './Allocations';
+import { LoadingView } from './Loading';
 import { Btn, cx, Empty, ModeIcon } from './bits';
 import { CLIENTS, CLIENT, LOC, LOCATIONS, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
 import { CARBON_PRICE_DEFAULT, fmtKg } from '@/kernel/carbon';
@@ -13,8 +14,9 @@ import { AiError, classifyTenderReply, gmailCreateDraft } from '@/kernel/ai';
 import { abs, day, dur, rel } from './format';
 import { hash } from '@/kernel/ids';
 import { REFERENCE_FILL, WINDOW_D, findConsolidations, type Candidate } from '@/kernel/consolidate';
+import { combineFit } from '@/kernel/loading';
 
-type Tab = 'orders' | 'loads' | 'carriers' | 'quotes' | 'space';
+type Tab = 'orders' | 'loads' | 'carriers' | 'quotes' | 'space' | 'loading';
 const inr = (v: number) => fmtMoney(Math.round(v), 'INR');
 
 export function Orders() {
@@ -29,6 +31,7 @@ export function Orders() {
     ['carriers', 'Carrier scorecards'],
     ['quotes', 'Quotes'],
     ['space', 'Forecast & space'],
+    ['loading', 'Loading'],
   ];
   return (
     <div className="flex h-full flex-col">
@@ -53,6 +56,7 @@ export function Orders() {
         {tab === 'carriers' && <Carriers />}
         {tab === 'quotes' && <QuotesView />}
         {tab === 'space' && <AllocationsView />}
+        {tab === 'loading' && <LoadingView />}
       </div>
     </div>
   );
@@ -229,6 +233,8 @@ function Consolidations({ onPlan }: { onPlan: (orders: OrderState[]) => void }) 
 
 function Group({ g, onPlan }: { g: Candidate; onPlan: () => void }) {
   const k = useKernel();
+  // how the group sits in the box (#128): whether it fits the units the saving was priced on
+  const fit = useMemo(() => (g.together.mode === 'air' ? null : combineFit(g)), [g]);
   const fill = (v: number) => (
     <div className="flex items-center gap-1.5">
       <div className="h-2 w-16 overflow-hidden rounded-[2px] bg-line2">
@@ -263,6 +269,11 @@ function Group({ g, onPlan }: { g: Candidate; onPlan: () => void }) {
             <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted">
               <span className="flex items-center gap-1.5">Volume used {fill(g.together.utilVol)}</span>
               <span className="flex items-center gap-1.5">Weight used {fill(g.together.utilWt)}</span>
+            </div>
+          )}
+          {fit && (
+            <div className={cx('mt-1 text-[12px]', fit.fitsAsPriced ? 'text-muted' : 'text-amber')}>
+              {fit.fitsAsPriced ? `Packs into the ${g.together.label} as priced` : `Packs into ${fit.together.units.length} × ${g.together.type}, not the ${g.together.count} priced, so the saving is overstated`} · {inr(fit.perPieceTogether)} a package together, {inr(fit.perPieceSeparately)} separately
             </div>
           )}
           <div className="mt-1 text-[12px] text-muted">
