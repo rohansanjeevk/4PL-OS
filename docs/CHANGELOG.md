@@ -19,6 +19,18 @@ Closes #178. Both forms of the product.
 - **A 3D view you can turn**, step through by loading order, and a loading sheet (step, order, package, turn,
   position, handling) to print. Securing still follows the column plan.
 - Tests check each rule against plans and against deliberately broken plans.
+
+## Yard and gate twin (2026-12-18, agent team)
+
+Closes #177.
+
+- **Network → Docks → Yard twin.** A peak day of trucks at a site's gate, yard and doors, simulated minute by minute: trucks arrive by appointment with the spread of early and late arrivals, check in at a gate lane only when a door or a yard spot is free (so a full yard backs trucks up at the gate), wait in the yard for a door, and are brought over by a yard mover.
+- **Results with ranges** (the middle of 30 runs, 10% to 90%): the queue at the gate at its worst minute, waiting per truck, detention hours and trucks detained, yard at its fullest, door use in receiving hours, and how long the doors work past closing.
+- **What-ifs** side by side: another door, two more receiving hours, the other slot lengths, and tighter arrival windows (half the spread).
+- **Inputs**: doors, slots, hours and free time from the site's dock setup (#129); arrival spread and time on the door from the site's gate times of the last 90 days once there are 30, typical figures otherwise, said on screen. The peak day is the busiest of the last 30 days plus a quarter, or 9 in 10 slots with nothing recorded, and can be changed. Yard spots, gate lanes and yard movers are entered per site (`YARD_SETUP_SET`), typical until then.
+- Simulated figures are labelled and never added to the measured waiting and detention. Defined as `yardTwin` in `kernel/metrics.ts`. A step in the Setup tour.
+- Tests: `yardtest` (32 assertions, including a worked queue at one door) and `yard.spec.ts`.
+
 ## What explains a measure (2026-12-18, agent team)
 
 Closes #202.

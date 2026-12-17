@@ -6,6 +6,7 @@ import { LATE_GRACE_MIN, bookErrors, dayStart, dayView, isClientSite, projectDoc
 import { Btn, cx, Empty } from './bits';
 import { Def } from './Explore';
 import { useUi } from './Shell';
+import { YardView } from './Yard';
 
 const D = 864e5;
 const place = (id: string) => LOC[id]?.name ?? id;
@@ -30,6 +31,7 @@ export function DocksView() {
   const [siteSel, setSite] = useState('');
   const site = st.setup.has(siteSel) ? siteSel : (sites[0] ?? '');
   const [dayOff, setDayOff] = useState(0);
+  const [mode, setMode] = useState<'appts' | 'yard'>('appts');
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [reason, setReason] = useState<Record<string, string>>({});
   const [form, setForm] = useState({ site: '', docks: '3', slotMin: '60', openFrom: '6', openTo: '22', freeH: '2' });
@@ -98,6 +100,21 @@ export function DocksView() {
         </div>
       ) : (
         <>
+          <div className="mt-3 flex gap-1" role="tablist">
+            {(
+              [
+                ['appts', 'Appointments'],
+                ['yard', 'Yard twin'],
+              ] as const
+            ).map(([m, label]) => (
+              <button key={m} role="tab" aria-selected={mode === m} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', mode === m ? 'bg-ink text-bg' : 'hover:bg-hover')} onClick={() => setMode(m)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {mode === 'yard' && <YardView st={st} site={site} sites={sites} setSite={setSite} />}
+          {/* the appointments view, hidden while the yard twin is open */}
+          <div hidden={mode === 'yard'}>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <select className={input} value={site} onChange={(e) => (setSite(e.target.value), setDayOff(0))} aria-label="Site">
               {sites.map((s) => (
@@ -292,6 +309,7 @@ export function DocksView() {
           <p className="mt-1 text-[12px] text-muted">
             Measured from gate times{sim && st.hasSample ? ' (sample records here)' : ''}. On time means at the gate no later than {LATE_GRACE_MIN} minutes after the slot starts. Detention is hours on site beyond the site’s free time; what an hour costs is in the carrier’s contract.
           </p>
+          </div>
         </>
       )}
 
