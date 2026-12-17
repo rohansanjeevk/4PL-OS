@@ -20,6 +20,24 @@ Closes #202.
 - Tests: `factorstest` (worked examples for the fit and its ranges, a slow port found and its carrier not blamed)
   and `factors.spec.ts`.
 
+## Daily briefing per role (2026-12-17, fourth builder)
+
+Closes #185. Both forms of the product; in the Claude artifact it builds when the Tower opens.
+
+- **A daily briefing at the top of the Tower**: what changed since you last read it (or in the last 16 hours),
+  what waits on a decision today, and what the OS did on its own, each as a figure that opens the screen it comes
+  from (deliveries and late shipments open the shipment list filtered to them).
+- **For your role**: operations (exceptions past their clock or due within 24 hours, ops room plans, intake,
+  tenders, handovers), account manager (client delay updates due, shipments running late, open claims, client
+  invoices in draft) or admin (client invoices and credit notes, carrier invoices, lane tenders, plans). It opens
+  on admin for admins and operations for everyone else; the choice is kept in the browser.
+- **Worded by rules, or by Claude on request.** Claude gets only the figures; a wording that brings in a number
+  the figures do not hold is refused and the rule-written text stays. Sandbox figures are labelled simulated.
+- "Mark as read" folds it to one line until the next period; how and when you read it is kept in this browser.
+- New `kernel/briefing.ts`, `ui/Briefing.tsx`, `briefingProse` in `kernel/ai.ts` and one definition
+  (`briefing`) in `metrics.ts`. No new event types, no `KernelApi` change, no migration. Test: `briefingtest`.
+- Left for the code session: the scheduled worker preparing the briefing in the standalone app.
+
 ## Load securing against the CTU Code (2026-12-18, agent team)
 
 Closes #179.
@@ -54,6 +72,7 @@ Closes #186 (the screens are #197).
 - **Claims carry the readings**: a damage or shortage claim's evidence lists the leg's readings and each excursion.
 - Readings never reach a client. Practice readings for the sandbox are ready (`sampleReadings`) for the screens to
   use. New migration `20261218050000_sensors.sql`; tests `sensortest` and `tests/backend/sensors.test.ts`.
+
 ## 0.53.0 – data quality score (2026-12-17)
 
 Published artifact version: `1797537673-7194`. Closes #203.
@@ -91,6 +110,7 @@ Closes #180.
   demurrage, and the packing plan says there is no box to plan.
 - Defined as `boxCost` and `boxLeftover` in `kernel/metrics.ts`. Simulated rate cards stay labelled as such.
 - Tests: `boxtest` (45 assertions) and `boxchoice.spec.ts`.
+
 ## 0.51.0 – labour planning (2026-12-17)
 
 Published artifact version: `1797536277-a5ee`. Closes #176.
@@ -128,6 +148,7 @@ Closes #173. Standalone only.
 - The function checks the key through database functions that return only what its scope allows, so it holds no
   key but the public one. New migration `20261218040000_feed_keys.sql`; tests in `feedtest` and
   `tests/backend/feedkeys.test.ts`. The admin screen to make and revoke keys is #191.
+
 ## 0.49.0 – warehouse twin (2026-12-17)
 
 Published artifact version: `1797534598-5760`. Closes #174.
@@ -237,6 +258,7 @@ Closes #134. First published in 0.48.0.
 ## Team workload (2026-12-17, third builder)
 
 Closes #132 (#153). My work → Team workload for admins: open and expected exceptions per person and shift (IST), time to acknowledge and resolve with ranges, people needed against the volume forecast, and a suggested rebalance that assigns only when pressed. Tests: `workloadtest` and `workload.spec.ts`.
+
 ## 0.47.0 – carrier and supplier onboarding (2026-12-17)
 
 Published artifact version: `1797498322-753c`. Closes #130.
@@ -297,6 +319,7 @@ Published artifact version: `1797495114-2c3e`. Closes #126.
 - **Quarterly review** (Client updates → Quarterly review): the client's own results against its own contract from the dashboard's measures, with ranges, the change on the quarter before as judged by `change()`, late deliveries, exceptions, penalties and credits, emissions as an estimate, and the contract dates. No cost, revenue or margin. Copied or created as a Claude Doc by a person; nothing is sent.
 - Defined as `contractPenalty` and `contractRenewal` in `kernel/metrics.ts`. Two steps added to the Clients tour. The report preview now shows an italic note as italic.
 - Tests: `clientcontracttest` (42 assertions) and `clientcontracts.spec.ts`.
+
 ## Container and truck loading (2026-12-17, third builder)
 
 Closes #128. First published in the artifact with 0.44.0.
@@ -324,6 +347,7 @@ Part of #108.
 - **History of every change.** Inserts, changes and deletions to a team's documents, members and client users are kept with the row as it was, for 30 days, in a `backup` schema the API does not serve. A daily `pg_cron` job drops older history.
 - **Restore to a moment.** `backup_restore(team, back_to, apply)` (service key or SQL editor only) undoes every later change, newest first; a dry run reports first. A restore can itself be undone.
 - Protects against bad edits, not against losing the project; Storage files are not covered. Rehearsed by `tests/backend/backup.test.ts` (3 tests).
+
 ## Proof of delivery from the driver's phone (2026-12-17, code session)
 
 Closes #135.
@@ -349,6 +373,7 @@ Part of #108.
 - **Tests.** `auditexporttest` (8 checks) runs the standalone script: an untouched export passes; a changed event fails, naming the link; a change with recomputed links fails on the seal; a removed shipment or a careful change to an unsealed one passes alone but changes the digest sent separately; a wrong digest fails.
 - **Correction (part 2):** the seals travel in the same file, so a file changed after export with its seals rewritten passes on its own; only the digest sent separately shows it. The README, the script's notes and a ninth check now say so. Seals guard against changes in the store after sealing.
 - Left on #108: backups within the free plan, and single sign-on once the owner names a provider (no paid plans, owner's decision).
+
 ## Client organisations: separate data per client (2026-12-17, code session)
 
 Closes #106.
