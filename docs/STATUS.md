@@ -32,7 +32,9 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-18 · agent team** – #181 network design (pull request): new pure `kernel/netdesign.ts` (`buildProblem`, `search`, `assign`, `bruteForce`, `onTimeOf`), a Network design tab in the Twin (`ui/NetDesign.tsx`), metrics `designCost`, `designOnTime`, `designCo2`. No new events, no `KernelApi` change, no migration.
 - **2026-12-17 · third builder** – #178 3D loading: new pure `kernel/pack3d.ts` (`plan3d`, `choosePlan`, `verify3d`, `HANDLING`) and the view `ui/Load3D.tsx` + `ui/load3d/scene.ts` (three.js) under Logistics → Loading. `kernel/loading.ts` now exports `measureStacks` (the measuring half of the old `measure`) and `Stack` gains an optional `z`. Handling rules for the demo SKUs live in `HANDLING`; a live item master would replace them. No new event types, no `KernelApi` change, no migration.
+- **2026-12-18 · agent team** – #177 yard and gate twin: new event `YARD_SETUP_SET {setup: {site, spots, gates, gateMin, movers, moveMin}}` (shipmentId `_yard`, contributor). New pure `kernel/yard.ts` (`simulate`, `runOnce`, `fromRecords`, `peakTrucks`); `band` in `kernel/whtwin.ts` is now exported. A yard management system would write `YARD_SETUP_SET` and the gate times it already feeds through `DOCK_GATE`. No migration.
 - **2026-12-18 · fourth builder** – #197 cargo sensor screens: new `KernelApi` members `setSensorLimits(scope, key,
   limits | null)` (client scope stored under `_sensor`, shipment scope on the shipment) and `simSensors()` (sandbox
   only; throws in Live). `roles.ts` gains `roleForEvent`/`allowsEvent`: a `SENSOR_LIMITS_SET` with `scope: 'client'`
@@ -340,7 +342,9 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-18 · agent team** – #181 network design: the cheapest layout of gateways and DCs and each flow's route within service and carbon limits, the best few beside today's; checked against brute force.
 - **2026-12-17 · third builder** – #178 3D loading: packer with handling rules and stop order, an independent rule check, comparison with the column plan, a 3D view to turn and step through, and a printable loading sheet. Securing still reads the column plan. On sample groups the 3D plan often saves a container (e.g. 7 × 40HC against 8).
+- **2026-12-18 · agent team** – #177 yard and gate twin (Docks → Yard twin): a peak day simulated with ranges and what-ifs. #177 carried the `artifact` label; the agent team took it.
 - **2026-12-18 · agent team (gamma)** – #202 what explains a measure: on time, transit or cost fitted on eight factors at once, effects with ranges, factors that cannot be told apart said so, rules summary with Claude as an option. New `kernel/factors.ts` (pure), `ui/Factors.tsx` (Analytics tab), `transitH` in `metrics.ts`, `factorSummary` in `ai.ts`. No new events, no migration.
 - **2026-12-18 · fourth builder** – #197 cargo sensor screens (shipment charts and limits, client limits in
   Settings, readings on a claim, sandbox sample). Left: linking devices and ingest keys on screen for the standalone

@@ -54,6 +54,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `review.ts` | Review after each incident: a decided plan's expected late deliveries against actual, verdict per move, recorded once when final; plan accuracy across reviews |
 | `roles.ts` | Role permissions per action: which event types need admin, the check `put` applies, the admin's preview of a lower role |
 | `snapshot.ts` | Projection snapshots: delivered shipments reused until an event about them arrives; the kernel's projector |
+| `netdesign.ts` | Network design: candidate gateways and DCs, flows and their routes from the log (transit from delivered legs, cost from the sample rate catalogue, CO2e from carbon.ts), the cheapest assignment within service and carbon limits, a local search over open facilities, and a brute-force check for small cases; writes nothing |
 | `netchange.ts` | What-if network changes: an option's figures from its delivered legs, and a share of volume moved between two options |
 | `landed.ts` | Landed cost and duties: declared value, contract freight split at the border, insurance assumption, Indian duty formula, the duty-table seam with sample rates |
 | `quote.ts` | Quotes: a lane priced from its cheapest rate card and a target margin, the lateness estimate apart, the client's copy, the pipeline, rates from a won quote, win rate |
@@ -68,6 +69,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `whtwin.ts` | Warehouse twin: site layout and roster, a minute-by-minute day with docks and staging as limits, 30 runs with ranges, what-ifs, sizing from stock records, sample setups |
 | `slotting.ts` | Slotting: locations at two levels, picks and partners from the site's records, the proposal, walking per order, moves approved and recorded as done |
 | `labour.ts` | Labour planning: work per unit as the twin counts it, the forecast index and weekday shape for a site, people needed per shift against planned, the cost to close a gap |
+| `yard.ts` | Yard and gate twin: a peak day of trucks through the gate, yard spots, yard moves and doors from the dock setup, arrival spread and door times from gate records, 30 runs with ranges, what-ifs |
 | `changes.ts` | What changed this week: every testable measure over every slice, last 7 days against 28, Benjamini-Hochberg control, impact ranking, wider findings folded under the narrower one that explains them |
 | `dataquality.ts` | Data quality: steps never reported, late messages, times out of order, silent shipments and conflicting times per carrier, source and client, scored against their chances; the trust note |
 | `mforecast.ts` | Forecasts for every measure: weekly values from the catalogue, the level of the last 6 weeks, ranges from the method's past errors at each horizon, coverage |
