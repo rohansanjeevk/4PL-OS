@@ -6,7 +6,7 @@ import { makeProjector } from './snapshot';
 import { deriveExceptions } from './rules';
 import { creationEvent, dueEvents, makePlan, silentWindow } from './sim';
 import { evtId, hash, H, D } from './ids';
-import { LOC } from './ref';
+import { LOC, PARTY } from './ref';
 import { toEvents, type Candidate, type StagingItem } from './intake';
 import type { MilestoneCode } from './types';
 import { buildEquipment, oneClient, nextToTender, projectOrders, scorecards, simResponse, tenderEvent, type LoadState, type Order, type OrderState, type Ranked, type Scorecard, type TenderState } from './orders';
@@ -18,6 +18,7 @@ import { docHits, projectDocs, type Doc, type Mismatch } from './docs';
 import { projectNotices, type NoticeRecord } from './client';
 import { applySla, type SlaChange, shipSla } from './sla';
 import { projectContracts, withContractPenalties, withContractTargets, type ContractState } from './clientcontract';
+import { blockedCarriers, blockText, projectOnboarding, type Block, type Onboarding } from './onboarding';
 import { allows, lower, refused, RoleError, type Role } from './roles';
 import { projectReviews, reviewEventId, reviewPlan, toRecord, type RecordedReview } from './review';
 import { cleanFilter, projectViews, type SavedView, type ViewPage } from './views';
@@ -188,6 +189,9 @@ export interface KernelApi {
   saveView: (page: ViewPage, name: string, filter: Record<string, string>, removed?: boolean) => Promise<void>;
   playbooks: Map<string, Map<number, { by: string; at: number }>>;
   keptForecasts: KeptForecast[];
+  /** partner documents, checklists and lifts (kernel/onboarding.ts), and the carriers a lapsed document blocks from new bookings right now */
+  onboarding: Onboarding;
+  blockedCarriers: Map<string, Block>;
   /** each client's contract: its own late allowances, target, penalty clause, payment terms and end date (kernel/clientcontract.ts) */
   clientContracts: Map<string, ContractState>;
   /** on-time targets set per client (a client without one uses its tier's default) */
@@ -612,6 +616,12 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const views = useMemo(() => projectViews(events, me), [events, me]);
   const playbooks = useMemo(() => projectPlaybooks(events), [events]);
   const keptForecasts = useMemo(() => projectForecasts(events), [events]);
+  // partner documents and the carriers a lapsed one blocks from new bookings (#130), rechecked each minute
+  const onboardSlot = Math.floor(now / 60_000);
+  const onboarding = useMemo(() => projectOnboarding(events, onboardSlot * 60_000), [events, onboardSlot]);
+  const blocked = useMemo(() => blockedCarriers(onboarding, onboardSlot * 60_000), [onboarding, onboardSlot]);
+  const blockedRef = useRef(blocked);
+  blockedRef.current = blocked;
   // what each client's contract says (#126); its target and penalty clause feed the figures below
   const clientContracts = useMemo(() => projectContracts(events), [events]);
   const targets = useMemo(() => withContractTargets(projectTargets(events), clientContracts), [events, clientContracts]);
@@ -884,7 +894,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       }
       for (const leg of load.legs) {
         if (leg.accepted || leg.live) continue;
-        const r = nextToTender(load, leg.seq, cards);
+        const r = nextToTender(load, leg.seq, cards, blockedRef.current);
         if (!r) continue;
         const ev = tenderEvent(load, leg.seq, r, 'system', 'system');
         if (eventIds.has(ev.id) || queued.current.has(ev.id)) continue;
@@ -1188,7 +1198,15 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     },
     [writeEvent, me],
   );
-  const sendTender = useCallback(async (load: LoadState, legSeq: number, r: Ranked) => writeEvent(tenderEvent(load, legSeq, r, me)), [writeEvent, me]);
+  const sendTender = useCallback(
+    async (load: LoadState, legSeq: number, r: Ranked) => {
+      // a carrier with a lapsed document is not booked (#130): refused here, whoever asks
+      const b = blockedRef.current.get(r.partyId);
+      if (b) throw new Error(blockText(PARTY[r.partyId]?.name ?? r.partyId, b));
+      return writeEvent(tenderEvent(load, legSeq, r, me));
+    },
+    [writeEvent, me],
+  );
   const planLoad = useCallback(
     async (orderIds: string[], laneId: string, opts: { simulated: boolean; autopilot: boolean }) => {
       if (wsRef.current === 'live') opts = { simulated: false, autopilot: false }; // real carriers answer real tenders
@@ -1206,7 +1224,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       if (opts.autopilot) {
         const load = projectOrders([...events, ev], shipments, t).loads.get(id)!;
         for (const leg of load.legs) {
-          const r = nextToTender(load, leg.seq, cards);
+          const r = nextToTender(load, leg.seq, cards, blockedRef.current);
           if (r) await writeEvent(tenderEvent(load, leg.seq, r, me));
         }
       }
@@ -1389,6 +1407,10 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       const r = rfqs.get(rfqId);
       if (!r) return ['No such tender.'];
       const err = awardErrors(r, awards);
+      for (const a of awards) {
+        const b = blockedRef.current.get(a.partyId);
+        if (b) err.push(blockText(PARTY[a.partyId]?.name ?? a.partyId, b));
+      }
       if (err.length) return err;
       const t = Date.now();
       await writeEvent({ id: evtId('manual', 'rfq', rfqId, 'RFQ_AWARDED', t), aggregateId: `_rfq:${rfqId}`, shipmentId: '_rfq', type: 'RFQ_AWARDED', rfqId, awards, note, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
@@ -1566,6 +1588,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     keepForecast,
     targets,
     clientContracts,
+    onboarding,
+    blockedCarriers: blocked,
     setTarget,
     lateness,
     rfqs,
