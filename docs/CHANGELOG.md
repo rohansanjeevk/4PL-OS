@@ -4,11 +4,11 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 ## 0.48.0 – returns, handling instructions, emissions reports, delivery links, alert settings (2026-12-17)
 
-Five slices by the third builder, merged after 0.47.0 and first published together in this version. Delivery links and alert settings appear only in the standalone app signed in to Supabase; the artifact shows nothing for them.
+Published artifact version: `1797512834-14b9`. Five slices by the third builder, merged after 0.47.0 and first published together in this version. Delivery links and alert settings appear only in the standalone app signed in to Supabase; the artifact shows nothing for them.
 
 ### Alert settings (2026-12-17, third builder)
 
-Closes #160. Not yet in a published version.
+Closes #160. First published in 0.48.0.
 
 - **Sim & data → Alerts, team channel.** An admin adds, replaces or removes the team's Slack or Teams channel by pasting its incoming-webhook address. A wrong address is refused with the reason before it is sent, and the database checks it again. The address is never shown back: every member sees only which channels are set, since when, and how the last post went (sent, or failed with the reason).
 - The screen says what a channel message holds: the plan, the number of moves, the late forecast and a link to the ops room, never costs and never an approve link.
@@ -18,7 +18,7 @@ Closes #160. Not yet in a published version.
 
 ### Delivery links for drivers (2026-12-17, third builder)
 
-Closes #152 (#167). Not yet in a published version.
+Closes #152 (#167). First published in 0.48.0.
 
 - **On the shipment panel**, for a live shipment with a leg that ends in delivery, a contributor or admin makes a delivery link for the driver: pick the leg, choose how long it lasts (1 hour to 7 days, 3 days by default) and copy it. The link is shown once and nothing is sent from the OS; the person sends it.
 - **What the driver sent** is shown on the shipment: who signed, when the phone took it and when it arrived, the location if the driver shared it, whether it set the delivery time or is waiting in the intake queue for a person, and the photo and signature from the team's private storage.
@@ -27,7 +27,7 @@ Closes #152 (#167). Not yet in a published version.
 
 ### Client handling instructions (2026-12-17, third builder)
 
-Closes #133 (#166). Not yet in a published version.
+Closes #133 (#166). First published in 0.48.0.
 
 - **Orders → Handling instructions.** An instruction is written once for a client, a site, a lane or an item, with the step it applies to (pickup, receipt at origin, loading, customs, warehouse in or out, delivery). Removing one keeps it as it was for steps that already happened.
 - **At the right step**: the shipment panel lists the instructions for each leg at their step, and an exception lists those for its leg beside the playbook. A person ticks one when it was followed, with who and when; a step coming up within a day shows its instructions as due now.
@@ -38,7 +38,7 @@ Closes #133 (#166). Not yet in a published version.
 
 ### Returns (2026-12-17, third builder)
 
-Closes #131 (#165). Not yet in a published version.
+Closes #131 (#165). First published in 0.48.0.
 
 - **Orders → Returns.** A return is its own record linked to the delivered shipment: requested for some of its units, authorised or refused by an admin (with an RMA), then picked up, received at the return site, inspected line by line and disposed of as restock, repair or scrap. Each step is recorded by a person with when it happened; nothing is sent to the client or a carrier.
 - **SLAs per step** from the step before (2 days to authorise, 3 to pick up, the trip back by road distance, 2 to inspect, 3 to dispose of). Late and overdue steps are shown, and returns on time with a range and the median days to disposal with its range.
@@ -49,7 +49,7 @@ Closes #131 (#165). Not yet in a published version.
 
 ### Emissions reporting and targets (2026-12-17, third builder)
 
-Closes #134. Not yet in a published version.
+Closes #134. First published in 0.48.0.
 
 - **A client's emissions report** (Analytics → Emissions, with a client chosen): total and intensity with a likely range from the published spread of each mode's intensity, by mode on the ISO 14083 structure (transport and hub handling), by lane and by carrier. The sandbox says the shipments are simulated.
 - **Targets per client**: an admin sets a cut in intensity by a date against the last 90 days as the baseline (`EMISSIONS_TARGET_SET`, admin only). The trend shows six months with their ranges against the straight path to the target, and whether the latest complete month is on the path.

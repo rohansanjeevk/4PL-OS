@@ -194,6 +194,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797512834-14b9` | `baeea04` | 2026-12-17 | 0.48.0 returns, handling instructions, emissions reports, delivery links, alert settings (#131, #133, #134, #152, #160) |
 | `1797498322-753c` | `419e10f` | 2026-12-17 | 0.47.0 carrier and supplier onboarding (#130) |
 | `1797497602-4332` | `cbfff1f` | 2026-12-17 | 0.46.0 stock by site, dock appointments, the log export for an auditor (#127, #129, #150) |
 | `1797495114-2c3e` | `bde7606` | 2026-12-17 | 0.44.0 client contracts and quarterly reviews; container loading (#128) (#126) |
