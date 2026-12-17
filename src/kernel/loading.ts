@@ -349,8 +349,9 @@ export function planPacking(orders: LoadOrder[], eq: Equipment, maxUnits = 40): 
   const s = unitSpec(eq);
   const planned = eq.mode === 'air' ? 0 : eq.count;
   if (!s) {
-    const why = eq.mode === 'air' ? 'Air cargo flies loose or on the airline’s pallets, so there is no container or truck to pack.' : `No inside dimensions on file for ${eq.type}.`;
-    return { mode: eq.mode, type: eq.type, planned, units: [], unplaced: [], pieces, assumedSkus, arrangement: '', checks: [{ level: eq.mode === 'air' ? 'ok' : 'warn', text: why }] };
+    const lcl = eq.mode === 'ocean' && eq.type === 'LCL';
+    const why = eq.mode === 'air' ? 'Air cargo flies loose or on the airline’s pallets, so there is no container or truck to pack.' : lcl ? 'LCL goes in a container the consolidator packs with other shippers’ goods, so there is no box to plan.' : `No inside dimensions on file for ${eq.type}.`;
+    return { mode: eq.mode, type: eq.type, planned: lcl ? 0 : planned, units: [], unplaced: [], pieces, assumedSkus, arrangement: '', checks: [{ level: eq.mode === 'air' || lcl ? 'ok' : 'warn', text: why }] };
   }
   let best: PackingPlan | null = null;
   let bestScore: number[] = [];
@@ -432,7 +433,7 @@ export function combineFit(c: Candidate): FitCheck {
   const separately = orders.map((o, i) => planPacking([o], c.separately[i] ?? buildEquipment(c.laneId, o.weightKg, o.volumeCbm)));
   const pieces = together.pieces;
   const cbm = c.volumeCbm;
-  const units = (p: PackingPlan) => (p.mode === 'air' ? 0 : Math.max(p.units.length, p.planned));
+  const units = (p: PackingPlan) => (p.mode === 'air' || p.type === 'LCL' ? 0 : Math.max(p.units.length, p.planned));
   return {
     together,
     separately,

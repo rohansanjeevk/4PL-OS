@@ -118,7 +118,7 @@ export function marketCards(now: number): RateCard[] {
         if (leg.mode === 'ocean') {
           basis = 'container';
           ccy = 'USD';
-          base = Object.fromEntries(['20GP', '40GP', '40HC'].map((t) => [t, quote(party.id, tpl, eq(t, 'ocean'), 1, 1, p.id).rate]));
+          base = Object.fromEntries(['20GP', '40GP', '40HC', 'LCL'].map((t) => [t, quote(party.id, tpl, eq(t, 'ocean'), 1, 1, p.id).rate])); // LCL: per W/M (#180)
           charges.push({ code: 'FUEL', amount: 95, ccy: 'USD', per: 'container' }, { code: 'DOC', amount: 45, ccy: 'USD', per: 'shipment' });
           if (LOC[leg.to].country === 'IN') charges.push({ code: 'THC', amount: 7800, ccy: 'INR', per: 'container' }, { code: 'DO', amount: 4500, ccy: 'INR', per: 'shipment' });
           else charges.push({ code: 'THC', amount: 210, ccy: 'EUR', per: 'container' });
@@ -191,8 +191,11 @@ export function legContract(s: ShipmentState, legSeq: number, cards: Map<string,
   const load = loadByShipment.get(s.id);
   const tender = load?.legs.find((l) => l.seq === legSeq)?.accepted;
   const card = cards.get(`rc:${leg.partyId}:${leg.from}:${leg.to}`);
-  const units = unitsFor(s, load);
   const eqType = String(leg.details.equipment ?? load?.equipment.type ?? '40HC');
+  // LCL (#180): charged by the revenue tonne; no container of its own, so no per-container charges or demurrage
+  const lcl = leg.mode === 'ocean' && eqType === 'LCL';
+  const wm = Math.max(1, load?.volumeCbm ?? 0, s.plan.weightKg / 1000);
+  const units = lcl ? 0 : unitsFor(s, load);
   const out: LegContract = { shipmentId: s.id, legSeq, partyId: leg.partyId, source: 'none', allIn: false, expected: [], evidenceMissing: [], delivered: leg.milestones[leg.milestones.length - 1].act != null };
   if (card) out.card = { id: card.id, version: card.version, publishedBy: card.publishedBy, publishedAt: card.publishedAt };
   if (tender && tender.partyId === leg.partyId) {
@@ -201,17 +204,18 @@ export function legContract(s: ShipmentState, legSeq: number, cards: Map<string,
     out.expected.push({ code: 'BASE', amount: tender.rate, ccy: tender.ccy, why: `Accepted tender on ${load!.ref}: ${money(tender.rate, tender.ccy)} all-in` });
   } else if (card) {
     out.source = 'ratecard';
-    const per = card.base[eqType] ?? card.base['*'] ?? Object.values(card.base)[0] ?? 0;
-    const qty = card.basis === 'kg' ? s.plan.weightKg : card.basis === 'pallet-day' ? Math.max(1, Number(leg.details.pallets ?? 10)) * Math.max(1, Math.round((leg.milestones[leg.milestones.length - 1].plannedAt - leg.milestones[0].plannedAt) / D)) : units;
-    out.expected.push({ code: 'BASE', amount: per * qty, ccy: card.ccy, why: `Rate card v${card.version}: ${money(per, card.ccy)} per ${card.basis === 'kg' ? 'kg' : card.basis === 'container' ? eqType : card.basis} × ${qty.toLocaleString('en-IN')}` });
+    const per = lcl ? (card.base.LCL ?? 0) : (card.base[eqType] ?? card.base['*'] ?? Object.values(card.base)[0] ?? 0);
+    const qty = lcl ? +wm.toFixed(2) : card.basis === 'kg' ? s.plan.weightKg : card.basis === 'pallet-day' ? Math.max(1, Number(leg.details.pallets ?? 10)) * Math.max(1, Math.round((leg.milestones[leg.milestones.length - 1].plannedAt - leg.milestones[0].plannedAt) / D)) : units;
+    out.expected.push({ code: 'BASE', amount: per * qty, ccy: card.ccy, why: `Rate card v${card.version}: ${money(per, card.ccy)} per ${lcl ? 'W/M' : card.basis === 'kg' ? 'kg' : card.basis === 'container' ? eqType : card.basis} × ${qty.toLocaleString('en-IN')}` });
     for (const c of card.charges) {
+      if (lcl && c.per === 'container') continue;
       const q = c.per === 'container' ? units : c.per === 'kg' ? s.plan.weightKg : 1;
       out.expected.push({ code: c.code, amount: c.amount * q, ccy: c.ccy, why: `Rate card v${card.version}: ${money(c.amount, c.ccy)} per ${c.per}${q > 1 ? ` × ${q.toLocaleString('en-IN')}` : ''}` });
     }
   }
   // event-derived accessorials: payable under either basis, computed from our own milestones
   const terms = card ?? undefined;
-  if (leg.mode === 'ocean') {
+  if (leg.mode === 'ocean' && !lcl) {
     const disc = leg.milestones.find((m) => m.code === 'DISCHARGED')?.act;
     const out_ = gateOut(s, legSeq);
     const dm = terms?.demurrage ?? DEFAULT_DEMURRAGE;
