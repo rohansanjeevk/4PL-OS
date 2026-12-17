@@ -25,6 +25,7 @@
 import type { KernelEvent } from './types';
 import { type DockSetup, type DockState, slotsOf, dayStart } from './docks';
 import { band, type Band } from './whtwin';
+import { wilson } from './metrics';
 
 const MIN = 6e4;
 const D = 864e5;
@@ -151,6 +152,8 @@ export interface YardInputs {
   arrive: number[];
   handle: number[];
   trucks: number;
+  /** a recorded day's appointment starts, in minutes from the site's midnight, in place of the even grid */
+  slots?: number[];
 }
 export interface TruckRun {
   slot: number;
@@ -200,7 +203,7 @@ export function runOnce(x: YardInputs, w: YardWhatIf, seed: number): YardRun {
   const yd = x.yard;
   const open = dock.openFrom * 60,
     close = dock.openTo * 60;
-  const g = grid(dock, x.trucks);
+  const g = x.slots ? { slots: [...x.slots].sort((a, b) => a - b), unbooked: 0 } : grid(dock, x.trucks);
   const scale = w.window ?? 1;
   const T = g.slots.map((slot) => {
     const arr = Math.max(0, Math.round(slot + pick(r, x.arrive.length ? x.arrive : [0]) * scale));
@@ -335,5 +338,80 @@ export function simulate(x: YardInputs, w: YardWhatIf = {}, runs = RUNS): YardRe
     detained: b((r) => r.detained),
     doorUse: b((r) => r.doorUse),
     afterCloseMin: b((r) => r.afterCloseMin),
+  };
+}
+
+// ---------- checked against recorded days (#252) ----------
+//   For each of the last 30 days at a site with at least 3 trucks whose gate arrival, start on the door and
+//   release are all recorded, the twin runs that day's own appointment starts (the trucks that came) with the
+//   site's spread and handling, and its waiting and detention are set beside what the gate measured that day.
+//   The gap is simulated (middle run) less measured; the day agrees when the measured figure sits inside the
+//   simulated 10% to 90% range. In sample: the spread and handling come from the same records once there are 30
+export const BT_DAYS = 30;
+export const BT_MIN_TRUCKS = 3;
+export const BT_MIN_DAYS = 5;
+export interface BacktestDay {
+  day0: number;
+  trucks: number;
+  measuredWaitMin: number; // mean over the day's trucks
+  simWaitMin: Band;
+  measuredDetentionH: number; // summed over the day's trucks
+  simDetentionH: Band;
+  waitGapMin: number; // simulated middle less measured
+  detentionGapH: number;
+  waitInside: boolean;
+  detentionInside: boolean;
+}
+export interface Backtest {
+  days: BacktestDay[];
+  enough: boolean;
+  /** days measured inside the simulated range, with the 95% range on the share */
+  waitAgree: { k: number; n: number; value: number | null; lo: number; hi: number };
+  detentionAgree: { k: number; n: number; value: number | null; lo: number; hi: number };
+  /** the middle daily gap with the 10% to 90% range across days */
+  waitGapMin: Band | null;
+  detentionGapH: Band | null;
+}
+const agree = (k: number, n: number) => {
+  const [lo, hi] = wilson(k, n);
+  return { k, n, value: n ? k / n : null, lo, hi };
+};
+const inside = (v: number, b: Band) => v >= b.lo - 1e-9 && v <= b.hi + 1e-9;
+export function backtest(st: DockState, site: string, now: number, yard: YardSetup, rec: Pick<Records, 'arrive' | 'handle'>, runs = RUNS): Backtest {
+  const dock = st.setup.get(site);
+  const byDay = new Map<number, typeof st.appts>();
+  if (dock)
+    for (const a of st.appts) {
+      if (a.site !== site || a.arrivedAt == null || a.startedAt == null || a.releasedAt == null || a.waitH == null || a.start < now - BT_DAYS * D || a.start >= now) continue;
+      const d = dayStart(site, a.start);
+      byDay.set(d, [...(byDay.get(d) ?? []), a]);
+    }
+  const days: BacktestDay[] = [];
+  for (const [day0, appts] of [...byDay].sort((a, b) => b[0] - a[0])) {
+    if (appts.length < BT_MIN_TRUCKS) continue;
+    const r = simulate({ dock: dock!, yard, arrive: rec.arrive, handle: rec.handle, trucks: appts.length, slots: appts.map((a) => Math.round((a.start - day0) / MIN)) }, {}, runs);
+    const measuredWaitMin = (appts.reduce((s, a) => s + a.waitH!, 0) / appts.length) * 60;
+    const measuredDetentionH = Math.round(appts.reduce((s, a) => s + (a.detentionH ?? 0), 0) * 100) / 100;
+    days.push({
+      day0,
+      trucks: appts.length,
+      measuredWaitMin,
+      simWaitMin: r.waitMin,
+      measuredDetentionH,
+      simDetentionH: r.detentionH,
+      waitGapMin: r.waitMin.mid - measuredWaitMin,
+      detentionGapH: r.detentionH.mid - measuredDetentionH,
+      waitInside: inside(measuredWaitMin, r.waitMin),
+      detentionInside: inside(measuredDetentionH, r.detentionH),
+    });
+  }
+  const n = days.length;
+  return {
+    days,
+    enough: n >= BT_MIN_DAYS,
+    waitAgree: agree(days.filter((d) => d.waitInside).length, n),
+    detentionAgree: agree(days.filter((d) => d.detentionInside).length, n),
+    waitGapMin: n ? band(days.map((d) => d.waitGapMin)) : null,
+    detentionGapH: n ? band(days.map((d) => d.detentionGapH)) : null,
   };
 }
