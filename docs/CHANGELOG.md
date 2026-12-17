@@ -4,7 +4,7 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 ## 0.46.0 – dock appointments (2026-12-17)
 
-Closes #129.
+Published artifact version: `1797497602-4332`. Closes #129.
 
 - **Network → Docks.** A site is set up with its docks, slot length, receiving hours on its own clock and free time. A day view shows docks down and slots across.
 - **Appointments** hold one dock and slot per delivery. A clash, a dock the site does not have, a time off the slot grid or outside receiving hours, and a second appointment for the same shipment are refused in code.
@@ -16,7 +16,7 @@ Closes #129.
 
 ## 0.45.0 – inventory across sites (2026-12-17)
 
-Closes #127.
+Published artifact version: `1797497602-4332`. Closes #127.
 
 - **Stock by site** (Orders → Stock by site). A position per item and site is the latest count plus receipts and less dispatches recorded after it; receipts include what sites counted in on delivered shipments. With no count the position rests on movements and says so; a negative one asks for a recount.
 - **Days of cover** from the dispatches of the last whole weeks on record (up to four), with the slowest and fastest week as the range. Under a week of history gives no rate.
@@ -30,7 +30,7 @@ Closes #127.
 
 ## 0.44.1 – the log for an auditor, from the data screen (2026-12-17)
 
-Closes #150.
+Published artifact version: `1797497602-4332`. Closes #150.
 
 - **Sim & data → History integrity → Export the log for an auditor** (admins). One file with every shipment's chained history and seals, built by `logExport` in `kernel/chain.ts`, saved through the artifact's downloads or as a browser download.
 - The export's digest is shown with a copy button and the instruction to send it separately from the file, and how to check the file: `node tools/verify-log.mjs`.
