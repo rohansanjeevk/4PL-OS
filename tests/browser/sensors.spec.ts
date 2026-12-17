@@ -41,7 +41,9 @@ test('cargo sensors: sample readings, client limits, a shipment charted and its 
   await sec.getByRole('button', { name: 'Save limits' }).click();
   await expect(sec.getByRole('status')).toContainText('Limits saved for this shipment');
   await expect(sec.getByTestId('sensor-limits-source')).toContainText("this shipment's own limits", { timeout: 15_000 });
-  await expect(sec.getByTestId('sensor-excursion')).toHaveCount(0);
+  // only the temperature chart: the shipment keeps the client's other limits (door closed in transit), so a sample
+  // door opening is still drawn as an excursion on the door strip
+  await expect(sec.locator('[data-testid="sensor-chart"][data-measure="temp"] [data-testid="sensor-excursion"]')).toHaveCount(0);
 
   await sec.getByRole('button', { name: "Clear this shipment's limits" }).click();
   await expect(sec.getByRole('status')).toContainText("follows Aurum Pharma's limits again");

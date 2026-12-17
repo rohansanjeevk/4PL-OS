@@ -2,6 +2,14 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Network design: stocking flows kept apart (2026-12-18, agent team)
+
+Closes #253.
+
+- A flow that holds stock at a DC and a direct flow on the same pair (Bhiwandi DC → Gurugram DC) are now separate
+  flows in Twin → Network design, so the stocking one keeps its routes through other DCs. Its label says "stock held".
+- Tests: 4 more assertions in `designtest`.
+
 ## Network design (2026-12-18, agent team)
 
 Closes #181.
@@ -19,6 +27,15 @@ Closes #181.
 - Defined as `designCost`, `designOnTime` and `designCo2` in `kernel/metrics.ts`.
 - Tests: `designtest` (30 assertions: the search matches brute force on 150 random small networks and on the
   simulated one, the carbon price path on a 65,536-combination case) and `netdesign.spec.ts`.
+## Yard twin checked against recorded days (2026-12-18, agent team)
+
+Closes #252.
+
+- **Network → Docks → Yard twin → Checked against recorded days.** The twin replays each of the last 30 days with at least 3 trucks fully recorded at the gate (arrival, start on the door, release), using that day's own appointments, and sets its waiting and detention, with ranges, beside what the gate measured.
+- **Agreement**: the days on which the measured figure falls inside the twin's 10% to 90% range, as a share with its 95% range; **gap**: twin less measured, the middle daily gap with its range across days. Under 5 such days the screen says there are not enough recorded days.
+- On the sandbox the recorded days are labelled practice data. Defined as `yardBacktest` in `kernel/metrics.ts`; `YardInputs` takes an optional `slots` list for a recorded day.
+- Tests: `yardbttest` (11 assertions, including a worked day) and an addition to `yard.spec.ts`.
+
 ## True 3D loading with handling rules (2026-12-17, third builder)
 
 Closes #178. Both forms of the product.
@@ -47,6 +64,10 @@ Closes #177.
 - **Inputs**: doors, slots, hours and free time from the site's dock setup (#129); arrival spread and time on the door from the site's gate times of the last 90 days once there are 30, typical figures otherwise, said on screen. The peak day is the busiest of the last 30 days plus a quarter, or 9 in 10 slots with nothing recorded, and can be changed. Yard spots, gate lanes and yard movers are entered per site (`YARD_SETUP_SET`), typical until then.
 - Simulated figures are labelled and never added to the measured waiting and detention. Defined as `yardTwin` in `kernel/metrics.ts`. A step in the Setup tour.
 - Tests: `yardtest` (32 assertions, including a worked queue at one door) and `yard.spec.ts`.
+
+## Local saves (2026-12-18, Codex)
+
+#242 saves pending local edits and deletions when the browser fires `pagehide`, even before the usual 300 ms timer runs.
 
 ## What explains a measure (2026-12-18, agent team)
 
