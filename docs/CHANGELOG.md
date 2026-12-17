@@ -2,6 +2,16 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.42.0 – paying carriers and cash (2026-12-17)
+
+Closes #124.
+
+- Audit → Payables & cash: an approved carrier invoice is payable at its approved amount on its date plus the carrier's terms (30 days unless set). Disputed invoices are held in full; invoices still in review are not payable.
+- Payment runs: drafted from what is due within a chosen number of days and approved or voided by an admin (rule 4). The projection refuses a run that pays more than is owed, holds a disputed or unknown invoice, lists an invoice twice, or takes an invoice already in a live run. Nothing is paid from the page: an approved run is the instruction for a finance system or a later bank connection.
+- Receivables: approved client invoices less approved credit notes with their GST, due on approval plus the client's terms (45 days unless set), with receipts recorded against them.
+- Ageing for both sides, and cash by week for eight weeks from approved documents only. Freight delivered but not yet invoiced is shown as one estimate beside the weeks and never added to them (rule 10). Defined as `payablesCash` in `kernel/metrics.ts`. The guide's Money tour gains a step.
+- Tests: `paytest` (20 assertions) and `payables.spec.ts`.
+
 ## 0.41.0 – cost to serve (2026-12-17)
 
 Published artifact version: `1797492447-d50a`. Closes #123.
