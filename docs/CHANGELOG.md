@@ -4,7 +4,7 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 ## 0.39.0 – quotes and the sales pipeline (2026-12-17)
 
-Closes #121.
+Published artifact version: `1797491647-b635`. Closes #121.
 
 - Orders → Quotes: draft a quote for a client or a prospect on any lanes, with a target margin. Each lane's freight cost is the lowest valid rate card on it (or a cost a person enters); the price is that cost divided by one minus the margin.
 - The lane's expected lateness cost, from its carriers' history with a 95% range, sits on its own line and can be offered as a separate delay-risk surcharge. It is never added into the cost (rule 10). A lane with no rate card and no entered cost has no price rather than a guess.
