@@ -4,7 +4,7 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 ## 0.40.0 – volume forecast and carrier allocations (2026-12-17)
 
-Closes #122.
+Published artifact version: `1797491984-e050`. Closes #122.
 
 - Orders → Forecast & space: each lane week by week. What shipped or is booked (measured), a forecast for coming weeks (the mean of the last 8 complete weeks with the 10th to 90th percentile as its range, an estimate, shown beside the booked figure and never added to it), and how the forecast would have done over past weeks.
 - Allocations: space a carrier holds on a lane per week, with an optional minimum and a penalty per shipment short. Recording one needs admin access. Practice allocations in the sandbox, marked as simulated.
