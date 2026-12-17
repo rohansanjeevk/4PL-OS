@@ -806,7 +806,7 @@ function LegTender({ load, legSeq, weights, carbonPrice, disabled, run }: { load
   const [mailFor, setMailFor] = useState<TenderState | null>(null);
   const live = leg.live;
   const os = load.orderIds.map((id) => k.orders.get(id)).filter(Boolean) as OrderState[];
-  const next = ranked.find((r) => !byParty.has(r.partyId));
+  const next = ranked.find((r) => !byParty.has(r.partyId) && !k.blockedCarriers.has(r.partyId));
 
   return (
     <section className="border-b border-line px-4 py-3">
@@ -850,6 +850,7 @@ function LegTender({ load, legSeq, weights, carbonPrice, disabled, run }: { load
                 <td className="py-1 pr-2">
                   {PARTY[r.partyId]?.name}
                   <div className="text-[11px] text-faint">{r.basis}</div>
+                  {k.blockedCarriers.has(r.partyId) && <div className="text-[11px] text-red">Blocked: {k.blockedCarriers.get(r.partyId)!.why}</div>}
                 </td>
                 <td className="tnum whitespace-nowrap py-1 pr-2 text-right">{fmtMoney(r.rate, r.ccy)}</td>
                 <td className="tnum whitespace-nowrap py-1 pr-2 text-right text-muted">{inr(r.rateInr)}</td>
@@ -900,6 +901,8 @@ function LegTender({ load, legSeq, weights, carbonPrice, disabled, run }: { load
                     <Btn kind="line" onClick={() => run(() => k.sendTender(load, legSeq, r))}>
                       Send tender
                     </Btn>
+                  ) : k.blockedCarriers.has(r.partyId) ? (
+                    <span className="text-[11.5px] text-muted">Network → Partners</span>
                   ) : !leg.accepted && !live && !disabled ? (
                     <button className="text-[11.5px] text-muted hover:text-ink" onClick={() => run(() => k.sendTender(load, legSeq, r))}>
                       Tender out of order

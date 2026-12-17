@@ -1,4 +1,5 @@
 import { DocksView } from './Docks';
+import { PartnersView } from './Partners';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
@@ -193,7 +194,7 @@ function MapSvg({ box, active, exc, onPick, onHover, now }: { box: Box; active: 
 
 export function Network() {
   const k = useKernel();
-  const [tab, setTab] = useState<'map' | 'master' | 'docks'>('map');
+  const [tab, setTab] = useState<'map' | 'master' | 'docks' | 'partners'>('map');
   const added = k.customRef.clients.length + k.customRef.parties.length + k.customRef.locations.length;
   return (
     <div className="flex h-full flex-col">
@@ -203,6 +204,7 @@ export function Network() {
             ['map', 'Map'],
             ['master', `Master data${added ? ` (${added} added)` : ''}`],
             ['docks', 'Docks'],
+            ['partners', `Partners${k.blockedCarriers.size ? ` (${k.blockedCarriers.size} blocked)` : ''}`],
           ] as const
         ).map(([id, label]) => (
           <button key={id} onClick={() => setTab(id)} className={cx('-mb-px rounded-t-[4px] border border-b-0 px-3 py-1', tab === id ? 'border-line bg-panel font-semibold' : 'border-transparent text-muted hover:text-ink')}>
@@ -210,7 +212,7 @@ export function Network() {
           </button>
         ))}
       </div>
-      <div className="min-h-0 flex-1">{tab === 'map' ? <NetworkMap /> : tab === 'docks' ? <DocksView /> : <MasterData />}</div>
+      <div className="min-h-0 flex-1">{tab === 'map' ? <NetworkMap /> : tab === 'docks' ? <DocksView /> : tab === 'partners' ? <PartnersView /> : <MasterData />}</div>
     </div>
   );
 }
