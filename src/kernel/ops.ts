@@ -79,6 +79,10 @@ export interface Plan {
   selection?: Selection;
   /** moves worth making that were left out because a resource ran out */
   cutForCapacity?: { id: string; ref: string; resource: string }[];
+  /** every move the twin priced, chosen or not, for the trade-off frontier (#244) */
+  candidates?: PlanAction[];
+  /** the plan this one revises, when a person picked another point on the frontier */
+  revises?: string;
 }
 export interface Selection {
   method: 'exact' | 'best found' | 'greedy';
@@ -434,5 +438,6 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
     selection,
     resources: resIds.map((id) => ({ id, label: resourceLabel(id), cap: capOf(id), used: used.get(id) ?? 0, source: ctx.capacity?.[id] != null ? 'set' : 'default' })),
     cutForCapacity,
+    candidates: options.map((o) => ({ ...o, by: 'twin' as const, reason: '' })),
   };
 }

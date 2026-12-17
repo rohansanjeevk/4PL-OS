@@ -2,6 +2,12 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Ops room: the trade-off frontier (#244) (2026-12-17)
+
+Closes #244.
+
+- Ops room: under a plan, “Show the trade-off” finds the best set of moves at a range of budgets from nothing to twice the incident's, by the same exact selection and the same rule the room uses, and runs each distinct set through the twin. The chart shows expected late deliveries against the cost of the moves, the frontier of best buys, the budget and the room's own plan. A person can pick another point within the budget, which records a revised plan approved like any other; a point over the budget is shown, not offered.
+
 ## True 3D loading with handling rules (2026-12-17, third builder)
 
 Closes #178. Both forms of the product.

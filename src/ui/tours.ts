@@ -97,7 +97,7 @@ export function tours(k: KernelApi): Tour[] {
       },
       {
         title: 'Convene the ops room',
-        body: 'Five agents work the incident. The twin prices every move still open; the carrier and customs desks choose among them within the budget and each broker’s, terminal’s and team’s capacity; finance checks the money; client comms drafts the notices. Read the transcript, then approve the plan yourself. Nothing is ordered until you do.',
+        body: 'Five agents work the incident. The twin prices every move still open; the carrier and customs desks choose among them within the budget and each broker’s, terminal’s and team’s capacity; finance checks the money; client comms drafts the notices. Read the transcript, then approve the plan yourself. Nothing is ordered until you do. Under the plan, “Show the trade-off” runs the best plan at other budgets through the twin, so you can see what more (or less) money would buy and pick another point within the budget.',
         route: 'ops',
         target: 'Autonomy level',
         status: plan ? (plan.decided?.rejected ? `Plan ${plan.ref} was rejected: nothing ordered.` : plan.decided ? `Plan ${plan.ref} approved: ${plan.decided.approved.length} moves ordered.` : `Plan ${plan.ref} is waiting for your approval on the right.`) : incident ? null : 'The radar has not raised the incident yet.',
