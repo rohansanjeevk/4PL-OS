@@ -35,6 +35,11 @@ Closes #252.
 - **Agreement**: the days on which the measured figure falls inside the twin's 10% to 90% range, as a share with its 95% range; **gap**: twin less measured, the middle daily gap with its range across days. Under 5 such days the screen says there are not enough recorded days.
 - On the sandbox the recorded days are labelled practice data. Defined as `yardBacktest` in `kernel/metrics.ts`; `YardInputs` takes an optional `slots` list for a recorded day.
 - Tests: `yardbttest` (11 assertions, including a worked day) and an addition to `yard.spec.ts`.
+## Ops room: the trade-off frontier (#244) (2026-12-17)
+
+Closes #244.
+
+- Ops room: under a plan, “Show the trade-off” finds the best set of moves at a range of budgets from nothing to twice the incident's, by the same exact selection and the same rule the room uses, and runs each distinct set through the twin. The chart shows expected late deliveries against the cost of the moves, the frontier of best buys, the budget and the room's own plan. A person can pick another point within the budget, which records a revised plan approved like any other; a point over the budget is shown, not offered.
 
 ## True 3D loading with handling rules (2026-12-17, third builder)
 
