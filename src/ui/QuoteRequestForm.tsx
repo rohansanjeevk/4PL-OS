@@ -1,9 +1,8 @@
 // The form for asking for a quote (#188): in the client portal for a client user, and in Quotes for a team
 // member recording a request that came by email or phone. The same checks as the database function.
 import { useState } from 'react';
-import type { Mode } from '@/kernel/types';
-import { LOCATIONS, MODE_LABEL } from '@/kernel/ref';
-import { INCOTERMS, REQUEST_MODES, newRequestId, requestErrors, type QuoteRequest } from '@/kernel/portalquote';
+import { LOC, MODE_LABEL } from '@/kernel/ref';
+import { INCOTERMS, newRequestId, requestErrors, requestRoutes, type QuoteRequest } from '@/kernel/portalquote';
 import { Btn, cx } from './bits';
 
 const D = 864e5;
@@ -13,17 +12,20 @@ const fromDate = (s: string) => (s ? Date.parse(`${s}T09:00:00`) : NaN);
 
 export function QuoteRequestForm({ clientId, submitLabel, onSubmit, onCancel, disabled }: { clientId: string; submitLabel: string; onSubmit: (r: QuoteRequest) => Promise<void>; onCancel?: () => void; disabled?: boolean }) {
   const now = Date.now();
-  const [f, setF] = useState({ mode: 'ocean' as Mode, from: LOCATIONS[0]?.id ?? '', to: LOCATIONS[6]?.id ?? LOCATIONS[1]?.id ?? '', ready: dateStr(now + 3 * D), required: dateStr(now + 30 * D), description: '', pieces: '', weight: '', volume: '', incoterm: 'FCA', po: '', note: '' });
+  const routes = requestRoutes();
+  const routeKey = (x: { mode: string; from: string; to: string }) => `${x.mode}|${x.from}|${x.to}`;
+  const [f, setF] = useState({ route: routes[0] ? routeKey(routes[0]) : '', ready: dateStr(now + 3 * D), required: dateStr(now + 30 * D), description: '', pieces: '', weight: '', volume: '', incoterm: 'FCA', po: '', note: '' });
   const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const submit = async () => {
+    const route = routes.find((x) => routeKey(x) === f.route);
     const r: QuoteRequest = {
       id: newRequestId(),
       clientId,
-      mode: f.mode,
-      from: f.from,
-      to: f.to,
+      mode: route?.mode ?? 'road',
+      from: route?.from ?? '',
+      to: route?.to ?? '',
       readyAt: fromDate(f.ready),
       requiredAt: fromDate(f.required),
       description: f.description.trim(),
@@ -58,31 +60,11 @@ export function QuoteRequestForm({ clientId, submitLabel, onSubmit, onCancel, di
     >
       <div className="flex flex-wrap items-end gap-2">
         <label className={label}>
-          Mode
-          <select className={input} value={f.mode} onChange={set('mode')}>
-            {REQUEST_MODES.map((m) => (
-              <option key={m} value={m}>
-                {MODE_LABEL[m]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className={label}>
-          From
-          <select className={input} value={f.from} onChange={set('from')}>
-            {LOCATIONS.map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className={label}>
-          To
-          <select className={input} value={f.to} onChange={set('to')}>
-            {LOCATIONS.map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.name}
+          Route
+          <select className={input} value={f.route} onChange={set('route')}>
+            {routes.map((x) => (
+              <option key={routeKey(x)} value={routeKey(x)}>
+                {LOC[x.from]?.name ?? x.from} → {LOC[x.to]?.name ?? x.to}, by {MODE_LABEL[x.mode].toLowerCase()}
               </option>
             ))}
           </select>

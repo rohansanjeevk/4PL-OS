@@ -21,7 +21,7 @@ describe.skipIf(!(URL && ANON && SERVICE))('client portal quotes: request, price
   const users: string[] = [];
   const now = Date.now();
   const rid = newRequestId();
-  const request = { id: rid, clientId: 'AUR', mode: 'ocean', from: 'INNSA', to: 'NLRTM', readyAt: now + 3 * D, requiredAt: now + 30 * D, description: 'Cotton shirts', pieces: 400, weightKg: 9200, volumeCbm: 48, incoterm: 'FOB', po: `PO-${tag}` };
+  const request = { id: rid, clientId: 'AUR', mode: 'ocean', from: 'PNQ', to: 'DUS', readyAt: now + 3 * D, requiredAt: now + 30 * D, description: 'Cotton shirts', pieces: 400, weightKg: 9200, volumeCbm: 48, incoterm: 'FOB', po: `PO-${tag}` };
 
   const signIn = async (who: 'KES' | 'AUR' | 'viewer') => {
     const email = `pq-${who.toLowerCase()}-${tag}@example.test`;

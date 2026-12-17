@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ok, done } from './_ok';
-import { clientSafeQuote, newRequestId, offerFor, orderFromRequest, orderIdFor, portalQuotes, projectRequests, quoteFromRequest, quoteClientOf, requestErrors, REQUEST_KEYS, REQUEST_ID, type QuoteRequest } from '../../src/kernel/portalquote';
+import { clientSafeQuote, newRequestId, offerFor, orderFromRequest, orderIdFor, portalQuotes, projectRequests, quoteFromRequest, quoteClientOf, requestErrors, requestRoutes, REQUEST_KEYS, REQUEST_ID, type QuoteRequest } from '../../src/kernel/portalquote';
 import { priceLane, projectQuotes, newLane } from '../../src/kernel/quote';
 import { PORTAL_EVENT_TYPES, portalEvents, portalView } from '../../src/kernel/portal';
 import { projectOrders } from '../../src/kernel/orders';
@@ -18,11 +18,12 @@ let t = now - 10 * D;
 const E = (x: Record<string, unknown>, live = true) => ({ id: `e${t}`, aggregateId: '_quote', shipmentId: '_quote', occurredAt: t, recordedAt: (t += 1000), source: 'manual', actor: 'u1', ...(live ? { ws: 'live' } : {}), ...x }) as unknown as KernelEvent;
 
 // ---------- the request ----------
-const req: QuoteRequest = { id: newRequestId(now, () => 0.5), clientId: 'KES', mode: 'ocean', from: 'INNSA', to: 'NLRTM', readyAt: now + 3 * D, requiredAt: now + 35 * D, description: 'Cotton shirts in cartons', pieces: 400, weightKg: 9200, volumeCbm: 48, incoterm: 'FOB', po: 'PO-7781' };
+const req: QuoteRequest = { id: newRequestId(now, () => 0.5), clientId: 'KES', mode: 'ocean', from: 'PNQ', to: 'DUS', readyAt: now + 3 * D, requiredAt: now + 35 * D, description: 'Cotton shirts in cartons', pieces: 400, weightKg: 9200, volumeCbm: 48, incoterm: 'FOB', po: 'PO-7781' };
 ok('a new request id has the form the database accepts', REQUEST_ID.test(req.id), req.id);
 ok('a complete request has no errors', requestErrors(req, now).length === 0, requestErrors(req, now).join(' '));
 const bad = (p: Partial<QuoteRequest>) => requestErrors({ ...req, ...p }, now).length > 0;
-ok('start and end must differ', bad({ to: 'INNSA' }));
+ok('start and end must differ', bad({ to: 'PNQ' }));
+ok('a route the team has no lane for is refused, so every accepted quote can be planned', bad({ from: 'INNSA', to: 'NLRTM' }) && bad({ mode: 'air' }) && requestRoutes().every((x) => requestErrors({ ...req, ...x }, now).length === 0));
 ok('an unknown place is refused', bad({ from: 'XXXXX' }));
 ok('delivery must be after the ready date', bad({ requiredAt: req.readyAt - D }));
 ok('a ready date long past is refused', bad({ readyAt: now - 5 * D }));
@@ -33,9 +34,9 @@ ok('the goods must be described', bad({ description: '  ' }) && bad({ descriptio
 ok('unknown delivery terms are refused', bad({ incoterm: 'XYZ' }));
 
 // ---------- pricing it ----------
-const card: CardState = { id: 'rc:HLCU:INNSA:NLRTM', version: 1, partyId: 'HLCU', from: 'INNSA', to: 'NLRTM', mode: 'ocean', ccy: 'INR', basis: 'container', base: { '40HC': 150000 }, charges: [], validFrom: 0, validTo: 9e15, publishedBy: 'x', publishedAt: 0, history: [] };
+const card: CardState = { id: 'rc:HLCU:PNQ:DUS', version: 1, partyId: 'HLCU', from: 'PNQ', to: 'DUS', mode: 'ocean', ccy: 'INR', basis: 'container', base: { '40HC': 150000 }, charges: [], validFrom: 0, validTo: 9e15, publishedBy: 'x', publishedAt: 0, history: [] };
 const draft = quoteFromRequest(req, 'Q-2612-007', { id: 'q_a', margin: 0.2, lateCostPerDayInr: 20000 });
-ok('a draft from a request is for that client, links the request and has one lane of one shipment', draft.clientId === 'KES' && draft.requestId === req.id && draft.lanes.length === 1 && draft.lanes[0].volume === 1 && draft.lanes[0].key === 'ocean|INNSA|NLRTM');
+ok('a draft from a request is for that client, links the request and has one lane of one shipment', draft.clientId === 'KES' && draft.requestId === req.id && draft.lanes.length === 1 && draft.lanes[0].volume === 1 && draft.lanes[0].key === 'ocean|PNQ|DUS');
 const air = quoteFromRequest({ ...req, mode: 'air', from: 'BOM', to: 'FRA', weightKg: 300, volumeCbm: 3 }, 'Q', { id: 'q_air', margin: 0.2, lateCostPerDayInr: 0 });
 ok('air is priced on the chargeable weight', air.lanes[0].units === 501, String(air.lanes[0].units));
 const line = priceLane(draft, draft.lanes[0], new Map([[card.id, card]]), [], now);
@@ -100,7 +101,7 @@ ok('a withdrawn quote shows withdrawn and cannot then be accepted', pq[0].status
 
 // ---------- the order ----------
 const order = orderFromRequest(req);
-ok('an accepted request gives one order with a fixed id, the client’s reference and the cargo', order.id === orderIdFor(req.id) && order.id === `ORD-${req.id}` && order.ref === 'PO-7781' && order.clientId === 'KES' && order.origin === 'INNSA' && order.lines.length === 1 && order.lines[0].qty === 400 && order.weightKg === 9200);
+ok('an accepted request gives one order with a fixed id, the client’s reference and the cargo', order.id === orderIdFor(req.id) && order.id === `ORD-${req.id}` && order.ref === 'PO-7781' && order.clientId === 'KES' && order.origin === 'PNQ' && order.lines.length === 1 && order.lines[0].qty === 400 && order.weightKg === 9200);
 ok('with no reference of their own the order gets one from the request', orderFromRequest({ ...req, po: undefined }).ref === `QR-${req.id.slice(3).toUpperCase()}`);
 const orderEv = E({ type: 'ORDER_CREATED', order, aggregateId: order.id, shipmentId: order.id, source: 'portal', actor: 'client:abc' });
 const { orders } = projectOrders([orderEv], new Map(), now);
@@ -130,6 +131,6 @@ ok('the offer keys agree', arr("'offer', public.pick(e -> 'offer',").join() === 
 ok('the line keys agree: price and surcharge only', arr("public.pick(x, ").join() === 'laneKey,priceInr,surchargeInr');
 ok('the order the database writes has the same id, reference and line as here', sql.includes("'id', 'ORD-' || (req ->> 'id')") && sql.includes("'QR-' || upper(substr(req ->> 'id', 4))") && sql.includes("'sku', 'QUOTED'"));
 ok('the request bounds agree', sql.includes("'^qr_[a-z0-9]{6,40}$'") && sql.includes(">= 20") && sql.includes("('EXW', 'FCA', 'FOB', 'CFR', 'CIF', 'DAP', 'DDP')"));
-ok('a lane from the request uses the standard basis for sea', draft.lanes[0].units === newLane('ocean', 'INNSA', 'NLRTM', 1).units);
+ok('a lane from the request uses the standard basis for sea', draft.lanes[0].units === newLane('ocean', 'PNQ', 'DUS', 1).units);
 
 done();

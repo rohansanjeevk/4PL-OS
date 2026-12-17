@@ -19,6 +19,7 @@ import type { QuoteState, Quote } from './quote';
 import { newLane, laneName } from './quote';
 import { LOC } from './ref';
 import { inWorkspace } from './work';
+import { PROFILES } from './sim';
 
 const D = 864e5;
 export const REQUEST_MODES: Mode[] = ['ocean', 'air', 'road'];
@@ -57,6 +58,26 @@ export type PortalQuoteEvent =
   | { type: 'QUOTE_REQUESTED'; request: QuoteRequest; via: Via }
   | { type: 'QUOTE_ANSWERED'; quoteId: string; requestId: string; clientId: string; version: number; answer: 'accepted' | 'declined'; via: Via; reason?: string };
 
+/** The routes a client can ask for: the team's lanes (the same list Orders plans on), each with its main mode, so an
+ *  accepted quote gives an order that can be planned. */
+export interface Route {
+  from: string;
+  to: string;
+  mode: Mode;
+}
+export function requestRoutes(): Route[] {
+  const seen = new Map<string, Route>();
+  for (const p of PROFILES) {
+    const modes = p.legs.map((l) => l.mode);
+    const mode: Mode = modes.includes('ocean') ? 'ocean' : modes.includes('air') ? 'air' : 'road';
+    const from = p.legs[0].from;
+    const to = p.legs[p.legs.length - 1].to;
+    if (from === to) continue;
+    seen.set(`${mode}|${from}|${to}`, { from, to, mode });
+  }
+  return [...seen.values()];
+}
+
 export const newRequestId = (t = Date.now(), r = Math.random) => `qr_${t.toString(36)}${Math.floor(r() * 36 ** 6).toString(36).padStart(6, '0')}`;
 
 /** What is wrong with a request, in plain words; empty when it can be sent. The database function checks the same bounds. */
@@ -68,6 +89,7 @@ export function requestErrors(r: Partial<QuoteRequest>, now: number): string[] {
   if (!r.from || !LOC[r.from]) out.push('Choose where it starts.');
   if (!r.to || !LOC[r.to]) out.push('Choose where it goes.');
   if (r.from && r.from === r.to) out.push('Start and end must be different places.');
+  else if (r.from && r.to && LOC[r.from] && LOC[r.to] && r.mode && !requestRoutes().some((x) => x.from === r.from && x.to === r.to && x.mode === r.mode)) out.push('There is no lane for that route and mode yet. Choose another, or ask your logistics team.');
   if (!num(r.readyAt, now - 2 * D, now + 365 * D)) out.push('The ready date must be from today to a year ahead.');
   if (!num(r.requiredAt, now - 2 * D, now + 400 * D) || (typeof r.readyAt === 'number' && (r.requiredAt ?? 0) <= r.readyAt)) out.push('The delivery date must be after the ready date.');
   const desc = (r.description ?? '').trim();
