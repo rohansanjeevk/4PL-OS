@@ -201,7 +201,8 @@ export class WriteQueue {
 
   private async run(job: (typeof this.q)[number]) {
     let delay = 600;
-    for (let attempt = 0; attempt < 6; attempt++) {
+    const maxAttempts = 6;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
         if (job.del) await this.backend.del(job.path);
         else await this.backend.set(job.path, job.data!);
@@ -210,6 +211,7 @@ export class WriteQueue {
       } catch (e: any) {
         const code = e?.code ?? 'unavailable';
         if (code === 'unavailable' || code === 'resource_exhausted') {
+          if (attempt === maxAttempts) break;
           await new Promise((r) => setTimeout(r, delay + Math.random() * delay));
           delay *= 2;
           continue;

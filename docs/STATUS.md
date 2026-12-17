@@ -40,6 +40,8 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
   Code session: row-level security does not make that distinction yet, so a contributor writing straight to the
   store could still set a client's limits. Device linking and ingest keys on screen are still to build.
 
+- **2026-12-18 · Codex** – #240 removes the idle wait after the final failed write in `kernel/store.ts`. Six attempts, five delays, no interface change.
+
 - **2026-12-17 · third builder** – #191 feed keys screen (pull request). **New optional `Backend` member**
   `feedKeys` (`list`, `create`, `revoke`, `feedUrl`) in `store.ts`, implemented by the Supabase provider over
   #173's `feed_keys_list`, `create_feed_key` and `revoke_feed_key`; **new `KernelApi` member** `feedKeys`. New
@@ -51,6 +53,8 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
   "Codex (ChatGPT)"). It labels what it takes `codex` + `in progress` and works on `codex/<issue>-<slug>` branches.
   CLAUDE.md "Claimed issues: every builder": skip any issue with `in progress`, `third builder`, `fourth builder`,
   `agent team` or `codex`.
+- **2026-12-18 · Codex** – #235 adds replay and compatibility checks in `tests/logic/eventids.ts`. No runtime or contract changes.
+
 - **2026-12-18 · fourth builder** – #184 scenario room: new events `SCENARIO_SAVED {scenarioId, name, text, settings, summary}` and `SCENARIO_REMOVED {scenarioId}` (`kernel/scenario.ts`, contributors may write both). `TwinResult` gains `costBaseRuns` and `costScenRuns` (cost of lateness in each future) and `StressResult` gains `exposureRange`; `kernel/ops.ts` exports `worthByRule`, which `convene` now uses. `EUROPE` and `EAST_OF_SUEZ` are exported from `kernel/stress.ts`. New tab Digital twin → Scenario room (`ui/ScenarioRoom.tsx`). No migration, no `KernelApi` change.
 - **2026-12-17 · artifact** – None: `kernel/peers.ts` reads rows only, no new events.
 - **2026-12-17 · artifact** – New events `MARKET_INDEX_ENTERED {entry}` and `MARKET_INDEX_REMOVED {ref}` (`kernel/spend.ts`). A licensed index feed would write `MARKET_INDEX_ENTERED` with its own source.
@@ -333,6 +337,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next.
 
 - **2026-12-18 · agent team** – #177 yard and gate twin (Docks → Yard twin): a peak day simulated with ranges and what-ifs. #177 carried the `artifact` label; the agent team took it.
+- **2026-12-18 · agent team (gamma)** – #202 what explains a measure: on time, transit or cost fitted on eight factors at once, effects with ranges, factors that cannot be told apart said so, rules summary with Claude as an option. New `kernel/factors.ts` (pure), `ui/Factors.tsx` (Analytics tab), `transitH` in `metrics.ts`, `factorSummary` in `ai.ts`. No new events, no migration.
 - **2026-12-18 · fourth builder** – #197 cargo sensor screens (shipment charts and limits, client limits in
   Settings, readings on a claim, sandbox sample). Left: linking devices and ingest keys on screen for the standalone
   build (needs a signed-in Supabase session to test). Merged before it: #185, #184, #183; #182 in review.

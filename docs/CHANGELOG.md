@@ -12,6 +12,25 @@ Closes #177.
 - **Inputs**: doors, slots, hours and free time from the site's dock setup (#129); arrival spread and time on the door from the site's gate times of the last 90 days once there are 30, typical figures otherwise, said on screen. The peak day is the busiest of the last 30 days plus a quarter, or 9 in 10 slots with nothing recorded, and can be changed. Yard spots, gate lanes and yard movers are entered per site (`YARD_SETUP_SET`), typical until then.
 - Simulated figures are labelled and never added to the measured waiting and detention. Defined as `yardTwin` in `kernel/metrics.ts`. A step in the Setup tour.
 - Tests: `yardtest` (32 assertions, including a worked queue at one door) and `yard.spec.ts`.
+
+## What explains a measure (2026-12-18, agent team)
+
+Closes #202.
+
+- **Analytics → What explains it.** For on time, transit time or cost per shipment over the delivered shipments in
+  the period: which of carrier, lane, departure and arrival port, pick-up weekday, mode, order size and booking lead
+  time explain it, fitted together in the browser by least squares so each factor's effect holds the others fixed.
+- **Each value's effect** is against the factor's most common value, or against the most common value it can be
+  compared with (an air carrier against another air carrier), with a 95% range from robust (HC1) errors; a value
+  that always comes with a value of another factor is shown as "cannot be told apart" (mode, once carrier is in).
+  Values with fewer than 8 shipments are pooled as other, a factor with one value is left out, and the screen lists both.
+- **Factors are ranked** by the share of the variation the fit loses without them. The summary is written by rules
+  ("late more because of the arrival port than the carrier"), with Claude as an option from the same figures.
+- Transit time is defined once as `transitH` in `kernel/metrics.ts`; the method as `factors`. Cost per shipment is
+  internal. Effects are estimates from a model and say so.
+- Tests: `factorstest` (worked examples for the fit and its ranges, a slow port found and its carrier not blamed)
+  and `factors.spec.ts`.
+
 ## Cargo sensor screens (2026-12-18, fourth builder)
 
 Closes #197. Both forms of the product; the standalone screens for linking devices and ingest keys are not built yet.
@@ -30,6 +49,10 @@ Closes #197. Both forms of the product; the standalone screens for linking devic
 - New `kernel/sensorview.ts` (pure), `ui/Sensors.tsx`, `tests/logic/sensorviewtest.ts` (44 checks),
   `tests/browser/sensors.spec.ts`. New `KernelApi` members `setSensorLimits` and `simSensors`; no new event types,
   no migration.
+
+## Write queue (2026-12-18, Codex)
+
+#240 reports a failed save after the sixth attempt without waiting another 19–38 seconds. Queued writes can continue immediately.
 
 ## Feed keys screen (2026-12-17, third builder)
 
@@ -63,6 +86,10 @@ Closes #182.
   costed; without a rate card the transport cost is unknown, not zero; under 5 deliveries no spread is claimed.
 - The measured contract cost of a shipment is shown apart; the totals add estimated transport to estimated holding.
   Figure defined once as `laneTotalCost`; browser test `tests/browser/lanecost.spec.ts`.
+## Event ID compatibility (2026-12-18, Codex)
+
+#235 adds regression tests for repeated imports, source separation, Unicode and empty fields.
+
 ## Pathways to a client's carbon target (2026-12-17, fourth builder)
 
 Closes #183. Both forms of the product.
