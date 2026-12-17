@@ -36,6 +36,7 @@ import type { RuleHit } from './rules';
 import { sources } from './sources';
 import { applyReference, type Client, type CustomRef, type Location, type Party } from './ref';
 import { creditErrors, draftInvoice, projectBilling, revenueFor, type BillRow, type ClientInvoiceState, type ClientRate } from './billing';
+import { invoiceLines as returnInvoiceLines, projectGoodsReturns } from './returns';
 import { conv } from './audit';
 import { inWorkspace, manualLegs, projectReference, projectWork, stampWorkspace, type Handover, type NewShipment, type Workspace } from './work';
 import { decisionEvents, projectPlans, type Plan, type PlanState } from './ops';
@@ -1007,7 +1008,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const draftClientInvoice = async (clientId: string, from: number, to: number, gstPct: number) => {
     const b = billEvent(`inv:${clientId}`);
     const rows = [...shipments.values()].map(billRow);
-    const inv = draftInvoice(rows, clientId, from, to, gstPct, billing.invoices.filter((i) => i.clientId === clientId).length + 1, `CI${hash(b.id).slice(0, 9).toUpperCase()}`);
+    const rets = returnInvoiceLines(projectGoodsReturns(events, Date.now()), clientId, from, to, billing.billed, (sid) => (shipments.get(sid) ?? archived.get(sid))?.plan.ref ?? sid);
+    const inv = draftInvoice(rows, clientId, from, to, gstPct, billing.invoices.filter((i) => i.clientId === clientId).length + 1, `CI${hash(b.id).slice(0, 9).toUpperCase()}`, rets);
     if (!inv) return null;
     await writeEvent({ ...b, type: 'CLIENT_INVOICE_DRAFTED', invoice: inv });
     return inv.id;
