@@ -9,7 +9,7 @@ rates, duty tables and emission intensities all come from a seeded simulator or 
 on screen. Carrier names are real company names used as labels; nothing here describes their actual
 performance.
 
-**Current version: 0.57.0 (17 December 2026).** Every change is in [`docs/CHANGELOG.md`](docs/CHANGELOG.md);
+**Current version: 0.61.0 (17 December 2026).** Every change is in [`docs/CHANGELOG.md`](docs/CHANGELOG.md);
 what is being worked on now is in [`docs/STATUS.md`](docs/STATUS.md) and the open issues.
 
 ## Two ways it runs
@@ -48,7 +48,7 @@ otherwise.
 | Area | What it does |
 |---|---|
 | Control tower, shipments, exceptions | Ocean, air, road and warehouse shipments on DCSA and IATA-mapped milestones, SLA clocks, escalation, and a My work list with handover notes |
-| Globe | Every shipment on its sea lane or air arc in 3D, with delay building at ports |
+| Globe | Every shipment on its sea lane or air arc in 3D, with delay building at ports; lanes coloured by delay, on-time rate, exceptions, cost or emissions, each opening its shipments |
 | Cargo sensors | Temperature, humidity, shock and door readings from trackers charted on the shipment against the allowed band, with excursions marked and raised as exceptions; limits set per client by admins or per shipment, and the readings beside a damage or shortage claim. Linking devices and ingest keys on screen are not built yet. In the sandbox, practice readings are marked as such |
 | Documents on the shipment | Bills of lading, invoices, packing lists and customs papers read by Claude or by rules, each field tied to its passage |
 | Daily briefing | At the top of the Tower: what changed since you last read it, what waits on your decision today and what the OS did on its own, for operations, account managers or admins, each figure opening its screen; worded by rules or by Claude, never with a figure that is not in the list |
@@ -137,6 +137,9 @@ otherwise.
 | Targets | A target on any measure for the book, a client, lane or carrier, and whether the forecast says it will be met |
 | Freight spend | Where approved carrier spend goes, charges with no contract basis, and contract rates against a market index typed in by hand |
 | Peers | Each lane, carrier and client ranked among like-for-like peers, with a range |
+| KPI tree | One page for leadership: top measures broken down into what drives them, down to the shipments, with a client-safe version |
+| Workbench | Read-only SQL over shipments, legs, exceptions, invoices and the log; saved and shared queries, charts, pins to a board; no cost columns for a viewer |
+| Digests | The weekly digest for operations, account managers and leadership: headline figures, real changes, targets at risk and data quality, each line opening its screen |
 
 ### The system itself
 

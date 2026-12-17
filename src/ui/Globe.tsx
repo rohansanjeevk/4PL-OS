@@ -13,6 +13,8 @@ import { Btn, cx } from './bits';
 import { abs, signedH } from './format';
 import { SimTrigger, Spark, sevDot } from './RadarBits';
 import { useDemoCmd } from './demoBus';
+import { MEASURE, buildRows } from '@/kernel/metrics';
+import { HEAT_MEASURES, HEAT_NONE, HEAT_RAMP, MIN_LANE_N, laneHeat } from '@/kernel/laneheat';
 
 const H = 3600_000;
 const SPAN_H = 14 * 24;
@@ -32,6 +34,11 @@ export function Globe() {
   const [incSel, setIncSel] = useState<string | null>(null);
   const [showTrigger, setShowTrigger] = useState(false);
   const live = offH === 0;
+  // lane heatmap (#210): lanes coloured by a measure over a period
+  const [heatM, setHeatM] = useState('');
+  const [heatDays, setHeatDays] = useState(90);
+  const [laneHover, setLaneHover] = useState<{ key: string; x: number; y: number } | null>(null);
+  const [laneSel, setLaneSel] = useState<string | null>(null);
   const t = live ? k.now : k.now - offH * H;
 
   // --- scene lifecycle
@@ -187,6 +194,19 @@ export function Globe() {
   const inMotion = heads.filter((h) => h.route).length;
   const nLate = heads.filter((h) => h.tone === 'late').length;
   const nRisk = heads.filter((h) => h.tone === 'risk').length;
+  const revenueOf = useMemo(() => (x: ShipmentState) => k.billRow(x).revenueInr, [k.billRow]);
+  const heatRows = useMemo(() => (heatM ? buildRows({ from: k.now - heatDays * 864e5, to: k.now }, k.shipments.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf) : []), [heatM, heatDays, k.now, k.shipments, k.exceptions, k.contractFor, k.orders, k.loads, revenueOf]);
+  const heat = useMemo(() => (heatM ? laneHeat(heatRows, heatM) : null), [heatRows, heatM]);
+  const laneBy = useMemo(() => new Map((heat?.lanes ?? []).map((l) => [l.key, l])), [heat]);
+  useEffect(() => {
+    if (!sc.current) return;
+    if (!heat) return sc.current.setHeat(null);
+    sc.current.setHeat([...heat.lanes].reverse().map((l) => ({ key: l.key, route: route(l.from, l.to, l.mode), color: l.step == null ? HEAT_NONE : HEAT_RAMP[l.step], hot: l.key === laneSel || l.key === laneHover?.key })));
+  }, [heat, laneSel, laneHover?.key]);
+  const laneName = (l: { from: string; to: string; mode: string }) => `${LOC[l.from]?.name ?? l.from} → ${LOC[l.to]?.name ?? l.to} (${l.mode})`;
+  const fmtCell = (id: string, c: { value: number | null; lo?: number; hi?: number }) => (c.value == null ? 'no value' : `${MEASURE[id].format(c.value)}${c.lo != null && c.hi != null ? ` (${MEASURE[id].format(c.lo)} to ${MEASURE[id].format(c.hi)})` : ''}`);
+  const selLane = laneSel ? laneBy.get(laneSel) : undefined;
+  const selRows = useMemo(() => (selLane ? heatRows.filter((r) => selLane.sids.includes(r.id)) : []), [selLane, heatRows]);
   const hs = hover ? own.get(hover.id) : null;
   const wide = typeof window !== 'undefined' && window.innerWidth >= 900;
   useEffect(() => sc.current?.setInset(wide ? 330 : 0), [wide]);
@@ -215,14 +235,18 @@ export function Globe() {
           const r = e.currentTarget.getBoundingClientRect();
           const id = sc.current?.pick(e.clientX - r.left, e.clientY - r.top) ?? null;
           setHover(id ? { id, x: e.clientX - r.left, y: e.clientY - r.top } : null);
+          const lane = !id && heat ? (sc.current?.pickLane(e.clientX - r.left, e.clientY - r.top) ?? null) : null;
+          setLaneHover(lane ? { key: lane, x: e.clientX - r.left, y: e.clientY - r.top } : null);
         }}
-        onPointerLeave={() => setHover(null)}
+        onPointerLeave={() => (setHover(null), setLaneHover(null))}
         onClick={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
           const id = sc.current?.pick(e.clientX - r.left, e.clientY - r.top);
-          if (id) ui.select(id);
+          if (id) return ui.select(id);
+          const lane = heat ? sc.current?.pickLane(e.clientX - r.left, e.clientY - r.top) : null;
+          if (lane) setLaneSel(lane);
         }}
-        style={{ cursor: hover ? 'pointer' : 'grab' }}
+        style={{ cursor: hover || laneHover ? 'pointer' : 'grab' }}
       />
       {fail && <div className="absolute inset-0 grid place-items-center p-8 text-center text-muted">This browser could not start 3D graphics. The Network app shows the same shipments on a flat map.</div>}
 
@@ -283,8 +307,56 @@ export function Globe() {
         </div>
       )}
 
+      {/* lane heatmap controls and legend (#210) */}
+      <div className="absolute bottom-[68px] left-4 w-[350px] rounded-[5px] border border-line px-3 py-2 text-[12px]" style={glass} aria-label="Lane colours">
+        <div className="flex items-center gap-2">
+          <span className="whitespace-nowrap text-muted">Colour lanes by</span>
+          <select className="h-6 min-w-0 flex-1 rounded-[4px] border border-line bg-transparent px-1 text-[12px]" value={heatM} onChange={(e) => (setHeatM(e.target.value), setLaneSel(null))} aria-label="Colour lanes by">
+            <option value="">Nothing</option>
+            {HEAT_MEASURES.filter((id) => k.role !== 'viewer' || !MEASURE[id].internal).map((id) => (
+              <option key={id} value={id}>
+                {MEASURE[id].name}
+                {MEASURE[id].estimate ? ' (an estimate)' : ''}
+              </option>
+            ))}
+          </select>
+          {heatM && (
+            <select className="h-6 rounded-[4px] border border-line bg-transparent px-1 text-[12px]" value={heatDays} onChange={(e) => setHeatDays(Number(e.target.value))} aria-label="Lane period">
+              {[30, 90, 180].map((d) => (
+                <option key={d} value={d}>
+                  last {d} days
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+        {heat && (
+          <div className="mt-2" data-testid="heat-legend">
+            {heat.scale ? (
+              <>
+                <div className="flex h-2.5 overflow-hidden rounded-[2px]">
+                  {HEAT_RAMP.map((c) => (
+                    <i key={c} className="flex-1" style={{ background: c }} />
+                  ))}
+                </div>
+                <div className="tnum mt-0.5 flex justify-between text-[11px] text-muted">
+                  <span>{MEASURE[heatM].format(heat.scale.worseHigh ? heat.scale.lo : heat.scale.hi)} · better</span>
+                  <span>worse · {MEASURE[heatM].format(heat.scale.worseHigh ? heat.scale.hi : heat.scale.lo)}</span>
+                </div>
+                <div className="mt-1 flex items-center gap-1.5 text-[11px] text-muted">
+                  <i className="inline-block h-[3px] w-4" style={{ background: HEAT_NONE }} /> fewer than {MIN_LANE_N} shipments
+                </div>
+                <div className="mt-1 text-[11px] text-muted">{MEASURE[heatM].internal ? 'Internal. ' : ''}{k.workspace === 'sandbox' ? 'Simulated shipments. ' : ''}Hover a lane for its value; click it to open it.</div>
+              </>
+            ) : (
+              <div className="text-muted">No delivered shipments with this measure in the period.</div>
+            )}
+          </div>
+        )}
+      </div>
+
       {/* legend */}
-      <div className="pointer-events-none absolute bottom-[68px] left-4 space-y-1 text-[11.5px] text-muted">
+      <div className={cx('pointer-events-none absolute left-4 space-y-1 text-[11.5px] text-muted', heat ? 'hidden' : 'bottom-[118px]')}>
         {(
           [
             ['#3fe0c5', 'Tracked shipment, on plan'],
@@ -390,6 +462,52 @@ export function Globe() {
           )}
         </div>
       </aside>
+
+      {/* lane hover card */}
+      {laneHover && !hover && laneBy.get(laneHover.key) && (
+        <div className="pointer-events-none absolute z-10 w-[250px] rounded-[5px] border border-line px-2.5 py-2 text-[12.5px]" style={{ ...glass, left: Math.min(laneHover.x + 14, (host.current?.clientWidth ?? 800) - 264), top: Math.max(8, laneHover.y - 70) }} data-testid="lane-hover">
+          <div className="font-medium">{laneName(laneBy.get(laneHover.key)!)}</div>
+          <div className="tnum mt-0.5">
+            {MEASURE[heatM].name}: {fmtCell(heatM, laneBy.get(laneHover.key)!.cell)}
+          </div>
+          <div className="text-[11.5px] text-muted">{laneBy.get(laneHover.key)!.sids.length} shipments · click to open</div>
+        </div>
+      )}
+      {/* the lane opened */}
+      {selLane && (
+        <div className="absolute left-4 top-[156px] z-10 max-h-[calc(100%-336px)] w-[380px] overflow-y-auto rounded-[5px] border border-line px-3 py-2 text-[12.5px]" style={glass} aria-label="Lane">
+          <div className="flex items-start gap-2">
+            <div className="font-semibold">{laneName(selLane)}</div>
+            <button className="ml-auto text-muted hover:text-ink" onClick={() => setLaneSel(null)} aria-label="Close the lane">
+              ✕
+            </button>
+          </div>
+          <div className="text-[11.5px] text-muted">
+            {selLane.sids.length} shipments delivered in the last {heatDays} days{k.workspace === 'sandbox' ? ' (simulated)' : ''}
+          </div>
+          <table className="tnum mt-2 w-full">
+            <tbody>
+              {HEAT_MEASURES.filter((id) => k.role !== 'viewer' || !MEASURE[id].internal).map((id) => (
+                <tr key={id} className="border-b border-line2">
+                  <td className="py-1 text-muted">
+                    {MEASURE[id].name}
+                    {MEASURE[id].estimate ? ' (est.)' : ''}
+                  </td>
+                  <td className="text-right">{fmtCell(id, MEASURE[id].calc(selRows))}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="mt-2 flex flex-wrap gap-1">
+            {selLane.sids.slice(0, 24).map((sid) => (
+              <button key={sid} className="mono rounded-[4px] border border-line px-1.5 py-0.5 text-[11.5px] hover:bg-hover" onClick={() => ui.select(sid)}>
+                {k.shipments.get(sid)?.plan.ref ?? sid}
+              </button>
+            ))}
+            {selLane.sids.length > 24 && <span className="text-muted">and {selLane.sids.length - 24} more</span>}
+          </div>
+        </div>
+      )}
 
       {/* hover card */}
       {hs && hover && (
