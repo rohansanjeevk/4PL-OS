@@ -133,3 +133,13 @@ export async function verifyProof(p: { shipment: { id: string }; events: KernelE
   }
   return { ok: true, what: `All ${links.length} links match. The file carries no seal, so this shows only that the file is consistent with itself.` };
 }
+
+/** The whole log for an auditor (#108): every shipment's proof in one file, and a digest of all of it. The
+ *  digest is worth most when it travels separately from the file (in the email that sends it, or a ticket):
+ *  a file changed later no longer matches it. tools/verify-log.mjs checks the file with no code from this app. */
+export async function logExport(team: string, shipments: { id: string; ref: string; events: KernelEvent[] }[], at = Date.now()) {
+  const proofs = [];
+  for (const s of [...shipments].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) proofs.push({ ...(await proofOf(s.id, s.ref, s.events)), exportedAt: at });
+  const body = { kind: '4pl-os/log-export', version: 1, team, exportedAt: at, how: 'Each entry is a shipment-history proof (see its "how"). The digest is SHA-256 of the canonical JSON of the entries array; compare it with the digest you were given separately.', shipments: proofs };
+  return { ...body, digest: await sha256(canon(proofs)) };
+}

@@ -197,7 +197,16 @@ export async function handle(request: Request, rawEnv: Env, now = new Date()): P
 }
 
 async function run(request: Request, env: Env, now: Date, at: { step: string }): Promise<Response> {
-  if (request.method === 'GET') return reply(200, { enabled: enabled(env), images: true, model: env.AI_MODEL ?? MODEL });
+  if (request.method === 'GET') {
+    const base = { enabled: enabled(env), images: true, model: env.AI_MODEL ?? MODEL };
+    // ?health=1 (the uptime monitor, #108): how many calls failed in the last hour; a count, no team data
+    if (new URL(request.url).searchParams.get('health') !== '1' || !env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return reply(200, base);
+    const since = new Date(now.getTime() - 3600_000).toISOString();
+    const r = await supa(env, `/rest/v1/ai_calls?select=status&at=gte.${encodeURIComponent(since)}&limit=1000`);
+    if (!r.ok) return reply(503, { ...base, reason: `ai_calls ${r.status}` });
+    const rows = (await r.json()) as { status: string }[];
+    return reply(200, { ...base, callsLastHour: rows.length, errorsLastHour: rows.filter((x) => x.status === 'error').length });
+  }
   if (request.method !== 'POST') return fail(405, 'method_not_allowed');
   if (!enabled(env)) return fail(503, 'unavailable', 'The Claude proxy is switched off.');
 

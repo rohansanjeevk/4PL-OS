@@ -1,0 +1,75 @@
+#!/usr/bin/env node
+// Verify a 4PL OS log export on your own (issue #108). Needs only Node 18 or later; it uses none of the app's
+// code, so what it checks is written out here in full:
+//
+//   1. canonical JSON: object keys sorted, undefined values left out, otherwise JSON.stringify;
+//   2. each shipment's events are in chain order (time recorded, then id) and seals (CHAIN_SEALED) are not
+//      part of the chain;
+//   3. each link is SHA-256 (hex) of the previous link followed by the event's canonical JSON; the first
+//      "previous link" is SHA-256 of the text "genesis";
+//   4. every link in the file must match its recomputed value, and the latest seal's links (first 16 hex
+//      characters each) must match the recomputed links for the events it covers; seals must chain, each
+//      naming the head of the one before;
+//   5. the digest is SHA-256 of the canonical JSON of the "shipments" array. It proves nothing on its own,
+//      because whoever changes the file can recompute it: compare it with the digest you were sent separately.
+//
+// Usage: node tools/verify-log.mjs export.json     exit 0 when every check passes, 1 otherwise
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+
+const sha = (s) => createHash('sha256').update(s, 'utf8').digest('hex');
+function canon(v) {
+  if (v === null || typeof v !== 'object') return JSON.stringify(v ?? null);
+  if (Array.isArray(v)) return `[${v.map(canon).join(',')}]`;
+  return `{${Object.keys(v).filter((k) => v[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${canon(v[k])}`).join(',')}}`;
+}
+const order = (events) => events.filter((e) => e.type !== 'CHAIN_SEALED').sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+function checkShipment(p) {
+  const events = order(p.events ?? []);
+  let prev = sha('genesis');
+  const links = events.map((e) => (prev = sha(prev + canon(e))));
+  for (let i = 0; i < Math.max(links.length, (p.links ?? []).length); i++)
+    if (links[i] !== p.links[i]) return `link ${i + 1} (${events[i]?.id ?? 'missing event'}) does not match its event`;
+  const seals = [...(p.seals ?? [])].sort((a, b) => a.at - b.at || a.count - b.count);
+  for (let i = 1; i < seals.length; i++) if (seals[i].prevSeal !== seals[i - 1].head) return `seal ${i + 1} does not follow from seal ${i}`;
+  const last = seals[seals.length - 1];
+  if (last) {
+    if (last.count > links.length) return `the latest seal covers ${last.count} events; the file has ${links.length}`;
+    for (let i = 0; i < last.count; i++) if (links[i].slice(0, 16) !== last.links[i]) return `event ${i + 1} (${events[i].id}) does not match the seal of ${new Date(last.at).toISOString()}`;
+    if (links[last.count - 1] !== last.head) return 'the latest seal\'s head does not match';
+  }
+  return { events: links.length, sealed: last?.count ?? 0 };
+}
+
+const file = process.argv[2];
+if (!file) {
+  console.error('Usage: node tools/verify-log.mjs export.json');
+  process.exit(2);
+}
+const x = JSON.parse(readFileSync(file, 'utf8'));
+if (x.kind !== '4pl-os/log-export' || !Array.isArray(x.shipments)) {
+  console.error('Not a 4PL OS log export.');
+  process.exit(1);
+}
+let bad = 0, events = 0, sealed = 0, unsealed = 0;
+for (const p of x.shipments) {
+  const r = checkShipment(p);
+  if (typeof r === 'string') {
+    bad++;
+    console.log(`BROKEN  ${p.shipment?.ref || p.shipment?.id}: ${r}`);
+  } else {
+    events += r.events;
+    sealed += r.sealed;
+    if (r.sealed < r.events) unsealed++;
+  }
+}
+const digest = sha(canon(x.shipments));
+const fileDigest = x.digest === digest ? 'matches the file' : 'DOES NOT match the file';
+console.log(`${x.shipments.length} shipments, ${events} events checked; ${sealed} covered by seals; ${unsealed} shipments have events recorded after their latest seal.`);
+console.log(`Digest ${digest} (${fileDigest}). Compare it with the digest you were sent separately.`);
+if (bad || x.digest !== digest) {
+  console.log(`FAILED: ${bad} shipment${bad === 1 ? '' : 's'} broken${x.digest !== digest ? ', digest mismatch' : ''}.`);
+  process.exit(1);
+}
+console.log('PASSED: every link and seal matches.');
