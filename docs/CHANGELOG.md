@@ -2,6 +2,36 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Container choice (2026-12-17, third builder)
+
+Closes #180.
+
+- **Logistics → Loading shows the container options** for a sea group or load: 20 ft, 40 ft, 40 ft high cube and
+  LCL, each with how many boxes it needs, whether the goods fit, the cost from the cheapest valid rate card on the
+  ocean leg (with the carrier and card version), the cost per piece and per cbm, and the paid-for space left empty.
+  The cheapest option that fits is marked; a missing rate says so rather than guessing.
+- **A load's container can be set before tendering** ("Use 40 ft high cube"), recorded as a new event with who set
+  it and what it was; it is refused once a tender has gone out.
+- **LCL is carried through**: quotes price it per revenue tonne (the larger of cbm and tonnes, at least 1), the
+  sample rate cards carry an LCL rate, freight audit bills it per revenue tonne with no per-container charges or
+  demurrage, and the packing plan says there is no box to plan.
+- Defined as `boxCost` and `boxLeftover` in `kernel/metrics.ts`. Simulated rate cards stay labelled as such.
+- Tests: `boxtest` (45 assertions) and `boxchoice.spec.ts`.
+
+## Feed keys for a scheduled refresh (2026-12-18, code session)
+
+Closes #173. Standalone only.
+
+- **Power BI can refresh the analytics feed on a schedule** with a feed key in place of a sign-in that lasts an
+  hour. An admin makes a key for a team with a scope (the feed as a viewer gets it, as an admin gets it, or one
+  client's) and an expiry; the key is shown once and only its SHA-256 is stored. Each key records when it was last used and can
+  be revoked at once; a revoked, expired or unknown key gets 401.
+- A client key reads only that client's client-safe feed: no money, no exceptions, no other client. A team key
+  can read the team's raw log as a viewer could, so it is for people who could be viewers; anyone outside the
+  team gets a client key.
+- The function checks the key through database functions that return only what its scope allows, so it holds no
+  key but the public one. New migration `20261218040000_feed_keys.sql`; tests in `feedtest` and
+  `tests/backend/feedkeys.test.ts`. The admin screen to make and revoke keys is #191.
 ## 0.49.0 – warehouse twin (2026-12-17)
 
 Published artifact version: `1797534598-5760`. Closes #174.

@@ -451,7 +451,7 @@ table is that measure's own calculation from `kernel/metrics.ts`.
 
 ```
 GET <SUPABASE_URL>/functions/v1/feed?team=<team id>&from=2026-11-01&to=2026-12-01
-Authorization: Bearer <your Supabase access token>
+Authorization: Bearer <your Supabase access token, or a feed key>
 ```
 
 - **Tables:** `shipments`, `legs`, `milestones`, `exceptions`, `costs`, `emissions`, `measures` (each measure
@@ -464,6 +464,19 @@ Authorization: Bearer <your Supabase access token>
   them without costs, revenue or margin. A client portal user gets their own client's feed, worked out from
   the client-safe copy of the log: no money and no exceptions. A team member can see exactly what a client
   would get with `scope=client&client=<id>`.
+- **Feed keys for a scheduled refresh** (#173). An access token lasts an hour, so Power BI's scheduled refresh
+  uses a feed key instead: `Authorization: Bearer fk_…`, with no one signed in. An admin makes one per use with
+  `create_feed_key(team, name, scope, client, days)`, which returns the key once; only its SHA-256 is stored.
+  The scope is `team` (the feed as a viewer gets it), `team_money` (as an admin gets it) or `client` (one
+  client's client-safe feed, as its portal user gets it). A team key of either kind can read the team's raw log
+  as a viewer could, costs in the events included: the `team` feed leaves money out, the key does not. Give a
+  team key only to someone you would add as a viewer; anyone outside the team gets a client key. A key lasts 1 to 730 days (365 by default), records when it was last used
+  (`feed_keys_list(team)`) and stops working at once when revoked (`revoke_feed_key(id)`); a revoked, expired or
+  unknown key gets 401. The function checks the key through security-definer database functions that return
+  only what its scope allows, so it still holds no key but the public one. Until the admin screen (#191) is built,
+  make a key in the Supabase SQL editor, e.g. `select create_feed_key('<team id>', 'Power BI', 'team');`. In
+  Power BI: Get data → Web → Advanced, the feed URL with `table=…&format=csv`, and an `Authorization` header
+  of `Bearer fk_…`.
 - **Live only.** Practice data from the sandbox never enters. Emissions are labelled as estimates, and the
   notes in `meta` say what may not be added together.
 - **Matching the app:** the measures table gives each tile's value for the period and filters. A rate, a
@@ -471,8 +484,6 @@ Authorization: Bearer <your Supabase access token>
   Months are grouped in UTC, the app in the viewer's time zone.
 - **Deploy:** `pnpm build:worker && pnpm dlx supabase@3.6.0 functions deploy feed --use-api`. It needs only
   `SUPABASE_URL` and the publishable key, which Supabase gives every function.
-- **Not yet:** an access token lasts an hour, so a scheduled Power BI refresh needs a longer-lived key for the
-  feed, which is a follow-up. Until then, refresh by hand or download CSV files.
 
 ## Production basics
 

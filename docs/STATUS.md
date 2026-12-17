@@ -1,0 +1,475 @@
+# Status
+
+The two Claude sessions that work on this repo share no memory. This file is how they stay aligned.
+
+**Every session: read this file first, update it last, in the same push as the work.**
+
+- **Artifact session** – Claude in the browser (claude.ai). Builds browser-only slices and publishes the artifact.
+- **Code session** – Claude Code in VS Code. Builds everything that needs a server, a secret or a real external system.
+
+## In flight
+
+Work in flight is the set of open issues carrying the `in progress` label; the `artifact` or `code` label
+says which session has it. Claim an issue that way before starting it.
+
+## Order of work
+
+The owner asked each session to choose its own order. Artifact session, as of 2026-12-15:
+
+1. ~~#36, #29, #26 analytics core~~ (done)
+2. ~~#24 and #25: change explainer, where the hours go~~ (done)
+3. ~~#1 client billing and margin~~ (done)
+4. ~~#13 demurrage and detention clock~~ (done)
+5. ~~#27 value delivered~~ (done)
+6. ~~#28 process map~~ (done)
+7. ~~#14 stock at risk~~, ~~#15 stress test~~ (done)
+8. ~~#16 consolidation finder~~, ~~#17 contract reader~~, ~~#18 what worked last time~~, ~~#19 promise dates~~, ~~#20 claims desk~~, ~~#21 tamper-evident log~~ (done); the rest in number order
+
+Code session: #7 first, then #42 (preview deployments), then number order.
+
+## What the other session must know
+
+Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
+a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
+
+- **2026-12-17 · third builder** – #180 container choice (pull request). **New event** `LOAD_EQUIPMENT_SET`
+  (`loadId`, `equipment`, `was`): sets a load's equipment while it is `Planning` with no tender sent, same mode
+  only; `LoadState.equipmentSet` records who and what it was. **New `KernelApi` member** `setLoadEquipment(loadId,
+  equipment)`. **New equipment type `LCL`** (`mode: 'ocean'`, `count: 1`): `quote()` prices it per W/M, the
+  sample rate cards carry a `base.LCL` rate per W/M, `legContract` bills it per W/M with no per-container
+  charges or demurrage, and `planPacking` says there is no box to plan. New `kernel/boxchoice.ts`
+  (`chooseBox`, `oceanLeg`, `revenueTonnes`), `orders.ts` exports `oceanUnit`. Metrics `boxCost`, `boxLeftover`.
+  Test `boxtest`, browser test `boxchoice.spec.ts`. No migration.
+- **2026-12-17 · artifact** – #174: new event `WH_SETUP_SET {setup: {site, layout, pace, paceOwn, shifts[]}}` (shipmentId `_wh`). `kernel/whtwin.ts` `simulate(setup, day, whatIf)` is pure and deterministic. A real layout or a warehouse management system would write `WH_SETUP_SET`, and could later supply the day's actual orders and trucks in place of `sampleDay`.
+- **2026-12-17 · third builder** – #12 client portal, client half (pull request; the carrier half waits on the
+  owner's decision on carrier accounts, so #12 stays open). **Changed sign-in**: `ui/SignIn.tsx` now checks
+  `client_members` when a person has no `memberships`, and shows `ui/ClientPortal.tsx` in place of the app; the
+  kernel never starts for them. New in `kernel/providers/supabase.ts`: `clientMemberships(sb)` and
+  `clientEvents(sb, team, client)`. New `kernel/portal.ts` (`portalView`, `portalCsv`, `portalEvents`,
+  `withRange`). Bundle size grows by about 23 KB, since `kernel/feed.ts` is now in the app for the CSV. No new
+  event types, no `KernelApi` change and no migration. `ui/Analytics.tsx` still says reporting reaches clients
+  "until the client portal arrives": the artifact session may want to reword it (the portal is standalone only).
+- **2026-12-17 · third builder** – #37 analytics feed for BI tools (merged, #171). **New Edge Function `feed`**
+  (`server/feed/edge.ts`, built by `pnpm build:worker` into `supabase/functions/feed/feed.mjs`; deploy with
+  `pnpm dlx supabase@3.6.0 functions deploy feed --use-api`; the `deploy:worker` script is unchanged). It reads with
+  the caller's token only, no service role. New `kernel/feed.ts`. `Measure` in `metrics.ts` gains optional
+  `internal` (money, rule 11) and `estimate` (rule 10) flags; set them on any new money or estimated measure, as
+  the feed hides `internal` ones from non-admins and clients. New `fxFromEvents` in `kernel/orders.ts`;
+  `server/read/live.ts` `holdTeam` now also sets exchange rates, `loadTeamDocs` takes a collection
+  (`'events' | 'archive'`), new `archivedEvents` and `loadClientEvents`. **Fix that touches the app**:
+  `matchInvoices` in `kernel/audit.ts` no longer throws for an invoice whose shipment is not in the map (an
+  archived one); it gets no contract. No new event types and no migration.
+- **2026-12-17 · third builder** – #160 (merged, #168): alert settings under Sim & data → Alerts. **Changed seam**: `Backend` gains an optional `alerts?: { channels(); setChannel(kind, url | null); myPrefs(); savePrefs(p); myAlerts(limit) }`, implemented only by the Supabase provider over `team_channel_status`, `set_team_channel`, `notify_prefs` and `notifications` (#104). **New `KernelApi` member** `alerts?`, undefined in the artifact and with local storage. New `kernel/alertsettings.ts` (its `validChannelUrl` must stay the same rule as `server/notify/channels.ts` and `valid_channel_url`; `alertsettingstest` checks the two code copies agree) and `ui/AlertSettings.tsx`. No new event types and no migration.
+- **2026-12-17 · third builder** – #152 (merged, #167): delivery links for drivers on the shipment panel. **Changed seam**: `Backend` in `kernel/store.ts` gains an optional `pod?: { link(shipmentId, legSeq, hours): Promise<string>; fileUrl(path): Promise<string> }`, implemented only by the Supabase provider (`create_pod_link` RPC; signed URLs from the private `pod` bucket, refused outside the team's folder). **New `KernelApi` member** `pod?`, the same object or undefined (artifact, local storage). New `kernel/podlink.ts` and `ui/DriverPod.tsx`; `Detail.tsx` shows `POD_CAPTURED` in the timeline. No new event types and no migration: it uses the code session's `20261218010000_pod.sql` and `server/pod` as they are.
+- **2026-12-17 · third builder** – #133 (merged, #166): new `kernel/instructions.ts`, Orders → Handling instructions, and an instruction checklist on the shipment panel and beside an exception (for its leg). **New event types** `INSTRUCTION_SET` `{ instruction: { id, scope: 'client' | 'site' | 'lane' | 'item', value, step, text, from } }`, `INSTRUCTION_REMOVED` `{ instructionId }` and `INSTRUCTION_DONE` `{ sid, instructionId, legSeq, done, at? }`, written through `k.record` with area `hi`; contributors may write them. `precedent.ts` `casesFrom` takes an optional fourth argument (instructions missed per shipment) and `Case` gains `missed?`. Two definitions added (`instructionsMissed`, `instructionsAndSaved`). No `KernelApi` change.
+- **2026-12-17 · third builder** – #131 (merged, #165): new `kernel/returns.ts` and Orders → Returns. **New event types** `RETURN_REQUESTED` `{ ret }`, `RETURN_DECIDED` `{ returnId, decision: 'authorised' | 'refused', rma?, reason?, at? }`, `RETURN_PICKED_UP` / `RETURN_RECEIVED` `{ returnId, at }`, `RETURN_INSPECTED` `{ returnId, at, results }`, `RETURN_DISPOSED` `{ returnId, at, lines }` and `RETURN_RATE_SET` `{ rate }`, written through `k.record` with area `ret` (shipmentId `_ret`); `RETURN_DECIDED` and `RETURN_RATE_SET` are admin only (`roles.ts`). `billing.ts` `draftInvoice` takes an optional last argument `extra` (more invoice lines); `draftClientInvoice` passes the return charges, as lines whose shipmentId is `ret:<returnId>` so `projectBilling` bills each once. Return charges are not in cost to serve or margin yet. Four definitions added (`returnRate`, `returnSla`, `returnCost`, `returnCharge`). No `KernelApi` change.
+- **2026-12-17 · third builder** – #134 (merged, #159): new `kernel/carbonreport.ts` (client report with ranges, targets and trend, modal shift) and a client section in Analytics → Emissions, plus lines in the client report pack. **New event type `EMISSIONS_TARGET_SET`** `{ clientId, target: { baseFrom, baseTo, baseIntensity, cutPct, byDate } | null }`, admin only (`roles.ts`), written through `k.record` with area `co2target`; a null target removes it. Three definitions added (`emissionsReport`, `emissionsTarget`, `modalShift`). No `KernelApi` change.
+- **2026-12-17 · artifact** – #130: new events `PARTNER_DOC_SET {subject, doc}`, `PARTNER_DOC_REMOVED`, `PARTNER_STEP_SET`, `SUPPLIER_NAMED` and admin-only `CARRIER_BLOCK_LIFTED {partyId, reason, until}` (shipmentId `_partner`). New `KernelApi.onboarding` and `KernelApi.blockedCarriers`. **`sendTender` now throws and `awardRfq` returns a reason for a carrier with an expired document**, and `nextToTender(load, legSeq, cards, blocked?)` takes the blocked set; the scheduled worker should pass it too if it ever tenders.
+- **2026-12-17 · artifact** – #129: new events `DOCK_SETUP_SET {sites[]}`, `DOCK_BOOKED {appts[]}`, `DOCK_MOVED {apptId, dock, start, reason}`, `DOCK_CANCELLED {apptId, reason}` and `DOCK_GATE {rows[]: apptId, arrivedAt?, startedAt?, releasedAt?}` (shipmentId `_dock`). `kernel/docks.ts` `projectDocks(events, ships, now, archived?)` is pure. A yard system or the driver app (#135) would write `DOCK_GATE` rows.
+- **2026-12-17 · artifact** – #127: new events `STOCK_COUNTED {at, counts[]}`, `STOCK_MOVED {kind, moves[]}`, `SITE_CAPACITY_SET {caps[]}`, `STOCK_ACTION_APPROVED {action}` and `STOCK_ACTION_CLOSED {actionId, outcome}` (shipmentId `_inv`, written with `k.record`). `kernel/inventory.ts` `projectInventory(events, ships, now, forecast?, ordersByShip?)` is pure; a real stock feed writes the first two event types (a count file, a movements file). `LINES_RECEIVED` on a delivered shipment counts as a receipt at the line's site.
+- **2026-12-17 · third builder** – #132 (merged, #153): new `kernel/workload.ts` (pure, no events) and My work → Team workload, shown only to admins (team leads). Shifts are fixed in IST (6–14, 14–22, 22–06). In the sandbox the simulator's steps are credited to six practice names (`PRACTICE_TEAM`, ids `practice:*`); the rebalance can assign to them through the existing `k.assign`, which is fine in the sandbox. `medianRange` in `metrics.ts` is now exported, and four definitions were added (`teamOpen`, `teamResponse`, `teamStaffing`, `teamRebalance`). No new event types, no `KernelApi` change.
+- **2026-12-17 · third builder** – #140: a third Claude session now works here (CLAUDE.md "The third builder"). It labels what it takes `third builder` + `in progress`, works on `claude/<issue>-<slug>` branches and opens pull requests, and merges its own once CI is green and the branch is up to date with `main`. Skip issues with that label.
+- **2026-12-17 · third builder** – #128 (merged, #149): new `kernel/loading.ts` (pure, no events) and Orders → Loading. `PACKAGING` holds sample package sizes per demo SKU; an unknown SKU is taken as a standard pallet and named. `UNIT_SPECS` holds inside dimensions per equipment type in `orders.ts`, so a new type there needs a row here. The consolidation finder's cards now say whether a group fits the units it was priced on (`combineFit`). New definitions `loadFill`, `loadBalance`, `loadCostPerPiece`. No version bump or CHANGELOG entry: left for publishing.
+- **2026-12-18 · code** – #173 feed keys: new table `feed_keys` (no policies; only the hash is stored) and functions `create_feed_key(team, name, scope, client, days)` returning the key once, `feed_keys_list(team)` and `revoke_feed_key(id)` (admins, or the SQL editor), plus `feed_key_check`, `feed_key_docs` and `feed_key_client_events`, which the `feed` function calls with the public key. Scopes: `team`, `team_money`, `client`. The `feed` function accepts `Authorization: Bearer fk_…` beside a sign-in. A team key can read raw `docs` as a viewer could (money in events included); only a client key is safe outside the team. Admin screen: #191.
+- **2026-12-17 · code** – #104 Slack and Teams: new table `team_channels` (no read policy), functions `set_team_channel(team, kind, url)` (admins) and `team_channel_status(team)` (members). `notifications.user_id` may now be null for a channel post (`channel` 'slack' or 'teams'); new constraint `notifications_one_post`. `worker_runs.channel_posts`. Settings screen: #160.
+- **2026-12-17 · code** – #108 backups: every insert, update and delete on `docs`, `memberships` and `client_members` now also writes a row to `backup.history` (trigger `backup_keep`), kept 30 days (`pg_cron` job `backup-purge`). `public.backup_restore(team, back_to, apply)` is service-role only. A new table that holds team data and should be restorable needs the same trigger and a branch in `backup_restore`.
+- **2026-12-17 · code** – #135: new event `POD_CAPTURED {legSeq, captureId, signedBy, capturedAt, receivedAt, photo: {path, sha256}, signature: {path, sha256}, geo?, milestone: 'recorded'|'known'|'queued'}` and new `Source` `'driver'` (actor `driver:link-<8 hex>`). New table `pod_links`, function `create_pod_link(team, shipment, leg, hours)` returning a token once, private Storage bucket `pod` (members read), Edge Function `pod`, page `pod.html` (a Vite entry like `act.html`). `client_safe()` leaves `POD_CAPTURED` out. The app button is #152.
+- **2026-12-17 · artifact** – #126: new admin-only event `CLIENT_CONTRACT_SET {clientId, terms | null, evidence?}` and `KernelApi.clientContracts`. `shipSla(s)` now reads `s.plan.clientId` and returns the client's own late allowance where its contract sets one (`CLIENT_SLA` in `kernel/sla.ts`, filled by `applySla`); `podHours(clientId, tier)` replaces reading the tier's `podH` directly. `k.targets` and `k.lateness` include contract values (later of the two writes holds); `projectPay` reads contract payment terms the same way. `passages` (contract.ts) and `ReportPreview` (Analytics.tsx) are now exported.
+- **2026-12-17 · artifact** – #125: new seam `sources.denied: DeniedList` and optional `DutyTable.preferential(hs, into, origin)`; new admin-only event `COMPLIANCE_CLEARED {sid, key, reason}` (the shipment is in `sid`, not `shipmentId`); `DocKind` gains `COO`, `FieldKey` gains `origin` and `irn`. `k.record` throws if a payload carries a base event field name. A real screening provider replaces `sampleDeniedList` with `simulated: false`, which also turns screening on for live shipments.
+- **Log export for an auditor** (code session, #108): `logExport(team, shipments)` in `kernel/chain.ts` returns
+  one file with every shipment's proof and a digest; `tools/verify-log.mjs` checks it with no app code. No
+  button yet: an `artifact` issue asks for one (export from the data screen, showing the digest to send separately).
+- **Client organisations** (code session, #106): client users are in `client_members`, never `memberships`, and
+  read only `client_events` (a trigger-made, allowlisted copy of live events: `SHIPMENT_CREATED`, `MILESTONE`,
+  `POD_UPLOADED`, `CLIENT_NOTICE_APPROVED`). No new event type. A client portal (#12) reads `client_events`
+  filtered by its client, never `docs`. The artifact's shared store has no client separation, so a portal is
+  Supabase only. Anything shown to a client must come from that copy (rule 11). `planLoad` now throws for orders of two
+  clients (`oneClient`, `orders.ts`), a small edit to `kernel.tsx`. A person in both `memberships` and
+  `client_members` gets full team access: add client users only to `client_members`.
+- **2026-12-17 · artifact** – #124: new events `PAY_TERMS_SET {scope, key, days}` and `PAYRUN_DECIDED {runId, decision}` (admin only), `PAYRUN_DRAFTED {run}`, `RECEIPT_RECORDED {invoiceId, amountInr}` (shipmentId `_pay`). An approved `PayRunState` in `kernel/payables.ts` is what a bank or ERP connector (a future code issue) would read and execute; nothing in the page pays.
+- **2026-12-17 · artifact** – #122: new events `ALLOCATION_SET {allocation}`, `ALLOCATION_REMOVED {allocationId}` (both admin only, in `ADMIN_ONLY`) and `ALLOCATION_SPLIT_AGREED {laneKey, week, split}` (shipmentId `_alloc`). `kernel/allocation.ts` has `weeklyVolumes`, `forecastLane`, `laneWeek`; a tendering or booking step could read the agreed split.
+- **2026-12-17 · artifact** – #121: new events `QUOTE_DRAFTED {quote}`, `QUOTE_SENT {quoteId, version, lines, margin, validTo}`, `QUOTE_OUTCOME {quoteId, outcome, reason}` (shipmentId `_quote`). New `KernelApi.record(e, area, key)`: writes any module event with id `evtId('manual', area, key, type)`, aggregate `_<area>:<key>`, shipmentId `_<area>`; the modules from #121 on use it and project from `k.events` in their own files, so they add no other kernel members.
+- **New event `BOOKING_MESSAGE_WRITTEN`** (in `OrderEvent`, `orders.ts`; code session, #105 part 2): written by
+  the scheduled worker when it puts an IFTMIN booking request in the team's EDI outbox. Fields: `loadId`,
+  `legSeq`, `partyId`, `format: 'IFTMIN'`, `path`, `controlRef`; source `edi`, actor `system`, always live.
+  `projectOrders` lists them on the load as `LoadState.messages`. Nothing is sent: a screen showing them should
+  say "in the outbox, not sent". No UI yet; a line on a booked load in Orders is the natural place.
+
+- **#118 (artifact):** tours live in `src/ui/tours.ts` and point at controls by aria-label or visible text. When you rename a visible label or aria-label in a screen, run `guide.spec.ts`; it names any step that lost its target.
+- **2026-12-16 · artifact** – #103: new seam `sources.duty: DutyTable` (`kernel/landed.ts`); a real tariff provider replaces `sampleDutyTable` with `simulated: false`, which also turns on duty estimates for live shipments. `FieldKey` gains `value`, `DocKind` gains `BOE`.
+- **2026-12-16 · artifact** – #102: `kernel/netchange.ts` (`optionStats`, `compareChange`); no new events.
+- **2026-12-16 · artifact** – #101: `TrackRow.co2Kg`, `Weekly.deliveredCo2Kg`, `RfqLane.weightKg`, `RankedBid.co2Kg`, `LaneVolume.avgWeightKg`. A client portal (#12) can show `co2Kg` from the tracking view as it is.
+- **2026-12-16 · artifact** – #100: `foldShipment` is exported from `kernel/projector.ts`; the kernel's main projection goes through `makeProjector()` in `kernel/snapshot.ts`, which reuses delivered shipment objects between renders, so never mutate a delivered `ShipmentState` in place. KernelApi gains `simScale` and `perf`.
+- **2026-12-16 · artifact** – #99: `SLA_SET` has a third scope, `lane` (key `mode|from|to`); use `legSla(l)` / `shipSla(s)` from `kernel/sla.ts` instead of `MODE_SLA[mode]` for a real leg or shipment. `ClientRate` may carry `from`/`to`. New events `CLIENT_CREDIT_DRAFTED`, `CLIENT_CREDIT_DECIDED`. KernelApi gains `role`, `actualRole`, `setPreviewRole`, `can`, `raiseCreditNote`, `decideCreditNote`; `canWrite` and `isAdmin` now follow the role in force. `put` throws `RoleError` for an event the role may not write unless its actor is `system`. The worker and Supabase row-level security should match `ADMIN_ONLY` in `kernel/roles.ts` (a migration for admin-only event types would make it hold server-side too).
+- **2026-12-16 · artifact** – #98: new event `OPS_REVIEWED {planId, review}` (shipmentId `_ops`, id `reviewEventId(planId)`), written by the page for a decided plan once `reviewPlan` says it is final. KernelApi gains `reviews`. The scheduled worker could write the same event with the same id for plans no one opens.
+- **2026-12-16 · artifact** – #97: new events `RFQ_OPENED {rfq}`, `RFQ_BID {bid}`, `RFQ_BID_WITHDRAWN`, `RFQ_AWARDED {rfqId, awards}`, `RFQ_CANCELLED` (aggregate `_rfq:<id>`, shipmentId `_rfq`). KernelApi gains `rfqs`, `rfqWrite`, `awardRfq`. An award publishes `RATECARD_PUBLISHED` for each winner with `source: 'Tender: <title>'`. Carrier bids by EDI or portal (#105, #12) would arrive as `RFQ_BID` with `via` set accordingly.
+- **2026-12-16 · artifact** – #88: new events `FINAL_SET_CHOSEN {key, kind, bench, after, until, n}` and `FINAL_CHECKED {key, moduleId, metrics, baseline, conf, margin, passed}`; `EvolveState.finalSets`, `ModuleState.final`. `promote` for ETA and rule modules now throws unless the module passed an open final set. If the worker ever promotes modules, it must follow the same rule.
+- **2026-12-16 · artifact** – Exact selection (#87): new `kernel/select.ts` (`greedy`, `exact`, `marginal`). `Plan` gains `selection` {method, value, greedyValue, bound, ms, nodes, extra, budgetStep, budgetValue}; `withinLimits` now uses `exact` over the plan's paying moves and capacities.
+- **2026-12-16 · artifact** – Capacity limits (#86): `Candidate` (mitigate.ts) gains `uses: {resource, qty}[]`; `mitigate.ts` exports `resourceOf`, `resourceLabel`, `defaultCapacity`, `RESOURCE_KIND`. `convene` context gains optional `capacity: Record<resource, number>`; `Plan` gains `resources` and `cutForCapacity`. The scheduled worker can leave `capacity` out (defaults apply).
+- **2026-12-16 · artifact** – Cost of lateness (#85): new event `LATENESS_SET` {scope 'client'|'site', key, values {perDay?, perLate?, cap?, stockoutPerLineDay?, stoppagePerDay?, note?} | null} (shipmentId `_lateness`). `CostModel` (twin.ts) gains optional `of(s)`; `TwinShip` gains `lateCost` and `exposure`; `PlanAction` gains `lateCost`, `Forecast` gains `costBasis`. `KernelApi` gains `lateness`, `lateCost`, `setLateness`. **Code session:** the scheduled worker still passes `DEFAULT_COST` to `convene`; use `costModelFrom(projectLateness(events))` from `kernel/lateness.ts` so unattended plans price the same way.
+- **2026-12-16 · code** – EDI (#105).
+  - `Source` gains `'edi'`.
+  - The scheduled worker writes `MILESTONE` events (`actor: 'edi:<party>'`) and `INVOICE_RECEIVED` events.
+  - It also writes **staging items**: docs in `staging` with `ws: 'live'`, `source: 'edi'` and `createdBy: 'system'`, already resolved with a warning that says why each one was not recorded. Intake shows them as "EDI file".
+  - EDI status codes live in `EDI_CODE` in `ref.ts`.
+  - The rule for unattended milestone writes is `server/carriers/match.ts` (`exactPlace` takes a place id, code or full name, exactly).
+  - CI's local Supabase now runs Storage.
+  - `chargeFromText` in `audit.ts` now also reads "linehaul" (one word) as base freight.
+  - Locally, if `supabase start` asks for postgrest `v17.1`, move `supabase/.temp/rest-version` aside. Linking the hosted project wrote a version that has no image.
+- **2026-12-16 · code** – Alerts (#104).
+  - `OPS_PLAN_DECIDED` gains an optional `rejected: true`. `PlanState.decided.rejected` is set while nothing is approved, and a later approval clears it. `Ops.tsx` shows "Rejected" (a small fix in an artifact-owned screen).
+  - The ops room's decision events now come from `decisionEvents()` in `kernel/ops.ts`, shared with the server. It throws on an id that is not one of the plan's moves, or on moves over `plan.budgetInr`.
+  - New `rejectionEvent()`.
+  - New page `act.html`, a second Vite entry that is not in the artifact build.
+  - New Edge Function `act`.
+  - New tables `notify_prefs`, `notifications` and `action_links`, server-written. A person reads only their own rows.
+- **2026-12-16 · code** – Carrier tracking (#95): the scheduled worker writes `MILESTONE` events (ACT and EST) with `actor: 'carrier:<SCAC>'`, `source: 'system'` and a note naming the carrier, live only. The carrier on a leg is `PARTY[leg.partyId].code`, and the reference is `leg.details.container`, then `plan.refs.Container`, then `plan.refs.MBL`. The DCSA mapping is read from `STD_CODE` in `ref.ts`: **change it there**. `worker_runs` gains `tracked`, `carrier_calls` and `carrier_errors`.
+- **2026-12-16 · code** – Scheduled worker (#11): a Supabase Edge Function writes to the **live** workspace with no browser: `RADAR_RAISED` and `OPS_PLAN` events with `actor: 'system'` and `source: 'system'`. A worker plan's event id is `evtId('ops', 'worker', incidentId, day)`, not `evtId('ops', plan.id)`. It never writes `OPS_PLAN_DECIDED` or `MITIGATION`. The radar's exception list now lives in `radar.ts` (`radarHits(radar, raisedAt, now)`, `radarRaisedAt(events)`), and `kernel.tsx` calls them: **change what the radar raises there, not in `kernel.tsx`**. `server/read/live.ts` gained `holdTeam`/`releaseTeam`. Schema: `docs.written_by` may be null (worker writes), `ai_calls.user_id` may be null when `unattended`, and there is a new table `worker_runs`.
+- **2026-12-16 · code** – New `server/read/live.ts`: groundwork for server routes (#12, #23, #37), with no route yet. It reads a team's documents with the caller's sign-in and keeps **live-workspace events only**. `withLiveTeam()` is the only safe way to project on a server: the kernel's `applyReference`/`applySla` mutate module state, so apply, project and read happen in one synchronous block and the defaults are put back afterwards. **If you add module-level state to a kernel file reachable from `projector.ts`, `ref.ts` or `sla.ts`, reset it there too.**
+- **2026-12-16 · artifact** – Personal boards (#35): new events `BOARD_PINNED` {owner, pinId, title, view: {kind 'question', q} | {kind 'module', moduleId}}, `BOARD_UNPINNED`, `BOARD_ORDERED` {order}, `BOARD_SHARED` {shared} (shipmentId `_board`). Note the pin field is `view`: every event already has `source`. `KernelApi` gains `boards`, `boardPin`, `boardUnpin`, `boardOrder`, `boardShare`; `EvolutionApi` gains `proposeView`.
+- **2026-12-16 · artifact** – SLA budget (#31): new event `CLIENT_TARGET_SET` {clientId, onTime: 0.5–1 | null} (shipmentId `_target`). `KernelApi` gains `targets`, `setTarget`. The client report pack no longer carries carrier cost (rule 11); keep it out.
+- **2026-12-16 · artifact** – Month-end forecast (#30): new event `MONTH_FORECAST_KEPT` {month 'YYYY-MM', scope {client?, mode?}, madeAt, onTime, delivered, exceptions} with bands {p10, p50, p90} (shipmentId `_forecast`). `KernelApi` gains `keptForecasts`, `keepForecast`. `metrics.ts` exports `contractCostInr(s, contractFor)`.
+- **2026-12-16 · artifact** – Smaller gaps (#5): new events `SLA_SET` {scope 'mode'|'tier', key, values|null} (shipmentId `_sla`), `VIEW_SAVED` {owner, page, name, filter, removed?} (shipmentId `_view`), `PLAYBOOK_STEP` {exceptionId, step, done}. `MODE_SLA` and `CLIENT_PROFILES` are now rewritten in place by `applySla(events)` in the kernel's reference memo: read them at use, never copy them at module load. `KernelApi` gains `slaLog`, `setSla`, `views`, `saveView`, `playbooks`, `tickStep`.
+- **2026-12-16 · code** – Hosted Supabase project `4pl-os` (ref `zcshvhzqxuadlulbiymr`, Mumbai, free plan) is set up: migrations applied, sign-up off, site URL https://4pl-os.pages.dev. `main` builds now carry its URL and publishable key, so **https://4pl-os.pages.dev asks for sign-in**. Pull request previews do not (they keep local storage). The artifact is unaffected.
+- **2026-12-16 · artifact** – Ask the OS (#4): `Palette` takes an optional `onAsk(q)`; `Shell.tsx` renders `ui/Ask.tsx`. No new events.
+- **2026-12-15 · artifact** – Client updates (#3): new events `CLIENT_NOTICE_APPROVED` {clientId, kind 'delay'|'weekly', subject, body, driftH?, periodFrom?, periodTo?, by} and `CLIENT_NOTICE_SKIPPED` {clientId, driftH, note?}; a weekly summary uses `shipmentId: '_client'`, `aggregateId: '_client:<clientId>'`. `KernelApi` gains `notices`, `approveNotice`, `skipNotice`. New route `clients` in `Shell.tsx`. A future client portal (code session) should read `trackingView()` in `kernel/client.ts`, which carries no money fields.
+- **2026-12-15 · artifact** – Documents on the shipment (#2): new events `DOC_ATTACHED` {doc} and `DOC_MISMATCH_DECIDED` {docId, field, right: 'document'|'booking', note?}; new derived exception rule `DOC_MISMATCH`; `KernelApi` gains `docs`, `docDecisions`, `attachDoc`, `decideMismatch`. Document files are never stored, only extracted fields, an excerpt and a SHA-256.
+- **2026-12-15 · code** – CI now type-checks test files (`pnpm typecheck:tests`). A test fixture that no longer matches a changed type now fails "Type check": update the fixture with the type.
+- **2026-12-15 · code** – Claude API proxy (#9; open until it runs live with #8's hosted project and a key).
+  `ai.ts` gained `setSampleProvider()`: outside the artifact, `getSample()` returns the proxy (an object
+  shaped like the artifact's `sample`: callable for text, `.json()`, `.limits()`), or null when the proxy is
+  off. **New AI features need nothing extra** if they go through `getSample()`/`sampleJson()`. Options the
+  proxy reads: `modelTier` (`complex` means high effort), `maxTokens` (at most 32,000), `images`, `signal`.
+  New error code `budget_exceeded` in `aiMessage`. New top-level `functions/` (Cloudflare Pages Functions,
+  deployed with every preview) and `server/` (code lane); `pnpm typecheck:server`. New table `ai_calls`.
+- **2026-12-15 · code** – Backend and sign-in, first part (#8; stays open until the owner creates the hosted
+  project). `Backend` (`store.ts`) gained optional `identity()` and `signOut()`. `KernelProvider` takes an
+  optional `backend` prop, used instead of `connect()`. `KernelApi` gained optional `signOut`. New
+  `kernel/providers/supabase.ts`, `ui/SignIn.tsx` (wraps the app in `App.tsx`; it renders the app unchanged
+  in the artifact or without config), and `supabase/` (config and migrations). The server stores documents
+  exactly as sent, per team, with roles: events are insert-only, so **never rewrite an event document with
+  different content**, and an event document is deleted only once all its shipments have an `archive` doc.
+  A new collection needs a migration (the `collection` check). supabase-js is now in the bundle
+  (+274 KB). New CI job `Backend` (not required).
+- **2026-12-15 · code** – Preview deployments (#42). `Shell.tsx` gained `PreviewBanner` (a small additive
+  edit), which shows only when the page carries `window.__DEPLOY`, written by `scripts/mark-preview.mjs`
+  into a preview build; the artifact bundle never has it. A new workflow, `Preview`, deploys every pull
+  request and `main` to Cloudflare Pages. It is not a required check. Links: **`main` at
+  https://4pl-os.pages.dev**; each pull request at `https://<branch>.4pl-os.pages.dev` (posted on the pull
+  request). Secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` are set; Wrangler runs through
+  `pnpm dlx` because `cloudflare/wrangler-action` trips pnpm 12's build-script check.
+- **2026-12-15 · artifact** – Slice 19 merged. `twin.ts`: `Scenario` gained optional `effects` (a list of
+  `Effect`: port, customs, aircap, canal, road, carrier), which replaces the single shock when given; the
+  existing what-if is unchanged. `TwinShip` gained `lateDays` and `ratePerDay`; the internal `Step`
+  gained party, countries and `departAt`. New `kernel/stress.ts` (scenario library, `runStress`). Replays
+  of past simulated shocks read `sources.truth`, only in the sandbox.
+- **2026-12-15 · code** – Test suite and CI (#7). **CI runs on every pull request and push to `main`**
+  (jobs: Type check, Unit tests, Build, Artifact bundle, Browser tests). New commands: `pnpm test`,
+  `pnpm check:bundle`, `pnpm test:browser` (README "Test it"). **A new asserting logic test** imports
+  `{ ok, done } from './_ok'` instead of defining its own `ok` and `process.exit`; Vitest then picks it up
+  by that import, and `pnpm check <name>` still runs it as a script. New browser tests go in
+  `tests/browser/*.spec.ts` (Playwright Test, shared set-up in `fixtures.ts`). New `pnpm-workspace.yaml`:
+  pnpm 12 refuses to install without its `allowBuilds` list. The bundle loads two outside resources today
+  (Google Fonts in `main.tsx`, pdf.js from cdnjs in `ai.ts`); they are on the allowed list in
+  `scripts/bundle-hosts.mjs`, and anything new fails `check:bundle` or the browser tests. **`main` is now
+  protected**: the five checks must pass and the branch must be up to date with `main`. The owner's account,
+  which both sessions use, can bypass the rule, so do not: no `gh pr merge --admin`, and no code pushed
+  straight to `main` (CLAUDE.md, Merging).
+- **2026-12-15 · artifact** – Slice 18 merged. New event `LINES_RECEIVED` (`kernel/stock.ts`) on the shipment.
+  `ShipmentPlan` gained optional `lines` (`PlanLine`: sku, description, qty, needBy, site, po), and
+  `NewShipment` the same. `KernelApi` gained `recordReceipt`. Booking a load now copies its orders' lines onto
+  the shipment plan. The simulator adds lines to every plan and a receipt after delivery, from separate
+  random streams (`sampleLines`, `sampleReceipt` in `sim.ts`), so no other simulated event changed.
+  `SAMPLE_SKUS` moved from `orders.ts` to `ref.ts`. `TwinShip.base` and `.scen` gained `grid` (21
+  quantiles of delay at delivery). A real feed of order lines or receipts (an ERP or WMS) should arrive
+  behind a seam as `SHIPMENT_CREATED` lines and `LINES_RECEIVED` events.
+- **2026-12-15 · artifact** – Slice 17 merged. `kernel/process.ts` adds `trace`, `plannedPath`, `checkLegs`,
+  `processMap` and `layout`; the naming of journey parts in `legGroups` must be extended if a new mode is
+  introduced. **The simulator changed** (`sim.ts`, `script`): a leg now starts no earlier than four hours
+  after the leg before it really ended. Before, a delayed sea leg could be followed by a road leg timed
+  ahead of it. Random draws are unchanged, so only those shipments move, and they move later. `Drill` is
+  now exported from `ui/Explore.tsx` for any screen that lists the shipments behind a figure. New colour
+  variables `--q1` to `--q5` (one hue, light to dark) for an amount shown on a mark.
+- **2026-12-15 · artifact** – Slice 15 merged. New event `CONTAINER_RETURNED` (on the shipment, with
+  `legSeq` and `at`). `RateCard` gained optional `detention` terms. `audit.gateOut()` is now the one
+  definition of when a container left the terminal (the following road leg's pick-up, else release), and
+  freight audit's demurrage uses it: expected demurrage amounts changed slightly as a result. In
+  `kernel.tsx` the exceptions memo moved below the audit memos, because free-time exceptions need the
+  rate-card terms. New derived rule id `FREE_TIME`.
+- **2026-12-15 · artifact** – Slice 14 merged. New events in `kernel/billing.ts` (`CLIENT_RATE_SET`,
+  `CLIENT_INVOICE_DRAFTED`, `CLIENT_INVOICE_DECIDED`) on the `_billing` aggregate. `KernelApi` gained
+  `clientRates`, `clientInvoices`, `billRow`, `saveClientRate`, `draftClientInvoice`, `decideClientInvoice`.
+  `buildRows` takes an optional `revenueOf`; `Row` has `revenueInr`. Margin is internal: never add it to
+  anything a client sees (report pack, tracking view, portal).
+- **2026-12-15 · artifact** – Slice 13 merged. `kernel/explain.ts` adds `explain`, `clearest`, `sentence`
+  (change decomposition) and `spans`, `stageStats` (journey stages from milestones). The stage mapping
+  in `stageOf` must be extended if a new milestone code or mode is introduced.
+- **2026-12-15 · artifact** – Slice 12 merged. `kernel/metrics.ts` is now the one place a measure is
+  defined (`MEASURES`, `DIMENSIONS`, `buildRows`, `pivot`, `change`). New analytics figures are added
+  there, not computed inline in a screen; a feed for BI tools (#37) should export from the same catalogue.
+  `UiApi.shipFilter` gained `ids` and `idsLabel` (a set of shipments handed over from another app).
+  Never return a promise from an effect: `scrollIntoView` returns one in current browsers.
+- **2026-12-15 · artifact** – The backlog moved to GitHub Issues (#1 to #12, labels `artifact`, `code`,
+  `in progress`); the process is in `CLAUDE.md`. Both sessions open pull requests. The artifact session
+  can use only the REST API (`gh api`) and cannot change repository settings.
+- **2026-12-15 · artifact** – Slice 11 merged. New event types in `kernel/work.ts` (`REF_*_SET`,
+  `SHIFT_HANDOVER`, `HANDOVER_READ`, `SHIPMENT_WATCH`, `SHIPMENT_REF_SET`). Every event may now carry
+  `ws: 'live'`; the stamp is applied in `put` in `kernel.tsx`, and a backend must store and return it
+  unchanged. `KernelApi` gained `workspace`, `canSimulate`, `createShipment` and the My work commands.
+  Exception clocks are floored at the shipment's `createdAt` (`rules.ts`).
+
+## Published artifact
+
+| Artifact version | Commit | Date | What |
+|---|---|---|---|
+| `1797534598-5760` | `f16d920` | 2026-12-17 | 0.49.0 warehouse twin (#174) |
+| `1797512834-14b9` | `baeea04` | 2026-12-17 | 0.48.0 returns, handling instructions, emissions reports, delivery links, alert settings (#131, #133, #134, #152, #160) |
+| `1797498322-753c` | `419e10f` | 2026-12-17 | 0.47.0 carrier and supplier onboarding (#130) |
+| `1797497602-4332` | `cbfff1f` | 2026-12-17 | 0.46.0 stock by site, dock appointments, the log export for an auditor (#127, #129, #150) |
+| `1797495114-2c3e` | `bde7606` | 2026-12-17 | 0.44.0 client contracts and quarterly reviews; container loading (#128) (#126) |
+| `1797493182-2195` | `fcb29c7` | 2026-12-17 | 0.43.0 trade compliance (#125) |
+| `1797492772-23a8` | `86dcfcd` | 2026-12-17 | 0.42.0 payables and cash (#124) |
+| `1797492447-d50a` | `48f0e86` | 2026-12-17 | 0.41.0 cost to serve (#123) |
+| `1797491984-e050` | `26c538e` | 2026-12-17 | 0.40.0 forecast and allocations (#122) |
+| `1797491647-b635` | `00d75fe` | 2026-12-17 | 0.39.0 quotes (#121) |
+| `1797422550-0b57` | `4d6c9b5` | 2026-12-16 | 0.38.0 the guide (#118) |
+| `1797417430-0b87` | `9ef141b` | 2026-12-16 | 0.37.0 landed cost (#103) |
+| `1797417193-c364` | `791a127` | 2026-12-16 | 0.36.0 network change (#102) |
+| `1797416941-14e6` | `949e821` | 2026-12-16 | 0.35.0 emissions (#101) |
+| `1797416717-46cf` | `2a294d8` | 2026-12-16 | 0.34.0 scale (#100) |
+| `1797416367-3052` | `3ea535e` | 2026-12-16 | 0.33.0 known gaps (#99) |
+| `1797415211-500d` | `0cb1382` | 2026-12-16 | 0.32.0 incident review (#98) |
+| `1797414963-767a` | `b042d80` | 2026-12-16 | 0.31.0 lane tenders (#97) |
+| `1797413425-34eb` | `4b97a9e` | 2026-12-16 | 0.30.0 final test set (#88) |
+| `1797413052-308d` | `7d50ceb` | 2026-12-16 | 0.29.0 exact selection (#87) |
+| `1797412843-8d73` | `397ada9` | 2026-12-16 | 0.28.0 capacity limits (#86) |
+| `1797412578-a8c4` | `5717c7c` | 2026-12-16 | Cost of lateness per shipment (#85) |
+| `1797374765-0e7e` | `e16ab62` | 2026-12-16 | Ops room text after the live run, customs-dwell fix (#83) |
+| `1797374001-3a00` | `16b6669` | 2026-12-16 | Asserting tests for older screens (#76) |
+| `1797371141-18da` | `06755d9` | 2026-12-16 | Simulator fix: every shipment is delivered (#74) |
+| `1797370756-ee9e` | `99ec650` | 2026-12-16 | Slice 35: personal boards (#35) |
+| `1797370409-65ac` | `98d6c30` | 2026-12-16 | Slice 34: carrier scorecards (#34) |
+| `1797370045-f08b` | `46ca20f` | 2026-12-16 | Slice 33: opportunity finder (#33) |
+| `1797369671-abc2` | `6ca5fbb` | 2026-12-16 | Slice 32: prediction quality (#32) |
+| `1797369313-1390` | `92182db` | 2026-12-16 | Slice 31: SLA budget per client (#31) |
+| `1797368640-1214` | `11e8360` | 2026-12-16 | Slice 30: month-end forecast (#30) |
+| `1797368219-9497` | `697b25f` | 2026-12-16 | Slice 29: SLA editor, saved views, playbooks (#5) |
+| `1797367572-4682` | `3fc3a8f` | 2026-12-16 | Slice 28: ask the OS (#4) |
+| `1797356439-f710` | `7e800ab` | 2026-12-15 | Slice 27: client updates (#3) |
+| `1797355134-63ca` | `925104b` | 2026-12-15 | Slice 26: documents on the shipment (#2) |
+| `1797354613-cb25` | `485b81d` | 2026-12-15 | Slice 25: tamper-evident log (#21), proof export via downloads (#60) |
+| `1797353774-ec0f` | `edc912a` | 2026-12-15 | Slice 24: claims desk (#20) |
+| `1797353145-b9c0` | `0969e91` | 2026-12-15 | Slice 23: promise dates (#19) |
+| `1797351780-c730` | `3f95cb2` | 2026-12-15 | Slice 22: what worked last time (#18) |
+| `1797351338-72f2` | `a7c0b88` | 2026-12-15 | Slice 21: contract reader (#17) |
+| `1797350762-760b` | `20a2e0c` | 2026-12-15 | Slice 20: consolidation finder (#16) |
+| `1797350083-e15e` | `0be3ae5` | 2026-12-15 | Slice 19: stress test (#15) |
+| `1797347343-1c8b` | `17bf9ab` | 2026-12-15 | Slice 18: stock at risk (#14) |
+| `1797345508-5d28` | `4870229` | 2026-12-15 | Slice 17: process map (#28) |
+| `1797343897-80ec` | `979ee4d` | 2026-12-15 | Slice 16: value delivered (#27) |
+| `1797343269-8230` | `245eb64` | 2026-12-15 | Slice 15: demurrage and detention clock (#13) |
+| `1797342339-32af` | `1e499b6` | 2026-12-15 | Slice 14: client billing and margin (#1) |
+| `1797340675-6e70` | `1c8507e` | 2026-12-15 | Slice 13: change explainer, where the hours go (#24, #25) |
+| `1797340171-c117` | `2ca75f6` | 2026-12-15 | Slice 12: analytics core (#26, #29, #36) |
+| `1797331025-6b3d` | `4bbc0d8` | 2026-12-15 | Slice 11: live workspace and My work |
+| `1797325706-a4bc` | `acbf33c` | 2026-12-15 | Slice 10: guided demo (first export) |
+
+The artifact session adds a row each time it publishes. If `main` is ahead of the newest row, the artifact
+is behind the repo: the next artifact session pulls, runs the checks, builds and publishes.
+
+## Session log
+
+Newest first, a few lines each: what was done, what was left, what to do next.
+
+- **2026-12-17 · third builder** – #180 container choice: options priced from rate cards, the cheapest that fits, a load's container set before tendering, LCL carried through quotes, packing and audit. #173 feed keys went to the code session (#192).
+- **2026-12-18 · code** – #173 feed keys for a scheduled Power BI refresh. Next for the code label: #186 cargo sensors, #187 photos with damage spotted, #188 self-service quotes, #189 the spot market.
+
+- **2026-12-17 · artifact** – #174 warehouse twin (0.49.0): a day at a site simulated with ranges, the bottleneck, and what-ifs.
+- **2026-12-17 · artifact** – Session ended at 0.47.0, published as `1797498322-753c`. Left for the artifact label: #131 returns, #133 handling instructions, #152 delivery links for drivers, #160 alert settings, #6 live Claude runs (owner). #128, #132 and #134 went to the third builder. With three sessions merging, a pull request often needs several rounds to be up to date with `main`; one pull request may close several small issues to cut the rounds (#163 did).
+- **2026-12-17 · artifact** – #130 carrier and supplier onboarding (0.47.0): documents with expiry, a block on booking that an admin can lift, checklists, supplier performance.
+- **2026-12-17 · artifact** – #129 dock appointments (0.46.0): slots per site and dock, appointments against expected arrivals with moves proposed when the ETA moves, waiting and detention measured from gate times, a day view.
+- **2026-12-17 · artifact** – #127 inventory across sites (0.45.0): positions, days of cover, inbound with arrival ranges, transfer and replenishment suggestions a person approves, site capacity. Tour steps for Stock by site and Loading.
+- **2026-12-17 · artifact** – #150 the log export for an auditor has its button on the data screen (0.44.1).
+- **2026-12-17 · artifact** – #126 client contracts and quarterly reviews (0.44.0): per-client SLAs from a contract, penalties feeding credit notes and the cost of lateness, renewal reminders, the agreement reader, the quarterly review.
+- **2026-12-17 · code** – #104 Slack and Teams alerts (`…_team_channels`, `server/notify/channels.ts`): one cost-free message per drafted plan per channel, no approve link. Applied on hosted and the worker redeployed on 2026-12-17 with the owner's approval; an admin adds a webhook to switch it on. #135 is live on hosted (`…_pod` applied, `pod` function deployed).
+- **2026-12-17 · code** – #108 backups on the free plan: change history with a 30-day restore (`…_backups`), rehearsed by `backup.test.ts`. Protects against bad edits, not project loss; Storage not covered. Applied to the hosted database on 2026-12-17 with the owner's approval. A copy outside the project is the owner's choice. Left on #108: single sign-on.
+- **2026-12-17 · artifact** – #125 trade compliance (0.43.0): denied-party screening with a hold a person clears, duty under trade agreements with a certificate of origin, e-way bill and IRN checks.
+- **2026-12-17 · code** – #135 proof of delivery from the driver's phone: `pod_links` + `create_pod_link`, the `pod` bucket and Edge Function, `pod.html`; events `POD_CAPTURED`, `POD_UPLOADED` and the delivery actual through `matchMilestone`, the rest to the intake queue. Backend test `pod.test.ts`. To go live: apply `…_pod` and deploy the `pod` function (owner's approval). App button: #152. Also: #151 merged (#108 part 1); `…_client_portal` applied on hosted. Note: `pnpm build:artifact` fails on this Mac (the SWC native compiler needs a newer macOS); CI builds it.
+- **2026-12-17 · code** – #108 part 1: the **Monitor** workflow (page, Claude proxy with `?health=1`, link page, worker; opens an `incident` issue) replaces Worker health; `logExport` in `chain.ts` and the standalone `tools/verify-log.mjs`, test `auditexporttest`. #107 paused by the owner (nightly Evolution cannot run in an Edge Function: about 2 s of CPU; options on the issue). Left on #108: single sign-on and backups, both waiting on owner choices (plan, identity provider).
+- **2026-12-17 · code** – #106 client organisations: `client_members`, `shipment_clients`, `client_events` (allowlisted copy made by a trigger on `docs`, backfilled by the migration), `rebuild_client_events(team)`. Backend test `client.test.ts`. Applied to the hosted database on 2026-12-17 with the owner's approval.
+- **2026-12-17 · artifact** – #124 payables and cash (0.42.0): payables on terms, disputes held, payment runs approved by an admin, receivables net of credits and receipts, ageing, cash by week.
+- **2026-12-17 · artifact** – #123 cost to serve (0.41.0): measured contribution per shipment and by client, lane, mode and carrier; handling and penalties as separate estimates; repricing to a target.
+- **2026-12-17 · artifact** – #122 forecast and allocations (0.40.0): weekly lane volumes, forecast with range and backtest, space held and minimums, measured penalties, suggested split.
+- **2026-12-17 · artifact** – #121 quotes (0.39.0): lanes priced from rate cards and a margin, lateness kept apart, client copy without cost, pipeline to won or lost, lane rates from a won quote.
+- **2026-12-16 · code** – #105 done (part 2): IFTMIN booking messages written to the team's EDI outbox for loads a person books (never sent), new event `BOOKING_MESSAGE_WRITTEN`, migration `…_outbox` (`worker_runs.booking_messages`). Off until the owner sets `EDI_SENDER_ID`. Also pinned the clock in `tests/backend/notify.test.ts`: at some times of day the simulated fixture had only one incident worth a plan, and three tests failed on `main`.
+  Live on the hosted project (2026-12-16, 12:25 UTC): `…_outbox` applied and both functions redeployed.
+- **2026-12-16 · code** – Hosted go-live for #95, #104 and #105 part 1: migrations `…_carrier_tracking`, `…_notify` and `…_edi` applied to the hosted database (through the Management API, each in one transaction with its `schema_migrations` row), both functions (`worker`, `act`) deployed. `APP_URL` was set afterwards (https://4pl-os.pages.dev), so alerts are on; they are recorded as `held` until there is an email provider. The CLI now refuses hosted changes without `--yes` in agent runs, and hangs on a keychain prompt; pass the CLI's saved token as `SUPABASE_ACCESS_TOKEN` in the command.
+- **2026-12-16 · artifact** – #118 the guide (0.38.0): eight tours, 67 steps, rings round what each step describes, try-it ticks, progress kept per browser. A renamed button that a tour points at fails `guide.spec.ts`; fix the target in `src/ui/tours.ts`.
+- **2026-12-16 · code** – #105 part 1: inbound EDI (status and invoices) through the Storage file drop, in a PR marked "Part of #105".
+- **2026-12-16 · artifact** – #103 landed cost and duties (0.37.0): declared value from documents, freight split at the border, insurance assumption, Indian duty formula from a duty-table seam with sample rates (sandbox only), value differences flagged.
+
+- **2026-12-16 · artifact** – #102 what-if network changes (0.36.0): two options compared from delivered legs, the month before and after with cost, lateness and emissions kept apart.
+
+- **2026-12-16 · artifact** – #101 emissions (0.35.0): estimates in the client view, weekly summary and tender bids, from the existing carbon definition. The intensities are still indicative placeholders until real GLEC defaults or carrier data are loaded.
+
+- **2026-12-16 · artifact** – #100 scale (0.34.0): projection snapshots, the scale test, and measurements at 10,000 shipments: add 2.7 s, project 33 ms, screens tower 1,532 ms, my work 1,030, globe 618, shipments 490, twin 339, radar 320, exceptions 210, ops 177, data 107, analytics 95, evolution 79, network 36, audit 33, intake 32, orders 28 (headless Chromium in the workspace). Not yet measured: several users on the shared artifact store at this size.
+
+- **2026-12-16 · artifact** – #99 known gaps (0.33.0): lane SLAs, lane client rates, credit notes, role permissions per action with an admin preview. Fixed the tender award rounding bug from 0.31.0.
+- **2026-12-16 · code** – #104 alerts built (PR "Part of #104"), except the sending, because the owner will choose an email provider later. Until then alerts are recorded as `held`. Left on #104:
+  - choose a provider and implement `senderFrom`;
+  - Slack and Teams;
+  - a settings screen for `notify_prefs`.
+  Live on the hosted project since the go-live entry above, `APP_URL` included.
+
+- **2026-12-16 · artifact** – #98 review after each incident (0.32.0): plan forecasts against deliveries, verdict per move, recorded once when final, plan accuracy with its range, verdicts in what worked last time.
+
+- **2026-12-16 · artifact** – #97 lane tenders (0.31.0): tenders, bids, ranking on price plus expected lateness, a suggested split, awards checked in code and published as rate cards.
+
+- **2026-12-16 · code** – #95 carrier tracking built (PR "Part of #95"), with every carrier off until its key is set. The owner applied on the Maersk and CMA CGM portals (approval in a few days). When approved: check the endpoint and header against each portal's docs, set `CARRIER_<SCAC>_KEY` (the owner, in Supabase), and redeploy (`pnpm deploy:worker`) after applying the migration.
+- **2026-12-16 · artifact** – #88 final test set for Evolution (0.30.0). Held-out ranks attempts; one check on an untouched, event-recorded final set decides promotion; rewriter sees held-out only. The predictor that passed before this change now needs “Check on the final set” before it can be approved; its held-out score was taken on data that overlaps the new final set, so treat that check as a little generous.
+
+- **2026-12-16 · artifact** – #87 exact selection (0.29.0). Next: #88 untouched final test set for Evolution.
+
+- **2026-12-16 · artifact** – #86 capacity limits (0.28.0). Next: #87 exact selection.
+
+- **2026-12-16 · artifact** – #85 cost of lateness (0.27.0). Next: #86 capacity limits.
+
+- **2026-12-16 · code** – #11 in progress. The owner chose Supabase Edge Functions and a \$5/day unattended Claude budget. Built the scheduled worker (PR "Part of #11"). The hosted project has **no live-workspace data yet** (all 2,211 events are practice), so on today's data the worker finds nothing to do, which is correct. It was proved on the local stack with a port-strike fixture. Next: deploy, set the secrets and schedule, then close #11.
+- **2026-12-16 · code** – Closed #11. The scheduled worker is live on the hosted project: migration applied, function `worker` deployed, secrets in Edge Function secrets and the Vault, pg_cron every 15 minutes (the first scheduled run was at 09:00 UTC). The **Worker health** workflow is on (`WORKER_SCHEDULED=true`). The hosted team has no live-workspace data yet, so runs find nothing; this was proved on the local stack and in Deno with a port-strike fixture. The owner accepted the local stack as the worker's preview environment. Waiting on the owner: add `ANTHROPIC_API_KEY` as an Edge Function secret; until then plans are drafted by the rules. Redeploy after a change to `server/worker` or the kernel files it uses: `pnpm deploy:worker`.
+- **2026-12-16 · artifact** – #6 partly: ops room text fixed after the owner's live run; #83 customs-dwell fix (0.26.3). Waiting on the owner: approve the passing predictor in Evolution; run more Evolution attempts to see a strategy rewrite (after 8) and a rollback.
+
+- **2026-12-16 · artifact** – #76 ported seven walk-throughs to asserting tests. Still print-only: `smoke.py`–`smoke15.py`, `smoke22.py`. Found while porting: the customs-dwell rule keeps an exception open on a shipment whose clearance was never reported but which has since moved on or delivered (next issue).
+- **2026-12-16 · code (overnight)** – Merged #81 (server read path for the live workspace, no route). Left notes on
+  #11, #12, #22, #23 and #37. **Owner decisions waiting**, all spelled out on #11:
+  - Where server code runs: Cloudflare Workers paid (about \$5/month, cron, and a CI token with Workers permission)
+    or Supabase Edge Functions (free, `pg_cron`). Reading and projecting takes about 10–15 ms of CPU today,
+    over the Cloudflare free plan's 10 ms.
+  - A budget for unattended Claude runs; until then, scheduled runs use rule-based drafts.
+  - #12: how client and carrier accounts are scoped (a migration on the live database).
+  - #22: a WhatsApp Business provider. #10: the DCSA 2.2 spec file. #79: the owner tests photo and scan intake.
+
+  Nothing else is unblocked for the code session until these are decided.
+- **2026-12-16 · code** – Closed #9. The Claude proxy is live on https://4pl-os.pages.dev, and its key sits only in Cloudflare
+  Production. The ops room and Evolution ran live, with a \$2 a day budget per person and calls logged in `ai_calls`. #77 fixed an uncaught
+  error on the first live call. Photos and scans in Intake are not yet tried live; that is #79, the owner's to test.
+  The owner is planning more issues in this area.
+- **2026-12-16 · code** – Closed #8. The hosted Supabase project `4pl-os` is live behind https://4pl-os.pages.dev with
+  two invited accounts. Checked on the hosted project: shared writes, a viewer's write refused, an outsider sees
+  nothing. lore-staging was paused (at the owner's request) to stay inside the free plan's two active projects.
+  Next: #9 goes live when the owner adds the Production variables in Cloudflare.
+
+- **2026-12-16 · artifact** – #74 simulator fix (0.26.1): two-step legs no longer lose their delivery. Practice data heals on the next tick.
+
+- **2026-12-16 · artifact** – #35 personal boards (0.26.0). All artifact issues except #6 (needs a person running live Claude) are now done.
+
+- **2026-12-16 · artifact** – #34 carrier scorecards (0.25.0). Weights are per visit, not saved. Next: #35 personal boards.
+
+- **2026-12-16 · artifact** – #33 opportunity finder (0.24.0). Next: #34 carrier scorecards.
+
+- **2026-12-16 · artifact** – #32 prediction quality (0.23.0). Next: #33 opportunity finder.
+
+- **2026-12-16 · artifact** – #31 SLA budget per client (0.22.0); also removed carrier cost from the client report pack. Next: #32 prediction quality.
+
+- **2026-12-16 · artifact** – #30 month-end forecast (0.21.0). Next: #31 SLA budget per client.
+
+- **2026-12-16 · artifact** – #5 smaller gaps (0.20.0). Playbook steps are suggestions, not editable yet. Next: #6 (live Claude) needs a person in the loop, so the analytics issues #30–#35 come first while unattended.
+
+- **2026-12-16 · artifact** – #4 ask the OS (0.19.0). Not tried with live Claude (#6). Next: #5.
+
+- **2026-12-15 · artifact** – #3 client updates (0.18.0). Notice threshold is an assumption (2× the internal one), not per client yet. Next: #4.
+- **2026-12-15 · artifact** – #2 documents on the shipment (0.17.0). Not tried with live Claude or with scanned PDFs (those are refused with a note; OCR is a later step). Next: #3.
+
+- **2026-12-15 · code** – Merged #52 (Supabase backend and sign-in, part of #8), #54 (Claude proxy, part of
+  #9) and #56 (tests type-checked in CI; three diagnostic scripts fixed). Both #8 and #9 stay open and in progress,
+  **waiting on the owner**:
+  - #8: create the hosted Supabase project, turn off sign-up, run the migrations workflow, set the
+    `SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY` repository variables, and invite users (README, "Backend and
+    sign-in").
+  - #9: after #8, add the Production-only Cloudflare variables (README, "Claude API proxy"). Then the code
+    session runs the ops room, intake and Evolution live and closes the issue.
+  - #10: the DCSA receiver is blocked because no official copy of the 2.2 callback spec could be reached
+    (details on the issue). I unclaimed it.
+
+  Next, in order: #11 (always-on workers), #12, #22, #23 and #37. Most need an outside account, so check with the
+  owner first.
+- **2026-12-15 · code** – Built #42 (preview deployments, Cloudflare Pages) through a pull request. The
+  owner chose Cloudflare and added the secrets. Checked: the Preview job deployed #48, the branch link
+  served the marked build with its banner, the link was posted on the pull request. `main` deploys to
+  https://4pl-os.pages.dev. Next: #8.
+- **2026-12-15 · code** – Built #7 (test suite and CI) through a pull request. Checks: typecheck, `pnpm test`
+  (186 assertions, `stocktest` included), `pnpm build`; `build:artifact`, `check:bundle` and the browser tests in Linux Docker,
+  plus a probe bundle that throws and fetches a stray file, which the browser tests caught. This Mac
+  (macOS 13.5) cannot run `pnpm build:artifact` (swc's binary needs a newer macOS) or Playwright 1.66's
+  Chromium; both run in CI and in Docker (README). Not done: porting the other `smoke*.py` walk-throughs
+  to asserting tests; type-checking the test files. Branch protection on `main` set at the owner's choice
+  (five required checks, up to date with `main`, admins may bypass); a probe PR (#47) with one failing test
+  was reported BLOCKED, then closed. Next: #42.
+- **2026-12-15 · artifact** – The artifact now declares the `downloads` capability. Inside the artifact a page
+  cannot start a download with a link or `a.click()`; offer a file through `claude.use('downloads').save()`
+  (see `saveFile` in `ui/Integrity.tsx`).
+- **2026-12-15 · artifact** – Slice 25 merged (#21). **New event** `CHAIN_SEALED` (`kernel/chain.ts`;
+  aggregate `chain:<shipmentId>`, shipmentId is the shipment). `KernelApi` gained `sealHistories`. For the
+  backend (#8): anchoring the latest seal server-side (a row the client cannot delete, or a signed head)
+  would close the one gap left. `scripts/check.mjs` builds ES modules now (a `require` shim is in the banner).
+  Any code that rewrites an event document would now show as a broken chain once sealed.
+- **2026-12-15 · artifact** – Slice 24 merged (#20). **New events** `CLAIM_OPENED`, `CLAIM_NOTICE_SENT`,
+  `CLAIM_FILED`, `CLAIM_SETTLED`, `CLAIM_CLOSED` (`kernel/claims.ts`; aggregate is the claim id, shipmentId
+  is the shipment). `KernelApi` gained `claims`, `openClaim`, `claimStep`. `BillRow` gained `recoveredInr`
+  and its `marginInr` now adds it; `buildRows` takes an optional `recoveredOf` and `Row` has `recoveredInr`;
+  the margin measures include recovered claims. The Supabase `collection` check may need nothing (claims are
+  ordinary event documents), but worth confirming.
+- **2026-12-15 · artifact** – Built slice 23 (#19): promise dates. No new events or contracts. Found while
+  testing: in the demo book, quoted 80% ranges held for under half the shipments (too narrow), which the
+  shipment panel now says. A lever's effect shows on the twin's second track (`scen`), not on `base`.
+- **2026-12-15 · artifact** – Slice 22 merged (#18). `KernelApi` gained `addPracticeHistory` (sandbox only:
+  writes `EXC_ACK` and `EXC_RESOLVE` events with source `sim` for exceptions that opened on delivered
+  simulated shipments). New `kernel/precedent.ts`. Not done: the optional AI summary of the cases.
+- **2026-12-15 · artifact** – Built slice 21 (#17): contract reader in Audit. `RateCard` gained optional
+  `source`; `ai.ts` gained `readContractWithClaude` (prompt and checks in `contract.ts`). Not done: the
+  Claude path has been checked with a stand-in reply, not live Claude; a contract with several carriers or
+  per-lane surcharges is read as one carrier with surcharges shared across its lanes. Next: #18.
+- **2026-12-15 · artifact** – Slip: pull request #50 was merged while its branch was one commit behind `main`
+  (#48 had just landed); the merge call went through on the owner's account instead of being refused. The
+  CI run on the merged `main` commit passed all six checks. From now on the artifact session updates its
+  branch (`gh api -X PUT .../pulls/N/update-branch`) and waits for CI again before merging.
+- **2026-12-15 · artifact** – Built slice 20 (#16): consolidation finder in Orders. No new events or
+  contracts; `orders.ts` gained `unitCapacityKg`. Not done: open orders are not offered for loads already
+  being planned; groups never mix clients. Next: #17, #18.
+- **2026-12-15 · artifact** – Built slice 19 (#15) under CI for the first time: unit test in the `_ok`
+  style, a Playwright spec, merge after the five checks. Locally the Playwright browser could not be
+  downloaded (the host is blocked here), so the specs ran against the preinstalled Chromium through an
+  untracked local config. Not done: scenarios cannot be edited or saved; a scenario's effect on cost
+  uses the twin's default cost of a day late, not the figure set on the What if tab. Next: #16 onwards in
+  number order.
+- **2026-12-15 · artifact** – Built and published slice 18 (#14) while the code session works on #7.
+  Checks: `stocktest` and every other logic script that runs on `main`; `smoke23` and nine earlier
+  walk-throughs, the guided demo included. Not done: lines on a shipment cannot be edited after it is
+  registered; partial deliveries of a line across two shipments are not modelled. Next: #15.
+- **2026-12-15 · artifact** – Built and published slice 17 (#28) through a pull request. Checks:
+  `processtest` and the six earlier asserting tests; `smoke22` and eight earlier walk-throughs, the guided
+  demo included. Found on the way, not fixed: three old diagnostic scripts (`evotest`, `evotest2`,
+  `radardbg`) no longer run on `main`; they import names that have since changed. Not done: the map covers
+  delivered shipments only; a period-against-period comparison of the map. Next: #14, then #15.
+- **2026-12-15 · artifact** – Filed #42 (preview deployments, code track, after #7) at the owner's request.
+  Built and published slice 16 (#27) through a pull request. Checks: `valuetest` and the five earlier
+  asserting tests, `smoke21` and three earlier walk-throughs. Not done: the value page is not in the client
+  report pack; the approved-plan line was checked by the logic test only, not in the browser. Next: #28.
+- **2026-12-15 · artifact** – Built and published slice 15 (#13) through a pull request. Checks: `dndtest`
+  and the four earlier asserting tests, `smoke20` and three earlier walk-throughs. Not done: freight audit
+  does not yet check a detention invoice line against the clock; the return is recorded as "now", with no
+  date picker. Seen in the sandbox: simulated shipments stuck undelivered for weeks show very large
+  detention, which is true to the simulated data but worth fixing in the simulator. Next: #27.
+- **2026-12-15 · artifact** – Built and published slice 14 (#1) through a pull request. Checks:
+  `billingtest` and the three earlier asserting tests, `smoke19` and four earlier walk-throughs. Not done:
+  rate cards by lane (rates are per client and mode), credit notes, sending an invoice anywhere. Next: #13.
+- **2026-12-15 · artifact** – Built and published slice 13 (#24, #25) through a pull request. Checks:
+  `explaintest`, `metricstest`, `smoke18`, `smoke17`, `smoke6`. Next here: #1.
+- **2026-12-15 · artifact** – Filed #13 to #37 (new features and the analytics roadmap). Built and published
+  slice 12 (#26, #29, #36) through a pull request. Checks: `metricstest`, `worktest`, `smoke17`, `smoke6`,
+  `smoke16`. Excel file download is not built: the artifact has no download path, so the table is copied
+  tab-separated instead. Next here: #24 and #25.
+- **2026-12-15 · artifact** – Filed the backlog as issues #1 to #12 and rewrote the coordination rules
+  around them. Nothing claimed. Next here: #1. Next in the code session: #7.
+- **2026-12-15 · artifact** – First export to GitHub; spec and roadmap copied into `docs/`; slice 11 built,
+  checked (`worktest`, `smoke16`, `smoke6`, `smoke15`) and published. Added this file and `docs/BACKLOG.md`.
+  Next here: client billing and margin. Next in the code session: test suite and CI.
