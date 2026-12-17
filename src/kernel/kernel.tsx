@@ -6,6 +6,7 @@ import { makeProjector } from './snapshot';
 import { deriveExceptions } from './rules';
 import { creationEvent, dueEvents, makePlan, silentWindow } from './sim';
 import { evtId, hash, H, D } from './ids';
+import { CLIENT_SENSOR_LIMITS, SAMPLE_LIMITS, cleanLimits, readingsId, sampleReadings, type SensorLimits } from './sensors';
 import { LOC, PARTY } from './ref';
 import { toEvents, type Candidate, type StagingItem } from './intake';
 import type { MilestoneCode } from './types';
@@ -20,7 +21,7 @@ import { projectNotices, type NoticeRecord } from './client';
 import { applySla, type SlaChange, shipSla } from './sla';
 import { projectContracts, withContractPenalties, withContractTargets, type ContractState } from './clientcontract';
 import { blockedCarriers, blockText, projectOnboarding, type Block, type Onboarding } from './onboarding';
-import { allows, lower, refused, RoleError, type Role } from './roles';
+import { allows, lower, refused, roleForEvent, RoleError, type Role } from './roles';
 import { projectReviews, reviewEventId, reviewPlan, toRecord, type RecordedReview } from './review';
 import { cleanFilter, projectViews, type SavedView, type ViewPage } from './views';
 import { projectPlaybooks } from './playbooks';
@@ -171,6 +172,10 @@ export interface KernelApi {
   /** demurrage and detention clocks for every ocean container leg, most avoidable cost first */
   dnd: Box[];
   recordReturn: (shipmentId: string, legSeq: number, at: number) => Promise<void>;
+  /** cargo sensor limits (#197): a client's (stored under `_sensor`, admins) or one shipment's (on the shipment); null clears */
+  setSensorLimits: (scope: 'shipment' | 'client', key: string, limits: SensorLimits | null) => Promise<void>;
+  /** sandbox only (#197): practice tracker readings on started shipments of the sample cold-chain client, and its practice limits; returns how many readings */
+  simSensors: () => Promise<number>;
   // the sell side: client rates, revenue and margin, client invoices
   clientRates: ClientRate[];
   clientInvoices: ClientInvoiceState[];
@@ -707,7 +712,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     if (!queue.current) throw new Error('not connected');
     // role permissions, action by action: the kernel refuses what the role may not write, whatever the screen did
     const no = refused(roleRef.current, data as Parameters<typeof refused>[1]);
-    if (no) throw new RoleError(no.type, roleRef.current);
+    if (no) throw new RoleError(no.type, roleRef.current, roleForEvent(no));
     await queue.current.put(path, stampWorkspace(path, data, wsRef.current));
   }, []);
 
@@ -1006,6 +1011,34 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const recordReturn = (shipmentId: string, legSeq: number, at: number) => {
     const t = Date.now();
     return writeEvent({ id: evtId('manual', shipmentId, 'RETURNED', legSeq), aggregateId: shipmentId, shipmentId, type: 'CONTAINER_RETURNED', legSeq, at, occurredAt: at, recordedAt: t, source: 'manual', actor: me });
+  };
+  const setSensorLimits = (scope: 'shipment' | 'client', key: string, limits: SensorLimits | null) => {
+    const t = Date.now();
+    const sid = scope === 'client' ? '_sensor' : key;
+    return writeEvent({ id: evtId('manual', 'sensor', scope, key, t), aggregateId: scope === 'client' ? `_sensor:${key}` : key, shipmentId: sid, type: 'SENSOR_LIMITS_SET', scope, key, limits: limits ? cleanLimits(limits) : null, occurredAt: t, recordedAt: t, source: 'manual', actor: me });
+  };
+  const simSensors = async () => {
+    if (wsRef.current === 'live') throw new Error('Sample sensor readings are for the sandbox only.');
+    const t = Date.now();
+    let n = 0;
+    if (!CLIENT_SENSOR_LIMITS[SAMPLE_LIMITS.clientId]) await setSensorLimits('client', SAMPLE_LIMITS.clientId, SAMPLE_LIMITS.limits);
+    // the dozen most recently started practice shipments of the sample client: enough to see, small enough to keep
+    const started = (x: ShipmentState) => x.legs[0]?.milestones[0]?.act ?? null;
+    const pick = [...shipments.values()].filter((x) => x.plan.sim && x.plan.clientId === SAMPLE_LIMITS.clientId && started(x) != null).sort((a, b) => started(b)! - started(a)!).slice(0, 12);
+    for (const s of pick) {
+      const evs = sampleReadings(s, t).map(
+        (b) => ({ id: readingsId(s.id, b.deviceId, b.readings), aggregateId: s.id, shipmentId: s.id, type: 'SENSOR_READINGS', deviceId: b.deviceId, provider: 'sample', readings: b.readings, occurredAt: b.readings.t[0], recordedAt: b.recordedAt, source: 'sensor', actor: `sensor:${b.deviceId}` }) as KernelEvent,
+      );
+      if (!evs.length) continue;
+      n += evs.reduce((a, e) => a + (e.type === 'SENSOR_READINGS' ? e.readings.t.length : 0), 0);
+      // one document per shipment, a day of readings to an event, as a tracker would upload them
+      for (let i = 0; i < evs.length; i += 10) {
+        const chunk = evs.slice(i, i + 10);
+        const doc: StoredDoc = { kind: 'batch', source: 'sensor', label: `Sample sensor readings ${s.plan.ref}`, events: chunk };
+        await put(`events/bat_${hash(chunk.map((e) => e.id).join(','))}`, doc as unknown as Record<string, unknown>);
+      }
+    }
+    return n;
   };
   const billEvent = (key: string) => {
     const t = Date.now();
@@ -1643,6 +1676,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     decideMismatch,
     dnd: dndBoxes,
     recordReturn,
+    setSensorLimits,
+    simSensors,
     clientRates: billing.rates,
     claims: [...claimsP.values()].sort((a, b) => b.openedAt - a.openedAt),
     openClaim,
