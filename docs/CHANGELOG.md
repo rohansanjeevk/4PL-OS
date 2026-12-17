@@ -78,7 +78,7 @@ Closes #186 (the screens are #197).
 
 ## 0.54.0 – forecasts for every measure (2026-12-17)
 
-Closes #204.
+Published artifact version: `1797539144-212d`. Closes #204.
 
 - **Analytics → Forecasts.** The next 8 weeks of on time, median delivery against plan, exceptions per shipment, cost per kg (internal), emission intensity (an estimate) and shipments, for the whole book and each client, lane and carrier.
 - **Method stated**: each past week's value from the measure's own definition (weeks under 8 shipments have none, except the count); the forecast is the average of the last 6 weeks with a value.
