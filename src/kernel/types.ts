@@ -147,6 +147,7 @@ export type KernelEvent =
   | (Base & import('./labour').LabourEvent)
   | (Base & import('./yard').YardEvent)
   | (Base & import('./instructions').InstructionEvent)
+  | (Base & import('./scenario').ScenarioEvent)
   | (Base & import('./sensors').SensorEvent)
   | (Base & {
       type: 'EXC_RESOLVE';

@@ -203,6 +203,11 @@ const pct = (p: number) => `${Math.round(p * 100)}%`;
 const dd = (t: number) => new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short' }).format(t);
 const clip = (s: unknown, n: number) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 
+/** The ops room's rule for a move: its avoided exposure covers its cost, or it cuts a premium client's late chance by 20 points. Shared with the scenario room (#184). */
+export function worthByRule(o: { avoidedInr: number; costInr: number; clientId: string; pBase: number; pPlan: number }): boolean {
+  return o.avoidedInr >= o.costInr || (CLIENT[o.clientId]?.sla === 'premium' && o.pBase - o.pPlan >= 0.2);
+}
+
 export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: AbortSignal): Promise<Plan> {
   const t = Date.now();
   const inc = ctx.incident;
@@ -262,7 +267,7 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
       .map((x) => String(x))
       .filter((k) => short.has(k) && (!desk || LEVER[short.get(k)!.kind].desk === desk));
   const cutsOf = (x: unknown) => (Array.isArray(x) ? x : []).filter((c: any) => short.has(String(c?.id))).slice(0, 4).map((c: any) => ({ id: short.get(String(c.id))!.id, why: named(clip(c.why, 140)) }));
-  const worth = (o: PlanAction) => o.avoidedInr >= o.costInr || (CLIENT[o.clientId]?.sla === 'premium' && o.pBase - o.pPlan >= 0.2);
+  const worth = worthByRule;
 
   let mode: Plan['mode'] = ctx.ask ? 'agents' : 'rules';
   const picked = new Map<string, { by: AgentId; reason: string }>();
