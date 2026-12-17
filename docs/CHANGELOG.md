@@ -4,7 +4,7 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 ## 0.50.0 – slotting (2026-12-17)
 
-Closes #175.
+Published artifact version: `1797535624-a7c5`. Closes #175.
 
 - **Network → Warehouse twin → Slotting.** Where each item should sit: every bay of the site's layout at two levels, the floor and an upper level for items up to 20 kg a unit (an item whose weight is not known stays on the floor), one item per location.
 - **The proposal** puts the busiest items nearest the dock (picks a day from the site's stock records at 12 units a line) and an item's most frequent partner, when the two share at least a fifth of its orders, in the next location. Items beyond the layout's locations are left as they are, which the screen says.

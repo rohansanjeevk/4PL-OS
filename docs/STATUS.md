@@ -215,6 +215,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797535624-a7c5` | `94547a9` | 2026-12-17 | 0.50.0 slotting (#175) |
 | `1797534598-5760` | `f16d920` | 2026-12-17 | 0.49.0 warehouse twin (#174) |
 | `1797512834-14b9` | `baeea04` | 2026-12-17 | 0.48.0 returns, handling instructions, emissions reports, delivery links, alert settings (#131, #133, #134, #152, #160) |
 | `1797498322-753c` | `419e10f` | 2026-12-17 | 0.47.0 carrier and supplier onboarding (#130) |
