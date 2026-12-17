@@ -377,7 +377,7 @@ export interface Band {
   lo: number;
   hi: number;
 }
-const band = (xs: number[]): Band => {
+export const band = (xs: number[]): Band => {
   const s = [...xs].sort((a, b) => a - b);
   const at = (p: number) => s[Math.min(s.length - 1, Math.max(0, Math.round(p * (s.length - 1))))];
   return { mid: at(0.5), lo: at(0.1), hi: at(0.9) };
