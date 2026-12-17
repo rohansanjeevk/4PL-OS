@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Reply reliability (2026-12-18, Codex)
+
+#267 lets operators test inaccurate confirmations and see the best choice after either reply in Decision Intelligence.
+
 ## Claims desk (2026-12-18, Codex)
 
 #259 adds an Urgent filter for missed deadlines and deadlines under 72 hours away, earliest first. Switching claims clears unsaved case-specific fields.
