@@ -4,7 +4,7 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 ## 0.49.0 – warehouse twin (2026-12-17)
 
-Closes #174.
+Published artifact version: `1797534598-5760`. Closes #174.
 
 - **Network → Warehouse twin.** One day at a site simulated minute by minute: trucks unloaded at docks into staging, pallets put away, order lines picked, orders packed and loaded onto outbound trucks by their cut-off. People work a step only while rostered; a truck being unloaded or loaded holds a dock; staging holds received pallets and packed orders, and when full it stops unloading and packing.
 - **Results with ranges** over 30 runs: orders loaded by their cut-off, the busiest step and when its queue passes an hour of work, people and dock use, staging at its fullest and minutes it blocked work, truck waits, and units done per hour by step.
