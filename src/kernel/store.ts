@@ -1,5 +1,6 @@
 // Store adapter: one interface over the shared artifact database, with an
 // in-browser fallback so the OS still runs where the shared store isn't available.
+import type { ChannelKind, ChannelStatus, MyAlert, NotifyPrefs } from './alertsettings';
 
 export interface RawDoc {
   id: string;
@@ -26,6 +27,15 @@ export interface Backend {
   pod?: {
     link: (shipmentId: string, legSeq: number, hours: number) => Promise<string>;
     fileUrl: (path: string) => Promise<string>;
+  };
+  /** Optional: alert settings (#160), for the Supabase provider only: the team's Slack or Teams channel (admins set
+   * or remove it; its address is never read back) and the signed-in person's own alert settings and alerts. */
+  alerts?: {
+    channels: () => Promise<ChannelStatus[]>;
+    setChannel: (kind: ChannelKind, url: string | null) => Promise<void>;
+    myPrefs: () => Promise<NotifyPrefs | null>;
+    savePrefs: (p: NotifyPrefs) => Promise<void>;
+    myAlerts: (limit: number) => Promise<MyAlert[]>;
   };
 }
 

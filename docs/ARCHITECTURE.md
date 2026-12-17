@@ -35,6 +35,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `returns.ts` | Returns linked to their shipment: request, authorise (admin), pick up, receive, inspect and dispose of, each with an SLA from the step before; the estimated internal cost apart from the client's agreed return charge, billed as invoice lines; return rates by client, lane and item with ranges; sandbox sample returns |
 | `instructions.ts` | Client handling instructions by client, site, lane or item and the step they apply to; which apply to each leg of a shipment, ticked when followed; misses counted with ranges by instruction, client and step; missed per shipment for what worked last time; sandbox sample instructions |
 | `podlink.ts` | Delivery links for drivers: which legs can have one, why one is refused (artifact, practice shipment, viewer), its lifetime and address (token after the #), and what the driver sent (`POD_CAPTURED`); the link and the photo come through `Backend.pod` (Supabase only) |
+| `alertsettings.ts` | Alert settings: which Slack and Teams webhook addresses are accepted and why one is refused, a person's quiet hours and time zone, and the words for the last channel post and each alert; read and written through `Backend.alerts` (Supabase only) |
 | `intake.ts`, `ai.ts` | Document, email and spreadsheet intake; every model call and connector call |
 | `orders.ts` | Orders, loads, tendering, carrier ranking, FX |
 | `ask.ts` | Ask the OS: reading a question into filters, retrieval over projections with reasons, fact lines for the model, checking its citations |

@@ -58,6 +58,8 @@ export interface KernelApi {
   signOut?: () => Promise<void>;
   /** Present with the Supabase provider: delivery links for drivers and their files (#152, store.ts). */
   pod?: Backend['pod'];
+  /** alert settings (#160): the team's Slack or Teams channel and my own alerts; Supabase only */
+  alerts?: Backend['alerts'];
   canWrite: boolean;
   now: number;
   events: KernelEvent[];
@@ -1489,6 +1491,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     mode: backend?.mode ?? null,
     signOut: backend?.signOut,
     pod: backend?.pod,
+    alerts: backend?.alerts,
     canWrite: role !== 'viewer',
     now,
     events,

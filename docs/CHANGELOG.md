@@ -2,9 +2,19 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Alert settings (2026-12-17, third builder)
+
+Closes #160. Not yet in a published version.
+
+- **Sim & data → Alerts, team channel.** An admin adds, replaces or removes the team's Slack or Teams channel by pasting its incoming-webhook address. A wrong address is refused with the reason before it is sent, and the database checks it again. The address is never shown back: every member sees only which channels are set, since when, and how the last post went (sent, or failed with the reason).
+- The screen says what a channel message holds: the plan, the number of moves, the late forecast and a link to the ops room, never costs and never an approve link.
+- **My alerts.** Each person turns plan alerts on or off and sets quiet hours and their time zone, and sees their latest alerts. Email sending is not switched on yet, so alerts are recorded as held, and the screen says so. Viewers are told that plan alerts go to contributors and admins.
+- Only in the standalone app signed in to Supabase, through a new optional `alerts` member of the storage seam (`Backend.alerts`, `k.alerts`).
+- New `kernel/alertsettings.ts` and `ui/AlertSettings.tsx`. Tests: `alertsettingstest`, `tests/backend/alertsettings.test.ts` (against local Supabase in CI) and `alertsettings.spec.ts`.
+
 ## Delivery links for drivers (2026-12-17, third builder)
 
-Closes #152. Not yet in a published version.
+Closes #152 (#167). Not yet in a published version.
 
 - **On the shipment panel**, for a live shipment with a leg that ends in delivery, a contributor or admin makes a delivery link for the driver: pick the leg, choose how long it lasts (1 hour to 7 days, 3 days by default) and copy it. The link is shown once and nothing is sent from the OS; the person sends it.
 - **What the driver sent** is shown on the shipment: who signed, when the phone took it and when it arrived, the location if the driver shared it, whether it set the delivery time or is waiting in the intake queue for a person, and the photo and signature from the team's private storage.

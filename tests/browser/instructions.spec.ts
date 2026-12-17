@@ -35,10 +35,13 @@ test('handling instructions: written down, counted when missed, ticked on the sh
   const panel = page.getByRole('complementary', { name: /^Shipment / }).getByLabel('Handling instructions', { exact: true });
   await expect(panel).toContainText('Missed');
   await expect(panel).toContainText(/\d+ of \d+ followed/);
-  const name = await panel.getByRole('checkbox', { checked: false }).first().getAttribute('aria-label');
+  // a miss can carry a late tick, so the first box may already be ticked: a click turns it the other way, and the
+  // box follows once the tick (or taking it back) is recorded, a moment after the click
+  const first = panel.getByRole('checkbox').first();
+  const name = await first.getAttribute('aria-label');
   const box = panel.getByRole('checkbox', { name: name! }).first();
-  // the box is checked once the tick is recorded, which is a moment after the click
+  const was = await box.isChecked();
   await box.click();
-  await expect(box).toBeChecked({ timeout: 15_000 });
+  await expect(box).toBeChecked({ checked: !was, timeout: 15_000 });
   expect(app.errors).toEqual([]);
 });
