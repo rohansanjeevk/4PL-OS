@@ -54,6 +54,17 @@ Closes #186 (the screens are #197).
 - **Claims carry the readings**: a damage or shortage claim's evidence lists the leg's readings and each excursion.
 - Readings never reach a client. Practice readings for the sandbox are ready (`sampleReadings`) for the screens to
   use. New migration `20261218050000_sensors.sql`; tests `sensortest` and `tests/backend/sensors.test.ts`.
+## 0.54.0 – forecasts for every measure (2026-12-17)
+
+Closes #204.
+
+- **Analytics → Forecasts.** The next 8 weeks of on time, median delivery against plan, exceptions per shipment, cost per kg (internal), emission intensity (an estimate) and shipments, for the whole book and each client, lane and carrier.
+- **Method stated**: each past week's value from the measure's own definition (weeks under 8 shipments have none, except the count); the forecast is the average of the last 6 weeks with a value.
+- **Range from past errors**: the same method run as of every past week at each horizon, the 10th to 90th percentile of its errors added to the level, or the 1-week errors widened by √h where there are too few. Shares stay between 0 and 1.
+- **Coverage**: how often past weeks fell inside their range (about 80% means the range can be believed), shown beside each forecast once 5 past weeks can be checked.
+- A chart of past weeks and the forecast with its band, one axis and a legend, values on hover. Under 8 weeks with a value there is no forecast, and the screen says so.
+- Defined as `measureForecast` in `kernel/metrics.ts`. A step in the Analytics tour.
+- Tests: `mforecasttest` (13 assertions) and `forecasts.spec.ts`.
 
 ## 0.53.0 – data quality score (2026-12-17)
 
