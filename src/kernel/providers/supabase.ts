@@ -83,6 +83,21 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
   return {
     mode: 'shared',
     ...extra,
+    pod: {
+      async link(shipmentId, legSeq, hours) {
+        const { data, error } = await sb.rpc('create_pod_link', { team, shipment: shipmentId, leg: legSeq, hours });
+        if (error) throw new Error(error.message);
+        if (typeof data !== 'string' || !data) throw new Error('No link came back.');
+        return data;
+      },
+      async fileUrl(path) {
+        // files live under the team's own folder; anything else is refused before asking
+        if (!path.startsWith(`${team}/`) || path.split('/').includes('..')) throw new Error('That file is not in this team\'s storage.');
+        const { data, error } = await sb.storage.from('pod').createSignedUrl(path, 600);
+        if (error || !data?.signedUrl) throw new Error(error?.message ?? 'The file could not be opened.');
+        return data.signedUrl;
+      },
+    },
     subscribe(collection, onDocs, onErr) {
       let docs: Map<string, Record<string, unknown>> | null = null;
       const early: { id: string; data?: Record<string, unknown> }[] = [];

@@ -20,6 +20,13 @@ export interface Backend {
   identity?: () => Promise<{ id: string; name?: string; canWrite: boolean; isAdmin: boolean } | null>;
   /** Optional: sign out, for backends that sign people in. */
   signOut?: () => Promise<void>;
+  /** Optional: delivery links for drivers and their proof (#152), for the Supabase provider only. `link` makes a
+   * link for a live shipment's delivery leg and returns its token once; `fileUrl` gives a short-lived address for
+   * a photo or signature in the private "pod" bucket. */
+  pod?: {
+    link: (shipmentId: string, legSeq: number, hours: number) => Promise<string>;
+    fileUrl: (path: string) => Promise<string>;
+  };
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */

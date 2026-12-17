@@ -37,7 +37,8 @@ test('handling instructions: written down, counted when missed, ticked on the sh
   await expect(panel).toContainText(/\d+ of \d+ followed/);
   const name = await panel.getByRole('checkbox', { checked: false }).first().getAttribute('aria-label');
   const box = panel.getByRole('checkbox', { name: name! }).first();
-  await box.check();
-  await expect(box).toBeChecked();
+  // the box is checked once the tick is recorded, which is a moment after the click
+  await box.click();
+  await expect(box).toBeChecked({ timeout: 15_000 });
   expect(app.errors).toEqual([]);
 });

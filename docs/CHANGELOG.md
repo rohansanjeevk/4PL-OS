@@ -2,9 +2,18 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Delivery links for drivers (2026-12-17, third builder)
+
+Closes #152. Not yet in a published version.
+
+- **On the shipment panel**, for a live shipment with a leg that ends in delivery, a contributor or admin makes a delivery link for the driver: pick the leg, choose how long it lasts (1 hour to 7 days, 3 days by default) and copy it. The link is shown once and nothing is sent from the OS; the person sends it.
+- **What the driver sent** is shown on the shipment: who signed, when the phone took it and when it arrived, the location if the driver shared it, whether it set the delivery time or is waiting in the intake queue for a person, and the photo and signature from the team's private storage.
+- Only in the standalone app signed in to Supabase: the Claude artifact and practice shipments get no link and no empty section. The link goes through a new optional `pod` member of the storage seam (`Backend.pod`, `k.pod`).
+- New `kernel/podlink.ts` and `ui/DriverPod.tsx`. Tests: `podlinktest`, `tests/backend/podlink.test.ts` (against local Supabase in CI) and `podlink.spec.ts`.
+
 ## Client handling instructions (2026-12-17, third builder)
 
-Closes #133. Not yet in a published version.
+Closes #133 (#166). Not yet in a published version.
 
 - **Orders → Handling instructions.** An instruction is written once for a client, a site, a lane or an item, with the step it applies to (pickup, receipt at origin, loading, customs, warehouse in or out, delivery). Removing one keeps it as it was for steps that already happened.
 - **At the right step**: the shipment panel lists the instructions for each leg at their step, and an exception lists those for its leg beside the playbook. A person ticks one when it was followed, with who and when; a step coming up within a day shows its instructions as due now.

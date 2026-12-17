@@ -56,6 +56,8 @@ export interface KernelApi {
   mode: 'shared' | 'local' | null;
   /** Present when the backend signs people in (the Supabase provider). */
   signOut?: () => Promise<void>;
+  /** Present with the Supabase provider: delivery links for drivers and their files (#152, store.ts). */
+  pod?: Backend['pod'];
   canWrite: boolean;
   now: number;
   events: KernelEvent[];
@@ -1486,6 +1488,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     loadNote,
     mode: backend?.mode ?? null,
     signOut: backend?.signOut,
+    pod: backend?.pod,
     canWrite: role !== 'viewer',
     now,
     events,
