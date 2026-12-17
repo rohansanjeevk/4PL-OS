@@ -65,6 +65,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `contract.ts` | Carrier contracts read into terms beside their passages (Claude, checked against the text, or rules), unclear clauses listed, rate cards drafted for approval |
 | `consolidate.ts` | Open orders on the same client, lane and week that are cheaper as one load: saving, CO2e and the cost of waiting |
 | `loading.ts` | How goods sit in a container or truck: packages per SKU (sample sizes), a floor plan of stacked columns, fill by volume, weight and floor, axle loads or container balance, and whether a consolidation group fits the units it was priced on |
+| `workload.ts` | Team workload for team leads: open and expected exceptions per person and shift (IST), time to acknowledge and resolve with ranges, people needed against the volume forecast, and a suggested rebalance that assigns only when pressed; practice names stand in for the simulator in the sandbox |
 | `stress.ts` | Named shocks run through the twin against the book in flight: late deliveries, cost, extra freight and CO2e against the baseline, resilience by client and lane |
 | `stock.ts` | Order lines against need-by dates: stock at risk by client and site (on the ETA or the twin), and order-line OTIF |
 | `process.ts` | The paths shipments actually took, from the event log: traces, a directly-follows graph, variants, each leg against its plan, and where to draw it |

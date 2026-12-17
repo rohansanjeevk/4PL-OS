@@ -6,6 +6,7 @@ import type { ExceptionState } from '@/kernel/types';
 import { useUi } from './Shell';
 import { Btn, Sev, SlaClock, Stat, Status, cx } from './bits';
 import { rel, signedH } from './format';
+import { TeamWorkload } from './Workload';
 
 const D = 864e5;
 
@@ -18,6 +19,7 @@ export function MyWork() {
   const [busy, setBusy] = useState<string | null>(null);
   const [allTeam, setAllTeam] = useState(false);
   const [older, setOlder] = useState(false);
+  const [teamView, setTeamView] = useState(false);
 
   const w = useMemo(() => myWork(k.exceptions, k.shipments, k.watching, k.me, k.now), [k.exceptions, k.shipments, k.watching, k.me, k.now]);
   const plansWaiting = k.plans.filter((p) => !p.decided && k.now - p.createdAt < 3 * D);
@@ -94,6 +96,21 @@ export function MyWork() {
   };
 
   const teamShown = allTeam ? w.team : w.team.slice(0, 8);
+  if (teamView && k.isAdmin)
+    return (
+      <div className="h-full overflow-y-auto">
+        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line bg-raise px-4 py-3">
+          <div>
+            <div className="text-[12px] text-muted">My work · team leads</div>
+            <h1 className="text-[20px] font-semibold leading-tight">Team workload</h1>
+          </div>
+          <Btn kind="line" onClick={() => setTeamView(false)}>
+            Back to my desk
+          </Btn>
+        </div>
+        <TeamWorkload />
+      </div>
+    );
   return (
     <div className="h-full overflow-y-auto">
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line bg-raise px-4 py-3">
@@ -107,9 +124,16 @@ export function MyWork() {
               : `${w.mine.length} open with you${w.pastSla ? `, ${w.pastSla} past ${w.pastSla === 1 ? 'its' : 'their'} clock` : w.dueSoon ? `, ${w.dueSoon} due within 2 hours` : ''}`}
           </h1>
         </div>
-        <Btn kind="solid" disabled={!k.canWrite || writing} onClick={startHandover} title="Write a note for whoever picks up after you">
-          Hand over my shift
-        </Btn>
+        <div className="flex gap-2">
+          {k.isAdmin && (
+            <Btn kind="line" onClick={() => setTeamView(true)} title="Open and expected work per person and shift, for team leads">
+              Team workload
+            </Btn>
+          )}
+          <Btn kind="solid" disabled={!k.canWrite || writing} onClick={startHandover} title="Write a note for whoever picks up after you">
+            Hand over my shift
+          </Btn>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 border-b border-line bg-raise md:grid-cols-5">
