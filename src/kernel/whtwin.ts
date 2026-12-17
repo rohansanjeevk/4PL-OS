@@ -166,6 +166,8 @@ export function sampleDay(linesPerDay: number, palletsIn: number, seed = 1, fast
 export const UNITS_PER_LINE = 12;
 export const UNITS_PER_PALLET = 48;
 export const TYPICAL_DAY = { lines: 2400, pallets: 300 };
+/** Below this many order lines a day, a site's records are too thin to size a day and typical volumes are used. */
+export const MIN_RECORD_LINES = 200;
 /**
  * The day's volume at a site from its stock records (#127): order lines from the recent rate of dispatch, inbound
  * pallets from what is on its way over the next week, and the share of picks on the busiest fifth of items. Typical
@@ -178,7 +180,11 @@ export function volumeFrom(positions: Position[], site: string): { lines: number
   const total = daily.reduce((a, b) => a + b, 0);
   const top = daily.slice(0, Math.max(1, Math.round(daily.length / 5))).reduce((a, b) => a + b, 0);
   const inbound = mine.reduce((a, p) => a + p.inbound.filter((x) => x.at - Date.now() <= 7 * 864e5).reduce((b, x) => b + x.qty, 0), 0);
-  return { lines: Math.max(20, Math.round(total / UNITS_PER_LINE)), pallets: Math.max(4, Math.round(Math.max(inbound / 7, total) / UNITS_PER_PALLET)), fastShare: Math.min(0.95, Math.max(0.2, top / total)), basis: 'site records' };
+  const fastShare = Math.min(0.95, Math.max(0.2, top / total));
+  const lines = Math.round(total / UNITS_PER_LINE);
+  // records too thin to size a working day: typical volumes, keeping the site's own mix of busy and slow items
+  if (lines < MIN_RECORD_LINES) return { ...TYPICAL_DAY, fastShare, basis: 'typical volumes' };
+  return { lines, pallets: Math.max(4, Math.round(Math.max(inbound / 7, total) / UNITS_PER_PALLET)), fastShare, basis: 'site records' };
 }
 
 // ---------- what-ifs ----------
@@ -187,6 +193,8 @@ export interface WhatIf {
   more?: Partial<Record<Step, number>>; // people added on every shift
   nearDock?: boolean;
   volume?: number; // multiplier, 1 = as planned
+  /** an average walk to a pick worked out elsewhere, such as from a slotting (#175); overrides nearDock */
+  pickM?: number;
 }
 export function applyWhatIf(s: WhSetup, w: WhatIf): WhSetup {
   let shifts = s.shifts.map((x) => ({ ...x, people: { ...x.people } }));
@@ -242,7 +250,7 @@ export function runOnce(s: WhSetup, d: Day, w: WhatIf, seed: number): RunResult 
   const r = rng(seed);
   const vary = () => 0.8 + r() * 0.4;
   const p = s.pace;
-  const pickD = pickDistance(s.layout, !!w.nearDock, d.fastShare);
+  const pickD = w.pickM ?? pickDistance(s.layout, !!w.nearDock, d.fastShare);
   const meanD = mean(distances(s.layout));
   const end = Math.max(24 * H, ...s.shifts.map((x) => x.to * H)) + 2 * H;
   const q: Record<Step, Job[]> = { receive: [], putaway: [], pick: [], pack: [], load: [] };
@@ -418,7 +426,7 @@ export function simulate(s: WhSetup, day: Day, w: WhatIf = {}, runs = RUNS): Twi
     stagingFullMin: band(res.map((r) => r.stagingFullMin)),
     truckWaitMin: band(res.map((r) => r.truckWaitMin)),
     throughput: Object.fromEntries(STEPS.map((k) => [k, Array.from({ length: hours }, (_, h) => band(res.map((r) => r.throughput[k][h] ?? 0)).mid)])) as Record<Step, number[]>,
-    pickDistanceM: pickDistance(setup.layout, !!w.nearDock, d.fastShare),
+    pickDistanceM: w.pickM ?? pickDistance(setup.layout, !!w.nearDock, d.fastShare),
   };
 }
 
