@@ -49,6 +49,7 @@ otherwise.
 |---|---|
 | Control tower, shipments, exceptions | Ocean, air, road and warehouse shipments on DCSA and IATA-mapped milestones, SLA clocks, escalation, and a My work list with handover notes |
 | Globe | Every shipment on its sea lane or air arc in 3D, with delay building at ports |
+| Cargo sensors | Temperature, humidity, shock and door readings from trackers charted on the shipment against the allowed band, with excursions marked and raised as exceptions; limits set per client by admins or per shipment, and the readings beside a damage or shortage claim. Linking devices and ingest keys on screen are not built yet. In the sandbox, practice readings are marked as such |
 | Documents on the shipment | Bills of lading, invoices, packing lists and customs papers read by Claude or by rules, each field tied to its passage |
 | Daily briefing | At the top of the Tower: what changed since you last read it, what waits on your decision today and what the OS did on its own, for operations, account managers or admins, each figure opening its screen; worded by rules or by Claude, never with a figure that is not in the list |
 | Ask the OS | Questions in plain words answered from the log, with the shipments behind each answer |
@@ -531,7 +532,8 @@ Authorization: Bearer sk_…
   recorded once. Forty days at the densest rate kept fit in a shipment's archive (measured
   against the local database); compaction skips a shipment whose archive the store refuses, leaving its events in place.
 - **Deploy:** `pnpm deploy:worker` deploys `sensors` with the others (its JWT check is off: the ingest key is the
-  credential). The screens (readings, limits, linking devices, keys) are #197.
+  credential). The screens for readings and limits are built (#197: the shipment, Sim & data → cargo sensor limits
+  by client, the claim). Linking a device and making ingest keys on screen are not built yet: use the functions above.
 
 ## Production basics
 

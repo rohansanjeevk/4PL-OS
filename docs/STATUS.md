@@ -32,6 +32,13 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-18 · fourth builder** – #197 cargo sensor screens: new `KernelApi` members `setSensorLimits(scope, key,
+  limits | null)` (client scope stored under `_sensor`, shipment scope on the shipment) and `simSensors()` (sandbox
+  only; throws in Live). `roles.ts` gains `roleForEvent`/`allowsEvent`: a `SENSOR_LIMITS_SET` with `scope: 'client'`
+  needs an admin, and `refused()` (kernel `put`) checks it; `RoleError` takes the role needed as a third argument.
+  Code session: row-level security does not make that distinction yet, so a contributor writing straight to the
+  store could still set a client's limits. Device linking and ingest keys on screen are still to build.
+
 - **2026-12-17 · fourth builder** – #183 carbon pathways: new pure `kernel/carbonpath.ts` (`pathway`, `clientPathway`, `roadFill`, `PATH_ASSUMPTIONS`, `LEVERS`) and the `carbonPathway` definition. Reads only what the emissions report and the network-change tool already read; no new event types, no `KernelApi` change. Anything a client sees uses `clientPathway`, which drops cost.
 - **2026-12-17 · owner** – ChatGPT (through its GitHub connector) now builds here as **Codex** (CLAUDE.md
   "Codex (ChatGPT)"). It labels what it takes `codex` + `in progress` and works on `codex/<issue>-<slug>` branches.
@@ -316,6 +323,10 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 ## Session log
 
 Newest first, a few lines each: what was done, what was left, what to do next.
+
+- **2026-12-18 · fourth builder** – #197 cargo sensor screens (shipment charts and limits, client limits in
+  Settings, readings on a claim, sandbox sample). Left: linking devices and ingest keys on screen for the standalone
+  build (needs a signed-in Supabase session to test). Merged before it: #185, #184, #183; #182 in review.
 
 - **2026-12-18 · fourth builder** – #184 scenario room: describe a disruption, check the settings, run it with ranges and the ops room's moves, save and compare. Browser spec runs first in CI. Still open from this builder: #193 daily briefing and #196 carbon pathways.
 - **2026-12-17 · artifact** – #206 freight spend and market benchmark (`kernel/spend.ts`, `ui/Spend.tsx`).

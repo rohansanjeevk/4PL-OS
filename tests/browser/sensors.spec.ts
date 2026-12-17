@@ -1,0 +1,65 @@
+// Cargo sensor screens (#197): practice readings in the sandbox, a client's limits, a shipment's readings charted
+// against them, and a shipment's own limits set and cleared.
+import { test, expect, loadDemo } from './fixtures';
+
+test('cargo sensors: sample readings, client limits, a shipment charted and its own limits', async ({ app }) => {
+  const { page } = app;
+  test.setTimeout(240_000);
+  await loadDemo(app);
+  await page.evaluate(() => (location.hash = 'data'));
+  const desk = page.getByTestId('sensor-limits');
+  await expect(desk).toContainText('No client has limits yet.');
+  await desk.getByRole('button', { name: 'Add sample readings' }).click();
+  await expect(desk.getByRole('status')).toContainText(/practice readings written\. They are simulated and stay in the sandbox\./, { timeout: 60_000 });
+  const row = desk.getByTestId('sensor-limits-row').filter({ hasText: 'Aurum Pharma' });
+  await expect(row).toContainText('2 to 8 °C');
+  await expect(row).toContainText('door closed in transit');
+
+  await page.evaluate(() => (location.hash = 'shipments'));
+  const main = page.locator('main');
+  await main.getByLabel('Client').selectOption('AUR');
+  // the sample goes on the dozen most recently started Aurum shipments: open rows until one has readings
+  const aside = page.getByRole('complementary', { name: /^Shipment / });
+  const sec = aside.getByTestId('shipment-sensors');
+  const rows = main.locator('tbody tr');
+  const count = Math.min(await rows.count(), 40);
+  let found = false;
+  for (let i = 0; i < count && !found; i++) {
+    await rows.nth(i).click();
+    await expect(sec).toBeVisible();
+    found = /\d+ readings from SIM-/.test(await sec.innerText());
+  }
+  expect(found, 'an Aurum shipment with sample readings').toBe(true);
+  await expect(sec).toContainText('practice readings, not real');
+  await expect(sec.getByTestId('sensor-limits-source')).toContainText("Aurum Pharma's limits");
+  await expect(sec.locator('[data-testid="sensor-chart"][data-measure="temp"]')).toBeVisible();
+  await expect(sec.locator('[data-testid="sensor-chart"][data-measure="temp"]')).toContainText('allowed 2 to 8 °C');
+
+  await sec.getByRole('button', { name: 'Set limits for this shipment' }).click();
+  await sec.getByLabel('Lowest temperature').fill('0');
+  await sec.getByLabel('Highest temperature').fill('30');
+  await sec.getByRole('button', { name: 'Save limits' }).click();
+  await expect(sec.getByRole('status')).toContainText('Limits saved for this shipment');
+  await expect(sec.getByTestId('sensor-limits-source')).toContainText("this shipment's own limits", { timeout: 15_000 });
+  await expect(sec.getByTestId('sensor-excursion')).toHaveCount(0);
+
+  await sec.getByRole('button', { name: "Clear this shipment's limits" }).click();
+  await expect(sec.getByRole('status')).toContainText("follows Aurum Pharma's limits again");
+  await expect(sec.getByTestId('sensor-limits-source')).toContainText("Aurum Pharma's limits", { timeout: 15_000 });
+  expect(app.errors).toEqual([]);
+});
+
+test('a bad limit is refused with a reason and nothing is saved', async ({ app }) => {
+  const { page } = app;
+  test.setTimeout(180_000);
+  await loadDemo(app);
+  await page.evaluate(() => (location.hash = 'data'));
+  const desk = page.getByTestId('sensor-limits');
+  await desk.getByLabel('Set limits for').selectOption('KES');
+  await desk.getByLabel('Lowest temperature').fill('9');
+  await desk.getByLabel('Highest temperature').fill('8');
+  await desk.getByRole('button', { name: 'Save limits' }).click();
+  await expect(desk.getByRole('status')).toContainText('The lowest temperature must be below the highest.');
+  await expect(desk.getByTestId('sensor-limits-row')).toHaveCount(0);
+  expect(app.errors).toEqual([]);
+});

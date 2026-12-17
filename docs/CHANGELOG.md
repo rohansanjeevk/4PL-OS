@@ -2,6 +2,25 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Cargo sensor screens (2026-12-18, fourth builder)
+
+Closes #197. Both forms of the product; the standalone screens for linking devices and ingest keys are not built yet.
+
+- **The shipment** has a Cargo sensors section: which device, how many readings and when, the latest reading, and
+  a chart per measure (temperature, humidity, shock, light) with the allowed band shaded and each excursion marked,
+  plus a strip for door openings. It says which limits apply: the shipment's own or its client's, or none, in which
+  case nothing is judged (a limit is never guessed). Contributors set and clear a shipment's own limits; clearing
+  falls back to the client's. The replay slider shows the readings as known then.
+- **Sim & data → Cargo sensor limits by client**: admins set, change and clear a client's limits, with who set them
+  and when. The kernel now refuses a client-scoped `SENSOR_LIMITS_SET` from anyone but an admin (`roleForEvent`).
+- **A damage or shortage claim** shows the readings for its leg beside the evidence.
+- **Sandbox only:** "Add sample readings" writes practice readings for the 12 most recently started simulated
+  Aurum Pharma shipments, and Aurum's practice limits (2 to 8 °C) when it has none. Practice readings are marked
+  as not real on every screen that shows them.
+- New `kernel/sensorview.ts` (pure), `ui/Sensors.tsx`, `tests/logic/sensorviewtest.ts` (44 checks),
+  `tests/browser/sensors.spec.ts`. New `KernelApi` members `setSensorLimits` and `simSensors`; no new event types,
+  no migration.
+
 ## Pathways to a client's carbon target (2026-12-17, fourth builder)
 
 Closes #183. Both forms of the product.
