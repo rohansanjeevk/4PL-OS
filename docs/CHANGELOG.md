@@ -2,6 +2,17 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.53.0 – data quality score (2026-12-17)
+
+Closes #203.
+
+- **Analytics → Data quality.** Every step and status message of the last 28 days checked, per carrier, message source and client: steps never reported though a later one was, actual times recorded over 6 hours late, times out of order, open steps 2 days past plan with no actual and no fresh estimate, and conflicting actual times. Each problem counted against the chances it had, so busy carriers are not marked down for volume.
+- **Score** = 100 × (1 − problems ÷ chances), under 80 is poor, with each check as a share with its 95% range and the last four weeks.
+- **Trust note**: a What changed finding whose shipments are more than 30% on carriers scoring under 80 says its figures rest mostly on poor data.
+- The simulator's unreported steps show up as missing steps, as they should.
+- Defined as `dataQuality` in `kernel/metrics.ts`. A step in the Analytics tour.
+- Tests: `dqtest` (14 assertions) and `dataquality.spec.ts`.
+
 ## 0.52.0 – what changed this week (2026-12-17)
 
 Published artifact version: `1797537157-ef12`. Closes #201.
