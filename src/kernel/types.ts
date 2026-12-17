@@ -117,6 +117,7 @@ export type KernelEvent =
   | (Base & import('./rfq').RfqEvent)
   | (Base & import('./review').ReviewEvent)
   | (Base & import('./quote').QuoteEvent)
+  | (Base & import('./allocation').AllocationEvent)
   | (Base & {
       type: 'EXC_RESOLVE';
       exceptionId: string;
