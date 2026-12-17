@@ -32,6 +32,10 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-17 · owner** – ChatGPT (through its GitHub connector) now builds here as **Codex** (CLAUDE.md
+  "Codex (ChatGPT)"). It labels what it takes `codex` + `in progress` and works on `codex/<issue>-<slug>` branches.
+  CLAUDE.md "Claimed issues: every builder": skip any issue with `in progress`, `third builder`, `fourth builder`,
+  `agent team` or `codex`.
 - **2026-12-17 · fourth builder** – A fourth Claude session now works here (CLAUDE.md "The fourth builder"). It
   labels what it takes `fourth builder` + `in progress`, works on `claude/<issue>-<slug>` branches and merges its own
   pull requests by the same rules as the third builder. Skip issues with that label.
