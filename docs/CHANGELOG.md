@@ -20,6 +20,43 @@ Closes #202.
 - Tests: `factorstest` (worked examples for the fit and its ranges, a slow port found and its carrier not blamed)
   and `factors.spec.ts`.
 
+## Cargo sensors (2026-12-18, code session)
+
+Closes #186 (the screens are #197).
+
+- **Readings from trackers travelling with the goods** (temperature, humidity, shock, light, door, position) are
+  posted to a new `sensors` Edge Function with the team's ingest key and recorded on the live shipment the device
+  is linked to. Readings from a device linked to nothing wait in the intake queue. The format is a documented
+  generic JSON; no tracker vendor's own format is read yet.
+- **Limits per client or per shipment**, and excursions against them raise exceptions: temperature outside its
+  band for longer than the allowed minutes, humidity, shock, or the unit opened while a leg is under way. With no
+  limits, nothing is an excursion. Readings before the first reported step or after delivery are not judged, and
+  each tracker on a shipment is judged on its own readings.
+- **Claims carry the readings**: a damage or shortage claim's evidence lists the leg's readings and each excursion.
+- Readings never reach a client. Practice readings for the sandbox are ready (`sampleReadings`) for the screens to
+  use. New migration `20261218050000_sensors.sql`; tests `sensortest` and `tests/backend/sensors.test.ts`.
+## 0.53.0 – data quality score (2026-12-17)
+
+Published artifact version: `1797537673-7194`. Closes #203.
+
+- **Analytics → Data quality.** Every step and status message of the last 28 days checked, per carrier, message source and client: steps never reported though a later one was, actual times recorded over 6 hours late, times out of order, open steps 2 days past plan with no actual and no fresh estimate, and conflicting actual times. Each problem counted against the chances it had, so busy carriers are not marked down for volume.
+- **Score** = 100 × (1 − problems ÷ chances), under 80 is poor, with each check as a share with its 95% range and the last four weeks.
+- **Trust note**: a What changed finding whose shipments are more than 30% on carriers scoring under 80 says its figures rest mostly on poor data.
+- The simulator's unreported steps show up as missing steps, as they should.
+- Defined as `dataQuality` in `kernel/metrics.ts`. A step in the Analytics tour.
+- Tests: `dqtest` (14 assertions) and `dataquality.spec.ts`.
+
+## 0.52.0 – what changed this week (2026-12-17)
+
+Published artifact version: `1797537157-ef12`. Closes #201.
+
+- **Analytics → What changed.** Every testable measure (on time, median delivery against plan, exceptions per shipment, cost per kg, emission intensity) for the whole book and each client, lane, carrier, mode, origin, destination and carrier on a lane, over the last 7 days against the 28 before. Findings need a real change by `change()` and must also pass a false discovery control (Benjamini-Hochberg at 10%), since hundreds of slices are tested at once.
+- **Ranked** by shipments in the slice times the size of the change; each finding gives both periods with ranges and counts, what it means in its own terms (late deliveries, hours, exceptions, rupees internal, CO2e as an estimate), opens Explain on its measure and lists the shipments behind it.
+- **Folding**: a wider finding whose change disappears once a narrower finding's shipments are taken out is shown as explained by it, trying the narrowest first, so the whole book getting later is credited to the carrier on the lane that caused it.
+- **`change()` now tests ratios** that name a per-shipment value (`testOn`): exceptions per shipment, cost per kg and emission intensity were 'moves with volume and mix' and now get real verdicts in Explore and Explain too. When fewer than 8 shipments differ from the most common value (most shipments with no exception, say), the verdict is 'too few shipments to say' rather than a test the approximation cannot support.
+- Defined as `whatChanged` in `kernel/metrics.ts`. A step in the Analytics tour.
+- Tests: `changestest` (15 assertions) and `changes.spec.ts`.
+
 ## Container choice (2026-12-17, third builder)
 
 Closes #180.

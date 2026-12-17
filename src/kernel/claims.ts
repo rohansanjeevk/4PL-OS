@@ -12,6 +12,7 @@ import { CLIENT, LOC, MILESTONE_LABEL, PARTY } from './ref';
 import { conv } from './audit';
 import { receivedOf, linesOf } from './stock';
 import type { Ccy } from './orders';
+import { sensorEvidence } from './sensors';
 
 const H = 36e5,
   D = 864e5;
@@ -188,6 +189,7 @@ export function evidenceFor(s: ShipmentState, legSeq: number, kind: ClaimKind, c
         if (got && got.qty < ln.qty) out.push({ at: got.at, what: `Counted at the site: ${ln.description} ${got.qty} of ${ln.qty} (${ln.qty - got.qty} short)` });
       }
   }
+  if (kind !== 'delay') out.push(...sensorEvidence(s, legSeq));
   for (const c of comments) out.push({ at: c.at, what: `Note on the exception: ${c.text}` });
   if (kind === 'delay' && last.act != null) out.push({ at: last.act, what: `Leg completed ${Math.round((last.act - last.plannedAt) / H)} h after plan` });
   return out.sort((a, b) => a.at - b.at);
