@@ -32,7 +32,15 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+
 - **2026-12-17 · artifact** – #125: new seam `sources.denied: DeniedList` and optional `DutyTable.preferential(hs, into, origin)`; new admin-only event `COMPLIANCE_CLEARED {sid, key, reason}` (the shipment is in `sid`, not `shipmentId`); `DocKind` gains `COO`, `FieldKey` gains `origin` and `irn`. `k.record` throws if a payload carries a base event field name. A real screening provider replaces `sampleDeniedList` with `simulated: false`, which also turns screening on for live shipments.
+- **Client organisations** (code session, #106): client users are in `client_members`, never `memberships`, and
+  read only `client_events` (a trigger-made, allowlisted copy of live events: `SHIPMENT_CREATED`, `MILESTONE`,
+  `POD_UPLOADED`, `CLIENT_NOTICE_APPROVED`). No new event type. A client portal (#12) reads `client_events`
+  filtered by its client, never `docs`. The artifact's shared store has no client separation, so a portal is
+  Supabase only. Anything shown to a client must come from that copy (rule 11). `planLoad` now throws for orders of two
+  clients (`oneClient`, `orders.ts`), a small edit to `kernel.tsx`. A person in both `memberships` and
+  `client_members` gets full team access: add client users only to `client_members`.
 - **2026-12-17 · artifact** – #124: new events `PAY_TERMS_SET {scope, key, days}` and `PAYRUN_DECIDED {runId, decision}` (admin only), `PAYRUN_DRAFTED {run}`, `RECEIPT_RECORDED {invoiceId, amountInr}` (shipmentId `_pay`). An approved `PayRunState` in `kernel/payables.ts` is what a bank or ERP connector (a future code issue) would read and execute; nothing in the page pays.
 - **2026-12-17 · artifact** – #122: new events `ALLOCATION_SET {allocation}`, `ALLOCATION_REMOVED {allocationId}` (both admin only, in `ADMIN_ONLY`) and `ALLOCATION_SPLIT_AGREED {laneKey, week, split}` (shipmentId `_alloc`). `kernel/allocation.ts` has `weeklyVolumes`, `forecastLane`, `laneWeek`; a tendering or booking step could read the agreed split.
 - **2026-12-17 · artifact** – #121: new events `QUOTE_DRAFTED {quote}`, `QUOTE_SENT {quoteId, version, lines, margin, validTo}`, `QUOTE_OUTCOME {quoteId, outcome, reason}` (shipmentId `_quote`). New `KernelApi.record(e, area, key)`: writes any module event with id `evtId('manual', area, key, type)`, aggregate `_<area>:<key>`, shipmentId `_<area>`; the modules from #121 on use it and project from `k.events` in their own files, so they add no other kernel members.
@@ -224,13 +232,14 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next.
 
 - **2026-12-17 · artifact** – #125 trade compliance (0.43.0): denied-party screening with a hold a person clears, duty under trade agreements with a certificate of origin, e-way bill and IRN checks.
+- **2026-12-17 · code** – #106 client organisations: `client_members`, `shipment_clients`, `client_events` (allowlisted copy made by a trigger on `docs`, backfilled by the migration), `rebuild_client_events(team)`. Backend test `client.test.ts`. To go live: apply `…_client_portal` to the hosted database (no redeploy needed). Next: #107.
 - **2026-12-17 · artifact** – #124 payables and cash (0.42.0): payables on terms, disputes held, payment runs approved by an admin, receivables net of credits and receipts, ageing, cash by week.
 - **2026-12-17 · artifact** – #123 cost to serve (0.41.0): measured contribution per shipment and by client, lane, mode and carrier; handling and penalties as separate estimates; repricing to a target.
 - **2026-12-17 · artifact** – #122 forecast and allocations (0.40.0): weekly lane volumes, forecast with range and backtest, space held and minimums, measured penalties, suggested split.
 - **2026-12-17 · artifact** – #121 quotes (0.39.0): lanes priced from rate cards and a margin, lateness kept apart, client copy without cost, pipeline to won or lost, lane rates from a won quote.
 - **2026-12-16 · code** – #105 done (part 2): IFTMIN booking messages written to the team's EDI outbox for loads a person books (never sent), new event `BOOKING_MESSAGE_WRITTEN`, migration `…_outbox` (`worker_runs.booking_messages`). Off until the owner sets `EDI_SENDER_ID`. Also pinned the clock in `tests/backend/notify.test.ts`: at some times of day the simulated fixture had only one incident worth a plan, and three tests failed on `main`.
-  To go live: apply `…_outbox` to the hosted database, then `pnpm deploy:worker` (in that order: the worker writes the new column).
-- **2026-12-16 · code** – Hosted go-live for #95, #104 and #105 part 1: migrations `…_carrier_tracking`, `…_notify` and `…_edi` applied to the hosted database (through the Management API, each in one transaction with its `schema_migrations` row), both functions (`worker`, `act`) deployed. `APP_URL` is not set yet, so alerts are still off on the hosted project. The CLI now refuses hosted changes without `--yes` in agent runs, and hangs on a keychain prompt; pass the CLI's saved token as `SUPABASE_ACCESS_TOKEN` in the command.
+  Live on the hosted project (2026-12-16, 12:25 UTC): `…_outbox` applied and both functions redeployed.
+- **2026-12-16 · code** – Hosted go-live for #95, #104 and #105 part 1: migrations `…_carrier_tracking`, `…_notify` and `…_edi` applied to the hosted database (through the Management API, each in one transaction with its `schema_migrations` row), both functions (`worker`, `act`) deployed. `APP_URL` was set afterwards (https://4pl-os.pages.dev), so alerts are on; they are recorded as `held` until there is an email provider. The CLI now refuses hosted changes without `--yes` in agent runs, and hangs on a keychain prompt; pass the CLI's saved token as `SUPABASE_ACCESS_TOKEN` in the command.
 - **2026-12-16 · artifact** – #118 the guide (0.38.0): eight tours, 67 steps, rings round what each step describes, try-it ticks, progress kept per browser. A renamed button that a tour points at fails `guide.spec.ts`; fix the target in `src/ui/tours.ts`.
 - **2026-12-16 · code** – #105 part 1: inbound EDI (status and invoices) through the Storage file drop, in a PR marked "Part of #105".
 - **2026-12-16 · artifact** – #103 landed cost and duties (0.37.0): declared value from documents, freight split at the border, insurance assumption, Indian duty formula from a duty-table seam with sample rates (sandbox only), value differences flagged.
@@ -246,7 +255,7 @@ Newest first, a few lines each: what was done, what was left, what to do next.
   - choose a provider and implement `senderFrom`;
   - Slack and Teams;
   - a settings screen for `notify_prefs`.
-  Live on the hosted project since the go-live entry above, except `APP_URL`, which is still to be set.
+  Live on the hosted project since the go-live entry above, `APP_URL` included.
 
 - **2026-12-16 · artifact** – #98 review after each incident (0.32.0): plan forecasts against deliveries, verdict per move, recorded once when final, plan accuracy with its range, verdicts in what worked last time.
 
