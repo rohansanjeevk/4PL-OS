@@ -12,6 +12,7 @@ Closes #177.
 - **Inputs**: doors, slots, hours and free time from the site's dock setup (#129); arrival spread and time on the door from the site's gate times of the last 90 days once there are 30, typical figures otherwise, said on screen. The peak day is the busiest of the last 30 days plus a quarter, or 9 in 10 slots with nothing recorded, and can be changed. Yard spots, gate lanes and yard movers are entered per site (`YARD_SETUP_SET`), typical until then.
 - Simulated figures are labelled and never added to the measured waiting and detention. Defined as `yardTwin` in `kernel/metrics.ts`. A step in the Setup tour.
 - Tests: `yardtest` (32 assertions, including a worked queue at one door) and `yard.spec.ts`.
+
 ## Pathways to a client's carbon target (2026-12-17, fourth builder)
 
 Closes #183. Both forms of the product.
