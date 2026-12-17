@@ -134,6 +134,12 @@ Closes #184.
 - The twin now keeps the cost of lateness in each future, so the stress test gives a range on cost too
   (`StressResult.exposureRange`). The ops room's rule for a move worth making is shared as `worthByRule`.
   Figure defined once as `scenarioImpact`; tests in `scenariotest` and `tests/browser/scenario.spec.ts`.
+## Weekly digests per role (#211) (2026-12-17)
+
+Closes #211.
+
+- Analytics → Digests: the weekly digest for operations, account managers and leadership, previewed in the app. It is built by rules from the KPI tree's top measures, what changed this week, targets at risk and data quality, each line with its figures and range, and opens the screen it comes from. Operations sees carriers, lanes and places; account managers see clients and the book, with nothing internal; leadership sees everything, cost included. Claude can word it as a message, and a wording that brings in a figure not in the digest is refused. Sending by email, Slack or Teams is a code-session follow-up through the alert channels.
+
 ## Lane heatmaps on the globe (#210) (2026-12-17)
 
 Closes #210.
