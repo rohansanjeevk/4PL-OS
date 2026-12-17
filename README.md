@@ -484,8 +484,10 @@ Authorization: Bearer <your Supabase access token, or a feed key>
   team key only to someone you would add as a viewer; anyone outside the team gets a client key. A key lasts 1 to 730 days (365 by default), records when it was last used
   (`feed_keys_list(team)`) and stops working at once when revoked (`revoke_feed_key(id)`); a revoked, expired or
   unknown key gets 401. The function checks the key through security-definer database functions that return
-  only what its scope allows, so it still holds no key but the public one. Until the admin screen (#191) is built,
-  make a key in the Supabase SQL editor, e.g. `select create_feed_key('<team id>', 'Power BI', 'team');`. In
+  only what its scope allows, so it still holds no key but the public one. An admin makes, copies and revokes
+  keys in **Sim & data → Feed keys for Power BI** (#191): the key is shown once, the list shows when each was last
+  used, and the feed address is there to copy. The SQL editor still works, e.g.
+  `select create_feed_key('<team id>', 'Power BI', 'team');`. In
   Power BI: Get data → Web → Advanced, the feed URL with `table=…&format=csv`, and an `Authorization` header
   of `Bearer fk_…`.
 - **Live only.** Practice data from the sandbox never enters. Emissions are labelled as estimates, and the
