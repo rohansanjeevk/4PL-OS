@@ -143,6 +143,7 @@ export type KernelEvent =
   | (Base & import('./returns').ReturnEvent)
   | (Base & import('./onboarding').OnboardingEvent)
   | (Base & import('./whtwin').WhEvent)
+  | (Base & import('./slotting').SlotEvent)
   | (Base & import('./instructions').InstructionEvent)
   | (Base & {
       type: 'EXC_RESOLVE';
