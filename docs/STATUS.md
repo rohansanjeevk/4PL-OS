@@ -48,6 +48,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
   securing checklist; `LoadState.securing` maps line keys to who ticked them. New pure `kernel/securing.ts`
   (`planSecuring(plan, modes)`, `CTU_ACCEL`, `laneModes`), metric `securingForce`. No new `KernelApi` member.
   Test `securetest`, browser test `securing.spec.ts`. No migration.
+- **2026-12-17 · artifact** – #204: new pure `kernel/mforecast.ts` (`series`, `forecast`, `bySlice`, `weekOf`); no new events. #205 (targets) builds on `forecast`.
 - **2026-12-17 · artifact** – #203: new pure `kernel/dataquality.ts` (`dataQuality`, `trust`); no new events. A `Finding` from `kernel/changes.ts` gains `all` (every shipment in the slice this week).
 - **2026-12-17 · artifact** – #201: `Measure` gains optional `testOn(row)`; `change()` tests a ratio with `testOn` by ranks and returns `few` when under 8 shipments differ from the most common value. New pure `kernel/changes.ts` (`scan`, `bh`, `headline`); no new events.
 - **2026-12-17 · third builder** – #180 container choice (pull request). **New event** `LOAD_EQUIPMENT_SET`
@@ -309,6 +310,7 @@ Newest first, a few lines each: what was done, what was left, what to do next.
 - **2026-12-18 · fourth builder** – #184 scenario room: describe a disruption, check the settings, run it with ranges and the ops room's moves, save and compare. Browser spec runs first in CI. Still open from this builder: #193 daily briefing and #196 carbon pathways.
 - **2026-12-18 · agent team** – #179 load securing against the CTU Code: forces per direction from the Code's accelerations, gaps, battens, dunnage bags, straps and tipping with the rule behind each line, and a checklist the loader ticks. Photos wait for the driver link (#152).
 - **2026-12-18 · code** – #186 cargo sensors: readings, limits, excursion exceptions, claim evidence and the `sensors` ingest function (generic JSON). Not live on hosted until its migration is applied and `sensors` deployed (owner's approval). Next: #187, #188, #189.
+- **2026-12-17 · artifact** – #204 forecasts for every measure (0.54.0): 8 weeks ahead per measure and slice, ranges from past errors, coverage shown.
 - **2026-12-17 · artifact** – #203 data quality score (0.53.0): five checks per carrier, source and client against their chances, a score with ranges and trend, and a trust note on findings.
 - **2026-12-17 · artifact** – #201 what changed this week (0.52.0): a scan of every testable measure and slice with a false discovery control, wider changes folded under the narrower one that explains them; ratios now tested.
 - **2026-12-17 · third builder** – #180 container choice: options priced from rate cards, the cheapest that fits, a load's container set before tendering, LCL carried through quotes, packing and audit. #173 feed keys went to the code session (#192).
