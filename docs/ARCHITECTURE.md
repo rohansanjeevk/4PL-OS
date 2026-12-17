@@ -64,6 +64,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `inventory.ts` | Stock by site: positions from counts, receipts and dispatches, the rate of use and days of cover, inbound with its arrival range, transfer and replenishment suggestions, site capacity, sample stock for the sandbox |
 | `docks.ts` | Dock appointments: site setups, slots on the site's clock, bookings and moves checked in code, gate times, waiting and detention, proposals when the ETA moves, the day view, sample records |
 | `onboarding.ts` | Partner documents with expiry, the carrier block and its lift, onboarding checklists, supplier performance, sample documents |
+| `whtwin.ts` | Warehouse twin: site layout and roster, a minute-by-minute day with docks and staging as limits, 30 runs with ranges, what-ifs, sizing from stock records, sample setups |
 | `client.ts` | Client updates: the client-safe tracking view, delay notices due, rule drafts and the fact check on rewrites, the weekly summary |
 | `docs.ts` | Shipping documents: rule and Claude readers with checked passages, differences from the booking, the DOC_MISMATCH exception |
 | `chain.ts` | Tamper evidence: per-shipment SHA-256 chains, seals, verification naming the first broken link, proof export |

@@ -2,6 +2,18 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.49.0 – warehouse twin (2026-12-17)
+
+Published artifact version: `1797534598-5760`. Closes #174.
+
+- **Network → Warehouse twin.** One day at a site simulated minute by minute: trucks unloaded at docks into staging, pallets put away, order lines picked, orders packed and loaded onto outbound trucks by their cut-off. People work a step only while rostered; a truck being unloaded or loaded holds a dock; staging holds received pallets and packed orders, and when full it stops unloading and packing.
+- **Results with ranges** over 30 runs: orders loaded by their cut-off, the busiest step and when its queue passes an hour of work, people and dock use, staging at its fullest and minutes it blocked work, truck waits, and units done per hour by step.
+- **What-ifs** run beside the plan: another shift, people added per step, fast movers near the dock (the busiest fifth of items in the nearest fifth of locations), and volume, with a peak-day button.
+- **Layout and roster** per site (docks, staging, aisles and bays, minutes per unit at each step, people per step per shift), entered by a person. Typical pace figures are used until the site's own are entered, and the screen says so. Team workload (#132) measures exceptions handled, not warehouse tasks, so it does not supply these paces.
+- The day's volume is sized from the site's stock records (#127) at 12 units a line and 48 a pallet, with the share of picks on the busiest items, or typical volumes where there are none. Everything on the screen is labelled simulated; sample layouts in the sandbox are marked as sample.
+- Defined as `warehouseTwin` in `kernel/metrics.ts`. A step in the Setup tour.
+- Tests: `whtwintest` (22 assertions) and `warehouse.spec.ts`.
+
 ## Client portal (2026-12-17, third builder)
 
 Part of #12: the client half. Standalone only, signed in to Supabase; the Claude artifact has no client users.
