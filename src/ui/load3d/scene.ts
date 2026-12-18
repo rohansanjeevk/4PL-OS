@@ -57,7 +57,11 @@ export class LoadScene {
     this.dirty = true;
   }
 
+  private releasePallet?: () => void;
+
   private clear() {
+    this.releasePallet?.();
+    this.releasePallet = undefined;
     this.unitGroup.traverse((o) => {
       const m = o as THREE.Mesh;
       m.geometry?.dispose?.();
@@ -99,6 +103,26 @@ export class LoadScene {
       this.boxes.push(m);
       this.edges.push(e);
     });
+    // Keep the step controls, outline and plan colours, even while the model loads.
+    const boxes = this.boxes;
+    if (u.boxes.some(p => p.box.pack.kind === 'pallet')) {
+      void import('../freight/models').then(({ models }) => models(this.renderer, ['pallet'])).then(asset => {
+        if (boxes !== this.boxes) return asset.dispose();
+        this.releasePallet = asset.dispose;
+        u.boxes.forEach((p, i) => {
+          if (p.box.pack.kind !== 'pallet') return;
+          const mesh = boxes[i];
+          mesh.geometry.dispose();
+          mesh.geometry = asset.geometry.pallet;
+          mesh.scale.set(p.l - 0.01, p.h - 0.01, p.w - 0.01);
+          mesh.position.y = p.z + 0.005;
+          const material = mesh.material as THREE.MeshLambertMaterial;
+          material.map = asset.map;
+          material.needsUpdate = true;
+        });
+        this.dirty = true;
+      }).catch(() => { /* The original sized boxes remain usable offline. */ });
+    }
     // look from the doors, a little above and to the side
     const r = Math.max(s.l, s.w * 2, s.h * 2);
     this.controls.target.set(s.l / 2, s.h / 3, s.w / 2);

@@ -92,6 +92,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `optimise.ts` | Exact optimisation with HiGHS (#313): network design as a mixed-integer model (open facilities, one compliant route per flow, carbon cap); gap to the search and the cost of each limit; the search is the fallback |
 | `client.ts` | Client updates: the client-safe tracking view, delay notices due, rule drafts and the fact check on rewrites, the weekly summary |
 | `docs.ts` | Shipping documents: rule and Claude readers with checked passages, differences from the booking, the DOC_MISMATCH exception |
+| `docread.ts`, `docscan.ts` | Documents read in the browser (#314): PDF.js text and Tesseract OCR from files in the page's own folder (`vendor/`, copied by `scripts/vendor.mjs`), rules into fields with a confidence each, Claude as checker only; confirmed fields go to the intake inbox and freight audit |
 | `chain.ts` | Tamper evidence: per-shipment SHA-256 chains, seals, verification naming the first broken link, proof export |
 | `claims.ts` | Claims against carriers: evidence from the event log, notice and time-bar clocks by mode, recovered amounts into margin |
 | `promise.ts` | Delivery dates at a stated likelihood from the twin, the lever cost of an earlier date, and how quoted dates held |

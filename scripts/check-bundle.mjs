@@ -2,12 +2,14 @@
 // - index.html at the top, at most 256 files, none over 32 MiB, no name starting with _ or . (the publishing limits);
 // - every file the page or its scripts refer to is in the folder, by a relative path (Claude serves the
 //   artifact under a sub-path, so "/x.js" would miss);
+// - the document readers' files (scripts/vendor.mjs, #314) are in the folder;
 // - no script or stylesheet from an outside address other than the few listed in bundle-hosts.mjs.
 //   node scripts/check-bundle.mjs [folder]
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { ALLOWED_HOSTS } from './bundle-hosts.mjs';
+import { VENDOR } from './vendor.mjs';
 
 const dir = process.argv[2] ?? 'artifact';
 if (!existsSync(join(dir, 'index.html'))) {
@@ -28,6 +30,8 @@ for (const f of files) {
   const size = statSync(join(dir, f)).size;
   if (size > MAX_BYTES) problems.push(`${f} is ${Math.round(size / 1048576)} MiB: at most 32 MiB a file`);
 }
+
+for (const [to] of VENDOR) if (!have.has(to)) problems.push(`${to} is missing: build:artifact copies it with scripts/vendor.mjs`);
 
 const html = readFileSync(join(dir, 'index.html'), 'utf8');
 const first = [];
