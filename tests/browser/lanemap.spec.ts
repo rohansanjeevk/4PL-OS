@@ -28,6 +28,9 @@ test('lanes map: lanes and sites on a bundled basemap, with no outside request',
   const map = page.getByTestId('lane-map');
   await expect(map).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
   await expect(map.locator('canvas')).toBeVisible();
+  // the map fills its pane: MapLibre's stylesheet once left it 0 px tall, a blank area (#366)
+  const box = await map.boundingBox();
+  expect(box && box.height > 300 && box.width > 300, `map box ${JSON.stringify(box)}`).toBeTruthy();
   await expect(page.getByTestId('lanemap-summary')).toContainText(/\d+ lanes? · \d+ sites? in use of \d+ in the catalogue/);
   await expect(page.getByRole('table', { name: 'Lanes' })).toContainText('Ocean');
   await expect(page.getByTestId('lanemap-note')).toContainText('Simulated');
