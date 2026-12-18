@@ -2,6 +2,9 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## SheetJS ships with the repo (#331) (2026-12-18, artifact)
+
+Closes #331. The `xlsx` 0.20.3 package is committed as `vendor-pkgs/xlsx-0.20.3.tgz` and installed from there, so `pnpm install` no longer needs `cdn.sheetjs.com`. The tarball's integrity matches the earlier lockfile entry, so the code is unchanged.
 ## 0.78.0 · Network design proven exactly with HiGHS (2026-12-18)
 
 Closes #313.
@@ -15,6 +18,9 @@ The workbench can run on DuckDB, loaded only when chosen (about 8 MB, once per p
 ## Claude reply checks tested; an unclear classifier is an estimate (#352) (2026-12-18, agent team)
 
 Closes #352. New asserting `tests/logic/aitest.ts` runs `kernel/ai.ts` against a stand-in for Claude. A milestone Claude reads from a document is an actual time only when its reply says ACT, in any letter case; anything else is an estimate, flagged in Intake (it was posted as an actual time). An estimated delivery is no longer proof of delivery. A confidence that is not a number counts as 0.5 instead of NaN.
+## Tests for the promotion gate, step times and SLA clocks (#349) (2026-12-18, agent team)
+
+Closes #349. New asserting `tests/logic/gatetest.ts`: `pairedConfidence`, `f1Confidence`, `requiredMargin`, `passes`, `lift` and `validateCode` in the frozen harness, `predictedAt` and the SLA due times. No behaviour changed.
 ## Architecture notes brought up to date (#345) (2026-12-18, agent team)
 
 Closes #345. `docs/ARCHITECTURE.md` now lists every kernel file (sheets, lanes map, search by meaning, the learned arrival-time model and 11 older ones), the seams table names the standalone providers, and the self-evolution note covers the final set. `THIRD_PARTY_NOTICES.md` gives the OCR data's current file name.
