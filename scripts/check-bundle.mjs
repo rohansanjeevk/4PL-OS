@@ -1,6 +1,7 @@
 // Checks the artifact folder that `pnpm build:artifact` writes (#309), as Claude needs it:
 // - index.html at the top, at most 256 files, none over 32 MiB, at most 64 MiB in all (#357), no name starting with
 //   _ or . (the publishing limits);
+// - every file ends in an extension the artifact service serves (#359: .drc and .ktx2 were refused);
 // - every file the page or its scripts refer to is in the folder, by a relative path (Claude serves the
 //   artifact under a sub-path, so "/x.js" would miss);
 // - the document readers' files (scripts/vendor.mjs, #314) are in the folder;
@@ -26,6 +27,13 @@ const problems = [];
 
 for (const f of files) {
   if (f.split(/[\\/]/).some((part) => part.startsWith('_') || part.startsWith('.'))) problems.push(`${f}: names starting with _ or . cannot be published`);
+}
+// Extensions the artifact service is known to serve. Anything else (.drc, .ktx2, .gz, .onnx…) is refused at
+// publish time, so a binary the page fetches as bytes ships with a .wasm name instead (#326, #359).
+const SERVED = new Set(['html', 'js', 'mjs', 'css', 'wasm', 'txt', 'json', 'svg', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'ico', 'woff', 'woff2']);
+for (const f of files) {
+  const ext = f.includes('.') ? f.slice(f.lastIndexOf('.') + 1).toLowerCase() : '';
+  if (!SERVED.has(ext)) problems.push(`${f}: .${ext || '(none)'} is not served by the artifact service; ship it under a served extension such as .wasm`);
 }
 if (files.length > MAX_FILES) problems.push(`${files.length} files: at most ${MAX_FILES} can be published`);
 for (const f of files) {

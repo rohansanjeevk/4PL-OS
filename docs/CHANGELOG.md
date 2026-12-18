@@ -2,6 +2,9 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 3D models ship under a served extension (#359) (2026-12-18, artifact)
+
+Closes #359. The artifact service refused the publish because it does not serve `.drc` or `.ktx2`. The five Draco models and the KTX2 texture from #318 are now `*.drc.wasm` and `paint.ktx2.wasm` in `src/ui/freight/`, so the build emits `.wasm` names; the loaders read the same bytes. `pnpm check:bundle` now fails on any file whose extension is not on the served list, so CI catches this before a publish.
 ## check:bundle enforces the 64 MiB publish limit (#357) (2026-12-18, agent team)
 
 Closes #357. `pnpm check:bundle` adds up every file in the artifact folder. It fails over 64 MiB, naming the largest files, and on a pass it prints how much room is left. New asserting `tests/logic/bundlelimittest.ts`.
