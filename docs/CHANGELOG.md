@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Missing replies (2026-12-18, Codex)
+
+#269 shows the best fallback when nobody responds by the chosen stop time and how likely a reply must be to cover checking costs.
+
 ## Reply reliability (2026-12-18, Codex)
 
 #267 lets operators test inaccurate confirmations and see the best choice after either reply in Decision Intelligence.

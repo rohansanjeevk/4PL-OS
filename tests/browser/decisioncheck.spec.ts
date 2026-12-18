@@ -17,7 +17,7 @@ test('a draft recovery plan compares checking first with deciding now', async ({
   const row = panel.locator('details').first();
   await row.getByLabel('Chance the prerequisite holds').fill('50');
   await row.getByLabel('Cost of checking').fill('0');
-  await row.getByLabel('Time to a reply').fill('10');
+  await row.getByLabel('Stop waiting after').fill('10');
   const cutoff = row.getByLabel('Time left to commit');
   await cutoff.fill('10');
   await expect(row).toContainText('No time to act');
@@ -25,6 +25,11 @@ test('a draft recovery plan compares checking first with deciding now', async ({
   await expect(row).toContainText('20 min left');
   await expect(row).toContainText('Break-even cost');
   await expect(main).toContainText('Awaiting your decision');
+  const response = row.getByLabel('Chance of a reply by then');
+  await response.fill('0');
+  await expect(row).toContainText('If nobody replies by 10 min');
+  await expect(row).toContainText('Checking adds no net value');
+  await response.fill('100');
   await row.getByLabel('Yes replies when the prerequisite holds').fill('50');
   await row.getByLabel('Yes replies when it fails').fill('50');
   await expect(row).toContainText('Checking adds no net value');
