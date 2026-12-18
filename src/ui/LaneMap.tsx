@@ -356,9 +356,9 @@ export function LaneMap() {
                   {net.sites
                     .filter((x) => x.tracked + x.wider > 0)
                     .map((x) => (
-                      <tr key={x.id} className="cursor-pointer border-t border-line2 hover:bg-hover" onClick={() => openSite(x.id)}>
+                      <tr key={x.id} className="border-t border-line2 hover:bg-hover">
                         <td className="py-1 pr-2">
-                          <button type="button" className="text-left" onClick={(e) => (e.stopPropagation(), openSite(x.id))}>
+                          <button type="button" className="text-left hover:underline" onClick={() => openSite(x.id)}>
                             {x.name}
                           </button>
                           <div className="text-[11.5px] text-muted">{KIND_LABEL[x.kind]}</div>
@@ -384,7 +384,7 @@ function SiteClose({ close, onBack, onLane, onShipment, pick }: { close: NonNull
   const ids = (list: string[], label: string) => (
     <div className="mb-3" aria-label={label}>
       <div className="mb-1 font-semibold">
-        {label}: {list.length.toLocaleString('en')}
+        {label}: {plural(list.length, 'shipment')}
       </div>
       {list.length === 0 ? (
         <div className="text-muted">None at this time.</div>
