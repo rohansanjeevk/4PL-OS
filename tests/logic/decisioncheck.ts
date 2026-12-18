@@ -22,4 +22,16 @@ ok('no time to act at or past cutoff', check(40, 0, 10)?.status === 'late' && ch
 ok('bad assumptions never produce a recommendation', [check(-1), check(101), check(NaN), check(50, -1), check(50, 0, -1), check(50, Infinity)].every((v) => v === null));
 ok('value stays within the ceiling for every whole percent', Array.from({ length: 101 }, (_, i) => check(i)).every((r) =>
   r?.status === 'ready' && r.gross >= 0 && r.gross <= 240));
+const noisy = (hit: number, falseAlarm: number) => valueOfCheck(move, {
+  chance: 50, overhead: 10, replyMinutes: 1, cutoffMinutes: 10, hit, falseAlarm,
+});
+const mixed = noisy(80, 20);
+ok('unreliable replies reduce the value', mixed?.status === 'ready' && mixed.net === 90 && mixed.yes === 'commit' && mixed.no === 'skip');
+const blind = noisy(50, 50);
+ok('a random reply adds no information', blind?.status === 'ready' && blind.net === -10 && blind.yes === blind.no);
+const inverse = noisy(0, 100);
+ok('an inverted signal reverses the choices', inverse?.status === 'ready' && inverse.no === 'commit' && inverse.yes === 'skip');
+const silent = noisy(0, 0);
+ok('a reply with zero probability is marked impossible', silent?.status === 'ready' && silent.yes === 'impossible');
+ok('invalid rates are rejected', !noisy(101, 0) && !noisy(90, NaN));
 done();
