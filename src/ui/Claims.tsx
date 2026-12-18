@@ -7,7 +7,7 @@ import { CLAIM_WARNING_HOURS, urgentClaims, KIND_LABEL, pendingClocks, evidenceF
 import type { Ccy } from '@/kernel/orders';
 import type { ExceptionState, ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
-import { Btn, cx, Empty } from './bits';
+import { Btn, cx, Empty, useDialog } from './bits';
 import { abs, day } from './format';
 
 const money = (v: number, c: Ccy) => new Intl.NumberFormat(c === 'INR' ? 'en-IN' : 'en-GB', { style: 'currency', currency: c, maximumFractionDigits: 0 }).format(v);
@@ -214,6 +214,7 @@ function ClaimPanel({ c, onShip, onClosed }: { c: ClaimState; onClosed: () => vo
 
 /** Opening a claim, from an exception, from the count at delivery, or by hand. */
 export function OpenClaim({ s, x, kind: kind0, onClose, onOpened }: { s: ShipmentState; x?: ExceptionState; kind?: ClaimKind; onClose: () => void; onOpened?: (id: string) => void }) {
+  const dialog = useDialog(onClose); // focus stays inside, Escape closes, focus returns (#347)
   const k = useKernel();
   const short = shortages(s);
   const defaultLeg = x?.legSeq && s.legs.some((l) => l.seq === x.legSeq) ? x.legSeq : s.legs[s.legs.length - 1].seq;
@@ -232,7 +233,7 @@ export function OpenClaim({ s, x, kind: kind0, onClose, onOpened }: { s: Shipmen
   const valid = claimedAmount !== null && desc.trim().length > 3 && (!own || (Number(nd) > 0 && Number(bd) > 0));
   return (
     <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/35 p-4 md:p-10" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-label="Open a claim" className="w-full max-w-[640px] rounded-[6px] border border-line bg-panel shadow-xl">
+      <div ref={dialog} tabIndex={-1} aria-modal="true" role="dialog" aria-label="Open a claim" className="w-full max-w-[640px] rounded-[6px] border border-line bg-panel shadow-xl">
         <div className="flex items-center justify-between border-b border-line px-4 py-3">
           <h2 className="text-[15px] font-semibold">Open a claim · {s.plan.ref}</h2>
           <button onClick={onClose} className="rounded-[4px] px-2 py-1 text-muted hover:bg-hover" aria-label="Close">

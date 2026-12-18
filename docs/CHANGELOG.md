@@ -35,6 +35,9 @@ Closes #332. These four now load from `src/ui/screens.tsx` the first time they o
 ## Artifact folder: only the Draco decoder files in use (#339) (2026-12-18, agent team)
 
 Closes #339. A trimmed copy of three's DRACOLoader (`src/ui/freight/DRACOLoader.js`, MIT) names only the WebAssembly decoder and its wrapper; package.json "alias" and vite.config.ts send every import of three's loader to it, including openflow3d's optional one. The decoder for browsers without WebAssembly, the glTF variant and two rewritten wrappers leave the folder. Test: `tests/logic/dracotest.ts` decodes every shipped model with the shipped decoder.
+## Dialogs and the keyboard (#347) (2026-12-18, agent team)
+
+Closes #347. One hook, `useDialog` in `src/ui/bits.tsx`, for the shortcuts sheet, command palette, Ask the OS, search by meaning, new shipment, Open a claim, the escalation draft and the Orders dialogs. When a dialog opens, focus moves inside it and Tab stays there. Escape closes the dialog and no longer also closes the shipment drawer behind it, and focus goes back to the control that opened it. Each dialog is marked `aria-modal`. Test: `tests/browser/dialogs.spec.ts`.
 
 ## Check the load after each delivery (#327)
 
