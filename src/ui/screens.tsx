@@ -22,6 +22,8 @@ export const Intake = on(() => import('./Intake'), 'Intake');
 export const Network = on(() => import('./Network'), 'Network');
 export const SimData = on(() => import('./SimData'), 'SimData');
 export const Future = on(() => import('./Future'), 'Future');
+// Network → Lanes map (#316): MapLibre and its basemap arrive only when the tab is opened
+export const LaneMap = on(() => import('./LaneMap'), 'LaneMap');
 
 /** Shown for the moment a screen's file is on its way. */
 export function Loading({ children }: { children: ReactNode }) {
