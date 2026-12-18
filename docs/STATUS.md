@@ -29,6 +29,8 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #327 (Codex) adds `onwardLoads` in `pack3d.ts`. The 3D loading view reuses `measureStacks` after each delivery with cargo left in its planned position. Read only, no events, seam or KernelApi changes.
+
 - #318 (Codex) adds simulated dock and yard examples and pallet detail in 3D loading. Keep the local Draco and KTX2 assets together in the artifact folder. No event, seam or KernelApi changes.
 
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,

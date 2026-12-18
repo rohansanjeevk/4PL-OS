@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Check the load after each delivery (#327)
+
+Orders → Loading → 3D loading plan shows the remaining weight, centre of gravity and axle or container checks for each onward leg. Select a stop to inspect what stays on board, then show the full load again. The simulation assumes no rearrangement.
+
 ## OCR model served in the published artifact (2026-12-18)
 
 Closes #326.
