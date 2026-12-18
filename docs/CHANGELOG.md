@@ -12,6 +12,11 @@ Closes #317.
 - The order CSV import now shares the parser (`readOrders`) and lists every problem, not the first six.
 - SheetJS moves from npm `xlsx` 0.18.5 (prototype pollution and ReDoS advisories, and the OS now reads uploaded files with it) to 0.20.3 from SheetJS's own tarball URL (`cdn.sheetjs.com`, Apache-2.0); it is loaded on demand, as its own file (about 490 kB, 160 kB compressed), the first time a spreadsheet is read or written.
 - New `kernel/sheets.ts`, `ui/SheetImport.tsx`, `ui/xlsx.tsx`. Tests: `tests/logic/sheettest.ts`, `tests/browser/sheets.spec.ts`.
+## 0.73.0 · Simulations in background workers (2026-12-18)
+
+Closes #311.
+
+Heavy simulations run in a pool of background workers (`kernel/workers.ts`, up to four), so screens stay responsive and independent runs go in parallel. They include the warehouse twin's day and what-ifs, slotting's two days side by side, the automated warehouse's seeded hours and what-ifs, and the worst-outage search, now with several machines at once. The tasks are plain functions listed in `kernel/work/tasks.ts`; with no workers (tests, a worker that fails to start) the same function runs on the main thread, so figures are identical either way. The stress test's beam search stays on the main thread for now (it walks a model that is not plain data).
 
 ## 0.72.0 · The artifact as a folder; screens load when opened (2026-12-18)
 

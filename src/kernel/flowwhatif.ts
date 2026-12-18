@@ -150,24 +150,37 @@ export interface WorstSearch {
  * outages by the order lines left waiting, then by lines lost. A generator: it yields after each machine so a screen
  * stays responsive; the last value has done = true.
  */
-export function* searchOutages(o: AutoOptions, w: AutoWhatIf = {}, at = 600, duration = 1800, runs = 3, seconds = WHATIF_SECONDS): Generator<WorstSearch, WorstSearch> {
+/** The baseline runs an outage search compares against (one per seed). */
+export function outageBase(o: AutoOptions, w: AutoWhatIf = {}, runs = 3, seconds = WHATIF_SECONDS): Record<WhatIfFigure, number>[] {
   const bs = whatIfSpec(o, w);
-  const base = Array.from({ length: runs }, (_, r) => runOne(bs, o.seed + r, seconds));
-  const opts = applyAutoWhatIf(o, w).options;
-  const all = machines(opts);
+  return Array.from({ length: runs }, (_, r) => runOne(bs, o.seed + r, seconds));
+}
+/** One machine out, on the same seeds as `base`: lines left waiting and lines lost, seed by seed. */
+export function outageOne(o: AutoOptions, w: AutoWhatIf, outage: Outage, base: Record<WhatIfFigure, number>[], seconds = WHATIF_SECONDS): WorstOutage {
+  const spec = whatIfSpec(o, { ...w, outages: [...(w.outages ?? []), outage] });
+  const alt = base.map((_, r) => runOne(spec, o.seed + r, seconds));
+  const waiting = alt.map((x, r) => x['Order lines waiting for a station'] - base[r]['Order lines waiting for a station']);
+  const lost = alt.map((x, r) => base[r]['Lines picked per hour'] - x['Lines picked per hour']);
+  return { outage, name: partName(outage.target), waiting: spread('Lines left waiting', waiting), linesLost: spread('Lines lost per hour', lost), clear: waiting.every((x) => x > 0.5) || lost.every((x) => x > 0.5) };
+}
+/** The worst outages first: by lines left waiting, then lines lost; the top five. */
+export function rankOutages(found: WorstOutage[]): WorstOutage[] {
+  return [...found].sort((a, b) => b.waiting.mid - a.waiting.mid || b.linesLost.mid - a.linesLost.mid || a.outage.target.localeCompare(b.outage.target)).slice(0, 5);
+}
+/**
+ * Takes each machine out in turn (from `at` for `duration` seconds) on the same seeds as the baseline, and ranks the
+ * outages by the order lines left waiting, then by lines lost. A generator: it yields after each machine; the last
+ * value has done = true. The screen runs the same steps in background workers, several machines at once.
+ */
+export function* searchOutages(o: AutoOptions, w: AutoWhatIf = {}, at = 600, duration = 1800, runs = 3, seconds = WHATIF_SECONDS): Generator<WorstSearch, WorstSearch> {
+  const base = outageBase(o, w, runs, seconds);
+  const all = machines(applyAutoWhatIf(o, w).options);
   const found: WorstOutage[] = [];
-  const rank = () =>
-    [...found].sort((a, b) => b.waiting.mid - a.waiting.mid || b.linesLost.mid - a.linesLost.mid || a.outage.target.localeCompare(b.outage.target));
   for (let i = 0; i < all.length; i++) {
-    const outage: Outage = { target: all[i], at, duration };
-    const spec = whatIfSpec(o, { ...w, outages: [...(w.outages ?? []), outage] });
-    const alt = Array.from({ length: runs }, (_, r) => runOne(spec, o.seed + r, seconds));
-    const waiting = alt.map((x, r) => x['Order lines waiting for a station'] - base[r]['Order lines waiting for a station']);
-    const lost = alt.map((x, r) => base[r]['Lines picked per hour'] - x['Lines picked per hour']);
-    found.push({ outage, name: partName(outage.target), waiting: spread('Lines left waiting', waiting), linesLost: spread('Lines lost per hour', lost), clear: waiting.every((x) => x > 0.5) || lost.every((x) => x > 0.5) });
-    if (i < all.length - 1) yield { tried: i + 1, of: all.length, found: rank().slice(0, 5), done: false };
+    found.push(outageOne(o, w, { target: all[i], at, duration }, base, seconds));
+    if (i < all.length - 1) yield { tried: i + 1, of: all.length, found: rankOutages(found), done: false };
   }
-  return { tried: all.length, of: all.length, found: rank().slice(0, 5), done: true };
+  return { tried: all.length, of: all.length, found: rankOutages(found), done: true };
 }
 /** Runs the search to the end (tests and headless use). */
 export function worstOutages(o: AutoOptions, w: AutoWhatIf = {}, at = 600, duration = 1800, runs = 3, seconds = WHATIF_SECONDS): WorstSearch {
