@@ -1,7 +1,7 @@
 {
   "name": "4pl-os",
   "private": true,
-  "version": "0.77.0",
+  "version": "0.78.0",
   "type": "module",
   "scripts": {
     "dev": "node scripts/vendor.mjs public && vite",
@@ -62,6 +62,7 @@
     "d3-geo": "^3.1.2",
     "date-fns": "^4.4.0",
     "embla-carousel-react": "^8.6.0",
+    "highs": "1.16.0",
     "lucide-react": "^1.91.0",
     "maplibre-gl": "6.22.0",
     "next-themes": "^0.4.6",
@@ -112,6 +113,11 @@
   "alias": {
     "buffer": false,
     "buffer/": false,
+    "node:module": "./src/kernel/work/nodestub.ts",
+    "node:crypto": "./src/kernel/work/nodestub.ts",
+    "node:fs": "./src/kernel/work/nodestub.ts",
+    "node:path": "./src/kernel/work/nodestub.ts",
+    "node:url": "./src/kernel/work/nodestub.ts",
     "three/examples/jsm/loaders/DRACOLoader.js": "./src/ui/freight/DRACOLoader.js"
   },
   "@parcel/resolver-default": {

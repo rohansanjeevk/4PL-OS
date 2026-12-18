@@ -1,12 +1,14 @@
 // Twin → Network design (#181): the layout of gateways and DCs, and the route each flow takes, with the lowest
 // yearly cost within service and carbon limits, beside today's. Reads kernel/netdesign.ts; writes nothing and
 // changes nothing in the live network. Cost is internal.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { buildProblem, FIXED_INR, search, type Layout } from '@/kernel/netdesign';
 import { Def } from './Explore';
-import { cx, Empty } from './bits';
+import { Btn, cx, Empty } from './bits';
+import { runTask } from '@/kernel/workers';
+import { SOLVER, type NetworkOptimum } from '@/kernel/optimise';
 
 const inr = (v: number) => (Math.abs(v) >= 1e7 ? `₹${(v / 1e7).toFixed(2)} cr` : Math.abs(v) >= 1e5 ? `₹${(v / 1e5).toFixed(1)} lakh` : `₹${Math.round(v).toLocaleString('en-IN')}`);
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -30,11 +32,33 @@ export function NetDesign() {
   );
   const res = useMemo(() => search(built.problem, 3), [built]);
   const [pick, setPick] = useState(0);
+  // the exact optimum (#313), solved with HiGHS in a background worker when asked for
+  const [exact, setExact] = useState<NetworkOptimum | null>(null);
+  const [solving, setSolving] = useState(false);
+  const [solveErr, setSolveErr] = useState<string | null>(null);
+  useEffect(() => {
+    setExact(null);
+    setSolveErr(null);
+  }, [built]);
+  const prove = () => {
+    setSolving(true);
+    setSolveErr(null);
+    runTask('optimiseNetwork', built.problem, res.best[0]?.costInr ?? null)
+      .then(setExact)
+      .catch((e) => setSolveErr(`The solver could not run here (${(e as Error).message}); the search's options stand.`))
+      .finally(() => setSolving(false));
+  };
   const p = built.problem;
   const dc = OTHER_DEFINITIONS.designCost;
   const dt = OTHER_DEFINITIONS.designOnTime;
   const dco = OTHER_DEFINITIONS.designCo2;
-  const cols: { name: string; l: Layout }[] = [{ name: 'Today', l: res.current }, ...res.best.filter((l) => !(l.key === res.current.key && l.moved.length === 0)).map((l, i) => ({ name: `Option ${i + 1}`, l }))];
+  const opt = exact?.exact.layout;
+  const sameAsOption = (l: Layout) => !!opt && Math.abs(l.costInr - opt.costInr) <= 1;
+  const cols: { name: string; l: Layout }[] = [
+    { name: 'Today', l: res.current },
+    ...res.best.filter((l) => !(l.key === res.current.key && l.moved.length === 0)).map((l, i) => ({ name: `Option ${i + 1}${sameAsOption(l) && exact?.exact.status === 'optimal' ? ' (proven cheapest)' : ''}`, l })),
+  ];
+  if (opt && !cols.some((c) => sameAsOption(c.l))) cols.push({ name: exact!.exact.status === 'optimal' ? 'Optimum (HiGHS)' : 'Solver’s best (HiGHS)', l: opt });
   const chosen = cols[Math.min(pick, cols.length - 1)];
   const fac = (id: string) => p.facilities.find((f) => f.id === id)?.name ?? id;
   const closed = (l: Layout) => res.current.open.filter((x) => !l.open.includes(x));
@@ -91,6 +115,49 @@ export function NetDesign() {
                   : 'No layout keeps to these limits.'}{' '}
             {res.evaluated} layouts tried.
           </p>
+          <div className="flex flex-wrap items-center gap-3" aria-label="Exact optimum">
+            <Btn disabled={solving} onClick={prove}>
+              {solving ? 'Solving…' : 'Prove the cheapest layout'}
+            </Btn>
+            <span className="text-[11.5px] text-muted">
+              Solves the same choice exactly with the {SOLVER.name} solver ({SOLVER.licence}): every layout and route under the same limits, so the answer is the cheapest there is, not only the best found.
+            </span>
+          </div>
+          {solveErr && <p className="text-red">{solveErr}</p>}
+          {exact && (
+            <div className="space-y-1" data-testid="netdesign-exact">
+              <p className={cx(exact.exact.status === 'optimal' ? 'text-ink' : 'text-amber')}>
+                {exact.exact.status === 'infeasible'
+                  ? 'The solver confirms no layout keeps to these limits.'
+                  : exact.exact.status === 'optimal'
+                    ? exact.gap != null && exact.gap > 0.0005
+                      ? `The cheapest layout is ${inr(exact.exact.layout!.costInr)} a year: the search's best was ${(exact.gap * 100).toFixed(1)}% above it.`
+                      : `Proven: the search's best is the cheapest layout there is (${inr(exact.exact.layout!.costInr)} a year).`
+                    : (exact.exact.note ?? 'The solver stopped without an answer.')}{' '}
+                <span className="text-muted">Solved in {exact.exact.seconds.toFixed(1)} s.</span>
+              </p>
+              {exact.relaxations.length > 0 && exact.exact.layout && (
+                <table className="tnum" aria-label="What each limit costs">
+                  <thead className="text-left text-[11.5px] text-muted">
+                    <tr className="border-b border-line">
+                      <th className="py-1 pr-6 font-normal">If the limit were relaxed</th>
+                      <th className="pr-6 text-right font-normal">Cheapest layout</th>
+                      <th className="text-right font-normal">Saving a year</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {exact.relaxations.map((r) => (
+                      <tr key={r.what} className="border-b border-line2">
+                        <td className="py-1 pr-6">{r.what}</td>
+                        <td className="pr-6 text-right">{r.costInr == null ? 'no answer' : inr(r.costInr)}</td>
+                        <td className="text-right">{r.savingInr == null ? '—' : r.savingInr < 1 ? 'none: this limit is not what holds the cost up' : inr(r.savingInr)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
           <div className="overflow-x-auto">
             <table className="border-collapse" aria-label="Layouts side by side">
               <thead className="text-left text-[11.5px] text-muted">
