@@ -7,6 +7,10 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 Closes #312.
 
 The workbench can run on DuckDB, loaded only when chosen (about 8 MB, once per page). It gives full SQL: joins across tables, subqueries, WITH, window functions and DuckDB's own functions. It runs over the same role-filtered tables, plus CSV files dropped in, which stay in the page. DATE, WEEK, MONTH, HOURS and DAYS keep the built-in engine's meaning, so saved queries give the same answers on both. Each time the data or files change, a fresh in-memory database is built and loaded; then file and network access and extension downloads are switched off and the configuration is locked, so a query can read only those tables. Only one SELECT or WITH statement runs. The engine file (36 MB) is over the 32 MiB per-file limit, so it ships gzipped as `duckdb-eh.gz.wasm` (the artifact service serves .wasm but not .gz) and is unpacked with DecompressionStream. Checked in Claude's viewer. The built-in engine stays the default and the fallback; Parquet and Excel files are not read yet (Excel comes with #317).
+## Empty states: exceptions by rule, accruals and the rate card filter (#341) (2026-12-18, agent team)
+
+Closes #341. Analytics "Exceptions by rule" says "No exceptions in range." whenever the filtered chart is empty, not only when the workspace has no exceptions; Audit → Accruals says when no leg has started or nothing is left to accrue; Audit → Rate cards says when the filter matches no card.
+
 ## Small models on the page: search by meaning and a learned arrival-time model (#315) (2026-12-18, agent team)
 
 Closes #315.
