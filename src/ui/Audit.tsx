@@ -13,7 +13,7 @@ import { Btn, cx, Empty, ModeIcon, Stat } from './bits';
 import { CHARGE_LABEL, chargeFromText, conv, marketCards, money, simInvoices, type CardState, type ChargeCode, type Invoice, type InvoiceLine, type InvoiceState, type LineStatus, type RateCard } from '@/kernel/audit';
 import { FX_SAMPLE, fxRate, type Ccy } from '@/kernel/orders';
 import { CLIENT, LOC, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
-import { AiError, draftDispute, gmailCreateDraft } from '@/kernel/ai';
+import { connectorsHere, GMAIL_ONLY_IN_CLAUDE, AiError, draftDispute, gmailCreateDraft } from '@/kernel/ai';
 import { hash } from '@/kernel/ids';
 import { invoicesMatched } from '@/kernel/metrics';
 import { abs, day, rel } from './format';
@@ -518,7 +518,8 @@ function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => voi
         </Btn>
         <Btn
           kind="line"
-          disabled={!valid || !!busy}
+          disabled={!valid || !!busy || !connectorsHere()}
+          title={!connectorsHere() ? GMAIL_ONLY_IN_CLAUDE : undefined}
           onClick={async () => {
             setBusy('Saving…');
             try {

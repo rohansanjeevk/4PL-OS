@@ -172,8 +172,10 @@ export interface ActedAlone {
   at: number;
   planId: string;
   approved: string[];
-  costInr: number;
-  limits: Limits;
+  /** null for a decision made before the room recorded what it spent alone */
+  costInr: number | null;
+  /** absent for a decision made before the room recorded the limits it applied */
+  limits?: Limits;
   limitsSetBy?: string;
   limitsSetAt?: number;
 }
@@ -182,6 +184,13 @@ export function actedAlone(events: KernelEvent[]): ActedAlone[] {
   const out: ActedAlone[] = [];
   for (const e of events)
     if (e.type === 'OPS_ACTED_ALONE') out.push({ at: e.recordedAt, planId: e.planId, approved: e.approved, costInr: e.costInr, limits: e.limits, ...(e.limitsSetBy ? { limitsSetBy: e.limitsSetBy } : {}), ...(e.limitsSetAt ? { limitsSetAt: e.limitsSetAt } : {}) });
+  // a plan decided alone before OPS_ACTED_ALONE existed still ordered moves with no person: list it too (#364)
+  const recorded = new Set(out.map((x) => x.planId));
+  for (const e of events)
+    if (e.type === 'OPS_PLAN_DECIDED' && e.auto && !e.rejected && e.approved.length && !recorded.has(e.planId)) {
+      recorded.add(e.planId);
+      out.push({ at: e.recordedAt, planId: e.planId, approved: e.approved, costInr: null });
+    }
   return out.sort((a, b) => b.at - a.at);
 }
 /** what the room may do without asking: small, clearly worthwhile moves of kinds that have earned it (#247), up to

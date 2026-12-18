@@ -47,7 +47,7 @@ import { toInr } from './orders';
 import { creationEvent, makePlan, script } from './sim';
 import { project } from './projector';
 import { World, DEFAULT_WORLD, type WorldOpts, type Shock } from './world';
-import { H, D } from './ids';
+import { D } from './ids';
 import type { ShipmentState } from './types';
 
 export interface WorldCfg {
@@ -303,7 +303,8 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
       for (const s of all.values()) {
         if (!s.actualDelivery) continue;
         delN++;
-        const late = s.driftH > 0 && (s.actualDelivery - s.plannedEta) / H > ({ ocean: 24, air: 6, road: 4, warehouse: 24 } as Record<string, number>)[s.modes.includes('ocean') ? 'ocean' : s.modes.includes('air') ? 'air' : s.modes.includes('road') ? 'road' : 'warehouse'];
+        // the measures' own on-time rule, not a second set of thresholds (rule 9, #364)
+        const late = !onTime(s);
         if (late) lateN++;
         const w = Math.floor(s.actualDelivery / (7 * D));
         const b = weeks.get(w) ?? { n: 0, late: 0 };

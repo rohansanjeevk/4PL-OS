@@ -8,7 +8,7 @@ import { acceptance, decidedMoves, PAYBACK } from '@/kernel/overrides';
 import { earnedKinds, projectBars, standings } from '@/kernel/autonomy';
 import type { LateCost } from '@/kernel/lateness';
 import { LEVER, resourceLabel } from '@/kernel/mitigate';
-import { getSample, gmailCreateDraft, sampleJson } from '@/kernel/ai';
+import { connectorsHere, GMAIL_ONLY_IN_CLAUDE, getSample, gmailCreateDraft, sampleJson } from '@/kernel/ai';
 import { CLIENT } from '@/kernel/ref';
 import { shipSla } from '@/kernel/sla';
 import type { Incident } from '@/kernel/radar';
@@ -143,7 +143,7 @@ export function Ops() {
           <button key={p.id} onClick={() => setSel(p.id)} className={cx('block w-full border-b border-line2 px-3 py-2 text-left', sel === p.id ? 'bg-sel' : 'hover:bg-hover')}>
             <div className="flex items-center gap-2 text-[12.5px]">
               <span className="mono font-medium">{p.ref}</span>
-              <span className={cx('rounded-[3px] px-1.5 py-0.5 text-[10.5px] font-medium', p.decided?.rejected ? 'bg-raise text-muted' : p.decided ? 'bg-okbg text-ok' : 'bg-aibg text-ai')}>{p.decided ? (p.decided.rejected ? 'Rejected' : p.decided.auto ? 'Acted within limits' : 'Approved') : 'Awaiting you'}</span>
+              <span className={cx('rounded-[3px] px-1.5 py-0.5 text-[10.5px] font-medium', p.decided?.rejected ? 'bg-raise text-muted' : p.decided ? 'bg-okbg text-ok' : 'bg-aibg text-ai')}>{p.decided ? (p.decided.rejected ? 'Rejected' : p.decided.auto ? (p.decided.approved.length ? 'Acted within limits' : 'Closed alone, nothing ordered') : 'Approved') : 'Awaiting you'}</span>
               <span className="ml-auto text-[11.5px] text-muted">{rel(p.createdAt, Date.now())}</span>
             </div>
             <div className="truncate text-[12px] text-muted">{p.incidentTitle}</div>
@@ -268,7 +268,7 @@ function Chosen({ sel }: { sel: NonNullable<PlanState['selection']> }) {
       <div>
         {sel.method === 'exact' ? (
           <>
-            <span className="font-medium">Best set within the limits</span>, worth {inr(sel.value)} net{sel.value > sel.greedyValue + 1 ? `, against ${inr(sel.greedyValue)} taking the best moves one by one` : ', the same as taking the best moves one by one'}. Solved exactly in {sel.ms} ms.
+            <span className="font-medium">Best set within the limits</span>, chosen on each move's own saving added up ({inr(sel.value)} net){sel.value > sel.greedyValue + 1 ? `, against ${inr(sel.greedyValue)} taking the best moves one by one` : ', the same as taking the best moves one by one'}. Solved exactly in {sel.ms} ms.
           </>
         ) : (
           <>
@@ -281,7 +281,7 @@ function Chosen({ sel }: { sel: NonNullable<PlanState['selection']> }) {
           Worth more: {[...sel.extra.map((x) => `one more of ${x.label.toLowerCase()} ${x.value ? inr(x.value) : 'nothing'}`), `${inr(sel.budgetStep)} more budget ${sel.budgetValue ? inr(sel.budgetValue) : 'nothing'}`].join(' · ')}.
         </div>
       )}
-      <div className="mt-0.5 text-[11px] text-muted">The choice treats moves as adding up; the forecast above runs the chosen moves together.</div>
+      <div className="mt-0.5 text-[11px] text-muted">That sum is only how the moves were picked. The net benefit above is the figure to go by: the twin's forecast with the chosen moves run together.</div>
     </section>
   );
 }
@@ -557,7 +557,7 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
       <div>
         <div className="flex items-center gap-2">
           <span className="mono text-[12.5px] font-medium">{plan.ref}</span>
-          <span className={cx('rounded-[3px] px-1.5 py-0.5 text-[10.5px] font-medium', done?.rejected ? 'bg-raise text-muted' : done ? 'bg-okbg text-ok' : 'bg-aibg text-ai')}>{done ? (done.rejected ? 'Rejected' : done.auto ? 'Acted within limits' : 'Approved') : 'Awaiting your decision'}</span>
+          <span className={cx('rounded-[3px] px-1.5 py-0.5 text-[10.5px] font-medium', done?.rejected ? 'bg-raise text-muted' : done ? 'bg-okbg text-ok' : 'bg-aibg text-ai')}>{done ? (done.rejected ? 'Rejected' : done.auto ? (done.approved.length ? 'Acted within limits' : 'Closed alone, nothing ordered') : 'Approved') : 'Awaiting your decision'}</span>
         </div>
         <p className="mt-1 text-[14px] font-medium leading-snug">{plan.summary}</p>
       </div>
@@ -665,6 +665,8 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
                     </Btn>
                     <Btn
                       kind="line"
+                      disabled={!connectorsHere()}
+                      title={!connectorsHere() ? GMAIL_ONLY_IN_CLAUDE : undefined}
                       onClick={async () => {
                         try {
                           await gmailCreateDraft([], n.subject, n.body);
@@ -793,12 +795,18 @@ function ActedAloneList() {
               <div className="flex items-baseline gap-2">
                 <span className="mono font-medium">{ref(x.planId)}</span>
                 <span>
-                  {x.approved.length} {x.approved.length === 1 ? 'move' : 'moves'}, {inr(x.costInr)}
+                  {x.approved.length} {x.approved.length === 1 ? 'move' : 'moves'}{x.costInr != null ? `, ${inr(x.costInr)}` : ''}
                 </span>
                 <span className="ml-auto text-[11px] text-muted">{rel(x.at, Date.now())}</span>
               </div>
               <div className="text-[11px] text-muted">
-                No person approved. Limit applied: {inr(x.limits.perActionInr)} a move, {inr(x.limits.perIncidentInr)} an incident{x.limitsSetBy ? `, set by ${k.nameOf(x.limitsSetBy)}` : ''}.
+                {x.limits ? (
+                  <>
+                    No person approved. Limit applied: {inr(x.limits.perActionInr)} a move, {inr(x.limits.perIncidentInr)} an incident{x.limitsSetBy ? `, set by ${k.nameOf(x.limitsSetBy)}` : ''}.
+                  </>
+                ) : (
+                  'No person approved. Decided before the room recorded its spend and limits, so they are not shown.'
+                )}
               </div>
             </li>
           ))}

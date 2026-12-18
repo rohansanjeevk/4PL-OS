@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import type { ExceptionState } from '@/kernel/types';
-import { AiError, draftEscalation, gmailCreateDraft } from '@/kernel/ai';
+import { connectorsHere, GMAIL_ONLY_IN_CLAUDE, AiError, draftEscalation, gmailCreateDraft } from '@/kernel/ai';
 import { PARTY } from '@/kernel/ref';
 import { Btn, cx, useDialog } from './bits';
 
@@ -121,7 +121,7 @@ export function Escalation({ x, onClose }: { x: ExceptionState; onClose: () => v
           <p className="text-[12px] text-muted">Nothing is sent from here. You review the text, then save it as a Gmail draft (you send it from Gmail) or copy it. Either way, who approved it is logged on the exception.</p>
         </div>
         <div className="flex flex-wrap gap-2 border-t border-line px-4 py-2.5">
-          <Btn kind="solid" disabled={!!busy || !body || !validTo || !k.canWrite} onClick={save} title={!validTo ? 'Add a valid recipient email first' : undefined}>
+          <Btn kind="solid" disabled={!!busy || !body || !validTo || !k.canWrite || !connectorsHere()} onClick={save} title={!connectorsHere() ? GMAIL_ONLY_IN_CLAUDE : !validTo ? 'Add a valid recipient email first' : undefined}>
             Save to Gmail drafts
           </Btn>
           <Btn kind="line" disabled={!!busy || !body} onClick={copy}>

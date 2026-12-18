@@ -63,4 +63,8 @@ ok('a move ordered alone is recorded: no person approved it, and which limit app
 ok('ordering alone never contacts a client: only moves and the decision are written', d.events.every((e) => ['MITIGATION', 'OPS_PLAN_DECIDED', 'OPS_ACTED_ALONE'].includes(e.type)));
 ok('and it is listed for review afterwards', actedAlone([{ ...rec, recordedAt: 9 }])[0]?.planId === 'P1');
 ok('a person approving needs no limit', decisionEvents(dplan, ['2'], ships, [], 'ann', false, 9).events.every((e) => e.type !== 'OPS_ACTED_ALONE'));
+// a plan decided alone before OPS_ACTED_ALONE existed is listed too, without a cost (#364)
+const legacy = actedAlone([{ id: 'd1', aggregateId: 'P9', shipmentId: '_ops', type: 'OPS_PLAN_DECIDED', planId: 'P9', approved: ['m1'], auto: true, occurredAt: 5, recordedAt: 5, source: 'manual', actor: 'system' } as never]);
+ok('a legacy decision made alone is listed, with no cost or limits', legacy.length === 1 && legacy[0].planId === 'P9' && legacy[0].costInr === null && !legacy[0].limits);
+ok('a decision made alone that ordered nothing is not listed', actedAlone([{ id: 'd2', aggregateId: 'P8', shipmentId: '_ops', type: 'OPS_PLAN_DECIDED', planId: 'P8', approved: [], auto: true, occurredAt: 5, recordedAt: 5, source: 'manual', actor: 'system' } as never]).length === 0);
 done();

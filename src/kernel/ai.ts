@@ -30,6 +30,9 @@ export const getSample = () =>
     : sampleProvider
       ? sampleProvider().catch(() => null)
       : Promise.resolve(null));
+/** Whether Gmail and the other connectors can be reached: only inside the Claude artifact, never on the standalone site (#364). */
+export const connectorsHere = () => typeof window !== 'undefined' && !!window.claude?.use;
+export const GMAIL_ONLY_IN_CLAUDE = 'Gmail works in the Claude version of the OS. Here, copy the text instead.';
 export const getMcp = () => (mcpPromise ??= window.claude?.use ? window.claude.use('mcp').catch(() => null) : Promise.resolve(null));
 
 export class AiError extends Error {
