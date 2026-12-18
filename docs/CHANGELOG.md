@@ -39,6 +39,10 @@ Closes #274. The hosted site lost its data on Dec 18 when the 1,000-row events l
 
 #287: Audit's "Matched first time" reads `invoicesMatched` in `kernel/metrics.ts` and shows its count and likely range; an invoice with no lines matched yet no longer counts as matched; `invmatchtest`.
 
+## Intake samples stay in the sandbox (2026-12-18, agent team)
+
+#289: Intake's sample carrier files and sample email are offered only when the workspace can simulate, so no made-up actual time or arrival date is put on a live shipment; `live.spec.ts` checks Live.
+
 ## Decision sensitivity (2026-12-18, Codex)
 
 #273 shows where a draft plan recommendation changes across whole percentages without changing the operator’s estimate.
