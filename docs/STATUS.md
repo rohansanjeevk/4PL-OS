@@ -353,6 +353,8 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-18 · artifact** – #279 automated warehouse measures. Next: #280 (what-ifs and worst cases on the automated site).
+
 - **2026-12-18 · channel thread** – the proxy's default daily budget per person is $5 (was $2), at the owner's request. If `AI_DAILY_BUDGET_USD` is set in Cloudflare Pages it overrides this and must be changed or removed there. The worker's own team budget (`WORKER_DAILY_BUDGET_USD`, default $5) is separate and unchanged.
 - **2026-12-18 · channel thread** – #247 finished to the owner's terms on the issue: admin-set limit in the log starting at zero, checked in `decisionEvents`, moves that acted alone recorded and listed, header indicator and change banner (`ui/ActingAlone.tsx`), rule 4 reworded.
 - **2026-12-17 · artifact** – #247 earned autonomy (`kernel/autonomy.ts`, `ui/Ops.tsx`).

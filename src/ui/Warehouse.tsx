@@ -182,7 +182,7 @@ export function WarehouseView() {
             ) : mode === 'labour' ? (
               <LabourView setup={setup} day={day} />
             ) : mode === 'auto' ? (
-              <AutomatedView setup={setup} lines={vol.lines} items={inv.positions.filter((p) => p.site === site).length} />
+              <AutomatedView setup={setup} staffed={base} lines={vol.lines} items={inv.positions.filter((p) => p.site === site).length} />
             ) : (
               <>
 

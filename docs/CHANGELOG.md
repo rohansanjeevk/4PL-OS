@@ -2,6 +2,12 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.70.0 · Automated warehouse: the measures (2026-12-18)
+
+Closes #279.
+
+The automated warehouse's seeded hours now report, each with its range over the runs and reproducible from its seeds: throughput and cycle time; the busy share of every pick station, lift and shuttle level (85% and above marked); the shifting bottleneck (openflow3d's active-period method: which part held up the flow and for what share of the hour, and which was the bottleneck longest in most runs); and the orders and order lines still waiting at the end of the hour. A side-by-side with the staffed twin's day (lines per hour, busiest resource, pickers against pick stations) is labelled simulated on both sides and never adds them. `runAutomated` returns `equipment`, `bottleneck`, `usualBottleneck`, `queues` and `seed`; `partName` names parts in plain words.
+
 ## Daily Claude budget per person raised to $5 (2026-12-18, channel thread)
 
 - The Claude proxy's default daily budget for each person is now $5 (was $2), at the owner's request. A
