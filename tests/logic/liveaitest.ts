@@ -79,4 +79,11 @@ const fac = readFileSync('src/kernel/factors.ts', 'utf8');
 ok('a level tangled with its own factor or the intercept names the other factors', /OTHER_FACTORS = 'The other factors'/.test(fac) && !/: m\.def\.name \}/.test(fac));
 ok('Claude\'s factor summary is kept while its figures stay the same', /const key = `\$\{oid\}\|\$\{f\.client \?\? ''\}\|\$\{f\.mode \?\? ''\}\|\$\{facts\}`/.test(readFileSync('src/ui/Factors.tsx', 'utf8')));
 
+// ---------- loose ends (#364) ----------
+const ai = readFileSync('src/kernel/ai.ts', 'utf8');
+ok('the standalone site says Gmail works only in the Claude version', /export const connectorsHere = /.test(ai) && /GMAIL_ONLY_IN_CLAUDE = 'Gmail works in the Claude version of the OS/.test(ai));
+for (const f of ['Escalation', 'Ops', 'Audit', 'Orders', 'Intake']) ok(`${f}: the Gmail control is off where connectors are not`, /!connectorsHere\(\)/.test(readFileSync(`src/ui/${f}.tsx`, 'utf8')));
+ok('the generated world counts late by the measures\' rule', /const late = !onTime\(s\);/.test(evo) && !/ocean: 24, air: 6, road: 4/.test(evo));
+ok('the ops room says which net benefit to go by', /The net benefit above is the figure to go by/.test(readFileSync('src/ui/Ops.tsx', 'utf8')));
+
 done();

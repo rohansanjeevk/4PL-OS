@@ -16,7 +16,7 @@ import { laneById, laneDuration, lanesFor, PROFILES, profileLabel } from '@/kern
 import { parseCsv, parseWhen } from '@/kernel/intake';
 import { guessMapping, orderSheet, readOrders } from '@/kernel/sheets';
 import { ExportXlsx } from './xlsx';
-import { AiError, classifyTenderReply, gmailCreateDraft } from '@/kernel/ai';
+import { connectorsHere, GMAIL_ONLY_IN_CLAUDE, AiError, classifyTenderReply, gmailCreateDraft } from '@/kernel/ai';
 import { abs, day, dur, rel } from './format';
 import { hash } from '@/kernel/ids';
 import { REFERENCE_FILL, WINDOW_D, findConsolidations, type Candidate } from '@/kernel/consolidate';
@@ -924,7 +924,8 @@ function TenderMail({ t, subject: s0, body: b0, onClose }: { t: TenderState; sub
       <div className="flex gap-2 border-t border-line px-4 py-2.5">
         <Btn
           kind="solid"
-          disabled={!valid || busy}
+          disabled={!valid || busy || !connectorsHere()}
+          title={!connectorsHere() ? GMAIL_ONLY_IN_CLAUDE : undefined}
           onClick={async () => {
             setBusy(true);
             try {

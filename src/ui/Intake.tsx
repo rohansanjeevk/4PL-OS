@@ -7,7 +7,7 @@ import { SheetImport } from './SheetImport';
 import { useEvolution } from '@/kernel/evolution';
 import { runModule } from '@/kernel/sandbox';
 import { buildIndex, mappedCandidate, genericCandidate, parseCsv, postable, resolve, sampleEmail, sampleFile, TEMPLATES, type Candidate, type GenericMapping, type RefType, type StagingItem } from '@/kernel/intake';
-import { extractText, gmailSearch, gmailThreadText, type MailThread } from '@/kernel/ai';
+import { connectorsHere, extractText, gmailSearch, gmailThreadText, type MailThread } from '@/kernel/ai';
 import { DocImport } from './DocRead';
 import { LOC, MILESTONE_LABEL } from '@/kernel/ref';
 import { abs, absAt, rel } from './format';
@@ -611,9 +611,10 @@ function EmailImport({ onStaged }: { onStaged: (id: string) => void }) {
         <section className="space-y-3 bg-bg p-5">
           <h2 className="text-[15px] font-semibold">Pull carrier emails from your Gmail</h2>
           <p className="text-muted">Runs with your own Gmail connection, so it only sees your inbox. Only the extracted events and a short snippet are stored, never the full email.</p>
+          {!connectorsHere() && <p className="text-amber">Gmail works in the Claude version of the OS. Here, paste an email on the right instead.</p>}
           <textarea value={q} onChange={(e) => setQ(e.target.value)} rows={3} className="mono w-full rounded-[4px] border border-line bg-raise p-2 text-[16px] sm:text-[12px]" aria-label="Gmail search" />
           <div className="flex gap-2">
-            <Btn kind="solid" disabled={!!step} onClick={search}>
+            <Btn kind="solid" disabled={!!step || !connectorsHere()} onClick={search}>
               Search inbox
             </Btn>
             <Btn onClick={() => setQ(DEFAULT_Q)}>Reset query</Btn>
