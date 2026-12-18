@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, Empty } from './bits';
-import * as XLSX from 'xlsx';
+import { readFileRows } from './xlsx';
+import { SheetImport } from './SheetImport';
 import { useEvolution } from '@/kernel/evolution';
 import { runModule } from '@/kernel/sandbox';
 import { buildIndex, mappedCandidate, genericCandidate, parseCsv, postable, resolve, sampleEmail, sampleFile, TEMPLATES, type Candidate, type GenericMapping, type RefType, type StagingItem } from '@/kernel/intake';
@@ -11,7 +12,7 @@ import { LOC, MILESTONE_LABEL } from '@/kernel/ref';
 import { abs, absAt, rel } from './format';
 import type { MilestoneCode, Source } from '@/kernel/types';
 
-type Tab = 'inbox' | 'file' | 'document' | 'email';
+type Tab = 'inbox' | 'file' | 'sheet' | 'document' | 'email';
 
 const SRC_LABEL: Record<Source, string> = { csv: 'File', email: 'Email', document: 'Document', manual: 'Manual', sim: 'Simulator', system: 'System', edi: 'EDI file', driver: 'Driver', sensor: 'Sensor', portal: 'Client portal' };
 
@@ -27,6 +28,7 @@ export function Intake() {
   const tabs: [Tab, string][] = [
     ['inbox', `Inbox${pending ? ` (${pending})` : ''}`],
     ['file', 'Import a file'],
+    ['sheet', 'Orders, rates and scorecards'],
     ['document', 'Read a document'],
     ['email', 'Read email'],
   ];
@@ -38,11 +40,12 @@ export function Intake() {
             {l}
           </button>
         ))}
-        <span className="ml-auto hidden text-[12px] text-muted md:block">Everything lands in the inbox first. Nothing reaches the event log until someone posts it.</span>
+        <span className="ml-auto hidden text-[12px] text-muted md:block">{tab === 'sheet' ? 'Every row is checked first. Nothing is written until you confirm.' : 'Everything lands in the inbox first. Nothing reaches the event log until someone posts it.'}</span>
       </div>
       <div className="min-h-0 flex-1">
         {tab === 'inbox' && <Inbox open={open} setOpen={setOpen} />}
         {tab === 'file' && <FileImport onStaged={go} />}
+        {tab === 'sheet' && <SheetImport />}
         {tab === 'document' && <DocImport onStaged={go} />}
         {tab === 'email' && <EmailImport onStaged={go} />}
       </div>
@@ -307,10 +310,7 @@ function FileImport({ onStaged }: { onStaged: (id: string) => void }) {
     setErr(null);
     try {
       if (/\.xlsx?$/i.test(f.name)) {
-        const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: false });
-        const ws = wb.Sheets[wb.SheetNames[0]];
-        const rows = (XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' }) as unknown[][]).map((r) => r.map((x) => String(x ?? '').trim()));
-        load(f.name, rows.filter((r) => r.some((x) => x)));
+        load(f.name, (await readFileRows(f)).filter((r) => r.some((x) => x)));
       } else {
         load(f.name, parseCsv(await f.text()));
       }

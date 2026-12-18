@@ -1,0 +1,63 @@
+// SheetJS, loaded the first time someone imports or exports a spreadsheet (#317). It ships as its own file in
+// the artifact folder, so the first screen does not download it and nothing is fetched from a CDN.
+import { useState } from 'react';
+import { fileName, toWorkbook, type SheetSpec } from '@/kernel/sheets';
+import { parseCsv } from '@/kernel/intake';
+import { Btn } from './bits';
+
+export const loadXlsx = () => import('xlsx');
+
+/** A file's first sheet as rows of text cells (CSV read without SheetJS); empty rows dropped at the end. */
+export async function readFileRows(f: File): Promise<string[][]> {
+  if (/\.(xlsx|xlsm|xls|ods)$/i.test(f.name)) {
+    const X = await loadXlsx();
+    const wb = X.read(await f.arrayBuffer(), { type: 'array', cellDates: false });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    return (X.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '', blankrows: true }) as unknown[][]).map((r) => r.map((x) => String(x ?? '').trim()));
+  }
+  return parseCsv(await f.text());
+}
+
+/** Rows of text cells as an .xlsx file, for sample files. */
+export async function rowsToFile(rows: string[][], name: string): Promise<File> {
+  const X = await loadXlsx();
+  const wb = X.utils.book_new();
+  X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(rows), 'Sheet1');
+  const buf = X.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+  return new File([buf], name, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+
+export function saveFile(blob: Blob, name: string) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+export async function downloadWorkbook(spec: SheetSpec, now = Date.now()) {
+  const X = await loadXlsx();
+  const buf = X.write(toWorkbook(X, spec, now), { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+  saveFile(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), fileName(spec.title, now));
+}
+
+/** "Export to Excel" for a table: the spec is built when clicked, so a big table costs nothing until then. */
+export function ExportXlsx({ spec, label = 'Export to Excel' }: { spec: () => SheetSpec; label?: string }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Btn
+      kind="line"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          await downloadWorkbook(spec());
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      {busy ? 'Preparing…' : label}
+    </Btn>
+  );
+}
