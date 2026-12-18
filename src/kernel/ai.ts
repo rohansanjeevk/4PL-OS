@@ -166,6 +166,12 @@ export interface Extraction {
   references: Partial<Record<RefType, string>>;
 }
 
+/** A confidence from the model as a number from 0 to 1; anything that is not a number counts as 0.5, as a missing one does (#352). */
+const unit = (v: unknown) => {
+  const n = Number(v ?? 0.5);
+  return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0.5;
+};
+
 function toExtraction(raw: any): Extraction {
   const r = raw && typeof raw === 'object' ? raw : {};
   const refsIn = r.references && typeof r.references === 'object' ? r.references : {};
@@ -188,7 +194,10 @@ function toExtraction(raw: any): Extraction {
     const dt = String(e?.datetime ?? '');
     const off = typeof e?.utcOffset === 'string' && /^[+-]\d\d:\d\d$/.test(e.utcOffset) ? e.utcOffset : null;
     const at = off ? Date.parse(`${dt.slice(0, 16)}:00${off}`) : parseWhen(dt, loc ? LOC[loc].tz : 'Asia/Kolkata');
-    const conf = Math.max(0, Math.min(1, Number(e?.confidence ?? 0.5)));
+    const conf = unit(e?.confidence);
+    // an actual time only when the reply says so: anything unclear is read as an estimate (rule 7, #352)
+    const said = String(e?.classifier ?? '').trim().toUpperCase();
+    const classifier: 'ACT' | 'EST' = said === 'ACT' ? 'ACT' : 'EST';
     return {
       row: i + 1,
       refs,
@@ -196,17 +205,17 @@ function toExtraction(raw: any): Extraction {
       refType: refs.container ? 'container' : refs.mbl ? 'mbl' : refs.mawb ? 'mawb' : refs.lr ? 'lr' : refs.hbl ? 'hbl' : refs.po ? 'po' : 'shipment',
       code: codeFromText(String(e?.code ?? '')),
       rawCode: String(e?.code ?? ''),
-      classifier: e?.classifier === 'EST' ? 'EST' : 'ACT',
+      classifier,
       at: at != null && !Number.isNaN(at) ? at : undefined,
       rawAt: dt,
       location: loc,
       rawLocation: String(e?.location ?? ''),
-      pod: String(e?.code ?? '') === 'DELIVERED' ? true : undefined,
+      pod: String(e?.code ?? '') === 'DELIVERED' && classifier === 'ACT' ? true : undefined,
       confidence: conf,
       evidence: typeof e?.evidence === 'string' ? e.evidence.slice(0, 160) : undefined,
       include: conf >= 0.6,
       errors: [],
-      warnings: [],
+      warnings: said === 'ACT' || said === 'EST' ? [] : ['Not stated whether this has happened; read as an estimate'],
     } as Candidate;
   });
   return {
@@ -345,7 +354,7 @@ ${text.slice(0, 8000)}
     { modelTier: 'quick', signal, cache: false },
   );
   const resp = r?.response === 'accepted' || r?.response === 'rejected' ? r.response : 'unclear';
-  return { response: resp, reason: typeof r?.reason === 'string' ? r.reason.slice(0, 200) : '', counterRate: typeof r?.counterRate === 'string' && r.counterRate ? r.counterRate.slice(0, 60) : undefined, confidence: Math.max(0, Math.min(1, Number(r?.confidence ?? 0.5))) };
+  return { response: resp, reason: typeof r?.reason === 'string' ? r.reason.slice(0, 200) : '', counterRate: typeof r?.counterRate === 'string' && r.counterRate ? r.counterRate.slice(0, 60) : undefined, confidence: unit(r?.confidence) };
 }
 
 // ---------- freight audit: dispute letter ----------
