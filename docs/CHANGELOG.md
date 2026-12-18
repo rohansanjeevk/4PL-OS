@@ -11,6 +11,10 @@ Closes #274. The hosted site lost its data on Dec 18 when the 1,000-row events l
 - Fix: a refusal from row-level security was mapped twice and showed as "unavailable"
 - `storeloadtest`: 23 assertions
 
+## Ranges in the client report pack (2026-12-18, agent team)
+
+#285: every on-time rate in the client report pack (headline, weekly, carriers) shows its count and likely range through `rateText` in `kernel/metrics.ts`; `ratetexttest`.
+
 ## Decision sensitivity (2026-12-18, Codex)
 
 #273 shows where a draft plan recommendation changes across whole percentages without changing the operator’s estimate.

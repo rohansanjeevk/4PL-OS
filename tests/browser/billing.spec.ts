@@ -31,6 +31,8 @@ test('client billing from rates to an approved invoice, margin kept internal', a
   await main.getByRole('button', { name: 'Client report pack' }).click();
   await main.getByLabel('Client', { exact: true }).selectOption({ index: 1 });
   await expect(main.locator('article')).toContainText('Headline numbers');
+  // every on-time rate in the pack carries its range (#285)
+  await expect(main.locator('article')).toContainText(/Delivered on time\s*\d+% \(\d+ of \d+; likely range \d+ to \d+%\)/);
   await expect(main.locator('article')).not.toContainText(/margin|revenue|freight cost/i);
 
   await page.getByRole('button', { name: 'Live', exact: true }).click();
