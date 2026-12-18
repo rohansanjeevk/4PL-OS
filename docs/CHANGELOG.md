@@ -2,6 +2,11 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.77.0 · DuckDB in the workbench (2026-12-18)
+
+Closes #312.
+
+The workbench can run on DuckDB, loaded only when chosen (about 8 MB, once per page). It gives full SQL: joins across tables, subqueries, WITH, window functions and DuckDB's own functions. It runs over the same role-filtered tables, plus CSV files dropped in, which stay in the page. DATE, WEEK, MONTH, HOURS and DAYS keep the built-in engine's meaning, so saved queries give the same answers on both. Each time the data or files change, a fresh in-memory database is built and loaded; then file and network access and extension downloads are switched off and the configuration is locked, so a query can read only those tables. Only one SELECT or WITH statement runs. The engine file (36 MB) is over the 32 MiB per-file limit, so it ships gzipped as `duckdb-eh.gz.wasm` (the artifact service serves .wasm but not .gz) and is unpacked with DecompressionStream. Checked in Claude's viewer. The built-in engine stays the default and the fallback; Parquet and Excel files are not read yet (Excel comes with #317).
 ## Small models on the page: search by meaning and a learned arrival-time model (#315) (2026-12-18, agent team)
 
 Closes #315.
@@ -14,6 +19,9 @@ Closes #315.
 ## Tests for money: invoice charge codes, FX, accruals (#338) (2026-12-18, agent team)
 
 Closes #338. New asserting `tests/logic/moneytest.ts` (charge codes, finance FX rates, contract cost, accruals, the range on a median, the client's Excel download). `chargeFromText` no longer reads "airport storage" as port demurrage, or "repair", "chair", "database" and "dock" lines as base freight or documents. #338 lists the kernel engines still without asserting tests.
+## First screen: shipment drawer, demo, Ask and new-shipment form on demand (#332) (2026-12-18, agent team)
+
+Closes #332. These four now load from `src/ui/screens.tsx` the first time they open, with no placeholder. Vite build: the first file goes from 1,325 KB to 1,181 KB (422 KB to 378 KB gzipped).
 
 ## Check the load after each delivery (#327)
 

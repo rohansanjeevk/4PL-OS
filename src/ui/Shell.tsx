@@ -30,13 +30,14 @@ import {
   SimData,
   Future,
   MeaningSearch,
+  Detail,
+  Demo,
+  Ask,
+  NewShipment,
   Loading,
+  Later,
 } from "./screens";
-import { Detail } from "./Detail";
 import { Palette } from "./Palette";
-import { Demo } from "./Demo";
-import { Ask } from "./Ask";
-import { NewShipment } from "./NewShipment";
 import { isBreached } from "@/kernel/rules";
 
 export type Route =
@@ -573,7 +574,11 @@ export function Shell() {
           </header>
           <PreviewBanner />
           {k.status === "ready" && <ActingAloneBanner go={go} />}
-          {demo && <Demo go={go} onExit={() => setDemo(false)} />}
+          {demo && (
+            <Later>
+              <Demo go={go} onExit={() => setDemo(false)} />
+            </Later>
+          )}
           {k.fatal && (
             <div className="border-b border-line bg-redbg px-3 py-1.5 text-[12.5px] text-red">
               {k.fatal}
@@ -630,7 +635,9 @@ export function Shell() {
               </Loading>
             </main>
             {selected && k.shipments.get(selected) && (
-              <Detail id={selected} onClose={() => setSelected(null)} />
+              <Later>
+                <Detail id={selected} onClose={() => setSelected(null)} />
+              </Later>
             )}
           </div>
         </div>
@@ -643,7 +650,9 @@ export function Shell() {
         />
       )}
       {asking != null && (
-        <Ask initial={asking} onClose={() => setAsking(null)} />
+        <Later>
+          <Ask initial={asking} onClose={() => setAsking(null)} />
+        </Later>
       )}
       {seeking != null && (
         <Loading>
@@ -651,14 +660,16 @@ export function Shell() {
         </Loading>
       )}
       {creating && (
-        <NewShipment
-          onClose={() => setCreating(false)}
-          onCreated={(id) => {
-            setCreating(false);
-            go("shipments");
-            setSelected(id);
-          }}
-        />
+        <Later>
+          <NewShipment
+            onClose={() => setCreating(false)}
+            onCreated={(id: string) => {
+              setCreating(false);
+              go("shipments");
+              setSelected(id);
+            }}
+          />
+        </Later>
       )}
       {help && <Help onClose={() => setHelp(false)} />}
     </UiCtx.Provider>
