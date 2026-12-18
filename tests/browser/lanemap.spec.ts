@@ -1,0 +1,48 @@
+// Lanes map (#316): Network → Lanes map draws a MapLibre map of the network's lanes and sites on a basemap that
+// ships in the artifact folder. While it loads and draws, no request leaves the page's origin: no tile server,
+// no glyphs, no sprites, no CDN. MapLibre and its basemap come in their own files, only when the tab opens.
+import { test, expect, loadDemo } from './fixtures';
+
+test('lanes map: lanes and sites on a bundled basemap, with no outside request', async ({ app, page, site }) => {
+  test.setTimeout(180_000);
+  await loadDemo(app);
+  await app.open('network');
+  await expect(page.getByRole('button', { name: 'Lanes map', exact: true })).toBeVisible();
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+  await page.waitForTimeout(1000);
+
+  // from here on, record every request the page, its workers or the browser context makes
+  const seen: string[] = [];
+  const own = new URL(site.url).origin;
+  const record = (u: string) => {
+    if (/^https?:/.test(u)) seen.push(u);
+  };
+  page.context().on('request', (r) => record(r.url()));
+  page.on('worker', (w) => record(w.url()));
+  const outsideBefore = app.outside.length;
+
+  await page.getByRole('button', { name: 'Lanes map', exact: true }).click();
+  const map = page.getByTestId('lane-map');
+  await expect(map).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+  await expect(map.locator('canvas')).toBeVisible();
+  await expect(page.getByTestId('lanemap-summary')).toContainText(/\d+ lanes? · \d+ sites? in use of \d+ in the catalogue/);
+  await expect(page.getByRole('table', { name: 'Lanes' })).toContainText('Ocean');
+  await expect(page.getByTestId('lanemap-note')).toContainText('Simulated');
+  await expect(page.getByTestId('lanemap-note')).toContainText('no map service is contacted');
+  // the site labels are page elements, not map text (which would need a font file)
+  await expect(map.locator('.maplibregl-marker').first()).toBeVisible();
+
+  // pick a lane: the map moves to it and settles again
+  await page.getByRole('table', { name: 'Lanes' }).locator('tbody tr').first().click();
+  await page.waitForTimeout(1500);
+  await expect(map).toHaveAttribute('data-state', 'ready');
+
+  const leaving = seen.filter((u) => !u.startsWith(own + '/'));
+  expect(leaving, 'requests that left the page origin while the map drew').toEqual([]);
+  expect(app.outside.slice(outsideBefore), 'outside requests while the map drew').toEqual([]);
+  expect(seen.some((u) => /\/LaneMap\.[0-9a-f]+\.js$/.test(u)), 'the map came in its own file').toBe(true);
+  expect(seen.some((u) => /maplibre-gl-worker\.[0-9a-f]+\.(m?js)$/.test(u)), 'the map worker came from the folder').toBe(true);
+  expect(app.errors).toEqual([]);
+});
