@@ -134,17 +134,19 @@ export function withinLimits(plan: Plan, lim: Limits): string[] {
 /** The events that record a person's decision on a plan: the moves ordered, the plan's open exceptions taken
  *  over, and the decision itself. One definition for the ops room (kernel.tsx) and for an approval by link
  *  (server/notify). An approved move is ordered only if its shipment is still open and has not had that move. */
-export function decisionEvents(plan: Plan, approved: string[], ships: Map<string, ShipmentState>, exceptions: ExceptionState[], who: string, auto: boolean, t: number): { events: KernelEvent[]; moves: number; exceptions: number } {
+export function decisionEvents(plan: PlanState, approved: string[], ships: Map<string, ShipmentState>, exceptions: ExceptionState[], who: string, auto: boolean, t: number): { events: KernelEvent[]; moves: number; exceptions: number } {
   // ids and budget are checked in code, whoever approves (rule 4)
   const known = new Set(plan.actions.map((a) => a.id));
   const bad = approved.filter((id) => !known.has(id));
   if (bad.length) throw new Error(`Not moves of plan ${plan.ref}: ${bad.join(', ')}`);
-  const total = plan.actions.filter((a) => approved.includes(a.id)).reduce((s, a) => s + a.costInr, 0);
+  const previous = new Set(plan.decided?.approved ?? []);
+  const combined = new Set([...previous, ...approved]);
+  const total = plan.actions.filter((a) => combined.has(a.id)).reduce((s, a) => s + a.costInr, 0);
   if (total > plan.budgetInr) throw new Error(`The moves cost ${Math.round(total)} INR, over the plan's budget of ${Math.round(plan.budgetInr)} INR`);
   const events: KernelEvent[] = [];
   let moves = 0;
   for (const a of plan.actions) {
-    if (!approved.includes(a.id)) continue;
+    if (previous.has(a.id) || !approved.includes(a.id)) continue;
     const s = ships.get(a.sid);
     if (!s || s.actualDelivery || (s.mitigations ?? []).some((g) => g.kind === a.kind && g.legSeq === a.legSeq)) continue;
     events.push({ id: evtId('ops', plan.id, a.id), aggregateId: a.sid, shipmentId: a.sid, type: 'MITIGATION', kind: a.kind, legSeq: a.legSeq, costInr: a.costInr, planId: plan.id, occurredAt: t, recordedAt: t, source: 'manual', actor: auto ? 'system' : who } as KernelEvent);
