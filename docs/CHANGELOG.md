@@ -2,6 +2,9 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## check:bundle enforces the 64 MiB publish limit (#357) (2026-12-18, agent team)
+
+Closes #357. `pnpm check:bundle` adds up every file in the artifact folder. It fails over 64 MiB, naming the largest files, and on a pass it prints how much room is left. New asserting `tests/logic/bundlelimittest.ts`.
 ## Only the SIMD OCR core ships (#355) (2026-12-18, agent team)
 
 Closes #355. Tesseract's non-SIMD core (loader and WebAssembly, about 2.86 MB) is no longer copied into the artifact folder, which was over the 64 MiB per-publish limit. A browser without WebAssembly SIMD (checked with `WebAssembly.validate` on a tiny SIMD module) is told "Reading scanned documents needs a newer browser; enter the details by hand." and gets an empty reading to fill in and confirm. PDFs with a text layer and text files still read. The core path is a `.js` file, so Tesseract never picks a core of its own or fetches one from its CDN.
