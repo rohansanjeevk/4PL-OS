@@ -354,6 +354,8 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-18 · artifact** – #280 automated what-ifs and worst outage. The openflow3d set (#278–#280) is done on the artifact side; #281 (VDA 5050 live feeds into it) is for the code session.
+
 - **2026-12-18 · artifact** – #279 automated warehouse measures. Next: #280 (what-ifs and worst cases on the automated site).
 
 - **2026-12-18 · channel thread** – the proxy's default daily budget per person is $5 (was $2), at the owner's request. If `AI_DAILY_BUDGET_USD` is set in Cloudflare Pages it overrides this and must be changed or removed there. The worker's own team budget (`WORKER_DAILY_BUDGET_USD`, default $5) is separate and unchanged.
