@@ -34,4 +34,16 @@ ok('an inverted signal reverses the choices', inverse?.status === 'ready' && inv
 const silent = noisy(0, 0);
 ok('a reply with zero probability is marked impossible', silent?.status === 'ready' && silent.yes === 'impossible');
 ok('invalid rates are rejected', !noisy(101, 0) && !noisy(90, NaN));
+const wait = (response: number, chance = 50) => valueOfCheck(move, {
+  chance, overhead: 50, replyMinutes: 5, cutoffMinutes: 10, response,
+});
+const half = wait(50);
+ok('half the information gain but full cost', half?.status === 'ready' && half.net === 50 && half.afterCheck === 150 && half.breakEvenResponse === 25);
+const none = wait(0);
+ok('silence preserves the immediate choice', none?.status === 'ready' && none.fallback === 'commit' && none.net === -50);
+const skip = wait(0, 20);
+ok('silence does not force spending', skip?.status === 'ready' && skip.fallback === 'skip' && skip.afterCheck === -50);
+const tie = wait(25);
+ok('no benefit at break-even', tie?.status === 'ready' && !tie.worthChecking && tie.net === 0);
+ok('reject invalid response probabilities', !wait(-1) && !wait(101) && !wait(NaN));
 done();
