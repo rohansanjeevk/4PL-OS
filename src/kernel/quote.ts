@@ -38,6 +38,7 @@ export interface Quote {
   lateCostPerDayInr: number;
   surcharge: boolean; // offer the lateness allowance as its own line
   validDays: number;
+  requestId?: string; // the client's request it prices (#188)
 }
 export interface PricedLine {
   laneKey: string;
@@ -52,8 +53,10 @@ export interface PricedLine {
 }
 export type QuoteEvent =
   | { type: 'QUOTE_DRAFTED'; quote: Quote }
-  | { type: 'QUOTE_SENT'; quoteId: string; version: number; lines: PricedLine[]; margin: number; validTo: number }
-  | { type: 'QUOTE_OUTCOME'; quoteId: string; outcome: 'won' | 'lost' | 'withdrawn'; reason: string };
+  // offer: what the client sees in the portal, for a quote that prices a client's request (#188, portalquote.ts)
+  | { type: 'QUOTE_SENT'; quoteId: string; version: number; lines: PricedLine[]; margin: number; validTo: number; offer?: import('./portalquote').QuoteOffer }
+  // clientId: set for a quote priced from a client's request, so the client's copy learns it was withdrawn
+  | { type: 'QUOTE_OUTCOME'; quoteId: string; outcome: 'won' | 'lost' | 'withdrawn'; reason: string; clientId?: string };
 type Ev<T extends QuoteEvent['type']> = Extract<KernelEvent, { type: T }>;
 
 export interface QuoteState extends Quote {
@@ -62,6 +65,8 @@ export interface QuoteState extends Quote {
   versions: { version: number; lines: PricedLine[]; margin: number; validTo: number; by: string; at: number }[];
   status: 'draft' | 'sent' | 'won' | 'lost' | 'withdrawn';
   outcome?: { reason: string; by: string; at: number };
+  /** the client's answer to the latest version, in the portal or recorded for them (#188) */
+  answer?: { answer: 'accepted' | 'declined'; version: number; via: 'portal' | 'email' | 'phone'; reason?: string; by: string; at: number };
 }
 export function projectQuotes(events: KernelEvent[]): Map<string, QuoteState> {
   const out = new Map<string, QuoteState>();
@@ -85,6 +90,17 @@ export function projectQuotes(events: KernelEvent[]): Map<string, QuoteState> {
       if (x.outcome !== 'withdrawn' && q.status !== 'sent') continue; // only a sent quote can be won or lost
       q.status = x.outcome;
       q.outcome = { reason: x.reason, by: e.actor, at: e.recordedAt };
+    } else if (e.type === 'QUOTE_ANSWERED') {
+      // the client's answer counts only for the latest approved version, before it expires, and once; a redraft
+      // not yet approved does not change what the client was shown
+      // (the same rule as answer_portal_quote in the database and portalQuotes in portalquote.ts)
+      const x = e as Extract<KernelEvent, { type: 'QUOTE_ANSWERED' }>;
+      const q = out.get(x.quoteId);
+      const v = q?.versions[q.versions.length - 1];
+      if (!q || !v || (q.status !== 'sent' && q.status !== 'draft') || q.answer || !q.clientId || x.clientId !== q.clientId || x.version !== v.version || e.recordedAt > v.validTo) continue;
+      q.answer = { answer: x.answer, version: x.version, via: x.via, ...(x.reason ? { reason: x.reason } : {}), by: e.actor, at: e.recordedAt };
+      q.status = x.answer === 'accepted' ? 'won' : 'lost';
+      q.outcome = { reason: x.answer === 'accepted' ? 'Accepted by the client' : `Declined by the client${x.reason ? `: ${x.reason}` : ''}`, by: e.actor, at: e.recordedAt };
     }
   }
   return out;
