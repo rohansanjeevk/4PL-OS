@@ -1,0 +1,62 @@
+// Dialogs and the keyboard (#347): focus moves inside when a dialog opens, Tab and Shift+Tab stay inside, Escape
+// closes it, and focus goes back to the control that opened it.
+import type { Locator, Page } from '@playwright/test';
+import { test, expect, loadDemo } from './fixtures';
+
+const focusInside = (dlg: Locator) => dlg.evaluate((el) => el.contains(document.activeElement));
+
+async function tabsStayInside(page: Page, dlg: Locator, presses: number) {
+  for (let i = 0; i < presses; i++) {
+    await page.keyboard.press('Tab');
+    expect(await focusInside(dlg), `focus inside after Tab ${i + 1}`).toBe(true);
+  }
+  for (let i = 0; i < 5; i++) {
+    await page.keyboard.press('Shift+Tab');
+    expect(await focusInside(dlg), `focus inside after Shift+Tab ${i + 1}`).toBe(true);
+  }
+}
+
+test('keyboard shortcuts: focus inside, Tab stays inside, Escape closes', async ({ app }) => {
+  const { page } = app;
+  await app.open();
+  await page.locator('body').press('?');
+  const dlg = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await expect(dlg).toBeVisible();
+  await expect(dlg).toHaveAttribute('aria-modal', 'true');
+  expect(await focusInside(dlg)).toBe(true);
+  await tabsStayInside(page, dlg, 3);
+  await page.keyboard.press('Escape');
+  await expect(dlg).toHaveCount(0);
+  expect(app.errors).toEqual([]);
+});
+
+test('new shipment and open a claim: focus is held, Escape closes, focus returns to the opener', async ({ app }) => {
+  const { page } = app;
+  await loadDemo(app);
+  await page.evaluate(() => (location.hash = 'shipments'));
+  const main = page.locator('main');
+
+  const create = main.getByRole('button', { name: 'New shipment' });
+  await create.click();
+  const form = page.getByRole('dialog', { name: 'New shipment' });
+  await expect(form).toBeVisible();
+  await expect(form).toHaveAttribute('aria-modal', 'true');
+  await expect.poll(() => focusInside(form)).toBe(true);
+  // more presses than the form has fields, so focus has to wrap round
+  await tabsStayInside(page, form, 60);
+  await page.keyboard.press('Escape');
+  await expect(form).toHaveCount(0);
+  await expect(create).toBeFocused();
+
+  await page.evaluate(() => (location.hash = 'exceptions'));
+  const claim = main.getByRole('button', { name: 'Open a claim against the carrier' }).first();
+  await claim.click();
+  const dlg = page.getByRole('dialog', { name: 'Open a claim' });
+  await expect(dlg).toBeVisible();
+  await expect.poll(() => focusInside(dlg)).toBe(true);
+  await tabsStayInside(page, dlg, 25);
+  await page.keyboard.press('Escape');
+  await expect(dlg).toHaveCount(0);
+  await expect(claim).toBeFocused();
+  expect(app.errors).toEqual([]);
+});

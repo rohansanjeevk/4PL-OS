@@ -20,6 +20,10 @@ Closes #315.
 
 Closes #332. These four now load from `src/ui/screens.tsx` the first time they open, with no placeholder. Vite build: the first file goes from 1,325 KB to 1,181 KB (422 KB to 378 KB gzipped).
 
+## Dialogs and the keyboard (#347) (2026-12-18, agent team)
+
+Closes #347. One hook, `useDialog` in `src/ui/bits.tsx`, for the shortcuts sheet, command palette, Ask the OS, search by meaning, new shipment, Open a claim, the escalation draft and the Orders dialogs. When a dialog opens, focus moves inside it and Tab stays there. Escape closes the dialog and no longer also closes the shipment drawer behind it, and focus goes back to the control that opened it. Each dialog is marked `aria-modal`. Test: `tests/browser/dialogs.spec.ts`.
+
 ## Check the load after each delivery (#327)
 
 Orders → Loading → 3D loading plan shows the remaining weight, centre of gravity and axle or container checks for each onward leg. Select a stop to inspect what stays on board, then show the full load again. The simulation assumes no rearrangement.

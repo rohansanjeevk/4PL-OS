@@ -3,9 +3,10 @@ import { useKernel } from '@/kernel/kernel';
 import type { ExceptionState } from '@/kernel/types';
 import { AiError, draftEscalation, gmailCreateDraft } from '@/kernel/ai';
 import { PARTY } from '@/kernel/ref';
-import { Btn, cx } from './bits';
+import { Btn, cx, useDialog } from './bits';
 
 export function Escalation({ x, onClose }: { x: ExceptionState; onClose: () => void }) {
+  const dialog = useDialog(onClose); // focus stays inside, Escape closes, focus returns (#347)
   const k = useKernel();
   const s = k.shipments.get(x.shipmentId)!;
   const leg = s.legs.find((l) => l.seq === (x.legSeq || s.currentLeg)) ?? s.legs[0];
@@ -67,7 +68,7 @@ export function Escalation({ x, onClose }: { x: ExceptionState; onClose: () => v
   const field = 'w-full rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[13px]';
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-black/30 p-4 pt-[6vh]" onClick={onClose}>
-      <div className="w-[min(680px,96vw)] rounded-[6px] border border-line bg-raise shadow-2xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Draft escalation">
+      <div className="w-[min(680px,96vw)] rounded-[6px] border border-line bg-raise shadow-2xl" onClick={(e) => e.stopPropagation()} ref={dialog} tabIndex={-1} aria-modal="true" role="dialog" aria-label="Draft escalation">
         <div className="flex items-start gap-3 border-b border-line px-4 py-3">
           <div className="flex-1">
             <div className="text-[14px] font-semibold">Escalation to {PARTY[leg.partyId]?.name}</div>
