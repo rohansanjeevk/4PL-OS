@@ -111,7 +111,8 @@
   },
   "alias": {
     "buffer": false,
-    "buffer/": false
+    "buffer/": false,
+    "three/examples/jsm/loaders/DRACOLoader.js": "./src/ui/freight/DRACOLoader.js"
   },
   "@parcel/resolver-default": {
     "packageExports": true

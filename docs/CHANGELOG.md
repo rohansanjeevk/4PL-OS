@@ -20,6 +20,10 @@ Closes #315.
 
 Closes #332. These four now load from `src/ui/screens.tsx` the first time they open, with no placeholder. Vite build: the first file goes from 1,325 KB to 1,181 KB (422 KB to 378 KB gzipped).
 
+## Artifact folder: only the Draco decoder files in use (#339) (2026-12-18, agent team)
+
+Closes #339. A trimmed copy of three's DRACOLoader (`src/ui/freight/DRACOLoader.js`, MIT) names only the WebAssembly decoder and its wrapper; package.json "alias" and vite.config.ts send every import of three's loader to it, including openflow3d's optional one. The decoder for browsers without WebAssembly, the glTF variant and two rewritten wrappers leave the folder. Test: `tests/logic/dracotest.ts` decodes every shipped model with the shipped decoder.
+
 ## Check the load after each delivery (#327)
 
 Orders → Loading → 3D loading plan shows the remaining weight, centre of gravity and axle or container checks for each onward leg. Select a stop to inspect what stays on board, then show the full load again. The simulation assumes no rearrangement.
