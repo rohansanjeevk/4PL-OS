@@ -9,7 +9,7 @@ rates, duty tables and emission intensities all come from a seeded simulator or 
 on screen. Carrier names are real company names used as labels; nothing here describes their actual
 performance.
 
-**Current version: 0.76.0 (18 December 2026).** Every change is in [`docs/CHANGELOG.md`](docs/CHANGELOG.md);
+**Current version: 0.77.0 (18 December 2026).** Every change is in [`docs/CHANGELOG.md`](docs/CHANGELOG.md);
 what is being worked on now is in [`docs/STATUS.md`](docs/STATUS.md) and the open issues.
 
 ## Two ways it runs
@@ -143,7 +143,7 @@ otherwise.
 | Freight spend | Where approved carrier spend goes, charges with no contract basis, and contract rates against a market index typed in by hand |
 | Peers | Each lane, carrier and client ranked among like-for-like peers, with a range |
 | KPI tree | One page for leadership: top measures broken down into what drives them, down to the shipments, with a client-safe version |
-| Workbench | Read-only SQL over shipments, legs, exceptions, invoices and the log; saved and shared queries, charts, pins to a board; no cost columns for a viewer |
+| Workbench | Read-only SQL over shipments, legs, exceptions, invoices and the log, on the built-in engine or on DuckDB in the browser (joins, window functions, your own CSV files, which stay in the page); saved and shared queries, charts, pins to a board; no cost columns for a viewer |
 | Digests | The weekly digest for operations, account managers and leadership: headline figures, real changes, targets at risk and data quality, each line opening its screen |
 
 ### The system itself
