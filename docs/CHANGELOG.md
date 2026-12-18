@@ -2,6 +2,12 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.70.0 · Automated warehouse: the measures (2026-12-18)
+
+Closes #279.
+
+The automated warehouse's seeded hours now report, each with its range over the runs and reproducible from its seeds: throughput and cycle time; the busy share of every pick station, lift and shuttle level (85% and above marked); the shifting bottleneck (openflow3d's active-period method: which part held up the flow and for what share of the hour, and which was the bottleneck longest in most runs); and the orders and order lines still waiting at the end of the hour. A side-by-side with the staffed twin's day (lines per hour, busiest resource, pickers against pick stations) is labelled simulated on both sides and never adds them. `runAutomated` returns `equipment`, `bottleneck`, `usualBottleneck`, `queues` and `seed`; `partName` names parts in plain words.
+
 ## A used-up AI budget no longer reads as a proxy failure (2026-12-18, channel thread)
 
 Closes #266.

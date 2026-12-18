@@ -1,4 +1,4 @@
-// Automated warehouse (#278): the site as a goods-to-person automated layout, drawn live in 3D by openflow3d,
+// Automated warehouse (#278, #279): the site as a goods-to-person automated layout, drawn live in 3D by openflow3d,
 // labelled simulated, with seeded hours whose figures carry a range.
 import { test, expect, loadDemo } from './fixtures';
 
@@ -19,9 +19,16 @@ test('automated warehouse: 3D view, editable layout and seeded figures with rang
   await view.getByRole('button', { name: '60×' }).click();
   await view.getByLabel('Pick stations').fill('3');
   await view.getByRole('button', { name: /Run \d+ seeded hours/ }).click();
-  const table = page.getByRole('table', { name: 'Automated figures' });
-  await expect(table).toBeVisible({ timeout: 90_000 });
-  await expect(table).toContainText(/Pick station 1 busy/);
-  await expect(table).toContainText(/\d+(%| s)? to \d+/);
+  const measures = page.getByLabel('Automated measures');
+  await expect(measures).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByRole('table', { name: 'Figure' })).toContainText(/Lines picked per hour\s*\d+/);
+  // #279: each machine's busy share, the bottleneck (or room to spare), what is left waiting, and the seeds
+  await expect(page.getByRole('table', { name: 'Equipment' })).toContainText(/Pick station 1\s*\d+%\s*\d+% to \d+%/);
+  await expect(page.getByRole('table', { name: 'Equipment' })).toContainText('Shuttle, level 1');
+  await expect(page.getByRole('table', { name: 'Bottleneck' }).or(page.getByTestId('auto-no-bottleneck'))).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Waiting' })).toContainText('Order lines waiting for a station');
+  await expect(page.getByRole('table', { name: 'Staffed and automated' })).toContainText(/Lines picked per hour\s*[\d,]+ lines\s*[\d,]+ lines/);
+  await expect(measures).toContainText('never added');
+  await expect(page.getByTestId('auto-seed')).toContainText(/Seeds 7 to 11/);
   expect(app.errors).toEqual([]);
 });

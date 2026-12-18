@@ -12,7 +12,7 @@
 //   runs        seeded: the same seed gives the same run, so a what-if is compared on the same draws. Figures are
 //               the middle of RUNS seeds with their range (lowest to highest); every one is simulated
 //   view        the same scenario drawn live in 3D in the browser; the 3D view is only a picture of the model
-import { Simulation, runScenario, buildScenario, type ScenarioSpec, type NodeSpec, type TrackSpec } from 'openflow3d';
+import { Simulation, buildScenario, ShiftingBottleneck, utilisationReport, type ScenarioSpec, type NodeSpec, type TrackSpec } from 'openflow3d';
 import type { WhSetup } from './whtwin';
 
 export const ENGINE = { name: 'openflow3d', version: '1.0.0-rc.8', licence: 'Apache-2.0', url: 'https://github.com/davidscotttufts/openflow3d' };
@@ -101,22 +101,82 @@ export interface AutoResult {
   runs: number;
   seconds: number; // simulated per run
   ordersPerHour: number;
+  /** The first seed; run r uses seed + r, so any figure can be reproduced. */
+  seed: number;
+  /** Busy share (0–1) of every station, lift and shuttle level, busiest first by the middle run (#279). */
+  equipment: Figure[];
+  /** Share of the hour each part was the bottleneck (shifting-bottleneck method), largest first; parts never the bottleneck left out. */
+  bottleneck: (Figure & { shifting: number })[];
+  /** The part most often the bottleneck in each run, and how many runs it was. */
+  usualBottleneck: { id: string; runs: number } | null;
+  /** What is still waiting at the end of the hour: open orders and order lines not yet released to a station. */
+  queues: Figure[];
 }
 const median = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b);
   return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
 };
-/** RUNS seeded runs of the scenario, headless; each KPI as the middle run with the lowest and highest. */
+const spread = (name: string, xs: number[]): Figure => ({ name, mid: median(xs), lo: Math.min(...xs), hi: Math.max(...xs) });
+/** A part id in plain words: pick2 → Pick station 2, aisle/lift/0 → Lift in, aisle/shuttle/3 → Shuttle, level 4. */
+export function partName(id: string): string {
+  const m = /^pick(\d+)$/.exec(id);
+  if (m) return `Pick station ${m[1]}`;
+  if (id === 'aisle/lift/0') return 'Lift in';
+  if (id === 'aisle/lift/1') return 'Lift out';
+  const sh = /^aisle\/shuttle\/(\d+)$/.exec(id);
+  if (sh) return `Shuttle, level ${Number(sh[1]) + 1}`;
+  return id;
+}
+/** RUNS seeded runs of the scenario, headless; each figure as the middle run with the lowest and highest. */
 export function runAutomated(spec: ScenarioSpec, runs = RUNS, seconds = HOUR_S): AutoResult {
   const by = new Map<string, number[]>();
+  const busy = new Map<string, number[]>();
+  const bn = new Map<string, { total: number[]; shifting: number[] }>();
+  const top = new Map<string, number>();
+  const openOrders: number[] = [];
+  const waitingLines: number[] = [];
+  const seed = spec.seed ?? 1;
   for (let r = 0; r < runs; r++) {
-    const { sim, built } = runScenario({ ...spec, seed: (spec.seed ?? 1) + r }, { duration: seconds });
+    const sim = new Simulation({ seed: seed + r });
+    const built = buildScenario(sim, { ...spec, seed: seed + r });
+    const watch = new ShiftingBottleneck(sim);
+    sim.run(seconds);
     for (const k of built.kpis) {
       const v = k.value(sim);
       if (Number.isFinite(v)) by.set(k.name, [...(by.get(k.name) ?? []), v]);
     }
+    for (const u of utilisationReport(sim)) busy.set(u.id, [...(busy.get(u.id) ?? []), u.busy]);
+    const shares = watch.shares();
+    for (const b of shares) {
+      const e = bn.get(b.id) ?? { total: new Array(r).fill(0), shifting: new Array(r).fill(0) };
+      e.total.push(b.total);
+      e.shifting.push(b.shifting);
+      bn.set(b.id, e);
+    }
+    for (const e of bn.values()) while (e.total.length < r + 1) (e.total.push(0), e.shifting.push(0));
+    const lead = [...shares].sort((a, b) => b.total - a.total || a.id.localeCompare(b.id))[0];
+    if (lead && lead.total > 0) top.set(lead.id, (top.get(lead.id) ?? 0) + 1);
+    const c = sim.metrics.snapshot() as Record<string, number>;
+    openOrders.push((c['orders.created'] ?? 0) - (c['orders.completed'] ?? 0));
+    waitingLines.push((c['orders.lines'] ?? 0) - (c['release.lines'] ?? 0));
   }
-  return { figures: [...by.entries()].map(([name, xs]) => ({ name, mid: median(xs), lo: Math.min(...xs), hi: Math.max(...xs) })), runs, seconds, ordersPerHour: Number((spec as any).demand?.[0]?.rate ?? 0) };
+  const equipment = [...busy.entries()].map(([id, xs]) => spread(id, xs)).sort((a, b) => b.mid - a.mid || a.name.localeCompare(b.name));
+  const bottleneck = [...bn.entries()]
+    .map(([id, e]) => ({ ...spread(id, e.total), shifting: median(e.shifting) }))
+    .filter((b) => b.hi > 0)
+    .sort((a, b) => b.mid - a.mid || b.hi - a.hi || a.name.localeCompare(b.name));
+  const usual = [...top.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+  return {
+    figures: [...by.entries()].map(([name, xs]) => spread(name, xs)),
+    runs,
+    seconds,
+    ordersPerHour: Number((spec as any).demand?.[0]?.rate ?? 0),
+    seed,
+    equipment,
+    bottleneck,
+    usualBottleneck: usual ? { id: usual[0], runs: usual[1] } : null,
+    queues: [spread('Orders still open at the end of the hour', openOrders), spread('Order lines waiting for a station', waitingLines)],
+  };
 }
 /** A simulation built from the scenario, for the live 3D view to drive. */
 export function liveSim(spec: ScenarioSpec): Simulation {
