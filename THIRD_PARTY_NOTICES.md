@@ -82,3 +82,8 @@ cladding-normal.webp
 CC BY 4.0: http://creativecommons.org/licenses/by/4.0/
 CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
 ```
+
+
+## Draco
+
+Google Draco (Apache License 2.0, https://github.com/google/draco). The original draco_wasm_wrapper.js from three 0.187.0 examples/jsm/libs/draco is shipped unchanged as src/ui/freight/decoder.txt for the classic worker. The matching WebAssembly decoder comes from three. See src/ui/freight/DRACO-LICENSE.txt.

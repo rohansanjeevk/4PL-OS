@@ -13,6 +13,10 @@ Closes #314.
 - Sample documents of each kind (two text PDFs, a scan and a phone photo) are made from practice shipments, in the sandbox only, and say they are samples.
 - Adds about 12.1 MB to the artifact folder, none of it on the first screen: Tesseract cores 3.8 MB each (with and without SIMD), English data 2.9 MB, PDF.js worker 1.2 MB, PDF.js 0.5 MB, Tesseract and its worker 0.2 MB.
 - Tests: `tests/logic/docreadtest.ts`, `tests/browser/docread.spec.ts`.
+## Simulated freight models (#318)
+
+Open a 3D example from Appointments or Yard twin. Turn the scene to inspect the dock doors, truck, racks, crane and containers. The loading plan adds illustrated pallets on demand and keeps its original boxes if decoding fails.
+
 ## 0.73.0 · Simulations in background workers (2026-12-18)
 
 Closes #311.
