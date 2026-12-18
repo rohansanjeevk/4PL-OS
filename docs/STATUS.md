@@ -368,6 +368,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next.
 
 - **2026-12-18 · agent team (mu)** – #315 search by meaning (all-MiniLM-L6-v2 on the page) and a learned arrival-time model on the prediction quality board, replacing the built-in one only when `change()` says it is better. The runtime and model load only from the folder; the in-browser run relies on CI's artifact build and `smallmodels.spec.ts` (Playwright does not run on the builder's machine); the model itself was run under Node in `meaningtest`. Folder size is now about 50 MB with DuckDB and HiGHS still to land: watch the 64 MiB per-publish limit.
+- **2026-12-18 · agent team (omicron)** – #338 money tests (`moneytest`) and a fix to invoice charge codes; the issue lists the kernel engines still without asserting tests (`ai.ts` reply checks, the promotion gate, ETAs next).
 - **2026-12-18 · artifact** – #326 OCR model renamed so it is served in the published artifact.
 
 - **2026-12-18 · agent team (lambda)** – #314 PDF and OCR in the browser: rules read bills of lading, invoices, customs entries and PODs with a confidence per field; Claude checks where available; a person confirms. Left: the simulator's container numbers carry no ISO 6346 check digit, so sample containers read as unsure (a sim change would shift practice data); only English is read; Documents on the shipment still sends scans to Claude rather than OCR.
