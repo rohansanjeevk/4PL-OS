@@ -349,6 +349,7 @@ Newest first, a few lines each: what was done, what was left, what to do next.
 - **2026-12-18 · channel thread** – #274 the shared store loads in 200-row pages that follow the last id, halves a page that times out, and retries a failed load with a growing wait. Not checked against the hosted database.
 - **2026-12-18 · agent team** – #285 the client report pack shows every on-time rate with its likely range (`rateText` in `kernel/metrics.ts`). No event or API changes.
 - **2026-12-18 · agent team** – #287 Audit's "Matched first time" comes from `invoicesMatched` in `kernel/metrics.ts` with its count and range. No event or API changes.
+- **2026-12-18 · agent team** – #289 Intake's sample files and sample email are gated on `k.canSimulate` (they wrote made-up times on live shipments). No event or API changes.
 - **2026-12-18 · Codex** – #273 adds read-only probability bands to Decision Intelligence. No event or API changes.
 - **2026-12-18 · Codex** – #271 validates claim amounts in Claims and before writing events. No event or API shape changes.
 - **2026-12-18 · Codex** – #269 adds optional response percentage to CheckInputs, default 100. Ready results include fallback and breakEvenResponse. No event or approval changes.

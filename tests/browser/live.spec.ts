@@ -37,6 +37,13 @@ test('two workspaces kept apart, and a handover', async ({ app }) => {
 
   await page.evaluate(() => (location.hash = 'data'));
   await expect(page.getByText('The simulator is off in the live workspace')).toBeVisible();
+  // no sample carrier files or emails built from real shipments (#289)
+  await page.evaluate(() => (location.hash = 'intake'));
+  await main.getByRole('button', { name: 'Import a file', exact: true }).click();
+  await expect(main.getByText('Sample files are built only in the sandbox')).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Ocean (DCSA)' })).toHaveCount(0);
+  await main.getByRole('button', { name: 'Read email', exact: true }).click();
+  await expect(main.getByRole('button', { name: 'Use a sample carrier email' })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Sandbox', exact: true }).click();
   await page.evaluate(() => (location.hash = 'shipments'));
