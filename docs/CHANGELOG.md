@@ -7,6 +7,11 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 Closes #316.
 
 Network → Lanes map draws the network on a flat MapLibre map, beside the globe: every location in the catalogue (built-in and added under Master data) as a site, and every distinct lane the tracked shipments' legs travel, coloured by mode and sized by shipments, with sea lanes following the same straits as the globe. In the sandbox the wider network panel (`k.panel`, through `sources.network`) can be included and is labelled simulated. Hover shows a lane's or site's shipments; picking a lane in the list moves the map to it. The basemap is Natural Earth 1:110m land and borders (public domain, from `world-atlas`), turned into GeoJSON by `scripts/gen-basemap.mjs` (`src/assets/basemap.ts`, 116 KB). The map style has no glyphs, sprites or text layers (labels are page elements) and MapLibre's worker is a file in the folder, so drawing the map makes no request outside the page's origin. MapLibre GL JS 6.22.0 (BSD-3-Clause) is a new dependency; it, the basemap and its stylesheet load only when the tab is opened: about 1.2 MB of script (350 KB gzipped), a 525 KB worker and 71 KB of CSS in the Vite build. New `kernel/netmap.ts`, `ui/LaneMap.tsx`. Tests: `tests/logic/netmaptest.ts`, `tests/browser/lanemap.spec.ts` (fails on any request that leaves the origin while the map draws).
+## 0.73.0 · Simulations in background workers (2026-12-18)
+
+Closes #311.
+
+Heavy simulations run in a pool of background workers (`kernel/workers.ts`, up to four), so screens stay responsive and independent runs go in parallel. They include the warehouse twin's day and what-ifs, slotting's two days side by side, the automated warehouse's seeded hours and what-ifs, and the worst-outage search, now with several machines at once. The tasks are plain functions listed in `kernel/work/tasks.ts`; with no workers (tests, a worker that fails to start) the same function runs on the main thread, so figures are identical either way. The stress test's beam search stays on the main thread for now (it walks a model that is not plain data).
 
 ## 0.72.0 · The artifact as a folder; screens load when opened (2026-12-18)
 
