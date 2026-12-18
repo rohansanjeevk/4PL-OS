@@ -15,6 +15,9 @@ The workbench can run on DuckDB, loaded only when chosen (about 8 MB, once per p
 ## Architecture notes brought up to date (#345) (2026-12-18, agent team)
 
 Closes #345. `docs/ARCHITECTURE.md` now lists every kernel file (sheets, lanes map, search by meaning, the learned arrival-time model and 11 older ones), the seams table names the standalone providers, and the self-evolution note covers the final set. `THIRD_PARTY_NOTICES.md` gives the OCR data's current file name.
+## Ops room capacity: only a changed figure counts as entered, and a way back (#344) (2026-12-18, agent team)
+
+Closes #344. "Convene again with this capacity" sends only the figures someone changed (and those already entered), so the rest stay "assumed"; "Back to assumed capacity" forgets the incident's entered figures and convenes again.
 ## Empty states: exceptions by rule, accruals and the rate card filter (#341) (2026-12-18, agent team)
 
 Closes #341. Analytics "Exceptions by rule" says "No exceptions in range." whenever the filtered chart is empty, not only when the workspace has no exceptions; Audit → Accruals says when no leg has started or nothing is left to accrue; Audit → Rate cards says when the filter matches no card.
@@ -28,6 +31,9 @@ Closes #315.
 - **Sizes, none on the first screen:** the model 21.9 MiB, the runtime's WebAssembly 14.2 MiB, its script and loader 77 KB, the vocabulary 226 KB. The artifact folder's vendored files grow from 12.1 MB to 48.5 MB.
 - The model's bytes come from the npm package `@clay-design-system/embeddings` 0.24.1 (its Node runtime is dropped by a `pnpm-workspace.yaml` override); `scripts/vendor.mjs` refuses them unless their SHA-256 matches the file Hugging Face publishes for Xenova/all-MiniLM-L6-v2 (`onnx/model_int8.onnx`).
 - Tests: `tests/logic/meaningtest.ts` (runs the real model under Node: a paraphrase with no shared word is found), `tests/logic/learnedetatest.ts`, `tests/browser/smallmodels.spec.ts`.
+## Lanes map: a site close up (#333) (2026-12-18, agent team)
+
+Closes #333. Pick a port, airport, DC or customer site on Network → Lanes map (on the map or in the new list of sites in use): the map frames it with its road legs (first and last mile), dims the lanes that do not touch it, and the panel lists the shipments there now and on the way in (placed from milestone times, as on the globe) and its lanes in and out. Pure `siteCloseUp` in `kernel/netmap.ts`. No yard layout or stop routing: the app holds neither, so they are not drawn.
 ## Tests for money: invoice charge codes, FX, accruals (#338) (2026-12-18, agent team)
 
 Closes #338. New asserting `tests/logic/moneytest.ts` (charge codes, finance FX rates, contract cost, accruals, the range on a median, the client's Excel download). `chargeFromText` no longer reads "airport storage" as port demurrage, or "repair", "chair", "database" and "dock" lines as base freight or documents. #338 lists the kernel engines still without asserting tests.
