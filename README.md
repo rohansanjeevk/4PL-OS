@@ -49,6 +49,7 @@ otherwise.
 |---|---|
 | Control tower, shipments, exceptions | Ocean, air, road and warehouse shipments on DCSA and IATA-mapped milestones, SLA clocks, escalation, and a My work list with handover notes |
 | Globe | Every shipment on its sea lane or air arc in 3D, with delay building at ports; lanes coloured by delay, on-time rate, exceptions, cost or emissions, each opening its shipments |
+| Lanes map | Network → Lanes map: a flat, zoomable map of every site in the catalogue and every lane shipments travel (ocean, air, road), sized by shipments, with the wider network optional in the sandbox. The low-detail basemap (Natural Earth) ships with the app, so the map contacts no map service |
 | Cargo sensors | Temperature, humidity, shock and door readings from trackers charted on the shipment against the allowed band, with excursions marked and raised as exceptions; limits set per client by admins or per shipment, and the readings beside a damage or shortage claim. Linking devices and ingest keys on screen are not built yet. In the sandbox, practice readings are marked as such |
 | Documents on the shipment | Bills of lading, invoices, packing lists and customs papers read by Claude or by rules, each field tied to its passage |
 | Daily briefing | At the top of the Tower: what changed since you last read it, what waits on your decision today and what the OS did on its own, for operations, account managers or admins, each figure opening its screen; worded by rules or by Claude, never with a figure that is not in the list |
@@ -74,6 +75,7 @@ otherwise.
 | Area | What it does |
 |---|---|
 | Intake | Orders and documents from pasted text, files and photos (and Gmail, in the artifact) into a queue, read by Claude or by rules |
+| Spreadsheets in and out | Client orders, rate cards and carrier scorecards from Excel or CSV: the OS guesses which column is which, you check the mapping, and every problem is listed by row before anything is written. A carrier's own scorecard figures sit beside the OS's computed score, never mixed into it. Orders, rate cards, carrier scores and a client's shipments export as Excel workbooks that keep numbers as numbers and say whether the data is simulated; a client's workbook never carries margin, revenue or cost |
 | Reading documents in the browser | Bills of lading, carrier invoices, customs entries and delivery photos read on the page (PDF text, or OCR for scans and photos), with how sure each field is; Claude can check them, and a person confirms before milestones or invoices are kept |
 | Orders, loads and tendering | Orders grouped into loads, tendered to carriers ranked on cost, on-time record, acceptance and carbon |
 | Consolidation finder | Orders that could travel together, and what that saves |

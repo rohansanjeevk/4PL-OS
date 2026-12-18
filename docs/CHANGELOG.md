@@ -8,6 +8,22 @@ Closes #326.
 
 The artifact service answers 415 for `.gz` files, so the OCR English model (`eng.traineddata.gz`) would not load in the published artifact; Claude's viewer showed it. It now ships as `eng.traineddata.gz.wasm` (same bytes). A small starter, `vendor/tesseract/worker-start.js`, runs Tesseract's worker and points its request for the `.gz` name there. Tesseract's own path for handing over model bytes is broken in this version: it reads the bytes as a language name. `check:bundle` now rejects `.gz`, `.br`, `.zip` and `.tgz` names.
 
+## Excel import and export (#317) (2026-12-18, agent team)
+
+Closes #317.
+
+- Intake → Orders, rates and scorecards imports client order files, rate cards and carrier scorecards from Excel (.xlsx) or CSV. The OS guesses the column mapping from the header names (PO number, Customer, Ship from and so on), a person can change it, and every problem is listed with its spreadsheet row; the rows that pass are written through the existing paths: `createOrders(…, 'csv')`, `publishCards` (`RATECARD_PUBLISHED`, admins only) and a new `CARRIER_SCORECARD_IMPORTED` event. In the sandbox, sample files try each kind.
+- The carrier's own figures from a scorecard are shown on Analytics → Carriers beside the computed score ("Carrier's own on time" and in each carrier's breakdown), with a range from the shipment count the carrier gave (none without one); they are never added to the score.
+- The importer reads cell values, not what the number format shows (a rate of 3.215 shown as 3.22 imports as 3.215).
+- Export to Excel on the orders list, rate cards, carrier scorecards and the client portal's shipments. Numbers are written as numbers with number formats, dates as dates (UTC), with column widths and a filter; four lines on top say what the table is, whether it is simulated and when it was exported. A client's workbook drops internal columns and any column about margin, revenue, profit or cost, whatever the screen passes. An exported rate card sheet imports again as the next version; rates for equipment a rate sheet leaves out are kept from the current card, and the preview says which.
+- The order CSV import now shares the parser (`readOrders`) and lists every problem, not the first six.
+- SheetJS moves from npm `xlsx` 0.18.5 (prototype pollution and ReDoS advisories, and the OS now reads uploaded files with it) to 0.20.3 from SheetJS's own tarball URL (`cdn.sheetjs.com`, Apache-2.0); it is loaded on demand, as its own file (about 490 kB, 160 kB compressed), the first time a spreadsheet is read or written.
+- New `kernel/sheets.ts`, `ui/SheetImport.tsx`, `ui/xlsx.tsx`. Tests: `tests/logic/sheettest.ts`, `tests/browser/sheets.spec.ts`.
+## Lanes map on a bundled basemap (#316) (2026-12-18, agent team)
+
+Closes #316.
+
+Network → Lanes map draws the network on a flat MapLibre map, beside the globe: every location in the catalogue (built-in and added under Master data) as a site, and every distinct lane the tracked shipments' legs travel, coloured by mode and sized by shipments, with sea lanes following the same straits as the globe. In the sandbox the wider network panel (`k.panel`, through `sources.network`) can be included and is labelled simulated. Hover shows a lane's or site's shipments; picking a lane in the list moves the map to it. The basemap is Natural Earth 1:110m land and borders (public domain, from `world-atlas`), turned into GeoJSON by `scripts/gen-basemap.mjs` (`src/assets/basemap.ts`, 116 KB). The map style has no glyphs, sprites or text layers (labels are page elements) and MapLibre's worker is a file in the folder, so drawing the map makes no request outside the page's origin. MapLibre GL JS 6.22.0 (BSD-3-Clause) is a new dependency; it, the basemap and its stylesheet load only when the tab is opened: about 1.2 MB of script (350 KB gzipped), a 525 KB worker and 71 KB of CSS in the Vite build. New `kernel/netmap.ts`, `ui/LaneMap.tsx`. Tests: `tests/logic/netmaptest.ts`, `tests/browser/lanemap.spec.ts` (fails on any request that leaves the origin while the map draws).
 ## Reading documents in the browser: PDF and OCR (2026-12-18, agent team)
 
 Closes #314.

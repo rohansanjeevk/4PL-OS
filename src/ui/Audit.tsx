@@ -1,4 +1,6 @@
 import { PayablesView } from './Payables';
+import { ExportXlsx } from './xlsx';
+import { rateCardSheet } from '@/kernel/sheets';
 import { ComplianceView } from './Compliance';
 import { useEffect, useMemo, useState } from 'react';
 import { Billing } from './Billing';
@@ -800,6 +802,9 @@ function Cards() {
       <div className="flex items-center gap-2 border-b border-line px-3 py-2">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by carrier or place" className="h-7 w-[280px] rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]" aria-label="Filter rate cards" />
         <span className="text-[12px] text-muted">{k.isAdmin ? 'Editing publishes a new version; old versions stay in the history.' : 'Read-only: only Editors can change rate cards.'}</span>
+        <span className="ml-auto">
+          <ExportXlsx spec={() => rateCardSheet(list, k.workspace === 'sandbox')} />
+        </span>
       </div>
       <div className="scroll-y scroll-x min-h-0 flex-1">
         <table className="w-full min-w-[900px] text-[12.5px]">
