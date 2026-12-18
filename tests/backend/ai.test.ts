@@ -202,8 +202,9 @@ describe.skipIf(!run)('Claude proxy against Supabase and a stub Claude API', () 
     // a small call still fits in what is left
     expect((await s!('Write a brief', { maxTokens: 1000 })).text).toBe('A short brief.');
     expect(calls.length).toBe(before + 2);
+    // the refused call never reached Claude, so it leaves no row: the monitor counts 'error' rows as failures (#266)
     const log = await users.ben.sb.from('ai_calls').select('status, cost_micro_usd').order('at');
-    expect(log.data!.at(-2)).toEqual({ status: 'error', cost_micro_usd: 0 });
+    expect(log.data!.slice(-2).map((r) => r.status)).toEqual(['ok', 'ok']);
   });
 
   test('with the proxy switched off, the app gets no AI and uses its rule-based answers', async () => {
