@@ -20,9 +20,10 @@ export const VENDOR_PATHS = {
   // a small starter for worker.min.js: the model is published as eng.traineddata.gz.wasm (the artifact service refuses
   // .gz files, #326) and the starter sends Tesseract's request for the .gz name there
   tesseractWorker: 'vendor/tesseract/worker-start.js',
-  // each loader fetches its .wasm (same name) from beside it; the worker runs from its own file, so the path resolves there
+  // the loader fetches its .wasm (same name) from beside it; the worker runs from its own file, so the path resolves there.
+  // Only the SIMD core ships (#355): the non-SIMD one would put the folder over the 64 MiB publish limit, so a browser
+  // without WebAssembly SIMD cannot OCR (a PDF's text layer still reads) and is told to enter the details by hand
   coreSimd: 'vendor/tesseract/tesseract-core-simd-lstm.js',
-  core: 'vendor/tesseract/tesseract-core-lstm.js',
   lang: 'vendor/tesseract', // eng.traineddata.gz.wasm inside (requested as eng.traineddata.gz)
 } as const;
 
@@ -97,13 +98,25 @@ export async function readPdf(file: Blob, onStep?: (s: string) => void): Promise
 // ---------- Tesseract ----------
 // The tiny module wasm-feature-detect uses to test for WebAssembly SIMD.
 const SIMD_PROBE = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]);
-const simd = () => {
+/** Whether this browser runs WebAssembly SIMD, which the only OCR core shipped needs (#355). */
+export function hasSimd(): boolean {
   try {
-    return WebAssembly.validate(SIMD_PROBE);
+    return typeof WebAssembly === 'object' && WebAssembly.validate(SIMD_PROBE);
   } catch {
     return false;
   }
-};
+}
+/** The check OCR uses; a test replaces `simd` to act as a browser without SIMD. */
+export const ocrSupport = { simd: hasSimd };
+
+export const NO_OCR_MESSAGE = 'Reading scanned documents needs a newer browser; enter the details by hand.';
+/** OCR cannot run in this browser (no WebAssembly SIMD). The screen offers manual entry instead. */
+export class OcrUnavailable extends Error {
+  constructor() {
+    super(NO_OCR_MESSAGE);
+    this.name = 'OcrUnavailable';
+  }
+}
 
 let tessPromise: Promise<TesseractLib> | null = null;
 function loadTesseract(): Promise<TesseractLib> {
@@ -127,11 +140,13 @@ export interface OcrResult {
 
 /** OCR of one or more images (English, the LSTM engine). Each image is a page, in order. */
 export async function ocr(images: (Blob | HTMLCanvasElement)[], onStep?: (s: string) => void): Promise<OcrResult> {
+  // checked before anything loads, so no core is requested (and none is fetched from a CDN) when it cannot run
+  if (!ocrSupport.simd()) throw new OcrUnavailable();
   onStep?.('Loading the text reader…');
   const T = await loadTesseract();
   const worker = await T.createWorker('eng', T.OEM.LSTM_ONLY, {
     workerPath: at(VENDOR_PATHS.tesseractWorker),
-    corePath: at(simd() ? VENDOR_PATHS.coreSimd : VENDOR_PATHS.core),
+    corePath: at(VENDOR_PATHS.coreSimd), // a .js file, so Tesseract loads it as given and never picks a core of its own
     langPath: at(VENDOR_PATHS.lang),
     gzip: true,
     workerBlobURL: false,

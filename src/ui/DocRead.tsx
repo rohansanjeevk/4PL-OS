@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { Btn, cx } from './bits';
 import { aiMessage, AiError, checkReadingWithClaude, extractImages, extractText, getSample, imagesAvailable, readPdf } from '@/kernel/ai';
-import { scanFile, sampleImage, type ScanResult } from '@/kernel/docscan';
+import { OcrUnavailable, scanFile, sampleImage, type ScanResult } from '@/kernel/docscan';
 import { candidatesOf, invoiceOf, pdfFromLines, READ_KIND_LABEL, READ_LABEL, readDocument, referencesOf, sampleDocs, summaryOf, SURE, type ReadKey, type ReadKind, type Reading, type SampleDoc } from '@/kernel/docread';
 import { MILESTONE_LABEL } from '@/kernel/ref';
 import { abs } from './format';
@@ -44,6 +44,8 @@ export function DocImport({ onStaged }: { onStaged: (id: string) => void }) {
       setDoc({ name, file, scan, sample, reading: readDocument(scan.text, { via: scan.via, words: scan.words, ocrConfidence: scan.ocrConfidence }) });
     } catch (e) {
       setErr((e as Error)?.message || 'That document couldn’t be read.');
+      // no OCR in this browser (#355): open the document with nothing read, so every field can be typed in by hand
+      if (e instanceof OcrUnavailable) setDoc({ name, file, scan: { text: '', via: 'text' }, sample, reading: readDocument('', { via: 'text' }) });
     } finally {
       setStep(null);
     }
@@ -150,11 +152,15 @@ function Fields({ doc, setDoc, ai, onStaged }: { doc: Open; setDoc: (d: Open | n
           </select>
         </label>
       </div>
-      <p className="px-4 pt-2 text-[12.5px] text-muted">
-        Read {HOW[r.via]}
-        {r.via === 'ocr' && r.ocrConfidence != null ? `, mean word confidence ${pct(r.ocrConfidence)}` : ''}, by rules. {r.fields.length} field{r.fields.length === 1 ? '' : 's'} read
-        {r.missing.length ? `; not found: ${r.missing.map((x) => READ_LABEL[x].toLowerCase()).join(', ')}` : ''}.
-      </p>
+      {doc.scan.text.trim() ? (
+        <p className="px-4 pt-2 text-[12.5px] text-muted">
+          Read {HOW[r.via]}
+          {r.via === 'ocr' && r.ocrConfidence != null ? `, mean word confidence ${pct(r.ocrConfidence)}` : ''}, by rules. {r.fields.length} field{r.fields.length === 1 ? '' : 's'} read
+          {r.missing.length ? `; not found: ${r.missing.map((x) => READ_LABEL[x].toLowerCase()).join(', ')}` : ''}.
+        </p>
+      ) : (
+        <p className="px-4 pt-2 text-[12.5px] text-muted">Nothing was read from this file. Choose the kind, then type each value from the document.</p>
+      )}
       <p className="px-4 pt-1 text-[12px] text-faint">How sure is the reader’s estimate: how each value was found, its checks (check digits, dates, totals) and the OCR’s own confidence. It is not a measured accuracy. Below {pct(SURE)} a value is marked unsure.</p>
       <div className="scroll-x px-2 pt-2">
         <table className="w-full min-w-[760px] border-collapse text-[12.5px]">
@@ -202,7 +208,7 @@ function Fields({ doc, setDoc, ai, onStaged }: { doc: Open; setDoc: (d: Open | n
             ))}
           </tbody>
         </table>
-        {!r.fields.length && <p className="px-2 py-4 text-muted">No fields were found. Check the kind, or try a clearer copy.</p>}
+        {!r.fields.length && doc.scan.text.trim() && <p className="px-2 py-4 text-muted">No fields were found. Check the kind, or try a clearer copy.</p>}
         {r.missing.length > 0 && k.canWrite && (
           <div className="px-2 py-2">
             <p className="text-[12px] text-muted">Not found by the rules. Type a value only if you can read it on the document:</p>
