@@ -7,6 +7,21 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 Closes #312.
 
 The workbench can run on DuckDB, loaded only when chosen (about 8 MB, once per page). It gives full SQL: joins across tables, subqueries, WITH, window functions and DuckDB's own functions. It runs over the same role-filtered tables, plus CSV files dropped in, which stay in the page. DATE, WEEK, MONTH, HOURS and DAYS keep the built-in engine's meaning, so saved queries give the same answers on both. Each time the data or files change, a fresh in-memory database is built and loaded; then file and network access and extension downloads are switched off and the configuration is locked, so a query can read only those tables. Only one SELECT or WITH statement runs. The engine file (36 MB) is over the 32 MiB per-file limit, so it ships gzipped as `duckdb-eh.gz.wasm` (the artifact service serves .wasm but not .gz) and is unpacked with DecompressionStream. Checked in Claude's viewer. The built-in engine stays the default and the fallback; Parquet and Excel files are not read yet (Excel comes with #317).
+## Reading documents in the browser: PDF and OCR (2026-12-18, agent team)
+
+Closes #314.
+
+- Intake → Read a document now reads the file in the browser with no AI: a PDF's text layer through PDF.js, and scans and photos through Tesseract OCR (English, LSTM engine). Both load only when a document is read, from files in the artifact folder (`scripts/vendor.mjs` copies them at build time); every worker, core and language path is set explicitly, so neither falls back to its CDN. `cdnjs.cloudflare.com` is off the allowed hosts: the old PDF.js loader is gone, so Documents on the shipment and the contract reader read PDFs from the folder too.
+- Rules (`kernel/docread.ts`) read bills of lading, carrier invoices, customs entries (bill of entry, shipping bill) and proofs of delivery into fields, each with how sure the reader is and the line it came from. How sure combines how the value was found, its checks (ISO 6346 container and air waybill check digits, dates, charge lines adding up to the total) and the OCR's own confidence in those words; it is stated as an estimate, not a measured accuracy.
+- Claude, where available, checks the fields (`checkReadingWithClaude`); its view is shown beside each value, never in its place, and a correction that does not quote the document is shown as unsure. Claude can still read other documents (arrival notices, delivery orders) as before.
+- Nothing is kept until a person confirms. The fields go to the intake inbox through `k.stage`: a POD becomes a delivered milestone, a bill of lading a loaded one, a customs entry customs cleared, each with the time read off the document only (none read, none posted). An invoice waits in Freight audit → From documents, now with the carrier and date filled in.
+- Sample documents of each kind (two text PDFs, a scan and a phone photo) are made from practice shipments, in the sandbox only, and say they are samples.
+- Adds about 12.1 MB to the artifact folder, none of it on the first screen: Tesseract cores 3.8 MB each (with and without SIMD), English data 2.9 MB, PDF.js worker 1.2 MB, PDF.js 0.5 MB, Tesseract and its worker 0.2 MB.
+- Tests: `tests/logic/docreadtest.ts`, `tests/browser/docread.spec.ts`.
+## Simulated freight models (#318)
+
+Open a 3D example from Appointments or Yard twin. Turn the scene to inspect the dock doors, truck, racks, crane and containers. The loading plan adds illustrated pallets on demand and keeps its original boxes if decoding fails.
+
 ## 0.73.0 · Simulations in background workers (2026-12-18)
 
 Closes #311.

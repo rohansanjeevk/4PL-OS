@@ -5,6 +5,7 @@ import type { Candidate, RefType } from './intake';
 import { contractPrompt, fromClaude, verify, type Reading } from './contract';
 import { clientContractPrompt, fromClaudeClient, verifyClient, type CReading } from './clientcontract';
 import { docPrompt, fromClaudeDoc } from './docs';
+import { checkPrompt, checksFrom, withChecks, type Reading as DocReading } from './docread';
 import { keepsFacts } from './client';
 import { askPrompt, checkAnswer, type Answer, type Match, type Parsed } from './ask';
 import { scenarioPrompt, settingsFromJson, type Reading as ScenarioReading } from './scenario';
@@ -227,55 +228,8 @@ export async function extractImages(images: Blob[], signal?: AbortSignal): Promi
 }
 
 // ---------- PDF: text layer, or page images for scans ----------
-let pdfjsPromise: Promise<any> | null = null;
-function loadPdfJs(): Promise<any> {
-  if (pdfjsPromise) return pdfjsPromise;
-  pdfjsPromise = new Promise((resolve, reject) => {
-    const w = window as any;
-    if (w.pdfjsLib) return resolve(w.pdfjsLib);
-    const s = document.createElement('script');
-    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
-    s.onload = () => {
-      const lib = (window as any).pdfjsLib;
-      if (!lib) return reject(new Error('pdf.js failed to load'));
-      lib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-      resolve(lib);
-    };
-    s.onerror = () => reject(new Error('pdf.js failed to load'));
-    document.head.appendChild(s);
-  });
-  pdfjsPromise.catch(() => (pdfjsPromise = null));
-  return pdfjsPromise;
-}
-
-export async function readPdf(file: File, onStep?: (s: string) => void): Promise<{ text: string; images: Blob[] }> {
-  onStep?.('Opening PDF…');
-  const lib = await loadPdfJs();
-  const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
-  const pages = Math.min(doc.numPages, 8);
-  let text = '';
-  for (let i = 1; i <= pages; i++) {
-    onStep?.(`Reading page ${i} of ${pages}…`);
-    const p = await doc.getPage(i);
-    const tc = await p.getTextContent();
-    text += tc.items.map((x: any) => x.str).join(' ') + '\n\n';
-  }
-  if (text.replace(/\s/g, '').length > 80) return { text, images: [] };
-  // scanned: render pages to images
-  const images: Blob[] = [];
-  for (let i = 1; i <= Math.min(pages, 4); i++) {
-    onStep?.(`Rendering scanned page ${i}…`);
-    const p = await doc.getPage(i);
-    const vp = p.getViewport({ scale: 1.6 });
-    const c = document.createElement('canvas');
-    c.width = vp.width;
-    c.height = vp.height;
-    await p.render({ canvasContext: c.getContext('2d')!, viewport: vp }).promise;
-    const b = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.85));
-    if (b) images.push(b);
-  }
-  return { text: '', images };
-}
+// PDF.js ships in the page's folder and loads on demand (kernel/docscan.ts, #314); no CDN.
+export { readPdf } from './docscan';
 
 // ---------- Gmail via the viewer's connector ----------
 export interface MailThread {
@@ -544,6 +498,12 @@ export async function readClientContractWithClaude(text: string): Promise<CReadi
 
 // ---------- shipping documents ----------
 /** Claude reads a shipping document into fields; each quoted passage is then checked against the text (docs.ts). */
+/** Claude checks the rule reader's fields (#314); the rules' values stand, its view is shown beside them. */
+export async function checkReadingWithClaude(r: DocReading, text: string, signal?: AbortSignal): Promise<DocReading> {
+  const j = await sampleJson(checkPrompt(r, text), { signal, cache: false, maxTokens: 1500 });
+  return withChecks(r, checksFrom(j, r, text));
+}
+
 export async function readDocWithClaude(text: string) {
   const j = await sampleJson(docPrompt(text), { maxTokens: 2000 });
   return fromClaudeDoc(j, text);

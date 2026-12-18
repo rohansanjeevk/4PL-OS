@@ -154,6 +154,7 @@ function UnitView({ u, c }: { u: Unit3D; c: PlanChoice }) {
           </span>
         ))}
       </div>
+      <p className="text-muted">Simulated loading view. Pallet contents are illustrative.</p>
       {noGl ? (
         <p className="text-muted" data-testid="load-3d-nogl">
           This browser cannot draw the 3D view. The loading sheet below lists every package and where it goes.

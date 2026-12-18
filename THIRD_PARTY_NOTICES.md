@@ -2,6 +2,22 @@
 
 4PL OS bundles the following open-source software. Each keeps its own licence.
 
+## PDF.js (pdfjs-dist 6.5.438)
+
+Apache License 2.0. https://github.com/mozilla/pdf.js
+Reads the text of PDFs in the browser (src/kernel/docscan.ts). Shipped as files in the artifact folder under vendor/pdfjs/, with its licence.
+
+## Tesseract.js 7.0.0 and tesseract.js-core 7.0.0
+
+Apache License 2.0. https://github.com/naptha/tesseract.js, https://github.com/naptha/tesseract.js-core (a WebAssembly build of
+Tesseract OCR, Apache License 2.0, https://github.com/tesseract-ocr/tesseract). Reads scans and photos of documents in the browser
+(src/kernel/docscan.ts). Shipped under vendor/tesseract/, with its licence.
+
+## Tesseract English language data (@tesseract.js-data/eng 1.0.0, 4.0.0_best_int)
+
+The trained data is from tesseract-ocr/tessdata_best, Apache License 2.0 (https://github.com/tesseract-ocr/tessdata_best); the npm
+package that carries it is MIT. Shipped as vendor/tesseract/eng.traineddata.gz.
+
 ## openflow3d 1.0.0-rc.8
 
 Apache License 2.0. https://github.com/davidscotttufts/openflow3d
@@ -71,3 +87,7 @@ CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
 
 MIT License. Copyright 2018–2025 Stichting DuckDB Foundation. https://github.com/duckdb/duckdb-wasm
 Used by the workbench's DuckDB engine (src/kernel/duck.ts). Its engine file ships gzipped (scripts/prepare-duckdb.mjs).
+
+## Draco
+
+Google Draco (Apache License 2.0, https://github.com/google/draco). The original draco_wasm_wrapper.js from three 0.187.0 examples/jsm/libs/draco is shipped unchanged as src/ui/freight/decoder.txt for the classic worker. The matching WebAssembly decoder comes from three. See src/ui/freight/DRACO-LICENSE.txt.
