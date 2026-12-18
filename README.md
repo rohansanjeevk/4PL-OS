@@ -64,7 +64,7 @@ otherwise.
 | Disruption radar | Finds port congestion, customs outages, rolled sailings and slipping carriers from network signals |
 | Digital twin | Learns delay behaviour from the log and runs Monte Carlo futures for what-if scenarios, a stress test and changes to the network; a scenario room turns a disruption described in your own words into settings you check, then shows the impact with ranges and the recovery moves the ops room would make, and keeps saved runs to compare |
 | Network design | Searches the layout of ports, airports and DCs, and the route each flow takes, for the lowest yearly cost within service and carbon limits, and sets the best few beside today's: cost (internal), on time and CO2e, with the assumptions |
-| Ops room | Five AI agents build a costed recovery plan within capacity limits; decision intelligence compares checking a prerequisite with committing now, accounting for inaccurate or missing replies and showing where the decision changes. A person approves the plan, and each incident is reviewed afterwards |
+| Ops room | Five AI agents build a costed recovery plan within capacity limits; decision intelligence compares checking a prerequisite with committing now, accounting for inaccurate or missing replies and showing where the decision changes. A person approves the plan, and each incident is reviewed afterwards. A kind of move can earn the right to be ordered alone, but only below a limit an admin sets, which starts at zero; the header shows it on every screen while it is on, and each move ordered alone is listed |
 | What worked last time | Past incidents like this one, and how the moves made then turned out |
 | Promise dates | A delivery date with the chance of meeting it |
 | Cost of lateness | What a day late costs on each shipment, from penalty clauses and stock-outs, with its sources |
@@ -105,7 +105,7 @@ otherwise.
 | Demurrage and detention | The free-time clock on every container, and what it will cost if nothing changes |
 | Client billing | Client rates per lane, invoices and credit notes a person approves; margin stays internal |
 | Month-end forecast and accruals | What the month will close at, and freight delivered but not yet invoiced |
-| Claims desk | Loss and damage claims against carriers, with Indian and international number grouping for amounts, evidence and an urgent list sorted by the next notice or filing deadline |
+| Claims desk | Loss and damage claims against carriers, with Indian and international number grouping for amounts, evidence and separate notice and filing warnings sorted by the earliest outstanding deadline |
 | Landed cost and duties | Freight, insurance, duty and tax per shipment and per unit |
 | Cost to serve | What each client, lane, mode and carrier really earns |
 | Payables and cash | What is owed to carriers and by clients, payment runs a person approves, ageing, cash by week |
@@ -128,7 +128,7 @@ otherwise.
 | Dashboard and metrics catalogue | On-time rate, transit, exceptions and cost, each defined once and shown with its range |
 | Explain a change, explore, process map | Where a change came from; any measure by any dimension; the paths shipments actually took |
 | What explains it | Which of carrier, lane, ports, pick-up weekday, mode, order size and booking lead time explain on-time, transit or cost once the others are held fixed, each effect with its range, and a plain summary ("late more because of the port than the carrier") |
-| Prediction quality | How good the arrival estimates and the twin's ranges have been |
+| Prediction quality | How good the arrival estimates and the twin's ranges have been; every shipment in transit gets an 80% arrival range from adaptive conformal prediction, with its record shown |
 | Opportunity finder and carrier scorecards | Where money or time is being lost, and how each carrier performs |
 | Emissions | CO2e per shipment and leg on the ISO 14083 and GLEC structure, for clients and in tenders; a report per client with its range, intensity targets, what moving freight to another mode would save, and a pathway of levers to a client's target |
 | Client report packs | A client's period on one page, created as a document a person shares |
@@ -299,7 +299,7 @@ uses (`getSample()` and `sampleJson()` in `src/kernel/ai.ts`).
 
 - The Claude API key and the Supabase service-role key exist only as Cloudflare secrets.
 - A call needs a signed-in member of a team (#8). Each person has a daily budget
-  (`AI_DAILY_BUDGET_USD`, default $2). A call is reserved at the most it could cost before it runs, and one
+  (`AI_DAILY_BUDGET_USD`, default $5). A call is reserved at the most it could cost before it runs, and one
   that would go over is refused.
 - Every call is logged in `ai_calls`: size, tokens, estimated cost at list price, and outcome, never the
   prompt itself. People read their own calls, and admins read the team's.
@@ -318,7 +318,7 @@ request previews must stay off), add:
 | `SUPABASE_SERVICE_ROLE_KEY` | secret | Supabase, then Project Settings, then API keys |
 | `SUPABASE_URL` | text | the project URL |
 | `SUPABASE_PUBLISHABLE_KEY` | text | the publishable (anon) key |
-| `AI_DAILY_BUDGET_USD` | text | optional, default `2` |
+| `AI_DAILY_BUDGET_USD` | text | optional, default `5` |
 
 The next deploy of `main` picks them up. The tests run the proxy against a stub of the Claude API
 (`pnpm test:backend`), so they spend nothing.

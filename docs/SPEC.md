@@ -547,15 +547,15 @@ The OS now writes, tests, ships, watches and rolls back its own code. This is a 
 
 - **Guardrails.** Agents can only return ids from the priced list; anything else is dropped. The budget is enforced in code. The plan forecast is a fresh twin run with all chosen moves together (400 futures), so every number in a plan comes from the twin. If Claude is unavailable or a desk fails, that desk falls back to a rule (take moves whose avoided exposure covers their cost) and is labelled "by rule".
 
-- **Autonomy.** Three levels, set per browser:
+- **Autonomy.** Three levels, a team setting in the event log (`OPS_LIMITS_SET`) that only an admin changes:
 
   - *Brief me:* nothing can be ordered.
 
   - *Propose:* the plan waits for approval. This is the default.
 
-  - *Act alone:* the room orders moves that cost no more than a per-move limit, pay for themselves and fit the incident budget; everything else waits.
+  - *Act alone:* the room orders moves of kinds that have earned it (#247), that cost no more than a per-move limit, pay for themselves and fit the incident budget; everything else waits. The per-move limit starts at zero, so nothing is ordered alone until an admin sets one. `decisionEvents` checks every move against the limits in the log when no person approves, and records `OPS_ACTED_ALONE` with the limit that applied. The header shows the limit on every screen while it is above zero, a banner names who turned it on, changed it or turned it off, and the ops room lists every move that acted alone.
 
-  Emails are drafts only at every level.
+  Emails are drafts only at every level: contacting a client always needs a person.
 
 - **Approval.** Approving writes the `MITIGATION` events, acknowledges and assigns the incident's open exceptions with a comment naming the plan, and records `OPS_PLAN_DECIDED`. Plans are stored whole as `OPS_PLAN` events, including the transcript, so who proposed and approved what can be audited.
 

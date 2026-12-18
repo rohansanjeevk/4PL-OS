@@ -6,7 +6,7 @@
 //   admin        also changes what the business has agreed or decided: SLA thresholds, lateness costs, rates
 //                and rate cards, exchange rates, reference data, approving client invoices and credit notes,
 //                carrier invoice approvals and settlements, tender awards, promoting self-written code and
-//                adopting a rewritten strategy
+//                adopting a rewritten strategy, and the ops room's limits for acting alone (#247)
 //
 // The kernel refuses an event the writer's role does not allow (kernel.tsx `put`), whatever the screen does,
 // and the screens disable what a role cannot do with `k.can(type)`. Writes by the system itself (the radar,
@@ -38,6 +38,8 @@ export const ADMIN_ONLY = new Set<string>([
   'CLIENT_CONTRACT_SET',
   'CARRIER_BLOCK_LIFTED',
   'LABOUR_RATES_SET',
+  'AUTONOMY_BARS_SET',
+  'OPS_LIMITS_SET',
   'MEASURE_TARGET_SET',
   'MEASURE_TARGET_REMOVED',
   'PAYRUN_DECIDED',
