@@ -81,6 +81,10 @@ Closes #297. The test waits for all 32 sample orders, then tries the container a
 
 #293: CLAUDE.md names the five required checks and the Backend job, which runs on every pull request but is not required.
 
+## Claim deadlines (2026-12-18, Codex)
+
+#282 keeps the filing warning visible even when notice is overdue. Urgent counts each claim once.
+
 ## Decision sensitivity (2026-12-18, Codex)
 
 #273 shows where a draft plan recommendation changes across whole percentages without changing the operator’s estimate.
