@@ -2,7 +2,7 @@
 // counts of tracked and wider-network journeys, paths in range with no jump across the date line, the GeoJSON the
 // map draws, and a basemap that needs no outside file.
 import { ok, done } from './_ok';
-import { networkMap, lanesGeoJSON, sitesGeoJSON, mapBounds, lanePath, toLonLat, unwrap } from '../../src/kernel/netmap';
+import { networkMap, lanesGeoJSON, sitesGeoJSON, mapBounds, lanePath, toLonLat, unwrap, siteCloseUp, CLOSE_LONE_HALF } from '../../src/kernel/netmap';
 import { toV } from '../../src/kernel/geo';
 import { LOCATIONS } from '../../src/kernel/ref';
 import { BASEMAP } from '../../src/assets/basemap';
@@ -60,6 +60,40 @@ const sg = sitesGeoJSON(w);
 ok('each site is a point, marked used when a shipment touches it', sg.features.length === w.sites.length && sg.features.find((f) => f.id === 'PNQ')!.properties.used === 1 && sg.features.find((f) => f.id === 'CNSHA')!.properties.used === 0);
 const [[west, south], [east, north]] = mapBounds(m);
 ok('the map frames the sites in use and their lanes', west < 4 && east > 77 && south < 19 && north > 52 && west > -90, JSON.stringify(mapBounds(m)));
+
+// ---- a site close up (#333) ----
+// timed shipments: each leg departs at its first milestone and arrives at its last (hours from 0)
+const H = 36e5;
+const timed = (id: string, legs: [string, string, Mode, number, number][], delivered?: number) =>
+  ({
+    id,
+    plannedEta: 0,
+    predictedEta: 0,
+    actualDelivery: delivered,
+    legs: legs.map(([from, to, mode, dep, arr], i) => ({ seq: i, from, to, mode, milestones: [{ locationId: from, plannedAt: dep * H }, { locationId: to, plannedAt: arr * H }] })),
+  }) as unknown as ShipmentState;
+const live = [
+  timed('S-wait', [['PNQ', 'INNSA', 'road', 0, 10], ['INNSA', 'NLRTM', 'ocean', 30, 500]]), // at INNSA at hour 20
+  timed('S-road', [['PNQ', 'INNSA', 'road', 15, 25], ['INNSA', 'NLRTM', 'ocean', 40, 500]]), // on the road to INNSA
+  timed('S-sea', [['PNQ', 'INNSA', 'road', 0, 5], ['INNSA', 'NLRTM', 'ocean', 6, 500]]), // already at sea
+  timed('S-done', [['PNQ', 'INNSA', 'road', 0, 5], ['INNSA', 'NLRTM', 'ocean', 6, 15]], 15 * H),
+  timed('S-air', [['DEL', 'JFK', 'air', 0, 30]]),
+];
+const lm = networkMap(live, null);
+const c = siteCloseUp(lm, live, 'INNSA', 20 * H)!;
+ok('a close-up lists the lanes into and out of the site', c.arriving.map((l) => l.key).join() === 'PNQ>INNSA|road' && c.leaving.map((l) => l.key).join() === 'INNSA>NLRTM|ocean', JSON.stringify([c.arriving.map((l) => l.key), c.leaving.map((l) => l.key)]));
+ok('the shipments at the site now are those waiting there between legs', c.here.join() === 'S-wait', c.here.join());
+ok('the shipments on the way in are those moving on a leg that ends at the site', c.coming.join() === 'S-road', c.coming.join());
+ok('a delivered shipment and one already past the site are neither here nor coming', !c.here.includes('S-done') && !c.coming.includes('S-sea') && !c.here.includes('S-sea'));
+const [[cw, cs], [ce, cn]] = c.bounds;
+const PNQ = LOCATIONS.find((l) => l.id === 'PNQ')!;
+ok('the close-up frames the site and the far end of its road legs', cw <= Math.min(72.95, PNQ.lon) && ce >= Math.max(72.95, PNQ.lon) && cs <= PNQ.lat && cn >= 18.95, JSON.stringify(c.bounds));
+ok('the long sea lane runs off the edge instead of widening the frame', ce - cw < 20 && cn - cs < 20, JSON.stringify(c.bounds));
+const jfk = siteCloseUp(lm, live, 'JFK', 20 * H)!;
+ok('a site with no road legs gets a fixed frame around it', Math.abs(jfk.bounds[1][0] - jfk.bounds[0][0] - 2 * CLOSE_LONE_HALF) < 0.02 && jfk.coming.join() === 'S-air', JSON.stringify(jfk.bounds));
+const quiet = siteCloseUp(lm, live, 'SGSIN', 20 * H)!;
+ok('a site nothing uses has an empty close-up, not an error', quiet.arriving.length === 0 && quiet.leaving.length === 0 && quiet.here.length === 0 && quiet.coming.length === 0);
+ok('a site the map does not have gives no close-up', siteCloseUp(lm, live, 'NOWHERE', 0) === null);
 
 // ---- the basemap ----
 ok('the basemap carries land and borders as GeoJSON', BASEMAP.land.type === 'FeatureCollection' && BASEMAP.land.features.length > 0 && BASEMAP.borders.type === 'Feature');

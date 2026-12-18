@@ -28,6 +28,9 @@ Closes #315.
 ## Artifact folder: OCR cores as binary WebAssembly (#336) (2026-12-18, agent team)
 
 Closes #336. The two Tesseract cores (with and without SIMD) are copied as a small loader and a binary `.wasm` each instead of `.wasm.js` scripts carrying the WebAssembly as base64: about 1.8 MiB less in the folder, both cores kept.
+## Lanes map: a site close up (#333) (2026-12-18, agent team)
+
+Closes #333. Pick a port, airport, DC or customer site on Network → Lanes map (on the map or in the new list of sites in use): the map frames it with its road legs (first and last mile), dims the lanes that do not touch it, and the panel lists the shipments there now and on the way in (placed from milestone times, as on the globe) and its lanes in and out. Pure `siteCloseUp` in `kernel/netmap.ts`. No yard layout or stop routing: the app holds neither, so they are not drawn.
 ## Tests for money: invoice charge codes, FX, accruals (#338) (2026-12-18, agent team)
 
 Closes #338. New asserting `tests/logic/moneytest.ts` (charge codes, finance FX rates, contract cost, accruals, the range on a median, the client's Excel download). `chargeFromText` no longer reads "airport storage" as port demurrage, or "repair", "chair", "database" and "dock" lines as base freight or documents. #338 lists the kernel engines still without asserting tests.
