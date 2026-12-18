@@ -8,6 +8,8 @@ import type { Mode } from '@/kernel/types';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, ModeIcon } from './bits';
 import { day } from './format';
+import { projectReported, reportedRange, type ReportedScore, type SheetSpec } from '@/kernel/sheets';
+import { ExportXlsx } from './xlsx';
 
 const n0 = (v: number | null | undefined) => (v == null ? '—' : String(Math.round(v)));
 const pct = (v: number | null) => (v == null ? '—' : `${Math.round(v * 100)}%`);
@@ -26,6 +28,7 @@ export function CarriersView({ f }: { f: Filter }) {
   }, [k.archived, k.shipments, f.client, f.mode]);
   const scores = useMemo(() => scoreCarriers({ ships, invoices: k.invoices, tenders: k.tenders, from: f.from, to: f.to, weights: w }), [ships, k.invoices, k.tenders, f.from, f.to, w]);
   const splits = useMemo(() => suggestSplits({ ships, scores, cards: k.rateCards, loads: k.loads, from: f.from, to: f.to }), [ships, scores, k.rateCards, k.loads, f.from, f.to]);
+  const reported = useMemo(() => projectReported(k.events), [k.events]);
   const modes = [...new Set(scores.map((s) => s.mode))] as Mode[];
   const sim = k.workspace === 'sandbox';
   if (!scores.some((s) => s.score != null)) return <Empty title="No carrier activity in this range">Scores need delivered legs. Widen the date range, or let the simulator run.</Empty>;
@@ -49,6 +52,9 @@ export function CarriersView({ f }: { f: Filter }) {
           <button className="text-[12px] text-muted hover:text-ink" onClick={() => setW(DEFAULT_WEIGHTS)}>
             Reset
           </button>
+          <span className="ml-auto">
+            <ExportXlsx spec={() => scoreSheet(scores, reported, f, sim)} />
+          </span>
         </div>
       </div>
       {modes.map((m) => (
@@ -66,6 +72,7 @@ export function CarriersView({ f }: { f: Filter }) {
                     {PART_LABEL[p]}
                   </th>
                 ))}
+                <th className="text-right font-normal" title="The carrier's own on-time figure for its latest period, from an imported scorecard. Not part of the score.">Carrier&apos;s own on time</th>
                 <th />
               </tr>
             </thead>
@@ -85,12 +92,16 @@ export function CarriersView({ f }: { f: Filter }) {
                           {n0(s.parts[p].value)}
                         </td>
                       ))}
+                      <td className="text-right text-muted" title={reported.get(s.partyId)?.[0] ? `Reported by the carrier for ${day(reported.get(s.partyId)![0].from)} to ${day(reported.get(s.partyId)![0].to)}` : 'No scorecard imported'}>
+                        {ownOnTime(reported.get(s.partyId)?.[0])}
+                      </td>
                       <td className="pl-2 text-right text-[11px] text-muted">{s.restsOn.length < PARTS.length && s.score != null ? `rests on ${s.restsOn.length} of ${PARTS.length}` : ''}</td>
                     </tr>
                     {open === s.partyId && (
                       <tr className="border-b border-line bg-panel">
-                        <td colSpan={PARTS.length + 3} className="px-3 py-2">
+                        <td colSpan={PARTS.length + 4} className="px-3 py-2">
                           <Breakdown s={s} onShips={(ids, label) => (ui.setShipFilter({ ids: ids.join(','), idsLabel: label }), ui.go('shipments'))} />
+                          <Reported list={reported.get(s.partyId) ?? []} />
                           <div className="mt-2 flex items-center gap-2">
                             <Btn
                               kind="line"
@@ -239,4 +250,70 @@ function reviewPack(s: CarrierScore, splits: ReturnType<typeof suggestSplits>, f
   }
   L.push('', '## How the score is made', '', 'Each part is a share out of 100 over the period; a part with no records is left out and the other weights scaled up. On time: legs whose last step came within the mode\'s grace of plan. Honest ETAs: estimates sent a day or more ahead that landed within 12 hours. Invoice accuracy: invoices with no line over contract. Tender response: tenders accepted of those answered or expired. Emissions: fleet intensity against the mode average, 0.85 times scoring 100 and 1.2 times scoring 0.');
   return L.join('\n');
+}
+
+/** A reported share with its range from the carrier's own count (rule 9). */
+function share(pct: number | undefined, n: number | undefined) {
+  if (pct == null) return '–';
+  const r = reportedRange(pct, n);
+  return r ? `${pct}% (likely ${Math.round(r.lo)}% to ${Math.round(r.hi)}%)` : `${pct}%`;
+}
+function ownOnTime(r: ReportedScore | undefined) {
+  if (r?.onTimePct == null) return '—';
+  const g = reportedRange(r.onTimePct, r.shipments);
+  return (
+    <>
+      {r.onTimePct}%{g ? <span className="text-[11px] text-faint"> {Math.round(g.lo)}–{Math.round(g.hi)}</span> : <span className="text-[11px] text-faint"> no range</span>}
+    </>
+  );
+}
+
+/** The carrier's own figures from imported scorecards: shown beside the computed parts, never added to them. */
+function Reported({ list }: { list: ReportedScore[] }) {
+  if (!list.length) return <p className="mt-2 text-[12px] text-muted">No scorecard from this carrier has been imported. Intake → Orders, rates and scorecards takes one from a spreadsheet.</p>;
+  return (
+    <div className="mt-2 text-[12px]">
+      <div className="font-medium">The carrier&apos;s own figures (imported, not part of the score)</div>
+      <ul className="text-muted">
+        {list.slice(0, 4).map((r) => (
+          <li key={r.id} className="tnum">
+            {day(r.from)} to {day(r.to)}: on time {share(r.onTimePct, r.shipments)}, invoice accuracy {share(r.invoicePct, r.shipments)}, tender acceptance {share(r.tenderPct, r.shipments)}
+            {r.shipments != null ? `; ${r.shipments} shipments` : '; no count given, so no range'} · from {r.source}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** The scorecard table as a workbook for the team (internal: carrier figures are not for clients). */
+function scoreSheet(scores: CarrierScore[], reported: Map<string, ReportedScore[]>, f: Filter, sim: boolean): SheetSpec {
+  return {
+    title: 'Carrier scorecards',
+    note: `Scores out of 100 from delivered legs, estimates, invoices, tenders and fleet emissions, ${day(f.from)} to ${day(f.to)}. The carrier's own on-time figure is from an imported scorecard, with a range from the count it gave, and is not part of the score.`,
+    audience: 'internal',
+    simulated: sim,
+    columns: [
+      { key: 'carrier', label: 'Carrier' },
+      { key: 'mode', label: 'Mode' },
+      { key: 'score', label: 'Score', type: 'number', dp: 1 },
+      ...PARTS.flatMap((p) => [
+        { key: p, label: PART_LABEL[p], type: 'number' as const, dp: 1 },
+        ...(p === 'emissions' ? [] : [{ key: `${p}Lo`, label: `${PART_LABEL[p]} low`, type: 'number' as const, dp: 1 }, { key: `${p}Hi`, label: `${PART_LABEL[p]} high`, type: 'number' as const, dp: 1 }, { key: `${p}N`, label: `${PART_LABEL[p]} records`, type: 'number' as const }]),
+      ]),
+      { key: 'restsOn', label: 'Parts the score rests on', type: 'number' },
+      { key: 'ownOnTime', label: "Carrier's own on time", type: 'percent', dp: 1 },
+      { key: 'ownOnTimeLo', label: "Carrier's own on time low", type: 'percent', dp: 1 },
+      { key: 'ownOnTimeHi', label: "Carrier's own on time high", type: 'percent', dp: 1 },
+      { key: 'ownCount', label: "Carrier's own shipment count", type: 'number' },
+      { key: 'ownPeriod', label: "Carrier's own period" },
+    ],
+    rows: scores.map((s) => {
+      const r = reported.get(s.partyId)?.[0];
+      const g = reportedRange(r?.onTimePct, r?.shipments);
+      const row: Record<string, unknown> = { carrier: carrierName(s.partyId), mode: MODE_LABEL[s.mode], score: s.score, restsOn: s.restsOn.length, ownOnTime: r?.onTimePct ?? null, ownOnTimeLo: g?.lo ?? null, ownOnTimeHi: g?.hi ?? null, ownCount: r?.shipments ?? null, ownPeriod: r ? `${day(r.from)} to ${day(r.to)}` : null };
+      for (const p of PARTS) Object.assign(row, { [p]: s.parts[p].value, [`${p}Lo`]: s.parts[p].lo ?? null, [`${p}Hi`]: s.parts[p].hi ?? null, [`${p}N`]: s.parts[p].n });
+      return row;
+    }),
+  };
 }

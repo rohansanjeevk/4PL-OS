@@ -5,7 +5,7 @@
 import { test, expect, loadDemo } from './fixtures';
 import { ALLOWED_HOSTS } from '../../scripts/bundle-hosts.mjs';
 
-const MODEL_FILES = ['vendor/onnx/ort.wasm.min.js', 'vendor/onnx/ort-wasm-simd-threaded.mjs', 'vendor/onnx/ort-wasm-simd-threaded.wasm', 'vendor/minilm/all-MiniLM-L6-v2-int8.onnx', 'vendor/minilm/vocab.txt'];
+const MODEL_FILES = ['vendor/onnx/ort.wasm.min.js', 'vendor/onnx/ort-wasm-simd-threaded.mjs', 'vendor/onnx/ort-wasm-simd-threaded.wasm', 'vendor/minilm/all-MiniLM-L6-v2-int8.onnx.wasm', 'vendor/minilm/vocab.txt'];
 
 test('search by meaning finds what keywords miss, with the model from the folder', async ({ app, site }) => {
   test.setTimeout(240_000);

@@ -10,26 +10,30 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'nod
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-/** [served path under the folder, source under node_modules (or under the repository, after "repo:"), SHA-256 it must have] */
+/** [served path under the folder, source under node_modules (or in the repository when it starts scripts/), SHA-256 it must have] */
 export const VENDOR = [
   ['vendor/pdfjs/pdf.min.mjs', 'pdfjs-dist/build/pdf.min.mjs'],
   ['vendor/pdfjs/pdf.worker.min.mjs', 'pdfjs-dist/build/pdf.worker.min.mjs'],
   ['vendor/pdfjs/LICENSE.txt', 'pdfjs-dist/LICENSE'],
   ['vendor/tesseract/tesseract.min.js', 'tesseract.js/dist/tesseract.min.js'],
   ['vendor/tesseract/worker.min.js', 'tesseract.js/dist/worker.min.js'],
+  // starts worker.min.js and sends its request for the model to the .wasm name below (#326)
+  ['vendor/tesseract/worker-start.js', 'scripts/vendor/tesseract-worker.js'],
   // the LSTM engine only, with and without SIMD (docscan.ts picks one); the WASM is inside each .wasm.js
   ['vendor/tesseract/tesseract-core-simd-lstm.wasm.js', 'tesseract.js-core/tesseract-core-simd-lstm.wasm.js'],
   ['vendor/tesseract/tesseract-core-lstm.wasm.js', 'tesseract.js-core/tesseract-core-lstm.wasm.js'],
   // tessdata "best_int" English, the model the LSTM engine reads (2.9 MB gzipped)
-  ['vendor/tesseract/eng.traineddata.gz', '@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz'],
+  // named .wasm: the artifact service refuses .gz files (#326); docscan.ts fetches it and hands Tesseract the bytes
+  ['vendor/tesseract/eng.traineddata.gz.wasm', '@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz'],
   ['vendor/tesseract/LICENSE.txt', 'tesseract.js/LICENSE.md'],
   // ONNX Runtime Web: the WebAssembly-only build (sets window.ort), its loader and the SIMD WebAssembly (14.2 MiB)
   ['vendor/onnx/ort.wasm.min.js', 'onnxruntime-web/dist/ort.wasm.min.js'],
   ['vendor/onnx/ort-wasm-simd-threaded.mjs', 'onnxruntime-web/dist/ort-wasm-simd-threaded.mjs'],
   ['vendor/onnx/ort-wasm-simd-threaded.wasm', 'onnxruntime-web/dist/ort-wasm-simd-threaded.wasm'],
-  ['vendor/onnx/LICENSE.txt', 'repo:scripts/licences/onnxruntime-web.txt'], // the package carries no licence file
-  // all-MiniLM-L6-v2, int8 (21.9 MiB), the same bytes as Hugging Face's Xenova/all-MiniLM-L6-v2 onnx/model_int8.onnx
-  ['vendor/minilm/all-MiniLM-L6-v2-int8.onnx', '@clay-design-system/embeddings/model/all-MiniLM-L6-v2-q8.onnx', 'afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1'],
+  ['vendor/onnx/LICENSE.txt', 'scripts/licences/onnxruntime-web.txt'], // the package carries no licence file
+  // all-MiniLM-L6-v2, int8 (21.9 MiB), the same bytes as Hugging Face's Xenova/all-MiniLM-L6-v2 onnx/model_int8.onnx;
+  // named .wasm because the artifact service refuses file types it does not know (#326); meaningload.ts fetches the bytes
+  ['vendor/minilm/all-MiniLM-L6-v2-int8.onnx.wasm', '@clay-design-system/embeddings/model/all-MiniLM-L6-v2-q8.onnx', 'afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1'],
   ['vendor/minilm/vocab.txt', '@clay-design-system/embeddings/model/vocab.txt', '07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3'],
   ['vendor/minilm/NOTICE.txt', '@clay-design-system/embeddings/model/NOTICE'],
 ];
@@ -37,7 +41,7 @@ export const VENDOR = [
 export function copyVendor(folder, root = process.cwd()) {
   let bytes = 0;
   for (const [to, from, sha] of VENDOR) {
-    const src = from.startsWith('repo:') ? join(root, from.slice(5)) : join(root, 'node_modules', from);
+    const src = from.startsWith('scripts/') ? join(root, from) : join(root, 'node_modules', from);
     if (!existsSync(src)) throw new Error(`${from} not found: run pnpm install`);
     if (sha && createHash('sha256').update(readFileSync(src)).digest('hex') !== sha) throw new Error(`${from} is not the published file (SHA-256 differs)`);
     const dest = join(folder, to);

@@ -15,7 +15,7 @@ export const MODEL_PATHS = {
   ort: 'vendor/onnx/ort.wasm.min.js',
   ortGlue: 'vendor/onnx/ort-wasm-simd-threaded.mjs',
   ortWasm: 'vendor/onnx/ort-wasm-simd-threaded.wasm',
-  model: 'vendor/minilm/all-MiniLM-L6-v2-int8.onnx',
+  model: 'vendor/minilm/all-MiniLM-L6-v2-int8.onnx.wasm', // the ONNX file under a name the artifact service serves (#326)
   vocab: 'vendor/minilm/vocab.txt',
 } as const;
 export const MODEL_NAME = 'all-MiniLM-L6-v2 (int8)';
