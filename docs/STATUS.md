@@ -376,6 +376,7 @@ Newest first, a few lines each: what was done, what was left, what to do next.
 - **2026-12-18 · agent team** – #293 CLAUDE.md now says CI also runs the Backend job, which is not a required check. Docs only.
 - **2026-12-18 · agent team** – #188's migration `20261218060000_portal_quotes.sql` was applied to the hosted database with the owner's approval through the Supabase migrations workflow (run 50252116880, after a dry run that listed only this migration).
 - **2026-12-18 · Codex** – #282 shows both pending claim clocks. clockOf returns the earliest outstanding deadline. No event changes.
+- **2026-12-18 · Codex** – #302 counts prior approvals against the plan budget. decisionEvents reads optional PlanState.decided. No event changes.
 - **2026-12-18 · Codex** – #273 adds read-only probability bands to Decision Intelligence. No event or API changes.
 - **2026-12-18 · Codex** – #271 validates claim amounts in Claims and before writing events. No event or API shape changes.
 - **2026-12-18 · Codex** – #269 adds optional response percentage to CheckInputs, default 100. Ready results include fallback and breakEvenResponse. No event or approval changes.
