@@ -1,6 +1,7 @@
 // Lanes map (#316): Network → Lanes map draws a MapLibre map of the network's lanes and sites on a basemap that
 // ships in the artifact folder. While it loads and draws, no request leaves the page's origin: no tile server,
 // no glyphs, no sprites, no CDN. MapLibre and its basemap come in their own files, only when the tab opens.
+// Picking a site shows it close up (#333) without any request either.
 import { test, expect, loadDemo } from './fixtures';
 
 test('lanes map: lanes and sites on a bundled basemap, with no outside request', async ({ app, page, site }) => {
@@ -38,6 +39,19 @@ test('lanes map: lanes and sites on a bundled basemap, with no outside request',
   await page.getByRole('table', { name: 'Lanes' }).locator('tbody tr').first().click();
   await page.waitForTimeout(1500);
   await expect(map).toHaveAttribute('data-state', 'ready');
+
+  // pick the busiest site (#333): its close-up lists what is there now and its lanes in and out
+  await page.getByRole('table', { name: 'Sites' }).locator('tbody tr').first().getByRole('button').click();
+  const close = page.getByTestId('site-closeup');
+  await expect(close).toBeVisible();
+  await expect(close).toContainText(/Here now: \d+/);
+  await expect(close).toContainText(/On the way in: \d+/);
+  await expect(close.getByRole('table', { name: /Arriving|Leaving/ }).first()).toBeVisible();
+  await expect(close).toContainText('berths, terminals and the yard are not drawn');
+  await page.waitForTimeout(1500);
+  await expect(map).toHaveAttribute('data-state', 'ready');
+  await close.getByRole('button', { name: /Back to all lanes/ }).click();
+  await expect(page.getByRole('table', { name: 'Lanes' })).toBeVisible();
 
   const leaving = seen.filter((u) => !u.startsWith(own + '/'));
   expect(leaving, 'requests that left the page origin while the map drew').toEqual([]);

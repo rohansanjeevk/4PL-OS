@@ -2,6 +2,8 @@
 // is Natural Earth 1:110m land and borders shipped inside this file's bundle (src/assets/basemap.ts), so the map
 // draws with no tile server and no outside request: the style has no glyphs, no sprite and no text layers, and
 // labels are ordinary page elements. MapLibre's worker is a file in the same folder. This screen loads on demand.
+// Picking a site (on the map or in the list) shows it close up (#333): its lanes in and out, framed with its road
+// legs, and the tracked shipments there now. At 1:110m a site is a point: no berth, terminal or yard is drawn.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import type { GeoJSONSource, StyleSpecification } from 'maplibre-gl';
@@ -9,9 +11,10 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { useKernel } from '@/kernel/kernel';
 import { sources } from '@/kernel/sources';
 import { LOC, MODE_LABEL } from '@/kernel/ref';
-import { lanesGeoJSON, mapBounds, networkMap, sitesGeoJSON, type MapLane, type MapSite } from '@/kernel/netmap';
+import { lanesGeoJSON, mapBounds, networkMap, siteCloseUp, sitesGeoJSON, type MapLane, type MapSite } from '@/kernel/netmap';
 import { BASEMAP } from '@/assets/basemap';
 import { cx } from './bits';
+import { useUi } from './Shell';
 
 // MapLibre would look for its worker beside its own file, which bundling moves; point it at the copy the build
 // emits into the folder (both Parcel and Vite turn this into a relative file of their own).
@@ -64,11 +67,11 @@ function style(): StyleSpecification {
         type: 'circle',
         source: 'sites',
         paint: {
-          'circle-radius': ['case', ['==', ['get', 'used'], 1], ['match', ['get', 'kind'], 'port', 5, 'airport', 5, 4], 2.5],
+          'circle-radius': ['case', ['boolean', ['feature-state', 'pick'], false], 7, ['==', ['get', 'used'], 1], ['match', ['get', 'kind'], 'port', 5, 'airport', 5, 4], 2.5],
           'circle-color': ['case', ['==', ['get', 'used'], 1], ink, cssColour('--muted', '#60646b')],
           'circle-opacity': ['case', ['==', ['get', 'used'], 1], 1, 0.5],
           'circle-stroke-color': cssColour('--panel', '#fbfaf6'),
-          'circle-stroke-width': 1.2,
+          'circle-stroke-width': ['case', ['boolean', ['feature-state', 'pick'], false], 2.5, 1.2],
         },
       },
     ],
@@ -77,6 +80,10 @@ function style(): StyleSpecification {
 
 const plural = (n: number, w: string) => `${n.toLocaleString('en')} ${w}${n === 1 ? '' : 's'}`;
 const laneName = (l: MapLane) => `${LOC[l.from]?.name ?? l.from} → ${LOC[l.to]?.name ?? l.to}`;
+/** Close-ups stop at this zoom: past it the 1:110m coastline is visibly coarse. */
+const CLOSE_MAX_ZOOM = 7;
+/** Shipment ids listed per group in a close-up before "and n more". */
+const SHOW_IDS = 24;
 
 export function LaneMap() {
   const k = useKernel();
@@ -88,12 +95,15 @@ export function LaneMap() {
   const [wide, setWide] = useState(true);
   const [hover, setHover] = useState<{ kind: 'lane' | 'site'; id: string; x: number; y: number } | null>(null);
   const [pick, setPick] = useState<string | null>(null);
+  const [site, setSite] = useState<string | null>(null);
+  const ui = useUi();
 
   const panelShips = k.panel?.ships ?? null;
   const useWider = wide && !!panelShips;
   const tracked = useMemo(() => [...k.shipments.values(), ...k.archived.values()], [k.shipments, k.archived]);
   const net = useMemo(() => networkMap(tracked, useWider ? panelShips : null), [tracked, useWider, panelShips]);
   const simulated = k.canSimulate || (net.widerIncluded && sources.network.simulated);
+  const close = useMemo(() => (site ? siteCloseUp(net, tracked, site, k.now) : null), [net, tracked, site, k.now]);
 
   // --- map lifecycle
   useEffect(() => {
@@ -147,6 +157,10 @@ export function LaneMap() {
       const key = e.features?.[0]?.properties?.key;
       if (key) setPick(String(key));
     });
+    m.on('click', 'sites', (e) => {
+      const id = e.features?.[0]?.properties?.id;
+      if (id) setSite(String(id));
+    });
     return () => {
       for (const mk of markers.current) mk.remove();
       markers.current = [];
@@ -187,6 +201,35 @@ export function LaneMap() {
     if (want) m.setFeatureState({ source: 'lanes', id: want }, { hover: true });
     lit.current = want;
   }, [hover, pick, styled, net]);
+
+  // --- a site close up: frame it with its road legs, mark it, and dim the lanes that do not touch it
+  const marked = useRef<string | null>(null);
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !styled) return;
+    if (marked.current && marked.current !== site) m.setFeatureState({ source: 'sites', id: marked.current }, { pick: false });
+    if (site) m.setFeatureState({ source: 'sites', id: site }, { pick: true });
+    marked.current = site;
+    const lit: unknown = ['case', ['boolean', ['feature-state', 'hover'], false], 1, 0.75];
+    m.setPaintProperty(
+      'lanes',
+      'line-opacity',
+      site ? ['case', ['boolean', ['feature-state', 'hover'], false], 1, ['any', ['==', ['get', 'from'], site], ['==', ['get', 'to'], site]], 0.9, 0.12] : (lit as never),
+    );
+  }, [site, styled, net]);
+  const framed = useRef<string | null>(null);
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !styled || !close || framed.current === close.site.id) return;
+    framed.current = close.site.id;
+    m.fitBounds(close.bounds, { padding: 40, maxZoom: CLOSE_MAX_ZOOM, duration: 600 });
+  }, [close, styled]);
+  const openSite = (id: string) => setSite(id);
+  const backToAll = () => {
+    setSite(null);
+    framed.current = null;
+    map.current?.fitBounds(mapBounds(net), { padding: 30, duration: 600 });
+  };
 
   const focusLane = (l: MapLane) => {
     setPick(l.key);
@@ -267,6 +310,10 @@ export function LaneMap() {
           )}
         </div>
         <aside className="scroll-y w-[300px] shrink-0 border-l border-line bg-panel p-3 text-[12.5px]">
+          {close ? (
+            <SiteClose close={close} onBack={backToAll} onLane={focusLane} onShipment={(id) => ui.select(id)} pick={pick} />
+          ) : (
+          <>
           <div className="mb-2 text-muted" data-testid="lanemap-summary">
             {plural(net.lanes.length, 'lane')} · {plural(used, 'site')} in use of {net.sites.length.toLocaleString('en')} in the catalogue
           </div>
@@ -295,8 +342,110 @@ export function LaneMap() {
               </tbody>
             </table>
           )}
+          {used > 0 && (
+            <>
+              <div className="mb-1 mt-4 text-muted">Sites in use: pick one to see it close up</div>
+              <table className="w-full" aria-label="Sites">
+                <thead>
+                  <tr className="text-left text-[11.5px] text-muted">
+                    <th className="pb-1 font-normal">Site</th>
+                    <th className="pb-1 text-right font-normal">Tracked</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {net.sites
+                    .filter((x) => x.tracked + x.wider > 0)
+                    .map((x) => (
+                      <tr key={x.id} className="cursor-pointer border-t border-line2 hover:bg-hover" onClick={() => openSite(x.id)}>
+                        <td className="py-1 pr-2">
+                          <button type="button" className="text-left" onClick={(e) => (e.stopPropagation(), openSite(x.id))}>
+                            {x.name}
+                          </button>
+                          <div className="text-[11.5px] text-muted">{KIND_LABEL[x.kind]}</div>
+                        </td>
+                        <td className="tnum py-1 text-right">{x.tracked.toLocaleString('en')}</td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </>
+          )}
+          </>
+          )}
         </aside>
       </div>
+    </div>
+  );
+}
+
+/** The side panel for one site close up: the shipments there now and on the way in, and its lanes in and out. */
+function SiteClose({ close, onBack, onLane, onShipment, pick }: { close: NonNullable<ReturnType<typeof siteCloseUp>>; onBack: () => void; onLane: (l: MapLane) => void; onShipment: (id: string) => void; pick: string | null }) {
+  const { site, arriving, leaving, here, coming } = close;
+  const ids = (list: string[], label: string) => (
+    <div className="mb-3" aria-label={label}>
+      <div className="mb-1 font-semibold">
+        {label}: {list.length.toLocaleString('en')}
+      </div>
+      {list.length === 0 ? (
+        <div className="text-muted">None at this time.</div>
+      ) : (
+        <div className="flex flex-wrap gap-1">
+          {list.slice(0, SHOW_IDS).map((id) => (
+            <button key={id} type="button" className="mono rounded-[3px] border border-line px-1.5 py-0.5 text-[11.5px] hover:bg-hover" onClick={() => onShipment(id)}>
+              {id}
+            </button>
+          ))}
+          {list.length > SHOW_IDS && <span className="text-muted">and {(list.length - SHOW_IDS).toLocaleString('en')} more</span>}
+        </div>
+      )}
+    </div>
+  );
+  const lanes = (list: MapLane[], label: string, end: (l: MapLane) => string) => (
+    <div className="mb-3">
+      <div className="mb-1 font-semibold">{label}</div>
+      {list.length === 0 ? (
+        <div className="text-muted">No tracked lane.</div>
+      ) : (
+        <table className="w-full" aria-label={label}>
+          <thead>
+            <tr className="text-left text-[11.5px] text-muted">
+              <th className="pb-1 font-normal">{label === 'Arriving' ? 'From' : 'To'}</th>
+              <th className="pb-1 text-right font-normal">Tracked</th>
+              <th className="pb-1 text-right font-normal">Not yet delivered</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((l) => (
+              <tr key={l.key} className={cx('cursor-pointer border-t border-line2 hover:bg-hover', pick === l.key && 'bg-hover')} onClick={() => onLane(l)}>
+                <td className="py-1 pr-2">
+                  <div>{LOC[end(l)]?.name ?? end(l)}</div>
+                  <div className="text-[11.5px] text-muted">{MODE_LABEL[l.mode]}</div>
+                </td>
+                <td className="tnum py-1 text-right">{l.tracked.toLocaleString('en')}</td>
+                <td className="tnum py-1 text-right">{l.inFlight.toLocaleString('en')}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+  return (
+    <div data-testid="site-closeup">
+      <button type="button" className="mb-2 text-[12px] text-muted hover:text-ink" onClick={onBack}>
+        ← Back to all lanes
+      </button>
+      <div className="text-[14px] font-semibold">{site.name}</div>
+      <div className="mb-3 text-muted">
+        {KIND_LABEL[site.kind]} · <span className="mono">{site.code}</span> · {site.country}
+      </div>
+      {ids(here, 'Here now')}
+      {ids(coming, 'On the way in')}
+      {lanes(arriving, 'Arriving', (l) => l.from)}
+      {lanes(leaving, 'Leaving', (l) => l.to)}
+      <p className="mt-2 text-[11.5px] text-muted">
+        Where a shipment is comes from its milestone times (actual, else the carrier’s estimate, else the plan), as on the globe. Road legs in and out are the first and last mile; the frame takes them in. At this map’s scale the site is a point: berths, terminals and the yard are not drawn.
+      </p>
     </div>
   );
 }
