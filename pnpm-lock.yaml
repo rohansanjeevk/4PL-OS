@@ -113,6 +113,9 @@ importers:
       embla-carousel-react:
         specifier: ^8.6.0
         version: 8.6.0(react@19.3.1)
+      highs:
+        specifier: ^1.16.1
+        version: 1.16.1
       lucide-react:
         specifier: ^1.91.0
         version: 1.91.0(@types/react@19.3.3)(react@19.3.1)
@@ -2389,6 +2392,10 @@ packages:
   hasown@2.0.4:
     resolution: {integrity: sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==}
     engines: {node: '>= 0.4'}
+
+  highs@1.16.1:
+    resolution: {integrity: sha512-MNe2whLyIZ2RQNKmnnZ+8tpBRTudP3oYExR5cGMkeSzYlwqrmeRWCNaPEaT7JalnUGHpnu+I17EJRP6BvqJgpw==}
+    engines: {node: '>=18'}
 
   html-inline@1.2.0:
     resolution: {integrity: sha512-7W6IV2bQVesdyJkrrZyu2Wk8jPQ1FyCa2y9xDURqHrCrI1HkJK85D1jzCuBTJhal6rQB+t3YBAqcDgSnohTzTw==}
@@ -5265,6 +5272,8 @@ snapshots:
   hasown@2.0.4:
     dependencies:
       function-bind: 1.1.2
+
+  highs@1.16.1: {}
 
   html-inline@1.2.0:
     dependencies:

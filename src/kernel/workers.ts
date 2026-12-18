@@ -53,9 +53,9 @@ function spawn(): Worker | null {
   }
 }
 function here(job: Job) {
-  setTimeout(() => {
+  setTimeout(async () => {
     try {
-      job.ok((TASKS[job.name] as (...a: unknown[]) => unknown)(...job.args));
+      job.ok(await (TASKS[job.name] as (...a: unknown[]) => unknown)(...job.args));
     } catch (err) {
       job.fail(err instanceof Error ? err : new Error(String(err)));
     }

@@ -32,6 +32,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-18 · artifact** – `kernel/optimise.ts`: `networkModel(p)` writes the CPLEX LP model and `optimiseNetwork(p, searchBest)` solves it with HiGHS. It runs as the `optimiseNetwork` task through `runTask`, and tasks may now return promises. `netdesign.ts` exports `summarise`. package.json aliases `node:fs`, `node:path`, `node:url`, `node:crypto` and `node:module` to `src/kernel/work/nodestub.ts`. Build files named `_…` or `.…` fail `check:bundle`.
 - **2026-12-18 · artifact** – `kernel/workers.ts`: `runTask(name, ...args)` runs a function from `kernel/work/tasks.ts` in a background worker and returns a promise; it falls back to the main thread. A new heavy, pure computation is added to `tasks.ts` (plain data in and out) and called through `runTask` from screens.
 - **2026-12-18 · artifact** – **The artifact is a folder, `artifact/`, not `bundle.html` (#309).** `pnpm build:artifact` writes it; `pnpm check:bundle` checks it; browser tests serve it (`ARTIFACT=` instead of `BUNDLE=`); `pnpm serve:artifact` serves it by hand at http://127.0.0.1:4173/app/ (the smoke*.py scripts need that running). Dynamic `import()` is allowed now. A new top-level screen goes in `src/ui/screens.tsx` (lazy), not as a static import in Shell.tsx. All references must be relative. CI uploads the folder as the `artifact` build artifact.
 - **2026-12-18 · channel thread** – #247 finished to the owner's terms. **New events** `OPS_LIMITS_SET {level, perActionInr, perIncidentInr}` (admin only; one written as `system` is ignored) and `OPS_ACTED_ALONE {planId, approved, costInr, limits, limitsSetBy?, limitsSetAt?}` (actor `system`), both in `kernel/ops.ts`. The ops room's limits moved from local storage to the log (`projectLimits`, `limitChanges`, `actedAlone`, `actsAlone`); `DEFAULT_LIMITS.perActionInr` is now 0. `withinLimits` now **requires** the set of earned kinds, and `decisionEvents` takes an eighth argument `alone {limits, earned}` that it checks every move against when `auto` is true (throws without it). Rule 4 in `CLAUDE.md` is reworded. No `KernelApi` change, no migration.
@@ -357,6 +358,8 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 ## Session log
 
 Newest first, a few lines each: what was done, what was left, what to do next.
+
+- **2026-12-18 · artifact** – #313 HiGHS for network design, checked in Claude's viewer. Next: #314 documents, #315 small models, #316 maps, #317 Excel, #318 3D models.
 
 - **2026-12-18 · artifact** – #311 background workers for the twin, automated warehouse and outage search. Next: #312 DuckDB, #313 HiGHS.
 

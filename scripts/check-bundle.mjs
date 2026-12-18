@@ -1,5 +1,5 @@
 // Checks the artifact folder that `pnpm build:artifact` writes (#309), as Claude needs it:
-// - index.html at the top, at most 256 files, none over 32 MiB (the publishing limits);
+// - index.html at the top, at most 256 files, none over 32 MiB, no name starting with _ or . (the publishing limits);
 // - every file the page or its scripts refer to is in the folder, by a relative path (Claude serves the
 //   artifact under a sub-path, so "/x.js" would miss);
 // - no script or stylesheet from an outside address other than the few listed in bundle-hosts.mjs.
@@ -20,6 +20,9 @@ const files = readdirSync(dir, { recursive: true }).map(String).filter((f) => st
 const have = new Set(files.map((f) => f.split('\\').join('/')));
 const problems = [];
 
+for (const f of files) {
+  if (f.split(/[\\/]/).some((part) => part.startsWith('_') || part.startsWith('.'))) problems.push(`${f}: names starting with _ or . cannot be published`);
+}
 if (files.length > MAX_FILES) problems.push(`${files.length} files: at most ${MAX_FILES} can be published`);
 for (const f of files) {
   const size = statSync(join(dir, f)).size;

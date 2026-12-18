@@ -89,6 +89,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `flowsim.ts` | Automated warehouse seam (#278): our site setup → an openflow3d goods-to-person scenario; seeded headless runs with ranges; the live simulation for the 3D view |
 | `flowwhatif.ts` | Automated warehouse what-ifs and worst outage (#280): paired runs on the same seeds, change with range and a clear/not clear reading; a step-by-step search over machine outages |
 | `workers.ts` | Background work (#311): `runTask` runs a function from `work/tasks.ts` in a pool of module workers (up to 4), main-thread fallback; same answer either way |
+| `optimise.ts` | Exact optimisation with HiGHS (#313): network design as a mixed-integer model (open facilities, one compliant route per flow, carbon cap); gap to the search and the cost of each limit; the search is the fallback |
 | `client.ts` | Client updates: the client-safe tracking view, delay notices due, rule drafts and the fact check on rewrites, the weekly summary |
 | `docs.ts` | Shipping documents: rule and Claude readers with checked passages, differences from the booking, the DOC_MISMATCH exception |
 | `chain.ts` | Tamper evidence: per-shipment SHA-256 chains, seals, verification naming the first broken link, proof export |

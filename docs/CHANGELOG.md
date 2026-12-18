@@ -2,6 +2,12 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.75.0 · Network design proven exactly with HiGHS (2026-12-18)
+
+Closes #313.
+
+Network design can prove its answer. "Prove the cheapest layout" solves the same choice as a mixed-integer model with the HiGHS solver (MIT, WebAssembly, about 4 MB, loaded in a background worker only when asked). The model covers which facilities to open and which compliant route each flow takes, with the carbon limit, at fixed plus freight cost. The screen then says either that the search's best is proven cheapest, or how far above the true optimum it was and what that optimum is. It also re-solves with the service limit five points lower and the carbon limit 10% higher, to show which limit is holding the cost up. On 60 random networks the solver matches the brute-force optimum every time and reports the infeasible ones. The search stays the fallback when the solver cannot load. Background tasks may now be async. Node's own modules, which HiGHS names, are aliased to a stub so Parcel does not write `_empty.js`; `check:bundle` now rejects file names starting with `_` or `.`, which the artifact service cannot publish (found by checking in Claude's viewer).
+
 ## 0.73.0 · Simulations in background workers (2026-12-18)
 
 Closes #311.
