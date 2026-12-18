@@ -33,6 +33,10 @@ Closes #188.
 - New events `QUOTE_REQUESTED` and `QUOTE_ANSWERED`; `QUOTE_SENT` carries an `offer` for a quote priced from a
   request. New migration `…_portal_quotes` (two database functions and four quote events in the client-safe copy),
   not yet applied. Tests `portalquotetest`, `portalquotes.spec.ts`, backend `portalquotes.test.ts`.
+## Cargo sensors browser test finds the shipments with readings (2026-12-18, agent team)
+
+Closes #295. The test shows active Aurum shipments latest arrival first, opens every row, and waits for the panel to show the clicked shipment.
+
 ## Shared store loads in small pages (2026-12-18, channel thread)
 
 Closes #274. The hosted site lost its data on Dec 18 when the 1,000-row events load ran past Postgres' 8 second limit.
