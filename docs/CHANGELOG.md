@@ -28,6 +28,9 @@ Closes #315.
 ## Artifact folder: OCR cores as binary WebAssembly (#336) (2026-12-18, agent team)
 
 Closes #336. The two Tesseract cores (with and without SIMD) are copied as a small loader and a binary `.wasm` each instead of `.wasm.js` scripts carrying the WebAssembly as base64: about 1.8 MiB less in the folder, both cores kept.
+## Tests for money: invoice charge codes, FX, accruals (#338) (2026-12-18, agent team)
+
+Closes #338. New asserting `tests/logic/moneytest.ts` (charge codes, finance FX rates, contract cost, accruals, the range on a median, the client's Excel download). `chargeFromText` no longer reads "airport storage" as port demurrage, or "repair", "chair", "database" and "dock" lines as base freight or documents. #338 lists the kernel engines still without asserting tests.
 ## First screen: shipment drawer, demo, Ask and new-shipment form on demand (#332) (2026-12-18, agent team)
 
 Closes #332. These four now load from `src/ui/screens.tsx` the first time they open, with no placeholder. Vite build: the first file goes from 1,325 KB to 1,181 KB (422 KB to 378 KB gzipped).
