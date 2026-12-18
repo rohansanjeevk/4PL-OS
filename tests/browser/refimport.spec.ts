@@ -72,7 +72,7 @@ test('import clients, carriers and sites from a spreadsheet into the live worksp
   await expect(main).toContainText('Precision Castings');
   await main.getByRole('button', { name: /^Carriers and partners/ }).click();
   await expect(main).toContainText('Konkan Roadways');
-  await main.getByRole('button', { name: /^Lanes/ }).first().click();
+  await main.getByRole('button', { name: /^Lanes \(\d+\)$/ }).click();
   await expect(main).toContainText('Ranjangaon to Chakan');
   await expect(main).toContainText('Precision Castings to Nhava Sheva');
   expect(app.errors).toEqual([]);
