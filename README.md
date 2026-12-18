@@ -82,6 +82,7 @@ otherwise.
 | Container choice | For sea orders: what 20 ft, 40 ft, high cube and LCL cost from the contract rates, the space left over, the cheapest that fits, and a button that sets a load's container before it is tendered |
 | Lane tenders | A request for quotes per lane, bids compared on cost, service and emissions, an award a person approves |
 | Quotes and pipeline | A client's request priced from contract costs and a target margin, through to won or lost |
+| Self-service quotes | A client asks for a price in the portal (or the team records a request from an email or call); a person prices and approves it, the client sees the price only and accepts, and the order is created |
 | Forecast and space | Volume per lane week by week with its range, space held with carriers and minimum commitments |
 | Stock at risk | Order lines that will arrive after the site needs them |
 | Stock by site | What is held at each site, days of cover with its range, what is on its way and when, transfers and replenishments suggested for a person to approve, and site capacity |
@@ -278,9 +279,13 @@ their client's page in place of the app (`ui/ClientPortal.tsx`, `kernel/portal.t
 - the on-time rate and the median delivery against plan for the last 90 days, each with its range, and the
   emissions of those shipments as an estimate: the app's own measures, from `metrics.ts`;
 - the delay notices and weekly summaries the team approved for them;
-- a CSV download of the shipments, with the same columns as the analytics feed gives a client.
+- a CSV download of the shipments, with the same columns as the analytics feed gives a client;
+- quotes (#188): they ask for a price for a shipment, see it once a team member has priced and approved it in
+  Quotes (price and any delay-risk surcharge only, never cost or margin), and accept or decline it; an
+  acceptance creates the order. Needs migration `…_portal_quotes` applied.
 
-It updates as new steps arrive. It writes nothing, shows no money, carrier rates, exceptions or other
+It updates as new steps arrive. Its only writes are a client's own quote requests and answers, through two
+database functions that fix the client to their own. It shows no cost or margin, carrier rates, exceptions or other
 clients, and never shows practice data. Place names come from the built-in reference list, and on time uses
 each mode's grace without the team's own SLA changes or orders' required dates, which a client cannot read. A
 person in both `memberships` and `client_members` gets the app, not the portal.

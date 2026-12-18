@@ -1,10 +1,14 @@
 // The client portal (#12): the page a client user sees after signing in, in place of the app. It reads only
 // the client-safe copy of the live event log for their own client (`client_events`, kernel/portal.ts), so it
-// holds no prices, costs, carriers' rates, other clients or practice data, and it writes nothing.
+// holds no costs, carriers' rates, margins, other clients or practice data. Its only writes are a client's own
+// quote requests and answers (#188), through two database functions that force the client to their own.
 import { useEffect, useMemo, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { KernelEvent } from '@/kernel/types';
-import { clientEvents, type ClientMembership } from '@/kernel/providers/supabase';
+import { answerPortalQuote, clientEvents, requestPortalQuote, type ClientMembership } from '@/kernel/providers/supabase';
+import { portalQuotes, type PortalQuote } from '@/kernel/portalquote';
+import { laneName } from '@/kernel/quote';
+import { QuoteRequestForm } from './QuoteRequestForm';
 import { portalCsv, portalView, withRange, type PortalView } from '@/kernel/portal';
 import { fmtKg } from '@/kernel/carbon';
 import { CLIENT, MODE_LABEL } from '@/kernel/ref';
@@ -16,7 +20,7 @@ import { abs, day, signedH } from './format';
 const PICK_KEY = 'fourpl.portal';
 const DAYS = 90;
 type Show = 'open' | 'delivered' | 'all';
-type Tab = 'shipments' | 'updates';
+type Tab = 'shipments' | 'updates' | 'quotes';
 type Load = { s: 'loading' } | { s: 'error'; message: string } | { s: 'ready'; events: KernelEvent[]; at: number };
 
 const keyOf = (m: ClientMembership) => `${m.teamId}|${m.clientId}`;
@@ -103,14 +107,35 @@ export function ClientPortal({ sb, members, email, onSignOut }: { sb: SupabaseCl
       <main className="min-h-0 flex-1">
         {load.s === 'loading' && <p className="px-4 py-6 text-[13px] text-muted">Loading your shipments…</p>}
         {load.s === 'error' && <p className="px-4 py-6 text-[13px] text-red">Your shipments could not be loaded: {load.message}</p>}
-        {view && load.s === 'ready' && <Portal view={view} events={load.events} now={now} loadedAt={load.at} />}
+        {view && load.s === 'ready' && (
+          <Portal
+            view={view}
+            events={load.events}
+            now={now}
+            loadedAt={load.at}
+            onRequest={async (r) => {
+              const { clientId: _c, ...rest } = r;
+              await requestPortalQuote(sb, pick.teamId, rest);
+              setTick((t) => t + 1);
+            }}
+            onAnswer={async (quoteId, version, answer, reason) => {
+              await answerPortalQuote(sb, pick.teamId, quoteId, version, answer, reason);
+              setTick((t) => t + 1);
+            }}
+          />
+        )}
       </main>
     </div>
   );
 }
 
-function Portal({ view, events, now, loadedAt }: { view: PortalView; events: KernelEvent[]; now: number; loadedAt: number }) {
+type OnRequest = (r: import('@/kernel/portalquote').QuoteRequest) => Promise<void>;
+type OnAnswer = (quoteId: string, version: number, answer: 'accepted' | 'declined', reason?: string) => Promise<void>;
+
+function Portal({ view, events, now, loadedAt, onRequest, onAnswer }: { view: PortalView; events: KernelEvent[]; now: number; loadedAt: number; onRequest: OnRequest; onAnswer: OnAnswer }) {
   const [tab, setTab] = useState<Tab>('shipments');
+  const quotes = useMemo(() => portalQuotes(events, view.clientId, now), [events, view.clientId, now]);
+  const waiting = quotes.filter((q) => q.status === 'offered').length;
   const download = () => {
     const blob = new Blob([portalCsv(events, view.clientId, now, DAYS)], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
@@ -134,6 +159,7 @@ function Portal({ view, events, now, loadedAt }: { view: PortalView; events: Ker
             [
               ['shipments', `Shipments (${view.rows.length})`],
               ['updates', `Updates from your team (${view.updates.length})`],
+              ['quotes', waiting ? `Quotes (${waiting} to answer)` : `Quotes (${quotes.length})`],
             ] as [Tab, string][]
           ).map(([t, label]) => (
             <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', tab === t ? 'bg-sel font-medium' : 'text-muted hover:bg-hover')}>
@@ -146,7 +172,7 @@ function Portal({ view, events, now, loadedAt }: { view: PortalView; events: Ker
           Download shipments (CSV)
         </Btn>
       </div>
-      {tab === 'shipments' ? <Shipments view={view} /> : <Updates view={view} />}
+      {tab === 'shipments' ? <Shipments view={view} /> : tab === 'updates' ? <Updates view={view} /> : <Quotes clientId={view.clientId} quotes={quotes} now={now} onRequest={onRequest} onAnswer={onAnswer} />}
       <p className="px-4 pb-6 pt-2 text-[11.5px] text-muted">
         Live shipments only. Times are in your time zone; expected times of shipments in transit are forecasts. On time means within the mode&apos;s grace of the planned delivery, and the ranges say how sure each figure is with this many shipments.
         Emissions are estimates from indicative factors per mode, on the structure of ISO 14083, not figures reported by carriers.
@@ -261,5 +287,133 @@ function Updates({ view }: { view: PortalView }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+const QUOTE_STATUS: Record<PortalQuote['status'], [string, string]> = {
+  waiting: ['Waiting for a price', 'text-muted'],
+  offered: ['Price ready: please answer', 'text-amber'],
+  accepted: ['Accepted: order placed', 'text-ok'],
+  declined: ['Declined', 'text-muted'],
+  expired: ['Price expired', 'text-muted'],
+  withdrawn: ['Withdrawn by your team', 'text-muted'],
+  closed: ['Closed', 'text-muted'],
+};
+const rupees = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
+
+function Quotes({ clientId, quotes, now, onRequest, onAnswer }: { clientId: string; quotes: PortalQuote[]; now: number; onRequest: OnRequest; onAnswer: OnAnswer }) {
+  const [asking, setAsking] = useState(false);
+  const [sent, setSent] = useState(false);
+  return (
+    <div className="px-4 py-3">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <p className="text-[12.5px] text-muted">Ask for a price for a shipment. Your logistics team checks every price before you see it here; accept it and the order is placed with them.</p>
+        {!asking && (
+          <Btn kind="solid" className="ml-auto" onClick={() => (setAsking(true), setSent(false))}>
+            Ask for a quote
+          </Btn>
+        )}
+      </div>
+      {sent && <p className="mb-3 text-[12.5px] text-ok" role="status">Your request was sent. The price appears here once your team has checked it.</p>}
+      {asking && (
+        <div className="mb-4 rounded-[6px] border border-line bg-raise p-3">
+          <QuoteRequestForm
+            clientId={clientId}
+            submitLabel="Send the request"
+            onCancel={() => setAsking(false)}
+            onSubmit={async (r) => {
+              await onRequest(r);
+              setAsking(false);
+              setSent(true);
+            }}
+          />
+        </div>
+      )}
+      {quotes.length === 0 ? (
+        !asking && <Empty title="No quotes yet">Requests you send and the prices your team approves appear here.</Empty>
+      ) : (
+        <ul aria-label="Your quotes">
+          {quotes.map((q) => (
+            <QuoteCard key={q.request.id} q={q} now={now} onAnswer={onAnswer} />
+          ))}
+        </ul>
+      )}
+      <p className="pt-2 text-[11.5px] text-muted">Prices are in Indian rupees, per shipment, before GST. A delay-risk surcharge, where offered, is shown on its own line.</p>
+    </div>
+  );
+}
+
+function QuoteCard({ q, now, onAnswer }: { q: PortalQuote; now: number; onAnswer: OnAnswer }) {
+  const r = q.request;
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [reason, setReason] = useState('');
+  const answer = async (a: 'accepted' | 'declined') => {
+    if (!q.offer) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      await onAnswer(q.offer.quoteId, q.offer.version, a, a === 'declined' ? reason : undefined);
+    } catch (e) {
+      setErr((e as Error)?.message ?? String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const total = q.offer ? q.offer.lines.reduce((a, l) => a + (l.priceInr ?? 0) + (l.surchargeInr ?? 0), 0) : 0;
+  return (
+    <li className="mb-3 rounded-[6px] border border-line bg-raise p-3 text-[12.5px]">
+      <div className="mb-1 flex flex-wrap items-baseline gap-2">
+        <span className="flex items-center gap-1.5 font-semibold">
+          <ModeIcon m={r.mode} /> {laneName(r)}
+        </span>
+        <span className={QUOTE_STATUS[q.status][1]}>{QUOTE_STATUS[q.status][0]}</span>
+        <span className="text-[11.5px] text-muted">
+          asked {day(q.askedAt)}
+          {q.via !== 'portal' ? ` (recorded by your team from ${q.via === 'email' ? 'an email' : 'a call'})` : ''}
+          {q.offer ? ` · quote ${q.offer.number}` : ''}
+        </span>
+      </div>
+      <div className="text-muted">
+        {r.description}: {r.pieces} pieces, {r.weightKg.toLocaleString('en-IN')} kg, {r.volumeCbm} cubic metres, {r.incoterm}. Ready {day(r.readyAt)}, needed by {day(r.requiredAt)}
+        {r.po ? `, your reference ${r.po}` : ''}.
+      </div>
+      {q.offer && (
+        <div className="mt-2">
+          {q.offer.lines.map((l) => (
+            <div key={l.laneKey} className="tnum">
+              Price for this shipment: <span className="font-semibold">{l.priceInr == null ? 'to be confirmed' : rupees(l.priceInr)}</span>
+              {l.surchargeInr != null && <> plus a delay-risk surcharge of {rupees(l.surchargeInr)}</>}
+            </div>
+          ))}
+          {q.offer.lines.some((l) => l.surchargeInr != null) && <div className="tnum text-muted">In all: {rupees(total)}</div>}
+          <div className="text-[11.5px] text-muted">
+            {q.status === 'offered' ? `Valid until ${day(q.offer.validTo)}` : q.status === 'expired' ? `Expired ${day(q.offer.validTo)}` : ''}
+            {q.offer.version > 1 ? ` · version ${q.offer.version}` : ''}
+          </div>
+        </div>
+      )}
+      {q.status === 'accepted' && q.answer && (
+        <div className="mt-1 text-ok">
+          Accepted {day(q.answer.at)}. Your order {q.orderRef} is with your logistics team; it appears under Shipments once it is booked.
+        </div>
+      )}
+      {q.status === 'offered' && q.offer && now <= q.offer.validTo && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Btn kind="solid" disabled={busy} onClick={() => void answer('accepted')}>
+            Accept and place the order
+          </Btn>
+          <input className="h-7 min-w-[220px] rounded-[4px] border border-line bg-panel px-2 text-[16px] sm:text-[12.5px]" aria-label="Reason for declining (optional)" placeholder="Reason for declining (optional)" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />
+          <Btn kind="line" disabled={busy} onClick={() => void answer('declined')}>
+            Decline
+          </Btn>
+        </div>
+      )}
+      {err && (
+        <p className="mt-1 text-[12px] text-red" role="alert">
+          {err}
+        </p>
+      )}
+    </li>
   );
 }
