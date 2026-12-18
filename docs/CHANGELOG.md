@@ -2,7 +2,7 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
-## 0.62.0 · Automated warehouse in 3D (2026-12-18)
+## 0.68.0 · Automated warehouse in 3D (2026-12-18)
 
 Closes #278.
 
