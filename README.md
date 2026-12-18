@@ -299,7 +299,7 @@ uses (`getSample()` and `sampleJson()` in `src/kernel/ai.ts`).
 
 - The Claude API key and the Supabase service-role key exist only as Cloudflare secrets.
 - A call needs a signed-in member of a team (#8). Each person has a daily budget
-  (`AI_DAILY_BUDGET_USD`, default $2). A call is reserved at the most it could cost before it runs, and one
+  (`AI_DAILY_BUDGET_USD`, default $5). A call is reserved at the most it could cost before it runs, and one
   that would go over is refused.
 - Every call is logged in `ai_calls`: size, tokens, estimated cost at list price, and outcome, never the
   prompt itself. People read their own calls, and admins read the team's.
@@ -318,7 +318,7 @@ request previews must stay off), add:
 | `SUPABASE_SERVICE_ROLE_KEY` | secret | Supabase, then Project Settings, then API keys |
 | `SUPABASE_URL` | text | the project URL |
 | `SUPABASE_PUBLISHABLE_KEY` | text | the publishable (anon) key |
-| `AI_DAILY_BUDGET_USD` | text | optional, default `2` |
+| `AI_DAILY_BUDGET_USD` | text | optional, default `5` |
 
 The next deploy of `main` picks them up. The tests run the proxy against a stub of the Claude API
 (`pnpm test:backend`), so they spend nothing.
