@@ -66,3 +66,8 @@ cladding-normal.webp
 CC BY 4.0: http://creativecommons.org/licenses/by/4.0/
 CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
 ```
+
+## DuckDB-Wasm 1.33.1-dev57.0 (`@duckdb/duckdb-wasm`)
+
+MIT License. Copyright 2018–2025 Stichting DuckDB Foundation. https://github.com/duckdb/duckdb-wasm
+Used by the workbench's DuckDB engine (src/kernel/duck.ts). Its engine file ships gzipped (scripts/prepare-duckdb.mjs).

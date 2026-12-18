@@ -32,6 +32,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-18 · artifact** – New dependency `@duckdb/duckdb-wasm` (exact version). `pnpm install` runs `scripts/prepare-duckdb.mjs` (postinstall), which writes `vendor/duckdb/` (gitignored): the gzipped engine and its worker. `build:artifact` runs it too. `kernel/duck.ts` is the seam: `openDuck(tables, files)`. Any new table in `sqltables.ts` loads into DuckDB as is.
 - **2026-12-18 · artifact** – **The artifact is a folder, `artifact/`, not `bundle.html` (#309).** `pnpm build:artifact` writes it; `pnpm check:bundle` checks it; browser tests serve it (`ARTIFACT=` instead of `BUNDLE=`); `pnpm serve:artifact` serves it by hand at http://127.0.0.1:4173/app/ (the smoke*.py scripts need that running). Dynamic `import()` is allowed now. A new top-level screen goes in `src/ui/screens.tsx` (lazy), not as a static import in Shell.tsx. All references must be relative. CI uploads the folder as the `artifact` build artifact.
 - **2026-12-18 · channel thread** – #247 finished to the owner's terms. **New events** `OPS_LIMITS_SET {level, perActionInr, perIncidentInr}` (admin only; one written as `system` is ignored) and `OPS_ACTED_ALONE {planId, approved, costInr, limits, limitsSetBy?, limitsSetAt?}` (actor `system`), both in `kernel/ops.ts`. The ops room's limits moved from local storage to the log (`projectLimits`, `limitChanges`, `actedAlone`, `actsAlone`); `DEFAULT_LIMITS.perActionInr` is now 0. `withinLimits` now **requires** the set of earned kinds, and `decisionEvents` takes an eighth argument `alone {limits, earned}` that it checks every move against when `auto` is true (throws without it). Rule 4 in `CLAUDE.md` is reworded. No `KernelApi` change, no migration.
 - **2026-12-18 · channel thread** – #303 **storage path contract changed**: an event document written in the live workspace is stored at `events/live_<id>` (batches `events/live_bat_<hash>`), not `events/<id>`. `put` in `kernel.tsx` applies it (`workspacePath` in `kernel/work.ts`); every server handler that stores live events must use `eventDocId(e)` from `kernel/work.ts` as the document id (done for `server/worker/edge.ts` and `server/notify/edge.ts`, which the EDI, pod and sensors handlers reuse). `flatten` now de-duplicates by `eventKey` (workspace plus id; shared Evolution events by id alone), so a sandbox copy no longer hides a live one. Sandbox paths, staging, telemetry and archive are unchanged. Old live documents under the plain id still load and project once. No migration; the worker functions need `pnpm deploy:worker` after merge.
@@ -356,6 +357,8 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 ## Session log
 
 Newest first, a few lines each: what was done, what was left, what to do next.
+
+- **2026-12-18 · artifact** – #312 DuckDB in the workbench, checked in Claude's viewer. Next: #313 HiGHS.
 
 - **2026-12-18 · artifact** – #309 the artifact as a folder with screens on demand: first screen 1.3 MB of script instead of 3.7 MB; all 91 browser tests pass against the served folder.
 
