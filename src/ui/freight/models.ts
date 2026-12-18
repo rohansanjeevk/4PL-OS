@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { DRACOLoader } from './DRACOLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 
 const urls = {
@@ -11,11 +11,8 @@ const urls = {
 };
 
 export async function models<K extends keyof typeof urls>(renderer: T.WebGLRenderer, names: K[]) {
-  // Parcel rewrites .js URLs as modules. The Draco worker needs the original classic script.
-  const manager = new T.LoadingManager().setURLModifier(url =>
-    url.includes('draco_wasm_wrapper') ? new URL('./decoder.txt', import.meta.url).href : url,
-  );
-  const draco = new DRACOLoader(manager).setWorkerLimit(1);
+  // the trimmed loader fetches only the WebAssembly decoder and its wrapper, decoder.txt (#339)
+  const draco = new DRACOLoader().setWorkerLimit(1);
   const ktx = new KTX2Loader().detectSupport(renderer);
   const geometry = {} as Record<K, T.BufferGeometry>;
   let map: T.Texture | undefined;

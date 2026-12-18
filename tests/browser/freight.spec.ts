@@ -1,4 +1,14 @@
-import { test, expect, loadDemo } from './fixtures';
+import { readdirSync } from 'node:fs';
+import { test, expect, loadDemo, ARTIFACT_DIR } from './fixtures';
+
+// Only the two Draco files the trimmed loader names are in the folder (#339): three's WebAssembly decoder and its
+// wrapper, decoder.txt. Not the decoder for browsers without WebAssembly, the glTF variant or a rewritten wrapper.
+test('the folder carries only the Draco decoder files in use', () => {
+  const files = readdirSync(ARTIFACT_DIR);
+  expect(files.filter(f => /^draco_decoder\..*\.wasm$/.test(f))).toHaveLength(1);
+  expect(files.filter(f => /^decoder\..*\.txt$/.test(f))).toHaveLength(1);
+  expect(files.filter(f => /^draco_decoder\..*\.js$|^draco_wasm_wrapper/.test(f))).toEqual([]);
+});
 
 test('dock and yard models load on demand and close cleanly', async ({ app }) => {
   const { page } = app;
@@ -6,7 +16,7 @@ test('dock and yard models load on demand and close cleanly', async ({ app }) =>
   const files: string[] = [];
   page.on('request', request => {
     const path = new URL(request.url()).pathname;
-    if (/\.(drc|ktx2)$/.test(path)) files.push(path);
+    if (/\.(drc|ktx2)$|draco|decoder/.test(path)) files.push(path);
   });
   await loadDemo(app);
   await app.open('network');
@@ -20,6 +30,10 @@ test('dock and yard models load on demand and close cleanly', async ({ app }) =>
   await expect(docks.getByText('Dock model ready.')).toBeVisible();
   expect(files.some(path => path.endsWith('.ktx2'))).toBe(true);
   expect(files.filter(path => path.endsWith('.drc'))).toHaveLength(3);
+  // decoded through the trimmed loader: its WebAssembly decoder and wrapper, nothing else (#339)
+  expect(files.filter(path => /\/draco_decoder\.[^/]*\.wasm$/.test(path))).toHaveLength(1);
+  expect(files.filter(path => /\/decoder\.[^/]*\.txt$/.test(path))).toHaveLength(1);
+  expect(files.filter(path => /draco_decoder\.[^/]*\.js$|draco_wasm_wrapper/.test(path))).toEqual([]);
   await page.getByRole('tab', { name: 'Yard twin' }).click();
   await expect(docks.getByText('Yard model ready.')).toBeVisible();
   const canvas = docks.getByRole('img', { name: 'Simulated yard' }).locator('canvas');

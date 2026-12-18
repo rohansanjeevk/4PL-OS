@@ -16,7 +16,7 @@ Tesseract OCR, Apache License 2.0, https://github.com/tesseract-ocr/tesseract). 
 ## Tesseract English language data (@tesseract.js-data/eng 1.0.0, 4.0.0_best_int)
 
 The trained data is from tesseract-ocr/tessdata_best, Apache License 2.0 (https://github.com/tesseract-ocr/tessdata_best); the npm
-package that carries it is MIT. Shipped as vendor/tesseract/eng.traineddata.gz.
+package that carries it is MIT. Shipped as vendor/tesseract/eng.traineddata.gz.wasm (the same bytes; the artifact service refuses `.gz` names, #326).
 
 ## ONNX Runtime Web (onnxruntime-web 1.31.1)
 
@@ -108,6 +108,13 @@ Used by the workbench's DuckDB engine (src/kernel/duck.ts). Its engine file ship
 ## Draco
 
 Google Draco (Apache License 2.0, https://github.com/google/draco). The original draco_wasm_wrapper.js from three 0.187.0 examples/jsm/libs/draco is shipped unchanged as src/ui/freight/decoder.txt for the classic worker. The matching WebAssembly decoder comes from three. See src/ui/freight/DRACO-LICENSE.txt.
+
+## three.js DRACOLoader, trimmed (three 0.187.0)
+
+MIT License, Copyright © 2010-2026 three.js authors. https://github.com/mrdoob/three.js
+src/ui/freight/DRACOLoader.js is a trimmed copy of examples/jsm/loaders/DRACOLoader.js. It names only the WebAssembly decoder and
+its wrapper, so the artifact folder no longer carries the decoder for browsers without WebAssembly or the glTF variant (#339).
+package.json ("alias") and vite.config.ts send every import of three's DRACOLoader to it. Its worker code is unchanged.
 
 ## MapLibre GL JS 6.22.0
 

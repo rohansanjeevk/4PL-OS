@@ -38,6 +38,8 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "./src"),
+      // three's DRACOLoader names five decoder files; the trimmed copy names the two in use (#339). Same as package.json "alias".
+      "three/examples/jsm/loaders/DRACOLoader.js": path.resolve(import.meta.dirname, "./src/ui/freight/DRACOLoader.js"),
     },
   },
 });
