@@ -19,9 +19,12 @@ export const VENDOR = [
   ['vendor/tesseract/worker.min.js', 'tesseract.js/dist/worker.min.js'],
   // starts worker.min.js and sends its request for the model to the .wasm name below (#326)
   ['vendor/tesseract/worker-start.js', 'scripts/vendor/tesseract-worker.js'],
-  // the LSTM engine only, with and without SIMD (docscan.ts picks one); the WASM is inside each .wasm.js
-  ['vendor/tesseract/tesseract-core-simd-lstm.wasm.js', 'tesseract.js-core/tesseract-core-simd-lstm.wasm.js'],
-  ['vendor/tesseract/tesseract-core-lstm.wasm.js', 'tesseract.js-core/tesseract-core-lstm.wasm.js'],
+  // the LSTM engine only, with and without SIMD (docscan.ts picks one): each a small loader and its binary WebAssembly,
+  // which the loader fetches from its own folder by this name (#336; the .wasm.js builds carry it as base64, a third larger)
+  ['vendor/tesseract/tesseract-core-simd-lstm.js', 'tesseract.js-core/tesseract-core-simd-lstm.js'],
+  ['vendor/tesseract/tesseract-core-simd-lstm.wasm', 'tesseract.js-core/tesseract-core-simd-lstm.wasm'],
+  ['vendor/tesseract/tesseract-core-lstm.js', 'tesseract.js-core/tesseract-core-lstm.js'],
+  ['vendor/tesseract/tesseract-core-lstm.wasm', 'tesseract.js-core/tesseract-core-lstm.wasm'],
   // tessdata "best_int" English, the model the LSTM engine reads (2.9 MB gzipped)
   // named .wasm: the artifact service refuses .gz files (#326); docscan.ts fetches it and hands Tesseract the bytes
   ['vendor/tesseract/eng.traineddata.gz.wasm', '@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz'],
