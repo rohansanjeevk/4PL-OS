@@ -3,7 +3,7 @@
 // step through by loading order, with a loading sheet to print. Writes nothing; securing stays on the column plan.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Equipment, OrderState } from '@/kernel/orders';
-import { choosePlan, type Placed, type PlanChoice, type Unit3D } from '@/kernel/pack3d';
+import { choosePlan, onwardLoads, type Placed, type PlanChoice, type Unit3D } from '@/kernel/pack3d';
 import { LOC } from '@/kernel/ref';
 import { LoadScene } from './load3d/scene';
 import { cx } from './bits';
@@ -101,6 +101,7 @@ function colourOf(c: PlanChoice, orderIds: string[]) {
 function UnitView({ u, c }: { u: Unit3D; c: PlanChoice }) {
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<LoadScene | null>(null);
+  const legs = useMemo(() => onwardLoads(u), [u]);
   const [step, setStep] = useState(u.boxes.length);
   const [noGl, setNoGl] = useState(false);
   const orderIds = useMemo(() => [...new Set(c.d3.units.flatMap((x) => x.boxes.map((p) => p.box.orderId)))], [c]);
@@ -120,10 +121,10 @@ function UnitView({ u, c }: { u: Unit3D; c: PlanChoice }) {
       scene.current?.dispose();
       scene.current = null;
     };
-    // the unit is fixed for this view (the parent keys it)
+    // Refresh coordinates even when a revised plan has the same package count.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  useEffect(() => scene.current?.setStep(step), [step]);
+  }, [u]);
+  useEffect(() => scene.current?.setStep(step), [step, u]);
 
   const cur = u.boxes[step - 1];
   const legend = byStop
@@ -147,7 +148,7 @@ function UnitView({ u, c }: { u: Unit3D; c: PlanChoice }) {
   return (
     <div className="space-y-2">
       <div className="tnum text-muted">
-        {u.spec.type} {u.index}: {u.boxes.length.toLocaleString('en-IN')} packages · {Math.round(u.kg).toLocaleString('en-IN')} kg · volume {pct(u.fillVol)} · floor {u.floorM.toFixed(1)} of {u.spec.l} m
+        {legs.length > 0 && <strong>At departure · </strong>}{u.spec.type} {u.index}: {u.boxes.length.toLocaleString('en-IN')} packages · {Math.round(u.kg).toLocaleString('en-IN')} kg · volume {pct(u.fillVol)} · floor {u.floorM.toFixed(1)} of {u.spec.l} m
         {u.checks.map((k, i) => (
           <span key={i} className={cx('ml-3', k.level === 'stop' ? 'text-red' : k.level === 'warn' ? 'text-amber' : '')}>
             {k.text}
@@ -197,6 +198,36 @@ function UnitView({ u, c }: { u: Unit3D; c: PlanChoice }) {
           </span>
         ))}
       </div>
+      {legs.length > 0 && (
+        <section aria-label="Balance after deliveries" className="space-y-2 rounded border border-line p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="font-medium">Balance after deliveries</h4>
+            <button className="rounded border border-line px-2 py-1 hover:bg-hover" onClick={() => setStep(u.boxes.length)}>
+              Show full load
+            </button>
+          </div>
+          <p className="text-muted">Simulated in planned stop order. Packages stay in place. Check actual limits and securing before moving.</p>
+          {legs.map(leg => (
+            <div key={leg.stop} className="border-t border-line2 pt-2">
+              <button
+                className={cx('rounded border border-line px-2 py-1', step === leg.step ? 'bg-sel' : 'hover:bg-hover')}
+                aria-pressed={step === leg.step}
+                onClick={() => setStep(leg.step)}
+              >
+                After stop {leg.stop} · show {leg.step} {leg.step === 1 ? 'package' : 'packages'} remaining
+              </button>
+              <span className="ml-2">Next stop {leg.next} · centre of gravity {m(leg.cogX)} from the front, {m(leg.cogY)} from the left</span>
+              <ul className="mt-1">
+                {leg.checks.map((check, i) => (
+                  <li key={i} className={check.level === 'stop' ? 'text-red' : check.level === 'warn' ? 'text-amber' : ''}>
+                    {check.level === 'stop' ? 'Over limit · ' : check.level === 'warn' ? 'Review · ' : ''}{check.text}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </section>
+      )}
       <Sheet u={u} step={step} byStop={byStop} c={c} />
     </div>
   );

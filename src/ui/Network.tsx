@@ -1,6 +1,7 @@
 import { DocksView } from './Docks';
 import { PartnersView } from './Partners';
 import { WarehouseView } from './Warehouse';
+import { LaneMap, Loading } from './screens';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
@@ -195,7 +196,7 @@ function MapSvg({ box, active, exc, onPick, onHover, now }: { box: Box; active: 
 
 export function Network() {
   const k = useKernel();
-  const [tab, setTab] = useState<'map' | 'master' | 'docks' | 'partners' | 'warehouse'>('map');
+  const [tab, setTab] = useState<'map' | 'lanes' | 'master' | 'docks' | 'partners' | 'warehouse'>('map');
   const added = k.customRef.clients.length + k.customRef.parties.length + k.customRef.locations.length;
   return (
     <div className="flex h-full flex-col">
@@ -203,6 +204,7 @@ export function Network() {
         {(
           [
             ['map', 'Map'],
+            ['lanes', 'Lanes map'],
             ['master', `Master data${added ? ` (${added} added)` : ''}`],
             ['docks', 'Docks'],
             ['warehouse', 'Warehouse twin'],
@@ -214,7 +216,7 @@ export function Network() {
           </button>
         ))}
       </div>
-      <div className="min-h-0 flex-1">{tab === 'map' ? <NetworkMap /> : tab === 'docks' ? <DocksView /> : tab === 'partners' ? <PartnersView /> : tab === 'warehouse' ? <WarehouseView /> : <MasterData />}</div>
+      <div className="min-h-0 flex-1">{tab === 'map' ? <NetworkMap /> : tab === 'lanes' ? <Loading><LaneMap /></Loading> : tab === 'docks' ? <DocksView /> : tab === 'partners' ? <PartnersView /> : tab === 'warehouse' ? <WarehouseView /> : <MasterData />}</div>
     </div>
   );
 }
