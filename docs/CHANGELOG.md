@@ -4,7 +4,7 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 ## 0.71.0 · Automated warehouse: what-ifs and the worst outage (2026-12-18)
 
-Closes #280.
+Published artifact version: `1797583136-cb6e`. Closes #280.
 
 Under the automated warehouse, a what-if changes the order rate (a peak), the pick stations, the storage levels and shuttles, or takes a machine out for part of the hour. It runs on the same five seeds as the baseline with separate random streams, so each seed's change is the effect of the change. Lines picked, cycle time, lines and orders left waiting and the busiest machine are shown as baseline, what-if and change, each with its range. A change is called clear only when every seed moves the same way; with a changed order rate, lines picked is read as following the orders, not as better. "Find the machine that hurts most" takes each station, lift and shuttle level out in turn (3 seeds each, step by step so the screen stays responsive) and ranks the outages by lines left waiting. New `kernel/flowwhatif.ts`; `ui/AutomatedWhatIf.tsx`.
 
