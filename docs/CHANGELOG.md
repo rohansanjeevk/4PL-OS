@@ -2,6 +2,12 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Earned autonomy (#247) (2026-12-17)
+
+Closes #247.
+
+- Ops room: at “Act alone”, the room now orders a kind of move by itself only once that kind has earned it: approved unchanged by people (8 or more decisions) and on time afterwards in the incident reviews (5 or more outcomes), with the bottom of each range clear of a bar an admin sets (70% and 60% by default). A late outcome revokes it at once, and a later on-time move earns it back. Each kind shows whether it has earned autonomy and why. The per-move and per-incident money limits still apply, and nothing contacts a client.
+
 ## Guided tours: everything built since the last pass (#262) (2026-12-17)
 
 Closes #262.

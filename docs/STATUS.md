@@ -32,6 +32,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-17 · artifact** – New admin-only event `AUTONOMY_BARS_SET {approve, outcome}` (`kernel/autonomy.ts`); `withinLimits` takes an optional set of earned kinds.
 - **2026-12-17 · artifact** – None.
 - **2026-12-17 · artifact** – None: `kernel/worstcase.ts` builds stress scenarios and runs `runStress`; no new events.
 - **2026-12-18 · agent team** – #181 network design (pull request): new pure `kernel/netdesign.ts` (`buildProblem`, `search`, `assign`, `bruteForce`, `onTimeOf`), a Network design tab in the Twin (`ui/NetDesign.tsx`), metrics `designCost`, `designOnTime`, `designCo2`. No new events, no `KernelApi` change, no migration.
@@ -347,6 +348,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-17 · artifact** – #247 earned autonomy (`kernel/autonomy.ts`, `ui/Ops.tsx`).
 - **2026-12-17 · artifact** – #262 guided tours (`ui/tours.ts`).
 - **2026-12-18 · agent team** – #253: network design keeps stocking flows apart from direct flows on the same pair (flow id gains `>stock`).
 - **2026-12-17 · artifact** – #248 worst-case search (`kernel/worstcase.ts`, `ui/StressTest.tsx`).

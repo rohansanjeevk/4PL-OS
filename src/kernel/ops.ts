@@ -127,8 +127,10 @@ export interface Limits {
 }
 export const DEFAULT_LIMITS: Limits = { level: 1, perActionInr: 15000, perIncidentInr: 60000 };
 /** what the room may do without asking: small, clearly worthwhile moves, up to a ceiling */
-export function withinLimits(plan: Plan, lim: Limits): string[] {
+export function withinLimits(plan: Plan, lim: Limits, earned?: Set<LeverKind>): string[] {
   if (lim.level < 2) return [];
+  // with a record to go by (#247), only kinds of move that have earned autonomy are ordered alone
+  if (earned) plan = { ...plan, actions: plan.actions.filter((a) => earned.has(a.kind)) };
   // only moves that pay for themselves and are within the per-move limit; the best set of them within the
   // per-incident limit and the plan's capacities
   const caps = new Map((plan.resources ?? []).map((r) => [r.id, r.cap]));

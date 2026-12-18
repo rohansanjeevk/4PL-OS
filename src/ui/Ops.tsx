@@ -5,6 +5,7 @@ import { AGENT, convene, DEFAULT_LIMITS, withinLimits, type AgentId, type Limits
 import { fitSteps, runTwin, type Mods } from '@/kernel/twin';
 import { frontier, revisedPlan, type FrontierPoint } from '@/kernel/frontier';
 import { acceptance, decidedMoves, PAYBACK } from '@/kernel/overrides';
+import { earnedKinds, projectBars, standings } from '@/kernel/autonomy';
 import type { LateCost } from '@/kernel/lateness';
 import { LEVER, resourceLabel } from '@/kernel/mitigate';
 import { getSample, gmailCreateDraft, sampleJson } from '@/kernel/ai';
@@ -93,7 +94,7 @@ export function Ops() {
       setSel(built.id);
       if (k.canWrite) {
         await k.savePlan(built);
-        const auto = withinLimits(built, limits);
+        const auto = withinLimits(built, limits, earnedKinds(standings(acceptance(decidedMoves(k.plans, k.events)), k.reviews.values(), projectBars(k.events))));
         if (auto.length) await k.decidePlan(built, auto, true);
       }
     } catch (e) {
@@ -741,6 +742,61 @@ function Autonomy({ limits, set }: { limits: Limits; set: (l: Limits) => void })
         </label>
       )}
       <div className="text-[11.5px] text-muted">Emails are never sent, at any level. Each session uses your Claude usage (about six calls).</div>
+      <EarnedAutonomy />
+    </div>
+  );
+}
+
+/** Earned autonomy (#247): which kinds of move the room may order alone, and why. */
+function EarnedAutonomy() {
+  const k = useKernel();
+  const bars = useMemo(() => projectBars(k.events), [k.events]);
+  const st = useMemo(() => standings(acceptance(decidedMoves(k.plans, k.events)), k.reviews.values(), bars), [k.plans, k.events, k.reviews, bars]);
+  const [edit, setEdit] = useState<{ approve: string; outcome: string } | null>(null);
+  const admin = k.can('AUTONOMY_BARS_SET');
+  const pc = (v: number) => `${Math.round(v * 100)}%`;
+  return (
+    <div className="mt-2 border-t border-line pt-2 text-[12px]" aria-label="Earned autonomy">
+      <div className="font-semibold">Earned autonomy</div>
+      <div className="mt-0.5 text-[11.5px] text-muted">
+        At “Act alone”, the room orders a kind of move by itself only once it has earned it: approved unchanged by people (bar {pc(bars.approve)}) and on time after the move in the reviews (bar {pc(bars.outcome)}), at the bottom of each range. A late outcome revokes it. The money limits above still apply.
+      </div>
+      <ul className="mt-1.5 space-y-1.5">
+        {st.map((x) => (
+          <li key={x.kind}>
+            <div className="flex items-baseline gap-2">
+              <span>{LEVER[x.kind].label}</span>
+              <span className={cx('ml-auto text-[11px] font-medium', x.earned ? 'text-ok' : x.outcomes?.lastBad ? 'text-red' : 'text-muted')}>{x.earned ? 'Earned' : x.outcomes?.lastBad && x.why.startsWith('Revoked') ? 'Revoked' : 'Not yet'}</span>
+            </div>
+            <div className="text-[11px] text-muted">{x.why}</div>
+          </li>
+        ))}
+      </ul>
+      {edit ? (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11.5px]">
+          <label>
+            Approval bar % <input className="h-6 w-[52px] rounded-[4px] border border-line bg-raise px-1" inputMode="numeric" value={edit.approve} onChange={(e) => setEdit({ ...edit, approve: e.target.value })} aria-label="Approval bar" />
+          </label>
+          <label>
+            Outcome bar % <input className="h-6 w-[52px] rounded-[4px] border border-line bg-raise px-1" inputMode="numeric" value={edit.outcome} onChange={(e) => setEdit({ ...edit, outcome: e.target.value })} aria-label="Outcome bar" />
+          </label>
+          <Btn
+            onClick={async () => {
+              const a = Number(edit.approve) / 100,
+                o = Number(edit.outcome) / 100;
+              if (!(a > 0 && a <= 1 && o > 0 && o <= 1)) return;
+              await k.record({ type: 'AUTONOMY_BARS_SET', approve: a, outcome: o }, 'ops', `bars:${Date.now()}`);
+              setEdit(null);
+            }}
+          >
+            Save
+          </Btn>
+        </div>
+      ) : (
+        <button className="mt-1.5 text-[11.5px] text-ai underline disabled:opacity-40" disabled={!admin} title={admin ? undefined : 'Only an admin sets the bars'} onClick={() => setEdit({ approve: String(Math.round(bars.approve * 100)), outcome: String(Math.round(bars.outcome * 100)) })}>
+          Change the bars
+        </button>
+      )}
     </div>
   );
 }
