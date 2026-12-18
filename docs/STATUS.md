@@ -32,6 +32,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-18 · artifact** – New dependency `openflow3d` 1.0.0-rc.8 (exact). Parcel now reads package `exports` (`@parcel/resolver-default.packageExports`) and aliases five optional three.js loaders to `src/stubs/unused.ts`; keep that, or the artifact build splits into chunks. Only `src/ui/Automated.tsx` imports `openflow3d/three`; kernel code uses `kernel/flowsim.ts`.
 - **2026-12-18 · agent team** – #181 network design (pull request): new pure `kernel/netdesign.ts` (`buildProblem`, `search`, `assign`, `bruteForce`, `onTimeOf`), a Network design tab in the Twin (`ui/NetDesign.tsx`), metrics `designCost`, `designOnTime`, `designCo2`. No new events, no `KernelApi` change, no migration.
 - **2026-12-17 · third builder** – #178 3D loading: new pure `kernel/pack3d.ts` (`plan3d`, `choosePlan`, `verify3d`, `HANDLING`) and the view `ui/Load3D.tsx` + `ui/load3d/scene.ts` (three.js) under Logistics → Loading. `kernel/loading.ts` now exports `measureStacks` (the measuring half of the old `measure`) and `Stack` gains an optional `z`. Handling rules for the demo SKUs live in `HANDLING`; a live item master would replace them. No new event types, no `KernelApi` change, no migration.
 - **2026-12-18 · agent team** – #177 yard and gate twin: new event `YARD_SETUP_SET {setup: {site, spots, gates, gateMin, movers, moveMin}}` (shipmentId `_yard`, contributor). New pure `kernel/yard.ts` (`simulate`, `runOnce`, `fromRecords`, `peakTrucks`); `band` in `kernel/whtwin.ts` is now exported. A yard management system would write `YARD_SETUP_SET` and the gate times it already feeds through `DOCK_GATE`. No migration.
@@ -341,6 +342,8 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 ## Session log
 
 Newest first, a few lines each: what was done, what was left, what to do next.
+
+- **2026-12-18 · artifact** – #278 automated warehouse in 3D (openflow3d) under Warehouse twin. Next: #279 (automated results into our measures), #280 (what-ifs and worst cases on the automated site). #281 (VDA 5050 live feeds) is for the code session.
 
 - **2026-12-18 · Codex** – #273 adds read-only probability bands to Decision Intelligence. No event or API changes.
 - **2026-12-18 · Codex** – #271 validates claim amounts in Claims and before writing events. No event or API shape changes.
