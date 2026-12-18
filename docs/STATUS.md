@@ -307,6 +307,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797602544-2ee6` | `11b4b34` | 2026-12-18 | Live AI fixes; first publish of changed files only (#6) |
 | `1797599813-4c9c` | `201ecd5` | 2026-12-18 | 0.79.0: DuckDB, HiGHS, workers, small models, Excel import/export, 3D models, OCR SIMD only (#359) |
 | `1797587276-7a23` | `a024063` | 2026-12-18 | 0.72.0: the artifact as a folder of 31 files; screens load when opened (#309) |
 | `1797583136-cb6e` | `613bf62` | 2026-12-18 | 0.71.0: peers, KPI tree, SQL workbench, lane heatmaps, digests, trade-off frontier, arrival ranges, overrides, worst case, tours, earned autonomy, automated warehouse in 3D with measures and what-ifs (#280) |

@@ -4,7 +4,7 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 ## Live run of every AI feature against Claude, and fixes (#6) (2026-12-18, artifact)
 
-Closes #6. The briefing, Ask, escalation, incident brief, digest, factor summary, tender reply, delay-notice rewrite, document check, email extraction (the planted instruction was flagged), scenario reading, chart writing, the ops room and Evolution were all run on the standalone site through the Claude proxy, about US$1 in all. Fixed what the run showed:
+Published artifact version: `1797602544-2ee6`. Closes #6. The briefing, Ask, escalation, incident brief, digest, factor summary, tender reply, delay-notice rewrite, document check, email extraction (the planted instruction was flagged), scenario reading, chart writing, the ops room and Evolution were all run on the standalone site through the Claude proxy, about US$1 in all. Fixed what the run showed:
 - Ask checked only four-digit references, so five-digit ones (4PL-2611-03335) passed unchecked; counts must now be of the lines listed.
 - Evolution: as a contributor, every attempt after the eighth drafted a new strategy it could not adopt (one paid call each); it now drafts one for an admin and waits. Autonomous turns wait while the tab is hidden or offline (21 calls failed overnight), a winner ships alone only for a role that may promote, and code-writing calls get 32,000 tokens (one reply was cut off at 16,000).
 - The proxy and the scheduled worker charged a call that stopped part way at nothing; they now log the tokens it used.
