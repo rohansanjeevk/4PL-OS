@@ -185,7 +185,7 @@ function Invoices() {
         <Btn kind="line" disabled={!k.canWrite} onClick={() => setEntering({})}>
           Enter invoice
         </Btn>
-        <Btn kind="line" disabled={!docItems.length || !k.canWrite} onClick={() => setFromDocs(true)} title="Invoices Claude read in Intake → Read a document">
+        <Btn kind="line" disabled={!docItems.length || !k.canWrite} onClick={() => setFromDocs(true)} title="Invoices read in Intake → Read a document">
           From documents{docItems.length ? ` (${docItems.length})` : ''}
         </Btn>
         <div className="ml-auto flex flex-wrap gap-2">
@@ -249,13 +249,16 @@ function Invoices() {
         <DocPicker
           items={docItems}
           onPick={(s) => {
-            const x = s.extracted!.invoice as { number?: string; currency?: string; total?: number; lines?: { description?: string; amount?: number }[] };
+            const x = s.extracted!.invoice as { number?: string; currency?: string; total?: number; date?: number; partyId?: string; lines?: { description?: string; amount?: number }[] };
             const refs = s.extracted!.references as Record<string, string | undefined>;
             const ref = refs?.container ?? refs?.mbl ?? refs?.mawb ?? refs?.lr ?? refs?.hbl ?? '';
             setFromDocs(false);
             setEntering({
               id: `I${hash(`doc:${s.id}`).slice(0, 9).toUpperCase()}`,
               number: String(x.number ?? ''),
+              // read by the rules in Intake (#314): the carrier and date, when they were found
+              ...(x.partyId && PARTIES.some((p) => p.id === x.partyId) ? { partyId: x.partyId } : {}),
+              ...(typeof x.date === 'number' ? { date: x.date } : {}),
               ccy: (['INR', 'USD', 'EUR'].includes(String(x.currency)) ? x.currency : 'INR') as Ccy,
               docRef: s.raw?.filename,
               lines: (x.lines ?? []).map((l, n) => ({ n: n + 1, code: chargeFromText(String(l.description ?? '')), description: String(l.description ?? ''), ref, amount: Number(l.amount) || 0 })),
@@ -573,7 +576,7 @@ function EnterInvoice({ init, onClose }: { init: Partial<Invoice>; onClose: () =
   const k = useKernel();
   const [partyId, setPartyId] = useState(init.partyId ?? PARTIES[0].id);
   const [number, setNumber] = useState(init.number ?? '');
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(new Date(init.date ?? Date.now()).toISOString().slice(0, 10));
   const [ccy, setCcy] = useState<Ccy>(init.ccy ?? 'INR');
   const [lines, setLines] = useState<InvoiceLine[]>(init.lines?.length ? init.lines : [{ n: 1, code: 'BASE', description: 'Freight charges', ref: '', amount: 0 }]);
   const [err, setErr] = useState<string | null>(null);
