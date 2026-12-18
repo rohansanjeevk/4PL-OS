@@ -55,7 +55,9 @@ const created = { id: 'p', aggregateId: 'plan-1', shipmentId: '_ops', type: 'OPS
 const rej = rejectionEvent(plan, 'user-1', at(6));
 for (const automatic of [false, true]) {
   const limited = { ...plan, budgetInr: 40000 };
-  const first = decisionEvents(limited, ['a1'], ships, [], 'user-1', automatic, at(6)).events;
+  const first = decisionEvents(limited, ['a1'], ships, [], 'user-1', automatic, at(6), {
+    limits: { level: 2, perActionInr: 20000, perIncidentInr: 40000 }, earned: new Set(['HOT_BOX']),
+  }).events;
   const state = projectPlans([{ ...created, plan: limited } as KernelEvent, ...first])[0];
   refused = '';
   try {

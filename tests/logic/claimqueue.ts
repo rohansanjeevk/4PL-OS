@@ -1,4 +1,4 @@
-import { urgentClaims, type ClaimState } from '../../src/kernel/claims';
+import { clockOf, pendingClocks, urgentClaims, type ClaimState } from '../../src/kernel/claims';
 import { ok, done } from './_ok';
 
 const hour = 3_600_000;
@@ -23,4 +23,12 @@ for (const status of ['Filed', 'Settled', 'Rejected', 'Withdrawn'] as const) {
   ok(status + ' has no pending deadline', urgentClaims([claim('done', status, now, now)], now).length === 0);
 }
 ok('an empty desk has no urgent claims', urgentClaims([], now).length === 0);
+const both = claim('both', 'Open', now - hour, now + hour);
+const clocks = pendingClocks(both, now);
+ok('overdue notice leaves the filing warning visible', clocks.length === 2 && clocks[0].missed && clocks[1].leftH === 1);
+ok('two warnings count as one claim', urgentClaims([both], now).length === 1);
+const early = claim('early', 'Open', now + 96 * hour, now + hour);
+ok('earlier filing date controls urgency', clockOf(early, now)?.which === 'bar' && urgentClaims([early], now).length === 1);
+ok('notice recorded removes only its own clock', pendingClocks({ ...both, status: 'Notice given' }, now).length === 1);
+ok('equal dates retain notice first', clockOf(claim('tie', 'Open', now, now), now)?.which === 'notice');
 done();

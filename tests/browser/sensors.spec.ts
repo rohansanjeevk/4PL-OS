@@ -18,16 +18,25 @@ test('cargo sensors: sample readings, client limits, a shipment charted and its 
   await page.evaluate(() => (location.hash = 'shipments'));
   const main = page.locator('main');
   await main.getByLabel('Client').selectOption('AUR');
-  // the sample goes on the dozen most recently started Aurum shipments: open rows until one has readings
+  // the sample goes on the dozen most recently started Aurum shipments: those still under way, which come last
+  // by predicted arrival, so show active ones only, latest arrival first, and open rows until one has readings
+  await main.getByRole('group', { name: 'Risk' }).getByRole('button', { name: 'Active', exact: true }).click();
+  const predicted = main.getByRole('columnheader', { name: /^Predicted ETA/ });
+  await predicted.click();
+  await expect(predicted).toHaveAttribute('aria-sort', 'descending');
   const aside = page.getByRole('complementary', { name: /^Shipment / });
   const sec = aside.getByTestId('shipment-sensors');
   const rows = main.locator('tbody tr');
-  const count = Math.min(await rows.count(), 40);
+  await expect(rows.first()).toBeVisible();
+  const refs = await rows.locator('td:first-child').allInnerTexts();
   let found = false;
-  for (let i = 0; i < count && !found; i++) {
-    await rows.nth(i).click();
+  for (const ref of refs) {
+    await main.getByRole('cell', { name: ref, exact: true }).first().click();
+    // read the section only once the panel shows the shipment just clicked
+    await expect(page.getByRole('complementary', { name: `Shipment ${ref}`, exact: true })).toBeVisible();
     await expect(sec).toBeVisible();
     found = /\d+ readings from SIM-/.test(await sec.innerText());
+    if (found) break;
   }
   expect(found, 'an Aurum shipment with sample readings').toBe(true);
   await expect(sec).toContainText('practice readings, not real');

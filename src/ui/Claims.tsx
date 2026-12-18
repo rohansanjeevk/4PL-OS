@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, PARTY, MODE_LABEL } from '@/kernel/ref';
 import { ClaimSensors } from './Sensors';
-import { CLAIM_WARNING_HOURS, urgentClaims, KIND_LABEL, clockOf, evidenceFor, limitsFor, shortages, type ClaimKind, type ClaimState } from '@/kernel/claims';
+import { CLAIM_WARNING_HOURS, urgentClaims, KIND_LABEL, pendingClocks, evidenceFor, limitsFor, shortages, type ClaimKind, type ClaimState } from '@/kernel/claims';
 import type { Ccy } from '@/kernel/orders';
 import type { ExceptionState, ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
@@ -62,11 +62,11 @@ export function Claims() {
           </div>
           <ul>
             {list.map((x) => {
-              const ck = clockOf(x, k.now);
+              const clocks = pendingClocks(x, k.now);
               return (
                 <li key={x.id}>
                   <button onClick={() => setSel(x.id)} className={cx('w-full border-b border-line2 px-3 py-2 text-left hover:bg-hover', c?.id === x.id && 'bg-sel')}>
-                    <div className="flex items-baseline gap-2">
+                    <div className="flex flex-wrap items-baseline gap-2">
                       <span className="font-medium">{KIND_LABEL[x.kind]}</span>
                       <span className="mono text-[12px] text-muted">{x.ref}</span>
                       <span className={cx('ml-auto text-[12px]', TONE[x.status])}>{x.status}</span>
@@ -74,7 +74,7 @@ export function Claims() {
                     <div className="flex gap-2 text-[12px] text-muted">
                       <span>{PARTY[x.partyId]?.name ?? x.partyId}</span>
                       <span className="tnum">{money(x.amount, x.ccy)}</span>
-                      {ck && <span className={cx('ml-auto tnum', ck.missed ? 'font-medium text-red' : ck.leftH < CLAIM_WARNING_HOURS ? 'text-amber' : '')}>{ck.missed ? `${ck.which === 'notice' ? 'notice' : 'time bar'} missed` : `${ck.which === 'notice' ? 'notice' : 'time bar'} in ${left(ck.leftH)}`}</span>}
+                      {clocks.map((ck, index) => (index === 0 || ck.leftH < CLAIM_WARNING_HOURS) && <span key={ck.which} className={cx('ml-auto tnum', ck.missed ? 'font-medium text-red' : ck.leftH < CLAIM_WARNING_HOURS ? 'text-amber' : '')}>{ck.missed ? `${ck.which === 'notice' ? 'notice' : 'time bar'} missed` : `${ck.which === 'notice' ? 'notice' : 'time bar'} in ${left(ck.leftH)}`}</span>)}
                     </div>
                   </button>
                 </li>
@@ -94,7 +94,9 @@ function ClaimPanel({ c, onShip, onClosed }: { c: ClaimState; onClosed: () => vo
   const s = k.shipments.get(c.shipmentId) ?? k.archived.get(c.shipmentId);
   const x = c.exceptionId ? k.exceptions.find((e) => e.id === c.exceptionId) : undefined;
   const ev = useMemo(() => (s ? evidenceFor(s, c.legSeq, c.kind, x?.comments ?? []) : []), [s, c.legSeq, c.kind, x]);
-  const ck = clockOf(c, k.now);
+  const clocks = pendingClocks(c, k.now);
+  const notice = clocks.find((x) => x.which === 'notice');
+  const filing = clocks.find((x) => x.which === 'bar');
   const [ref, setRef] = useState('');
   const [rec, setRec] = useState('');
   const recovery = claimAmount(rec, true);
@@ -137,12 +139,12 @@ function ClaimPanel({ c, onShip, onClosed }: { c: ClaimState; onClosed: () => vo
             <dt className="text-muted">Delivered</dt>
             <dd className="tnum">{abs(c.startsAt)}</dd>
             <dt className="text-muted">Notice to the carrier</dt>
-            <dd className={cx('tnum', !c.noticeAt && ck?.which === 'notice' && (ck.missed ? 'font-medium text-red' : ck.leftH < CLAIM_WARNING_HOURS ? 'text-amber' : ''))}>
-              by {abs(c.noticeDue!)} {c.noticeAt ? `· given ${day(c.noticeAt)}${c.noticeAt > c.noticeDue! ? ', after the deadline' : ''}` : ck?.which === 'notice' ? (ck.missed ? '· missed' : `· ${left(ck.leftH)} left`) : ''}
+            <dd className={cx('tnum', !c.noticeAt && notice?.which === 'notice' && (notice.missed ? 'font-medium text-red' : notice.leftH < CLAIM_WARNING_HOURS ? 'text-amber' : ''))}>
+              by {abs(c.noticeDue!)} {c.noticeAt ? `· given ${day(c.noticeAt)}${c.noticeAt > c.noticeDue! ? ', after the deadline' : ''}` : notice?.which === 'notice' ? (notice.missed ? '· missed' : `· ${left(notice.leftH)} left`) : ''}
             </dd>
             <dt className="text-muted">Time bar</dt>
-            <dd className={cx('tnum', ck?.which === 'bar' && (ck.missed ? 'font-medium text-red' : ck.leftH < CLAIM_WARNING_HOURS ? 'text-amber' : ''))}>
-              by {abs(c.barDue!)} {c.filedAt ? `· filed ${day(c.filedAt)}` : ck?.which === 'bar' ? (ck.missed ? '· missed' : `· ${left(ck.leftH)} left`) : ''}
+            <dd className={cx('tnum', filing?.which === 'bar' && (filing.missed ? 'font-medium text-red' : filing.leftH < CLAIM_WARNING_HOURS ? 'text-amber' : ''))}>
+              by {abs(c.barDue!)} {c.filedAt ? `· filed ${day(c.filedAt)}` : filing?.which === 'bar' ? (filing.missed ? '· missed' : `· ${left(filing.leftH)} left`) : ''}
             </dd>
           </dl>
         )}

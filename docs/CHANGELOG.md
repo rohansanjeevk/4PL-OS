@@ -2,6 +2,21 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Earned autonomy (#247) (2026-12-17)
+
+Closes #247.
+
+- Ops room: at “Act alone”, the room now orders a kind of move by itself only once that kind has earned it: approved unchanged by people (8 or more decisions) and on time afterwards in the incident reviews (5 or more outcomes), with the bottom of each range clear of a bar an admin sets (70% and 60% by default). A late outcome revokes it at once, and a later on-time move earns it back. Each kind shows whether it has earned autonomy and why. The per-move and per-incident money limits still apply, and nothing contacts a client.
+- The limits for acting alone are now a team setting kept in the event log, not in each browser. The per-move limit starts at ₹0, so nothing is ordered alone until an admin sets one; only an admin changes the level or the limits, and each change records who made it. The check is made in code when the moves are recorded, against the limits in the log, whatever the screen shows.
+- Every move ordered alone is recorded with no person approving and the limit that applied, and the ops room lists them under “Moves that acted alone”.
+- On every screen, the header shows “Acting alone up to ₹… a move” while the limit is above zero, linked to that list, and a quiet “Every move waits for a person” while it is off. A banner names who turned acting alone on, changed it or turned it off.
+- Rule 4 in `CLAUDE.md` now reads: a person approves anything that contacts a client, and anything that spends money unless it is an eligible move below the admin-set limit, enforced in code.
+
+## Guided tours: everything built since the last pass (#262) (2026-12-17)
+
+Closes #262.
+
+- Guided tours: a tour of its own for analytics (KPI tree, digests, what changed, explaining a change and what explains a measure, data quality, forecasts, targets, peers, prediction quality with arrival ranges, the workbench, the process map and boards), with the analytics stops that had landed in the Money tour moved there. New stops for the daily briefing, team workload, handling instructions, returns, the scenario room, the worst case, network design, the trade-off, what people approve, stock and transport cost and feed keys; the loading stop now covers 3D packing, container choice and load securing. 108 stops, every one checked by the guide test.
 ## A used-up AI budget no longer reads as a proxy failure (2026-12-18, channel thread)
 
 Closes #266.
@@ -33,6 +48,10 @@ Closes #188.
 - New events `QUOTE_REQUESTED` and `QUOTE_ANSWERED`; `QUOTE_SENT` carries an `offer` for a quote priced from a
   request. New migration `…_portal_quotes` (two database functions and four quote events in the client-safe copy),
   not yet applied. Tests `portalquotetest`, `portalquotes.spec.ts`, backend `portalquotes.test.ts`.
+## Cargo sensors browser test finds the shipments with readings (2026-12-18, agent team)
+
+Closes #295. The test shows active Aurum shipments latest arrival first, opens every row, and waits for the panel to show the clicked shipment.
+
 ## Shared store loads in small pages (2026-12-18, channel thread)
 
 Closes #274. The hosted site lost its data on Dec 18 when the 1,000-row events load ran past Postgres' 8 second limit.
@@ -61,6 +80,10 @@ Closes #297. The test waits for all 32 sample orders, then tries the container a
 ## CI described as it runs (2026-12-18, agent team)
 
 #293: CLAUDE.md names the five required checks and the Backend job, which runs on every pull request but is not required.
+
+## Claim deadlines (2026-12-18, Codex)
+
+#282 keeps the filing warning visible even when notice is overdue. Urgent counts each claim once.
 
 ## Partial approvals (2026-12-18, Codex)
 
@@ -101,6 +124,11 @@ Closes #253.
 - A flow that holds stock at a DC and a direct flow on the same pair (Bhiwandi DC → Gurugram DC) are now separate
   flows in Twin → Network design, so the stocking one keeps its routes through other DCs. Its label says "stock held".
 - Tests: 4 more assertions in `designtest`.
+## Worst-case search (#248) (2026-12-17)
+
+Closes #248.
+
+- Stress test: “Find the worst case” searches the places and carriers the shipments in flight actually use (port congestion, customs outages, air capacity crunches, carriers stopping, each sized like the library's shocks, for 5 days) for the combination of up to three that would add the most late deliveries. A beam search runs each candidate through the twin on the same seeded draws; the worst three are run in full beside the library and named with every effect written out. On the simulated network it found three road carriers stopping together (+29.7 late deliveries, 27 to 32) against +24.4 for the worst library scenario.
 
 ## Network design (2026-12-18, agent team)
 
@@ -127,6 +155,21 @@ Closes #252.
 - **Agreement**: the days on which the measured figure falls inside the twin's 10% to 90% range, as a share with its 95% range; **gap**: twin less measured, the middle daily gap with its range across days. Under 5 such days the screen says there are not enough recorded days.
 - On the sandbox the recorded days are labelled practice data. Defined as `yardBacktest` in `kernel/metrics.ts`; `YardInputs` takes an optional `slots` list for a recorded day.
 - Tests: `yardbttest` (11 assertions, including a worked day) and an addition to `yard.spec.ts`.
+## Ops room: the trade-off frontier (#244) (2026-12-17)
+
+Closes #244.
+
+- Ops room: under a plan, “Show the trade-off” finds the best set of moves at a range of budgets from nothing to twice the incident's, by the same exact selection and the same rule the room uses, and runs each distinct set through the twin. The chart shows expected late deliveries against the cost of the moves, the frontier of best buys, the budget and the room's own plan. A person can pick another point within the budget, which records a revised plan approved like any other; a point over the budget is shown, not offered.
+## Arrival ranges with a stated coverage (#245) (2026-12-17)
+
+Closes #245.
+
+- Every shipment in transit shows an 80% range around its predicted delivery, from adaptive conformal prediction over the OS's own past errors (the predicted delivery replayed from the log at four points of each delivered shipment's journey), by mode and how far ahead. Walking the deliveries in time order, each prediction's range comes only from earlier errors and the level is nudged after every outcome, so coverage holds when the network drifts. Prediction quality shows the record (on the simulated history 79%, 75% to 82%, aimed at 80%) beside a fixed range built once (66% on the latest deliveries), per mode, with ranges.
+## Learning from overrides (#246) (2026-12-17)
+
+Closes #246.
+
+- Ops room: every move a person turned down can carry a reason, and the room counts what people approve of each kind of move in the plans they decided, with ranges and the latest reasons. Once a kind has 8 or more decisions and even the top of its range is under half, the room proposes it only where it pays back at least twice its cost, and says so in the plan. Fewer decisions change nothing; plans the room carried out alone do not count.
 
 ## True 3D loading with handling rules (2026-12-17, third builder)
 
