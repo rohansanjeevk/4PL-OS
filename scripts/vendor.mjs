@@ -13,18 +13,21 @@ export const VENDOR = [
   ['vendor/pdfjs/LICENSE.txt', 'pdfjs-dist/LICENSE'],
   ['vendor/tesseract/tesseract.min.js', 'tesseract.js/dist/tesseract.min.js'],
   ['vendor/tesseract/worker.min.js', 'tesseract.js/dist/worker.min.js'],
+  // starts worker.min.js and sends its request for the model to the .wasm name below (#326)
+  ['vendor/tesseract/worker-start.js', 'scripts/vendor/tesseract-worker.js'],
   // the LSTM engine only, with and without SIMD (docscan.ts picks one); the WASM is inside each .wasm.js
   ['vendor/tesseract/tesseract-core-simd-lstm.wasm.js', 'tesseract.js-core/tesseract-core-simd-lstm.wasm.js'],
   ['vendor/tesseract/tesseract-core-lstm.wasm.js', 'tesseract.js-core/tesseract-core-lstm.wasm.js'],
   // tessdata "best_int" English, the model the LSTM engine reads (2.9 MB gzipped)
-  ['vendor/tesseract/eng.traineddata.gz', '@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz'],
+  // named .wasm: the artifact service refuses .gz files (#326); docscan.ts fetches it and hands Tesseract the bytes
+  ['vendor/tesseract/eng.traineddata.gz.wasm', '@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz'],
   ['vendor/tesseract/LICENSE.txt', 'tesseract.js/LICENSE.md'],
 ];
 
 export function copyVendor(folder, root = process.cwd()) {
   let bytes = 0;
   for (const [to, from] of VENDOR) {
-    const src = join(root, 'node_modules', from);
+    const src = from.startsWith('scripts/') ? join(root, from) : join(root, 'node_modules', from);
     if (!existsSync(src)) throw new Error(`${from} not found: run pnpm install`);
     const dest = join(folder, to);
     mkdirSync(dirname(dest), { recursive: true });

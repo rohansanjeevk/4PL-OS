@@ -34,6 +34,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-18 · artifact** – Files the artifact service refuses: names starting with `_` or `.`, and compressed files (`.gz`, `.br`, `.zip`, `.tgz`). Ship such a file under a `.wasm` name and unpack it in the page; `check:bundle` enforces this. `scripts/vendor.mjs` can now copy a file from `scripts/` as well as `node_modules`.
 - **2026-12-18 · agent team (lambda)** – #314 documents read in the browser. No new event types and no `KernelApi` change: fields go through `k.stage` (staging `extracted` gains `reading`, and `extracted.invoice` may carry `date` and `partyId`) and invoices through Freight audit's existing "From documents" → `INVOICE_RECEIVED`. **New dependencies** (exact): `pdfjs-dist` 6.5.438, `tesseract.js` 7.0.0, `tesseract.js-core` 7.0.0, `@tesseract.js-data/eng` 1.0.0; `pnpm-workspace.yaml` denies tesseract.js's install script. **Build change:** `pnpm dev`, `pnpm build` and `pnpm build:artifact` now run `scripts/vendor.mjs`, which copies the readers' files into `<folder>/vendor/` (`public/vendor/` is ignored by git); `check:bundle` fails if any is missing. They load by script tag from `vendor/`, never through a bundler. `cdnjs.cloudflare.com` is removed from `scripts/bundle-hosts.mjs`. `readPdf` moved to `kernel/docscan.ts` (still exported from `ai.ts`).
 - **2026-12-18 · artifact** – `kernel/workers.ts`: `runTask(name, ...args)` runs a function from `kernel/work/tasks.ts` in a background worker and returns a promise; it falls back to the main thread. A new heavy, pure computation is added to `tasks.ts` (plain data in and out) and called through `runTask` from screens.
 - **2026-12-18 · artifact** – **The artifact is a folder, `artifact/`, not `bundle.html` (#309).** `pnpm build:artifact` writes it; `pnpm check:bundle` checks it; browser tests serve it (`ARTIFACT=` instead of `BUNDLE=`); `pnpm serve:artifact` serves it by hand at http://127.0.0.1:4173/app/ (the smoke*.py scripts need that running). Dynamic `import()` is allowed now. A new top-level screen goes in `src/ui/screens.tsx` (lazy), not as a static import in Shell.tsx. All references must be relative. CI uploads the folder as the `artifact` build artifact.
@@ -360,6 +361,8 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 ## Session log
 
 Newest first, a few lines each: what was done, what was left, what to do next.
+
+- **2026-12-18 · artifact** – #326 OCR model renamed so it is served in the published artifact.
 
 - **2026-12-18 · agent team (lambda)** – #314 PDF and OCR in the browser: rules read bills of lading, invoices, customs entries and PODs with a confidence per field; Claude checks where available; a person confirms. Left: the simulator's container numbers carry no ISO 6346 check digit, so sample containers read as unsure (a sim change would shift practice data); only English is read; Documents on the shipment still sends scans to Claude rather than OCR.
 - **2026-12-18 · artifact** – #311 background workers for the twin, automated warehouse and outage search. Next: #312 DuckDB, #313 HiGHS.

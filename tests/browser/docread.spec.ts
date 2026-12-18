@@ -50,7 +50,7 @@ test('a POD photo by OCR and an invoice PDF by its text, read by rules and confi
   await expect(page.getByText(/2,352\.50|2352\.50/).first()).toBeVisible();
 
   // the readers came from the folder
-  for (const f of ['vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'vendor/tesseract/tesseract.min.js', 'vendor/tesseract/worker.min.js', 'vendor/tesseract/eng.traineddata.gz'])
+  for (const f of ['vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'vendor/tesseract/tesseract.min.js', 'vendor/tesseract/worker.min.js', 'vendor/tesseract/eng.traineddata.gz.wasm'])
     expect(site.requests.some((r) => r.endsWith(f)), `${f} served from the folder`).toBe(true);
   expect(site.requests.some((r) => /tesseract-core-(simd-)?lstm\.wasm\.js$/.test(r)), 'a Tesseract core served from the folder').toBe(true);
   const hosts = app.outside.map((u) => new URL(u).hostname);

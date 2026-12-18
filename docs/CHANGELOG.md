@@ -2,6 +2,12 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## OCR model served in the published artifact (2026-12-18)
+
+Closes #326.
+
+The artifact service answers 415 for `.gz` files, so the OCR English model (`eng.traineddata.gz`) would not load in the published artifact; Claude's viewer showed it. It now ships as `eng.traineddata.gz.wasm` (same bytes). A small starter, `vendor/tesseract/worker-start.js`, runs Tesseract's worker and points its request for the `.gz` name there. Tesseract's own path for handing over model bytes is broken in this version: it reads the bytes as a language name. `check:bundle` now rejects `.gz`, `.br`, `.zip` and `.tgz` names.
+
 ## Reading documents in the browser: PDF and OCR (2026-12-18, agent team)
 
 Closes #314.
