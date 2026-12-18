@@ -10,6 +10,7 @@ import { buildRows, MEASURE, type Cell } from './metrics';
 import { trackingView, type TrackRow } from './client';
 import { buildFeed, clientBook, toCsv } from './feed';
 import { inWorkspace } from './work';
+import { tableSheet, type SheetSpec } from './sheets';
 
 const D = 864e5;
 
@@ -91,9 +92,16 @@ export function portalView(events: KernelEvent[], clientId: string, now: number,
 
 /** The shipments table of this client's feed, as a CSV file: the same columns the analytics feed (#37) serves a client. */
 export function portalCsv(events: KernelEvent[], clientId: string, now: number, days = 90): string {
+  return toCsv(portalShipments(events, clientId, now, days));
+}
+function portalShipments(events: KernelEvent[], clientId: string, now: number, days: number) {
   const evs = portalEvents(events).filter((e) => PROJECTED.has(e.type));
   const feed = buildFeed(clientBook(evs, clientId, now), { from: now - days * D, to: now + 1, now, scope: { kind: 'client', clientId } });
-  return toCsv(feed.tables.shipments!);
+  return feed.tables.shipments!;
+}
+/** The same table as a workbook for the client (#317): live shipments only, and no money columns (rule 11). */
+export function portalSheet(events: KernelEvent[], clientId: string, now: number, days = 90): SheetSpec {
+  return tableSheet(portalShipments(events, clientId, now, days), { title: 'Shipments', note: `${CLIENT[clientId]?.name ?? clientId}: shipments of the last ${days} days.`, audience: 'client', simulated: false });
 }
 
 /** A rate or median with its range, in plain words (rule 9: a rate is shown with its range). */

@@ -17,10 +17,12 @@ export const VENDOR_PATHS = {
   pdf: 'vendor/pdfjs/pdf.min.mjs',
   pdfWorker: 'vendor/pdfjs/pdf.worker.min.mjs',
   tesseract: 'vendor/tesseract/tesseract.min.js',
-  tesseractWorker: 'vendor/tesseract/worker.min.js',
+  // a small starter for worker.min.js: the model is published as eng.traineddata.gz.wasm (the artifact service refuses
+  // .gz files, #326) and the starter sends Tesseract's request for the .gz name there
+  tesseractWorker: 'vendor/tesseract/worker-start.js',
   coreSimd: 'vendor/tesseract/tesseract-core-simd-lstm.wasm.js',
   core: 'vendor/tesseract/tesseract-core-lstm.wasm.js',
-  lang: 'vendor/tesseract', // eng.traineddata.gz inside
+  lang: 'vendor/tesseract', // eng.traineddata.gz.wasm inside (requested as eng.traineddata.gz)
 } as const;
 
 /** Absolute, because the Tesseract worker resolves paths against its own address. */

@@ -31,6 +31,8 @@ export interface Row {
   mode: Mode;
   carrier: string;
   deliveredAt: number;
+  /** how far an arrival prediction missed this delivery, hours; set only on rows for scoring a predictor (predictionRows) */
+  etaMissH?: number;
 }
 
 /** Contract cost of a shipment's legs in INR; null when no leg has a rate. The one definition of freight cost. */
@@ -344,6 +346,45 @@ export const MEASURES: Measure[] = [
   },
 ];
 export const MEASURE: Record<string, Measure> = Object.fromEntries(MEASURES.map((m) => [m.id, m]));
+
+// ---------- how far off an arrival prediction was (#315) ----------
+// Not in the catalogue above: it is not a property of a set of deliveries but of a predictor scored on them, so the
+// explorer has nothing to group it by. The prediction quality board compares predictors with it, through change().
+/** Rows for scoring a predictor: each delivered shipment with how far the prediction being scored missed its delivery. Cost, revenue and emissions are left empty: only ETA_MISS reads these rows. */
+export function predictionRows(items: { s: ShipmentState; missH: number }[]): Row[] {
+  return items.map(({ s, missH }) => ({
+    s,
+    id: s.id,
+    onTime: onTime(s),
+    delayH: s.actualDelivery != null ? (s.actualDelivery - s.plannedEta) / H : 0,
+    costInr: null,
+    revenueInr: null,
+    kg: s.plan.weightKg,
+    co2Kg: 0,
+    tkm: 0,
+    exceptions: 0,
+    mode: primaryMode(s),
+    carrier: s.legs[0]?.partyId ?? '',
+    deliveredAt: s.actualDelivery ?? 0,
+    etaMissH: missH,
+  }));
+}
+export const ETA_MISS: Measure = {
+  id: 'etaMiss',
+  name: 'Typical arrival-time miss',
+  short: 'Typical miss',
+  unit: 'hours',
+  kind: 'median',
+  better: 'low',
+  definition: 'How far the predicted delivery, as it stood a set time before delivery, was from the actual delivery, in hours either way; the middle shipment’s miss. The range comes from the shipments ranked around the middle. Two predictors are compared on the same deliveries, and a difference is called real only when a rank test says chance alone would rarely produce it.',
+  testOn: (r) => r.etaMissH ?? null,
+  calc: (r) => {
+    const s = sorted(r.map((x) => x.etaMissH).filter((v): v is number => v != null));
+    const m = medianRange(s);
+    return { value: s.length ? quant(s, 0.5) : null, n: s.length, lo: m?.[0], hi: m?.[1] };
+  },
+  format: (v) => `${v >= 48 ? `${(v / 24).toFixed(1)} d` : `${v.toFixed(v < 10 ? 1 : 0)} h`}`,
+};
 
 /** Figures shown on the dashboard that are not computed per group of shipments. Same rule: one definition. */
 export const OTHER_DEFINITIONS: Record<string, { name: string; definition: string }> = {

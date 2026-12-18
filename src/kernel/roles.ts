@@ -48,6 +48,7 @@ export const ADMIN_ONLY = new Set<string>([
   'ALLOCATION_REMOVED',
   'RFQ_CANCELLED',
   'MODULE_PROMOTED',
+  'LEARNED_ETA_ADOPTED', // a learned model replaces the built-in arrival prediction (#315)
   'STRATEGY_ADOPTED',
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) ? 'admin' : 'contributor');

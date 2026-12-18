@@ -148,6 +148,7 @@ export type KernelEvent =
   | (Base & import('./labour').LabourEvent)
   | (Base & import('./yard').YardEvent)
   | (Base & import('./lanecost').LaneCostEvent)
+  | (Base & import('./sheets').ScorecardEvent)
   | (Base & import('./mtargets').MTargetEvent)
   | (Base & import('./spend').SpendEvent)
   | (Base & import('./sqltables').QueryEvent)
@@ -156,6 +157,7 @@ export type KernelEvent =
   | (Base & import('./sensors').SensorEvent)
   | (Base & import('./overrides').OverrideEvent)
   | (Base & import('./autonomy').AutonomyEvent)
+  | (Base & import('./learneta').LearnedEtaEvent)
   | (Base & {
       type: 'EXC_RESOLVE';
       exceptionId: string;

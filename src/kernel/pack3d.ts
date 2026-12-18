@@ -298,6 +298,22 @@ export const ONE_TRY_ABOVE = 600;
 
 const toStack = (p: Placed, dx: number, dy: number): Stack => ({ orderId: p.box.orderId, ref: p.box.ref, sku: p.box.sku, x: p.x + dx, y: p.y + dy, z: p.z, l: p.l, w: p.w, h: p.h, layers: 1, kg: p.box.kg });
 
+/** Last delivery loads first. Each boundary leaves a prefix of the loading sequence
+ * on board, at the original coordinates. Never re-pack or centre it after a drop. */
+export function onwardLoads(unit: Pick<Unit3D, 'index' | 'boxes' | 'spec'>) {
+  const legs = [];
+  const { boxes, spec, index } = unit;
+  for (let step = boxes.length - 1; step > 0; step--) {
+    const stop = boxes[step].box.stop;
+    const next = boxes[step - 1].box.stop;
+    if (stop === next) continue;
+    const remaining = boxes.slice(0, step).map(p => toStack(p, 0, 0));
+    const { kg, cogX, cogY, checks } = measureStacks(index, remaining, spec, 0);
+    legs.push({ stop, next, step, kg, cogX, cogY, checks });
+  }
+  return legs;
+}
+
 /** Moves the block back from the front the way the column planner does: a truck only as far as its front axle
  * needs, a container so its weight sits as near the middle as the free length allows. */
 function shiftFor(probe: UnitPlan, s: UnitSpec): number {

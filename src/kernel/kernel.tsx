@@ -36,6 +36,7 @@ import { projectClaims, recoveredByShipment, type Claim, type ClaimState } from 
 import { projectEvolve, SEED, type EvolveState } from './evolve';
 import { features, HistCache, NetIndex } from './features';
 import { runModule } from './sandbox';
+import { predict as predictLearned, projectLearned } from './learneta';
 import type { RuleHit } from './rules';
 import { sources } from './sources';
 import { applyReference, type Client, type CustomRef, type Location, type Party } from './ref';
@@ -537,7 +538,34 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     // re-run when the module changes, shipments change, or every ~5 minutes of clock
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [etaMod?.id, ruleMod?.id, events.length, archived, Math.floor(now / 300_000)]);
+  // ---- the learned arrival-time model (#315): used only after a check allowed it and an admin adopted it; an
+  // active self-written module takes precedence. It predicts only for modes it learned; elsewhere the built-in stands.
+  const learnedActive = useMemo(() => projectLearned(events).active, [events]);
+  const learnedEta = useMemo(() => {
+    const eta = new Map<string, number>();
+    if (!learnedActive || etaMod) return eta;
+    const live = [...baseShipments.values()].filter((s) => !s.actualDelivery && s.legs.length);
+    if (!live.length) return eta;
+    const all = [...baseShipments.values(), ...archived.values()];
+    const ctx = { hc: new HistCache(all.filter((s) => s.actualDelivery)), net: new NetIndex(all) };
+    for (const s of live) {
+      const d = predictLearned(learnedActive.model, features(s, now, ctx));
+      if (d != null) eta.set(s.id, d);
+    }
+    return eta;
+    // re-run when the model changes, shipments change, or every ~5 minutes of clock
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [learnedActive?.key, etaMod?.id, events.length, archived, Math.floor(now / 300_000)]);
   const shipments = useMemo(() => {
+    if (!etaMod && learnedActive && learnedEta.size) {
+      const m = new Map<string, ShipmentState>();
+      for (const [id, s] of baseShipments) {
+        const d = learnedEta.get(id);
+        if (d == null || s.actualDelivery) m.set(id, s);
+        else m.set(id, { ...s, builtinEta: s.predictedEta, predictedEta: s.plannedEta + d * H, driftH: d, etaBy: `learned:${learnedActive.key}` });
+      }
+      return m;
+    }
     if (!etaMod || evoOut.etaId !== etaMod.id || !evoOut.eta.size) return baseShipments;
     const m = new Map<string, ShipmentState>();
     for (const [id, s] of baseShipments) {
@@ -546,7 +574,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       else m.set(id, { ...s, builtinEta: s.predictedEta, predictedEta: s.plannedEta + d * H, driftH: d, etaBy: etaMod.id });
     }
     return m;
-  }, [baseShipments, evoOut, etaMod]);
+  }, [baseShipments, evoOut, etaMod, learnedActive, learnedEta]);
   const list = useMemo(() => [...shipments.values()].sort((a, b) => a.plannedEta - b.plannedEta), [shipments]);
   // ---- network sensing: triggered world events, the network panel, and the disruption radar ----
   const overlays = useMemo(() => {

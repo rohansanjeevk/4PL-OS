@@ -2,11 +2,46 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
-## 0.75.0 · Network design proven exactly with HiGHS (2026-12-18)
+## 0.78.0 · Network design proven exactly with HiGHS (2026-12-18)
 
 Closes #313.
 
 Network design can prove its answer. "Prove the cheapest layout" solves the same choice as a mixed-integer model with the HiGHS solver (MIT, WebAssembly, about 4 MB, loaded in a background worker only when asked). The model covers which facilities to open and which compliant route each flow takes, with the carbon limit, at fixed plus freight cost. The screen then says either that the search's best is proven cheapest, or how far above the true optimum it was and what that optimum is. It also re-solves with the service limit five points lower and the carbon limit 10% higher, to show which limit is holding the cost up. On 60 random networks the solver matches the brute-force optimum every time and reports the infeasible ones. The search stays the fallback when the solver cannot load. Background tasks may now be async. Node's own modules, which HiGHS names, are aliased to a stub so Parcel does not write `_empty.js`; `check:bundle` now rejects file names starting with `_` or `.`, which the artifact service cannot publish (found by checking in Claude's viewer).
+## Small models on the page: search by meaning and a learned arrival-time model (#315) (2026-12-18, agent team)
+
+Closes #315.
+
+- **Search by meaning.** The command bar offers "Search by meaning", which opens a search over shipments, exceptions and past cases (closed exceptions with what was done). Keyword search answers at once; "Search by meaning" loads all-MiniLM-L6-v2 (int8, Apache-2.0) and ONNX Runtime Web (WebAssembly, MIT) from the artifact folder and ranks items by how close their meaning is, so "crowded harbour" finds shipments waiting at a port. What is embedded is each item's situation in plain words (status, running late or not, disruptions, open exceptions, what was done), not its references, names and places, which every item has; one vector per distinct situation, worked out once a page and one batch at a time. Each result says how similar it is and whether it shares any word with the search. The tokenizer (BERT, uncased WordPiece) and mean pooling are in `kernel/meaning.ts`; the loader in `kernel/meaningload.ts` sets every runtime path to the folder and never names a model it could look up, so nothing goes to a model hub or a CDN. If the model cannot load, keyword search stays.
+- **A learned arrival-time model** on Analytics → Prediction quality. A ridge regression on the features the OS already works out (delays so far, carrier estimates, lane and carrier history, what the network saw on the steps ahead) learns a correction to the built-in prediction, trained on the page from the log, replayed 3 days and 1 day before each delivery as the board replays the OS. The newest deliveries are set aside first (chosen as Evolution chooses its final set) and looked at once; the check is recorded (`LEARNED_ETA_CHECKED`) and the next one needs newer deliveries. It is shown beside the built-in prediction with its coverage (it predicts only for modes with 30 or more shipments to learn from) and each typical miss with its range. An admin may put it in use (`LEARNED_ETA_ADOPTED`) only when `change()` calls its typical miss 3 days ahead a real improvement and 1 day ahead not a real decline; it then sets the predicted delivery of shipments in transit for the modes it learned, unless a self-written Evolution module is active. Going back is one click (`LEARNED_ETA_RETIRED`). New measure `ETA_MISS` (typical arrival-time miss) in `kernel/metrics.ts`.
+- **Sizes, none on the first screen:** the model 21.9 MiB, the runtime's WebAssembly 14.2 MiB, its script and loader 77 KB, the vocabulary 226 KB. The artifact folder's vendored files grow from 12.1 MB to 48.5 MB.
+- The model's bytes come from the npm package `@clay-design-system/embeddings` 0.24.1 (its Node runtime is dropped by a `pnpm-workspace.yaml` override); `scripts/vendor.mjs` refuses them unless their SHA-256 matches the file Hugging Face publishes for Xenova/all-MiniLM-L6-v2 (`onnx/model_int8.onnx`).
+- Tests: `tests/logic/meaningtest.ts` (runs the real model under Node: a paraphrase with no shared word is found), `tests/logic/learnedetatest.ts`, `tests/browser/smallmodels.spec.ts`.
+## Check the load after each delivery (#327)
+
+Orders → Loading → 3D loading plan shows the remaining weight, centre of gravity and axle or container checks for each onward leg. Select a stop to inspect what stays on board, then show the full load again. The simulation assumes no rearrangement.
+
+## OCR model served in the published artifact (2026-12-18)
+
+Closes #326.
+
+The artifact service answers 415 for `.gz` files, so the OCR English model (`eng.traineddata.gz`) would not load in the published artifact; Claude's viewer showed it. It now ships as `eng.traineddata.gz.wasm` (same bytes). A small starter, `vendor/tesseract/worker-start.js`, runs Tesseract's worker and points its request for the `.gz` name there. Tesseract's own path for handing over model bytes is broken in this version: it reads the bytes as a language name. `check:bundle` now rejects `.gz`, `.br`, `.zip` and `.tgz` names.
+
+## Excel import and export (#317) (2026-12-18, agent team)
+
+Closes #317.
+
+- Intake → Orders, rates and scorecards imports client order files, rate cards and carrier scorecards from Excel (.xlsx) or CSV. The OS guesses the column mapping from the header names (PO number, Customer, Ship from and so on), a person can change it, and every problem is listed with its spreadsheet row; the rows that pass are written through the existing paths: `createOrders(…, 'csv')`, `publishCards` (`RATECARD_PUBLISHED`, admins only) and a new `CARRIER_SCORECARD_IMPORTED` event. In the sandbox, sample files try each kind.
+- The carrier's own figures from a scorecard are shown on Analytics → Carriers beside the computed score ("Carrier's own on time" and in each carrier's breakdown), with a range from the shipment count the carrier gave (none without one); they are never added to the score.
+- The importer reads cell values, not what the number format shows (a rate of 3.215 shown as 3.22 imports as 3.215).
+- Export to Excel on the orders list, rate cards, carrier scorecards and the client portal's shipments. Numbers are written as numbers with number formats, dates as dates (UTC), with column widths and a filter; four lines on top say what the table is, whether it is simulated and when it was exported. A client's workbook drops internal columns and any column about margin, revenue, profit or cost, whatever the screen passes. An exported rate card sheet imports again as the next version; rates for equipment a rate sheet leaves out are kept from the current card, and the preview says which.
+- The order CSV import now shares the parser (`readOrders`) and lists every problem, not the first six.
+- SheetJS moves from npm `xlsx` 0.18.5 (prototype pollution and ReDoS advisories, and the OS now reads uploaded files with it) to 0.20.3 from SheetJS's own tarball URL (`cdn.sheetjs.com`, Apache-2.0); it is loaded on demand, as its own file (about 490 kB, 160 kB compressed), the first time a spreadsheet is read or written.
+- New `kernel/sheets.ts`, `ui/SheetImport.tsx`, `ui/xlsx.tsx`. Tests: `tests/logic/sheettest.ts`, `tests/browser/sheets.spec.ts`.
+## Lanes map on a bundled basemap (#316) (2026-12-18, agent team)
+
+Closes #316.
+
+Network → Lanes map draws the network on a flat MapLibre map, beside the globe: every location in the catalogue (built-in and added under Master data) as a site, and every distinct lane the tracked shipments' legs travel, coloured by mode and sized by shipments, with sea lanes following the same straits as the globe. In the sandbox the wider network panel (`k.panel`, through `sources.network`) can be included and is labelled simulated. Hover shows a lane's or site's shipments; picking a lane in the list moves the map to it. The basemap is Natural Earth 1:110m land and borders (public domain, from `world-atlas`), turned into GeoJSON by `scripts/gen-basemap.mjs` (`src/assets/basemap.ts`, 116 KB). The map style has no glyphs, sprites or text layers (labels are page elements) and MapLibre's worker is a file in the folder, so drawing the map makes no request outside the page's origin. MapLibre GL JS 6.22.0 (BSD-3-Clause) is a new dependency; it, the basemap and its stylesheet load only when the tab is opened: about 1.2 MB of script (350 KB gzipped), a 525 KB worker and 71 KB of CSS in the Vite build. New `kernel/netmap.ts`, `ui/LaneMap.tsx`. Tests: `tests/logic/netmaptest.ts`, `tests/browser/lanemap.spec.ts` (fails on any request that leaves the origin while the map draws).
 ## Reading documents in the browser: PDF and OCR (2026-12-18, agent team)
 
 Closes #314.

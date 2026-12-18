@@ -9,7 +9,8 @@ import { answerPortalQuote, clientEvents, requestPortalQuote, type ClientMembers
 import { portalQuotes, type PortalQuote } from '@/kernel/portalquote';
 import { laneName } from '@/kernel/quote';
 import { QuoteRequestForm } from './QuoteRequestForm';
-import { portalCsv, portalView, withRange, type PortalView } from '@/kernel/portal';
+import { portalCsv, portalSheet, portalView, withRange, type PortalView } from '@/kernel/portal';
+import { ExportXlsx } from './xlsx';
 import { fmtKg } from '@/kernel/carbon';
 import { CLIENT, MODE_LABEL } from '@/kernel/ref';
 import { MEASURE } from '@/kernel/metrics';
@@ -171,6 +172,7 @@ function Portal({ view, events, now, loadedAt, onRequest, onAnswer }: { view: Po
         <Btn kind="line" onClick={download} disabled={!view.delivered.value && !view.open}>
           Download shipments (CSV)
         </Btn>
+        {(view.delivered.value || view.open) ? <ExportXlsx label="Download shipments (Excel)" spec={() => portalSheet(events, view.clientId, Date.now(), DAYS)} /> : null}
       </div>
       {tab === 'shipments' ? <Shipments view={view} /> : tab === 'updates' ? <Updates view={view} /> : <Quotes clientId={view.clientId} quotes={quotes} now={now} onRequest={onRequest} onAnswer={onAnswer} />}
       <p className="px-4 pb-6 pt-2 text-[11.5px] text-muted">

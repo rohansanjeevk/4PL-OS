@@ -1,0 +1,631 @@
+// Spreadsheets in and out (#317).
+//
+// In: rate cards, client order files and carrier scorecards from Excel (or CSV). A person maps the file's
+// columns to the fields below (the OS guesses from the header names), every row is checked, and the rows that
+// pass are written through the paths that already exist:
+//   orders      -> createOrders(…, 'csv')          ORDER_CREATED, as the CSV import did
+//   rate cards  -> publishCards(…)                  RATECARD_PUBLISHED, as the contract reader and tenders do
+//   scorecards  -> CARRIER_SCORECARD_IMPORTED      the carrier's own figures, kept beside the OS's computed
+//                                                  score and never blended into it (carrierscore.ts)
+// Nothing here touches the store: the screen does the writing.
+//
+// Out: any table as a workbook. Numbers stay numbers (with a number format), so a workbook reopens with the
+// same figures. The top rows say what the figures are and whether they are simulated. For a client, columns
+// marked internal, and any column about margin, revenue or cost, are dropped here, whatever the caller passes.
+//
+// The SheetJS module is passed in (the screens load it on demand, the tests import it), so this file stays
+// pure and does not pull SheetJS into the first screen.
+import type * as XLSXNS from 'xlsx';
+import type { Order, Ccy } from './orders';
+import { clientByText } from './orders';
+import type { CardState, RateCard } from './audit';
+import { CLIENT, LOC, PARTIES, type Party } from './ref';
+import { lanesFor } from './sim';
+import { parseWhen, resolveLocation } from './intake';
+import { hash } from './ids';
+import { wilson } from './metrics';
+import type { Mode } from './types';
+
+const D = 24 * 3600_000;
+export type SheetKind = 'orders' | 'rates' | 'scores';
+export interface Field {
+  key: string;
+  label: string;
+  required?: boolean;
+  /** other header names that mean this field (compared without case, spaces or punctuation) */
+  aliases: string[];
+  hint?: string;
+}
+export const SHEET_KINDS: Record<SheetKind, { label: string; fields: Field[] }> = {
+  orders: {
+    label: 'Client orders',
+    fields: [
+      { key: 'po', label: 'PO', required: true, aliases: ['po', 'po number', 'purchase order', 'order', 'order ref', 'order number'] },
+      { key: 'client', label: 'Client', required: true, aliases: ['client', 'customer', 'shipper'] },
+      { key: 'origin', label: 'Origin', required: true, aliases: ['origin', 'from', 'pickup', 'ship from', 'pol'] },
+      { key: 'destination', label: 'Destination', required: true, aliases: ['destination', 'to', 'deliver to', 'ship to', 'pod'] },
+      { key: 'ready', label: 'Ready', required: true, aliases: ['ready', 'ready date', 'cargo ready', 'pickup date'] },
+      { key: 'required', label: 'Required', required: true, aliases: ['required', 'required by', 'due', 'due date', 'delivery date', 'need by'] },
+      { key: 'incoterm', label: 'Incoterm', aliases: ['incoterm', 'incoterms', 'terms'] },
+      { key: 'sku', label: 'SKU', aliases: ['sku', 'item', 'item code', 'part', 'part number'] },
+      { key: 'description', label: 'Description', aliases: ['description', 'goods', 'item description', 'product'] },
+      { key: 'qty', label: 'Qty', aliases: ['qty', 'quantity', 'units', 'pieces'] },
+      { key: 'weight', label: 'Weight kg', required: true, aliases: ['weight kg', 'weight', 'gross weight', 'kg', 'gross weight kg'] },
+      { key: 'volume', label: 'Volume cbm', required: true, aliases: ['volume cbm', 'volume', 'cbm', 'm3'] },
+    ],
+  },
+  rates: {
+    label: 'Rate cards',
+    fields: [
+      { key: 'carrier', label: 'Carrier', required: true, aliases: ['carrier', 'provider', 'vendor', 'scac', 'party'] },
+      { key: 'origin', label: 'Origin', required: true, aliases: ['origin', 'from', 'pol', 'lane from'] },
+      { key: 'destination', label: 'Destination', required: true, aliases: ['destination', 'to', 'pod', 'lane to'] },
+      { key: 'rate', label: 'Rate', required: true, aliases: ['rate', 'base rate', 'price', 'amount', 'freight'] },
+      { key: 'mode', label: 'Mode', aliases: ['mode', 'transport mode'], hint: 'ocean, air or road; taken from the carrier when left out' },
+      { key: 'currency', label: 'Currency', aliases: ['currency', 'ccy', 'cur'], hint: 'INR, USD or EUR; INR when left out' },
+      { key: 'basis', label: 'Charged per', aliases: ['basis', 'per', 'charged per', 'unit', 'uom'], hint: 'container, kg or trip' },
+      { key: 'equipment', label: 'Equipment', aliases: ['equipment', 'container', 'container type', 'vehicle', 'truck'], hint: 'any when left out' },
+      { key: 'validFrom', label: 'Valid from', aliases: ['valid from', 'effective', 'effective from', 'start'] },
+      { key: 'validTo', label: 'Valid to', aliases: ['valid to', 'valid until', 'expiry', 'expires', 'end'] },
+    ],
+  },
+  scores: {
+    label: 'Carrier scorecards',
+    fields: [
+      { key: 'carrier', label: 'Carrier', required: true, aliases: ['carrier', 'provider', 'vendor', 'scac', 'party'] },
+      { key: 'from', label: 'Period from', required: true, aliases: ['period from', 'from', 'start', 'period start'] },
+      { key: 'to', label: 'Period to', required: true, aliases: ['period to', 'to', 'end', 'period end'] },
+      { key: 'onTime', label: 'On time %', aliases: ['on time %', 'on time', 'otd', 'otp', 'on time delivery', 'on time performance'] },
+      { key: 'invoices', label: 'Invoice accuracy %', aliases: ['invoice accuracy %', 'invoice accuracy', 'billing accuracy'] },
+      { key: 'tenders', label: 'Tender acceptance %', aliases: ['tender acceptance %', 'tender acceptance', 'acceptance', 'tender response'] },
+      { key: 'shipments', label: 'Shipments', aliases: ['shipments', 'loads', 'legs', 'volume', 'count'] },
+    ],
+  },
+};
+
+export const normHeader = (s: string) => s.toLowerCase().replace(/[^a-z0-9%]/g, '').replace(/%/g, 'pct');
+/** Field key -> the file's header name ('' when not mapped). Same shape as intake's GenericMapping. */
+export type SheetMapping = Record<string, string>;
+
+/** The OS's first guess at the mapping: each field takes the first unused header whose name is one of its aliases. */
+export function guessMapping(headers: string[], kind: SheetKind): SheetMapping {
+  const used = new Set<string>();
+  const out: SheetMapping = {};
+  for (const f of SHEET_KINDS[kind].fields) {
+    const names = new Set([f.label, ...f.aliases].map(normHeader));
+    const h = headers.find((x) => x && !used.has(x) && names.has(normHeader(x)));
+    out[f.key] = h ?? '';
+    if (h) used.add(h);
+  }
+  return out;
+}
+export const missingFields = (m: SheetMapping, kind: SheetKind) => SHEET_KINDS[kind].fields.filter((f) => f.required && !m[f.key]).map((f) => f.label);
+
+/**
+ * A worksheet as rows of text, from the cells' values rather than what their number format shows, so a rate of
+ * 3.215 shown as 3.22 imports as 3.215. Dates (read with cellDates) become "dd-mm-yyyy hh:mm" as the sheet shows
+ * them; a number formatted with leading zeros (a PO shown as 000123) keeps its shown text.
+ */
+export function sheetRows(X: typeof XLSXNS, ws: XLSXNS.WorkSheet): string[][] {
+  if (!ws?.['!ref']) return [];
+  const r = X.utils.decode_range(ws['!ref']);
+  const p2 = (n: number) => String(n).padStart(2, '0');
+  const out: string[][] = [];
+  // from A1, so a row's index is its spreadsheet row number less one, wherever the sheet's data starts
+  for (let i = 0; i <= r.e.r; i++) {
+    const row: string[] = [];
+    for (let j = 0; j <= r.e.c; j++) {
+      const c = ws[X.utils.encode_cell({ r: i, c: j })] as XLSXNS.CellObject | undefined;
+      let t = '';
+      if (!c || c.v == null) t = c?.w ?? '';
+      else if (c.t === 'd' && c.v instanceof Date) {
+        // SheetJS 0.20 gives a date cell as the sheet's wall-clock time in UTC, whatever the browser's time zone
+        const d = c.v;
+        t = `${p2(d.getUTCDate())}-${p2(d.getUTCMonth() + 1)}-${d.getUTCFullYear()}${d.getUTCHours() || d.getUTCMinutes() ? ` ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}` : ''}`;
+      } else if (c.t === 'n') t = c.w && /^0\d+$/.test(c.w) ? c.w : String(c.v);
+      else if (c.t === 'b') t = c.v ? 'TRUE' : 'FALSE';
+      else if (c.t === 'e') t = '';
+      else t = String(c.v);
+      row.push(t.trim());
+    }
+    out.push(row);
+  }
+  return out;
+}
+
+/** Rows of cells (first row the header) to records keyed by header; blank rows are dropped but keep their numbers. */
+export function toRecords(rows: string[][]): { headers: string[]; records: { row: number; r: Record<string, string> }[] } {
+  // The header is the first row with two or more cells filled, so the note lines on top of a workbook this OS
+  // exported (a title, what it is, whether it is simulated) are skipped and the file imports again as it is.
+  const filled = (cells: string[] | undefined) => (cells ?? []).filter((c) => String(c ?? '').trim()).length;
+  const found = rows.slice(0, 10).findIndex((r) => filled(r) >= 2);
+  const at = found < 0 ? 0 : found;
+  const headers = (rows[at] ?? []).map((h) => String(h ?? '').trim());
+  const records: { row: number; r: Record<string, string> }[] = [];
+  rows.slice(at + 1).forEach((cells, i) => {
+    if (!filled(cells)) return;
+    const r: Record<string, string> = {};
+    headers.forEach((h, j) => h && (r[h] = String(cells[j] ?? '').trim()));
+    records.push({ row: at + i + 2, r });
+  });
+  return { headers, records };
+}
+
+export interface RowError {
+  row: number; // the spreadsheet's own row number (the header is row 1)
+  msg: string;
+}
+const num = (s: string | undefined) => {
+  if (s == null) return NaN;
+  const t = s.replace(/[,\s₹$€]/g, '').replace(/(inr|usd|eur)$/i, '');
+  return t === '' ? NaN : Number(t);
+};
+const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/** A date as people type it, plus the "18 Dec 2026" and "18-Dec-26" forms spreadsheets show; undefined when unreadable. */
+export function sheetDate(raw: string, tz?: string): number | undefined {
+  const s = raw.trim();
+  const m = /^(\d{1,2})[ \-/]([A-Za-z]{3})[A-Za-z]*\.?[ \-/,]+(\d{2}|\d{4})(?:[ T]+(\d{1,2}):(\d{2}))?$/.exec(s);
+  if (m && MON.includes(m[2].toLowerCase())) {
+    const y = m[3].length === 2 ? `20${m[3]}` : m[3];
+    const mm = String(MON.indexOf(m[2].toLowerCase()) + 1).padStart(2, '0');
+    return parseWhen(`${m[1].padStart(2, '0')}-${mm}-${y}${m[4] ? ` ${m[4].padStart(2, '0')}:${m[5]}` : ''}`, tz);
+  }
+  return parseWhen(s, tz);
+}
+const get = (rec: Record<string, string>, m: SheetMapping, key: string) => (m[key] ? (rec[m[key]] ?? '') : '');
+
+// ---------------- orders ----------------
+/**
+ * Order lines to orders: rows with the same PO become one order. A PO whose first row has a problem is not
+ * imported, and each problem names its row. `existing` holds order ids already on record.
+ */
+export function readOrders(rows: string[][], m: SheetMapping, existing: { has: (id: string) => boolean }): { orders: Order[]; errors: RowError[]; rows: number } {
+  const { records } = toRecords(rows);
+  const miss = missingFields(m, 'orders');
+  if (miss.length) return { orders: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length };
+  const by = new Map<string, { o: Order; row: number; err: RowError[] }>();
+  const errors: RowError[] = [];
+  for (const { row, r } of records) {
+    const g = (k: string) => get(r, m, k);
+    const po = g('po').trim();
+    if (!po) {
+      errors.push({ row, msg: 'no PO' });
+      continue;
+    }
+    const clientId = clientByText(g('client'));
+    const origin = resolveLocation(g('origin'));
+    const destination = resolveLocation(g('destination'));
+    const readyAt = origin ? sheetDate(g('ready'), LOC[origin].tz) : undefined;
+    const requiredAt = destination ? sheetDate(g('required'), LOC[destination].tz) : undefined;
+    const w = num(g('weight')),
+      v = num(g('volume')),
+      q = num(g('qty'));
+    const lineErr: RowError[] = [];
+    if (!(w >= 0)) lineErr.push({ row, msg: `weight "${g('weight')}" is not a number` });
+    if (!(v >= 0)) lineErr.push({ row, msg: `volume "${g('volume')}" is not a number` });
+    const line = { sku: g('sku'), description: g('description'), qty: q > 0 ? q : 1, weightKg: w || 0, volumeCbm: v || 0 };
+    const ex = by.get(po);
+    if (ex) {
+      ex.err.push(...lineErr);
+      ex.o.lines.push(line);
+      ex.o.weightKg += line.weightKg;
+      ex.o.volumeCbm = +(ex.o.volumeCbm + line.volumeCbm).toFixed(1);
+      continue;
+    }
+    const err = lineErr;
+    if (!clientId) err.push({ row, msg: `unknown client "${g('client')}"` });
+    if (!origin) err.push({ row, msg: `unknown place "${g('origin')}"` });
+    if (!destination) err.push({ row, msg: `unknown place "${g('destination')}"` });
+    if (origin && destination && !lanesFor(origin, destination).length) err.push({ row, msg: `no lane ${LOC[origin].name} → ${LOC[destination].name}` });
+    if (origin && !readyAt) err.push({ row, msg: `unreadable ready date "${g('ready')}"` });
+    if (destination && !requiredAt) err.push({ row, msg: `unreadable required date "${g('required')}"` });
+    by.set(po, {
+      row,
+      err,
+      o: { id: `O${hash(`csv:${po}`).slice(0, 9).toUpperCase()}`, ref: po, clientId: clientId ?? '', origin: origin ?? '', destination: destination ?? '', readyAt: readyAt ?? 0, requiredAt: (requiredAt ?? 0) + 18 * 3600_000, incoterm: g('incoterm') || 'DAP', lines: [line], weightKg: line.weightKg, volumeCbm: line.volumeCbm },
+    });
+  }
+  const orders: Order[] = [];
+  for (const { o, row, err } of by.values()) {
+    if (existing.has(o.id)) errors.push({ row, msg: `${o.ref} already exists` });
+    else if (err.length) errors.push(...err);
+    else orders.push(o);
+  }
+  return { orders, errors: errors.sort((a, b) => a.row - b.row), rows: records.length };
+}
+
+// ---------------- rate cards ----------------
+export function partyByText(t: string): Party | undefined {
+  const v = t.trim().toLowerCase();
+  if (!v) return undefined;
+  return PARTIES.find((p) => p.kind !== 'warehouse' && (p.id.toLowerCase() === v || p.code.toLowerCase() === v || p.name.toLowerCase() === v));
+}
+const MODES: Mode[] = ['ocean', 'air', 'road'];
+const BASES: RateCard['basis'][] = ['container', 'kg', 'trip'];
+const DEFAULT_BASIS: Record<string, RateCard['basis']> = { ocean: 'container', air: 'kg', road: 'trip' };
+const CCYS: Ccy[] = ['INR', 'USD', 'EUR'];
+
+/**
+ * Rows of a rate sheet to rate cards, one per carrier and lane; rows for several equipment types on one lane
+ * fill one card. Each card is the next version of the one on record, keeping its other charges and free time, and
+ * the rates for equipment the file does not mention (listed in `kept`, so the screen can say so).
+ */
+export function readRateCards(rows: string[][], m: SheetMapping, cards: Map<string, CardState>, at: number, source: string): { cards: RateCard[]; errors: RowError[]; rows: number; kept: Record<string, string[]> } {
+  const { records } = toRecords(rows);
+  const miss = missingFields(m, 'rates');
+  if (miss.length) return { cards: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length, kept: {} };
+  const out = new Map<string, RateCard>();
+  const inFile = new Map<string, Set<string>>();
+  const errors: RowError[] = [];
+  for (const { row, r } of records) {
+    const g = (k: string) => get(r, m, k);
+    const err: string[] = [];
+    const party = partyByText(g('carrier'));
+    if (!party) err.push(`unknown carrier "${g('carrier')}"`);
+    const from = resolveLocation(g('origin'));
+    const to = resolveLocation(g('destination'));
+    if (!from) err.push(`unknown place "${g('origin')}"`);
+    if (!to) err.push(`unknown place "${g('destination')}"`);
+    const modeRaw = g('mode').trim().toLowerCase();
+    const mode = (modeRaw ? MODES.find((x) => x === modeRaw) : (party?.kind as Mode | undefined)) ?? undefined;
+    if (modeRaw && !mode) err.push(`mode "${g('mode')}" is not ocean, air or road`);
+    if (party && mode && party.kind !== mode) err.push(`${party.name} does not run ${mode}`);
+    const rate = num(g('rate'));
+    if (!(rate > 0)) err.push(`rate "${g('rate')}" is not a number above zero`);
+    const ccyRaw = g('currency').trim().toUpperCase();
+    const ccy = (ccyRaw ? CCYS.find((x) => x === ccyRaw) : 'INR') as Ccy | undefined;
+    if (!ccy) err.push(`currency "${g('currency')}" is not INR, USD or EUR`);
+    const basisRaw = g('basis').trim().toLowerCase().replace(/^per\s+/, '');
+    const basis = basisRaw ? BASES.find((x) => x === basisRaw) : mode ? DEFAULT_BASIS[mode] : undefined;
+    if (basisRaw && !basis) err.push(`"${g('basis')}" is not container, kg or trip`);
+    const vf = g('validFrom') ? sheetDate(g('validFrom')) : at;
+    const vt = g('validTo') ? sheetDate(g('validTo')) : at + 365 * D;
+    if (vf == null) err.push(`unreadable date "${g('validFrom')}"`);
+    if (vt == null) err.push(`unreadable date "${g('validTo')}"`);
+    if (vf != null && vt != null && vt <= vf) err.push('valid to is not after valid from');
+    if (err.length || !party || !from || !to || !mode || !ccy || !basis || vf == null || vt == null) {
+      errors.push(...err.map((msg) => ({ row, msg })));
+      continue;
+    }
+    const id = `rc:${party.id}:${from}:${to}`;
+    const equipment = g('equipment').trim() || '*';
+    const had = out.get(id);
+    if (had) {
+      if (had.ccy !== ccy || had.basis !== basis) {
+        errors.push({ row, msg: `same lane as an earlier row with a different currency or basis` });
+        continue;
+      }
+      if (inFile.get(id)!.has(equipment)) {
+        errors.push({ row, msg: `a second rate for ${equipment === '*' ? 'any equipment' : equipment} on this lane` });
+        continue;
+      }
+      had.base[equipment] = rate;
+      inFile.get(id)!.add(equipment);
+      continue;
+    }
+    const prev = cards.get(id);
+    inFile.set(id, new Set([equipment]));
+    out.set(id, {
+      ...(prev ? { charges: prev.charges, demurrage: prev.demurrage, detention: prev.detention, storage: prev.storage } : { charges: [] }),
+      id,
+      version: (prev?.version ?? 0) + 1,
+      partyId: party.id,
+      from,
+      to,
+      mode,
+      ccy,
+      basis,
+      base: { ...(prev && prev.ccy === ccy && prev.basis === basis ? prev.base : {}), [equipment]: rate },
+      validFrom: vf,
+      validTo: vt,
+      source,
+    });
+  }
+  const kept: Record<string, string[]> = {};
+  for (const c of out.values()) {
+    const k = Object.keys(c.base).filter((eq) => !inFile.get(c.id)!.has(eq));
+    if (k.length) kept[c.id] = k;
+  }
+  return { cards: [...out.values()], errors, rows: records.length, kept };
+}
+
+// ---------------- carrier scorecards ----------------
+export interface ReportedScore {
+  id: string;
+  partyId: string;
+  from: number;
+  to: number;
+  onTimePct?: number;
+  invoicePct?: number;
+  tenderPct?: number;
+  shipments?: number;
+  /** the file it came from */
+  source: string;
+}
+export type ScorecardEvent = { type: 'CARRIER_SCORECARD_IMPORTED'; score: ReportedScore };
+
+/** A share as a percentage: "93%", "93" and, in a column where every value is 1 or less, 0.93. */
+function pcts(values: string[]): (number | null | undefined)[] {
+  const parsed = values.map((s) => (s.trim() === '' ? undefined : num(s.replace('%', ''))));
+  const fractions = parsed.every((v) => v == null || (v >= 0 && v <= 1)) && values.some((s) => s.trim() && !s.includes('%') && /\./.test(s));
+  return parsed.map((v, i) => (v == null ? undefined : Number.isNaN(v) ? null : fractions && !values[i].includes('%') ? +(v * 100).toFixed(2) : v));
+}
+
+/** Rows of a carrier's scorecard to reported figures, one per carrier and period. */
+export function readScorecards(rows: string[][], m: SheetMapping, source: string): { scores: ReportedScore[]; errors: RowError[]; rows: number } {
+  const { records } = toRecords(rows);
+  const miss = missingFields(m, 'scores');
+  if (miss.length) return { scores: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length };
+  const col = (k: string) => pcts(records.map(({ r }) => get(r, m, k)));
+  const on = col('onTime'),
+    inv = col('invoices'),
+    ten = col('tenders');
+  const scores = new Map<string, ReportedScore>();
+  const errors: RowError[] = [];
+  records.forEach(({ row, r }, i) => {
+    const g = (k: string) => get(r, m, k);
+    const err: string[] = [];
+    const party = partyByText(g('carrier'));
+    if (!party) err.push(`unknown carrier "${g('carrier')}"`);
+    const from = sheetDate(g('from'));
+    const to = sheetDate(g('to'));
+    if (from == null) err.push(`unreadable date "${g('from')}"`);
+    if (to == null) err.push(`unreadable date "${g('to')}"`);
+    if (from != null && to != null && to <= from) err.push('period to is not after period from');
+    const share = (v: number | null | undefined, label: string) => {
+      if (v === null || (v != null && (v < 0 || v > 100))) err.push(`${label} is not a share between 0 and 100`);
+      return v ?? undefined;
+    };
+    const onTimePct = share(on[i], 'on time');
+    const invoicePct = share(inv[i], 'invoice accuracy');
+    const tenderPct = share(ten[i], 'tender acceptance');
+    const n = g('shipments') ? num(g('shipments')) : undefined;
+    if (n != null && !(Number.isInteger(n) && n >= 0)) err.push(`shipments "${g('shipments')}" is not a whole number`);
+    if (onTimePct == null && invoicePct == null && tenderPct == null) err.push('no figures on the row');
+    if (err.length || !party || from == null || to == null) return void errors.push(...err.map((msg) => ({ row, msg })));
+    const id = `rs:${party.id}:${new Date(from).toISOString().slice(0, 10)}:${new Date(to).toISOString().slice(0, 10)}`;
+    if (scores.has(id)) return void errors.push({ row, msg: 'a second row for this carrier and period' });
+    scores.set(id, { id, partyId: party.id, from, to, ...(onTimePct != null ? { onTimePct } : {}), ...(invoicePct != null ? { invoicePct } : {}), ...(tenderPct != null ? { tenderPct } : {}), ...(n != null ? { shipments: n } : {}), source });
+  });
+  return { scores: [...scores.values()], errors, rows: records.length };
+}
+
+/**
+ * The range of a carrier's reported share (rule 9), from the count it gives: the Wilson interval on
+ * k = share × n of n. Without a count there is no range, and the screen says so.
+ */
+export function reportedRange(pct: number | undefined, n: number | undefined): { lo: number; hi: number } | null {
+  if (pct == null || !n) return null;
+  const [lo, hi] = wilson(Math.round((pct / 100) * n), n);
+  return { lo: +(lo * 100).toFixed(1), hi: +(hi * 100).toFixed(1) };
+}
+
+/** Reported figures on record, by carrier, newest period first; a later import of the same period replaces it. */
+export function projectReported(events: Iterable<{ type: string }>): Map<string, ReportedScore[]> {
+  const byId = new Map<string, ReportedScore>();
+  for (const e of events) if (e.type === 'CARRIER_SCORECARD_IMPORTED') {
+    const s = (e as unknown as ScorecardEvent).score;
+    if (s?.id && s.partyId) byId.set(s.id, s);
+  }
+  const out = new Map<string, ReportedScore[]>();
+  for (const s of byId.values()) out.set(s.partyId, [...(out.get(s.partyId) ?? []), s]);
+  for (const l of out.values()) l.sort((a, b) => b.to - a.to);
+  return out;
+}
+
+// ---------------- export ----------------
+export type ColType = 'text' | 'number' | 'percent' | 'money' | 'date' | 'datetime';
+export interface Col {
+  key: string;
+  label: string;
+  type?: ColType;
+  /** decimals for number and money columns (default 0); percent values are shares of 100 */
+  dp?: number;
+  /** a column only the team may see: dropped from a client's workbook */
+  internal?: boolean;
+}
+export interface SheetSpec {
+  title: string;
+  columns: Col[];
+  rows: Record<string, unknown>[];
+  /** who will read it: a client's workbook never carries internal or money-made columns */
+  audience: 'internal' | 'client';
+  /** true when the figures come from the practice workspace or the simulator */
+  simulated: boolean;
+  /** one line on what the figures are, e.g. "Carrier scores from delivered legs, 1 Oct to 30 Dec" */
+  note?: string;
+}
+/** Words that mark a figure as the business's own money: never in a client's workbook (rule 11). */
+export const INTERNAL_WORDS = /margin|revenue|profit|markup|mark-up|cost|buy rate|sell rate|spend|payable|accrual/i;
+export const clientSafe = (c: Col) => !c.internal && !INTERNAL_WORDS.test(c.key) && !INTERNAL_WORDS.test(c.label);
+export const exportColumns = (s: Pick<SheetSpec, 'columns' | 'audience'>) => (s.audience === 'client' ? s.columns.filter(clientSafe) : s.columns);
+
+const XL_EPOCH = Date.UTC(1899, 11, 30);
+/** Milliseconds to an Excel date serial (UTC), and back. */
+export const toSerial = (ms: number) => (ms - XL_EPOCH) / D;
+export const fromSerial = (v: number) => Math.round(XL_EPOCH + v * D);
+const FORMAT: Record<ColType, (dp: number) => string | undefined> = {
+  text: () => undefined,
+  number: (dp) => (dp ? `#,##0.${'0'.repeat(dp)}` : '#,##0'),
+  money: (dp) => (dp ? `#,##0.${'0'.repeat(dp)}` : '#,##0'),
+  percent: (dp) => (dp ? `0.${'0'.repeat(dp)}"%"` : '0"%"'),
+  date: () => 'dd mmm yyyy',
+  datetime: () => 'dd mmm yyyy hh:mm',
+};
+export const NOTE_ROWS = 4; // title, what it is, simulated or not, exported at; then a blank row, then the header
+
+/** The lines above the table: what it is and whether it is simulated. */
+export function noteLines(s: SheetSpec, now: number): string[] {
+  return [
+    s.title,
+    s.note ?? '',
+    s.simulated ? 'Simulated data: these figures come from the practice workspace, not real shipments.' : 'Live workspace data.',
+    `Exported ${new Date(now).toISOString().slice(0, 16).replace('T', ' ')} UTC. Dates and times are in UTC.${s.audience === 'client' ? '' : ' For internal use.'}`,
+  ];
+}
+
+/** A sheet name Excel accepts: 31 characters, none of : \ / ? * [ ]. */
+export const sheetName = (t: string) => t.replace(/[:\\/?*[\]]/g, ' ').trim().slice(0, 31) || 'Sheet1';
+export const fileName = (t: string, now: number) => `${t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'export'}-${new Date(now).toISOString().slice(0, 10)}.xlsx`;
+
+/** The workbook for a table: notes on top, then the header and one row per record, numbers as numbers. */
+export function toWorkbook(X: typeof XLSXNS, s: SheetSpec, now: number): XLSXNS.WorkBook {
+  const cols = exportColumns(s);
+  const notes = noteLines(s, now);
+  const aoa: unknown[][] = [...notes.map((n) => [n]), [], cols.map((c) => c.label)];
+  const head = aoa.length - 1;
+  for (const r of s.rows) aoa.push(cols.map((c) => r[c.key] ?? null));
+  const ws = X.utils.aoa_to_sheet(aoa);
+  s.rows.forEach((r, i) =>
+    cols.forEach((c, j) => {
+      const t = c.type ?? 'text';
+      const v = r[c.key];
+      const ref = X.utils.encode_cell({ r: head + 1 + i, c: j });
+      const cell = ws[ref];
+      if (!cell || v == null || v === '') return;
+      if (t === 'text') {
+        ws[ref] = { t: 's', v: String(v) };
+        return;
+      }
+      const n = typeof v === 'number' ? v : Number(v);
+      if (!Number.isFinite(n)) {
+        ws[ref] = { t: 's', v: String(v) };
+        return;
+      }
+      ws[ref] = { t: 'n', v: t === 'date' || t === 'datetime' ? toSerial(n) : n, z: FORMAT[t](c.dp ?? 0) };
+    }),
+  );
+  ws["!cols"] = cols.map((c) => ({ wch: Math.min(48, Math.max(c.label.length, ...s.rows.slice(0, 200).map((r) => String(r[c.key] ?? '').length), c.type === 'datetime' ? 17 : c.type === 'date' ? 11 : 6) + 2) }));
+  if (cols.length && s.rows.length) ws['!autofilter'] = { ref: X.utils.encode_range({ s: { r: head, c: 0 }, e: { r: head + s.rows.length, c: cols.length - 1 } }) };
+  const wb = X.utils.book_new();
+  X.utils.book_append_sheet(wb, ws, sheetName(s.title));
+  wb.Props = { Title: s.title, Subject: s.simulated ? 'Simulated data' : 'Live data', Comments: notes.filter(Boolean).join(' ') };
+  return wb;
+}
+
+/** Reads back a workbook written by toWorkbook: the notes and the table (numbers as numbers, dates as ms). */
+export function readBack(X: typeof XLSXNS, wb: XLSXNS.WorkBook, columns: Col[]): { notes: string[]; header: string[]; rows: Record<string, unknown>[] } {
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  const aoa = X.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: true, blankrows: true, defval: null });
+  const notes = aoa.slice(0, NOTE_ROWS).map((r) => String((r as unknown[])[0] ?? ''));
+  const header = ((aoa[NOTE_ROWS + 1] as unknown[]) ?? []).map((x) => String(x ?? ''));
+  const byLabel = new Map(columns.map((c) => [c.label, c]));
+  const rows = aoa.slice(NOTE_ROWS + 2).map((r) => {
+    const o: Record<string, unknown> = {};
+    header.forEach((h, j) => {
+      const c = byLabel.get(h);
+      const v = (r as unknown[])[j];
+      if (!c) return;
+      o[c.key] = (c.type === 'date' || c.type === 'datetime') && typeof v === 'number' ? fromSerial(v) : v;
+    });
+    return o;
+  });
+  return { notes, header, rows };
+}
+
+// ---------------- sample files (practice workspace only) ----------------
+/** A made-up rate sheet on lanes the simulator runs, to try the importer with. The screen offers it only in the sandbox. */
+export function sampleRateRows(lanes: { partyId: string; from: string; to: string; mode: Mode }[], seed = 1): string[][] {
+  const head = ['Carrier', 'Origin', 'Destination', 'Mode', 'Currency', 'Charged per', 'Equipment', 'Rate', 'Valid from', 'Valid to'];
+  const out = [head];
+  const seen = new Set<string>();
+  lanes.filter((l) => !seen.has(`${l.partyId}:${l.from}:${l.to}`) && seen.add(`${l.partyId}:${l.from}:${l.to}`)).slice(0, 8).forEach((l, i) => {
+    const party = PARTIES.find((p) => p.id === l.partyId)!;
+    const f = 1 + (((seed + i * 7) % 9) - 4) / 50;
+    const [ccy, basis, eq, rate] = l.mode === 'ocean' ? ['USD', 'container', '40HC', Math.round(1800 * f)] : l.mode === 'air' ? ['USD', 'kg', '', +(3.2 * f).toFixed(2)] : ['INR', 'trip', '32ft MXL', Math.round(42000 * f)];
+    out.push([party.name, LOC[l.from].code, LOC[l.to].code, l.mode, ccy as string, basis as string, eq as string, String(rate), '01-01-2027', '31-12-2027']);
+  });
+  out.push(['Unknown Freight Co', 'INNSA', 'BHW', 'road', 'INR', 'trip', '', '40000', '01-01-2027', '31-12-2027']);
+  return out;
+}
+/** A made-up carrier scorecard for the last quarter, with one bad row, for the sandbox. */
+export function sampleScoreRows(partyIds: string[], now: number, seed = 1): string[][] {
+  const d = (t: number) => new Date(t).toISOString().slice(0, 10);
+  const out = [['Carrier', 'Period from', 'Period to', 'On time %', 'Invoice accuracy %', 'Tender acceptance %', 'Shipments']];
+  partyIds.slice(0, 6).forEach((id, i) => {
+    const p = PARTIES.find((x) => x.id === id)!;
+    out.push([p.name, d(now - 91 * D), d(now - D), `${80 + ((seed + i * 5) % 17)}%`, `${88 + ((seed + i * 3) % 11)}%`, `${70 + ((seed + i * 11) % 25)}%`, String(20 + ((seed + i * 13) % 60))]);
+  });
+  out.push([PARTIES[0].name, d(now - 91 * D), d(now - D), '140%', '', '', '12']);
+  return out;
+}
+/** Orders as the rows of a client's order file (one row per line), plus one row with an unknown client, for the sandbox. */
+export function sampleOrderRows(orders: Order[]): string[][] {
+  const when = (t: number, tz: string) => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(t).map((x) => [x.type, x.value]));
+    return `${p.day}-${p.month}-${p.year} ${p.hour}:${p.minute}`;
+  };
+  const out = [['PO number', 'Customer', 'Ship from', 'Ship to', 'Cargo ready', 'Due date', 'Incoterm', 'SKU', 'Description', 'Quantity', 'Gross weight kg', 'CBM']];
+  for (const o of orders) for (const l of o.lines) out.push([o.ref, CLIENT[o.clientId].short, LOC[o.origin].code, LOC[o.destination].code, when(o.readyAt, LOC[o.origin].tz), when(o.requiredAt, LOC[o.destination].tz).slice(0, 10), o.incoterm, l.sku, l.description, String(l.qty), String(l.weightKg), String(l.volumeCbm)]);
+  const o = orders[0];
+  if (o) out.push([`${o.ref}-X`, 'Nobody Ltd', LOC[o.origin].code, LOC[o.destination].code, when(o.readyAt, LOC[o.origin].tz), when(o.requiredAt, LOC[o.destination].tz).slice(0, 10), 'DAP', 'X1', 'Sample', '1', '100', '1']);
+  return out;
+}
+
+/** An analytics feed table (feed.ts) as a sheet: datetimes become dates, units go into the column names. */
+export function tableSheet(t: { columns: { name: string; type: 'text' | 'number' | 'boolean' | 'datetime'; unit?: string }[]; rows: Record<string, string | number | boolean | null>[] }, o: Omit<SheetSpec, 'columns' | 'rows'>): SheetSpec {
+  const columns: Col[] = t.columns.map((c) => ({ key: c.name, label: `${c.name.replace(/_/g, ' ')}${c.unit ? ` (${c.unit})` : ''}`, type: c.type === 'datetime' ? 'datetime' : c.type === 'number' ? 'number' : 'text', dp: c.type === 'number' ? 2 : 0 }));
+  const rows = t.rows.map((r) => {
+    const o2: Record<string, unknown> = {};
+    for (const c of t.columns) {
+      const v = r[c.name];
+      o2[c.name] = c.type === 'datetime' && typeof v === 'string' ? Date.parse(v) : typeof v === 'boolean' ? (v ? 'yes' : 'no') : v;
+    }
+    return o2;
+  });
+  return { ...o, columns, rows };
+}
+
+/** Rate cards as a workbook in the importer's own columns, so an exported sheet can be edited and imported again. */
+export function rateCardSheet(cards: Iterable<RateCard & { version: number }>, simulated: boolean): SheetSpec {
+  const rows: Record<string, unknown>[] = [];
+  for (const c of cards)
+    for (const [eq, rate] of Object.entries(c.base))
+      rows.push({ carrier: PARTIES.find((p) => p.id === c.partyId)?.name ?? c.partyId, origin: LOC[c.from]?.code ?? c.from, destination: LOC[c.to]?.code ?? c.to, mode: c.mode, currency: c.ccy, basis: c.basis, equipment: eq === '*' ? '' : eq, rate, validFrom: c.validFrom, validTo: Number.isFinite(c.validTo) ? c.validTo : null, version: c.version, source: c.source ?? '' });
+  return {
+    title: 'Rate cards',
+    note: 'Base rates per carrier and lane, one row per equipment type. Edit and import again through Intake to publish new versions.',
+    audience: 'internal',
+    simulated,
+    columns: [
+      { key: 'carrier', label: 'Carrier' },
+      { key: 'origin', label: 'Origin' },
+      { key: 'destination', label: 'Destination' },
+      { key: 'mode', label: 'Mode' },
+      { key: 'currency', label: 'Currency' },
+      { key: 'basis', label: 'Charged per' },
+      { key: 'equipment', label: 'Equipment' },
+      { key: 'rate', label: 'Rate', type: 'money', dp: 2, internal: true },
+      { key: 'validFrom', label: 'Valid from', type: 'date' },
+      { key: 'validTo', label: 'Valid to', type: 'date' },
+      { key: 'version', label: 'Version', type: 'number' },
+      { key: 'source', label: 'Source' },
+    ],
+    rows,
+  };
+}
+
+/** Orders as a workbook, one row per order. */
+export function orderSheet(orders: Iterable<Order & { status?: string; source?: string }>, simulated: boolean): SheetSpec {
+  return {
+    title: 'Orders',
+    note: 'Client orders with their status. Weight and volume are the totals of the order lines.',
+    audience: 'internal',
+    simulated,
+    columns: [
+      { key: 'po', label: 'PO' },
+      { key: 'client', label: 'Client' },
+      { key: 'origin', label: 'Origin' },
+      { key: 'destination', label: 'Destination' },
+      { key: 'ready', label: 'Ready', type: 'datetime' },
+      { key: 'required', label: 'Required', type: 'datetime' },
+      { key: 'incoterm', label: 'Incoterm' },
+      { key: 'lines', label: 'Lines', type: 'number' },
+      { key: 'weight', label: 'Weight kg', type: 'number', dp: 1 },
+      { key: 'volume', label: 'Volume cbm', type: 'number', dp: 1 },
+      { key: 'status', label: 'Status' },
+      { key: 'source', label: 'Came from' },
+    ],
+    rows: [...orders].map((o) => ({ po: o.ref, client: CLIENT[o.clientId]?.short ?? o.clientId, origin: LOC[o.origin]?.code ?? o.origin, destination: LOC[o.destination]?.code ?? o.destination, ready: o.readyAt, required: o.requiredAt, incoterm: o.incoterm, lines: o.lines.length, weight: o.weightKg, volume: o.volumeCbm, status: o.status ?? '', source: o.source ?? '' })),
+  };
+}
