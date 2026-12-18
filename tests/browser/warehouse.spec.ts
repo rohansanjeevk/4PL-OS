@@ -20,6 +20,9 @@ test('warehouse twin: a day with its bottleneck, and a what-if', async ({ app })
   await page.getByRole('button', { name: 'Run the what-if' }).click();
   await expect(page.getByTestId('wh-alt')).toContainText('What if: volume 140%', { timeout: 60_000 });
   await expect(page.getByTestId('wh-alt')).toContainText(/Orders loaded by their cut-off: \d+%/);
+  // the what-if stays across a tick of the kernel's 20-second clock (#299)
+  await page.waitForTimeout(21_000);
+  await expect(page.getByTestId('wh-alt')).toContainText('What if: volume 140%', { timeout: 1_000 });
   await page.getByRole('button', { name: 'Edit layout and roster' }).click();
   await expect(page.getByLabel('Layout and roster')).toContainText('typical figures until you enter the site’s own');
   expect(app.errors).toEqual([]);

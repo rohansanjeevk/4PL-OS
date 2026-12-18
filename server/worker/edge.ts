@@ -9,7 +9,7 @@
 // WORKER_SECRET is required; ANTHROPIC_API_KEY switches Claude on (rules without it);
 // WORKER_DAILY_BUDGET_USD is the per-team daily limit for unattended Claude calls (default 5); APP_URL switches
 // on alerts about drafted plans (server/notify); CARRIER_<SCAC>_KEY switches on a carrier's tracking.
-import { callClaude, clean, logCall, maxCost, MODEL, parseJson, settle, supa, type AiRequest, type Env } from '../ai/handler';
+import { callClaude, clean, logCall, maxCost, MODEL, parseJson, release, settle, supa, type AiRequest, type Env } from '../ai/handler';
 import type { KernelEvent } from '../../src/kernel/types';
 import type { RawDoc } from '../../src/kernel/store';
 import { carrierClients, type CarrierEnv } from '../carriers/carriers';
@@ -119,7 +119,7 @@ export function unattendedAsk(env: WorkerEnv, teamId: string): Ask | null {
     const req: AiRequest = { kind: 'json', prompt, tier: 'default', maxTokens: 8000, images: [] };
     const id = await logCall(env, { team_id: teamId, user_id: null, unattended: true, kind: 'json', tier: 'default', model, prompt_chars: prompt.length, images: 0, status: 'reserved', cost_micro_usd: maxCost(req) });
     if ((await unattendedSpentToday(env, teamId, new Date())) > limit) {
-      await settle(env, id, { status: 'error', cost_micro_usd: 0 });
+      await release(env, id);
       throw new Error('budget_exceeded');
     }
     try {

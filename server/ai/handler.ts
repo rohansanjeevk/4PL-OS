@@ -171,6 +171,13 @@ export async function settle(env: Env, id: string, patch: Record<string, unknown
   await supa(env, `/rest/v1/ai_calls?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify(patch) });
 }
 
+/** Drop a reservation for a call that was refused before Claude was asked (the daily budget was used up).
+ *  It is not a call, so it must not be counted as a failed one: the monitor's errorsLastHour (#266) reads
+ *  status 'error' as Claude failing. */
+export async function release(env: Env, id: string) {
+  await supa(env, `/rest/v1/ai_calls?id=eq.${id}`, { method: 'DELETE' });
+}
+
 // ---------- the handler ----------
 /** Settings as pasted into a dashboard: no stray spaces or newlines, no trailing slash on the URL. */
 export const clean = (env: Env): Env => {
@@ -239,7 +246,7 @@ async function run(request: Request, env: Env, now: Date, at: { step: string }):
   });
   at.step = 'checking the budget';
   if ((await spentToday(env, userId, now)) > limit) {
-    await settle(env, id, { status: 'error', cost_micro_usd: 0 });
+    await release(env, id);
     return fail(429, 'budget_exceeded', 'Today’s Claude budget for your account is used up.');
   }
 
