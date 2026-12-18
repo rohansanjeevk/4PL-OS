@@ -6,7 +6,8 @@ import * as XLSX from 'xlsx';
 import { useEvolution } from '@/kernel/evolution';
 import { runModule } from '@/kernel/sandbox';
 import { buildIndex, mappedCandidate, genericCandidate, parseCsv, postable, resolve, sampleEmail, sampleFile, TEMPLATES, type Candidate, type GenericMapping, type RefType, type StagingItem } from '@/kernel/intake';
-import { aiMessage, AiError, extractImages, extractText, gmailSearch, gmailThreadText, imagesAvailable, readPdf, type MailThread } from '@/kernel/ai';
+import { extractText, gmailSearch, gmailThreadText, type MailThread } from '@/kernel/ai';
+import { DocImport } from './DocRead';
 import { LOC, MILESTONE_LABEL } from '@/kernel/ref';
 import { abs, absAt, rel } from './format';
 import type { MilestoneCode, Source } from '@/kernel/types';
@@ -128,7 +129,7 @@ function Review({ item }: { item: StagingItem }) {
             Open the original in Gmail
           </a>
         )}
-        {!!item.extracted?.invoice && <p className="mt-1 text-[12.5px] text-muted">Invoice details were captured and are kept with this item for freight audit (slice 3).</p>}
+        {!!item.extracted?.invoice && <p className="mt-1 text-[12.5px] text-muted">The invoice waits in Freight audit → From documents, where it is checked against the contract and entered.</p>}
         <div className="mt-2 flex flex-wrap gap-x-4 text-[12.5px]">
           <span>
             <b className="tnum">{ok}</b> ready to post
@@ -521,76 +522,6 @@ function FileImport({ onStaged }: { onStaged: (id: string) => void }) {
           ))}
           <p className="text-[12px] text-muted">Times without a UTC offset are read as local time at the event’s location. Day-first dates (13-12-2026) are assumed, as used in India and Europe.</p>
         </aside>
-      </div>
-    </div>
-  );
-}
-
-// ---------------- AI document reading ----------------
-function DocImport({ onStaged }: { onStaged: (id: string) => void }) {
-  const k = useKernel();
-  const [step, setStep] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [imgs, setImgs] = useState<boolean | null>(null);
-  const ctl = useRef<AbortController | null>(null);
-  useEffect(() => {
-    imagesAvailable().then(setImgs);
-  }, []);
-
-  const run = async (f: File) => {
-    setErr(null);
-    ctl.current = new AbortController();
-    try {
-      let ex;
-      if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) {
-        const { text, images } = await readPdf(f, setStep);
-        setStep('Claude is reading the document…');
-        if (text) ex = await extractText('document', text, ctl.current.signal);
-        else if (images.length) {
-          if (!imgs) throw new AiError('images_unavailable', aiMessage('images_unavailable'));
-          ex = await extractImages(images, ctl.current.signal);
-        } else throw new Error('The PDF has no readable pages.');
-      } else if (/^image\//.test(f.type)) {
-        if (!imgs) throw new AiError('images_unavailable', aiMessage('images_unavailable'));
-        setStep('Claude is reading the image…');
-        ex = await extractImages([f], ctl.current.signal);
-      } else {
-        setStep('Claude is reading the text…');
-        ex = await extractText('document', await f.text(), ctl.current.signal);
-      }
-      setStep('Saving to the inbox…');
-      const id = await k.stage({
-        source: 'document',
-        label: `${ex.docKind.replace('_', ' ')} · ${f.name}`.slice(0, 120),
-        candidates: ex.candidates,
-        raw: { filename: f.name, summary: ex.summary, docKind: ex.docKind },
-        extracted: { references: ex.references, invoice: ex.invoice, injectionDetected: ex.injectionDetected },
-      });
-      onStaged(id);
-    } catch (e) {
-      setErr(e instanceof AiError ? e.message : (e as Error)?.message || 'That document couldn’t be read.');
-    } finally {
-      setStep(null);
-    }
-  };
-
-  return (
-    <div className="scroll-y h-full p-5">
-      <div className="max-w-[720px] space-y-3">
-        <h2 className="text-[15px] font-semibold">Read a shipping document with Claude</h2>
-        <p className="text-muted">Bills of lading, air waybills, PODs, arrival notices, delivery orders and freight invoices. Claude pulls out references and milestones with a short quote as evidence for each; you confirm them in the inbox. Text PDFs are read directly; scans and photos are read as images.</p>
-        <label className={cx('flex cursor-pointer flex-col gap-1 rounded-[6px] border border-dashed border-faint bg-panel px-5 py-6 hover:bg-hover', step && 'pointer-events-none opacity-60')}>
-          <span className="text-[14px] font-semibold">{step ?? 'Choose a PDF, photo or text file'}</span>
-          <span className="text-muted">PDF (up to 8 pages), JPEG, PNG, WebP or .txt{imgs === false ? ' · image reading isn’t available in this view, so use text PDFs' : ''}</span>
-          <input type="file" accept=".pdf,image/jpeg,image/png,image/webp,.txt,.eml" className="sr-only" disabled={!!step || !k.canWrite} onChange={(e) => e.target.files?.[0] && run(e.target.files[0])} />
-        </label>
-        {step && (
-          <Btn kind="line" onClick={() => ctl.current?.abort()}>
-            Stop
-          </Btn>
-        )}
-        {err && <div className="text-red">{err}</div>}
-        <p className="text-[12px] text-muted">Each read uses your own Claude usage. The file itself isn’t stored; the extracted fields and summary are kept with the inbox item.</p>
       </div>
     </div>
   );

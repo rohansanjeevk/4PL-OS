@@ -7,6 +7,21 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 Closes #316.
 
 Network → Lanes map draws the network on a flat MapLibre map, beside the globe: every location in the catalogue (built-in and added under Master data) as a site, and every distinct lane the tracked shipments' legs travel, coloured by mode and sized by shipments, with sea lanes following the same straits as the globe. In the sandbox the wider network panel (`k.panel`, through `sources.network`) can be included and is labelled simulated. Hover shows a lane's or site's shipments; picking a lane in the list moves the map to it. The basemap is Natural Earth 1:110m land and borders (public domain, from `world-atlas`), turned into GeoJSON by `scripts/gen-basemap.mjs` (`src/assets/basemap.ts`, 116 KB). The map style has no glyphs, sprites or text layers (labels are page elements) and MapLibre's worker is a file in the folder, so drawing the map makes no request outside the page's origin. MapLibre GL JS 6.22.0 (BSD-3-Clause) is a new dependency; it, the basemap and its stylesheet load only when the tab is opened: about 1.2 MB of script (350 KB gzipped), a 525 KB worker and 71 KB of CSS in the Vite build. New `kernel/netmap.ts`, `ui/LaneMap.tsx`. Tests: `tests/logic/netmaptest.ts`, `tests/browser/lanemap.spec.ts` (fails on any request that leaves the origin while the map draws).
+## Reading documents in the browser: PDF and OCR (2026-12-18, agent team)
+
+Closes #314.
+
+- Intake → Read a document now reads the file in the browser with no AI: a PDF's text layer through PDF.js, and scans and photos through Tesseract OCR (English, LSTM engine). Both load only when a document is read, from files in the artifact folder (`scripts/vendor.mjs` copies them at build time); every worker, core and language path is set explicitly, so neither falls back to its CDN. `cdnjs.cloudflare.com` is off the allowed hosts: the old PDF.js loader is gone, so Documents on the shipment and the contract reader read PDFs from the folder too.
+- Rules (`kernel/docread.ts`) read bills of lading, carrier invoices, customs entries (bill of entry, shipping bill) and proofs of delivery into fields, each with how sure the reader is and the line it came from. How sure combines how the value was found, its checks (ISO 6346 container and air waybill check digits, dates, charge lines adding up to the total) and the OCR's own confidence in those words; it is stated as an estimate, not a measured accuracy.
+- Claude, where available, checks the fields (`checkReadingWithClaude`); its view is shown beside each value, never in its place, and a correction that does not quote the document is shown as unsure. Claude can still read other documents (arrival notices, delivery orders) as before.
+- Nothing is kept until a person confirms. The fields go to the intake inbox through `k.stage`: a POD becomes a delivered milestone, a bill of lading a loaded one, a customs entry customs cleared, each with the time read off the document only (none read, none posted). An invoice waits in Freight audit → From documents, now with the carrier and date filled in.
+- Sample documents of each kind (two text PDFs, a scan and a phone photo) are made from practice shipments, in the sandbox only, and say they are samples.
+- Adds about 12.1 MB to the artifact folder, none of it on the first screen: Tesseract cores 3.8 MB each (with and without SIMD), English data 2.9 MB, PDF.js worker 1.2 MB, PDF.js 0.5 MB, Tesseract and its worker 0.2 MB.
+- Tests: `tests/logic/docreadtest.ts`, `tests/browser/docread.spec.ts`.
+## Simulated freight models (#318)
+
+Open a 3D example from Appointments or Yard twin. Turn the scene to inspect the dock doors, truck, racks, crane and containers. The loading plan adds illustrated pallets on demand and keeps its original boxes if decoding fails.
+
 ## 0.73.0 · Simulations in background workers (2026-12-18)
 
 Closes #311.
