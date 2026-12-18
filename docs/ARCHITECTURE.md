@@ -128,7 +128,11 @@ drive the guided demo by sending commands to the apps. Shared pieces are in `bit
 
 One store holds two books. `put` stamps every event written in the live workspace with `ws: 'live'`; the
 kernel filters the log to the current workspace before projecting anything, so no screen can mix them.
-Evolution events are shared. Team master data (`REF_*_SET` events) is folded into the reference lists in
+A live event document also has its own path, `events/live_<id>` (`workspacePath`, `eventDocId` in
+`work.ts`), so the same event written in both workspaces is two documents, and `flatten` de-duplicates an
+event within its workspace (`eventKey`). The scheduled worker and the other server handlers store live
+events under the same id, so one written by both is stored once. Live documents stored before this under
+the plain id still load. Evolution events are shared. Team master data (`REF_*_SET` events) is folded into the reference lists in
 `ref.ts` before projection: the sample shippers are offered only in the sandbox, built-in carriers and
 places in both. In Live the simulator, sample generators, triggered disruptions and the simulated network
 feed are off, booked loads carry no generated references, and tenders are sent by a person.

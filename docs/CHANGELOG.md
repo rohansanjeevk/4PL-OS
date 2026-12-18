@@ -8,6 +8,15 @@ Published artifact version: `1797583136-cb6e`. Closes #280.
 
 Under the automated warehouse, a what-if changes the order rate (a peak), the pick stations, the storage levels and shuttles, or takes a machine out for part of the hour. It runs on the same five seeds as the baseline with separate random streams, so each seed's change is the effect of the change. Lines picked, cycle time, lines and orders left waiting and the busiest machine are shown as baseline, what-if and change, each with its range. A change is called clear only when every seed moves the same way; with a changed order rate, lines picked is read as following the orders, not as better. "Find the machine that hurts most" takes each station, lift and shuttle level out in turn (3 seeds each, step by step so the screen stays responsive) and ranks the outages by lines left waiting. New `kernel/flowwhatif.ts`; `ui/AutomatedWhatIf.tsx`.
 
+## Practice and live copies of an event are stored apart (#303) (2026-12-18, channel thread)
+
+Closes #303.
+
+- An event written in the live workspace is now stored under its own document (`events/live_<id>`), so the same order CSV, invoice file, saved view or record written in the sandbox and then in live is kept twice, once per workspace. Before, on Supabase the live write was silently dropped, and in the Claude artifact it moved the sandbox copy into live.
+- Loading de-duplicates an event within its workspace, so each workspace projects its own copy; the code the OS wrote for itself is still shared by both.
+- The scheduled worker and the approval-link handler store live events under the same document id as the browser, so a live event written by both is stored once. Live documents stored before this change still load, once.
+- A live import that was dropped before this change is not recovered; importing the file again in live now works.
+- Test: `tests/logic/livepathtest.ts`.
 ## 0.70.0 · Automated warehouse: the measures (2026-12-18)
 
 Closes #279.

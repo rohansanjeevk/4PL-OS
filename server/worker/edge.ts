@@ -11,6 +11,7 @@
 // on alerts about drafted plans (server/notify); CARRIER_<SCAC>_KEY switches on a carrier's tracking.
 import { callClaude, clean, logCall, maxCost, MODEL, parseJson, release, settle, supa, type AiRequest, type Env } from '../ai/handler';
 import type { KernelEvent } from '../../src/kernel/types';
+import { eventDocId } from '../../src/kernel/work';
 import type { RawDoc } from '../../src/kernel/store';
 import { carrierClients, type CarrierEnv } from '../carriers/carriers';
 import { restChannelStore, restNotifyStore, senderFrom } from '../notify/edge';
@@ -54,7 +55,8 @@ export function restStore(env: Env): WorkerStore {
       }
     },
     async insertEvents(teamId, events: KernelEvent[]) {
-      const rows = events.map((e) => ({ team_id: teamId, collection: 'events', id: e.id, data: { kind: 'event', event: e } }));
+      // the same document id the browser uses for a live event (#303), so one written by both is stored once
+      const rows = events.map((e) => ({ team_id: teamId, collection: 'events', id: eventDocId(e), data: { kind: 'event', event: e } }));
       await ok(await supa(env, '/rest/v1/docs?on_conflict=team_id,collection,id', { method: 'POST', headers: { prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify(rows) }), 'docs insert');
     },
     async recordRun(row: RunRow) {

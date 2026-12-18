@@ -42,7 +42,7 @@ import { applyReference, type Client, type CustomRef, type Location, type Party 
 import { creditErrors, draftInvoice, projectBilling, revenueFor, type BillRow, type ClientInvoiceState, type ClientRate } from './billing';
 import { invoiceLines as returnInvoiceLines, projectGoodsReturns } from './returns';
 import { conv } from './audit';
-import { inWorkspace, manualLegs, projectReference, projectWork, stampWorkspace, type Handover, type NewShipment, type Workspace } from './work';
+import { inWorkspace, manualLegs, projectReference, projectWork, stampWorkspace, workspacePath, type Handover, type NewShipment, type Workspace } from './work';
 import { decisionEvents, projectLimits, projectPlans, type Plan, type PlanState } from './ops';
 import { earnedKinds, projectBars, standings } from './autonomy';
 import { acceptance, decidedMoves } from './overrides';
@@ -441,14 +441,15 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       const sd = d.data as unknown as StoredDoc;
       const evs = sd?.kind === 'batch' ? sd.events : sd?.kind === 'event' ? [sd.event] : [];
       for (const e of evs ?? []) {
-        if (!e?.shipmentId) continue;
+        // only this workspace's documents: compaction must never remove the other workspace's copy
+        if (!e?.shipmentId || !inWorkspace(e, workspace)) continue;
         let s = m.get(e.shipmentId);
         if (!s) m.set(e.shipmentId, (s = new Set()));
         s.add(d.id);
       }
     }
     return m;
-  }, [docs]);
+  }, [docs, workspace]);
   const telemetry = useMemo(() => {
     const m = new Map<string, Telemetry>();
     for (const d of tele) {
@@ -716,7 +717,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     // role permissions, action by action: the kernel refuses what the role may not write, whatever the screen did
     const no = refused(roleRef.current, data as Parameters<typeof refused>[1]);
     if (no) throw new RoleError(no.type, roleRef.current, roleForEvent(no));
-    await queue.current.put(path, stampWorkspace(path, data, wsRef.current));
+    // a live event document has its own path, so the sandbox and live copies of one event never share one (#303)
+    await queue.current.put(workspacePath(path, wsRef.current), stampWorkspace(path, data, wsRef.current));
   }, []);
 
   const writeEvent = useCallback(

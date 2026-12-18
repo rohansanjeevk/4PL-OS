@@ -23,6 +23,27 @@ export type WorkEvent =
 const SHARED = new Set(['MODULE_PROPOSED', 'MODULE_EVALUATED', 'MODULE_PROMOTED', 'MODULE_REJECTED', 'MODULE_ROLLED_BACK', 'WATCH_CLOSED', 'STRATEGY_PROPOSED', 'STRATEGY_ADOPTED']);
 export const inWorkspace = (e: KernelEvent, ws: Workspace) => SHARED.has(e.type) || (e.ws === 'live') === (ws === 'live');
 
+/** The id prefix of a live event document. The sandbox keeps the plain ids it always had. */
+export const LIVE_DOC = 'live_';
+
+/** The document id of one stored event. A live event has its own id, so the same event written in the sandbox
+ *  and in live never shares a document (#303). The browser (`workspacePath`) and every server handler that
+ *  writes live events use this, so a live event written by both is stored once. */
+export const eventDocId = (e: { id: string; ws?: string }) => (e.ws === 'live' ? LIVE_DOC + e.id : e.id);
+
+/** Where a document is stored in a workspace. Event documents written in live get the live prefix; every other
+ *  collection keeps its path (staging ids are random, telemetry is sandbox-only, archives are per shipment). */
+export function workspacePath(path: string, ws: Workspace): string {
+  if (ws !== 'live' || !path.startsWith('events/')) return path;
+  const id = path.slice('events/'.length);
+  return id.startsWith(LIVE_DOC) ? path : `events/${LIVE_DOC}${id}`;
+}
+
+/** The key an event is de-duplicated by when documents are flattened. The same id in the sandbox and in live is
+ *  two facts, one per workspace; shared events (Evolution) are visible in both and stay one. Live documents
+ *  stored before #303, under the plain id, give the same key as their copies under the live id, so they load once. */
+export const eventKey = (e: { id: string; ws?: string; type: string }) => (e.ws === 'live' && !SHARED.has(e.type) ? LIVE_DOC + e.id : e.id);
+
 /** Stamp a document that is about to be stored with the workspace it was written in. */
 export function stampWorkspace(path: string, data: Record<string, unknown>, ws: Workspace): Record<string, unknown> {
   if (ws !== 'live') return data;

@@ -8,6 +8,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { makePlan, creationEvent } from '../../src/kernel/sim';
 import { flatten } from '../../src/kernel/projector';
+import { eventDocId } from '../../src/kernel/work';
 import type { KernelEvent, ShipmentPlan } from '../../src/kernel/types';
 import { handlePod } from '../../server/pod/edge';
 import type { Env } from '../../server/ai/handler';
@@ -153,7 +154,7 @@ describe.skipIf(!(URL && ANON && SERVICE))('proof of delivery from the driver', 
     expect(again.body.photo).toBeUndefined();
     expect((await call({ t, op: 'submit', captureId: `cap-${tag}-0001`, name: 'Someone else', capturedAt: now }, now + 60_000)).body).toMatchObject({ state: 'recorded', milestone: 'recorded' });
     expect((await events()).length).toBe(before);
-    const { data: row } = await admin.from('docs').select('data').eq('team_id', team).eq('collection', 'events').eq('id', cap.id).single();
+    const { data: row } = await admin.from('docs').select('data').eq('team_id', team).eq('collection', 'events').eq('id', eventDocId(cap)).single(); // a live event's own document (#303)
     expect((row!.data as { event: typeof cap }).event).toMatchObject({ milestone: 'recorded', receivedAt: now, signedBy: 'R. Mehta' });
     // a second, different capture is refused, and the link now shows as done
     expect((await deliver(t, `cap-${tag}-0002`)).status).toBe(409);

@@ -8,16 +8,18 @@ import type {
 } from './types';
 import type { RawDoc } from './store';
 import { active, type LearnedConfig } from './config';
+import { eventKey } from './work';
 
-// Flatten stored docs (single events or batches) into a de-duplicated, ordered event list.
+// Flatten stored docs (single events or batches) into a de-duplicated, ordered event list. An event is the
+// same fact only within its workspace (`eventKey`), so a sandbox copy never hides a live one (#303).
 export function flatten(docs: RawDoc[]): KernelEvent[] {
   const seen = new Map<string, KernelEvent>();
   for (const d of docs) {
     const doc = d.data as unknown as StoredDoc;
     if (!doc || typeof doc !== 'object') continue;
-    if (doc.kind === 'event' && doc.event?.id) seen.set(doc.event.id, doc.event);
+    if (doc.kind === 'event' && doc.event?.id) seen.set(eventKey(doc.event), doc.event);
     else if (doc.kind === 'batch' && Array.isArray(doc.events))
-      for (const e of doc.events) if (e?.id) seen.set(e.id, e);
+      for (const e of doc.events) if (e?.id) seen.set(eventKey(e), e);
   }
   return [...seen.values()].sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : 1));
 }
