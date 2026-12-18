@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { rankChecks, valueOfCheck } from '@/kernel/decisioncheck';
+import { decisionBands, rankChecks, valueOfCheck } from '@/kernel/decisioncheck';
 import type { PlanAction } from '@/kernel/ops';
 import { LEVER, type LeverKind } from '@/kernel/mitigate';
 
@@ -22,10 +22,11 @@ const fields = [
 function CheckMove({ move, threshold }: { move: PlanAction; threshold: number }) {
   const [input, setInput] = useState({ chance: '', overhead: '', replyMinutes: '', cutoffMinutes: '', response: '100', hit: '100', falseAlarm: '0' });
   const complete = fields.every(([key]) => input[key].trim() !== '');
-  const result = complete ? valueOfCheck(move, {
+  const assumptions = {
     chance: Number(input.chance), response: Number(input.response), hit: Number(input.hit), falseAlarm: Number(input.falseAlarm), overhead: Number(input.overhead),
     replyMinutes: Number(input.replyMinutes), cutoffMinutes: Number(input.cutoffMinutes),
-  }) : null;
+  };
+  const result = complete ? valueOfCheck(move, assumptions) : null;
   return (
     <div className="space-y-2 border-t border-line p-3">
       <p className="font-medium">{question[move.kind]}</p>
@@ -50,6 +51,18 @@ function CheckMove({ move, threshold }: { move: PlanAction; threshold: number })
               <p>Check first: on yes → {result.yes}, on no → {result.no} ({money(result.afterCheck)} estimated net benefit).</p>
               <p>If nobody replies by {input.replyMinutes} min, stop waiting. Best choice then: {result.fallback}.</p>
               <p>{result.breakEvenResponse === null ? 'A reply cannot improve this choice.' : result.breakEvenResponse > 100 ? 'Even a guaranteed reply cannot cover the cost.' : 'Break-even chance of a reply: ' + result.breakEvenResponse.toFixed(1) + '%.'}</p>
+              <details className="my-2 border-y border-line py-2">
+                <summary className="cursor-pointer font-medium">When would the decision change?</summary>
+                <p className="my-1 text-muted">Chance the prerequisite holds, tested at whole percentages only. All other assumptions stay fixed. At break-even, decide now.</p>
+                <dl>
+                  {decisionBands(move, assumptions).map(({ from, to, choice }) => (
+                    <div key={from} className="flex justify-between gap-2 py-1">
+                      <dt className="tnum">{from === to ? from + '%' : from + '–' + to + '%'}</dt>
+                      <dd>{choice}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </details>
               <p>Checking adds {money(result.net)} after costs. Break-even cost of checking and waiting: {money(result.gross)}.</p>
             </>
           )}
