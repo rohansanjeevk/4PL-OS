@@ -372,6 +372,7 @@ Newest first, a few lines each: what was done, what was left, what to do next.
 
 - **2026-12-18 · artifact** – #313 HiGHS for network design, checked in Claude's viewer. Next: #314 documents, #315 small models, #316 maps, #317 Excel, #318 3D models.
 - **2026-12-18 · artifact** – #312 DuckDB in the workbench, checked in Claude's viewer. Next: #313 HiGHS.
+- **2026-12-18 · agent team (omicron)** – #349 `gatetest`: the promotion gate's statistics, predicted step times and SLA due times, pinned as they are.
 - **2026-12-18 · agent team (omicron)** – #345 ARCHITECTURE kernel table, seams and self-evolution note checked against the code after #314–#317; README and the STATUS contract notes for those four already matched.
 - **2026-12-18 · agent team (nu)** – #344 ops room capacity: one edit no longer marks every resource entered; "Back to assumed capacity" added. `capacity.spec.ts` follows the edited row by name. Screen only; no events, no `KernelApi` change, no migration.
 - **2026-12-18 · agent team (nu)** – #341 empty states: Analytics exceptions by rule (note from the filtered data), Audit accruals and the rate card filter. Screen text only; no events, no `KernelApi` change, no migration.

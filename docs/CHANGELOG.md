@@ -15,6 +15,9 @@ Network design can prove its answer. "Prove the cheapest layout" solves the same
 Closes #312.
 
 The workbench can run on DuckDB, loaded only when chosen (about 8 MB, once per page). It gives full SQL: joins across tables, subqueries, WITH, window functions and DuckDB's own functions. It runs over the same role-filtered tables, plus CSV files dropped in, which stay in the page. DATE, WEEK, MONTH, HOURS and DAYS keep the built-in engine's meaning, so saved queries give the same answers on both. Each time the data or files change, a fresh in-memory database is built and loaded; then file and network access and extension downloads are switched off and the configuration is locked, so a query can read only those tables. Only one SELECT or WITH statement runs. The engine file (36 MB) is over the 32 MiB per-file limit, so it ships gzipped as `duckdb-eh.gz.wasm` (the artifact service serves .wasm but not .gz) and is unpacked with DecompressionStream. Checked in Claude's viewer. The built-in engine stays the default and the fallback; Parquet and Excel files are not read yet (Excel comes with #317).
+## Tests for the promotion gate, step times and SLA clocks (#349) (2026-12-18, agent team)
+
+Closes #349. New asserting `tests/logic/gatetest.ts`: `pairedConfidence`, `f1Confidence`, `requiredMargin`, `passes`, `lift` and `validateCode` in the frozen harness, `predictedAt` and the SLA due times. No behaviour changed.
 ## Architecture notes brought up to date (#345) (2026-12-18, agent team)
 
 Closes #345. `docs/ARCHITECTURE.md` now lists every kernel file (sheets, lanes map, search by meaning, the learned arrival-time model and 11 older ones), the seams table names the standalone providers, and the self-evolution note covers the final set. `THIRD_PARTY_NOTICES.md` gives the OCR data's current file name.
