@@ -1115,18 +1115,32 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     return writeEvent({ id: evtId('manual', claimId, step.type, t), aggregateId: claimId, shipmentId, claimId, ...step, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
   };
   const setWatch = (shipmentId: string, on: boolean) => writeEvent({ ...workEvent(`watch:${shipmentId}`), type: 'SHIPMENT_WATCH', watchId: shipmentId, on });
+  // A newly saved plan can be auto-approved before its store subscription fires.
+  const justSaved = useRef<{ plan: PlanState; workspace: typeof workspace } | null>(null);
+  const latestPlans = useRef(plans);
+  useEffect(() => {
+    latestPlans.current = plans;
+    const saved = justSaved.current;
+    if (saved && (saved.workspace !== workspace || plans.some((p) => p.id === saved.plan.id))) justSaved.current = null;
+  }, [plans, workspace]);
   const savePlan = useCallback(
     async (plan: Plan) => {
       const t = Date.now();
-      await writeEvent({ id: evtId('ops', plan.id), aggregateId: plan.id, shipmentId: '_ops', type: 'OPS_PLAN', plan: JSON.parse(JSON.stringify(plan)), occurredAt: t, recordedAt: t, source: 'system', actor: me } as KernelEvent);
+      const created = { id: evtId('ops', plan.id), aggregateId: plan.id, shipmentId: '_ops', type: 'OPS_PLAN', plan: JSON.parse(JSON.stringify(plan)), occurredAt: t, recordedAt: t, source: 'system', actor: me } as KernelEvent;
+      await writeEvent(created);
+      justSaved.current = { plan: projectPlans([created])[0], workspace };
     },
-    [writeEvent, me],
+    [writeEvent, me, workspace],
   );
   const decidePlan = useCallback(
     async (plan: Plan, approved: string[], auto: boolean) => {
+      if (workspace !== wsRef.current) throw new Error('Workspace changed. Reopen the plan.');
+      const current = latestPlans.current.find((p) => p.id === plan.id)
+        ?? (auto && justSaved.current?.workspace === workspace && justSaved.current.plan.id === plan.id ? justSaved.current.plan : null);
+      if (!current) throw new Error('Plan unavailable. Refresh before approving.');
       // acting alone is checked against the limits and earned kinds in the event log, not what the screen holds (#247)
       const alone = auto ? { limits: projectLimits(events), earned: earnedKinds(standings(acceptance(decidedMoves(plans, events)), reviews.values(), projectBars(events))) } : undefined;
-      const d = decisionEvents(plan, approved, shipments, exceptions, me, auto, Date.now(), alone);
+      const d = decisionEvents(current, approved, shipments, exceptions, me, auto, Date.now(), alone);
       for (const e of d.events) await writeEvent(e);
       const moves = d.moves,
         n = d.exceptions;
@@ -1134,7 +1148,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       return { moves, exceptions: n };
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [writeEvent, me, shipments, exceptions, events, plans, reviews],
+    [writeEvent, me, shipments, exceptions, events, plans, reviews, workspace],
   );
 
   const triggerWorldEvent = useCallback(

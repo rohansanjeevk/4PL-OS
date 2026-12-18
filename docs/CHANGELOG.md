@@ -90,6 +90,10 @@ Closes #297. The test waits for all 32 sample orders, then tries the container a
 
 #282 keeps the filing warning visible even when notice is overdue. Urgent counts each claim once.
 
+## Partial approvals (2026-12-18, Codex)
+
+#302 applies the plan budget to all moves approved so far, including automatic approvals.
+
 ## Decision sensitivity (2026-12-18, Codex)
 
 #273 shows where a draft plan recommendation changes across whole percentages without changing the operator’s estimate.
