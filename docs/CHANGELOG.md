@@ -4,7 +4,7 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 ## Lanes map: the map box has its height again (#366) (2026-12-18, artifact)
 
-Closes #366. MapLibre's stylesheet sets `.maplibregl-map` to `position: relative`, which overrode the host's `absolute inset-0` and could leave the map 0 px tall: a blank pane beside the lane list. The host's position is now inline, and the browser test checks the map fills its pane.
+Published artifact version: `1797609108-da53`. Closes #366. MapLibre's stylesheet sets `.maplibregl-map` to `position: relative`, which overrode the host's `absolute inset-0` and could leave the map 0 px tall: a blank pane beside the lane list. The host's position is now inline, and the browser test checks the map fills its pane.
 ## Loose ends from the live AI run (#364) (2026-12-18, artifact)
 
 Published artifact version: `1797604283-03c4`. Closes #364. On the standalone site the Gmail controls (escalation, dispute, tender email, ops room notices, Intake's Gmail panel) are off and say Gmail works in the Claude version, instead of failing on click. The ops room says which net benefit to go by: the twin's forecast with the moves run together; the added-up sum is only how the moves were picked. A plan decided alone before the room recorded its spend is now listed under "Moves that acted alone" (without a cost), and a plan closed alone with nothing ordered says so. Evolution's generated world counted late with its own thresholds; it now uses the measures' on-time rule. The briefing's Claude wording already resets only when its figures change, which is right, so it is unchanged.

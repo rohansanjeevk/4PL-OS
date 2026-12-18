@@ -308,6 +308,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797609108-da53` | `f934c74` | 2026-12-18 | Lanes map height (#366) |
 | `1797604283-03c4` | `8e2b3a2` | 2026-12-18 | Loose ends from the live AI run (#364) |
 | `1797602544-2ee6` | `11b4b34` | 2026-12-18 | Live AI fixes; first publish of changed files only (#6) |
 | `1797599813-4c9c` | `201ecd5` | 2026-12-18 | 0.79.0: DuckDB, HiGHS, workers, small models, Excel import/export, 3D models, OCR SIMD only (#359) |
