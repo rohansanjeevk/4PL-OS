@@ -58,6 +58,10 @@ Closes #297. The test waits for all 32 sample orders, then tries the container a
 
 #289: Intake's sample carrier files and sample email are offered only when the workspace can simulate, so no made-up actual time or arrival date is put on a live shipment; `live.spec.ts` checks Live.
 
+## CI described as it runs (2026-12-18, agent team)
+
+#293: CLAUDE.md names the five required checks and the Backend job, which runs on every pull request but is not required.
+
 ## Decision sensitivity (2026-12-18, Codex)
 
 #273 shows where a draft plan recommendation changes across whole percentages without changing the operator’s estimate.

@@ -23,7 +23,9 @@ Read `docs/ARCHITECTURE.md` before changing the kernel.
 - `pnpm test:browser` – Playwright tests (`tests/browser/*.spec.ts`) against `bundle.html`; the older
   `tests/browser/smoke*.py` walk-throughs print rather than assert (`python3 tests/browser/smoke6.py`)
 - CI (`.github/workflows/ci.yml`) runs type check, unit tests, build, artifact bundle and browser tests on
-  every pull request and push to `main`. README "Test it" has the local commands
+  every pull request and push to `main`; those five are the required checks. A sixth job, Backend
+  (`pnpm test:backend` and the sign-in test against a local Supabase), runs too but is not required.
+  README "Test it" has the local commands
 
 ## Rules that hold everywhere
 
