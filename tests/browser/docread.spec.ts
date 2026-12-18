@@ -52,7 +52,9 @@ test('a POD photo by OCR and an invoice PDF by its text, read by rules and confi
   // the readers came from the folder
   for (const f of ['vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'vendor/tesseract/tesseract.min.js', 'vendor/tesseract/worker.min.js', 'vendor/tesseract/eng.traineddata.gz.wasm'])
     expect(site.requests.some((r) => r.endsWith(f)), `${f} served from the folder`).toBe(true);
-  expect(site.requests.some((r) => /tesseract-core-(simd-)?lstm\.wasm\.js$/.test(r)), 'a Tesseract core served from the folder').toBe(true);
+  expect(site.requests.some((r) => /tesseract-core-(simd-)?lstm\.js$/.test(r)), 'a Tesseract core loader served from the folder').toBe(true);
+  // its WebAssembly as a binary file beside it (#336), not base64 inside the script
+  expect(site.requests.some((r) => /tesseract-core-(simd-)?lstm\.wasm$/.test(r)), 'a Tesseract core WebAssembly served from the folder').toBe(true);
   const hosts = app.outside.map((u) => new URL(u).hostname);
   expect(hosts.filter((h) => !ALLOWED_HOSTS.includes(h)), 'no outside host besides the allowed ones').toEqual([]);
   expect(app.errors).toEqual([]);

@@ -20,8 +20,9 @@ export const VENDOR_PATHS = {
   // a small starter for worker.min.js: the model is published as eng.traineddata.gz.wasm (the artifact service refuses
   // .gz files, #326) and the starter sends Tesseract's request for the .gz name there
   tesseractWorker: 'vendor/tesseract/worker-start.js',
-  coreSimd: 'vendor/tesseract/tesseract-core-simd-lstm.wasm.js',
-  core: 'vendor/tesseract/tesseract-core-lstm.wasm.js',
+  // each loader fetches its .wasm (same name) from beside it; the worker runs from its own file, so the path resolves there
+  coreSimd: 'vendor/tesseract/tesseract-core-simd-lstm.js',
+  core: 'vendor/tesseract/tesseract-core-lstm.js',
   lang: 'vendor/tesseract', // eng.traineddata.gz.wasm inside (requested as eng.traineddata.gz)
 } as const;
 

@@ -122,7 +122,7 @@ ok('the sample PDF has a header, its text and a cross-reference table where it s
 
 // ---------- the files ship in the folder, by the paths the page loads ----------
 const shipped = new Set(VENDOR.map(([to]) => to));
-const needed = [VENDOR_PATHS.pdf, VENDOR_PATHS.pdfWorker, VENDOR_PATHS.tesseract, VENDOR_PATHS.tesseractWorker, VENDOR_PATHS.coreSimd, VENDOR_PATHS.core, `${VENDOR_PATHS.lang}/eng.traineddata.gz.wasm`, 'vendor/tesseract/worker.min.js'];
+const needed = [VENDOR_PATHS.pdf, VENDOR_PATHS.pdfWorker, VENDOR_PATHS.tesseract, VENDOR_PATHS.tesseractWorker, VENDOR_PATHS.coreSimd, VENDOR_PATHS.core, VENDOR_PATHS.coreSimd.replace(/\.js$/, '.wasm'), VENDOR_PATHS.core.replace(/\.js$/, '.wasm'), `${VENDOR_PATHS.lang}/eng.traineddata.gz.wasm`, 'vendor/tesseract/worker.min.js'];
 ok('every file the page loads is copied into the folder', needed.every((p) => shipped.has(p)), needed.filter((p) => !shipped.has(p)).join(', '));
 ok('every copied file exists', VENDOR.every(([, from]) => existsSync(from.startsWith('scripts/') ? from : `node_modules/${from}`)));
 ok('no CDN is on the allowed list for them', !ALLOWED_HOSTS.some((h) => /cdnjs|jsdelivr|unpkg/.test(h)));

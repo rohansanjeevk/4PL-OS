@@ -11,6 +11,10 @@ Closes #315.
 - **Sizes, none on the first screen:** the model 21.9 MiB, the runtime's WebAssembly 14.2 MiB, its script and loader 77 KB, the vocabulary 226 KB. The artifact folder's vendored files grow from 12.1 MB to 48.5 MB.
 - The model's bytes come from the npm package `@clay-design-system/embeddings` 0.24.1 (its Node runtime is dropped by a `pnpm-workspace.yaml` override); `scripts/vendor.mjs` refuses them unless their SHA-256 matches the file Hugging Face publishes for Xenova/all-MiniLM-L6-v2 (`onnx/model_int8.onnx`).
 - Tests: `tests/logic/meaningtest.ts` (runs the real model under Node: a paraphrase with no shared word is found), `tests/logic/learnedetatest.ts`, `tests/browser/smallmodels.spec.ts`.
+## Artifact folder: OCR cores as binary WebAssembly (#336) (2026-12-18, agent team)
+
+Closes #336. The two Tesseract cores (with and without SIMD) are copied as a small loader and a binary `.wasm` each instead of `.wasm.js` scripts carrying the WebAssembly as base64: about 1.8 MiB less in the folder, both cores kept.
+
 ## Check the load after each delivery (#327)
 
 Orders → Loading → 3D loading plan shows the remaining weight, centre of gravity and axle or container checks for each onward leg. Select a stop to inspect what stays on board, then show the full load again. The simulation assumes no rearrangement.
