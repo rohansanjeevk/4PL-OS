@@ -1,5 +1,6 @@
 // Checks the artifact folder that `pnpm build:artifact` writes (#309), as Claude needs it:
-// - index.html at the top, at most 256 files, none over 32 MiB, at most 64 MiB in all (#357), no name starting with
+// - index.html at the top, at most 256 files, none over 32 MiB, at most FOLDER_BUDGET (150 MiB) in all (#357, #361; it is published in parts by
+//   scripts/publish-plan.mjs), no name starting with
 //   _ or . (the publishing limits);
 // - every file ends in an extension the artifact service serves (#359: .drc and .ktx2 were refused);
 // - every file the page or its scripts refer to is in the folder, by a relative path (Claude serves the
@@ -11,7 +12,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { ALLOWED_HOSTS, LINK_ONLY_HOSTS } from './bundle-hosts.mjs';
-import { folderOverLimit } from './bundle-limit.mjs';
+import { folderOverLimit, publishPlan } from './bundle-limit.mjs';
 import { VENDOR } from './vendor.mjs';
 
 const dir = process.argv[2] ?? 'artifact';
@@ -46,7 +47,7 @@ const kb = (n) => `${Math.round(n / 1024).toLocaleString('en')} KB`;
 const folder = folderOverLimit(files.map((f) => ({ name: f.split('\\').join('/'), size: statSync(join(dir, f)).size })));
 if (folder.over)
   problems.push(
-    `${kb(folder.total)} in all: at most ${kb(folder.limit)} (64 MiB) can be published, ${kb(-folder.headroom)} over. Largest files: ${folder.largest.map((f) => `${f.name} (${kb(f.size)})`).join(', ')}`,
+    `${kb(folder.total)} in all: at most ${kb(folder.limit)} (64 MiB) is the folder budget (bundle-limit.mjs), ${kb(-folder.headroom)} over. Largest files: ${folder.largest.map((f) => `${f.name} (${kb(f.size)})`).join(', ')}`,
   );
 
 for (const [to] of VENDOR) if (!have.has(to)) problems.push(`${to} is missing: build:artifact copies it with scripts/vendor.mjs`);
@@ -94,5 +95,5 @@ if (problems.length) {
   process.exit(1);
 }
 console.log(
-  `${dir}/ is ready to publish: ${files.length} files, ${kb(total)} in all (${kb(folder.headroom)} under the 64 MiB limit), ${kb(start)} before the first screen; outside hosts allowed: ${ALLOWED_HOSTS.join(', ')}`,
+  `${dir}/ is ready to publish: ${files.length} files, ${kb(total)} in all (${kb(folder.headroom)} under the 150 MiB folder budget, ${publishPlan(files.map((f) => ({ name: f.split('\\').join('/'), size: statSync(join(dir, f)).size }))).batches.length} publish calls), ${kb(start)} before the first screen; outside hosts allowed: ${ALLOWED_HOSTS.join(', ')}`,
 );

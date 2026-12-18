@@ -73,7 +73,9 @@ The same source is published as a Claude artifact and runs standalone. Keep both
 
 Artifact constraints to respect in shared code:
 
-- The artifact is **a folder of files** (#309), published together: at most 256 files, 32 MiB each. Claude
+- The artifact is **a folder of files** (#309): at most 256 files, 32 MiB each, and at most 64 MiB in one publish call,
+  so it goes up in parts (`node scripts/publish-plan.mjs`, #361). `check:bundle` holds the whole folder to a 150 MiB
+  budget; only extensions the service serves are allowed (a binary fetched as bytes ships as `.wasm`, #359). Claude
   serves it under a sub-path, so every reference must be relative (Parcel's `--public-url ./` does this).
 - **A new top-level screen loads on demand**: add it to `src/ui/screens.tsx`, not as a static import in
   `Shell.tsx`. Inside a screen, a heavy part used by few people (a 3D view, a big library) can be
@@ -123,7 +125,8 @@ are the only things they have in common.
 - **Contracts:** a new event type, a changed seam or a changed `KernelApi` member is recorded under
   "What the other session must know" in `docs/STATUS.md`.
 - **Publishing:** only the artifact session publishes. It builds from a clean `main` with
-  `pnpm build:artifact`, publishes every file in `artifact/` (replacing the previous set), and records the version in `docs/STATUS.md`,
+  `pnpm build:artifact`, publishes every file in `artifact/` in the calls `node scripts/publish-plan.mjs --current <paths.json>` lists
+  (patch mode, `index.html` in the last call, then `remove` the stale files), and records the version in `docs/STATUS.md`,
   `docs/CHANGELOG.md` and the commit message. The code session must leave `pnpm build:artifact` working.
 - Record each finished slice in `docs/CHANGELOG.md`.
 - **Keep `README.md` current.** It is the repository's front page and describes both forms of the product.

@@ -29,6 +29,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- **2026-12-18 · artifact** – #361: the 64 MiB limit is per publish call, not per artifact. The folder budget in `check:bundle` is now 150 MiB (`FOLDER_BUDGET` in `scripts/bundle-limit.mjs`; 167 MB was tested). Publishing: `node scripts/publish-plan.mjs --current <paths.json>` gives the calls in order and the files to remove. Large artifacts may get no automatic gallery picture; a thumbnail can be set from the Share menu.
 - **2026-12-18 · artifact** – #359: the artifact service serves only some extensions; `.drc`, `.ktx2`, `.gz` and `.onnx` are refused. A binary the page fetches as bytes ships with a `.wasm` name (`truck.drc.wasm`, `paint.ktx2.wasm`). `check:bundle` lists the served extensions (`SERVED` in `scripts/check-bundle.mjs`) and fails on anything else.
 - #327 (Codex) adds `onwardLoads` in `pack3d.ts`. The 3D loading view reuses `measureStacks` after each delivery with cargo left in its planned position. Read only, no events, seam or KernelApi changes.
 
