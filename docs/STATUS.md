@@ -342,6 +342,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-18 · Codex** – #271 validates claim amounts in Claims and before writing events. No event or API shape changes.
 - **2026-12-18 · Codex** – #269 adds optional response percentage to CheckInputs, default 100. Ready results include fallback and breakEvenResponse. No event or approval changes.
 - **2026-12-18 · Codex** – #267 adds optional hit and falseAlarm percentages to CheckInputs. Perfect replies remain the default. No event or approval changes.
 - **2026-12-18 · Codex** – #259 adds an Urgent filter in Audit → Claims using the existing claim clocks. Detail and form fields follow the visible claim. No event or seam changes.

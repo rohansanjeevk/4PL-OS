@@ -1,3 +1,4 @@
+import { claimAmount } from '@/kernel/claimamount';
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, PARTY, MODE_LABEL } from '@/kernel/ref';
@@ -96,6 +97,7 @@ function ClaimPanel({ c, onShip, onClosed }: { c: ClaimState; onClosed: () => vo
   const ck = clockOf(c, k.now);
   const [ref, setRef] = useState('');
   const [rec, setRec] = useState('');
+  const recovery = claimAmount(rec, true);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const run = async (f: () => Promise<void>) => {
@@ -182,10 +184,11 @@ function ClaimPanel({ c, onShip, onClosed }: { c: ClaimState; onClosed: () => vo
           <div className="flex flex-wrap items-end gap-2 border-t border-line pt-2">
             <label className="text-[12px] text-muted">
               Recovered ({c.ccy})
-              <input className={cx(field, 'tnum mt-0.5 block w-28')} inputMode="decimal" value={rec} onChange={(e) => setRec(e.target.value)} />
+              <input className={cx(field, 'tnum mt-0.5 block w-28')} inputMode="decimal" aria-invalid={!!rec && recovery === null} value={rec} onChange={(e) => setRec(e.target.value)} />
+              {rec && recovery === null && <span role="alert">Enter zero or a positive amount with up to two decimal places.</span>}
             </label>
             <input className={cx(field, 'w-56')} placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} aria-label="Settlement note" />
-            <Btn kind="line" disabled={busy || !(Number(rec) >= 0) || rec.trim() === ''} onClick={() => run(() => k.claimStep(c.id, c.shipmentId, { type: 'CLAIM_SETTLED', recovered: Number(rec), ccy: c.ccy, note: note.trim() || undefined }).then(onClosed))}>
+            <Btn kind="line" disabled={busy || recovery === null} onClick={() => run(() => k.claimStep(c.id, c.shipmentId, { type: 'CLAIM_SETTLED', recovered: recovery!, ccy: c.ccy, note: note.trim() || undefined }).then(onClosed))}>
               Record settlement
             </Btn>
             <Btn disabled={busy} onClick={() => run(() => k.claimStep(c.id, c.shipmentId, { type: 'CLAIM_CLOSED', outcome: 'rejected', note: note.trim() || undefined }).then(onClosed))}>
@@ -223,7 +226,8 @@ export function OpenClaim({ s, x, kind: kind0, onClose, onOpened }: { s: Shipmen
   const [busy, setBusy] = useState(false);
   const leg = s.legs.find((l) => l.seq === legSeq)!;
   const lim = limitsFor(leg.mode, kind, LOC[leg.from]?.country !== LOC[leg.to]?.country);
-  const valid = Number(amount) > 0 && desc.trim().length > 3 && (!own || (Number(nd) > 0 && Number(bd) > 0));
+  const claimedAmount = claimAmount(amount);
+  const valid = claimedAmount !== null && desc.trim().length > 3 && (!own || (Number(nd) > 0 && Number(bd) > 0));
   return (
     <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/35 p-4 md:p-10" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div role="dialog" aria-label="Open a claim" className="w-full max-w-[640px] rounded-[6px] border border-line bg-panel shadow-xl">
@@ -263,7 +267,8 @@ export function OpenClaim({ s, x, kind: kind0, onClose, onOpened }: { s: Shipmen
                     <option key={v}>{v}</option>
                   ))}
                 </select>
-                <input className={cx(field, 'tnum w-28')} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Amount claimed" />
+                <input className={cx(field, 'tnum w-28')} inputMode="decimal" aria-invalid={!!amount && claimedAmount === null} value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Amount claimed" />
+                {amount && claimedAmount === null && <span role="alert">Enter a positive amount with up to two decimal places.</span>}
               </span>
             </label>
           </div>
@@ -294,7 +299,7 @@ export function OpenClaim({ s, x, kind: kind0, onClose, onOpened }: { s: Shipmen
             onClick={async () => {
               setBusy(true);
               try {
-                const id = await k.openClaim({ shipmentId: s.id, legSeq, partyId: leg.partyId, kind, amount: Number(amount), ccy, description: desc.trim(), exceptionId: x?.id, from: x ? 'exception' : kind === 'shortage' && short.length ? 'receipt' : 'manual', noticeDays: own ? Number(nd) : undefined, barDays: own ? Number(bd) : undefined });
+                const id = await k.openClaim({ shipmentId: s.id, legSeq, partyId: leg.partyId, kind, amount: claimedAmount!, ccy, description: desc.trim(), exceptionId: x?.id, from: x ? 'exception' : kind === 'shortage' && short.length ? 'receipt' : 'manual', noticeDays: own ? Number(nd) : undefined, barDays: own ? Number(bd) : undefined });
                 onOpened?.(id);
                 onClose();
               } finally {

@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Claim amounts (2026-12-18, Codex)
+
+#271 accepts Indian and international comma grouping, rejects invalid claim and recovery amounts and keeps zero recovery valid.
+
 ## Missing replies (2026-12-18, Codex)
 
 #269 shows the best fallback when nobody responds by the chosen stop time and how likely a reply must be to cover checking costs.
