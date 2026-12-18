@@ -7,6 +7,11 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 Closes #312.
 
 The workbench can run on DuckDB, loaded only when chosen (about 8 MB, once per page). It gives full SQL: joins across tables, subqueries, WITH, window functions and DuckDB's own functions. It runs over the same role-filtered tables, plus CSV files dropped in, which stay in the page. DATE, WEEK, MONTH, HOURS and DAYS keep the built-in engine's meaning, so saved queries give the same answers on both. Each time the data or files change, a fresh in-memory database is built and loaded; then file and network access and extension downloads are switched off and the configuration is locked, so a query can read only those tables. Only one SELECT or WITH statement runs. The engine file (36 MB) is over the 32 MiB per-file limit, so it ships gzipped as `duckdb-eh.gz.wasm` (the artifact service serves .wasm but not .gz) and is unpacked with DecompressionStream. Checked in Claude's viewer. The built-in engine stays the default and the fallback; Parquet and Excel files are not read yet (Excel comes with #317).
+## 0.73.0 · Simulations in background workers (2026-12-18)
+
+Closes #311.
+
+Heavy simulations run in a pool of background workers (`kernel/workers.ts`, up to four), so screens stay responsive and independent runs go in parallel. They include the warehouse twin's day and what-ifs, slotting's two days side by side, the automated warehouse's seeded hours and what-ifs, and the worst-outage search, now with several machines at once. The tasks are plain functions listed in `kernel/work/tasks.ts`; with no workers (tests, a worker that fails to start) the same function runs on the main thread, so figures are identical either way. The stress test's beam search stays on the main thread for now (it walks a model that is not plain data).
 
 ## 0.72.0 · The artifact as a folder; screens load when opened (2026-12-18)
 
