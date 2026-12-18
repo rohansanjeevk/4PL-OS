@@ -4,7 +4,7 @@ import { casesFrom } from '@/kernel/precedent';
 import { corpus, keywordSearch, meaningSearch, textKey, type DocKind, type Hit } from '@/kernel/meaning';
 import { loadEmbedder, MODEL_MB, MODEL_NAME, type Embedder } from '@/kernel/meaningload';
 import { useUi } from './Shell';
-import { Btn, cx } from './bits';
+import { Btn, cx, useDialog } from './bits';
 
 const KIND: Record<DocKind, string> = { shipment: 'Shipment', exception: 'Exception', case: 'Past case' };
 // vectors are kept for the page's life, one per text, so a second search costs only the query
@@ -13,6 +13,7 @@ const vectors = new Map<string, Float32Array>();
 /** Search by meaning (#315): shipments, exceptions and past cases, found by what the words mean. Keyword search is
  *  shown until the model is loaded, and whenever it cannot be. */
 export function MeaningSearch({ initial, onClose }: { initial: string; onClose: () => void }) {
+  const dialog = useDialog(onClose); // focus stays inside, Escape closes, focus returns (#347)
   const k = useKernel();
   const ui = useUi();
   const [q, setQ] = useState(initial);
@@ -70,7 +71,7 @@ export function MeaningSearch({ initial, onClose }: { initial: string; onClose: 
   const by = meaning ? 'meaning' : 'keywords';
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 pt-[8vh]" onClick={onClose}>
-      <div className="flex max-h-[84vh] w-[min(760px,96vw)] flex-col overflow-hidden rounded-[6px] border border-line bg-raise shadow-2xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Search by meaning">
+      <div className="flex max-h-[84vh] w-[min(760px,96vw)] flex-col overflow-hidden rounded-[6px] border border-line bg-raise shadow-2xl" onClick={(e) => e.stopPropagation()} ref={dialog} tabIndex={-1} aria-modal="true" role="dialog" aria-label="Search by meaning">
         <form
           className="flex items-center gap-2 border-b border-line px-3"
           onSubmit={(e) => {
