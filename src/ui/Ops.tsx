@@ -14,6 +14,7 @@ import type { Incident } from '@/kernel/radar';
 import { Btn, cx } from './bits';
 import { rel } from './format';
 import { sevDot } from './RadarBits';
+import { DecisionCheck } from './DecisionCheck';
 import { useDemoCmd } from './demoBus';
 import { planAccuracy, reviewPlan, REVIEW_AFTER_D, VERDICT_LABEL, type PlanReview } from '@/kernel/review';
 
@@ -590,6 +591,7 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
       <div className="text-[11.5px] text-muted">Forecast by the digital twin over 400 simulated futures, with and without the moves. {plan.options} possible moves were priced.</div>
 
       {plan.selection && plan.actions.length > 0 && <Chosen sel={plan.selection} />}
+      {!done && <DecisionCheck key={plan.id} actions={plan.actions} sandbox={k.workspace === 'sandbox'} />}
       {plan.resources && plan.resources.length > 0 && <Capacity plan={plan} onCapacity={onCapacity} canReconvene={canReconvene && !plan.decided} />}
       {(plan.candidates?.length ?? 0) > 0 && <TradeOff plan={plan} />}
 
