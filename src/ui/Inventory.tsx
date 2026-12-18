@@ -4,7 +4,7 @@ import { LOC, LOCATIONS } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { ordersByShipment, type Forecast } from '@/kernel/stock';
 import { fitSteps, runTwin } from '@/kernel/twin';
-import { CAPACITY_WINDOW_D, HORIZON_D, MIN_COVER_D, actionErrors, projectInventory, sampleStock, suggest, type Position, type StockAction } from '@/kernel/inventory';
+import { CAPACITY_WINDOW_D, HORIZON_D, MIN_COVER_D, actionErrors, shipmentImpact, projectInventory, sampleStock, suggest, type Position, type StockAction } from '@/kernel/inventory';
 import { Btn, cx, Empty } from './bits';
 import { day } from './format';
 import { Def } from './Explore';
@@ -140,6 +140,8 @@ export function InventoryView() {
               )}
             </span>
           </div>
+
+          <ShipmentImpact positions={inv.positions} now={now} onShip={(id) => ui.select(id)} />
 
           <h3 className="mt-5 text-[13px] font-semibold">What to move or order</h3>
           {ideas.length === 0 && inv.actions.length === 0 ? (
@@ -359,5 +361,45 @@ export function InventoryView() {
         <span className="text-muted">A count replaces the position from now; receipts and dispatches adjust it.</span>
       </div>
     </div>
+  );
+}
+
+function ShipmentImpact({ positions, now, onShip }: { positions: Position[]; now: number; onShip: (id: string) => void }) {
+  const [selected, select] = useState('');
+  const [delay, change] = useState('48');
+  const shipments = new Map(positions.flatMap((p) => p.inbound.map((a) => [a.sid, a.ref] as const)));
+  const sid = shipments.has(selected) ? selected : shipments.keys().next().value ?? '';
+  const hours = delay.trim() ? Number(delay) : NaN;
+  const rows = shipmentImpact(positions, sid, hours, now);
+  const until = (d: number) => d >= HORIZON_D ? 'No shortage within ' + HORIZON_D + ' days' :
+    d <= 0 ? 'Now' : 'In ' + (d * 24).toFixed(1) + ' h';
+  return (
+    <details className="mt-4 rounded border border-line bg-panel p-3 text-[12px]">
+      <summary className="cursor-pointer font-semibold">Shipment dependencies · What if an inbound delivery slips?</summary>
+      <p className="my-2 text-muted">Simulated delay across all sites. Uses current demand rates and central arrival estimates. No stock is moved or reserved.</p>
+      {!sid ? <p>No confirmed inbound lines to model.</p> : <>
+        <div className="flex flex-wrap items-end gap-3">
+          <label>Inbound shipment<select className={cx(input, 'block')} value={sid} onChange={(e) => select(e.target.value)}>
+            {[...shipments].map(([id, ref]) => <option key={id} value={id}>{ref}</option>)}
+          </select></label>
+          <label>Extra delay (hours)<input className={cx(input, 'block w-28')} type="number" min="0" max={HORIZON_D * 24} value={delay} onChange={(e) => change(e.target.value)} /></label>
+          <button className="underline" onClick={() => onShip(sid)}>Open shipment</button>
+        </div>
+        {!rows.length && <p role="alert">Enter a delay from 0 to {HORIZON_D * 24} hours.</p>}
+        {rows.map(({ p, lines, impact }) => (
+          <div key={p.key} className="mt-3 border-t border-line pt-2">
+            <b>{place(p.site)} · {p.sku}</b> {p.description}
+            {lines.map((l, i) => <p key={i}>{l.po || 'No purchase order reference'} · {l.qty} units · {l.basis === 'twin' ? 'Twin' : 'ETA'} with delay {day(l.at)}
+              {l.needBy != null && <> · Needed {day(l.needBy)} · {l.at > l.needBy ? 'Late' : 'On time'}</>}</p>)}
+            {!impact ? <p>Stockout unknown. Check the stock count and usage history.</p> : <>
+              <p>First stockout · {until(impact.before)} → <b>{until(impact.after)}</b></p>
+              <p>Peak shortfall over the next {impact.end.toFixed(1)} days · {impact.beforeGap} → <b>{impact.gap} units</b></p>
+              {impact.gap > 0 && <p className="text-amber">Possible sources after reservations and 30 days of cover · {impact.sources.map((q) => place(q.site) + ' (' + q.units + ' units)').join(', ') || 'None verified'}</p>}
+            </>}
+          </div>
+        ))}
+        <p className="mt-2 text-muted">Shortfalls run through the delayed arrival or {HORIZON_D} days, whichever comes first. Source balances may be shared across shortages. Check ownership, lead time and capacity before arranging a transfer.</p>
+      </>}
+    </details>
   );
 }
