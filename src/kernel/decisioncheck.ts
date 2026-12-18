@@ -4,7 +4,7 @@ type Move = { id: string; avoidedInr: number; costInr: number };
 
 export const CHECK_DEFINITION = {
   name: 'Value of checking a recovery move',
-  definition: 'A move costs C even if a prerequisite fails. It avoids estimated loss B only if the prerequisite holds (chance p). The better immediate choice is worth max(0, pB − C). A reliable answer before paying is worth p × max(0, B − C) before the cost of checking and waiting. Their difference peaks at p = C/B when B exceeds C. For imperfect replies, weight the best choice after each reply by its probability using the assumed true and false confirmation rates. Multiply the gain from a reply by the chance of hearing back before the stop time. Silence leaves the immediate choice available. Checking costs apply either way. Break-even response probability is overhead divided by the gain from a reply. Each move is assessed alone. These are scenarios, not measured savings.',
+  definition: 'A move costs C even if a prerequisite fails. It avoids estimated loss B only if the prerequisite holds (chance p). The better immediate choice is worth max(0, pB − C). A reliable answer before paying is worth p × max(0, B − C) before the cost of checking and waiting. Their difference peaks at p = C/B when B exceeds C. For imperfect replies, weight the best choice after each reply by its probability using the assumed true and false confirmation rates. Multiply the gain from a reply by the chance of hearing back before the stop time. Silence leaves the immediate choice available. Checking costs apply either way. Break-even response probability is overhead divided by the gain from a reply. Sensitivity groups adjacent whole percentages with the same choice, holding other inputs fixed. Each move is assessed alone. These are scenarios, not measured savings.',
 };
 
 /** Rank by the largest possible value of a perfect answer, without guessing p. */
@@ -58,4 +58,20 @@ export function valueOfCheck(move: Move, inputs: CheckInputs) {
   const net = gross - overhead;
   return { status: 'ready' as const, slack, fallback, breakEvenResponse, yes: yes.choice, no: no.choice, immediate, now, gross, net, afterCheck: now + net,
     worthChecking: Math.round(net * 100) > 0 };
+}
+
+/** Sample the same decision rule without rounding the operator's own estimate. */
+export function decisionBands(move: Move, inputs: CheckInputs) {
+  const bands: { from: number; to: number; choice: string }[] = [];
+  if (valueOfCheck(move, inputs)?.status !== 'ready') return bands;
+  for (let chance = 0; chance <= 100; chance++) {
+    const r = valueOfCheck(move, { ...inputs, chance });
+    if (r?.status !== 'ready') return [];
+    const choice = r.worthChecking ? 'Check first' : r.fallback === 'either' ? 'Skip or commit' :
+      r.fallback === 'commit' ? 'Commit now' : 'Skip';
+    const last = bands[bands.length - 1];
+    if (last?.choice === choice) last.to = chance;
+    else bands.push({ from: chance, to: chance, choice });
+  }
+  return bands;
 }

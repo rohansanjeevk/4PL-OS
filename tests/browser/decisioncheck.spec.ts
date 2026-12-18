@@ -25,8 +25,12 @@ test('a draft recovery plan compares checking first with deciding now', async ({
   await expect(row).toContainText('20 min left');
   await expect(row).toContainText('Break-even cost');
   await expect(main).toContainText('Awaiting your decision');
+  await row.getByText('When would the decision change?').click();
+  await expect(row.locator('dl')).toContainText('Commit now');
+  await expect(row.locator('dl')).toContainText('Skip');
   const response = row.getByLabel('Chance of a reply by then');
   await response.fill('0');
+  await expect(row.locator('dl')).not.toContainText('Check first');
   await expect(row).toContainText('If nobody replies by 10 min');
   await expect(row).toContainText('Checking adds no net value');
   await response.fill('100');

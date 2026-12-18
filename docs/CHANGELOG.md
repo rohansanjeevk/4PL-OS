@@ -7,6 +7,19 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 Closes #262.
 
 - Guided tours: a tour of its own for analytics (KPI tree, digests, what changed, explaining a change and what explains a measure, data quality, forecasts, targets, peers, prediction quality with arrival ranges, the workbench, the process map and boards), with the analytics stops that had landed in the Money tour moved there. New stops for the daily briefing, team workload, handling instructions, returns, the scenario room, the worst case, network design, the trade-off, what people approve, stock and transport cost and feed keys; the loading stop now covers 3D packing, container choice and load securing. 108 stops, every one checked by the guide test.
+## Shared store loads in small pages (2026-12-18, channel thread)
+
+Closes #274. The hosted site lost its data on Dec 18 when the 1,000-row events load ran past Postgres' 8 second limit.
+
+- The Supabase provider loads 200 documents per request, each page starting after the last id read, and halves a page that still times out
+- A load that fails because the store did not answer or was busy is tried again after 1, 2, 4 … up to 30 seconds; the note says it is trying again and clears once a load comes back
+- Fix: a refusal from row-level security was mapped twice and showed as "unavailable"
+- `storeloadtest`: 23 assertions
+
+## Decision sensitivity (2026-12-18, Codex)
+
+#273 shows where a draft plan recommendation changes across whole percentages without changing the operator’s estimate.
+
 ## Claim amounts (2026-12-18, Codex)
 
 #271 accepts Indian and international comma grouping, rejects invalid claim and recovery amounts and keeps zero recovery valid.
