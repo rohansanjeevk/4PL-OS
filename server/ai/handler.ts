@@ -109,8 +109,7 @@ export async function callClaude(env: Env, req: AiRequest, model: string, signal
     ...(req.images ?? []).map((i) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: i.mediaType as (typeof IMAGE_TYPES)[number], data: i.data } })),
     { type: 'text' as const, text: req.prompt },
   ];
-  const msg = await client.beta.messages
-    .stream(
+  const stream = client.beta.messages.stream(
       {
         model,
         max_tokens: req.maxTokens ?? 16_000,
@@ -121,13 +120,33 @@ export async function callClaude(env: Env, req: AiRequest, model: string, signal
         messages: [{ role: 'user', content }],
       },
       { signal },
-    )
-    .finalMessage();
+    );
+  let msg: Anthropic.Beta.BetaMessage;
+  try {
+    msg = await stream.finalMessage();
+  } catch (e) {
+    // a call that stops part way (the page closed, the connection dropped) has still used tokens: say how many (#6)
+    const u = stream.currentMessage?.usage;
+    if (u && e && typeof e === 'object') (e as { usage?: unknown }).usage = partialUsage(u);
+    throw e;
+  }
   const input_tokens = msg.usage.input_tokens + (msg.usage.cache_read_input_tokens ?? 0) + (msg.usage.cache_creation_input_tokens ?? 0);
   const output_tokens = msg.usage.output_tokens;
   const text = msg.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
   return { status: msg.stop_reason === 'refusal' ? 'refused' : 'ok', text, input_tokens, output_tokens, cost: input_tokens * MICRO_USD_PER_INPUT_TOKEN + output_tokens * MICRO_USD_PER_OUTPUT_TOKEN };
 }
+
+/** Tokens and cost of a call that did not finish, from the last usage the stream reported. */
+export function partialUsage(u: { input_tokens?: number | null; output_tokens?: number | null; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null }) {
+  const input_tokens = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
+  const output_tokens = u.output_tokens ?? 0;
+  return { input_tokens, output_tokens, cost: input_tokens * MICRO_USD_PER_INPUT_TOKEN + output_tokens * MICRO_USD_PER_OUTPUT_TOKEN };
+}
+/** What a failed call cost: the tokens it used before it stopped, when the stream said; nothing otherwise. */
+export const failedUsage = (e: unknown) => {
+  const u = (e as { usage?: ReturnType<typeof partialUsage> } | null)?.usage;
+  return u ? { input_tokens: u.input_tokens, output_tokens: u.output_tokens, cost_micro_usd: u.cost } : { cost_micro_usd: 0 };
+};
 
 // ---------- Supabase, through its REST API ----------
 export async function supa(env: Env, path: string, init: RequestInit & { asUser?: string } = {}) {
@@ -268,7 +287,7 @@ async function run(request: Request, env: Env, now: Date, at: { step: string }):
       return fail(422, 'invalid_json', 'The answer could not be read as structured data.');
     }
   } catch (e) {
-    await settle(env, id, { status: 'error', cost_micro_usd: 0 }).catch(() => {});
+    await settle(env, id, { status: 'error', ...failedUsage(e) }).catch(() => {});
     if (e instanceof Anthropic.APIUserAbortError) return fail(499, 'cancelled');
     if (e instanceof Anthropic.RateLimitError) return fail(429, 'rate_limited', 'Claude is busy just now. Try again in a little while.');
     if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return fail(503, 'unavailable', 'The proxy’s Claude key was refused.');

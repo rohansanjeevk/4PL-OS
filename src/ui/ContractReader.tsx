@@ -221,7 +221,7 @@ export function ContractReader({ onClose }: { onClose: () => void }) {
             <Btn
               kind="solid"
               disabled={!draft.cards.length || !k.canWrite || !k.isAdmin || !!busy}
-              title={!k.isAdmin ? 'Only Editors can publish rate cards' : undefined}
+              title={!k.isAdmin ? 'Only an admin can publish rate cards' : undefined}
               onClick={async () => {
                 setBusy('Publishing…');
                 try {

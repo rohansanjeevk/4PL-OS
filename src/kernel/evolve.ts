@@ -588,10 +588,12 @@ Return only JSON: {"text": "the new strategy as '- ' bullets separated by newlin
 
 export const VIEW_DOC = `data = {
   now: number (epoch ms),
-  shipments: [{ ref, client, lane, modes: string[], status, carriers: string[], plannedEta, predictedEta, deliveredAt|null, driftH, weightKg, origin, destination }],
+  shipments: [{ ref, client, lane, modes: string[], mainMode, status, carriers: string[], mainCarrier, plannedEta, predictedEta, deliveredAt|null, onTime: boolean|null, delayH: number|null, driftH, weightKg, origin, destination }],
   exceptions: [{ ref, client, rule, severity, state, openedAt }],
   invoices: [{ carrier, ccy, total, totalInr, overbilledInr, status, receivedAt }]
 }
+onTime is the OS's one on-time rule (delivered within the mode's allowance of plan); null until delivered. Use it for "late" or "on time", never your own comparison of times. delayH is delivered minus planned, in hours.
+mainMode and mainCarrier are the shipment's main leg (ocean before air before road); carriers lists every leg's carrier, so a question about ocean carriers should group by mainCarrier.
 Return one of:
 { kind: 'stat', title, value: string, note?: string }
 { kind: 'bar', title, bars: [{ label, value: number }], unit?: string, note?: string }   (max 20 bars)

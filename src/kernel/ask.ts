@@ -72,7 +72,7 @@ export function parseQuestion(q: string, now: number): Parsed {
       break;
     }
   }
-  for (const m of q.matchAll(/\b(?:4PL-\d{4}-\d{4}|[A-Z]{4}\d{7}|\d{3}-\d{8}|PO-[A-Z]{3}-\d+|[A-Z]{4}\d{8,12})\b/gi)) p.refs.push(m[0].toUpperCase());
+  for (const m of q.matchAll(/\b(?:4PL-\d{4}-\d{4,6}|[A-Z]{4}\d{7}|\d{3}-\d{8}|PO-[A-Z]{3}-\d+|[A-Z]{4}\d{8,12})\b/gi)) p.refs.push(m[0].toUpperCase());
   if (p.refs.length) p.words.push(`reference ${p.refs.join(', ')}`);
   const st: [State, string[]][] = [
     ['at_risk', ['at risk', 'risk', 'risky', 'might be late', 'could be late', 'likely late', 'slipping']],
@@ -207,7 +207,8 @@ ${facts.join('\n')}
 
 Rules:
 - Answer in plain English, under 150 words. Lead with the direct answer.
-- Every claim about a shipment must rest on its line. Name each shipment you rely on by its reference (like 4PL-2612-0042).
+- Every claim about a shipment must rest on its line. Name each shipment you rely on by its full reference (like 4PL-2612-0042).
+- A count must be of the lines listed, and say so ("9 of the ${facts.length} listed"); count carefully or name the shipments instead.
 - If the facts do not answer the question, say so and say what is missing. Do not guess, and do not invent causes, dates or numbers.
 - No markdown headings. Short bullet lines are fine.
 
@@ -224,7 +225,7 @@ export interface Answer {
 export function checkAnswer(j: any, matches: Match[]): Answer {
   const text = typeof j?.answer === 'string' ? j.answer.slice(0, 4000) : '';
   const byRef = new Map(matches.map((m) => [m.s.plan.ref.toUpperCase(), m.s.id]));
-  const named = new Set<string>([...(Array.isArray(j?.cites) ? j.cites.map(String) : []), ...(text.match(/\b4PL-\d{4}-\d{4}\b/gi) ?? [])].map((r) => r.toUpperCase()));
+  const named = new Set<string>([...(Array.isArray(j?.cites) ? j.cites.map(String) : []), ...(text.match(/\b4PL-\d{4}-\d{4,6}\b/gi) ?? [])].map((r) => r.toUpperCase()));
   const cites: string[] = [];
   const struck: string[] = [];
   for (const r of named) (byRef.has(r) ? cites.push(byRef.get(r)!) : struck.push(r));

@@ -202,6 +202,9 @@ export interface FitOpts {
 }
 
 /** Fit an outcome on the factors over a set of delivered shipments. Null when there are too few shipments to fit. */
+/** Named when a level is tangled only with the intercept or with its own factor's levels: a factor is never "told apart" from itself (#6). */
+const OTHER_FACTORS = 'The other factors';
+
 export function fitFactors(rows: Row[], outcome: Outcome, opts: FitOpts = {}): FactorFit | null {
   const defs = opts.factors ?? FACTORS;
   const minN = opts.minN ?? MIN_N;
@@ -327,7 +330,7 @@ export function fitFactors(rows: Row[], outcome: Outcome, opts: FitOpts = {}): F
       if (k === m.ref) return { ...base, reference: true as const, effect: null };
       const j = colIdx.get(k)!;
       const dd = droppedHere.get(k);
-      if (dd) return { ...base, effect: null, apartFrom: dd.by >= 0 ? inModel[dd.by].def.name : m.def.name };
+      if (dd) return { ...base, effect: null, apartFrom: dd.by >= 0 && inModel[dd.by].def.name !== m.def.name ? inModel[dd.by].def.name : OTHER_FACTORS };
       const aL = pos.get(j)!;
       for (const other of byCount) {
         if (other === k || other === '_other') continue;
@@ -344,7 +347,7 @@ export function fitFactors(rows: Row[], outcome: Outcome, opts: FitOpts = {}): F
       }
       // no comparison can be estimated: name the factor it is tangled with
       const tangled = dropDeps.find((d) => Math.abs(d.a[aL]) > 1e-6);
-      return { ...base, effect: null, apartFrom: tangled && cols[tangled.j].f >= 0 ? inModel[cols[tangled.j].f].def.name : m.def.name };
+      return { ...base, effect: null, apartFrom: !tangled ? OTHER_FACTORS : cols[tangled.j].f >= 0 && cols[tangled.j].f !== f ? inModel[cols[tangled.j].f].def.name : tangled.by >= 0 && tangled.by !== f ? inModel[tangled.by].def.name : OTHER_FACTORS };
     });
     // partial fit: refit without this factor
     const without = orthogonalise(cols, (c) => c.f !== f);

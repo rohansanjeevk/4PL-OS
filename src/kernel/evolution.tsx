@@ -1,6 +1,7 @@
 // Evolution controller: the loop that writes, tests, ships, watches and rolls back the OS's own code,
 // and rewrites its own improvement strategy. Runs in whichever browser has the OS open.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { onTime, primaryMode } from './analytics';
 import { useKernel } from './kernel';
 import type { KernelEvent } from './types';
 import { evtId } from './ids';
@@ -65,6 +66,8 @@ export interface WorldInfo {
 }
 const WORLD_KEY = 'fourpl-evolve-world';
 const SRC_KEY = 'fourpl-evolve-source';
+/** Room for a code-writing reply: at high effort Claude's thinking and code ran to 12,000-16,000 tokens, and the default 16,000 cut one off (#6). */
+export const EVOLVE_MAX_TOKENS = 32_000;
 export const DEFAULT_CFG: WorldCfg = { days: 365, perDay: 25, opts: DEFAULT_WORLD };
 
 export interface ViewSpec {
@@ -540,10 +543,10 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
           return true;
         });
       };
-      let cands = pickValid(await sampleJson(prompt, { modelTier: 'complex', cache: false }));
+      let cands = pickValid(await sampleJson(prompt, { modelTier: 'complex', cache: false, maxTokens: EVOLVE_MAX_TOKENS }));
       if (!cands.length) {
         step('Nothing usable or new came back. Asking again for different ideas');
-        cands = pickValid(await sampleJson(`${prompt}\n\nYour previous answer was rejected: the code was invalid or repeated earlier attempts. Try genuinely different ideas.`, { modelTier: 'complex', cache: false }));
+        cands = pickValid(await sampleJson(`${prompt}\n\nYour previous answer was rejected: the code was invalid or repeated earlier attempts. Try genuinely different ideas.`, { modelTier: 'complex', cache: false, maxTokens: EVOLVE_MAX_TOKENS }));
         if (!cands.length) throw new Error('Claude’s code was unusable or repeated earlier attempts.');
       }
       let best: { id: string; lift: number; passed: boolean } | null = null;
@@ -569,15 +572,22 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
         finalPassed = !!fr?.passed;
         step(fr ? `Final check on ${fr.metrics.n.toLocaleString('en-IN')} untouched deliveries: ${fr.metrics.score} vs ${fr.baseline.score} (${Math.abs(fr.lift * 100).toFixed(1)}% ${fr.lift >= 0 ? 'better' : 'worse'}, ${Math.round(fr.conf * 100)}% confident): ${fr.passed ? 'PASSED' : 'not confirmed, so it does not go live'}` : 'Final check crashed. The winner does not go live.');
       }
-      if (best && finalPassed && auto) {
+      if (best && finalPassed && auto && k.can('MODULE_PROMOTED')) {
         await write({ type: 'MODULE_PROMOTED', moduleId: best.id, kind, expectedLift: +best.lift.toFixed(4), auto: true }, `${best.id}:promote:auto`);
         step(`Autonomous mode: shipped the winner (${(best.lift * 100).toFixed(1)}% better on held-out). The final set it used is now retired. It is watched on live deliveries and rolled back if it underperforms.`);
-      } else if (best && finalPassed) step('A winner passed both checks and is waiting for your approval below.');
+      } else if (best && finalPassed) step(k.can('MODULE_PROMOTED') ? 'A winner passed both checks and is waiting for your approval below.' : 'A winner passed both checks and is waiting for an admin to approve it below.');
       // recursive step: every 8 attempts under a strategy, the strategy itself is rewritten
       const under = [...evo.modules.values()].filter((m) => m.author === 'claude' && m.strategyVersion === evo.strategy.version && (m.kind === 'eta' || m.kind === 'rule')).length + cands.length;
       if (under >= 8) {
-        step(`${under} attempts under strategy v${evo.strategy.version}. Rewriting the strategy itself`);
-        await evolveStrategyInner(true);
+        // a contributor cannot adopt a strategy: draft one for an admin and stop drafting while it waits (#6)
+        const waiting = [...evo.strategies.keys()].some((v) => v > evo.strategy.version && !evo.strategyHistory.some((h) => h.version === v));
+        if (k.can('STRATEGY_ADOPTED')) {
+          step(`${under} attempts under strategy v${evo.strategy.version}. Rewriting the strategy itself`);
+          await evolveStrategyInner(true);
+        } else if (!waiting) {
+          step(`${under} attempts under strategy v${evo.strategy.version}. Drafting a new strategy for an admin to adopt`);
+          await evolveStrategyInner(false);
+        } else step(`${under} attempts under strategy v${evo.strategy.version}. A drafted strategy is waiting for an admin to adopt it, so no new one is drafted.`);
       }
     } catch (e) {
       setError(e instanceof AiError ? e.message : (e as Error).message);
@@ -677,6 +687,11 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
     }
     const run = async () => {
       if (busy.current) return;
+      // a hidden or offline tab (a laptop asleep overnight) only loses its calls half way: wait for the next turn (#6)
+      if (document.hidden || navigator.onLine === false) {
+        setNextCycleAt(Date.now() + cadenceMin * 60_000);
+        return;
+      }
       const kind = turn.current++ % 2 === 0 ? 'eta' : 'rule';
       setCyclesLeft((c) => c - 1);
       await improveRef.current(kind, true);
@@ -706,6 +721,11 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
         plannedEta: s.plannedEta,
         predictedEta: s.predictedEta,
         deliveredAt: s.actualDelivery ?? null,
+        // the measures' own on-time rule, so a generated view counts late the way every screen does (rule 9, #6)
+        onTime: s.actualDelivery ? onTime(s) : null,
+        delayH: s.actualDelivery ? Math.round(((s.actualDelivery - s.plannedEta) / 36e5) * 10) / 10 : null,
+        mainMode: primaryMode(s),
+        mainCarrier: PARTY[(s.legs.find((l) => l.mode === primaryMode(s)) ?? s.legs[0])?.partyId ?? '']?.name ?? null,
         driftH: Math.round(s.driftH * 10) / 10,
         weightKg: s.plan.weightKg ?? null,
         origin: LOC[s.plan.origin]?.name ?? s.plan.origin,

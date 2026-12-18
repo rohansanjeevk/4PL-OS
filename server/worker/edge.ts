@@ -9,7 +9,7 @@
 // WORKER_SECRET is required; ANTHROPIC_API_KEY switches Claude on (rules without it);
 // WORKER_DAILY_BUDGET_USD is the per-team daily limit for unattended Claude calls (default 5); APP_URL switches
 // on alerts about drafted plans (server/notify); CARRIER_<SCAC>_KEY switches on a carrier's tracking.
-import { callClaude, clean, logCall, maxCost, MODEL, parseJson, release, settle, supa, type AiRequest, type Env } from '../ai/handler';
+import { callClaude, clean, failedUsage, logCall, maxCost, MODEL, parseJson, release, settle, supa, type AiRequest, type Env } from '../ai/handler';
 import type { KernelEvent } from '../../src/kernel/types';
 import { eventDocId } from '../../src/kernel/work';
 import type { RawDoc } from '../../src/kernel/store';
@@ -130,7 +130,7 @@ export function unattendedAsk(env: WorkerEnv, teamId: string): Ask | null {
       if (r.status === 'refused') throw new Error('refused');
       return parseJson(r.text);
     } catch (e) {
-      if ((e as Error)?.message !== 'refused') await settle(env, id, { status: 'error', cost_micro_usd: 0 }).catch(() => {});
+      if ((e as Error)?.message !== 'refused') await settle(env, id, { status: 'error', ...failedUsage(e) }).catch(() => {});
       throw e;
     }
   };

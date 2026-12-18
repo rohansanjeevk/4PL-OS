@@ -24,7 +24,9 @@ export function FactorsView({ f, ships }: { f: Filter; ships: Map<string, Shipme
   const fit = useMemo(() => fitFactors(rows, outcome), [rows, outcome]);
   const rules = useMemo(() => (fit ? summarize(fit) : ''), [fit]);
   const sandbox = k.workspace === 'sandbox';
-  const key = `${oid}|${f.from}|${f.to}|${f.client ?? ''}|${f.mode ?? ''}`;
+  // Claude's wording stays while the figures it was written from stay the same: the range's end moves with the clock, so it is not part of the key (#6)
+  const facts = useMemo(() => (fit ? factLines(fit, sandbox).join('\n') : ''), [fit, sandbox]);
+  const key = `${oid}|${f.client ?? ''}|${f.mode ?? ''}|${facts}`;
 
   const picker = (
     <div className="flex overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Outcome">
@@ -71,7 +73,7 @@ export function FactorsView({ f, ships }: { f: Filter; ships: Map<string, Shipme
                   setBusy(true);
                   setMsg(null);
                   try {
-                    setAi({ for: key, text: await factorSummary(factLines(fit, sandbox).join('\n')) });
+                    setAi({ for: key, text: await factorSummary(facts) });
                   } catch (e) {
                     setMsg(e instanceof AiError ? `${e.message} The summary written by rules stays.` : 'Claude could not write the summary. The summary written by rules stays.');
                   } finally {

@@ -25,7 +25,7 @@ export function Escalation({ x, onClose }: { x: ExceptionState; onClose: () => v
     setBusy('Claude is drafting…');
     ctl.current = new AbortController();
     try {
-      const r = await draftEscalation(x, s, tone, ctl.current.signal);
+      const r = await draftEscalation(x, s, tone, ctl.current.signal, k.now);
       setSubject(r.subject);
       setBody(r.body);
     } catch (e) {

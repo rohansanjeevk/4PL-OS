@@ -294,7 +294,7 @@ export async function gmailCreateDraft(to: string[], subject: string, body: stri
 }
 
 // ---------- escalation writer ----------
-export function escalationPrompt(x: ExceptionState, s: ShipmentState, tone: string) {
+export function escalationPrompt(x: ExceptionState, s: ShipmentState, tone: string, now = Date.now()) {
   const leg = s.legs.find((l) => l.seq === (x.legSeq || s.currentLeg)) ?? s.legs[0];
   const party = PARTY[leg.partyId];
   const timeline = s.legs
@@ -311,7 +311,8 @@ export function escalationPrompt(x: ExceptionState, s: ShipmentState, tone: stri
   return `Write an escalation email from a 4PL control-tower analyst to ${party?.name ?? 'the carrier'} (${leg.mode} ${leg.mode === 'road' ? 'transporter' : 'carrier'}) about this exception. Tone: ${tone}.
 
 Exception: ${x.title}. ${x.detail}
-Severity: ${x.severity}. Our SLA to our client requires resolution by ${new Date(x.resolveDueAt).toISOString().slice(0, 16)}Z.
+Now: ${new Date(now).toISOString().slice(0, 16)}Z.
+Severity: ${x.severity}. Our SLA to our client requires resolution by ${new Date(x.resolveDueAt).toISOString().slice(0, 16)}Z${x.resolveDueAt < now ? ' (already missed)' : ''}.
 Shipment: ${s.plan.ref} for ${CLIENT[s.plan.clientId]?.name}. ${LOC[s.plan.origin]?.name} to ${LOC[s.plan.destination]?.name}. References: ${refs}.
 Leg details: ${Object.entries(leg.details)
     .filter(([k, v]) => v !== undefined && k !== 'ewayExpiresAt')
@@ -321,17 +322,18 @@ Timeline (UTC):
 ${timeline}
 
 Requirements:
-- Quote every reference the carrier needs to find the shipment.
+- Quote the references this carrier needs to find the shipment on this leg; leave out paperwork from another leg or country (such as an Indian e-way bill on a European leg).
 - State plainly what is late or missing, with the planned versus actual or estimated times, converted to the local time of the place where it happens (India is UTC+5:30, Germany/Netherlands UTC+1 in winter, UAE UTC+4, China/Singapore UTC+8, US East UTC-5).
-- Ask for specific things: confirmed new time, cause, and recovery plan, by a stated deadline that is before our SLA.
+- Ask for specific things: confirmed new time, cause, and recovery plan, by a stated deadline after now: before our SLA if it is still ahead, otherwise within a few working hours.
+- The subject line matches the tone: only an urgent tone may say URGENT.
 - Under 180 words. No placeholders in square brackets except [Your name].
 - Plain text, no markdown.
 
 Return only JSON: {"subject": "...", "body": "..."}`;
 }
 
-export async function draftEscalation(x: ExceptionState, s: ShipmentState, tone: string, signal?: AbortSignal): Promise<{ subject: string; body: string }> {
-  const r = await sampleJson(escalationPrompt(x, s, tone), { signal, cache: false });
+export async function draftEscalation(x: ExceptionState, s: ShipmentState, tone: string, signal?: AbortSignal, now = Date.now()): Promise<{ subject: string; body: string }> {
+  const r = await sampleJson(escalationPrompt(x, s, tone, now), { signal, cache: false });
   const subject = typeof r?.subject === 'string' ? r.subject.slice(0, 200) : `Escalation: ${s.plan.ref}`;
   const body = typeof r?.body === 'string' ? r.body.slice(0, 6000) : '';
   if (!body) throw new AiError('invalid_json', aiMessage('invalid_json'));
