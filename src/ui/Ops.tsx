@@ -608,7 +608,7 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
                     {a.co2Kg ? ` · adds ${Math.round(a.co2Kg)} kg CO2e` : ''}
                   </div>
                   <div className="text-[11.5px] text-muted">
-                    {AGENT[a.by].name}: {a.reason || LEVER[a.kind].what}
+                    {AGENT[a.by].name}: {(a.reason ?? '').replace(`${AGENT[a.by].name}: `, '') || LEVER[a.kind].what}
                   </div>
                   {a.lateCost && <LateCostLine lc={a.lateCost} />}
                   {done && !done.auto && !isDone && <WhyNot planId={plan.id} moveId={a.id} />}

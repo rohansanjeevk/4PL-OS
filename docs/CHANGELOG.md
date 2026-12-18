@@ -2,6 +2,19 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Live run of every AI feature against Claude, and fixes (#6) (2026-12-18, artifact)
+
+Closes #6. The briefing, Ask, escalation, incident brief, digest, factor summary, tender reply, delay-notice rewrite, document check, email extraction (the planted instruction was flagged), scenario reading, chart writing, the ops room and Evolution were all run on the standalone site through the Claude proxy, about US$1 in all. Fixed what the run showed:
+- Ask checked only four-digit references, so five-digit ones (4PL-2611-03335) passed unchecked; counts must now be of the lines listed.
+- Evolution: as a contributor, every attempt after the eighth drafted a new strategy it could not adopt (one paid call each); it now drafts one for an admin and waits. Autonomous turns wait while the tab is hidden or offline (21 calls failed overnight), a winner ships alone only for a role that may promote, and code-writing calls get 32,000 tokens (one reply was cut off at 16,000).
+- The proxy and the scheduled worker charged a call that stopped part way at nothing; they now log the tokens it used.
+- Ops room client notices said "being expedited" before anyone approved the move, gave a start date nobody supplied, and shortened references; a desk's reason showed its name twice.
+- The scenario room silently dropped a second disruption; it now says what was left out.
+- Generated charts counted late their own way; the view data now carries the measures' on-time rule and each shipment's main carrier.
+- Escalations now know the time, say when the SLA is already missed, and keep URGENT for the urgent tone.
+- Claude's factor summary vanished as the clock ticked; it now stays while its figures do. A factor was "told apart from" itself.
+- Interface text: "Editors" is now admin, and old "slice" wording is gone.
+New asserting `tests/logic/liveaitest.ts`.
 ## The artifact is published in parts (#361) (2026-12-18, artifact)
 
 Closes #361. One publish call takes at most 64 MiB, but a republish in patch mode keeps the files it does not name, so the folder now goes up in several calls. Tested on a throwaway artifact: 167 MB across four calls, every hash matching, and `remove` deleting a stale file. `scripts/publish-plan.mjs` splits `artifact/` into calls of at most 60 MiB and 256 files: hashed files first (the live page does not use them yet), then `index.html` with the unhashed files, so the page switches in one step, then the stale files to remove. `check:bundle` now holds the folder to a 150 MiB budget instead of 64 MiB and prints how many calls it takes. `tests/logic/bundlelimittest.ts` covers the plan.

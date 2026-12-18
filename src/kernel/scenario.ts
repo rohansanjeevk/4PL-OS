@@ -422,6 +422,9 @@ export function settingsFromJson(j: any, now: number): Reading {
   const hours = usesHours(kind) ? (Number(j?.hours) > 0 ? Math.round(Number(j.hours)) : size.hours) : 0;
   if (usesHours(kind) && !(Number(j?.hours) > 0)) notes.push(`No size given: used ${size.hours} h of delay at the peak.`);
   const factor = kind === 'road' && Number(j?.factor) > 0 ? Number(j.factor) : DEFAULT_SIZE.road.factor;
+  // a second disruption is said, never dropped silently (#6)
+  const also = typeof j?.also === 'string' ? j.also.trim().replace(/[.\s]+$/, '').slice(0, 120) : '';
+  if (also) notes.push(`One disruption runs at a time. Not included: ${also}. Run it as its own scenario.`);
   return {
     settings: { kind, locs: kind === 'port' || kind === 'customs' || kind === 'aircap' ? locs : [], country: kind === 'road' ? country : undefined, party: kind === 'carrier' ? party : undefined, start, days, hours, factor },
     read,
@@ -442,7 +445,8 @@ Places (use these ids only): ${places}.
 Countries for road: ${COUNTRIES.join(', ')}.
 Carriers (use these ids only): ${carriers}.
 
-Return only JSON: {"kind": one of the kinds, "locs": [place ids, for port, customs or aircap], "country": "country code, for road", "party": "carrier id, for carrier", "start": "YYYY-MM-DD or empty if not said", "days": number or 0 if not said, "hours": hours of delay at the peak or 0 if not said, "factor": share longer for road legs (0.25 = a quarter) or 0 if not said}
+Return only JSON: {"kind": one of the kinds, "locs": [place ids, for port, customs or aircap], "country": "country code, for road", "party": "carrier id, for carrier", "start": "YYYY-MM-DD or empty if not said", "days": number or 0 if not said, "hours": hours of delay at the peak or 0 if not said, "factor": share longer for road legs (0.25 = a quarter) or 0 if not said, "also": "anything else the description asks for that these settings cannot hold, such as a second disruption, in under 15 words, or empty"}
+One disruption runs at a time: when the description names several, set the first and put the rest in "also".
 Leave out anything the description does not say; do not guess a place or a carrier.
 
 <<<BEGIN DESCRIPTION>>>

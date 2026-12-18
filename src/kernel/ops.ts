@@ -352,7 +352,7 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
     ...(resIds.length ? [`CAPACITY (hard limits; each move uses one): ${resIds.map((id) => `${resourceLabel(id)}: ${capOf(id)}`).join('; ')}.`] : []),
   ].join('\n');
   const frame = (who: AgentId, task: string, shape: string) =>
-    `You are the ${AGENT[who].name} in a 4PL control tower's incident room (${AGENT[who].role}). Speak like a seasoned logistics operator: concrete, brief, no filler. Use only the facts on the board; do not invent numbers, carriers' statements or options. Ids like a1 are for the pick lists only: in your text, name a move by its shipment reference.\n\n${board}\n\nYOUR TASK: ${task}\n\nReturn only JSON: ${shape}`;
+    `You are the ${AGENT[who].name} in a 4PL control tower's incident room (${AGENT[who].role}). Speak like a seasoned logistics operator: concrete, brief, no filler. Use only the facts on the board; do not invent numbers, carriers' statements or options. Ids like a1 are for the pick lists only: in your text, name a move by its full shipment reference (for example 4PL-2611-0093, never 0093).\n\n${board}\n\nYOUR TASK: ${task}\n\nReturn only JSON: ${shape}`;
   const valid = (ids: unknown, desk?: 'carrier' | 'customs') =>
     (Array.isArray(ids) ? ids : [])
       .map((x) => String(x))
@@ -481,17 +481,17 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
       return {
         clientId: c,
         subject: `Advance notice: ${inc.title}`,
-        body: `We are seeing ${inc.title.toLowerCase()} and want you to hear it from us first.\n\n${mine.map((x) => `${x.ref}: planned ${dd(x.plannedEta)}, now most likely ${dd(x.etaPlan)}`).join('\n')}\n\nWe are ${actions.some((a) => a.clientId === c) ? 'expediting where it helps and ' : ''}tracking each shipment and will update you as soon as the picture changes.`,
+        body: `We are seeing ${inc.title.toLowerCase()} and want you to hear it from us first.\n\n${mine.map((x) => `${x.ref}: planned ${dd(x.plannedEta)}, now most likely ${dd(x.etaPlan)}`).join('\n')}\n\nWe are ${actions.some((a) => a.clientId === c) ? 'looking at ways to speed some of them up and ' : ''}tracking each shipment and will update you as soon as the picture changes.`,
       };
     });
   if (ships.length && mode === 'agents' && ctx.ask) {
-    const dates = perShip.map((x) => `${x.ref} (${CLIENT[x.clientId]?.name}): planned ${dd(x.plannedEta)}, now most likely ${dd(x.etaPlan)}, late chance ${pct(x.pPlan)}${actions.some((a) => a.sid === x.sid) ? ', being expedited' : ''}`).join('\n');
+    const dates = perShip.map((x) => `${x.ref} (${CLIENT[x.clientId]?.name}): planned ${dd(x.plannedEta)}, now most likely ${dd(x.etaPlan)}, late chance ${pct(x.pPlan)}${actions.some((a) => a.sid === x.sid) ? ', a move to speed it up is proposed but not yet approved' : ''}`).join('\n');
     const [c, w] = await Promise.all([
       ctx
         .ask(
           frame(
             'comms',
-            `Write one advance notice per client below. Honest, calm, specific: what is happening, their shipments with the dates given, what we are doing. Do not promise dates beyond those given. No greeting line and no signature.\n${dates}\nClients: ${clients.map((x) => `${x} = ${CLIENT[x]?.name}`).join('; ')}`,
+            `Write one advance notice per client below. Honest, calm, specific: what is happening, their shipments with the dates given, what we are doing. Do not promise dates beyond those given. Nothing has been approved yet: never say a shipment is being expedited; you may say we are looking at ways to speed it up. Do not say when the problem started unless a date is given here. Write each shipment reference in full. No greeting line and no signature.\n${dates}\nClients: ${clients.map((x) => `${x} = ${CLIENT[x]?.name}`).join('; ')}`,
             '{"say":"under 40 words on the tone you chose","notices":[{"client":"client code","subject":"under 12 words","body":"under 110 words"}]}',
           ),
           signal,

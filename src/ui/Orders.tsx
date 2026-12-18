@@ -51,7 +51,7 @@ export function Orders() {
             {l}
           </button>
         ))}
-        <span className="ml-auto hidden text-[12px] text-muted md:block">Rates are sample figures; FX at sample rates (USD ₹84.5, EUR ₹91.2) until finance enters real ones in slice 3.</span>
+        <span className="ml-auto hidden text-[12px] text-muted md:block">Rates are sample figures; FX at sample rates (USD ₹84.5, EUR ₹91.2) until finance enters real ones (Audit, Exchange rates).</span>
       </div>
       <div className="min-h-0 flex-1">
         {tab === 'orders' && (

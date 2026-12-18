@@ -78,7 +78,7 @@ export function Overview() {
         ) : (
           <p>Ask the owner for Contributor access to load data.</p>
         )}
-        <p className="mt-3 text-[12px]">Real data intake (CSV, documents, email) arrives with slice 1's intake work.</p>
+        <p className="mt-3 text-[12px]">Real data comes in through Intake: files, documents and carrier emails.</p>
       </Empty>
     );
 

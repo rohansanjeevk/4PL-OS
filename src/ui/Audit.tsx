@@ -110,7 +110,7 @@ function Setup() {
           Publish rate cards from current market quotes
         </Btn>
       ) : (
-        <p>Only Editors can publish rate cards. Ask the owner.</p>
+        <p>Only an admin can publish rate cards. Ask an admin.</p>
       )}
       <p className="mt-2 text-[12px]">Sample rates for every carrier on every simulated lane, valid for a year. You can edit any card afterwards; each edit is a new version.</p>
     </Empty>
@@ -803,7 +803,7 @@ function Cards() {
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 border-b border-line px-3 py-2">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by carrier or place" className="h-7 w-[280px] rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]" aria-label="Filter rate cards" />
-        <span className="text-[12px] text-muted">{k.isAdmin ? 'Editing publishes a new version; old versions stay in the history.' : 'Read-only: only Editors can change rate cards.'}</span>
+        <span className="text-[12px] text-muted">{k.isAdmin ? 'Editing publishes a new version; old versions stay in the history.' : 'Read-only: only an admin can change rate cards.'}</span>
         <span className="ml-auto">
           <ExportXlsx spec={() => rateCardSheet(list, k.workspace === 'sandbox')} />
         </span>
@@ -1021,7 +1021,7 @@ function Fx() {
             </Btn>
           </form>
         ) : (
-          <p className="text-[12.5px] text-muted">Only Editors can set exchange rates.</p>
+          <p className="text-[12.5px] text-muted">Only an admin can set exchange rates.</p>
         )}
         {k.fxEntries.length > 0 && (
           <div>
