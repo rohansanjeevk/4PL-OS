@@ -8,6 +8,7 @@
 import type { Channel, ChannelStore } from './channels';
 import { supa, type Env } from '../ai/handler';
 import type { KernelEvent } from '../../src/kernel/types';
+import { eventDocId } from '../../src/kernel/work';
 import type { RawDoc } from '../../src/kernel/store';
 import { act, type ActStore, type LinkRow } from './act';
 import type { Member, NotificationRow, NotifyStore, Sender } from './notify';
@@ -50,7 +51,8 @@ export function restActStore(env: Env): ActStore {
     },
     docs: (teamId, collection) => docs(env, teamId, collection),
     async insertEvents(teamId, events: KernelEvent[]) {
-      const rows = events.map((e) => ({ team_id: teamId, collection: 'events', id: e.id, data: { kind: 'event', event: e } }));
+      // the same document id the browser uses for a live event (#303), so one written by both is stored once
+      const rows = events.map((e) => ({ team_id: teamId, collection: 'events', id: eventDocId(e), data: { kind: 'event', event: e } }));
       await ok(await supa(env, '/rest/v1/docs?on_conflict=team_id,collection,id', { method: 'POST', headers: { prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify(rows) }), 'docs insert');
     },
   };
