@@ -7,6 +7,10 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 Closes #312.
 
 The workbench can run on DuckDB, loaded only when chosen (about 8 MB, once per page). It gives full SQL: joins across tables, subqueries, WITH, window functions and DuckDB's own functions. It runs over the same role-filtered tables, plus CSV files dropped in, which stay in the page. DATE, WEEK, MONTH, HOURS and DAYS keep the built-in engine's meaning, so saved queries give the same answers on both. Each time the data or files change, a fresh in-memory database is built and loaded; then file and network access and extension downloads are switched off and the configuration is locked, so a query can read only those tables. Only one SELECT or WITH statement runs. The engine file (36 MB) is over the 32 MiB per-file limit, so it ships gzipped as `duckdb-eh.gz.wasm` (the artifact service serves .wasm but not .gz) and is unpacked with DecompressionStream. Checked in Claude's viewer. The built-in engine stays the default and the fallback; Parquet and Excel files are not read yet (Excel comes with #317).
+## Claude reply checks tested; an unclear classifier is an estimate (#352) (2026-12-18, agent team)
+
+Closes #352. New asserting `tests/logic/aitest.ts` runs `kernel/ai.ts` against a stand-in for Claude. A milestone Claude reads from a document is an actual time only when its reply says ACT, in any letter case; anything else is an estimate, flagged in Intake (it was posted as an actual time). An estimated delivery is no longer proof of delivery. A confidence that is not a number counts as 0.5 instead of NaN.
+
 ## Small models on the page: search by meaning and a learned arrival-time model (#315) (2026-12-18, agent team)
 
 Closes #315.
