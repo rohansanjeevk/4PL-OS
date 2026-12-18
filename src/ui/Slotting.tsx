@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
-import { simulate, type Day, type WhSetup } from '@/kernel/whtwin';
+import { type Day, type WhSetup } from '@/kernel/whtwin';
+import { runTask } from '@/kernel/workers';
 import { PAIR_SHARE, UPPER_MAX_KG, byCode, itemsAt, locations, movesBetween, orderBaskets, partners, pickDistanceOf, projectSlots, propose, sampleSlots, slottingErrors, walkPerOrder } from '@/kernel/slotting';
 import type { Position } from '@/kernel/inventory';
 import { Btn, cx, Empty } from './bits';
@@ -36,12 +37,11 @@ export function SlottingView({ site, setup, positions, day }: { site: string; se
   // with no orders to judge by, the walk to an average pick decides whether the re-slot helps
   const better = baskets.length ? walkAfter < walkNow : pickAfter < pickNow;
   const errNow = recorded ? slottingErrors(recorded, locs, items) : [];
+  // the two days run side by side in background workers
   const runTwin = () =>
-    setTimeout(() => {
-      const a = simulate(setup, day, { pickM: pickDistanceOf(items, current, locs) });
-      const b = simulate(setup, day, { pickM: pickDistanceOf(items, proposal, locs) });
-      setTwin({ now: a.busy.pick.mid, after: b.busy.pick.mid, nowLate: a.late.mid, afterLate: b.late.mid });
-    }, 20);
+    Promise.all([runTask('twin', setup, day, { pickM: pickDistanceOf(items, current, locs) }), runTask('twin', setup, day, { pickM: pickDistanceOf(items, proposal, locs) })]).then(([a, b]) =>
+      setTwin({ now: a.busy.pick.mid, after: b.busy.pick.mid, nowLate: a.late.mid, afterLate: b.late.mid }),
+    );
   if (items.length < 2)
     return (
       <div className="mt-3">
