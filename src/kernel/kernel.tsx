@@ -8,7 +8,7 @@ import { deriveExceptions } from './rules';
 import { creationEvent, dueEvents, makePlan, silentWindow } from './sim';
 import { evtId, hash, H, D } from './ids';
 import { CLIENT_SENSOR_LIMITS, SAMPLE_LIMITS, cleanLimits, readingsId, sampleReadings, type SensorLimits } from './sensors';
-import { LOC, PARTY } from './ref';
+import { CLIENT, LOC, PARTY } from './ref';
 import { toEvents, type Candidate, type StagingItem } from './intake';
 import type { MilestoneCode } from './types';
 import { buildEquipment, oneClient, nextToTender, projectOrders, scorecards, simResponse, tenderEvent, type Equipment, type LoadState, type Order, type OrderState, type Ranked, type Scorecard, type TenderState } from './orders';
@@ -171,7 +171,7 @@ export interface KernelApi {
   /** define, change or remove a lane (#370, admins). Refused with the reasons when `laneErrors` finds any. */
   saveLane: (l: Lane, removed?: boolean) => Promise<void>;
   /** many clients, carriers and sites at once, from the spreadsheet import (#371): the same REF_*_SET events as the three above, batched into documents; admins only, as those are */
-  importReference: (r: { clients?: Client[]; parties?: Party[]; locations?: Location[] }, label: string) => Promise<number>;
+  importReference: (r: { clients?: Client[]; parties?: Party[]; locations?: Location[]; lanes?: Lane[] }, label: string) => Promise<number>;
   handovers: Handover[];
   handOver: (text: string, open: { mine: number; pastSla: number; team: number }, to?: string) => Promise<void>;
   markHandoverRead: (id: string) => Promise<void>;
@@ -1395,11 +1395,19 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     [put],
   );
   const importReference = useCallback(
-    async (r: { clients?: Client[]; parties?: Party[]; locations?: Location[] }, label: string) => {
+    async (r: { clients?: Client[]; parties?: Party[]; locations?: Location[]; lanes?: Lane[] }, label: string) => {
+      // lanes are checked as saveLane checks them, against the places and clients on record plus those in this import
+      const newPlaces = new Set((r.locations ?? []).map((l) => l.id));
+      const newClients = new Set((r.clients ?? []).map((c) => c.id));
+      const has = { place: (id: string) => !!LOC[id] || newPlaces.has(id), client: (id: string) => !!CLIENT[id] || newClients.has(id) };
+      const bad = (r.lanes ?? []).map((l) => ({ id: l.id, errs: laneErrors(l, has) })).filter((x) => x.errs.length);
+      if (bad.length) throw new Error(`Nothing was written. Lane ${bad[0].id}: ${bad[0].errs.join(' ')}`);
+      // sites before lanes, so a lane never names a place that is not yet on record
       const evs = [
         ...(r.clients ?? []).map((client) => ({ ...refEvent(`c:${client.id}`), type: 'REF_CLIENT_SET', client })),
         ...(r.parties ?? []).map((party) => ({ ...refEvent(`p:${party.id}`), type: 'REF_PARTY_SET', party })),
         ...(r.locations ?? []).map((location) => ({ ...refEvent(`l:${location.id}`), type: 'REF_LOCATION_SET', location })),
+        ...(r.lanes ?? []).map((lane) => ({ ...refEvent(`lane:${lane.id}`), type: 'REF_LANE_SET', lane })),
       ] as KernelEvent[];
       // `put` refuses the whole document when the writer is not an admin (roles.ts), whatever the screen does
       await putBatch(evs, 'manual', label);

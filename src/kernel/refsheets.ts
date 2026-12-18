@@ -11,13 +11,22 @@
 // (onboarding.ts), so a supplier goes on the sites sheet as a plant, and a supplier row on the carriers sheet
 // is a row problem that says so.
 //
+// Lanes (#370's REF_LANE_SET) come one row per leg, grouped by lane id, and are checked by `laneErrors` itself,
+// against the places and clients on record plus those added by the same workbook: a workbook can bring new sites
+// and the lanes between them in one run, and the sites are written before the lanes.
+//
 // Nothing here touches the store, and the record lists are passed in, so the tests can feed them.
 import type { Client, Location, Party } from './ref';
-import { missingFields, normHeader, toRecords, type RowError, type SheetKind, type SheetMapping, type SheetSpec, type Col } from './sheets';
+import { guessMapping, missingFields, normHeader, toRecords, type RowError, type SheetKind, type SheetMapping, type SheetSpec, type Col } from './sheets';
+import { laneErrors, type Lane, type LaneLeg } from './lanes';
 import { refId } from './work';
+import type { Mode } from './types';
 
 export type RefKind = 'clients' | 'parties' | 'sites';
 export const REF_KINDS: RefKind[] = ['clients', 'parties', 'sites'];
+/** What Master data's importer takes: the three record sheets and the lane sheet. */
+export type ImportKind = RefKind | 'lanes';
+export const IMPORT_KINDS: ImportKind[] = ['clients', 'parties', 'sites', 'lanes'];
 type Rec = { id: string; name: string; code?: string };
 
 /** The records a reader matches against: every one on record (built in or added, removed ones too). */
@@ -209,8 +218,9 @@ const COLS: Record<RefKind, Col[]> = {
     { key: 'tz', label: 'Time zone' },
   ],
 };
-export const REF_TITLE: Record<RefKind, string> = { clients: 'Clients', parties: 'Carriers and warehouses', sites: 'Sites and suppliers' };
-export const REF_HELP: Record<RefKind, string> = {
+export const REF_TITLE: Record<ImportKind, string> = { clients: 'Clients', parties: 'Carriers and warehouses', sites: 'Sites and suppliers', lanes: 'Lanes' };
+export const REF_HELP: Record<ImportKind, string> = {
+  lanes: 'One row per leg; rows with the same lane id make one lane, in the order of the Leg column (or of the rows). From and To are place ids, codes or names. Legs must join up; a warehouse stay starts and ends at the same site and has dwell hours.',
   clients: 'One row per client. Service level is standard or premium.',
   parties: 'One row per carrier or warehouse. Type is ocean, air, road or warehouse. Suppliers go on the sites sheet, as plants.',
   sites: 'One row per site: ports, airports, distribution centres, plants and customer sites. A supplier is a plant: the place orders ship from. Latitude and longitude place it on the map.',
@@ -227,8 +237,16 @@ export function refTemplate(kind: RefKind): SheetSpec {
 
 // ---------------- sample files (practice workspace only) ----------------
 /** Made-up reference rows to try the importer with, including one row that is a problem. Sandbox only. */
-export function sampleRefRows(kind: RefKind, seed = 1): string[][] {
+export function sampleRefRows(kind: ImportKind, seed = 1): string[][] {
   const n = (seed % 90) + 10;
+  if (kind === 'lanes')
+    return [
+      ['Lane id', 'Lane name', 'Leg', 'Mode', 'From', 'To', 'Transit hours', 'Dwell hours', 'Customs', 'Clients'],
+      [`PNQ-BHW-${n}`, 'Pune plant to Bhiwandi DC by road', '1', 'road', 'PNQ', 'BHW', '10', '', '', ''],
+      [`SHA-BHW-${n}`, 'Shanghai to Bhiwandi via Nhava Sheva', '1', 'ocean', 'CNSHA', 'INNSA', '336', '', 'yes', ''],
+      [`SHA-BHW-${n}`, '', '2', 'road', 'INNSA', 'BHW', '6', '', '', ''],
+      [`LOOP-${n}`, 'Goes nowhere', '1', 'road', 'BHW', 'BHW', '5', '', '', ''],
+    ];
   if (kind === 'clients')
     return [
       ['Client name', 'Short name', 'Service level'],
@@ -252,4 +270,206 @@ export function sampleRefRows(kind: RefKind, seed = 1): string[][] {
     [`Antwerp consignee ${n}`, 'customer', `BE-ANR-${n}`, 'BE', '51.22', '4.40', 'Europe/Brussels'],
     [`Dallas DC ${n}`, 'dc', `US-DAL-${n}`, 'US', '32.78', '-96.80', ''],
   ];
+}
+
+// ---------------- lanes ----------------
+const LEG_MODE: Record<string, Mode> = {};
+for (const [k, words] of Object.entries({ ocean: ['ocean', 'sea', 'ship', 'sea freight', 'ocean freight'], air: ['air', 'flight', 'air freight'], road: ['road', 'truck', 'trucking', 'haulage', 'drayage'], warehouse: ['warehouse', 'wh', 'storage', 'stay', 'warehouse stay'] }))
+  for (const w of words) LEG_MODE[normHeader(w)] = k as Mode;
+const YES = new Set(['yes', 'y', 'true', '1', 'x']);
+const NO = new Set(['', 'no', 'n', 'false', '0', '-']);
+
+/** What a lane sheet is read against: the lanes on record (removed ones too), and the places and clients a lane may name. */
+export interface LaneKnown {
+  lanes: (Lane & { removed?: boolean })[];
+  places: Location[];
+  clients: Client[];
+}
+const laneKey = (l: Lane) => JSON.stringify({ label: l.label, legs: l.legs.map(normLeg), clients: [...(l.clients ?? [])].sort() });
+function normLeg(l: LaneLeg): LaneLeg {
+  return { mode: l.mode, from: l.from, to: l.to, transitH: l.mode === 'warehouse' ? 0 : l.transitH, ...(l.customs ? { customs: true } : {}), ...(l.mode === 'warehouse' && l.dwellH != null ? { dwellH: l.dwellH } : {}) };
+}
+
+/**
+ * Rows of a lane sheet (one per leg) to lanes. Row problems (an unknown place, a bad number) name their row; the
+ * lane's own checks come from `laneErrors` and name the row of the leg they are about. A lane with any problem is
+ * left out whole. A lane matched by id counts as changed or left alone, as the other sheets do.
+ */
+export function readLanes(rows: string[][], m: SheetMapping, known: LaneKnown): RefRead<Lane> {
+  const { records } = toRecords(rows);
+  const out: RefRead<Lane> = { write: [], errors: [], rows: records.length, counts: { added: 0, changed: 0, unchanged: 0 } };
+  const miss = missingFields(m, 'lanes');
+  if (miss.length) return { ...out, errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }] };
+  const place = (t: string) => {
+    const v = low(t);
+    if (!v) return undefined;
+    return (known.places.find((p) => low(p.id) === v) ?? known.places.find((p) => low(p.code) === v) ?? known.places.find((p) => low(p.name) === v))?.id;
+  };
+  const client = (t: string) => {
+    const v = low(t);
+    return known.clients.find((c) => low(c.id) === v || low(c.short) === v || low(c.name) === v)?.id;
+  };
+  type Draft = { first: number; label: string; labelRow: number; legs: { row: number; seq?: number; leg: LaneLeg }[]; clients: Set<string>; bad: boolean };
+  const lanes = new Map<string, Draft>();
+  for (const { row, r } of records) {
+    const g = (k: string) => get(r, m, k);
+    const err: string[] = [];
+    const id = g('laneId').toUpperCase().replace(/\s+/g, '-');
+    if (!id) {
+      out.errors.push({ row, msg: 'no lane id' });
+      continue;
+    }
+    const d = lanes.get(id) ?? { first: row, label: '', labelRow: row, legs: [], clients: new Set<string>(), bad: false };
+    lanes.set(id, d);
+    const label = g('label');
+    if (label && !d.label) [d.label, d.labelRow] = [label, row];
+    else if (label && label !== d.label) err.push(`lane name "${label}" differs from row ${d.labelRow} ("${d.label}")`);
+    const mode = LEG_MODE[normHeader(g('mode'))];
+    if (!mode) err.push(g('mode') ? `mode "${g('mode')}" is not ocean, air, road or warehouse` : 'no mode');
+    const from = place(g('from'));
+    const to = place(g('to')) ?? (mode === 'warehouse' && !g('to') ? from : undefined);
+    if (!from) err.push(g('from') ? `unknown place "${g('from')}"` : 'no From place');
+    if (!to) err.push(g('to') ? `unknown place "${g('to')}"` : 'no To place');
+    const hours = (k: string, label: string) => {
+      const t = g(k);
+      if (!t) return undefined;
+      const n = Number(t.replace(',', '.'));
+      if (!(n >= 0) || !Number.isFinite(n)) err.push(`${label} "${t}" is not a number of hours`);
+      return n;
+    };
+    const transitH = hours('transitH', 'transit hours');
+    const dwellH = hours('dwellH', 'dwell hours');
+    const cu = low(g('customs'));
+    if (!YES.has(cu) && !NO.has(cu)) err.push(`customs "${g('customs')}" is not yes or no`);
+    const seqT = g('seq');
+    const seq = seqT ? Number(seqT) : undefined;
+    if (seqT && !(Number.isInteger(seq) && seq! > 0)) err.push(`leg "${seqT}" is not a whole number above zero`);
+    else if (seq != null && d.legs.some((x) => x.seq === seq)) err.push(`a second leg ${seq} for lane ${id}`);
+    for (const c of g('clients').split(/[;,]/).map((x) => x.trim()).filter(Boolean)) {
+      const cid = client(c);
+      if (cid) d.clients.add(cid);
+      else err.push(`unknown client "${c}"`);
+    }
+    if (err.length) {
+      d.bad = true;
+      out.errors.push(...err.map((msg) => ({ row, msg })));
+      continue;
+    }
+    d.legs.push({ row, seq, leg: { mode: mode!, from: from!, to: to!, transitH: mode === 'warehouse' ? 0 : (transitH ?? NaN), ...(YES.has(cu) ? { customs: true } : {}), ...(mode === 'warehouse' ? { dwellH: dwellH ?? NaN } : {}) } });
+  }
+  const has = { place: (id: string) => known.places.some((p) => p.id === id), client: (id: string) => known.clients.some((c) => c.id === id) };
+  for (const [id, d] of lanes) {
+    if (d.bad) {
+      out.errors.push({ row: d.first, msg: `lane ${id} is left out until its rows are fixed` });
+      continue;
+    }
+    const legs = d.legs.some((x) => x.seq != null) ? [...d.legs].sort((a, b) => (a.seq ?? Infinity) - (b.seq ?? Infinity)) : d.legs;
+    const lane: Lane = { id, label: d.label, legs: legs.map((x) => x.leg), ...(d.clients.size ? { clients: [...d.clients] } : {}) };
+    // the lane's own checks, from the lane book (#370): a leg's problem is shown on that leg's row
+    const errs = laneErrors(lane, has);
+    if (errs.length) {
+      for (const e of errs) {
+        const leg = /^Leg (\d+): /.exec(e);
+        const row = leg ? (legs[Number(leg[1]) - 1]?.row ?? d.first) : legs.length === 1 ? legs[0].row : d.first;
+        out.errors.push({ row, msg: `lane ${id}: ${leg ? e.slice(leg[0].length) : e.charAt(0).toLowerCase() + e.slice(1)}` });
+      }
+      continue;
+    }
+    const was = known.lanes.find((l) => l.id === id);
+    if (!was) {
+      out.write.push({ row: d.first, rec: lane, status: 'add', changes: [] });
+      out.counts.added++;
+      continue;
+    }
+    const a = JSON.parse(laneKey(was)), b = JSON.parse(laneKey(lane));
+    const changes = [a.label !== b.label && 'Lane name', JSON.stringify(a.legs) !== JSON.stringify(b.legs) && 'Legs', JSON.stringify(a.clients) !== JSON.stringify(b.clients) && 'Clients', was.removed && 'restored'].filter((x): x is string => !!x);
+    if (!changes.length) {
+      out.counts.unchanged++;
+      continue;
+    }
+    out.write.push({ row: d.first, rec: lane, status: 'change', changes });
+    out.counts.changed++;
+  }
+  out.errors.sort((x, y) => x.row - y.row);
+  return out;
+}
+
+const LANE_COLS: Col[] = [
+  { key: 'laneId', label: 'Lane id' },
+  { key: 'label', label: 'Lane name' },
+  { key: 'seq', label: 'Leg', type: 'number' },
+  { key: 'mode', label: 'Mode' },
+  { key: 'from', label: 'From' },
+  { key: 'to', label: 'To' },
+  { key: 'transitH', label: 'Transit hours', type: 'number', dp: 1 },
+  { key: 'dwellH', label: 'Dwell hours', type: 'number', dp: 1 },
+  { key: 'customs', label: 'Customs' },
+  { key: 'clients', label: 'Clients' },
+];
+/** The lane book as a sheet, one row per leg, in the importer's own columns; places by id, so it imports again unchanged. */
+export function laneSheet(lanes: Lane[], simulated: boolean): SheetSpec {
+  const rows = lanes.flatMap((l) => l.legs.map((g, i) => ({ laneId: l.id, label: l.label, seq: i + 1, mode: g.mode, from: g.from, to: g.to, transitH: g.mode === 'warehouse' ? null : g.transitH, dwellH: g.mode === 'warehouse' ? (g.dwellH ?? null) : null, customs: g.customs ? 'yes' : '', clients: (l.clients ?? []).join('; ') })));
+  return { title: 'Lanes', note: `${REF_HELP.lanes} Edit and import again from Master data; lanes are matched by lane id.`, audience: 'internal', simulated, columns: LANE_COLS, rows };
+}
+export const laneTemplate = (): SheetSpec => ({ title: 'Lanes template', note: `Blank template. ${REF_HELP.lanes}`, audience: 'internal', simulated: false, columns: LANE_COLS, rows: [] });
+
+// ---------------- a whole workbook ----------------
+/** Which sheet a worksheet is: by its name first ("Clients", "Carriers", "Sites", "Lanes"), then by which kind's required columns its headers fill. */
+export function sheetKindOf(name: string, headers: string[]): ImportKind | null {
+  const n = normHeader(name);
+  if (/lane|route/.test(n)) return 'lanes';
+  if (/client|customer/.test(n)) return 'clients';
+  if (/carrier|partner|haulier|warehouse|part(y|ies)/.test(n)) return 'parties';
+  if (/site|place|location|supplier/.test(n)) return 'sites';
+  let best: { k: ImportKind; n: number } | null = null;
+  for (const k of ['lanes', 'sites', 'parties', 'clients'] as ImportKind[]) {
+    const m = guessMapping(headers, k);
+    if (missingFields(m, k).length) continue;
+    const filled = Object.values(m).filter(Boolean).length;
+    if (!best || filled > best.n) best = { k, n: filled };
+  }
+  return best?.k ?? null;
+}
+export interface WorkbookRead {
+  sheets: { name: string; kind: ImportKind | null; rows: number }[];
+  clients: RefRead<Client>;
+  parties: RefRead<Party>;
+  sites: RefRead<Location>;
+  lanes: RefRead<Lane>;
+  /** every problem, each with its sheet */
+  errors: RowError[];
+}
+const none = <T,>(): RefRead<T> => ({ write: [], errors: [], rows: 0, counts: { added: 0, changed: 0, unchanged: 0 } });
+/**
+ * Every sheet of a workbook at once, each with the mapping the OS guesses. Clients and sites come first, so the
+ * lanes are checked against the places and clients on record plus those this workbook adds or changes.
+ */
+export function readWorkbook(sheets: { name: string; rows: string[][] }[], known: { clients: RefKnown<Client>; parties: RefKnown<Party>; sites: RefKnown<Location>; lanes: (Lane & { removed?: boolean })[] }): WorkbookRead {
+  const out: WorkbookRead = { sheets: [], clients: none(), parties: none(), sites: none(), lanes: none(), errors: [] };
+  const by = new Map<ImportKind, { name: string; rows: string[][] }>();
+  for (const s of sheets) {
+    const { headers, records } = toRecords(s.rows);
+    if (!records.length) continue;
+    const kind = sheetKindOf(s.name, headers);
+    out.sheets.push({ name: s.name, kind, rows: records.length });
+    if (!kind) out.errors.push({ sheet: s.name, row: 1, msg: 'not a clients, carriers, sites or lanes sheet: its name and columns match none of them' });
+    else if (by.has(kind)) out.errors.push({ sheet: s.name, row: 1, msg: `a second ${REF_TITLE[kind].toLowerCase()} sheet; only "${by.get(kind)!.name}" is read` });
+    else by.set(kind, s);
+  }
+  const read = <T,>(kind: ImportKind, f: (rows: string[][], m: SheetMapping) => RefRead<T>): RefRead<T> => {
+    const s = by.get(kind);
+    if (!s) return none<T>();
+    const r = f(s.rows, guessMapping(toRecords(s.rows).headers, kind));
+    out.errors.push(...r.errors.map((e) => ({ ...e, sheet: s.name })));
+    return r;
+  };
+  out.clients = read('clients', (rows, m) => readClients(rows, m, known.clients));
+  out.parties = read('parties', (rows, m) => readParties(rows, m, known.parties));
+  out.sites = read('sites', (rows, m) => readSites(rows, m, known.sites));
+  // the records this workbook writes replace those on record with the same id
+  const merged = <T extends { id: string }>(list: T[], adds: T[]) => [...list.filter((x) => !adds.some((a) => a.id === x.id)), ...adds];
+  out.lanes = read('lanes', (rows, m) =>
+    readLanes(rows, m, { lanes: known.lanes, places: merged(known.sites.list.filter((x) => !x.removed) as Location[], out.sites.write.map((w) => w.rec)), clients: merged(known.clients.list.filter((x) => !x.removed) as Client[], out.clients.write.map((w) => w.rec)) }),
+  );
+  return out;
 }

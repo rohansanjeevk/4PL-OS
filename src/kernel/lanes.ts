@@ -144,8 +144,15 @@ export const LANE_ID = /^[A-Z0-9][A-Z0-9_-]{1,23}$/;
 export const LANE_MODES: Mode[] = ['ocean', 'air', 'road', 'warehouse'];
 export const MAX_LEGS = 8;
 const placeName = (id: string) => LOC[id]?.name ?? id;
+/** Which places and clients a lane may name. By default those on record; a spreadsheet import (#371) that adds
+ *  sites and clients in the same run passes them too, since they are not on record until the events are projected. */
+export interface LaneRefs {
+  place: (id: string) => boolean;
+  client: (id: string) => boolean;
+}
+const ON_RECORD: LaneRefs = { place: (id) => !!LOC[id], client: (id) => !!CLIENT[id] };
 /** What is wrong with a lane, in plain words; empty when it can be saved. The kernel refuses a lane with errors. */
-export function laneErrors(lane: Lane): string[] {
+export function laneErrors(lane: Lane, has: LaneRefs = ON_RECORD): string[] {
   const out: string[] = [];
   if (!lane || typeof lane !== 'object') return ['The lane is empty.'];
   if (typeof lane.id !== 'string' || !LANE_ID.test(lane.id)) out.push('The lane needs an id of 2 to 24 capital letters, digits, dashes or underscores.');
@@ -156,8 +163,8 @@ export function laneErrors(lane: Lane): string[] {
   legs.forEach((l, i) => {
     const name = legs.length > 1 ? `Leg ${i + 1}: ` : '';
     if (!LANE_MODES.includes(l?.mode)) out.push(`${name}choose sea, air, road or warehouse.`);
-    if (!l?.from || !LOC[l.from]) out.push(`${name}choose a known place where it starts.`);
-    if (!l?.to || !LOC[l.to]) out.push(`${name}choose a known place where it ends.`);
+    if (!l?.from || !has.place(l.from)) out.push(`${name}choose a known place where it starts.`);
+    if (!l?.to || !has.place(l.to)) out.push(`${name}choose a known place where it ends.`);
     if (l?.mode === 'warehouse') {
       if (l.from && l.to && l.from !== l.to) out.push(`${name}a warehouse stay starts and ends at the same site.`);
       if (!(typeof l.dwellH === 'number' && Number.isFinite(l.dwellH) && l.dwellH > 0)) out.push(`${name}enter how many hours the goods stay, above zero.`);
@@ -168,6 +175,6 @@ export function laneErrors(lane: Lane): string[] {
     if (i > 0 && legs[i - 1]?.to && l?.from && legs[i - 1].to !== l.from) out.push(`${name}it starts at ${placeName(l.from)}, but the leg before ends at ${placeName(legs[i - 1].to)}.`);
   });
   if (legs.length && legs.some((l) => l?.mode !== 'warehouse') && legs[0]?.from && legs[0].from === legs[legs.length - 1]?.to) out.push('The lane ends where it starts.');
-  for (const c of lane.clients ?? []) if (!CLIENT[c]) out.push(`There is no client ${c}.`);
+  for (const c of lane.clients ?? []) if (!has.client(c)) out.push(`There is no client ${c}.`);
   return out;
 }

@@ -20,6 +20,16 @@ export async function readFileRows(f: File, exact = false): Promise<string[][]> 
   return parseCsv(await f.text());
 }
 
+/** Every sheet of a workbook as rows of cell values (#371); a CSV file is one sheet named after the file. */
+export async function readFileSheets(f: File): Promise<{ name: string; rows: string[][] }[]> {
+  if (/\.(xlsx|xlsm|xls|ods)$/i.test(f.name)) {
+    const X = await loadXlsx();
+    const wb = X.read(await f.arrayBuffer(), { type: 'array', cellDates: true });
+    return wb.SheetNames.map((name) => ({ name, rows: sheetRows(X, wb.Sheets[name]) }));
+  }
+  return [{ name: f.name.replace(/\.[^.]+$/, ''), rows: parseCsv(await f.text()) }];
+}
+
 /** Rows of text cells as an .xlsx file, for sample files. */
 export async function rowsToFile(rows: string[][], name: string): Promise<File> {
   const X = await loadXlsx();

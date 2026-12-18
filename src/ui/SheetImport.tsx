@@ -1,29 +1,33 @@
-// Orders, rate cards and carrier scorecards from a spreadsheet (#317), and clients, carriers and sites (#371,
-// opened from Master data): choose what the file holds, check the column mapping, see every row's problems,
+// Orders, rate cards and carrier scorecards from a spreadsheet (#317), and clients, carriers, sites and lanes
+// (#371, opened from Master data, one sheet at a time or a whole workbook): choose what the file holds, check the column mapping, see every row's problems,
 // then write the rows that pass through the paths that already exist.
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { guessMapping, missingFields, readOrders, readRateCards, readScorecards, sampleOrderRows, sampleRateRows, sampleScoreRows, SHEET_KINDS, toRecords, type SheetKind, type SheetMapping } from '@/kernel/sheets';
 import { CLIENT, CLIENTS, LOC, LOCATIONS, PARTIES, PARTY, isBuiltin, type Client, type Location, type Party } from '@/kernel/ref';
-import { readClients, readParties, readSites, refSheet, refTemplate, REF_HELP, sampleRefRows, type RefKind, type RefKnown, type RefRead } from '@/kernel/refsheets';
+import { laneSheet, laneTemplate, readClients, readLanes, readParties, readSites, readWorkbook, refSheet, refTemplate, REF_HELP, REF_TITLE, sampleRefRows, type ImportKind, type RefKnown, type RefRead } from '@/kernel/refsheets';
+import { allLanes, type Lane } from '@/kernel/lanes';
 import { PROFILES } from '@/kernel/sim';
 import { fmtMoney, sampleOrders } from '@/kernel/orders';
 import { hash } from '@/kernel/ids';
 import { Btn, cx } from './bits';
 import { day } from './format';
-import { downloadWorkbook, readFileRows, rowsToFile } from './xlsx';
+import { downloadWorkbook, readFileRows, readFileSheets, rowsToFile } from './xlsx';
 
 const KINDS: SheetKind[] = ['orders', 'rates', 'scores'];
 const sel = 'h-7 w-full rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]';
-const isRef = (x: SheetKind): x is RefKind => x === 'clients' || x === 'parties' || x === 'sites';
-const REF_EVENT: Record<RefKind, string> = { clients: 'REF_CLIENT_SET', parties: 'REF_PARTY_SET', sites: 'REF_LOCATION_SET' };
-const REF_NOUN: Record<RefKind, string> = { clients: 'clients', parties: 'carriers and warehouses', sites: 'sites' };
-type AnyRef = Client | Party | Location;
+const isRef = (x: SheetKind): x is ImportKind => x === 'clients' || x === 'parties' || x === 'sites' || x === 'lanes';
+const REF_EVENT: Record<ImportKind, string> = { clients: 'REF_CLIENT_SET', parties: 'REF_PARTY_SET', sites: 'REF_LOCATION_SET', lanes: 'REF_LANE_SET' };
+const REF_NOUN: Record<ImportKind, string> = { clients: 'clients', parties: 'carriers and warehouses', sites: 'sites', lanes: 'lanes' };
+type AnyRef = Client | Party | Location | Lane;
+const recName = (r: AnyRef) => ('name' in r ? r.name : r.label);
 
-/** `kinds` limits what the file may hold: Intake offers orders, rates and scores; Master data the reference sheets. */
-export function SheetImport({ kinds = KINDS, initial }: { kinds?: SheetKind[]; initial?: SheetKind } = {}) {
+/** `kinds` limits what the file may hold: Intake offers orders, rates and scores; Master data the reference sheets,
+ *  and with `workbook` a whole workbook of them at once. */
+export function SheetImport({ kinds = KINDS, initial, workbook }: { kinds?: SheetKind[]; initial?: SheetKind; workbook?: boolean } = {}) {
   const k = useKernel();
   const [kind, setKind] = useState<SheetKind>(initial ?? kinds[0]);
+  const [whole, setWhole] = useState(false);
   const [file, setFile] = useState<{ name: string; rows: string[][] } | null>(null);
   const [map, setMap] = useState<SheetMapping>({});
   const [err, setErr] = useState<string | null>(null);
@@ -32,6 +36,7 @@ export function SheetImport({ kinds = KINDS, initial }: { kinds?: SheetKind[]; i
 
   const headers = useMemo(() => (file ? toRecords(file.rows).headers.filter(Boolean) : []), [file]);
   const choose = (k2: SheetKind, f = file) => {
+    setWhole(false);
     setKind(k2);
     setMap(f ? guessMapping(toRecords(f.rows).headers, k2) : {});
     setMsg(null);
@@ -70,6 +75,7 @@ export function SheetImport({ kinds = KINDS, initial }: { kinds?: SheetKind[]; i
       clients: { list: [...CLIENTS, ...removed<Client>(k.customRef.clients)], builtin: isBuiltin.client, taken: (id: string) => !!CLIENT[id] } as RefKnown<Client>,
       parties: { list: [...PARTIES, ...removed<Party>(k.customRef.parties)], builtin: isBuiltin.party, taken: (id: string) => !!PARTY[id] } as RefKnown<Party>,
       sites: { list: [...LOCATIONS, ...removed<Location>(k.customRef.locations)], builtin: isBuiltin.location, taken: (id: string) => !!LOC[id] } as RefKnown<Location>,
+      lanes: [...allLanes(), ...removed<Lane>(k.customRef.lanes)],
     };
   }, [k.customRef]);
   const result = useMemo(() => {
@@ -87,6 +93,8 @@ export function SheetImport({ kinds = KINDS, initial }: { kinds?: SheetKind[]; i
         return { kind, ref: readParties(file.rows, map, known.parties) as RefRead<AnyRef> } as const;
       case 'sites':
         return { kind, ref: readSites(file.rows, map, known.sites) as RefRead<AnyRef> } as const;
+      case 'lanes':
+        return { kind, ref: readLanes(file.rows, map, { lanes: known.lanes, places: LOCATIONS, clients: CLIENTS }) as RefRead<AnyRef> } as const;
     }
   }, [file, kind, map, k.orders, k.rateCards, known]);
   const refR = result && 'ref' in result ? result.ref : null;
@@ -105,7 +113,7 @@ export function SheetImport({ kinds = KINDS, initial }: { kinds?: SheetKind[]; i
       if (refR) {
         const recs = refR.write.map((w) => w.rec);
         const label = `Spreadsheet: ${file.name}`;
-        await k.importReference(result.kind === 'clients' ? { clients: recs as Client[] } : result.kind === 'parties' ? { parties: recs as Party[] } : { locations: recs as Location[] }, label);
+        await k.importReference(result.kind === 'clients' ? { clients: recs as Client[] } : result.kind === 'parties' ? { parties: recs as Party[] } : result.kind === 'sites' ? { locations: recs as Location[] } : { lanes: recs as Lane[] }, label);
         const c = refR.counts;
         setMsg(`From ${file.name}: ${c.added} added, ${c.changed} changed, ${c.unchanged} left alone.`);
       } else if (result.kind === 'orders') {
@@ -126,21 +134,31 @@ export function SheetImport({ kinds = KINDS, initial }: { kinds?: SheetKind[]; i
     }
   };
 
+  const kindPicker = (
+    <div className="flex flex-wrap items-center gap-1" role="radiogroup" aria-label="What the file holds">
+      {kinds.map((x) => (
+        <button key={x} role="radio" aria-checked={!whole && kind === x} onClick={() => choose(x)} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', !whole && kind === x ? 'bg-sel font-medium' : 'text-muted hover:bg-hover')}>
+          {SHEET_KINDS[x].label}
+        </button>
+      ))}
+      {workbook && (
+        <button role="radio" aria-checked={whole} onClick={() => (setWhole(true), setMsg(null))} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', whole ? 'bg-sel font-medium' : 'text-muted hover:bg-hover')}>
+          Whole workbook
+        </button>
+      )}
+    </div>
+  );
+  if (whole) return <WorkbookImport picker={kindPicker} known={known} />;
+
   return (
     <div className="scroll-y h-full">
       <section className="space-y-3 border-b border-line bg-bg p-5" aria-label="Spreadsheet import">
-        <div className="flex flex-wrap items-center gap-1" role="radiogroup" aria-label="What the file holds">
-          {kinds.map((x) => (
-            <button key={x} role="radio" aria-checked={kind === x} onClick={() => choose(x)} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', kind === x ? 'bg-sel font-medium' : 'text-muted hover:bg-hover')}>
-              {SHEET_KINDS[x].label}
-            </button>
-          ))}
-        </div>
+        {kindPicker}
         <p className="max-w-3xl text-[12.5px] text-muted">
           {kind === 'orders' && 'One row per order line; rows with the same PO become one order. Orders are created as if typed in, and land in Orders for planning.'}
           {kind === 'rates' && 'One row per carrier, lane and equipment. Each lane becomes the next version of its rate card; other charges and free time on the current card are kept. Publishing rate cards needs an admin.'}
           {kind === 'scores' && 'The carrier’s own figures for a period. They are kept beside the scores the OS works out from delivered legs, invoices and tenders, and never mixed into them.'}
-          {isRef(kind) && `${REF_HELP[kind]} A row with the Id, code or name of a record already here updates it; rows that match exactly are left alone. Writing needs an admin.`}
+          {isRef(kind) && `${REF_HELP[kind]} ${kind === 'lanes' ? 'A lane with the id of one already here replaces it' : 'A row with the Id, code or name of a record already here updates it'}; rows that match exactly are left alone. Writing needs an admin.`}
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <label className="inline-flex h-7 cursor-pointer items-center rounded-[4px] border border-line bg-raise px-2.5 text-[12.5px] font-medium hover:bg-hover">
@@ -150,10 +168,10 @@ export function SheetImport({ kinds = KINDS, initial }: { kinds?: SheetKind[]; i
           {k.canSimulate && <Btn onClick={sample}>Try a sample file</Btn>}
           {isRef(kind) && (
             <>
-              <Btn kind="line" onClick={() => downloadWorkbook(refTemplate(kind))}>
+              <Btn kind="line" onClick={() => downloadWorkbook(kind === 'lanes' ? laneTemplate() : refTemplate(kind))}>
                 Download a blank template
               </Btn>
-              <Btn kind="line" onClick={() => downloadWorkbook(refSheet(kind, kind === 'clients' ? CLIENTS : kind === 'parties' ? PARTIES : LOCATIONS, k.canSimulate))}>
+              <Btn kind="line" onClick={() => downloadWorkbook(kind === 'lanes' ? laneSheet(allLanes(), k.canSimulate) : refSheet(kind, kind === 'clients' ? CLIENTS : kind === 'parties' ? PARTIES : LOCATIONS, k.canSimulate))}>
                 Export what is here
               </Btn>
             </>
@@ -231,7 +249,7 @@ export function SheetImport({ kinds = KINDS, initial }: { kinds?: SheetKind[]; i
                     refR.write.slice(0, 50).map((w) => (
                       <tr key={w.rec.id} className="border-b border-line2">
                         <td className="tnum w-16 py-1 text-muted">row {w.row}</td>
-                        <td>{w.rec.name}</td>
+                        <td>{recName(w.rec)}</td>
                         <td className="mono text-[11.5px] text-faint">{w.rec.id}</td>
                         <td>{w.status === 'add' ? 'New' : `Changes: ${w.changes.join(', ').toLowerCase()}`}</td>
                       </tr>
@@ -277,6 +295,118 @@ export function SheetImport({ kinds = KINDS, initial }: { kinds?: SheetKind[]; i
             </section>
           )}
         </>
+      )}
+    </div>
+  );
+}
+
+type Known = { clients: RefKnown<Client>; parties: RefKnown<Party>; sites: RefKnown<Location>; lanes: (Lane & { removed?: boolean })[] };
+const WB_KINDS: ImportKind[] = ['clients', 'parties', 'sites', 'lanes'];
+
+/** A whole workbook of reference sheets at once: each sheet is recognised by its name or columns, the sites it adds
+ *  count for its lanes, and everything that passes is written together, sites before lanes. */
+function WorkbookImport({ picker, known }: { picker: React.ReactNode; known: Known }) {
+  const k = useKernel();
+  const [file, setFile] = useState<{ name: string; sheets: { name: string; rows: string[][] }[] } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const r = useMemo(() => (file ? readWorkbook(file.sheets, known) : null), [file, known]);
+  const reads = r ? { clients: r.clients, parties: r.parties, sites: r.sites, lanes: r.lanes } : null;
+  const ready = reads ? WB_KINDS.reduce((n, x) => n + reads[x].write.length, 0) : 0;
+  const allowed = WB_KINDS.every((x) => k.can(REF_EVENT[x]));
+  const open = async (f: File) => {
+    setErr(null);
+    setMsg(null);
+    try {
+      setFile({ name: f.name, sheets: await readFileSheets(f) });
+    } catch {
+      setErr('That file couldn’t be read. Use Excel (.xlsx) or CSV.');
+    }
+  };
+  const write = async () => {
+    if (!r || !file) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      await k.importReference({ clients: r.clients.write.map((w) => w.rec), parties: r.parties.write.map((w) => w.rec), locations: r.sites.write.map((w) => w.rec), lanes: r.lanes.write.map((w) => w.rec) }, `Spreadsheet: ${file.name}`);
+      setMsg(`From ${file.name}: ${WB_KINDS.filter((x) => reads![x].rows).map((x) => `${REF_NOUN[x]} ${reads![x].counts.added} added, ${reads![x].counts.changed} changed, ${reads![x].counts.unchanged} left alone`).join('; ')}.`);
+      setFile(null);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Nothing was written.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="scroll-y h-full">
+      <section className="space-y-3 border-b border-line bg-bg p-5" aria-label="Spreadsheet import">
+        {picker}
+        <p className="max-w-3xl text-[12.5px] text-muted">
+          A workbook with a sheet each for clients, carriers and warehouses, sites, and lanes, as the templates have them. Each sheet is recognised by its name or its columns, and its columns are matched by name; to check a sheet&apos;s columns by hand, import it on its own. Sites the workbook adds count for its lanes, and sites are written before lanes. Writing needs an admin.
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex h-7 cursor-pointer items-center rounded-[4px] border border-line bg-raise px-2.5 text-[12.5px] font-medium hover:bg-hover">
+            Choose a workbook
+            <input type="file" accept=".xlsx,.xls,.csv" className="sr-only" aria-label="Workbook file" onChange={(e) => e.target.files?.[0] && open(e.target.files[0])} />
+          </label>
+          {file && <span className="text-[12.5px] text-muted">{file.name}</span>}
+        </div>
+        {err && <p className="text-[12.5px] text-red">{err}</p>}
+        {msg && <p className="text-[12.5px] text-ok" role="status">{msg}</p>}
+      </section>
+      {r && reads && (
+        <section className="bg-bg p-5" aria-label="Check">
+          <table className="mb-3 w-full max-w-3xl text-[12.5px]" aria-label="Sheets">
+            <thead className="text-left text-[11.5px] text-muted">
+              <tr className="border-b border-line">
+                <th className="py-1 font-normal">Sheet</th>
+                <th className="font-normal">Read as</th>
+                <th className="font-normal">To add</th>
+                <th className="font-normal">To change</th>
+                <th className="font-normal">Left alone</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.sheets.map((sh) => (
+                <tr key={sh.name} className="tnum border-b border-line2">
+                  <td className="py-1">{sh.name}</td>
+                  <td>{sh.kind ? REF_TITLE[sh.kind] : <span className="text-red">not recognised</span>}</td>
+                  <td>{sh.kind ? reads[sh.kind].counts.added : ''}</td>
+                  <td>{sh.kind ? reads[sh.kind].counts.changed : ''}</td>
+                  <td>{sh.kind ? reads[sh.kind].counts.unchanged : ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className={cx('text-[12.5px]', r.errors.length ? 'text-red' : 'text-muted')}>{r.errors.length ? `${r.errors.length} problems; those rows are left out` : 'no problems found'}</span>
+            <Btn kind="solid" disabled={!ready || busy || !allowed || !k.canWrite} onClick={write} title={allowed ? undefined : 'Your role cannot write these'}>
+              {`Write ${ready} records`}
+            </Btn>
+            {!allowed && <span className="text-[12px] text-muted">Needs an admin.</span>}
+          </div>
+          {r.errors.length > 0 && (
+            <table className="mt-2 w-full max-w-3xl text-[12.5px]" aria-label="Problems by row">
+              <thead className="text-left text-[11.5px] text-muted">
+                <tr className="border-b border-line">
+                  <th className="w-40 py-1 font-normal">Sheet</th>
+                  <th className="w-16 font-normal">Row</th>
+                  <th className="font-normal">Problem</th>
+                </tr>
+              </thead>
+              <tbody>
+                {r.errors.map((e, i) => (
+                  <tr key={i} className="border-b border-line2">
+                    <td className="py-1">{e.sheet}</td>
+                    <td className="tnum">{e.row}</td>
+                    <td className="text-red">{e.msg}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
       )}
     </div>
   );
