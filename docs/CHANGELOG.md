@@ -2,6 +2,9 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## The artifact is published in parts (#361) (2026-12-18, artifact)
+
+Closes #361. One publish call takes at most 64 MiB, but a republish in patch mode keeps the files it does not name, so the folder now goes up in several calls. Tested on a throwaway artifact: 167 MB across four calls, every hash matching, and `remove` deleting a stale file. `scripts/publish-plan.mjs` splits `artifact/` into calls of at most 60 MiB and 256 files: hashed files first (the live page does not use them yet), then `index.html` with the unhashed files, so the page switches in one step, then the stale files to remove. `check:bundle` now holds the folder to a 150 MiB budget instead of 64 MiB and prints how many calls it takes. `tests/logic/bundlelimittest.ts` covers the plan.
 ## 3D models ship under a served extension (#359) (2026-12-18, artifact)
 
 Published artifact version: `1797599813-4c9c`. Closes #359. The artifact service refused the publish because it does not serve `.drc` or `.ktx2`. The five Draco models and the KTX2 texture from #318 are now `*.drc.wasm` and `paint.ktx2.wasm` in `src/ui/freight/`, so the build emits `.wasm` names; the loaders read the same bytes. `pnpm check:bundle` now fails on any file whose extension is not on the served list, so CI catches this before a publish.
