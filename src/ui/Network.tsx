@@ -197,7 +197,7 @@ function MapSvg({ box, active, exc, onPick, onHover, now }: { box: Box; active: 
 export function Network() {
   const k = useKernel();
   const [tab, setTab] = useState<'map' | 'lanes' | 'master' | 'docks' | 'partners' | 'warehouse'>('map');
-  const added = k.customRef.clients.length + k.customRef.parties.length + k.customRef.locations.length;
+  const added = k.customRef.clients.length + k.customRef.parties.length + k.customRef.locations.length + k.customRef.lanes.length;
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-1 border-b border-line bg-raise px-3 pt-1.5 text-[12.5px]">

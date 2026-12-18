@@ -4,7 +4,8 @@ import type { InvoiceState, LegContract } from './audit';
 import type { LoadState, OrderState } from './orders';
 import { conv } from './audit';
 import { shipSla, legSla } from './sla';
-import { distanceKm, profileLabel } from './sim';
+import { distanceKm } from './sim';
+import { profileLabel } from './lanes';
 import { D, H } from './ids';
 
 export interface Filter {

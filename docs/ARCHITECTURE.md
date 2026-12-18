@@ -25,6 +25,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `rules.ts`, `sla.ts` | Exception rules and SLA clocks, derived on read |
 | `ref.ts`, `config.ts` | Reference data: places, parties, lanes, clients, settings |
 | `sim.ts`, `world.ts` | Shipment simulator and the hidden world model (congestion, seasons, shocks, carrier behaviour, triggered overlays) |
+| `lanes.ts`, `samplelanes.ts` | The lane book (#370): the one lookup for lanes (`lanesFor`, `laneById`, `laneLegTemplates`, `laneDuration`, `profileLabel`), the team's `REF_LANE_SET` lanes plus, in the sandbox, the simulator's sample lanes; `laneErrors` checks a lane before it is written |
 | `panel.ts`, `sources.ts` | The wider network's journeys, and the seams every input arrives through |
 | `radar.ts` | Disruption detection from arrival windows and carrier behaviour; backtest against the world model |
 | `geo.ts` | Sea-lane waypoints, air arcs, positions along a route |
@@ -166,6 +167,7 @@ feed are off, booked loads carry no generated references, and tenders are sent b
 | `store.ts` `Backend` | local storage, the artifact's shared database, or Supabase standalone (`providers/supabase.ts`) | a real event store (Postgres) with auth and row-level rules |
 | `sources.network` | simulated network panel | visibility provider, carrier and port feeds |
 | `sources.truth` | the simulator's world, used as an answer key | `null` |
+| `sources.lanes` (`lanes.ts`) | the lanes the team defines (`REF_LANE_SET`), plus the simulator's sample lanes in the sandbox | the same events, or a lane export from a TMS or contract system |
 | shipment milestones | simulator tick, manual entry, intake | carrier APIs / EDI, mapped to the same milestone events |
 | `ai.ts` `sampleJson` | the artifact's Claude capability, or the Claude proxy standalone (`providers/claude-proxy.ts`, `server/ai`) | the same proxy, with the team's budget |
 | `ai.ts` Gmail functions | the artifact's Gmail connector | Gmail or Microsoft Graph with the user's sign-in |

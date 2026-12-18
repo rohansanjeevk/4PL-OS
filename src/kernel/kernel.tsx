@@ -40,6 +40,7 @@ import { predict as predictLearned, projectLearned } from './learneta';
 import type { RuleHit } from './rules';
 import { sources } from './sources';
 import { applyReference, type Client, type CustomRef, type Location, type Party } from './ref';
+import { applyLanes, laneErrors, type Lane } from './lanes';
 import { creditErrors, draftInvoice, projectBilling, revenueFor, type BillRow, type ClientInvoiceState, type ClientRate } from './billing';
 import { invoiceLines as returnInvoiceLines, projectGoodsReturns } from './returns';
 import { conv } from './audit';
@@ -167,6 +168,8 @@ export interface KernelApi {
   saveClient: (c: Client, removed?: boolean) => Promise<void>;
   saveParty: (p: Party, removed?: boolean) => Promise<void>;
   saveLocation: (l: Location, removed?: boolean) => Promise<void>;
+  /** define, change or remove a lane (#370, admins). Refused with the reasons when `laneErrors` finds any. */
+  saveLane: (l: Lane, removed?: boolean) => Promise<void>;
   handovers: Handover[];
   handOver: (text: string, open: { mine: number; pastSla: number; team: number }, to?: string) => Promise<void>;
   markHandoverRead: (id: string) => Promise<void>;
@@ -434,6 +437,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const [customRef, slaLog] = useMemo(() => {
     const c = projectReference(events);
     applyReference(c, workspace === 'sandbox');
+    applyLanes(c.lanes, workspace === 'sandbox'); // the lane book: sample lanes in the sandbox, only the team's in live (#370)
     return [c, applySla(events)] as const; // team SLA changes too, before anything reads the thresholds
   }, [events, workspace]);
   const docIndex = useMemo(() => {
@@ -1032,6 +1036,11 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const saveClient = (client: Client, removed = false) => writeEvent({ ...refEvent(`c:${client.id}`), type: 'REF_CLIENT_SET', client, ...(removed ? { removed } : {}) });
   const saveParty = (party: Party, removed = false) => writeEvent({ ...refEvent(`p:${party.id}`), type: 'REF_PARTY_SET', party, ...(removed ? { removed } : {}) });
   const saveLocation = (location: Location, removed = false) => writeEvent({ ...refEvent(`l:${location.id}`), type: 'REF_LOCATION_SET', location, ...(removed ? { removed } : {}) });
+  const saveLane = async (lane: Lane, removed = false) => {
+    const errs = removed ? [] : laneErrors(lane);
+    if (errs.length) throw new Error(errs.join(' '));
+    return writeEvent({ ...refEvent(`lane:${lane.id}`), type: 'REF_LANE_SET', lane, ...(removed ? { removed } : {}) });
+  };
   const workEvent = (key: string) => {
     const t = Date.now();
     return { id: evtId('manual', 'work', key, me, t), aggregateId: '_work', shipmentId: '_work', occurredAt: t, recordedAt: t, source: 'manual' as const, actor: me };
@@ -1686,6 +1695,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     saveClient,
     saveParty,
     saveLocation,
+    saveLane,
     handovers: work.handovers,
     handOver,
     markHandoverRead,

@@ -6,6 +6,7 @@ import { buildPanel, resetPanel } from './panel';
 import { LIVE_WORLD, type World } from './world';
 import { sampleDutyTable, type DutyTable } from './landed';
 import { sampleDeniedList, type DeniedList } from './compliance';
+import { laneBook, type LaneBook } from './lanes';
 
 /** Journeys from the wider network (beyond the shipments tracked in this store), as known at a moment. */
 export interface NetworkFeed {
@@ -34,11 +35,14 @@ export const sources: {
   duty: DutyTable;
   /** the denied-party list shipments are screened against (#125). The built-in list holds made-up names; live shipments are not screened against it */
   denied: DeniedList;
+  /** the lanes orders, quotes and portal requests use (#370): the team's own, plus the simulator's sample lanes in the sandbox */
+  lanes: LaneBook;
 } = {
   network: simulatedNetwork,
   truth: LIVE_WORLD,
   duty: sampleDutyTable,
   denied: sampleDeniedList,
+  lanes: laneBook,
 };
 
 export type SourceKind = 'simulated' | 'manual' | 'ai' | 'connected';
@@ -65,6 +69,7 @@ export const SOURCE_MAP: SourceRow[] = [
   { area: 'Customs duty rates', feeds: 'Landed cost on the shipment', today: 'Sample rates by HS chapter for imports into India, sandbox only', kind: 'simulated', production: 'The customs tariff (CBIC for India), a trade-compliance data provider, or the broker\'s classification', seam: 'kernel/sources.ts → sources.duty (DutyTable)' },
   { area: 'Denied-party list', feeds: 'Screening on the shipment, Audit → Compliance', today: 'Made-up names, sandbox only', kind: 'simulated', production: 'A consolidated sanctions and denied-party list from a screening provider or the official lists', seam: 'kernel/sources.ts → sources.denied (DeniedList)' },
   { area: 'Reference data', feeds: 'Everything', today: 'Built-in places and carriers, plus clients, carriers and places the team adds (Network, Master data); SLAs fixed in code', kind: 'manual', production: 'Master data service: UN/LOCODE, SCAC and IATA codes, client contracts', seam: 'kernel/ref.ts and kernel/sla.ts' },
+  { area: 'Lanes', feeds: 'Orders, load planning, Quotes, client portal requests, Globe', today: 'Sandbox: the simulator\'s sample lanes plus any the team adds. Live: only the lanes the team defines (Network → Master data → Lanes)', kind: 'manual', production: 'The team\'s lane list, or a TMS or contract system export', seam: 'kernel/lanes.ts (sources.lanes): REF_LANE_SET events, applyLanes' },
   { area: 'AI', feeds: 'Extraction, drafting, Evolution, briefs', today: 'Claude through the artifact’s built-in connection (each viewer’s own usage)', kind: 'ai', production: 'Claude API from a backend, with keys, budgets and audit held server-side', seam: 'kernel/ai.ts → sampleJson() and friends' },
   { area: 'Storage', feeds: 'The event log', today: 'Artifact database (25,000-document cap) or this browser', kind: 'connected', production: 'An event store (Postgres or Kafka-backed) behind the same Backend interface', seam: 'kernel/store.ts → Backend' },
 ];

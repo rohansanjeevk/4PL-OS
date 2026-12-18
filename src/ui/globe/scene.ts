@@ -288,6 +288,17 @@ export class GlobeScene {
     this.lanes.add(new THREE.Line(g, m));
   }
 
+  /** take every streaming lane off, before the lanes of another lane book are added (#370) */
+  clearLanes() {
+    for (const c of [...this.lanes.children]) {
+      const l = c as THREE.Line;
+      l.geometry.dispose();
+      (l.material as THREE.Material).dispose();
+      this.lanes.remove(c);
+    }
+    this.laneKeys.clear();
+  }
+
   /** lanes coloured by a measure, in place of the streaming lanes; null puts the streaming lanes back */
   setHeat(items: { key: string; route: { pts: V3[] }; color: string; hot?: boolean }[] | null) {
     for (const c of [...this.heat.children]) {

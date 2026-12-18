@@ -2,6 +2,9 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Lanes the team defines (#370) (2026-12-18, agent team)
+
+Closes #370. Lanes came only from the simulator's fixed list, so the live workspace could plan orders and take quote requests only on the demo's routes. An admin now defines lanes in Network → Master data → Lanes: legs with mode, from, to and planned transit hours (hours in store for a warehouse stay), customs on arrival, and optionally the one client the lane is for. Each is a `REF_LANE_SET` event, checked first: every leg's ends are known places, the legs join up, transit hours are above zero. One lookup, the lane book (`kernel/lanes.ts`, `sources.lanes`), replaces every planning read of the simulator's list: orders and load planning, consolidation, container choice, load securing, order import, quote requests and the Globe. The sandbox keeps the sample lanes as before; the live workspace starts with none, Orders and the request form say so, and the live setup list has a step for it. The client portal page on the standalone site still offers the sample routes: getting the team's lanes there needs a database change, not made here. New asserting `tests/logic/lanetest.ts` and `tests/browser/lanes.spec.ts`.
 ## Lanes map: the map box has its height again (#366) (2026-12-18, artifact)
 
 Published artifact version: `1797609108-da53`. Closes #366. MapLibre's stylesheet sets `.maplibregl-map` to `position: relative`, which overrode the host's `absolute inset-0` and could leave the map 0 px tall: a blank pane beside the lane list. The host's position is now inline, and the browser test checks the map fills its pane.

@@ -3,7 +3,7 @@
 import { ok, done } from './_ok';
 import { findConsolidations, draftLoad, unitTripsKg, WINDOW_D } from '../../src/kernel/consolidate';
 import { loadCost, projectOrders, sampleOrders, scorecards, type Order, type OrderState } from '../../src/kernel/orders';
-import { laneDuration, lanesFor } from '../../src/kernel/sim';
+import { laneDuration, lanesFor } from '../../src/kernel/lanes';
 import type { KernelEvent } from '../../src/kernel/types';
 
 const D = 864e5, H = 36e5, now = Date.UTC(2026, 11, 15, 10);

@@ -78,6 +78,7 @@ otherwise.
 | Intake | Orders and documents from pasted text, files and photos (and Gmail, in the artifact) into a queue, read by Claude or by rules |
 | Spreadsheets in and out | Client orders, rate cards and carrier scorecards from Excel or CSV: the OS guesses which column is which, you check the mapping, and every problem is listed by row before anything is written. A carrier's own scorecard figures sit beside the OS's computed score, never mixed into it. Orders, rate cards, carrier scores and a client's shipments export as Excel workbooks that keep numbers as numbers and say whether the data is simulated; a client's workbook never carries margin, revenue or cost |
 | Reading documents in the browser | Bills of lading, carrier invoices, customs entries and delivery photos read on the page (PDF text, or OCR for scans and photos in browsers with WebAssembly SIMD; otherwise the details are typed in), with how sure each field is; Claude can check them, and a person confirms before milestones or invoices are kept |
+| Lanes | Network → Master data → Lanes: the routes the team runs, leg by leg with planned transit hours, checked before they are saved (known places, legs that join up, hours above zero). Orders, quotes and clients' quote requests use them. The sandbox keeps the sample lanes; the live workspace starts with none |
 | Orders, loads and tendering | Orders grouped into loads, tendered to carriers ranked on cost, on-time record, acceptance and carbon |
 | Consolidation finder | Orders that could travel together, and what that saves |
 | Container and truck loading | A packing plan per load: fill by volume, weight and floor, axle loads and balance |
@@ -287,7 +288,8 @@ their client's page in place of the app (`ui/ClientPortal.tsx`, `kernel/portal.t
 - a CSV download of the shipments, with the same columns as the analytics feed gives a client;
 - quotes (#188): they ask for a price for a shipment, see it once a team member has priced and approved it in
   Quotes (price and any delay-risk surcharge only, never cost or margin), and accept or decline it; an
-  acceptance creates the order. Needs migration `…_portal_quotes` applied.
+  acceptance creates the order. Needs migration `…_portal_quotes` applied. The routes offered are still the
+  sample lanes: the team's own lanes (#370) do not reach the client-safe copy yet, which needs a migration.
 
 It updates as new steps arrive. Its only writes are a client's own quote requests and answers, through two
 database functions that fix the client to their own. It shows no cost or margin, carrier rates, exceptions or other

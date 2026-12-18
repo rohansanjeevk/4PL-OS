@@ -20,7 +20,7 @@ import type { Order, Ccy } from './orders';
 import { clientByText } from './orders';
 import type { CardState, RateCard } from './audit';
 import { CLIENT, LOC, PARTIES, type Party } from './ref';
-import { lanesFor } from './sim';
+import { lanesFor } from './lanes';
 import { parseWhen, resolveLocation } from './intake';
 import { hash } from './ids';
 import { wilson } from './metrics';

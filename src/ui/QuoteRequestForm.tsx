@@ -12,14 +12,15 @@ const fromDate = (s: string) => (s ? Date.parse(`${s}T09:00:00`) : NaN);
 
 export function QuoteRequestForm({ clientId, submitLabel, onSubmit, onCancel, disabled }: { clientId: string; submitLabel: string; onSubmit: (r: QuoteRequest) => Promise<void>; onCancel?: () => void; disabled?: boolean }) {
   const now = Date.now();
-  const routes = requestRoutes();
+  const routes = requestRoutes(clientId); // the lanes in the lane book open to this client (#370)
   const routeKey = (x: { mode: string; from: string; to: string }) => `${x.mode}|${x.from}|${x.to}`;
   const [f, setF] = useState({ route: routes[0] ? routeKey(routes[0]) : '', ready: dateStr(now + 3 * D), required: dateStr(now + 30 * D), description: '', pieces: '', weight: '', volume: '', incoterm: 'FCA', po: '', note: '' });
   const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const current = routes.find((x) => routeKey(x) === f.route) ?? routes[0];
   const submit = async () => {
-    const route = routes.find((x) => routeKey(x) === f.route);
+    const route = current;
     const r: QuoteRequest = {
       id: newRequestId(),
       clientId,
@@ -61,7 +62,7 @@ export function QuoteRequestForm({ clientId, submitLabel, onSubmit, onCancel, di
       <div className="flex flex-wrap items-end gap-2">
         <label className={label}>
           Route
-          <select className={input} value={f.route} onChange={set('route')}>
+          <select className={input} value={current ? routeKey(current) : ''} onChange={set('route')}>
             {routes.map((x) => (
               <option key={routeKey(x)} value={routeKey(x)}>
                 {LOC[x.from]?.name ?? x.from} → {LOC[x.to]?.name ?? x.to}, by {MODE_LABEL[x.mode].toLowerCase()}
@@ -112,6 +113,11 @@ export function QuoteRequestForm({ clientId, submitLabel, onSubmit, onCancel, di
         Anything else we should know (optional)
         <textarea className="min-h-[52px] w-[min(640px,100%)] rounded-[4px] border border-line bg-raise px-2 py-1 text-[16px] text-ink sm:text-[12.5px]" value={f.note} onChange={set('note')} maxLength={1000} />
       </label>
+      {!routes.length && (
+        <p className="text-[12px] text-amber" role="note">
+          There are no routes to ask about yet. The logistics team sets up its lanes in Network → Master data → Lanes.
+        </p>
+      )}
       {errors.length > 0 && (
         <ul className="text-[12px] text-red" role="alert">
           {errors.map((e) => (

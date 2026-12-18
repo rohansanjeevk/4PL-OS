@@ -6,6 +6,7 @@
 // The code the OS wrote for itself (Evolution) is shared by both.
 import type { KernelEvent } from './types';
 import type { Client, CustomRef, Location, Party } from './ref';
+import type { Lane } from './lanes';
 import type { ExceptionState, LegPlan, Mode, PlannedMilestone, ShipmentState } from './types';
 import { H } from './ids';
 
@@ -15,6 +16,7 @@ export type WorkEvent =
   | { type: 'REF_CLIENT_SET'; client: Client; removed?: boolean }
   | { type: 'REF_PARTY_SET'; party: Party; removed?: boolean }
   | { type: 'REF_LOCATION_SET'; location: Location; removed?: boolean }
+  | { type: 'REF_LANE_SET'; lane: Lane; removed?: boolean } // a lane the team defines (#370), checked by laneErrors before it is written
   | { type: 'SHIFT_HANDOVER'; handoverId: string; text: string; to?: string; open: { mine: number; pastSla: number; team: number } }
   | { type: 'HANDOVER_READ'; handoverId: string }
   | { type: 'SHIPMENT_WATCH'; watchId: string; on: boolean }
@@ -62,12 +64,14 @@ export function projectReference(events: KernelEvent[]): CustomRef {
   const c = new Map<string, CustomRef['clients'][number]>();
   const p = new Map<string, CustomRef['parties'][number]>();
   const l = new Map<string, CustomRef['locations'][number]>();
+  const lanes = new Map<string, CustomRef['lanes'][number]>();
   for (const e of events) {
     if (e.type === 'REF_CLIENT_SET') c.set(e.client.id, { ...e.client, removed: e.removed });
     else if (e.type === 'REF_PARTY_SET') p.set(e.party.id, { ...e.party, removed: e.removed });
     else if (e.type === 'REF_LOCATION_SET') l.set(e.location.id, { ...e.location, removed: e.removed });
+    else if (e.type === 'REF_LANE_SET' && e.lane && typeof e.lane.id === 'string' && Array.isArray(e.lane.legs)) lanes.set(e.lane.id, { ...e.lane, removed: e.removed });
   }
-  return { clients: [...c.values()], parties: [...p.values()], locations: [...l.values()] };
+  return { clients: [...c.values()], parties: [...p.values()], locations: [...l.values()], lanes: [...lanes.values()] };
 }
 /** A short, stable id from a name: "Acme Foods Pvt Ltd" -> "ACME-FOODS". Never collides with `taken`. */
 export function refId(name: string, taken: (id: string) => boolean): string {

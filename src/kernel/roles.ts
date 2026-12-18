@@ -30,6 +30,7 @@ export const ADMIN_ONLY = new Set<string>([
   'REF_CLIENT_SET',
   'REF_LOCATION_SET',
   'REF_PARTY_SET',
+  'REF_LANE_SET', // a lane the team defines (#370)
   'INVOICE_APPROVED',
   'DISPUTE_SETTLED',
   'CLAIM_SETTLED',

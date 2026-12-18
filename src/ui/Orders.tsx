@@ -12,7 +12,8 @@ import { Btn, cx, Empty, ModeIcon, useDialog } from './bits';
 import { CLIENTS, CLIENT, LOC, LOCATIONS, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
 import { CARBON_PRICE_DEFAULT, fmtKg } from '@/kernel/carbon';
 import { activeWeights, buildEquipment, fmtMoney, loadCost, ORDER_CSV_HEADERS, rankLeg, sampleOrders, TENDER_WINDOW_H, type LoadState, type Order, type OrderState, type Ranked, type TenderState, type Weights } from '@/kernel/orders';
-import { laneById, laneDuration, lanesFor, PROFILES, profileLabel } from '@/kernel/sim';
+import { allLanes, laneById, laneDuration, laneEnds, laneFrom, lanesFor, laneTo, profileLabel } from '@/kernel/lanes';
+import { NoLanesNote } from './LaneSetup';
 import { parseCsv, parseWhen } from '@/kernel/intake';
 import { guessMapping, orderSheet, readOrders } from '@/kernel/sheets';
 import { ExportXlsx } from './xlsx';
@@ -96,6 +97,7 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
     return (
       <Empty title="No orders yet">
         <p className="mb-3">Orders are client demand: a PO with goods ready at an origin and needed at a destination by a date. You plan them into loads, tender each leg to carriers, and booking turns the load into a tracked shipment.</p>
+        {!allLanes().length && <NoLanesNote className="mb-3" />}
         <div className="flex flex-wrap gap-2">
           <Btn kind="solid" disabled={!k.canWrite || busy || !k.canSimulate} title={k.canSimulate ? undefined : 'Sample data is for the sandbox only'} onClick={async () => { setBusy(true); try { await k.createOrders(sampleOrders(12, Date.now(), Math.floor(Math.random() * 1e9)), 'sim'); } finally { setBusy(false); } }}>
             Generate 12 sample orders
@@ -108,6 +110,7 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
 
   return (
     <div className="flex h-full flex-col">
+      {!allLanes().length && <NoLanesNote className="border-b border-line px-3 py-2" />}
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
         <div className="flex overflow-hidden rounded-[4px] border border-line">
           {(['open', 'all'] as const).map((v) => (
@@ -147,7 +150,7 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
           </thead>
           <tbody>
             {list.map((o) => {
-              const lane = lanesFor(o.origin, o.destination)[0];
+              const lane = lanesFor(o.origin, o.destination, o.clientId)[0];
               const slack = o.promisedAt ? o.requiredAt - o.promisedAt : null;
               return (
                 <tr key={o.id} className={cx('h-7 border-b border-line2', sel.has(o.id) ? 'bg-sel' : 'hover:bg-hover')}>
@@ -344,7 +347,7 @@ function Modal({ title, onClose, children, wide }: { title: string; onClose: () 
 
 function PlanDialog({ orders, onClose, onDone }: { orders: OrderState[]; onClose: () => void; onDone: (id: string) => void }) {
   const k = useKernel();
-  const lanes = lanesFor(orders[0].origin, orders[0].destination);
+  const lanes = lanesFor(orders[0].origin, orders[0].destination, orders[0].clientId);
   const [laneId, setLaneId] = useState(lanes[0]?.id ?? '');
   const [simulated, setSimulated] = useState(true);
   const [autopilot, setAutopilot] = useState(false);
@@ -360,7 +363,7 @@ function PlanDialog({ orders, onClose, onDone }: { orders: OrderState[]; onClose
     const w = ids.reduce((a, o) => a + o.weightKg, 0);
     const v = ids.reduce((a, o) => a + o.volumeCbm, 0);
     const lane = laneById(laneId);
-    return { id: 'x', ref: '', clientId: ids[0].clientId, orderIds: ids.map((o) => o.id), laneId, equipment: buildEquipment(laneId, w, v), startAt, simulated, autopilot, createdAt: 0, createdBy: '', status: 'Planning', legs: lane.legs.map((l, i) => ({ seq: i + 1, mode: l.mode, from: l.from, to: l.to, tenders: [] })), weightKg: w, volumeCbm: v, plannedDelivery: delivery, requiredAt: required, costInr: 0 };
+    return { id: 'x', ref: '', clientId: ids[0].clientId, orderIds: ids.map((o) => o.id), laneId, equipment: buildEquipment(laneId, w, v), startAt, simulated, autopilot, createdAt: 0, createdBy: '', status: 'Planning', legs: (lane?.legs ?? []).map((l, i) => ({ seq: i + 1, mode: l.mode, from: l.from, to: l.to, tenders: [] })), weightKg: w, volumeCbm: v, plannedDelivery: delivery, requiredAt: required, costInr: 0 };
   };
   const together = fake(orders);
   const cost = together ? loadCost(together, k.cards) : 0;
@@ -370,7 +373,10 @@ function PlanDialog({ orders, onClose, onDone }: { orders: OrderState[]; onClose
     <Modal title={`Plan a load · ${CLIENT[orders[0].clientId]?.short} · ${orders.length} order${orders.length > 1 ? 's' : ''}`} onClose={onClose}>
       <div className="space-y-3 p-4">
         {!lanes.length ? (
-          <p className="text-red">No lane is set up for {LOC[orders[0].origin]?.name} → {LOC[orders[0].destination]?.name}.</p>
+          <>
+            <p className="text-red">No lane is set up for {LOC[orders[0].origin]?.name} → {LOC[orders[0].destination]?.name}.</p>
+            <NoLanesNote />
+          </>
         ) : (
           <>
             <label className="block text-[12.5px] text-muted">
@@ -461,14 +467,16 @@ function PlanDialog({ orders, onClose, onDone }: { orders: OrderState[]; onClose
   );
 }
 
-const ENDPOINTS = LOCATIONS.filter((l) => PROFILES.some((p) => p.legs[0].from === l.id || p.legs[p.legs.length - 1].to === l.id));
-
 function NewOrder({ onClose }: { onClose: () => void }) {
   const k = useKernel();
-  const [f, setF] = useState({ ref: '', clientId: CLIENTS[0]?.id ?? '', origin: 'CNSHA', destination: 'BHW', ready: '', required: '', incoterm: 'FOB', desc: '', qty: '100', weight: '5000', volume: '20' });
+  // the places some lane starts or ends at, from the lane book of this workspace
+  const ends = laneEnds();
+  const endpoints = LOCATIONS.filter((l) => ends.has(l.id));
+  const first = allLanes().find((l) => laneFrom(l) === 'CNSHA') ?? allLanes()[0];
+  const [f, setF] = useState({ ref: '', clientId: CLIENTS[0]?.id ?? '', origin: first ? laneFrom(first) : '', destination: first ? laneTo(first) : '', ready: '', required: '', incoterm: 'FOB', desc: '', qty: '100', weight: '5000', volume: '20' });
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const lane = lanesFor(f.origin, f.destination)[0];
+  const lane = lanesFor(f.origin, f.destination, f.clientId)[0];
   const set = (p: Partial<typeof f>) => setF({ ...f, ...p });
   const field = 'mt-0.5 block h-8 w-full rounded-[4px] border border-line bg-raise px-2 text-[16px] text-ink sm:text-[13px]';
   return (
@@ -476,10 +484,10 @@ function NewOrder({ onClose }: { onClose: () => void }) {
       <form
         onSubmit={async (e) => {
           e.preventDefault();
+          if (!lane) return setErr('There is no lane for that origin and destination yet.');
           const readyAt = parseWhen(f.ready.replace('T', ' ').replace(' ', 'T'), LOC[f.origin].tz);
           const requiredAt = parseWhen(f.required, LOC[f.destination].tz);
           if (!f.ref.trim()) return setErr('Add the PO number.');
-          if (!lane) return setErr('There is no lane for that origin and destination yet.');
           if (!readyAt || !requiredAt) return setErr('Add both dates.');
           if (requiredAt <= readyAt) return setErr('Required date must be after the ready date.');
           const w = Number(f.weight), v = Number(f.volume), q = Number(f.qty);
@@ -497,9 +505,9 @@ function NewOrder({ onClose }: { onClose: () => void }) {
         <div className="grid grid-cols-2 gap-3 p-4 text-[12.5px] text-muted">
           <label>PO number<input className={field} value={f.ref} onChange={(e) => set({ ref: e.target.value })} placeholder="PO-KES-123456" /></label>
           <label>Client<select className={field} value={f.clientId} onChange={(e) => set({ clientId: e.target.value })}>{CLIENTS.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-          <label>Origin<select className={field} value={f.origin} onChange={(e) => set({ origin: e.target.value })}>{ENDPOINTS.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
-          <label>Destination<select className={field} value={f.destination} onChange={(e) => set({ destination: e.target.value })}>{ENDPOINTS.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
-          <div className={cx('col-span-2 text-[12px]', lane ? 'text-muted' : 'text-amber')}>{lane ? `Lane: ${lane.label} (${lane.legs.map((x) => MODE_LABEL[x.mode]).join(' + ')})` : 'No lane between these two places yet.'}</div>
+          <label>Origin<select className={field} value={f.origin} onChange={(e) => set({ origin: e.target.value })}>{endpoints.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
+          <label>Destination<select className={field} value={f.destination} onChange={(e) => set({ destination: e.target.value })}>{endpoints.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
+          <div className={cx('col-span-2 text-[12px]', lane ? 'text-muted' : 'text-amber')}>{lane ? `Lane: ${lane.label} (${lane.legs.map((x) => MODE_LABEL[x.mode]).join(' + ')})` : !allLanes().length ? <NoLanesNote /> : 'No lane between these two places for this client yet.'}</div>
           <label>Ready (origin local time)<input type="datetime-local" className={field} value={f.ready} onChange={(e) => set({ ready: e.target.value })} required /></label>
           <label>Required by (date)<input type="date" className={field} value={f.required} onChange={(e) => set({ required: e.target.value })} required /></label>
           <label className="col-span-2">Goods<input className={field} value={f.desc} onChange={(e) => set({ desc: e.target.value })} placeholder="Description" /></label>

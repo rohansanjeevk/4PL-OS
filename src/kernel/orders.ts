@@ -5,7 +5,8 @@ import type { KernelEvent, Mode, ShipmentState } from './types';
 import { CLIENTS, LOC, PARTY, PARTIES, SAMPLE_SKUS } from './ref';
 import { D, H, evtId, hash, rng } from './ids';
 import { active } from './config';
-import { distanceKm, eligibleParties, laneById, laneDuration, laneLegTemplates, lanesFor, PROFILES } from './sim';
+import { distanceKm, eligibleParties, PROFILES } from './sim';
+import { laneById, laneDuration, laneLegTemplates } from './lanes';
 
 // ---------- types ----------
 export interface OrderLine {
@@ -131,8 +132,8 @@ export function oneClient(orders: { clientId: string }[]): string {
 }
 
 export function buildEquipment(laneId: string, weightKg: number, volumeCbm: number): Equipment {
-  const lane = laneById(laneId);
-  const modes = lane.legs.map((l) => l.mode);
+  const legs = laneById(laneId)?.legs ?? [];
+  const modes = legs.map((l) => l.mode);
   const fit = <T extends { cbm: number; kg: number }>(opts: T[]) => {
     // smallest total capacity that fits, with as few units as possible
     let best: { o: T; n: number } | null = null;
@@ -150,7 +151,7 @@ export function buildEquipment(laneId: string, weightKg: number, volumeCbm: numb
     const chg = Math.max(weightKg, volumeCbm * 167);
     return { mode: 'air', type: 'Loose', count: 1, utilVol: 0, utilWt: 0, label: `Loose cargo · ${Math.round(chg).toLocaleString('en-IN')} kg chargeable` };
   }
-  const road = lane.legs.find((l) => l.mode === 'road');
+  const road = legs.find((l) => l.mode === 'road');
   if (road && LOC[road.from].country === 'IN') {
     const b = fit(ROAD_IN);
     return { mode: 'road', type: b.o.type, count: b.n, utilVol: volumeCbm / (b.o.cbm * b.n), utilWt: weightKg / (b.o.kg * b.n), label: `${b.n} × ${b.o.type}` };
@@ -530,8 +531,10 @@ export function sampleOrders(n: number, now: number, seed: number): Order[] {
   for (let i = 0; i < n; i++) {
     // half the time, repeat the previous lane + client so there's something to consolidate
     const prev = out[out.length - 1];
-    const lane = prev && r() < 0.45 ? lanesFor(prev.origin, prev.destination)[0] : lanes[Math.floor(r() * lanes.length)];
-    const clientId = prev && lane === lanesFor(prev.origin, prev.destination)[0] ? prev.clientId : lane.clients[Math.floor(r() * lane.clients.length)];
+    // sample orders run on the simulator's own lanes, which carry the sample clients that ship on them
+    const again = prev && lanes.find((p) => p.legs[0].from === prev.origin && p.legs[p.legs.length - 1].to === prev.destination);
+    const lane = again && r() < 0.45 ? again : lanes[Math.floor(r() * lanes.length)];
+    const clientId = prev && lane === again ? prev.clientId : lane.shippers[Math.floor(r() * lane.shippers.length)];
     const air = lane.legs.some((l) => l.mode === 'air');
     const ocean = lane.legs.some((l) => l.mode === 'ocean');
     const skus = SAMPLE_SKUS[clientId] ?? SAMPLE_SKUS.KES;
