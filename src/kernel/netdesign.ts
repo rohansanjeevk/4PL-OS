@@ -140,7 +140,8 @@ export function onTimeOf(r: { p10: number; p50: number; p90: number }, target: n
 const keyOf = (open: Iterable<string>) => [...open].sort().join(',');
 const allowed = (p: Problem, f: DFlow, open: Set<string>) => f.routes.filter((r) => r.uses.every((u) => open.has(u)) && onTimeOf(r, f.targetDays) >= p.limits.minOnTime - 1e-9);
 
-function summarise(p: Problem, open: Set<string>, choice: Record<string, string>, feasible: boolean, why?: string): Layout {
+/** A layout's figures from its open set and route choices (shared with the exact solver, kernel/optimise.ts). */
+export function summarise(p: Problem, open: Set<string>, choice: Record<string, string>, feasible: boolean, why?: string): Layout {
   const fixedInr = p.facilities.filter((f) => open.has(f.id)).reduce((a, f) => a + f.fixedInr, 0);
   let transport = 0,
     lo = 0,

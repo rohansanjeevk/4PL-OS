@@ -8,7 +8,7 @@ import { ReturnsView } from './Returns';
 import { InstructionsView } from './Instructions';
 import { AllocationsView } from './Allocations';
 import { LoadingView } from './Loading';
-import { Btn, cx, Empty, ModeIcon } from './bits';
+import { Btn, cx, Empty, ModeIcon, useDialog } from './bits';
 import { CLIENTS, CLIENT, LOC, LOCATIONS, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
 import { CARBON_PRICE_DEFAULT, fmtKg } from '@/kernel/carbon';
 import { activeWeights, buildEquipment, fmtMoney, loadCost, ORDER_CSV_HEADERS, rankLeg, sampleOrders, TENDER_WINDOW_H, type LoadState, type Order, type OrderState, type Ranked, type TenderState, type Weights } from '@/kernel/orders';
@@ -326,9 +326,10 @@ function Group({ g, onPlan }: { g: Candidate; onPlan: () => void }) {
 }
 
 function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+  const dialog = useDialog(onClose); // focus stays inside, Escape closes, focus returns (#347)
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-black/30 p-4 pt-[6vh]" onClick={onClose}>
-      <div className={cx('rounded-[6px] border border-line bg-raise shadow-2xl', wide ? 'w-[min(820px,96vw)]' : 'w-[min(600px,96vw)]')} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
+      <div className={cx('rounded-[6px] border border-line bg-raise shadow-2xl', wide ? 'w-[min(820px,96vw)]' : 'w-[min(600px,96vw)]')} onClick={(e) => e.stopPropagation()} ref={dialog} tabIndex={-1} aria-modal="true" role="dialog" aria-label={title}>
         <div className="flex items-center border-b border-line px-4 py-3">
           <div className="flex-1 text-[14px] font-semibold">{title}</div>
           <button onClick={onClose} className="px-2 text-muted hover:text-ink" aria-label="Close">

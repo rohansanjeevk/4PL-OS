@@ -10,7 +10,7 @@ import React, {
 import { useKernel } from "@/kernel/kernel";
 import { getSample } from "@/kernel/ai";
 import { useEvolution } from "@/kernel/evolution";
-import { cx, Kbd } from "./bits";
+import { cx, Kbd, useDialog } from "./bits";
 import { Overview } from "./Overview";
 import { Shipments } from "./Shipments";
 import {
@@ -752,6 +752,7 @@ function SyncBadge() {
 }
 
 function Help({ onClose }: { onClose: () => void }) {
+  const dialog = useDialog(onClose); // focus stays inside, Escape closes, focus returns (#347)
   const rows: [string, string][] = [
     ["⌘K or /", "Find anything, run a command"],
     [
@@ -772,8 +773,11 @@ function Help({ onClose }: { onClose: () => void }) {
       onClick={onClose}
     >
       <div
-        className="w-[min(520px,92vw)] rounded-[6px] border border-line bg-raise p-4 shadow-xl"
+        className="w-[min(520px,92vw)] rounded-[6px] border border-line bg-raise p-4 shadow-xl focus:outline-none"
         onClick={(e) => e.stopPropagation()}
+        ref={dialog}
+        tabIndex={-1}
+        aria-modal="true"
         role="dialog"
         aria-label="Keyboard shortcuts"
       >
