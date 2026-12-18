@@ -167,6 +167,8 @@ export interface KernelApi {
   saveClient: (c: Client, removed?: boolean) => Promise<void>;
   saveParty: (p: Party, removed?: boolean) => Promise<void>;
   saveLocation: (l: Location, removed?: boolean) => Promise<void>;
+  /** many clients, carriers and sites at once, from the spreadsheet import (#371): the same REF_*_SET events as the three above, batched into documents; admins only, as those are */
+  importReference: (r: { clients?: Client[]; parties?: Party[]; locations?: Location[] }, label: string) => Promise<number>;
   handovers: Handover[];
   handOver: (text: string, open: { mine: number; pastSla: number; team: number }, to?: string) => Promise<void>;
   markHandoverRead: (id: string) => Promise<void>;
@@ -1380,6 +1382,20 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       }
     },
     [put],
+  );
+  const importReference = useCallback(
+    async (r: { clients?: Client[]; parties?: Party[]; locations?: Location[] }, label: string) => {
+      const evs = [
+        ...(r.clients ?? []).map((client) => ({ ...refEvent(`c:${client.id}`), type: 'REF_CLIENT_SET', client })),
+        ...(r.parties ?? []).map((party) => ({ ...refEvent(`p:${party.id}`), type: 'REF_PARTY_SET', party })),
+        ...(r.locations ?? []).map((location) => ({ ...refEvent(`l:${location.id}`), type: 'REF_LOCATION_SET', location })),
+      ] as KernelEvent[];
+      // `put` refuses the whole document when the writer is not an admin (roles.ts), whatever the screen does
+      await putBatch(evs, 'manual', label);
+      return evs.length;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [putBatch, me],
   );  const sealHistories = useCallback(
     async (ids?: string[]) => {
       const t = Date.now();
@@ -1686,6 +1702,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     saveClient,
     saveParty,
     saveLocation,
+    importReference,
     handovers: work.handovers,
     handOver,
     markHandoverRead,

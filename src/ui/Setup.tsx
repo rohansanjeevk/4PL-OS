@@ -4,6 +4,7 @@ import { CLIENT, CLIENTS, LOC, LOCATIONS, PARTIES, PARTY, isBuiltin, type Client
 import { refId } from '@/kernel/work';
 import { useUi } from './Shell';
 import { Btn, cx } from './bits';
+import { Loading, SheetImport } from './screens';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
 const KIND_LABEL: Record<Party['kind'], string> = { ocean: 'Ocean carrier', air: 'Airline', road: 'Road haulier', warehouse: 'Warehouse' };
@@ -125,6 +126,7 @@ export function LiveSetup() {
 export function MasterData() {
   const k = useKernel();
   const [tab, setTab] = useState<'clients' | 'parties' | 'places'>('clients');
+  const [importing, setImporting] = useState(false);
   const live = k.workspace === 'live';
   const [p, setP] = useState({ name: '', kind: 'road' as Party['kind'], code: '' });
   const [l, setL] = useState({ name: '', code: '', kind: 'dc' as Location['kind'], country: '', lat: '', lon: '' });
@@ -154,7 +156,19 @@ export function MasterData() {
             </button>
           ))}
         </div>
+        <div className="mt-2">
+          <Btn kind={importing ? 'solid' : 'line'} disabled={!k.can('REF_CLIENT_SET')} title={k.can('REF_CLIENT_SET') ? 'Clients, carriers and sites from Excel or CSV, checked row by row first' : 'Needs an admin'} onClick={() => setImporting(!importing)}>
+            {importing ? 'Close the import' : 'Import from Excel'}
+          </Btn>
+        </div>
       </div>
+      {importing && (
+        <div className="border-b border-line" aria-label="Import from Excel" role="region">
+          <Loading>
+            <SheetImport kinds={['clients', 'parties', 'sites']} initial={tab === 'places' ? 'sites' : tab} />
+          </Loading>
+        </div>
+      )}
 
       {tab === 'clients' && (
         <div>

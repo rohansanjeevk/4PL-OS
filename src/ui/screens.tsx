@@ -32,6 +32,8 @@ export const Detail = on(() => import('./Detail'), 'Detail');
 export const Demo = on(() => import('./Demo'), 'Demo');
 export const Ask = on(() => import('./Ask'), 'Ask');
 export const NewShipment = on(() => import('./NewShipment'), 'NewShipment');
+// Master data → Import from Excel (#371): the spreadsheet importer (and SheetJS) load only when it is opened
+export const SheetImport = on(() => import('./SheetImport'), 'SheetImport');
 
 /** Shown for the moment a screen's file is on its way. */
 export function Loading({ children }: { children: ReactNode }) {
