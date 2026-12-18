@@ -16,7 +16,7 @@ Tesseract OCR, Apache License 2.0, https://github.com/tesseract-ocr/tesseract). 
 ## Tesseract English language data (@tesseract.js-data/eng 1.0.0, 4.0.0_best_int)
 
 The trained data is from tesseract-ocr/tessdata_best, Apache License 2.0 (https://github.com/tesseract-ocr/tessdata_best); the npm
-package that carries it is MIT. Shipped as vendor/tesseract/eng.traineddata.gz.
+package that carries it is MIT. Shipped as vendor/tesseract/eng.traineddata.gz.wasm (the same bytes; the artifact service refuses `.gz` names, #326).
 
 ## ONNX Runtime Web (onnxruntime-web 1.31.1)
 
