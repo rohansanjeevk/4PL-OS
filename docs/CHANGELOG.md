@@ -2,6 +2,9 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Only the SIMD OCR core ships (#355) (2026-12-18, agent team)
+
+Closes #355. Tesseract's non-SIMD core (loader and WebAssembly, about 2.86 MB) is no longer copied into the artifact folder, which was over the 64 MiB per-publish limit. A browser without WebAssembly SIMD (checked with `WebAssembly.validate` on a tiny SIMD module) is told "Reading scanned documents needs a newer browser; enter the details by hand." and gets an empty reading to fill in and confirm. PDFs with a text layer and text files still read. The core path is a `.js` file, so Tesseract never picks a core of its own or fetches one from its CDN.
 ## SheetJS ships with the repo (#331) (2026-12-18, artifact)
 
 Closes #331. The `xlsx` 0.20.3 package is committed as `vendor-pkgs/xlsx-0.20.3.tgz` and installed from there, so `pnpm install` no longer needs `cdn.sheetjs.com`. The tarball's integrity matches the earlier lockfile entry, so the code is unchanged.

@@ -5,7 +5,7 @@
 import { ok, done } from './_ok';
 import { existsSync, readFileSync } from 'node:fs';
 import { awbValid, candidatesOf, checkPrompt, checksFrom, containerValid, fieldOf, invoiceOf, pdfFromLines, readDocument, readKind, referencesOf, sampleDocs, summaryOf, SURE, withChecks, type OcrWord, type Reading } from '../../src/kernel/docread';
-import { VENDOR_PATHS } from '../../src/kernel/docscan';
+import { hasSimd, NO_OCR_MESSAGE, ocr, OcrUnavailable, ocrSupport, scanFile, VENDOR_PATHS } from '../../src/kernel/docscan';
 import { VENDOR } from '../../scripts/vendor.mjs';
 import { ALLOWED_HOSTS } from '../../scripts/bundle-hosts.mjs';
 import { buildIndex, resolve } from '../../src/kernel/intake';
@@ -122,12 +122,35 @@ ok('the sample PDF has a header, its text and a cross-reference table where it s
 
 // ---------- the files ship in the folder, by the paths the page loads ----------
 const shipped = new Set(VENDOR.map(([to]) => to));
-const needed = [VENDOR_PATHS.pdf, VENDOR_PATHS.pdfWorker, VENDOR_PATHS.tesseract, VENDOR_PATHS.tesseractWorker, VENDOR_PATHS.coreSimd, VENDOR_PATHS.core, VENDOR_PATHS.coreSimd.replace(/\.js$/, '.wasm'), VENDOR_PATHS.core.replace(/\.js$/, '.wasm'), `${VENDOR_PATHS.lang}/eng.traineddata.gz.wasm`, 'vendor/tesseract/worker.min.js'];
+const needed = [VENDOR_PATHS.pdf, VENDOR_PATHS.pdfWorker, VENDOR_PATHS.tesseract, VENDOR_PATHS.tesseractWorker, VENDOR_PATHS.coreSimd, VENDOR_PATHS.coreSimd.replace(/\.js$/, '.wasm'), `${VENDOR_PATHS.lang}/eng.traineddata.gz.wasm`, 'vendor/tesseract/worker.min.js'];
 ok('every file the page loads is copied into the folder', needed.every((p) => shipped.has(p)), needed.filter((p) => !shipped.has(p)).join(', '));
 ok('every copied file exists', VENDOR.every(([, from]) => existsSync(from.startsWith('scripts/') ? from : `node_modules/${from}`)));
 ok('no CDN is on the allowed list for them', !ALLOWED_HOSTS.some((h) => /cdnjs|jsdelivr|unpkg/.test(h)));
 const src = readFileSync('src/kernel/docscan.ts', 'utf8');
 ok('every Tesseract path is set explicitly, so none falls back to its CDN', ['workerPath', 'corePath', 'langPath'].every((k) => src.includes(`${k}: at(`)));
+// only the SIMD core ships (#355): the non-SIMD one would put the folder over the 64 MiB publish limit
+ok('only the SIMD Tesseract core is copied, loader and WebAssembly', VENDOR.filter(([to]) => /tesseract-core/.test(to)).map(([to]) => to).sort().join() === 'vendor/tesseract/tesseract-core-simd-lstm.js,vendor/tesseract/tesseract-core-simd-lstm.wasm');
+ok('no path names the non-SIMD core', !('core' in VENDOR_PATHS) && !/tesseract-core-lstm/.test(src));
+ok('the core path is a .js file, so Tesseract never chooses a core itself (its CDN default)', VENDOR_PATHS.coreSimd.endsWith('.js') && src.includes('corePath: at(VENDOR_PATHS.coreSimd)'));
+ok('the SIMD check is a WebAssembly.validate probe, and Node passes it', /WebAssembly\.validate\(SIMD_PROBE\)/.test(src) && hasSimd() === true);
+ok('OCR uses the replaceable check', ocrSupport.simd === hasSimd);
 ok('nothing in the kernel names a CDN', !/cdnjs|jsdelivr|unpkg/.test(readFileSync('src/kernel/ai.ts', 'utf8') + src));
+
+// ---------- a browser without WebAssembly SIMD (#355) ----------
+ocrSupport.simd = () => false;
+const refused = async (p: Promise<unknown>) => p.then(() => null, (e: unknown) => e);
+const eOcr = await refused(ocr([new Blob([new Uint8Array(4)], { type: 'image/png' })]));
+ok('without SIMD, OCR stops before loading anything, with a plain message', eOcr instanceof OcrUnavailable && (eOcr as Error).message === NO_OCR_MESSAGE, String(eOcr));
+ok('the message says what to do instead', /newer browser/.test(NO_OCR_MESSAGE) && /by hand/.test(NO_OCR_MESSAGE));
+const ePhoto = await refused(scanFile(new Blob([new Uint8Array(4)], { type: 'image/jpeg' }), 'pod.jpg'));
+ok('without SIMD, a photo gives the same message', ePhoto instanceof OcrUnavailable);
+const txt = await scanFile(new Blob(['Received by: R. Sharma'], { type: 'text/plain' }), 'pod.txt');
+ok('without SIMD, a text file still reads', txt.via === 'text' && txt.text.includes('Sharma'));
+// the screen opens an empty reading for manual entry: each expected field can be typed in once the kind is chosen
+const byHand = readDocument('', { via: 'text', kind: 'POD' });
+ok('an empty reading for a chosen kind lists every expected field to enter by hand', byHand.fields.length === 0 && byHand.missing.length > 0 && byHand.missing.includes('receivedBy'));
+const ui = readFileSync('src/ui/DocRead.tsx', 'utf8');
+ok('the screen turns the refusal into manual entry, not a broken screen', /instanceof OcrUnavailable\) setDoc\(/.test(ui));
+ocrSupport.simd = hasSimd;
 
 done();
