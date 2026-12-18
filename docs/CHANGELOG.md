@@ -13,6 +13,11 @@ Closes #314.
 - Sample documents of each kind (two text PDFs, a scan and a phone photo) are made from practice shipments, in the sandbox only, and say they are samples.
 - Adds about 12.1 MB to the artifact folder, none of it on the first screen: Tesseract cores 3.8 MB each (with and without SIMD), English data 2.9 MB, PDF.js worker 1.2 MB, PDF.js 0.5 MB, Tesseract and its worker 0.2 MB.
 - Tests: `tests/logic/docreadtest.ts`, `tests/browser/docread.spec.ts`.
+## 0.73.0 · Simulations in background workers (2026-12-18)
+
+Closes #311.
+
+Heavy simulations run in a pool of background workers (`kernel/workers.ts`, up to four), so screens stay responsive and independent runs go in parallel. They include the warehouse twin's day and what-ifs, slotting's two days side by side, the automated warehouse's seeded hours and what-ifs, and the worst-outage search, now with several machines at once. The tasks are plain functions listed in `kernel/work/tasks.ts`; with no workers (tests, a worker that fails to start) the same function runs on the main thread, so figures are identical either way. The stress test's beam search stays on the main thread for now (it walks a model that is not plain data).
 
 ## 0.72.0 · The artifact as a folder; screens load when opened (2026-12-18)
 

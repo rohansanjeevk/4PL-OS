@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AutoOptions } from '@/kernel/flowsim';
 import { partName } from '@/kernel/flowsim';
-import { UNIT, WHATIF_RUNS, compareAutomated, machines, searchOutages, type AutoWhatIf, type WhatIfResult, type WorstSearch } from '@/kernel/flowwhatif';
+import { UNIT, WHATIF_RUNS, applyAutoWhatIf, machines, rankOutages, type AutoWhatIf, type WhatIfResult, type WorstOutage, type WorstSearch } from '@/kernel/flowwhatif';
+import { runTask } from '@/kernel/workers';
 import { Btn, cx } from './bits';
 
 const sel = 'h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[16px] sm:text-[12.5px]';
@@ -28,25 +29,30 @@ export function AutoWhatIfPanel({ o }: { o: AutoOptions }) {
   }, [o]);
   const run = () => {
     setBusy(true);
-    setTimeout(() => {
-      try {
-        setRes(compareAutomated(o, w));
-      } finally {
-        setBusy(false);
-      }
-    }, 20);
+    runTask('automatedWhatIf', o, w)
+      .then(setRes)
+      .finally(() => setBusy(false));
   };
-  const search = () => {
+  // the baseline once, then every machine out in background workers, several at a time
+  const search = async () => {
     stop.current = false;
-    const g = searchOutages(o, { peak, stations, levels }, from * 60, mins * 60);
-    setWorst({ tried: 0, of: machines(o).length, found: [], done: false });
-    const step = () => {
-      if (stop.current) return;
-      const n = g.next();
-      setWorst(n.value);
-      if (!n.done) setTimeout(step, 0);
-    };
-    setTimeout(step, 20);
+    const base = { peak, stations, levels };
+    const at = from * 60,
+      duration = mins * 60;
+    const list = machines(applyAutoWhatIf(o, base).options);
+    setWorst({ tried: 0, of: list.length, found: [], done: false });
+    const runs = await runTask('outageBase', o, base, 3);
+    if (stop.current) return;
+    const found: WorstOutage[] = [];
+    await Promise.all(
+      list.map((target) =>
+        runTask('outageOne', o, base, { target, at, duration }, runs).then((f) => {
+          if (stop.current) return;
+          found.push(f);
+          setWorst({ tried: found.length, of: list.length, found: rankOutages(found), done: found.length === list.length });
+        }),
+      ),
+    );
   };
   const changed = peak !== 1 || stations !== 0 || levels !== 0 || !!down;
   return (

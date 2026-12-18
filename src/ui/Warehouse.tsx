@@ -16,7 +16,6 @@ import {
   projectWh,
   sampleDay,
   sampleSetup,
-  simulate,
   volumeFrom,
   type Band,
   type Step,
@@ -28,6 +27,7 @@ import { Btn, cx, Empty } from './bits';
 import { Def } from './Explore';
 import { SlottingView } from './Slotting';
 import { AutomatedView } from './Automated';
+import { runTask } from '@/kernel/workers';
 import { LabourView } from './Labour';
 
 const place = (id: string) => LOC[id]?.name ?? id;
@@ -79,16 +79,18 @@ export function WarehouseView() {
   useEffect(() => {
     setAlt(null);
     if (!setup) return setBase(null);
-    const t = setTimeout(() => setBase(simulate(setup, day)), 20);
-    return () => clearTimeout(t);
+    let live = true;
+    runTask('twin', setup, day).then((r) => live && setBase(r));
+    return () => {
+      live = false;
+    };
   }, [setup, day]);
   const runWhatIf = () => {
     if (!setup) return;
     setBusy(true);
-    setTimeout(() => {
-      setAlt({ w, r: simulate(setup, day, w) });
-      setBusy(false);
-    }, 20);
+    runTask('twin', setup, day, w)
+      .then((r) => setAlt({ w, r }))
+      .finally(() => setBusy(false));
   };
   const useSample = async () => {
     if (!k.canSimulate) return;
