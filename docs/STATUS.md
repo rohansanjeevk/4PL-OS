@@ -289,6 +289,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797587276-7a23` | `a024063` | 2026-12-18 | 0.72.0: the artifact as a folder of 31 files; screens load when opened (#309) |
 | `1797583136-cb6e` | `613bf62` | 2026-12-18 | 0.71.0: peers, KPI tree, SQL workbench, lane heatmaps, digests, trade-off frontier, arrival ranges, overrides, worst case, tours, earned autonomy, automated warehouse in 3D with measures and what-ifs (#280) |
 | `1797540283-86f7` | `b475c32` | 2026-12-17 | 0.56.0 freight spend and market benchmark (#206) |
 | `1797539833-99c8` | `4c1af6c` | 2026-12-17 | 0.55.0 targets on any measure (#205) |
