@@ -33,7 +33,7 @@ export function SheetImport() {
     setErr(null);
     setMsg(null);
     try {
-      const rows = await readFileRows(f);
+      const rows = await readFileRows(f, true);
       const next = { name: f.name, rows };
       setFile(next);
       setMap(guessMapping(toRecords(rows).headers, kind));
@@ -196,7 +196,10 @@ export function SheetImport() {
                         <td className="py-1">{PARTY[c.partyId]?.name}</td>
                         <td>{LOC[c.from]?.name} → {LOC[c.to]?.name}</td>
                         <td>{Object.entries(c.base).map(([eq, v]) => `${fmtMoney(v, c.ccy)} per ${c.basis}${eq === '*' ? '' : ` (${eq})`}`).join(', ')}</td>
-                        <td>version {c.version}</td>
+                        <td>
+                          version {c.version}
+                          {result.kept[c.id] && <span className="text-muted"> · kept from the current card: {result.kept[c.id].map((x) => (x === '*' ? 'any equipment' : x)).join(', ')}</span>}
+                        </td>
                         <td>{day(c.validFrom)} to {day(c.validTo)}</td>
                       </tr>
                     ))}

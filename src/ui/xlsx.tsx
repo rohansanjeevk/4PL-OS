@@ -1,18 +1,20 @@
 // SheetJS, loaded the first time someone imports or exports a spreadsheet (#317). It ships as its own file in
 // the artifact folder, so the first screen does not download it and nothing is fetched from a CDN.
 import { useState } from 'react';
-import { fileName, toWorkbook, type SheetSpec } from '@/kernel/sheets';
+import { fileName, sheetRows, toWorkbook, type SheetSpec } from '@/kernel/sheets';
 import { parseCsv } from '@/kernel/intake';
 import { Btn } from './bits';
 
 export const loadXlsx = () => import('xlsx');
 
-/** A file's first sheet as rows of text cells (CSV read without SheetJS); empty rows dropped at the end. */
-export async function readFileRows(f: File): Promise<string[][]> {
+/** A file's first sheet as rows of text cells (CSV is read without SheetJS). */
+export async function readFileRows(f: File, exact = false): Promise<string[][]> {
   if (/\.(xlsx|xlsm|xls|ods)$/i.test(f.name)) {
     const X = await loadXlsx();
-    const wb = X.read(await f.arrayBuffer(), { type: 'array', cellDates: false });
+    const wb = X.read(await f.arrayBuffer(), { type: 'array', cellDates: exact });
     const ws = wb.Sheets[wb.SheetNames[0]];
+    // the spreadsheet importer reads cell values (sheetRows); the status-file intake keeps the shown text
+    if (exact) return sheetRows(X, ws);
     return (X.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '', blankrows: true }) as unknown[][]).map((r) => r.map((x) => String(x ?? '').trim()));
   }
   return parseCsv(await f.text());

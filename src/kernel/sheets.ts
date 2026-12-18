@@ -23,6 +23,7 @@ import { CLIENT, LOC, PARTIES, type Party } from './ref';
 import { lanesFor } from './sim';
 import { parseWhen, resolveLocation } from './intake';
 import { hash } from './ids';
+import { wilson } from './metrics';
 import type { Mode } from './types';
 
 const D = 24 * 3600_000;
@@ -99,6 +100,38 @@ export function guessMapping(headers: string[], kind: SheetKind): SheetMapping {
   return out;
 }
 export const missingFields = (m: SheetMapping, kind: SheetKind) => SHEET_KINDS[kind].fields.filter((f) => f.required && !m[f.key]).map((f) => f.label);
+
+/**
+ * A worksheet as rows of text, from the cells' values rather than what their number format shows, so a rate of
+ * 3.215 shown as 3.22 imports as 3.215. Dates (read with cellDates) become "dd-mm-yyyy hh:mm" as the sheet shows
+ * them; a number formatted with leading zeros (a PO shown as 000123) keeps its shown text.
+ */
+export function sheetRows(X: typeof XLSXNS, ws: XLSXNS.WorkSheet): string[][] {
+  if (!ws?.['!ref']) return [];
+  const r = X.utils.decode_range(ws['!ref']);
+  const p2 = (n: number) => String(n).padStart(2, '0');
+  const out: string[][] = [];
+  // from A1, so a row's index is its spreadsheet row number less one, wherever the sheet's data starts
+  for (let i = 0; i <= r.e.r; i++) {
+    const row: string[] = [];
+    for (let j = 0; j <= r.e.c; j++) {
+      const c = ws[X.utils.encode_cell({ r: i, c: j })] as XLSXNS.CellObject | undefined;
+      let t = '';
+      if (!c || c.v == null) t = c?.w ?? '';
+      else if (c.t === 'd' && c.v instanceof Date) {
+        // SheetJS 0.20 gives a date cell as the sheet's wall-clock time in UTC, whatever the browser's time zone
+        const d = c.v;
+        t = `${p2(d.getUTCDate())}-${p2(d.getUTCMonth() + 1)}-${d.getUTCFullYear()}${d.getUTCHours() || d.getUTCMinutes() ? ` ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}` : ''}`;
+      } else if (c.t === 'n') t = c.w && /^0\d+$/.test(c.w) ? c.w : String(c.v);
+      else if (c.t === 'b') t = c.v ? 'TRUE' : 'FALSE';
+      else if (c.t === 'e') t = '';
+      else t = String(c.v);
+      row.push(t.trim());
+    }
+    out.push(row);
+  }
+  return out;
+}
 
 /** Rows of cells (first row the header) to records keyed by header; blank rows are dropped but keep their numbers. */
 export function toRecords(rows: string[][]): { headers: string[]; records: { row: number; r: Record<string, string> }[] } {
@@ -214,13 +247,15 @@ const CCYS: Ccy[] = ['INR', 'USD', 'EUR'];
 
 /**
  * Rows of a rate sheet to rate cards, one per carrier and lane; rows for several equipment types on one lane
- * fill one card. Each card is the next version of the one on record, keeping its other charges and free time.
+ * fill one card. Each card is the next version of the one on record, keeping its other charges and free time, and
+ * the rates for equipment the file does not mention (listed in `kept`, so the screen can say so).
  */
-export function readRateCards(rows: string[][], m: SheetMapping, cards: Map<string, CardState>, at: number, source: string): { cards: RateCard[]; errors: RowError[]; rows: number } {
+export function readRateCards(rows: string[][], m: SheetMapping, cards: Map<string, CardState>, at: number, source: string): { cards: RateCard[]; errors: RowError[]; rows: number; kept: Record<string, string[]> } {
   const { records } = toRecords(rows);
   const miss = missingFields(m, 'rates');
-  if (miss.length) return { cards: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length };
+  if (miss.length) return { cards: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length, kept: {} };
   const out = new Map<string, RateCard>();
+  const inFile = new Map<string, Set<string>>();
   const errors: RowError[] = [];
   for (const { row, r } of records) {
     const g = (k: string) => get(r, m, k);
@@ -260,14 +295,16 @@ export function readRateCards(rows: string[][], m: SheetMapping, cards: Map<stri
         errors.push({ row, msg: `same lane as an earlier row with a different currency or basis` });
         continue;
       }
-      if (had.base[equipment] != null) {
+      if (inFile.get(id)!.has(equipment)) {
         errors.push({ row, msg: `a second rate for ${equipment === '*' ? 'any equipment' : equipment} on this lane` });
         continue;
       }
       had.base[equipment] = rate;
+      inFile.get(id)!.add(equipment);
       continue;
     }
     const prev = cards.get(id);
+    inFile.set(id, new Set([equipment]));
     out.set(id, {
       ...(prev ? { charges: prev.charges, demurrage: prev.demurrage, detention: prev.detention, storage: prev.storage } : { charges: [] }),
       id,
@@ -278,13 +315,18 @@ export function readRateCards(rows: string[][], m: SheetMapping, cards: Map<stri
       mode,
       ccy,
       basis,
-      base: { [equipment]: rate },
+      base: { ...(prev && prev.ccy === ccy && prev.basis === basis ? prev.base : {}), [equipment]: rate },
       validFrom: vf,
       validTo: vt,
       source,
     });
   }
-  return { cards: [...out.values()], errors, rows: records.length };
+  const kept: Record<string, string[]> = {};
+  for (const c of out.values()) {
+    const k = Object.keys(c.base).filter((eq) => !inFile.get(c.id)!.has(eq));
+    if (k.length) kept[c.id] = k;
+  }
+  return { cards: [...out.values()], errors, rows: records.length, kept };
 }
 
 // ---------------- carrier scorecards ----------------
@@ -346,6 +388,16 @@ export function readScorecards(rows: string[][], m: SheetMapping, source: string
     scores.set(id, { id, partyId: party.id, from, to, ...(onTimePct != null ? { onTimePct } : {}), ...(invoicePct != null ? { invoicePct } : {}), ...(tenderPct != null ? { tenderPct } : {}), ...(n != null ? { shipments: n } : {}), source });
   });
   return { scores: [...scores.values()], errors, rows: records.length };
+}
+
+/**
+ * The range of a carrier's reported share (rule 9), from the count it gives: the Wilson interval on
+ * k = share × n of n. Without a count there is no range, and the screen says so.
+ */
+export function reportedRange(pct: number | undefined, n: number | undefined): { lo: number; hi: number } | null {
+  if (pct == null || !n) return null;
+  const [lo, hi] = wilson(Math.round((pct / 100) * n), n);
+  return { lo: +(lo * 100).toFixed(1), hi: +(hi * 100).toFixed(1) };
 }
 
 /** Reported figures on record, by carrier, newest period first; a later import of the same period replaces it. */

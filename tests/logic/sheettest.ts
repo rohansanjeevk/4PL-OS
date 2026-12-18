@@ -4,7 +4,7 @@
 // margin, revenue or cost; a workbook this OS exported imports again as it is.
 import * as XLSX from 'xlsx';
 import { ok, done } from './_ok';
-import { exportColumns, guessMapping, orderSheet, projectReported, rateCardSheet, readBack, readOrders, readRateCards, readScorecards, sampleOrderRows, sampleRateRows, sampleScoreRows, sheetDate, tableSheet, toRecords, toWorkbook, type SheetSpec } from '../../src/kernel/sheets';
+import { exportColumns, guessMapping, orderSheet, projectReported, rateCardSheet, readBack, readOrders, readRateCards, readScorecards, reportedRange, sheetRows, sampleOrderRows, sampleRateRows, sampleScoreRows, sheetDate, tableSheet, toRecords, toWorkbook, type SheetSpec } from '../../src/kernel/sheets';
 import { sampleOrders } from '../../src/kernel/orders';
 import { PROFILES } from '../../src/kernel/sim';
 import { PARTIES } from '../../src/kernel/ref';
@@ -53,6 +53,8 @@ const rr = readRateCards(rateRows, rm, new Map([[prev.id, prev]]), now, 'Spreads
 const c = rr.cards.find((x) => x.id === prev.id);
 ok('rows for one carrier and lane fill one card, the next version, keeping its other charges', rr.cards.length === 1 && !!c && c.version === 4 && c.base['40HC'] === 1650 && c.base['20GP'] === 1100 && c.charges.length === 1 && c.demurrage?.freeDays === 5 && c.source === 'Spreadsheet: rates.xlsx', JSON.stringify(rr.cards));
 ok('a mode the carrier does not run, an unknown carrier, a bad currency and a bad rate are named by row', rr.errors.some((e) => e.row === 4 && /does not run air/.test(e.msg)) && rr.errors.some((e) => e.row === 5 && /unknown carrier/.test(e.msg)) && rr.errors.some((e) => e.row === 6 && /currency/.test(e.msg)) && rr.errors.some((e) => e.row === 6 && /rate/.test(e.msg)), JSON.stringify(rr.errors));
+const only20 = readRateCards([rh, ['Maersk', 'CNSHA', 'INNSA', '', 'USD', 'container', '20GP', '1000', '', '']], rm, new Map([[prev.id, prev]]), now, 's');
+ok('rates for equipment the file leaves out are kept from the current card, and listed as kept', only20.cards[0]?.base['40HC'] === 1500 && only20.cards[0].base['20GP'] === 1000 && only20.kept[prev.id]?.join() === '40HC', JSON.stringify(only20));
 const fresh = readRateCards([rh, ['Delhivery', 'INNSA', 'IN-BHW-01', '', '', '', '', '42000', '', '']], rm, new Map(), now, 's');
 ok('left-out mode, currency, basis and dates take the carrier mode, INR, its usual basis and a year from now', fresh.cards[0]?.mode === 'road' && fresh.cards[0].ccy === 'INR' && fresh.cards[0].basis === 'trip' && fresh.cards[0].base['*'] === 42000 && fresh.cards[0].version === 1 && fresh.cards[0].validFrom === now && fresh.cards[0].validTo === now + 365 * D, JSON.stringify(fresh));
 
@@ -65,6 +67,7 @@ const sr = readScorecards([sh, ['Maersk', '2026-10-01', '2026-12-31', '93%', '0.
 const mae = sr.scores.find((s) => s.partyId === 'MAEU');
 ok('scorecard shares read as percentages: "93%", "88" and, in a column of fractions, 0.97', !!mae && mae.onTimePct === 93 && mae.invoicePct === 97 && mae.tenderPct === undefined && mae.shipments === 40 && sr.scores.find((s) => s.partyId === 'HLCU')?.onTimePct === 88, JSON.stringify(sr.scores));
 ok('a share over 100, an unknown carrier and a period that ends before it starts are named by row', sr.errors.some((e) => e.row === 4 && /between 0 and 100/.test(e.msg)) && sr.errors.some((e) => e.row === 5 && /unknown carrier/.test(e.msg)) && sr.errors.some((e) => e.row === 5 && /not after/.test(e.msg)), JSON.stringify(sr.errors));
+ok('a reported share has a range from the carrier\'s own count, and none without one', (() => { const g = reportedRange(93, 40); return !!g && g.lo < 93 && g.hi > 93 && g.hi <= 100 && reportedRange(93, undefined) === null; })());
 const again = { ...mae!, onTimePct: 91, source: 'scores-v2.xlsx' };
 const proj = projectReported([{ type: 'CARRIER_SCORECARD_IMPORTED', score: mae }, { type: 'MILESTONE' }, { type: 'CARRIER_SCORECARD_IMPORTED', score: again }] as { type: string }[]);
 ok('a later import of the same carrier and period replaces the earlier one', proj.get('MAEU')?.length === 1 && proj.get('MAEU')![0].onTimePct === 91);
@@ -107,13 +110,22 @@ const ts = tableSheet({ columns: [{ name: 'shipment', type: 'text' }, { name: 'd
 ok('a feed table becomes a sheet with dates as dates and units in the column names', ts.rows[0].delivered_at === Date.UTC(2026, 11, 1, 10) && ts.columns[2].label === 'weight (kg)' && ts.rows[0].on_time === 'yes');
 
 // ---------- round trip: export, then import again ----------
-const rsheet = rateCardSheet([{ ...prev, base: { '40HC': 1500, '20GP': 950 } }], true);
+const rsheet = rateCardSheet([{ ...prev, base: { '40HC': 1500.75, '20GP': 950 } }], true);
 const rbytes = XLSX.write(toWorkbook(XLSX, rsheet, now), { type: 'array', bookType: 'xlsx' });
-const rwb = XLSX.read(rbytes, { type: 'array' });
-const rrows = (XLSX.utils.sheet_to_json(rwb.Sheets[rwb.SheetNames[0]], { header: 1, raw: false, defval: '', blankrows: true }) as unknown[][]).map((r) => r.map((x) => String(x ?? '').trim()));
+const rwb = XLSX.read(rbytes, { type: 'array', cellDates: true });
+const rrows = sheetRows(XLSX, rwb.Sheets[rwb.SheetNames[0]]);
 ok('the note lines on top of an exported workbook are skipped when it is imported', toRecords(rrows).headers[0] === 'Carrier' && toRecords(rrows).records[0].row === 7);
 const re = readRateCards(rrows, guessMapping(toRecords(rrows).headers, 'rates'), new Map([[prev.id, prev]]), now, 'again');
-ok('exported rate cards import again as the next version with the same rates', re.errors.length === 0 && re.cards.length === 1 && re.cards[0].version === 4 && re.cards[0].base['40HC'] === 1500 && re.cards[0].base['20GP'] === 950, JSON.stringify(re));
+ok('exported rate cards import again as the next version with the same rates', re.errors.length === 0 && re.cards.length === 1 && re.cards[0].version === 4 && re.cards[0].base['40HC'] === 1500.75 && re.cards[0].base['20GP'] === 950, JSON.stringify(re));
+// values, not what the number format shows
+const vws = XLSX.utils.aoa_to_sheet([['Carrier', 'Origin', 'Destination', 'Rate', 'Valid from', 'PO'], ['Maersk', 'CNSHA', 'INNSA', 0, 0, 0]]);
+vws.D2 = { t: 'n', v: 3.215, z: '0.00' };
+vws.E2 = { t: 'n', v: 46023.5, z: 'dd mmm yyyy hh:mm' };
+vws.F2 = { t: 'n', v: 123, z: '000000' };
+const vwb = XLSX.utils.book_new();
+XLSX.utils.book_append_sheet(vwb, vws, 'S');
+const vrows = sheetRows(XLSX, XLSX.read(XLSX.write(vwb, { type: 'array', bookType: 'xlsx' }), { type: 'array', cellDates: true }).Sheets.S);
+ok('a cell is read by its value: 3.215 shown as 3.22 imports as 3.215; a date as the sheet shows it; a zero-padded PO keeps its zeros', vrows[1][3] === '3.215' && vrows[1][4] === '01-01-2026 12:00' && vrows[1][5] === '000123', JSON.stringify(vrows[1]));
 const os = orderSheet(ro.orders, false);
 ok('the order sheet has one row per order with its totals', os.rows.length === 1 && os.rows[0].weight === 2000 && os.rows[0].lines === 2);
 const lanes = PROFILES.flatMap((p) => p.legs).map((l, i) => {
