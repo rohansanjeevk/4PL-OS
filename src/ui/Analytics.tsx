@@ -57,7 +57,7 @@ import { useTwinModel } from './twinModel';
 import { runTwin } from '@/kernel/twin';
 import { forecastOf, type Forecast } from '@/kernel/promise';
 import { lineOtif, ordersByShipment, stockAtRisk } from '@/kernel/stock';
-import { buildRows, MEASURE, OTHER_DEFINITIONS, wilson } from '@/kernel/metrics';
+import { buildRows, MEASURE, OTHER_DEFINITIONS, rateText, wilson } from '@/kernel/metrics';
 import { monthOf } from '@/kernel/monthend';
 import { slaBudget, targetFor } from '@/kernel/slabudget';
 import { emissions, fmtKg, HUB_KG_PER_T, INTENSITY, type Emissions } from '@/kernel/carbon';
@@ -662,7 +662,7 @@ function buildReport(clientId: string, a: A, f: Filter, k: ReturnType<typeof use
   lines.push('| Measure | Result |');
   lines.push('| --- | --- |');
   lines.push(`| Shipments delivered | ${a.delivered.length} |`);
-  lines.push(`| Delivered on time | ${pct(a.otif)} (${a.onTimeN} of ${a.delivered.length}) |`);
+  lines.push(`| Delivered on time | ${rateText(a.onTimeN, a.delivered.length)} |`);
   lines.push(`| Median delivery vs plan | ${Number.isFinite(a.medianDelayH) ? signedH(a.medianDelayH) : '—'} |`);
   // carrier cost and audit recoveries are internal (rule 11), so they stay out of a client's pack
   lines.push(`| Exceptions raised | ${a.excOpened} |`);
@@ -683,9 +683,9 @@ function buildReport(clientId: string, a: A, f: Filter, k: ReturnType<typeof use
   lines.push('');
   lines.push('## Weekly on-time rate');
   lines.push('');
-  lines.push('| Week of | Delivered | On time | Rate |');
+  lines.push('| Week of | Delivered | On time | Rate and likely range |');
   lines.push('| --- | --- | --- | --- |');
-  for (const w of a.weekly) lines.push(`| ${day(w.start)} | ${w.delivered} | ${w.onTime} | ${w.pct == null ? '—' : pct(w.pct)} |`);
+  for (const w of a.weekly) lines.push(`| ${day(w.start)} | ${w.delivered} | ${w.onTime} | ${w.delivered ? rateText(w.onTime, w.delivered) : '—'} |`);
   if (late.length) {
     lines.push('');
     lines.push('## Late deliveries');
@@ -704,7 +704,7 @@ function buildReport(clientId: string, a: A, f: Filter, k: ReturnType<typeof use
     lines.push('');
     lines.push('| Carrier | Mode | Legs | On time |');
     lines.push('| --- | --- | --- | --- |');
-    for (const cr of a.carriers) lines.push(`| ${PARTY[cr.partyId]?.name} | ${MODE_LABEL[cr.mode]} | ${cr.legs} | ${pct(cr.onTime)} |`);
+    for (const cr of a.carriers) lines.push(`| ${PARTY[cr.partyId]?.name} | ${MODE_LABEL[cr.mode]} | ${cr.legs} | ${rateText(Math.round(cr.onTime * cr.legs), cr.legs)} |`);
   }
   if (live.length) {
     lines.push('');

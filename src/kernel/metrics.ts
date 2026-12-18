@@ -146,6 +146,13 @@ export function wilson(k: number, n: number): [number, number] {
     w = z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n));
   return [Math.max(0, (c - w) / d), Math.min(1, (c + w) / d)];
 }
+/** A share as text with its count and 95% Wilson range, e.g. "92% (46 of 50; likely range 81 to 97%)". */
+export function rateText(k: number, n: number): string {
+  if (!n) return '— (none counted)';
+  const [lo, hi] = wilson(k, n);
+  const p = (v: number) => Math.round(v * 100);
+  return `${p(k / n)}% (${k} of ${n}; likely range ${p(lo)} to ${p(hi)}%)`;
+}
 /** Range for a median from the order statistics around it (distribution-free). */
 export function medianRange(s: number[]): [number, number] | null {
   const n = s.length;
