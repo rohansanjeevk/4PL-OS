@@ -41,6 +41,7 @@ supabase/functions/feed/feed.mjs
 
 # the Claude artifact build (pnpm build:artifact)
 /artifact/
+/vendor/
 
 # the document readers' files, copied from node_modules by scripts/vendor.mjs (#314)
 /public/vendor/

@@ -88,6 +88,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `kernel/autonomy.ts` | Earned autonomy: which kinds of move the room may order alone, from approvals and outcomes |
 | `flowsim.ts` | Automated warehouse seam (#278): our site setup → an openflow3d goods-to-person scenario; seeded headless runs with ranges; the live simulation for the 3D view |
 | `flowwhatif.ts` | Automated warehouse what-ifs and worst outage (#280): paired runs on the same seeds, change with range and a clear/not clear reading; a step-by-step search over machine outages |
+| `duck.ts` | DuckDB seam for the workbench (#312): a fresh in-memory database per set of tables and CSV files, then no file or network access; our time functions rewritten to macros; one SELECT or WITH |
 | `workers.ts` | Background work (#311): `runTask` runs a function from `work/tasks.ts` in a pool of module workers (up to 4), main-thread fallback; same answer either way |
 | `optimise.ts` | Exact optimisation with HiGHS (#313): network design as a mixed-integer model (open facilities, one compliant route per flow, carbon cap); gap to the search and the cost of each limit; the search is the fallback |
 | `client.ts` | Client updates: the client-safe tracking view, delay notices due, rule drafts and the fact check on rewrites, the weekly summary |

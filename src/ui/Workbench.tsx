@@ -1,10 +1,21 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import type { ShipmentState } from '@/kernel/types';
 import { buildRows } from '@/kernel/metrics';
 import { run, SqlError, type Result } from '@/kernel/sqlmini';
 import { buildTables, projectQueries, resultView, visibleTables, type SavedQuery } from '@/kernel/sqltables';
 import { Btn, cx } from './bits';
+import { DUCK_MAX_FILE, openDuck, tableNameFor, type Duck, type DuckFile } from '@/kernel/duck';
+
+type Engine = 'small' | 'duck';
+const ENGINE_KEY = 'fpl.workbench.engine';
+const savedEngine = (): Engine => {
+  try {
+    return localStorage.getItem(ENGINE_KEY) === 'duck' ? 'duck' : 'small';
+  } catch {
+    return 'small';
+  }
+};
 import { ViewRender } from './Evolution';
 
 const EXAMPLES: { name: string; sql: string }[] = [
@@ -48,14 +59,82 @@ export function WorkbenchView() {
   const [name, setName] = useState('');
   const [current, setCurrent] = useState<SavedQuery | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const exec = (text = sql) => {
-    const t0 = performance.now();
+  // the engine: the small built-in one, or DuckDB (#312), built afresh when the tables or files have changed
+  const [engine, setEngine] = useState<Engine>(savedEngine);
+  const [files, setFiles] = useState<DuckFile[]>([]);
+  const [duckNote, setDuckNote] = useState<string | null>(null);
+  const [running, setRunning] = useState(false);
+  const duck = useRef<{ db: Duck; tables: unknown; files: DuckFile[] } | null>(null);
+  useEffect(
+    () => () => {
+      duck.current?.db.close();
+      duck.current = null;
+    },
+    [],
+  );
+  const choose = (e: Engine) => {
+    setEngine(e);
+    setRes(null);
     try {
-      const r = run(text, tables);
-      setRes({ r, ms: performance.now() - t0 });
-    } catch (e) {
-      setRes({ err: e instanceof SqlError ? e.message : `The query could not run: ${(e as Error).message}` });
+      localStorage.setItem(ENGINE_KEY, e);
+    } catch {
+      /* the choice is not remembered in this browser */
     }
+  };
+  const duckFor = async (): Promise<Duck> => {
+    const d = duck.current;
+    if (d && d.tables === tables && d.files === files) return d.db;
+    d?.db.close();
+    duck.current = null;
+    setDuckNote(d ? 'Loading the latest data into DuckDB…' : 'Loading DuckDB (about 8 MB, the first time)…');
+    const db = await openDuck(tables, files);
+    duck.current = { db, tables, files };
+    setDuckNote(null);
+    return db;
+  };
+  const exec = async (text = sql) => {
+    const t0 = performance.now();
+    if (engine === 'small') {
+      try {
+        const r = run(text, tables);
+        setRes({ r, ms: performance.now() - t0 });
+      } catch (e) {
+        setRes({ err: e instanceof SqlError ? e.message : `The query could not run: ${(e as Error).message}` });
+      }
+      return;
+    }
+    setRunning(true);
+    try {
+      const db = await duckFor();
+      const t1 = performance.now();
+      const r = await db.run(text, 5000);
+      setRes({ r, ms: performance.now() - t1 });
+    } catch (e) {
+      setDuckNote(null);
+      const m = (e as Error).message.split('\n')[0];
+      setRes({ err: duck.current ? m : `DuckDB could not start here (${m}). The built-in engine still works.` });
+    } finally {
+      setRunning(false);
+    }
+  };
+  const addFiles = async (list: FileList | null) => {
+    if (!list) return;
+    const next = [...files];
+    const notes: string[] = [];
+    for (const f of [...list]) {
+      if (!/\.(csv|tsv|txt)$/i.test(f.name)) {
+        notes.push(`${f.name}: only CSV files for now`);
+        continue;
+      }
+      if (f.size > DUCK_MAX_FILE) {
+        notes.push(`${f.name}: over 50 MB`);
+        continue;
+      }
+      next.push({ table: tableNameFor(f.name, [...Object.keys(tables), ...next.map((x) => x.table)]), name: f.name, text: await f.text() });
+    }
+    setFiles(next);
+    if (engine !== 'duck') choose('duck');
+    setMsg(notes.length ? notes.join('; ') : null);
   };
   const save = async (shared: boolean) => {
     const n = name.trim() || current?.name || 'Untitled query';
@@ -78,7 +157,44 @@ export function WorkbenchView() {
         {k.workspace === 'sandbox' && <span className="text-[12px] text-amber">Practice data: the shipments are simulated.</span>}
         {k.role === 'viewer' && <span className="text-[12px] text-muted">As a viewer you see no cost, revenue, margin or invoice amounts.</span>}
       </div>
-      <p className="mt-1 max-w-[980px] text-muted">Read-only SQL over shipments, legs, exceptions, carrier invoices and the event log. SELECT only, one table at a time: WHERE, GROUP BY, HAVING, ORDER BY and LIMIT, with COUNT, SUM, AVG, MIN, MAX, MEDIAN, and DATE, WEEK and MONTH for times. Nothing here can change the data.</p>
+      <div className="mt-2 flex flex-wrap items-center gap-2" aria-label="Engine">
+        <span className="text-muted">Engine</span>
+        {(
+          [
+            ['small', 'Built in'],
+            ['duck', 'DuckDB'],
+          ] as const
+        ).map(([e, l]) => (
+          <button key={e} className={cx('h-7 rounded-[4px] px-2.5', engine === e ? 'bg-ink text-raise' : 'hover:bg-hover')} onClick={() => choose(e)}>
+            {l}
+          </button>
+        ))}
+        {duckNote && <span className="text-amber">{duckNote}</span>}
+      </div>
+      {engine === 'small' ? (
+        <p className="mt-1 max-w-[980px] text-muted">Read-only SQL over shipments, legs, exceptions, carrier invoices and the event log. SELECT only, one table at a time: WHERE, GROUP BY, HAVING, ORDER BY and LIMIT, with COUNT, SUM, AVG, MIN, MAX, MEDIAN, and DATE, WEEK and MONTH for times. Nothing here can change the data.</p>
+      ) : (
+        <p className="mt-1 max-w-[980px] text-muted">
+          Full SQL in DuckDB, in this browser: joins across tables, subqueries, WITH, window functions and DuckDB’s own functions, over the same tables (filtered for your role) and any CSV files you add. DATE, WEEK, MONTH, HOURS and DAYS work on our times in ms as in the built-in engine. It works on a copy in this page: nothing can change the data, and it cannot read anything else.
+        </p>
+      )}
+      {engine === 'duck' && (
+        <div className="mt-2 flex flex-wrap items-center gap-2" aria-label="Your files">
+          <label className="inline-flex h-7 cursor-pointer items-center rounded-[4px] border border-line px-2.5 hover:bg-hover">
+            Add a CSV file
+            <input type="file" accept=".csv,.tsv,.txt,text/csv" multiple className="hidden" aria-label="Add a CSV file" onChange={(e) => addFiles(e.target.files)} />
+          </label>
+          {files.map((f) => (
+            <span key={f.table} className="mono rounded-[4px] bg-hover px-1.5 py-0.5" title={f.name}>
+              {f.table}
+              <button className="ml-1 text-muted hover:text-ink" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((x) => x !== f))}>
+                ×
+              </button>
+            </span>
+          ))}
+          <span className="text-[11.5px] text-muted">Files stay in this page: they are not saved or shared, and a saved query that uses one runs only where the file is added.</span>
+        </div>
+      )}
       <div className="mt-3 grid max-w-[1300px] grid-cols-[1fr_280px] gap-4">
         <div className="min-w-0">
           <textarea
@@ -92,8 +208,8 @@ export function WorkbenchView() {
             }}
           />
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <Btn kind="solid" onClick={() => exec()}>
-              Run
+            <Btn kind="solid" disabled={running} onClick={() => exec()}>
+              {running ? 'Running…' : 'Run'}
             </Btn>
             <span className="text-muted">Ctrl or ⌘ + Enter</span>
             <input className="ml-4 h-7 w-[200px] rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]" placeholder={current?.name ?? 'Name to save it under'} value={name} onChange={(e) => setName(e.target.value)} aria-label="Query name" />

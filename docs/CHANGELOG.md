@@ -7,6 +7,11 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 Closes #313.
 
 Network design can prove its answer. "Prove the cheapest layout" solves the same choice as a mixed-integer model with the HiGHS solver (MIT, WebAssembly, about 4 MB, loaded in a background worker only when asked). The model covers which facilities to open and which compliant route each flow takes, with the carbon limit, at fixed plus freight cost. The screen then says either that the search's best is proven cheapest, or how far above the true optimum it was and what that optimum is. It also re-solves with the service limit five points lower and the carbon limit 10% higher, to show which limit is holding the cost up. On 60 random networks the solver matches the brute-force optimum every time and reports the infeasible ones. The search stays the fallback when the solver cannot load. Background tasks may now be async. Node's own modules, which HiGHS names, are aliased to a stub so Parcel does not write `_empty.js`; `check:bundle` now rejects file names starting with `_` or `.`, which the artifact service cannot publish (found by checking in Claude's viewer).
+## 0.77.0 · DuckDB in the workbench (2026-12-18)
+
+Closes #312.
+
+The workbench can run on DuckDB, loaded only when chosen (about 8 MB, once per page). It gives full SQL: joins across tables, subqueries, WITH, window functions and DuckDB's own functions. It runs over the same role-filtered tables, plus CSV files dropped in, which stay in the page. DATE, WEEK, MONTH, HOURS and DAYS keep the built-in engine's meaning, so saved queries give the same answers on both. Each time the data or files change, a fresh in-memory database is built and loaded; then file and network access and extension downloads are switched off and the configuration is locked, so a query can read only those tables. Only one SELECT or WITH statement runs. The engine file (36 MB) is over the 32 MiB per-file limit, so it ships gzipped as `duckdb-eh.gz.wasm` (the artifact service serves .wasm but not .gz) and is unpacked with DecompressionStream. Checked in Claude's viewer. The built-in engine stays the default and the fallback; Parquet and Excel files are not read yet (Excel comes with #317).
 ## Small models on the page: search by meaning and a learned arrival-time model (#315) (2026-12-18, agent team)
 
 Closes #315.
