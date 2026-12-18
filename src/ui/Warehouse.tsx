@@ -27,6 +27,7 @@ import {
 import { Btn, cx, Empty } from './bits';
 import { Def } from './Explore';
 import { SlottingView } from './Slotting';
+import { AutomatedView } from './Automated';
 import { LabourView } from './Labour';
 
 const place = (id: string) => LOC[id]?.name ?? id;
@@ -70,7 +71,7 @@ export function WarehouseView() {
   const [busy, setBusy] = useState(false);
   const [edit, setEdit] = useState<WhSetup | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
-  const [mode, setMode] = useState<'day' | 'slotting' | 'labour'>('day');
+  const [mode, setMode] = useState<'day' | 'slotting' | 'labour' | 'auto'>('day');
   useEffect(() => {
     setAlt(null);
     if (!setup) return setBase(null);
@@ -164,6 +165,7 @@ export function WarehouseView() {
                   ['day', 'A day'],
                   ['slotting', 'Slotting'],
                   ['labour', 'Labour plan'],
+                  ['auto', 'Automated (3D)'],
                 ] as const
               ).map(([m, label]) => (
                 <button key={m} role="tab" aria-selected={mode === m} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', mode === m ? 'bg-ink text-bg' : 'hover:bg-hover')} onClick={() => setMode(m)}>
@@ -175,6 +177,8 @@ export function WarehouseView() {
               <SlottingView site={site} setup={setup} positions={inv.positions} day={day} />
             ) : mode === 'labour' ? (
               <LabourView setup={setup} day={day} />
+            ) : mode === 'auto' ? (
+              <AutomatedView setup={setup} lines={vol.lines} items={inv.positions.filter((p) => p.site === site).length} />
             ) : (
               <>
 

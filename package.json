@@ -1,7 +1,7 @@
 {
   "name": "4pl-os",
   "private": true,
-  "version": "0.66.0",
+  "version": "0.68.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -59,6 +59,7 @@
     "embla-carousel-react": "^8.6.0",
     "lucide-react": "^1.91.0",
     "next-themes": "^0.4.6",
+    "openflow3d": "1.0.0-rc.8",
     "react": "^19.3.1",
     "react-day-picker": "^10.0.2",
     "react-dom": "^19.3.1",
@@ -89,7 +90,9 @@
     "oxlint": "^1.94.0",
     "parcel": "^2.16.4",
     "parcel-resolver-tspaths": "^0.0.9",
+    "path-browserify": "^1.0.1",
     "postcss": "^8.5.35",
+    "process": "^0.11.10",
     "tailwindcss": "3.4.1",
     "tailwindcss-animate": "^1.0.7",
     "typescript": "~7.0.2",
@@ -98,6 +101,14 @@
   },
   "alias": {
     "buffer": false,
-    "buffer/": false
+    "buffer/": false,
+    "three/examples/jsm/libs/meshopt_decoder.module.js": "./src/stubs/unused.ts",
+    "three/examples/jsm/loaders/DRACOLoader.js": "./src/stubs/unused.ts",
+    "three/examples/jsm/loaders/KTX2Loader.js": "./src/stubs/unused.ts",
+    "three/webgpu": "./src/stubs/unused.ts",
+    "three/examples/jsm/exporters/USDZExporter.js": "./src/stubs/unused.ts"
+  },
+  "@parcel/resolver-default": {
+    "packageExports": true
   }
 }

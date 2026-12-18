@@ -7,6 +7,11 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 Closes #262.
 
 - Guided tours: a tour of its own for analytics (KPI tree, digests, what changed, explaining a change and what explains a measure, data quality, forecasts, targets, peers, prediction quality with arrival ranges, the workbench, the process map and boards), with the analytics stops that had landed in the Money tour moved there. New stops for the daily briefing, team workload, handling instructions, returns, the scenario room, the worst case, network design, the trade-off, what people approve, stock and transport cost and feed keys; the loading stop now covers 3D packing, container choice and load securing. 108 stops, every one checked by the guide test.
+## 0.68.0 · Automated warehouse in 3D (2026-12-18)
+
+Closes #278.
+
+Network → Warehouse twin → Automated (3D): the site as a shuttle aisle with lifts, conveyors and pick stations, sized from its own setup (pickers on the busiest shift, bays, the day's lines), rendered live in 3D by openflow3d (Apache-2.0) with orbit, plan and walk views and 1×/10×/60× speed. "Run 5 seeded hours" gives lines per hour, orders, cycle time and station and lift utilisation as the middle run with its range. All simulated and labelled so. `src/kernel/flowsim.ts` is the seam; `src/ui/Automated.tsx` is the only importer of `openflow3d/three`. Optional loaders (Draco, KTX2, Meshopt, WebGPU, USDZ) are aliased to `src/stubs/unused.ts` so the artifact stays one file. THIRD_PARTY_NOTICES.md carries openflow3d's NOTICE.
 ## Self-service quotes in the client portal (2026-12-18, agent team)
 
 Closes #188.
@@ -34,6 +39,10 @@ Closes #274. The hosted site lost its data on Dec 18 when the 1,000-row events l
 ## Ranges in the client report pack (2026-12-18, agent team)
 
 #285: every on-time rate in the client report pack (headline, weekly, carriers) shows its count and likely range through `rateText` in `kernel/metrics.ts`; `ratetexttest`.
+
+## Matched first time, defined once (2026-12-18, agent team)
+
+#287: Audit's "Matched first time" reads `invoicesMatched` in `kernel/metrics.ts` and shows its count and likely range; an invoice with no lines matched yet no longer counts as matched; `invmatchtest`.
 
 ## Decision sensitivity (2026-12-18, Codex)
 

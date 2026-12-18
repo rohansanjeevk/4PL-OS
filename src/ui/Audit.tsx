@@ -13,6 +13,7 @@ import { FX_SAMPLE, fxRate, type Ccy } from '@/kernel/orders';
 import { CLIENT, LOC, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
 import { AiError, draftDispute, gmailCreateDraft } from '@/kernel/ai';
 import { hash } from '@/kernel/ids';
+import { invoicesMatched } from '@/kernel/metrics';
 import { abs, day, rel } from './format';
 
 type Tab = 'invoices' | 'accruals' | 'cards' | 'fx' | 'billing' | 'dnd' | 'claims' | 'pay' | 'comply';
@@ -133,7 +134,7 @@ function Invoices() {
   const caught = k.invoices.reduce((a, i) => a + i.overbilledInr, 0);
   const recovered = k.invoices.reduce((a, i) => a + (i.credit ? conv(i.credit, i.ccy, 'INR') : 0), 0);
   const decided = k.invoices.filter((i) => i.status === 'Approved' || i.status === 'Exported');
-  const autoRate = k.invoices.length ? k.invoices.filter((i) => i.matches.every((m) => m.status === 'ok' || m.status === 'pass' || m.status === 'under')).length / k.invoices.length : 0;
+  const matched = invoicesMatched(k.invoices);
   const docItems = k.staging.filter((s) => s.source === 'document' && s.extracted?.invoice && !k.invoices.some((i) => i.id === `I${hash(`doc:${s.id}`).slice(0, 9).toUpperCase()}`));
   const sodBlocked = (i: InvoiceState) => i.usesCardsBy.some((u) => u.by === k.me && k.now - u.at < 7 * 864e5);
 
@@ -144,7 +145,7 @@ function Invoices() {
         <Stat label="Disputed" value={k.invoices.filter((i) => i.status === 'Disputed').length} />
         <Stat label="Overbilling caught" value={inr(caught)} tone={caught ? 'red' : undefined} sub="against contract and events" />
         <Stat label="Credits recovered" value={inr(recovered)} tone={recovered ? 'ok' : undefined} />
-        <Stat label="Matched first time" value={`${Math.round(autoRate * 100)}%`} sub={`${decided.length} approved so far`} />
+        <Stat label="Matched first time" value={matched.value == null ? '—' : `${Math.round(matched.value * 100)}%`} sub={matched.n ? `${matched.k} of ${matched.n} invoices · likely range ${Math.round(matched.lo * 100)} to ${Math.round(matched.hi * 100)}% · ${decided.length} approved` : 'no invoices yet'} />
       </div>
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
         <div className="flex overflow-hidden rounded-[4px] border border-line">
