@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Claim deadlines (2026-12-18, Codex)
+
+#282 keeps the filing warning visible even when notice is overdue. Urgent counts each claim once.
+
 ## Decision sensitivity (2026-12-18, Codex)
 
 #273 shows where a draft plan recommendation changes across whole percentages without changing the operator’s estimate.
