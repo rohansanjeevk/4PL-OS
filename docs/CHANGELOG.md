@@ -7,6 +7,10 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 Closes #247.
 
 - Ops room: at “Act alone”, the room now orders a kind of move by itself only once that kind has earned it: approved unchanged by people (8 or more decisions) and on time afterwards in the incident reviews (5 or more outcomes), with the bottom of each range clear of a bar an admin sets (70% and 60% by default). A late outcome revokes it at once, and a later on-time move earns it back. Each kind shows whether it has earned autonomy and why. The per-move and per-incident money limits still apply, and nothing contacts a client.
+- The limits for acting alone are now a team setting kept in the event log, not in each browser. The per-move limit starts at ₹0, so nothing is ordered alone until an admin sets one; only an admin changes the level or the limits, and each change records who made it. The check is made in code when the moves are recorded, against the limits in the log, whatever the screen shows.
+- Every move ordered alone is recorded with no person approving and the limit that applied, and the ops room lists them under “Moves that acted alone”.
+- On every screen, the header shows “Acting alone up to ₹… a move” while the limit is above zero, linked to that list, and a quiet “Every move waits for a person” while it is off. A banner names who turned acting alone on, changed it or turned it off.
+- Rule 4 in `CLAUDE.md` now reads: a person approves anything that contacts a client, and anything that spends money unless it is an eligible move below the admin-set limit, enforced in code.
 
 ## Guided tours: everything built since the last pass (#262) (2026-12-17)
 

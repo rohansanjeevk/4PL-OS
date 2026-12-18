@@ -34,8 +34,10 @@ Read `docs/ARCHITECTURE.md` before changing the kernel.
    directly. Storage goes through the `Backend` interface in `kernel/store.ts`. AI calls go through
    `kernel/ai.ts`. Replacing a simulated input with a real one means a new provider behind the seam.
 3. **Every AI feature has a rule-based fallback** and must work with no AI available.
-4. **A person approves anything that spends money or contacts a client.** Budgets and id validation are
-   enforced in code, not left to the model (`kernel/ops.ts`).
+4. **A person approves anything that contacts a client, and anything that spends money unless it is an eligible
+   move below the admin-set limit, enforced in code (`kernel/ops.ts`).** The limit starts at zero, only an admin
+   changes it, and each change and each move ordered alone is an event. Budgets and id validation are enforced in
+   code too, not left to the model.
 5. **Code written by the model runs only in the sandbox** (`kernel/sandbox.ts`) and is promoted only by
    the frozen harness in `kernel/evolve.ts`. Do not loosen the gate or let the harness be rewritten by it.
 6. **Two workspaces, never mixed.** Events written in the live workspace carry `ws: 'live'`

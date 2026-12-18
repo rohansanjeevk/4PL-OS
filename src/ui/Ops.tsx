@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
-import { AGENT, convene, DEFAULT_LIMITS, withinLimits, type AgentId, type Limits, type Msg, type Plan, type PlanState } from '@/kernel/ops';
+import { actedAlone, actsAlone, AGENT, convene, limitChanges, projectLimits, withinLimits, type AgentId, type Limits, type Msg, type Plan, type PlanState } from '@/kernel/ops';
 import { fitSteps, runTwin, type Mods } from '@/kernel/twin';
 import { frontier, revisedPlan, type FrontierPoint } from '@/kernel/frontier';
 import { acceptance, decidedMoves, PAYBACK } from '@/kernel/overrides';
@@ -21,34 +21,17 @@ import { planAccuracy, reviewPlan, REVIEW_AFTER_D, VERDICT_LABEL, type PlanRevie
 
 const inr = (v: number) => (Math.abs(v) >= 1e5 ? `₹${(v / 1e5).toFixed(1)} lakh` : `₹${Math.round(v).toLocaleString('en-IN')}`);
 const pct = (p: number) => `${Math.round(p * 100)}%`;
-const LIM_KEY = 'fourpl.opsLimits';
-const loadLimits = (): Limits => {
-  try {
-    const v = JSON.parse(localStorage.getItem(LIM_KEY) ?? 'null');
-    if (v && typeof v.level === 'number') return { ...DEFAULT_LIMITS, ...v };
-  } catch {
-    /* ignore */
-  }
-  return DEFAULT_LIMITS;
-};
 const LEVELS: { v: Limits['level']; label: string; what: string }[] = [
   { v: 0, label: 'Brief me', what: 'Agents analyse and draft. Nothing can be ordered from here.' },
   { v: 1, label: 'Propose', what: 'Agents build a plan. Nothing happens until you approve it.' },
-  { v: 2, label: 'Act alone', what: 'Agents order small moves that clearly pay for themselves, up to the limits. The rest waits for you.' },
+  { v: 2, label: 'Act alone', what: 'Agents order small moves of kinds that have earned it and clearly pay for themselves, up to the limits an admin sets. The rest waits for a person.' },
 ];
 
 export function Ops() {
   const k = useKernel();
   const ui = useUi();
-  const [limits, setLimitsState] = useState<Limits>(loadLimits);
-  const setLimits = (l: Limits) => {
-    setLimitsState(l);
-    try {
-      localStorage.setItem(LIM_KEY, JSON.stringify(l));
-    } catch {
-      /* ignore */
-    }
-  };
+  // the limits are a team setting in the event log, set by an admin (#247); nothing is kept in this browser
+  const limits = useMemo(() => projectLimits(k.events), [k.events]);
   const [sel, setSel] = useState<string | null>(null); // plan id being viewed
   const [running, setRunning] = useState<{ incidentId: string; title: string; msgs: Msg[] } | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -168,7 +151,8 @@ export function Ops() {
         ))}
         <PlanAccuracyLine />
         <Approvals />
-        <Autonomy limits={limits} set={setLimits} />
+        <Autonomy limits={limits} />
+        <ActedAloneList />
       </aside>
 
       {/* the room */}
@@ -647,13 +631,13 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
           >
             {busy ? 'Ordering…' : chosen.length ? `Approve ${chosen.length} ${chosen.length === 1 ? 'move' : 'moves'} (${inr(cost)})${!done && plan.exceptions.length ? ` and take the ${plan.exceptions.length} exceptions` : ''}` : done ? 'Nothing more selected' : plan.exceptions.length ? `Approve with no paid moves and take the ${plan.exceptions.length} exceptions` : 'Approve the plan'}
           </Btn>
-          {limits.level === 0 && <div className="text-[12px] text-muted">The room is set to “Brief me”, so nothing can be ordered. Change it under Autonomy.</div>}
+          {limits.level === 0 && <div className="text-[12px] text-muted">The room is set to “Brief me”, so nothing can be ordered. An admin can change it under Autonomy.</div>}
           {!k.canWrite && <div className="text-[12px] text-muted">Read-only access: only editors can approve.</div>}
         </div>
       ) : null}
       {done && (
         <div className="rounded-[5px] border border-line bg-panel px-3 py-2 text-[12.5px]">
-          {done.auto ? 'The room acted inside your limits' : `Approved by ${k.nameOf(done.by)}`} {rel(done.at, Date.now())}: {done.approved.length} {done.approved.length === 1 ? 'move' : 'moves'} ordered.
+          {done.auto ? 'The room acted alone, inside the limits an admin set, with no person approving' : `Approved by ${k.nameOf(done.by)}`} {rel(done.at, Date.now())}: {done.approved.length} {done.approved.length === 1 ? 'move' : 'moves'} ordered.
         </div>
       )}
       {review && <ReviewPanel r={review} recorded={k.reviews.get(plan.id)?.at} />}
@@ -720,31 +704,101 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
   );
 }
 
-function Autonomy({ limits, set }: { limits: Limits; set: (l: Limits) => void }) {
+function Autonomy({ limits }: { limits: Limits }) {
+  const k = useKernel();
   const inp = 'h-7 w-[92px] rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]';
+  const admin = k.can('OPS_LIMITS_SET');
+  const [draft, setDraft] = useState<Limits | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const cur = draft ?? limits;
+  const set = (l: Limits) => admin && setDraft(l);
+  const last = useMemo(() => limitChanges(k.events).at(-1), [k.events]);
+  const save = async () => {
+    if (!draft) return;
+    setErr(null);
+    try {
+      await k.record({ type: 'OPS_LIMITS_SET', level: draft.level, perActionInr: Math.max(0, Math.round(draft.perActionInr)), perIncidentInr: Math.max(0, Math.round(draft.perIncidentInr)) }, 'ops', `limits:${Date.now()}`);
+      setDraft(null);
+    } catch (e) {
+      setErr((e as Error)?.message ?? 'The limits could not be saved.');
+    }
+  };
   return (
-    <div className="space-y-2 border-t border-line px-3 py-3">
+    <div id="autonomy" className="space-y-2 border-t border-line px-3 py-3" aria-label="Autonomy">
       <div className="text-[13px] font-semibold">Autonomy</div>
-      <div className="flex overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Autonomy level">
+      <div className="text-[12px]" aria-label="Acting alone">
+        {actsAlone(limits) ? (
+          <span className="font-medium text-amber">
+            Acting alone on: moves of earned kinds up to {inr(limits.perActionInr)} each, {inr(limits.perIncidentInr)} an incident.
+          </span>
+        ) : (
+          <span className="text-muted">Every move waits for a person.</span>
+        )}
+        {last && <span className="text-muted"> Set by {k.nameOf(last.by)} {rel(last.at, Date.now())}.</span>}
+      </div>
+      <div className={cx('flex overflow-hidden rounded-[4px] border border-line', !admin && 'opacity-60')} role="group" aria-label="Autonomy level">
         {LEVELS.map((l) => (
-          <button key={l.v} onClick={() => set({ ...limits, level: l.v })} className={cx('h-[26px] flex-1 px-1.5 text-[12px]', limits.level === l.v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
+          <button key={l.v} disabled={!admin} onClick={() => set({ ...cur, level: l.v })} className={cx('h-[26px] flex-1 px-1.5 text-[12px]', cur.level === l.v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
             {l.label}
           </button>
         ))}
       </div>
-      <div className="text-[12px] text-muted">{LEVELS.find((l) => l.v === limits.level)?.what}</div>
+      <div className="text-[12px] text-muted">{LEVELS.find((l) => l.v === cur.level)?.what}</div>
       <label className="flex items-center justify-between gap-2 text-[12px] text-muted">
         Budget per incident (₹)
-        <input type="number" className={inp} min={0} step={5000} value={limits.perIncidentInr} onChange={(e) => set({ ...limits, perIncidentInr: Math.max(0, Number(e.target.value) || 0) })} />
+        <input type="number" className={inp} min={0} step={5000} disabled={!admin} value={cur.perIncidentInr} onChange={(e) => set({ ...cur, perIncidentInr: Math.max(0, Number(e.target.value) || 0) })} />
       </label>
-      {limits.level === 2 && (
+      {cur.level === 2 && (
         <label className="flex items-center justify-between gap-2 text-[12px] text-muted">
           May order alone up to (₹ per move)
-          <input type="number" className={inp} min={0} step={1000} value={limits.perActionInr} onChange={(e) => set({ ...limits, perActionInr: Math.max(0, Number(e.target.value) || 0) })} />
+          <input type="number" className={inp} min={0} step={1000} disabled={!admin} value={cur.perActionInr} onChange={(e) => set({ ...cur, perActionInr: Math.max(0, Number(e.target.value) || 0) })} aria-label="Limit for acting alone per move" />
         </label>
       )}
-      <div className="text-[11.5px] text-muted">Emails are never sent, at any level. Each session uses your Claude usage (about six calls).</div>
+      {cur.level === 2 && !(cur.perActionInr > 0) && <div className="text-[11.5px] text-muted">At ₹0 per move nothing is ordered alone.</div>}
+      {draft && (
+        <div className="flex items-center gap-2">
+          <Btn onClick={save}>Save limits</Btn>
+          <button className="text-[12px] text-muted underline" onClick={() => setDraft(null)}>
+            Cancel
+          </button>
+        </div>
+      )}
+      {err && <div className="text-[12px] text-red">{err}</div>}
+      {!admin && <div className="text-[11.5px] text-muted">Only an admin changes the level and the limits. Each change is recorded with who made it.</div>}
+      <div className="text-[11.5px] text-muted">Client notices are only ever drafted, at any level: contacting a client always needs a person. Each session uses your Claude usage (about six calls).</div>
       <EarnedAutonomy />
+    </div>
+  );
+}
+
+/** Every time the room ordered moves with no person approving, for review afterwards (#247). */
+function ActedAloneList() {
+  const k = useKernel();
+  const list = useMemo(() => actedAlone(k.events), [k.events]);
+  const ref = (id: string) => k.plans.find((p) => p.id === id)?.ref ?? id;
+  return (
+    <div id="acted-alone" className="border-t border-line px-3 py-3 text-[12px]" aria-label="Moves that acted alone">
+      <div className="text-[13px] font-semibold">Moves that acted alone</div>
+      {!list.length ? (
+        <div className="mt-0.5 text-muted">None. Every move so far was approved by a person.</div>
+      ) : (
+        <ul className="mt-1.5 space-y-1.5">
+          {list.slice(0, 30).map((x) => (
+            <li key={`${x.planId}-${x.at}`}>
+              <div className="flex items-baseline gap-2">
+                <span className="mono font-medium">{ref(x.planId)}</span>
+                <span>
+                  {x.approved.length} {x.approved.length === 1 ? 'move' : 'moves'}, {inr(x.costInr)}
+                </span>
+                <span className="ml-auto text-[11px] text-muted">{rel(x.at, Date.now())}</span>
+              </div>
+              <div className="text-[11px] text-muted">
+                No person approved. Limit applied: {inr(x.limits.perActionInr)} a move, {inr(x.limits.perIncidentInr)} an incident{x.limitsSetBy ? `, set by ${k.nameOf(x.limitsSetBy)}` : ''}.
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -761,7 +815,7 @@ function EarnedAutonomy() {
     <div className="mt-2 border-t border-line pt-2 text-[12px]" aria-label="Earned autonomy">
       <div className="font-semibold">Earned autonomy</div>
       <div className="mt-0.5 text-[11.5px] text-muted">
-        At “Act alone”, the room orders a kind of move by itself only once it has earned it: approved unchanged by people (bar {pc(bars.approve)}) and on time after the move in the reviews (bar {pc(bars.outcome)}), at the bottom of each range. A late outcome revokes it. The money limits above still apply.
+        At “Act alone”, the room orders a kind of move by itself only once it has earned it: approved unchanged by people (bar {pc(bars.approve)}) and on time after the move in the reviews (bar {pc(bars.outcome)}), at the bottom of each range. A late outcome revokes it. The money limits above still apply, and nothing is ordered alone while the per-move limit is ₹0.
       </div>
       <ul className="mt-1.5 space-y-1.5">
         {st.map((x) => (
