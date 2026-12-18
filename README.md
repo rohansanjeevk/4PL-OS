@@ -64,7 +64,7 @@ otherwise.
 | Disruption radar | Finds port congestion, customs outages, rolled sailings and slipping carriers from network signals |
 | Digital twin | Learns delay behaviour from the log and runs Monte Carlo futures for what-if scenarios, a stress test and changes to the network; a scenario room turns a disruption described in your own words into settings you check, then shows the impact with ranges and the recovery moves the ops room would make, and keeps saved runs to compare |
 | Network design | Searches the layout of ports, airports and DCs, and the route each flow takes, for the lowest yearly cost within service and carbon limits, and sets the best few beside today's: cost (internal), on time and CO2e, with the assumptions |
-| Ops room | Five AI agents build a costed recovery plan within capacity limits; decision intelligence compares checking a prerequisite with committing now, accounting for inaccurate or missing replies and showing where the decision changes. A person approves the plan, and each incident is reviewed afterwards. A kind of move can earn the right to be ordered alone, but only below a limit an admin sets, which starts at zero; the header shows it on every screen while it is on, and each move ordered alone is listed |
+| Ops room | Five AI agents build a costed recovery plan within capacity limits; decision intelligence compares checking a prerequisite with committing now, accounting for inaccurate or missing replies and showing where the decision changes. A person approves the plan. Approvals share one budget across batches, and each incident is reviewed afterwards. A kind of move can earn the right to be ordered alone, but only below a limit an admin sets, which starts at zero; the header shows it on every screen while it is on, and each move ordered alone is listed |
 | What worked last time | Past incidents like this one, and how the moves made then turned out |
 | Promise dates | A delivery date with the chance of meeting it |
 | Cost of lateness | What a day late costs on each shipment, from penalty clauses and stock-outs, with its sources |
@@ -299,7 +299,7 @@ uses (`getSample()` and `sampleJson()` in `src/kernel/ai.ts`).
 
 - The Claude API key and the Supabase service-role key exist only as Cloudflare secrets.
 - A call needs a signed-in member of a team (#8). Each person has a daily budget
-  (`AI_DAILY_BUDGET_USD`, default $2). A call is reserved at the most it could cost before it runs, and one
+  (`AI_DAILY_BUDGET_USD`, default $5). A call is reserved at the most it could cost before it runs, and one
   that would go over is refused.
 - Every call is logged in `ai_calls`: size, tokens, estimated cost at list price, and outcome, never the
   prompt itself. People read their own calls, and admins read the team's.
@@ -318,7 +318,7 @@ request previews must stay off), add:
 | `SUPABASE_SERVICE_ROLE_KEY` | secret | Supabase, then Project Settings, then API keys |
 | `SUPABASE_URL` | text | the project URL |
 | `SUPABASE_PUBLISHABLE_KEY` | text | the publishable (anon) key |
-| `AI_DAILY_BUDGET_USD` | text | optional, default `2` |
+| `AI_DAILY_BUDGET_USD` | text | optional, default `5` |
 
 The next deploy of `main` picks them up. The tests run the proxy against a stub of the Claude API
 (`pnpm test:backend`), so they spend nothing.

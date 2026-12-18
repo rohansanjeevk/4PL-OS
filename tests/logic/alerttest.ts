@@ -53,6 +53,22 @@ ok('moves over the plan budget are refused', /over the plan's budget/.test(refus
 
 const created = { id: 'p', aggregateId: 'plan-1', shipmentId: '_ops', type: 'OPS_PLAN', plan, occurredAt: at(5), recordedAt: at(5), source: 'system', actor: 'system' } as KernelEvent;
 const rej = rejectionEvent(plan, 'user-1', at(6));
+for (const automatic of [false, true]) {
+  const limited = { ...plan, budgetInr: 40000 };
+  const first = decisionEvents(limited, ['a1'], ships, [], 'user-1', automatic, at(6), {
+    limits: { level: 2, perActionInr: 20000, perIncidentInr: 40000 }, earned: new Set(['HOT_BOX']),
+  }).events;
+  const state = projectPlans([{ ...created, plan: limited } as KernelEvent, ...first])[0];
+  refused = '';
+  try {
+    decisionEvents(state, ['a2'], ships, [], 'user-2', false, at(7));
+  } catch (e) {
+    refused = String(e);
+  }
+  ok('later approval counts the earlier ' + (automatic ? 'automatic' : 'manual') + ' order', /over the plan's budget/.test(refused));
+  const exact = decisionEvents({ ...state, budgetInr: 50000 }, ['a1', 'a2'], ships, [], 'user-2', false, at(7));
+  ok('exact budget orders only the remaining move after auto=' + automatic, exact.moves === 1 && exact.events[0].shipmentId === 's2');
+}
 const p1 = projectPlans([created, rej])[0];
 ok('a rejection shows as rejected, by the person', p1.decided?.rejected === true && p1.decided.by === 'user-1' && p1.decided.approved.length === 0);
 const later = decisionEvents(plan, ['a1'], ships, [], 'user-2', false, at(7)).events;

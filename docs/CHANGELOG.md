@@ -11,6 +11,10 @@ Closes #303.
 - The scheduled worker and the approval-link handler store live events under the same document id as the browser, so a live event written by both is stored once. Live documents stored before this change still load, once.
 - A live import that was dropped before this change is not recovered; importing the file again in live now works.
 - Test: `tests/logic/livepathtest.ts`.
+## Daily Claude budget per person raised to $5 (2026-12-18, channel thread)
+
+- The Claude proxy's default daily budget for each person is now $5 (was $2), at the owner's request. A
+  Cloudflare setting `AI_DAILY_BUDGET_USD`, if one is set, still takes precedence.
 
 ## Earned autonomy (#247) (2026-12-17)
 
@@ -94,6 +98,10 @@ Closes #297. The test waits for all 32 sample orders, then tries the container a
 ## Claim deadlines (2026-12-18, Codex)
 
 #282 keeps the filing warning visible even when notice is overdue. Urgent counts each claim once.
+
+## Partial approvals (2026-12-18, Codex)
+
+#302 applies the plan budget to all moves approved so far, including automatic approvals.
 
 ## Decision sensitivity (2026-12-18, Codex)
 
