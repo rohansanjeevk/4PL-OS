@@ -12,6 +12,14 @@ test('stock by site: cover, a suggestion approved and recorded as moved, capacit
   await view.getByRole('button', { name: 'Use sample stock records' }).click();
   await expect(page.getByTestId('inv-summary')).toContainText(/[1-9]\d* items at [1-9]\d* sites/, { timeout: 30_000 });
   await expect(view).toContainText('the counts, dispatches and capacities are sample records');
+  const impact = view.locator('details').filter({ hasText: 'Shipment dependencies' }).last();
+  await impact.locator('summary').first().click();
+  await expect(impact).toContainText('Simulated delay');
+  await impact.getByLabel('Extra delay').fill('-1');
+  await expect(impact).toContainText('Enter a delay');
+  await impact.getByLabel('Extra delay').fill('72');
+  await expect(impact).toContainText('with delay');
+  await impact.locator('summary').first().click();
   const positions = page.getByRole('table', { name: 'Stock positions' });
   await expect(positions).toContainText(/counted \d+ \w+/);
   await expect(positions).toContainText(/over 4 weeks/);
