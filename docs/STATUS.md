@@ -347,6 +347,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next.
 
 - **2026-12-18 · artifact** – #278 automated warehouse in 3D (openflow3d) under Warehouse twin. Next: #279 (automated results into our measures), #280 (what-ifs and worst cases on the automated site). #281 (VDA 5050 live feeds) is for the code session.
+- **2026-12-18 · agent team (zeta)** – #299 Warehouse twin: a what-if result no longer clears when the kernel clock ticks or an unrelated event arrives (`ui/Warehouse.tsx`). No event or API changes.
 
 - **2026-12-18 · agent team (epsilon)** – #188 finished: main merged in, the browser test finds the request by test id, and the pull request merges with the migration (the lead applies it afterwards). No function redeploy needed.
 - **2026-12-18 · agent team (delta)** – #188 self-service quotes: request form in the portal and in Quotes, requests list, pricing from a request, approval shown to the client, acceptance in the portal or recorded, order created. To go live the owner applies `…_portal_quotes`; the backend test `portalquotes.test.ts` was written but not run here (no local Supabase).

@@ -60,11 +60,15 @@ export function WarehouseView() {
   const sites = [...wh.setups.keys()].sort();
   const [siteSel, setSite] = useState('');
   const site = wh.setups.has(siteSel) ? siteSel : (sites[0] ?? '');
-  const setup = wh.setups.get(site);
+  // the setup and the day change only when their figures do: every clock tick and new event re-projects them as new
+  // objects, and treating that as a change cleared a what-if within 20 seconds of running it (#299)
+  const setupNow = wh.setups.get(site);
+  const setupKey = setupNow ? JSON.stringify(setupNow) : '';
+  const setup = useMemo(() => setupNow, [setupKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const byShip = useMemo(() => ordersByShipment(k.orders), [k.orders]);
   const inv = useMemo(() => projectInventory(k.events, k.shipments.values(), k.now, undefined, byShip), [k.events, k.shipments, k.now, byShip]);
   const vol = useMemo(() => volumeFrom(inv.positions, site), [inv.positions, site]);
-  const day = useMemo(() => sampleDay(vol.lines, vol.pallets, 1, vol.fastShare, vol.basis), [vol]);
+  const day = useMemo(() => sampleDay(vol.lines, vol.pallets, 1, vol.fastShare, vol.basis), [vol.lines, vol.pallets, vol.fastShare, vol.basis]);
   const [w, setW] = useState<WhatIf>({});
   const [base, setBase] = useState<TwinResult | null>(null);
   const [alt, setAlt] = useState<{ w: WhatIf; r: TwinResult } | null>(null);
