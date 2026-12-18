@@ -360,9 +360,9 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next.
 
 - **2026-12-18 · artifact** – #311 background workers for the twin, automated warehouse and outage search. Next: #312 DuckDB, #313 HiGHS.
+- **2026-12-18 · agent team (iota)** – #317 Excel import and export: orders, rate cards and carrier scorecards from Excel with a column mapping and problems by row; Export to Excel on orders, rate cards, carrier scores and the client portal. SheetJS 0.20.3 from its tarball URL, loaded on demand. `build:artifact` could not run locally (swc native addon); CI checks the bundle and the new browser spec.
 
 - **2026-12-18 · artifact** – #309 the artifact as a folder with screens on demand: first screen 1.3 MB of script instead of 3.7 MB; all 91 browser tests pass against the served folder.
-- **2026-12-18 · agent team (iota)** – #317 Excel import and export: orders, rate cards and carrier scorecards from Excel with a column mapping and problems by row; Export to Excel on orders, rate cards, carrier scores and the client portal. SheetJS 0.20.3 from its tarball URL, loaded on demand. `build:artifact` could not run locally (swc native addon); CI checks the bundle and the new browser spec.
 
 - **2026-12-18 · artifact** – #280 automated what-ifs and worst outage. The openflow3d set (#278–#280) is done on the artifact side; #281 (VDA 5050 live feeds into it) is for the code session.
 
