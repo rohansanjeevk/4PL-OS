@@ -2,6 +2,13 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## A used-up AI budget no longer reads as a proxy failure (2026-12-18, channel thread)
+
+Closes #266.
+
+- A Claude call refused because the person's (or the worker's) daily budget is used up leaves no row in the call
+  log. Before, it was logged as a failed call, so the monitor opened an incident while Claude was working.
+
 ## 0.68.0 · Automated warehouse in 3D (2026-12-18)
 
 Closes #278.
