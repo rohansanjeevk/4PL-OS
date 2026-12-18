@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FlowView } from 'openflow3d/three';
 import { useKernel } from '@/kernel/kernel';
-import type { WhSetup } from '@/kernel/whtwin';
-import { ENGINE, RUNS, goodsToPersonSpec, liveSim, optionsFrom, runAutomated, type AutoOptions, type AutoResult } from '@/kernel/flowsim';
+import { STEP_LABEL, type TwinResult, type WhSetup } from '@/kernel/whtwin';
+import { ENGINE, RUNS, goodsToPersonSpec, liveSim, optionsFrom, partName, runAutomated, type AutoOptions, type AutoResult, type Figure } from '@/kernel/flowsim';
 import { Btn, cx } from './bits';
 // Loaded statically so openflow3d's optional dynamic imports resolve inside the one-file artifact (see src/stubs/unused.ts).
 import * as optionalLoaders from '../stubs/unused';
@@ -16,7 +16,7 @@ const VIEWS = [
 ] as const;
 
 /** Network → Warehouse twin → Automated (3D) (#278): the site as a goods-to-person automated system, live in 3D. */
-export function AutomatedView({ setup, lines, items }: { setup: WhSetup; lines: number; items: number }) {
+export function AutomatedView({ setup, staffed, lines, items }: { setup: WhSetup; staffed: TwinResult | null; lines: number; items: number }) {
   const k = useKernel();
   const base = useMemo(() => optionsFrom(setup, { lines }, items), [setup, lines, items]);
   const [o, setO] = useState<AutoOptions>(base);
@@ -63,8 +63,8 @@ export function AutomatedView({ setup, lines, items }: { setup: WhSetup; lines: 
       }
     }, 20);
   };
-  const fmt = (name: string, v: number) => (/busy/.test(name) ? `${Math.round(v * 100)}%` : /time \(s\)/.test(name) ? `${Math.round(v)} s` : Math.round(v).toLocaleString('en-IN'));
-  const label = (name: string) => name.replace(/^pick(\d+) busy$/, 'Pick station $1 busy').replace(' (s)', '');
+  const fmt = (name: string, v: number): string => (/busy/.test(name) ? `${Math.round(v * 100)}%` : /time \(s\)/.test(name) ? `${Math.round(v)} s` : Math.round(v).toLocaleString('en-IN'));
+  const label = (name: string) => name.replace(' (s)', '');
   return (
     <div className="mt-3 text-[12.5px]" aria-label="Automated warehouse">
       <div className="text-[12px] text-amber">Simulated: an automated goods-to-person layout sized from this site, not the site as it is. Material-flow model by {ENGINE.name} ({ENGINE.licence}).</div>
@@ -111,29 +111,123 @@ export function AutomatedView({ setup, lines, items }: { setup: WhSetup; lines: 
         </Btn>
         <span className="text-[11.5px] text-muted">The same seeds give the same figures, so a change is compared on the same draws.</span>
       </div>
-      {res && (
-        <table className="tnum mt-2 w-full max-w-[640px]" aria-label="Automated figures">
-          <thead>
-            <tr className="border-b border-line text-left text-muted">
-              <th className="py-1 font-medium">Figure</th>
-              <th className="text-right font-medium">Middle run</th>
-              <th className="text-right font-medium">Range over {res.runs} runs</th>
-            </tr>
-          </thead>
-          <tbody>
-            {res.figures.map((f) => (
-              <tr key={f.name} className="border-b border-line2">
-                <td className="py-1.5">{label(f.name)}</td>
-                <td className="text-right">{fmt(f.name, f.mid)}</td>
-                <td className="text-right text-muted">
-                  {fmt(f.name, f.lo)} to {fmt(f.name, f.hi)}
+      {res && <Results res={res} staffed={staffed} fmt={fmt} label={label} />}
+      <p className="mt-2 text-[11.5px] text-muted">{k.workspace === 'sandbox' ? 'Practice data. ' : ''}Flow logic, not physics: totes follow conveyor paths and equipment rules. Engine: {ENGINE.name} {ENGINE.version}, {ENGINE.licence}.</p>
+    </div>
+  );
+}
+
+const pct = (v: number) => `${Math.round(v * 100)}%`;
+function Rows({ label, rows, show, high }: { label: string; rows: Figure[]; show: (f: Figure, v: number) => string; high?: (f: Figure) => boolean }) {
+  return (
+    <table className="tnum mt-1 w-full max-w-[640px]" aria-label={label}>
+      <thead>
+        <tr className="border-b border-line text-left text-muted">
+          <th className="py-1 font-medium">{label}</th>
+          <th className="text-right font-medium">Middle run</th>
+          <th className="text-right font-medium">Range over the runs</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((f) => (
+          <tr key={f.name} className={cx('border-b border-line2', high?.(f) && 'font-semibold')}>
+            <td className="py-1.5">{f.name}</td>
+            <td className="text-right">{show(f, f.mid)}</td>
+            <td className="text-right text-muted">
+              {show(f, f.lo)} to {show(f, f.hi)}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+/** The measures from the seeded hours (#279): throughput, each machine's busy share, the shifting bottleneck and what is left waiting. */
+function Results({ res, staffed, fmt, label }: { res: AutoResult; staffed: TwinResult | null; fmt: (n: string, v: number) => string; label: (n: string) => string }) {
+  const through = res.figures.filter((f) => !/busy$/.test(f.name)).map((f) => ({ ...f, name: label(f.name), key: f.name }));
+  const equipment = res.equipment.map((f) => ({ ...f, name: partName(f.name) }));
+  const usual = res.usualBottleneck;
+  const lph = res.figures.find((f) => f.name === 'Lines picked per hour');
+  const top = res.equipment[0];
+  // the staffed twin: pick lines per working hour (the hours with picking), and the pickers' busy share
+  const pickHours = staffed ? staffed.throughput.pick.filter((x) => x > 0) : [];
+  const staffedLph = pickHours.length ? Math.round(pickHours.reduce((a, x) => a + x, 0) / pickHours.length) : null;
+  return (
+    <div className="mt-2 grid gap-4" aria-label="Automated measures">
+      <div>
+        <h4 className="text-[12.5px] font-semibold">Throughput and time in the system</h4>
+        <Rows label="Figure" rows={through} show={(f, v) => fmt((f as any).key, v)} />
+      </div>
+      <div>
+        <h4 className="text-[12.5px] font-semibold">How busy each machine is</h4>
+        <p className="text-[11.5px] text-muted">Share of the hour each pick station, lift and shuttle level was working. Above 85% leaves little room for a peak.</p>
+        <Rows label="Equipment" rows={equipment} show={(_, v) => pct(v)} high={(f) => f.mid >= 0.85} />
+      </div>
+      <div>
+        <h4 className="text-[12.5px] font-semibold">Where the flow is held up</h4>
+        {res.bottleneck.length ? (
+          <>
+            <p className="text-[11.5px] text-muted">
+              {usual ? `${partName(usual.id)} was the bottleneck longest in ${usual.runs} of ${res.runs} runs. ` : ''}A part is the bottleneck while it works without a break for longer than any other; where one hands over to another, both count. Shown as the share of the hour.
+            </p>
+            <Rows label="Bottleneck" rows={res.bottleneck.slice(0, 6).map((f) => ({ ...f, name: partName(f.name) }))} show={(_, v) => pct(v)} />
+          </>
+        ) : (
+          <p className="text-muted" data-testid="auto-no-bottleneck">
+            Nothing worked without a break long enough to hold up the flow at this order rate: the layout has room to spare.
+          </p>
+        )}
+      </div>
+      <div>
+        <h4 className="text-[12.5px] font-semibold">What is left waiting at the end of the hour</h4>
+        <Rows label="Waiting" rows={res.queues} show={(_, v) => Math.round(v).toLocaleString('en-IN')} />
+      </div>
+      {staffed && lph && (
+        <div data-testid="auto-beside">
+          <h4 className="text-[12.5px] font-semibold">Beside the staffed site</h4>
+          <table className="tnum mt-1 w-full max-w-[640px]" aria-label="Staffed and automated">
+            <thead>
+              <tr className="border-b border-line text-left text-muted">
+                <th className="py-1 font-medium" />
+                <th className="text-right font-medium">Staffed site (the day)</th>
+                <th className="text-right font-medium">Automated (one hour)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="border-b border-line2">
+                <td className="py-1.5">Lines picked per hour</td>
+                <td className="text-right">{staffedLph == null ? '–' : `${staffedLph.toLocaleString('en-IN')} lines`}</td>
+                <td className="text-right">
+                  {Math.round(lph.mid).toLocaleString('en-IN')} lines <span className="text-muted">({Math.round(lph.lo)} to {Math.round(lph.hi)})</span>
                 </td>
               </tr>
-            ))}
-          </tbody>
-        </table>
+              <tr className="border-b border-line2">
+                <td className="py-1.5">Busiest resource</td>
+                <td className="text-right">
+                  {STEP_LABEL[staffed.bottleneck.step]}, {pct(staffed.busy[staffed.bottleneck.step].mid)} busy
+                </td>
+                <td className="text-right">{top ? `${partName(top.name)}, ${pct(top.mid)} busy` : '–'}</td>
+              </tr>
+              <tr className="border-b border-line2">
+                <td className="py-1.5">Pickers or pick stations busy</td>
+                <td className="text-right">
+                  {pct(staffed.busy.pick.mid)} <span className="text-muted">({pct(staffed.busy.pick.lo)} to {pct(staffed.busy.pick.hi)})</span>
+                </td>
+                <td className="text-right">
+                  {(() => {
+                    const st = res.equipment.filter((e) => /^pick\d+$/.test(e.name));
+                    return st.length ? `${pct(st.reduce((a, e) => a + e.mid, 0) / st.length)} on average` : '–';
+                  })()}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p className="mt-1 text-[11.5px] text-muted">Both are simulated. The staffed figures are over the day’s working hours with its {staffed.runs} runs; the automated ones are one hour at the day’s average order rate. They are compared side by side, never added. The automated layout picks what arrives, so at this rate its lines per hour show demand, not its ceiling: raise orders per hour until a machine passes 85% or work is left waiting to find that.</p>
+        </div>
       )}
-      <p className="mt-2 text-[11.5px] text-muted">{k.workspace === 'sandbox' ? 'Practice data. ' : ''}Flow logic, not physics: totes follow conveyor paths and equipment rules. Engine: {ENGINE.name} {ENGINE.version}, {ENGINE.licence}.</p>
+      <p className="text-[11.5px] text-muted" data-testid="auto-seed">
+        Seeds {res.seed} to {res.seed + res.runs - 1}, one per run, so every figure here reproduces exactly.
+      </p>
     </div>
   );
 }
