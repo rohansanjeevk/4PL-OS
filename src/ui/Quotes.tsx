@@ -4,13 +4,19 @@ import { CLIENT, CLIENTS, LOCATIONS, MODE_LABEL, PARTY } from '@/kernel/ref';
 import type { Mode } from '@/kernel/types';
 import { FALLBACK } from '@/kernel/lateness';
 import { clientCopy, laneName, newLane, priceLane, projectQuotes, ratesFromQuote, winRate, type Quote, type QuoteLane, type QuoteState } from '@/kernel/quote';
+import { askedByLabel, offerFor, orderFromRequest, orderIdFor, projectRequests, quoteFromRequest, REQUEST_STATUS, type QuoteRequest, type RequestState, type Via } from '@/kernel/portalquote';
 import { Btn, cx, Empty, ModeIcon } from './bits';
+import { QuoteRequestForm } from './QuoteRequestForm';
 import { day } from './format';
 
 const D = 864e5;
 const inr = (v: number | null | undefined) => (v == null ? '—' : `₹${Math.round(v).toLocaleString('en-IN')}`);
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
+const quoteNumber = (t: number, n: number) => {
+  const d = new Date(t);
+  return `Q-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(n).padStart(3, '0')}`;
+};
 const STATUS: Record<QuoteState['status'], [string, string]> = { draft: ['Draft', 'text-muted'], sent: ['Sent', 'text-amber'], won: ['Won', 'text-ok'], lost: ['Lost', 'text-red'], withdrawn: ['Withdrawn', 'text-muted'] };
 
 /** Quotes and the sales pipeline (#121): price new lanes, approve and send, track to won or lost. */
@@ -20,6 +26,8 @@ export function QuotesView() {
   const list = [...quotes.values()].sort((a, b) => b.draftedAt - a.draftedAt);
   const [sel, setSel] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [fromReq, setFromReq] = useState<QuoteRequest | null>(null);
+  const requests = useMemo(() => projectRequests(k.events, quotes, Date.now()), [k.events, quotes]);
   const cur = (sel && quotes.get(sel)) || (!creating ? list[0] : undefined);
   const wr = winRate(list);
   return (
@@ -30,14 +38,15 @@ export function QuotesView() {
           <span className="text-[12.5px] text-muted" data-testid="win-rate">
             {wr.rate == null ? 'No quote has been won or lost yet.' : `Won ${wr.won} of ${wr.decided} decided: ${pct(wr.rate)} (${pct(wr.lo!)}–${pct(wr.hi!)}).`} {list.filter((q) => q.status === 'sent').length} out with clients.
           </span>
-          <Btn kind="solid" className="ml-auto" disabled={!k.canWrite} onClick={() => (setCreating(true), setSel(null))}>
+          <Btn kind="solid" className="ml-auto" disabled={!k.canWrite} onClick={() => (setFromReq(null), setCreating(true), setSel(null))}>
             New quote
           </Btn>
         </div>
         <p className="mt-1 max-w-[920px] text-[12.5px] text-muted">
-          A lane’s price is its contract freight cost (the lowest rate card on the lane, or a cost you enter) divided by one minus the target margin. The lane’s expected lateness cost is an estimate from its carriers’ history and is kept on its own line, as an optional surcharge. The client’s copy shows prices only, never cost or margin. Nothing is sent from here: approving records that a person checked it.
+          A lane’s price is its contract freight cost (the lowest rate card on the lane, or a cost you enter) divided by one minus the target margin. The lane’s expected lateness cost is an estimate from its carriers’ history and is kept on its own line, as an optional surcharge. The client’s copy shows prices only, never cost or margin. Approving records that a person checked it. Nothing is emailed from here, but a quote that prices a client’s request appears in that client’s portal as soon as it is approved, in the live workspace.
         </p>
       </div>
+      <Requests requests={requests} onPick={(id) => (setSel(id), setCreating(false))} onPrice={(r) => (setFromReq(r), setCreating(true), setSel(null))} />
       {list.length > 0 && (
         <table className="w-full text-[12.5px]" aria-label="Quotes">
           <thead className="text-left text-[11.5px] text-muted">
@@ -64,40 +73,47 @@ export function QuotesView() {
           </tbody>
         </table>
       )}
-      {creating ? <NewQuote count={list.length} onDone={(id) => (setCreating(false), setSel(id))} /> : cur ? <QuoteDetail q={cur} /> : <Empty title="No quotes yet">Start one with “New quote”: pick the client, the lanes and the volume.</Empty>}
+      {creating ? <NewQuote key={fromReq?.id ?? 'new'} count={list.length} from={fromReq} onDone={(id) => (setCreating(false), setFromReq(null), setSel(id))} /> : cur ? <QuoteDetail q={cur} /> : <Empty title="No quotes yet">Start one with “New quote”: pick the client, the lanes and the volume.</Empty>}
     </div>
   );
 }
 
-function NewQuote({ count, onDone }: { count: number; onDone: (id: string) => void }) {
+function NewQuote({ count, from, onDone }: { count: number; from?: QuoteRequest | null; onDone: (id: string) => void }) {
   const k = useKernel();
-  const [clientId, setClientId] = useState(CLIENTS[0]?.id ?? '');
+  // priced from a client's request (#188): its client, one lane for one shipment, and the request's id
+  const seed = useMemo(() => (from ? quoteFromRequest(from, '', { id: '', margin: 0.12, lateCostPerDayInr: FALLBACK.standard }) : null), [from]);
+  const [clientId, setClientId] = useState(from?.clientId ?? CLIENTS[0]?.id ?? '');
   const [prospect, setProspect] = useState('');
-  const [title, setTitle] = useState('New lanes');
+  const [title, setTitle] = useState(seed?.title ?? 'New lanes');
   const [margin, setMargin] = useState(12);
   const [lateDay, setLateDay] = useState(FALLBACK.standard);
   const [surcharge, setSurcharge] = useState(false);
-  const [lanes, setLanes] = useState<QuoteLane[]>([]);
-  const [l, setL] = useState({ mode: 'ocean' as Mode, from: LOCATIONS[0]?.id ?? '', to: LOCATIONS[1]?.id ?? '', volume: '10', cost: '' });
+  const [lanes, setLanes] = useState<QuoteLane[]>(seed?.lanes ?? []);
+  const [l, setL] = useState(from ? { mode: from.mode, from: from.from, to: from.to, volume: '1', cost: '' } : { mode: 'ocean' as Mode, from: LOCATIONS[0]?.id ?? '', to: LOCATIONS[1]?.id ?? '', volume: '10', cost: '' });
   const add = () => {
     if (!l.from || !l.to || l.from === l.to || !(Number(l.volume) > 0)) return;
-    const lane = { ...newLane(l.mode, l.from, l.to, Number(l.volume)), ...(Number(l.cost) > 0 ? { enteredCostInr: Number(l.cost) } : {}) };
+    const was = lanes.find((x) => x.key === `${l.mode}|${l.from}|${l.to}`);
+    const lane = { ...newLane(l.mode, l.from, l.to, Number(l.volume)), ...(was ? { units: was.units } : {}), ...(Number(l.cost) > 0 ? { enteredCostInr: Number(l.cost) } : {}) };
     setLanes((xs) => [...xs.filter((x) => x.key !== lane.key), lane]);
   };
   const save = async () => {
     const t = Date.now();
-    const d = new Date(t);
     const id = `q_${t.toString(36)}`;
-    const quote: Quote = { id, number: `Q-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(count + 1).padStart(3, '0')}`, clientId, ...(clientId ? {} : { prospect: prospect.trim() || 'Prospect' }), title: title.trim() || 'Quote', lanes, margin: Math.min(0.9, Math.max(0, margin / 100)), lateCostPerDayInr: Math.max(0, lateDay), surcharge, validDays: 30 };
+    const quote: Quote = { id, number: quoteNumber(t, count + 1), clientId, ...(clientId ? {} : { prospect: prospect.trim() || 'Prospect' }), title: title.trim() || 'Quote', lanes, margin: Math.min(0.9, Math.max(0, margin / 100)), lateCostPerDayInr: Math.max(0, lateDay), surcharge, validDays: seed?.validDays ?? 30, ...(from && clientId === from.clientId ? { requestId: from.id } : {}) };
     await k.record({ type: 'QUOTE_DRAFTED', quote }, 'quote', `${id}:draft:${t}`);
     onDone(id);
   };
   return (
     <section className="space-y-3 px-4 py-3 text-[12.5px]" aria-label="New quote">
+      {from && (
+        <p className="text-muted">
+          Pricing {CLIENT[from.clientId]?.name ?? from.clientId}’s request: one shipment, {from.description}, {from.weightKg.toLocaleString('en-IN')} kg, {from.volumeCbm} cubic metres. If no rate card prices the lane, enter a freight cost below and add the lane again. Valid for {seed?.validDays} days once approved.
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-1.5">
           Client
-          <select className={input} aria-label="Client for the quote" value={clientId} onChange={(e) => setClientId(e.target.value)}>
+          <select className={input} aria-label="Client for the quote" value={clientId} disabled={!!from} onChange={(e) => setClientId(e.target.value)}>
             {CLIENTS.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
@@ -183,9 +199,12 @@ function QuoteDetail({ q }: { q: QuoteState }) {
   const unpriced = lines.filter((x) => x.priceInr == null).length;
   const monthly = q.lanes.reduce((a, l) => a + l.volume * (lines.find((x) => x.laneKey === l.key)?.priceInr ?? 0), 0);
   const monthlyCost = q.lanes.reduce((a, l) => a + l.volume * (lines.find((x) => x.laneKey === l.key)?.freightInr ?? 0), 0);
-  const send = () => k.record({ type: 'QUOTE_SENT', quoteId: q.id, version: q.versions.length + 1, lines, margin: q.margin, validTo }, 'quote', `${q.id}:v${q.versions.length + 1}`);
-  const outcome = (o: 'won' | 'lost' | 'withdrawn') => k.record({ type: 'QUOTE_OUTCOME', quoteId: q.id, outcome: o, reason: reason.trim() || (o === 'won' ? 'Accepted' : o === 'lost' ? 'No reason given' : 'Withdrawn') }, 'quote', `${q.id}:outcome`);
-  const rates = q.status === 'won' ? ratesFromQuote(q, now) : [];
+  const offer = offerFor(q);
+  const send = () => k.record({ type: 'QUOTE_SENT', quoteId: q.id, version: q.versions.length + 1, lines, margin: q.margin, validTo, ...(offer ? { offer } : {}) }, 'quote', `${q.id}:v${q.versions.length + 1}`);
+  const outcome = (o: 'won' | 'lost' | 'withdrawn') =>
+    k.record({ type: 'QUOTE_OUTCOME', quoteId: q.id, outcome: o, reason: reason.trim() || (o === 'won' ? 'Accepted' : o === 'lost' ? 'No reason given' : 'Withdrawn'), ...(q.requestId && q.clientId ? { clientId: q.clientId } : {}) }, 'quote', `${q.id}:outcome`);
+  const req = useMemo(() => (q.requestId ? projectRequests(k.events, new Map([[q.id, q]]), now).find((r) => r.request.id === q.requestId) : undefined), [k.events, q]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rates = q.status === 'won' && !q.requestId ? ratesFromQuote(q, now) : [];
   const made = rates.length > 0 && rates.every((r) => k.clientRates.some((x) => x.id === r.id));
   return (
     <section className="space-y-3 px-4 py-3 text-[12.5px]" aria-label="Quote">
@@ -244,24 +263,30 @@ function QuoteDetail({ q }: { q: QuoteState }) {
           {clientCopy(q, lines, validTo)}
         </pre>
       </div>
+      {req && <RequestFacts r={req} />}
       {open && (
         <div className="flex flex-wrap items-center gap-2">
-          <Btn kind="solid" disabled={!k.canWrite || unpriced === lines.length} onClick={send} title="Records that a person checked this version before it goes to the client">
-            {q.status === 'sent' ? 'Approve a new version' : 'Approve and mark as sent'}
+          <Btn kind="solid" disabled={!k.canWrite || unpriced === lines.length} onClick={send} title={offer ? 'Records that a person checked this version; the client then sees the price in their portal' : 'Records that a person checked this version before it goes to the client'}>
+            {offer ? (q.versions.length ? 'Approve a new version for the client' : 'Approve and show the client') : q.status === 'sent' ? 'Approve a new version' : 'Approve and mark as sent'}
           </Btn>
           <input className={cx(input, 'min-w-[220px]')} aria-label="Reason" placeholder="Reason (for won, lost or withdrawn)" value={reason} onChange={(e) => setReason(e.target.value)} />
-          <Btn kind="line" disabled={!k.canWrite || q.status !== 'sent'} onClick={() => outcome('won')}>
-            Won
-          </Btn>
-          <Btn kind="line" disabled={!k.canWrite || q.status !== 'sent'} onClick={() => outcome('lost')}>
-            Lost
-          </Btn>
+          {!q.requestId && (
+            <>
+              <Btn kind="line" disabled={!k.canWrite || q.status !== 'sent'} onClick={() => outcome('won')}>
+                Won
+              </Btn>
+              <Btn kind="line" disabled={!k.canWrite || q.status !== 'sent'} onClick={() => outcome('lost')}>
+                Lost
+              </Btn>
+            </>
+          )}
           <Btn kind="ghost" disabled={!k.canWrite} onClick={() => outcome('withdrawn')}>
             Withdraw
           </Btn>
         </div>
       )}
-      {q.status === 'won' && (
+      {req && sent && <ClientAnswer q={q} r={req.request} now={now} />}
+      {q.status === 'won' && !q.requestId && (
         <div className="flex flex-wrap items-center gap-2">
           {!q.clientId ? (
             <span className="text-muted">Add the prospect as a client in Network → Master data, then set their rates in Audit → Client billing.</span>
@@ -284,5 +309,185 @@ function QuoteDetail({ q }: { q: QuoteState }) {
         </div>
       )}
     </section>
+  );
+}
+
+const VIA_LABEL: Record<Via, string> = { portal: 'in the portal', email: 'by email', phone: 'by phone' };
+
+/** Requests from clients (#188): new ones to price, and what came of the rest. */
+function Requests({ requests, onPick, onPrice }: { requests: RequestState[]; onPick: (quoteId: string) => void; onPrice: (r: QuoteRequest) => void }) {
+  const k = useKernel();
+  const [recording, setRecording] = useState(false);
+  const [clientId, setClientId] = useState(CLIENTS[0]?.id ?? '');
+  const [via, setVia] = useState<Via>('email');
+  const fresh = requests.filter((r) => r.status === 'new').length;
+  return (
+    <section className="border-b border-line px-4 py-3 text-[12.5px]" aria-label="Requests from clients">
+      <div className="mb-1 flex flex-wrap items-center gap-2">
+        <h3 className="text-[13px] font-semibold">Requests from clients</h3>
+        <span className="text-muted">{requests.length ? `${fresh} new, ${requests.length} in all.` : 'Clients ask for a price in their portal; requests by email or phone can be recorded here.'}</span>
+        {!recording && (
+          <Btn kind="line" className="ml-auto" disabled={!k.canWrite} onClick={() => setRecording(true)}>
+            Record a request
+          </Btn>
+        )}
+      </div>
+      {recording && (
+        <div className="my-2 rounded-[6px] border border-line bg-raise p-3">
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-1.5">
+              Client
+              <select className={input} aria-label="Client asking" value={clientId} onChange={(e) => setClientId(e.target.value)}>
+                {CLIENTS.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-1.5">
+              Came
+              <select className={input} aria-label="How the request came" value={via} onChange={(e) => setVia(e.target.value as Via)}>
+                <option value="email">by email</option>
+                <option value="phone">by phone</option>
+              </select>
+            </label>
+          </div>
+          <QuoteRequestForm
+            key={clientId}
+            clientId={clientId}
+            submitLabel="Record the request"
+            disabled={!k.canWrite || !clientId}
+            onCancel={() => setRecording(false)}
+            onSubmit={async (r) => {
+              await k.record({ type: 'QUOTE_REQUESTED', request: r, via }, 'quote', `${r.id}:request`);
+              setRecording(false);
+            }}
+          />
+        </div>
+      )}
+      {requests.length > 0 && (
+        <table className="w-full text-[12.5px]" aria-label="Quote requests">
+          <thead className="text-left text-[11.5px] text-muted">
+            <tr className="border-b border-line">
+              <th className="py-1 font-normal">Asked</th>
+              <th className="font-normal">Client</th>
+              <th className="font-normal">Shipment</th>
+              <th className="font-normal">Goods</th>
+              <th className="font-normal">Ready, needed by</th>
+              <th className="font-normal">Status</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {requests.map((r) => (
+              <tr key={r.request.id} className="border-b border-line2">
+                <td className="py-1.5 text-muted">
+                  {day(r.askedAt)}, {askedByLabel(r, k.nameOf)}
+                </td>
+                <td>{CLIENT[r.request.clientId]?.name ?? r.request.clientId}</td>
+                <td>
+                  <ModeIcon m={r.request.mode} className="mr-1 inline" /> {laneName(r.request)}
+                </td>
+                <td>
+                  {r.request.description}, {r.request.weightKg.toLocaleString('en-IN')} kg
+                </td>
+                <td className="text-muted">
+                  {day(r.request.readyAt)}, {day(r.request.requiredAt)}
+                </td>
+                <td className={r.status === 'new' ? 'font-medium text-amber' : r.status === 'accepted' ? 'text-ok' : 'text-muted'}>{REQUEST_STATUS[r.status]}</td>
+                <td className="text-right">
+                  {r.quote ? (
+                    <Btn kind="ghost" onClick={() => onPick(r.quote!.id)}>
+                      Open {r.quote.number}
+                    </Btn>
+                  ) : (
+                    <Btn kind="line" disabled={!k.canWrite} onClick={() => onPrice(r.request)}>
+                      Price it
+                    </Btn>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+function RequestFacts({ r }: { r: RequestState }) {
+  const k = useKernel();
+  const q = r.request;
+  return (
+    <div className="max-w-[1100px] rounded-[5px] border border-line bg-raise p-2 text-[12.5px]" aria-label="The client's request" data-testid="client-request">
+      <span className="text-muted">Asked {day(r.askedAt)} by {askedByLabel(r, k.nameOf)}: </span>
+      {q.description}, {q.pieces} pieces, {q.weightKg.toLocaleString('en-IN')} kg, {q.volumeCbm} cubic metres, {q.incoterm}; ready {day(q.readyAt)}, needed by {day(q.requiredAt)}
+      {q.po ? `; their reference ${q.po}` : ''}.{q.note ? <span className="text-muted"> Note: {q.note}</span> : null}
+    </div>
+  );
+}
+
+/** The client's answer: given in the portal, or recorded here from an email or call; an acceptance becomes an order. */
+function ClientAnswer({ q, r, now }: { q: QuoteState; r: QuoteRequest; now: number }) {
+  const k = useKernel();
+  const v = q.versions[q.versions.length - 1];
+  const [via, setVia] = useState<Via>('email');
+  const [why, setWhy] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  const order = k.orders.get(orderIdFor(r.id));
+  const makeOrder = () => k.createOrders([orderFromRequest(r)], 'manual');
+  const record = async (answer: 'accepted' | 'declined') => {
+    setErr(null);
+    try {
+      await k.record({ type: 'QUOTE_ANSWERED', quoteId: q.id, requestId: r.id, clientId: q.clientId, version: v.version, answer, via, ...(why.trim() ? { reason: why.trim().slice(0, 300) } : {}) }, 'quote', `${q.id}:answer`);
+      if (answer === 'accepted') await makeOrder();
+    } catch (e) {
+      setErr((e as Error)?.message ?? String(e));
+    }
+  };
+  if (q.answer) {
+    const a = q.answer;
+    return (
+      <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+        <span className={a.answer === 'accepted' ? 'text-ok' : 'text-muted'}>
+          {a.answer === 'accepted' ? 'Accepted' : 'Declined'} by the client {VIA_LABEL[a.via]} {day(a.at)}, version {a.version}
+          {a.reason ? `: ${a.reason}` : ''}.
+        </span>
+        {a.answer === 'accepted' &&
+          (order ? (
+            <span>
+              Order <span className="mono">{order.ref}</span> created; plan it in Orders.
+            </span>
+          ) : (
+            <Btn kind="solid" disabled={!k.canWrite} onClick={() => void makeOrder()}>
+              Create the order
+            </Btn>
+          ))}
+      </div>
+    );
+  }
+  if (q.status !== 'sent' && q.status !== 'draft') return null;
+  const expired = now > v.validTo;
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+      <span className="text-muted">{expired ? `Version ${v.version} expired ${day(v.validTo)} without an answer.` : `Waiting for the client’s answer to version ${v.version}, valid until ${day(v.validTo)}. They can answer in their portal, or record it here:`}</span>
+      {!expired && (
+        <>
+          <select className={input} aria-label="How the answer came" value={via} onChange={(e) => setVia(e.target.value as Via)}>
+            <option value="email">by email</option>
+            <option value="phone">by phone</option>
+          </select>
+          <input className={cx(input, 'min-w-[180px]')} aria-label="Client's reason" placeholder="Their reason, if declined" value={why} onChange={(e) => setWhy(e.target.value)} />
+          <Btn kind="line" disabled={!k.canWrite} onClick={() => void record('accepted')}>
+            Client accepted
+          </Btn>
+          <Btn kind="line" disabled={!k.canWrite} onClick={() => void record('declined')}>
+            Client declined
+          </Btn>
+        </>
+      )}
+      {err && <span className="text-red">{err}</span>}
+    </div>
   );
 }
