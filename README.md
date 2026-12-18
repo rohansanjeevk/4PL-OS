@@ -54,6 +54,7 @@ otherwise.
 | Documents on the shipment | Bills of lading, invoices, packing lists and customs papers read by Claude or by rules, each field tied to its passage |
 | Daily briefing | At the top of the Tower: what changed since you last read it, what waits on your decision today and what the OS did on its own, for operations, account managers or admins, each figure opening its screen; worded by rules or by Claude, never with a figure that is not in the list |
 | Ask the OS | Questions in plain words answered from the log, with the shipments behind each answer |
+| Search by meaning | From the command bar: shipments, exceptions and past cases found by what a search means, not only its words. A small sentence model (all-MiniLM-L6-v2) runs on the page from the app's own folder, loaded only when asked for; keyword search is used until then, or if it cannot load |
 | Team workload | For team leads: open work, pace and people needed by shift and person, with a suggested rebalance a lead assigns |
 | Saved views, playbooks, personal boards | The filters, steps and charts a person keeps for themselves |
 | Tamper-evident log | Every event is chained and sealed, so a changed or missing event shows; an admin can export the whole log for an auditor to verify on their own |
@@ -130,7 +131,7 @@ otherwise.
 | Dashboard and metrics catalogue | On-time rate, transit, exceptions and cost, each defined once and shown with its range |
 | Explain a change, explore, process map | Where a change came from; any measure by any dimension; the paths shipments actually took |
 | What explains it | Which of carrier, lane, ports, pick-up weekday, mode, order size and booking lead time explain on-time, transit or cost once the others are held fixed, each effect with its range, and a plain summary ("late more because of the port than the carrier") |
-| Prediction quality | How good the arrival estimates and the twin's ranges have been; every shipment in transit gets an 80% arrival range from adaptive conformal prediction, with its record shown |
+| Prediction quality | How good the arrival estimates and the twin's ranges have been; every shipment in transit gets an 80% arrival range from adaptive conformal prediction, with its record shown. A learned arrival-time model is trained on the page from the log and shown beside the built-in one with its coverage, checked once on the newest deliveries; it replaces the built-in prediction only when the gain is real |
 | Opportunity finder and carrier scorecards | Where money or time is being lost, and how each carrier performs |
 | Emissions | CO2e per shipment and leg on the ISO 14083 and GLEC structure, for clients and in tenders; a report per client with its range, intensity targets, what moving freight to another mode would save, and a pathway of levers to a client's target |
 | Client report packs | A client's period on one page, created as a document a person shares |

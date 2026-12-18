@@ -8,6 +8,7 @@ import { carrierErrors, carrierLabel, group, LEAD_MIN_H, MIN_N, osErrors, WITHIN
 import type { PromiseCheck } from '@/kernel/promise';
 import { lastPromiseCheck, runPromiseCheck, DAYS_BACK } from './twinModel';
 import { Btn, cx, Empty } from './bits';
+import { LearnedEta } from './LearnedEta';
 
 const sh = (h: number) => (!Number.isFinite(h) ? '—' : Math.abs(h) >= 48 ? `${h > 0 ? '+' : '−'}${(Math.abs(h) / 24).toFixed(1)} d` : Math.round(Math.abs(h)) === 0 ? '0 h' : `${h > 0 ? '+' : '−'}${Math.round(Math.abs(h))} h`);
 const ah = (h: number) => (!Number.isFinite(h) ? '—' : h >= 48 ? `${(h / 24).toFixed(1)} d` : `${Math.round(h)} h`);
@@ -59,6 +60,7 @@ export function QualityView({ f }: { f: Filter }) {
         </p>
       </div>
       <ArrivalRanges />
+      <LearnedEta />
       <section className="bg-bg p-5">
         <h3 className="text-[13px] font-semibold">Error by source</h3>
         <p className="mb-2 mt-0.5 text-[12px] text-muted">Dot: median error. Bar: the middle half of errors. A bias is called only when the whole middle half sits on one side of zero.</p>

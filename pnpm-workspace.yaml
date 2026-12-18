@@ -4,4 +4,8 @@ allowBuilds:
   esbuild: true
   lmdb: true
   msgpackr-extract: true
+  protobufjs: false
   tesseract.js: false
+overrides:
+  # #315 takes only the model files (int8 all-MiniLM-L6-v2 and its vocabulary) from this package; its Node runtime is never used
+  '@clay-design-system/embeddings>onnxruntime-node': '-'

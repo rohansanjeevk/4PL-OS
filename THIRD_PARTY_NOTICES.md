@@ -18,6 +18,19 @@ Tesseract OCR, Apache License 2.0, https://github.com/tesseract-ocr/tesseract). 
 The trained data is from tesseract-ocr/tessdata_best, Apache License 2.0 (https://github.com/tesseract-ocr/tessdata_best); the npm
 package that carries it is MIT. Shipped as vendor/tesseract/eng.traineddata.gz.
 
+## ONNX Runtime Web (onnxruntime-web 1.31.1)
+
+MIT License, Copyright (c) Microsoft Corporation. https://github.com/microsoft/onnxruntime
+Runs the sentence model for search by meaning in the browser (src/kernel/meaningload.ts), WebAssembly build only. Shipped under
+vendor/onnx/ with its licence (the npm package carries no licence file, so the text is kept in scripts/licences/onnxruntime-web.txt).
+
+## all-MiniLM-L6-v2, int8 (via @clay-design-system/embeddings 0.24.1)
+
+Apache License 2.0. https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2 (the sentence-transformers authors, Nils Reimers
+and Iryna Gurevych, after Microsoft's MiniLM). The int8 ONNX export and vocabulary, byte for byte the files published at
+https://huggingface.co/Xenova/all-MiniLM-L6-v2 (`onnx/model_int8.onnx`, SHA-256 afdb6f1a…c848bdb1; `vocab.txt`), redistributed
+unmodified. Used for search by meaning (src/kernel/meaning.ts). Shipped under vendor/minilm/ with the package's NOTICE.
+
 ## openflow3d 1.0.0-rc.8
 
 Apache License 2.0. https://github.com/davidscotttufts/openflow3d

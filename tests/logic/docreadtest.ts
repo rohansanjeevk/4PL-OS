@@ -124,7 +124,7 @@ ok('the sample PDF has a header, its text and a cross-reference table where it s
 const shipped = new Set(VENDOR.map(([to]) => to));
 const needed = [VENDOR_PATHS.pdf, VENDOR_PATHS.pdfWorker, VENDOR_PATHS.tesseract, VENDOR_PATHS.tesseractWorker, VENDOR_PATHS.coreSimd, VENDOR_PATHS.core, `${VENDOR_PATHS.lang}/eng.traineddata.gz`];
 ok('every file the page loads is copied into the folder', needed.every((p) => shipped.has(p)), needed.filter((p) => !shipped.has(p)).join(', '));
-ok('every copied file exists in node_modules', VENDOR.every(([, from]) => existsSync(`node_modules/${from}`)));
+ok('every copied file exists in node_modules (or in the repository, after repo:)', VENDOR.every(([, from]) => existsSync(from.startsWith('repo:') ? from.slice(5) : `node_modules/${from}`)));
 ok('no CDN is on the allowed list for them', !ALLOWED_HOSTS.some((h) => /cdnjs|jsdelivr|unpkg/.test(h)));
 const src = readFileSync('src/kernel/docscan.ts', 'utf8');
 ok('every Tesseract path is set explicitly, so none falls back to its CDN', ['workerPath', 'corePath', 'langPath'].every((k) => src.includes(`${k}: at(`)));
