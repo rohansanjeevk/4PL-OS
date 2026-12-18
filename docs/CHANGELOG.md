@@ -45,6 +45,10 @@ Closes #274. The hosted site lost its data on Dec 18 when the 1,000-row events l
 
 #285: every on-time rate in the client report pack (headline, weekly, carriers) shows its count and likely range through `rateText` in `kernel/metrics.ts`; `ratetexttest`.
 
+## Matched first time, defined once (2026-12-18, agent team)
+
+#287: Audit's "Matched first time" reads `invoicesMatched` in `kernel/metrics.ts` and shows its count and likely range; an invoice with no lines matched yet no longer counts as matched; `invmatchtest`.
+
 ## Decision sensitivity (2026-12-18, Codex)
 
 #273 shows where a draft plan recommendation changes across whole percentages without changing the operator’s estimate.
