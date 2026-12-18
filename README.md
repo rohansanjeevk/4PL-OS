@@ -74,6 +74,7 @@ otherwise.
 | Area | What it does |
 |---|---|
 | Intake | Orders and documents from pasted text, files and photos (and Gmail, in the artifact) into a queue, read by Claude or by rules |
+| Reading documents in the browser | Bills of lading, carrier invoices, customs entries and delivery photos read on the page (PDF text, or OCR for scans and photos), with how sure each field is; Claude can check them, and a person confirms before milestones or invoices are kept |
 | Orders, loads and tendering | Orders grouped into loads, tendered to carriers ranked on cost, on-time record, acceptance and carbon |
 | Consolidation finder | Orders that could travel together, and what that saves |
 | Container and truck loading | A packing plan per load: fill by volume, weight and floor, axle loads and balance |
