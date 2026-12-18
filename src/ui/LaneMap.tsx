@@ -275,7 +275,8 @@ export function LaneMap() {
       </div>
       <div className="flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1">
-          <div ref={host} className="absolute inset-0" data-testid="lane-map" data-state={state} />
+          {/* inline, because MapLibre's stylesheet sets .maplibregl-map to position: relative, which left the box 0 px tall (#366) */}
+          <div ref={host} style={{ position: 'absolute', inset: 0 }} data-testid="lane-map" data-state={state} />
           {state === 'failed' && (
             <div className="absolute inset-0 grid place-items-center bg-panel p-8 text-center text-muted">
               This browser could not start map graphics (WebGL). The lanes and sites are listed on the right; the Map tab shows a schematic.
