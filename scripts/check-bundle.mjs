@@ -1,5 +1,6 @@
 // Checks the artifact folder that `pnpm build:artifact` writes (#309), as Claude needs it:
-// - index.html at the top, at most 256 files, none over 32 MiB, no name starting with _ or . (the publishing limits);
+// - index.html at the top, at most 256 files, none over 32 MiB, at most 64 MiB in all (#357), no name starting with
+//   _ or . (the publishing limits);
 // - every file the page or its scripts refer to is in the folder, by a relative path (Claude serves the
 //   artifact under a sub-path, so "/x.js" would miss);
 // - the document readers' files (scripts/vendor.mjs, #314) are in the folder;
@@ -9,6 +10,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { ALLOWED_HOSTS, LINK_ONLY_HOSTS } from './bundle-hosts.mjs';
+import { folderOverLimit } from './bundle-limit.mjs';
 import { VENDOR } from './vendor.mjs';
 
 const dir = process.argv[2] ?? 'artifact';
@@ -30,6 +32,14 @@ for (const f of files) {
   const size = statSync(join(dir, f)).size;
   if (size > MAX_BYTES) problems.push(`${f} is ${Math.round(size / 1048576)} MiB: at most 32 MiB a file`);
 }
+
+// the whole folder, every file the publish sends (#357)
+const kb = (n) => `${Math.round(n / 1024).toLocaleString('en')} KB`;
+const folder = folderOverLimit(files.map((f) => ({ name: f.split('\\').join('/'), size: statSync(join(dir, f)).size })));
+if (folder.over)
+  problems.push(
+    `${kb(folder.total)} in all: at most ${kb(folder.limit)} (64 MiB) can be published, ${kb(-folder.headroom)} over. Largest files: ${folder.largest.map((f) => `${f.name} (${kb(f.size)})`).join(', ')}`,
+  );
 
 for (const [to] of VENDOR) if (!have.has(to)) problems.push(`${to} is missing: build:artifact copies it with scripts/vendor.mjs`);
 
@@ -68,8 +78,7 @@ for (const f of have) {
   }
 }
 
-const kb = (n) => `${Math.round(n / 1024).toLocaleString('en')} KB`;
-const total = files.reduce((a, f) => a + statSync(join(dir, f)).size, 0);
+const total = folder.total;
 const start = first.reduce((a, f) => a + statSync(join(dir, f)).size, statSync(join(dir, 'index.html')).size);
 if (problems.length) {
   console.error(`${dir}/ (${files.length} files, ${kb(total)}) is not ready to publish:`);
@@ -77,5 +86,5 @@ if (problems.length) {
   process.exit(1);
 }
 console.log(
-  `${dir}/ is ready to publish: ${files.length} files, ${kb(total)} in all, ${kb(start)} before the first screen; outside hosts allowed: ${ALLOWED_HOSTS.join(', ')}`,
+  `${dir}/ is ready to publish: ${files.length} files, ${kb(total)} in all (${kb(folder.headroom)} under the 64 MiB limit), ${kb(start)} before the first screen; outside hosts allowed: ${ALLOWED_HOSTS.join(', ')}`,
 );
