@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { FlowView } from 'openflow3d/three';
 import { useKernel } from '@/kernel/kernel';
 import { STEP_LABEL, type TwinResult, type WhSetup } from '@/kernel/whtwin';
-import { ENGINE, RUNS, goodsToPersonSpec, liveSim, optionsFrom, partName, runAutomated, type AutoOptions, type AutoResult, type Figure } from '@/kernel/flowsim';
+import { ENGINE, RUNS, goodsToPersonSpec, liveSim, optionsFrom, partName, type AutoOptions, type AutoResult, type Figure } from '@/kernel/flowsim';
 import { Btn, cx } from './bits';
+import { runTask } from '@/kernel/workers';
 import { AutoWhatIfPanel } from './AutomatedWhatIf';
 
 const input = 'h-7 w-[64px] rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -53,13 +54,9 @@ export function AutomatedView({ setup, staffed, lines, items }: { setup: WhSetup
   useEffect(() => setRes(null), [spec]);
   const run = () => {
     setBusy(true);
-    setTimeout(() => {
-      try {
-        setRes(runAutomated(spec));
-      } finally {
-        setBusy(false);
-      }
-    }, 20);
+    runTask('automated', spec)
+      .then(setRes)
+      .finally(() => setBusy(false));
   };
   const fmt = (name: string, v: number): string => (/busy/.test(name) ? `${Math.round(v * 100)}%` : /time \(s\)/.test(name) ? `${Math.round(v)} s` : Math.round(v).toLocaleString('en-IN'));
   const label = (name: string) => name.replace(' (s)', '');

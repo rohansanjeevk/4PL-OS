@@ -6,6 +6,12 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 Open a 3D example from Appointments or Yard twin. Turn the scene to inspect the dock doors, truck, racks, crane and containers. The loading plan adds illustrated pallets on demand and keeps its original boxes if decoding fails.
 
+## 0.73.0 · Simulations in background workers (2026-12-18)
+
+Closes #311.
+
+Heavy simulations run in a pool of background workers (`kernel/workers.ts`, up to four), so screens stay responsive and independent runs go in parallel. They include the warehouse twin's day and what-ifs, slotting's two days side by side, the automated warehouse's seeded hours and what-ifs, and the worst-outage search, now with several machines at once. The tasks are plain functions listed in `kernel/work/tasks.ts`; with no workers (tests, a worker that fails to start) the same function runs on the main thread, so figures are identical either way. The stress test's beam search stays on the main thread for now (it walks a model that is not plain data).
+
 ## 0.72.0 · The artifact as a folder; screens load when opened (2026-12-18)
 
 Published artifact version: `1797587276-7a23`. Closes #309.
