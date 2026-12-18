@@ -85,14 +85,16 @@ export const money = (v: number, c: Ccy) => new Intl.NumberFormat(c === 'INR' ? 
 export function chargeFromText(t: string): ChargeCode {
   const s = t.toLowerCase();
   if (/gst|igst|cgst|sgst|vat|\btax\b/.test(s)) return 'TAX';
-  if (/demurr|port storage|ground rent/.test(s)) return 'DEMURRAGE';
+  // whole words where a short word hides inside longer ones: "airport" and "transport" are not "port",
+  // "repair" and "chair" are not "air", "dock" is not "doc", "database" is not "base" (#338)
+  if (/demurr|\bport storage|storage at (the )?port\b|ground rent/.test(s)) return 'DEMURRAGE';
   if (/detention/.test(s)) return 'DETENTION';
-  if (/storage|warehous/.test(s) && !/port/.test(s)) return 'STORAGE';
+  if (/storage|warehous/.test(s) && !/\bport\b/.test(s)) return 'STORAGE';
   if (/baf|bunker|fuel|fsc|myc/.test(s)) return 'FUEL';
   if (/thc|terminal/.test(s)) return 'THC';
   if (/delivery order|\bdo\b|d\.o\./.test(s)) return 'DO';
-  if (/doc|b\/l fee|bl fee|awb fee/.test(s)) return 'DOC';
-  if (/freight|transport|haulage|trucking|base|line ?haul|carriage|ocean|air/.test(s)) return 'BASE';
+  if (/\bdoc(?!k)|b\/l fee|bl fee|awb fee/.test(s)) return 'DOC';
+  if (/freight|transport|haulage|trucking|\bbase\b|line ?haul|carriage|\bocean\b|\bair\b/.test(s)) return 'BASE';
   return 'OTHER';
 }
 

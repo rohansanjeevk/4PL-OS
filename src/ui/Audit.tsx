@@ -724,6 +724,7 @@ function Accruals() {
         <section className="bg-bg p-5">
           <h3 className="mb-2 text-[13px] font-semibold">By month of delivery</h3>
           <div className="space-y-1.5">
+            {byMonth.length === 0 && <div className="text-[12.5px] text-muted">No leg has started yet, so there is nothing to accrue.</div>}
             {byMonth.map((b) => (
               <div key={b.m} className="grid grid-cols-[72px_minmax(0,1fr)_170px] items-center gap-3 text-[12.5px]">
                 <span className="text-muted">{new Date(`${b.m}-01T00:00`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}</span>
@@ -741,6 +742,7 @@ function Accruals() {
         </section>
         <section className="bg-bg p-5">
           <h3 className="mb-2 text-[13px] font-semibold">By carrier</h3>
+          {byCarrier.length === 0 && <div className="text-[12.5px] text-muted">{rows.length ? 'Nothing left to accrue: every started leg has an approved invoice.' : 'No leg has started yet, so no carrier has cost to accrue.'}</div>}
           <table className="w-full text-[12.5px]">
             <tbody>
               {byCarrier.map(({ p, n, v }) => (
@@ -821,6 +823,13 @@ function Cards() {
             {list.map((c) => (
               <CardRow key={c.id} c={c} editing={edit === c.id} onEdit={() => setEdit(edit === c.id ? null : c.id)} />
             ))}
+            {list.length === 0 && q.trim() !== '' && (
+              <tr>
+                <td colSpan={7} className="px-2 py-3 text-muted">
+                  No rate cards match “{q}”.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>

@@ -2,6 +2,11 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.78.0 · Network design proven exactly with HiGHS (2026-12-18)
+
+Closes #313.
+
+Network design can prove its answer. "Prove the cheapest layout" solves the same choice as a mixed-integer model with the HiGHS solver (MIT, WebAssembly, about 4 MB, loaded in a background worker only when asked). The model covers which facilities to open and which compliant route each flow takes, with the carbon limit, at fixed plus freight cost. The screen then says either that the search's best is proven cheapest, or how far above the true optimum it was and what that optimum is. It also re-solves with the service limit five points lower and the carbon limit 10% higher, to show which limit is holding the cost up. On 60 random networks the solver matches the brute-force optimum every time and reports the infeasible ones. The search stays the fallback when the solver cannot load. Background tasks may now be async. Node's own modules, which HiGHS names, are aliased to a stub so Parcel does not write `_empty.js`; `check:bundle` now rejects file names starting with `_` or `.`, which the artifact service cannot publish (found by checking in Claude's viewer).
 ## 0.77.0 · DuckDB in the workbench (2026-12-18)
 
 Closes #312.
@@ -10,6 +15,9 @@ The workbench can run on DuckDB, loaded only when chosen (about 8 MB, once per p
 ## Ops room capacity: only a changed figure counts as entered, and a way back (#344) (2026-12-18, agent team)
 
 Closes #344. "Convene again with this capacity" sends only the figures someone changed (and those already entered), so the rest stay "assumed"; "Back to assumed capacity" forgets the incident's entered figures and convenes again.
+## Empty states: exceptions by rule, accruals and the rate card filter (#341) (2026-12-18, agent team)
+
+Closes #341. Analytics "Exceptions by rule" says "No exceptions in range." whenever the filtered chart is empty, not only when the workspace has no exceptions; Audit → Accruals says when no leg has started or nothing is left to accrue; Audit → Rate cards says when the filter matches no card.
 
 ## Small models on the page: search by meaning and a learned arrival-time model (#315) (2026-12-18, agent team)
 
@@ -20,6 +28,9 @@ Closes #315.
 - **Sizes, none on the first screen:** the model 21.9 MiB, the runtime's WebAssembly 14.2 MiB, its script and loader 77 KB, the vocabulary 226 KB. The artifact folder's vendored files grow from 12.1 MB to 48.5 MB.
 - The model's bytes come from the npm package `@clay-design-system/embeddings` 0.24.1 (its Node runtime is dropped by a `pnpm-workspace.yaml` override); `scripts/vendor.mjs` refuses them unless their SHA-256 matches the file Hugging Face publishes for Xenova/all-MiniLM-L6-v2 (`onnx/model_int8.onnx`).
 - Tests: `tests/logic/meaningtest.ts` (runs the real model under Node: a paraphrase with no shared word is found), `tests/logic/learnedetatest.ts`, `tests/browser/smallmodels.spec.ts`.
+## Tests for money: invoice charge codes, FX, accruals (#338) (2026-12-18, agent team)
+
+Closes #338. New asserting `tests/logic/moneytest.ts` (charge codes, finance FX rates, contract cost, accruals, the range on a median, the client's Excel download). `chargeFromText` no longer reads "airport storage" as port demurrage, or "repair", "chair", "database" and "dock" lines as base freight or documents. #338 lists the kernel engines still without asserting tests.
 ## First screen: shipment drawer, demo, Ask and new-shipment form on demand (#332) (2026-12-18, agent team)
 
 Closes #332. These four now load from `src/ui/screens.tsx` the first time they open, with no placeholder. Vite build: the first file goes from 1,325 KB to 1,181 KB (422 KB to 378 KB gzipped).
