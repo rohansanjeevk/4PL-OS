@@ -58,7 +58,7 @@
     "d3-geo": "^3.1.2",
     "date-fns": "^4.4.0",
     "embla-carousel-react": "^8.6.0",
-    "highs": "^1.16.1",
+    "highs": "1.16.0",
     "lucide-react": "^1.91.0",
     "next-themes": "^0.4.6",
     "openflow3d": "1.0.0-rc.8",

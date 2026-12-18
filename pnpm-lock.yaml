@@ -114,8 +114,8 @@ importers:
         specifier: ^8.6.0
         version: 8.6.0(react@19.3.1)
       highs:
-        specifier: ^1.16.1
-        version: 1.16.1
+        specifier: ^1.16.0
+        version: 1.16.0
       lucide-react:
         specifier: ^1.91.0
         version: 1.91.0(@types/react@19.3.3)(react@19.3.1)
@@ -2393,8 +2393,8 @@ packages:
     resolution: {integrity: sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==}
     engines: {node: '>= 0.4'}
 
-  highs@1.16.1:
-    resolution: {integrity: sha512-MNe2whLyIZ2RQNKmnnZ+8tpBRTudP3oYExR5cGMkeSzYlwqrmeRWCNaPEaT7JalnUGHpnu+I17EJRP6BvqJgpw==}
+  highs@1.16.0:
+    resolution: {integrity: sha512-Xo6becljpv6y1lYKwAOtqv6YDtCKxXWk/84Ik5dnol2BBqNv3T4wShd93a9Tv6vdMoY9Pn8y4zJ5yj3idRrY4g==}
     engines: {node: '>=18'}
 
   html-inline@1.2.0:
@@ -5273,7 +5273,7 @@ snapshots:
     dependencies:
       function-bind: 1.1.2
 
-  highs@1.16.1: {}
+  highs@1.16.0: {}
 
   html-inline@1.2.0:
     dependencies:

@@ -67,7 +67,7 @@ CC BY 4.0: http://creativecommons.org/licenses/by/4.0/
 CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
 ```
 
-## HiGHS 1.16.1 (`highs`, the JavaScript build)
+## HiGHS 1.16.0 (`highs`, the JavaScript build)
 
 MIT License. Copyright the HiGHS authors. https://highs.dev, https://github.com/lovasoa/highs-js
 Used by network design's exact optimum (src/kernel/optimise.ts), in a background worker.
