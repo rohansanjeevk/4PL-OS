@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Decision sensitivity (2026-12-18, Codex)
+
+#273 shows where a draft plan recommendation changes across whole percentages without changing the operator’s estimate.
+
 ## Claim amounts (2026-12-18, Codex)
 
 #271 accepts Indian and international comma grouping, rejects invalid claim and recovery amounts and keeps zero recovery valid.
