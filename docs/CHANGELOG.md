@@ -7,6 +7,14 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 Closes #278.
 
 Network → Warehouse twin → Automated (3D): the site as a shuttle aisle with lifts, conveyors and pick stations, sized from its own setup (pickers on the busiest shift, bays, the day's lines), rendered live in 3D by openflow3d (Apache-2.0) with orbit, plan and walk views and 1×/10×/60× speed. "Run 5 seeded hours" gives lines per hour, orders, cycle time and station and lift utilisation as the middle run with its range. All simulated and labelled so. `src/kernel/flowsim.ts` is the seam; `src/ui/Automated.tsx` is the only importer of `openflow3d/three`. Optional loaders (Draco, KTX2, Meshopt, WebGPU, USDZ) are aliased to `src/stubs/unused.ts` so the artifact stays one file. THIRD_PARTY_NOTICES.md carries openflow3d's NOTICE.
+## Shared store loads in small pages (2026-12-18, channel thread)
+
+Closes #274. The hosted site lost its data on Dec 18 when the 1,000-row events load ran past Postgres' 8 second limit.
+
+- The Supabase provider loads 200 documents per request, each page starting after the last id read, and halves a page that still times out
+- A load that fails because the store did not answer or was busy is tried again after 1, 2, 4 … up to 30 seconds; the note says it is trying again and clears once a load comes back
+- Fix: a refusal from row-level security was mapped twice and showed as "unavailable"
+- `storeloadtest`: 23 assertions
 
 ## Decision sensitivity (2026-12-18, Codex)
 
