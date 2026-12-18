@@ -149,12 +149,18 @@ export function recoveredByShipment(claims: Map<string, ClaimState>): Map<string
   return m;
 }
 export type Clock = { which: 'notice' | 'bar'; due: number; leftH: number; missed: boolean } | null;
-/** The clock that matters now: notice until it is given, then the time bar until filed. */
+/** Keep both deadlines visible until the corresponding step is recorded. */
+export function pendingClocks(c: ClaimState, now: number): NonNullable<Clock>[] {
+  const clocks: NonNullable<Clock>[] = [];
+  if (c.status === 'Open' && c.noticeDue != null)
+    clocks.push({ which: 'notice', due: c.noticeDue, leftH: (c.noticeDue - now) / H, missed: now > c.noticeDue });
+  if ((c.status === 'Open' || c.status === 'Notice given') && c.barDue != null)
+    clocks.push({ which: 'bar', due: c.barDue, leftH: (c.barDue - now) / H, missed: now > c.barDue });
+  return clocks.sort((a, b) => a.due - b.due);
+}
+
 export function clockOf(c: ClaimState, now: number): Clock {
-  if (c.status === 'Settled' || c.status === 'Rejected' || c.status === 'Withdrawn' || c.status === 'Filed') return null;
-  if (c.noticeDue == null || c.barDue == null) return null;
-  if (c.status === 'Open') return { which: 'notice', due: c.noticeDue, leftH: (c.noticeDue - now) / H, missed: now > c.noticeDue };
-  return { which: 'bar', due: c.barDue, leftH: (c.barDue - now) / H, missed: now > c.barDue };
+  return pendingClocks(c, now)[0] ?? null;
 }
 
 export const CLAIM_WARNING_HOURS = 72;

@@ -3,6 +3,7 @@ import { useKernel } from '@/kernel/kernel';
 import { PARTIES } from '@/kernel/ref';
 import { sources } from '@/kernel/sources';
 import { DEFAULT_COST, type StepModel } from '@/kernel/twin';
+import { searchSteps, DAYS } from '@/kernel/worstcase';
 import { STRESS_LIBRARY, busiestCarrier, replaysFromRadar, replaysFromWorld, runStress, type Group, type StressDef, type StressResult } from '@/kernel/stress';
 import { fmtKg } from '@/kernel/carbon';
 import type { ShipmentState } from '@/kernel/types';
@@ -34,7 +35,9 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
     if (k.canSimulate && sources.truth) out.push(...replaysFromWorld(sources.truth.shocks(Date.now() - 90 * D, Date.now())));
     return out;
   }, [k.radar, k.canSimulate]);
-  const all = useMemo(() => [...STRESS_LIBRARY, ...replays], [replays]);
+  const [worst, setWorst] = useState<{ defs: StressDef[]; evaluated: number; candidates: number } | null>(null);
+  const [searching, setSearching] = useState(false);
+  const all = useMemo(() => [...(worst?.defs ?? []), ...STRESS_LIBRARY, ...replays], [worst, replays]);
   const partyFor = (d: StressDef) => (d.needsParty ? party[d.id] ?? busiestCarrier(own, d.needsParty) : undefined);
   const inputFor = (d: StressDef) => ({ start: Date.now() + startD * D, party: partyFor(d) });
 
@@ -57,6 +60,33 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
     };
     step();
   };
+  // the worst-case search (#248): the disruption that would hurt most, found through the twin, then run in full beside the library
+  const [progress, setProgress] = useState(0);
+  const findWorst = () => {
+    if (!model) return;
+    setSearching(true);
+    cancel.current = false;
+    const g = searchSteps(model, own, Date.now(), k.radar?.incidents ?? [], k.lateCost);
+    const tick = () => {
+      if (cancel.current) return setSearching(false);
+      const t0 = performance.now();
+      let r = g.next();
+      while (!r.done && performance.now() - t0 < 40) r = g.next(); // about 40 ms of work per frame
+      if (!r.done) {
+        setProgress(r.value);
+        return void setTimeout(tick, 0);
+      }
+      const out = r.value;
+      const defs = out.found.slice(0, 3).map((f) => f.def);
+      setWorst({ defs, evaluated: out.evaluated, candidates: out.candidates });
+      setSearching(false);
+      run([...defs, ...STRESS_LIBRARY.filter((d) => !d.needsParty && !results[d.id])]);
+      if (defs[0]) setSel(defs[0].id);
+    };
+    setTimeout(tick, 30);
+  };
+  const worstPreset = STRESS_LIBRARY.map((d) => results[d.id]).filter((r): r is StressResult => !!r).sort((a, b) => b.extraLate - a.extraLate)[0];
+  const worstFound = worst?.defs.map((d) => results[d.id]).filter((r): r is StressResult => !!r).sort((a, b) => b.extraLate - a.extraLate)[0];
   // a result belongs to the start date and carrier it was run with
   const stale = (r: StressResult | undefined, d: StressDef) => !!r && (Math.abs(r.input.start - (Date.now() + startD * D)) > 2 * 3600_000 || r.input.party !== partyFor(d));
   const shown = sel ? results[sel] : undefined;
@@ -127,6 +157,31 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
         )}
         <span className="ml-auto text-[12px] text-muted">Select a row for its parameters and who it hits.</span>
       </div>
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 text-[12.5px]" aria-label="Worst-case search">
+        <span className="font-semibold">Worst case</span>
+        <span className="text-muted">Search the places and carriers the shipments in flight use for the combination of up to 3 disruptions, of {DAYS} days each, that would add the most late deliveries.</span>
+        <Btn className="ml-auto" disabled={searching || !!busy} onClick={findWorst}>
+          {searching ? `Searching the twin… ${progress} runs` : worst ? 'Search again' : 'Find the worst case'}
+        </Btn>
+        {worst && (
+          <div className="w-full text-[12px]" data-testid="worst-summary">
+            {worst.defs.length ? (
+              <>
+                Checked {worst.evaluated} combinations of {worst.candidates} candidate disruptions.{' '}
+                {worstFound && worstPreset ? (
+                  <b className={cx(worstFound.extraLate > worstPreset.extraLate ? 'text-red' : '')}>
+                    Worst found: +{worstFound.extraLate.toFixed(1)} late deliveries ({worstFound.extraLateRange[0]} to {worstFound.extraLateRange[1]}), against +{worstPreset.extraLate.toFixed(1)} for the worst scenario in the library.
+                  </b>
+                ) : (
+                  'Running the results in full…'
+                )}
+              </>
+            ) : (
+              'No candidate disruption touches the shipments in flight.'
+            )}
+          </div>
+        )}
+      </div>
 
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-[12.5px]">
@@ -145,6 +200,21 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
             </tr>
           </thead>
           <tbody>
+            {worst && worst.defs.length > 0 && (
+              <tr>
+                <td colSpan={8} className="border-b border-line bg-panel px-3 pb-1 pt-3 text-[12px] font-semibold">
+                  Found by the worst-case search <span className="font-normal text-muted">run in full on the same draws as the library below</span>
+                </td>
+              </tr>
+            )}
+            {worst?.defs.map(row)}
+            {worst && worst.defs.length > 0 && (
+              <tr>
+                <td colSpan={8} className="border-b border-line bg-panel px-3 pb-1 pt-3 text-[12px] font-semibold">
+                  The library
+                </td>
+              </tr>
+            )}
             {STRESS_LIBRARY.map(row)}
             {replays.length > 0 && (
               <tr>

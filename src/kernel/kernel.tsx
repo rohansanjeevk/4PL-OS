@@ -43,7 +43,9 @@ import { creditErrors, draftInvoice, projectBilling, revenueFor, type BillRow, t
 import { invoiceLines as returnInvoiceLines, projectGoodsReturns } from './returns';
 import { conv } from './audit';
 import { inWorkspace, manualLegs, projectReference, projectWork, stampWorkspace, type Handover, type NewShipment, type Workspace } from './work';
-import { decisionEvents, projectPlans, type Plan, type PlanState } from './ops';
+import { decisionEvents, projectLimits, projectPlans, type Plan, type PlanState } from './ops';
+import { earnedKinds, projectBars, standings } from './autonomy';
+import { acceptance, decidedMoves } from './overrides';
 type Panel = Awaited<ReturnType<(typeof sources)['network']['load']>>;
 import { computeRadar, ObsIndex, radarHits as radarHitsOf, radarRaisedAt, type RadarState } from './radar';
 import { LIVE_WORLD, type Overlay, type Shock } from './world';
@@ -1122,7 +1124,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const decidePlan = useCallback(
     async (plan: Plan, approved: string[], auto: boolean) => {
-      const d = decisionEvents(plan, approved, shipments, exceptions, me, auto, Date.now());
+      // acting alone is checked against the limits and earned kinds in the event log, not what the screen holds (#247)
+      const alone = auto ? { limits: projectLimits(events), earned: earnedKinds(standings(acceptance(decidedMoves(plans, events)), reviews.values(), projectBars(events))) } : undefined;
+      const d = decisionEvents(plan, approved, shipments, exceptions, me, auto, Date.now(), alone);
       for (const e of d.events) await writeEvent(e);
       const moves = d.moves,
         n = d.exceptions;
@@ -1130,7 +1134,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       return { moves, exceptions: n };
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [writeEvent, me, shipments, exceptions],
+    [writeEvent, me, shipments, exceptions, events, plans, reviews],
   );
 
   const triggerWorldEvent = useCallback(

@@ -21,7 +21,7 @@ console.log('incidents', radar.incidents.map(i=>`${i.title} (${i.affected.length
 const inc = radar.incidents.find(i=>i.loc==='INNSA') ?? radar.incidents[0];
 const M = fitSteps([...p.ships, ...own.values()], now);
 const plan = await convene({ incident: inc, incidents: radar.incidents, own, exceptions: [], model: M, cost: DEFAULT_COST, budgetInr: 80000, me:'u', ask: null }, m=>console.log(`  [${m.agent}] ${m.text.slice(0,220)}${m.picks?` picks ${m.picks.length}`:''}`));
-console.log('plan', plan.ref, 'options', plan.options, 'actions', plan.actions.length, plan.forecast, 'notices', plan.notices.length, 'auto', withinLimits(plan, {...DEFAULT_LIMITS, level:2}).length);
+console.log('plan', plan.ref, 'options', plan.options, 'actions', plan.actions.length, plan.forecast, 'notices', plan.notices.length, 'auto', withinLimits(plan, {...DEFAULT_LIMITS, level:2, perActionInr: 15000}, new Set(plan.actions.map((a) => a.kind))).length);
 for (const a of plan.actions) console.log('   ', a.ref, a.kind, a.where, 'cost', a.costInr, 'p', a.pBase.toFixed(2), '->', a.pPlan.toFixed(2), 'saved', a.savedH, 'avoid', a.avoidedInr);
 // truth: final delays with and without the plan's levers
 let lateB=0, lateP=0, dB=0, dP=0;

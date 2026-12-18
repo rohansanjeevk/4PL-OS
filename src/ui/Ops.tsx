@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
-import { AGENT, convene, DEFAULT_LIMITS, withinLimits, type AgentId, type Limits, type Msg, type Plan, type PlanState } from '@/kernel/ops';
-import { fitSteps } from '@/kernel/twin';
+import { actedAlone, actsAlone, AGENT, convene, limitChanges, projectLimits, withinLimits, type AgentId, type Limits, type Msg, type Plan, type PlanState } from '@/kernel/ops';
+import { fitSteps, runTwin, type Mods } from '@/kernel/twin';
+import { frontier, revisedPlan, type FrontierPoint } from '@/kernel/frontier';
+import { acceptance, decidedMoves, PAYBACK } from '@/kernel/overrides';
+import { earnedKinds, projectBars, standings } from '@/kernel/autonomy';
 import type { LateCost } from '@/kernel/lateness';
 import { LEVER, resourceLabel } from '@/kernel/mitigate';
 import { getSample, gmailCreateDraft, sampleJson } from '@/kernel/ai';
@@ -18,34 +21,17 @@ import { planAccuracy, reviewPlan, REVIEW_AFTER_D, VERDICT_LABEL, type PlanRevie
 
 const inr = (v: number) => (Math.abs(v) >= 1e5 ? `₹${(v / 1e5).toFixed(1)} lakh` : `₹${Math.round(v).toLocaleString('en-IN')}`);
 const pct = (p: number) => `${Math.round(p * 100)}%`;
-const LIM_KEY = 'fourpl.opsLimits';
-const loadLimits = (): Limits => {
-  try {
-    const v = JSON.parse(localStorage.getItem(LIM_KEY) ?? 'null');
-    if (v && typeof v.level === 'number') return { ...DEFAULT_LIMITS, ...v };
-  } catch {
-    /* ignore */
-  }
-  return DEFAULT_LIMITS;
-};
 const LEVELS: { v: Limits['level']; label: string; what: string }[] = [
   { v: 0, label: 'Brief me', what: 'Agents analyse and draft. Nothing can be ordered from here.' },
   { v: 1, label: 'Propose', what: 'Agents build a plan. Nothing happens until you approve it.' },
-  { v: 2, label: 'Act alone', what: 'Agents order small moves that clearly pay for themselves, up to the limits. The rest waits for you.' },
+  { v: 2, label: 'Act alone', what: 'Agents order small moves of kinds that have earned it and clearly pay for themselves, up to the limits an admin sets. The rest waits for a person.' },
 ];
 
 export function Ops() {
   const k = useKernel();
   const ui = useUi();
-  const [limits, setLimitsState] = useState<Limits>(loadLimits);
-  const setLimits = (l: Limits) => {
-    setLimitsState(l);
-    try {
-      localStorage.setItem(LIM_KEY, JSON.stringify(l));
-    } catch {
-      /* ignore */
-    }
-  };
+  // the limits are a team setting in the event log, set by an admin (#247); nothing is kept in this browser
+  const limits = useMemo(() => projectLimits(k.events), [k.events]);
   const [sel, setSel] = useState<string | null>(null); // plan id being viewed
   const [running, setRunning] = useState<{ incidentId: string; title: string; msgs: Msg[] } | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -80,6 +66,7 @@ export function Ops() {
           model,
           cost: k.lateCost,
           budgetInr: limits.perIncidentInr,
+          acceptance: acceptance(decidedMoves(k.plans, k.events)),
           capacity: caps ?? capacity[inc.id],
           me: k.me,
           ask: hasAi ? (prompt, signal) => sampleJson(prompt, { modelTier: 'default', cache: false, signal }) : null,
@@ -91,7 +78,7 @@ export function Ops() {
       setSel(built.id);
       if (k.canWrite) {
         await k.savePlan(built);
-        const auto = withinLimits(built, limits);
+        const auto = withinLimits(built, limits, earnedKinds(standings(acceptance(decidedMoves(k.plans, k.events)), k.reviews.values(), projectBars(k.events))));
         if (auto.length) await k.decidePlan(built, auto, true);
       }
     } catch (e) {
@@ -163,7 +150,9 @@ export function Ops() {
           </button>
         ))}
         <PlanAccuracyLine />
-        <Autonomy limits={limits} set={setLimits} />
+        <Approvals />
+        <Autonomy limits={limits} />
+        <ActedAloneList />
       </aside>
 
       {/* the room */}
@@ -352,6 +341,173 @@ function Capacity({ plan, onCapacity, canReconvene }: { plan: PlanState; onCapac
 }
 
 /** What lateness costs on this shipment, part by part, as the move was priced. */
+const H_MS = 3600_000;
+/** The trade-off frontier (#244): the best plan at a range of budgets, each run through the twin. */
+function TradeOff({ plan }: { plan: PlanState }) {
+  const k = useKernel();
+  const [pts, setPts] = useState<FrontierPoint[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [pick, setPick] = useState<number | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const build = () => {
+    setBusy(true);
+    setMsg(null);
+    setTimeout(() => {
+      try {
+        const net = k.radarSource === 'network' && k.panel ? k.panel.ships : [];
+        const now = Date.now();
+        const model = fitSteps([...net, ...k.shipments.values(), ...k.archived.values()], now);
+        const ships = plan.perShip.map((x) => k.shipments.get(x.sid)).filter((x): x is NonNullable<typeof x> => !!x);
+        const byId = new Map((plan.candidates ?? []).map((c) => [c.id, c]));
+        const incidents = k.radar?.incidents ?? [];
+        const run = (ids: string[]) => {
+          const mods: Mods = new Map();
+          for (const id of ids) {
+            const a = byId.get(id);
+            if (a) mods.set(a.sid, [...(mods.get(a.sid) ?? []), { kind: a.kind, legSeq: a.legSeq }]);
+          }
+          const fc = runTwin(model, ships, now, null, incidents, 200, k.lateCost, mods);
+          return { late: fc.expScen, exposure: fc.costScen, perShip: fc.ships.map((x) => ({ sid: x.sid, ref: x.ref, clientId: x.clientId, plannedEta: x.plannedEta, pBase: +x.base.pLate.toFixed(3), pPlan: +x.scen.pLate.toFixed(3), etaPlan: Math.round(x.plannedEta + x.scen.p50 * H_MS) })) };
+        };
+        const out = frontier(plan, run);
+        setPts(out);
+        setPick(out.findIndex((p) => p.chosen));
+      } catch (e) {
+        setMsg((e as Error).message);
+      } finally {
+        setBusy(false);
+      }
+    }, 20);
+  };
+  const W = 380,
+    Hh = 170,
+    L = 34,
+    B = 26;
+  const maxX = pts ? Math.max(1, ...pts.map((p) => p.cost), plan.budgetInr) : 1;
+  const ys = pts ? pts.map((p) => p.late) : [0, 1];
+  const span = Math.max(0.5, Math.max(...ys) - Math.min(...ys));
+  const minY = Math.max(0, Math.min(...ys) - span * 0.15),
+    maxY = Math.max(...ys) + span * 0.15;
+  const x = (v: number) => L + (v / maxX) * (W - L - 10);
+  const y = (v: number) => 22 + (1 - (v - minY) / (maxY - minY)) * (Hh - B - 22);
+  const sel = pts && pick != null && pick >= 0 ? pts[pick] : null;
+  const use = async () => {
+    if (!sel) return;
+    try {
+      const r = revisedPlan(plan, sel, k.me, Date.now());
+      await k.savePlan(r);
+      setMsg(`Recorded as ${r.ref}. Approve it in the plan list as usual.`);
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+  };
+  return (
+    <div className="rounded-[5px] border border-line p-3" aria-label="Trade-off">
+      <div className="flex items-center gap-2">
+        <h3 className="text-[13px] font-semibold">What more money would buy</h3>
+        {!pts && (
+          <Btn className="ml-auto" disabled={busy} onClick={build}>
+            {busy ? 'Running the twin…' : 'Show the trade-off'}
+          </Btn>
+        )}
+      </div>
+      <p className="mt-1 text-[11.5px] text-muted">The best set of moves at budgets from nothing to twice this incident’s, each run through the twin (200 futures). A point over the budget is shown, not offered.</p>
+      {pts && (
+        <>
+          <svg viewBox={`0 0 ${W} ${Hh}`} className="mt-2 w-full" role="img" aria-label="Late deliveries against the cost of the moves">
+            <line x1={L} x2={W - 10} y1={Hh - B} y2={Hh - B} stroke="currentColor" className="text-line" />
+            <line x1={L} x2={L} y1={22} y2={Hh - B} stroke="currentColor" className="text-line" />
+            <line x1={x(plan.budgetInr)} x2={x(plan.budgetInr)} y1={22} y2={Hh - B} stroke="#8a96a8" strokeDasharray="3 3" />
+            <text x={x(plan.budgetInr) + (x(plan.budgetInr) > W - 60 ? -3 : 3)} y={30} fontSize={9.5} textAnchor={x(plan.budgetInr) > W - 60 ? 'end' : 'start'} fill="currentColor" className="text-muted">budget</text>
+            <text x={L - 4} y={y(maxY) + 4} fontSize={9.5} textAnchor="end" fill="currentColor" className="text-muted">{maxY.toFixed(1)}</text>
+            <text x={L - 4} y={y(minY) + 3} fontSize={9.5} textAnchor="end" fill="currentColor" className="text-muted">{minY.toFixed(1)}</text>
+            <text x={W - 10} y={Hh - 8} fontSize={9.5} textAnchor="end" fill="currentColor" className="text-muted">{inr(maxX)}</text>
+            <text x={L} y={Hh - 8} fontSize={9.5} fill="currentColor" className="text-muted">₹0 · cost of the moves →</text>
+            <polyline fill="none" stroke="#257de0" strokeWidth={2} points={pts.filter((p) => p.onFrontier).map((p) => `${x(p.cost)},${y(p.late)}`).join(' ')} />
+            {pts.map((p, i) => (
+              <g key={i} onClick={() => setPick(i)} style={{ cursor: 'pointer' }}>
+                <title>{`${p.ids.length} moves for ${inr(p.cost)}: ${p.late.toFixed(1)} late expected, exposure ${inr(p.exposure)}, net ${inr(p.net)}${p.within ? '' : ' (over the budget)'}${p.chosen ? ' · the room’s plan' : ''}`}</title>
+                <circle cx={x(p.cost)} cy={y(p.late)} r={9} fill="transparent" />
+                <circle cx={x(p.cost)} cy={y(p.late)} r={p.chosen ? 5.5 : 4} fill={p.within ? '#257de0' : '#ffffff'} stroke={p.within ? '#ffffff' : '#257de0'} strokeWidth={2} opacity={p.onFrontier ? 1 : 0.45} />
+                {pick === i && <circle cx={x(p.cost)} cy={y(p.late)} r={9} fill="none" stroke="#f47230" strokeWidth={2} />}
+              </g>
+            ))}
+            <text x={4} y={11} fontSize={9.5} fill="currentColor" className="text-muted">late deliveries expected ↓ better</text>
+          </svg>
+          <div className="mt-1 flex flex-wrap gap-x-4 text-[11px] text-muted">
+            <span>● within budget</span>
+            <span>○ over budget</span>
+            <span>larger dot: the room’s plan</span>
+            <span>line: the best buy at each cost</span>
+          </div>
+          {sel && (
+            <div className="tnum mt-2 rounded-[4px] bg-raise p-2 text-[12px]" data-testid="frontier-pick">
+              <b>{sel.ids.length} moves for {inr(sel.cost)}</b>: late deliveries {plan.forecast.lateBase} → {sel.late.toFixed(1)}, exposure {inr(sel.exposure)}, net {inr(sel.net)}
+              {sel.chosen ? ' · this is the room’s plan' : ''}
+              {!sel.within && <div className="text-amber">Over this incident’s budget of {inr(plan.budgetInr)}: raise the budget under Autonomy and convene again to use it.</div>}
+              {sel.within && !sel.chosen && !plan.decided && (
+                <div className="mt-1">
+                  <Btn disabled={!k.canWrite} onClick={use}>
+                    Use this plan instead
+                  </Btn>
+                </div>
+              )}
+            </div>
+          )}
+        </>
+      )}
+      {msg && <div className="mt-2 text-[12px] text-ai">{msg}</div>}
+    </div>
+  );
+}
+const WHY = ['Too expensive for what it saves', 'The carrier or broker cannot be relied on for this', 'The client would not want it', 'Not needed: the shipment will be fine', 'Already handled another way'];
+/** A reason for turning down a move (#246), kept so the room can learn from it. */
+function WhyNot({ planId, moveId }: { planId: string; moveId: string }) {
+  const k = useKernel();
+  const given = useMemo(() => k.events.find((e) => e.type === 'MOVE_DECLINED' && (e as any).planId === planId && (e as any).moveId === moveId) as any, [k.events, planId, moveId]);
+  if (given) return <div className="mt-0.5 text-[11.5px] text-muted">Turned down: {given.reason}</div>;
+  if (!k.canWrite) return null;
+  return (
+    <select className="mt-1 h-6 max-w-full rounded-[4px] border border-line bg-raise px-1 text-[11.5px] text-muted" defaultValue="" aria-label="Why was this move turned down" onChange={(e) => e.target.value && k.record({ type: 'MOVE_DECLINED', planId, moveId, reason: e.target.value }, 'ops', `${planId}|${moveId}`)}>
+      <option value="">Turned down. Why? (optional)</option>
+      {WHY.map((w) => (
+        <option key={w}>{w}</option>
+      ))}
+    </select>
+  );
+}
+/** What people approve of the room's moves (#246). */
+function Approvals() {
+  const k = useKernel();
+  const acc = useMemo(() => acceptance(decidedMoves(k.plans, k.events)), [k.plans, k.events]);
+  if (!acc.length) return null;
+  return (
+    <div className="border-t border-line px-3 py-3 text-[12px]" aria-label="What people approve">
+      <div className="font-semibold">What people approve</div>
+      <div className="mt-0.5 text-[11.5px] text-muted">Of the moves the room proposed, in plans a person decided. A kind people keep turning down is proposed only where it pays back {PAYBACK} times its cost.</div>
+      <table className="tnum mt-1.5 w-full">
+        <tbody>
+          {acc.map((a) => (
+            <tr key={a.kind} className="border-b border-line2 align-top">
+              <td className="py-1">
+                {LEVER[a.kind].label}
+                {a.held && <div className="text-[11px] text-amber">held to a higher bar</div>}
+                {a.reasons.length > 0 && <div className="text-[11px] text-muted" title={a.reasons.join('\n')}>“{a.reasons[a.reasons.length - 1]}”</div>}
+              </td>
+              <td className="text-right">
+                {a.approved} of {a.n}
+                <div className="text-[11px] text-muted">
+                  {Math.round(a.lo * 100)}% to {Math.round(a.hi * 100)}%
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function LateCostLine({ lc }: { lc: LateCost }) {
   return (
     <div className={cx('text-[11.5px]', lc.assumed ? 'text-amber' : 'text-muted')} title={lc.parts.map((p) => `${p.label}: ${p.source}`).join('\n')}>
@@ -422,6 +578,7 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
       {plan.selection && plan.actions.length > 0 && <Chosen sel={plan.selection} />}
       {!done && <DecisionCheck key={plan.id} actions={plan.actions} sandbox={k.workspace === 'sandbox'} />}
       {plan.resources && plan.resources.length > 0 && <Capacity plan={plan} onCapacity={onCapacity} canReconvene={canReconvene && !plan.decided} />}
+      {(plan.candidates?.length ?? 0) > 0 && <TradeOff plan={plan} />}
 
       <div>
         <h3 className="text-[13px] font-semibold">Moves</h3>
@@ -449,6 +606,7 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
                     {AGENT[a.by].name}: {a.reason || LEVER[a.kind].what}
                   </div>
                   {a.lateCost && <LateCostLine lc={a.lateCost} />}
+                  {done && !done.auto && !isDone && <WhyNot planId={plan.id} moveId={a.id} />}
                 </div>
               </li>
             );
@@ -473,13 +631,13 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
           >
             {busy ? 'Ordering…' : chosen.length ? `Approve ${chosen.length} ${chosen.length === 1 ? 'move' : 'moves'} (${inr(cost)})${!done && plan.exceptions.length ? ` and take the ${plan.exceptions.length} exceptions` : ''}` : done ? 'Nothing more selected' : plan.exceptions.length ? `Approve with no paid moves and take the ${plan.exceptions.length} exceptions` : 'Approve the plan'}
           </Btn>
-          {limits.level === 0 && <div className="text-[12px] text-muted">The room is set to “Brief me”, so nothing can be ordered. Change it under Autonomy.</div>}
+          {limits.level === 0 && <div className="text-[12px] text-muted">The room is set to “Brief me”, so nothing can be ordered. An admin can change it under Autonomy.</div>}
           {!k.canWrite && <div className="text-[12px] text-muted">Read-only access: only editors can approve.</div>}
         </div>
       ) : null}
       {done && (
         <div className="rounded-[5px] border border-line bg-panel px-3 py-2 text-[12.5px]">
-          {done.auto ? 'The room acted inside your limits' : `Approved by ${k.nameOf(done.by)}`} {rel(done.at, Date.now())}: {done.approved.length} {done.approved.length === 1 ? 'move' : 'moves'} ordered.
+          {done.auto ? 'The room acted alone, inside the limits an admin set, with no person approving' : `Approved by ${k.nameOf(done.by)}`} {rel(done.at, Date.now())}: {done.approved.length} {done.approved.length === 1 ? 'move' : 'moves'} ordered.
         </div>
       )}
       {review && <ReviewPanel r={review} recorded={k.reviews.get(plan.id)?.at} />}
@@ -546,30 +704,155 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
   );
 }
 
-function Autonomy({ limits, set }: { limits: Limits; set: (l: Limits) => void }) {
+function Autonomy({ limits }: { limits: Limits }) {
+  const k = useKernel();
   const inp = 'h-7 w-[92px] rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]';
+  const admin = k.can('OPS_LIMITS_SET');
+  const [draft, setDraft] = useState<Limits | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const cur = draft ?? limits;
+  const set = (l: Limits) => admin && setDraft(l);
+  const last = useMemo(() => limitChanges(k.events).at(-1), [k.events]);
+  const save = async () => {
+    if (!draft) return;
+    setErr(null);
+    try {
+      await k.record({ type: 'OPS_LIMITS_SET', level: draft.level, perActionInr: Math.max(0, Math.round(draft.perActionInr)), perIncidentInr: Math.max(0, Math.round(draft.perIncidentInr)) }, 'ops', `limits:${Date.now()}`);
+      setDraft(null);
+    } catch (e) {
+      setErr((e as Error)?.message ?? 'The limits could not be saved.');
+    }
+  };
   return (
-    <div className="space-y-2 border-t border-line px-3 py-3">
+    <div id="autonomy" className="space-y-2 border-t border-line px-3 py-3" aria-label="Autonomy">
       <div className="text-[13px] font-semibold">Autonomy</div>
-      <div className="flex overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Autonomy level">
+      <div className="text-[12px]" aria-label="Acting alone">
+        {actsAlone(limits) ? (
+          <span className="font-medium text-amber">
+            Acting alone on: moves of earned kinds up to {inr(limits.perActionInr)} each, {inr(limits.perIncidentInr)} an incident.
+          </span>
+        ) : (
+          <span className="text-muted">Every move waits for a person.</span>
+        )}
+        {last && <span className="text-muted"> Set by {k.nameOf(last.by)} {rel(last.at, Date.now())}.</span>}
+      </div>
+      <div className={cx('flex overflow-hidden rounded-[4px] border border-line', !admin && 'opacity-60')} role="group" aria-label="Autonomy level">
         {LEVELS.map((l) => (
-          <button key={l.v} onClick={() => set({ ...limits, level: l.v })} className={cx('h-[26px] flex-1 px-1.5 text-[12px]', limits.level === l.v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
+          <button key={l.v} disabled={!admin} onClick={() => set({ ...cur, level: l.v })} className={cx('h-[26px] flex-1 px-1.5 text-[12px]', cur.level === l.v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
             {l.label}
           </button>
         ))}
       </div>
-      <div className="text-[12px] text-muted">{LEVELS.find((l) => l.v === limits.level)?.what}</div>
+      <div className="text-[12px] text-muted">{LEVELS.find((l) => l.v === cur.level)?.what}</div>
       <label className="flex items-center justify-between gap-2 text-[12px] text-muted">
         Budget per incident (₹)
-        <input type="number" className={inp} min={0} step={5000} value={limits.perIncidentInr} onChange={(e) => set({ ...limits, perIncidentInr: Math.max(0, Number(e.target.value) || 0) })} />
+        <input type="number" className={inp} min={0} step={5000} disabled={!admin} value={cur.perIncidentInr} onChange={(e) => set({ ...cur, perIncidentInr: Math.max(0, Number(e.target.value) || 0) })} />
       </label>
-      {limits.level === 2 && (
+      {cur.level === 2 && (
         <label className="flex items-center justify-between gap-2 text-[12px] text-muted">
           May order alone up to (₹ per move)
-          <input type="number" className={inp} min={0} step={1000} value={limits.perActionInr} onChange={(e) => set({ ...limits, perActionInr: Math.max(0, Number(e.target.value) || 0) })} />
+          <input type="number" className={inp} min={0} step={1000} disabled={!admin} value={cur.perActionInr} onChange={(e) => set({ ...cur, perActionInr: Math.max(0, Number(e.target.value) || 0) })} aria-label="Limit for acting alone per move" />
         </label>
       )}
-      <div className="text-[11.5px] text-muted">Emails are never sent, at any level. Each session uses your Claude usage (about six calls).</div>
+      {cur.level === 2 && !(cur.perActionInr > 0) && <div className="text-[11.5px] text-muted">At ₹0 per move nothing is ordered alone.</div>}
+      {draft && (
+        <div className="flex items-center gap-2">
+          <Btn onClick={save}>Save limits</Btn>
+          <button className="text-[12px] text-muted underline" onClick={() => setDraft(null)}>
+            Cancel
+          </button>
+        </div>
+      )}
+      {err && <div className="text-[12px] text-red">{err}</div>}
+      {!admin && <div className="text-[11.5px] text-muted">Only an admin changes the level and the limits. Each change is recorded with who made it.</div>}
+      <div className="text-[11.5px] text-muted">Client notices are only ever drafted, at any level: contacting a client always needs a person. Each session uses your Claude usage (about six calls).</div>
+      <EarnedAutonomy />
+    </div>
+  );
+}
+
+/** Every time the room ordered moves with no person approving, for review afterwards (#247). */
+function ActedAloneList() {
+  const k = useKernel();
+  const list = useMemo(() => actedAlone(k.events), [k.events]);
+  const ref = (id: string) => k.plans.find((p) => p.id === id)?.ref ?? id;
+  return (
+    <div id="acted-alone" className="border-t border-line px-3 py-3 text-[12px]" aria-label="Moves that acted alone">
+      <div className="text-[13px] font-semibold">Moves that acted alone</div>
+      {!list.length ? (
+        <div className="mt-0.5 text-muted">None. Every move so far was approved by a person.</div>
+      ) : (
+        <ul className="mt-1.5 space-y-1.5">
+          {list.slice(0, 30).map((x) => (
+            <li key={`${x.planId}-${x.at}`}>
+              <div className="flex items-baseline gap-2">
+                <span className="mono font-medium">{ref(x.planId)}</span>
+                <span>
+                  {x.approved.length} {x.approved.length === 1 ? 'move' : 'moves'}, {inr(x.costInr)}
+                </span>
+                <span className="ml-auto text-[11px] text-muted">{rel(x.at, Date.now())}</span>
+              </div>
+              <div className="text-[11px] text-muted">
+                No person approved. Limit applied: {inr(x.limits.perActionInr)} a move, {inr(x.limits.perIncidentInr)} an incident{x.limitsSetBy ? `, set by ${k.nameOf(x.limitsSetBy)}` : ''}.
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Earned autonomy (#247): which kinds of move the room may order alone, and why. */
+function EarnedAutonomy() {
+  const k = useKernel();
+  const bars = useMemo(() => projectBars(k.events), [k.events]);
+  const st = useMemo(() => standings(acceptance(decidedMoves(k.plans, k.events)), k.reviews.values(), bars), [k.plans, k.events, k.reviews, bars]);
+  const [edit, setEdit] = useState<{ approve: string; outcome: string } | null>(null);
+  const admin = k.can('AUTONOMY_BARS_SET');
+  const pc = (v: number) => `${Math.round(v * 100)}%`;
+  return (
+    <div className="mt-2 border-t border-line pt-2 text-[12px]" aria-label="Earned autonomy">
+      <div className="font-semibold">Earned autonomy</div>
+      <div className="mt-0.5 text-[11.5px] text-muted">
+        At “Act alone”, the room orders a kind of move by itself only once it has earned it: approved unchanged by people (bar {pc(bars.approve)}) and on time after the move in the reviews (bar {pc(bars.outcome)}), at the bottom of each range. A late outcome revokes it. The money limits above still apply, and nothing is ordered alone while the per-move limit is ₹0.
+      </div>
+      <ul className="mt-1.5 space-y-1.5">
+        {st.map((x) => (
+          <li key={x.kind}>
+            <div className="flex items-baseline gap-2">
+              <span>{LEVER[x.kind].label}</span>
+              <span className={cx('ml-auto text-[11px] font-medium', x.earned ? 'text-ok' : x.outcomes?.lastBad ? 'text-red' : 'text-muted')}>{x.earned ? 'Earned' : x.outcomes?.lastBad && x.why.startsWith('Revoked') ? 'Revoked' : 'Not yet'}</span>
+            </div>
+            <div className="text-[11px] text-muted">{x.why}</div>
+          </li>
+        ))}
+      </ul>
+      {edit ? (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11.5px]">
+          <label>
+            Approval bar % <input className="h-6 w-[52px] rounded-[4px] border border-line bg-raise px-1" inputMode="numeric" value={edit.approve} onChange={(e) => setEdit({ ...edit, approve: e.target.value })} aria-label="Approval bar" />
+          </label>
+          <label>
+            Outcome bar % <input className="h-6 w-[52px] rounded-[4px] border border-line bg-raise px-1" inputMode="numeric" value={edit.outcome} onChange={(e) => setEdit({ ...edit, outcome: e.target.value })} aria-label="Outcome bar" />
+          </label>
+          <Btn
+            onClick={async () => {
+              const a = Number(edit.approve) / 100,
+                o = Number(edit.outcome) / 100;
+              if (!(a > 0 && a <= 1 && o > 0 && o <= 1)) return;
+              await k.record({ type: 'AUTONOMY_BARS_SET', approve: a, outcome: o }, 'ops', `bars:${Date.now()}`);
+              setEdit(null);
+            }}
+          >
+            Save
+          </Btn>
+        </div>
+      ) : (
+        <button className="mt-1.5 text-[11.5px] text-ai underline disabled:opacity-40" disabled={!admin} title={admin ? undefined : 'Only an admin sets the bars'} onClick={() => setEdit({ approve: String(Math.round(bars.approve * 100)), outcome: String(Math.round(bars.outcome * 100)) })}>
+          Change the bars
+        </button>
+      )}
     </div>
   );
 }
