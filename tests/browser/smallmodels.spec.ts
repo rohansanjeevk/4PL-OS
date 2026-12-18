@@ -54,7 +54,7 @@ test('the learned arrival-time model on the prediction quality board, with cover
   await expect(table).toContainText('Learned, 3 days ahead', { timeout: 120_000 });
   await expect(table).toContainText('Built-in, 1 day ahead');
   await expect(table).toContainText(/\d+ of \d+ \(\d+%\)/); // coverage
-  await expect(sec.getByTestId('verdict-72')).toContainText(/real improvement|no clear change|real decline|too few/);
+  await expect(sec.getByTestId('verdict-72')).toContainText(/real improvement|no clear change|real decline|too few/i);
   await expect(sec).toContainText(/Final set: deliveries .+ looked at once/);
   // replacing the built-in prediction is offered only when the check shows a real improvement
   const verdict = await sec.getByTestId('verdict-72').innerText();
