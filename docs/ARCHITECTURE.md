@@ -93,6 +93,19 @@ inputs (seams) ──> events ──> projections ──> apps
 | `client.ts` | Client updates: the client-safe tracking view, delay notices due, rule drafts and the fact check on rewrites, the weekly summary |
 | `docs.ts` | Shipping documents: rule and Claude readers with checked passages, differences from the booking, the DOC_MISMATCH exception |
 | `docread.ts`, `docscan.ts` | Documents read in the browser (#314): PDF.js text and Tesseract OCR from files in the page's own folder (`vendor/`, copied by `scripts/vendor.mjs`), rules into fields with a confidence each, Claude as checker only; confirmed fields go to the intake inbox and freight audit |
+| `sheets.ts` | Spreadsheets in and out (#317): column mapping guessed from headers, every row checked before orders, rate cards or carrier scorecards (`CARRIER_SCORECARD_IMPORTED`) are written; workbooks from a `SheetSpec` that say whether the data is simulated, with a client's never carrying money columns (`exportColumns`); SheetJS is loaded only through `ui/xlsx.tsx` |
+| `netmap.ts` | The flat lanes map (#316): sites and lanes as GeoJSON for the MapLibre map under Network → Lanes map, sea lanes along the globe's routes; no reference, vessel or time drawn |
+| `meaning.ts`, `meaningload.ts` | Search by meaning (#315): the BERT tokenizer, mean pooling, the texts indexed and the keyword fallback; the loader for ONNX Runtime Web and all-MiniLM-L6-v2 from `vendor/`, only when asked for |
+| `learneta.ts` | A learned arrival-time model (#315): ridge regression on `features.ts` correcting the built-in prediction, judged 3 days and 1 day ahead on a final set looked at once (`LEARNED_ETA_CHECKED`); an admin may adopt it (`LEARNED_ETA_ADOPTED`) only when `change()` calls it a real improvement |
+| `briefing.ts` | The daily briefing (#185): what changed, what waits on a decision today and what the OS did alone, by role, each item naming the screen it came from |
+| `scenario.ts` | The scenario room: a what-if in plain words turned into settings by Claude or rules, checked by a person, run through the twin with ranges and the moves the ops room would make |
+| `carbonpath.ts` | Pathways to a client's carbon target (#183): levers month by month with their share, range, internal cost and effect on transit; all estimates with stated assumptions |
+| `lanecost.ts` | Cost per lane with inventory (#182): transport cost, transit spread, safety and in-transit stock and their holding cost per lane and mode |
+| `sensors.ts`, `sensorview.ts` | Cargo sensors (#186, #197): readings as `SENSOR_READINGS` events, limits, excursions that raise exceptions and back claims; what the sensor screens draw |
+| `claimamount.ts` | Reading a claim amount from text without a decimal comma inflating it |
+| `decisioncheck.ts` | Value of checking a recovery move's prerequisite before paying for it: scenarios, not measured savings |
+| `work/worker.ts` | The background worker for `workers.ts`: runs one task from `work/tasks.ts` per message |
+| `providers/supabase.ts`, `providers/claude-proxy.ts` | Standalone providers: Supabase behind the `Backend` seam (row-level security is the guard), and the Claude proxy in the shape of the artifact's `sample` capability |
 | `chain.ts` | Tamper evidence: per-shipment SHA-256 chains, seals, verification naming the first broken link, proof export |
 | `claims.ts` | Claims against carriers: evidence from the event log, notice and time-bar clocks by mode, recovered amounts into margin |
 | `promise.ts` | Delivery dates at a stated likelihood from the twin, the lever cost of an earlier date, and how quoted dates held |
@@ -149,13 +162,13 @@ feed are off, booked loads carry no generated references, and tenders are sent b
 
 | Seam | Today | Production |
 |---|---|---|
-| `store.ts` `Backend` | local storage, or the artifact's shared database | a real event store (Postgres) with auth and row-level rules |
+| `store.ts` `Backend` | local storage, the artifact's shared database, or Supabase standalone (`providers/supabase.ts`) | a real event store (Postgres) with auth and row-level rules |
 | `sources.network` | simulated network panel | visibility provider, carrier and port feeds |
 | `sources.truth` | the simulator's world, used as an answer key | `null` |
 | shipment milestones | simulator tick, manual entry, intake | carrier APIs / EDI, mapped to the same milestone events |
-| `ai.ts` `sampleJson` | the artifact's Claude capability | a server-side Claude API proxy |
+| `ai.ts` `sampleJson` | the artifact's Claude capability, or the Claude proxy standalone (`providers/claude-proxy.ts`, `server/ai`) | the same proxy, with the team's budget |
 | `ai.ts` Gmail functions | the artifact's Gmail connector | Gmail or Microsoft Graph with the user's sign-in |
-| identity in `kernel.tsx` | the artifact's user capability | your own sign-in and roles |
+| identity in `kernel.tsx` | the artifact's user capability, or Supabase sign-in and `memberships` standalone | your own sign-in and roles |
 | `carbon.ts` intensities | indicative placeholders | current GLEC defaults or carrier primary data |
 | `audit.ts` rate cards, FX | sample figures | contracted rates and a rates feed |
 
@@ -166,9 +179,13 @@ in step with `SOURCE_MAP` in `sources.ts`.
 
 Modules (ETA predictor, early-warning rule, file importer, analytics view) are written by the model, run in
 a blob Web Worker with network and storage blocked, and scored by a harness the model cannot change:
-time-ordered 60/40 split, a required margin over the live module, and 95% confidence. Winners are promoted
+time-ordered 60/40 split, a required margin over the live module, and 95% confidence. A winner must then pass
+on an untouched final set of the newest deliveries, recorded by event, never shown to the rewriter, and retired
+once it decides a promotion or after five failures. Winners are promoted
 as events; a supervisor rolls back a module that underperforms on live deliveries; every eighth attempt the
 strategy text itself is rewritten. Everything is an event, so the whole history can be replayed.
+Separately, the learned arrival-time model (`learneta.ts`) is trained on the page and judged the same way; an
+adopted model sets predicted delivery only while no self-written ETA module is active.
 
 ## Interface conventions
 
