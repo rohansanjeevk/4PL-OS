@@ -3,6 +3,7 @@
 // money at stake, comms drafts the client notices, and the tower lead assembles a plan. Nothing happens
 // until a person approves it, or until it falls inside the limits they set for acting alone.
 // The numbers in a plan come from the twin, never from the language model.
+import { PAYBACK, stillPropose } from './overrides';
 import { exact, greedy, marginal, type Item } from './select';
 import type { LateCost } from './lateness';
 import type { ExceptionState, KernelEvent, ShipmentState } from './types';
@@ -79,6 +80,10 @@ export interface Plan {
   selection?: Selection;
   /** moves worth making that were left out because a resource ran out */
   cutForCapacity?: { id: string; ref: string; resource: string }[];
+  /** every move the twin priced, chosen or not, for the trade-off frontier (#244) */
+  candidates?: PlanAction[];
+  /** the plan this one revises, when a person picked another point on the frontier */
+  revises?: string;
 }
 export interface Selection {
   method: 'exact' | 'best found' | 'greedy';
@@ -94,7 +99,11 @@ export interface Selection {
 export type OpsEvent =
   | { type: 'MITIGATION'; kind: LeverKind; legSeq: number; costInr: number; planId: string }
   | { type: 'OPS_PLAN'; plan: Plan }
-  | { type: 'OPS_PLAN_DECIDED'; planId: string; approved: string[]; auto: boolean; rejected?: boolean };
+  | { type: 'OPS_PLAN_DECIDED'; planId: string; approved: string[]; auto: boolean; rejected?: boolean }
+  /** an admin setting the room's level and money limits (#247); admin only, see roles.ts */
+  | { type: 'OPS_LIMITS_SET'; level: 0 | 1 | 2; perActionInr: number; perIncidentInr: number }
+  /** moves the room ordered with no person approving them, and the limit that let it (#247) */
+  | { type: 'OPS_ACTED_ALONE'; planId: string; approved: string[]; costInr: number; limits: Limits; limitsSetBy?: string; limitsSetAt?: number };
 
 export interface PlanState extends Plan {
   /** rejected: a person turned the whole plan down (from an alert link, #104); a later approval clears it */
@@ -117,30 +126,104 @@ export function projectPlans(events: KernelEvent[]): PlanState[] {
 
 export interface Limits {
   level: 0 | 1 | 2; // 0 brief only, 1 propose and wait, 2 act alone inside the limits
-  perActionInr: number;
-  perIncidentInr: number;
+  perActionInr: number; // the most one move may cost to be ordered alone; zero means nothing is ordered alone
+  perIncidentInr: number; // the plan's budget, and the most the moves ordered alone may cost together
 }
-export const DEFAULT_LIMITS: Limits = { level: 1, perActionInr: 15000, perIncidentInr: 60000 };
-/** what the room may do without asking: small, clearly worthwhile moves, up to a ceiling */
-export function withinLimits(plan: Plan, lim: Limits): string[] {
-  if (lim.level < 2) return [];
+/** Acting alone is off until an admin turns it on: the per-move limit starts at zero (#247, rule 4). */
+export const DEFAULT_LIMITS: Limits = { level: 1, perActionInr: 0, perIncidentInr: 60000 };
+export interface LimitsState extends Limits {
+  by?: string;
+  at?: number;
+}
+export interface LimitChange {
+  at: number;
+  by: string;
+  from: Limits;
+  to: Limits;
+  /** turned on, changed or turned off: whether moves may be ordered alone before and after */
+  what: 'on' | 'changed' | 'off' | 'set';
+}
+/** whether the room may order anything at all without a person */
+export const actsAlone = (l: Limits) => l.level === 2 && l.perActionInr > 0 && l.perIncidentInr > 0;
+const validLimits = (e: { level?: unknown; perActionInr?: unknown; perIncidentInr?: unknown }) =>
+  (e.level === 0 || e.level === 1 || e.level === 2) && typeof e.perActionInr === 'number' && Number.isFinite(e.perActionInr) && e.perActionInr >= 0 && typeof e.perIncidentInr === 'number' && Number.isFinite(e.perIncidentInr) && e.perIncidentInr >= 0;
+/** Every change to the limits, oldest first. Only a person's setting counts: one written as the system is ignored,
+ *  since the limits are an admin's decision (the kernel refuses OPS_LIMITS_SET from anyone but an admin). */
+export function limitChanges(events: KernelEvent[]): LimitChange[] {
+  const out: LimitChange[] = [];
+  let cur: Limits = DEFAULT_LIMITS;
+  for (const e of events) {
+    if (e.type !== 'OPS_LIMITS_SET' || e.actor === 'system' || !validLimits(e)) continue;
+    const to: Limits = { level: e.level, perActionInr: e.perActionInr, perIncidentInr: e.perIncidentInr };
+    const a = actsAlone(cur),
+      b = actsAlone(to);
+    out.push({ at: e.recordedAt, by: e.actor, from: cur, to, what: !a && b ? 'on' : a && !b ? 'off' : a && b ? 'changed' : 'set' });
+    cur = to;
+  }
+  return out;
+}
+/** The limits in force: the last admin setting, or the defaults (nothing ordered alone). */
+export function projectLimits(events: KernelEvent[]): LimitsState {
+  const ch = limitChanges(events);
+  const last = ch[ch.length - 1];
+  return last ? { ...last.to, by: last.by, at: last.at } : { ...DEFAULT_LIMITS };
+}
+export interface ActedAlone {
+  at: number;
+  planId: string;
+  approved: string[];
+  costInr: number;
+  limits: Limits;
+  limitsSetBy?: string;
+  limitsSetAt?: number;
+}
+/** Every time the room ordered moves with no person approving, newest first, for review afterwards (#247). */
+export function actedAlone(events: KernelEvent[]): ActedAlone[] {
+  const out: ActedAlone[] = [];
+  for (const e of events)
+    if (e.type === 'OPS_ACTED_ALONE') out.push({ at: e.recordedAt, planId: e.planId, approved: e.approved, costInr: e.costInr, limits: e.limits, ...(e.limitsSetBy ? { limitsSetBy: e.limitsSetBy } : {}), ...(e.limitsSetAt ? { limitsSetAt: e.limitsSetAt } : {}) });
+  return out.sort((a, b) => b.at - a.at);
+}
+/** what the room may do without asking: small, clearly worthwhile moves of kinds that have earned it (#247), up to
+ *  the limits. Moves only: nothing here contacts a client, which always needs a person (rule 4). */
+export function withinLimits(plan: Plan, lim: Limits, earned: Set<LeverKind>): string[] {
+  if (!actsAlone(lim)) return [];
+  // only kinds of move that have earned autonomy from their record are ordered alone
+  const actions = plan.actions.filter((a) => earned.has(a.kind));
   // only moves that pay for themselves and are within the per-move limit; the best set of them within the
   // per-incident limit and the plan's capacities
   const caps = new Map((plan.resources ?? []).map((r) => [r.id, r.cap]));
-  const items = plan.actions.filter((a) => a.costInr <= lim.perActionInr && a.avoidedInr >= a.costInr).map((a) => ({ id: a.id, value: Math.max(1, a.avoidedInr - a.costInr), cost: a.costInr, uses: a.uses ?? [] }));
+  const items = actions.filter((a) => a.costInr >= 0 && a.costInr <= lim.perActionInr && a.avoidedInr >= a.costInr).map((a) => ({ id: a.id, value: Math.max(1, a.avoidedInr - a.costInr), cost: a.costInr, uses: a.uses ?? [] }));
   return exact(items, { budget: lim.perIncidentInr, capacity: (r) => caps.get(r) ?? defaultCapacity(r) }).ids;
 }
 
 /** The events that record a person's decision on a plan: the moves ordered, the plan's open exceptions taken
  *  over, and the decision itself. One definition for the ops room (kernel.tsx) and for an approval by link
  *  (server/notify). An approved move is ordered only if its shipment is still open and has not had that move. */
-export function decisionEvents(plan: Plan, approved: string[], ships: Map<string, ShipmentState>, exceptions: ExceptionState[], who: string, auto: boolean, t: number): { events: KernelEvent[]; moves: number; exceptions: number } {
+export function decisionEvents(
+  plan: Plan,
+  approved: string[],
+  ships: Map<string, ShipmentState>,
+  exceptions: ExceptionState[],
+  who: string,
+  auto: boolean,
+  t: number,
+  alone?: { limits: LimitsState; earned: Set<LeverKind> },
+): { events: KernelEvent[]; moves: number; exceptions: number } {
   // ids and budget are checked in code, whoever approves (rule 4)
   const known = new Set(plan.actions.map((a) => a.id));
   const bad = approved.filter((id) => !known.has(id));
   if (bad.length) throw new Error(`Not moves of plan ${plan.ref}: ${bad.join(', ')}`);
   const total = plan.actions.filter((a) => approved.includes(a.id)).reduce((s, a) => s + a.costInr, 0);
   if (total > plan.budgetInr) throw new Error(`The moves cost ${Math.round(total)} INR, over the plan's budget of ${Math.round(plan.budgetInr)} INR`);
+  // with no person approving, every move must be one the limits in force allow: an earned kind, under the per-move
+  // limit, the set within the per-incident limit (#247). With no limits given, nothing is ordered alone.
+  if (auto) {
+    if (!alone) throw new Error('No person approved these moves, and no limit for acting alone was given.');
+    const ok = new Set(withinLimits(plan, alone.limits, alone.earned));
+    const over = approved.filter((id) => !ok.has(id));
+    if (over.length) throw new Error(`Not within the limit for acting alone, so a person must approve: ${over.join(', ')}`);
+  }
   const events: KernelEvent[] = [];
   let moves = 0;
   for (const a of plan.actions) {
@@ -161,6 +244,10 @@ export function decisionEvents(plan: Plan, approved: string[], ships: Map<string
     n++;
   }
   events.push({ id: evtId('ops', plan.id, 'decided', t), aggregateId: plan.id, shipmentId: '_ops', type: 'OPS_PLAN_DECIDED', planId: plan.id, approved, auto, occurredAt: t, recordedAt: t, source: 'manual', actor: auto ? 'system' : who } as KernelEvent);
+  if (auto && alone && approved.length) {
+    const { by, at, ...limits } = alone.limits;
+    events.push({ id: evtId('ops', plan.id, 'alone', t), aggregateId: plan.id, shipmentId: '_ops', type: 'OPS_ACTED_ALONE', planId: plan.id, approved, costInr: total, limits, ...(by ? { limitsSetBy: by } : {}), ...(at ? { limitsSetAt: at } : {}), occurredAt: t, recordedAt: t, source: 'manual', actor: 'system' } as KernelEvent);
+  }
   return { events, moves, exceptions: n };
 }
 
@@ -195,6 +282,8 @@ export interface RoomCtx {
   /** capacity per resource for this incident, as entered by a person; anything missing uses its default (an assumption) */
   capacity?: Record<string, number>;
   me: string;
+  /** what people have approved of each kind of move (#246); a kind they keep turning down is held to a higher bar */
+  acceptance?: import('./overrides').Acceptance[];
   /** one call to Claude that returns JSON; null when Claude is not available */
   ask: ((prompt: string, signal?: AbortSignal) => Promise<any>) | null;
 }
@@ -330,6 +419,16 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
     ruleDesk('carrier');
     ruleDesk('customs');
   }
+  // what people keep turning down is held to a higher bar (#246), and the room says so
+  const held = (ctx.acceptance ?? []).filter((x) => x.held);
+  if (held.length) {
+    const dropped = options.filter((o) => picked.has(o.id) && !stillPropose(ctx.acceptance, o));
+    for (const o of dropped) picked.delete(o.id);
+    for (const h of held) {
+      const mine = dropped.filter((o) => o.kind === h.kind);
+      say({ agent: 'lead', byRule: true, text: `People approved ${h.approved} of the last ${h.n} ${LEVER[h.kind].label.toLowerCase()} moves (${Math.round(h.rate * 100)}%, ${Math.round(h.lo * 100)}% to ${Math.round(h.hi * 100)}%), so I propose them only where they pay back at least ${PAYBACK} times their cost.${mine.length ? ` Left out: ${mine.map((o) => o.ref).join(', ')}.` : ''}` });
+    }
+  }
   // the budget and the capacity limits are enforced in code, whoever chose: the best set of the moves
   // chosen, found exactly (kernel/select.ts), with greedy as the baseline it must match or beat
   const items: Item[] = options
@@ -434,5 +533,6 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
     selection,
     resources: resIds.map((id) => ({ id, label: resourceLabel(id), cap: capOf(id), used: used.get(id) ?? 0, source: ctx.capacity?.[id] != null ? 'set' : 'default' })),
     cutForCapacity,
+    candidates: options.map((o) => ({ ...o, by: 'twin' as const, reason: '' })),
   };
 }

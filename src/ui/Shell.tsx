@@ -1,4 +1,5 @@
 import { RolePreviewChip } from './RolePanel';
+import { ActingAloneBanner, ActingAloneChip } from './ActingAlone';
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { getSample } from '@/kernel/ai';
@@ -232,6 +233,7 @@ export function Shell() {
                   Guided demo
                 </button>
               )}
+              {k.status === 'ready' && <ActingAloneChip go={go} />}
               <RolePreviewChip />
               {k.pendingWrites > 0 && <span className="tnum text-muted">Saving {k.pendingWrites}…</span>}
               <SyncBadge />
@@ -243,6 +245,7 @@ export function Shell() {
             </div>
           </header>
           <PreviewBanner />
+          {k.status === 'ready' && <ActingAloneBanner go={go} />}
           {demo && <Demo go={go} onExit={() => setDemo(false)} />}
           {k.fatal && <div className="border-b border-line bg-redbg px-3 py-1.5 text-[12.5px] text-red">{k.fatal}</div>}
           {k.loadNote && <div className="border-b border-line bg-amberbg px-3 py-1.5 text-[12.5px] text-amber">{k.loadNote}</div>}
