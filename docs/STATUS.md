@@ -373,6 +373,7 @@ Newest first, a few lines each: what was done, what was left, what to do next.
 - **2026-12-18 · artifact** – #312 DuckDB in the workbench, checked in Claude's viewer. Next: #313 HiGHS.
 - **2026-12-18 · agent team (nu)** – #341 empty states: Analytics exceptions by rule (note from the filtered data), Audit accruals and the rate card filter. Screen text only; no events, no `KernelApi` change, no migration.
 - **2026-12-18 · agent team (mu)** – #315 search by meaning (all-MiniLM-L6-v2 on the page) and a learned arrival-time model on the prediction quality board, replacing the built-in one only when `change()` says it is better. The runtime and model load only from the folder; the in-browser run relies on CI's artifact build and `smallmodels.spec.ts` (Playwright does not run on the builder's machine); the model itself was run under Node in `meaningtest`. Folder size is now about 50 MB with DuckDB and HiGHS still to land: watch the 64 MiB per-publish limit.
+- **2026-12-18 · agent team (omicron)** – #338 money tests (`moneytest`) and a fix to invoice charge codes; the issue lists the kernel engines still without asserting tests (`ai.ts` reply checks, the promotion gate, ETAs next).
 - **2026-12-18 · agent team (xi)** – #332 the shipment drawer, guided demo, Ask the OS and new-shipment form load on demand (`screens.tsx`, wrapped in `Later`); first file 1,325 KB to 1,181 KB in a Vite build. Drawers and dialogs that open on a click belong in `screens.tsx` too.
 - **2026-12-18 · artifact** – #326 OCR model renamed so it is served in the published artifact.
 
