@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import type { ExceptionState, Mode, Severity, ShipmentStatus } from '@/kernel/types';
 import { dur } from './format';
 import { slaDue } from '@/kernel/rules';
@@ -145,4 +145,55 @@ export function Empty({ title, children }: { title: string; children?: React.Rea
       <div className="max-w-[56ch] text-muted">{children}</div>
     </div>
   );
+}
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+
+/** Keyboard behaviour for a dialog (#347): put the returned ref on the element with role="dialog" (with tabIndex={-1}).
+ *  On open, focus moves inside unless the dialog already focused a field; Tab and Shift+Tab stay inside; Escape closes
+ *  it and goes no further, so the drawer behind stays open; on close, focus goes back to the control that opened it. */
+export function useDialog<T extends HTMLElement = HTMLDivElement>(onClose: () => void) {
+  const ref = useRef<T>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const items = () => [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => x.getClientRects().length > 0);
+    if (!el.contains(document.activeElement)) (items()[0] ?? el).focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        close.current();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const list = items();
+      const at = document.activeElement;
+      if (!list.length) {
+        e.preventDefault();
+        el.focus();
+      } else if (e.shiftKey && (at === list[0] || at === el)) {
+        e.preventDefault();
+        list[list.length - 1].focus();
+      } else if (!e.shiftKey && at === list[list.length - 1]) {
+        e.preventDefault();
+        list[0].focus();
+      }
+    };
+    // anything Tab reaches that the list above misses (a radio group, say) is pulled back in, unless it is in another dialog
+    const onFocusIn = (e: FocusEvent) => {
+      const t = e.target;
+      if (t instanceof Node && !el.contains(t) && !(t instanceof Element && t.closest('[aria-modal="true"]'))) (items()[0] ?? el).focus();
+    };
+    el.addEventListener('keydown', onKey);
+    document.addEventListener('focusin', onFocusIn);
+    return () => {
+      el.removeEventListener('keydown', onKey);
+      document.removeEventListener('focusin', onFocusIn);
+      if (opener && opener !== document.body && opener.isConnected) opener.focus();
+    };
+  }, []);
+  return ref;
 }

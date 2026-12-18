@@ -4,12 +4,13 @@ import { AiError, askWithClaude, getSample } from '@/kernel/ai';
 import { answerByRules, factLine, parseQuestion, retrieve, type Answer } from '@/kernel/ask';
 import { CLIENT, LOC } from '@/kernel/ref';
 import { useUi } from './Shell';
-import { Btn, cx, Status } from './bits';
+import { Btn, cx, Status, useDialog } from './bits';
 
 const EXAMPLES = ['Which Kestrel shipments are at risk this week, and why?', 'What is in customs right now?', 'Which ocean shipments are running late?', 'What did Maersk deliver last week?'];
 
 /** Ask the OS: a question answered from the current workspace, citing the shipments it rests on. */
 export function Ask({ initial, onClose }: { initial: string; onClose: () => void }) {
+  const dialog = useDialog(onClose); // focus stays inside, Escape closes, focus returns (#347)
   const k = useKernel();
   const ui = useUi();
   const [q, setQ] = useState(initial);
@@ -51,7 +52,7 @@ export function Ask({ initial, onClose }: { initial: string; onClose: () => void
   const cited = (ans?.cites ?? []).map((id) => k.shipments.get(id)).filter((s): s is NonNullable<typeof s> => !!s);
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 pt-[8vh]" onClick={onClose}>
-      <div className="flex max-h-[84vh] w-[min(720px,96vw)] flex-col overflow-hidden rounded-[6px] border border-line bg-raise shadow-2xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Ask the OS">
+      <div className="flex max-h-[84vh] w-[min(720px,96vw)] flex-col overflow-hidden rounded-[6px] border border-line bg-raise shadow-2xl" onClick={(e) => e.stopPropagation()} ref={dialog} tabIndex={-1} aria-modal="true" role="dialog" aria-label="Ask the OS">
         <form
           className="flex items-center gap-2 border-b border-line px-3"
           onSubmit={(e) => {

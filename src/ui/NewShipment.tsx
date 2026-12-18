@@ -3,7 +3,7 @@ import { useKernel } from '@/kernel/kernel';
 import { CLIENTS, LOC, LOCATIONS, MODE_LABEL, PARTIES } from '@/kernel/ref';
 import { REF_NAMES, checkNewShipment, legEnd, stepsInPast, type NewLeg, type NewShipment as Input } from '@/kernel/work';
 import type { Mode } from '@/kernel/types';
-import { Btn, cx } from './bits';
+import { Btn, cx, useDialog } from './bits';
 import { LinesEditor, toPlanLines, type LineForm } from './Stock';
 
 const H = 36e5;
@@ -33,6 +33,7 @@ const crossBorder = (a: string, b: string) => !!LOC[a] && !!LOC[b] && LOC[a].cou
 
 /** Register a shipment that is already moving, or about to: the direct way into the live book. */
 export function NewShipment({ onClose, onCreated }: { onClose: () => void; onCreated: (id: string) => void }) {
+  const dialog = useDialog(onClose); // focus stays inside, Escape closes, focus returns (#347)
   const k = useKernel();
   const start = Math.ceil((Date.now() + 4 * H) / H) * H;
   const blank = (mode: Mode, from = '', depart = start): LegForm => ({ mode, partyId: '', from, to: '', depart: toLocal(depart), arrive: toLocal(depart + TYPICAL_H[mode] * H), customs: false, carrierRef: '' });
@@ -86,7 +87,7 @@ export function NewShipment({ onClose, onCreated }: { onClose: () => void; onCre
 
   return (
     <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/35 p-4 md:p-8" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-label="New shipment" className="w-full max-w-[920px] rounded-[6px] border border-line bg-panel shadow-xl">
+      <div ref={dialog} tabIndex={-1} aria-modal="true" role="dialog" aria-label="New shipment" className="w-full max-w-[920px] rounded-[6px] border border-line bg-panel shadow-xl">
         <div className="flex items-start justify-between border-b border-line px-5 py-3">
           <div>
             <h2 className="text-[16px] font-semibold">New shipment</h2>
