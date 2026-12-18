@@ -4,7 +4,7 @@
 // and carries the range its value could plausibly lie in, so a small or lucky sample is not read as a
 // result. The explorer, the dashboard tiles and the client report all read from this catalogue.
 import type { ExceptionState, Mode, ShipmentState } from './types';
-import { conv, type LegContract } from './audit';
+import { conv, type InvoiceState, type LegContract } from './audit';
 import type { LoadState, OrderState } from './orders';
 import { CLIENT, LOC, MODE_LABEL, PARTY } from './ref';
 import { CHECK_DEFINITION } from './decisioncheck';
@@ -152,6 +152,13 @@ export function rateText(k: number, n: number): string {
   const [lo, hi] = wilson(k, n);
   const p = (v: number) => Math.round(v * 100);
   return `${p(k / n)}% (${k} of ${n}; likely range ${p(lo)} to ${p(hi)}%)`;
+}
+/** Invoices whose every line matched contract and events when it arrived, with no override, tolerance or hold: a tax line passed through counts as matched, an accepted line does not. */
+export function invoicesMatched(invoices: readonly InvoiceState[]): { k: number; n: number; value: number | null; lo: number; hi: number } {
+  const n = invoices.length;
+  const k = invoices.filter((i) => i.matches.length > 0 && i.matches.every((m) => m.status === 'ok' || m.status === 'pass' || m.status === 'under')).length;
+  const [lo, hi] = wilson(k, n);
+  return { k, n, value: n ? k / n : null, lo, hi };
 }
 /** Range for a median from the order statistics around it (distribution-free). */
 export function medianRange(s: number[]): [number, number] | null {
@@ -355,6 +362,7 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   slotting: { name: 'Slotting', definition: "Where each item sits in a site's racks: every bay at two levels, the floor and an upper level for items up to 20 kg a unit (an item whose weight is not known stays on the floor), one item per location. Picks a day are the item's recent dispatch rate at 12 units a line. The proposal puts the busiest items nearest, and an item's most frequent partner (when the two share at least a fifth of its orders) in the next location. Walking per order is out to its furthest item and back, over the site's own orders of the last 90 days: an estimate. Where no slotting is recorded, items are assumed in item-code order from the nearest location." },
   warehouseTwin: { name: 'Warehouse twin', definition: "A simulation of one day at a site, minute by minute: trucks unloaded at docks into staging, pallets put away, order lines picked, orders packed and loaded onto outbound trucks by their cut-off. People work a step only while rostered on it; a truck being unloaded or loaded holds a dock; staging holds received pallets until put away and packed orders until loaded, and when full it stops unloading and packing. Handling times are the site's own where entered, typical figures otherwise, and vary by up to a fifth either way. The day's volume comes from the site's stock records (12 units an order line, 48 units an inbound pallet), or typical volumes where the records give under 200 lines a day. Each figure is the middle of 30 runs with the 10% to 90% range across them. The bottleneck is the step where work piles up most, in hours of that step's work. Simulated, never measured." },
   excOpened: { name: 'Exceptions opened', definition: 'Exceptions whose clock started inside the period, on any shipment in scope, delivered or not. The time to resolve is the median from opening to a person marking it resolved.' },
+  invoicesMatched: { name: 'Matched first time', definition: 'Share of carrier invoices received whose every line matched the contract and the events on arrival: within tolerance, under the contracted amount, or tax passed through. A line accepted by a person, a duplicate, a charge without evidence or any overbilled line means the invoice was not matched first time. The range is a 95% Wilson interval.' },
   overbilled: { name: 'Overbilling caught', definition: 'The amount by which carrier invoices received in the period exceeded the contracted amount, as found by freight audit. Recovered is the part carriers have since credited or corrected.' },
   followedPlan: { name: 'Followed the plan', definition: 'Delivered shipments on which every planned step was reported, in the planned order, with no further delay announced, no disruption recorded and no intervention made. Proof of delivery arriving after delivery does not count against it. For a carrier, the same test is applied to each leg it carried.' },
   delayAnnounced: { name: 'Further delay announced', definition: 'A revised time for a step that is later than the shipment was already running by more than the standard delay limit for the mode: 24 hours at sea and in a warehouse, 6 hours by air, 4 hours by road. Repeating a delay already known does not count again.' },
