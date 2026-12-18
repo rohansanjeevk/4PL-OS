@@ -7,7 +7,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { ALLOWED_HOSTS } from './bundle-hosts.mjs';
+import { ALLOWED_HOSTS, LINK_ONLY_HOSTS } from './bundle-hosts.mjs';
 
 const dir = process.argv[2] ?? 'artifact';
 if (!existsSync(join(dir, 'index.html'))) {
@@ -56,7 +56,8 @@ for (const f of have) {
   // Addresses that only appear as text (XML namespaces, React error links) are not requests;
   // flag only those used as a script or stylesheet source in code.
   for (const m of text.matchAll(/\.(?:src|href)\s*=\s*["'`]https?:\/\/([a-z0-9.-]+)/gi)) {
-    if (!ALLOWED_HOSTS.includes(m[1].toLowerCase())) problems.push(`${f} loads from ${m[1]}`);
+    const host = m[1].toLowerCase();
+    if (!ALLOWED_HOSTS.includes(host) && !LINK_ONLY_HOSTS.includes(host)) problems.push(`${f} loads from ${m[1]}`);
   }
 }
 
