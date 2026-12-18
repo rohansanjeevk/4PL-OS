@@ -2,6 +2,17 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Excel import and export (#317) (2026-12-18, agent team)
+
+Closes #317.
+
+- Intake → Orders, rates and scorecards imports client order files, rate cards and carrier scorecards from Excel (.xlsx) or CSV. The OS guesses the column mapping from the header names (PO number, Customer, Ship from and so on), a person can change it, and every problem is listed with its spreadsheet row; the rows that pass are written through the existing paths: `createOrders(…, 'csv')`, `publishCards` (`RATECARD_PUBLISHED`, admins only) and a new `CARRIER_SCORECARD_IMPORTED` event. In the sandbox, sample files try each kind.
+- The carrier's own figures from a scorecard are shown on Analytics → Carriers beside the computed score ("Carrier's own on time" and in each carrier's breakdown), with a range from the shipment count the carrier gave (none without one); they are never added to the score.
+- The importer reads cell values, not what the number format shows (a rate of 3.215 shown as 3.22 imports as 3.215).
+- Export to Excel on the orders list, rate cards, carrier scorecards and the client portal's shipments. Numbers are written as numbers with number formats, dates as dates (UTC), with column widths and a filter; four lines on top say what the table is, whether it is simulated and when it was exported. A client's workbook drops internal columns and any column about margin, revenue, profit or cost, whatever the screen passes. An exported rate card sheet imports again as the next version; rates for equipment a rate sheet leaves out are kept from the current card, and the preview says which.
+- The order CSV import now shares the parser (`readOrders`) and lists every problem, not the first six.
+- SheetJS moves from npm `xlsx` 0.18.5 (prototype pollution and ReDoS advisories, and the OS now reads uploaded files with it) to 0.20.3 from SheetJS's own tarball URL (`cdn.sheetjs.com`, Apache-2.0); it is loaded on demand, as its own file (about 490 kB, 160 kB compressed), the first time a spreadsheet is read or written.
+- New `kernel/sheets.ts`, `ui/SheetImport.tsx`, `ui/xlsx.tsx`. Tests: `tests/logic/sheettest.ts`, `tests/browser/sheets.spec.ts`.
 ## Lanes map on a bundled basemap (#316) (2026-12-18, agent team)
 
 Closes #316.

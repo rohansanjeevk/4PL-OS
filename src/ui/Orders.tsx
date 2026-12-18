@@ -11,9 +11,11 @@ import { LoadingView } from './Loading';
 import { Btn, cx, Empty, ModeIcon } from './bits';
 import { CLIENTS, CLIENT, LOC, LOCATIONS, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
 import { CARBON_PRICE_DEFAULT, fmtKg } from '@/kernel/carbon';
-import { activeWeights, buildEquipment, clientByText, fmtMoney, loadCost, ORDER_CSV_HEADERS, rankLeg, sampleOrders, TENDER_WINDOW_H, type LoadState, type Order, type OrderState, type Ranked, type TenderState, type Weights } from '@/kernel/orders';
+import { activeWeights, buildEquipment, fmtMoney, loadCost, ORDER_CSV_HEADERS, rankLeg, sampleOrders, TENDER_WINDOW_H, type LoadState, type Order, type OrderState, type Ranked, type TenderState, type Weights } from '@/kernel/orders';
 import { laneById, laneDuration, lanesFor, PROFILES, profileLabel } from '@/kernel/sim';
-import { parseCsv, parseWhen, resolveLocation } from '@/kernel/intake';
+import { parseCsv, parseWhen } from '@/kernel/intake';
+import { guessMapping, orderSheet, readOrders } from '@/kernel/sheets';
+import { ExportXlsx } from './xlsx';
 import { AiError, classifyTenderReply, gmailCreateDraft } from '@/kernel/ai';
 import { abs, day, dur, rel } from './format';
 import { hash } from '@/kernel/ids';
@@ -116,6 +118,7 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
         </div>
         <Btn kind="line" disabled={!k.canWrite} onClick={() => setCreating(true)}>New order</Btn>
         <Btn kind="line" disabled={!k.canWrite} onClick={() => setImporting(true)}>Import CSV</Btn>
+        <ExportXlsx spec={() => orderSheet(list, k.workspace === 'sandbox')} />
         <Btn disabled={!k.canWrite || busy || !k.canSimulate} title={k.canSimulate ? undefined : 'Sample data is for the sandbox only'} onClick={async () => { setBusy(true); try { await k.createOrders(sampleOrders(10, Date.now(), Math.floor(Math.random() * 1e9)), 'sim'); } finally { setBusy(false); } }}>
           + 10 sample orders
         </Btn>
@@ -521,45 +524,8 @@ function ImportOrders({ onClose }: { onClose: () => void }) {
   const parsed = useMemo(() => {
     if (!text.trim()) return null;
     const rows = parseCsv(text);
-    const h = rows[0]?.map((x) => x.toLowerCase().replace(/[^a-z]/g, '')) ?? [];
-    const col = (n: string) => h.indexOf(n.toLowerCase().replace(/[^a-z]/g, ''));
-    const need = ['PO', 'Client', 'Origin', 'Destination', 'Ready', 'Required', 'Weight kg', 'Volume cbm'];
-    const missing = need.filter((n) => col(n) < 0);
-    if (missing.length) return { orders: [] as Order[], errors: [`Missing columns: ${missing.join(', ')}`] };
-    const by = new Map<string, { o: Order; err: string[] }>();
-    const errors: string[] = [];
-    rows.slice(1).forEach((r, i) => {
-      const g = (n: string) => (col(n) >= 0 ? r[col(n)] ?? '' : '');
-      const po = g('PO').trim();
-      if (!po) return;
-      const clientId = clientByText(g('Client'));
-      const origin = resolveLocation(g('Origin'));
-      const destination = resolveLocation(g('Destination'));
-      const readyAt = origin ? parseWhen(g('Ready'), LOC[origin].tz) : undefined;
-      const requiredAt = destination ? parseWhen(g('Required'), LOC[destination].tz) : undefined;
-      const w = Number(g('Weight kg')), v = Number(g('Volume cbm'));
-      const line = { sku: g('SKU'), description: g('Description'), qty: Number(g('Qty')) || 1, weightKg: w || 0, volumeCbm: v || 0 };
-      const ex = by.get(po);
-      if (ex) {
-        ex.o.lines.push(line);
-        ex.o.weightKg += line.weightKg;
-        ex.o.volumeCbm = +(ex.o.volumeCbm + line.volumeCbm).toFixed(1);
-        return;
-      }
-      const err: string[] = [];
-      if (!clientId) err.push(`row ${i + 2}: unknown client "${g('Client')}"`);
-      if (!origin || !destination) err.push(`row ${i + 2}: unknown place`);
-      if (origin && destination && !lanesFor(origin, destination).length) err.push(`row ${i + 2}: no lane ${LOC[origin].name} → ${LOC[destination].name}`);
-      if (!readyAt || !requiredAt) err.push(`row ${i + 2}: unreadable date`);
-      by.set(po, { o: { id: `O${hash(`csv:${po}`).slice(0, 9).toUpperCase()}`, ref: po, clientId: clientId ?? '', origin: origin ?? '', destination: destination ?? '', readyAt: readyAt ?? 0, requiredAt: (requiredAt ?? 0) + 18 * 3600_000, incoterm: g('Incoterm') || 'DAP', lines: [line], weightKg: line.weightKg, volumeCbm: line.volumeCbm }, err });
-    });
-    const ok: Order[] = [];
-    for (const { o, err } of by.values()) {
-      if (k.orders.has(o.id)) errors.push(`${o.ref} already exists`);
-      else if (err.length) errors.push(...err);
-      else ok.push(o);
-    }
-    return { orders: ok, errors };
+    const r = readOrders(rows, guessMapping(rows[0] ?? [], 'orders'), k.orders);
+    return { orders: r.orders, errors: r.errors.map((e) => (e.row > 1 ? `row ${e.row}: ${e.msg}` : e.msg)) };
   }, [text, k.orders]);
 
   const sample = () => {
@@ -590,9 +556,9 @@ function ImportOrders({ onClose }: { onClose: () => void }) {
         {parsed && (
           <div className="text-[12.5px]">
             <span className="font-medium">{parsed.orders.length} orders ready.</span>
-            {parsed.errors.slice(0, 6).map((e) => (
+            {parsed.errors.length > 0 && <div className="mt-1 max-h-32 overflow-y-auto">{parsed.errors.map((e) => (
               <div key={e} className="text-red">{e}</div>
-            ))}
+            ))}</div>}
           </div>
         )}
       </div>
