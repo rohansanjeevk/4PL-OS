@@ -27,8 +27,6 @@ export interface Lane {
   /** the clients that ship on it; empty or absent means any client */
   clients?: string[];
 }
-/** The event an admin writes from Master data → Lanes. A removed lane leaves lists; old loads keep its name. */
-export type LaneEvent = { type: 'REF_LANE_SET'; lane: Lane; removed?: boolean };
 
 export function legMilestones(t: LaneLeg, start: number, isLast: boolean): { ms: PlannedMilestone[]; end: number } {
   const ms: PlannedMilestone[] = [];

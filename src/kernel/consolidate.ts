@@ -101,7 +101,7 @@ export function findConsolidations(orders: Iterable<OrderState>, cards: Map<stri
   const out: Candidate[] = [];
   for (const [k, list] of by) {
     if (list.length < 2) continue;
-    const laneId = lanesFor(list[0].origin, list[0].destination)[0]?.id;
+    const laneId = lanesFor(list[0].origin, list[0].destination, list[0].clientId)[0]?.id;
     if (!laneId) continue;
     list.sort((a, b) => a.readyAt - b.readyAt || a.id.localeCompare(b.id));
     const used = new Set<string>();

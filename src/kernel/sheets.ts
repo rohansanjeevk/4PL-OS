@@ -216,7 +216,7 @@ export function readOrders(rows: string[][], m: SheetMapping, existing: { has: (
     if (!clientId) err.push({ row, msg: `unknown client "${g('client')}"` });
     if (!origin) err.push({ row, msg: `unknown place "${g('origin')}"` });
     if (!destination) err.push({ row, msg: `unknown place "${g('destination')}"` });
-    if (origin && destination && !lanesFor(origin, destination).length) err.push({ row, msg: `no lane ${LOC[origin].name} → ${LOC[destination].name}` });
+    if (origin && destination && !lanesFor(origin, destination, clientId).length) err.push({ row, msg: `no lane ${LOC[origin].name} → ${LOC[destination].name}` });
     if (origin && !readyAt) err.push({ row, msg: `unreadable ready date "${g('ready')}"` });
     if (destination && !requiredAt) err.push({ row, msg: `unreadable required date "${g('required')}"` });
     by.set(po, {

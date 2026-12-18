@@ -40,7 +40,7 @@ import { predict as predictLearned, projectLearned } from './learneta';
 import type { RuleHit } from './rules';
 import { sources } from './sources';
 import { applyReference, type Client, type CustomRef, type Location, type Party } from './ref';
-import { applyLanes, laneErrors, type Lane } from './lanes';
+import { applyLanes, laneById, laneErrors, laneServes, type Lane } from './lanes';
 import { creditErrors, draftInvoice, projectBilling, revenueFor, type BillRow, type ClientInvoiceState, type ClientRate } from './billing';
 import { invoiceLines as returnInvoiceLines, projectGoodsReturns } from './returns';
 import { conv } from './audit';
@@ -1324,6 +1324,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       const t = Date.now();
       const os = orderIds.map((id) => ord.orders.get(id)!).filter(Boolean);
       const clientId = oneClient(os); // one client per load (#106)
+      const lane = laneById(laneId);
+      if (!lane || !laneServes(lane, clientId)) throw new Error('That lane is not in the lane book for this client.'); // #370
       const wt = os.reduce((a, o) => a + o.weightKg, 0);
       const vol = os.reduce((a, o) => a + o.volumeCbm, 0);
       const d = new Date(t);

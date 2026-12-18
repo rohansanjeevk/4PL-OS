@@ -108,7 +108,7 @@ export function LaneBook() {
               <span className="tnum w-12 pb-1.5 text-muted">Leg {i + 1}</span>
               <label className="text-muted">
                 Mode
-                <select className={cx(field, 'mt-0.5 block')} value={l.mode} onChange={(e) => setLeg(i, { mode: e.target.value as Mode, customs: false })}>
+                <select aria-label="Mode" className={cx(field, 'mt-0.5 block')} value={l.mode} onChange={(e) => setLeg(i, { mode: e.target.value as Mode, customs: false })}>
                   {LANE_MODES.map((m) => (
                     <option key={m} value={m}>
                       {MODE_LABEL[m]}
@@ -118,7 +118,7 @@ export function LaneBook() {
               </label>
               <label className="text-muted">
                 {l.mode === 'warehouse' ? 'Site' : 'From'}
-                <select className={cx(field, 'mt-0.5 block w-48')} value={l.from} onChange={(e) => setLeg(i, { from: e.target.value })}>
+                <select aria-label={l.mode === 'warehouse' ? 'Site' : 'From'} className={cx(field, 'mt-0.5 block w-48')} value={l.from} onChange={(e) => setLeg(i, { from: e.target.value })}>
                   <option value="">Choose a place</option>
                   {places.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -130,7 +130,7 @@ export function LaneBook() {
               {l.mode !== 'warehouse' && (
                 <label className="text-muted">
                   To
-                  <select className={cx(field, 'mt-0.5 block w-48')} value={l.to} onChange={(e) => setLeg(i, { to: e.target.value })}>
+                  <select aria-label="To" className={cx(field, 'mt-0.5 block w-48')} value={l.to} onChange={(e) => setLeg(i, { to: e.target.value })}>
                     <option value="">Choose a place</option>
                     {places.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -142,7 +142,7 @@ export function LaneBook() {
               )}
               <label className="text-muted">
                 {l.mode === 'warehouse' ? 'Hours in store' : 'Transit hours'}
-                <input className={cx(field, 'tnum mt-0.5 block w-24')} inputMode="decimal" value={l.hours} onChange={(e) => setLeg(i, { hours: e.target.value })} placeholder="e.g. 360" />
+                <input aria-label={l.mode === 'warehouse' ? 'Hours in store' : 'Transit hours'} className={cx(field, 'tnum mt-0.5 block w-24')} inputMode="decimal" value={l.hours} onChange={(e) => setLeg(i, { hours: e.target.value })} placeholder="e.g. 360" />
               </label>
               {(l.mode === 'ocean' || l.mode === 'air') && (
                 <label className="flex items-center gap-1 pb-1.5 text-muted">
