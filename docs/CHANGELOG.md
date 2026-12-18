@@ -31,6 +31,10 @@ Closes #274. The hosted site lost its data on Dec 18 when the 1,000-row events l
 - Fix: a refusal from row-level security was mapped twice and showed as "unavailable"
 - `storeloadtest`: 23 assertions
 
+## 3D loading browser test no longer depends on the random sample (2026-12-18, agent team)
+
+Closes #297. The test waits for all 32 sample orders, then tries the container and truck groups in turn until one has a 3D plan; a skipped group must say it is over the 2,000-package limit.
+
 ## Ranges in the client report pack (2026-12-18, agent team)
 
 #285: every on-time rate in the client report pack (headline, weekly, carriers) shows its count and likely range through `rateText` in `kernel/metrics.ts`; `ratetexttest`.
