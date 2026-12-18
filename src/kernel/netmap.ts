@@ -2,9 +2,10 @@
 // GeoJSON for the MapLibre map under Network → Lanes map. Lanes come from the legs of the shipments this store
 // tracks and, where the kernel has loaded it through sources.network, the wider network panel. Sea lanes follow
 // the same straits and canals as the globe (geo.ts route()). No reference number, vessel or time is drawn: only
-// where things are and which ways they travel.
+// where things are and which ways they travel. A site's close-up (#333) frames one port, airport, DC or customer
+// site with the lanes in and out of it and the shipments there now.
 import { LOC, LOCATIONS, type Location } from './ref';
-import { route, type V3 } from './geo';
+import { route, whereIs, type V3 } from './geo';
 import type { Mode, ShipmentState } from './types';
 
 export interface MapSite {
@@ -173,4 +174,70 @@ export function mapBounds(m: NetMap): [[number, number], [number, number]] {
     n = Math.max(n, y);
   }
   return [[w - 4, Math.max(-80, s - 4)], [e + 4, Math.min(85, n + 4)]];
+}
+
+/** Half the narrowest span, in degrees, a close-up frames around a site: the 1:110m coastline cannot stand more zoom. */
+export const CLOSE_MIN_HALF = 1.5;
+/** Half the span around a site with no road legs. */
+export const CLOSE_LONE_HALF = 4;
+
+export interface SiteCloseUp {
+  site: MapSite;
+  /** lanes that end at the site, busiest first */
+  arriving: MapLane[];
+  /** lanes that start at the site, busiest first */
+  leaving: MapLane[];
+  /** tracked shipments at the site now (waiting between legs or in the warehouse), by id */
+  here: string[];
+  /** tracked shipments moving on a leg that ends at the site, by id */
+  coming: string[];
+  /** [[west, south], [east, north]]: the site and the far ends of its road legs (first and last mile) */
+  bounds: [[number, number], [number, number]];
+}
+
+/**
+ * One site close up: the lanes in and out of it and the tracked shipments there now or on the way in, placed by
+ * geo.ts whereIs() from milestone times, as the globe places them. The frame takes in the road legs (first and
+ * last mile) and leaves the long sea and air lanes running off the edge. Null for a site the map does not have.
+ */
+export function siteCloseUp(m: NetMap, tracked: Iterable<ShipmentState>, siteId: string, now: number): SiteCloseUp | null {
+  const site = m.sites.find((x) => x.id === siteId);
+  if (!site) return null;
+  const arriving = m.lanes.filter((l) => l.to === siteId);
+  const leaving = m.lanes.filter((l) => l.from === siteId);
+  const here: string[] = [];
+  const coming: string[] = [];
+  for (const s of tracked) {
+    if (s.actualDelivery) continue;
+    const w = whereIs(s, now);
+    if (!w) continue;
+    if (!w.moving && w.loc === siteId) here.push(s.id);
+    else if (w.moving && s.legs.find((l) => l.seq === w.legSeq)?.to === siteId) coming.push(s.id);
+  }
+  here.sort();
+  coming.sort();
+  let wx = site.lon, ex = site.lon, sy = site.lat, ny = site.lat;
+  const road = [...arriving, ...leaving].filter((l) => l.mode === 'road');
+  for (const l of road)
+    for (const [x0, y] of l.path) {
+      // the path may be unwrapped by a turn; bring it back beside the site
+      let x = x0;
+      while (x - site.lon > 180) x -= 360;
+      while (x - site.lon < -180) x += 360;
+      wx = Math.min(wx, x);
+      ex = Math.max(ex, x);
+      sy = Math.min(sy, y);
+      ny = Math.max(ny, y);
+    }
+  const half = road.length ? CLOSE_MIN_HALF : CLOSE_LONE_HALF;
+  const cx = (wx + ex) / 2, cy = (sy + ny) / 2;
+  const hx = Math.max(half, (ex - wx) / 2 + 0.5), hy = Math.max(half, (ny - sy) / 2 + 0.5);
+  return {
+    site,
+    arriving,
+    leaving,
+    here,
+    coming,
+    bounds: [[r2(cx - hx), r2(Math.max(-80, cy - hy))], [r2(cx + hx), r2(Math.min(85, cy + hy))]],
+  };
 }

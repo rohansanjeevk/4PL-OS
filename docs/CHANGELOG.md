@@ -25,6 +25,9 @@ Closes #315.
 - **Sizes, none on the first screen:** the model 21.9 MiB, the runtime's WebAssembly 14.2 MiB, its script and loader 77 KB, the vocabulary 226 KB. The artifact folder's vendored files grow from 12.1 MB to 48.5 MB.
 - The model's bytes come from the npm package `@clay-design-system/embeddings` 0.24.1 (its Node runtime is dropped by a `pnpm-workspace.yaml` override); `scripts/vendor.mjs` refuses them unless their SHA-256 matches the file Hugging Face publishes for Xenova/all-MiniLM-L6-v2 (`onnx/model_int8.onnx`).
 - Tests: `tests/logic/meaningtest.ts` (runs the real model under Node: a paraphrase with no shared word is found), `tests/logic/learnedetatest.ts`, `tests/browser/smallmodels.spec.ts`.
+## Lanes map: a site close up (#333) (2026-12-18, agent team)
+
+Closes #333. Pick a port, airport, DC or customer site on Network → Lanes map (on the map or in the new list of sites in use): the map frames it with its road legs (first and last mile), dims the lanes that do not touch it, and the panel lists the shipments there now and on the way in (placed from milestone times, as on the globe) and its lanes in and out. Pure `siteCloseUp` in `kernel/netmap.ts`. No yard layout or stop routing: the app holds neither, so they are not drawn.
 ## Tests for money: invoice charge codes, FX, accruals (#338) (2026-12-18, agent team)
 
 Closes #338. New asserting `tests/logic/moneytest.ts` (charge codes, finance FX rates, contract cost, accruals, the range on a median, the client's Excel download). `chargeFromText` no longer reads "airport storage" as port demurrage, or "repair", "chair", "database" and "dock" lines as base freight or documents. #338 lists the kernel engines still without asserting tests.
