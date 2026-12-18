@@ -29,6 +29,7 @@ import {
   Network,
   SimData,
   Future,
+  MeaningSearch,
   Loading,
 } from "./screens";
 import { Detail } from "./Detail";
@@ -257,6 +258,7 @@ export function Shell() {
   const [selected, setSelected] = useState<string | null>(null);
   const [palette, setPalette] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);
+  const [seeking, setSeeking] = useState<string | null>(null);
   const [demo, setDemo] = useState(false);
   const [creating, setCreating] = useState(false);
   const [help, setHelp] = useState(false);
@@ -637,10 +639,16 @@ export function Shell() {
         <Palette
           onClose={() => setPalette(false)}
           onAsk={(q) => setAsking(q)}
+          onMeaning={(q) => setSeeking(q)}
         />
       )}
       {asking != null && (
         <Ask initial={asking} onClose={() => setAsking(null)} />
+      )}
+      {seeking != null && (
+        <Loading>
+          <MeaningSearch initial={seeking} onClose={() => setSeeking(null)} />
+        </Loading>
       )}
       {creating && (
         <NewShipment

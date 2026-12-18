@@ -13,7 +13,7 @@ interface Item {
   run: () => void;
 }
 
-export function Palette({ onClose, onAsk }: { onClose: () => void; onAsk?: (q: string) => void }) {
+export function Palette({ onClose, onAsk, onMeaning }: { onClose: () => void; onAsk?: (q: string) => void; onMeaning?: (q: string) => void }) {
   const k = useKernel();
   const ui = useUi();
   const [q, setQ] = useState('');
@@ -67,8 +67,10 @@ export function Palette({ onClose, onAsk }: { onClose: () => void; onAsk?: (q: s
     const c = t ? cmds.filter((x) => x.label.toLowerCase().includes(t)) : cmds;
     const question = q.trim().endsWith('?') || q.trim().split(/\s+/).length >= 3;
     const ask: Item[] = onAsk ? [{ id: 'ask', group: 'Ask the OS', label: t ? `Ask: “${q.trim()}”` : 'Ask a question about your shipments', run: () => onAsk(q.trim()) }] : [];
-    return question ? [...ask, ...ships, ...c] : [...ships, ...c, ...ask];
-  }, [q, k, ui, onAsk]);
+    // search by meaning (#315): shipments, exceptions and past cases, by what the words mean
+    const seek: Item[] = onMeaning ? [{ id: 'meaning', group: 'Search by meaning', label: t ? `Search by meaning: “${q.trim()}”` : 'Search shipments, exceptions and past cases by meaning', run: () => onMeaning(q.trim()) }] : [];
+    return question ? [...ask, ...seek, ...ships, ...c] : [...ships, ...c, ...ask, ...seek];
+  }, [q, k, ui, onAsk, onMeaning]);
 
   useEffect(() => setI(0), [q]);
   const go = (it?: Item) => {
