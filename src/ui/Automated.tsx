@@ -5,9 +5,6 @@ import { STEP_LABEL, type TwinResult, type WhSetup } from '@/kernel/whtwin';
 import { ENGINE, RUNS, goodsToPersonSpec, liveSim, optionsFrom, partName, runAutomated, type AutoOptions, type AutoResult, type Figure } from '@/kernel/flowsim';
 import { Btn, cx } from './bits';
 import { AutoWhatIfPanel } from './AutomatedWhatIf';
-// Loaded statically so openflow3d's optional dynamic imports resolve inside the one-file artifact (see src/stubs/unused.ts).
-import * as optionalLoaders from '../stubs/unused';
-void optionalLoaders;
 
 const input = 'h-7 w-[64px] rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
 const VIEWS = [

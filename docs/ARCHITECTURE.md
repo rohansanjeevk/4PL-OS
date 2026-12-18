@@ -124,6 +124,11 @@ inputs (seams) ──> events ──> projections ──> apps
 `MyWork`, `NewShipment`, `Setup` (first run of Live, master data), `Intake`, `Network`, `SimData`, `Orders`, `Audit`, `Analytics` (with `Explore` and `Explain`), `Evolution`. `Demo.tsx` and `demoBus.ts`
 drive the guided demo by sending commands to the apps. Shared pieces are in `bits.tsx` and `format.ts`.
 
+Apps other than Overview and Shipments load on demand (#309): `screens.tsx` wraps each in `lazy()`, so the
+artifact build gives each its own file, fetched the first time the screen is opened. A new top-level app goes
+there. The artifact is the folder `artifact/`; every reference in it is relative because Claude serves it
+under a sub-path.
+
 ## Workspaces
 
 One store holds two books. `put` stamps every event written in the live workspace with `ws: 'live'`; the

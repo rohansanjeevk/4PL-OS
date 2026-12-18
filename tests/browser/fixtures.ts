@@ -1,13 +1,15 @@
-// Shared set-up for the browser tests: opens bundle.html from disk, answers the few allowed outside
+// Shared set-up for the browser tests: serves the artifact folder (pnpm build:artifact) over HTTP under a sub-path,
+// as Claude does, opens it, answers the few allowed outside
 // requests locally (so no test depends on the network), stops the globe animating, and collects
 // page errors and console errors so a test can assert there were none.
 import { test as base, expect, type Page } from '@playwright/test';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { ALLOWED_HOSTS } from '../../scripts/bundle-hosts.mjs';
+import { startServer } from '../../scripts/serve-artifact.mjs';
 
-export const BUNDLE_PATH = resolve(process.env.BUNDLE ?? 'bundle.html');
+/** The artifact folder; ARTIFACT=path/to/folder tests another copy. */
+export const ARTIFACT_DIR = resolve(process.env.ARTIFACT ?? 'artifact');
 
 export interface App {
   page: Page;
@@ -24,8 +26,10 @@ export async function prepare(page: Page, url: string): Promise<App> {
     if (m.type() === 'error') errors.push(`console: ${m.text().slice(0, 300)}`);
   });
   await page.addInitScript('window.__GLOBE_STATIC = true;');
+  const own = new URL(url).origin;
   await page.route(/^https?:\/\//, (route) => {
     const u = route.request().url();
+    if (u.startsWith(own + '/')) return route.continue();
     outside.push(u);
     const host = new URL(u).hostname;
     if (ALLOWED_HOSTS.includes(host)) {
@@ -41,10 +45,23 @@ export async function prepare(page: Page, url: string): Promise<App> {
   return { page, errors, outside, open };
 }
 
-export const test = base.extend<{ app: App }>({
-  app: async ({ page }, use) => {
-    if (!existsSync(BUNDLE_PATH)) throw new Error(`${BUNDLE_PATH} not found: run pnpm build:artifact first`);
-    await use(await prepare(page, pathToFileURL(BUNDLE_PATH).href));
+/** Serves a folder for the length of one worker's tests. */
+export async function serve(dir: string) {
+  if (!existsSync(resolve(dir, 'index.html'))) throw new Error(`${dir}/index.html not found: run pnpm build:artifact first`);
+  return startServer(dir);
+}
+
+export const test = base.extend<{ app: App }, { site: { url: string; requests: string[] } }>({
+  site: [
+    async ({}, use) => {
+      const s = await serve(ARTIFACT_DIR);
+      await use(s);
+      await s.close();
+    },
+    { scope: 'worker' },
+  ],
+  app: async ({ page, site }, use) => {
+    await use(await prepare(page, site.url + 'index.html'));
   },
 });
 export { expect };

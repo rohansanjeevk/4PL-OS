@@ -1,7 +1,7 @@
 {
   "name": "4pl-os",
   "private": true,
-  "version": "0.71.0",
+  "version": "0.72.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,7 +9,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.app.json --noEmit",
-    "build:artifact": "rm -rf dist bundle.html && parcel build index.html --dist-dir dist --no-source-maps && html-inline dist/index.html > bundle.html",
+    "build:artifact": "rm -rf dist-artifact artifact .parcel-cache && parcel build index.html --dist-dir artifact --public-url ./ --no-source-maps --no-cache",
     "check": "node scripts/check.mjs",
     "test": "vitest run",
     "test:browser": "playwright test",
@@ -19,7 +19,8 @@
     "typecheck:server": "tsc -p tsconfig.server.json",
     "typecheck:tests": "tsc -p tsconfig.tests.json --noEmit",
     "build:worker": "node scripts/build-worker.mjs",
-    "deploy:worker": "node scripts/build-worker.mjs && pnpm dlx supabase@3.6.0 functions deploy worker act pod sensors --use-api"
+    "deploy:worker": "node scripts/build-worker.mjs && pnpm dlx supabase@3.6.0 functions deploy worker act pod sensors --use-api",
+    "serve:artifact": "node scripts/serve-artifact.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "~1.20.0",
@@ -101,12 +102,7 @@
   },
   "alias": {
     "buffer": false,
-    "buffer/": false,
-    "three/examples/jsm/libs/meshopt_decoder.module.js": "./src/stubs/unused.ts",
-    "three/examples/jsm/loaders/DRACOLoader.js": "./src/stubs/unused.ts",
-    "three/examples/jsm/loaders/KTX2Loader.js": "./src/stubs/unused.ts",
-    "three/webgpu": "./src/stubs/unused.ts",
-    "three/examples/jsm/exporters/USDZExporter.js": "./src/stubs/unused.ts"
+    "buffer/": false
   },
   "@parcel/resolver-default": {
     "packageExports": true

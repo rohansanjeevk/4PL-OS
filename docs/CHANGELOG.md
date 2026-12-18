@@ -2,6 +2,12 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## 0.72.0 · The artifact as a folder; screens load when opened (2026-12-18)
+
+Closes #309.
+
+The Claude artifact is now a folder of files, `artifact/`, published together (up to 256 files, 32 MiB each), not one inlined HTML file. Every app but Overview and Shipments loads the first time it is opened (`src/ui/screens.tsx`), so the first screen downloads about 1.3 MB of script instead of 3.7 MB. Claude serves an artifact under a sub-path, so the build uses relative paths (`--public-url ./`); the browser tests now serve the folder the same way (`scripts/serve-artifact.mjs`) and `bundle.spec` fails on any reference that is not relative. `check:bundle` checks the folder: every file referred to is in it, the publishing limits, the allowed outside hosts, and prints what the first screen downloads. html-inline is no longer used, and the stand-ins for openflow3d's optional loaders are gone (those loaders are now files of their own, fetched only if used). Tested first with a small private multi-file artifact: module scripts, stylesheets, dynamic imports, WebAssembly and module workers all load in Claude's viewer.
+
 ## 0.71.0 · Automated warehouse: what-ifs and the worst outage (2026-12-18)
 
 Published artifact version: `1797583136-cb6e`. Closes #280.

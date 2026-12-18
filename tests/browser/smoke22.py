@@ -1,5 +1,5 @@
 import os
-BUNDLE = 'file://' + os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'bundle.html'))
+BUNDLE = os.environ.get('ARTIFACT_URL', 'http://127.0.0.1:4173/app/index.html')  # pnpm serve:artifact first
 SHOTS = os.environ.get('SHOTS', '')
 # Process map: the flow diagram draws, a path and a connection can be selected to list their shipments,
 # filters narrow it, and leaving the plan is counted per carrier.

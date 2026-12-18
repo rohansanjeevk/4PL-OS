@@ -1,42 +1,73 @@
-// Checks that bundle.html is one self-contained file, as the Claude artifact needs:
-// no script or stylesheet loaded from a file next to it, no dynamic import() chunk, and no outside
-// address other than the few listed below. Run after `pnpm build:artifact`.
-//   node scripts/check-bundle.mjs [path/to/bundle.html]
-import { readFileSync, existsSync } from 'node:fs';
+// Checks the artifact folder that `pnpm build:artifact` writes (#309), as Claude needs it:
+// - index.html at the top, at most 256 files, none over 32 MiB (the publishing limits);
+// - every file the page or its scripts refer to is in the folder, by a relative path (Claude serves the
+//   artifact under a sub-path, so "/x.js" would miss);
+// - no script or stylesheet from an outside address other than the few listed in bundle-hosts.mjs.
+//   node scripts/check-bundle.mjs [folder]
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { ALLOWED_HOSTS } from './bundle-hosts.mjs';
 
-const file = process.argv[2] ?? 'bundle.html';
-if (!existsSync(file)) {
-  console.error(`${file} not found: run pnpm build:artifact first`);
+const dir = process.argv[2] ?? 'artifact';
+if (!existsSync(join(dir, 'index.html'))) {
+  console.error(`${dir}/index.html not found: run pnpm build:artifact first`);
   process.exit(1);
 }
-const html = readFileSync(file, 'utf8');
+const MAX_FILES = 256;
+const MAX_BYTES = 32 * 1024 * 1024;
+const files = readdirSync(dir, { recursive: true }).map(String).filter((f) => statSync(join(dir, f)).isFile());
+const have = new Set(files.map((f) => f.split('\\').join('/')));
 const problems = [];
 
-for (const m of html.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']?([^"'\s>]+)/gi)) {
-  if (!m[1].startsWith('data:')) problems.push(`script loaded from ${m[1]}`);
-}
-for (const m of html.matchAll(/<link\b[^>]*>/gi)) {
-  const href = /\bhref\s*=\s*["']?([^"'\s>]+)/i.exec(m[0])?.[1];
-  if (href && !href.startsWith('data:') && !href.startsWith('#')) problems.push(`link to ${href}`);
-}
-for (const m of html.matchAll(/\bimport\(\s*["'`]([^"'`]+)["'`]\s*\)/g)) {
-  problems.push(`dynamic import of ${m[1]}`);
-}
-for (const m of html.matchAll(/["'`(]((?:\.{0,2}\/)?[\w.-]+\.[0-9a-f]{8}\.(?:js|css|mjs))["'`)]/g)) {
-  problems.push(`reference to a build chunk ${m[1]}`);
-}
-// Addresses that only appear as text (XML namespaces, React error links) are not requests;
-// flag only those used as a script or stylesheet source in code.
-for (const m of html.matchAll(/\.(?:src|href)\s*=\s*["'`]https?:\/\/([a-z0-9.-]+)/gi)) {
-  if (!ALLOWED_HOSTS.includes(m[1].toLowerCase())) problems.push(`code loads from ${m[1]}`);
+if (files.length > MAX_FILES) problems.push(`${files.length} files: at most ${MAX_FILES} can be published`);
+for (const f of files) {
+  const size = statSync(join(dir, f)).size;
+  if (size > MAX_BYTES) problems.push(`${f} is ${Math.round(size / 1048576)} MiB: at most 32 MiB a file`);
 }
 
-const kb = Math.round(html.length / 1024);
+const html = readFileSync(join(dir, 'index.html'), 'utf8');
+const first = [];
+for (const m of html.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)\s*=\s*["']?([^"'\s>]+)/gi)) {
+  const ref = m[1];
+  if (ref.startsWith('data:') || ref.startsWith('#')) continue;
+  if (/^https?:\/\//i.test(ref)) {
+    const host = new URL(ref).hostname.toLowerCase();
+    if (!ALLOWED_HOSTS.includes(host)) problems.push(`index.html loads from ${host}`);
+    continue;
+  }
+  if (ref.startsWith('/')) problems.push(`index.html refers to ${ref}: not relative`);
+  const name = ref.replace(/^\.\//, '').split(/[?#]/)[0];
+  if (!have.has(name)) problems.push(`index.html refers to ${ref}, which is not in the folder`);
+  else first.push(name);
+}
+
+// build files named in scripts and stylesheets: name.<hash>.<ext>
+const BUILT = /["'`(]((?:\.{0,2}\/)?[\w.-]+\.[0-9a-f]{8}\.(?:js|mjs|css|wasm|json|png|jpg|svg|woff2?))["'`)]/g;
+for (const f of have) {
+  if (!/\.(js|mjs|css)$/.test(f)) continue;
+  const text = readFileSync(join(dir, f), 'utf8');
+  for (const m of text.matchAll(BUILT)) {
+    const ref = m[1];
+    if (ref.startsWith('/')) problems.push(`${f} refers to ${ref}: not relative`);
+    const name = ref.replace(/^(\.\.?\/)+/, '');
+    if (!have.has(name)) problems.push(`${f} refers to ${ref}, which is not in the folder`);
+  }
+  // Addresses that only appear as text (XML namespaces, React error links) are not requests;
+  // flag only those used as a script or stylesheet source in code.
+  for (const m of text.matchAll(/\.(?:src|href)\s*=\s*["'`]https?:\/\/([a-z0-9.-]+)/gi)) {
+    if (!ALLOWED_HOSTS.includes(m[1].toLowerCase())) problems.push(`${f} loads from ${m[1]}`);
+  }
+}
+
+const kb = (n) => `${Math.round(n / 1024).toLocaleString('en')} KB`;
+const total = files.reduce((a, f) => a + statSync(join(dir, f)).size, 0);
+const start = first.reduce((a, f) => a + statSync(join(dir, f)).size, statSync(join(dir, 'index.html')).size);
 if (problems.length) {
-  console.error(`${file} (${kb} KB) is not self-contained:`);
-  for (const p of problems) console.error(`  - ${p}`);
+  console.error(`${dir}/ (${files.length} files, ${kb(total)}) is not ready to publish:`);
+  for (const p of [...new Set(problems)]) console.error(`  - ${p}`);
   process.exit(1);
 }
-console.log(`${file} (${kb} KB) is one self-contained file; outside hosts allowed: ${ALLOWED_HOSTS.join(', ')}`);
+console.log(
+  `${dir}/ is ready to publish: ${files.length} files, ${kb(total)} in all, ${kb(start)} before the first screen; outside hosts allowed: ${ALLOWED_HOSTS.join(', ')}`,
+);
