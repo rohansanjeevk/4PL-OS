@@ -2,6 +2,11 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Daily Claude budget per person raised to $5 (2026-12-18, channel thread)
+
+- The Claude proxy's default daily budget for each person is now $5 (was $2), at the owner's request. A
+  Cloudflare setting `AI_DAILY_BUDGET_USD`, if one is set, still takes precedence.
+
 ## A used-up AI budget no longer reads as a proxy failure (2026-12-18, channel thread)
 
 Closes #266.

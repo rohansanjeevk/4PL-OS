@@ -347,6 +347,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-18 · channel thread** – the proxy's default daily budget per person is $5 (was $2), at the owner's request. If `AI_DAILY_BUDGET_USD` is set in Cloudflare Pages it overrides this and must be changed or removed there. The worker's own team budget (`WORKER_DAILY_BUDGET_USD`, default $5) is separate and unchanged.
 - **2026-12-18 · channel thread** – #266 monitor incident: the 22 "failed" Claude calls on Dec 17 (20:18–23:21 UTC) were one person's daily budget refusals while Evolution ran on its own every 10 minutes. Budget refusals are no longer logged as errors. Backend tests updated but not run here (no local Supabase); worker redeploy left to the code session or owner.
 - **2026-12-18 · artifact** – #278 automated warehouse in 3D (openflow3d) under Warehouse twin. Next: #279 (automated results into our measures), #280 (what-ifs and worst cases on the automated site). #281 (VDA 5050 live feeds) is for the code session.
 - **2026-12-18 · agent team (zeta)** – #299 Warehouse twin: a what-if result no longer clears when the kernel clock ticks or an unrelated event arrives (`ui/Warehouse.tsx`). No event or API changes.

@@ -7,7 +7,7 @@
 // Rules enforced here, not in the browser:
 //   - the Claude API key, and the Supabase service-role key used for the log, stay in Cloudflare secrets
 //   - the caller must hold a valid Supabase session and belong to a team
-//   - each person has a daily budget (AI_DAILY_BUDGET_USD, default 2): a call is reserved at the most it
+//   - each person has a daily budget (AI_DAILY_BUDGET_USD, default 5): a call is reserved at the most it
 //     could cost before it runs, then settled at what it did cost; one that would go over is refused
 //   - every call is logged in ai_calls (size, tokens, estimated cost, outcome), never the prompt itself
 // With any of the required settings missing, the proxy is off and the app uses its rule-based fallbacks.
@@ -236,7 +236,7 @@ async function run(request: Request, env: Env, now: Date, at: { step: string }):
   if (!teamId) return fail(403, 'not_granted', 'You are not on a team.');
 
   const model = env.AI_MODEL ?? MODEL;
-  const limit = Math.round(Number(env.AI_DAILY_BUDGET_USD ?? '2') * 1e6);
+  const limit = Math.round(Number(env.AI_DAILY_BUDGET_USD ?? '5') * 1e6);
   const reserve = maxCost(req);
   // Reserve first, then count: two calls at once both see each other's reservation, so neither slips past.
   at.step = 'writing the call log';
