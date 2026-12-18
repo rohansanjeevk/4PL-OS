@@ -79,7 +79,7 @@ otherwise.
 | Orders, loads and tendering | Orders grouped into loads, tendered to carriers ranked on cost, on-time record, acceptance and carbon |
 | Consolidation finder | Orders that could travel together, and what that saves |
 | Container and truck loading | A packing plan per load: fill by volume, weight and floor, axle loads and balance |
-| 3D loading with handling rules | Mixed cartons and pallets packed in three dimensions, keeping this side up, fragile on top, no stacking and stacking limits by weight, with the last stop's goods loaded first; compared with the column plan, shown as a view you can turn and step through, with a loading sheet to print and simulated pallet models |
+| 3D loading with handling rules | Mixed cartons and pallets packed in three dimensions, keeping this side up, fragile on top, no stacking and stacking limits by weight, with the last stop's goods loaded first; compared with the column plan, shown as a view you can turn and step through, with a loading sheet to print and simulated pallet models. Inspect the weight and balance left on board after each delivery |
 | Load securing | For each container or truck in a packing plan: the forces the goods put on their securing by the CTU Code's accelerations for road and sea, what friction and the walls hold, and the gaps, dunnage bags, battens, straps and lashing points needed, each with the rule behind it; a checklist the loader ticks |
 | Container choice | For sea orders: what 20 ft, 40 ft, high cube and LCL cost from the contract rates, the space left over, the cheapest that fits, and a button that sets a load's container before it is tendered |
 | Lane tenders | A request for quotes per lane, bids compared on cost, service and emissions, an award a person approves |
