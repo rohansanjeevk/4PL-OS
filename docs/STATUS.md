@@ -379,6 +379,7 @@ Newest first, a few lines each: what was done, what was left, what to do next.
 - **2026-12-18 · agent team (xi)** – #336 OCR cores shipped as loader plus binary `.wasm` (`scripts/vendor.mjs`, `docscan.ts`), about 1.8 MiB off the artifact folder; both the SIMD and non-SIMD cores stay.
 - **2026-12-18 · agent team (omicron)** – #338 money tests (`moneytest`) and a fix to invoice charge codes; the issue lists the kernel engines still without asserting tests (`ai.ts` reply checks, the promotion gate, ETAs next).
 - **2026-12-18 · agent team (xi)** – #332 the shipment drawer, guided demo, Ask the OS and new-shipment form load on demand (`screens.tsx`, wrapped in `Later`); first file 1,325 KB to 1,181 KB in a Vite build. Drawers and dialogs that open on a click belong in `screens.tsx` too.
+- **2026-12-18 · agent team (xi)** – #339 trimmed DRACOLoader in `src/ui/freight` with a package.json "alias" and Vite `resolve.alias` for three's `examples/jsm/loaders/DRACOLoader.js`: every import of it (openflow3d too) gets the copy, which has no decoder for browsers without WebAssembly. Keep the two aliases in step.
 - **2026-12-18 · agent team (xi)** – #347 `useDialog(onClose)` in `bits.tsx` gives dialogs focus on open, a Tab trap, Escape that stops at the dialog, and focus back to the opener. A new dialog should use it (ref on the `role="dialog"` element, with `tabIndex={-1}` and `aria-modal="true"`). Audit's dialog still needs it; #342 was open on that file.
 - **2026-12-18 · artifact** – #326 OCR model renamed so it is served in the published artifact.
 

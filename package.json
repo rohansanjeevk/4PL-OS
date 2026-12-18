@@ -117,7 +117,8 @@
     "node:crypto": "./src/kernel/work/nodestub.ts",
     "node:fs": "./src/kernel/work/nodestub.ts",
     "node:path": "./src/kernel/work/nodestub.ts",
-    "node:url": "./src/kernel/work/nodestub.ts"
+    "node:url": "./src/kernel/work/nodestub.ts",
+    "three/examples/jsm/loaders/DRACOLoader.js": "./src/ui/freight/DRACOLoader.js"
   },
   "@parcel/resolver-default": {
     "packageExports": true

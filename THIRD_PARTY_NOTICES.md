@@ -109,6 +109,13 @@ Used by the workbench's DuckDB engine (src/kernel/duck.ts). Its engine file ship
 
 Google Draco (Apache License 2.0, https://github.com/google/draco). The original draco_wasm_wrapper.js from three 0.187.0 examples/jsm/libs/draco is shipped unchanged as src/ui/freight/decoder.txt for the classic worker. The matching WebAssembly decoder comes from three. See src/ui/freight/DRACO-LICENSE.txt.
 
+## three.js DRACOLoader, trimmed (three 0.187.0)
+
+MIT License, Copyright © 2010-2026 three.js authors. https://github.com/mrdoob/three.js
+src/ui/freight/DRACOLoader.js is a trimmed copy of examples/jsm/loaders/DRACOLoader.js. It names only the WebAssembly decoder and
+its wrapper, so the artifact folder no longer carries the decoder for browsers without WebAssembly or the glTF variant (#339).
+package.json ("alias") and vite.config.ts send every import of three's DRACOLoader to it. Its worker code is unchanged.
+
 ## MapLibre GL JS 6.22.0
 
 BSD 3-Clause License. https://github.com/maplibre/maplibre-gl-js
