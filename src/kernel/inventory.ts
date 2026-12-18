@@ -49,6 +49,8 @@ export type InventoryEvent =
   | { type: 'STOCK_ACTION_CLOSED'; actionId: string; outcome: 'moved' | 'cancelled' };
 
 export interface Inbound {
+  po?: string;
+  needBy?: number;
   sid: string;
   ref: string;
   qty: number;
@@ -201,7 +203,7 @@ export function projectInventory(events: KernelEvent[], ships: Iterable<Shipment
       const a = arrivalOf(s, fc);
       for (const l of lines) {
         const k = touch(l.site ?? s.plan.destination, l.sku, l.description);
-        const row: Inbound = { sid: s.id, ref: s.plan.ref, qty: l.qty, at: Math.max(now, a.at), basis: a.basis === 'twin' ? 'twin' : 'eta' };
+        const row: Inbound = { po: l.po, needBy: l.needBy, sid: s.id, ref: s.plan.ref, qty: l.qty, at: Math.max(now, a.at), basis: a.basis === 'twin' ? 'twin' : 'eta' };
         if (a.grid) {
           row.lo = Math.max(now, s.plannedEta + a.grid[2] * H);
           row.hi = Math.max(now, s.plannedEta + a.grid[18] * H);
@@ -285,13 +287,7 @@ export function projectInventory(events: KernelEvent[], ships: Iterable<Shipment
 export function suggest(inv: Inventory, now: number): StockAction[] {
   const out: StockAction[] = [];
   const day = new Date(now).toISOString().slice(0, 10); // an idea keeps its id for the day, so approving it twice is refused
-  // what each possible source can spare: beyond 30 days of its own use and anything already promised
-  const spare = new Map<string, number>();
-  for (const p of inv.positions) {
-    if (p.noCount || p.onHand <= 0 || p.daily == null || p.weeks < 4) continue; // a source needs a count and four weeks of history
-    const s = Math.floor(p.onHand - p.reserved - p.daily * TARGET_COVER_D);
-    if (s > 0 && (p.outInD ?? HORIZON_D) >= TARGET_COVER_D) spare.set(p.key, s);
-  }
+  const spare = spareStock(inv.positions);
   for (const p of inv.positions) {
     if (p.daily == null || p.daily <= 0 || p.outInD == null || p.outInD >= MIN_COVER_D || p.state === 'recount') continue;
     const within = p.inbound.filter((x) => (x.at - now) / D <= TARGET_COVER_D).reduce((a, x) => a + x.qty, 0);
@@ -386,4 +382,39 @@ export function sampleStock(ships: Iterable<ShipmentState>, now: number, seed = 
     { type: 'STOCK_MOVED', kind: 'dispatch', moves, note: 'Sample dispatches for practice', sample: true },
     { type: 'SITE_CAPACITY_SET', caps: [...perSite].map(([site, n], j) => ({ site, units: Math.round((n * (j % 3 === 0 ? 0.85 : 1.4)) / 50) * 50 + 50 })), sample: true },
   ];
+}
+
+function spareStock(positions: readonly Position[]) {
+  // what each possible source can spare: beyond 30 days of its own use and anything already promised
+  const spare = new Map<string, number>();
+  for (const p of positions) {
+    if (p.noCount || p.onHand <= 0 || p.daily == null || p.weeks < 4) continue; // a source needs a count and four weeks of history
+    const s = Math.floor(p.onHand - p.reserved - p.daily * TARGET_COVER_D);
+    if (s > 0 && (p.outInD ?? HORIZON_D) >= TARGET_COVER_D) spare.set(p.key, s);
+  }
+  return spare;
+}
+
+/** Shift just one shipment. Compare the peak deficit through its delayed arrival,
+ * leaving unrelated inbound, reservations and the selected shipment's lines intact. */
+export function shipmentImpact(positions: readonly Position[], sid: string, hours: number, now: number) {
+  if (!sid || !Number.isFinite(hours) || hours < 0 || hours > HORIZON_D * 24) return [];
+  const affected = positions.filter((p) => p.inbound.some((a) => a.sid === sid));
+  const other = positions.filter((p) => !affected.includes(p) && p.state !== 'recount');
+  const spare = spareStock(other);
+  return affected.map((p) => {
+    const shifted = p.inbound.map((a) => a.sid === sid ? { ...a, at: a.at + hours * H } : a);
+    const lines = shifted.filter((a) => a.sid === sid);
+    const end = Math.min(HORIZON_D, Math.max(...lines.map((a) => (a.at - now) / D)));
+    const sources = other.filter((q) => q.sku === p.sku && q.site !== p.site && spare.has(q.key))
+      .map((q) => ({ site: q.site, units: spare.get(q.key)! }))
+      .sort((a, b) => b.units - a.units || a.site.localeCompare(b.site));
+    if (p.noCount || p.state === 'recount' || p.daily == null || p.daily <= 0 || p.outInD == null)
+      return { p, lines, impact: null };
+    const free = Math.max(0, p.onHand - p.reserved);
+    const after = runOut(free, p.daily, shifted, now);
+    const beforeGap = shortBy(free, p.daily, p.inbound, now, end);
+    const gap = shortBy(free, p.daily, shifted, now, end);
+    return { p, lines, impact: { before: p.outInD, after, beforeGap, gap, sources, end } };
+  }).sort((a, b) => (a.impact?.after ?? Infinity) - (b.impact?.after ?? Infinity));
 }

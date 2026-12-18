@@ -178,9 +178,9 @@ describe.skipIf(!(URL && ANON && SERVICE))('scheduled worker against Supabase', 
     const [row] = await runAll(only(teams.broke), () => ask, { now });
     expect(row).toMatchObject({ status: 'ok', plans: 1, ai: 'rules' });
     expect(claudeCalls).toBe(before);
-    const { data } = await admin.from('ai_calls').select('status, cost_micro_usd').eq('team_id', teams.broke);
-    expect(data!.length).toBeGreaterThan(0);
-    expect(data!.every((c) => c.status === 'error' && Number(c.cost_micro_usd) === 0)).toBe(true);
+    // calls refused by the budget never reached Claude, so they leave no row to be counted as failures (#266)
+    const { data } = await admin.from('ai_calls').select('status').eq('team_id', teams.broke);
+    expect(data!.filter((c) => c.status !== 'ok')).toEqual([]);
   }, 120_000);
 
   test('a slow Claude cannot run the room past its deadline: the plan is still saved, nothing left reserved', async () => {

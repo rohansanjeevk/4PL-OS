@@ -2,11 +2,22 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## A used-up AI budget no longer reads as a proxy failure (2026-12-18, channel thread)
+
+Closes #266.
+
+- A Claude call refused because the person's (or the worker's) daily budget is used up leaves no row in the call
+  log. Before, it was logged as a failed call, so the monitor opened an incident while Claude was working.
+
 ## 0.68.0 · Automated warehouse in 3D (2026-12-18)
 
 Closes #278.
 
 Network → Warehouse twin → Automated (3D): the site as a shuttle aisle with lifts, conveyors and pick stations, sized from its own setup (pickers on the busiest shift, bays, the day's lines), rendered live in 3D by openflow3d (Apache-2.0) with orbit, plan and walk views and 1×/10×/60× speed. "Run 5 seeded hours" gives lines per hour, orders, cycle time and station and lift utilisation as the middle run with its range. All simulated and labelled so. `src/kernel/flowsim.ts` is the seam; `src/ui/Automated.tsx` is the only importer of `openflow3d/three`. Optional loaders (Draco, KTX2, Meshopt, WebGPU, USDZ) are aliased to `src/stubs/unused.ts` so the artifact stays one file. THIRD_PARTY_NOTICES.md carries openflow3d's NOTICE.
+## Warehouse twin keeps a what-if across clock ticks (2026-12-18, agent team)
+
+Closes #299. The setup and the simulated day change only when their figures do, so a what-if result no longer disappears every 20 seconds; `warehouse.spec.ts` checks it after a tick.
+
 ## Self-service quotes in the client portal (2026-12-18, agent team)
 
 Closes #188.
@@ -35,6 +46,10 @@ Closes #274. The hosted site lost its data on Dec 18 when the 1,000-row events l
 - Fix: a refusal from row-level security was mapped twice and showed as "unavailable"
 - `storeloadtest`: 23 assertions
 
+## 3D loading browser test no longer depends on the random sample (2026-12-18, agent team)
+
+Closes #297. The test waits for all 32 sample orders, then tries the container and truck groups in turn until one has a 3D plan; a skipped group must say it is over the 2,000-package limit.
+
 ## Ranges in the client report pack (2026-12-18, agent team)
 
 #285: every on-time rate in the client report pack (headline, weekly, carriers) shows its count and likely range through `rateText` in `kernel/metrics.ts`; `ratetexttest`.
@@ -42,6 +57,10 @@ Closes #274. The hosted site lost its data on Dec 18 when the 1,000-row events l
 ## Matched first time, defined once (2026-12-18, agent team)
 
 #287: Audit's "Matched first time" reads `invoicesMatched` in `kernel/metrics.ts` and shows its count and likely range; an invoice with no lines matched yet no longer counts as matched; `invmatchtest`.
+
+## Intake samples stay in the sandbox (2026-12-18, agent team)
+
+#289: Intake's sample carrier files and sample email are offered only when the workspace can simulate, so no made-up actual time or arrival date is put on a live shipment; `live.spec.ts` checks Live.
 
 ## Decision sensitivity (2026-12-18, Codex)
 
@@ -66,6 +85,10 @@ Closes #274. The hosted site lost its data on Dec 18 when the 1,000-row events l
 ## Decision intelligence (2026-12-18, Codex)
 
 #264 ranks questions to check before committing to a recovery move. Draft Ops plans compare the estimated benefit of deciding now with waiting for a reliable answer, using the operator’s assumptions about costs, chance and time left.
+
+## Shipment dependencies (2026-12-18, Codex)
+
+#291 traces a delayed inbound shipment to order lines, stockouts and possible sources of spare units without moving stock.
 
 ## Network design: stocking flows kept apart (2026-12-18, agent team)
 

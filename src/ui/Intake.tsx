@@ -352,22 +352,26 @@ function FileImport({ onStaged }: { onStaged: (id: string) => void }) {
             <span className="text-muted">CSV or Excel. DCSA, IATA FSU and transporter sheets are recognised automatically; anything else you map once.</span>
             <input type="file" accept=".csv,.txt,.xlsx,.xls" className="sr-only" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
           </label>
-          <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
-            <span className="text-muted">No file to hand? Build one from live shipments:</span>
-            {(['dcsa', 'fsu', 'road'] as const).map((kind) => (
-              <Btn
-                key={kind}
-                kind="line"
-                disabled={!k.list.length}
-                onClick={() => {
-                  const f = sampleFile(kind, k.list, k.now);
-                  load(f.name, parseCsv(f.text));
-                }}
-              >
-                {kind === 'dcsa' ? 'Ocean (DCSA)' : kind === 'fsu' ? 'Air (FSU)' : 'Road sheet'}
-              </Btn>
-            ))}
-          </div>
+          {k.canSimulate ? (
+            <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="text-muted">No file to hand? Build a sample from the practice shipments:</span>
+              {(['dcsa', 'fsu', 'road'] as const).map((kind) => (
+                <Btn
+                  key={kind}
+                  kind="line"
+                  disabled={!k.list.length}
+                  onClick={() => {
+                    const f = sampleFile(kind, k.list, k.now);
+                    load(f.name, parseCsv(f.text));
+                  }}
+                >
+                  {kind === 'dcsa' ? 'Ocean (DCSA)' : kind === 'fsu' ? 'Air (FSU)' : 'Road sheet'}
+                </Btn>
+              ))}
+            </div>
+          ) : (
+            <p className="text-[12.5px] text-muted">Sample files are built only in the sandbox: here they would put made-up times on real shipments.</p>
+          )}
           {err && <div className="text-red">{err}</div>}
           {table && (
             <div className="space-y-2">
@@ -731,11 +735,13 @@ function EmailImport({ onStaged }: { onStaged: (id: string) => void }) {
             <Btn kind="solid" disabled={!!step || paste.trim().length < 30 || !k.canWrite} onClick={extractPaste}>
               Extract events
             </Btn>
-            <Btn kind="line" disabled={!k.list.length} onClick={() => setPaste(sampleEmail(k.list, k.now))} title="A realistic arrival notice for one of the live shipments. It includes a planted instruction, to show the guardrail.">
-              Use a sample carrier email
-            </Btn>
+            {k.canSimulate && (
+              <Btn kind="line" disabled={!k.list.length} onClick={() => setPaste(sampleEmail(k.list, k.now))} title="A realistic arrival notice for one of the practice shipments. It includes a planted instruction, to show the guardrail.">
+                Use a sample carrier email
+              </Btn>
+            )}
           </div>
-          <p className="text-[12px] text-muted">The sample includes a planted instruction aimed at the AI, to show it gets ignored and flagged.</p>
+          <p className="text-[12px] text-muted">{k.canSimulate ? 'The sample includes a planted instruction aimed at the AI, to show it gets ignored and flagged.' : 'Sample emails are built only in the sandbox, so no made-up date is put on a real shipment.'}</p>
         </section>
       </div>
       {(step || err) && (
