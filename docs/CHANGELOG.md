@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Clients, carriers and sites from a spreadsheet (#371, part 1) (2026-12-18, agent team)
+
+Part of #371. Master data has an **Import from Excel** button (admins) that opens the #317 importer with three new sheets: clients, carriers and warehouses, and sites. The OS guesses the columns from their names, a person checks them, and every problem is listed by row before anything is written. Rows are matched to records already there by Id, then code, then exact name; only rows that differ are written, as the existing `REF_CLIENT_SET`, `REF_PARTY_SET` and `REF_LOCATION_SET` events, batched into documents by the new `importReference`. The screen says how many were added, changed and left alone. Built-in records cannot be changed here, as on Setup. A removed record named again is restored. A site takes its country's time zone only when that is unambiguous; otherwise the row asks for a Time zone column. The OS has no supplier kind of partner (a supplier is the place orders ship from), so a supplier goes on the sites sheet as a plant, and a supplier row on the carriers sheet says so. Each sheet has a blank template and an export of what is there, which imports again unchanged. Sample files only in the sandbox. The lane sheet follows on top of #370. New asserting `tests/logic/refimporttest.ts` and `tests/browser/refimport.spec.ts`. No migration.
+
 ## Lanes map: the map box has its height again (#366) (2026-12-18, artifact)
 
 Published artifact version: `1797609108-da53`. Closes #366. MapLibre's stylesheet sets `.maplibregl-map` to `position: relative`, which overrode the host's `absolute inset-0` and could leave the map 0 px tall: a blank pane beside the lane list. The host's position is now inline, and the browser test checks the map fills its pane.

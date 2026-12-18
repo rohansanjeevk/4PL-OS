@@ -27,7 +27,8 @@ import { wilson } from './metrics';
 import type { Mode } from './types';
 
 const D = 24 * 3600_000;
-export type SheetKind = 'orders' | 'rates' | 'scores';
+// clients, parties and sites are the team's reference data (#371); readers in refsheets.ts
+export type SheetKind = 'orders' | 'rates' | 'scores' | 'clients' | 'parties' | 'sites';
 export interface Field {
   key: string;
   label: string;
@@ -79,6 +80,38 @@ export const SHEET_KINDS: Record<SheetKind, { label: string; fields: Field[] }> 
       { key: 'invoices', label: 'Invoice accuracy %', aliases: ['invoice accuracy %', 'invoice accuracy', 'billing accuracy'] },
       { key: 'tenders', label: 'Tender acceptance %', aliases: ['tender acceptance %', 'tender acceptance', 'acceptance', 'tender response'] },
       { key: 'shipments', label: 'Shipments', aliases: ['shipments', 'loads', 'legs', 'volume', 'count'] },
+    ],
+  },
+  clients: {
+    label: 'Clients',
+    fields: [
+      { key: 'id', label: 'Id', aliases: ['client id', 'customer id', 'account', 'account id'], hint: 'kept from an export; left blank, the OS matches by name or makes one' },
+      { key: 'name', label: 'Client name', required: true, aliases: ['name', 'client', 'customer', 'customer name', 'registered name', 'company'] },
+      { key: 'short', label: 'Short name', aliases: ['short', 'short name', 'display name', 'alias'], hint: 'the first word of the name when left out' },
+      { key: 'sla', label: 'Service level', aliases: ['service level', 'sla', 'tier', 'service'], hint: 'standard or premium; standard when left out' },
+    ],
+  },
+  parties: {
+    label: 'Carriers and warehouses',
+    fields: [
+      { key: 'id', label: 'Id', aliases: ['carrier id', 'party id', 'partner id', 'vendor id'], hint: 'kept from an export; left blank, the OS matches by code or name' },
+      { key: 'name', label: 'Name', required: true, aliases: ['carrier', 'carrier name', 'partner', 'partner name', 'company', 'vendor'] },
+      { key: 'kind', label: 'Type', required: true, aliases: ['type', 'kind', 'mode', 'partner type', 'carrier type'], hint: 'ocean, air, road or warehouse. Suppliers go on the Sites sheet' },
+      { key: 'code', label: 'Code', aliases: ['code', 'scac', 'iata prefix', 'carrier code'], hint: 'SCAC, IATA prefix or your own' },
+      { key: 'feed', label: 'Status data arrives as', aliases: ['status data arrives as', 'feed', 'status feed', 'status data'], hint: '"Manual / email" when left out' },
+    ],
+  },
+  sites: {
+    label: 'Sites and suppliers',
+    fields: [
+      { key: 'id', label: 'Id', aliases: ['site id', 'location id', 'place id'], hint: 'kept from an export; left blank, the OS matches by code or name' },
+      { key: 'name', label: 'Name', required: true, aliases: ['site', 'site name', 'place', 'location', 'location name', 'supplier'] },
+      { key: 'kind', label: 'Type', required: true, aliases: ['type', 'kind', 'site type', 'location type'], hint: 'port, airport, distribution centre, plant or customer site; a supplier is a plant' },
+      { key: 'code', label: 'Code', aliases: ['code', 'locode', 'un locode', 'iata', 'site code'], hint: 'UN/LOCODE, IATA or your own' },
+      { key: 'country', label: 'Country', required: true, aliases: ['country', 'country code', 'iso country'], hint: 'two letters, e.g. IN' },
+      { key: 'lat', label: 'Latitude', required: true, aliases: ['latitude', 'lat'] },
+      { key: 'lon', label: 'Longitude', required: true, aliases: ['longitude', 'lon', 'lng', 'long'] },
+      { key: 'tz', label: 'Time zone', aliases: ['time zone', 'timezone', 'tz', 'iana time zone'], hint: 'e.g. Asia/Kolkata; taken from the country when it has one zone' },
     ],
   },
 };
