@@ -13,6 +13,10 @@ Closes #317.
 - The order CSV import now shares the parser (`readOrders`) and lists every problem, not the first six.
 - SheetJS moves from npm `xlsx` 0.18.5 (prototype pollution and ReDoS advisories, and the OS now reads uploaded files with it) to 0.20.3 from SheetJS's own tarball URL (`cdn.sheetjs.com`, Apache-2.0); it is loaded on demand, as its own file (about 490 kB, 160 kB compressed), the first time a spreadsheet is read or written.
 - New `kernel/sheets.ts`, `ui/SheetImport.tsx`, `ui/xlsx.tsx`. Tests: `tests/logic/sheettest.ts`, `tests/browser/sheets.spec.ts`.
+## Simulated freight models (#318)
+
+Open a 3D example from Appointments or Yard twin. Turn the scene to inspect the dock doors, truck, racks, crane and containers. The loading plan adds illustrated pallets on demand and keeps its original boxes if decoding fails.
+
 ## 0.73.0 · Simulations in background workers (2026-12-18)
 
 Closes #311.

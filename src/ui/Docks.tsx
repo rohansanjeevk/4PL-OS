@@ -1,3 +1,4 @@
+import { FreightView } from './freight/FreightView';
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, LOCATIONS } from '@/kernel/ref';
@@ -112,6 +113,7 @@ export function DocksView() {
               </button>
             ))}
           </div>
+          <FreightView yard={mode === 'yard'} />
           {mode === 'yard' && <YardView st={st} site={site} sites={sites} setSite={setSite} />}
           {/* the appointments view, hidden while the yard twin is open */}
           <div hidden={mode === 'yard'}>
