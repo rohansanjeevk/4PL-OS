@@ -293,7 +293,7 @@ function Dashboard({ a, f, onExplain }: { a: A; f: Filter; onExplain: (measureId
               ))}
             </div>
           </Section>
-          <Section title="Exceptions by rule" note={k.exceptions.length ? undefined : 'No exceptions in range.'}>
+          <Section title="Exceptions by rule" note={a.exc.length ? undefined : 'No exceptions in range.'}>
             <RuleBars data={a.exc} />
           </Section>
         </div>

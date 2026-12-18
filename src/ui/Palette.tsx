@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi, type Route } from './Shell';
 import { CLIENT, LOC, PARTY } from '@/kernel/ref';
-import { cx, Kbd, Status } from './bits';
+import { cx, Kbd, Status, useDialog } from './bits';
 
 interface Item {
   id: string;
@@ -14,6 +14,7 @@ interface Item {
 }
 
 export function Palette({ onClose, onAsk, onMeaning }: { onClose: () => void; onAsk?: (q: string) => void; onMeaning?: (q: string) => void }) {
+  const dialog = useDialog(onClose); // focus stays inside, Escape closes, focus returns (#347)
   const k = useKernel();
   const ui = useUi();
   const [q, setQ] = useState('');
@@ -82,7 +83,7 @@ export function Palette({ onClose, onAsk, onMeaning }: { onClose: () => void; on
   let lastGroup = '';
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 pt-[10vh]" onClick={onClose}>
-      <div className="w-[min(620px,94vw)] overflow-hidden rounded-[6px] border border-line bg-raise shadow-2xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Command palette">
+      <div className="w-[min(620px,94vw)] overflow-hidden rounded-[6px] border border-line bg-raise shadow-2xl" onClick={(e) => e.stopPropagation()} ref={dialog} tabIndex={-1} aria-modal="true" role="dialog" aria-label="Command palette">
         <input
           ref={input}
           value={q}
