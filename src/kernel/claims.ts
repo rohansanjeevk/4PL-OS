@@ -157,6 +157,19 @@ export function clockOf(c: ClaimState, now: number): Clock {
   return { which: 'bar', due: c.barDue, leftH: (c.barDue - now) / H, missed: now > c.barDue };
 }
 
+export const CLAIM_WARNING_HOURS = 72;
+
+/** One list for the deadline count and the actionable rows. Keep the log projection in its original order. */
+export function urgentClaims(claims: readonly ClaimState[], now: number): ClaimState[] {
+  return claims
+    .flatMap((claim) => {
+      const clock = clockOf(claim, now);
+      return clock && clock.leftH < CLAIM_WARNING_HOURS ? [{ claim, due: clock.due }] : [];
+    })
+    .sort((a, b) => a.due - b.due || a.claim.id.localeCompare(b.claim.id))
+    .map(({ claim }) => claim);
+}
+
 // ---------- evidence ----------
 export interface Evidence {
   at: number;

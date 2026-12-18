@@ -473,6 +473,25 @@ ${facts.slice(0, 8000)}`,
   }
 }
 
+// ---------- weekly digest (#211) ----------
+/** Claude's wording of a role's weekly digest, from the facts only. The caller refuses a text that brings in a new number (briefing.ts `newNumbers`). */
+export async function digestProse(facts: string, signal?: AbortSignal): Promise<string> {
+  const sample = await getSample();
+  if (!sample) throw new AiError('unavailable', aiMessage('unavailable'));
+  try {
+    const r = await sample(
+      `Write a short weekly digest for the team named in the facts, at a 4PL. Four short paragraphs, in this order: the headline figures, what changed this week (worst first), targets at risk, and how far the data can be trusted. Use only the facts below and only the numbers in them, written exactly as they appear; do not invent causes, names or figures, and do not add up or compare figures in new ways. If the data is simulated, say so at the end. Plain text, no markdown, no greeting or sign-off.
+
+FACTS:
+${facts.slice(0, 7000)}`,
+      { signal, cache: false },
+    );
+    return String(r.text).trim().slice(0, 2400);
+  } catch (e: any) {
+    throw new AiError(e?.code ?? 'upstream_error', aiMessage(e?.code ?? 'upstream_error'));
+  }
+}
+
 // ---------- radar incident brief ----------
 export async function incidentBrief(facts: string, signal?: AbortSignal): Promise<string> {
   const sample = await getSample();

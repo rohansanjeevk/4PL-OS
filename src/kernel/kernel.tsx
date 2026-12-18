@@ -1,6 +1,7 @@
+import { validClaimAmount } from './claimamount';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { DisruptionKind, ExceptionState, KernelEvent, ResolutionCode, ShipmentState, StoredDoc, Telemetry } from './types';
-import { connect, WriteQueue, type Backend, type RawDoc } from './store';
+import { connect, loadErrorNote, WriteQueue, type Backend, type RawDoc } from './store';
 import { flatten, project } from './projector';
 import { makeProjector } from './snapshot';
 import { deriveExceptions } from './rules';
@@ -402,7 +403,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       (e) => {
         clearTimeout(timer);
         setStatus('error');
-        setLoadNote(e.code === 'revoked' ? 'Connection to the shared store was lost.' : `The shared store refused the subscription (${e.code}).`);
+        setLoadNote(loadErrorNote(e));
       },
     );
     const u2 = backend.subscribe('telemetry', (d) => setTele(d), () => {});
@@ -1097,12 +1098,17 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     return writeEvent({ id: evtId('manual', shipmentId, 'RECEIVED', t), aggregateId: shipmentId, shipmentId, type: 'LINES_RECEIVED', lines, note: note?.trim() || undefined, occurredAt: t, recordedAt: t, source: 'manual', actor: me });
   };
   const openClaim = async (c: Omit<Claim, 'id'>) => {
+    if (!validClaimAmount(c.amount)) throw new Error('Enter a valid positive claim amount.');
     const t = Date.now();
     const id = `CL${hash(`claim:${c.shipmentId}:${c.legSeq}:${c.kind}:${t}`).slice(0, 8).toUpperCase()}`;
     await writeEvent({ id: evtId('manual', id, 'OPENED'), aggregateId: id, shipmentId: c.shipmentId, type: 'CLAIM_OPENED', claim: { ...c, id }, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
     return id;
   };
-  const claimStep: KernelApi['claimStep'] = (claimId, shipmentId, step) => {
+  const claimStep: KernelApi['claimStep'] = async (claimId, shipmentId, step) => {
+    if ('amount' in step && step.amount !== undefined && !validClaimAmount(step.amount))
+      throw new Error('Enter a valid positive claim amount.');
+    if (step.type === 'CLAIM_SETTLED' && !validClaimAmount(step.recovered, true))
+      throw new Error('Enter a valid recovery amount of zero or more.');
     const t = Date.now();
     return writeEvent({ id: evtId('manual', claimId, step.type, t), aggregateId: claimId, shipmentId, claimId, ...step, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
   };

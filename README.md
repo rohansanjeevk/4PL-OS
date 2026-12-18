@@ -9,7 +9,7 @@ rates, duty tables and emission intensities all come from a seeded simulator or 
 on screen. Carrier names are real company names used as labels; nothing here describes their actual
 performance.
 
-**Current version: 0.57.0 (17 December 2026).** Every change is in [`docs/CHANGELOG.md`](docs/CHANGELOG.md);
+**Current version: 0.61.0 (17 December 2026).** Every change is in [`docs/CHANGELOG.md`](docs/CHANGELOG.md);
 what is being worked on now is in [`docs/STATUS.md`](docs/STATUS.md) and the open issues.
 
 ## Two ways it runs
@@ -48,7 +48,7 @@ otherwise.
 | Area | What it does |
 |---|---|
 | Control tower, shipments, exceptions | Ocean, air, road and warehouse shipments on DCSA and IATA-mapped milestones, SLA clocks, escalation, and a My work list with handover notes |
-| Globe | Every shipment on its sea lane or air arc in 3D, with delay building at ports |
+| Globe | Every shipment on its sea lane or air arc in 3D, with delay building at ports; lanes coloured by delay, on-time rate, exceptions, cost or emissions, each opening its shipments |
 | Cargo sensors | Temperature, humidity, shock and door readings from trackers charted on the shipment against the allowed band, with excursions marked and raised as exceptions; limits set per client by admins or per shipment, and the readings beside a damage or shortage claim. Linking devices and ingest keys on screen are not built yet. In the sandbox, practice readings are marked as such |
 | Documents on the shipment | Bills of lading, invoices, packing lists and customs papers read by Claude or by rules, each field tied to its passage |
 | Daily briefing | At the top of the Tower: what changed since you last read it, what waits on your decision today and what the OS did on its own, for operations, account managers or admins, each figure opening its screen; worded by rules or by Claude, never with a figure that is not in the list |
@@ -64,7 +64,7 @@ otherwise.
 | Disruption radar | Finds port congestion, customs outages, rolled sailings and slipping carriers from network signals |
 | Digital twin | Learns delay behaviour from the log and runs Monte Carlo futures for what-if scenarios, a stress test and changes to the network; a scenario room turns a disruption described in your own words into settings you check, then shows the impact with ranges and the recovery moves the ops room would make, and keeps saved runs to compare |
 | Network design | Searches the layout of ports, airports and DCs, and the route each flow takes, for the lowest yearly cost within service and carbon limits, and sets the best few beside today's: cost (internal), on time and CO2e, with the assumptions |
-| Ops room | Five AI agents build a costed recovery plan within capacity limits; a person approves it, and each incident is reviewed afterwards |
+| Ops room | Five AI agents build a costed recovery plan within capacity limits; decision intelligence compares checking a prerequisite with committing now, accounting for inaccurate or missing replies and showing where the decision changes. A person approves the plan, and each incident is reviewed afterwards |
 | What worked last time | Past incidents like this one, and how the moves made then turned out |
 | Promise dates | A delivery date with the chance of meeting it |
 | Cost of lateness | What a day late costs on each shipment, from penalty clauses and stock-outs, with its sources |
@@ -94,7 +94,7 @@ otherwise.
 | Warehouse twin | A day at a site simulated minute by minute from receiving to loading: which step runs out first and when, with ranges, and what another shift, more people, fast movers near the dock or a peak day would change |
 | Slotting | Where each item should sit in a site's racks, from how often it is picked and what it is ordered with, with the walking saved; a person approves the re-slot |
 | Labour plan | People needed per shift and step for the next two weeks from forecast volume, with its range, against the people planned, and the cost of closing a gap |
-| Yard twin | A peak day of trucks at a site's gate, yard and doors, simulated: the queue at the gate, waiting per truck, detention and door use with ranges, and what another door, longer receiving hours, a different slot length or tighter arrival windows would change |
+| Yard twin | A peak day of trucks at a site's gate, yard and doors, simulated: the queue at the gate, waiting per truck, detention and door use with ranges, and what another door, longer receiving hours, a different slot length or tighter arrival windows would change, and how close it came on recent recorded days |
 
 ### Money
 
@@ -105,7 +105,7 @@ otherwise.
 | Demurrage and detention | The free-time clock on every container, and what it will cost if nothing changes |
 | Client billing | Client rates per lane, invoices and credit notes a person approves; margin stays internal |
 | Month-end forecast and accruals | What the month will close at, and freight delivered but not yet invoiced |
-| Claims desk | Loss and damage claims against carriers, with deadlines and evidence |
+| Claims desk | Loss and damage claims against carriers, with Indian and international number grouping for amounts, evidence and an urgent list sorted by the next notice or filing deadline |
 | Landed cost and duties | Freight, insurance, duty and tax per shipment and per unit |
 | Cost to serve | What each client, lane, mode and carrier really earns |
 | Payables and cash | What is owed to carriers and by clients, payment runs a person approves, ageing, cash by week |
@@ -138,6 +138,9 @@ otherwise.
 | Targets | A target on any measure for the book, a client, lane or carrier, and whether the forecast says it will be met |
 | Freight spend | Where approved carrier spend goes, charges with no contract basis, and contract rates against a market index typed in by hand |
 | Peers | Each lane, carrier and client ranked among like-for-like peers, with a range |
+| KPI tree | One page for leadership: top measures broken down into what drives them, down to the shipments, with a client-safe version |
+| Workbench | Read-only SQL over shipments, legs, exceptions, invoices and the log; saved and shared queries, charts, pins to a board; no cost columns for a viewer |
+| Digests | The weekly digest for operations, account managers and leadership: headline figures, real changes, targets at risk and data quality, each line opening its screen |
 
 ### The system itself
 

@@ -150,6 +150,7 @@ export type KernelEvent =
   | (Base & import('./lanecost').LaneCostEvent)
   | (Base & import('./mtargets').MTargetEvent)
   | (Base & import('./spend').SpendEvent)
+  | (Base & import('./sqltables').QueryEvent)
   | (Base & import('./instructions').InstructionEvent)
   | (Base & import('./scenario').ScenarioEvent)
   | (Base & import('./sensors').SensorEvent)

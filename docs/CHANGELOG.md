@@ -17,6 +17,46 @@ Closes #188.
 - New events `QUOTE_REQUESTED` and `QUOTE_ANSWERED`; `QUOTE_SENT` carries an `offer` for a quote priced from a
   request. New migration `…_portal_quotes` (two database functions and four quote events in the client-safe copy),
   not yet applied. Tests `portalquotetest`, `portalquotes.spec.ts`, backend `portalquotes.test.ts`.
+## Shared store loads in small pages (2026-12-18, channel thread)
+
+Closes #274. The hosted site lost its data on Dec 18 when the 1,000-row events load ran past Postgres' 8 second limit.
+
+- The Supabase provider loads 200 documents per request, each page starting after the last id read, and halves a page that still times out
+- A load that fails because the store did not answer or was busy is tried again after 1, 2, 4 … up to 30 seconds; the note says it is trying again and clears once a load comes back
+- Fix: a refusal from row-level security was mapped twice and showed as "unavailable"
+- `storeloadtest`: 23 assertions
+
+## Decision sensitivity (2026-12-18, Codex)
+
+#273 shows where a draft plan recommendation changes across whole percentages without changing the operator’s estimate.
+
+## Claim amounts (2026-12-18, Codex)
+
+#271 accepts Indian and international comma grouping, rejects invalid claim and recovery amounts and keeps zero recovery valid.
+
+## Missing replies (2026-12-18, Codex)
+
+#269 shows the best fallback when nobody responds by the chosen stop time and how likely a reply must be to cover checking costs.
+
+## Reply reliability (2026-12-18, Codex)
+
+#267 lets operators test inaccurate confirmations and see the best choice after either reply in Decision Intelligence.
+
+## Claims desk (2026-12-18, Codex)
+
+#259 adds an Urgent filter for missed deadlines and deadlines under 72 hours away, earliest first. Switching claims clears unsaved case-specific fields.
+
+## Decision intelligence (2026-12-18, Codex)
+
+#264 ranks questions to check before committing to a recovery move. Draft Ops plans compare the estimated benefit of deciding now with waiting for a reliable answer, using the operator’s assumptions about costs, chance and time left.
+
+## Network design: stocking flows kept apart (2026-12-18, agent team)
+
+Closes #253.
+
+- A flow that holds stock at a DC and a direct flow on the same pair (Bhiwandi DC → Gurugram DC) are now separate
+  flows in Twin → Network design, so the stocking one keeps its routes through other DCs. Its label says "stock held".
+- Tests: 4 more assertions in `designtest`.
 
 ## Network design (2026-12-18, agent team)
 
@@ -35,6 +75,15 @@ Closes #181.
 - Defined as `designCost`, `designOnTime` and `designCo2` in `kernel/metrics.ts`.
 - Tests: `designtest` (30 assertions: the search matches brute force on 150 random small networks and on the
   simulated one, the carbon price path on a 65,536-combination case) and `netdesign.spec.ts`.
+## Yard twin checked against recorded days (2026-12-18, agent team)
+
+Closes #252.
+
+- **Network → Docks → Yard twin → Checked against recorded days.** The twin replays each of the last 30 days with at least 3 trucks fully recorded at the gate (arrival, start on the door, release), using that day's own appointments, and sets its waiting and detention, with ranges, beside what the gate measured.
+- **Agreement**: the days on which the measured figure falls inside the twin's 10% to 90% range, as a share with its 95% range; **gap**: twin less measured, the middle daily gap with its range across days. Under 5 such days the screen says there are not enough recorded days.
+- On the sandbox the recorded days are labelled practice data. Defined as `yardBacktest` in `kernel/metrics.ts`; `YardInputs` takes an optional `slots` list for a recorded day.
+- Tests: `yardbttest` (11 assertions, including a worked day) and an addition to `yard.spec.ts`.
+
 ## True 3D loading with handling rules (2026-12-17, third builder)
 
 Closes #178. Both forms of the product.
@@ -63,6 +112,10 @@ Closes #177.
 - **Inputs**: doors, slots, hours and free time from the site's dock setup (#129); arrival spread and time on the door from the site's gate times of the last 90 days once there are 30, typical figures otherwise, said on screen. The peak day is the busiest of the last 30 days plus a quarter, or 9 in 10 slots with nothing recorded, and can be changed. Yard spots, gate lanes and yard movers are entered per site (`YARD_SETUP_SET`), typical until then.
 - Simulated figures are labelled and never added to the measured waiting and detention. Defined as `yardTwin` in `kernel/metrics.ts`. A step in the Setup tour.
 - Tests: `yardtest` (32 assertions, including a worked queue at one door) and `yard.spec.ts`.
+
+## Local saves (2026-12-18, Codex)
+
+#242 saves pending local edits and deletions when the browser fires `pagehide`, even before the usual 300 ms timer runs.
 
 ## What explains a measure (2026-12-18, agent team)
 
@@ -179,6 +232,30 @@ Closes #184.
 - The twin now keeps the cost of lateness in each future, so the stress test gives a range on cost too
   (`StressResult.exposureRange`). The ops room's rule for a move worth making is shared as `worthByRule`.
   Figure defined once as `scenarioImpact`; tests in `scenariotest` and `tests/browser/scenario.spec.ts`.
+## Weekly digests per role (#211) (2026-12-17)
+
+Closes #211.
+
+- Analytics → Digests: the weekly digest for operations, account managers and leadership, previewed in the app. It is built by rules from the KPI tree's top measures, what changed this week, targets at risk and data quality, each line with its figures and range, and opens the screen it comes from. Operations sees carriers, lanes and places; account managers see clients and the book, with nothing internal; leadership sees everything, cost included. Claude can word it as a message, and a wording that brings in a figure not in the digest is refused. Sending by email, Slack or Teams is a code-session follow-up through the alert channels.
+
+## Lane heatmaps on the globe (#210) (2026-12-17)
+
+Closes #210.
+
+- Globe: colour every lane by median delay, on-time rate, exceptions, cost per kg (internal, not for viewers) or emission intensity (an estimate) over the last 30, 90 or 180 days. One hue in five even steps from the best lane to the worst, with a legend giving the values at each end; lanes with fewer than 3 shipments in grey. Hovering a lane shows its value with its range and the number of shipments; clicking opens the lane with every measure and its shipments.
+
+## Analyst workbench (#209) (2026-12-17)
+
+Closes #209.
+
+- Analytics → Workbench: read-only SQL over shipments, legs, exceptions, carrier invoices and the event log (without payloads), in the browser. A small query engine written for it (`kernel/sqlmini.ts`): SELECT only, one table at a time, with WHERE, GROUP BY, HAVING, ORDER BY, LIMIT, the usual aggregates and date functions, and no eval. Full engines were measured on #209 at 0.5 to 0.9 MB on the single-file artifact. Queries are saved and shared, results show as a table or a chart, and a saved query pins to a personal board and re-runs there. A viewer's tables have no cost, revenue, margin or invoice amounts.
+
+## KPI tree for leadership (#208) (2026-12-17)
+
+Closes #208.
+
+- Analytics → KPI tree: the on-time rate, exceptions, cost per kg (internal) and emission intensity (an estimate) for the period, broken down by mode and then carrier or lane, the on-time rate also by journey stage and cost also by approved spend per charge type. Each line shows the catalogue's value with its range and the change verdict against the period before, and opens the shipments behind it. A client-safe version leaves out cost and charges. The Analytics tabs now wrap onto full rows.
+
 ## Rankings among peers (#207) (2026-12-17)
 
 Closes #207.

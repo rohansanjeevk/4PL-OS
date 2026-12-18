@@ -8,12 +8,21 @@ export interface RawDoc {
   data: Record<string, unknown>;
 }
 
+/** What the screen says when a subscription fails. `retrying` is set by a backend that will load again by itself
+ * (the Supabase provider, #274); the note clears once a load comes back. */
+export function loadErrorNote(e: { code: string; retrying?: boolean }): string {
+  if (e.code === 'revoked') return 'Connection to the shared store was lost.';
+  if (e.retrying) return `The shared store did not answer (${e.code}). Trying again.`;
+  return `The shared store refused the subscription (${e.code}).`;
+}
+
 export interface Backend {
   mode: 'shared' | 'local';
   subscribe(
     collection: string,
     onDocs: (docs: RawDoc[], meta: { fromCache: boolean }) => void,
-    onErr: (e: { code: string; message: string }) => void,
+    /** `retrying`: the backend will load again by itself, so the error may clear without a reload. */
+    onErr: (e: { code: string; message: string; retrying?: boolean }) => void,
   ): () => void;
   set(path: string, data: Record<string, unknown>): Promise<void>;
   del(path: string): Promise<void>;
@@ -87,15 +96,22 @@ function localBackend(): Backend {
   }
   const subs = new Set<{ col: string; cb: (d: RawDoc[], m: { fromCache: boolean }) => void }>();
   let persistTimer: number | undefined;
+  const flush = () => {
+    if (persistTimer === undefined) return;
+    window.clearTimeout(persistTimer);
+    persistTimer = undefined;
+    window.removeEventListener('pagehide', flush);
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify(Object.fromEntries(docs)));
+    } catch {
+      /* quota or unavailable */
+    }
+  };
   const persist = () => {
-    clearTimeout(persistTimer);
-    persistTimer = window.setTimeout(() => {
-      try {
-        localStorage.setItem(LS_KEY, JSON.stringify(Object.fromEntries(docs)));
-      } catch {
-        /* quota or unavailable */
-      }
-    }, 300);
+    // A reload can discard the timer. Only a page with pending edits should save on exit.
+    if (persistTimer === undefined) window.addEventListener('pagehide', flush);
+    else window.clearTimeout(persistTimer);
+    persistTimer = window.setTimeout(flush, 300);
   };
   const emit = (col: string) => {
     const list: RawDoc[] = [];

@@ -42,11 +42,11 @@
 //   `bruteForce` tries every open set and every route combination and is used by the tests on small cases.
 //
 // Nothing here writes to the log or changes the live network. A person compares and decides.
-import type { Mode, ShipmentState } from "./types";
-import { LOC } from "./ref";
-import { buildEquipment, quote, type Equipment } from "./orders";
-import { distanceKm, eligibleParties } from "./sim";
-import { quoteCo2 } from "./carbon";
+import type { Mode, ShipmentState } from './types';
+import { LOC } from './ref';
+import { buildEquipment, quote, type Equipment } from './orders';
+import { distanceKm, eligibleParties } from './sim';
+import { quoteCo2 } from './carbon';
 
 const D = 864e5;
 
@@ -54,7 +54,7 @@ const D = 864e5;
 export interface DFacility {
   id: string;
   name: string;
-  kind: "port" | "airport" | "dc";
+  kind: 'port' | 'airport' | 'dc';
   fixedInr: number; // a year
 }
 export interface DLeg {
@@ -67,7 +67,7 @@ export interface DLeg {
   p10: number; // days
   p50: number;
   p90: number;
-  basis: "history" | "planned";
+  basis: 'history' | 'planned';
   n: number; // delivered legs behind it
 }
 export interface DRoute {
@@ -117,10 +117,7 @@ export interface Layout {
 }
 
 /** Chance a route is within `target` days: a straight-line curve through (p10, 0.1), (p50, 0.5), (p90, 0.9), down to 0 at p10 − (p50 − p10) and up to 1 at p90 + (p90 − p50). */
-export function onTimeOf(
-  r: { p10: number; p50: number; p90: number },
-  target: number,
-): number {
+export function onTimeOf(r: { p10: number; p50: number; p90: number }, target: number): number {
   const lo = r.p10 - Math.max(1e-6, r.p50 - r.p10);
   const hi = r.p90 + Math.max(1e-6, r.p90 - r.p50);
   const pts: [number, number][] = [
@@ -135,30 +132,16 @@ export function onTimeOf(
   for (let i = 1; i < pts.length; i++) {
     const [x0, y0] = pts[i - 1];
     const [x1, y1] = pts[i];
-    if (target <= x1)
-      return x1 - x0 < 1e-9 ? y1 : y0 + ((target - x0) / (x1 - x0)) * (y1 - y0);
+    if (target <= x1) return x1 - x0 < 1e-9 ? y1 : y0 + ((target - x0) / (x1 - x0)) * (y1 - y0);
   }
   return 1;
 }
 
-const keyOf = (open: Iterable<string>) => [...open].sort().join(",");
-const allowed = (p: Problem, f: DFlow, open: Set<string>) =>
-  f.routes.filter(
-    (r) =>
-      r.uses.every((u) => open.has(u)) &&
-      onTimeOf(r, f.targetDays) >= p.limits.minOnTime - 1e-9,
-  );
+const keyOf = (open: Iterable<string>) => [...open].sort().join(',');
+const allowed = (p: Problem, f: DFlow, open: Set<string>) => f.routes.filter((r) => r.uses.every((u) => open.has(u)) && onTimeOf(r, f.targetDays) >= p.limits.minOnTime - 1e-9);
 
-function summarise(
-  p: Problem,
-  open: Set<string>,
-  choice: Record<string, string>,
-  feasible: boolean,
-  why?: string,
-): Layout {
-  const fixedInr = p.facilities
-    .filter((f) => open.has(f.id))
-    .reduce((a, f) => a + f.fixedInr, 0);
+function summarise(p: Problem, open: Set<string>, choice: Record<string, string>, feasible: boolean, why?: string): Layout {
+  const fixedInr = p.facilities.filter((f) => open.has(f.id)).reduce((a, f) => a + f.fixedInr, 0);
   let transport = 0,
     lo = 0,
     hi = 0,
@@ -200,37 +183,15 @@ const EXACT_LIMIT = 20000;
 export function assign(p: Problem, open: Set<string>): Layout {
   const opts = p.flows.map((f) => allowed(p, f, open));
   const blocked = p.flows.find((_, i) => !opts[i].length);
-  if (blocked)
-    return summarise(
-      p,
-      open,
-      {},
-      false,
-      `No route for ${blocked.label} uses only these facilities within the service limit.`,
-    );
+  if (blocked) return summarise(p, open, {}, false, `No route for ${blocked.label} uses only these facilities within the service limit.`);
   const cap = p.limits.co2Cap;
-  const co2Of = (pick: DRoute[]) =>
-    pick.reduce((a, r, i) => a + p.flows[i].perYear * r.co2Kg, 0);
-  const costOf = (pick: DRoute[]) =>
-    pick.reduce((a, r, i) => a + p.flows[i].perYear * r.costInr, 0);
-  const toChoice = (pick: DRoute[]) =>
-    Object.fromEntries(pick.map((r, i) => [p.flows[i].id, r.id]));
-  const cheapest = opts.map((o) =>
-    o.reduce((a, r) => (r.costInr < a.costInr ? r : a)),
-  );
-  if (cap == null || co2Of(cheapest) <= cap + 1e-6)
-    return summarise(p, open, toChoice(cheapest), true);
-  const greenest = opts.map((o) =>
-    o.reduce((a, r) => (r.co2Kg < a.co2Kg ? r : a)),
-  );
-  if (co2Of(greenest) > cap + 1e-6)
-    return summarise(
-      p,
-      open,
-      toChoice(greenest),
-      false,
-      "Even the lowest-carbon routes through these facilities exceed the carbon limit.",
-    );
+  const co2Of = (pick: DRoute[]) => pick.reduce((a, r, i) => a + p.flows[i].perYear * r.co2Kg, 0);
+  const costOf = (pick: DRoute[]) => pick.reduce((a, r, i) => a + p.flows[i].perYear * r.costInr, 0);
+  const toChoice = (pick: DRoute[]) => Object.fromEntries(pick.map((r, i) => [p.flows[i].id, r.id]));
+  const cheapest = opts.map((o) => o.reduce((a, r) => (r.costInr < a.costInr ? r : a)));
+  if (cap == null || co2Of(cheapest) <= cap + 1e-6) return summarise(p, open, toChoice(cheapest), true);
+  const greenest = opts.map((o) => o.reduce((a, r) => (r.co2Kg < a.co2Kg ? r : a)));
+  if (co2Of(greenest) > cap + 1e-6) return summarise(p, open, toChoice(greenest), false, 'Even the lowest-carbon routes through these facilities exceed the carbon limit.');
   const combos = opts.reduce((a, o) => a * o.length, 1);
   if (combos <= EXACT_LIMIT) {
     // few enough to try every combination
@@ -255,12 +216,7 @@ export function assign(p: Problem, open: Set<string>): Layout {
     return summarise(p, open, toChoice(best!), true);
   }
   // a price on carbon, raised until the limit holds, then flows moved back to cheaper routes while it still holds
-  const at = (lam: number) =>
-    opts.map((o) =>
-      o.reduce((a, r) =>
-        r.costInr + lam * r.co2Kg < a.costInr + lam * a.co2Kg - 1e-9 ? r : a,
-      ),
-    );
+  const at = (lam: number) => opts.map((o) => o.reduce((a, r) => (r.costInr + lam * r.co2Kg < a.costInr + lam * a.co2Kg - 1e-9 ? r : a)));
   let lo = 0,
     hi = 1;
   while (co2Of(at(hi)) > cap + 1e-6 && hi < 1e9) hi *= 2;
@@ -286,18 +242,14 @@ export function assign(p: Problem, open: Set<string>): Layout {
 
 /** Today's layout: each flow on today's route, every facility a route uses open. */
 export function currentLayout(p: Problem): Layout {
-  const open = new Set(
-    p.flows.flatMap(
-      (f) => f.routes.find((r) => r.id === f.current)?.uses ?? [],
-    ),
-  );
+  const open = new Set(p.flows.flatMap((f) => f.routes.find((r) => r.id === f.current)?.uses ?? []));
   const choice = Object.fromEntries(p.flows.map((f) => [f.id, f.current]));
   const l = summarise(p, open, choice, true);
   const overCap = p.limits.co2Cap != null && l.co2Kg > p.limits.co2Cap + 1e-6;
   return {
     ...l,
     feasible: !overCap,
-    why: overCap ? "Today’s layout is over the carbon limit." : undefined,
+    why: overCap ? 'Today’s layout is over the carbon limit.' : undefined,
   };
 }
 
@@ -323,11 +275,7 @@ export function search(p: Problem, keep = 3): SearchResult {
   };
   const score = (l: Layout) => (l.feasible ? l.costInr : Infinity);
   const current = currentLayout(p);
-  const starts: Set<string>[] = [
-    new Set(current.open),
-    new Set(ids),
-    ...ids.map((x) => new Set(ids.filter((y) => y !== x))),
-  ];
+  const starts: Set<string>[] = [new Set(current.open), new Set(ids), ...ids.map((x) => new Set(ids.filter((y) => y !== x)))];
   for (const s0 of starts) {
     let open = s0;
     let cur = evalSet(open);
@@ -335,8 +283,7 @@ export function search(p: Problem, keep = 3): SearchResult {
       let bestN: { open: Set<string>; l: Layout } | null = null;
       const consider = (n: Set<string>) => {
         const l = evalSet(n);
-        if (score(l) < (bestN ? score(bestN.l) : score(cur)) - 1e-6)
-          bestN = { open: n, l };
+        if (score(l) < (bestN ? score(bestN.l) : score(cur)) - 1e-6) bestN = { open: n, l };
       };
       for (const x of ids) {
         const n = new Set(open);
@@ -359,13 +306,7 @@ export function search(p: Problem, keep = 3): SearchResult {
   }
   // a layout's open facilities that no route uses are dropped, so two keys can describe the same layout
   const tidy = (l: Layout): Layout => {
-    const used = new Set(
-      Object.entries(l.choice).flatMap(
-        ([fid, rid]) =>
-          p.flows.find((f) => f.id === fid)?.routes.find((r) => r.id === rid)
-            ?.uses ?? [],
-      ),
-    );
+    const used = new Set(Object.entries(l.choice).flatMap(([fid, rid]) => p.flows.find((f) => f.id === fid)?.routes.find((r) => r.id === rid)?.uses ?? []));
     return l.open.every((x) => used.has(x)) ? l : assign(p, used);
   };
   const out = new Map<string, Layout>();
@@ -382,15 +323,12 @@ export function search(p: Problem, keep = 3): SearchResult {
     current,
     best,
     evaluated: seen.size,
-    better:
-      !!best[0] && (!current.feasible || best[0].costInr < current.costInr - 1),
+    better: !!best[0] && (!current.feasible || best[0].costInr < current.costInr - 1),
   };
 }
 
 /** Every open set and every route combination: the exact answer, for checking the search on small cases. */
-export function bruteForce(
-  p: Problem,
-): { costInr: number; open: string[]; choice: Record<string, string> } | null {
+export function bruteForce(p: Problem): { costInr: number; open: string[]; choice: Record<string, string> } | null {
   const ids = p.facilities.map((f) => f.id);
   let best: {
     costInr: number;
@@ -399,16 +337,8 @@ export function bruteForce(
   } | null = null;
   for (let mask = 0; mask < 1 << ids.length; mask++) {
     const open = new Set(ids.filter((_, i) => mask & (1 << i)));
-    const fixed = p.facilities
-      .filter((f) => open.has(f.id))
-      .reduce((a, f) => a + f.fixedInr, 0);
-    const opts = p.flows.map((f) =>
-      f.routes.filter(
-        (r) =>
-          r.uses.every((u) => open.has(u)) &&
-          onTimeOf(r, f.targetDays) >= p.limits.minOnTime - 1e-9,
-      ),
-    );
+    const fixed = p.facilities.filter((f) => open.has(f.id)).reduce((a, f) => a + f.fixedInr, 0);
+    const opts = p.flows.map((f) => f.routes.filter((r) => r.uses.every((u) => open.has(u)) && onTimeOf(r, f.targetDays) >= p.limits.minOnTime - 1e-9));
     if (opts.some((o) => !o.length)) continue;
     const pick: DRoute[] = [];
     const walk = (i: number, cost: number, co2: number) => {
@@ -418,19 +348,13 @@ export function bruteForce(
           best = {
             costInr: fixed + cost,
             open: [...open].sort(),
-            choice: Object.fromEntries(
-              pick.map((r, j) => [p.flows[j].id, r.id]),
-            ),
+            choice: Object.fromEntries(pick.map((r, j) => [p.flows[j].id, r.id])),
           };
         return;
       }
       for (const r of opts[i]) {
         pick.push(r);
-        walk(
-          i + 1,
-          cost + p.flows[i].perYear * r.costInr,
-          co2 + p.flows[i].perYear * r.co2Kg,
-        );
+        walk(i + 1, cost + p.flows[i].perYear * r.costInr, co2 + p.flows[i].perYear * r.co2Kg);
         pick.pop();
       }
     };
@@ -441,7 +365,7 @@ export function bruteForce(
 
 // ---------- building the problem from the log ----------
 /** Fixed cost of keeping a facility open for a year, in rupees: sample figures, not quotes or leases on file. */
-export const FIXED_INR: Record<DFacility["kind"], number> = {
+export const FIXED_INR: Record<DFacility['kind'], number> = {
   port: 4_000_000,
   airport: 3_000_000,
   dc: 24_000_000,
@@ -459,26 +383,19 @@ const q = (xs: number[], p: number) => {
   const lo = Math.floor(i);
   return s[lo] + (s[Math.min(lo + 1, s.length - 1)] - s[lo]) * (i - lo);
 };
-const legKey = (mode: Mode, from: string, to: string) =>
-  `${mode}|${from}|${to}`;
+const legKey = (mode: Mode, from: string, to: string) => `${mode}|${from}|${to}`;
 
 interface LegHist {
   days: number[];
 }
 /** Planned days for a leg with no history, from distance: at the pace its mode shows in history (days per km,
  *  the median over legs with history) when there is one, else at the stated speeds. */
-export function plannedDays(
-  mode: Mode,
-  from: string,
-  to: string,
-  dwellD = 4,
-  pace?: number,
-): number {
-  if (mode === "warehouse") return dwellD;
+export function plannedDays(mode: Mode, from: string, to: string, dwellD = 4, pace?: number): number {
+  if (mode === 'warehouse') return dwellD;
   const km = from === to ? 0 : distanceKm(from, to);
   if (pace != null && pace > 0) return Math.max(0.25, pace * km);
-  if (mode === "road") return Math.max(0.25, km / 420);
-  if (mode === "ocean") return 3 + km / 650;
+  if (mode === 'road') return Math.max(0.25, km / 420);
+  if (mode === 'ocean') return 3 + km / 650;
   return 1.5 + km / 800 / 24;
 }
 
@@ -495,11 +412,7 @@ export interface Built {
 }
 
 /** The flows, routes and candidates from the shipments in the window. */
-export function buildProblem(
-  ships: Iterable<ShipmentState>,
-  now: number,
-  o: BuildOptions = {},
-): Built {
+export function buildProblem(ships: Iterable<ShipmentState>, now: number, o: BuildOptions = {}): Built {
   const windowD = o.windowD ?? 56;
   const since = now - windowD * D;
   const all = [...ships];
@@ -516,7 +429,7 @@ export function buildProblem(
       hist.set(k, h);
     }
   const spread = new Map<Mode, { p10: number; p90: number }>();
-  for (const mode of ["road", "ocean", "air", "warehouse"] as Mode[]) {
+  for (const mode of ['road', 'ocean', 'air', 'warehouse'] as Mode[]) {
     const r10: number[] = [];
     const r90: number[] = [];
     for (const [k, h] of hist)
@@ -524,33 +437,26 @@ export function buildProblem(
         const m = q(h.days, 0.5);
         if (m > 0) (r10.push(q(h.days, 0.1) / m), r90.push(q(h.days, 0.9) / m));
       }
-    spread.set(
-      mode,
-      r10.length ? { p10: q(r10, 0.5), p90: q(r90, 0.5) } : DEFAULT_SPREAD,
-    );
+    spread.set(mode, r10.length ? { p10: q(r10, 0.5), p90: q(r90, 0.5) } : DEFAULT_SPREAD);
   }
 
   const pace = new Map<Mode, number>();
-  for (const mode of ["road", "ocean", "air"] as Mode[]) {
+  for (const mode of ['road', 'ocean', 'air'] as Mode[]) {
     const r: number[] = [];
     for (const [k, h] of hist) {
-      const [m, from, to] = k.split("|");
-      if (
-        m !== mode ||
-        from === to ||
-        h.days.length < 3 ||
-        !LOC[from] ||
-        !LOC[to]
-      )
-        continue;
+      const [m, from, to] = k.split('|');
+      if (m !== mode || from === to || h.days.length < 3 || !LOC[from] || !LOC[to]) continue;
       r.push(q(h.days, 0.5) / distanceKm(from, to));
     }
     if (r.length) pace.set(mode, q(r, 0.5));
   }
 
+  // a flow is an origin, a destination and whether its route holds stock: a stocking flow and a direct flow on the
+  // same pair are different flows with different alternatives
   type Group = {
     origin: string;
     destination: string;
+    stock: boolean;
     ships: ShipmentState[];
     patterns: Map<string, number>;
     kg: number;
@@ -558,44 +464,39 @@ export function buildProblem(
   const groups = new Map<string, Group>();
   for (const s of all) {
     if (s.createdAt < since || s.createdAt > now) continue;
-    const k = `${s.plan.origin}>${s.plan.destination}`;
+    const stock = s.legs.some((l) => l.mode === 'warehouse');
+    const k = `${s.plan.origin}>${s.plan.destination}${stock ? '>stock' : ''}`;
     const g: Group = groups.get(k) ?? {
       origin: s.plan.origin,
       destination: s.plan.destination,
+      stock,
       ships: [],
       patterns: new Map<string, number>(),
       kg: 0,
     };
     g.ships.push(s);
     g.kg += s.plan.weightKg;
-    const pat = s.legs.map((l) => legKey(l.mode, l.from, l.to)).join(" ");
+    const pat = s.legs.map((l) => legKey(l.mode, l.from, l.to)).join(' ');
     g.patterns.set(pat, (g.patterns.get(pat) ?? 0) + 1);
     groups.set(k, g);
   }
 
-  const cand = Object.values(LOC).filter(
-    (l) =>
-      l.country === "IN" &&
-      (l.kind === "port" || l.kind === "airport" || l.kind === "dc"),
-  );
+  const cand = Object.values(LOC).filter((l) => l.country === 'IN' && (l.kind === 'port' || l.kind === 'airport' || l.kind === 'dc'));
   const facilities: DFacility[] = cand.map((l) => ({
     id: l.id,
     name: l.name,
-    kind: l.kind as DFacility["kind"],
-    fixedInr: FIXED_INR[l.kind as DFacility["kind"]],
+    kind: l.kind as DFacility['kind'],
+    fixedInr: FIXED_INR[l.kind as DFacility['kind']],
   }));
   const isFac = new Set(facilities.map((f) => f.id));
-  const gateways = (mode: "ocean" | "air") =>
-    cand
-      .filter((l) => l.kind === (mode === "ocean" ? "port" : "airport"))
-      .map((l) => l.id);
-  const dcs = cand.filter((l) => l.kind === "dc").map((l) => l.id);
+  const gateways = (mode: 'ocean' | 'air') => cand.filter((l) => l.kind === (mode === 'ocean' ? 'port' : 'airport')).map((l) => l.id);
+  const dcs = cand.filter((l) => l.kind === 'dc').map((l) => l.id);
   /** The gateway of a kind nearest a place abroad (the place itself if it is one), within 1,500 km. */
-  const foreignGateway = (place: string, mode: "ocean" | "air") => {
-    const kind = mode === "ocean" ? "port" : "airport";
+  const foreignGateway = (place: string, mode: 'ocean' | 'air') => {
+    const kind = mode === 'ocean' ? 'port' : 'airport';
     if (LOC[place]?.kind === kind) return place;
     const near = Object.values(LOC)
-      .filter((l) => l.kind === kind && l.country !== "IN")
+      .filter((l) => l.kind === kind && l.country !== 'IN')
       .map((l) => ({ id: l.id, km: distanceKm(place, l.id) }))
       .sort((a, b) => a.km - b.km)[0];
     return near && near.km <= 1500 ? near.id : null;
@@ -610,30 +511,20 @@ export function buildProblem(
     const kg = g.kg / n;
     const cbm = kg / KG_PER_CBM;
     const current = [...g.patterns.entries()].sort((a, b) => b[1] - a[1])[0][0];
-    const curT: Template = current.split(" ").map((k) => {
-      const [mode, from, to] = k.split("|");
+    const curT: Template = current.split(' ').map((k) => {
+      const [mode, from, to] = k.split('|');
       return { mode: mode as Mode, from, to };
     });
     const dwellD = (() => {
-      const w = curT.find((l) => l.mode === "warehouse");
-      const h = w && hist.get(legKey("warehouse", w.from, w.to));
+      const w = curT.find((l) => l.mode === 'warehouse');
+      const h = w && hist.get(legKey('warehouse', w.from, w.to));
       return h?.days.length ? q(h.days, 0.5) : 4;
     })();
     const eqFor = (mode: Mode): Equipment => {
-      const lane =
-        mode === "ocean"
-          ? "IMP_OCEAN_CN"
-          : mode === "air"
-            ? "EXP_AIR_EU"
-            : "DOM_FTL_N";
+      const lane = mode === 'ocean' ? 'IMP_OCEAN_CN' : mode === 'air' ? 'EXP_AIR_EU' : 'DOM_FTL_N';
       return buildEquipment(lane, kg, cbm);
     };
-    const priceLeg = (
-      mode: Mode,
-      from: string,
-      to: string,
-      eq: Equipment,
-    ): DLeg | null => {
+    const priceLeg = (mode: Mode, from: string, to: string, eq: Equipment): DLeg | null => {
       const ck = `${legKey(mode, from, to)}|${eq.type}|${eq.count}|${Math.round(kg)}`;
       const hit = legCache.get(ck);
       if (hit) return hit;
@@ -641,38 +532,23 @@ export function buildProblem(
       const h = hist.get(legKey(mode, from, to));
       const sp = spread.get(mode) ?? DEFAULT_SPREAD;
       let p10: number, p50: number, p90: number;
-      if (h && h.days.length)
-        ((p10 = q(h.days, 0.1)),
-          (p50 = q(h.days, 0.5)),
-          (p90 = q(h.days, 0.9)));
-      else
-        ((p50 = plannedDays(mode, from, to, dwellD, pace.get(mode))),
-          (p10 = p50 * sp.p10),
-          (p90 = p50 * sp.p90));
+      if (h && h.days.length) ((p10 = q(h.days, 0.1)), (p50 = q(h.days, 0.5)), (p90 = q(h.days, 0.9)));
+      else ((p50 = plannedDays(mode, from, to, dwellD, pace.get(mode))), (p10 = p50 * sp.p10), (p90 = p50 * sp.p90));
       const parties = eligibleParties(mode, from);
       if (!parties.length) return null;
       const tpl = { mode, from, to, transitH: p50 * 24 };
-      const best = parties
-        .map((pt) => ({ pt, qq: quote(pt.id, tpl, eq, kg, cbm, "") }))
-        .sort((a, b) => a.qq.rateInr - b.qq.rateInr)[0];
+      const best = parties.map((pt) => ({ pt, qq: quote(pt.id, tpl, eq, kg, cbm, '') })).sort((a, b) => a.qq.rateInr - b.qq.rateInr)[0];
       const leg: DLeg = {
         mode,
         from,
         to,
         partyId: best.pt.id,
         costInr: best.qq.rateInr,
-        co2Kg: quoteCo2(
-          best.pt.id,
-          mode,
-          from,
-          to,
-          kg,
-          mode === "warehouse" ? p50 : 0,
-        ).kg,
+        co2Kg: quoteCo2(best.pt.id, mode, from, to, kg, mode === 'warehouse' ? p50 : 0).kg,
         p10,
         p50,
         p90,
-        basis: h && h.days.length ? "history" : "planned",
+        basis: h && h.days.length ? 'history' : 'planned',
         n: h?.days.length ?? 0,
       };
       legCache.set(ck, leg);
@@ -680,24 +556,14 @@ export function buildProblem(
     };
     const routes: DRoute[] = [];
     const addRoute = (t: Template, uses: string[]) => {
-      const clean = t.filter((l) => l.mode === "warehouse" || l.from !== l.to);
-      const route = clean.map((l) => l.mode).includes("ocean")
-        ? "ocean"
-        : clean.map((l) => l.mode).includes("air")
-          ? "air"
-          : "road";
+      const clean = t.filter((l) => l.mode === 'warehouse' || l.from !== l.to);
+      const route = clean.map((l) => l.mode).includes('ocean') ? 'ocean' : clean.map((l) => l.mode).includes('air') ? 'air' : 'road';
       const eq = eqFor(route);
       const legs = clean.map((l) => priceLeg(l.mode, l.from, l.to, eq));
       if (legs.some((x) => !x) || !legs.length) return;
       const ls = legs as DLeg[];
-      const key = clean.map((l) => legKey(l.mode, l.from, l.to)).join(" ");
-      if (
-        routes.some(
-          (r) =>
-            r.legs.map((x) => legKey(x.mode, x.from, x.to)).join(" ") === key,
-        )
-      )
-        return;
+      const key = clean.map((l) => legKey(l.mode, l.from, l.to)).join(' ');
+      if (routes.some((r) => r.legs.map((x) => legKey(x.mode, x.from, x.to)).join(' ') === key)) return;
       const hand = HANDOVER_D * (ls.length - 1);
       routes.push({
         id: `r${++routeSeq}`,
@@ -715,29 +581,20 @@ export function buildProblem(
     // a consignee, or the region a DC delivers to), except the DC an import is received into and a DC holding stock
     const O0 = LOC[g.origin];
     const D0 = LOC[g.destination];
-    const receivedAt =
-      O0 && D0 && O0.country !== "IN" && D0.country === "IN" && D0.kind === "dc"
-        ? [g.destination]
-        : [];
-    addRoute(curT, [
-      ...curT
-        .flatMap((l) => [l.from, l.to])
-        .filter((x) => x !== g.origin && x !== g.destination),
-      ...receivedAt,
-      ...curT.filter((l) => l.mode === "warehouse").map((l) => l.from),
-    ]);
+    const receivedAt = O0 && D0 && O0.country !== 'IN' && D0.country === 'IN' && D0.kind === 'dc' ? [g.destination] : [];
+    addRoute(curT, [...curT.flatMap((l) => [l.from, l.to]).filter((x) => x !== g.origin && x !== g.destination), ...receivedAt, ...curT.filter((l) => l.mode === 'warehouse').map((l) => l.from)]);
     const currentId = routes[0]?.id;
     if (!currentId) continue;
     const O = LOC[g.origin];
     const Dd = LOC[g.destination];
     if (!O || !Dd) continue;
     const intl = O.country !== Dd.country;
-    if (intl && (O.country === "IN" || Dd.country === "IN")) {
-      const exportFlow = O.country === "IN";
+    if (intl && (O.country === 'IN' || Dd.country === 'IN')) {
+      const exportFlow = O.country === 'IN';
       const home = exportFlow ? g.origin : g.destination;
       const abroad = exportFlow ? g.destination : g.origin;
-      const importToDc = !exportFlow && Dd.kind === "dc";
-      for (const mode of ["ocean", "air"] as const) {
+      const importToDc = !exportFlow && Dd.kind === 'dc';
+      for (const mode of ['ocean', 'air'] as const) {
         const fg = foreignGateway(abroad, mode);
         if (!fg) continue;
         for (const gw of gateways(mode)) {
@@ -745,32 +602,32 @@ export function buildProblem(
           for (const dc of inner) {
             const t: Template = exportFlow
               ? [
-                  { mode: "road", from: home, to: gw },
+                  { mode: 'road', from: home, to: gw },
                   { mode, from: gw, to: fg },
-                  { mode: "road", from: fg, to: abroad },
+                  { mode: 'road', from: fg, to: abroad },
                 ]
               : [
-                  { mode: "road", from: abroad, to: fg },
+                  { mode: 'road', from: abroad, to: fg },
                   { mode, from: fg, to: gw },
                   ...(dc
                     ? [
-                        { mode: "road" as Mode, from: gw, to: dc },
-                        { mode: "road" as Mode, from: dc, to: home },
+                        { mode: 'road' as Mode, from: gw, to: dc },
+                        { mode: 'road' as Mode, from: dc, to: home },
                       ]
-                    : [{ mode: "road" as Mode, from: gw, to: home }]),
+                    : [{ mode: 'road' as Mode, from: gw, to: home }]),
                 ];
             addRoute(t, dc ? [gw, dc] : [gw]);
           }
         }
       }
-    } else if (!intl && curT.some((l) => l.mode === "warehouse")) {
+    } else if (!intl && curT.some((l) => l.mode === 'warehouse')) {
       // a stocking flow: hold the stock at any candidate DC
       for (const dc of dcs)
         addRoute(
           [
-            { mode: "road", from: g.origin, to: dc },
-            { mode: "warehouse", from: dc, to: dc },
-            { mode: "road", from: dc, to: g.destination },
+            { mode: 'road', from: g.origin, to: dc },
+            { mode: 'warehouse', from: dc, to: dc },
+            { mode: 'road', from: dc, to: g.destination },
           ],
           [dc],
         );
@@ -779,8 +636,8 @@ export function buildProblem(
     const perYear = (n * 365) / windowD;
     const target = routes[0].p90;
     flows.push({
-      id: `${g.origin}>${g.destination}`,
-      label: `${LOC[g.origin]?.name ?? g.origin} → ${LOC[g.destination]?.name ?? g.destination}`,
+      id: `${g.origin}>${g.destination}${g.stock ? '>stock' : ''}`,
+      label: `${LOC[g.origin]?.name ?? g.origin} → ${LOC[g.destination]?.name ?? g.destination}${g.stock ? ', stock held' : ''}`,
       perYear,
       perYearLo: q(counts, 0.1) * 52,
       perYearHi: q(counts, 0.9) * 52,
@@ -790,16 +647,9 @@ export function buildProblem(
     });
   }
   flows.sort((a, b) => b.perYear - a.perYear);
-  const cur = flows.reduce(
-    (a, f) =>
-      a + f.perYear * (f.routes.find((r) => r.id === f.current)?.co2Kg ?? 0),
-    0,
-  );
+  const cur = flows.reduce((a, f) => a + f.perYear * (f.routes.find((r) => r.id === f.current)?.co2Kg ?? 0), 0);
   const co2Cap = o.co2Allowance == null ? null : cur * (1 + o.co2Allowance);
-  if ([...legCache.values()].some((l) => l.basis === "planned"))
-    notes.push(
-      "Some legs have no delivered history: their transit is planned from distance and given the spread their mode shows.",
-    );
+  if ([...legCache.values()].some((l) => l.basis === 'planned')) notes.push('Some legs have no delivered history: their transit is planned from distance and given the spread their mode shows.');
   return {
     problem: {
       facilities,
@@ -812,24 +662,18 @@ export function buildProblem(
 }
 
 /** A route in words: the places in order, a stock leg marked. */
-export function routeLabel(
-  legs: { mode: Mode; from: string; to: string }[],
-): string {
+export function routeLabel(legs: { mode: Mode; from: string; to: string }[]): string {
   const name = (id: string) => LOC[id]?.name ?? id;
   const out: string[] = [];
   for (const l of legs) {
     if (!out.length) out.push(name(l.from));
-    if (l.mode === "warehouse") out[out.length - 1] += " (stock held)";
+    if (l.mode === 'warehouse') out[out.length - 1] += ' (stock held)';
     else out.push(name(l.to));
   }
-  return out.join(" → ");
+  return out.join(' → ');
 }
 
-function weeklyCounts(
-  ships: ShipmentState[],
-  since: number,
-  windowD: number,
-): number[] {
+function weeklyCounts(ships: ShipmentState[], since: number, windowD: number): number[] {
   const weeks = Math.max(1, Math.floor(windowD / 7));
   const c = new Array(weeks).fill(0);
   for (const s of ships) {
