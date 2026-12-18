@@ -2,6 +2,34 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Self-service quotes in the client portal (2026-12-18, agent team)
+
+Closes #188.
+
+- **Clients ask for a price in the portal**: mode, from and to, ready and needed-by dates, goods, pieces, weight,
+  volume, delivery terms and their own reference. A team member can record a request that came by email or phone.
+- **Quotes → Requests from clients**: new requests to price. "Price it" opens a draft for that client with one lane
+  for one shipment (air on the chargeable weight); margin, entered cost and surcharge work as for any quote.
+- **A person approves the price before the client sees it** (rule 4). The client then sees the price and any
+  delay-risk surcharge, the validity and the version, never cost, carrier, margin or the lateness estimate (rule 11).
+- **The client accepts or declines** in the portal, or the team records the answer. It counts only for the latest
+  approved version, before it expires, and once; an acceptance wins the quote and creates the order in Orders.
+- New events `QUOTE_REQUESTED` and `QUOTE_ANSWERED`; `QUOTE_SENT` carries an `offer` for a quote priced from a
+  request. New migration `…_portal_quotes` (two database functions and four quote events in the client-safe copy),
+  not yet applied. Tests `portalquotetest`, `portalquotes.spec.ts`, backend `portalquotes.test.ts`.
+## Shared store loads in small pages (2026-12-18, channel thread)
+
+Closes #274. The hosted site lost its data on Dec 18 when the 1,000-row events load ran past Postgres' 8 second limit.
+
+- The Supabase provider loads 200 documents per request, each page starting after the last id read, and halves a page that still times out
+- A load that fails because the store did not answer or was busy is tried again after 1, 2, 4 … up to 30 seconds; the note says it is trying again and clears once a load comes back
+- Fix: a refusal from row-level security was mapped twice and showed as "unavailable"
+- `storeloadtest`: 23 assertions
+
+## Ranges in the client report pack (2026-12-18, agent team)
+
+#285: every on-time rate in the client report pack (headline, weekly, carriers) shows its count and likely range through `rateText` in `kernel/metrics.ts`; `ratetexttest`.
+
 ## Claim deadlines (2026-12-18, Codex)
 
 #282 keeps the filing warning visible even when notice is overdue. Urgent counts each claim once.

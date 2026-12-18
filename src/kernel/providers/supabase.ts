@@ -8,6 +8,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Backend, RawDoc } from '../store';
 import type { KernelEvent } from '../types';
+import type { QuoteRequest } from '../portalquote';
 import type { ChannelKind, ChannelStatus } from '../alertsettings';
 import { KEY_RE, feedUrl, fromRow, newKeyErrors, type FeedKey } from '../feedkeys';
 
@@ -68,7 +69,7 @@ export async function clientMemberships(sb: SupabaseClient): Promise<ClientMembe
 }
 
 /** One client's copy of the live event log, oldest first. Only `client_events` is read: a portal user cannot read `docs`. */
-export async function clientEvents(sb: SupabaseClient, teamId: string, clientId: string, page = 1000): Promise<KernelEvent[]> {
+export async function clientEvents(sb: SupabaseClient, teamId: string, clientId: string, page = LOAD_PAGE): Promise<KernelEvent[]> {
   const out: KernelEvent[] = [];
   for (let from = 0; ; from += page) {
     const { data, error } = await sb
@@ -86,13 +87,34 @@ export async function clientEvents(sb: SupabaseClient, teamId: string, clientId:
   }
 }
 
+/** A portal user asks for a quote (#188): the database function forces the client to their own and checks the request. */
+export async function requestPortalQuote(sb: SupabaseClient, teamId: string, request: Omit<QuoteRequest, 'clientId'>): Promise<string> {
+  const { data, error } = await sb.rpc('request_portal_quote', { team: teamId, request });
+  if (error) throw new Error(error.message);
+  return String(data ?? '');
+}
+
+/** A portal user accepts or declines the latest version of a quote; an acceptance also creates the order (#188). */
+export async function answerPortalQuote(sb: SupabaseClient, teamId: string, quoteId: string, version: number, answer: 'accepted' | 'declined', reason?: string): Promise<string> {
+  const { data, error } = await sb.rpc('answer_portal_quote', { team: teamId, quote: quoteId, version, answer, reason: reason?.trim() || null });
+  if (error) throw new Error(error.message);
+  return String(data ?? '');
+}
+
+const MAPPED = new Set(['invalid_argument', 'resource_exhausted', 'unavailable', 'unknown']);
+
 /** The store errors the kernel and the write queue understand (store.ts, kernel.tsx). */
 export function storeError(e: unknown): { code: string; message: string } {
   const err = e as { code?: string; message?: string; status?: number; name?: string };
   const message = err?.message ?? String(e);
+  // already one of ours (a load throws a mapped error and subscribe maps it again): keep it, or a refusal
+  // would read as unavailable and be tried again
+  if (err?.status == null && err?.code && MAPPED.has(err.code)) return { code: err.code, message };
   // row-level security refused the write: the kernel shows this as view-only
   if (err?.code === '42501' || err?.status === 401 || err?.status === 403) return { code: 'invalid_argument', message };
   if (err?.status === 429) return { code: 'resource_exhausted', message };
+  // the statement ran past the role's time limit: the store is up but too busy for this request just now
+  if (err?.code === STATEMENT_TIMEOUT) return { code: 'unavailable', message };
   if (err?.status == null || err.status >= 500 || err?.name === 'TypeError' || /fetch|network/i.test(message)) return { code: 'unavailable', message };
   return { code: err?.code ?? 'unknown', message };
 }
@@ -102,21 +124,54 @@ const split = (path: string) => {
   return { collection: path.slice(0, i), id: path.slice(i + 1) };
 };
 
-const PAGE = 1000;
+/** Rows per request when loading a collection. Each event document is a whole batch of events (8.7 KB on
+ * average, up to 35 KB), and Postgres cancels a request after 8 seconds (the `authenticated` role's
+ * statement_timeout). A 1,000-row page of the events collection (about 9.5 MB) ran past that on Dec 18, 2026
+ * right after a burst of writes (#274). A page of 200 is under 2 MB. */
+export const LOAD_PAGE = 200;
+/** The smallest page a load falls back to when a page still runs past the time limit. */
+export const MIN_PAGE = 10;
+/** Postgres: canceling statement due to statement timeout. */
+const STATEMENT_TIMEOUT = '57014';
+/** How long to wait before loading again after a failed load: 1 s, 2 s, 4 s and so on, up to 30 s. */
+export const retryDelay = (attempt: number) => Math.min(30_000, 1000 * 2 ** attempt);
+/** Store errors worth trying again: the store did not answer, or was too busy. A refusal is not. */
+export const retryable = (code: string) => code === 'unavailable' || code === 'resource_exhausted';
+
+/** Every document of one collection, in id order, a page at a time. Pages follow the last id read (not an
+ * offset), so each request is one short index range however large the collection grows. A page that runs past
+ * the time limit is asked for again at half the size, down to MIN_PAGE. */
+export async function loadCollection(sb: SupabaseClient, team: string, collection: string, page = LOAD_PAGE): Promise<Map<string, Record<string, unknown>>> {
+  const docs = new Map<string, Record<string, unknown>>();
+  let after: string | null = null;
+  for (;;) {
+    let q = sb.from('docs').select('id, data').eq('team_id', team).eq('collection', collection);
+    if (after !== null) q = q.gt('id', after);
+    const { data, error } = await q.order('id').limit(page);
+    if (error) {
+      if ((error as { code?: string }).code === STATEMENT_TIMEOUT && page > MIN_PAGE) {
+        page = Math.max(MIN_PAGE, Math.floor(page / 2));
+        continue;
+      }
+      throw storeError(error);
+    }
+    const rows = (data ?? []) as { id: string; data: Record<string, unknown> }[];
+    for (const r of rows) docs.set(r.id, r.data);
+    if (rows.length < page) return docs;
+    after = rows[rows.length - 1].id;
+  }
+}
+
+export interface SupabaseBackendOptions {
+  /** How long to wait before the next load after a failed one (tests shorten it). */
+  retryDelay?: (attempt: number) => number;
+}
 
 /** A Backend over the docs table, scoped to one team. */
-export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<Backend, 'identity' | 'signOut'> = {}): Backend {
+export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<Backend, 'identity' | 'signOut'> = {}, opts: SupabaseBackendOptions = {}): Backend {
   const team = m.teamId;
-
-  async function load(collection: string): Promise<Map<string, Record<string, unknown>>> {
-    const docs = new Map<string, Record<string, unknown>>();
-    for (let from = 0; ; from += PAGE) {
-      const { data, error } = await sb.from('docs').select('id, data').eq('team_id', team).eq('collection', collection).order('id').range(from, from + PAGE - 1);
-      if (error) throw storeError(error);
-      for (const r of data ?? []) docs.set(r.id as string, r.data as Record<string, unknown>);
-      if (!data || data.length < PAGE) return docs;
-    }
-  }
+  const wait = opts.retryDelay ?? retryDelay;
+  const load = (collection: string) => loadCollection(sb, team, collection);
 
   return {
     mode: 'shared',
@@ -223,17 +278,30 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
       };
       // Load at once so the screen is not kept waiting, then load again when Postgres confirms the live
       // subscription: anything written between the first load and that moment is picked up then.
+      // A load that fails because the store did not answer or was busy is tried again after a growing wait
+      // (#274); the kernel shows the error meanwhile and clears it when a load comes back.
       let loads = 0;
+      let failures = 0;
+      let retry: ReturnType<typeof setTimeout> | 0 = 0;
       const refresh = () => {
+        clearTimeout(retry);
+        retry = 0;
         const n = ++loads;
         load(collection)
           .then((d) => {
             if (closed || n !== loads) return;
+            failures = 0;
             docs = d;
             for (const c of early.splice(0)) apply(c);
             emit();
           })
-          .catch((e) => onErr(storeError(e)));
+          .catch((e) => {
+            if (closed || n !== loads) return;
+            const err = storeError(e);
+            const again = retryable(err.code);
+            onErr({ ...err, retrying: again });
+            if (again) retry = setTimeout(refresh, wait(failures++));
+          });
       };
       const channel = sb
         .channel(`docs:${team}:${collection}:${Math.random().toString(36).slice(2)}`)
@@ -249,12 +317,14 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
           if (p?.extension === 'postgres_changes' && p.status === 'ok') refresh();
         })
         .subscribe((status, err) => {
-          if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') onErr({ code: 'unavailable', message: err?.message ?? `Live updates ${status.toLowerCase()}` });
+          // the realtime client joins the channel again by itself, and a load follows when it does
+          if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') onErr({ code: 'unavailable', message: err?.message ?? `Live updates ${status.toLowerCase()}`, retrying: true });
         });
       refresh();
       return () => {
         closed = true;
         clearTimeout(timer);
+        clearTimeout(retry);
         void sb.removeChannel(channel);
       };
     },

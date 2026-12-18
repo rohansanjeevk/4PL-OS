@@ -8,12 +8,21 @@ export interface RawDoc {
   data: Record<string, unknown>;
 }
 
+/** What the screen says when a subscription fails. `retrying` is set by a backend that will load again by itself
+ * (the Supabase provider, #274); the note clears once a load comes back. */
+export function loadErrorNote(e: { code: string; retrying?: boolean }): string {
+  if (e.code === 'revoked') return 'Connection to the shared store was lost.';
+  if (e.retrying) return `The shared store did not answer (${e.code}). Trying again.`;
+  return `The shared store refused the subscription (${e.code}).`;
+}
+
 export interface Backend {
   mode: 'shared' | 'local';
   subscribe(
     collection: string,
     onDocs: (docs: RawDoc[], meta: { fromCache: boolean }) => void,
-    onErr: (e: { code: string; message: string }) => void,
+    /** `retrying`: the backend will load again by itself, so the error may clear without a reload. */
+    onErr: (e: { code: string; message: string; retrying?: boolean }) => void,
   ): () => void;
   set(path: string, data: Record<string, unknown>): Promise<void>;
   del(path: string): Promise<void>;

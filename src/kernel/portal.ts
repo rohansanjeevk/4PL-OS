@@ -1,8 +1,8 @@
 // The client portal (#12): what a signed-in client user sees, worked out in the browser from the client-safe
 // copy of the event log (`client_events`, made by a database trigger from an allowlist). Nothing here reads
-// `docs`, and nothing writes. The copy holds only live shipment creations, steps, proof-of-delivery uploads and
-// the updates a person approved for this client, so no money field can reach a client (rule 11) and nothing
-// simulated is shown (rule 8). The figures are the app's own: rows from `buildRows`, values from each measure's
+// `docs`, and nothing here writes. The copy holds only live shipment creations, steps, proof-of-delivery uploads,
+// the updates a person approved for this client and the client's own quotes (prices only, kernel/portalquote.ts),
+// so no cost or margin can reach a client (rule 11) and nothing simulated is shown (rule 8). The figures are the app's own: rows from `buildRows`, values from each measure's
 // `calc` in `metrics.ts` (rule 9).
 import type { KernelEvent } from './types';
 import { CLIENT } from './ref';
@@ -13,8 +13,8 @@ import { inWorkspace } from './work';
 
 const D = 864e5;
 
-/** The event types the client-safe copy holds (supabase/migrations/…_client_portal.sql, `client_safe`). */
-export const PORTAL_EVENT_TYPES = ['SHIPMENT_CREATED', 'MILESTONE', 'POD_UPLOADED', 'CLIENT_NOTICE_APPROVED'] as const;
+/** The event types the client-safe copy holds (supabase/migrations/…_client_portal.sql and …_portal_quotes.sql, `client_safe`). */
+export const PORTAL_EVENT_TYPES = ['SHIPMENT_CREATED', 'MILESTONE', 'POD_UPLOADED', 'CLIENT_NOTICE_APPROVED', 'QUOTE_REQUESTED', 'QUOTE_SENT', 'QUOTE_OUTCOME', 'QUOTE_ANSWERED'] as const;
 const PROJECTED = new Set<string>(['SHIPMENT_CREATED', 'MILESTONE', 'POD_UPLOADED']);
 
 export interface PortalUpdate {
