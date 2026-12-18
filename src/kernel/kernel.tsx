@@ -1,7 +1,7 @@
 import { validClaimAmount } from './claimamount';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { DisruptionKind, ExceptionState, KernelEvent, ResolutionCode, ShipmentState, StoredDoc, Telemetry } from './types';
-import { connect, WriteQueue, type Backend, type RawDoc } from './store';
+import { connect, loadErrorNote, WriteQueue, type Backend, type RawDoc } from './store';
 import { flatten, project } from './projector';
 import { makeProjector } from './snapshot';
 import { deriveExceptions } from './rules';
@@ -403,7 +403,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       (e) => {
         clearTimeout(timer);
         setStatus('error');
-        setLoadNote(e.code === 'revoked' ? 'Connection to the shared store was lost.' : `The shared store refused the subscription (${e.code}).`);
+        setLoadNote(loadErrorNote(e));
       },
     );
     const u2 = backend.subscribe('telemetry', (d) => setTele(d), () => {});

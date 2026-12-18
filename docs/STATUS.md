@@ -32,6 +32,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 Newest first. Record anything that changes a shared contract: a new event type, a changed interface or seam,
 a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions have worked past it.
 
+- **2026-12-18 · channel thread** – #274 store loads: `Backend.subscribe`'s `onErr` may carry `retrying: true` when the backend will load again by itself (the Supabase provider does; the kernel's note says "Trying again" from `loadErrorNote` in `store.ts`). `supabaseBackend` takes an optional fourth argument `{ retryDelay }`; `loadCollection`, `LOAD_PAGE`, `retryDelay`, `retryable` are exported from `providers/supabase.ts`. No new events, no migration. If the events collection keeps growing, a server-side select that leaves out heavy fields or a longer statement_timeout would need a migration (code session).
 - **2026-12-18 · agent team** – #181 network design (pull request): new pure `kernel/netdesign.ts` (`buildProblem`, `search`, `assign`, `bruteForce`, `onTimeOf`), a Network design tab in the Twin (`ui/NetDesign.tsx`), metrics `designCost`, `designOnTime`, `designCo2`. No new events, no `KernelApi` change, no migration.
 - **2026-12-17 · third builder** – #178 3D loading: new pure `kernel/pack3d.ts` (`plan3d`, `choosePlan`, `verify3d`, `HANDLING`) and the view `ui/Load3D.tsx` + `ui/load3d/scene.ts` (three.js) under Logistics → Loading. `kernel/loading.ts` now exports `measureStacks` (the measuring half of the old `measure`) and `Stack` gains an optional `z`. Handling rules for the demo SKUs live in `HANDLING`; a live item master would replace them. No new event types, no `KernelApi` change, no migration.
 - **2026-12-18 · agent team** – #177 yard and gate twin: new event `YARD_SETUP_SET {setup: {site, spots, gates, gateMin, movers, moveMin}}` (shipmentId `_yard`, contributor). New pure `kernel/yard.ts` (`simulate`, `runOnce`, `fromRecords`, `peakTrucks`); `band` in `kernel/whtwin.ts` is now exported. A yard management system would write `YARD_SETUP_SET` and the gate times it already feeds through `DOCK_GATE`. No migration.
@@ -342,6 +343,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-18 · channel thread** – #274 the shared store loads in 200-row pages that follow the last id, halves a page that times out, and retries a failed load with a growing wait. Not checked against the hosted database.
 - **2026-12-18 · Codex** – #273 adds read-only probability bands to Decision Intelligence. No event or API changes.
 - **2026-12-18 · Codex** – #271 validates claim amounts in Claims and before writing events. No event or API shape changes.
 - **2026-12-18 · Codex** – #269 adds optional response percentage to CheckInputs, default 100. Ready results include fallback and breakEvenResponse. No event or approval changes.
