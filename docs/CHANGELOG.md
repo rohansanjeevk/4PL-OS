@@ -2,6 +2,9 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## SheetJS ships with the repo (#331) (2026-12-18, artifact)
+
+Closes #331. The `xlsx` 0.20.3 package is committed as `vendor-pkgs/xlsx-0.20.3.tgz` and installed from there, so `pnpm install` no longer needs `cdn.sheetjs.com`. The tarball's integrity matches the earlier lockfile entry, so the code is unchanged.
 ## 0.78.0 · Network design proven exactly with HiGHS (2026-12-18)
 
 Closes #313.
