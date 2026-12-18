@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Simulated freight models (#318)
+
+Open a 3D example from Appointments or Yard twin. Turn the scene to inspect the dock doors, truck, racks, crane and containers. The loading plan adds illustrated pallets on demand and keeps its original boxes if decoding fails.
+
 ## 0.73.0 · Simulations in background workers (2026-12-18)
 
 Closes #311.
