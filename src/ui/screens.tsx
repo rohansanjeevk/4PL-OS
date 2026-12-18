@@ -26,8 +26,19 @@ export const Future = on(() => import('./Future'), 'Future');
 export const LaneMap = on(() => import('./LaneMap'), 'LaneMap');
 // Search by meaning (#315): opened from the command palette; the sentence model loads only when asked for
 export const MeaningSearch = on(() => import('./MeaningSearch'), 'MeaningSearch');
+// Opened by a click, never on landing (#332): the shipment drawer (and the panels inside it), the guided demo
+// and its tours, Ask the OS and the new-shipment form. The command palette stays in the first file.
+export const Detail = on(() => import('./Detail'), 'Detail');
+export const Demo = on(() => import('./Demo'), 'Demo');
+export const Ask = on(() => import('./Ask'), 'Ask');
+export const NewShipment = on(() => import('./NewShipment'), 'NewShipment');
 
 /** Shown for the moment a screen's file is on its way. */
 export function Loading({ children }: { children: ReactNode }) {
   return <Suspense fallback={<div className="p-6 text-muted">Loading…</div>}>{children}</Suspense>;
+}
+
+/** For a drawer or dialog: shows nothing for the moment its file is on its way, so the page does not jump. */
+export function Later({ children }: { children: ReactNode }) {
+  return <Suspense fallback={null}>{children}</Suspense>;
 }
