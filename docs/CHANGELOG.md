@@ -13,6 +13,38 @@ Closes #247.
 Closes #262.
 
 - Guided tours: a tour of its own for analytics (KPI tree, digests, what changed, explaining a change and what explains a measure, data quality, forecasts, targets, peers, prediction quality with arrival ranges, the workbench, the process map and boards), with the analytics stops that had landed in the Money tour moved there. New stops for the daily briefing, team workload, handling instructions, returns, the scenario room, the worst case, network design, the trade-off, what people approve, stock and transport cost and feed keys; the loading stop now covers 3D packing, container choice and load securing. 108 stops, every one checked by the guide test.
+## Shared store loads in small pages (2026-12-18, channel thread)
+
+Closes #274. The hosted site lost its data on Dec 18 when the 1,000-row events load ran past Postgres' 8 second limit.
+
+- The Supabase provider loads 200 documents per request, each page starting after the last id read, and halves a page that still times out
+- A load that fails because the store did not answer or was busy is tried again after 1, 2, 4 … up to 30 seconds; the note says it is trying again and clears once a load comes back
+- Fix: a refusal from row-level security was mapped twice and showed as "unavailable"
+- `storeloadtest`: 23 assertions
+
+## Decision sensitivity (2026-12-18, Codex)
+
+#273 shows where a draft plan recommendation changes across whole percentages without changing the operator’s estimate.
+
+## Claim amounts (2026-12-18, Codex)
+
+#271 accepts Indian and international comma grouping, rejects invalid claim and recovery amounts and keeps zero recovery valid.
+
+## Missing replies (2026-12-18, Codex)
+
+#269 shows the best fallback when nobody responds by the chosen stop time and how likely a reply must be to cover checking costs.
+
+## Reply reliability (2026-12-18, Codex)
+
+#267 lets operators test inaccurate confirmations and see the best choice after either reply in Decision Intelligence.
+
+## Claims desk (2026-12-18, Codex)
+
+#259 adds an Urgent filter for missed deadlines and deadlines under 72 hours away, earliest first. Switching claims clears unsaved case-specific fields.
+
+## Decision intelligence (2026-12-18, Codex)
+
+#264 ranks questions to check before committing to a recovery move. Draft Ops plans compare the estimated benefit of deciding now with waiting for a reliable answer, using the operator’s assumptions about costs, chance and time left.
 
 ## Network design: stocking flows kept apart (2026-12-18, agent team)
 

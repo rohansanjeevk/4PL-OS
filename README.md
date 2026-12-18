@@ -64,7 +64,7 @@ otherwise.
 | Disruption radar | Finds port congestion, customs outages, rolled sailings and slipping carriers from network signals |
 | Digital twin | Learns delay behaviour from the log and runs Monte Carlo futures for what-if scenarios, a stress test and changes to the network; a scenario room turns a disruption described in your own words into settings you check, then shows the impact with ranges and the recovery moves the ops room would make, and keeps saved runs to compare |
 | Network design | Searches the layout of ports, airports and DCs, and the route each flow takes, for the lowest yearly cost within service and carbon limits, and sets the best few beside today's: cost (internal), on time and CO2e, with the assumptions |
-| Ops room | Five AI agents build a costed recovery plan within capacity limits; a trade-off chart shows what more or less money would buy; a person approves it, and each incident is reviewed afterwards |
+| Ops room | Five AI agents build a costed recovery plan within capacity limits; decision intelligence compares checking a prerequisite with committing now, accounting for inaccurate or missing replies and showing where the decision changes. A person approves the plan, and each incident is reviewed afterwards |
 | What worked last time | Past incidents like this one, and how the moves made then turned out |
 | Promise dates | A delivery date with the chance of meeting it |
 | Cost of lateness | What a day late costs on each shipment, from penalty clauses and stock-outs, with its sources |
@@ -104,7 +104,7 @@ otherwise.
 | Demurrage and detention | The free-time clock on every container, and what it will cost if nothing changes |
 | Client billing | Client rates per lane, invoices and credit notes a person approves; margin stays internal |
 | Month-end forecast and accruals | What the month will close at, and freight delivered but not yet invoiced |
-| Claims desk | Loss and damage claims against carriers, with deadlines and evidence |
+| Claims desk | Loss and damage claims against carriers, with Indian and international number grouping for amounts, evidence and an urgent list sorted by the next notice or filing deadline |
 | Landed cost and duties | Freight, insurance, duty and tax per shipment and per unit |
 | Cost to serve | What each client, lane, mode and carrier really earns |
 | Payables and cash | What is owed to carriers and by clients, payment runs a person approves, ageing, cash by week |
