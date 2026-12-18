@@ -94,7 +94,7 @@ ok('the final set is the newest share of deliveries, chosen as Evolution chooses
 ok('the model was trained only on deliveries before the final set', ck.model.trainedN === W.items.filter((i) => i.deliveredAt < ck.after).length);
 const l72 = ck.leads.find((l) => l.leadH === 72)!;
 ok('scored at 3 days and 1 day ahead, with coverage', ck.leads.length === 2 && l72.scored > 0 && l72.covered === l72.scored);
-ok('a real improvement by change() on the typical miss', l72.change.verdict === 'better' && l72.learnedMaeH < l72.builtinMaeH && (l72.change.p ?? 1) < 0.05, JSON.stringify(l72));
+ok('a real improvement by change() on the typical miss', l72.change.verdict === 'better' && l72.learned.value! < l72.builtin.value! && l72.learned.lo != null && (l72.change.p ?? 1) < 0.05, JSON.stringify(l72));
 ok('so it may replace the built-in prediction', ck.better && mayReplace(ck.leads));
 ok('a second check on the same deliveries is refused: the final set was looked at', runCheck(W.items, W.ships, ck.until).check === null);
 

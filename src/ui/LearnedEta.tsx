@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { project } from '@/kernel/projector';
-import { ETA_MISS, VERDICT_TEXT } from '@/kernel/metrics';
+import { ETA_MISS, VERDICT_TEXT, type Cell } from '@/kernel/metrics';
+import { SEED } from '@/kernel/evolve';
 import { learnedEventId, LEADS_H, MIN_MODE_N, projectLearned, replay, runCheck, type LeadResult } from '@/kernel/learneta';
 import type { KernelEvent } from '@/kernel/types';
 import { Btn, cx } from './bits';
 
-const sh = (h: number) => (!Number.isFinite(h) ? '—' : Math.abs(h) >= 48 ? `${h > 0 ? '+' : '−'}${(Math.abs(h) / 24).toFixed(1)} d` : Math.round(Math.abs(h)) === 0 ? '0 h' : `${h > 0 ? '+' : '−'}${Math.round(Math.abs(h))} h`);
+const miss = (c: Cell) => (c.value == null ? '—' : ETA_MISS.format(c.value));
+const range = (c: Cell) => (c.lo == null || c.hi == null ? 'too few to say' : `${ETA_MISS.format(c.lo)} to ${ETA_MISS.format(c.hi)}`);
 const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const ahead = (h: number) => (h === 72 ? '3 days ahead' : '1 day ahead');
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
@@ -18,6 +20,8 @@ export function LearnedEta() {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const last = st.last;
+  // a self-written arrival module from Evolution, when one is active, takes precedence over the learned model (kernel.tsx)
+  const evolved = k.evo.active.eta && k.evo.active.eta.id !== SEED.eta.id ? k.evo.active.eta : undefined;
   const write = (e: Record<string, unknown>, key: string) => {
     const t = Date.now();
     return k.writeRaw({ ...e, id: learnedEventId(String(e.type), key), aggregateId: 'learned-eta', shipmentId: '_learned_eta', occurredAt: t, recordedAt: t, source: 'manual', actor: k.me } as unknown as KernelEvent);
@@ -56,7 +60,7 @@ export function LearnedEta() {
                 <th className="py-1 font-normal">Predictor</th>
                 <th className="text-right font-normal">Coverage</th>
                 <th className="text-right font-normal">{ETA_MISS.short}</th>
-                <th className="text-right font-normal">Median error</th>
+                <th className="text-right font-normal">Likely range</th>
                 <th className="pl-3 font-normal">Learned against built-in</th>
               </tr>
             </thead>
@@ -70,8 +74,8 @@ export function LearnedEta() {
                     <td className="text-right">
                       {l.scored} of {l.scored}
                     </td>
-                    <td className="text-right">{Number.isFinite(l.builtinMaeH) ? ETA_MISS.format(l.builtinMaeH) : '—'}</td>
-                    <td className="text-right">{sh(l.builtinBiasH)}</td>
+                    <td className="text-right">{miss(l.builtin)}</td>
+                    <td className="text-right">{range(l.builtin)}</td>
                     <td />
                   </tr>,
                   <tr key={`l${h}`} className="tnum border-b border-line font-medium">
@@ -79,8 +83,8 @@ export function LearnedEta() {
                     <td className="text-right">
                       {l.covered} of {l.scored} ({l.scored ? Math.round((l.covered / l.scored) * 100) : 0}%)
                     </td>
-                    <td className="text-right">{Number.isFinite(l.learnedMaeH) ? ETA_MISS.format(l.learnedMaeH) : '—'}</td>
-                    <td className="text-right">{sh(l.learnedBiasH)}</td>
+                    <td className="text-right">{miss(l.learned)}</td>
+                    <td className="text-right">{range(l.learned)}</td>
                     <td className={cx('pl-3 font-normal', l.change.verdict === 'better' ? 'text-ok' : l.change.verdict === 'worse' ? 'text-red' : 'text-muted')} data-testid={`verdict-${h}`}>
                       {cap(VERDICT_TEXT[l.change.verdict])}
                       {l.change.p != null ? ` (p ${l.change.p < 0.001 ? '< 0.001' : l.change.p.toFixed(3)})` : ''}
@@ -91,11 +95,13 @@ export function LearnedEta() {
             </tbody>
           </table>
           <p className="mt-1.5 text-[11.5px] text-muted">
-            Final set: deliveries {day(last.after)} to {day(last.until)}, looked at once on {day(last.at)}. Trained on {last.model.trainedN} earlier replayed predictions ({last.model.modes.join(', ')}). Typical miss is compared on the deliveries the learned model covers; built-in coverage is all of them.
+            Final set: deliveries {day(last.after)} to {day(last.until)}, looked at once on {day(last.at)}. Trained on {last.model.trainedN} earlier replayed predictions ({last.model.modes.join(', ')}). Typical miss is the middle delivery’s miss in hours either way, compared on the deliveries the learned model covers; the built-in prediction covers all of them.
           </p>
           <p className="mt-1.5 text-[12.5px]" data-testid="learned-state">
-            {st.active
-              ? `In use for shipments in transit since ${day(st.active.adoptedAt)}, for the modes it learned; the built-in prediction covers the rest.`
+            {st.active && evolved
+              ? `Adopted on ${day(st.active.adoptedAt)}, but not in use: the self-written arrival module “${evolved.title}” from Evolution is active and takes precedence.`
+              : st.active
+              ? `In use for shipments in transit since ${day(st.active.adoptedAt)}, for the modes it learned (${st.active.model.modes.join(', ')}); the built-in prediction covers the rest.`
               : last.better
                 ? 'This check shows a real improvement, so the learned model may replace the built-in prediction.'
                 : 'The built-in prediction stays: this check does not show a real improvement.'}

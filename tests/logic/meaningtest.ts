@@ -35,7 +35,10 @@ const docs = corpus([ship], [exc], [cs]);
 ok('shipments, exceptions and past cases are all indexed', docs.map((d) => d.kind).join() === 'shipment,exception,case');
 ok('a shipment reads in words: ref, client, route, carrier, disruptions', /4PL-1/.test(docs[0].text) && /port congestion/.test(docs[0].text) && /Maersk/.test(docs[0].text));
 ok('an exception carries its notes, a case what was done and how it ended', /Broker chasing/.test(docs[1].text) && /Rerouted/.test(docs[2].text) && /delivered on time/.test(docs[2].text));
-ok('no money in what is indexed', !docs.some((d) => /INR|USD|cost|revenue|margin/i.test(d.text)));
+ok('no money in what is indexed', !docs.some((d) => /INR|USD|cost|revenue|margin/i.test(d.text + d.sense)));
+const late = corpus([{ ...ship, driftH: 30, status: 'At port' } as ShipmentState], [{ ...exc, title: 'Delivery running 2.2 d late' }], []);
+ok('what is embedded is the situation: status, lateness, disruptions and open exceptions, without refs, names or places', late[0].sense === 'Waiting at the port. Running late. Disruption: port congestion. Delivery running late.', late[0].sense);
+ok('with no hour counts, so its vector does not go stale as hours pass', late[1].sense.startsWith('Delivery running late.') && !/\d/.test(late[0].sense));
 const kw = keywordSearch('customs hold', docs);
 ok('keyword search finds shared words and says which', kw[0]?.doc.id === 'x1' && kw[0].why.includes('“customs”'));
 ok('keyword search ignores filler words', keywordSearch('the of and', docs).length === 0);
@@ -76,12 +79,12 @@ async function embed(texts: string[]) {
 }
 const [a, p, u] = await embed(['Vessel held at the harbour', 'Ship stuck in port', 'Invoice paid on time']);
 ok('a paraphrase is far closer than an unrelated sentence', cosine(a, p) > 0.45 && cosine(a, u) < 0.2, `${cosine(a, p).toFixed(2)} vs ${cosine(a, u).toFixed(2)}`);
-const target: Doc = { id: 't', kind: 'exception', sid: 's9', title: 'Ship stuck in port', text: 'Ship stuck in port, berth not yet allotted' };
-const others: Doc[] = ['Invoice paid on time', 'Driver rest stop on the highway', 'Pallets counted at the warehouse'].map((t, i) => ({ id: `o${i}`, kind: 'shipment', sid: `o${i}`, title: t, text: t }));
+const target: Doc = { id: 't', kind: 'exception', sid: 's9', title: 'Ship stuck in port', text: 'Ship stuck in port, berth not yet allotted', sense: 'Ship stuck in port, berth not yet allotted' };
+const others: Doc[] = ['Invoice paid on time', 'Driver rest stop on the highway', 'Pallets counted at the warehouse'].map((t, i) => ({ id: `o${i}`, kind: 'shipment', sid: `o${i}`, title: t, text: t, sense: t }));
 const all = [target, ...others];
 const q = 'vessel held at the harbour';
 ok('keyword search finds nothing: no shared word', keywordSearch(q, all).length === 0);
-const vs = await embed(all.map((d) => d.text));
+const vs = await embed(all.map((d) => d.sense));
 const [qv] = await embed([q]);
 const hits = meaningSearch(qv, all, new Map(all.map((d, i) => [d.id, vs[i]])), q);
 ok('search by meaning finds it first, and says it shares no word', hits[0]?.doc.id === 't' && hits[0].why.includes('no words in common'), JSON.stringify(hits.map((h) => [h.doc.id, h.score.toFixed(2)])));

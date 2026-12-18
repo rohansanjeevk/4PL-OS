@@ -38,19 +38,23 @@ export function MeaningSearch({ initial, onClose }: { initial: string; onClose: 
     }
   };
 
+  // the documents are read from a ref, so a clock tick or a new event does not start the search again
+  const docsRef = useRef(docs);
+  docsRef.current = docs;
   useEffect(() => {
     if (!model || !asked) return setMeaning(null);
     let dead = false;
     (async () => {
       try {
-        const todo = docs.filter((d) => !vectors.has(textKey(d.text)));
+        const ds = docsRef.current;
+        // one vector per distinct situation: many shipments read the same, and each is worked out once a page
+        const todo = [...new Set(ds.map((d) => d.sense))].filter((t) => !vectors.has(textKey(t)));
         if (todo.length) setStep(`Reading ${todo.length} texts into the model…`);
-        const vs = await model.embed(todo.map((d) => d.text));
-        todo.forEach((d, i) => vectors.set(textKey(d.text), vs[i]));
+        const vs = await model.embed(todo);
+        todo.forEach((t, i) => vectors.set(textKey(t), vs[i]));
         const [qv] = await model.embed([asked]);
         if (dead) return;
-        const byId = new Map(docs.map((d) => [d.id, vectors.get(textKey(d.text))!]));
-        setMeaning(meaningSearch(qv, docs, byId, asked));
+        setMeaning(meaningSearch(qv, ds, vectors, asked));
       } catch (e) {
         if (!dead) setErr(`${e instanceof Error ? e.message : 'The model failed.'} Showing keyword matches instead.`);
       } finally {
@@ -60,7 +64,7 @@ export function MeaningSearch({ initial, onClose }: { initial: string; onClose: 
     return () => {
       dead = true;
     };
-  }, [model, asked, docs]);
+  }, [model, asked]);
 
   const shown = meaning ?? kw;
   const by = meaning ? 'meaning' : 'keywords';
@@ -89,7 +93,7 @@ export function MeaningSearch({ initial, onClose }: { initial: string; onClose: 
             <>
               <span className="text-muted">By keywords: items that share a word with the search.</span>
               <Btn className="ml-auto" disabled={!!step} onClick={() => void load()}>
-                {step ? 'Loading…' : `Search by meaning (loads a ${MODEL_MB} MB model once)`}
+                {step ? 'Loading…' : `Search by meaning (loads ${MODEL_MB} MB once)`}
               </Btn>
             </>
           )}

@@ -19,7 +19,7 @@ export const MODEL_PATHS = {
   vocab: 'vendor/minilm/vocab.txt',
 } as const;
 export const MODEL_NAME = 'all-MiniLM-L6-v2 (int8)';
-export const MODEL_MB = 22; // the model file; the runtime adds about 15 MB
+export const MODEL_MB = 38; // the model (22 MB) and the runtime (15 MB), downloaded once
 export const DIM = 384;
 
 const at = (path: string) => new URL(path, document.baseURI).href;
@@ -61,7 +61,7 @@ export function loadEmbedder(onStep?: (s: string) => void): Promise<Embedder> {
     const vr = await fetch(at(MODEL_PATHS.vocab));
     if (!vr.ok) throw new Error('Couldn’t load the vocabulary from the page’s folder.');
     const vocab: Vocab = parseVocab(await vr.text());
-    onStep?.(`Loading the model (${MODEL_MB} MB)…`);
+    onStep?.('Loading the model (22 MB)…');
     const mr = await fetch(at(MODEL_PATHS.model));
     if (!mr.ok) throw new Error('Couldn’t load the model from the page’s folder.');
     const bytes = new Uint8Array(await mr.arrayBuffer());
@@ -78,10 +78,17 @@ export function loadEmbedder(onStep?: (s: string) => void): Promise<Embedder> {
       const r = await session.run(feeds);
       return meanPool(r[out].data as Float32Array, n, b.len, DIM, b.lengths);
     };
+    // one run at a time on the session: a second search waits for the first instead of running beside it
+    let queue: Promise<unknown> = Promise.resolve();
+    const serial = <T,>(f: () => Promise<T>): Promise<T> => {
+      const p = queue.then(f, f);
+      queue = p.catch(() => undefined);
+      return p;
+    };
     return {
       ms: Math.round(performance.now() - t0),
       // texts of about the same length go together, so little padding enters a batch
-      async embed(texts: string[]) {
+      embed: (texts: string[]) => serial(async () => {
         const order = texts.map((t, i) => [t.length, i] as const).sort((a, b) => a[0] - b[0]);
         const res: Float32Array[] = new Array(texts.length);
         for (let i = 0; i < order.length; i += 16) {
@@ -91,7 +98,7 @@ export function loadEmbedder(onStep?: (s: string) => void): Promise<Embedder> {
           await new Promise((r) => setTimeout(r, 0)); // let the page breathe between batches
         }
         return res;
-      },
+      }),
     };
   })();
   loading.catch(() => (loading = null));

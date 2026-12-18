@@ -152,39 +152,48 @@ export interface Doc {
   kind: DocKind;
   sid: string; // the shipment it opens
   title: string;
-  text: string; // what is embedded and what keyword search reads
+  text: string; // what is shown and what keyword search reads
+  /** what is embedded: the situation in a few words, without the references, names and places that every item has
+   *  and that would otherwise swamp its meaning */
+  sense: string;
 }
 const place = (id: string) => LOC[id]?.name ?? id;
 const party = (id: string) => PARTY[id]?.name ?? id;
 const words = (s: string) => s.replace(/_/g, ' ').toLowerCase();
+/** A title without its hour or day counts ("running 2.2 d late" → "running late"), so its vector does not go stale. */
+const noHours = (t: string) => t.replace(/\s*[\d.]+\s*(h|d|hours|days)\b/g, '').replace(/\s+for$/, '').replace(/\s+/g, ' ').trim();
 
 /** Each status in a few plain words, so its meaning is there to be found (the status itself is recorded state). */
 const STATUS_WORDS: Record<ShipmentStatus, string> = {
-  Planned: 'Planned, not started yet',
-  'In transit': 'In transit, on the move',
-  'At origin': 'At origin, waiting to leave',
-  'At port': 'At port, waiting at the port',
-  'In customs': 'In customs, waiting for customs clearance',
-  'In warehouse': 'In the warehouse',
+  Planned: 'Booked, not started yet',
+  'In transit': 'On the move, in transit',
+  'At origin': 'Waiting at origin to leave',
+  'At port': 'Waiting at the port',
+  'In customs': 'Held in customs, waiting for customs clearance',
+  'In warehouse': 'Sitting in the warehouse',
   'Out for delivery': 'Out for delivery to the consignee',
   Delivered: 'Delivered',
 };
-export function shipmentDoc(s: ShipmentState): Doc {
+/** Late or not, in words with no hour counts, so the text (and its vector) does not change as hours pass. */
+const lateWords = (s: ShipmentState) => (s.actualDelivery ? '' : s.driftH >= 24 ? 'Running late.' : s.driftH >= 6 ? 'Running a little behind plan.' : '');
+export function shipmentDoc(s: ShipmentState, openTitles: string[] = []): Doc {
   const carriers = [...new Set(s.legs.map((l) => party(l.partyId)))].join(', ');
   const modes = s.modes.map((m) => MODE_LABEL[m].toLowerCase()).join(' and ');
-  const dis = s.disruptions.map((d) => words(d.kind)).join(', ');
-  const late = !s.actualDelivery && s.driftH >= 1 ? ` Expected about ${s.driftH >= 48 ? `${Math.round(s.driftH / 24)} days` : `${Math.round(s.driftH)} hours`} late.` : '';
-  const text = `${s.plan.ref}. ${CLIENT[s.plan.clientId]?.name ?? s.plan.clientId}: ${place(s.plan.origin)} to ${place(s.plan.destination)} by ${modes}, with ${carriers}. ${STATUS_WORDS[s.status] ?? s.status}.${late}${dis ? ` Disruptions: ${dis}.` : ''}`;
-  return { id: s.id, kind: 'shipment', sid: s.id, title: `${s.plan.ref} · ${place(s.plan.origin)} → ${place(s.plan.destination)}`, text };
+  const dis = [...new Set(s.disruptions.map((d) => words(d.kind)))].join(', ');
+  const status = STATUS_WORDS[s.status] ?? s.status;
+  const late = lateWords(s);
+  const text = `${s.plan.ref}. ${CLIENT[s.plan.clientId]?.name ?? s.plan.clientId}: ${place(s.plan.origin)} to ${place(s.plan.destination)} by ${modes}, with ${carriers}. ${status}.${late ? ` ${late}` : ''}${dis ? ` Disruptions: ${dis}.` : ''}`;
+  const sense = [`${status}.`, late, dis ? `Disruption: ${dis}.` : '', ...[...new Set(openTitles)].slice(0, 3).map((t) => `${noHours(t)}.`)].filter(Boolean).join(' ');
+  return { id: s.id, kind: 'shipment', sid: s.id, title: `${s.plan.ref} · ${place(s.plan.origin)} → ${place(s.plan.destination)}`, text, sense };
 }
 export function exceptionDoc(x: ExceptionState, ref: string): Doc {
   const notes = x.comments.map((c) => c.text).join(' ');
-  return { id: x.id, kind: 'exception', sid: x.shipmentId, title: `${ref} · ${x.title}`, text: `${x.title}. ${x.detail}${notes ? ` ${notes}` : ''}` };
+  return { id: x.id, kind: 'exception', sid: x.shipmentId, title: `${ref} · ${x.title}`, text: `${x.title}. ${x.detail}${notes ? ` ${notes}` : ''}`, sense: `${noHours(x.title)}.${notes ? ` ${notes}` : ''}` };
 }
 export function caseDoc(c: Case): Doc {
   const rule = RULES.find((r) => r.id === c.rule)?.name ?? words(c.rule);
   const outcome = c.saved == null ? 'not yet delivered' : c.saved ? 'delivered on time' : 'delivered late';
-  return { id: `case:${c.id}`, kind: 'case', sid: c.sid, title: `${c.ref} · ${rule} · ${c.action}`, text: `${rule} at ${place(c.place)} with ${party(c.carrier)} by ${MODE_LABEL[c.mode].toLowerCase()}. What was done: ${c.action}. Then ${outcome}.` };
+  return { id: `case:${c.id}`, kind: 'case', sid: c.sid, title: `${c.ref} · ${rule} · ${c.action}`, text: `${rule} at ${place(c.place)} with ${party(c.carrier)} by ${MODE_LABEL[c.mode].toLowerCase()}. What was done: ${c.action}. Then ${outcome}.`, sense: `${rule}. What was done: ${c.action}. Then ${outcome}.` };
 }
 
 /** Shipments, exceptions and closed cases, newest first, capped so the first search by meaning takes seconds, not minutes (about 25 ms a text). */
@@ -194,7 +203,9 @@ export function corpus(ships: ShipmentState[], exceptions: ExceptionState[], cas
   const third = Math.floor(cap / 3);
   const ex = byNew(exceptions, (x) => x.openedAt).slice(0, third).map((x) => exceptionDoc(x, ref.get(x.shipmentId) ?? x.shipmentId));
   const cs = byNew(cases, (c) => c.closedAt).slice(0, third).map(caseDoc);
-  const sh = byNew(ships, (s) => s.lastEventAt).slice(0, cap - ex.length - cs.length).map(shipmentDoc);
+  const open = new Map<string, string[]>();
+  for (const x of exceptions) if (x.state === 'open' || x.state === 'acknowledged') open.set(x.shipmentId, [...(open.get(x.shipmentId) ?? []), x.title]);
+  const sh = byNew(ships, (s) => s.lastEventAt).slice(0, cap - ex.length - cs.length).map((s) => shipmentDoc(s, open.get(s.id)));
   return [...sh, ...ex, ...cs];
 }
 
@@ -221,12 +232,12 @@ export function keywordSearch(q: string, docs: Doc[], max = 20): Hit[] {
 /** The cosine floor below which a text is not called related: all-MiniLM-L6-v2 puts unrelated sentences near 0 to
  *  0.15, and a short search against a longer text that means something close at about 0.25 to 0.6. */
 export const MIN_SIMILARITY = 0.2;
-/** Documents ranked by how close their meaning is to the query's. */
+/** Documents ranked by how close their meaning is to the query's. Vectors are looked up by document id, or by the key of its sense (textKey). */
 export function meaningSearch(qv: Float32Array, docs: Doc[], vecs: Map<string, Float32Array>, q: string, max = 20): Hit[] {
   const want = new Set(keywords(q));
   const out: Hit[] = [];
   for (const d of docs) {
-    const v = vecs.get(d.id);
+    const v = vecs.get(d.id) ?? vecs.get(textKey(d.sense));
     if (!v) continue;
     const score = cosine(qv, v);
     if (score < MIN_SIMILARITY) continue;

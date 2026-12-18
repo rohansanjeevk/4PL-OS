@@ -23,11 +23,13 @@ test('search by meaning finds what keywords miss, with the model from the folder
   await expect(dlg).toContainText(/\d+ items searched: shipments, exceptions and closed exceptions/);
   expect(site.requests.some((r) => /vendor\/(onnx|minilm)\//.test(r)), 'opening the search does not load the model').toBe(false);
 
-  await dlg.getByRole('button', { name: /Search by meaning \(loads a \d+ MB model once\)/ }).click();
+  await dlg.getByRole('button', { name: /Search by meaning \(loads \d+ MB once\)/ }).click();
   await expect(dlg.getByTestId('model-state')).toContainText('all-MiniLM-L6-v2 (int8), running on this page', { timeout: 180_000 });
   const results = dlg.getByRole('region', { name: 'Results by meaning' });
   await expect(results).toContainText(/\d+ found by meaning/, { timeout: 120_000 });
   await expect(results.locator('li').first()).toContainText('no words in common');
+  // and it is relevant: a shipment waiting at a port (or held at the border) comes first
+  await expect(results.locator('li').first()).toContainText(/Waiting at the port|customs/i);
 
   for (const f of MODEL_FILES) expect(site.requests.some((r) => r.endsWith(f)), `${f} served from the folder`).toBe(true);
   const hosts = app.outside.map((u) => new URL(u).hostname);
@@ -43,6 +45,7 @@ test('the learned arrival-time model on the prediction quality board, with cover
   await expect(page.getByText(/1,000 simulated shipments added/)).toBeVisible({ timeout: 120_000 });
   await page.evaluate(() => (location.hash = 'analytics'));
   const main = page.locator('main');
+  await main.getByRole('button', { name: '90 days' }).click();
   await main.getByRole('button', { name: 'Prediction quality' }).click();
   const sec = main.getByRole('region', { name: 'Learned arrival-time model' });
   await expect(sec).toContainText('Not trained yet. The built-in prediction is in use.');

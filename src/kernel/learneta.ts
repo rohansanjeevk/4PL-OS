@@ -16,7 +16,7 @@ import type { KernelEvent, Mode, ShipmentState } from './types';
 import type { Features } from './features';
 import { features, HistCache, NetIndex } from './features';
 import { chooseFinal, partition } from './evolve';
-import { ETA_MISS, change, predictionRows, type Change } from './metrics';
+import { ETA_MISS, change, predictionRows, type Cell, type Change } from './metrics';
 import { primaryMode } from './analytics';
 import { evtId } from './ids';
 
@@ -190,10 +190,8 @@ export interface LeadResult {
   leadH: number;
   scored: number; // deliveries in the final set at this lead
   covered: number; // of those, how many the learned model predicted
-  builtinMaeH: number; // median absolute miss, built-in, on the covered ones
-  learnedMaeH: number;
-  builtinBiasH: number; // median error
-  learnedBiasH: number;
+  builtin: Cell; // typical miss (ETA_MISS) of the built-in prediction, on the covered ones, with its range
+  learned: Cell;
   change: Change; // learned against built-in, by change() on the typical miss
 }
 export interface Check {
@@ -204,10 +202,6 @@ export interface Check {
   leads: LeadResult[];
   better: boolean; // may replace the built-in one
 }
-const median = (xs: number[]) => {
-  const a = [...xs].sort((x, y) => x - y);
-  return a.length ? (a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2) : NaN;
-};
 /** The rule for replacing the built-in prediction: a real improvement 3 days ahead, and no real decline 1 day ahead. */
 export const mayReplace = (leads: LeadResult[]) => leads.find((l) => l.leadH === 72)?.change.verdict === 'better' && leads.find((l) => l.leadH === 24)?.change.verdict !== 'worse';
 
@@ -219,7 +213,7 @@ export function runCheck(items: Item[], ships: Map<string, ShipmentState>, lastU
   if (!fs) return { check: null, why: lastUntil > -Infinity ? 'Too few deliveries since the last check: the final set must be newer than any set already looked at.' : 'Too few deliveries to set any aside for a final test.' };
   const { pool, final } = partition(items, fs);
   const model = train(pool);
-  if (!model) return { check: null, why: `Too few deliveries to train on: needs ${MIN_TRAIN} replayed predictions in modes with ${MIN_MODE_N} or more.` };
+  if (!model) return { check: null, why: `Too few deliveries to train on: needs ${MIN_TRAIN} replayed predictions, in modes with ${MIN_MODE_N} or more delivered shipments.` };
   const leads: LeadResult[] = LEADS_H.map((leadH) => {
     const at = final.filter((i) => i.leadH === leadH);
     const pairs = at.map((i) => ({ i, p: predict(model, i.f) })).filter((x): x is { i: Item; p: number } => x.p != null);
@@ -227,16 +221,7 @@ export function runCheck(items: Item[], ships: Map<string, ShipmentState>, lastU
     const ok = pairs.filter((x) => ships.has(x.i.sid));
     const learned = predictionRows(ok.map((x) => ({ s: s(x.i.sid), missH: Math.abs(x.p - x.i.targetH) })));
     const builtin = predictionRows(ok.map((x) => ({ s: s(x.i.sid), missH: Math.abs(x.i.builtinErrH) })));
-    return {
-      leadH,
-      scored: at.length,
-      covered: pairs.length,
-      builtinMaeH: median(ok.map((x) => Math.abs(x.i.builtinErrH))),
-      learnedMaeH: median(ok.map((x) => Math.abs(x.p - x.i.targetH))),
-      builtinBiasH: median(ok.map((x) => x.i.builtinErrH)),
-      learnedBiasH: median(ok.map((x) => x.p - x.i.targetH)),
-      change: change(ETA_MISS, learned, builtin),
-    };
+    return { leadH, scored: at.length, covered: pairs.length, builtin: ETA_MISS.calc(builtin), learned: ETA_MISS.calc(learned), change: change(ETA_MISS, learned, builtin) };
   });
   return { check: { key: `learned-eta|${fs.after}|${fs.until}`, after: fs.after, until: fs.until, model, leads, better: mayReplace(leads) } };
 }
