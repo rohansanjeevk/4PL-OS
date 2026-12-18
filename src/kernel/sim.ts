@@ -1,9 +1,14 @@
-import type { DisruptionKind, KernelEvent, LegPlan, MilestoneCode, Mode, PlannedMilestone, ShipmentPlan, ShipmentState } from './types';
+import type { DisruptionKind, KernelEvent, LegPlan, Mode, ShipmentPlan, ShipmentState } from './types';
 import { CLIENTS, LOC, PARTIES, SAMPLE_SKUS } from './ref';
 import type { PlanLine } from './stock';
 import { D, H, evtId, hash, rng } from './ids';
 import { LIVE_WORLD, World } from './world';
 import { CUSTOMS_KEEP, DISCHARGE_KEEP, EXPRESS_CUT, type Mitigation } from './mitigate';
+import { laneById, legMilestones } from './lanes';
+import { km, PROFILES } from './samplelanes';
+
+/** The simulator's lanes: sample data. Everything else reads lanes from the lane book (kernel/lanes.ts). */
+export { PROFILES };
 
 // ---------------------------------------------------------------------------
 // Simulator. A shipment's whole future is a pure function of (plan, seed,
@@ -11,120 +16,13 @@ import { CUSTOMS_KEEP, DISCHARGE_KEEP, EXPRESS_CUT, type Mitigation } from './mi
 // them with deterministic ids, so nothing is ever duplicated.
 // ---------------------------------------------------------------------------
 
-interface LegTpl {
-  mode: Mode;
-  from: string;
-  to: string;
-  transitH: number; // core transit (departure -> arrival)
-  customs?: boolean;
-  dwellH?: number; // warehouse
-}
-interface Profile {
-  id: string;
-  label: string;
-  weight: number;
-  legs: LegTpl[];
-  clients: string[];
-}
 
-const km = (a: string, b: string) => {
-  const A = LOC[a],
-    B = LOC[b];
-  const r = Math.PI / 180;
-  const x = Math.sin(((B.lat - A.lat) * r) / 2) ** 2 + Math.cos(A.lat * r) * Math.cos(B.lat * r) * Math.sin(((B.lon - A.lon) * r) / 2) ** 2;
-  return 6371 * 2 * Math.asin(Math.sqrt(x)) * 1.3; // road factor
-};
-const roadH = (a: string, b: string) => Math.max(5, (km(a, b) / 420) * 24);
-
-export const PROFILES: Profile[] = [
-  { id: 'IMP_OCEAN_CN', label: 'Import ocean CN→IN', weight: 16, clients: ['KES', 'VEL'], legs: [
-    { mode: 'ocean', from: 'CNSHA', to: 'INNSA', transitH: 15 * 24, customs: true },
-    { mode: 'road', from: 'INNSA', to: 'BHW', transitH: roadH('INNSA', 'BHW') },
-  ] },
-  { id: 'EXP_OCEAN_EU', label: 'Export ocean IN→EU', weight: 14, clients: ['VEL', 'NWA', 'KES'], legs: [
-    { mode: 'road', from: 'PNQ', to: 'INNSA', transitH: roadH('PNQ', 'INNSA') },
-    { mode: 'ocean', from: 'INNSA', to: 'NLRTM', transitH: 24 * 24, customs: true },
-    { mode: 'road', from: 'NLRTM', to: 'DUS', transitH: 7 },
-  ] },
-  { id: 'EXP_AIR_EU', label: 'Export air IN→EU', weight: 10, clients: ['AUR', 'NWA'], legs: [
-    { mode: 'road', from: 'CHN', to: 'MAA', transitH: 5 },
-    { mode: 'air', from: 'MAA', to: 'FRA', transitH: 30, customs: true },
-    { mode: 'road', from: 'FRA', to: 'DUS', transitH: 6 },
-  ] },
-  { id: 'EXP_AIR_US', label: 'Export air IN→US', weight: 8, clients: ['AUR'], legs: [
-    { mode: 'road', from: 'PNQ', to: 'BOM', transitH: 6 },
-    { mode: 'air', from: 'BOM', to: 'JFK', transitH: 40, customs: true },
-    { mode: 'road', from: 'JFK', to: 'NWK', transitH: 5 },
-  ] },
-  { id: 'IMP_OCEAN_AE', label: 'Import ocean AE→IN', weight: 8, clients: ['KES', 'VEL'], legs: [
-    { mode: 'ocean', from: 'AEJEA', to: 'INMUN', transitH: 5 * 24, customs: true },
-    { mode: 'road', from: 'INMUN', to: 'GGN', transitH: roadH('INMUN', 'GGN') },
-  ] },
-  { id: 'IMP_OCEAN_SG', label: 'Import ocean SG→IN', weight: 8, clients: ['KES', 'NWA'], legs: [
-    { mode: 'ocean', from: 'SGSIN', to: 'INMAA', transitH: 6 * 24, customs: true },
-    { mode: 'road', from: 'INMAA', to: 'BLR', transitH: roadH('INMAA', 'BLR') },
-  ] },
-  { id: 'DOM_FTL_N', label: 'Domestic FTL west→north', weight: 14, clients: ['KES', 'NWA', 'VEL'], legs: [
-    { mode: 'road', from: 'BHW', to: 'GGN', transitH: roadH('BHW', 'GGN') },
-  ] },
-  { id: 'DOM_FTL_S', label: 'Domestic FTL south', weight: 10, clients: ['KES', 'VEL', 'AUR'], legs: [
-    { mode: 'road', from: 'CHN', to: 'BLR', transitH: roadH('CHN', 'BLR') },
-  ] },
-  { id: 'DC_FLOW', label: 'DC stock → north DC', weight: 8, clients: ['NWA', 'KES'], legs: [
-    { mode: 'warehouse', from: 'BHW', to: 'BHW', transitH: 0, dwellH: 4 * 24 },
-    { mode: 'road', from: 'BHW', to: 'GGN', transitH: roadH('BHW', 'GGN') },
-  ] },
-];
-const PROFILE: Record<string, Profile> = Object.fromEntries(PROFILES.map((p) => [p.id, p]));
 
 function pick<T>(r: () => number, arr: T[]): T {
   return arr[Math.floor(r() * arr.length)];
 }
 const digits = (r: () => number, n: number) => Array.from({ length: n }, () => Math.floor(r() * 10)).join('');
 const letters = (r: () => number, n: number) => Array.from({ length: n }, () => String.fromCharCode(65 + Math.floor(r() * 26))).join('');
-
-function legMilestones(t: LegTpl, start: number, isLast: boolean): { ms: PlannedMilestone[]; end: number } {
-  const ms: PlannedMilestone[] = [];
-  const add = (code: MilestoneCode, at: number, loc: string) => ms.push({ code, plannedAt: Math.round(at), locationId: loc });
-  if (t.mode === 'ocean') {
-    const dep = start + 48 * H;
-    add('RECEIVED', start, t.from);
-    add('LOADED', dep - 8 * H, t.from);
-    add('DEPARTED', dep, t.from);
-    const arr = dep + t.transitH * H;
-    add('ARRIVED', arr, t.to);
-    add('DISCHARGED', arr + 14 * H, t.to);
-    let end = arr + 14 * H;
-    if (t.customs) {
-      add('CUSTOMS_CLEARED', end + 36 * H, t.to);
-      end += 36 * H;
-    }
-    add('AVAILABLE', end + 8 * H, t.to);
-    return { ms, end: end + 8 * H };
-  }
-  if (t.mode === 'air') {
-    const dep = start + 10 * H;
-    add('RECEIVED', start, t.from);
-    add('DEPARTED', dep, t.from);
-    const arr = dep + t.transitH * H;
-    add('ARRIVED', arr, t.to);
-    let end = arr;
-    if (t.customs) {
-      add('CUSTOMS_CLEARED', arr + 14 * H, t.to);
-      end = arr + 14 * H;
-    }
-    add('AVAILABLE', end + 4 * H, t.to);
-    return { ms, end: end + 4 * H };
-  }
-  if (t.mode === 'warehouse') {
-    add('WH_IN', start, t.from);
-    add('WH_OUT', start + (t.dwellH ?? 72) * H, t.from);
-    return { ms, end: start + (t.dwellH ?? 72) * H };
-  }
-  add('PICKED_UP', start, t.from);
-  add(isLast ? 'DELIVERED' : 'ARRIVED', start + t.transitH * H, t.to);
-  return { ms, end: start + t.transitH * H };
-}
 
 export function makePlan(index: number, batchSeed: number, now: number, historyDays = 0, startAt?: number): { id: string; plan: ShipmentPlan; createdAt: number } {
   const seed = (batchSeed * 7919 + index * 104729) >>> 0;
@@ -133,7 +31,7 @@ export function makePlan(index: number, batchSeed: number, now: number, historyD
   const total = PROFILES.reduce((a, p) => a + p.weight, 0);
   let x = r() * total;
   const prof = PROFILES.find((p) => (x -= p.weight) < 0) ?? PROFILES[0];
-  const clientId = pick(r, prof.clients);
+  const clientId = pick(r, prof.shippers);
 
   // durations to place start so most shipments are mid-flight now
   const dry: number[] = [];
@@ -424,42 +322,20 @@ export function creationEvent(id: string, plan: ShipmentPlan, createdAt: number)
   return { id: evtId('sim', id, 'CREATED'), aggregateId: id, shipmentId: id, type: 'SHIPMENT_CREATED', plan, occurredAt: createdAt, recordedAt: createdAt, source: 'sim', actor: 'sim' };
 }
 
-export function profileLabel(id?: string) {
-  return id ? PROFILE[id]?.label ?? id : 'Manual';
-}
-
 export { CLIENTS };
 
 // ---------- planning helpers used by orders & tendering ----------
 export function eligibleParties(mode: Mode, from: string) {
   return PARTIES.filter((p) => p.kind === mode && (mode !== 'road' || (LOC[from].country === 'IN' ? ['DLV', 'TCI', 'VRL'].includes(p.id) : LOC[from].country === 'US' ? p.id === 'USR' : p.id === 'EUR')));
 }
-export function lanesFor(origin: string, destination: string) {
-  return PROFILES.filter((p) => p.legs[0].from === origin && p.legs[p.legs.length - 1].to === destination);
-}
-export function laneById(id: string) {
-  return PROFILE[id];
-}
 export function distanceKm(a: string, b: string) {
   return km(a, b);
-}
-export function laneLegTemplates(id: string) {
-  return (PROFILE[id]?.legs ?? []).map((l, i) => ({ seq: i + 1, mode: l.mode, from: l.from, to: l.to, transitH: l.transitH }));
-}
-/** Planned duration from first milestone to delivery, in ms */
-export function laneDuration(id: string) {
-  const prof = PROFILE[id];
-  let t = 0;
-  prof.legs.forEach((l, i) => {
-    const { end } = legMilestones(l, t, i === prof.legs.length - 1);
-    t = end + 12 * H;
-  });
-  return t - 12 * H;
 }
 
 /** Build a bookable plan for a lane with chosen carriers per leg. */
 export function bookLegs(profileId: string, start: number, partyIds: string[], seed: number, equipment?: string): { legs: LegPlan[]; refs: Record<string, string> } {
-  const prof = PROFILE[profileId];
+  const prof = laneById(profileId);
+  if (!prof) throw new Error('That lane is not in the lane book any more.');
   const r = rng(seed);
   const refs: Record<string, string> = {};
   const legs: LegPlan[] = [];

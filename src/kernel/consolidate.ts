@@ -12,7 +12,8 @@
 // tonne-km in carbon.ts is read as that of a unit at 60% fill.
 import type { Mode } from './types';
 import { buildEquipment, loadCost, unitCapacityKg, type Equipment, type LoadState, type OrderState, type Scorecard } from './orders';
-import { distanceKm, laneById, laneDuration, lanesFor } from './sim';
+import { distanceKm } from './sim';
+import { laneById, laneDuration, lanesFor } from './lanes';
 import { INTENSITY } from './carbon';
 
 const H = 36e5,
@@ -41,7 +42,7 @@ export function draftLoad(orders: OrderState[], laneId: string, now: number): Lo
     createdAt: 0,
     createdBy: '',
     status: 'Planning',
-    legs: lane.legs.map((l, i) => ({ seq: i + 1, mode: l.mode, from: l.from, to: l.to, tenders: [] })),
+    legs: (lane?.legs ?? []).map((l, i) => ({ seq: i + 1, mode: l.mode, from: l.from, to: l.to, tenders: [] })),
     weightKg: w,
     volumeCbm: v,
     plannedDelivery: startAt + laneDuration(laneId),
@@ -55,7 +56,7 @@ export function unitTripsKg(eq: Equipment, laneId: string): number {
   if (eq.mode === 'air') return 0;
   const capT = unitCapacityKg(eq) / 1000;
   let kg = 0;
-  for (const l of laneById(laneId).legs) {
+  for (const l of laneById(laneId)?.legs ?? []) {
     if (l.mode === 'air' || l.mode === 'warehouse') continue;
     kg += (eq.count * capT * REFERENCE_FILL * distanceKm(l.from, l.to) * INTENSITY[l.mode as Exclude<Mode, 'warehouse'>]) / 1000;
   }
@@ -100,7 +101,7 @@ export function findConsolidations(orders: Iterable<OrderState>, cards: Map<stri
   const out: Candidate[] = [];
   for (const [k, list] of by) {
     if (list.length < 2) continue;
-    const laneId = lanesFor(list[0].origin, list[0].destination)[0]?.id;
+    const laneId = lanesFor(list[0].origin, list[0].destination, list[0].clientId)[0]?.id;
     if (!laneId) continue;
     list.sort((a, b) => a.readyAt - b.readyAt || a.id.localeCompare(b.id));
     const used = new Set<string>();

@@ -528,6 +528,7 @@ function truthMeasure(W: World, kind: IncidentKind, loc: string, t: number): num
   if (kind === 'customs') return W.customs(loc, t);
   if (kind === 'aircap') return W.offloadProb(loc, t) * 28;
   if (kind === 'road') {
+    // the simulated world's answer key: its roads are the simulator's own lanes, not the workspace's lane book
     const legs = PROFILES.flatMap((p) => p.legs).filter((l) => l.mode === 'road' && l.to === loc);
     return legs.length ? legs.reduce((a, l) => a + W.road(l.from, l.to, t), 0) / legs.length : 0;
   }

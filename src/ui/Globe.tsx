@@ -5,7 +5,7 @@ import { GlobeScene, type Head, type LabelOut, type Pillar, type Ring, type Tone
 import { route, whereIs, type Route } from '@/kernel/geo';
 import { project } from '@/kernel/projector';
 import { computeRadar, type Incident, type RadarState } from '@/kernel/radar';
-import { PROFILES } from '@/kernel/sim';
+import { allLanes } from '@/kernel/lanes';
 import { CLIENT, LOC, LOCATIONS } from '@/kernel/ref';
 import { shipSla } from '@/kernel/sla';
 import type { ShipmentState } from '@/kernel/types';
@@ -52,12 +52,21 @@ export function Globe() {
       return;
     }
     sc.current = scene;
-    for (const p of PROFILES) for (const l of p.legs) if (l.from !== l.to) scene.addLane(route(l.from, l.to, l.mode));
     return () => {
       scene.dispose();
       sc.current = null;
     };
   }, []);
+  // the lanes of this workspace's lane book: the sample lanes in the sandbox, the team's own in live
+  const laneKey = allLanes()
+    .map((l) => l.legs.map((x) => `${x.mode}:${x.from}:${x.to}`).join(','))
+    .join('|');
+  useEffect(() => {
+    const scene = sc.current;
+    if (!scene) return;
+    scene.clearLanes();
+    for (const p of allLanes()) for (const l of p.legs) if (l.from !== l.to && LOC[l.from] && LOC[l.to]) scene.addLane(route(l.from, l.to, l.mode));
+  }, [laneKey, fail]);
 
   // --- what the world looked like at t
   const own = useMemo(() => (live ? k.shipments : project(k.events, Date.now(), t)), [live, k.shipments, k.events, t]);

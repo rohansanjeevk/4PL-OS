@@ -22,7 +22,7 @@
 //
 // Nothing here writes to the log. A person chooses; the choice is a LOAD_EQUIPMENT_SET event (kernel/orders.ts).
 import { conv, type RateCard } from './audit';
-import { laneLegTemplates } from './sim';
+import { laneLegTemplates } from './lanes';
 import { oceanUnit, type Equipment, type Order } from './orders';
 import { fillOf, planPacking, type PackingPlan } from './loading';
 import type { Mode } from './types';

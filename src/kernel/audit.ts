@@ -99,6 +99,7 @@ export function chargeFromText(t: string): ChargeCode {
 }
 
 // ---------- rate cards from the market (seed) ----------
+// Sample cards for the sandbox only (the button is gated by canSimulate), so they cover the simulator's own lanes.
 export function marketCards(now: number): RateCard[] {
   const out: RateCard[] = [];
   const seen = new Set<string>();

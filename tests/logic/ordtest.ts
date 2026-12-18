@@ -1,5 +1,5 @@
 import { sampleOrders, buildEquipment, rankLeg, scorecards, projectOrders, tenderEvent, simResponse, fmtMoney } from '../../src/kernel/orders';
-import { lanesFor } from '../../src/kernel/sim';
+import { lanesFor } from '../../src/kernel/lanes';
 const now=Date.now();
 const os = sampleOrders(12, now, 42);
 for (const o of os.slice(0,6)) { const lane=lanesFor(o.origin,o.destination)[0]; const eq=buildEquipment(lane.id,o.weightKg,o.volumeCbm); console.log(o.ref,o.clientId,lane.id,o.weightKg+'kg',o.volumeCbm+'cbm',eq.label, Math.round(eq.utilVol*100)+'%'); }

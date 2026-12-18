@@ -163,6 +163,8 @@ export interface CustomRef {
   clients: (Client & { removed?: boolean })[];
   parties: (Party & { removed?: boolean })[];
   locations: (Location & { removed?: boolean })[];
+  /** lanes the team defined (#370); kernel/lanes.ts `applyLanes` folds them into the lane book */
+  lanes: (import('./lanes').Lane & { removed?: boolean })[];
 }
 function refill<T extends { id: string }>(list: T[], map: Record<string, T>, builtin: T[], listBuiltin: boolean, custom: (T & { removed?: boolean })[]) {
   list.length = 0;

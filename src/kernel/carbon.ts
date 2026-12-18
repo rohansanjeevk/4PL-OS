@@ -7,7 +7,8 @@
 import type { LegState, Mode, ShipmentState } from './types';
 import { LOC, PARTY } from './ref';
 import { route } from './geo';
-import { distanceKm, profileLabel } from './sim';
+import { distanceKm } from './sim';
+import { profileLabel } from './lanes';
 import { hash } from './ids';
 
 /** grams CO2e per tonne-km, well-to-wheel */

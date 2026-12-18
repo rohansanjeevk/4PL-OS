@@ -40,6 +40,7 @@ import { predict as predictLearned, projectLearned } from './learneta';
 import type { RuleHit } from './rules';
 import { sources } from './sources';
 import { applyReference, type Client, type CustomRef, type Location, type Party } from './ref';
+import { applyLanes, laneById, laneErrors, laneServes, type Lane } from './lanes';
 import { creditErrors, draftInvoice, projectBilling, revenueFor, type BillRow, type ClientInvoiceState, type ClientRate } from './billing';
 import { invoiceLines as returnInvoiceLines, projectGoodsReturns } from './returns';
 import { conv } from './audit';
@@ -167,6 +168,8 @@ export interface KernelApi {
   saveClient: (c: Client, removed?: boolean) => Promise<void>;
   saveParty: (p: Party, removed?: boolean) => Promise<void>;
   saveLocation: (l: Location, removed?: boolean) => Promise<void>;
+  /** define, change or remove a lane (#370, admins). Refused with the reasons when `laneErrors` finds any. */
+  saveLane: (l: Lane, removed?: boolean) => Promise<void>;
   /** many clients, carriers and sites at once, from the spreadsheet import (#371): the same REF_*_SET events as the three above, batched into documents; admins only, as those are */
   importReference: (r: { clients?: Client[]; parties?: Party[]; locations?: Location[] }, label: string) => Promise<number>;
   handovers: Handover[];
@@ -436,6 +439,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const [customRef, slaLog] = useMemo(() => {
     const c = projectReference(events);
     applyReference(c, workspace === 'sandbox');
+    applyLanes(c.lanes, workspace === 'sandbox'); // the lane book: sample lanes in the sandbox, only the team's in live (#370)
     return [c, applySla(events)] as const; // team SLA changes too, before anything reads the thresholds
   }, [events, workspace]);
   const docIndex = useMemo(() => {
@@ -1034,6 +1038,11 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const saveClient = (client: Client, removed = false) => writeEvent({ ...refEvent(`c:${client.id}`), type: 'REF_CLIENT_SET', client, ...(removed ? { removed } : {}) });
   const saveParty = (party: Party, removed = false) => writeEvent({ ...refEvent(`p:${party.id}`), type: 'REF_PARTY_SET', party, ...(removed ? { removed } : {}) });
   const saveLocation = (location: Location, removed = false) => writeEvent({ ...refEvent(`l:${location.id}`), type: 'REF_LOCATION_SET', location, ...(removed ? { removed } : {}) });
+  const saveLane = async (lane: Lane, removed = false) => {
+    const errs = removed ? [] : laneErrors(lane);
+    if (errs.length) throw new Error(errs.join(' '));
+    return writeEvent({ ...refEvent(`lane:${lane.id}`), type: 'REF_LANE_SET', lane, ...(removed ? { removed } : {}) });
+  };
   const workEvent = (key: string) => {
     const t = Date.now();
     return { id: evtId('manual', 'work', key, me, t), aggregateId: '_work', shipmentId: '_work', occurredAt: t, recordedAt: t, source: 'manual' as const, actor: me };
@@ -1317,6 +1326,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       const t = Date.now();
       const os = orderIds.map((id) => ord.orders.get(id)!).filter(Boolean);
       const clientId = oneClient(os); // one client per load (#106)
+      const lane = laneById(laneId);
+      if (!lane || !laneServes(lane, clientId)) throw new Error('That lane is not in the lane book for this client.'); // #370
       const wt = os.reduce((a, o) => a + o.weightKg, 0);
       const vol = os.reduce((a, o) => a + o.volumeCbm, 0);
       const d = new Date(t);
@@ -1702,6 +1713,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     saveClient,
     saveParty,
     saveLocation,
+    saveLane,
     importReference,
     handovers: work.handovers,
     handOver,

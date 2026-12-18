@@ -55,7 +55,7 @@
 import type { CheckLevel, PackingPlan, Pack, Stack, UnitPlan } from './loading';
 import { PACKAGING, DEFAULT_PACK } from './loading';
 import type { Mode } from './types';
-import { laneLegTemplates } from './sim';
+import { laneLegTemplates } from './lanes';
 
 export const G = 9.81; // m/s², as in the Code
 

@@ -4,6 +4,8 @@ import { CLIENT, CLIENTS, LOC, LOCATIONS, PARTIES, PARTY, isBuiltin, type Client
 import { refId } from '@/kernel/work';
 import { useUi } from './Shell';
 import { Btn, cx } from './bits';
+import { allLanes } from '@/kernel/lanes';
+import { LaneBook } from './LaneSetup';
 import { Loading, SheetImport } from './screens';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
@@ -99,7 +101,13 @@ export function LiveSetup() {
             Open master data
           </Btn>
         </Step>
-        <Step n={3} done={k.list.length > 0 || k.orders.size > 0} title="Bring in your shipments">
+        <Step n={3} done={k.customRef.lanes.some((l) => !l.removed)} title="Define your lanes">
+          <p className="text-muted">The routes you run, leg by leg, with planned transit hours. Orders are planned on them and clients ask for quotes on them. The live workspace starts with none. Add them in Master data → Lanes.</p>
+          <Btn kind="line" onClick={() => ui.go('network')}>
+            Open master data
+          </Btn>
+        </Step>
+        <Step n={4} done={k.list.length > 0 || k.orders.size > 0} title="Bring in your shipments">
           <p className="text-muted">Register freight that is already booked, with its real references and planned dates. Or start earlier, from a client order, and tender it to carriers. Once a shipment exists, Intake matches carrier documents, emails and spreadsheets to it by reference.</p>
           <div className="flex flex-wrap gap-2">
             <Btn kind="solid" disabled={!clients.length} onClick={ui.newShipment}>
@@ -111,7 +119,7 @@ export function LiveSetup() {
             {!clients.length && <span className="self-center text-muted">Add a client first.</span>}
           </div>
         </Step>
-        <Step n={4} done={hasCards} title="Publish your contracted rates">
+        <Step n={5} done={hasCards} title="Publish your contracted rates">
           <p className="text-muted">Freight audit checks every carrier invoice against these. You can do this later; invoices wait in review until a rate applies.</p>
           <Btn kind="line" onClick={() => ui.go('audit')}>
             Open freight audit
@@ -125,7 +133,7 @@ export function LiveSetup() {
 /** Clients, carriers and places a team has added, in the workspace it is in. */
 export function MasterData() {
   const k = useKernel();
-  const [tab, setTab] = useState<'clients' | 'parties' | 'places'>('clients');
+  const [tab, setTab] = useState<'clients' | 'parties' | 'places' | 'lanes'>('clients');
   const [importing, setImporting] = useState(false);
   const live = k.workspace === 'live';
   const [p, setP] = useState({ name: '', kind: 'road' as Party['kind'], code: '' });
@@ -149,6 +157,7 @@ export function MasterData() {
               ['clients', `Clients (${CLIENTS.length})`],
               ['parties', `Carriers and partners (${PARTIES.length})`],
               ['places', `Places (${LOCATIONS.length})`],
+              ['lanes', `Lanes (${allLanes().length})`],
             ] as const
           ).map(([id, label]) => (
             <button key={id} onClick={() => setTab(id)} className={cx('h-[26px] px-2.5', tab === id ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
@@ -165,10 +174,12 @@ export function MasterData() {
       {importing && (
         <div className="border-b border-line" aria-label="Import from Excel" role="region">
           <Loading>
-            <SheetImport kinds={['clients', 'parties', 'sites']} initial={tab === 'places' ? 'sites' : tab} />
+            <SheetImport kinds={['clients', 'parties', 'sites']} initial={tab === 'places' ? 'sites' : tab === 'lanes' ? 'clients' : tab} />
           </Loading>
         </div>
       )}
+
+      {tab === 'lanes' && <LaneBook />}
 
       {tab === 'clients' && (
         <div>

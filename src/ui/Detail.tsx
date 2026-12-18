@@ -17,7 +17,7 @@ import { Btn, cx, ModeIcon, Sev, SlaClock, Status } from './bits';
 import { REF_NAMES } from '@/kernel/work';
 import { abs, absAt, dur, rel, signedH } from './format';
 import { ExcActions } from './ExcActions';
-import { profileLabel } from '@/kernel/sim';
+import { profileLabel } from '@/kernel/lanes';
 import { zonedToUtc } from '@/kernel/intake';
 import { isLate } from './Overview';
 import { fmtKg, shipmentCo2 } from '@/kernel/carbon';

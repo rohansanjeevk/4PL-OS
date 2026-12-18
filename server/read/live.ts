@@ -12,6 +12,7 @@
 import { flatten, project } from '../../src/kernel/projector';
 import { inWorkspace, projectReference } from '../../src/kernel/work';
 import { applyReference } from '../../src/kernel/ref';
+import { applyLanes } from '../../src/kernel/lanes';
 import { applySla } from '../../src/kernel/sla';
 import { fxFromEvents, setFx } from '../../src/kernel/orders';
 import type { RawDoc } from '../../src/kernel/store';
@@ -24,7 +25,7 @@ export interface LiveTeam {
   now: number;
 }
 
-const NO_CUSTOM = { clients: [], parties: [], locations: [] };
+const NO_CUSTOM = { clients: [], parties: [], locations: [], lanes: [] };
 
 /** A team's live-workspace events, oldest first: practice data and Evolution's code events left out. */
 export function liveEvents(docs: RawDoc[]): KernelEvent[] {
@@ -39,7 +40,9 @@ export function holdTeam(owner: string, events: KernelEvent[]) {
   if (holding) throw new Error(`team settings are already held by ${holding}`);
   holding = owner;
   try {
-    applyReference(projectReference(events), false); // a live workspace lists only the clients the team added
+    const ref = projectReference(events);
+    applyReference(ref, false); // a live workspace lists only the clients the team added
+    applyLanes(ref.lanes, false); // and plans only on the lanes the team defined (#370)
     applySla(events);
     setFx(fxFromEvents(events));
   } catch (e) {
@@ -49,6 +52,7 @@ export function holdTeam(owner: string, events: KernelEvent[]) {
 }
 export function releaseTeam() {
   applyReference(NO_CUSTOM, true);
+  applyLanes([], true);
   applySla([]);
   setFx({});
   holding = null;
