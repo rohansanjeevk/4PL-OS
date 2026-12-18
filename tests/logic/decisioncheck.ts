@@ -1,4 +1,4 @@
-import { rankChecks, valueOfCheck } from '../../src/kernel/decisioncheck';
+import { decisionBands, rankChecks, valueOfCheck } from '../../src/kernel/decisioncheck';
 import { ok, done } from './_ok';
 
 const move = { id: 'a', costInr: 400, avoidedInr: 1000 };
@@ -46,4 +46,13 @@ ok('silence does not force spending', skip?.status === 'ready' && skip.fallback 
 const tie = wait(25);
 ok('no benefit at break-even', tie?.status === 'ready' && !tie.worthChecking && tie.net === 0);
 ok('reject invalid response probabilities', !wait(-1) && !wait(101) && !wait(NaN));
+const inputs = { chance: 39.5, overhead: 60, replyMinutes: 2, cutoffMinutes: 5 };
+const bands = decisionBands(move, inputs);
+ok('skip, check and commit ranges include break-even edges',
+  bands.map((x) => x.from + '-' + x.to + ' ' + x.choice).join() === '0-10 Skip,11-84 Check first,85-100 Commit now');
+ok('fractional estimate is preserved', inputs.chance === 39.5);
+const noReplyBands = decisionBands(move, { ...inputs, response: 0 });
+ok('silence leaves the immediate tie at 40%', noReplyBands.length === 3 && noReplyBands[1].from === 40 && noReplyBands[1].to === 40 && noReplyBands[1].choice === 'Skip or commit');
+ok('no bands after cutoff', decisionBands(move, { ...inputs, replyMinutes: 5 }).length === 0);
+ok('invalid assumptions cannot yield bands', decisionBands(move, { ...inputs, chance: NaN }).length === 0);
 done();

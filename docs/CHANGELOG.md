@@ -10,6 +10,9 @@ Closes #274. The hosted site lost its data on Dec 18 when the 1,000-row events l
 - A load that fails because the store did not answer or was busy is tried again after 1, 2, 4 … up to 30 seconds; the note says it is trying again and clears once a load comes back
 - Fix: a refusal from row-level security was mapped twice and showed as "unavailable"
 - `storeloadtest`: 23 assertions
+## Decision sensitivity (2026-12-18, Codex)
+
+#273 shows where a draft plan recommendation changes across whole percentages without changing the operator’s estimate.
 
 ## Claim amounts (2026-12-18, Codex)
 

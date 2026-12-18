@@ -344,6 +344,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next.
 
 - **2026-12-18 · channel thread** – #274 the shared store loads in 200-row pages that follow the last id, halves a page that times out, and retries a failed load with a growing wait. Not checked against the hosted database.
+- **2026-12-18 · Codex** – #273 adds read-only probability bands to Decision Intelligence. No event or API changes.
 - **2026-12-18 · Codex** – #271 validates claim amounts in Claims and before writing events. No event or API shape changes.
 - **2026-12-18 · Codex** – #269 adds optional response percentage to CheckInputs, default 100. Ready results include fallback and breakEvenResponse. No event or approval changes.
 - **2026-12-18 · Codex** – #267 adds optional hit and falseAlarm percentages to CheckInputs. Perfect replies remain the default. No event or approval changes.
