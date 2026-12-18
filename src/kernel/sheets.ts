@@ -28,7 +28,7 @@ import type { Mode } from './types';
 
 const D = 24 * 3600_000;
 // clients, parties and sites are the team's reference data (#371); readers in refsheets.ts
-export type SheetKind = 'orders' | 'rates' | 'scores' | 'clients' | 'parties' | 'sites';
+export type SheetKind = 'orders' | 'rates' | 'scores' | 'clients' | 'parties' | 'sites' | 'lanes';
 export interface Field {
   key: string;
   label: string;
@@ -114,6 +114,21 @@ export const SHEET_KINDS: Record<SheetKind, { label: string; fields: Field[] }> 
       { key: 'tz', label: 'Time zone', aliases: ['time zone', 'timezone', 'tz', 'iana time zone'], hint: 'e.g. Asia/Kolkata; taken from the country when it has one zone' },
     ],
   },
+  lanes: {
+    label: 'Lanes',
+    fields: [
+      { key: 'laneId', label: 'Lane id', required: true, aliases: ['lane', 'lane code', 'route id', 'route', 'route code'], hint: 'one row per leg; rows with the same lane id make one lane' },
+      { key: 'label', label: 'Lane name', required: true, aliases: ['lane name', 'route name', 'name', 'description'] },
+      { key: 'seq', label: 'Leg', aliases: ['leg', 'leg no', 'leg number', 'sequence', 'seq', 'order', 'step'], hint: 'the order of the legs; the order of the rows when left out' },
+      { key: 'mode', label: 'Mode', required: true, aliases: ['mode', 'transport mode', 'leg mode'], hint: 'ocean, air, road or warehouse' },
+      { key: 'from', label: 'From', required: true, aliases: ['from', 'origin', 'leg from', 'start', 'pol'], hint: 'a place id, code or name; a site on the sites sheet of the same workbook counts' },
+      { key: 'to', label: 'To', required: true, aliases: ['to', 'destination', 'leg to', 'end', 'pod'] },
+      { key: 'transitH', label: 'Transit hours', aliases: ['transit hours', 'transit h', 'transit', 'transit time', 'transit time hours'], hint: 'for ocean, air and road legs' },
+      { key: 'dwellH', label: 'Dwell hours', aliases: ['dwell hours', 'dwell', 'stay hours', 'warehouse hours'], hint: 'for a warehouse stay' },
+      { key: 'customs', label: 'Customs', aliases: ['customs', 'customs clearance', 'clearance'], hint: 'yes when goods clear customs at the end of the leg' },
+      { key: 'clients', label: 'Clients', aliases: ['clients', 'client', 'customers', 'customer'], hint: 'ids or names, separated by ; — any client when left out' },
+    ],
+  },
 };
 
 export const normHeader = (s: string) => s.toLowerCase().replace(/[^a-z0-9%]/g, '').replace(/%/g, 'pct');
@@ -187,6 +202,8 @@ export function toRecords(rows: string[][]): { headers: string[]; records: { row
 export interface RowError {
   row: number; // the spreadsheet's own row number (the header is row 1)
   msg: string;
+  /** the sheet the row is on, when a whole workbook is read (#371) */
+  sheet?: string;
 }
 const num = (s: string | undefined) => {
   if (s == null) return NaN;

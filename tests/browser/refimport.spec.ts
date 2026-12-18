@@ -1,6 +1,8 @@
 // Reference data from a spreadsheet (#371): in the live workspace an admin opens Master data → Import from Excel,
 // loads clients, carriers and sites from CSV, sees the problems by row and the counts before writing, and the
-// records appear in Master data. A second import of the same file leaves everything alone.
+// records appear in Master data. A second import of the same file leaves everything alone. Lanes come one row per
+// leg; a whole workbook brings new sites and the lanes between them in one run.
+import * as XLSX from 'xlsx';
 import { test, expect } from './fixtures';
 
 const csv = (rows: string[][]) => Buffer.from(rows.map((r) => r.join(',')).join('\n'));
@@ -46,11 +48,32 @@ test('import clients, carriers and sites from a spreadsheet into the live worksp
   await imp.getByRole('button', { name: 'Write 2 sites' }).click();
   await expect(imp.getByRole('status')).toContainText('2 added');
 
+  // lanes, one row per leg, between a new site and a built-in one
+  await kinds.getByRole('radio', { name: 'Lanes' }).click();
+  await imp.getByLabel('Spreadsheet file').setInputFiles({ name: 'lanes.csv', mimeType: 'text/csv', buffer: csv([['Lane id', 'Lane name', 'Leg', 'Mode', 'From', 'To', 'Transit hours'], ['PCS-NSA', 'Precision Castings to Nhava Sheva', '1', 'road', 'IN-PCS-01', 'INNSA', '9'], ['LOOP', 'Goes nowhere', '1', 'road', 'BHW', 'BHW', '5']]) });
+  await expect(imp.getByRole('table', { name: 'Problems by row' })).toContainText('lane LOOP');
+  await imp.getByRole('button', { name: 'Write 1 lanes' }).click();
+  await expect(imp.getByRole('status')).toContainText('1 added');
+
+  // a whole workbook: a new site and a lane to it, in one run
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Name', 'Type', 'Code', 'Country', 'Latitude', 'Longitude'], ['Ranjangaon plant', 'plant', 'IN-RJN-01', 'IN', 18.75, 74.25]]), 'Sites');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Lane id', 'Lane name', 'Leg', 'Mode', 'From', 'To', 'Transit hours'], ['RJN-CHK', 'Ranjangaon to Chakan', 1, 'road', 'IN-RJN-01', 'IN-CHK-01', 3]]), 'Lanes');
+  await kinds.getByRole('radio', { name: 'Whole workbook' }).click();
+  await imp.getByLabel('Workbook file').setInputFiles({ name: 'network.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })) });
+  await expect(imp.getByRole('table', { name: 'Sheets' })).toContainText('Sites and suppliers');
+  await expect(imp).toContainText('no problems found');
+  await imp.getByRole('button', { name: 'Write 2 records' }).click();
+  await expect(imp.getByRole('status')).toContainText('lanes 1 added');
+
   await main.getByRole('button', { name: 'Close the import' }).click();
   await main.getByRole('button', { name: /^Places/ }).click();
   await expect(main).toContainText('Chakan DC');
   await expect(main).toContainText('Precision Castings');
   await main.getByRole('button', { name: /^Carriers and partners/ }).click();
   await expect(main).toContainText('Konkan Roadways');
+  await main.getByRole('button', { name: /^Lanes/ }).first().click();
+  await expect(main).toContainText('Ranjangaon to Chakan');
+  await expect(main).toContainText('Precision Castings to Nhava Sheva');
   expect(app.errors).toEqual([]);
 });

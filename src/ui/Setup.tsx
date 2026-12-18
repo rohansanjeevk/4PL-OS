@@ -166,7 +166,7 @@ export function MasterData() {
           ))}
         </div>
         <div className="mt-2">
-          <Btn kind={importing ? 'solid' : 'line'} disabled={!k.can('REF_CLIENT_SET')} title={k.can('REF_CLIENT_SET') ? 'Clients, carriers and sites from Excel or CSV, checked row by row first' : 'Needs an admin'} onClick={() => setImporting(!importing)}>
+          <Btn kind={importing ? 'solid' : 'line'} disabled={!k.can('REF_CLIENT_SET')} title={k.can('REF_CLIENT_SET') ? 'Clients, carriers, sites and lanes from Excel or CSV, checked row by row first' : 'Needs an admin'} onClick={() => setImporting(!importing)}>
             {importing ? 'Close the import' : 'Import from Excel'}
           </Btn>
         </div>
@@ -174,7 +174,7 @@ export function MasterData() {
       {importing && (
         <div className="border-b border-line" aria-label="Import from Excel" role="region">
           <Loading>
-            <SheetImport kinds={['clients', 'parties', 'sites']} initial={tab === 'places' ? 'sites' : tab === 'lanes' ? 'clients' : tab} />
+            <SheetImport kinds={['clients', 'parties', 'sites', 'lanes']} workbook initial={tab === 'places' ? 'sites' : tab} />
           </Loading>
         </div>
       )}

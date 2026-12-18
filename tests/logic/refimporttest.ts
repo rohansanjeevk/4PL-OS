@@ -2,10 +2,14 @@
 // named with its row number before anything is written; a re-import matches by id, code or name and counts what
 // is added, changed and left alone; built-in records cannot be changed; a supplier goes on the sites sheet; a site
 // takes its country's time zone only when that is unambiguous; the export and template import again as they are.
+// Lanes (one row per leg) are checked by the lane book's own laneErrors, and a workbook that adds new sites and the
+// lanes between them in one run checks those lanes against the sites it adds.
 import * as XLSX from 'xlsx';
 import { ok, done } from './_ok';
 import { guessMapping, sheetRows, toWorkbook } from '../../src/kernel/sheets';
-import { readClients, readParties, readSites, refSheet, refTemplate, sampleRefRows, SUPPLIER_TO_SITES, type RefKnown } from '../../src/kernel/refsheets';
+import { laneSheet, readClients, readLanes, readParties, readSites, readWorkbook, refSheet, refTemplate, sampleRefRows, sheetKindOf, SUPPLIER_TO_SITES, type RefKnown } from '../../src/kernel/refsheets';
+import { laneErrors, type Lane } from '../../src/kernel/lanes';
+import { PROFILES } from '../../src/kernel/samplelanes';
 import { CLIENTS, LOCATIONS, PARTIES, type Client, type Location, type Party } from '../../src/kernel/ref';
 
 const known = <T extends { id: string }>(builtin: T[], added: (T & { removed?: boolean })[] = []): RefKnown<T & { name: string }> => {
@@ -112,5 +116,63 @@ const sp = readParties(sampleRefRows('parties', 3), guessMapping(sampleRefRows('
 const ss = readSites(sampleRefRows('sites', 3), guessMapping(sampleRefRows('sites', 3)[0], 'sites'), ks);
 const sc = readClients(sampleRefRows('clients', 3), guessMapping(sampleRefRows('clients', 3)[0], 'clients'), kc);
 ok('each sample file imports with exactly its one bad row named', [sp, ss, sc].every((r) => r.write.length === 3 && new Set(r.errors.map((e) => e.row)).size === 1), JSON.stringify([sp.errors, ss.errors, sc.errors]));
+
+// ---------- lanes ----------
+const lh = ['Route id', 'Route name', 'Step', 'Mode', 'Origin', 'Destination', 'Transit hours', 'Dwell hours', 'Customs', 'Clients'];
+const lm = guessMapping(lh, 'lanes');
+ok('lane columns are guessed', lm.laneId === 'Route id' && lm.label === 'Route name' && lm.seq === 'Step' && lm.from === 'Origin' && lm.to === 'Destination' && lm.transitH === 'Transit hours' && lm.dwellH === 'Dwell hours' && lm.customs === 'Customs' && lm.clients === 'Clients', JSON.stringify(lm));
+const kl = { lanes: [] as Lane[], places: LOCATIONS, clients: CLIENTS };
+const rl = readLanes(
+  [
+    lh,
+    ['sha-bhw', 'Shanghai to Bhiwandi', '2', 'road', 'Nhava Sheva (JNPT)', 'IN-BHW-01', '6', '', '', ''], // 2: leg 2 first in the file
+    ['SHA-BHW', '', '1', 'sea', 'CNSHA', 'INNSA', '336', '', 'yes', 'Kestrel; AUR'], // 3: leg 1
+    ['BAD-JOIN', 'Does not join', '1', 'road', 'PNQ', 'BHW', '10', '', '', ''], // 4
+    ['BAD-JOIN', '', '2', 'road', 'GGN', 'DEL', '8', '', '', ''], // 5: starts where leg 1 did not end
+    ['NOWHERE', 'Unknown places', '1', 'road', 'Atlantis', 'BHW', 'ten', '', 'maybe', 'Nobody'], // 6
+    ['WH-STAY', 'Store at Bhiwandi', '1', 'warehouse', 'BHW', '', '', '72', '', ''], // 7: a stay; To may be blank
+    ['NO-HOURS', 'No transit time', '1', 'air', 'BOM', 'FRA', '', '', '', ''], // 8
+  ],
+  lm,
+  kl,
+);
+const sha = rl.write.find((w) => w.rec.id === 'SHA-BHW')?.rec;
+ok('rows with the same lane id make one lane, in the order of the Leg column', !!sha && sha.legs.length === 2 && sha.legs[0].from === 'CNSHA' && sha.legs[0].customs === true && sha.legs[0].transitH === 336 && sha.legs[1].to === 'BHW' && sha.label === 'Shanghai to Bhiwandi', JSON.stringify(sha));
+ok('clients are named by id, short name or name', JSON.stringify(sha?.clients) === '["KES","AUR"]', JSON.stringify(sha?.clients));
+ok('a warehouse stay is read with its dwell hours', rl.write.some((w) => w.rec.id === 'WH-STAY' && w.rec.legs[0].to === 'BHW' && w.rec.legs[0].dwellH === 72));
+ok("the lane book's own check is shown on the row of the leg it is about", rl.errors.some((e) => e.row === 5 && /lane BAD-JOIN: it starts at/.test(e.msg)), JSON.stringify(rl.errors));
+ok('row problems name their row and leave the lane out', ['unknown place "Atlantis"', 'transit hours "ten"', 'customs "maybe"', 'unknown client "Nobody"'].every((w) => rl.errors.some((e) => e.row === 6 && e.msg.includes(w))) && !rl.write.some((w) => w.rec.id === 'NOWHERE'), JSON.stringify(rl.errors));
+ok('a moving leg with no transit time is refused by the lane check', rl.errors.some((e) => e.row === 8 && /transit time/.test(e.msg)) && rl.counts.added === 2, JSON.stringify(rl.counts));
+ok('every lane written passes laneErrors', rl.write.every((w) => laneErrors(w.rec).length === 0));
+const again = readLanes([lh, ['SHA-BHW', 'Shanghai to Bhiwandi', '1', 'ocean', 'CNSHA', 'INNSA', '336', '', 'yes', 'KES;AUR'], ['SHA-BHW', '', '2', 'road', 'INNSA', 'BHW', '8', '', '', 'Kestrel']], lm, { ...kl, lanes: [sha!] });
+ok('a re-import of a lane by id names what changed', again.counts.changed === 1 && again.write[0].changes.join() === 'Legs', JSON.stringify(again.write[0]?.changes));
+const exl = (() => {
+  const wb = XLSX.read(XLSX.write(toWorkbook(XLSX, laneSheet(PROFILES, true), now), { type: 'array', bookType: 'xlsx' }), { type: 'array', cellDates: true });
+  const rows = sheetRows(XLSX, wb.Sheets[wb.SheetNames[0]]);
+  return readLanes(rows, guessMapping(rows[5], 'lanes'), { ...kl, lanes: PROFILES });
+})();
+ok('the exported lane book imports again with every lane left alone', exl.counts.unchanged === PROFILES.length && exl.write.length === 0 && exl.errors.length === 0, JSON.stringify({ c: exl.counts, e: exl.errors.slice(0, 3) }));
+const sl = readLanes(sampleRefRows('lanes', 3), guessMapping(sampleRefRows('lanes', 3)[0], 'lanes'), kl);
+ok('the sample lane file imports with exactly its one bad lane named', sl.write.length === 2 && new Set(sl.errors.map((e) => e.row)).size === 1 && sl.errors.some((e) => /ends where it starts/.test(e.msg)), JSON.stringify(sl.errors));
+
+// ---------- a whole workbook: new sites and the lanes between them, in one run ----------
+ok('a sheet is recognised by its name, or else by its columns', sheetKindOf('Our sites', []) === 'sites' && sheetKindOf('Routes', []) === 'lanes' && sheetKindOf('Sheet3', lh) === 'lanes' && sheetKindOf('Sheet1', ['Client name']) === 'clients' && sheetKindOf('Sheet9', ['Foo', 'Bar']) === null);
+const wbk = { clients: kc, parties: kp, sites: ks, lanes: [] as Lane[] };
+const book = [
+  { name: 'Clients', rows: [['Client name', 'Short name'], ['Harbourline Foods Pvt Ltd', 'Harbourline']] },
+  { name: 'Sites', rows: [['Name', 'Type', 'Code', 'Country', 'Latitude', 'Longitude'], ['Chakan DC', 'dc', 'IN-CHK-01', 'IN', '18.76', '73.86'], ['Ranjangaon plant', 'plant', 'IN-RJN-01', 'IN', '18.75', '74.25']] },
+  { name: 'Lanes', rows: [lh, ['RJN-CHK', 'Ranjangaon to Chakan', '1', 'road', 'IN-RJN-01', 'Chakan DC', '3', '', '', 'Harbourline'], ['CHK-NSA', 'Chakan to Nhava Sheva', '1', 'road', 'IN-CHK-01', 'INNSA', '5', '', '', ''], ['MARS', 'Not yet a site', '1', 'road', 'IN-MARS-01', 'BHW', '5', '', '', '']] },
+  { name: 'Notes', rows: [['Prepared by', 'ops'], ['date', 'today']] },
+];
+const wr = readWorkbook(book, wbk);
+const newSite = wr.sites.write.find((w) => w.rec.code === 'IN-RJN-01')!.rec.id;
+const rjn = wr.lanes.write.find((w) => w.rec.id === 'RJN-CHK')?.rec;
+ok('lanes between sites the same workbook adds are accepted, named by their new ids', wr.sites.counts.added === 2 && wr.lanes.counts.added === 2 && rjn?.legs[0].from === newSite && laneErrors(rjn!, { place: (id) => ks.list.some((l) => l.id === id) || wr.sites.write.some((w) => w.rec.id === id), client: (id) => kc.list.some((c) => c.id === id) || wr.clients.write.some((w) => w.rec.id === id) }).length === 0, JSON.stringify({ s: wr.sites.counts, l: wr.lanes.counts, e: wr.errors }));
+ok('a lane may name a client the same workbook adds', rjn?.clients?.[0] === wr.clients.write[0].rec.id);
+ok('…which the lane book alone would refuse, since those sites are not on record yet', laneErrors(rjn!).some((e) => /known place/.test(e)));
+ok('a place in neither is still a problem, on its sheet and row', wr.errors.some((e) => e.sheet === 'Lanes' && e.row === 4 && /unknown place "IN-MARS-01"/.test(e.msg)), JSON.stringify(wr.errors));
+ok('a sheet that is none of the four is named', wr.errors.some((e) => e.sheet === 'Notes' && /not a clients, carriers, sites or lanes sheet/.test(e.msg)));
+const noSites = readWorkbook([book[2]], wbk);
+ok('without the sites sheet the same lanes are problems', noSites.lanes.counts.added === 0 && noSites.errors.some((e) => /unknown place "IN-RJN-01"/.test(e.msg)));
 
 done();
