@@ -16,7 +16,7 @@ test('dock and yard models load on demand and close cleanly', async ({ app }) =>
   const files: string[] = [];
   page.on('request', request => {
     const path = new URL(request.url()).pathname;
-    if (/\.(drc|ktx2)$|draco|decoder/.test(path)) files.push(path);
+    if (/\.(drc|ktx2)\b|draco|decoder/.test(path)) files.push(path);
   });
   await loadDemo(app);
   await app.open('network');
@@ -28,8 +28,8 @@ test('dock and yard models load on demand and close cleanly', async ({ app }) =>
   expect(files).toHaveLength(0);
   await open.click();
   await expect(docks.getByText('Dock model ready.')).toBeVisible();
-  expect(files.some(path => path.endsWith('.ktx2'))).toBe(true);
-  expect(files.filter(path => path.endsWith('.drc'))).toHaveLength(3);
+  expect(files.some(path => /\.ktx2\b/.test(path))).toBe(true);
+  expect(files.filter(path => /\.drc\b/.test(path))).toHaveLength(3);
   // decoded through the trimmed loader: its WebAssembly decoder and wrapper, nothing else (#339)
   expect(files.filter(path => /\/draco_decoder\.[^/]*\.wasm$/.test(path))).toHaveLength(1);
   expect(files.filter(path => /\/decoder\.[^/]*\.txt$/.test(path))).toHaveLength(1);

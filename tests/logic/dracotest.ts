@@ -36,7 +36,7 @@ const wasmBinary = readFileSync(new URL(wasmPath, new URL('../../src/ui/freight/
 const draco = await new Promise<Draco>((resolve) => make({ wasmBinary, onModuleLoaded: resolve }));
 
 for (const name of ['truck', 'container', 'rack', 'crane', 'pallet']) {
-  const bytes = new Int8Array(readFileSync(`src/ui/freight/${name}.drc`));
+  const bytes = new Int8Array(readFileSync(`src/ui/freight/${name}.drc.wasm`));
   const buffer = new draco.DecoderBuffer();
   buffer.Init(bytes, bytes.length);
   const decoder = new draco.Decoder();

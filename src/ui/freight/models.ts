@@ -3,11 +3,11 @@ import { DRACOLoader } from './DRACOLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 
 const urls = {
-  truck: new URL('./truck.drc', import.meta.url).href,
-  container: new URL('./container.drc', import.meta.url).href,
-  rack: new URL('./rack.drc', import.meta.url).href,
-  crane: new URL('./crane.drc', import.meta.url).href,
-  pallet: new URL('./pallet.drc', import.meta.url).href,
+  truck: new URL('./truck.drc.wasm', import.meta.url).href,
+  container: new URL('./container.drc.wasm', import.meta.url).href,
+  rack: new URL('./rack.drc.wasm', import.meta.url).href,
+  crane: new URL('./crane.drc.wasm', import.meta.url).href,
+  pallet: new URL('./pallet.drc.wasm', import.meta.url).href,
 };
 
 export async function models<K extends keyof typeof urls>(renderer: T.WebGLRenderer, names: K[]) {
@@ -21,7 +21,7 @@ export async function models<K extends keyof typeof urls>(renderer: T.WebGLRende
     map?.dispose();
   }
   try {
-    map = await ktx.loadAsync(new URL('./paint.ktx2', import.meta.url).href);
+    map = await ktx.loadAsync(new URL('./paint.ktx2.wasm', import.meta.url).href);
     map.colorSpace = T.SRGBColorSpace;
     map.magFilter = map.minFilter = T.NearestFilter;
     map.needsUpdate = true;
