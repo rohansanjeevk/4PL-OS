@@ -9,7 +9,7 @@ rates, duty tables and emission intensities all come from a seeded simulator or 
 on screen. Carrier names are real company names used as labels; nothing here describes their actual
 performance.
 
-**Current version: 0.70.0 (18 December 2026).** Every change is in [`docs/CHANGELOG.md`](docs/CHANGELOG.md);
+**Current version: 0.71.0 (18 December 2026).** Every change is in [`docs/CHANGELOG.md`](docs/CHANGELOG.md);
 what is being worked on now is in [`docs/STATUS.md`](docs/STATUS.md) and the open issues.
 
 ## Two ways it runs
@@ -91,7 +91,7 @@ otherwise.
 | Carriers and suppliers | Insurance, licences and certificates with expiry; a carrier with a lapsed document cannot be booked until an admin lifts the block; onboarding checklists and supplier performance |
 | Client handling instructions | Written once per client, site, lane or item and shown at the step they apply to; a person ticks each one, and missed instructions are counted |
 | Returns | Reverse flows with their own steps and SLAs, from request and authorisation to inspection and disposal; cost kept internal and the client's return charge billed once |
-| Warehouse twin | A day at a site simulated minute by minute from receiving to loading: which step runs out first and when, with ranges, and what another shift, more people, fast movers near the dock or a peak day would change; and the site as an automated goods-to-person layout, drawn live in 3D with seeded hours: lines per hour, how busy each machine is, where the flow is held up and what is left waiting, each with its range, beside the staffed site (simulated, by openflow3d) |
+| Warehouse twin | A day at a site simulated minute by minute from receiving to loading: which step runs out first and when, with ranges, and what another shift, more people, fast movers near the dock or a peak day would change; and the site as an automated goods-to-person layout, drawn live in 3D with seeded hours: lines per hour, how busy each machine is, where the flow is held up and what is left waiting, each with its range, beside the staffed site; what-ifs (a peak, more stations or storage levels, a machine out) on the same seeds, and the machine whose outage hurts most (simulated, by openflow3d) |
 | Slotting | Where each item should sit in a site's racks, from how often it is picked and what it is ordered with, with the walking saved; a person approves the re-slot |
 | Labour plan | People needed per shift and step for the next two weeks from forecast volume, with its range, against the people planned, and the cost of closing a gap |
 | Yard twin | A peak day of trucks at a site's gate, yard and doors, simulated: the queue at the gate, waiting per truck, detention and door use with ranges, and what another door, longer receiving hours, a different slot length or tighter arrival windows would change, and how close it came on recent recorded days |

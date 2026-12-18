@@ -346,6 +346,8 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-18 · artifact** – #280 automated what-ifs and worst outage. The openflow3d set (#278–#280) is done on the artifact side; #281 (VDA 5050 live feeds into it) is for the code session.
+
 - **2026-12-18 · artifact** – #279 automated warehouse measures. Next: #280 (what-ifs and worst cases on the automated site).
 
 - **2026-12-18 · channel thread** – #266 monitor incident: the 22 "failed" Claude calls on Dec 17 (20:18–23:21 UTC) were one person's daily budget refusals while Evolution ran on its own every 10 minutes. Budget refusals are no longer logged as errors. Backend tests updated but not run here (no local Supabase); worker redeploy left to the code session or owner.

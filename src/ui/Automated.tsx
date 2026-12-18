@@ -4,6 +4,7 @@ import { useKernel } from '@/kernel/kernel';
 import { STEP_LABEL, type TwinResult, type WhSetup } from '@/kernel/whtwin';
 import { ENGINE, RUNS, goodsToPersonSpec, liveSim, optionsFrom, partName, runAutomated, type AutoOptions, type AutoResult, type Figure } from '@/kernel/flowsim';
 import { Btn, cx } from './bits';
+import { AutoWhatIfPanel } from './AutomatedWhatIf';
 // Loaded statically so openflow3d's optional dynamic imports resolve inside the one-file artifact (see src/stubs/unused.ts).
 import * as optionalLoaders from '../stubs/unused';
 void optionalLoaders;
@@ -112,6 +113,7 @@ export function AutomatedView({ setup, staffed, lines, items }: { setup: WhSetup
         <span className="text-[11.5px] text-muted">The same seeds give the same figures, so a change is compared on the same draws.</span>
       </div>
       {res && <Results res={res} staffed={staffed} fmt={fmt} label={label} />}
+      <AutoWhatIfPanel o={o} />
       <p className="mt-2 text-[11.5px] text-muted">{k.workspace === 'sandbox' ? 'Practice data. ' : ''}Flow logic, not physics: totes follow conveyor paths and equipment rules. Engine: {ENGINE.name} {ENGINE.version}, {ENGINE.licence}.</p>
     </div>
   );

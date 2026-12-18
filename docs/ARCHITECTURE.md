@@ -82,6 +82,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `kernel/laneheat.ts` | Lane heatmaps: a catalogue measure per lane and its colour step |
 | `kernel/digest.ts` | Weekly digests per role, by rules, with an optional Claude wording checked against the figures |
 | `flowsim.ts` | Automated warehouse seam (#278): our site setup → an openflow3d goods-to-person scenario; seeded headless runs with ranges; the live simulation for the 3D view |
+| `flowwhatif.ts` | Automated warehouse what-ifs and worst outage (#280): paired runs on the same seeds, change with range and a clear/not clear reading; a step-by-step search over machine outages |
 | `client.ts` | Client updates: the client-safe tracking view, delay notices due, rule drafts and the fact check on rewrites, the weekly summary |
 | `docs.ts` | Shipping documents: rule and Claude readers with checked passages, differences from the booking, the DOC_MISMATCH exception |
 | `chain.ts` | Tamper evidence: per-shipment SHA-256 chains, seals, verification naming the first broken link, proof export |
