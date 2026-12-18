@@ -67,6 +67,10 @@ Closes #274. The hosted site lost its data on Dec 18 when the 1,000-row events l
 
 #264 ranks questions to check before committing to a recovery move. Draft Ops plans compare the estimated benefit of deciding now with waiting for a reliable answer, using the operator’s assumptions about costs, chance and time left.
 
+## Shipment dependencies (2026-12-18, Codex)
+
+#291 traces a delayed inbound shipment to order lines, stockouts and possible sources of spare units without moving stock.
+
 ## Network design: stocking flows kept apart (2026-12-18, agent team)
 
 Closes #253.
