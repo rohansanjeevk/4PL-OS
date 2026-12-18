@@ -330,9 +330,14 @@ function Capacity({ plan, onCapacity, canReconvene }: { plan: PlanState; onCapac
       )}
       {canReconvene && (
         <div className="mt-1.5 flex items-center gap-2">
-          <Btn kind="line" disabled={!changed || !valid} onClick={() => onCapacity(Object.fromEntries(plan.resources!.map((r) => [r.id, Number(caps[r.id])])))}>
+          <Btn kind="line" disabled={!changed || !valid} onClick={() => onCapacity(Object.fromEntries(plan.resources!.filter((r) => r.source === 'set' || Number(caps[r.id]) !== r.cap).map((r) => [r.id, Number(caps[r.id])])))}>
             Convene again with this capacity
           </Btn>
+          {plan.resources!.some((r) => r.source === 'set') && (
+            <Btn onClick={() => onCapacity({})} title="Forget the figures entered for this incident and convene again with the defaults">
+              Back to assumed capacity
+            </Btn>
+          )}
           <span className="text-[11.5px] text-muted">Assumed figures are defaults until someone confirms what is really available.</span>
         </div>
       )}
