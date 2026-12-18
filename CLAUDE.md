@@ -9,19 +9,22 @@ Read `docs/ARCHITECTURE.md` before changing the kernel.
 - `pnpm typecheck` – must be clean before committing; `pnpm typecheck:tests` (tests, scripts and configs) and
   `pnpm typecheck:server` (the Claude proxy) run in CI too
 - `pnpm build` – standard Vite build
-- `pnpm build:artifact` – single-file `bundle.html` (Parcel + html-inline) for the Claude artifact
+- `pnpm build:artifact` – the Claude artifact as a folder, `artifact/` (Parcel, relative paths): `index.html`, the
+  first screen's script, and a file per screen that loads when the screen is opened. `pnpm serve:artifact` serves it
 - `pnpm test` – unit tests (Vitest): every file in `tests/logic` that imports `ok`/`done` from `./_ok`
   (list them with `grep -l "from './_ok'" tests/logic/*.ts`). A new one: import `{ ok, done } from './_ok'`,
   call `ok(name, condition, detail?)` for each assertion and `done()` at the end. Do not list test names here:
   a shared list in this file made nearly every builder's pull request conflict
 - `pnpm check` / `pnpm check <name>` – runs one file in `tests/logic` as a script; the files that do not
   import `./_ok` are diagnostics that print findings, not tests
-- `pnpm check:bundle` – after `pnpm build:artifact`: `bundle.html` must be one self-contained file
+- `pnpm check:bundle` – after `pnpm build:artifact`: `artifact/` must be ready to publish (every file it refers to
+  is in it by a relative path, at most 256 files, none over 32 MiB, no outside hosts beyond the allowed list)
 - `pnpm test:backend` – the Supabase provider and row-level security against a running Supabase
   (`pnpm supabase start`); the sign-in browser test is `playwright test --config tests/backend/playwright.config.ts`
   (README "Backend and sign-in")
-- `pnpm test:browser` – Playwright tests (`tests/browser/*.spec.ts`) against `bundle.html`; the older
-  `tests/browser/smoke*.py` walk-throughs print rather than assert (`python3 tests/browser/smoke6.py`)
+- `pnpm test:browser` – Playwright tests (`tests/browser/*.spec.ts`) against `artifact/`, served under a sub-path;
+  the older `tests/browser/smoke*.py` walk-throughs print rather than assert (`pnpm serve:artifact`, then
+  `python3 tests/browser/smoke6.py`)
 - CI (`.github/workflows/ci.yml`) runs type check, unit tests, build, artifact bundle and browser tests on
   every pull request and push to `main`; those five are the required checks. A sixth job, Backend
   (`pnpm test:backend` and the sign-in test against a local Supabase), runs too but is not required.
@@ -70,7 +73,11 @@ The same source is published as a Claude artifact and runs standalone. Keep both
 
 Artifact constraints to respect in shared code:
 
-- The artifact is **one HTML file**. Dynamic `import()` chunks are not inlined, so import statically.
+- The artifact is **a folder of files** (#309), published together: at most 256 files, 32 MiB each. Claude
+  serves it under a sub-path, so every reference must be relative (Parcel's `--public-url ./` does this).
+- **A new top-level screen loads on demand**: add it to `src/ui/screens.tsx`, not as a static import in
+  `Shell.tsx`. Inside a screen, a heavy part used by few people (a 3D view, a big library) can be
+  `lazy()` too. Keep the first screen small; `check:bundle` prints what it downloads.
 - No network calls from the page except through the capabilities above.
 - Shared store limits: 25,000 documents, 256 KB each, last writer wins. Batch events into documents.
 - Anything that needs a server must sit behind a seam with a fallback, so the artifact build still runs.
@@ -116,7 +123,7 @@ are the only things they have in common.
 - **Contracts:** a new event type, a changed seam or a changed `KernelApi` member is recorded under
   "What the other session must know" in `docs/STATUS.md`.
 - **Publishing:** only the artifact session publishes. It builds from a clean `main` with
-  `pnpm build:artifact`, publishes `bundle.html`, and records the version in `docs/STATUS.md`,
+  `pnpm build:artifact`, publishes every file in `artifact/` (replacing the previous set), and records the version in `docs/STATUS.md`,
   `docs/CHANGELOG.md` and the commit message. The code session must leave `pnpm build:artifact` working.
 - Record each finished slice in `docs/CHANGELOG.md`.
 - **Keep `README.md` current.** It is the repository's front page and describes both forms of the product.

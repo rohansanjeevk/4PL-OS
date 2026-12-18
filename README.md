@@ -9,7 +9,7 @@ rates, duty tables and emission intensities all come from a seeded simulator or 
 on screen. Carrier names are real company names used as labels; nothing here describes their actual
 performance.
 
-**Current version: 0.71.0 (18 December 2026).** Every change is in [`docs/CHANGELOG.md`](docs/CHANGELOG.md);
+**Current version: 0.72.0 (18 December 2026).** Every change is in [`docs/CHANGELOG.md`](docs/CHANGELOG.md);
 what is being worked on now is in [`docs/STATUS.md`](docs/STATUS.md) and the open issues.
 
 ## Two ways it runs
@@ -19,7 +19,7 @@ is where the data lives, how Claude is reached, and what can run with no browser
 
 | | Claude artifact | Standalone app with the backend |
 |---|---|---|
-| What it is | One HTML file (`pnpm build:artifact`), published as a Claude artifact and opened inside Claude | The Vite build on Cloudflare Pages (https://4pl-os.pages.dev) with Supabase behind it |
+| What it is | A folder of files (`pnpm build:artifact`), published as a Claude artifact and opened inside Claude; each screen loads when opened | The Vite build on Cloudflare Pages (https://4pl-os.pages.dev) with Supabase behind it |
 | Who it is for | Trying the whole product on practice data, with nothing to set up | A team working on its own live shipments |
 | Sign-in | The Claude account of whoever opens it | An emailed link; an admin invites people, sign-up is off |
 | Roles | Viewer, contributor and admin, checked in the app | The same roles, also enforced on the server by row-level security |
@@ -157,7 +157,7 @@ pnpm install
 pnpm dev              # local development (Vite)
 pnpm typecheck
 pnpm build            # standard production build into dist/
-pnpm build:artifact   # single-file bundle.html, the form published as a Claude artifact
+pnpm build:artifact   # artifact/: the folder published as a Claude artifact (screens load on demand)
 pnpm check            # list the headless checks; `pnpm check co2test` runs one
 ```
 
@@ -170,16 +170,17 @@ The same checks run in GitHub Actions on every pull request and every push to `m
 pnpm typecheck                       # Type check
 pnpm test                            # Unit tests: the asserting checks in tests/logic, under Vitest
 pnpm build                           # Build
-pnpm build:artifact && pnpm check:bundle   # Artifact bundle: bundle.html must be one self-contained file
+pnpm build:artifact && pnpm check:bundle   # Artifact bundle: artifact/ must be ready to publish
 pnpm exec playwright install chromium      # once
-pnpm test:browser                    # Browser tests: tests/browser/*.spec.ts against bundle.html
+pnpm test:browser                    # Browser tests: tests/browser/*.spec.ts against artifact/, served
 ```
 
 - A unit test is a file in `tests/logic` that imports `ok` and `done` from `./_ok`; Vitest finds it by
   that import. The same file still runs as a script with `pnpm check <name>`.
 - The other files in `tests/logic` are diagnostics that print; `tests/browser/smoke*.py` are older
   walk-throughs that print and take screenshots (`python3 tests/browser/smoke22.py`).
-- `BUNDLE=path/to/bundle.html pnpm test:browser` tests another copy of the bundle.
+- `ARTIFACT=path/to/folder pnpm test:browser` tests another copy of the artifact folder; `pnpm serve:artifact`
+  serves it at http://127.0.0.1:4173/app/ to look at by hand.
 - Playwright's Chromium needs macOS 14 or later, and the swc binary behind `pnpm build:artifact` needs a
   recent macOS too. On an older Mac, run the browser tests in Docker:
 

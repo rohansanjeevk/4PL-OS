@@ -1,6 +1,6 @@
-// Browser tests: tests/browser/*.spec.ts against the single-file bundle (pnpm build:artifact).
-// BUNDLE=path/to/bundle.html points them at another copy. The older smoke*.py walk-throughs in the same
-// folder print rather than assert; they still run with python3.
+// Browser tests: tests/browser/*.spec.ts against the artifact folder (pnpm build:artifact), served over HTTP
+// under a sub-path by the fixtures. ARTIFACT=path/to/folder points them at another copy. The older smoke*.py
+// walk-throughs in the same folder print rather than assert; run pnpm serve:artifact, then python3.
 import { defineConfig } from '@playwright/test';
 
 export default defineConfig({

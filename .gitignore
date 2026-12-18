@@ -38,3 +38,6 @@ supabase/functions/act/act.mjs
 supabase/functions/pod/pod.mjs
 supabase/functions/sensors/sensors.mjs
 supabase/functions/feed/feed.mjs
+
+# the Claude artifact build (pnpm build:artifact)
+/artifact/

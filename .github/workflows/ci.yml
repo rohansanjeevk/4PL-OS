@@ -55,12 +55,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
       - run: pnpm build:artifact
-      - name: One self-contained file
+      - name: The artifact folder is ready to publish
         run: pnpm check:bundle
       - uses: actions/upload-artifact@v4
         with:
-          name: bundle
-          path: bundle.html
+          name: artifact
+          path: artifact/
           retention-days: 14
 
   browser:
@@ -73,7 +73,8 @@ jobs:
       - uses: ./.github/actions/setup
       - uses: actions/download-artifact@v4
         with:
-          name: bundle
+          name: artifact
+          path: artifact
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:browser
       - uses: actions/upload-artifact@v4

@@ -1,5 +1,5 @@
 import os
-BUNDLE = 'file://' + os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'bundle.html'))
+BUNDLE = os.environ.get('ARTIFACT_URL', 'http://127.0.0.1:4173/app/index.html')  # pnpm serve:artifact first
 FAKE = r"""
 (() => {
   const ids = (p, re) => [...p.matchAll(/^- (a\d+) \| [^|]+ \| [^|]+ \| ([^|]+) \|/gm)].filter(m => re.test(m[2])).map(m => m[1]);
