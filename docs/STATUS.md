@@ -359,8 +359,9 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
-- **2026-12-18 · agent team (kappa)** – #316 lanes map on a bundled basemap (MapLibre, Natural Earth): Network → Lanes map. The worker and no-outside-request checks rely on CI's artifact build and `lanemap.spec.ts` (the Parcel build does not run on the builder's machine). Port, yard and last-mile close-ups on the same map are not built.
 - **2026-12-18 · artifact** – #311 background workers for the twin, automated warehouse and outage search. Next: #312 DuckDB, #313 HiGHS.
+
+- **2026-12-18 · agent team (kappa)** – #316 lanes map on a bundled basemap (MapLibre, Natural Earth): Network → Lanes map. The worker and no-outside-request checks rely on CI's artifact build and `lanemap.spec.ts` (the Parcel build does not run on the builder's machine). Port, yard and last-mile close-ups on the same map are not built.
 
 - **2026-12-18 · artifact** – #309 the artifact as a folder with screens on demand: first screen 1.3 MB of script instead of 3.7 MB; all 91 browser tests pass against the served folder.
 
