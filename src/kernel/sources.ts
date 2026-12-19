@@ -7,6 +7,7 @@ import { LIVE_WORLD, type World } from './world';
 import { sampleDutyTable, type DutyTable } from './landed';
 import { sampleDeniedList, type DeniedList } from './compliance';
 import { laneBook, type LaneBook } from './lanes';
+import { logMarket, type MarketProvider } from './market';
 
 /** Journeys from the wider network (beyond the shipments tracked in this store), as known at a moment. */
 export interface NetworkFeed {
@@ -37,12 +38,16 @@ export const sources: {
   denied: DeniedList;
   /** the lanes orders, quotes and portal requests use (#370): the team's own, plus the simulator's sample lanes in the sandbox */
   lanes: LaneBook;
+  /** market rate figures and trend indices (#398): every source is read and kept apart by name. Today the log only
+   *  (typed in, from a sheet); a licensed feed (#400), the team's own prices (#405) and others are added here */
+  market: MarketProvider[];
 } = {
   network: simulatedNetwork,
   truth: LIVE_WORLD,
   duty: sampleDutyTable,
   denied: sampleDeniedList,
   lanes: laneBook,
+  market: [logMarket],
 };
 
 export type SourceKind = 'simulated' | 'manual' | 'ai' | 'connected';
@@ -63,6 +68,7 @@ export const SOURCE_MAP: SourceRow[] = [
   { area: 'Orders', feeds: 'Orders, load planning', today: 'Manual entry, CSV, simulated orders', kind: 'manual', production: 'Client ERP / OMS (SAP, Oracle), EDI 850/940, client portal', seam: 'ORDER_CREATED events' },
   { area: 'Carrier tender responses', feeds: 'Tendering, scorecards', today: 'Simulated carrier replies; emails classified by Claude', kind: 'simulated', production: 'Carrier portals / APIs, EDI 990, email', seam: 'TENDER_RESPONSE events' },
   { area: 'Rates and FX', feeds: 'Tendering, freight audit', today: 'Market rate cards generated in-app, read from contracts or imported from a spreadsheet; FX entered by finance', kind: 'manual', production: 'Contract management, rate APIs, treasury FX feed', seam: 'RATECARD_PUBLISHED and FX_RATE_SET events' },
+  { area: 'Market rates', feeds: 'Freight spend, rate cards, container choice, freight audit, lane tenders', today: 'Figures and trend indices typed in or imported from a spreadsheet, each with its source and date; practice figures in the sandbox', kind: 'manual', production: 'A licensed rate feed (#400), the team\'s own prices (#405), rate requests to transporters (#406)', seam: 'kernel/sources.ts → sources.market (MarketProvider); MARKET_INDEX_ENTERED and MARKET_FIGURES_IMPORTED events' },
   { area: 'Carrier invoices', feeds: 'Freight audit, accruals', today: 'Simulated invoices, uploads read in the browser by rules (Intake → Read a document); live: EDI INVOIC, X12 210 and CSV invoices dropped in the team\'s inbox (scheduled worker)', kind: 'simulated', production: 'AP inbox, e-invoicing (IRN / Peppol), EDI 210', seam: 'INVOICE_RECEIVED events' },
   { area: 'Wider network traffic', feeds: 'Disruption radar, Globe, Twin', today: 'Simulated network panel (about 3,600 journeys)', kind: 'simulated', production: 'The full book of business across clients; AIS vessel positions; port and terminal feeds; community data', seam: 'kernel/sources.ts → sources.network (NetworkFeed)' },
   { area: 'Ground truth for scoring', feeds: 'Radar and Twin answer keys', today: 'The simulator’s hidden world', kind: 'simulated', production: 'None exists. Scoring switches to outcomes only (what was later delivered late)', seam: 'kernel/sources.ts → sources.truth (null in production)' },

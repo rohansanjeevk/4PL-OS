@@ -30,7 +30,7 @@ import type { Mode } from './types';
 
 const D = 24 * 3600_000;
 // clients, parties and sites are the team's reference data (#371); readers in refsheets.ts
-export type SheetKind = 'orders' | 'rates' | 'scores' | 'clients' | 'parties' | 'sites' | 'lanes' | 'diesel';
+export type SheetKind = 'orders' | 'rates' | 'scores' | 'clients' | 'parties' | 'sites' | 'lanes' | 'diesel' | 'market';
 export interface Field {
   key: string;
   label: string;
@@ -137,6 +137,23 @@ export const SHEET_KINDS: Record<SheetKind, { label: string; fields: Field[] }> 
     fields: [
       { key: 'week', label: 'Week', required: true, aliases: ['week', 'week of', 'week starting', 'date', 'from', 'effective', 'effective date'], hint: 'any date in the week; a week starts on Monday' },
       { key: 'price', label: 'Diesel ₹ per litre', required: true, aliases: ['diesel', 'price', 'diesel price', 'rate', 'inr per litre', 'rs per litre', 'diesel inr', 'hsd'] },
+    ],
+  },
+  // market rate figures and trend indices (#398); reader in market.ts
+  market: {
+    label: 'Market rates',
+    fields: [
+      { key: 'source', label: 'Source', required: true, aliases: ['source', 'index', 'index name', 'publisher', 'benchmark', 'source name'], hint: 'the index or publication the figure is from' },
+      { key: 'origin', label: 'Origin', required: true, aliases: ['origin', 'from', 'pol', 'origin city', 'lane from', 'loading'], hint: 'a place id, code or name; * for a trend index over every lane' },
+      { key: 'destination', label: 'Destination', required: true, aliases: ['destination', 'to', 'pod', 'destination city', 'lane to', 'unloading'] },
+      { key: 'unit', label: 'Unit', required: true, aliases: ['unit', 'per', 'basis', 'uom', 'rate per'], hint: '40ft container, 20ft container, kg, trip, tonne, or index for a trend index' },
+      { key: 'value', label: 'Value', required: true, aliases: ['value', 'rate', 'price', 'amount', 'market rate', 'index value', 'spot rate'] },
+      { key: 'date', label: 'Date', required: true, aliases: ['date', 'as of', 'asof', 'week', 'for', 'period', 'effective', 'effective date', 'month'], hint: 'the date the figure is for' },
+      { key: 'currency', label: 'Currency', aliases: ['currency', 'ccy', 'cur'], hint: 'INR, USD or EUR; INR when left out' },
+      { key: 'truck', label: 'Truck type', aliases: ['truck', 'truck type', 'vehicle', 'vehicle type', 'vehicle size'], hint: 'for road: 20 ft SXL, 32 ft MXL open, and so on' },
+      { key: 'mode', label: 'Mode', aliases: ['mode', 'transport mode'], hint: 'ocean, air or road; read from the unit when left out, needed for a trend index' },
+      { key: 'indexLane', label: 'Their lane name', aliases: ['index lane', 'their lane', 'lane name', 'route', 'lane'] },
+      { key: 'basePeriod', label: 'Base period', aliases: ['base', 'base period', 'base year', 'base month'], hint: 'for a trend index: the period it is measured against' },
     ],
   },
 };
