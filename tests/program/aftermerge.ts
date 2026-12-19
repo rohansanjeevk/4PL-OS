@@ -7,7 +7,7 @@
 //   TP_SUITES=a,b                    run these suites whatever changed (a manual run)
 //   TP_BUDGET=50                     most OpenRouter requests (100 at most; cut to the daily share, budget.ts)
 //   TP_HISTORY=<history.jsonl>       the nightly scorecard history, when the workflow could fetch it
-//   TP_MODEL=<id>  TP_MINUTES=45
+//   TP_MODEL=<id>  TP_MINUTES=40 (no suite starts after this long)
 //
 // Everything sent is invented (Meridian Chain Partners).
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -30,7 +30,7 @@ const range = env('TP_RANGE', 'unknown');
 const commit = env('GITHUB_SHA', 'unknown');
 const want = int('TP_BUDGET', 50, 0, 100);
 const model = env('TP_MODEL', 'z-ai/glm-5.3:free');
-const deadline = Date.now() + int('TP_MINUTES', 45, 5, 55) * 60_000;
+const deadline = Date.now() + int('TP_MINUTES', 40, 5, 50) * 60_000;
 const runUrl = process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}` : undefined;
 const outDir = new URL(`file://${process.cwd()}/tests/program/out/`);
 mkdirSync(outDir, { recursive: true });
@@ -69,7 +69,13 @@ const night = Math.floor(Date.now() / 864e5);
 const synth = buildSynth4pl({ seed: 100_000 + (night % 50_000) * 10, now: Math.floor(Date.now() / 3600_000) * 3600_000, scale: 0.5 });
 const ctx = context(synth);
 const results: SuiteResult[] = [];
-for (let i = 0; i < repeats && !client.stopped() && Date.now() < deadline; i++) results.push(...(await runSuites(client, ctx, night + i * 7, suites)));
+// one suite at a time, so the time limit is checked before each one and the job ends well inside its 60 minutes
+rounds: for (let i = 0; i < repeats; i++) {
+  for (const s of suites) {
+    if (client.stopped() || Date.now() > deadline) break rounds;
+    results.push(...(await runSuites(client, ctx, night + i * 7, [s])));
+  }
+}
 
 const hist = env('TP_HISTORY', '');
 const history = hist && existsSync(hist) ? parseHistory(readFileSync(hist, 'utf8')) : [];
