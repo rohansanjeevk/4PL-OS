@@ -325,6 +325,23 @@ clients, and never shows practice data. Place names come from the built-in refer
 each mode's grace without the team's own SLA changes or orders' required dates, which a client cannot read. A
 person in both `memberships` and `client_members` gets the app, not the portal.
 
+### Carrier tender links
+
+A sent tender can be answered by the carrier without an account (#381, migration `…_tender_links`). On a sent
+tender in Orders, a contributor makes a link (`create_tender_link`) and sends it however they like; the page is
+`tender.html#t=<token>`, built with the app. The database keeps only a hash of the token.
+
+- The carrier sees only what the link was made with, cut to an allowlist in the database: the route, times, pieces,
+  weight, volume and equipment, plus the rate and expiry from the tender itself. No client name, margin or other
+  carrier's bid.
+- It answers once: accept (with the vehicle and the driver's phone, both optional) or decline with a reason. The
+  answer is a `TENDER_RESPONSE` in the live log with source `link`, so the tender shows it like any other reply.
+  A link stops working when the tender expires, is withdrawn or is answered another way.
+- After accepting a load that is booked, the carrier can send pickup and delivery times from the same link for
+  30 days (at most 10 sends). They arrive in Intake as candidates for a person to accept, never as recorded
+  milestones.
+- All of it is database functions the anonymous role may call with the token, so no Edge Function is involved.
+
 ## Claude API proxy
 
 In the standalone app the AI features (ops room agents, intake extraction, Evolution, drafts and briefs)
