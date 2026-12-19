@@ -2,6 +2,9 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Licence: Apache 2.0 (2026-12-19, code)
+
+The repository is licensed under the Apache License 2.0, copyright 2026 Rohan Kamalia: `LICENSE` (the standard text), `NOTICE`, and `"license": "Apache-2.0"` in `package.json`.
 ## More header names for order and rate sheets (#530, part) (2026-12-19, code)
 
 The nightly test run found sheets the importers could not read. Order sheets now recognise "Delivery deadline" and "Deadline" for the required date, and "Desc" for the description. Rate sheets recognise "Orig", "Destn", "Dest" and "Veh Type". "Party" is still left to the person's mapping, since it can mean the carrier. A new check makes sure no header name maps to two fields in one sheet kind. Tests: `tests/logic/sheettest.ts`.
