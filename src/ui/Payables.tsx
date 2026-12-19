@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, PARTY } from '@/kernel/ref';
 import { ageing, cashByWeek, DEFAULT_TERMS, duePayables, openPayables, openReceivables, projectPay, type Ageing, type PayRun } from '@/kernel/payables';
+import { conv } from '@/kernel/audit';
+import { gstPosition, type GstHeads } from '@/kernel/gst';
 import { Btn, cx } from './bits';
 import { day } from './format';
 
@@ -181,6 +183,55 @@ export function PayablesView() {
           </tbody>
         </table>
       )}
+      <GstPosition />
     </div>
+  );
+}
+
+/** GST on approved invoices both ways (#384): output tax on client invoices less their credit notes, and input tax on carrier invoices as billed. */
+function GstPosition() {
+  const k = useKernel();
+  const rows = useMemo(() => {
+    const p = gstPosition(k.clientInvoices, k.invoices, (id) => PARTY[id], k.gst, (v, c) => conv(v, c, 'INR'));
+    return { out: p.output, inp: p.input };
+  }, [k.clientInvoices, k.invoices, k.gst]);
+  if (!rows.out.n && !rows.inp.n) return null;
+  const Row = ({ label, a, rcm }: { label: string; a: GstHeads; rcm: string }) => (
+    <tr className="tnum border-b border-line2">
+      <td className="py-1.5">
+        {label} <span className="text-[11.5px] text-muted">({a.n})</span>
+      </td>
+      <td className="text-right">{inr(a.cgstInr)}</td>
+      <td className="text-right">{inr(a.sgstInr)}</td>
+      <td className="text-right">{inr(a.igstInr)}</td>
+      <td className="text-right">{a.unsplitInr ? inr(a.unsplitInr) : '—'}</td>
+      <td className="text-right" title={rcm}>
+        {a.rcmInr ? inr(a.rcmInr) : '—'}
+      </td>
+    </tr>
+  );
+  return (
+    <>
+      <h3 className="mt-4 text-[13px] font-semibold">GST on approved invoices</h3>
+      <table className="mt-1 w-full max-w-[820px]" aria-label="GST on approved invoices">
+        <thead className="text-left text-[11.5px] text-muted">
+          <tr className="border-b border-line">
+            <th className="py-1 font-normal" />
+            <th className="text-right font-normal">CGST</th>
+            <th className="text-right font-normal">SGST or UTGST</th>
+            <th className="text-right font-normal">IGST</th>
+            <th className="text-right font-normal">Not split</th>
+            <th className="text-right font-normal">Reverse charge</th>
+          </tr>
+        </thead>
+        <tbody>
+          <Row label="Output tax, client invoices less credit notes" a={rows.out} rcm="Payable by clients under reverse charge; not collected" />
+          <Row label="Input tax, carrier invoices as billed" a={rows.inp} rcm="Owed by the team on carriers that bill no GST, at the reverse-charge rate" />
+        </tbody>
+      </table>
+      <p className="mt-1 max-w-[820px] text-[12px] text-muted">
+        Split by state: the same state as the team gives CGST and SGST, another state IGST. Not split: invoices drafted before the split, or a carrier or the team with no state yet (set them in Master data and Client billing). Reverse charge amounts are owed, not collected or billed, and are not added to the other columns. Nothing is filed from here.
+      </p>
+    </>
   );
 }

@@ -44,6 +44,7 @@ import { sources } from './sources';
 import { applyReference, type Client, type CustomRef, type Location, type Party } from './ref';
 import { applyLanes, laneById, laneErrors, laneServes, type Lane } from './lanes';
 import { creditErrors, draftInvoice, projectBilling, revenueFor, type BillRow, type ClientInvoiceState, type ClientRate } from './billing';
+import { cleanGstSettings, collected, creditSplit, projectGst, type GstSettings } from './gst';
 import { invoiceLines as returnInvoiceLines, projectGoodsReturns } from './returns';
 import { conv } from './audit';
 import { inWorkspace, manualLegs, projectReference, projectWork, stampWorkspace, workspacePath, type Handover, type NewShipment, type Workspace } from './work';
@@ -217,7 +218,11 @@ export interface KernelApi {
   openClaim: (c: Omit<Claim, 'id'>) => Promise<string>;
   claimStep: (claimId: string, shipmentId: string, step: { type: 'CLAIM_NOTICE_SENT' | 'CLAIM_FILED'; ref?: string; amount?: number } | { type: 'CLAIM_SETTLED'; recovered: number; ccy: Ccy; note?: string } | { type: 'CLAIM_CLOSED'; outcome: 'rejected' | 'withdrawn'; note?: string }) => Promise<void>;
   saveClientRate: (r: ClientRate, removed?: boolean) => Promise<void>;
+  /** gstPct is used only when the invoice cannot be split by state (#384): the team's or the client's state is not known */
   draftClientInvoice: (clientId: string, from: number, to: number, gstPct: number) => Promise<string | null>;
+  /** the team's GSTIN, state, rates per SAC code and reverse-charge rate (#384), or the defaults */
+  gst: GstSettings & { setBy?: string; setAt?: number };
+  saveGstSettings: (s: GstSettings) => Promise<void>;
   /** a credit note against an approved client invoice; returns the reasons it was refused, if any */
   raiseCreditNote: (invoiceId: string, amountInr: number, reason: string) => Promise<string[]>;
   decideCreditNote: (creditId: string, decision: 'approved' | 'void') => Promise<void>;
@@ -723,6 +728,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const accrualRows = useMemo(() => accruals(shipments, audit.contractFor, audit.invoices), [shipments, audit]);
   const billing = useMemo(() => projectBilling(events), [events]);
+  const gstSettings = useMemo(() => projectGst(events), [events]);
   const claimsP = useMemo(() => projectClaims(events, archived.size ? new Map([...archived, ...shipments]) : shipments), [events, shipments, archived]);
   const recovered = useMemo(() => recoveredByShipment(claimsP), [claimsP]);
   const billRow = useCallback(
@@ -1165,9 +1171,11 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const err = creditErrors(inv, amt, reason);
     if (err.length || !inv) return err;
     const n = inv.credits.length + 1;
-    const gstInr = Math.round(amt * inv.gstPct) / 100;
+    // a credit note follows its invoice's split (#384); an invoice drafted before keeps its flat rate
+    const gst = creditSplit(inv, amt);
+    const gstInr = gst ? collected(gst) : Math.round(amt * inv.gstPct) / 100;
     const id = `CN${hash(`${invoiceId}:${n}:${Date.now()}`).slice(0, 9).toUpperCase()}`;
-    await writeEvent({ ...billEvent(`credit:${id}`), type: 'CLIENT_CREDIT_DRAFTED', note: { id, number: `CN-${inv.number.replace(/^INV-/, '')}-${n}`, invoiceId, clientId: inv.clientId, amountInr: amt, gstInr, totalInr: Math.round((amt + gstInr) * 100) / 100, reason: reason.trim().slice(0, 300) } });
+    await writeEvent({ ...billEvent(`credit:${id}`), type: 'CLIENT_CREDIT_DRAFTED', note: { id, number: `CN-${inv.number.replace(/^INV-/, '')}-${n}`, invoiceId, clientId: inv.clientId, amountInr: amt, gstInr, totalInr: Math.round((amt + gstInr) * 100) / 100, reason: reason.trim().slice(0, 300), ...(gst ? { gst } : {}) } });
     return [];
   };
   const decideCreditNote = (creditId: string, decision: 'approved' | 'void') => writeEvent({ ...billEvent(`cdec:${creditId}:${decision}`), type: 'CLIENT_CREDIT_DECIDED', creditId, decision });
@@ -1176,11 +1184,12 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const rows = [...shipments.values()].map(billRow);
     const rets = returnInvoiceLines(projectGoodsReturns(events, Date.now()), clientId, from, to, billing.billed, (sid) => (shipments.get(sid) ?? archived.get(sid))?.plan.ref ?? sid);
     const pass = passThroughLines(audit.invoices, clientId, new Set(clientContracts.get(clientId)?.terms.passThrough ?? []), to, (sid) => shipments.get(sid) ?? archived.get(sid), billing.billed);
-    const inv = draftInvoice(rows, clientId, from, to, gstPct, billing.invoices.filter((i) => i.clientId === clientId).length + 1, `CI${hash(b.id).slice(0, 9).toUpperCase()}`, [...rets, ...pass]);
+    const inv = draftInvoice(rows, clientId, from, to, gstPct, billing.invoices.filter((i) => i.clientId === clientId).length + 1, `CI${hash(b.id).slice(0, 9).toUpperCase()}`, [...rets, ...pass], { supplier: gstSettings, recipient: CLIENT[clientId] ?? {}, settings: gstSettings });
     if (!inv) return null;
     await writeEvent({ ...b, type: 'CLIENT_INVOICE_DRAFTED', invoice: inv });
     return inv.id;
   };
+  const saveGstSettings = (settings: GstSettings) => writeEvent({ ...billEvent('gst'), type: 'GST_SETTINGS_SET', settings: cleanGstSettings(settings) });
   // approving an invoice is a person's decision: it is what goes to the client
   const decideClientInvoice = (invoiceId: string, decision: 'approved' | 'void') => writeEvent({ ...billEvent(`dec:${invoiceId}:${decision}`), type: 'CLIENT_INVOICE_DECIDED', invoiceId, decision });
   const createShipment = async (n: NewShipment) => {
@@ -1875,6 +1884,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     decideCreditNote,
     draftClientInvoice,
     decideClientInvoice,
+    gst: gstSettings,
+    saveGstSettings,
   };
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }

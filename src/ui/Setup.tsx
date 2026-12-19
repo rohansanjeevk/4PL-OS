@@ -6,6 +6,7 @@ import { useUi } from './Shell';
 import { Btn, cx } from './bits';
 import { allLanes } from '@/kernel/lanes';
 import { LaneBook } from './LaneSetup';
+import { GstEdit, gstSummary } from './GstEdit';
 import { Loading, SheetImport } from './screens';
 import { describePlace, kindFor, loadGazetteer, nearestPlace, searchPlaces, type Gazetteer, type Place } from '@/kernel/places';
 
@@ -139,6 +140,7 @@ export function MasterData() {
   const k = useKernel();
   const [tab, setTab] = useState<'clients' | 'parties' | 'places' | 'lanes'>('clients');
   const [importing, setImporting] = useState(false);
+  const [gstFor, setGstFor] = useState<string | null>(null); // the client or carrier whose GST details are open (#384)
   const live = k.workspace === 'live';
   const [p, setP] = useState({ name: '', kind: 'road' as Party['kind'], code: '' });
   const [l, setL] = useState({ name: '', code: '', kind: 'dc' as Location['kind'], country: '', lat: '', lon: '', tz: '' });
@@ -220,30 +222,42 @@ export function MasterData() {
                   <th className={head}>Client</th>
                   <th className={head}>Short name</th>
                   <th className={head}>Service level</th>
+                  <th className={head}>GST</th>
                   <th className={head}>Source</th>
                   <th className={head} />
                 </tr>
               </thead>
               <tbody>
-                {CLIENTS.map((c: Client) => (
+                {CLIENTS.map((c: Client) => [
                   <tr key={c.id}>
                     <td className={cell}>
                       {c.name} <span className="mono text-[11.5px] text-faint">{c.id}</span>
                     </td>
                     <td className={cell}>{c.short}</td>
                     <td className={cell}>{c.sla === 'premium' ? 'Premium' : 'Standard'}</td>
+                    <td className={cx(cell, 'text-[12px]')}>{gstSummary(c) || <span className="text-faint">Not set</span>}</td>
                     <td className={cell}>
                       <Tag builtin={isBuiltin.client(c.id)} />
                     </td>
-                    <td className={cx(cell, 'text-right')}>
+                    <td className={cx(cell, 'whitespace-nowrap text-right')}>
+                      <Btn disabled={!k.can('REF_CLIENT_SET')} onClick={() => setGstFor(gstFor === `c:${c.id}` ? null : `c:${c.id}`)} title={k.can('REF_CLIENT_SET') ? 'GSTIN, state and reverse charge for its invoices' : 'Needs an admin'}>
+                        GST details
+                      </Btn>{' '}
                       {!isBuiltin.client(c.id) && (
                         <Btn disabled={!k.canWrite} onClick={() => k.saveClient(c, true)} title="Takes it out of lists. Existing shipments keep the name.">
                           Remove
                         </Btn>
                       )}
                     </td>
-                  </tr>
-                ))}
+                  </tr>,
+                  gstFor === `c:${c.id}` && (
+                    <tr key={`${c.id}:gst`}>
+                      <td colSpan={6} className="border-b border-line p-0">
+                        <GstEdit value={c} rcLabel="Pays the GST on road freight itself (reverse charge)" disabled={!k.can('REF_CLIENT_SET')} onSave={(g) => k.saveClient({ ...c, ...g })} onClose={() => setGstFor(null)} />
+                      </td>
+                    </tr>
+                  ),
+                ])}
               </tbody>
             </table>
           )}
@@ -292,6 +306,7 @@ export function MasterData() {
                 <th className={head}>Type</th>
                 <th className={head}>Code</th>
                 <th className={head}>Status data arrives as</th>
+                <th className={head}>GST</th>
                 <th className={head}>Source</th>
                 <th className={head} />
               </tr>
@@ -299,24 +314,35 @@ export function MasterData() {
             <tbody>
               {[...PARTIES]
                 .sort((a, b) => Number(isBuiltin.party(a.id)) - Number(isBuiltin.party(b.id)) || a.name.localeCompare(b.name))
-                .map((x) => (
+                .map((x) => [
                   <tr key={x.id}>
                     <td className={cell}>{x.name}</td>
                     <td className={cell}>{KIND_LABEL[x.kind]}</td>
                     <td className={cx(cell, 'mono text-[12px]')}>{x.code}</td>
                     <td className={cell}>{x.feed}</td>
+                    <td className={cx(cell, 'text-[12px]')}>{gstSummary(x) || <span className="text-faint">Not set</span>}</td>
                     <td className={cell}>
                       <Tag builtin={isBuiltin.party(x.id)} />
                     </td>
-                    <td className={cx(cell, 'text-right')}>
+                    <td className={cx(cell, 'whitespace-nowrap text-right')}>
+                      <Btn disabled={!k.can('REF_PARTY_SET')} onClick={() => setGstFor(gstFor === `p:${x.id}` ? null : `p:${x.id}`)} title={k.can('REF_PARTY_SET') ? 'GSTIN and state, for input tax on its invoices' : 'Needs an admin'}>
+                        GST details
+                      </Btn>{' '}
                       {!isBuiltin.party(x.id) && (
                         <Btn disabled={!k.canWrite} onClick={() => k.saveParty(x, true)}>
                           Remove
                         </Btn>
                       )}
                     </td>
-                  </tr>
-                ))}
+                  </tr>,
+                  gstFor === `p:${x.id}` && (
+                    <tr key={`${x.id}:gst`}>
+                      <td colSpan={7} className="border-b border-line p-0">
+                        <GstEdit value={x} rcLabel={x.kind === 'road' ? 'Bills no GST: we pay it under reverse charge' : undefined} disabled={!k.can('REF_PARTY_SET')} onSave={(g) => k.saveParty({ ...x, ...g })} onClose={() => setGstFor(null)} />
+                      </td>
+                    </tr>
+                  ),
+                ])}
             </tbody>
           </table>
         </div>

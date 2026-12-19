@@ -19,6 +19,7 @@ export const ADMIN_ONLY = new Set<string>([
   'SLA_SET',
   'LATENESS_SET',
   'CLIENT_RATE_SET',
+  'GST_SETTINGS_SET', // the team's GSTIN, state and rates per SAC code (#384)
   'CLIENT_INVOICE_DECIDED',
   'CLIENT_CREDIT_DECIDED',
   'CLIENT_TARGET_SET',
@@ -35,6 +36,7 @@ export const ADMIN_ONLY = new Set<string>([
   'INVOICE_APPROVED',
   'DISPUTE_SETTLED',
   'CLAIM_SETTLED',
+  'RFQ_COUNTER_LIMITS_SET',
   'RFQ_AWARDED',
   'COMPLIANCE_CLEARED',
   'CLIENT_CONTRACT_SET',

@@ -46,6 +46,10 @@ export interface Party {
   kind: 'ocean' | 'air' | 'road' | 'warehouse';
   code: string; // SCAC / IATA prefix / GSTIN-like
   feed: string; // what format their status data arrives in
+  /** GST details (#384), optional: GSTIN, state code, and for a road carrier whether the team pays its GST under reverse charge */
+  gstin?: string;
+  state?: string;
+  reverseCharge?: boolean;
 }
 
 // Real carrier names are used only as labels for simulated data.
@@ -71,6 +75,10 @@ export interface Client {
   name: string;
   short: string;
   sla: string;
+  /** GST details (#384), optional: GSTIN, state code, and whether it pays the tax on road freight itself (reverse charge) */
+  gstin?: string;
+  state?: string;
+  reverseCharge?: boolean;
 }
 // Fictional shippers for the simulator
 export const CLIENTS: Client[] = [
