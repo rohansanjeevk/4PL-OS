@@ -159,14 +159,14 @@ function WarningDetail({ v, can, onTwin }: { v: WarningView; can: boolean; onTwi
           )}
           {v.due.length > 20 && <div className="text-[12px] text-muted">and {v.due.length - 20} more</div>}
           <p className="text-[12px] text-muted" title={OTHER_DEFINITIONS.weatherDelay.definition}>
-            How much later they would land is not measured. The twin’s stress test runs this warning as a scenario on its own dates, with the delay it assumes for {WEATHER_KIND_LABEL[w.kind].toLowerCase()} at {w.level} written out.
+            How much later they would land is not measured. The twin’s stress test (Twin → Stress test) runs this warning as a scenario on its own dates, with the delay it assumes for {WEATHER_KIND_LABEL[w.kind].toLowerCase()} at {w.level} written out.
           </p>
         </>
       )}
       <div className="flex flex-wrap gap-2">
         {!v.idle && (
           <Btn kind="line" onClick={onTwin}>
-            Run it in the twin
+            Open the twin
           </Btn>
         )}
         {can && (

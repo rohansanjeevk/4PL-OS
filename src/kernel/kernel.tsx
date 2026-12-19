@@ -1673,7 +1673,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
         if (err.length) throw new Error(err.join(' '));
       }
       const t = Date.now();
-      const evs = ws.map((w) => ({ ...ev0('_wx'), id: evtId('manual', 'WX', w.id, hash(JSON.stringify(w))), type: 'WEATHER_WARNING_SET', warning: w, via: via.slice(0, 120), occurredAt: t }) as KernelEvent);
+      const evs = ws.map((w) => ({ ...ev0('_wx'), id: evtId('manual', 'WX', w.id, hash(JSON.stringify(w)), t), type: 'WEATHER_WARNING_SET', warning: w, via: via.slice(0, 120), occurredAt: t }) as KernelEvent);
       await putBatch(evs, 'manual', `${evs.length} weather warnings`);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps

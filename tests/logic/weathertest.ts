@@ -4,7 +4,7 @@
 // no lanes does nothing, a sheet of warnings imports, and the twin runs a warning as a scenario on its own dates with
 // its assumption stated.
 import { ok, done } from './_ok';
-import { coveredPlaces, crossesArea, dueThrough, headline, lanesHit, legTouch, practiceWarning, projectWeather, warningErrors, warningId, weatherDef, weatherView, WEATHER_PORT_H, WEATHER_ROAD_SHARE, type WeatherWarning } from '../../src/kernel/weather';
+import { coveredPlaces, crossesArea, dueThrough, headline, readKind, readLevel, lanesHit, legTouch, practiceWarning, projectWeather, warningErrors, warningId, weatherDef, weatherView, WEATHER_PORT_H, WEATHER_ROAD_SHARE, type WeatherWarning } from '../../src/kernel/weather';
 import { readWarnings, sampleWeatherRows } from '../../src/kernel/weathersheet';
 import { guessMapping, toRecords } from '../../src/kernel/sheets';
 import { PROFILES } from '../../src/kernel/samplelanes';
@@ -108,6 +108,9 @@ ok('a bad row and a repeated one are reported by row', read.errors.some((e) => e
 const sample = readWarnings(sampleWeatherRows(now), guessMapping(toRecords(sampleWeatherRows(now)).headers, 'weather'), now);
 ok('the practice sheet imports cleanly and says it is made up', sample.errors.length === 0 && sample.warnings.length === 3 && sample.warnings.every((w) => /made up/i.test(w.source)), JSON.stringify(sample.errors));
 ok('the practice warning is sound and says it is made up', warningErrors(practiceWarning(now)).length === 0 && /made up/i.test(practiceWarning(now).source));
+
+ok('a thunderstorm is rain, not a cyclone; a cyclonic storm is a cyclone', readKind('Thunderstorm and lightning') === 'rain' && readKind('Cyclonic storm') === 'cyclone' && readKind('Deep depression') === 'cyclone');
+ok('a colour wins over the word warning', readLevel('Yellow warning') === 'yellow' && readLevel('Amber warning') === 'orange' && readLevel('Red alert') === 'red' && readLevel('Warning') === 'red' && readLevel('Watch') === 'yellow');
 
 // ---------- the definitions ----------
 ok('the figures are defined once, with the delay assumption stated', /due through a weather warning/i.test(OTHER_DEFINITIONS.weatherDue?.name ?? '') && /assumption/i.test(OTHER_DEFINITIONS.weatherDelay?.definition ?? '') && /25%/.test(OTHER_DEFINITIONS.weatherDelay?.definition ?? ''));

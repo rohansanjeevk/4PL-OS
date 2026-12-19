@@ -322,12 +322,13 @@ export function weatherDef(v: WarningView, ships: Iterable<ShipmentState>): Stre
 }
 
 // ---------- from a sheet ----------
+// thunderstorms are IMD's commonest warning and are rain, not a cyclone, so they are read first
 const KIND_WORDS: [RegExp, WeatherKind][] = [
-  [/cyclone|storm|typhoon|depression/, 'cyclone'],
+  [/thunder|rain|monsoon|shower|cloudburst/, 'rain'],
+  [/cyclon|tropical storm|depression|typhoon|hurricane/, 'cyclone'],
   [/flood|inundat|waterlog/, 'flood'],
   [/fog|visib/, 'fog'],
-  [/heat|hot/, 'heat'],
-  [/rain|monsoon|shower|thunder/, 'rain'],
+  [/heat|\bhot\b/, 'heat'],
 ];
 export function readKind(s: string): WeatherKind | null {
   const t = s.toLowerCase();
@@ -336,9 +337,13 @@ export function readKind(s: string): WeatherKind | null {
 }
 export function readLevel(s: string): WeatherLevel | null {
   const t = s.toLowerCase();
-  if (/red|extreme|severe|warning/.test(t)) return 'red';
-  if (/orange|amber|alert|high/.test(t)) return 'orange';
-  if (/yellow|watch|moderate|low/.test(t)) return 'yellow';
+  // a colour wins ("Yellow warning" is yellow); IMD's words only when no colour is given
+  if (/\bred\b/.test(t)) return 'red';
+  if (/orange|amber/.test(t)) return 'orange';
+  if (/yellow/.test(t)) return 'yellow';
+  if (/warning|extreme|severe/.test(t)) return 'red';
+  if (/alert|high/.test(t)) return 'orange';
+  if (/watch|moderate|low/.test(t)) return 'yellow';
   return null;
 }
 /** Places by id, code or name; a region's words matched against place names when no places are given. */
