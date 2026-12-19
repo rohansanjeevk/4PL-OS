@@ -1,6 +1,8 @@
 // Twin → Network design (#181): the layout of gateways and DCs, and the route each flow takes, with the lowest
 // yearly cost within service and carbon limits, beside today's. Reads kernel/netdesign.ts; writes nothing and
 // changes nothing in the live network. Cost is internal.
+import { useProductMaster } from './usePacks';
+import { densityOf } from '@/kernel/product';
 import { useEffect, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
@@ -20,6 +22,7 @@ export function NetDesign() {
   const [windowD, setWindowD] = useState(56);
   const [minOnTime, setMinOnTime] = useState(0.85);
   const [allow, setAllow] = useState<number | null>(0.05);
+  const master = useProductMaster();
   const ships = useMemo(() => (k.archived.size ? [...k.archived.values(), ...k.shipments.values()] : [...k.shipments.values()]), [k.archived, k.shipments]);
   const built = useMemo(
     () =>
@@ -27,8 +30,9 @@ export function NetDesign() {
         windowD,
         minOnTime,
         co2Allowance: allow,
+        densityOf: (s) => densityOf(master, s.plan.lines),
       }),
-    [ships, windowD, minOnTime, allow],
+    [ships, windowD, minOnTime, allow, master],
   );
   const res = useMemo(() => search(built.problem, 3), [built]);
   const [pick, setPick] = useState(0);

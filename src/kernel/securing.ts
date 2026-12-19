@@ -222,7 +222,7 @@ function rowsOf(u: UnitPlan): RowGroup[] {
 const packFor = (sku: string): Pack => PACKAGING[sku] ?? DEFAULT_PACK;
 
 /** What one unit needs. */
-export function secureUnit(u: UnitPlan, transports: Transport[]): UnitSecuring {
+export function secureUnit(u: UnitPlan, transports: Transport[], packs?: Record<string, Pack>): UnitSecuring {
   const s = u.spec;
   const mode = s.mode === 'ocean' ? 'ocean' : 'road';
   const t = u.kg / 1000;
@@ -235,7 +235,7 @@ export function secureUnit(u: UnitPlan, transports: Transport[]): UnitSecuring {
   let mu: number = FRICTION.notInTable;
   let muWhy = 'floor material not on file, so 0.3 (annex 7, appendix 2)';
   for (const st of u.stacks) {
-    const f = frictionOf(packFor(st.sku), st.layers);
+    const f = frictionOf(packs?.[st.sku] ?? packFor(st.sku), st.layers);
     if (f.mu < mu) {
       mu = f.mu;
       muWhy = f.why;
@@ -386,13 +386,13 @@ export function planSecuring(plan: PackingPlan, modes: Mode[]): SecuringPlan {
   if (plan.mode === 'air') return { covered: false, why: 'Air cargo is not covered by the CTU Code; the airline builds and secures its own pallets.', transports: [], units: [], assumptions: [] };
   if (!plan.units.length) return { covered: false, why: plan.type === 'LCL' ? 'LCL is packed and secured by the consolidator.' : 'No packing plan to secure.', transports, units: [], assumptions: [] };
   if (!transports.length) transports.push(plan.mode === 'ocean' ? 'sea C' : 'road');
-  const units = plan.units.map((u) => secureUnit(u, transports));
+  const units = plan.units.map((u) => secureUnit(u, transports, plan.packs));
   const assumptions = [
     transports.includes('sea C') ? 'Sea legs are taken as sea area C (unrestricted): the route of the service is not on file (CTU Code 5.5).' : '',
     'Floor material not on file: friction on the floor is taken as 0.3 (annex 7, appendix 2).',
     plan.mode === 'road' ? 'Truck walls carry no rating, so they count for nothing (annex 7, 4.2.7). A body rated to EN 12642 would hold more.' : 'Container walls as for a general purpose container: front and doors 0.4 of the payload, sides 0.6 (6.2.4).',
     `Sample straps: ${SAMPLE_STRAP.breakingKn} kN breaking strength, no tension label. Sample dunnage bag: ${SAMPLE_BAG.b} × ${SAMPLE_BAG.h} m, bursting at ${SAMPLE_BAG.burstBar} bar, single use. Battens ${SAMPLE_BATTEN.wCm} × ${SAMPLE_BATTEN.hCm} cm. Use the ratings of the gear actually on hand.`,
-    plan.assumedSkus.length ? `No package size on file for ${plan.assumedSkus.join(', ')}: taken as a standard pallet, so its lines rest on that.` : '',
+    plan.assumedSkus.length ? `No package size on file for ${plan.assumedSkus.join(', ')}: packed on a guess (its type of goods or a standard pallet), so its lines rest on that.` : '',
     'Package weights are the order lines’ weight shared equally; centres of gravity are taken at the middle of each column.',
   ].filter(Boolean);
   return { covered: true, transports, units, assumptions };

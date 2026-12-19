@@ -14,6 +14,7 @@ import type { LoadState, OrderState } from '@/kernel/orders';
 import { laneModes, planSecuring, TRANSPORT_LABEL, type SecuringPlan } from '@/kernel/securing';
 import { Def } from './Explore';
 import { Load3DPanel } from './Load3D';
+import { useProductMaster } from './usePacks';
 import { cx, Empty } from './bits';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
@@ -78,7 +79,8 @@ function PickRow({ active, onClick, title, sub }: { active: boolean; onClick: ()
 }
 
 function GroupPlan({ g }: { g: Candidate }) {
-  const fit = useMemo(() => combineFit(g), [g]);
+  const master = useProductMaster();
+  const fit = useMemo(() => combineFit(g, master), [g, master]);
   const orders = useMemo(() => g.members.map((m) => m.order), [g]);
   const p = fit.together;
   return (
@@ -99,7 +101,8 @@ function GroupPlan({ g }: { g: Candidate }) {
 }
 
 function LoadPlanView({ l, orders }: { l: LoadState; orders: OrderState[] }) {
-  const p = useMemo(() => planPacking(orders, l.equipment), [orders, l.equipment]);
+  const master = useProductMaster();
+  const p = useMemo(() => planPacking(orders, l.equipment, 40, master), [orders, l.equipment, master]);
   const stopOrder = useMemo(() => l.trip?.stops.map((s) => s.destination), [l.trip]);
   return (
     <section aria-label="Packing plan" data-testid="loading-plan">
@@ -128,7 +131,8 @@ const boxCards = (cards: Iterable<CardState>, from: string, to: string, now: num
 // load still being planned, a button that sets its equipment. A person chooses; nothing is set from here otherwise.
 function BoxChoicePanel({ orders, laneId, load }: { orders: OrderState[]; laneId: string; load?: LoadState }) {
   const k = useKernel();
-  const c: BoxChoice = useMemo(() => chooseBox(orders, laneId, k.rateCards.values(), Date.now()), [orders, laneId, k.rateCards]);
+  const master = useProductMaster();
+  const c: BoxChoice = useMemo(() => chooseBox(orders, laneId, k.rateCards.values(), Date.now(), master), [orders, laneId, k.rateCards, master]);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState('');
   if (!c.leg) return null;
@@ -396,6 +400,28 @@ function PlanBody({ p }: { p: PackingPlan }) {
           </li>
         ))}
       </ul>
+      {p.assumed.length > 0 && (
+        <table className="text-[12px]" aria-label="Items packed on a guess" data-testid="assumed-items">
+          <thead className="text-left text-[11.5px] text-muted">
+            <tr>
+              <th className="pr-3 font-normal">Item packed on a guess</th>
+              <th className="pr-3 font-normal">Rests on</th>
+              <th className="font-normal">Package taken</th>
+            </tr>
+          </thead>
+          <tbody>
+            {p.assumed.map((a) => (
+              <tr key={a.sku} className="text-amber">
+                <td className="mono pr-3">{a.sku}</td>
+                <td className="pr-3">{a.basis === 'category' ? `the guess for ${a.category ?? 'its type of goods'}` : 'the standard pallet'}</td>
+                <td className="tnum">
+                  {a.pack.kind}, {a.pack.l} × {a.pack.w} × {a.pack.h} m, {a.pack.maxStack} high
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       {p.units.map((u) => (
         <UnitCard key={u.index} u={u} orderIds={orderIds} def={<Def name={bd.name} text={bd.definition} />} />
       ))}

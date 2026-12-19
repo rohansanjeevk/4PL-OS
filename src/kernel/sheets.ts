@@ -30,7 +30,7 @@ import type { Mode } from './types';
 
 const D = 24 * 3600_000;
 // clients, parties and sites are the team's reference data (#371); readers in refsheets.ts
-export type SheetKind = 'orders' | 'rates' | 'scores' | 'clients' | 'parties' | 'sites' | 'lanes' | 'diesel' | 'market' | 'weather' | 'tolls';
+export type SheetKind = 'orders' | 'rates' | 'scores' | 'clients' | 'parties' | 'sites' | 'lanes' | 'diesel' | 'market' | 'weather' | 'tolls' | 'products';
 export interface Field {
   key: string;
   label: string;
@@ -173,6 +173,26 @@ export const SHEET_KINDS: Record<SheetKind, { label: string; fields: Field[] }> 
       { key: 'mode', label: 'Mode', aliases: ['mode', 'transport mode'], hint: 'ocean, air or road; read from the unit when left out, needed for a trend index' },
       { key: 'indexLane', label: 'Their lane name', aliases: ['index lane', 'their lane', 'lane name', 'route', 'lane'] },
       { key: 'basePeriod', label: 'Base period', aliases: ['base', 'base period', 'base year', 'base month'], hint: 'for a trend index: the period it is measured against' },
+    ],
+  },
+  // the product master (#462): real package sizes per item; reader in product.ts
+  products: {
+    label: 'Items (product master)',
+    fields: [
+      { key: 'sku', label: 'SKU', required: true, aliases: ['sku', 'item', 'item code', 'part', 'part number', 'article', 'material'] },
+      { key: 'client', label: 'Client', aliases: ['client', 'customer', 'owner', 'shipper'] },
+      { key: 'description', label: 'Description', aliases: ['description', 'item description', 'product', 'name'] },
+      { key: 'category', label: 'Type of goods', aliases: ['type of goods', 'category', 'goods type', 'commodity', 'product group'], hint: 'used for the guess while the size is missing' },
+      { key: 'pack', label: 'Package type', aliases: ['package type', 'package', 'packaging', 'pack type', 'handling unit'], hint: 'carton, pallet, drum pallet, rack or crate' },
+      { key: 'l', label: 'Length', aliases: ['length m', 'length', 'length cm', 'length mm', 'l'], hint: 'metres; a column headed cm or mm is read in those' },
+      { key: 'w', label: 'Width', aliases: ['width m', 'width', 'width cm', 'width mm', 'w'] },
+      { key: 'h', label: 'Height', aliases: ['height m', 'height', 'height cm', 'height mm', 'h'] },
+      { key: 'kg', label: 'Gross weight kg', aliases: ['gross weight kg', 'gross weight', 'weight kg', 'weight', 'kg'], hint: 'one package' },
+      { key: 'units', label: 'Units per package', aliases: ['units per package', 'units', 'qty per package', 'pack size', 'units per carton', 'units per pallet'] },
+      { key: 'stackable', label: 'Stackable', aliases: ['stackable', 'can stack', 'stacking', 'stack'], hint: 'yes or no' },
+      { key: 'maxStack', label: 'Stack height', aliases: ['stack height', 'max stack', 'layers', 'stack layers', 'how high'], hint: 'layers, counting the bottom one' },
+      { key: 'up', label: 'This side up', aliases: ['this side up', 'side up', 'upright', 'orientation'], hint: 'yes or no' },
+      { key: 'fragile', label: 'Fragile', aliases: ['fragile', 'handle with care'], hint: 'yes or no' },
     ],
   },
   // weather warnings on road and port lanes (#418); reader in weathersheet.ts
