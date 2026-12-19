@@ -113,6 +113,7 @@ export type KernelEvent =
   | (Base & import('./orders').OrderEvent)
   | (Base & import('./audit').AuditEvent)
   | (Base & import('./surcharges').SurchargeEvent)
+  | (Base & import('./weather').WeatherEvent)
   | (Base & import('./evolve').EvolveEvent)
   | (Base & import('./world').WorldEvent)
   | (Base & import('./ops').OpsEvent)

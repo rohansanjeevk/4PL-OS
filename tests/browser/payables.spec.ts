@@ -1,5 +1,5 @@
 // Payables and cash (#124): approved carrier invoices become payable, a payment run is drafted and approved.
-import { test, expect, loadDemo } from './fixtures';
+import { test, expect, loadDemo, sampleRateCards } from './fixtures';
 
 test('approved invoices are paid through a run a person approves', async ({ app }) => {
   const { page } = app;
@@ -7,7 +7,7 @@ test('approved invoices are paid through a run a person approves', async ({ app 
   await loadDemo(app);
   await app.open('audit');
   await page.getByRole('button', { name: /^Rate cards/ }).click();
-  await page.getByRole('button', { name: 'Publish rate cards from current market quotes' }).click();
+  await sampleRateCards(page);
   await page.getByRole('button', { name: /^Invoices/ }).click();
   await page.getByRole('button', { name: 'Simulate carrier invoices' }).click();
   const approve = page.getByRole('button', { name: /^Approve \d+ clean$/ });

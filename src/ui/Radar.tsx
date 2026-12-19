@@ -8,6 +8,7 @@ import { AiError, incidentBrief } from '@/kernel/ai';
 import { Btn, cx, Sev } from './bits';
 import { day, rel } from './format';
 import { incidentFacts, SimTrigger, Spark, sevDot } from './RadarBits';
+import { WeatherAhead } from './Weather';
 
 const D = 864e5;
 const STEP: Record<string, string> = { port: 'berthing and discharge', customs: 'customs clearance', aircap: 'air uplift', road: 'road delivery', roll: 'sailing' };
@@ -92,6 +93,10 @@ export function Radar() {
           </div>
         </section>
         <section className="bg-bg">{inc ? <IncidentDetail key={inc.id} inc={inc} /> : <Pulse />}</section>
+      </div>
+      {/* forecast warnings, apart from the measured disruptions above (#418) */}
+      <div className="border-t border-line">
+        <WeatherAhead />
       </div>
       {inc && (
         <div className="border-t border-line">
