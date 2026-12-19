@@ -231,7 +231,7 @@ export function asIndexEntries(cells: IndexCell[], now: number): (IndexEntry & {
   return cells.flatMap((c) => {
     const unit = ENTRY_UNIT[c.unit];
     if (!unit || c.thin) return [];
-    return [{ ref: `own:${c.series}:${c.lane}:${c.unit}:${c.week}`, source: OWN_INDEX_SOURCE, indexLane: `${SERIES_LABEL[c.series]}, week ${c.week}, median of ${c.n} prices from ${c.carriers} carriers`, from: c.from, to: c.to, value: c.median, ccy: 'INR' as Ccy, unit, asOf: c.weekStart, by: 'own index', at: now }];
+    return [{ ref: `own:${c.series}:${c.lane}:${c.unit}:${c.week}`, source: OWN_INDEX_SOURCE, indexLane: `${SERIES_LABEL[c.series]}, week ${c.week}, median of ${c.n} prices from ${c.carriers} carriers`, from: c.from, to: c.to, value: c.median, ccy: 'INR' as Ccy, unit, ...(c.mode === 'ocean' || c.mode === 'air' || c.mode === 'road' ? { mode: c.mode } : {}), asOf: c.weekStart, by: 'own index', at: now }];
   });
 }
 /** Contracted rates against the own index, through the one comparison there is (`benchmark`). */

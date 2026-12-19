@@ -24,6 +24,7 @@ import {
   type RfqState,
 } from '@/kernel/rfq';
 import { Btn, cx, Empty, ModeIcon } from './bits';
+import { BidMarketCell, BidMarketHead } from './MarketBeside';
 import { fmtKg } from '@/kernel/carbon';
 import { day } from './format';
 
@@ -245,6 +246,9 @@ function LaneTable({ r, lr, shares, setShares, open }: { r: RfqState; lr: LaneRa
                 <th className="text-right font-normal">Bid</th>
                 <th className="text-right font-normal">Price a shipment</th>
                 <th className="text-right font-normal">vs current card</th>
+                <th className="text-right font-normal">
+                  <BidMarketHead />
+                </th>
                 <th className="text-right font-normal">Late legs</th>
                 <th className="text-right font-normal">Expected lateness a shipment (estimate)</th>
                 <th className="text-right font-normal">Estimated cost a shipment</th>
@@ -267,6 +271,9 @@ function LaneTable({ r, lr, shares, setShares, open }: { r: RfqState; lr: LaneRa
                     </td>
                     <td className="text-right">{inr(x.priceInr)}</td>
                     <td className={cx('text-right', x.currentInr == null ? 'text-muted' : x.priceInr <= x.currentInr ? 'text-ok' : 'text-red')}>{x.currentInr == null ? 'no card' : `${x.priceInr <= x.currentInr ? '−' : '+'}${pct(Math.abs(x.priceInr / x.currentInr - 1))}`}</td>
+                    <td className="text-right">
+                      <BidMarketCell lane={l} bid={x.bid} />
+                    </td>
                     <td className="text-right" title={x.perfFrom === 'mode average' ? 'No delivered legs: the mode average across bidders is used' : `${x.perf.late} of ${x.perf.n} legs late, on ${x.perfFrom === 'lane' ? 'this lane' : `all its ${l.mode} legs`}`}>
                       {x.perfFrom === 'mode average' ? <span className="text-muted">no history</span> : `${pct(x.perf.pLate)} (${pct(x.perf.lo)}–${pct(x.perf.hi)})`}
                       <span className="ml-1 text-[11px] text-muted">{x.perfFrom === 'lane' ? `lane, ${x.perf.n}` : x.perfFrom === 'mode' ? `${l.mode}, ${x.perf.n}` : ''}</span>

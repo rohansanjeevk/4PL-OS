@@ -172,6 +172,7 @@ feed are off, booked loads carry no generated references, and tenders are sent b
 | `store.ts` `Backend` | local storage, the artifact's shared database, or Supabase standalone (`providers/supabase.ts`) | a real event store (Postgres) with auth and row-level rules |
 | `sources.network` | simulated network panel | visibility provider, carrier and port feeds |
 | `sources.truth` | the simulator's world, used as an answer key | `null` |
+| `sources.market` (`market.ts`) | market rate figures and trend indices: the log's figures, typed in or imported from a sheet (`MARKET_INDEX_ENTERED`, `MARKET_FIGURES_IMPORTED`) | a licensed rate feed (#400), the team's own prices (#405), as more `MarketProvider`s |
 | `sources.lanes` (`lanes.ts`) | the lanes the team defines (`REF_LANE_SET`), plus the simulator's sample lanes in the sandbox | the same events, or a lane export from a TMS or contract system |
 | shipment milestones | simulator tick, manual entry, intake | carrier APIs / EDI, mapped to the same milestone events |
 | `ai.ts` `sampleJson` | the artifact's Claude capability, or the Claude proxy standalone (`providers/claude-proxy.ts`, `server/ai`) | the same proxy, with the team's budget |
