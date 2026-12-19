@@ -389,6 +389,11 @@ export const ETA_MISS: Measure = {
 
 /** Figures shown on the dashboard that are not computed per group of shipments. Same rule: one definition. */
 export const OTHER_DEFINITIONS: Record<string, { name: string; definition: string }> = {
+  recoveryRate: { name: 'Recovered against freight spend', definition: 'Recoveries realised in the period (a credit note received, a deduction from a later payment run, or a refund, with its reference; kernel/recovery.ts) in INR at the rate on the day each came back, as a share of approved carrier spend in the same period (invoices approved or exported, by approval date, at their approved amount). Asked, acknowledged and agreed amounts do not count. The range is a 95% bootstrap interval over the realised recoveries (2,000 resamples, spend held fixed). Prevention is never added.' },
+  recoveryRealised: { name: 'Cases realised', definition: 'Of the recovery cases closed in the period (realised, rejected or written off), the share realised. The range is a 95% Wilson interval. Asked against realised compares the amounts asked on the realised cases with what came back; its range is a 95% bootstrap interval over those cases.' },
+  recoveryTime: { name: 'Time to realise', definition: 'Days from raising a recovery case to the money coming back, for cases realised in the period: the median with its distribution-free range (none under 6 cases).' },
+  recoveryPrevention: { name: 'Prevention (overbilling stopped before payment)', definition: 'For carrier invoices approved in the period for less than they billed, the difference in INR, split across clients by the flagged lines\u2019 shipments. An invoice any recovery case covers is left out, so nothing is counted both as prevented and recovered. Measured, but never added to recoveries: shown on its own line.' },
+  gainshareFee: { name: 'Gainshare fee', definition: 'Per client per month: each recovery realised that month times the share in the client\u2019s gainshare terms for its type (the general share when the type has none), plus, only where the terms charge it, prevention times its share, on its own line. The cap and the minimum are for the terms\u2019 period (month, quarter or year): the fee is cut so the period\u2019s fees stay within the cap, and in the period\u2019s last month topped up to the minimum. Before GST; the share invoice goes through client billing, which adds GST. The client sees its recoveries and the fee.' },
   knowHowGood: { name: 'Good outcomes (handled cases)', definition: 'Of the cases a person resolved (kernel/knowhow.ts): an exception resolved and not reopened, where reopened means it was resolved again, or acknowledged, handed on or worked on its playbook, after the first resolution; an invoice dispute settled with a credit and disputed once; a claim settled with something recovered. A case counts against whoever wrote its first resolution (in the sandbox the simulator\u2019s steps are credited to practice names by shift). The range is a 95% Wilson interval. Time to resolve is opening to the last resolution, shown as the median with its distribution-free range (none under 6 cases). Recovery cost is the sum of the recovery moves ordered on the shipment while the exception was open, in INR.' },
   knowHowExperienced: { name: 'Experienced colleague', definition: 'Someone with at least 10 resolved cases whose share of good outcomes has a 95% Wilson range starting at 70% or more, and who has not opted out of being used as an example. Comparisons by kind of case set experienced colleagues against everyone else, with case counts; under 5 cases a group is called too small to compare.' },
   knowHowDraft: { name: 'Playbook draft from experience', definition: 'For each kind of case, the steps taken before the first resolution (playbook ticks, notes, hand-offs, escalations, recovery moves, client notices; acknowledging is left out), in the order first taken, are grouped. The commonest group among experienced colleagues\u2019 good cases becomes a draft once at least 5 such cases share it, with each step\u2019s median time from opening and a closing step with their commonest resolution. The share of good outcomes among every case with the same steps is shown with its range. A draft is a suggestion: only a reviewer\u2019s PLAYBOOK_DRAFT_PUBLISHED puts it in the team\u2019s playbook. Built on simulated practice history in the sandbox.' },
@@ -635,3 +640,66 @@ export const VERDICT_TEXT: Record<Verdict, string> = {
 /** The period of the same length immediately before the one being looked at. */
 export const previous = (f: Filter): Filter => ({ ...f, from: f.from - (f.to - f.from), to: f.from });
 export const DAY = D;
+
+// ---------- recoveries from carriers (#566) ----------
+/** A 95% bootstrap range for sum(num)/den over items, seeded so the same data gives the same range. */
+function bootRatio(nums: number[], dens: number[] | number, seed: number, b = 2000): [number, number] | null {
+  const n = nums.length;
+  if (n < 2) return null;
+  let a = seed >>> 0 || 1;
+  const rand = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const out: number[] = [];
+  for (let i = 0; i < b; i++) {
+    let x = 0,
+      y = 0;
+    for (let j = 0; j < n; j++) {
+      const k = Math.floor(rand() * n);
+      x += nums[k];
+      y += typeof dens === 'number' ? 0 : dens[k];
+    }
+    const d = typeof dens === 'number' ? dens : y;
+    if (d > 0) out.push(x / d);
+  }
+  if (!out.length) return null;
+  out.sort((p, q) => p - q);
+  return [out[Math.floor(out.length * 0.025)], out[Math.min(out.length - 1, Math.floor(out.length * 0.975))]];
+}
+interface RecoveryLike {
+  status: string;
+  amountInr: number;
+  realisedInr: number;
+  raisedAt: number;
+  realisedAt?: number;
+  closedAt?: number;
+}
+const inWin = (t: number | undefined, from: number, to: number) => t != null && t >= from && t < to;
+/** Recovered against freight spend (definition `recoveryRate`): realised recoveries over approved carrier spend, with a bootstrap range. */
+export function recoveryRate(cases: readonly RecoveryLike[], invoices: readonly InvoiceState[], from: number, to: number) {
+  const got = cases.filter((c) => c.status === 'realised' && inWin(c.realisedAt, from, to)).map((c) => c.realisedInr);
+  const spendInr = invoices.filter((i) => (i.status === 'Approved' || i.status === 'Exported') && inWin(i.approvedAt, from, to)).reduce((a, i) => a + conv(i.approvedAmount ?? i.total, i.ccy, 'INR'), 0);
+  const recoveredInr = got.reduce((a, b) => a + b, 0);
+  const range = spendInr > 0 ? bootRatio(got, spendInr, 566 + got.length) : null;
+  return { recoveredInr, spendInr, n: got.length, value: spendInr > 0 ? recoveredInr / spendInr : null, lo: range?.[0] ?? null, hi: range?.[1] ?? null };
+}
+/** Cases realised (definition `recoveryRealised`): share of cases closed in the window that were realised, and asked against realised by value. */
+export function recoveryRealised(cases: readonly RecoveryLike[], from: number, to: number) {
+  const closed = cases.filter((c) => (c.status === 'realised' || c.status === 'rejected' || c.status === 'written-off') && inWin(c.closedAt, from, to));
+  const real = closed.filter((c) => c.status === 'realised');
+  const [lo, hi] = wilson(real.length, closed.length);
+  const askedInr = real.reduce((a, c) => a + c.amountInr, 0);
+  const realisedInr = real.reduce((a, c) => a + c.realisedInr, 0);
+  const vr = bootRatio(real.map((c) => c.realisedInr), real.map((c) => c.amountInr), 567 + real.length);
+  return { k: real.length, n: closed.length, value: closed.length ? real.length / closed.length : null, lo, hi, askedInr, realisedInr, byValue: askedInr > 0 ? realisedInr / askedInr : null, byValueLo: vr?.[0] ?? null, byValueHi: vr?.[1] ?? null };
+}
+/** Time to realise (definition `recoveryTime`): median days from raised to realised, with its range. */
+export function recoveryTime(cases: readonly RecoveryLike[], from: number, to: number) {
+  const d = cases.filter((c) => c.status === 'realised' && inWin(c.realisedAt, from, to)).map((c) => (c.realisedAt! - c.raisedAt) / D).sort((a, b) => a - b);
+  const med = d.length ? (d.length % 2 ? d[(d.length - 1) / 2] : (d[d.length / 2 - 1] + d[d.length / 2]) / 2) : null;
+  return { n: d.length, median: med, range: medianRange(d) };
+}
