@@ -1,6 +1,6 @@
 // Client billing (ported from smoke19.py): sample client rates, an invoice drafted, approved and voided,
 // margin in the explorer, no margin in a client's report pack, and no sample rates in the live workspace.
-import { test, expect, loadDemo } from './fixtures';
+import { test, expect, loadDemo, sampleRateCards } from './fixtures';
 
 test('client billing from rates to an approved invoice, margin kept internal', async ({ app }) => {
   const { page } = app;
@@ -8,8 +8,7 @@ test('client billing from rates to an approved invoice, margin kept internal', a
   const main = page.locator('main');
   await page.evaluate(() => (location.hash = 'audit'));
   await main.getByRole('button', { name: /^Invoices/ }).click();
-  await main.getByRole('button', { name: 'Publish rate cards from current market quotes' }).click();
-  await expect(main.getByRole('button', { name: /^Rate cards \([1-9]/ })).toBeVisible();
+  await sampleRateCards(page);
   await main.getByRole('button', { name: /^Client billing/ }).click();
   await main.getByRole('button', { name: 'Use sample client rates' }).click();
   const draft = main.getByRole('button', { name: /^Draft invoice \(\d+\)$/ }).first();

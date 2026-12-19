@@ -1,14 +1,14 @@
 // Container choice (#180): with sample rate cards published, the Loading tab prices 20 ft, 40 ft, high cube
 // and LCL for a sea group and a sea load, marks the cheapest that fits, and a person can set a load's
 // container before it is tendered.
-import { test, expect } from './fixtures';
+import { test, expect, sampleRateCards } from './fixtures';
 
 test('container choice prices the options and sets a planned load’s container', async ({ app }) => {
   const { page } = app;
   test.setTimeout(180_000);
   await app.open('audit');
   await page.getByRole('button', { name: /^Rate cards/ }).click();
-  await page.getByRole('button', { name: 'Publish rate cards from current market quotes' }).click();
+  await sampleRateCards(page);
 
   await app.open('orders');
   const main = page.locator('main');
