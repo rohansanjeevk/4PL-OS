@@ -2,7 +2,7 @@
 // invoice from its PDF text, both with the readers loaded from the artifact folder (never a CDN). Each field
 // shows how sure it is; nothing is kept until a person confirms; the POD becomes a delivered milestone in the
 // inbox and the invoice waits in freight audit.
-import { test, expect, loadDemo } from './fixtures';
+import { test, expect, loadDemo, sampleRateCards } from './fixtures';
 import { ALLOWED_HOSTS } from '../../scripts/bundle-hosts.mjs';
 
 test('a POD photo by OCR and an invoice PDF by its text, read by rules and confirmed', async ({ app, site }) => {
@@ -43,7 +43,7 @@ test('a POD photo by OCR and an invoice PDF by its text, read by rules and confi
   await expect(main).toContainText('freight audit', { ignoreCase: true });
 
   await page.evaluate(() => (location.hash = 'audit'));
-  await main.getByRole('button', { name: 'Publish rate cards from current market quotes' }).click();
+  await sampleRateCards(page);
   await main.getByRole('button', { name: /^From documents \(\d+\)/ }).click();
   await page.getByRole('button', { name: /Carrier invoice · sample-freight-invoice/ }).click();
   // the person checks what the rules read before entering it: number, lines and the total

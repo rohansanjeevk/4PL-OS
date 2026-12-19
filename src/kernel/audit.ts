@@ -4,7 +4,7 @@ import type { KernelEvent, Mode, ShipmentState } from './types';
 import { LOC, PARTY, PARTIES } from './ref';
 import { D, H, hash, rng } from './ids';
 import { fxRate, quote, type Ccy, type Equipment, type LoadState } from './orders';
-import { PROFILES, eligibleParties } from './sim';
+import { PROFILES, distanceKm, eligibleParties } from './sim';
 import { buildIndex } from './intake';
 import { allowedText, extrasFor, fuelLine, projectDiesel, type DieselPrice, type ExtraCharge, type FuelClause, type Gate } from './surcharges';
 
@@ -116,7 +116,39 @@ export function chargeFromText(t: string): ChargeCode {
 }
 
 // ---------- rate cards from the market (seed) ----------
-// Sample cards for the sandbox only (the button is gated by canSimulate), so they cover the simulator's own lanes.
+/** Marks a made-up card wherever its source is shown (rule 8); the sandbox seed also uses it to know a card is its own. */
+export const SAMPLE_CARD_SOURCE = 'sample data: made-up rates for practice, not a real contract';
+/** Road truck types a sample card prices: the three the load builder books, plus 32 ft single axle and open-body trucks. */
+const ROAD_TYPES = ['Tata 407 (2.5 t)', '20 ft SXL (7 t)', '32 ft MXL (15 t)'] as const;
+function roadBase(partyId: string, tpl: { mode: Mode; from: string; to: string; transitH: number }, laneId: string): Record<string, number> {
+  const eq = (type: string): Equipment => ({ mode: 'road', type, count: 1, utilVol: 0, utilWt: 0, label: '' });
+  const out: Record<string, number> = {};
+  for (const t of ROAD_TYPES) out[t] = quote(partyId, tpl, eq(t), 1, 1, laneId).rate;
+  const r10 = (v: number) => Math.round(v / 10) * 10;
+  out['32 ft SXL (9 t)'] = r10(out['32 ft MXL (15 t)'] * 0.84);
+  out['20 ft SXL open (7 t)'] = r10(out['20 ft SXL (7 t)'] * 0.93);
+  out['32 ft MXL open (15 t)'] = r10(out['32 ft MXL (15 t)'] * 0.94);
+  return out;
+}
+/** Made-up diesel clauses (#387), one per Indian road carrier. */
+const SAMPLE_FUEL: Record<string, FuelClause> = {
+  DLV: { baseInrPerL: 88, stepInr: 1, pctPerStep: 0.5 },
+  TCI: { baseInrPerL: 89, stepInr: 0.5, pctPerStep: 0.25 },
+  VRL: { baseInrPerL: 87.5, stepInr: 1, pctPerStep: 0.6 },
+};
+/** Made-up extras (#387). Detention by the hour and extra stops are on some carriers only: they need dock gate times and stop counts. */
+function sampleExtras(partyId: string, km: number): ExtraCharge[] {
+  const toll = (perKm: number) => Math.max(200, Math.round((km * perKm) / 10) * 10);
+  const x = (code: ChargeCode, unit: ExtraCharge['unit'], rate: number, note: string, freeH?: number): ExtraCharge => ({ code, unit, rate, ccy: 'INR', note, ...(freeH != null ? { freeH } : {}) });
+  if (partyId === 'TCI')
+    return [x('LOADING', 'shipment', 1200, 'Loading by the carrier’s crew at origin'), x('UNLOADING', 'shipment', 1200, 'Unloading by the carrier’s crew'), x('STOP', 'stop', 1500, 'Each delivery point after the first'), x('TOLL', 'shipment', toll(2.1), 'Fixed per trip on this lane')];
+  if (partyId === 'VRL')
+    return [x('DETENTION', 'hour', 300, 'Truck held at the delivery dock', 8), x('LOADING', 'shipment', 1800, 'Loading by the carrier’s crew at origin'), x('STOP', 'stop', 1200, 'Each delivery point after the first'), x('TOLL', 'shipment', toll(2.6), 'Fixed per trip on this lane')];
+  return [x('DETENTION', 'hour', 350, 'Truck held at the delivery dock', 6), x('LOADING', 'shipment', 1500, 'Loading by the carrier’s crew at origin'), x('UNLOADING', 'shipment', 1500, 'Unloading by the carrier’s crew'), x('TOLL', 'shipment', toll(2.4), 'Fixed per trip on this lane')];
+}
+
+// Sample cards for the sandbox only (seeded with the practice data, samplecards.ts; the button is gated by canSimulate),
+// so they cover the simulator's own lanes.
 export function marketCards(now: number): RateCard[] {
   const out: RateCard[] = [];
   const seen = new Set<string>();
@@ -135,6 +167,8 @@ export function marketCards(now: number): RateCard[] {
         let demurrage: RateCard['demurrage'];
         let storage: RateCard['storage'];
         let detention: RateCard['detention'];
+        let fuel: FuelClause | undefined;
+        let extras: ExtraCharge[] | undefined;
         if (leg.mode === 'ocean') {
           basis = 'container';
           ccy = 'USD';
@@ -158,8 +192,14 @@ export function marketCards(now: number): RateCard[] {
           const q = quote(party.id, tpl, eq('32 ft MXL (15 t)', 'road'), 1, 1, p.id);
           ccy = q.ccy;
           base = { '*': q.rate };
+          // Indian road (#430): a rate per truck type, a diesel clause and the extras the carrier may bill
+          if (LOC[leg.from].country === 'IN') {
+            base = { ...base, ...roadBase(party.id, tpl, p.id) };
+            fuel = SAMPLE_FUEL[party.id] ?? SAMPLE_FUEL.DLV;
+            extras = sampleExtras(party.id, distanceKm(leg.from, leg.to));
+          }
         }
-        out.push({ id, version: 1, partyId: party.id, from: leg.from, to: leg.to, mode: leg.mode, ccy, basis, base, charges, demurrage, detention, storage, validFrom: now - 180 * D, validTo: now + 185 * D });
+        out.push({ id, version: 1, partyId: party.id, from: leg.from, to: leg.to, mode: leg.mode, ccy, basis, base, charges, demurrage, detention, storage, validFrom: now - 180 * D, validTo: now + 185 * D, source: SAMPLE_CARD_SOURCE, ...(fuel ? { fuel } : {}), ...(extras ? { extras } : {}) });
       }
     });
   return out;
