@@ -59,6 +59,10 @@ export interface RateCard {
   extras?: ExtraCharge[];
   /** the exact passages the contract reader tied to each charge (#415), only those found in the document; for dispute packs */
   passages?: { code: ChargeCode; text: string }[];
+  /** the carrier's guaranteed service: a credit when its own delay passes the hours (#567, findings.ts) */
+  serviceCredit?: import('./recoveryterms').ServiceCredit;
+  /** volume tiers on the base freight by shipments a month on the lane (#567, findings.ts) */
+  volumeTiers?: import('./recoveryterms').VolumeTiers;
 }
 export interface InvoiceLine {
   n: number;
