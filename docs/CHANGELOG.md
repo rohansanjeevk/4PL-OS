@@ -5,6 +5,51 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## Should-cost estimate per lane: diesel, tolls, driver and running costs (#407) (2026-12-19, agent team)
 
 Closes #407. Freight audit has a **Should-cost** tab: what one loaded truck trip ought to cost on a lane, from distance (straight-line × a road factor over the lane's road legs), fuel (km ÷ the truck's km per litre × diesel), tolls, the driver's wage and allowance for the days on the road, maintenance and tyres a km, a share of the running cost for the empty return, and the transporter's margin. Each input has a stated default per truck type (Tata 407, 20 ft SXL, 32 ft MXL) that an admin can change (`SHOULD_COST_SET`). Diesel is the same weekly price the #387 fuel clauses use, so changing it moves both; an admin can also enter a place's own price, used only for trips starting there and never for a surcharge. Tolls are entered per lane and truck with the number of plazas and the day they were checked, by hand or from a sheet (`TOLLS_SET`, new sheet kind `tolls`); a toll checked before the last 1 April revision is flagged. A missing input is listed and the estimate then has no total. The estimate sits under the base rate of each road rate card and above the bids on road lanes in tenders, with the gap to the rate and the largest part of the estimate ("fuel is 36% of the estimate"); it is never added to a contracted figure and stays internal. Inputs arrive through a new seam, `sources.costInputs`; no outside feed. `shouldcosttest` covers the build-up, defaults, missing inputs and the shared diesel price; `shouldcost.spec.ts` the screen.
+## Team panel: invite people, set roles, add client users (#377) (2026-12-19, code)
+
+Closes #377. Adding a person, changing a role or adding a client user took the Supabase dashboard and SQL. An admin now does it in Sim & data → Team: members and client users with role, client and last sign-in; invite by email (a team member with a role, or a client user for one client); change a role; remove someone; cancel an invitation still waiting. Migration `20261219010000_team_admin.sql` adds `team_invites`, admin-checked `team_people`, `invite_person`, `set_member_role`, `remove_person` and `cancel_invite`, a trigger that gives an invited account its membership when it is made, a trigger that refuses removing or demoting the last admin for anyone signed in, and triggers that write every change to memberships, client users and invitations as an event in the live log (`kernel/team.ts`). Someone with an account joins at once; someone new gets Supabase Auth's invitation email from the new `team` Edge Function (`server/team`), which calls `invite_person` as the admin before using the service-role key. **The function needs deploying** (`pnpm deploy:worker`). Tests: `tests/logic/teamtest.ts`, `tests/backend/team.test.ts`; the backup, read and Supabase backend tests now allow for the team's own events.
+## Driver link that works offline (#391) (2026-12-19, artifact session)
+
+Published artifact version: `1797678060-0e3b` (with #385, #388, #389, #390). Closes #391. Standalone only. The driver's proof-of-delivery page (`pod.html`) registers a service worker
+(`public/pod-sw.js`, scope `/pod.html`) that keeps a copy of the page and serves it when there is no signal; the
+delivery details are kept on the phone with the link, so a link opened once opens again offline and the delivery can
+be recorded. The page says "Saved on this phone, sending when online" with the time the capture was taken, tries again
+when the phone comes online and every 30 seconds, and sends that time, not the time it arrives. The capture id made on
+the phone keeps a repeat from writing twice (#135). The page can be added to the home screen (`public/pod.webmanifest`)
+and then opens the last link. Browser test `podoffline.spec.ts` cuts the network, records, restores it, and sees one
+submit with the original time.
+
+## Carton labels and piece counts (#390) (2026-12-19, artifact session)
+
+Closes #390. A shipment has a Pieces tab. Every package gets a label with a QR code holding the shipment, the order and
+"piece n of N": packages come from the order lines on the shipment's load, split the way the load planner splits them,
+or from the number of pieces on the booking. Labels print on A4 sheets (8 to a page) or on 100 x 150 mm label printers.
+At pickup or delivery the labels are scanned with the phone camera (the browser's BarcodeDetector, or the bundled jsQR
+decoder, loaded only when needed), read from photos, typed by a hand scanner, or pasted. The count is checked against
+the pieces expected: missing pieces listed, another shipment's labels set apart, repeats counted once. Recording it
+writes `PIECES_COUNTED`; a short count raises a `PIECES_SHORT` exception (high at delivery, medium at pickup) that a
+later full count clears, and the counts appear in a shortage or damage claim's evidence. The driver link (#152) does
+not have the scan step yet: that needs the code session (`pod_links`). `kernel/cartons.ts`, `ui/Pieces.tsx`; new
+packages `qrcode-generator` (MIT) and `jsqr` (Apache-2.0); tests `cartonstest.ts`, `pieces.spec.ts`.
+
+## Documents made from a shipment (#389) (2026-12-19, artifact session)
+
+Closes #389. A shipment's Documents tab has "Make a document": a lorry receipt, delivery challan, shipping instructions
+and packing list, previewed as an A4 page and printed. Every field comes from the shipment's plan, legs and references,
+the order lines on its load (weights and volumes on the packing list), master data, and the company's own name,
+address and GSTIN, which an admin sets there once (`TEAM_DETAILS_SET`). A field the OS does not hold (freight terms,
+HS codes, value of goods, a missing vessel) is left blank to fill by hand and listed above the page. Printing records
+`DOCUMENT_GENERATED` (kind, version, number, fields left blank); the next one of the same kind is version 2. Practice
+shipments carry a line saying the document is not valid for real goods. `kernel/docmake.ts`, `ui/MadeDocs.tsx`;
+tests `docmaketest.ts`, `docmake.spec.ts`.
+
+## Trip planning for multi-drop road deliveries (#388) (2026-12-19, artifact)
+
+Closes #388. Orders → Trips plans one client's open road orders leaving one site on a day: which orders share a truck, in what stop order and on which truck (the 2.5 t, 7 t and 15 t types and sample rates the load builder uses). Orders for one destination become one drop, split where they outgrow the biggest truck; an order bigger than any truck is left out with the reason. The plan joins trips where it saves money without making a stop late, then moves drops between trips and orders each trip's stops; up to nine drops it also finds the best split exactly and keeps the better plan. Trips are priced per km to the last stop (at least the minimum charge, the empty run home not priced), timed at 40 km/h with 45 minutes a stop unless changed, and a stop is late after its orders' required time. The summary sets the trucks, cost, km and late stops against one truck per order. It runs in a background worker (`runTask('planTrips')`). Approving a trip makes it a load (the trip's truck as its equipment) and records `TRIP_APPROVED` with the stop order, so the 3D loading plan puts the last stop's goods in first. Each trip prints as a trip sheet. A trip whose last stop has no road lane from the site says to add one in Master data → Lanes. `kernel/trips.ts`, `ui/Trips.tsx`; tests `tripstest.ts` and `trips.spec.ts`.
+
+## TDS on carrier payments (#385) (2026-12-19, artifact)
+
+Closes #385. Payables and cash now deduct tax at source under section 194C. Each carrier has its tax details (company or individual, PAN held, transporter declaration and its financial year), set by an admin; the rates are admin settings with the usual 1%, 2% and 20% as defaults. TDS works on each invoice before GST (its TAX lines, in the proportion billed), rounded to the rupee; a declaration for the year with the PAN means no deduction, and a carrier with nothing recorded gets none and is flagged (it may be outside 194C, such as a shipping line based abroad). A payment run fixes each invoice's TDS and rate when drafted, so later changes never rewrite it, and shows gross, TDS and net. Cash by week pays carriers the net and deposits the TDS on the 7th of the following month. A quarterly summary per carrier (financial year, Q1 April to June) exports to Excel for the accountant. New events `CARRIER_TAX_SET` and `TDS_RATES_SET` (admin only); one definition, `tds`, in `metrics.ts`. `kernel/tds.ts`, `ui/Tds.tsx`; tests `tdstest.ts` and the payables browser test.
 ## Tender comparison checks (#426)
 
 Tender analysis and drafts skip expired and future rates and cards in a different mode or billing unit. Counter-offer limits start at the defaults until an admin sets them.
@@ -16,12 +61,15 @@ Open a lane’s bid analysis to compare price, service, capacity and emissions a
 ## GST on client invoices: place of supply, SAC codes and reverse charge (#384) (2026-12-19, agent team)
 
 Closes #384. Client invoices carried one flat GST percentage. Clients and carriers now have a GSTIN, a state and, for road freight, reverse charge (Network → Master data → GST details); the GSTIN is checked offline (shape, state code and the base-36 check character) with a plain message when it fails. The team's GSTIN, state, rate per SAC code and reverse-charge rate are an admin's setting in Client billing → GST settings (`GST_SETTINGS_SET`), starting at 18% for 9965, 9967 and 9968 and 5% under reverse charge, stated as defaults rather than tax advice. Invoice lines carry a SAC code (9965 for a shipment that moves, 9967 for warehousing alone and return charges). Within the team's state the tax is CGST plus SGST (UTGST in a union territory without a legislature), across states IGST; a reverse-charge client with a GSTIN pays the tax on road-only shipments itself, so those lines collect nothing and the invoice says so. The split is frozen on the invoice when drafted; credit notes follow it pro rata over its SAC lines. Invoices drafted before, or with no team or client state, keep their flat line and read as before. The invoice view shows the split by SAC and head, and it exports to Excel (made for the client, without how a charge was worked out). Payables shows GST on approved invoices both ways: output tax less credit notes, and input tax on carrier invoices split by the carrier's state. `kernel/gst.ts` (`gstSplit`, `creditSplit`, `inputTaxSplit`, `gstinErrors`); tests `gsttest.ts` and `gst.spec.ts`. No migration.
+
 ## Mentions in the alerts inbox (#408) (2026-12-19, agent team)
 
 Closes #408, the follow-up to #378 and #379. The bell in the standalone header now counts notes that mention you alongside the ops plans sent to you, newest first in one list, until you open each note. Open the note takes you to the shipment, exception or claim and records it as opened, so it leaves My work too; Mark all read does the same for mentions. Whether a mention is read lives in the event log, not the browser, so the bell and My work agree on every device. No new event type, no migration.
+
 ## Client portal quotes on the team's own lanes (#380) (2026-12-19, code)
 
 Closes #380. The standalone client portal offered the simulator's sample lanes, and the server took a request on any route. Migration `20261219000000_portal_lanes.sql` adds `team_reference`, the current state of each live lane, place and client the team defined, folded from the event log by a trigger on `docs` (newest wins, in the projector's order; deleting or replacing a stored reference event folds the team's log again). `portal_reference(team)` gives a client user the lanes open to their client (legs with mode, from and to only: no lane name, transit times or list of clients), the team's own places on them and their client's name. `request_portal_quote` now refuses a route and main mode that is not one of those lanes, with the same words as `requestErrors`. The portal page folds the reply into its lane book (`readPortalReference`, `applyPortalReference`), so the quote form lists only those routes, and says so if they could not be loaded. Tests: `tests/logic/portallanestest.ts`, `tests/backend/portallanes.test.ts`; `portalquotes.test.ts` now defines its lane first.
+
 ## Fuel surcharge and extra charges in contracts, audit and billing (#387) (2026-12-19, agent team)
 
 Closes #387. A rate card (Freight audit → Rate cards → Edit) can carry a **fuel clause**: base diesel price, the step in ₹ per litre and the percentage per step. Steps are whole steps; below the base there is no surcharge and no credit; the clause replaces a flat fuel charge on that card. **Diesel prices** (a new Freight audit tab) are one per week, a week starting Monday in India time, typed in or imported through the #317 spreadsheet importer (`DIESEL_PRICE_SET`). The card can also list **extra charges**: detention per hour past free hours (time on site from the dock's gate times, #129; the site's free time when the card gives none), loading, unloading, extra delivery stops (each stop after the first), toll, documentation or other, per shipment, per stop or per tonne. Freight audit works out the expected fuel line from the week the leg was picked up and the extras from our own events. With no diesel price for that week or no gate release, the line needs evidence rather than being flagged. A charge billed when nothing is due (detention inside free time) is flagged whatever the tolerance. A charge with no contract basis is flagged with what the card allows. A client contract (Clients → contract) can pass fuel, detention and the extras through: once the carrier invoice is approved, each accepted charge goes on the next client invoice at what the carrier billed, and is left out of the cost-plus base so it is not charged twice. No migration. `kernel/surcharges.ts`, `ui/CardTerms.tsx`, `ui/PassThrough.tsx`; tests `surchargetest.ts` and `surcharges.spec.ts`.
@@ -29,6 +77,7 @@ Closes #387. A rate card (Freight audit → Rate cards → Edit) can carry a **f
 ## Notes with @mentions on shipments, exceptions and claims (#379) (2026-12-19, agent team)
 
 Closes #379. A shipment's detail panel, each exception and each claim has **Team notes**: plain text up to 2,000 characters, with people from the team picked to mention. A mentioned person sees the note at the top of My work, with who wrote it and what it is on, until they open it (Open takes them to it; Mark as seen clears it). The author can edit a note; each edit is a new event and the earlier versions stay in its history. Notes are internal: they are written against their own aggregate, the client-safe copy is an allowlist without them, and a test checks that the portal, its export, the client feed, client updates and the shipment states behind report packs are the same with or without notes. On the standalone app the people come from the team's memberships; in the artifact and local storage they are the people seen in the log, and with nobody else there mentions are off and say so. New events `NOTE_ADDED`, `NOTE_EDITED`, `NOTE_OPENED`; `mentionsFor` is ready for the alerts inbox (#378). No migration.
+
 ## Exception deadlines from client contracts (#393)
 
 Client updates → Contract accepts hours to acknowledge and resolve each severity, entered by hand or read from an agreement for review. Exceptions show where each deadline came from. Team workload and the daily briefing follow the same deadlines. Blank values use the client tier.
@@ -40,6 +89,7 @@ Closes #378. The standalone app signed in to Supabase has a bell in the header w
 ## Master data places: find the position from the name, and confirm it on a map (#375) (2026-12-19, artifact)
 
 Published artifact version: `1797672480-22d8`. Closes #375. Typing a place's name in Network → Master data → Places offers matches from a list kept in the app (about 49,000 towns of 5,000 people and more from GeoNames, 5,800 airports with IATA codes from OpenFlights, 3,800 seaports with UN/LOCODEs from the NGA World Port Index), ranked so a port finds the seaport, an airport the airport and a site the town. Picking one fills the position, country, code and time zone. A small map under the form shows the pin: drag it or click the map to set a site the list does not hold, which borrows the time zone of the nearest listed place within 150 km. A place added this way keeps its own time zone instead of the browser's. The list is a 1 MB gzipped file (`src/assets/places.gz.wasm`, built by `scripts/gen-places.mjs`); no request leaves the page, so it works in the artifact too. `kernel/places.ts`, `ui/PlaceMap.tsx` (loaded with the Places tab); tests `placestest.ts` and `placefind.spec.ts`.
+
 ## Lanes from a spreadsheet, and a whole workbook at once (#371) (2026-12-18, agent team)
 
 Closes #371, after part 1 (#372). Master data → Import from Excel takes a **Lanes** sheet: one row per leg (lane id, lane name, leg, mode, from, to, transit hours, dwell hours, customs, clients), grouped by lane id. Places and clients can be given by id, code or name. Each lane is checked by the lane book's own `laneErrors` (#370), and a leg's problem is shown on that leg's row. A lane with any problem is left out whole. Lanes are matched by id and counted as added, changed or left alone, and they are written as `REF_LANE_SET` through `importReference`, which checks them again in the kernel. **Whole workbook** reads a sheet each for clients, carriers, sites and lanes, recognised by name or columns. The sites and clients it adds count for its lanes, and everything is written in one go, sites before lanes. Lane template and export; the exported lane book imports again unchanged. Opened from the Lanes tab, the importer starts on the lane sheet. `refimporttest` and `refimport.spec.ts` cover lanes and the new-sites-plus-lanes workbook. No migration.
@@ -47,6 +97,7 @@ Closes #371, after part 1 (#372). Master data → Import from Excel takes a **La
 ## Lanes the team defines (#370) (2026-12-18, agent team)
 
 Closes #370. Lanes came only from the simulator's fixed list, so the live workspace could plan orders and take quote requests only on the demo's routes. An admin now defines lanes in Network → Master data → Lanes: legs with mode, from, to and planned transit hours (hours in store for a warehouse stay), customs on arrival, and optionally the one client the lane is for. Each is a `REF_LANE_SET` event, checked first: every leg's ends are known places, the legs join up, transit hours are above zero. One lookup, the lane book (`kernel/lanes.ts`, `sources.lanes`), replaces every planning read of the simulator's list: orders and load planning, consolidation, container choice, load securing, order import, quote requests and the Globe. The sandbox keeps the sample lanes as before; the live workspace starts with none, Orders and the request form say so, and the live setup list has a step for it. The client portal page on the standalone site still offers the sample routes: getting the team's lanes there needs a database change, not made here. New asserting `tests/logic/lanetest.ts` and `tests/browser/lanes.spec.ts`.
+
 ## Clients, carriers and sites from a spreadsheet (#371, part 1) (2026-12-18, agent team)
 
 Part of #371. Master data has an **Import from Excel** button (admins) that opens the #317 importer with three new sheets: clients, carriers and warehouses, and sites. The OS guesses the columns from their names, a person checks them, and every problem is listed by row before anything is written. Rows are matched to records already there by Id, then code, then exact name; only rows that differ are written, as the existing `REF_CLIENT_SET`, `REF_PARTY_SET` and `REF_LOCATION_SET` events, batched into documents by the new `importReference`. The screen says how many were added, changed and left alone. Built-in records cannot be changed here, as on Setup. A removed record named again is restored. A site takes its country's time zone only when that is unambiguous; otherwise the row asks for a Time zone column. The OS has no supplier kind of partner (a supplier is the place orders ship from), so a supplier goes on the sites sheet as a plant, and a supplier row on the carriers sheet says so. Each sheet has a blank template and an export of what is there, which imports again unchanged. Sample files only in the sandbox. The lane sheet follows on top of #370. New asserting `tests/logic/refimporttest.ts` and `tests/browser/refimport.spec.ts`. No migration.
@@ -54,9 +105,11 @@ Part of #371. Master data has an **Import from Excel** button (admins) that open
 ## Lanes map: the map box has its height again (#366) (2026-12-18, artifact)
 
 Published artifact version: `1797609108-da53`. Closes #366. MapLibre's stylesheet sets `.maplibregl-map` to `position: relative`, which overrode the host's `absolute inset-0` and could leave the map 0 px tall: a blank pane beside the lane list. The host's position is now inline, and the browser test checks the map fills its pane.
+
 ## Loose ends from the live AI run (#364) (2026-12-18, artifact)
 
 Published artifact version: `1797604283-03c4`. Closes #364. On the standalone site the Gmail controls (escalation, dispute, tender email, ops room notices, Intake's Gmail panel) are off and say Gmail works in the Claude version, instead of failing on click. The ops room says which net benefit to go by: the twin's forecast with the moves run together; the added-up sum is only how the moves were picked. A plan decided alone before the room recorded its spend is now listed under "Moves that acted alone" (without a cost), and a plan closed alone with nothing ordered says so. Evolution's generated world counted late with its own thresholds; it now uses the measures' on-time rule. The briefing's Claude wording already resets only when its figures change, which is right, so it is unchanged.
+
 ## Live run of every AI feature against Claude, and fixes (#6) (2026-12-18, artifact)
 
 Published artifact version: `1797602544-2ee6`. Closes #6. The briefing, Ask, escalation, incident brief, digest, factor summary, tender reply, delay-notice rewrite, document check, email extraction (the planted instruction was flagged), scenario reading, chart writing, the ops room and Evolution were all run on the standalone site through the Claude proxy, about US$1 in all. Fixed what the run showed:
@@ -70,43 +123,55 @@ Published artifact version: `1797602544-2ee6`. Closes #6. The briefing, Ask, esc
 - Claude's factor summary vanished as the clock ticked; it now stays while its figures do. A factor was "told apart from" itself.
 - Interface text: "Editors" is now admin, and old "slice" wording is gone.
 New asserting `tests/logic/liveaitest.ts`.
+
 ## The artifact is published in parts (#361) (2026-12-18, artifact)
 
 Closes #361. One publish call takes at most 64 MiB, but a republish in patch mode keeps the files it does not name, so the folder now goes up in several calls. Tested on a throwaway artifact: 167 MB across four calls, every hash matching, and `remove` deleting a stale file. `scripts/publish-plan.mjs` splits `artifact/` into calls of at most 60 MiB and 256 files: hashed files first (the live page does not use them yet), then `index.html` with the unhashed files, so the page switches in one step, then the stale files to remove. `check:bundle` now holds the folder to a 150 MiB budget instead of 64 MiB and prints how many calls it takes. `tests/logic/bundlelimittest.ts` covers the plan.
+
 ## 3D models ship under a served extension (#359) (2026-12-18, artifact)
 
 Published artifact version: `1797599813-4c9c`. Closes #359. The artifact service refused the publish because it does not serve `.drc` or `.ktx2`. The five Draco models and the KTX2 texture from #318 are now `*.drc.wasm` and `paint.ktx2.wasm` in `src/ui/freight/`, so the build emits `.wasm` names; the loaders read the same bytes. `pnpm check:bundle` now fails on any file whose extension is not on the served list, so CI catches this before a publish.
+
 ## check:bundle enforces the 64 MiB publish limit (#357) (2026-12-18, agent team)
 
 Closes #357. `pnpm check:bundle` adds up every file in the artifact folder. It fails over 64 MiB, naming the largest files, and on a pass it prints how much room is left. New asserting `tests/logic/bundlelimittest.ts`.
+
 ## Only the SIMD OCR core ships (#355) (2026-12-18, agent team)
 
 Closes #355. Tesseract's non-SIMD core (loader and WebAssembly, about 2.86 MB) is no longer copied into the artifact folder, which was over the 64 MiB per-publish limit. A browser without WebAssembly SIMD (checked with `WebAssembly.validate` on a tiny SIMD module) is told "Reading scanned documents needs a newer browser; enter the details by hand." and gets an empty reading to fill in and confirm. PDFs with a text layer and text files still read. The core path is a `.js` file, so Tesseract never picks a core of its own or fetches one from its CDN.
+
 ## SheetJS ships with the repo (#331) (2026-12-18, artifact)
 
 Closes #331. The `xlsx` 0.20.3 package is committed as `vendor-pkgs/xlsx-0.20.3.tgz` and installed from there, so `pnpm install` no longer needs `cdn.sheetjs.com`. The tarball's integrity matches the earlier lockfile entry, so the code is unchanged.
+
 ## 0.78.0 · Network design proven exactly with HiGHS (2026-12-18)
 
 Closes #313.
 
 Network design can prove its answer. "Prove the cheapest layout" solves the same choice as a mixed-integer model with the HiGHS solver (MIT, WebAssembly, about 4 MB, loaded in a background worker only when asked). The model covers which facilities to open and which compliant route each flow takes, with the carbon limit, at fixed plus freight cost. The screen then says either that the search's best is proven cheapest, or how far above the true optimum it was and what that optimum is. It also re-solves with the service limit five points lower and the carbon limit 10% higher, to show which limit is holding the cost up. On 60 random networks the solver matches the brute-force optimum every time and reports the infeasible ones. The search stays the fallback when the solver cannot load. Background tasks may now be async. Node's own modules, which HiGHS names, are aliased to a stub so Parcel does not write `_empty.js`; `check:bundle` now rejects file names starting with `_` or `.`, which the artifact service cannot publish (found by checking in Claude's viewer).
+
 ## 0.77.0 · DuckDB in the workbench (2026-12-18)
 
 Closes #312.
 
 The workbench can run on DuckDB, loaded only when chosen (about 8 MB, once per page). It gives full SQL: joins across tables, subqueries, WITH, window functions and DuckDB's own functions. It runs over the same role-filtered tables, plus CSV files dropped in, which stay in the page. DATE, WEEK, MONTH, HOURS and DAYS keep the built-in engine's meaning, so saved queries give the same answers on both. Each time the data or files change, a fresh in-memory database is built and loaded; then file and network access and extension downloads are switched off and the configuration is locked, so a query can read only those tables. Only one SELECT or WITH statement runs. The engine file (36 MB) is over the 32 MiB per-file limit, so it ships gzipped as `duckdb-eh.gz.wasm` (the artifact service serves .wasm but not .gz) and is unpacked with DecompressionStream. Checked in Claude's viewer. The built-in engine stays the default and the fallback; Parquet and Excel files are not read yet (Excel comes with #317).
+
 ## Claude reply checks tested; an unclear classifier is an estimate (#352) (2026-12-18, agent team)
 
 Closes #352. New asserting `tests/logic/aitest.ts` runs `kernel/ai.ts` against a stand-in for Claude. A milestone Claude reads from a document is an actual time only when its reply says ACT, in any letter case; anything else is an estimate, flagged in Intake (it was posted as an actual time). An estimated delivery is no longer proof of delivery. A confidence that is not a number counts as 0.5 instead of NaN.
+
 ## Tests for the promotion gate, step times and SLA clocks (#349) (2026-12-18, agent team)
 
 Closes #349. New asserting `tests/logic/gatetest.ts`: `pairedConfidence`, `f1Confidence`, `requiredMargin`, `passes`, `lift` and `validateCode` in the frozen harness, `predictedAt` and the SLA due times. No behaviour changed.
+
 ## Architecture notes brought up to date (#345) (2026-12-18, agent team)
 
 Closes #345. `docs/ARCHITECTURE.md` now lists every kernel file (sheets, lanes map, search by meaning, the learned arrival-time model and 11 older ones), the seams table names the standalone providers, and the self-evolution note covers the final set. `THIRD_PARTY_NOTICES.md` gives the OCR data's current file name.
+
 ## Ops room capacity: only a changed figure counts as entered, and a way back (#344) (2026-12-18, agent team)
 
 Closes #344. "Convene again with this capacity" sends only the figures someone changed (and those already entered), so the rest stay "assumed"; "Back to assumed capacity" forgets the incident's entered figures and convenes again.
+
 ## Empty states: exceptions by rule, accruals and the rate card filter (#341) (2026-12-18, agent team)
 
 Closes #341. Analytics "Exceptions by rule" says "No exceptions in range." whenever the filtered chart is empty, not only when the workspace has no exceptions; Audit → Accruals says when no leg has started or nothing is left to accrue; Audit → Rate cards says when the filter matches no card.
@@ -120,15 +185,19 @@ Closes #315.
 - **Sizes, none on the first screen:** the model 21.9 MiB, the runtime's WebAssembly 14.2 MiB, its script and loader 77 KB, the vocabulary 226 KB. The artifact folder's vendored files grow from 12.1 MB to 48.5 MB.
 - The model's bytes come from the npm package `@clay-design-system/embeddings` 0.24.1 (its Node runtime is dropped by a `pnpm-workspace.yaml` override); `scripts/vendor.mjs` refuses them unless their SHA-256 matches the file Hugging Face publishes for Xenova/all-MiniLM-L6-v2 (`onnx/model_int8.onnx`).
 - Tests: `tests/logic/meaningtest.ts` (runs the real model under Node: a paraphrase with no shared word is found), `tests/logic/learnedetatest.ts`, `tests/browser/smallmodels.spec.ts`.
+
 ## Artifact folder: OCR cores as binary WebAssembly (#336) (2026-12-18, agent team)
 
 Closes #336. The two Tesseract cores (with and without SIMD) are copied as a small loader and a binary `.wasm` each instead of `.wasm.js` scripts carrying the WebAssembly as base64: about 1.8 MiB less in the folder, both cores kept.
+
 ## Lanes map: a site close up (#333) (2026-12-18, agent team)
 
 Closes #333. Pick a port, airport, DC or customer site on Network → Lanes map (on the map or in the new list of sites in use): the map frames it with its road legs (first and last mile), dims the lanes that do not touch it, and the panel lists the shipments there now and on the way in (placed from milestone times, as on the globe) and its lanes in and out. Pure `siteCloseUp` in `kernel/netmap.ts`. No yard layout or stop routing: the app holds neither, so they are not drawn.
+
 ## Tests for money: invoice charge codes, FX, accruals (#338) (2026-12-18, agent team)
 
 Closes #338. New asserting `tests/logic/moneytest.ts` (charge codes, finance FX rates, contract cost, accruals, the range on a median, the client's Excel download). `chargeFromText` no longer reads "airport storage" as port demurrage, or "repair", "chair", "database" and "dock" lines as base freight or documents. #338 lists the kernel engines still without asserting tests.
+
 ## First screen: shipment drawer, demo, Ask and new-shipment form on demand (#332) (2026-12-18, agent team)
 
 Closes #332. These four now load from `src/ui/screens.tsx` the first time they open, with no placeholder. Vite build: the first file goes from 1,325 KB to 1,181 KB (422 KB to 378 KB gzipped).
@@ -136,6 +205,7 @@ Closes #332. These four now load from `src/ui/screens.tsx` the first time they o
 ## Artifact folder: only the Draco decoder files in use (#339) (2026-12-18, agent team)
 
 Closes #339. A trimmed copy of three's DRACOLoader (`src/ui/freight/DRACOLoader.js`, MIT) names only the WebAssembly decoder and its wrapper; package.json "alias" and vite.config.ts send every import of three's loader to it, including openflow3d's optional one. The decoder for browsers without WebAssembly, the glTF variant and two rewritten wrappers leave the folder. Test: `tests/logic/dracotest.ts` decodes every shipped model with the shipped decoder.
+
 ## Dialogs and the keyboard (#347) (2026-12-18, agent team)
 
 Closes #347. One hook, `useDialog` in `src/ui/bits.tsx`, for the shortcuts sheet, command palette, Ask the OS, search by meaning, new shipment, Open a claim, the escalation draft and the Orders dialogs. When a dialog opens, focus moves inside it and Tab stays there. Escape closes the dialog and no longer also closes the shipment drawer behind it, and focus goes back to the control that opened it. Each dialog is marked `aria-modal`. Test: `tests/browser/dialogs.spec.ts`.
@@ -161,11 +231,13 @@ Closes #317.
 - The order CSV import now shares the parser (`readOrders`) and lists every problem, not the first six.
 - SheetJS moves from npm `xlsx` 0.18.5 (prototype pollution and ReDoS advisories, and the OS now reads uploaded files with it) to 0.20.3 from SheetJS's own tarball URL (`cdn.sheetjs.com`, Apache-2.0); it is loaded on demand, as its own file (about 490 kB, 160 kB compressed), the first time a spreadsheet is read or written.
 - New `kernel/sheets.ts`, `ui/SheetImport.tsx`, `ui/xlsx.tsx`. Tests: `tests/logic/sheettest.ts`, `tests/browser/sheets.spec.ts`.
+
 ## Lanes map on a bundled basemap (#316) (2026-12-18, agent team)
 
 Closes #316.
 
 Network → Lanes map draws the network on a flat MapLibre map, beside the globe: every location in the catalogue (built-in and added under Master data) as a site, and every distinct lane the tracked shipments' legs travel, coloured by mode and sized by shipments, with sea lanes following the same straits as the globe. In the sandbox the wider network panel (`k.panel`, through `sources.network`) can be included and is labelled simulated. Hover shows a lane's or site's shipments; picking a lane in the list moves the map to it. The basemap is Natural Earth 1:110m land and borders (public domain, from `world-atlas`), turned into GeoJSON by `scripts/gen-basemap.mjs` (`src/assets/basemap.ts`, 116 KB). The map style has no glyphs, sprites or text layers (labels are page elements) and MapLibre's worker is a file in the folder, so drawing the map makes no request outside the page's origin. MapLibre GL JS 6.22.0 (BSD-3-Clause) is a new dependency; it, the basemap and its stylesheet load only when the tab is opened: about 1.2 MB of script (350 KB gzipped), a 525 KB worker and 71 KB of CSS in the Vite build. New `kernel/netmap.ts`, `ui/LaneMap.tsx`. Tests: `tests/logic/netmaptest.ts`, `tests/browser/lanemap.spec.ts` (fails on any request that leaves the origin while the map draws).
+
 ## Reading documents in the browser: PDF and OCR (2026-12-18, agent team)
 
 Closes #314.
@@ -177,6 +249,7 @@ Closes #314.
 - Sample documents of each kind (two text PDFs, a scan and a phone photo) are made from practice shipments, in the sandbox only, and say they are samples.
 - Adds about 12.1 MB to the artifact folder, none of it on the first screen: Tesseract cores 3.8 MB each (with and without SIMD), English data 2.9 MB, PDF.js worker 1.2 MB, PDF.js 0.5 MB, Tesseract and its worker 0.2 MB.
 - Tests: `tests/logic/docreadtest.ts`, `tests/browser/docread.spec.ts`.
+
 ## Simulated freight models (#318)
 
 Open a 3D example from Appointments or Yard twin. Turn the scene to inspect the dock doors, truck, racks, crane and containers. The loading plan adds illustrated pallets on demand and keeps its original boxes if decoding fails.
@@ -208,6 +281,7 @@ Closes #303.
 - The scheduled worker and the approval-link handler store live events under the same document id as the browser, so a live event written by both is stored once. Live documents stored before this change still load, once.
 - A live import that was dropped before this change is not recovered; importing the file again in live now works.
 - Test: `tests/logic/livepathtest.ts`.
+
 ## 0.70.0 · Automated warehouse: the measures (2026-12-18)
 
 Closes #279.
@@ -234,6 +308,7 @@ Closes #247.
 Closes #262.
 
 - Guided tours: a tour of its own for analytics (KPI tree, digests, what changed, explaining a change and what explains a measure, data quality, forecasts, targets, peers, prediction quality with arrival ranges, the workbench, the process map and boards), with the analytics stops that had landed in the Money tour moved there. New stops for the daily briefing, team workload, handling instructions, returns, the scenario room, the worst case, network design, the trade-off, what people approve, stock and transport cost and feed keys; the loading stop now covers 3D packing, container choice and load securing. 108 stops, every one checked by the guide test.
+
 ## A used-up AI budget no longer reads as a proxy failure (2026-12-18, channel thread)
 
 Closes #266.
@@ -246,6 +321,7 @@ Closes #266.
 Closes #278.
 
 Network → Warehouse twin → Automated (3D): the site as a shuttle aisle with lifts, conveyors and pick stations, sized from its own setup (pickers on the busiest shift, bays, the day's lines), rendered live in 3D by openflow3d (Apache-2.0) with orbit, plan and walk views and 1×/10×/60× speed. "Run 5 seeded hours" gives lines per hour, orders, cycle time and station and lift utilisation as the middle run with its range. All simulated and labelled so. `src/kernel/flowsim.ts` is the seam; `src/ui/Automated.tsx` is the only importer of `openflow3d/three`. Optional loaders (Draco, KTX2, Meshopt, WebGPU, USDZ) are aliased to `src/stubs/unused.ts` so the artifact stays one file. THIRD_PARTY_NOTICES.md carries openflow3d's NOTICE.
+
 ## Warehouse twin keeps a what-if across clock ticks (2026-12-18, agent team)
 
 Closes #299. The setup and the simulated day change only when their figures do, so a what-if result no longer disappears every 20 seconds; `warehouse.spec.ts` checks it after a tick.
@@ -265,6 +341,7 @@ Closes #188.
 - New events `QUOTE_REQUESTED` and `QUOTE_ANSWERED`; `QUOTE_SENT` carries an `offer` for a quote priced from a
   request. New migration `…_portal_quotes` (two database functions and four quote events in the client-safe copy),
   not yet applied. Tests `portalquotetest`, `portalquotes.spec.ts`, backend `portalquotes.test.ts`.
+
 ## Cargo sensors browser test finds the shipments with readings (2026-12-18, agent team)
 
 Closes #295. The test shows active Aurum shipments latest arrival first, opens every row, and waits for the panel to show the clicked shipment.
@@ -341,6 +418,7 @@ Closes #253.
 - A flow that holds stock at a DC and a direct flow on the same pair (Bhiwandi DC → Gurugram DC) are now separate
   flows in Twin → Network design, so the stocking one keeps its routes through other DCs. Its label says "stock held".
 - Tests: 4 more assertions in `designtest`.
+
 ## Worst-case search (#248) (2026-12-17)
 
 Closes #248.
@@ -364,6 +442,7 @@ Closes #181.
 - Defined as `designCost`, `designOnTime` and `designCo2` in `kernel/metrics.ts`.
 - Tests: `designtest` (30 assertions: the search matches brute force on 150 random small networks and on the
   simulated one, the carbon price path on a 65,536-combination case) and `netdesign.spec.ts`.
+
 ## Yard twin checked against recorded days (2026-12-18, agent team)
 
 Closes #252.
@@ -372,16 +451,19 @@ Closes #252.
 - **Agreement**: the days on which the measured figure falls inside the twin's 10% to 90% range, as a share with its 95% range; **gap**: twin less measured, the middle daily gap with its range across days. Under 5 such days the screen says there are not enough recorded days.
 - On the sandbox the recorded days are labelled practice data. Defined as `yardBacktest` in `kernel/metrics.ts`; `YardInputs` takes an optional `slots` list for a recorded day.
 - Tests: `yardbttest` (11 assertions, including a worked day) and an addition to `yard.spec.ts`.
+
 ## Ops room: the trade-off frontier (#244) (2026-12-17)
 
 Closes #244.
 
 - Ops room: under a plan, “Show the trade-off” finds the best set of moves at a range of budgets from nothing to twice the incident's, by the same exact selection and the same rule the room uses, and runs each distinct set through the twin. The chart shows expected late deliveries against the cost of the moves, the frontier of best buys, the budget and the room's own plan. A person can pick another point within the budget, which records a revised plan approved like any other; a point over the budget is shown, not offered.
+
 ## Arrival ranges with a stated coverage (#245) (2026-12-17)
 
 Closes #245.
 
 - Every shipment in transit shows an 80% range around its predicted delivery, from adaptive conformal prediction over the OS's own past errors (the predicted delivery replayed from the log at four points of each delivered shipment's journey), by mode and how far ahead. Walking the deliveries in time order, each prediction's range comes only from earlier errors and the level is nudged after every outcome, so coverage holds when the network drifts. Prediction quality shows the record (on the simulated history 79%, 75% to 82%, aimed at 80%) beside a fixed range built once (66% on the latest deliveries), per mode, with ranges.
+
 ## Learning from overrides (#246) (2026-12-17)
 
 Closes #246.
@@ -475,6 +557,7 @@ Closes #191. Standalone only, admins only.
   revoking asks once and stops the key at once. The feed address to paste into Power BI is there to copy.
 - The form is checked by the same rules as the database before anything is sent. Hidden in the Claude artifact,
   which has no Supabase. Tests: `feedkeystest` (36 assertions) and `feedkeys.spec.ts`.
+
 ## Stock and transport cost per lane (2026-12-18, fourth builder)
 
 Closes #182.
@@ -494,6 +577,7 @@ Closes #182.
   costed; without a rate card the transport cost is unknown, not zero; under 5 deliveries no spread is claimed.
 - The measured contract cost of a shipment is shown apart; the totals add estimated transport to estimated holding.
   Figure defined once as `laneTotalCost`; browser test `tests/browser/lanecost.spec.ts`.
+
 ## Event ID compatibility (2026-12-18, Codex)
 
 #235 adds regression tests for repeated imports, source separation, Unicode and empty fields.
@@ -536,6 +620,7 @@ Closes #184.
 - The twin now keeps the cost of lateness in each future, so the stress test gives a range on cost too
   (`StressResult.exposureRange`). The ops room's rule for a move worth making is shared as `worthByRule`.
   Figure defined once as `scenarioImpact`; tests in `scenariotest` and `tests/browser/scenario.spec.ts`.
+
 ## Weekly digests per role (#211) (2026-12-17)
 
 Closes #211.

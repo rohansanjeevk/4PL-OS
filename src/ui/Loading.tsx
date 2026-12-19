@@ -98,6 +98,7 @@ function GroupPlan({ g }: { g: Candidate }) {
 
 function LoadPlanView({ l, orders }: { l: LoadState; orders: OrderState[] }) {
   const p = useMemo(() => planPacking(orders, l.equipment), [orders, l.equipment]);
+  const stopOrder = useMemo(() => l.trip?.stops.map((s) => s.destination), [l.trip]);
   return (
     <section aria-label="Packing plan" data-testid="loading-plan">
       <h2 className="text-[14px] font-semibold">
@@ -113,7 +114,7 @@ function LoadPlanView({ l, orders }: { l: LoadState; orders: OrderState[] }) {
       )}
       <BoxChoicePanel orders={orders} laneId={l.laneId} load={l} />
       <PlanBody p={p} />
-      <Load3DPanel orders={orders} equipment={l.equipment} />
+      <Load3DPanel orders={orders} equipment={l.equipment} stopOrder={stopOrder} />
       <SecuringPanel p={p} modes={l.legs.length ? l.legs.map((g) => g.mode) : laneModes(l.laneId)} load={l} />
     </section>
   );
