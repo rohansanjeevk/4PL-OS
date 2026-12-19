@@ -68,7 +68,7 @@ export function Billing() {
     }
   };
 
-  if (!k.clientRates.length)
+  if (!k.clientRates.length && !k.clientInvoices.length)
     return (
       <div className="h-full overflow-y-auto">
         <div className="max-w-[80ch] px-5 py-5">
