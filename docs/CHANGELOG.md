@@ -9,6 +9,19 @@ The repository is licensed under the Apache License 2.0, copyright 2026 Rohan Ka
 
 The nightly test run found sheets the importers could not read. Order sheets now recognise "Delivery deadline" and "Deadline" for the required date, and "Desc" for the description. Rate sheets recognise "Orig", "Destn", "Dest" and "Veh Type". "Party" is still left to the person's mapping, since it can mean the carrier. A new check makes sure no header name maps to two fields in one sheet kind. Tests: `tests/logic/sheettest.ts`.
 
+## Academy: hands-on lessons with checked steps, progress and badges (#542) (2026-12-19, artifact session)
+
+Closes #542. An **Academy**, opened from the top bar (route `#academy`) and from the end of the "Running the day"
+tour: tracks of lessons, each opening with why it matters in plain words, then short hands-on steps with a hint and
+"Show me" (opens the screen, the practice shipment or its exception, and rings the control, reusing the guide's
+pointing). A step ticks only when a check over what the learner really did since the lesson began passes, or when
+they answer a question about the screen correctly. Each lesson sets up its own practice case in the sandbox from a
+fixed seed (a broken-down truck Bhiwandi to Gurugram, 20 hours late, under the learner's own `LSN-` reference);
+"Start again" makes a fresh one. Progress is events (`LESSON_STARTED`, `LESSON_STEP_DONE`, `LESSON_COMPLETED`):
+ticks, time taken, a badge per track, and the team's progress for admins. A glossary of 35 logistics terms in plain
+words, linked from lesson text. First track "First day": find a shipment, read its timeline, resolve an exception,
+send the client an update for approval. Lessons run only in the sandbox. The engine is `kernel/academy.ts`, the
+content `kernel/lessons/`, the format in ARCHITECTURE "Academy lessons". Tests `academytest.ts`, `academy.spec.ts`.
 ## Learning from experienced users: playbook drafts reviewed before publishing (#547) (2026-12-19, artifact session)
 
 New pure `kernel/knowhow.ts` mines the event log for handled cases: resolved exceptions per rule (actions in order and by whom: acknowledged, playbook steps, notes, hand-offs, escalations, recovery moves with their cost, client notices; time to resolve; reopened, escalated), invoice disputes and claims. Experienced colleagues are those with at least 10 resolved cases and a 95% range of good outcomes starting at 70% or more; each kind of case compares them with everyone else, with case counts and ranges. Where at least 5 of their good cases share the same steps, the steps become a draft playbook worded by rules (Claude may reword it; the rewording is kept only with the same steps and no new figures). My work gains "Playbook drafts" (admins: evidence, edit, credit by name or anonymous, publish, set aside, withdraw) and "Learned from my work" (each person, with the opt-out). Published steps appear in the exception's playbook beside the built-in steps, and are offered as lessons for the Academy (#542). Playbooks stay within the team until the data-sharing agreement (#545) allows more. In the sandbox, "Fill in practice handling" records how six practice colleagues plausibly worked past exceptions, so drafts appear for four rules; every screen says this evidence is simulated.

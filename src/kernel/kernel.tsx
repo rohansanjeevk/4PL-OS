@@ -66,6 +66,7 @@ import { unitsFor } from './audit';
 import { mentionable, mentionsFor, noteAggregate, noteErrors, NOTE_SHIPMENT, peopleFromLog, projectNotes, type Note, type NoteTarget, type Person } from './notes';
 import { accruals, matchInvoices, projectAudit, type AccrualRow, type CardState, type Invoice, type InvoiceState, type LegContract, type RateCard } from './audit';
 import { sampleSeed } from './samplecards';
+import { nextAttempt, planLessonStart, projectLessons, type Lesson, type LessonProgress } from './academy';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -307,6 +308,10 @@ export interface KernelApi {
   attachDoc: (shipmentId: string, doc: Doc) => Promise<void>;
   /** settle a difference between a document and the booking; when the document is right about a reference, the reference is corrected too */
   decideMismatch: (shipmentId: string, m: Mismatch, right: 'document' | 'booking', note?: string) => Promise<void>;
+  /** Academy progress (#542): learner → lesson → latest attempt and first completion (kernel/academy.ts) */
+  lessons: LessonProgress;
+  /** begin a new attempt at a lesson: LESSON_STARTED and its practice case, in one document; sandbox only */
+  startLesson: (lesson: Lesson, trackId: string) => Promise<void>;
 }
 
 const Ctx = createContext<KernelApi | null>(null);
@@ -743,6 +748,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const notices = useMemo(() => projectNotices(events), [events]);
   const views = useMemo(() => projectViews(events, me), [events, me]);
   const playbooks = useMemo(() => projectPlaybooks(events), [events]);
+  const lessons = useMemo(() => projectLessons(events), [events]);
   const keptForecasts = useMemo(() => projectForecasts(events), [events]);
   // partner documents and the carriers a lapsed one blocks from new bookings (#130), rechecked each minute
   const onboardSlot = Math.floor(now / 60_000);
@@ -1588,6 +1594,16 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     },
     [writeEvent, me],
   );
+  const startLesson = useCallback(
+    async (lesson: Lesson, trackId: string) => {
+      const attempt = nextAttempt(lessons, me, lesson.id);
+      const r = planLessonStart(lesson, trackId, { learner: me, lessonId: lesson.id, attempt, now: Date.now(), canSimulate: wsRef.current === 'sandbox' });
+      if (!r.ok) throw new Error(r.reason);
+      const batch: StoredDoc = { kind: 'batch', source: 'manual', label: `Academy lesson: ${lesson.title}`, events: r.events };
+      await put(`events/bat_${hash(r.events[0].id)}`, batch as unknown as Record<string, unknown>);
+    },
+    [put, me, lessons],
+  );
   const boardWrite = useCallback(
     async (kind: string, body: Record<string, unknown>) => {
       const t = Date.now();
@@ -1972,6 +1988,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     docDecisions: docsP.decisions,
     attachDoc,
     decideMismatch,
+    lessons,
+    startLesson,
     dnd: dndBoxes,
     recordReturn,
     setSensorLimits,
