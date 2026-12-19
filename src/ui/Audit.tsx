@@ -7,6 +7,7 @@ import { Billing } from './Billing';
 import { Dnd } from './Dnd';
 import { ContractReader } from './ContractReader';
 import { Claims } from './Claims';
+import { CardTermsEditor, CardTermsText, DieselPrices } from './CardTerms';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, ModeIcon, Stat } from './bits';
@@ -18,7 +19,7 @@ import { hash } from '@/kernel/ids';
 import { invoicesMatched } from '@/kernel/metrics';
 import { abs, day, rel } from './format';
 
-type Tab = 'invoices' | 'accruals' | 'cards' | 'fx' | 'billing' | 'dnd' | 'claims' | 'pay' | 'comply';
+type Tab = 'invoices' | 'accruals' | 'cards' | 'diesel' | 'fx' | 'billing' | 'dnd' | 'claims' | 'pay' | 'comply';
 const inr = (v: number) => money(Math.round(v), 'INR');
 const ST: Record<LineStatus, { label: string; tone: string }> = {
   ok: { label: 'Matches', tone: 'text-ok' },
@@ -45,6 +46,7 @@ export function Audit() {
     ['invoices', `Invoices${review ? ` (${review} to review)` : ''}`],
     ['accruals', 'Accruals'],
     ['cards', `Rate cards (${k.rateCards.size})`],
+    ['diesel', 'Diesel prices'],
     ['fx', 'Exchange rates'],
     ['dnd', `Demurrage and detention${dndHot ? ` (${dndHot})` : ''}`],
     ['claims', `Claims${claimsOpen ? ` (${claimsOpen} open)` : ''}`],
@@ -66,6 +68,7 @@ export function Audit() {
         {tab === 'invoices' && (k.rateCards.size ? <Invoices /> : <Setup />)}
         {tab === 'accruals' && <Accruals />}
         {tab === 'cards' && <CardsTab />}
+        {tab === 'diesel' && <DieselPrices />}
         {tab === 'fx' && <Fx />}
         {tab === 'billing' && <Billing />}
         {tab === 'pay' && <PayablesView />}
@@ -842,7 +845,8 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
   const k = useKernel();
   const [draft, setDraft] = useState<RateCard>(c);
   const [busy, setBusy] = useState(false);
-  useEffect(() => setDraft(c), [c, editing]);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => (setDraft(c), setErr(null)), [c, editing]);
   const num = 'h-6 w-24 rounded-[3px] border border-line bg-raise px-1 text-right text-[12px]';
   return (
     <>
@@ -870,7 +874,8 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
               {CHARGE_LABEL[x.code].split(' (')[0]} {money(x.amount, x.ccy)}/{x.per}
             </div>
           ))}
-          {!c.charges.length && '—'}
+          <CardTermsText c={c} />
+          {!c.charges.length && !c.fuel && !c.extras?.length && '—'}
         </td>
         <td className="px-2 py-1.5 text-muted">
           {c.demurrage ? `${c.demurrage.freeDays} d free, then ${money(c.demurrage.perDay, c.demurrage.ccy)}/day/ctr` : c.storage ? `${c.storage.freeHours} h free, then ${money(c.storage.perKgDay, c.storage.ccy)}/kg/day` : '—'}
@@ -929,15 +934,19 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
                   </label>
                 </div>
               )}
+              {(draft.mode === 'road' || draft.fuel || draft.extras?.length) && <CardTermsEditor draft={draft} setDraft={setDraft} />}
               <div className="flex items-end">
                 <Btn
                   kind="solid"
                   disabled={busy}
                   onClick={async () => {
                     setBusy(true);
+                    setErr(null);
                     try {
                       await k.publishCards([{ ...draft, version: c.version + 1 }]);
                       onEdit();
+                    } catch (e) {
+                      setErr(e instanceof Error ? e.message : String(e));
                     } finally {
                       setBusy(false);
                     }
@@ -947,6 +956,7 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
                 </Btn>
               </div>
             </div>
+            {err && <p className="mt-2 text-[12px] text-red">{err}</p>}
             <p className="mt-2 text-[11.5px] text-muted">Invoices are always checked against the latest version. You won’t be able to approve invoices checked against this card for 7 days after publishing it.</p>
           </td>
         </tr>

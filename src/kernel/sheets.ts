@@ -364,7 +364,7 @@ export function readRateCards(rows: string[][], m: SheetMapping, cards: Map<stri
     const prev = cards.get(id);
     inFile.set(id, new Set([equipment]));
     out.set(id, {
-      ...(prev ? { charges: prev.charges, demurrage: prev.demurrage, detention: prev.detention, storage: prev.storage } : { charges: [] }),
+      ...(prev ? { charges: prev.charges, demurrage: prev.demurrage, detention: prev.detention, storage: prev.storage, ...(prev.fuel ? { fuel: prev.fuel } : {}), ...(prev.extras ? { extras: prev.extras } : {}) } : { charges: [] }),
       id,
       version: (prev?.version ?? 0) + 1,
       partyId: party.id,
