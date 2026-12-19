@@ -338,6 +338,12 @@ export function fromClaude(j: any): Reading {
 }
 
 // ---------- from approved terms to rate cards ----------
+/** One passage per charge, the first found; none at all leaves the field off. */
+function passagesOf(ps: { code: ChargeCode; text: string }[]): { passages?: { code: ChargeCode; text: string }[] } {
+  const seen = new Set<string>();
+  const out = ps.filter((p) => !seen.has(p.code) && (seen.add(p.code), true));
+  return out.length ? { passages: out } : {};
+}
 export interface Draft {
   cards: RateCard[];
   missing: string[]; // what must be supplied before anything can be published
@@ -368,6 +374,9 @@ export function draftCards(terms: Term[], choose: { partyId?: string; from?: str
   const dem = terms.find((t) => t.kind === 'demurrage');
   const det = terms.find((t) => t.kind === 'detention');
   const sto = terms.find((t) => t.kind === 'storage');
+  // the exact words behind each charge, for dispute packs (#415): only passages found in the document
+  const said = (t: Term | undefined, code: ChargeCode) => (t && t.at >= 0 && t.evidence.trim() ? [{ code, text: t.evidence.trim().slice(0, 1000) }] : []);
+  const shared = [...terms.filter((t) => t.kind === 'charge' && t.code).flatMap((t) => said(t, t.code!)), ...said(dem, 'DEMURRAGE'), ...said(det, 'DETENTION'), ...said(sto, 'STORAGE')];
   const cards: RateCard[] = [];
   for (const [k, ts] of byLane) {
     const [from, to, mode] = k.split('|') as [string, string, Mode];
@@ -393,6 +402,7 @@ export function draftCards(terms: Term[], choose: { partyId?: string; from?: str
       storage: mode === 'air' && sto?.ccy ? { freeHours: sto.freeHours!, perKgDay: sto.perDay!, ccy: sto.ccy } : undefined,
       validFrom: validFrom!,
       validTo: validTo!,
+      ...passagesOf([...ts.flatMap((t) => said(t, 'BASE')), ...shared]),
     });
   }
   return { cards, missing };
