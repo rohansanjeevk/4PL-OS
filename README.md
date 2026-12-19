@@ -453,8 +453,11 @@ with nothing to install (`pod.html`, the `pod` Edge Function, `server/pod`, issu
 - **One capture per link.** A retry of the same capture returns the stored record and writes nothing; a
   different capture is refused. Uploads never overwrite, and no upload URL is issued once the link is used.
 - **Weak signal:** a capture is kept on the phone until the server has it and sent again when the phone is
-  back online or the link is opened again; a refused one is kept, never deleted. There is no service worker,
-  so the page itself needs signal to open: open the link before setting off.
+  back online (checked again every 30 seconds) or the link is opened again; a refused one is kept, never
+  deleted. It is sent with the time it was taken, not the time it arrives. A service worker (`public/pod-sw.js`,
+  scope `/pod.html` only) keeps a copy of the page, and the delivery details are kept with the link, so a link
+  opened once with signal opens again without it and says "Saved on this phone, sending when online" (#391).
+  The page can be added to the home screen (`public/pod.webmanifest`); opened from there it uses the last link.
 - **To make a link** from the app: issue #152 (artifact session). Until then a contributor can call
   `create_pod_link` with the Supabase client. `pnpm deploy:worker` deploys the `pod` function with the others.
 

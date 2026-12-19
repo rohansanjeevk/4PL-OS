@@ -33,6 +33,17 @@ writes `PIECES_COUNTED`; a short count raises a `PIECES_SHORT` exception (high a
 later full count clears, and the counts appear in a shortage or damage claim's evidence. The driver link (#152) does
 not have the scan step yet: that needs the code session (`pod_links`). `kernel/cartons.ts`, `ui/Pieces.tsx`; new
 packages `qrcode-generator` (MIT) and `jsqr` (Apache-2.0); tests `cartonstest.ts`, `pieces.spec.ts`.
+## Driver link that works offline (#391) (2026-12-19, artifact session)
+
+Closes #391. Standalone only. The driver's proof-of-delivery page (`pod.html`) registers a service worker
+(`public/pod-sw.js`, scope `/pod.html`) that keeps a copy of the page and serves it when there is no signal; the
+delivery details are kept on the phone with the link, so a link opened once opens again offline and the delivery can
+be recorded. The page says "Saved on this phone, sending when online" with the time the capture was taken, tries again
+when the phone comes online and every 30 seconds, and sends that time, not the time it arrives. The capture id made on
+the phone keeps a repeat from writing twice (#135). The page can be added to the home screen (`public/pod.webmanifest`)
+and then opens the last link. Browser test `podoffline.spec.ts` cuts the network, records, restores it, and sees one
+submit with the original time.
+
 ## Mentions in the alerts inbox (#408) (2026-12-19, agent team)
 
 Closes #408, the follow-up to #378 and #379. The bell in the standalone header now counts notes that mention you alongside the ops plans sent to you, newest first in one list, until you open each note. Open the note takes you to the shipment, exception or claim and records it as opened, so it leaves My work too; Mark all read does the same for mentions. Whether a mention is read lives in the event log, not the browser, so the bell and My work agree on every device. No new event type, no migration.
