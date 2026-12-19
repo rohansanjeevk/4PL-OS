@@ -95,6 +95,36 @@ client names refused without "Pvt Ltd", and Ask the OS not reading a team's own 
 | Report rows | 41 ms | 163 ms |
 | Learned arrival-time replay | 0.6 s | 1.8 s |
 
+### In a browser, on the preview site (2026-12-19)
+
+The preview of PR #485 was opened in a cloud browser, with the app's own practice data in the sandbox: 2,249
+shipments, 23,274 events, 95 moving. Adding 1,000 practice shipments took 0.1 to 1.8 s and projecting all of them
+4 to 15 ms (the app's own figures on Sim & data). Tower, Shipments, Exceptions, Audit, Analytics and both Network
+maps opened and drew their full content; Shipments shows the first 500 rows with a button for more. Screen times
+could not be measured finer than the browser tool's own delay (about 6 s a step), so none of them was slow enough
+to stand out. This browser has no WebGL, and the Lanes map fell back to its lane and site tables as designed.
+Two things to watch: 12 "Carrier risk: Hapag-Lloyd is running behind its peers" exceptions opened in the same
+minute, one per shipment, and Analytics showed no overbilling for a minute after invoices were simulated, because
+its window ends at the app's clock, which moves once a minute.
+
+### A second opinion from a free model (OpenRouter, 2026-12-19)
+
+`pnpm check synthjudge` writes prompts from one synthetic business; each was sent through the manual "OpenRouter
+free model" workflow (16 runs, all on invented data) and the replies scored with `SYNTH_JUDGE=score`.
+
+- **Messier documents.** The model rewrote nine clean documents the way carriers send them (labels such as
+  "PORT OF LOADING (POL) :", "SHIPPER'S LOAD, STOW & COUNT", the weight unit in the label, containers in a table).
+  The rule reader kept 30 of 50 fields from seven of them. Five fixes in `docread.ts` (`docmessytest`) brought it
+  to 44 of 50; the rest were cut off in the model's reply or name the same port another way.
+- **Audit lines.** On 19 invoice lines the model agreed with the planted truth on 16 (one unsure). It disputed the
+  three small overcharges the audit lets through (#483), and also the two 1.2% differences the audit treats as
+  within tolerance: where the tolerance sits is a policy choice for the team.
+- **Alerts.** On 15 alerts the model agreed on 13. The two it called noise were carrier data that skipped
+  "Loaded" while "Departed" came on time, which the OS already rates low. It made one factual slip in a reason
+  (a plan time read as past), so a model's verdict needs a person, as every other AI step here does.
+- **The free model itself.** Reasoning models often spent the 2,000-token budget thinking and returned nothing;
+  the workflow now asks once more with 8,000 tokens, which fixed every such case. Calls took 16 to 220 s.
+
 ## What only real data can prove
 
 The synthetic test shows the workflows behave as designed on realistic data. It cannot show:
@@ -102,7 +132,7 @@ The synthetic test shows the workflows behave as designed on realistic data. It 
 - **How often real invoices are wrong**, and by how much: the planted rate (about 1% of spend at stake) is an
   assumption, so the savings figures in the investor brief need the customer's own invoices.
 - **How messy real files are**: carrier status exports, rate sheets and documents in the customer's actual formats,
-  scans and languages; the rule reader was tested on clean text only.
+  scans and languages; the rule reader was tested on clean text and on a free model's messier rewrites, not on real scans.
 - **How live carrier feeds behave**: late, duplicated, out-of-order and conflicting messages at real volume.
 - **Whether the alerts are worth acting on**: how many a real team would close as noise.
 - **The learned models on real history**: the synthetic delays follow simple rules a model can find or miss.
