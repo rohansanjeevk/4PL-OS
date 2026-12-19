@@ -26,7 +26,7 @@ is where the data lives, how Claude is reached, and what can run with no browser
 | Storage | The artifact's shared store | Supabase (Postgres), each team's data visible only to its members. With no backend configured: the browser's local storage |
 | Claude | Through the artifact, as the person using it | Through a server route, `/api/ai`, with a daily budget per person and a log of every call. No key is ever in the browser |
 | With no Claude | Every AI feature falls back to rules | The same |
-| With no browser open | Nothing runs | A worker every 15 minutes: radar warnings and draft ops plans on the live workspace. It never approves a plan |
+| With no browser open | Nothing runs | A worker every 15 minutes: radar warnings and draft ops plans on the live workspace. It never approves a plan. Every 6 hours, once its key is set, it reads world news near the team's places and carriers from GDELT (internal only) |
 | Mail intake | Gmail, through the artifact's connector | Not yet |
 | Files from partners | Paste or upload on the intake screen | EDI and file drops: IFTSTA and X12 214 status, INVOIC, X12 210 and CSV invoices in; IFTMIN booking requests written to an outbox (nothing is sent) |
 | Carrier tracking | Simulated | Connectors to ocean carriers' DCSA Track & Trace APIs, switched on per carrier by its key |
@@ -523,6 +523,40 @@ of them speak DCSA Track & Trace 2.2, so it is one connector with a small entry 
 The tests run the worker against the local Supabase and a stub of the Claude API (`pnpm test:backend`).
 There is no hosted preview of the worker: the free plan allows two active projects. The local stack is its
 preview.
+
+### World news from GDELT
+
+The worker also reads world news near the team's network from GDELT (https://www.gdeltproject.org/), through
+its public BigQuery dataset (`server/gdelt`, issue #440). **Internal only**: nothing from it reaches the client
+portal, tracking links or anything else a client sees (the portal reads an allowlisted copy of the log).
+
+- **What it watches:** the places the team added, the ends of its lanes and the places and carriers on its open
+  live shipments. Built-in sample places the team never uses are not watched.
+- **What it reads:** GDELT events (`gdelt-bq.gdeltv2.events_partitioned`) that are strikes, blockades, riots,
+  protests or emergencies geocoded within 20 to 30 km of a watched place, and GKG articles
+  (`gdelt-bq.gdeltv2.gkg_partitioned`) geocoded near a place or naming a carrier. It records the matches
+  (`NEWS_SIGNAL`, at most 40 per team per scan), how many articles mentioned each place and carrier per day
+  against all GDELT coverage that day (`NEWS_ATTENTION`, so a busy news day everywhere is not a spike), and
+  each scan's window and bytes (`NEWS_SCAN`). `kernel/worldnews.ts` reads them back: attention spikes against a
+  place's own baseline, stories grouped by rules, news tone per carrier. Nothing on screen yet.
+- **What it costs:** BigQuery bills by columns read, not rows matched, so there is **one scan per run for every
+  team**, on lean columns, every 6 hours. Each scan is dry-run first; it does not run if the estimate is over
+  the per-scan cap or would take the month over its cap, and the real query carries `maximumBytesBilled`, so
+  BigQuery refuses rather than bills more. A failed attempt is recorded too: it counts against the month and the
+  next try waits 2 hours. Measured on 19 Dec 2026: a 6-hour window **billed 46 MB**, a 24-hour window 194 MB.
+  BigQuery reads a day's partition whole, so a scan costs about 20 to 200 MB (most when it crosses midnight UTC),
+  about 400 MB a day and 10 to 15 GB a month, against BigQuery's free 1 TiB a month.
+- **Precision is rough so far:** the words that pick articles (fire, accident, storm) also catch crime and
+  opinion pieces. Treat matches as leads, not confirmed disruptions, until the Claude grouping slice filters them.
+- **Privacy:** places go to Google as positions rounded to about 11 km with opaque keys, and carrier names as
+  patterns, all as query parameters. No team id, place name or client name is sent.
+- **Switching it on** (the owner): create a Google Cloud service account in a project, give it the role
+  **BigQuery Job User** on that project, make a JSON key, and set it as the Edge Function secret
+  `GDELT_GCP_KEY`. Optional secrets: `GDELT_GCP_PROJECT` (the project billed, default the key's own),
+  `GDELT_EVERY_HOURS` (default 6), `GDELT_MAX_GB_PER_SCAN` (default 2), `GDELT_MAX_GB_PER_MONTH` (default 200,
+  never above 900). Without the key the scan is off and the run's reply says so. Then `pnpm deploy:worker`.
+- **Trying it locally** with your own Google sign-in (writes nothing):
+  `GDELT_TOKEN="$(gcloud auth print-access-token)" GDELT_PROJECT="$(gcloud config get-value project)" pnpm check gdeltlive`.
 
 ## Analytics feed for BI tools
 

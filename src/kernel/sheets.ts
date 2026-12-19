@@ -91,6 +91,9 @@ export const SHEET_KINDS: Record<SheetKind, { label: string; fields: Field[] }> 
       { key: 'name', label: 'Client name', required: true, aliases: ['name', 'client', 'customer', 'customer name', 'registered name', 'company'] },
       { key: 'short', label: 'Short name', aliases: ['short', 'short name', 'display name', 'alias'], hint: 'the first word of the name when left out' },
       { key: 'sla', label: 'Service level', aliases: ['service level', 'sla', 'tier', 'service'], hint: 'standard or premium; standard when left out' },
+      { key: 'gstin', label: 'GSTIN', aliases: ['gstin', 'gst number', 'gst no', 'gstin no', 'gst registration', 'gstin uin', 'gst id'], hint: 'optional; checked offline' },
+      { key: 'state', label: 'GST state', aliases: ['gst state', 'state', 'state code', 'gst state code'], hint: 'a state name or GST state code; taken from the GSTIN when left out' },
+      { key: 'reverseCharge', label: 'Reverse charge', aliases: ['reverse charge', 'rcm', 'gta reverse charge', 'reverse charge mechanism'], hint: 'yes or no' },
     ],
   },
   parties: {
@@ -101,6 +104,9 @@ export const SHEET_KINDS: Record<SheetKind, { label: string; fields: Field[] }> 
       { key: 'kind', label: 'Type', required: true, aliases: ['type', 'kind', 'mode', 'partner type', 'carrier type'], hint: 'ocean, air, road or warehouse. Suppliers go on the Sites sheet' },
       { key: 'code', label: 'Code', aliases: ['code', 'scac', 'iata prefix', 'carrier code'], hint: 'SCAC, IATA prefix or your own' },
       { key: 'feed', label: 'Status data arrives as', aliases: ['status data arrives as', 'feed', 'status feed', 'status data'], hint: '"Manual / email" when left out' },
+      { key: 'gstin', label: 'GSTIN', aliases: ['gstin', 'gst number', 'gst no', 'gstin no', 'gst registration', 'gstin uin', 'gst id'], hint: 'optional; checked offline' },
+      { key: 'state', label: 'GST state', aliases: ['gst state', 'state', 'state code', 'gst state code'], hint: 'a state name or GST state code; taken from the GSTIN when left out' },
+      { key: 'reverseCharge', label: 'Reverse charge', aliases: ['reverse charge', 'rcm', 'gta reverse charge', 'reverse charge mechanism'], hint: 'yes or no; road hauliers that bill no GST' },
     ],
   },
   sites: {
