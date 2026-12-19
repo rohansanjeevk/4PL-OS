@@ -11,7 +11,7 @@ From the security review (`docs/security/testing-2026-12.md`). Rules the page al
 Closes #383. Clients wanted milestones and proof of delivery in their own systems, not on a page. An admin now adds a client's https address and what it receives (steps, arrival changes, lateness raised and cleared, proof of delivery) and gets a signing secret once. Steps and proof-of-delivery uploads are queued by a trigger on the client-safe copy; the worker queues arrival changes past the mode's grace and lateness as facts only, and sends signed JSON (HMAC-SHA256 over time and body), never following redirects, with waits of 1 min to 12 h, 6 attempts per delivery, a pause after 10 failures in a row (a `WEBHOOK_PAUSED` event, shown in the admins' bell) and a log of every attempt. Migration `20261219040000_webhooks.sql`. **The worker needs redeploying** before anything is sent. Tests: `tests/logic/webhookstest.ts`, `tests/backend/webhooks.test.ts`.
 ## Road network for road distances (#458) (2026-12-19, artifact session)
 
-Closes #458. India's motorways, trunk, primary and secondary roads from OpenStreetMap (Geofabrik extract of 18 December,
+Published artifact version: `1797700969-a449`. Closes #458. India's motorways, trunk, primary and secondary roads from OpenStreetMap (Geofabrik extract of 18 December,
 about 500,000 km, 92,000 junctions) ship with the app as `src/assets/roads.gz.wasm` (0.7 MB), built on the owner's
 machine by `scripts/gen-roads.sh` because this workspace cannot reach OpenStreetMap downloads. `kernel/roads.ts` reads
 it, snaps each place to the nearest junction within 25 km and finds the route a driver would take, weighting roads by
