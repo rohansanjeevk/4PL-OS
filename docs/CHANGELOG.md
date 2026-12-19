@@ -2,6 +2,9 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Spatial building blocks: H3 hexagons and Turf.js (#445) (2026-12-19, cloud)
+
+Closes #445. New `kernel/spatial.ts` gives every screen the same two geography skills. **Near a lane:** `distanceToLaneKm` and `nearLane(point, lane, km)` measure the ground distance from a point to any leg (Turf, geodesic), on the same lines the globe and the Lanes map draw (sea legs through their straits, road legs as straight lines until a road router arrives, #447); `laneCorridor(lane, km)` buffers each leg (long legs in pieces of at most 400 km) and `inCorridor` tests a point. **By area:** `cellsForLane` and `cellsForArea` give H3 cells (resolution 5, about 17 km across), `indexLanes` files lanes by cell, `lanesInArea(area, index)` returns the lanes a circle (a weather warning's area, #418) or polygon crosses, and `lanesNear(point, index, km)` the lanes near a sensor, driver or supplier site, nearest first. The Lanes map gains a **Hexagons** layer (Shipments now, Open exceptions) at resolution 3, coloured with the lane heatmap's five steps, with its legend; H3 and Turf come in their own file (`spatial.*.js`, about 0.5 MB) fetched only when the layer is switched on, so the first screen and opening the map download no more than before (a few KB of legend code aside). Definition `hexHeat` in `metrics.ts`. Packages `h3-js` (Apache-2.0) and `@turf/*` modules (MIT), notices in `THIRD_PARTY_NOTICES.md`. Tests `tests/logic/spatialtest.ts`, a step in `tests/browser/lanemap.spec.ts`. No migration.
 ## Lane map no longer blanks the app after a redeploy (#452) (2026-12-19, agent team)
 
 Closes #452. On the standalone site a page opened before a deploy asked for the Lanes map's file under its old name;

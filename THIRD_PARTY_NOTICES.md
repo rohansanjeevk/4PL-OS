@@ -270,3 +270,17 @@ DENSO WAVE INCORPORATED.
 
 Reads QR codes from the camera or a photo where the browser has no BarcodeDetector (#390). Copyright 2017 Cosmo Wolfe.
 Apache License 2.0: https://github.com/cozmo/jsQR/blob/master/LICENSE. Loaded only when a label is read.
+
+## H3 4.5.0 (`h3-js`)
+
+Apache License 2.0. Copyright Uber Technologies, Inc. https://github.com/uber/h3-js (the JavaScript build of
+https://github.com/uber/h3, Apache License 2.0). Hexagon cells for lanes, areas and the Lanes map's hexagon layer
+(src/kernel/spatial.ts). Loaded only when that file is.
+
+## Turf.js 7.5.1 (`@turf/helpers`, `@turf/point-to-line-distance`, `@turf/boolean-point-in-polygon`, `@turf/buffer`, `@turf/circle`, `@turf/line-chunk`, `@turf/length` and the modules they use)
+
+MIT License. Copyright (c) 2019 Morgan Herlocker. https://github.com/Turfjs/turf. Distance from a point to a lane,
+lane corridors and areas (src/kernel/spatial.ts). `@turf/buffer` brings JSTS 2.7.2 through `@turf/jsts`
+(https://github.com/DenisCarriere/turf-jsts, dual-licensed EDL-1.0 or EPL-1.0; used here under the Eclipse
+Distribution License 1.0, a BSD-style licence) and d3-geo 2.0.2 (BSD 3-Clause, Copyright Mike Bostock). Loaded only
+with src/kernel/spatial.ts.
