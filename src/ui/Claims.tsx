@@ -4,6 +4,7 @@ import { useKernel } from '@/kernel/kernel';
 import { LOC, PARTY, MODE_LABEL } from '@/kernel/ref';
 import { ClaimSensors } from './Sensors';
 import { CLAIM_WARNING_HOURS, urgentClaims, KIND_LABEL, pendingClocks, evidenceFor, limitsFor, shortages, type ClaimKind, type ClaimState } from '@/kernel/claims';
+import { NotesPanel, takeFocus } from './Notes';
 import type { Ccy } from '@/kernel/orders';
 import type { ExceptionState, ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
@@ -20,8 +21,10 @@ const TONE: Record<string, string> = { Open: 'text-ink', 'Notice given': 'text-a
 export function Claims() {
   const k = useKernel();
   const ui = useUi();
-  const [sel, setSel] = useState<string | null>(null);
-  const [show, setShow] = useState<'open' | 'urgent' | 'all'>('open');
+  // opened from a mention in My work (#379): show that claim, whatever its status
+  const [focus] = useState(() => takeFocus('claim'));
+  const [sel, setSel] = useState<string | null>(focus);
+  const [show, setShow] = useState<'open' | 'urgent' | 'all'>(focus ? 'all' : 'open');
   const open = useMemo(() => k.claims.filter((x) => x.status === 'Open' || x.status === 'Notice given' || x.status === 'Filed'), [k.claims]);
   const dueSoon = useMemo(() => urgentClaims(k.claims, k.now), [k.claims, k.now]);
   const list = show === 'urgent' ? dueSoon : show === 'open' ? open : k.claims;
@@ -208,6 +211,7 @@ function ClaimPanel({ c, onShip, onClosed }: { c: ClaimState; onClosed: () => vo
           {c.status === 'Settled' ? `Settled ${day(c.settledAt!)}: ${money(c.recovered!, c.recoveredCcy!)} recovered (${inr(c.recoveredInr)}).` : `${c.status} ${day(c.closedAt!)}.`} {c.note}
         </p>
       )}
+      <NotesPanel target={{ kind: 'claim', id: c.id }} className="border-t border-line pt-3" />
     </div>
   );
 }

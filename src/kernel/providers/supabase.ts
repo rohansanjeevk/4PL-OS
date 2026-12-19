@@ -176,6 +176,16 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
   return {
     mode: 'shared',
     ...extra,
+    // the team's members, for @mentions in notes (#379): every member may read their team's memberships rows
+    async members() {
+      const { data, error } = await sb.from('memberships').select('user_id, role, display_name').eq('team_id', team);
+      if (error) throw storeError(error);
+      return (data ?? []).map((r) => ({
+        id: r.user_id as string,
+        name: ((r.display_name as string | null) ?? '').trim() || 'Team member',
+        role: r.role as 'viewer' | 'contributor' | 'admin',
+      }));
+    },
     pod: {
       async link(shipmentId, legSeq, hours) {
         const { data, error } = await sb.rpc('create_pod_link', { team, shipment: shipmentId, leg: legSeq, hours });
