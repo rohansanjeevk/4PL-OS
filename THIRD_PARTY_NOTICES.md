@@ -259,3 +259,14 @@ produced work; the sources are credited on the screen beside it.
   through the `seaport-data-js` package 2.0.0 (CC BY 4.0).
 - Time zones from each place's coordinates: timezone-boundary-builder (ODbL 1.0), through the `geo-tz` package
   8.1.11 (MIT).
+
+## qrcode-generator 1.4.4
+
+QR codes on carton and pallet labels (#390). Copyright (c) 2009 Kazuhiko Arase. MIT licence:
+https://github.com/kazuhikoarase/qrcode-generator/blob/master/LICENSE. "QR Code" is a registered trademark of
+DENSO WAVE INCORPORATED.
+
+## jsQR 1.4.0
+
+Reads QR codes from the camera or a photo where the browser has no BarcodeDetector (#390). Copyright 2017 Cosmo Wolfe.
+Apache License 2.0: https://github.com/cozmo/jsQR/blob/master/LICENSE. Loaded only when a label is read.

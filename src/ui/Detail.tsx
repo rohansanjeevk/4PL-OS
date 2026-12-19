@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { ShipmentLines } from './Stock';
 import { PromiseDates } from './PromiseDates';
 import { VerifyHistory } from './Integrity';
 import { Documents } from './Documents';
+const Pieces = lazy(() => import('./Pieces'));
 import { ShipmentInstructions } from './Instructions';
 import { DriverPod } from './DriverPod';
 import { ShipmentSensors } from './Sensors';
@@ -27,7 +28,7 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
   const k = useKernel();
   const live = k.shipments.get(id)!;
   const [asOf, setAsOf] = useState<number | null>(null);
-  const [tab, setTab] = useState<'timeline' | 'events' | 'documents'>('timeline');
+  const [tab, setTab] = useState<'timeline' | 'events' | 'documents' | 'pieces'>('timeline');
 
   const view = useMemo(() => {
     if (asOf == null) return { s: live, exc: k.exceptions.filter((x) => x.shipmentId === id) };
@@ -121,9 +122,9 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
       </div>
 
       <div className="flex gap-1 border-b border-line px-3 pt-1.5">
-        {(['timeline', 'documents', 'events'] as const).map((t) => (
+        {(['timeline', 'documents', 'pieces', 'events'] as const).map((t) => (
           <button key={t} onClick={() => setTab(t)} className={cx('-mb-px border-b-2 px-2 pb-1.5 text-[12.5px] capitalize', tab === t ? 'border-ink font-medium' : 'border-transparent text-muted hover:text-ink')}>
-            {t === 'events' ? `Event log (${s.events.length})` : t === 'documents' ? `Documents${(k.docs.get(s.id)?.length ?? 0) ? ` (${k.docs.get(s.id)!.length})` : ''}` : 'Timeline'}
+            {t === 'events' ? `Event log (${s.events.length})` : t === 'documents' ? `Documents${(k.docs.get(s.id)?.length ?? 0) ? ` (${k.docs.get(s.id)!.length})` : ''}` : t === 'pieces' ? 'Pieces' : 'Timeline'}
           </button>
         ))}
       </div>
@@ -150,7 +151,7 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
           </section>
         )}
         <ShipmentInstructions s={s} canWrite={asOf == null && k.canWrite} asOf={asOf} />
-        {tab === 'timeline' ? <Timeline s={s} now={asOf ?? k.now} canRecord={asOf == null && k.canWrite} /> : tab === 'documents' ? <Documents s={live} canWrite={asOf == null && k.canWrite} /> : (<>{asOf == null && <VerifyHistory s={live} />}<EventLog events={s.events} /></>)}
+        {tab === 'timeline' ? <Timeline s={s} now={asOf ?? k.now} canRecord={asOf == null && k.canWrite} /> : tab === 'documents' ? <Documents s={live} canWrite={asOf == null && k.canWrite} /> : tab === 'pieces' ? <Suspense fallback={<p className="text-[12.5px] text-muted">Loading…</p>}><Pieces s={live} canWrite={asOf == null && k.canWrite} /></Suspense> : (<>{asOf == null && <VerifyHistory s={live} />}<EventLog events={s.events} /></>)}
         {asOf == null && <PromiseDates s={s} />}
         <DriverPod s={s} live={asOf == null} />
         <ShipmentSensors s={s} live={asOf == null} now={asOf ?? k.now} />
