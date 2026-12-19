@@ -311,6 +311,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797672480-22d8` | `12af520` | 2026-12-19 | Place finder (#375); lanes the team defines and sheet import (#370, #371) |
 | `1797609108-da53` | `f934c74` | 2026-12-18 | Lanes map height (#366) |
 | `1797604283-03c4` | `8e2b3a2` | 2026-12-18 | Loose ends from the live AI run (#364) |
 | `1797602544-2ee6` | `11b4b34` | 2026-12-18 | Live AI fixes; first publish of changed files only (#6) |
