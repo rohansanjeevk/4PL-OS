@@ -8,6 +8,7 @@ import { Dnd } from './Dnd';
 import { ContractReader } from './ContractReader';
 import { Claims } from './Claims';
 import { CardTermsEditor, CardTermsText, DieselPrices } from './CardTerms';
+import { peekFocus } from './Notes';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, ModeIcon, Stat } from './bits';
@@ -37,7 +38,7 @@ const INV_TONE: Record<string, string> = { Clean: 'text-ok', Review: 'text-amber
 
 export function Audit() {
   const k = useKernel();
-  const [tab, setTab] = useState<Tab>('invoices');
+  const [tab, setTab] = useState<Tab>(() => (peekFocus('claim') ? 'claims' : 'invoices'));
   const review = k.invoices.filter((i) => i.status === 'Review').length;
   const dndHot = k.dnd.filter((b) => b.daysToCharge != null && b.daysToCharge <= 2).length;
   const draftsN = k.clientInvoices.filter((i) => i.status === 'draft').length;
