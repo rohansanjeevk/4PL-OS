@@ -294,3 +294,9 @@ lane corridors and areas (src/kernel/spatial.ts). `@turf/buffer` brings JSTS 2.7
 (https://github.com/DenisCarriere/turf-jsts, dual-licensed EDL-1.0 or EPL-1.0; used here under the Eclipse
 Distribution License 1.0, a BSD-style licence) and d3-geo 2.0.2 (BSD 3-Clause, Copyright Mike Bostock). Loaded only
 with src/kernel/spatial.ts.
+
+## Road network (src/assets/roads.gz.wasm, #458)
+
+India's motorways, trunk, primary and secondary roads, © OpenStreetMap contributors, available under the Open Database
+Licence 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), from the Geofabrik extract of 18 December 2026. The file
+is a derived database (junctions and road lengths) made by `scripts/gen-roads.mjs`; the same licence applies to it.
