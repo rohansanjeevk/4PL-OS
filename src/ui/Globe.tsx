@@ -16,6 +16,7 @@ import { SimTrigger, Spark, sevDot } from './RadarBits';
 import { useDemoCmd } from './demoBus';
 import { MEASURE, buildRows } from '@/kernel/metrics';
 import { HEAT_MEASURES, HEAT_NONE, HEAT_RAMP, MIN_LANE_N, laneHeat } from '@/kernel/laneheat';
+import { GlobeNews, NEWS_NAME, useWorldNews } from './GlobeNews';
 
 // sea lanes follow the route table's paths (#446), loaded with this screen
 setSeaPaths(SEA_PATHS);
@@ -44,6 +45,10 @@ export function Globe() {
   const [laneHover, setLaneHover] = useState<{ key: string; x: number; y: number } | null>(null);
   const [laneSel, setLaneSel] = useState<string | null>(null);
   const t = live ? k.now : k.now - offH * H;
+  // world news from GDELT (#534), on or off
+  const [newsOn, setNewsOn] = useState(true);
+  const [newsSel, setNewsSel] = useState<string | null>(null);
+  const news = useWorldNews();
 
   // --- scene lifecycle
   useEffect(() => {
@@ -143,6 +148,8 @@ export function Globe() {
   useEffect(() => sc.current?.setNetwork(netPos), [netPos]);
   useEffect(() => sc.current?.setPillars(pillars), [pillars]);
   useEffect(() => sc.current?.setRings(rings), [rings]);
+  useEffect(() => sc.current?.setNews(news.places.map((p) => ({ loc: p.placeId, n: p.n, spike: !!p.spike, sel: p.placeId === newsSel }))), [news.places, newsSel, fail]);
+  useEffect(() => sc.current?.showNews(newsOn), [newsOn, fail]);
   useEffect(() => sc.current?.setSun(t), [t]);
   // places the team adds or moves appear without a reload
   const placesKey = LOCATIONS.map((l) => `${l.id}:${l.lat}:${l.lon}`).join('|');
@@ -388,6 +395,12 @@ export function Globe() {
           <i className="inline-block h-3 w-[3px] rounded-sm bg-[#ffb648]" />
           Column height: delay being added at that place now
         </div>
+        {newsOn && news.places.length > 0 && (
+          <div className="flex items-center gap-1.5">
+            <i className="inline-block h-2.5 w-2.5 rounded-full border border-[#c9f4ff] shadow-[0_0_6px_#c9f4ff]" />
+            {NEWS_NAME}: news near the place (GDELT); taller beam, more news
+          </div>
+        )}
       </div>
 
       {/* time */}
@@ -466,6 +479,16 @@ export function Globe() {
             {inc.affected.length > 8 && <div className="text-[12px] text-muted">and {inc.affected.length - 8} more</div>}
           </div>
         )}
+        <GlobeNews
+          on={newsOn}
+          setOn={setNewsOn}
+          sel={newsSel}
+          pick={(p) => {
+            setNewsSel(p?.placeId ?? null);
+            const l = p && LOC[p.placeId];
+            if (l) sc.current?.flyTo(l.lat, l.lon, 2.6);
+          }}
+        />
         <div className="px-3 py-2">
           {showTrigger ? (
             <SimTrigger compact />
