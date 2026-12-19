@@ -67,6 +67,7 @@ the range is a 95% Wilson interval.
 | Carrier data quality | `dataQuality`: the late reporter must rank worst | Works | 20 of 20 | |
 | Documents | rule reader, then `mismatches` against the booking | Partly | 84%: weight, packages, container, HS code and value 100%; port 73% (#480); consignee 5% (#479) | 0 of 7,798 document sets |
 | Freight audit | `projectAudit` and `matchInvoices`; each planted line needs the right status or hold | Works | 97% (6,069 of 6,268); the misses are small overcharges under the fixed rupee tolerance (#483) | 8 of 47,417 clean invoices |
+| Prospect audit (#486) | the business's invoices, rate cards and shipments as a prospect's flat files, `auditProspect` (`tests/logic/prospecttest.ts`) | Works | 97% (96 of 99) from invoices and rate cards; 98% (128 of 131) with the shipment export; misses are #483 | 0 of 1,197 clean invoices |
 | GST on carrier invoices | tax line checked against the carrier's set-up and the GST rates | Works (after #478) | 100% (119) | |
 | TDS | `tdsRule` for each planted carrier | Works | 60 of 60 | |
 | Transporter status sheet | template detection, `resolve`; bad rows held, good rows postable | Partly | 89% (an address it cannot place is filled in silently, #482) | 0 of 1,058 rows |
