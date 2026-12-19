@@ -1,7 +1,7 @@
 // Freight audit dispute packs (#415): a flagged sample invoice opens a dispute with its evidence, what the OS does not
 // hold, a rule-based letter marked as practice data and the export; recording the dispute keeps the letter and what
 // was attached on the invoice. Building the pack and the missing list are checked in tests/logic/disputetest.ts.
-import { test, expect, loadDemo } from './fixtures';
+import { test, expect, loadDemo, sampleRateCards } from './fixtures';
 
 test('a flagged invoice gets a dispute pack, and the letter and attachments are recorded', async ({ app }) => {
   const { page } = app;
@@ -9,7 +9,7 @@ test('a flagged invoice gets a dispute pack, and the letter and attachments are 
   await loadDemo(app);
   await app.open('audit');
   await page.getByRole('button', { name: /^Rate cards/ }).click();
-  await page.getByRole('button', { name: 'Publish rate cards from current market quotes' }).click();
+  await sampleRateCards(page);
   await page.getByRole('button', { name: /^Invoices/ }).click();
   await page.getByRole('button', { name: 'Simulate carrier invoices' }).click();
   await page.getByRole('button', { name: 'To review' }).click();
