@@ -245,3 +245,17 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 The lanes map basemap (src/assets/basemap.ts, made by scripts/gen-basemap.mjs) is Natural Earth 1:110m land and
 country borders, which are in the public domain (https://www.naturalearthdata.com). The TopoJSON it is converted from
 comes from the world-atlas package, ISC License, Copyright 2013-2019 Michael Bostock.
+
+## Place list (`src/assets/places.gz.wasm`, made by `scripts/gen-places.mjs`, #375)
+
+The place finder in Network → Master data → Places searches a list derived from these sources. The list is a
+produced work; the sources are credited on the screen beside it.
+
+- Towns of 5,000 people and more: GeoNames (https://www.geonames.org), licensed CC BY 4.0, read through the
+  `all-the-cities` package 3.1.0 (MIT).
+- Airports with an IATA code: OpenFlights airport data (https://openflights.org/data), Open Database License
+  (ODbL 1.0), read through the `airport-codes` package 1.0.2 (ISC).
+- Seaports and their UN/LOCODE: NGA World Port Index (Pub. 150), a US Government work in the public domain, read
+  through the `seaport-data-js` package 2.0.0 (CC BY 4.0).
+- Time zones from each place's coordinates: timezone-boundary-builder (ODbL 1.0), through the `geo-tz` package
+  8.1.11 (MIT).
