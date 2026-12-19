@@ -12,7 +12,7 @@ test('a flagged invoice gets a dispute pack, and the letter and attachments are 
   await sampleRateCards(page);
   await page.getByRole('button', { name: /^Invoices/ }).click();
   await page.getByRole('button', { name: 'Simulate carrier invoices' }).click();
-  await page.getByRole('button', { name: 'To review' }).click();
+  await page.getByRole('button', { name: 'To review', exact: true }).click();
   // the sample invoices are seeded by hash: pick one the audit flagged over contract, whatever its number
   const flagged = page.locator('li button').filter({ hasText: 'over contract' }).first();
   await expect(flagged).toBeVisible({ timeout: 30_000 });
