@@ -210,6 +210,5 @@ got to in a comment.
 - Most scripts in `tests/logic` assert (they run under Vitest); the rest are diagnostics that print. The browser
   tests cover loading, every app, the guided demo, the process map and each screen built since; the older
   `smoke.py`–`smoke15.py` and `smoke22.py` walk-throughs still print rather than assert (#76 ported the others).
-- A client's contract sets its own late allowances, proof-of-delivery hours and on-time target (#126); the times to acknowledge and resolve an exception are still per client tier.
 - Client billing: an approved invoice or credit note is not sent anywhere.
 - `src/components/ui/` is unused shadcn scaffolding; the apps use `src/ui/bits.tsx`.

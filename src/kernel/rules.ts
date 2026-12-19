@@ -1,6 +1,6 @@
 import type { ExceptionState, KernelEvent, Mode, Severity, ShipmentState } from './types';
 import { CLIENT, LOC, MILESTONE_LABEL } from './ref';
-import { CLIENT_PROFILES, MODE_SLA, clientLateH, legSla, podHours, shipLaneOverride } from './sla';
+import { exceptionHours, MODE_SLA, clientLateH, legSla, podHours, shipLaneOverride } from './sla';
 import { H } from './ids';
 import { active } from './config';
 import { SENSOR_RULE, SENSOR_RULE_NAME, sensorHits, type SensorMetric } from './sensors';
@@ -226,6 +226,11 @@ export function excId(shipmentId: string, rule: string, legSeq: number) {
   return `exc:${shipmentId}:${rule}:${legSeq}`;
 }
 
+function deadlines(clientId: string, severity: Severity, opened: number) {
+  const { ackH, resolveH, clockSource } = exceptionHours(clientId, CLIENT[clientId]?.sla ?? 'standard', severity);
+  return { ackDueAt: opened + ackH * H, resolveDueAt: opened + resolveH * H, clockSource };
+}
+
 export function deriveExceptions(
   shipments: Map<string, ShipmentState>,
   events: KernelEvent[],
@@ -246,7 +251,6 @@ export function deriveExceptions(
   }
   const out = new Map<string, ExceptionState>();
   for (const s of shipments.values()) {
-    const profile = CLIENT_PROFILES[CLIENT[s.plan.clientId]?.sla ?? 'standard'];
     for (const r of RULES) {
       for (const h of r.evaluate(s, t)) {
         const id = excId(s.id, r.id, h.legSeq);
@@ -262,8 +266,7 @@ export function deriveExceptions(
           severity: h.severity,
           legSeq: h.legSeq,
           openedAt: opened,
-          ackDueAt: opened + profile.ackH[h.severity] * H,
-          resolveDueAt: opened + profile.resolveH[h.severity] * H,
+          ...deadlines(s.plan.clientId, h.severity, opened),
           state: 'open',
           comments: [],
         });
@@ -273,11 +276,10 @@ export function deriveExceptions(
   for (const x of extra) {
     const s = shipments.get(x.shipmentId);
     if (!s) continue;
-    const profile = CLIENT_PROFILES[CLIENT[s.plan.clientId]?.sla ?? 'standard'];
     const h = x.hit;
     const id = excId(s.id, x.rule, h.legSeq);
     if (out.has(id)) continue;
-    out.set(id, { id, shipmentId: s.id, rule: x.rule, title: h.title, detail: h.detail, severity: h.severity, legSeq: h.legSeq, openedAt: h.openedAt, ackDueAt: h.openedAt + profile.ackH[h.severity] * H, resolveDueAt: h.openedAt + profile.resolveH[h.severity] * H, state: 'open', comments: [] });
+    out.set(id, { id, shipmentId: s.id, rule: x.rule, title: h.title, detail: h.detail, severity: h.severity, legSeq: h.legSeq, openedAt: h.openedAt, ...deadlines(s.plan.clientId, h.severity, h.openedAt), state: 'open', comments: [] });
   }
   // exceptions people worked on whose condition has since cleared stay visible as "cleared"
   for (const [id, evs] of flow) {
