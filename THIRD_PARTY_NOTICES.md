@@ -240,6 +240,16 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+## Sea route table (`src/assets/seakm.ts`, `src/assets/seapaths.ts`, made by `scripts/gen-searoutes.mjs`, #446)
+
+Sailing distances and simplified paths between 52 ports, computed offline on the maritime network of Eurostat SeaRoute
+(https://github.com/eurostat/searoute, European Union Public Licence 1.2), which is based on Oak Ridge National
+Laboratory's CTA Transportation Network Group Global Shipping Lane Network. The network was read from the densified
+copy in the searoute-js package 0.1.0 (MIT, https://github.com/johnx25bd/searoute). The network itself is not in this
+repository or the app: only the distances and paths computed from it, straightened against Natural Earth 1:110m land
+(public domain). The README of searoute-js says its routes are for realistic-looking maps, "not for routing purposes";
+here they give planning distances for emissions and the globe, never navigation.
+
 ## Natural Earth (via world-atlas 2.0.2)
 
 The lanes map basemap (src/assets/basemap.ts, made by scripts/gen-basemap.mjs) is Natural Earth 1:110m land and
@@ -270,3 +280,17 @@ DENSO WAVE INCORPORATED.
 
 Reads QR codes from the camera or a photo where the browser has no BarcodeDetector (#390). Copyright 2017 Cosmo Wolfe.
 Apache License 2.0: https://github.com/cozmo/jsQR/blob/master/LICENSE. Loaded only when a label is read.
+
+## H3 4.5.0 (`h3-js`)
+
+Apache License 2.0. Copyright Uber Technologies, Inc. https://github.com/uber/h3-js (the JavaScript build of
+https://github.com/uber/h3, Apache License 2.0). Hexagon cells for lanes, areas and the Lanes map's hexagon layer
+(src/kernel/spatial.ts). Loaded only when that file is.
+
+## Turf.js 7.5.1 (`@turf/helpers`, `@turf/point-to-line-distance`, `@turf/boolean-point-in-polygon`, `@turf/buffer`, `@turf/circle`, `@turf/line-chunk`, `@turf/length` and the modules they use)
+
+MIT License. Copyright (c) 2019 Morgan Herlocker. https://github.com/Turfjs/turf. Distance from a point to a lane,
+lane corridors and areas (src/kernel/spatial.ts). `@turf/buffer` brings JSTS 2.7.2 through `@turf/jsts`
+(https://github.com/DenisCarriere/turf-jsts, dual-licensed EDL-1.0 or EPL-1.0; used here under the Eclipse
+Distribution License 1.0, a BSD-style licence) and d3-geo 2.0.2 (BSD 3-Clause, Copyright Mike Bostock). Loaded only
+with src/kernel/spatial.ts.

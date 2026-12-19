@@ -1,12 +1,12 @@
 // Carbon accounting for freight, following the structure of ISO 14083 and the GLEC Framework:
 // each transport leg is tonne-km x a well-to-wheel emission intensity for its mode, plus a handling
-// amount for each hub the cargo passes through. Distances: sea legs use the actual sailing route,
+// amount for each hub the cargo passes through. Distances: sea legs use the sailing route (searoutes.ts seaLeg),
 // air legs the great-circle distance plus 95 km, road legs the road distance.
 // The intensities below are INDICATIVE PLACEHOLDERS in the range the industry publishes, not official
 // defaults: replace them with the current GLEC default values or, better, carriers' primary data.
 import type { LegState, Mode, ShipmentState } from './types';
 import { LOC, PARTY } from './ref';
-import { route } from './geo';
+import { seaLeg, type SeaSource } from './searoutes';
 import { distanceKm } from './sim';
 import { profileLabel } from './lanes';
 import { hash } from './ids';
@@ -26,7 +26,7 @@ export function carrierIndex(partyId: string): number {
 }
 export function legKm(mode: Mode, from: string, to: string): number {
   if (mode === 'warehouse' || from === to) return 0;
-  if (mode === 'ocean') return route(from, to, 'ocean').length * EARTH_KM;
+  if (mode === 'ocean') return seaLeg(from, to).km;
   if (mode === 'air') {
     const A = LOC[from],
       B = LOC[to];
@@ -44,15 +44,18 @@ export interface LegCo2 {
   kg: number;
   transportKg: number;
   hubKg: number;
+  /** for a sea leg, where its distance comes from (searoutes.ts) */
+  seaSource?: SeaSource;
 }
 /** emissions of moving `weightKg` over one leg with one carrier */
-export function quoteCo2(partyId: string, mode: Mode, from: string, to: string, weightKg: number, dwellDays = 0, express = false): { km: number; tkm: number; kg: number; transportKg: number; hubKg: number } {
+export function quoteCo2(partyId: string, mode: Mode, from: string, to: string, weightKg: number, dwellDays = 0, express = false): { km: number; tkm: number; kg: number; transportKg: number; hubKg: number; seaSource?: SeaSource } {
   const t = weightKg / 1000;
   const km = legKm(mode, from, to);
   const tkm = t * km;
   const transportKg = mode === 'warehouse' ? 0 : (tkm * INTENSITY[mode] * carrierIndex(partyId) * (express ? 1 + EXPRESS_UPLIFT : 1)) / 1000;
   const hubKg = mode === 'warehouse' ? t * WAREHOUSE_KG_PER_T_DAY * dwellDays : mode === 'road' ? 0 : t * HUB_KG_PER_T * 2; // loaded and discharged
-  return { km: Math.round(km), tkm: Math.round(tkm), kg: +(transportKg + hubKg).toFixed(1), transportKg: +transportKg.toFixed(1), hubKg: +hubKg.toFixed(1) };
+  const out = { km: Math.round(km), tkm: Math.round(tkm), kg: +(transportKg + hubKg).toFixed(1), transportKg: +transportKg.toFixed(1), hubKg: +hubKg.toFixed(1) };
+  return mode === 'ocean' && from !== to ? { ...out, seaSource: seaLeg(from, to).source } : out;
 }
 export function legCo2(s: ShipmentState, l: LegState): LegCo2 {
   const dwell = l.mode === 'warehouse' ? Math.max(0, (l.milestones[l.milestones.length - 1].plannedAt - l.milestones[0].plannedAt) / 864e5) : 0;

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { GlobeScene, type Head, type LabelOut, type Pillar, type Ring, type Tone } from './globe/scene';
-import { route, whereIs, type Route } from '@/kernel/geo';
+import { route, setSeaPaths, whereIs, type Route } from '@/kernel/geo';
+import { SEA_PATHS } from '@/assets/seapaths';
 import { project } from '@/kernel/projector';
 import { computeRadar, type Incident, type RadarState } from '@/kernel/radar';
 import { allLanes } from '@/kernel/lanes';
@@ -15,6 +16,9 @@ import { SimTrigger, Spark, sevDot } from './RadarBits';
 import { useDemoCmd } from './demoBus';
 import { MEASURE, buildRows } from '@/kernel/metrics';
 import { HEAT_MEASURES, HEAT_NONE, HEAT_RAMP, MIN_LANE_N, laneHeat } from '@/kernel/laneheat';
+
+// sea lanes follow the route table's paths (#446), loaded with this screen
+setSeaPaths(SEA_PATHS);
 
 const H = 3600_000;
 const SPAN_H = 14 * 24;
