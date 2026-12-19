@@ -18,6 +18,8 @@ import { FX_SAMPLE, fxRate, type Ccy } from '@/kernel/orders';
 import { CLIENT, LOC, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
 import { connectorsHere, GMAIL_ONLY_IN_CLAUDE, AiError, draftDispute, gmailCreateDraft } from '@/kernel/ai';
 import { hash } from '@/kernel/ids';
+import { SIM_NOTE, buildPack, disputeRecord, flaggedLines, keptPassages, letterProblem, ruleLetter } from '@/kernel/dispute';
+import { PackEvidence, PackExport } from './DisputePack';
 import { invoicesMatched } from '@/kernel/metrics';
 import { abs, day, rel } from './format';
 
@@ -420,7 +422,36 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
             <div className="font-medium">
               Disputed {money(inv.dispute.amount, inv.ccy)} · {k.nameOf(inv.dispute.by)} · {abs(inv.dispute.at)}
             </div>
-            <div className="mt-1 whitespace-pre-wrap text-muted">{inv.dispute.note}</div>
+            {inv.dispute.letter ? (
+              <details className="mt-1" data-testid="dispute-recorded">
+                <summary className="cursor-pointer text-muted">
+                  Letter {inv.dispute.letter.by === 'claude' ? 'drafted with Claude' : 'drafted by the rules'} · {inv.dispute.attached?.length ?? 0} item{inv.dispute.attached?.length === 1 ? '' : 's'} attached · {inv.dispute.missing?.length ?? 0} not held
+                </summary>
+                <div className="mt-1 font-medium">{inv.dispute.letter.subject}</div>
+                <div className="mt-1 whitespace-pre-wrap text-muted">{inv.dispute.letter.body}</div>
+                {!!inv.dispute.attached?.length && (
+                  <ul className="mt-1 list-disc pl-5">
+                    {inv.dispute.attached.map((a, i) => (
+                      <li key={i}>
+                        {a.label}
+                        {a.sha256 ? <span className="mono text-muted"> · SHA-256 {a.sha256.slice(0, 12)}…</span> : null}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {!!inv.dispute.missing?.length && (
+                  <ul className="mt-1 list-disc pl-5 text-amber">
+                    {inv.dispute.missing.map((m, i) => (
+                      <li key={i}>
+                        Not held, line {m.line}: {m.what}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </details>
+            ) : (
+              <div className="mt-1 whitespace-pre-wrap text-muted">{inv.dispute.note}</div>
+            )}
           </div>
         )}
       </div>
@@ -468,12 +499,17 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
 
 function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => void }) {
   const k = useKernel();
-  const flagged = inv.matches.filter((m) => m.status === 'over' || m.status === 'included' || m.status === 'unexpected' || m.status === 'duplicate');
+  const flagged = flaggedLines(inv);
   const amount = flagged.reduce((a, m) => a + Math.max(0, m.variance), 0);
-  const [subject, setSubject] = useState(`Dispute: invoice ${inv.number}`);
-  const [body, setBody] = useState(
-    `We have reviewed invoice ${inv.number} against our contract and shipment records and are disputing the following:\n\n${flagged.map((m) => `- ${m.description} (${m.ref}): billed ${money(m.amount, inv.ccy)}, payable ${money(m.expected ?? 0, inv.ccy)}. ${m.why}.`).join('\n')}\n\nTotal in dispute: ${money(amount, inv.ccy)}. The undisputed balance will be processed as normal. Please send a credit note or supporting documents within 7 days.\n\nRegards,\n[Your name]`,
+  // the dispute pack (#415): the evidence for each flagged line, from the record only
+  const pack = useMemo(
+    () => buildPack(inv, { shipments: k.shipments, cards: k.rateCards, contractFor: k.contractFor, gates: k.dockGates, simulated: k.workspace !== 'live' || inv.source === 'sim' }),
+    [inv, k.shipments, k.rateCards, k.contractFor, k.dockGates, k.workspace],
   );
+  const rules = useMemo(() => ruleLetter(pack), [pack]);
+  const [subject, setSubject] = useState(rules.subject);
+  const [body, setBody] = useState(rules.body);
+  const [by, setBy] = useState<'rules' | 'claude'>('rules');
   const [to, setTo] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; t: string; url?: string } | null>(null);
@@ -491,9 +527,23 @@ function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => voi
               setBusy('Claude is drafting…');
               setMsg(null);
               try {
-                const r = await draftDispute({ carrier: PARTY[inv.partyId]?.name ?? inv.partyId, invoiceNo: inv.number, invoiceDate: day(inv.date), ccy: inv.ccy, total: money(amount, inv.ccy), lines: flagged.map((m) => ({ description: m.description, ref: m.ref, billed: money(m.amount, inv.ccy), expected: money(m.expected ?? 0, inv.ccy), reason: m.why })) });
-                setSubject(r.subject);
-                setBody(r.body);
+                const r = await draftDispute({
+                  carrier: PARTY[inv.partyId]?.name ?? inv.partyId,
+                  invoiceNo: inv.number,
+                  invoiceDate: day(inv.date),
+                  ccy: inv.ccy,
+                  total: money(amount, inv.ccy),
+                  lines: flagged.map((m) => ({ description: m.description, ref: m.ref, billed: money(m.amount, inv.ccy), expected: money(m.expected ?? 0, inv.ccy), reason: m.why })),
+                  pack: { letter: rules.body, passages: [...new Set(pack.lines.map((l) => l.passage?.text).filter((x): x is string => !!x))], simNote: pack.simulated ? SIM_NOTE : undefined },
+                });
+                // a draft that drops or changes a passage, or brings in a new figure, is refused (#415)
+                const bad = letterProblem(pack, r.body);
+                if (bad) setMsg({ ok: false, t: bad });
+                else {
+                  setSubject(r.subject);
+                  setBody(r.body);
+                  setBy('claude');
+                }
               } catch (e) {
                 setMsg({ ok: false, t: e instanceof AiError ? e.message : 'Drafting failed.' });
               } finally {
@@ -503,11 +553,18 @@ function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => voi
           >
             Rewrite with Claude
           </Btn>
+          {by === 'claude' && (
+            <Btn disabled={!!busy} onClick={() => (setSubject(rules.subject), setBody(rules.body), setBy('rules'))}>
+              Back to the rule-based letter
+            </Btn>
+          )}
           {busy && <span className="text-muted">{busy}</span>}
         </div>
+        <PackEvidence pack={pack} />
         <input value={to} onChange={(e) => setTo(e.target.value)} placeholder="To: carrier billing email (optional, for a Gmail draft)" className={cx(field, 'h-8')} aria-label="To" />
         <input value={subject} onChange={(e) => setSubject(e.target.value)} className={cx(field, 'h-8 font-medium')} aria-label="Subject" />
-        <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={12} className={cx(field, 'py-2')} aria-label="Dispute text" />
+        <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={14} className={cx(field, 'py-2')} aria-label="Dispute text" />
+        <PackExport pack={pack} letter={{ subject, body }} />
         {msg && (
           <div className={msg.ok ? 'text-ok' : 'text-red'}>
             {msg.t}{' '}
@@ -520,7 +577,7 @@ function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => voi
         )}
       </div>
       <div className="flex flex-wrap gap-2 border-t border-line px-4 py-2.5">
-        <Btn kind="solid" disabled={!!busy || !k.canWrite} onClick={async () => { await k.disputeInvoice(inv, flagged.map((m) => m.n), +amount.toFixed(2), body); onClose(); }}>
+        <Btn kind="solid" disabled={!!busy || !k.canWrite} onClick={async () => { await k.disputeInvoice(inv, flagged.map((m) => m.n), +amount.toFixed(2), body, disputeRecord(pack, { subject, body, by })); onClose(); }}>
           Record dispute
         </Btn>
         <Btn
@@ -948,7 +1005,8 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
                     setBusy(true);
                     setErr(null);
                     try {
-                      await k.publishCards([{ ...draft, version: c.version + 1 }]);
+                      // a passage whose term was edited no longer says what the card says (#415)
+                      await k.publishCards([{ ...draft, version: c.version + 1, passages: keptPassages(c, draft) }]);
                       onEdit();
                     } catch (e) {
                       setErr(e instanceof Error ? e.message : String(e));
