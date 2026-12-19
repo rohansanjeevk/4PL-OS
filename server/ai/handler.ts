@@ -50,8 +50,10 @@ const JSON_SYSTEM =
 const TEXT_SYSTEM = 'Follow the request exactly. Use only the facts it gives; do not invent numbers, names or causes.';
 
 const reply = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
-const fail = (status: number, code: string, message = code) => reply(status, { code, message });
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+/** Keys never travel back to the browser, even inside an upstream error message (#487). */
+export const redact = (s: string) => s.replace(/sk-(?:ant-|or-)?[A-Za-z0-9_-]{16,}/g, '[redacted]').replace(/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, '[redacted]');
+const fail = (status: number, code: string, message = code) => reply(status, { code, message: redact(message) });
 
 export const enabled = (env: Env) => !!(env.ANTHROPIC_API_KEY && env.SUPABASE_URL && env.SUPABASE_PUBLISHABLE_KEY && env.SUPABASE_SERVICE_ROLE_KEY);
 

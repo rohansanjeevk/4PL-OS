@@ -1,6 +1,6 @@
 // Supabase provider behind the Backend seam (src/kernel/store.ts): the team's documents in Postgres,
 // with roles enforced by row-level security (supabase/migrations). Used by the standalone app when the
-// build carries a Supabase config (window.__BACKEND, written by scripts/inject-config.mjs); never in the
+// build carries a Supabase config (window.__BACKEND, written to /backend-config.js by vite.config.ts); never in the
 // Claude artifact, which keeps its own shared store.
 //
 // The project URL and publishable (anon) key are public by design: row-level security is the guard.

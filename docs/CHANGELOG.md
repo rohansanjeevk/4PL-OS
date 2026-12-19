@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Security scans in CI and security headers (#487, part 1) (2026-12-19, cloud)
+
+A new Security workflow runs on every pull request, on main and weekly: a secret scan (gitleaks), a dependency audit (high and critical fail), a check that no secret reaches the standalone build (`scripts/check-build-secrets.mjs`) and CodeQL static analysis. None is a required check yet. Dependabot proposes grouped updates weekly. The standalone build now writes `dist/_headers`: HSTS, nosniff, no framing, no referrer, a permissions policy, and a Content-Security-Policy that refuses inline scripts, eval and outside hosts (report-only for now; `ENFORCE_CSP` in `scripts/security-headers.mjs` turns it on after a check of the preview). To make that possible the Supabase settings load from `/backend-config.js` and the preview marker from `deploy-marker.js` instead of inline scripts. The sandbox refuses module code that uses `import()`, the Claude proxy redacts keys from error messages and sends nosniff, and the unused `html-inline` package (two critical advisories through `minimist`) is gone. Test: `tests/logic/securityheaderstest.ts`.
+
 ## Item custody records (#422)
 
 Shipment → Documents → Item custody shows each leg, proof references, missing evidence, sensor readings and estimated emissions for the shipment carrying the selected line. Save a client JSON or print to PDF. Admins can verify a separate auditor bundle against that client copy using the existing log checker.
