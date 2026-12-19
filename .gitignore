@@ -46,3 +46,4 @@ supabase/functions/team/team.mjs
 
 # the document readers' files, copied from node_modules by scripts/vendor.mjs (#314)
 /public/vendor/
+__pycache__/

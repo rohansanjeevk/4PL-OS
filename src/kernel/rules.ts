@@ -32,6 +32,7 @@ export const DERIVED_RULES: { id: string; name: string }[] = [
   { id: 'FREE_TIME', name: 'Container free time' },
   { id: 'DOC_MISMATCH', name: 'Document differs from the booking' },
   { id: 'PIECES_SHORT', name: 'Pieces missing at a hand-over' },
+  { id: 'SUPPLIER_RISK', name: 'Disruption at a supplier up the chain' },
 ];
 export const ruleName = (id: string): string => RULES.find((r) => r.id === id)?.name ?? DERIVED_RULES.find((r) => r.id === id)?.name ?? id;
 

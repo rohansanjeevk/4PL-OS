@@ -1,7 +1,7 @@
 import { DocksView } from './Docks';
 import { PartnersView } from './Partners';
 import { WarehouseView } from './Warehouse';
-import { LaneMap, Loading } from './screens';
+import { LaneMap, Loading, SupplierRisk } from './screens';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
@@ -201,7 +201,7 @@ function MapSvg({ box, active, exc, onPick, onHover, now }: { box: Box; active: 
 
 export function Network() {
   const k = useKernel();
-  const [tab, setTab] = useState<'map' | 'lanes' | 'master' | 'docks' | 'partners' | 'warehouse'>('map');
+  const [tab, setTab] = useState<'map' | 'lanes' | 'master' | 'docks' | 'partners' | 'warehouse' | 'suppliers'>('map');
   const added = k.customRef.clients.length + k.customRef.parties.length + k.customRef.locations.length + k.customRef.lanes.length;
   return (
     <div className="flex h-full flex-col">
@@ -214,6 +214,7 @@ export function Network() {
             ['docks', 'Docks'],
             ['warehouse', 'Warehouse twin'],
             ['partners', `Partners${k.blockedCarriers.size ? ` (${k.blockedCarriers.size} blocked)` : ''}`],
+            ['suppliers', `Supplier risk${k.supplyRisk.lines.length ? ` (${k.supplyRisk.lines.length} lines)` : ''}`],
           ] as const
         ).map(([id, label]) => (
           <button key={id} onClick={() => setTab(id)} className={cx('-mb-px rounded-t-[4px] border border-b-0 px-3 py-1', tab === id ? 'border-line bg-panel font-semibold' : 'border-transparent text-muted hover:text-ink')}>
@@ -221,7 +222,7 @@ export function Network() {
           </button>
         ))}
       </div>
-      <div className="min-h-0 flex-1">{tab === 'map' ? <NetworkMap /> : tab === 'lanes' ? <Loading><LaneMap /></Loading> : tab === 'docks' ? <DocksView /> : tab === 'partners' ? <PartnersView /> : tab === 'warehouse' ? <WarehouseView /> : <MasterData />}</div>
+      <div className="min-h-0 flex-1">{tab === 'map' ? <NetworkMap /> : tab === 'lanes' ? <Loading><LaneMap /></Loading> : tab === 'docks' ? <DocksView /> : tab === 'partners' ? <PartnersView /> : tab === 'suppliers' ? <Loading><SupplierRisk /></Loading> : tab === 'warehouse' ? <WarehouseView /> : <MasterData />}</div>
     </div>
   );
 }
