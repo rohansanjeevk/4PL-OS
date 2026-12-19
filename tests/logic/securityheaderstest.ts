@@ -11,7 +11,7 @@ const dir = (name: string) => csp.split('; ').find((d) => d.startsWith(name + ' 
 
 ok('script-src allows only our own files and WebAssembly', dir('script-src') === "script-src 'self' 'wasm-unsafe-eval'", dir('script-src'));
 ok('no inline script or eval is allowed', !/'unsafe-inline'|'unsafe-eval'/.test(dir('script-src')));
-ok('connect-src names the Supabase project over https and wss', dir('connect-src').includes(SB) && dir('connect-src').includes('wss://abcdefgh.supabase.co'));
+ok('connect-src names the Supabase project over https and wss', dir('connect-src').split(' ').includes(SB) && dir('connect-src').split(' ').includes('wss://abcdefgh.supabase.co'));
 ok('the app cannot be framed', csp.includes("frame-ancestors 'none'"));
 ok('no plugins and no base tag', csp.includes("object-src 'none'") && csp.includes("base-uri 'none'"));
 ok('a build without Supabase connects only to itself', !contentSecurityPolicy(undefined).includes('supabase'));
