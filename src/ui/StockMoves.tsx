@@ -62,7 +62,9 @@ export function useStockMoves(inv: Inventory, now: number) {
 
 /** How each item at risk was weighed: every option with its expected cost, its range and what it rests on. */
 export function StockComparison({ plans, windowD }: { plans: ItemPlan[]; windowD: number }) {
+  const k = useKernel();
   if (!plans.length) return null;
+  const unpriced = k.rateCards.size === 0 && plans.some((p) => p.options.some((o) => o.kind === 'transfer' && o.notCosted));
   const moves = plans.filter((p) => p.action).length;
   return (
     <details className="mt-3 max-w-[1100px]" data-testid="inv-weighed">
@@ -73,6 +75,7 @@ export function StockComparison({ plans, windowD }: { plans: ItemPlan[]; windowD
         <Def name={OTHER_DEFINITIONS.transferCost.name} text={OTHER_DEFINITIONS.transferCost.definition} />
         <span>Every cost here is an estimate on the stated assumptions; the measured cost of one shipment on a route is shown apart and never added in.</span>
       </div>
+      {unpriced && <p className="mt-1 text-[12px] text-amber">No rate cards are published, so no shipment between sites is priced and transfers cannot be costed. {k.canSimulate ? 'Publish the sample rate cards in Freight audit to cost them.' : 'Add your contracted rates in Freight audit.'}</p>}
       {plans.map((p) => (
         <div key={p.p.key} className="mt-2 border-t border-line2 pt-1.5">
           <div className="flex flex-wrap items-baseline gap-x-3">
@@ -192,11 +195,11 @@ export function StockMoveSettings({ setup, owner }: { setup: TransferSetup; owne
         </label>
         <label className="flex flex-col gap-0.5">
           <span className="text-[11.5px] text-muted">Risk window, days</span>
-          <input className={input} aria-label="Risk window, days" value={pf.minCoverD} disabled={!k.isAdmin} onChange={(e) => setPlan({ ...pf, minCoverD: e.target.value })} />
+          <input className={input} aria-label="Risk window, days" value={pf.minCoverD} disabled={!k.isAdmin || !k.canWrite} onChange={(e) => setPlan({ ...pf, minCoverD: e.target.value })} />
         </label>
         <label className="flex flex-col gap-0.5">
           <span className="text-[11.5px] text-muted">Target cover, days</span>
-          <input className={input} aria-label="Target cover, days" value={pf.targetCoverD} disabled={!k.isAdmin} onChange={(e) => setPlan({ ...pf, targetCoverD: e.target.value })} />
+          <input className={input} aria-label="Target cover, days" value={pf.targetCoverD} disabled={!k.isAdmin || !k.canWrite} onChange={(e) => setPlan({ ...pf, targetCoverD: e.target.value })} />
         </label>
         <Btn kind="line" disabled={!k.isAdmin || !k.canWrite || !plan} onClick={() => savePlan({ minCoverD: Number(pf.minCoverD), targetCoverD: Number(pf.targetCoverD) })}>
           Save days

@@ -122,6 +122,9 @@ const r = routeCosts(ships, now - 180 * D, now, (s) => (s.id === 'c' ? null : 30
 const bg = r.get('BHW>GGN')!;
 ok('a route is measured from deliveries between the two sites in the window', bg.shipments === 3 && bg.transitD[1] === 3 && Math.abs(bg.transitD[0] - 2.2) < 1e-9 && bg.unitsPerShipment === 400);
 ok('only shipments with every leg priced count toward its cost', bg.priced === 2 && bg.costInr![1] === 30000 && r.get('CHN>BLR')!.priced === 1);
+const wh = ship('w', 'BHW', 'GGN', 2, 400);
+wh.legs = [{ seq: 0, mode: 'warehouse', milestones: [{ plannedAt: wh.actualDelivery - 6 * D, act: wh.actualDelivery - 6 * D }, { plannedAt: wh.actualDelivery - 2 * D, act: wh.actualDelivery - 2 * D }] }, ...wh.legs];
+ok('a warehouse stay before the first leg that moves is not counted as transit', routeCosts([wh], now - 180 * D, now, () => 1).get('BHW>GGN')!.transitD[1] === 2);
 ok('hours become days', Math.abs(routeCosts([ship('f', 'BHW', 'GGN', 0.5, 10)], now - 180 * D, now, () => 1).get('BHW>GGN')!.transitD[1] - 12 * H / D) < 1e-9);
 ok('the figure is defined once, in metrics', /weighed by cost/i.test(OTHER_DEFINITIONS.transferCost.name) && /never added in/.test(OTHER_DEFINITIONS.transferCost.definition));
 done();

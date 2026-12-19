@@ -17,7 +17,8 @@
 //                 assumptions entered per client or item, with a labelled default where nothing is entered
 //   transfer      from a site holding more than the target cover of its own use (same country unless an admin
 //                 allows cross-border transfers). Its cost and transit come from delivered shipments between the
-//                 two sites over the last 180 days: the median cost of a shipment (10th to 90th percentile) times
+//                 two sites over the last 180 days (transit from the first leg that moves, so a warehouse stay
+//                 before it is left out): the median cost of a shipment (10th to 90th percentile) times
 //                 the trucks the quantity needs at the median units a shipment carried. With fewer than 3 priced
 //                 deliveries it is not costed and never suggested. A cross-border transfer adds duty on the
 //                 value of the goods from the duty table (landed cost, #103); with no duty rate, no HS code or no
@@ -163,7 +164,9 @@ export function routeCosts(ships: Iterable<ShipmentState>, since: number, now: n
   const acc = new Map<string, { t: number[]; c: number[]; u: number[] }>();
   for (const s of ships) {
     if (s.actualDelivery == null || s.actualDelivery < since || s.actualDelivery >= now || s.plan.origin === s.plan.destination) continue;
-    const t = doorToDoorD(s);
+    // door to door from the first leg that moves: a warehouse stay before it is not transit
+    const moving = s.legs.find((l) => l.mode !== 'warehouse');
+    const t = moving && moving !== s.legs[0] ? doorToDoorD({ ...s, legs: s.legs.slice(s.legs.indexOf(moving)) }) : doorToDoorD(s);
     if (t == null || t < 0) continue;
     const k = routeKey(s.plan.origin, s.plan.destination);
     const a = acc.get(k) ?? { t: [], c: [], u: [] };
