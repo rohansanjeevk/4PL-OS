@@ -11,7 +11,7 @@ The nightly test run found sheets the importers could not read. Order sheets now
 
 ## Academy: hands-on lessons with checked steps, progress and badges (#542) (2026-12-19, artifact session)
 
-Closes #542. An **Academy**, opened from the top bar (route `#academy`) and from the end of the "Running the day"
+Published artifact version: `1797705913-322d` (with #547). Closes #542. An **Academy**, opened from the top bar (route `#academy`) and from the end of the "Running the day"
 tour: tracks of lessons, each opening with why it matters in plain words, then short hands-on steps with a hint and
 "Show me" (opens the screen, the practice shipment or its exception, and rings the control, reusing the guide's
 pointing). A step ticks only when a check over what the learner really did since the lesson began passes, or when

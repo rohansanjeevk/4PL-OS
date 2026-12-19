@@ -366,6 +366,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797705913-322d` | `6cdec40` | 2026-12-20 | Academy with the First day track (#542); know-how from experienced users (#547); road regions ready to build (#548) |
 | `1797702923-217c` | `cfe5125` | 2026-12-19 | Routed road km everywhere road distance is used (#536); World pulse on the Globe (#532, #534) |
 | `1797700969-a449` | `5854d61` | 2026-12-19 | Road network from OpenStreetMap for trip planning (#458) |
 | `1797697226-5ede` | `22f777c` | 2026-12-19 | Product master (#462), accounting export (#386), own market index (#405), and the other slices merged since `1797678060-0e3b` |
