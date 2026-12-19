@@ -77,6 +77,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `mforecast.ts` | Forecasts for every measure: weekly values from the catalogue, the level of the last 6 weeks, ranges from the method's past errors at each horizon, coverage |
 | `kernel/mtargets.ts` | Targets on any measure and their standing from `mforecast.forecast` |
 | `kernel/spend.ts` | Freight spend from approved carrier invoices, leakage, and the typed-in market benchmark |
+| `kernel/ownindex.ts` | The own market index (#405): prices from tender bids, accepted load tenders and approved invoices' base freight, per lane, unit and ISO week, as medians with ranges; thin weeks marked; offered to `benchmark()` as "Own index (team prices)" |
 | `kernel/peers.ts` | Percentiles among like-for-like peers, with ranges |
 | `kernel/kpitree.ts` | The KPI tree: top measures broken down by mode, carrier, lane, stage and charge |
 | `kernel/sqlmini.ts`, `kernel/sqltables.ts` | The workbench: a read-only SQL engine and the tables it reads, by role |

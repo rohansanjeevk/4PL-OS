@@ -1,5 +1,6 @@
 import { TenderAnalysis, TenderLimits } from './TenderAnalysis';
 import { useMemo, useState } from 'react';
+import { ShouldCostLane } from './ShouldCost';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, MODE_LABEL, PARTIES, PARTY } from '@/kernel/ref';
 import { FALLBACK } from '@/kernel/lateness';
@@ -233,6 +234,7 @@ function LaneTable({ r, lr, shares, setShares, open }: { r: RfqState; lr: LaneRa
           {MODE_LABEL[l.mode]} · {l.volume} shipments a month · {l.units} {l.basis === 'kg' ? 'kg' : l.basis === 'container' ? `× ${l.equipment}` : l.basis} per shipment
         </span>
       </h3>
+      <ShouldCostLane lane={l} lowestInr={lr.rows.length ? Math.min(...lr.rows.map((x) => x.priceInr)) : null} />
       {!lr.rows.length ? (
         <p className="text-[12.5px] text-muted">No bids yet.</p>
       ) : (

@@ -30,7 +30,7 @@ import type { Mode } from './types';
 
 const D = 24 * 3600_000;
 // clients, parties and sites are the team's reference data (#371); readers in refsheets.ts
-export type SheetKind = 'orders' | 'rates' | 'scores' | 'clients' | 'parties' | 'sites' | 'lanes' | 'diesel' | 'market' | 'weather';
+export type SheetKind = 'orders' | 'rates' | 'scores' | 'clients' | 'parties' | 'sites' | 'lanes' | 'diesel' | 'market' | 'weather' | 'tolls';
 export interface Field {
   key: string;
   label: string;
@@ -91,6 +91,9 @@ export const SHEET_KINDS: Record<SheetKind, { label: string; fields: Field[] }> 
       { key: 'name', label: 'Client name', required: true, aliases: ['name', 'client', 'customer', 'customer name', 'registered name', 'company'] },
       { key: 'short', label: 'Short name', aliases: ['short', 'short name', 'display name', 'alias'], hint: 'the first word of the name when left out' },
       { key: 'sla', label: 'Service level', aliases: ['service level', 'sla', 'tier', 'service'], hint: 'standard or premium; standard when left out' },
+      { key: 'gstin', label: 'GSTIN', aliases: ['gstin', 'gst number', 'gst no', 'gstin no', 'gst registration', 'gstin uin', 'gst id'], hint: 'optional; checked offline' },
+      { key: 'state', label: 'GST state', aliases: ['gst state', 'state', 'state code', 'gst state code'], hint: 'a state name or GST state code; taken from the GSTIN when left out' },
+      { key: 'reverseCharge', label: 'Reverse charge', aliases: ['reverse charge', 'rcm', 'gta reverse charge', 'reverse charge mechanism'], hint: 'yes or no' },
     ],
   },
   parties: {
@@ -101,6 +104,9 @@ export const SHEET_KINDS: Record<SheetKind, { label: string; fields: Field[] }> 
       { key: 'kind', label: 'Type', required: true, aliases: ['type', 'kind', 'mode', 'partner type', 'carrier type'], hint: 'ocean, air, road or warehouse. Suppliers go on the Sites sheet' },
       { key: 'code', label: 'Code', aliases: ['code', 'scac', 'iata prefix', 'carrier code'], hint: 'SCAC, IATA prefix or your own' },
       { key: 'feed', label: 'Status data arrives as', aliases: ['status data arrives as', 'feed', 'status feed', 'status data'], hint: '"Manual / email" when left out' },
+      { key: 'gstin', label: 'GSTIN', aliases: ['gstin', 'gst number', 'gst no', 'gstin no', 'gst registration', 'gstin uin', 'gst id'], hint: 'optional; checked offline' },
+      { key: 'state', label: 'GST state', aliases: ['gst state', 'state', 'state code', 'gst state code'], hint: 'a state name or GST state code; taken from the GSTIN when left out' },
+      { key: 'reverseCharge', label: 'Reverse charge', aliases: ['reverse charge', 'rcm', 'gta reverse charge', 'reverse charge mechanism'], hint: 'yes or no; road hauliers that bill no GST' },
     ],
   },
   sites: {
@@ -137,6 +143,19 @@ export const SHEET_KINDS: Record<SheetKind, { label: string; fields: Field[] }> 
     fields: [
       { key: 'week', label: 'Week', required: true, aliases: ['week', 'week of', 'week starting', 'date', 'from', 'effective', 'effective date'], hint: 'any date in the week; a week starts on Monday' },
       { key: 'price', label: 'Diesel ₹ per litre', required: true, aliases: ['diesel', 'price', 'diesel price', 'rate', 'inr per litre', 'rs per litre', 'diesel inr', 'hsd'] },
+      { key: 'place', label: 'Place', aliases: ['place', 'site', 'city', 'location', 'region', 'depot'], hint: 'optional (#407): a place’s own price for the should-cost estimate; leave out for the price the fuel clauses use' },
+    ],
+  },
+  // tolls per lane and truck for the should-cost estimate (#407); reader in shouldcost.ts
+  tolls: {
+    label: 'Tolls',
+    fields: [
+      { key: 'from', label: 'From', required: true, aliases: ['from', 'origin', 'start', 'pickup'] },
+      { key: 'to', label: 'To', required: true, aliases: ['to', 'destination', 'end', 'delivery'] },
+      { key: 'truck', label: 'Truck', required: true, aliases: ['truck', 'truck type', 'vehicle', 'vehicle type', 'class', 'vehicle class', 'equipment'], hint: 'Tata 407, 20 ft SXL or 32 ft MXL' },
+      { key: 'toll', label: 'Toll ₹ a trip', required: true, aliases: ['toll', 'tolls', 'toll inr', 'toll a trip', 'toll per trip', 'total toll', 'amount'] },
+      { key: 'plazas', label: 'Plazas', aliases: ['plazas', 'toll plazas', 'number of plazas', 'plaza count'] },
+      { key: 'checked', label: 'Checked on', required: true, aliases: ['checked', 'checked on', 'date', 'as of', 'date checked', 'effective'], hint: 'the day the fees were looked up' },
     ],
   },
   // market rate figures and trend indices (#398); reader in market.ts
