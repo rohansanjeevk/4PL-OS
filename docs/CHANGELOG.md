@@ -21,6 +21,18 @@ HS codes, value of goods, a missing vessel) is left blank to fill by hand and li
 `DOCUMENT_GENERATED` (kind, version, number, fields left blank); the next one of the same kind is version 2. Practice
 shipments carry a line saying the document is not valid for real goods. `kernel/docmake.ts`, `ui/MadeDocs.tsx`;
 tests `docmaketest.ts`, `docmake.spec.ts`.
+## Carton labels and piece counts (#390) (2026-12-19, artifact session)
+
+Closes #390. A shipment has a Pieces tab. Every package gets a label with a QR code holding the shipment, the order and
+"piece n of N": packages come from the order lines on the shipment's load, split the way the load planner splits them,
+or from the number of pieces on the booking. Labels print on A4 sheets (8 to a page) or on 100 x 150 mm label printers.
+At pickup or delivery the labels are scanned with the phone camera (the browser's BarcodeDetector, or the bundled jsQR
+decoder, loaded only when needed), read from photos, typed by a hand scanner, or pasted. The count is checked against
+the pieces expected: missing pieces listed, another shipment's labels set apart, repeats counted once. Recording it
+writes `PIECES_COUNTED`; a short count raises a `PIECES_SHORT` exception (high at delivery, medium at pickup) that a
+later full count clears, and the counts appear in a shortage or damage claim's evidence. The driver link (#152) does
+not have the scan step yet: that needs the code session (`pod_links`). `kernel/cartons.ts`, `ui/Pieces.tsx`; new
+packages `qrcode-generator` (MIT) and `jsqr` (Apache-2.0); tests `cartonstest.ts`, `pieces.spec.ts`.
 ## Mentions in the alerts inbox (#408) (2026-12-19, agent team)
 
 Closes #408, the follow-up to #378 and #379. The bell in the standalone header now counts notes that mention you alongside the ops plans sent to you, newest first in one list, until you open each note. Open the note takes you to the shipment, exception or claim and records it as opened, so it leaves My work too; Mark all read does the same for mentions. Whether a mention is read lives in the event log, not the browser, so the bell and My work agree on every device. No new event type, no migration.
