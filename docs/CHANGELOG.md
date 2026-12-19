@@ -5,6 +5,10 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## GST columns in the client and carrier import sheets (#435) (2026-12-19, agent team)
 
 Closes #435, a follow-up to #384. Master data → Import from Excel reads optional **GSTIN**, **GST state** (a name or a GST state code, a lost leading zero forgiven) and **Reverse charge** (yes or no) columns on the clients and carriers sheets, guessed from headers such as "GST No", "State" or "RCM". Each row is checked offline with `gstPartyErrors`: the shape, state code and check character of the GSTIN, that it agrees with the state given, that reverse charge has a GSTIN, and on the carriers sheet that only a road haulier is reverse charge. Problems are listed by row. A column left out of the file keeps what is on record; a blank cell in a column that is there clears it. Templates and exports carry the three columns (the state by name, reverse charge as yes), and an export imports again with every row left alone. The sample clients file has GST columns. New asserting `tests/logic/gstimporttest.ts`. No migration.
+## Tender comparison checks (#426)
+
+Tender analysis and drafts skip expired and future rates and cards in a different mode or billing unit. Counter-offer limits start at the defaults until an admin sets them.
+
 ## Lane tender analysis and counter-offer drafts (#416)
 
 Open a lane’s bid analysis to compare price, service, capacity and emissions and review a suggested split. Optional Claude highlights must match ranking statements exactly. The same analysis and drafts work without Claude. Admins set the request and maximum discount per tender. Defaults are 2% and 5%. A person decides what to send and award.
