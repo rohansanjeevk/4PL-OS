@@ -35,6 +35,8 @@ export const NewShipment = on(() => import('./NewShipment'), 'NewShipment');
 // Master data → Import from Excel (#371): the spreadsheet importer (and SheetJS) load only when it is opened
 export const SheetImport = on(() => import('./SheetImport'), 'SheetImport');
 
+// The alerts inbox (#378): opened from the bell in the header of the standalone app
+export const Inbox = on(() => import('./Inbox'), 'Inbox');
 /** Shown for the moment a screen's file is on its way. */
 export function Loading({ children }: { children: ReactNode }) {
   return <Suspense fallback={<div className="p-6 text-muted">Loading…</div>}>{children}</Suspense>;

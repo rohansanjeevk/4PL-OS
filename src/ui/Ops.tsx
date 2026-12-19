@@ -17,6 +17,7 @@ import { rel } from './format';
 import { sevDot } from './RadarBits';
 import { DecisionCheck } from './DecisionCheck';
 import { useDemoCmd } from './demoBus';
+import { onPlanRequest } from '@/kernel/inbox';
 import { planAccuracy, reviewPlan, REVIEW_AFTER_D, VERDICT_LABEL, type PlanReview } from '@/kernel/review';
 
 const inr = (v: number) => (Math.abs(v) >= 1e5 ? `₹${(v / 1e5).toFixed(1)} lakh` : `₹${Math.round(v).toLocaleString('en-IN')}`);
@@ -42,6 +43,9 @@ export function Ops() {
   const incidents = k.radar?.incidents ?? [];
   const plan: PlanState | null = (sel ? k.plans.find((p) => p.id === sel) : null) ?? (draftPlan && draftPlan.id === sel ? draftPlan : null);
   const latestFor = (i: Incident) => k.plans.find((p) => p.incidentId === i.id && Date.now() - p.createdAt < 3 * 864e5);
+
+  // a plan opened from the alerts inbox (#378)
+  useEffect(() => onPlanRequest((id) => setSel(id)), []);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' });
@@ -196,7 +200,7 @@ export function Ops() {
             }}
             canReconvene={incidents.some((i) => i.id === plan.incidentId)}
           />
-        ) : <div className="p-4 text-[12.5px] text-muted">{running ? 'The plan appears here when the room closes.' : 'No plan selected.'}</div>}</section>
+        ) : <div className="p-4 text-[12.5px] text-muted">{running ? 'The plan appears here when the room closes.' : sel ? (k.status === 'ready' ? 'That plan is not in this workspace. Plans drafted by the scheduled worker are in Live.' : 'Loading the plan…') : 'No plan selected.'}</div>}</section>
     </div>
   );
 }

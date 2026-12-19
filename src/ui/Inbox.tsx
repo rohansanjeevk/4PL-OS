@@ -1,0 +1,73 @@
+// The alerts inbox (#378), opened from the bell in the header (InboxBell.tsx): the person's own alerts, newest
+// first, each with when it came, how it went out, and a button that opens the plan in the ops room. Read and
+// unread are kept in this browser.
+import { INBOX_KIND_LABEL, unreadCount, type InboxItem } from '@/kernel/inbox';
+import { Btn, cx, useDialog } from './bits';
+import { rel } from './format';
+
+export function Inbox({
+  items,
+  error,
+  read,
+  onClose,
+  onMarkAll,
+  onOpen,
+}: {
+  items: InboxItem[] | null;
+  error: string | null;
+  read: ReadonlySet<string>;
+  onClose: () => void;
+  onMarkAll: () => void;
+  onOpen: (x: InboxItem) => void;
+}) {
+  const ref = useDialog(onClose);
+  const now = Date.now();
+  const unread = items ? unreadCount(items, read) : 0;
+  return (
+    <div
+      ref={ref}
+      role="dialog"
+      aria-label="Alerts"
+      tabIndex={-1}
+      className="absolute right-0 top-9 z-40 w-[380px] max-w-[92vw] rounded-[6px] border border-line bg-panel shadow-lg"
+    >
+      <div className="flex items-center gap-2 border-b border-line px-3 py-2">
+        <div className="text-[13px] font-semibold">Alerts</div>
+        <div className="tnum text-[12px] text-muted">{items ? `${unread} unread` : ''}</div>
+        <div className="ml-auto flex items-center gap-1">
+          {unread > 0 && <Btn onClick={onMarkAll}>Mark all read</Btn>}
+          <Btn onClick={onClose}>Close</Btn>
+        </div>
+      </div>
+      <div className="max-h-[420px] overflow-y-auto">
+        {error && <p className="px-3 py-2 text-[12px] text-red">Could not read your alerts: {error}</p>}
+        {!items && !error && <p className="px-3 py-3 text-[12px] text-muted">Reading your alerts…</p>}
+        {items && items.length === 0 && (
+          <p className="px-3 py-3 text-[12px] text-muted">Nothing yet. When the scheduled worker drafts an ops plan for you to decide, it shows here.</p>
+        )}
+        {items?.map((x) => {
+          const isNew = !read.has(x.key);
+          return (
+            <div key={x.key} className={cx('border-b border-line2 px-3 py-2', isNew && 'bg-sel')} aria-label={`${isNew ? 'Unread: ' : ''}${x.subject}`} role="article">
+              <div className="flex items-start gap-2">
+                <i className={cx('mt-[6px] inline-block h-1.5 w-1.5 shrink-0 rounded-full', isNew ? 'bg-ai' : 'bg-transparent')} aria-hidden />
+                <div className="min-w-0 flex-1">
+                  <div className={cx('text-[12.5px] leading-snug', isNew && 'font-medium')}>{x.subject}</div>
+                  <div className="text-[11.5px] text-muted">
+                    {INBOX_KIND_LABEL[x.kind]} · {rel(x.at, now)}
+                    {x.status ? ` · ${x.status}` : ''}
+                  </div>
+                </div>
+                {x.kind === 'plan' && (
+                  <Btn kind="ai" onClick={() => onOpen(x)}>
+                    Open the plan
+                  </Btn>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
