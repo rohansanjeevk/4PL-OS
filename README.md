@@ -263,7 +263,28 @@ Setting up the hosted project (owner, once):
    create the team in the SQL editor:
    `insert into teams (name) values ('Your team') returning id;` followed by
    `insert into memberships (team_id, user_id, role) values ('<team id>', '<your user id>', 'admin');`.
-   Add others the same way, as `viewer` or `contributor`.
+   Add everyone else from the app (Team, below).
+
+### Team
+
+An admin runs the team from Sim & data → Team (#377, migration `…_team_admin`): the members and client users
+with role, client and last sign-in; invite by email as a viewer, contributor or admin, or as a client user for
+one client; change a role; remove someone; cancel an invitation still waiting.
+
+- Someone who already has an account joins at once (`invite_person`). Someone new gets Supabase Auth's own
+  invitation email, sent by the `team` Edge Function (`server/team`), which first calls `invite_person` as the
+  admin, so the database decides who may invite; the service-role key stays in Supabase. The account the
+  invitation makes joins the team with the role given (trigger `claim_team_invites`). Deploy the function with
+  `pnpm deploy:worker`; until it is deployed, inviting someone new says so, and adding someone with an account
+  still works. The email comes from Supabase's built-in sender, which allows only a few emails an hour.
+- A team always keeps an admin: anyone signed in is refused when removing or demoting the last one, whether
+  through the panel or the table (`keep_last_admin`).
+- Every change to `memberships`, `client_members` and `team_invites` is an event in the team's live log
+  (`TEAM_MEMBER_SET`, `TEAM_MEMBER_REMOVED`, `CLIENT_USER_SET`, `CLIENT_USER_REMOVED`, `TEAM_INVITED`,
+  `TEAM_INVITE_CANCELLED`, `kernel/team.ts`), written by triggers whoever made the change, a restore included.
+  The panel lists the latest. Member and client-user events name the person by user id only (every member can
+  read the log); invitation events carry the address the invitation went to.
+- The Claude artifact shows none of this: identity comes from Claude there.
 
 ### Client organisations (for the portal)
 
@@ -278,8 +299,7 @@ client user goes in `client_members` instead (one client per person per team), a
 - Each shipment's client comes from its `SHIPMENT_CREATED` (`shipment_clients`). An event stored before its
   shipment's creation is not copied; `select rebuild_client_events('<team id>');` fills in what a team's copy is missing (it only adds, never deletes).
 - A failure in the copy never blocks an event from being stored; it is logged as a warning.
-- Add a client user: invite them under Authentication, then
-  `insert into client_members (team_id, user_id, client_id) values ('<team id>', '<user id>', 'KES');`.
+- Add a client user from Team (above), as a client user for their client.
   Team members can read every client's copy, to preview what a client sees.
 - The Claude artifact's shared store has no such separation: the portal runs only on Supabase.
 

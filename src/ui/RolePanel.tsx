@@ -2,7 +2,7 @@ import { useKernel } from '@/kernel/kernel';
 import { ADMIN_ONLY, ROLE_LABEL, type Role } from '@/kernel/roles';
 import { cx } from './bits';
 
-const ADMIN_WORDS = 'SLA thresholds, lateness costs, client rates, rate cards, exchange rates, reference data, approving client invoices and credit notes, approving carrier invoices and settlements, tender awards, promoting self-written code, adopting a rewritten strategy, and the limits for the ops room acting alone';
+const ADMIN_WORDS = 'SLA thresholds, lateness costs, client rates, rate cards, exchange rates, reference data, approving client invoices and credit notes, approving carrier invoices and settlements, tender awards, promoting self-written code, adopting a rewritten strategy, the limits for the ops room acting alone, and who is on the team';
 
 /** Who can do what (#99), and for an admin, a way to see the app as a contributor or viewer. */
 export function RolePanel() {
