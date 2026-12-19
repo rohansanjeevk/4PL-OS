@@ -25,6 +25,7 @@ import {
 } from '../../src/kernel/acctexport';
 import { creditSplit, DEFAULT_GST, type GstSettings, type InvoiceGst } from '../../src/kernel/gst';
 import { allows } from '../../src/kernel/roles';
+import { projectPay, runItems } from '../../src/kernel/payables';
 import type { ClientInvoiceState, CreditNoteState } from '../../src/kernel/billing';
 import type { InvoiceState } from '../../src/kernel/audit';
 import type { KernelEvent } from '../../src/kernel/types';
@@ -210,4 +211,13 @@ ok('settings: a layout may not replace a built-in one, and unknown fields are dr
 ok('settings: a client ledger name is used in its vouchers', salesVoucher(inv1, st.settings).party === 'Client One A/c');
 ok('the export log keeps what was downloaded, simulated or not', st.exports.length === 1 && st.exports[0].simulated && st.exports[0].vouchers === all.length && st.exports[0].by === 'admin' && rec.id === `ax_journal_${rec.digest}`);
 ok('the same file gives the same record id', exportRecord('journal', fullCsv, { vouchers: 0, debitInr: 0, creditInr: 0, simulated: true, file: 'x' }).id === rec.id);
+// ---------- 10. with TDS from #385: a run drafted by payables.ts pays the carrier net ----------
+const evAt = (type: string, body: Record<string, unknown>, n: number) => ({ id: `t${n}`, aggregateId: '_pay', shipmentId: '_pay', occurredAt: run.payOn - 10 + n, recordedAt: run.payOn - 10 + n, source: 'manual', actor: 'admin', type, ...body }) as unknown as KernelEvent;
+const taxEv = evAt('CARRIER_TAX_SET', { partyId: 'ROAD1', entity: 'other', panHeld: true }, 0);
+const st0 = projectPay([taxEv], [p1], [], run.payOn);
+const items = runItems(st0, st0.payables, run.payOn);
+const st1 = projectPay([taxEv, evAt('PAYRUN_DRAFTED', { run: { id: 'prt', number: 'PAY-T', payOn: run.payOn, items } }, 1), evAt('PAYRUN_DECIDED', { runId: 'prt', decision: 'approved' }, 2)], [p1], [], run.payOn);
+const tv = paymentVouchers(st1.runs[0], invoiceOf, S, nameOf)[0];
+ok('a run drafted with TDS (#385) exports gross to the carrier, net to the bank and 2% to TDS', !!tv && tv.lines.find((l) => l.head === 'TDS')?.credit === 110 && tv.lines.find((l) => l.ledger === 'Bank')?.credit === 6380 && balanced(tv), JSON.stringify(tv?.lines));
+ok('and its bank file pays the net', bankCsv(st1.runs[0], invoiceOf, BUILTIN_PRESETS[1], withPayee, nameOf, false).csv.split('\n')[1].includes(',6380.00,'));
 done();
