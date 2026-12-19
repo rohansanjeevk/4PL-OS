@@ -8,6 +8,7 @@ import { sampleDutyTable, type DutyTable } from './landed';
 import { sampleDeniedList, type DeniedList } from './compliance';
 import { laneBook, type LaneBook } from './lanes';
 import { manualCostInputs, type CostInputFeed } from './shouldcost';
+import type { WeatherWarning } from './weather';
 
 /** Journeys from the wider network (beyond the shipments tracked in this store), as known at a moment. */
 export interface NetworkFeed {
@@ -19,6 +20,28 @@ export interface NetworkFeed {
   /** forget cached journeys (the upstream data changed) */
   reset(): void;
 }
+
+/**
+ * Weather warnings from a feed (#418). Off until the owner chooses a source (#425: Open-Meteo, run by the scheduled
+ * worker). A provider returns warnings the worker writes as WEATHER_WARNING_SET events with `via` set to its id, so
+ * they are matched and shown exactly like warnings typed in or imported from a sheet. The page never calls it.
+ */
+export interface WeatherFeed {
+  id: string;
+  label: string;
+  /** false until a source is chosen and switched on; nothing calls `load` while it is off */
+  enabled: boolean;
+  /** what the source asks to be credited with, shown beside its warnings */
+  attribution?: string;
+  /** warnings issued since `since` */
+  load(since: number): Promise<WeatherWarning[]>;
+}
+const noWeatherFeed: WeatherFeed = {
+  id: 'none',
+  label: 'No weather feed: warnings are typed in or imported from a sheet',
+  enabled: false,
+  load: async () => [],
+};
 
 const simulatedNetwork: NetworkFeed = {
   id: 'sim-network',
@@ -40,6 +63,8 @@ export const sources: {
   lanes: LaneBook;
   /** diesel prices and tolls behind the should-cost estimate (#407): typed in or from a sheet, no outside feed */
   costInputs: CostInputFeed;
+  /** weather warnings from a feed (#418): none today, switched off; warnings are typed in or imported from a sheet */
+  weather: WeatherFeed;
 } = {
   network: simulatedNetwork,
   truth: LIVE_WORLD,
@@ -47,6 +72,7 @@ export const sources: {
   denied: sampleDeniedList,
   lanes: laneBook,
   costInputs: manualCostInputs,
+  weather: noWeatherFeed,
 };
 
 export type SourceKind = 'simulated' | 'manual' | 'ai' | 'connected';
@@ -75,6 +101,7 @@ export const SOURCE_MAP: SourceRow[] = [
   { area: 'Reference data', feeds: 'Everything', today: 'Built-in places and carriers, plus clients, carriers and places the team adds (Network, Master data); SLAs fixed in code', kind: 'manual', production: 'Master data service: UN/LOCODE, SCAC and IATA codes, client contracts', seam: 'kernel/ref.ts and kernel/sla.ts' },
   { area: 'Lanes', feeds: 'Orders, load planning, Quotes, client portal requests, Globe', today: 'Sandbox: the simulator\'s sample lanes plus any the team adds. Live: only the lanes the team defines (Network → Master data → Lanes)', kind: 'manual', production: 'The team\'s lane list, or a TMS or contract system export', seam: 'kernel/lanes.ts (sources.lanes): REF_LANE_SET events, applyLanes' },
   { area: 'Diesel prices and tolls', feeds: 'Fuel clauses in freight audit, the should-cost estimate on rate cards and tenders', today: 'Typed in or imported from a sheet by an admin: one diesel price a week (and, for the estimate, a place\'s own price), tolls per lane and truck with the day they were checked. No feed: the official pages (PPAC, NHAI) state no terms for automated reuse', kind: 'manual', production: 'An official diesel or toll feed, only if its terms allow automated use', seam: 'kernel/sources.ts → sources.costInputs (DIESEL_PRICE_SET and TOLLS_SET events)' },
+  { area: 'Weather warnings', feeds: 'Disruption radar (warned ahead), lanes, Twin stress test', today: 'Typed in or imported from a sheet by the team (Radar → Weather warned ahead); practice warnings in the sandbox only', kind: 'manual', production: 'A forecast or warning feed run by the scheduled worker (IMD district warnings, Open-Meteo), switched on by the owner', seam: 'kernel/sources.ts → sources.weather (WeatherFeed, off); WEATHER_WARNING_SET events' },
   { area: 'AI', feeds: 'Extraction, drafting, Evolution, briefs', today: 'Claude through the artifact’s built-in connection (each viewer’s own usage)', kind: 'ai', production: 'Claude API from a backend, with keys, budgets and audit held server-side', seam: 'kernel/ai.ts → sampleJson() and friends' },
   { area: 'Storage', feeds: 'The event log', today: 'Artifact database (25,000-document cap) or this browser', kind: 'connected', production: 'An event store (Postgres or Kafka-backed) behind the same Backend interface', seam: 'kernel/store.ts → Backend' },
 ];
