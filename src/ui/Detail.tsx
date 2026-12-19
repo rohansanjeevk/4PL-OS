@@ -22,6 +22,7 @@ import { profileLabel } from '@/kernel/lanes';
 import { zonedToUtc } from '@/kernel/intake';
 import { isLate } from './Overview';
 import { fmtKg, shipmentCo2 } from '@/kernel/carbon';
+import { SEA_SOURCE_LABEL } from '@/kernel/searoutes';
 import { NotesPanel } from './Notes';
 import { TrackingLink } from './TrackingLink';
 import { bandsFor } from '@/kernel/tracklink';
@@ -229,7 +230,7 @@ function Timeline({ s, now, canRecord }: { s: ShipmentState; now: number; canRec
               {lc && lc.kg > 0 && (
                 <span className="tnum">
                   {' '}
-                  · {fmtKg(lc.kg)} CO2e{lc.km ? ` over ${lc.km.toLocaleString('en-IN')} km` : ''}
+                  · {fmtKg(lc.kg)} CO2e{lc.km ? ` over ${lc.km.toLocaleString('en-IN')} km` : ''}{lc.seaSource ? ` (${SEA_SOURCE_LABEL[lc.seaSource]})` : ''}
                 </span>
               )}
               {det.length > 0 && (
