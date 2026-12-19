@@ -6,6 +6,7 @@
 // split into packages the way the load planner splits them (kernel/loading.ts piecesOf), or, for a shipment not
 // built from orders, from the number of pieces on its booking.
 import { piecesOf } from './loading';
+import type { ProductMaster } from './product';
 import type { Order } from './orders';
 import type { RuleHit } from './rules';
 import type { KernelEvent, ShipmentState } from './types';
@@ -57,12 +58,12 @@ export function parseLabel(text: string): { shipmentId: string; orderId: string 
 
 /** The labels for a shipment: one per package of each order it carries, numbered within the order; or, with no
  * orders, one per piece on the booking. Capped so a mistyped quantity cannot print thousands of sheets. */
-export function labelsFor(s: ShipmentState, orders: Pick<Order, 'id' | 'ref' | 'lines' | 'destination'>[]): { labels: PieceLabel[]; source: 'orders' | 'booking' | 'none'; capped: boolean } {
+export function labelsFor(s: ShipmentState, orders: Pick<Order, 'id' | 'ref' | 'lines' | 'destination'>[], master?: ProductMaster): { labels: PieceLabel[]; source: 'orders' | 'booking' | 'none'; capped: boolean } {
   const base = { shipmentId: s.id, shipmentRef: s.plan.ref || s.id, destination: s.plan.destination };
   if (orders.length) {
     const out: PieceLabel[] = [];
     for (const o of orders) {
-      const groups = piecesOf([o]);
+      const groups = piecesOf([o], master);
       const of = groups.reduce((a, g) => a + g.n, 0);
       let n = 0;
       for (const g of groups)

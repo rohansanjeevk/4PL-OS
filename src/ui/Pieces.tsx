@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import { useKernel } from '@/kernel/kernel';
+import { useProductMaster } from './usePacks';
 import { LOC, CLIENT } from '@/kernel/ref';
 import { countScan, HANDOVER_LABEL, labelsFor, latestCounts, pieceName, projectCounts, type Handover, type PieceLabel } from '@/kernel/cartons';
 import type { ShipmentState } from '@/kernel/types';
@@ -267,7 +268,8 @@ export default function Pieces({ s, canWrite }: { s: ShipmentState; canWrite: bo
     const load = [...k.loads.values()].find((l) => l.shipmentId === s.id);
     return (load?.orderIds ?? []).map((id) => k.orders.get(id)).filter((o): o is NonNullable<typeof o> => !!o);
   }, [k.loads, k.orders, s.id]);
-  const { labels, source, capped } = useMemo(() => labelsFor(s, orders), [s, orders]);
+  const master = useProductMaster();
+  const { labels, source, capped } = useMemo(() => labelsFor(s, orders, master), [s, orders, master]);
   const counts = useMemo(() => projectCounts(k.events).get(s.id) ?? [], [k.events, s.id]);
   const last = latestCounts(counts);
   const client = CLIENT[s.plan.clientId]?.name ?? '';

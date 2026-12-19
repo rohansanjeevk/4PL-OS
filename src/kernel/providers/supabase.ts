@@ -13,6 +13,7 @@ import type { ChannelKind, ChannelStatus } from '../alertsettings';
 import { KEY_RE, feedUrl, fromRow, newKeyErrors, type FeedKey } from '../feedkeys';
 import { inviteErrors, readTeamPeople } from '../team';
 import { tenderLinkUrl, type TenderLinkRow } from '../tenderlink';
+import type { HookAttempt, HookKind, WebhookRow } from '../webhooks';
 import { trackingLinkUrl, type LinkBands, type TrackingLinkRow } from '../tracklink';
 import { clearDocCache, idbCache, stamp, type CachedDoc, type DocCache } from './doccache';
 
@@ -383,6 +384,52 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
         );
       },
       url: (token) => tenderLinkUrl(location.origin + location.pathname.replace(/[^/]*$/, ''), token),
+    },
+    webhooks: {
+      async list() {
+        const { data, error } = await sb.from('webhooks').select('id, client_id, url, kinds, created_at, failures, paused_at, paused_reason').eq('team_id', team).order('created_at');
+        if (error) throw new Error(error.message);
+        return (data ?? []).map(
+          (w): WebhookRow => ({
+            id: w.id as string,
+            clientId: w.client_id as string,
+            url: w.url as string,
+            kinds: w.kinds as HookKind[],
+            createdAt: Date.parse(w.created_at as string),
+            failures: (w.failures as number) ?? 0,
+            ...(w.paused_at ? { pausedAt: Date.parse(w.paused_at as string), pausedReason: (w.paused_reason as string) ?? '' } : {}),
+          }),
+        );
+      },
+      async create(clientId, url, kinds) {
+        const { data, error } = await sb.rpc('create_webhook', { team, client: clientId, url: url.trim(), kinds });
+        if (error) throw new Error(error.message);
+        const d = data as { id?: string; secret?: string } | null;
+        if (!d?.id || !d.secret) throw new Error('No webhook came back.');
+        return { id: d.id, secret: d.secret };
+      },
+      async update(id, change) {
+        const { error } = await sb.rpc('update_webhook', { hook: id, kinds: change.kinds ?? null, resume: !!change.resume });
+        if (error) throw new Error(error.message);
+      },
+      async remove(id) {
+        const { error } = await sb.rpc('delete_webhook', { hook: id });
+        if (error) throw new Error(error.message);
+      },
+      async attempts(limit = 30) {
+        const { data, error } = await sb.from('webhook_attempts').select('webhook_id, delivery_id, at, code, error, ms').eq('team_id', team).order('at', { ascending: false }).limit(limit);
+        if (error) throw new Error(error.message);
+        return (data ?? []).map(
+          (a): HookAttempt => ({
+            webhookId: a.webhook_id as string,
+            deliveryId: a.delivery_id as string,
+            at: Date.parse(a.at as string),
+            ...(a.code != null ? { code: a.code as number } : {}),
+            ...(a.error ? { error: a.error as string } : {}),
+            ms: (a.ms as number) ?? 0,
+          }),
+        );
+      },
     },
     trackingLinks: {
       create: (shipmentId, opts) => createTrackingLink(sb, team, shipmentId, opts),

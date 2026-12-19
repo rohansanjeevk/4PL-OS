@@ -1,0 +1,150 @@
+# Nightly test program (issue #519).
+# Each night it runs the synthetic 4PL harness over three fixed regression businesses (the same data every night, so a
+# change in a figure is a change in the code) and three fresh ones, then the AI-assisted tests on a free OpenRouter
+# model: messy order and rate sheets, messier documents, carrier status emails, documents with hidden instructions,
+# the contract reader and Ask the OS on the free model, and a second opinion on audit lines and alerts. At most 30
+# requests a night (the free key allows 50 a day), and it runs at 00:41 UTC (6:11 AM IST), early in the key's day,
+# so most of the rest of the day's allowance is left for daytime use.
+#
+# The results go to the run's summary, to history.jsonl and SCORECARD.md on the `scorecard` branch, and when a
+# figure gets worse past the thresholds in scripts/scorecard.mjs, to an issue labelled "cloud" (one open issue at a
+# time; later nights comment on it).
+#
+# Safety: scheduled and manual runs only, never on pull requests (the repository is public). The job that holds the
+# OpenRouter key reads the repository only; the job that writes the scorecard branch and the issue has no key. Every
+# value sent to the model is invented (Meridian Chain Partners); the run pages are public. Free models may log
+# prompts on the provider's side.
+name: Nightly test program
+
+on:
+  schedule:
+    - cron: '41 0 * * *'
+  workflow_dispatch:
+    inputs:
+      ai:
+        description: Run the AI-assisted tests (on or off)
+        type: choice
+        options: ['on', 'off']
+        default: 'on'
+      budget:
+        description: Most OpenRouter requests for this run (40 at most)
+        required: false
+        default: '30'
+      fresh:
+        description: Fresh businesses to generate (10 at most)
+        required: false
+        default: '3'
+      suites:
+        description: Only these AI suites, comma separated (empty for all), such as imports.orders,ask.os
+        required: false
+        default: ''
+      model:
+        description: OpenRouter model to ask first (a free one ends in ":free")
+        required: false
+        default: z-ai/glm-5.3:free
+
+concurrency:
+  group: test-program
+  cancel-in-progress: false
+
+jobs:
+  run:
+    name: Run the tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Synthetic businesses and the AI-assisted tests
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          TP_AI: ${{ inputs.ai }}
+          TP_BUDGET: ${{ inputs.budget }}
+          TP_FRESH: ${{ inputs.fresh }}
+          TP_SUITES: ${{ inputs.suites }}
+          TP_MODEL: ${{ inputs.model }}
+        run: pnpm test:program
+      - uses: actions/upload-artifact@v4
+        with:
+          name: night
+          path: tests/program/out/night.json
+          retention-days: 30
+
+  scorecard:
+    name: Update the scorecard
+    needs: run
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        if: ${{ needs.run.result == 'success' }}
+        with:
+          name: night
+          path: night
+      - name: The scorecard branch
+        if: ${{ needs.run.result == 'success' }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git ls-remote --exit-code --heads origin scorecard >/dev/null; then
+            git fetch --depth=1 origin scorecard
+            git worktree add --detach board FETCH_HEAD
+          else
+            git worktree add --orphan -b scorecard-new board
+          fi
+      - name: Add tonight to the history
+        id: score
+        if: ${{ needs.run.result == 'success' }}
+        run: node scripts/scorecard.mjs night/night.json board night
+      - name: Commit the scorecard
+        if: ${{ needs.run.result == 'success' }}
+        working-directory: board
+        run: |
+          git add -A
+          git commit -qm "Scorecard: $(date -u +%F), run ${{ github.run_id }}" || exit 0
+          for i in 1 2 3; do
+            git push origin HEAD:refs/heads/scorecard && exit 0
+            git fetch origin scorecard && git rebase FETCH_HEAD || exit 1
+          done
+          exit 1
+      - name: Open or add to the regression issue
+        if: ${{ needs.run.result == 'success' && steps.score.outputs.regressed == 'true' }}
+        run: |
+          prefix='Nightly test program: something got worse'
+          n=$(gh api -X GET "repos/$REPO/issues" -f state=open -f labels=cloud -f per_page=100 --jq "[.[] | select(.title | startswith(\"$prefix\"))][0].number // empty")
+          if [ -n "$n" ]; then
+            gh api -X POST "repos/$REPO/issues/$n/comments" -F body=@night/issue.md --jq .html_url
+          else
+            gh api -X POST "repos/$REPO/issues" -f title="$prefix ($(date -u +%F))" -F body=@night/issue.md -f 'labels[]=cloud' -f 'labels[]=bug' --jq .html_url
+          fi
+      - name: Say that the run itself failed
+        if: ${{ needs.run.result == 'failure' }}
+        run: |
+          prefix='Nightly test program: the run failed'
+          body="The nightly test program stopped before it could score anything on $(date -u +%F). [Run log]($RUN_URL). Synthetic data only.
+
+          _Opened by the Nightly test program workflow (issue #519)._"
+          n=$(gh api -X GET "repos/$REPO/issues" -f state=open -f labels=cloud -f per_page=100 --jq "[.[] | select(.title | startswith(\"$prefix\"))][0].number // empty")
+          if [ -n "$n" ]; then
+            gh api -X POST "repos/$REPO/issues/$n/comments" -f body="$body" --jq .html_url
+          else
+            gh api -X POST "repos/$REPO/issues" -f title="$prefix ($(date -u +%F))" -f body="$body" -f 'labels[]=cloud' -f 'labels[]=bug' --jq .html_url
+          fi

@@ -91,6 +91,7 @@ otherwise.
 | Container and truck loading | A packing plan per load: fill by volume, weight and floor, axle loads and balance |
 | 3D loading with handling rules | Mixed cartons and pallets packed in three dimensions, keeping this side up, fragile on top, no stacking and stacking limits by weight, with the last stop's goods loaded first; compared with the column plan, shown as a view you can turn and step through, with a loading sheet to print and simulated pallet models. Inspect the weight and balance left on board after each delivery |
 | Load securing | For each container or truck in a packing plan: the forces the goods put on their securing by the CTU Code's accelerations for road and sea, what friction and the walls hold, and the gaps, dunnage bags, battens, straps and lashing points needed, each with the rule behind it; a checklist the loader ticks |
+| Product master | Each item's real package (size, gross weight, units per package, stacking, this side up, fragile), typed in or imported from Excel with every row checked; where an item has no size, a guess by its type of goods that an admin sets, and every load plan lists the items packed on a guess |
 | Container choice | For sea orders: what 20 ft, 40 ft, high cube and LCL cost from the contract rates, the space left over, the cheapest that fits, and a button that sets a load's container before it is tendered |
 | Lane tenders | A request for quotes per lane, bids compared on cost, service and emissions, comparisons with active contracts in the same mode and unit, verified highlights, counter-offer drafts within admin limits and an award a person approves |
 | Quotes and pipeline | A client's request priced from contract costs and a target margin, through to won or lost |
@@ -203,6 +204,11 @@ pnpm test:browser                    # Browser tests: tests/browser/*.spec.ts ag
   every workflow (caught, missed, wrong alarms, timings); the test script and latest results are in
   `docs/SYNTH_TEST.md`. `pnpm check synthjudge` writes prompts for a free model's second opinion (sent through the
   manual "OpenRouter free model" workflow) and, with `SYNTH_JUDGE=score`, scores the replies.
+- The nightly test program (`.github/workflows/test-program.yml`, 00:41 UTC) runs those businesses every night,
+  fixed ones for regressions and fresh ones, and has a free OpenRouter model test imports, documents, status emails,
+  hidden instructions, the contract reader and Ask the OS. Results on the `scorecard` branch
+  ([SCORECARD.md](https://github.com/rohansanjeevk/4PL-OS/blob/scorecard/SCORECARD.md)); anything worse opens an
+  issue. `TP_AI=off pnpm test:program` runs it locally; details in `docs/TEST_PROGRAM.md`.
 - `ARTIFACT=path/to/folder pnpm test:browser` tests another copy of the artifact folder; `pnpm serve:artifact`
   serves it at http://127.0.0.1:4173/app/ to look at by hand.
 - Playwright's Chromium needs macOS 14 or later, and the swc binary behind `pnpm build:artifact` needs a
@@ -528,6 +534,27 @@ with nothing to install (`pod.html`, the `pod` Edge Function, `server/pod`, issu
   The page can be added to the home screen (`public/pod.webmanifest`); opened from there it uses the last link.
 - **To make a link** from the app: issue #152 (artifact session). Until then a contributor can call
   `create_pod_link` with the Supabase client. `pnpm deploy:worker` deploys the `pod` function with the others.
+
+### Webhooks to clients' systems
+
+An admin adds a client's own https address in Sim & data → Client webhooks (#383, migration `…_webhooks`) and picks
+what it receives: steps, arrival time changes, lateness raised and cleared, proof of delivery. Adding it is the
+person's approval to send that client these facts (rule 4); delay notices in words still go through a person.
+
+- **What is sent** comes from the client-safe copy (`client_events`) only. Steps and proof-of-delivery uploads are
+  queued by a database trigger as they enter the copy; each worker run queues arrival changes (once the estimate moves
+  by the mode's milestone grace: ocean 12 h, air 3 h, road 2 h; the first estimate seen is only remembered) and
+  lateness (`ETA_DRIFT`, `MILESTONE_OVERDUE`, `CUSTOMS_DWELL`) as facts: kind, shipment, times, never the internal
+  title or notes. Live workspace only. Each body is JSON: `{id, type, at, shipment: {id, ref, refs}, event}`.
+- **Signing.** Header `x-4pl-signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<body>">` with the secret shown
+  once when the webhook is added; also `x-4pl-delivery` (the same id every retry, so a receiver can drop repeats) and
+  `x-4pl-event`. The secret sits in `webhook_secrets`, which no signed-in person can read; the worker reads it with
+  the service-role key.
+- **Sending.** Every run sends what is due (20 per team at most), within the run's time. Redirects are not followed;
+  only https on port 443 to a host name is called (no address literal, local or internal name, or Supabase host).
+  Failed attempts wait 1 min, 5 min, 30 min, 2 h and 12 h, and a delivery is dropped after 6. After 10 failures in a
+  row the webhook is paused, a `WEBHOOK_PAUSED` event goes in the log and admins see it in the bell; Resume starts
+  it again and retries what failed in the last 7 days. The admin panel lists the last attempts.
 
 ### Carrier tracking
 

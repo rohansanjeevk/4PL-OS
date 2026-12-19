@@ -30,7 +30,7 @@ import type { Mode } from './types';
 
 const D = 24 * 3600_000;
 // clients, parties and sites are the team's reference data (#371); readers in refsheets.ts
-export type SheetKind = 'orders' | 'rates' | 'scores' | 'clients' | 'parties' | 'sites' | 'lanes' | 'diesel' | 'market' | 'weather' | 'tolls';
+export type SheetKind = 'orders' | 'rates' | 'scores' | 'clients' | 'parties' | 'sites' | 'lanes' | 'diesel' | 'market' | 'weather' | 'tolls' | 'products';
 export interface Field {
   key: string;
   label: string;
@@ -43,33 +43,33 @@ export const SHEET_KINDS: Record<SheetKind, { label: string; fields: Field[] }> 
   orders: {
     label: 'Client orders',
     fields: [
-      { key: 'po', label: 'PO', required: true, aliases: ['po', 'po number', 'purchase order', 'order', 'order ref', 'order number'] },
-      { key: 'client', label: 'Client', required: true, aliases: ['client', 'customer', 'shipper'] },
-      { key: 'origin', label: 'Origin', required: true, aliases: ['origin', 'from', 'pickup', 'ship from', 'pol'] },
-      { key: 'destination', label: 'Destination', required: true, aliases: ['destination', 'to', 'deliver to', 'ship to', 'pod'] },
-      { key: 'ready', label: 'Ready', required: true, aliases: ['ready', 'ready date', 'cargo ready', 'pickup date'] },
-      { key: 'required', label: 'Required', required: true, aliases: ['required', 'required by', 'due', 'due date', 'delivery date', 'need by'] },
+      { key: 'po', label: 'PO', required: true, aliases: ['po', 'po number', 'purchase order', 'order', 'order ref', 'order number', 'po no', 'po ref', 'order no', 'purchase order no'] },
+      { key: 'client', label: 'Client', required: true, aliases: ['client', 'customer', 'shipper', 'client name', 'customer name'] },
+      { key: 'origin', label: 'Origin', required: true, aliases: ['origin', 'from', 'pickup', 'ship from', 'pol', 'pick up from', 'pickup from', 'pickup location', 'origin site', 'dispatch from'] },
+      { key: 'destination', label: 'Destination', required: true, aliases: ['destination', 'to', 'deliver to', 'ship to', 'pod', 'delivery location', 'destination site', 'drop location'] },
+      { key: 'ready', label: 'Ready', required: true, aliases: ['ready', 'ready date', 'cargo ready', 'pickup date', 'cargo ready date', 'ready by', 'ready on', 'crd'] },
+      { key: 'required', label: 'Required', required: true, aliases: ['required', 'required by', 'due', 'due date', 'delivery date', 'need by', 'required date', 'need by date', 'deliver by', 'rdd'] },
       { key: 'incoterm', label: 'Incoterm', aliases: ['incoterm', 'incoterms', 'terms'] },
       { key: 'sku', label: 'SKU', aliases: ['sku', 'item', 'item code', 'part', 'part number'] },
       { key: 'description', label: 'Description', aliases: ['description', 'goods', 'item description', 'product'] },
-      { key: 'qty', label: 'Qty', aliases: ['qty', 'quantity', 'units', 'pieces'] },
-      { key: 'weight', label: 'Weight kg', required: true, aliases: ['weight kg', 'weight', 'gross weight', 'kg', 'gross weight kg'] },
-      { key: 'volume', label: 'Volume cbm', required: true, aliases: ['volume cbm', 'volume', 'cbm', 'm3'] },
+      { key: 'qty', label: 'Qty', aliases: ['qty', 'quantity', 'units', 'pieces', 'pcs', 'no of units', 'qty units'] },
+      { key: 'weight', label: 'Weight kg', required: true, aliases: ['weight kg', 'weight', 'gross weight', 'kg', 'gross weight kg', 'gross wt', 'gross wt kg', 'wt kg', 'weight kgs', 'gross weight kgs', 'gross wt kgs'] },
+      { key: 'volume', label: 'Volume cbm', required: true, aliases: ['volume cbm', 'volume', 'cbm', 'm3', 'vol', 'vol cbm', 'cubic metres', 'cubic meters', 'volume m3'] },
     ],
   },
   rates: {
     label: 'Rate cards',
     fields: [
-      { key: 'carrier', label: 'Carrier', required: true, aliases: ['carrier', 'provider', 'vendor', 'scac', 'party'] },
-      { key: 'origin', label: 'Origin', required: true, aliases: ['origin', 'from', 'pol', 'lane from'] },
-      { key: 'destination', label: 'Destination', required: true, aliases: ['destination', 'to', 'pod', 'lane to'] },
-      { key: 'rate', label: 'Rate', required: true, aliases: ['rate', 'base rate', 'price', 'amount', 'freight'] },
+      { key: 'carrier', label: 'Carrier', required: true, aliases: ['carrier', 'provider', 'vendor', 'scac', 'party', 'transporter', 'carrier name', 'transporter name'] },
+      { key: 'origin', label: 'Origin', required: true, aliases: ['origin', 'from', 'pol', 'lane from', 'origin location', 'loading point'] },
+      { key: 'destination', label: 'Destination', required: true, aliases: ['destination', 'to', 'pod', 'lane to', 'destination location', 'unloading point'] },
+      { key: 'rate', label: 'Rate', required: true, aliases: ['rate', 'base rate', 'price', 'amount', 'freight', 'freight rate', 'rate inr', 'rate per trip', 'trip rate'] },
       { key: 'mode', label: 'Mode', aliases: ['mode', 'transport mode'], hint: 'ocean, air or road; taken from the carrier when left out' },
       { key: 'currency', label: 'Currency', aliases: ['currency', 'ccy', 'cur'], hint: 'INR, USD or EUR; INR when left out' },
-      { key: 'basis', label: 'Charged per', aliases: ['basis', 'per', 'charged per', 'unit', 'uom'], hint: 'container, kg or trip' },
-      { key: 'equipment', label: 'Equipment', aliases: ['equipment', 'container', 'container type', 'vehicle', 'truck'], hint: 'any when left out' },
-      { key: 'validFrom', label: 'Valid from', aliases: ['valid from', 'effective', 'effective from', 'start'] },
-      { key: 'validTo', label: 'Valid to', aliases: ['valid to', 'valid until', 'expiry', 'expires', 'end'] },
+      { key: 'basis', label: 'Charged per', aliases: ['basis', 'per', 'charged per', 'unit', 'uom', 'rate basis', 'per unit'], hint: 'container, kg or trip' },
+      { key: 'equipment', label: 'Equipment', aliases: ['equipment', 'container', 'container type', 'vehicle', 'truck', 'truck type', 'vehicle type'], hint: 'any when left out' },
+      { key: 'validFrom', label: 'Valid from', aliases: ['valid from', 'effective', 'effective from', 'start', 'effective date', 'wef', 'valid from date'] },
+      { key: 'validTo', label: 'Valid to', aliases: ['valid to', 'valid until', 'expiry', 'expires', 'end', 'valid till', 'valid to date', 'expiry date'] },
     ],
   },
   scores: {
@@ -173,6 +173,26 @@ export const SHEET_KINDS: Record<SheetKind, { label: string; fields: Field[] }> 
       { key: 'mode', label: 'Mode', aliases: ['mode', 'transport mode'], hint: 'ocean, air or road; read from the unit when left out, needed for a trend index' },
       { key: 'indexLane', label: 'Their lane name', aliases: ['index lane', 'their lane', 'lane name', 'route', 'lane'] },
       { key: 'basePeriod', label: 'Base period', aliases: ['base', 'base period', 'base year', 'base month'], hint: 'for a trend index: the period it is measured against' },
+    ],
+  },
+  // the product master (#462): real package sizes per item; reader in product.ts
+  products: {
+    label: 'Items (product master)',
+    fields: [
+      { key: 'sku', label: 'SKU', required: true, aliases: ['sku', 'item', 'item code', 'part', 'part number', 'article', 'material'] },
+      { key: 'client', label: 'Client', aliases: ['client', 'customer', 'owner', 'shipper'] },
+      { key: 'description', label: 'Description', aliases: ['description', 'item description', 'product', 'name'] },
+      { key: 'category', label: 'Type of goods', aliases: ['type of goods', 'category', 'goods type', 'commodity', 'product group'], hint: 'used for the guess while the size is missing' },
+      { key: 'pack', label: 'Package type', aliases: ['package type', 'package', 'packaging', 'pack type', 'handling unit'], hint: 'carton, pallet, drum pallet, rack or crate' },
+      { key: 'l', label: 'Length', aliases: ['length m', 'length', 'length cm', 'length mm', 'l'], hint: 'metres; a column headed cm or mm is read in those' },
+      { key: 'w', label: 'Width', aliases: ['width m', 'width', 'width cm', 'width mm', 'w'] },
+      { key: 'h', label: 'Height', aliases: ['height m', 'height', 'height cm', 'height mm', 'h'] },
+      { key: 'kg', label: 'Gross weight kg', aliases: ['gross weight kg', 'gross weight', 'weight kg', 'weight', 'kg'], hint: 'one package' },
+      { key: 'units', label: 'Units per package', aliases: ['units per package', 'units', 'qty per package', 'pack size', 'units per carton', 'units per pallet'] },
+      { key: 'stackable', label: 'Stackable', aliases: ['stackable', 'can stack', 'stacking', 'stack'], hint: 'yes or no' },
+      { key: 'maxStack', label: 'Stack height', aliases: ['stack height', 'max stack', 'layers', 'stack layers', 'how high'], hint: 'layers, counting the bottom one' },
+      { key: 'up', label: 'This side up', aliases: ['this side up', 'side up', 'upright', 'orientation'], hint: 'yes or no' },
+      { key: 'fragile', label: 'Fragile', aliases: ['fragile', 'handle with care'], hint: 'yes or no' },
     ],
   },
   // weather warnings on road and port lanes (#418); reader in weathersheet.ts

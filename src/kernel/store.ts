@@ -86,6 +86,15 @@ export interface Backend {
     remove: (userId: string) => Promise<void>;
     cancelInvite: (email: string) => Promise<void>;
   };
+  /** Optional: webhooks to clients' systems (#383), for the Supabase provider only and admins only. `create`
+   * returns the signing secret once; nothing reads it back. The worker sends. */
+  webhooks?: {
+    list: () => Promise<import('./webhooks').WebhookRow[]>;
+    create: (clientId: string, url: string, kinds: import('./webhooks').HookKind[]) => Promise<{ id: string; secret: string }>;
+    update: (id: string, change: { kinds?: import('./webhooks').HookKind[]; resume?: boolean }) => Promise<void>;
+    remove: (id: string) => Promise<void>;
+    attempts: (limit?: number) => Promise<import('./webhooks').HookAttempt[]>;
+  };
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */

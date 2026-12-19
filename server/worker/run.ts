@@ -26,6 +26,7 @@ import { processDrop, type EdiStore } from '../edi/drop';
 import { writeBookings, type OutboxStore } from '../edi/booking';
 import { flushWaiting, notifyPlan, type NotifyStore, type Sender } from '../notify/notify';
 import { postPlan, type ChannelStore, type Poster } from '../notify/channels';
+import { queueTeam, sendDue, type HookPoster, type HookStore, type Webhook } from '../hooks/hooks';
 import { LOC, PARTY } from '../../src/kernel/ref';
 import { projectNews, watchFor, type NewsScan, type Watch } from '../../src/kernel/worldnews';
 import { scanGdelt, type GdeltOptions } from '../gdelt/scan';
@@ -65,6 +66,9 @@ export interface RunRow {
   notified?: number;
   /** messages posted to the team's Slack or Teams channels */
   channel_posts?: number;
+  /** webhook deliveries to clients' systems sent and failed in this run (#383) */
+  webhook_sent?: number;
+  webhook_failed?: number;
   detail?: string;
 }
 
@@ -86,6 +90,8 @@ export interface WorkerOptions {
   outbox?: { store: OutboxStore; sender: string };
   /** alerts (server/notify): who to tell about drafted plans, and how; none means no alerts */
   notify?: { store: NotifyStore; appUrl: string; sender: Sender | null; channels?: { store: ChannelStore; post: Poster } };
+  /** webhooks to clients' systems (server/hooks): none means nothing is queued or sent */
+  hooks?: { store: HookStore; post: HookPoster };
   /** world news from GDELT (server/gdelt, #440): one BigQuery scan per run for every team; a null client (no key)
    *  means no scan, and the reason is kept for the run's reply */
   gdelt?: GdeltOptions;
@@ -122,6 +128,14 @@ export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | nul
   try {
     const [docs, archive] = await Promise.all([store.docs(teamId, 'events'), store.docs(teamId, 'archive')]);
     const drafted: Plan[] = [];
+    let hooks: Webhook[] = [];
+    if (opts.hooks) {
+      try {
+        hooks = await opts.hooks.store.webhooks(teamId);
+      } catch (e) {
+        row.detail = `${row.detail ? `${row.detail} ` : ''}Webhooks: ${scrub(e)}`.slice(0, 500);
+      }
+    }
     await exclusive(async () => {
       let events = liveEvents(docs);
       holdTeam(`worker:${teamId}`, events);
@@ -197,6 +211,15 @@ export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | nul
           row.raised = fresh.length;
         }
 
+        // 2b. arrival changes and lateness for clients' webhooks, queued; sent below once the team is released
+        if (opts.hooks && hooks.some((w) => w.kinds.includes('eta') || w.kinds.includes('exception'))) {
+          try {
+            await queueTeam(opts.hooks.store, teamId, hooks, shipments, deriveExceptions(shipments, events, now, Infinity, hits), now);
+          } catch (e) {
+            row.detail = `${row.detail ? `${row.detail} ` : ''}Webhooks: ${scrub(e)}`.slice(0, 500);
+          }
+        }
+
         // 3. a plan for each incident that needs one, most severe first
         const plans = projectPlans(events);
         const due = radar.incidents.filter((i) => needsPlan(i, plans, now)).slice(0, opts.maxPlans ?? 1);
@@ -233,6 +256,17 @@ export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | nul
         releaseTeam();
       }
     });
+    // webhooks: what is due goes out within the time left; a failure to send does not fail the run
+    if (opts.hooks && hooks.length) {
+      try {
+        const s = await sendDue(opts.hooks.store, opts.hooks.post, teamId, hooks, now, { deadline: t0 + Math.max(0, (opts.budgetMs ?? 90_000) - 10_000) });
+        row.webhook_sent = s.sent;
+        row.webhook_failed = s.failed;
+        if (s.paused.length) await store.insertEvents(teamId, s.paused);
+      } catch (e) {
+        row.detail = `${row.detail ? `${row.detail} ` : ''}Webhooks: ${scrub(e)}`.slice(0, 500);
+      }
+    }
     // alerts go out once the team's settings are released; a failure to notify does not fail the run
     if (opts.notify && drafted.length) {
       try {
