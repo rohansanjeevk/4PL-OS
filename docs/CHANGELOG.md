@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Webhooks to clients' systems (#383) (2026-12-19, code)
+
+Closes #383. Clients wanted milestones and proof of delivery in their own systems, not on a page. An admin now adds a client's https address and what it receives (steps, arrival changes, lateness raised and cleared, proof of delivery) and gets a signing secret once. Steps and proof-of-delivery uploads are queued by a trigger on the client-safe copy; the worker queues arrival changes past the mode's grace and lateness as facts only, and sends signed JSON (HMAC-SHA256 over time and body), never following redirects, with waits of 1 min to 12 h, 6 attempts per delivery, a pause after 10 failures in a row (a `WEBHOOK_PAUSED` event, shown in the admins' bell) and a log of every attempt. Migration `20261219040000_webhooks.sql`. **The worker needs redeploying** before anything is sent. Tests: `tests/logic/webhookstest.ts`, `tests/backend/webhooks.test.ts`.
+
 ## GST columns in the client and carrier import sheets (#435) (2026-12-19, agent team)
 
 Closes #435, a follow-up to #384. Master data → Import from Excel reads optional **GSTIN**, **GST state** (a name or a GST state code, a lost leading zero forgiven) and **Reverse charge** (yes or no) columns on the clients and carriers sheets, guessed from headers such as "GST No", "State" or "RCM". Each row is checked offline with `gstPartyErrors`: the shape, state code and check character of the GSTIN, that it agrees with the state given, that reverse charge has a GSTIN, and on the carriers sheet that only a road haulier is reverse charge. Problems are listed by row. A column left out of the file keeps what is on record; a blank cell in a column that is there clears it. Templates and exports carry the three columns (the state by name, reverse charge as yes), and an export imports again with every row left alone. The sample clients file has GST columns. New asserting `tests/logic/gstimporttest.ts`. No migration.

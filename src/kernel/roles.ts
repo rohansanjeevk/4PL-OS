@@ -64,6 +64,7 @@ export const ADMIN_ONLY = new Set<string>([
   'CLIENT_USER_REMOVED',
   'TEAM_INVITED',
   'TEAM_INVITE_CANCELLED',
+  'WEBHOOK_PAUSED', // written by the worker (#383); admins see it in the bell
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) ? 'admin' : 'contributor');
 export const allows = (role: Role, type: string) => RANK[role] >= RANK[roleFor(type)];

@@ -500,6 +500,27 @@ with nothing to install (`pod.html`, the `pod` Edge Function, `server/pod`, issu
 - **To make a link** from the app: issue #152 (artifact session). Until then a contributor can call
   `create_pod_link` with the Supabase client. `pnpm deploy:worker` deploys the `pod` function with the others.
 
+### Webhooks to clients' systems
+
+An admin adds a client's own https address in Sim & data → Client webhooks (#383, migration `…_webhooks`) and picks
+what it receives: steps, arrival time changes, lateness raised and cleared, proof of delivery. Adding it is the
+person's approval to send that client these facts (rule 4); delay notices in words still go through a person.
+
+- **What is sent** comes from the client-safe copy (`client_events`) only. Steps and proof-of-delivery uploads are
+  queued by a database trigger as they enter the copy; each worker run queues arrival changes (once the estimate moves
+  by the mode's milestone grace: ocean 12 h, air 3 h, road 2 h; the first estimate seen is only remembered) and
+  lateness (`ETA_DRIFT`, `MILESTONE_OVERDUE`, `CUSTOMS_DWELL`) as facts: kind, shipment, times, never the internal
+  title or notes. Live workspace only. Each body is JSON: `{id, type, at, shipment: {id, ref, refs}, event}`.
+- **Signing.** Header `x-4pl-signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<body>">` with the secret shown
+  once when the webhook is added; also `x-4pl-delivery` (the same id every retry, so a receiver can drop repeats) and
+  `x-4pl-event`. The secret sits in `webhook_secrets`, which no signed-in person can read; the worker reads it with
+  the service-role key.
+- **Sending.** Every run sends what is due (20 per team at most), within the run's time. Redirects are not followed;
+  only https on port 443 to a host name is called (no address literal, local or internal name, or Supabase host).
+  Failed attempts wait 1 min, 5 min, 30 min, 2 h and 12 h, and a delivery is dropped after 6. After 10 failures in a
+  row the webhook is paused, a `WEBHOOK_PAUSED` event goes in the log and admins see it in the bell; Resume starts
+  it again and retries what failed in the last 7 days. The admin panel lists the last attempts.
+
 ### Carrier tracking
 
 Each run also asks the ocean carriers' own Track & Trace APIs about open live ocean shipments, by container
