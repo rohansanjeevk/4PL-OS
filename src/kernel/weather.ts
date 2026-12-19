@@ -366,3 +366,14 @@ export function practiceWarning(now: number): WeatherWarning {
   const base = { region: 'Pune district', places: ['PNQ'], kind: 'rain' as const, level: 'orange' as const, from, to: from + 3 * D, source: 'Practice: made up', issuedAt: now };
   return { id: warningId(base), ...base };
 }
+
+/** The warnings still to come or under way on each lane in the book, by lane id; for the lane list. */
+export function laneWarnings(warnings: Iterable<WeatherWarning>, lanes: readonly Lane[], now: number): Map<string, WeatherWarning[]> {
+  const out = new Map<string, WeatherWarning[]>();
+  for (const w of warnings) {
+    if (w.to <= now) continue;
+    for (const h of lanesHit(w, lanes)) out.set(h.id, [...(out.get(h.id) ?? []), w]);
+  }
+  for (const v of out.values()) v.sort((a, b) => a.from - b.from);
+  return out;
+}
