@@ -59,6 +59,7 @@ import { boxes, dndHits, projectReturns, DEFAULT_TERMS, type Box, type Terms } f
 import { unitsFor } from './audit';
 import { mentionable, mentionsFor, noteAggregate, noteErrors, NOTE_SHIPMENT, peopleFromLog, projectNotes, type Note, type NoteTarget, type Person } from './notes';
 import { accruals, matchInvoices, projectAudit, type AccrualRow, type CardState, type Invoice, type InvoiceState, type LegContract, type RateCard } from './audit';
+import { sampleSeed } from './samplecards';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -1723,6 +1724,22 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       clearInterval(iv);
     };
   }, [autoSim, confirmed, canWrite, hasSim]);
+
+  // made-up rate cards and diesel prices come with the sandbox's practice data (#430): seeded once it holds
+  // simulated shipments, with fixed ids, so a reload or a second open copy adds nothing. Never in Live (rule 6)
+  const seedRef = useRef<() => Promise<void>>(async () => {});
+  seedRef.current = async () => {
+    if (wsRef.current !== 'sandbox') return;
+    const evs = sampleSeed({ workspace: wsRef.current, now: Date.now(), cards: auditP.cards, dieselWeeks: new Set(auditP.evidence.diesel.keys()), has: (id) => eventIds.has(id) || queued.current.has(id) });
+    if (!evs.length) return;
+    evs.forEach((e) => queued.current.add(e.id));
+    await putBatch(evs, 'sim', 'Sample rate cards and diesel prices (practice data)').catch(() => evs.forEach((e) => queued.current.delete(e.id)));
+  };
+  useEffect(() => {
+    if (workspace !== 'sandbox' || !confirmed || !canWrite || !hasSim) return;
+    const t = setTimeout(() => void seedRef.current(), 4000);
+    return () => clearTimeout(t);
+  }, [workspace, confirmed, canWrite, hasSim]);
 
   const api: KernelApi = {
     status,
