@@ -63,6 +63,21 @@ test('lanes map: lanes and sites on a bundled basemap, with no outside request',
   await close.getByRole('button', { name: /Back to all lanes/ }).click();
   await expect(page.getByRole('table', { name: 'Lanes' })).toBeVisible();
 
+  // the hexagon heatmap (#445): H3 and Turf arrive in their own file only when the layer is switched on
+  expect(seen.some((u) => /\/spatial\.[0-9a-f]+\.js$/.test(u)), 'the spatial file waits for the hexagon layer').toBe(false);
+  await page.getByTestId('lanemap-hex').selectOption('ships');
+  const legend = page.getByTestId('lanemap-hex-legend');
+  await expect(legend).toContainText('Shipments now per hexagon');
+  await expect(legend).toContainText(/\d+ shipments? in \d+ hexagons?, each about \d+ km across/, { timeout: 30_000 });
+  await page.getByTestId('lanemap-hex').selectOption('exceptions');
+  await expect(legend).toContainText('Open exceptions per hexagon');
+  await expect(legend).toContainText(/open exceptions? in \d+ hexagons?|No open exceptions to place/, { timeout: 30_000 });
+  await page.waitForTimeout(1000);
+  await expect(map).toHaveAttribute('data-state', 'ready');
+  expect(seen.some((u) => /\/spatial\.[0-9a-f]+\.js$/.test(u)), 'the spatial file came in its own file').toBe(true);
+  await page.getByTestId('lanemap-hex').selectOption('off');
+  await expect(legend).toHaveCount(0);
+
   const leaving = seen.filter((u) => !u.startsWith(own + '/'));
   expect(leaving, 'requests that left the page origin while the map drew').toEqual([]);
   expect(app.outside.slice(outsideBefore), 'outside requests while the map drew').toEqual([]);
