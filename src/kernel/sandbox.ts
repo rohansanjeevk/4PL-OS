@@ -12,7 +12,7 @@ export interface RunResult<T> {
 const PRELUDE = `
 "use strict";
 (function () {
-  var block = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'indexedDB', 'caches', 'BroadcastChannel', 'Worker', 'SharedWorker', 'navigator'];
+  var block = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'indexedDB', 'caches', 'BroadcastChannel', 'Worker', 'SharedWorker', 'navigator', 'WebTransport', 'RTCPeerConnection', 'Notification'];
   for (var i = 0; i < block.length; i++) {
     try { Object.defineProperty(self, block[i], { value: undefined, configurable: false, writable: false }); }
     catch (e) { try { self[block[i]] = undefined; } catch (e2) {} }
@@ -21,7 +21,11 @@ const PRELUDE = `
 })();
 `;
 
+/** Dynamic import() is syntax, so the prelude cannot remove it; module code that uses it is refused (#487). */
+export const usesDynamicImport = (code: string) => /\bimport\s*\(/.test(code);
+
 export function runModule<T>(code: string, fn: string, inputs: unknown[], budgetMs = 4000): Promise<RunResult<T>> {
+  if (usesDynamicImport(code)) return Promise.resolve({ ok: false, error: 'Code error: import() is not allowed in the sandbox', ms: 0 });
   const src = `${PRELUDE}
 ${code}
 ;self.onmessage = function (e) {

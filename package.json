@@ -108,7 +108,6 @@
     "@vitejs/plugin-react": "^6.3.0",
     "autoprefixer": "^10.7.1",
     "esbuild": "^0.28.2",
-    "html-inline": "^1.2.0",
     "oxlint": "^1.94.0",
     "parcel": "^2.16.4",
     "parcel-resolver-tspaths": "^0.0.9",
