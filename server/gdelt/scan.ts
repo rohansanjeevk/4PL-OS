@@ -152,6 +152,9 @@ export interface GdeltOptions {
   maxSignals?: number;
   /** most rows asked of each query */
   maxRows?: number;
+  /** also watch each team's sandbox network (the simulator's sample places and carriers) and write the real matches
+   *  into its sandbox (#532); default on, GDELT_SANDBOX=off turns it off */
+  sandbox?: boolean;
 }
 
 export interface ScanOutcome {
@@ -165,6 +168,15 @@ export interface ScanOutcome {
 }
 
 const stamp = (e: Omit<KernelEvent, 'ws'>) => ({ ...e, ws: 'live' }) as KernelEvent;
+/** A watch key `<team>#sandbox` is that team's sandbox network (#532): its matches are real news, written into the
+ *  sandbox (no `ws`), while the scan's own record always goes to the team's live log, where the cadence and the
+ *  monthly cap are read from. */
+export const SANDBOX = '#sandbox';
+const target = (key: string) => (key.endsWith(SANDBOX) ? { team: key.slice(0, -SANDBOX.length), sandbox: true } : { team: key, sandbox: false });
+const put = (sandbox: boolean, e: Omit<KernelEvent, 'ws'>) => (sandbox ? (e as KernelEvent) : stamp(e));
+function addTo(m: Map<string, KernelEvent[]>, team: string, evs: KernelEvent[]) {
+  m.set(team, [...(m.get(team) ?? []), ...evs]);
+}
 const base = (id: string, at: number) => ({ id, aggregateId: NEWS_AGG, shipmentId: NEWS_AGG, occurredAt: at, recordedAt: at, source: 'system' as const, actor: 'system' });
 const dayStr = (n: number) => `${String(n).slice(0, 4)}-${String(n).slice(4, 6)}-${String(n).slice(6, 8)}`;
 
@@ -258,20 +270,24 @@ export async function scanGdelt(watches: Map<string, Watch>, known: NewsScan[], 
       }
     }
     const max = o.maxSignals ?? 40;
-    for (const [team, w] of watches) {
-      if (!w.places.length && !w.names.length) continue; // a team with nothing to watch gets nothing written
-      const t = days.get(team) ?? new Map<string, AttentionDay>();
+    const scanned = new Set<string>();
+    for (const [key, w] of watches) {
+      if (!w.places.length && !w.names.length) continue; // a watch with nothing in it gets nothing written
+      const { team, sandbox } = target(key);
+      scanned.add(team);
+      const t = days.get(key) ?? new Map<string, AttentionDay>();
       // every day in the window carries the day's total, so a quiet day is a zero, not a gap
       for (const [day, n] of totals) {
         const d = t.get(day) ?? { day, total: 0, places: {}, parties: {} };
         d.total = n;
         t.set(day, d);
       }
-      const evs: KernelEvent[] = [stamp({ ...base(evtId('gdelt', 'scan', scan.to), now), type: 'NEWS_SCAN', scan } as Omit<KernelEvent, 'ws'>)];
-      if (t.size) evs.push(stamp({ ...base(evtId('gdelt', 'attention', scan.to), now), type: 'NEWS_ATTENTION', scanTo: scan.to, days: [...t.values()].sort((a, b) => (a.day < b.day ? -1 : 1)) } as Omit<KernelEvent, 'ws'>));
-      for (const s of rankSignals(signals.get(team) ?? [], max)) evs.push(stamp({ ...base(evtId('gdelt', s.kind, s.key), Number.isFinite(s.at) ? Math.min(s.at, now) : now), recordedAt: now, type: 'NEWS_SIGNAL', signal: s } as Omit<KernelEvent, 'ws'>));
-      out.events.set(team, evs);
+      const evs: KernelEvent[] = [];
+      if (t.size) evs.push(put(sandbox, { ...base(evtId('gdelt', 'attention', scan.to), now), type: 'NEWS_ATTENTION', scanTo: scan.to, days: [...t.values()].sort((a, b) => (a.day < b.day ? -1 : 1)) } as Omit<KernelEvent, 'ws'>));
+      for (const s of rankSignals(signals.get(key) ?? [], max)) evs.push(put(sandbox, { ...base(evtId('gdelt', s.kind, s.key), Number.isFinite(s.at) ? Math.min(s.at, now) : now), recordedAt: now, type: 'NEWS_SIGNAL', signal: s } as Omit<KernelEvent, 'ws'>));
+      addTo(out.events, team, evs);
     }
+    for (const team of scanned) addTo(out.events, team, [stamp({ ...base(evtId('gdelt', 'scan', scan.to), now), type: 'NEWS_SCAN', scan } as Omit<KernelEvent, 'ws'>)]);
     const found = [...signals.values()].reduce((a, s) => a + s.length, 0);
     return { ...out, status: 'ok', note: `GDELT: scanned ${dayOf(plan.from)} to ${new Date(plan.to).toISOString().slice(0, 16)}Z, ${mb(out.bytesBilled)} billed (estimate ${mb(est)}), ${mb(plan.monthBilled + out.bytesBilled)} this month; ${found} matches` };
   } catch (e) {
@@ -281,7 +297,8 @@ export async function scanGdelt(watches: Map<string, Watch>, known: NewsScan[], 
     const bytes = Math.max(billedSoFar, est);
     const scan: NewsScan = { from: plan.from, to: plan.to, bytesEstimated: est, bytesProcessed: 0, bytesBilled: bytes, rows: 0, failed: true };
     const events = new Map<string, KernelEvent[]>();
-    for (const [team, w] of watches) if (w.places.length || w.names.length) events.set(team, [stamp({ ...base(evtId('gdelt', 'scan', scan.to), now), type: 'NEWS_SCAN', scan } as Omit<KernelEvent, 'ws'>)]);
+    const teams = new Set([...watches].filter(([, w]) => w.places.length || w.names.length).map(([k]) => target(k).team));
+    for (const team of teams) events.set(team, [stamp({ ...base(evtId('gdelt', 'scan', scan.to), now), type: 'NEWS_SCAN', scan } as Omit<KernelEvent, 'ws'>)]);
     return { ...out, status: 'error', note: `${note} (counted as ${mb(bytes)} against the month; next try in ${policy.retryH} h)`, bytesBilled: billedSoFar, scan, events };
   }
 }

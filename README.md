@@ -591,7 +591,10 @@ its public BigQuery dataset (`server/gdelt`, issue #440). **Internal only**: not
 portal, tracking links or anything else a client sees (the portal reads an allowlisted copy of the log).
 
 - **What it watches:** the places the team added, the ends of its lanes and the places and carriers on its open
-  live shipments. Built-in sample places the team never uses are not watched.
+  live shipments. Built-in sample places the team never uses are not watched in live.
+- **In the sandbox** (#532), the same scan also watches the simulator's sample places and carriers, and writes the
+  real matches into the team's sandbox, apart from live data. The news is real; only the list of places is sample
+  data. This adds no bytes. `GDELT_SANDBOX=off` turns it off.
 - **What it reads:** GDELT events (`gdelt-bq.gdeltv2.events_partitioned`) that are strikes, blockades, riots,
   protests or emergencies geocoded within 20 to 30 km of a watched place, and GKG articles
   (`gdelt-bq.gdeltv2.gkg_partitioned`) geocoded near a place or naming a carrier. It records the matches

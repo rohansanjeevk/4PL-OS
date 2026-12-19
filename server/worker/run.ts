@@ -27,9 +27,9 @@ import { writeBookings, type OutboxStore } from '../edi/booking';
 import { flushWaiting, notifyPlan, type NotifyStore, type Sender } from '../notify/notify';
 import { postPlan, type ChannelStore, type Poster } from '../notify/channels';
 import { queueTeam, sendDue, type HookPoster, type HookStore, type Webhook } from '../hooks/hooks';
-import { LOC, PARTY } from '../../src/kernel/ref';
+import { isBuiltin, LOC, LOCATIONS, PARTIES, PARTY } from '../../src/kernel/ref';
 import { projectNews, watchFor, type NewsScan, type Watch } from '../../src/kernel/worldnews';
-import { scanGdelt, type GdeltOptions } from '../gdelt/scan';
+import { SANDBOX, scanGdelt, type GdeltOptions } from '../gdelt/scan';
 
 export type Ask = (prompt: string, signal?: AbortSignal) => Promise<unknown>;
 
@@ -96,7 +96,7 @@ export interface WorkerOptions {
    *  means no scan, and the reason is kept for the run's reply */
   gdelt?: GdeltOptions;
   /** set by runAll: receives each team's watch list and the scans already in its log */
-  onWatch?: (teamId: string, watch: Watch, scans: NewsScan[]) => void;
+  onWatch?: (teamId: string, watch: Watch, scans: NewsScan[], sandbox: Watch) => void;
 }
 
 const PLAN_EVERY = 3 * D; // as the ops room in the browser: one plan per incident in three days
@@ -154,7 +154,9 @@ export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | nul
           const ref = projectReference(events);
           const legs = [...shipments.values()].filter((s) => s.status !== 'Delivered').flatMap((s) => s.legs.map((l) => ({ from: l.from, to: l.to, partyId: l.partyId })));
           const watch = watchFor({ locations: ref.locations, parties: ref.parties, lanes: ref.lanes.filter((l) => !l.removed), legs, loc: (id) => LOC[id], party: (id) => PARTY[id] });
-          opts.onWatch(teamId, watch, projectNews(events).scans);
+          // the sandbox's network: the built-in sample places and carriers the simulator runs on (#532)
+          const sandbox = watchFor({ locations: LOCATIONS.filter((l) => isBuiltin.location(l.id)), parties: PARTIES.filter((p) => isBuiltin.party(p.id)), lanes: [], legs: [], loc: (id) => LOC[id], party: (id) => PARTY[id] });
+          opts.onWatch(teamId, watch, projectNews(events).scans, sandbox);
         }
 
         // 1. carrier tracking: real milestones first, so the radar sees them
@@ -325,8 +327,9 @@ export async function runAll(store: WorkerStore, askFor: (teamId: string) => Ask
     const watches = new Map<string, Watch>();
     const scans = new Map<number, NewsScan>();
     const onWatch = opts.gdelt
-      ? (team: string, w: Watch, s: NewsScan[]) => {
+      ? (team: string, w: Watch, s: NewsScan[], sandbox: Watch) => {
           watches.set(team, w);
+          if (opts.gdelt?.sandbox !== false) watches.set(`${team}${SANDBOX}`, sandbox);
           for (const x of s) scans.set(x.to, x); // the same scan is in every team's log; any one copy will do
         }
       : undefined;
