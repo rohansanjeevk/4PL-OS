@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Tender comparison checks (#426)
+
+Tender analysis and drafts skip expired and future rates and cards in a different mode or billing unit. Counter-offer limits start at the defaults until an admin sets them.
+
 ## Lane tender analysis and counter-offer drafts (#416)
 
 Open a lane’s bid analysis to compare price, service, capacity and emissions and review a suggested split. Optional Claude highlights must match ranking statements exactly. The same analysis and drafts work without Claude. Admins set the request and maximum discount per tender. Defaults are 2% and 5%. A person decides what to send and award.
