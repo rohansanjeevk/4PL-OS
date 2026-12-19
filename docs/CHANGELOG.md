@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Mentions in the alerts inbox (#408) (2026-12-19, agent team)
+
+Closes #408, the follow-up to #378 and #379. The bell in the standalone header now counts notes that mention you alongside the ops plans sent to you, newest first in one list, until you open each note. Open the note takes you to the shipment, exception or claim and records it as opened, so it leaves My work too; Mark all read does the same for mentions. Whether a mention is read lives in the event log, not the browser, so the bell and My work agree on every device. No new event type, no migration.
+
 ## Notes with @mentions on shipments, exceptions and claims (#379) (2026-12-19, agent team)
 
 Closes #379. A shipment's detail panel, each exception and each claim has **Team notes**: plain text up to 2,000 characters, with people from the team picked to mention. A mentioned person sees the note at the top of My work, with who wrote it and what it is on, until they open it (Open takes them to it; Mark as seen clears it). The author can edit a note; each edit is a new event and the earlier versions stay in its history. Notes are internal: they are written against their own aggregate, the client-safe copy is an allowlist without them, and a test checks that the portal, its export, the client feed, client updates and the shipment states behind report packs are the same with or without notes. On the standalone app the people come from the team's memberships; in the artifact and local storage they are the people seen in the log, and with nobody else there mentions are off and say so. New events `NOTE_ADDED`, `NOTE_EDITED`, `NOTE_OPENED`; `mentionsFor` is ready for the alerts inbox (#378). No migration.

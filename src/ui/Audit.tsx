@@ -7,7 +7,7 @@ import { Billing } from './Billing';
 import { Dnd } from './Dnd';
 import { ContractReader } from './ContractReader';
 import { Claims } from './Claims';
-import { peekFocus } from './Notes';
+import { peekFocus } from './noteopen';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, ModeIcon, Stat } from './bits';
