@@ -160,6 +160,7 @@ export type Effect =
   | { kind: 'aircap'; loc: string; start: number; end: number } // freight offloaded: a day, sometimes two
   | { kind: 'canal'; a: string[]; b: string[]; start: number; end: number; hours: number } // sea legs between the two sets of countries that sail in the window go the long way round
   | { kind: 'road'; country: string; start: number; end: number; factor: number } // road legs in the country take this share longer
+  | { kind: 'roadlegs'; legs: string[]; start: number; end: number; factor: number } // these road legs ("from>to"): the hours driven inside the window take this share longer (#418)
   | { kind: 'carrier'; party: string; start: number; end: number; hours: number }; // the carrier stops: its remaining legs wait to be rebooked
 /** Where a vessel reaches the canal: about a third of the way through its sea passage. */
 export const CANAL_SHARE = 0.35;
@@ -171,6 +172,12 @@ export function canalPassAt(l: { milestones: { code: MilestoneCode; plannedAt: n
 }
 /** the extra hours one effect adds to one step */
 function effectHours(e: Effect, st: Step, tm: number, u: number): number {
+  if (e.kind === 'roadlegs') {
+    // a truck on the road during the window, whenever it arrives: the overlap of the drive with the window
+    if (st.mode !== 'road' || !st.legEnd || !e.legs.includes(`${st.fromL}>${st.toL}`)) return 0;
+    const over = Math.min(tm, e.end) - Math.max(tm - st.transitH * H, e.start);
+    return over > 0 ? e.factor * (over / H) * (0.6 + 0.8 * u) : 0;
+  }
   if (tm < e.start || tm >= e.end + (e.kind === 'canal' ? e.hours * H : 0)) return 0;
   switch (e.kind) {
     case 'port':
@@ -271,6 +278,8 @@ interface Step {
   party: string;
   fromC: string; // countries the leg runs between
   toC: string;
+  fromL: string; // places the leg runs between
+  toL: string;
   departAt: number; // for a sea leg, when it passes the canal (canalPassAt); otherwise when it departs
 }
 const quant = (a: Float32Array, thr: number): Quant => {
@@ -341,6 +350,8 @@ export function runTwin(M: StepModel, own: ShipmentState[], t: number, sc: Scena
           party: l.partyId,
           fromC: LOC[l.from]?.country ?? '',
           toC: LOC[l.to]?.country ?? '',
+          fromL: l.from,
+          toL: l.to,
           departAt: l.mode === 'ocean' ? canalPassAt(l, prev0) : (() => {
             const d = l.milestones.find((x) => x.code === 'DEPARTED') ?? l.milestones[0];
             return d.act ?? d.est ?? d.plannedAt + Math.max(0, prev0) * H;

@@ -12,6 +12,7 @@ import type { QuoteRequest } from '../portalquote';
 import type { ChannelKind, ChannelStatus } from '../alertsettings';
 import { KEY_RE, feedUrl, fromRow, newKeyErrors, type FeedKey } from '../feedkeys';
 import { inviteErrors, readTeamPeople } from '../team';
+import { tenderLinkUrl, type TenderLinkRow } from '../tenderlink';
 
 export interface SupabaseConfig {
   url: string;
@@ -233,6 +234,30 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
         const base = supabaseConfig()?.url;
         return base ? feedUrl(base, team, client) : null;
       },
+    },
+    tenderLinks: {
+      async create(tenderId, view) {
+        const { data, error } = await sb.rpc('create_tender_link', { team, tender: tenderId, view });
+        if (error) throw new Error(error.message);
+        if (typeof data !== 'string' || !data) throw new Error('No link came back.');
+        return data;
+      },
+      async list(tenderIds) {
+        if (!tenderIds.length) return [];
+        const { data, error } = await sb.from('tender_links').select('tender_id, created_at, expires_at, answer, answered_at, times_sent').eq('team_id', team).in('tender_id', tenderIds).order('created_at', { ascending: false });
+        if (error) throw new Error(error.message);
+        return (data ?? []).map(
+          (r): TenderLinkRow => ({
+            tenderId: r.tender_id as string,
+            createdAt: Date.parse(r.created_at as string),
+            expiresAt: Date.parse(r.expires_at as string),
+            ...(r.answer ? { answer: r.answer as 'accepted' | 'rejected' } : {}),
+            ...(r.answered_at ? { answeredAt: Date.parse(r.answered_at as string) } : {}),
+            timesSent: (r.times_sent as number) ?? 0,
+          }),
+        );
+      },
+      url: (token) => tenderLinkUrl(location.origin + location.pathname.replace(/[^/]*$/, ''), token),
     },
     team: {
       async people() {

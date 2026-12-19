@@ -30,7 +30,7 @@ import type { Mode } from './types';
 
 const D = 24 * 3600_000;
 // clients, parties and sites are the team's reference data (#371); readers in refsheets.ts
-export type SheetKind = 'orders' | 'rates' | 'scores' | 'clients' | 'parties' | 'sites' | 'lanes' | 'diesel' | 'market';
+export type SheetKind = 'orders' | 'rates' | 'scores' | 'clients' | 'parties' | 'sites' | 'lanes' | 'diesel' | 'market' | 'weather';
 export interface Field {
   key: string;
   label: string;
@@ -154,6 +154,23 @@ export const SHEET_KINDS: Record<SheetKind, { label: string; fields: Field[] }> 
       { key: 'mode', label: 'Mode', aliases: ['mode', 'transport mode'], hint: 'ocean, air or road; read from the unit when left out, needed for a trend index' },
       { key: 'indexLane', label: 'Their lane name', aliases: ['index lane', 'their lane', 'lane name', 'route', 'lane'] },
       { key: 'basePeriod', label: 'Base period', aliases: ['base', 'base period', 'base year', 'base month'], hint: 'for a trend index: the period it is measured against' },
+    ],
+  },
+  // weather warnings on road and port lanes (#418); reader in weathersheet.ts
+  weather: {
+    label: 'Weather warnings',
+    fields: [
+      { key: 'region', label: 'Region', required: true, aliases: ['region', 'district', 'state', 'area', 'port', 'location'] },
+      { key: 'places', label: 'Places', aliases: ['places', 'sites', 'place ids', 'covers', 'locations'], hint: 'ids, codes or names separated by ; — matched by the region\'s name when left out' },
+      { key: 'kind', label: 'Kind', required: true, aliases: ['kind', 'type', 'hazard', 'phenomenon', 'weather'], hint: 'heavy rain, flood, cyclone, fog or heat' },
+      { key: 'level', label: 'Level', required: true, aliases: ['level', 'severity', 'colour', 'color', 'colour code', 'warning level'], hint: 'yellow, orange or red' },
+      { key: 'from', label: 'Valid from', required: true, aliases: ['valid from', 'from', 'start', 'starts', 'begins'] },
+      { key: 'to', label: 'Valid to', required: true, aliases: ['valid to', 'to', 'until', 'end', 'ends', 'valid until'], hint: 'a date with no time runs to the end of that day' },
+      { key: 'source', label: 'Source', required: true, aliases: ['source', 'issued by', 'issuer', 'agency', 'from agency'] },
+      { key: 'issued', label: 'Issued', aliases: ['issued', 'issued at', 'issue time', 'issued on', 'bulletin time'], hint: 'now when left out' },
+      { key: 'lat', label: 'Centre latitude', aliases: ['lat', 'latitude', 'centre lat', 'center lat'] },
+      { key: 'lon', label: 'Centre longitude', aliases: ['lon', 'lng', 'longitude', 'centre lon', 'center lon'] },
+      { key: 'km', label: 'Radius km', aliases: ['km', 'radius', 'radius km'] },
     ],
   },
 };
