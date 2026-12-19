@@ -137,6 +137,7 @@ export type KernelEvent =
   | (Base & import('./allocation').AllocationEvent)
   | (Base & import('./carbonreport').EmissionsTargetEvent)
   | (Base & import('./payables').PayEvent)
+  | (Base & import('./docmake').DocMakeEvent)
   | (Base & import('./compliance').ComplianceEvent)
   | (Base & import('./clientcontract').ClientContractEvent)
   | (Base & import('./inventory').InventoryEvent)

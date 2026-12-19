@@ -2,6 +2,17 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Documents made from a shipment (#389) (2026-12-19, artifact session)
+
+Closes #389. A shipment's Documents tab has "Make a document": a lorry receipt, delivery challan, shipping instructions
+and packing list, previewed as an A4 page and printed. Every field comes from the shipment's plan, legs and references,
+the order lines on its load (weights and volumes on the packing list), master data, and the company's own name,
+address and GSTIN, which an admin sets there once (`TEAM_DETAILS_SET`). A field the OS does not hold (freight terms,
+HS codes, value of goods, a missing vessel) is left blank to fill by hand and listed above the page. Printing records
+`DOCUMENT_GENERATED` (kind, version, number, fields left blank); the next one of the same kind is version 2. Practice
+shipments carry a line saying the document is not valid for real goods. `kernel/docmake.ts`, `ui/MadeDocs.tsx`;
+tests `docmaketest.ts`, `docmake.spec.ts`.
+
 ## Exception deadlines from client contracts (#393)
 
 Client updates → Contract accepts hours to acknowledge and resolve each severity, entered by hand or read from an agreement for review. Exceptions show where each deadline came from. Team workload and the daily briefing follow the same deadlines. Blank values use the client tier.

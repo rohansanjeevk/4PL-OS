@@ -29,6 +29,8 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #389 (artifact session): new events `TEAM_DETAILS_SET {details: {name, address, gstin, pan, phone, email}}` (admin only, the company printed on made documents) and `DOCUMENT_GENERATED {forShipment, kind: 'LR'|'CHALLAN'|'SI'|'PACKING', version, number, missing[]}`, recorded under area `_docs`; projected by `projectDocMake` in `kernel/docmake.ts`.
+
 - #393 (Codex) extends `CLIENT_CONTRACT_SET.terms` with optional `ackH` and `resolveH` maps of severity to hours from opening. Each missing value uses the client tier. Derived `ExceptionState.clockSource` identifies contract or tier for each deadline. Workload and briefing use the same due dates. No new event type or KernelApi change.
 
 - **2026-12-19 · agent team (tau)** – #378 alerts inbox. Seam change: `MyAlert` (`kernel/alertsettings.ts`) gains `id`, `kind` and `ref`, and the Supabase provider's `alerts.myAlerts` selects them (no policy change). New `kernel/inbox.ts`: `InboxItem {key, kind: 'plan' | 'mention', subject, at, status, ref}` with `key = kind:id`, `fromAlerts`, `newestFirst`, `unreadCount`, `markRead`, read state per person in local storage, and `requestPlan(id)` / `onPlanRequest(f)`, which the ops room now listens to so another screen can open a plan. #379 can add mentions as `kind: 'mention'` items. Viewers see no alerts because the worker writes none for them (`server/notify/notify.ts`); the policy itself is `user_id = auth.uid()`, so someone demoted to viewer could still read their earlier rows (the bell is hidden for viewers anyway). No new event type, no migration.
