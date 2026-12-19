@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, CLIENTS, LOC, LOCATIONS, PARTIES, PARTY, isBuiltin, type Client, type Location, type Party } from '@/kernel/ref';
 import { refId } from '@/kernel/work';
@@ -7,6 +7,10 @@ import { Btn, cx } from './bits';
 import { allLanes } from '@/kernel/lanes';
 import { LaneBook } from './LaneSetup';
 import { Loading, SheetImport } from './screens';
+import { describePlace, kindFor, loadGazetteer, nearestPlace, searchPlaces, type Gazetteer, type Place } from '@/kernel/places';
+
+// the map under the place form: MapLibre loads only when the Places tab is opened (#375)
+const PlaceMap = lazy(() => import('./PlaceMap'));
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
 const KIND_LABEL: Record<Party['kind'], string> = { ocean: 'Ocean carrier', air: 'Airline', road: 'Road haulier', warehouse: 'Warehouse' };
@@ -137,9 +141,30 @@ export function MasterData() {
   const [importing, setImporting] = useState(false);
   const live = k.workspace === 'live';
   const [p, setP] = useState({ name: '', kind: 'road' as Party['kind'], code: '' });
-  const [l, setL] = useState({ name: '', code: '', kind: 'dc' as Location['kind'], country: '', lat: '', lon: '' });
+  const [l, setL] = useState({ name: '', code: '', kind: 'dc' as Location['kind'], country: '', lat: '', lon: '', tz: '' });
   const lat = Number(l.lat),
     lon = Number(l.lon);
+  // the place finder (#375): an offline list of towns, airports and seaports, loaded with the Places tab
+  const [gaz, setGaz] = useState<Gazetteer | null>(null);
+  const [gazError, setGazError] = useState('');
+  const [open, setOpen] = useState(false);
+  const [found, setFound] = useState('');
+  useEffect(() => {
+    if (tab !== 'places' || gaz) return;
+    loadGazetteer().then(setGaz, (e) => setGazError(String(e?.message ?? e)));
+  }, [tab, gaz]);
+  const matches = useMemo(() => (gaz && open ? searchPlaces(gaz, l.name, { prefer: kindFor(l.kind), country: l.country }) : []), [gaz, open, l.name, l.kind, l.country]);
+  const pickPlace = (x: Place) => {
+    setL({ ...l, lat: String(x.lat), lon: String(x.lon), country: x.country, code: l.code || x.code, tz: x.tz });
+    setFound(`Position from the place list: ${x.name}, ${x.country} (${describePlace(x)}). Time zone ${x.tz}. Check the pin on the map.`);
+    setOpen(false);
+  };
+  const pickPoint = (a: number, b: number) => {
+    const near = gaz ? nearestPlace(gaz, a, b) : null;
+    const nearOk = near && near.km <= 150;
+    setL((s) => ({ ...s, lat: String(a), lon: String(b), country: s.country || (nearOk ? near.p.country : ''), tz: nearOk ? near.p.tz : s.tz }));
+    setFound(nearOk ? `Position set on the map, ${Math.round(near.km)} km from ${near.p.name}, ${near.p.country}. Time zone ${near.p.tz}, from that place.` : 'Position set on the map. No listed place is within 150 km, so the time zone is this browser\'s.');
+  };
   const placeOk = l.name.trim().length >= 2 && /^[A-Za-z]{2}$/.test(l.country.trim()) && l.lat !== '' && l.lon !== '' && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
   const head = 'border-b border-line px-3 py-1.5 text-left text-[11.5px] font-medium text-muted';
   const cell = 'border-b border-line px-3 py-1.5';
@@ -306,13 +331,45 @@ export function MasterData() {
               if (!placeOk) return;
               const n = l.name.trim();
               const code = (l.code.trim() || refId(n, () => false)).toUpperCase().slice(0, 14);
-              await k.saveLocation({ id: refId(code, (id) => !!LOC[id]), name: n, code, kind: l.kind, country: l.country.trim().toUpperCase(), lat, lon, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' });
-              setL({ ...l, name: '', code: '', lat: '', lon: '' });
+              await k.saveLocation({ id: refId(code, (id) => !!LOC[id]), name: n, code, kind: l.kind, country: l.country.trim().toUpperCase(), lat, lon, tz: l.tz || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' });
+              setL({ ...l, name: '', code: '', lat: '', lon: '', tz: '' });
+              setFound('');
             }}
           >
-            <label className="text-[12px] text-muted">
+            <label className="relative text-[12px] text-muted">
               Name
-              <input className={cx(field, 'mt-0.5 block w-52')} value={l.name} onChange={(e) => setL({ ...l, name: e.target.value })} />
+              <input
+                className={cx(field, 'mt-0.5 block w-52')}
+                value={l.name}
+                onChange={(e) => {
+                  setL({ ...l, name: e.target.value });
+                  setOpen(true);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setOpen(false);
+                  if (e.key === 'Enter' && open && matches[0]) {
+                    e.preventDefault();
+                    pickPlace(matches[0]);
+                  }
+                }}
+                onBlur={() => setTimeout(() => setOpen(false), 150)}
+                placeholder={gaz ? 'Type to find the place' : 'Name'}
+                aria-autocomplete="list"
+                aria-controls="place-matches"
+                autoComplete="off"
+              />
+              {open && matches.length > 0 && (
+                <ul id="place-matches" role="listbox" aria-label="Matching places" className="absolute left-0 top-full z-20 mt-1 max-h-72 w-[380px] overflow-y-auto rounded-[4px] border border-line bg-raise py-1 text-[12.5px] text-ink shadow-md">
+                  {matches.map((x, i) => (
+                    <li key={`${x.kind}${x.code}${x.name}${x.lat}${i}`} role="option" aria-selected={i === 0}>
+                      <button type="button" className="block w-full px-2.5 py-1 text-left hover:bg-hover" onMouseDown={(e) => e.preventDefault()} onClick={() => pickPlace(x)}>
+                        <span className="font-medium">{x.name}</span>
+                        <span className="ml-1.5 text-muted">{describePlace(x)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </label>
             <label className="text-[12px] text-muted">
               Type
@@ -334,16 +391,33 @@ export function MasterData() {
             </label>
             <label className="text-[12px] text-muted">
               Latitude
-              <input className={cx(field, 'tnum mt-0.5 block w-24')} value={l.lat} onChange={(e) => setL({ ...l, lat: e.target.value })} placeholder="19.08" inputMode="decimal" />
+              <input className={cx(field, 'tnum mt-0.5 block w-24')} value={l.lat} onChange={(e) => setL({ ...l, lat: e.target.value, tz: '' })} placeholder="19.08" inputMode="decimal" />
             </label>
             <label className="text-[12px] text-muted">
               Longitude
-              <input className={cx(field, 'tnum mt-0.5 block w-24')} value={l.lon} onChange={(e) => setL({ ...l, lon: e.target.value })} placeholder="72.88" inputMode="decimal" />
+              <input className={cx(field, 'tnum mt-0.5 block w-24')} value={l.lon} onChange={(e) => setL({ ...l, lon: e.target.value, tz: '' })} placeholder="72.88" inputMode="decimal" />
             </label>
             <Btn kind="solid" type="submit" disabled={!placeOk || !k.canWrite}>
               Add
             </Btn>
-            <span className="self-center text-[12px] text-muted">Position is used for the globe, distances and emissions. Times are shown in this browser's time zone for places you add.</span>
+            <span className="self-center text-[12px] text-muted">Position is used for the globe, distances and emissions.</span>
+            <div className="grid w-full gap-1.5 pt-1 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+              <div className="text-[12px] text-muted" data-testid="place-found" aria-live="polite">
+                {gazError ? (
+                  <p className="text-amber">The place list did not load ({gazError}). Type the position, or click the map.</p>
+                ) : !gaz ? (
+                  <p>Loading the place list…</p>
+                ) : (
+                  <p>Type a name to find its position in a list of {gaz.places.length.toLocaleString('en-IN')} towns, airports and seaports kept in the app, or click the map. Nothing is looked up online.</p>
+                )}
+                {found && <p className="mt-1 text-ink">{found}</p>}
+                {!found && !l.tz && <p className="mt-1">Without a match, times for a new place are shown in this browser's time zone.</p>}
+                {gaz && <p className="mt-1 text-[11px]">Sources: towns from GeoNames (CC BY 4.0), airports from OpenFlights (ODbL), seaports from the NGA World Port Index; time zones from timezone-boundary-builder (ODbL).</p>}
+              </div>
+              <Suspense fallback={<div className="h-[220px] rounded-[4px] border border-line bg-panel" />}>
+                <PlaceMap lat={l.lat === '' ? null : lat} lon={l.lon === '' ? null : lon} label={l.name.trim() || undefined} onPick={pickPoint} />
+              </Suspense>
+            </div>
           </form>
           <table className="w-full text-[13px]">
             <thead>
