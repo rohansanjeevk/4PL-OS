@@ -49,12 +49,22 @@ export const ADMIN_ONLY = new Set<string>([
   'MEASURE_TARGET_REMOVED',
   'PAYRUN_DECIDED',
   'PAY_TERMS_SET',
+  'CARRIER_TAX_SET', // a carrier's PAN and transporter declaration decide its TDS (#385)
+  'TDS_RATES_SET',
+  'TEAM_DETAILS_SET', // the name, address and GSTIN printed on documents the OS makes (#389)
   'ALLOCATION_SET',
   'ALLOCATION_REMOVED',
   'RFQ_CANCELLED',
   'MODULE_PROMOTED',
   'LEARNED_ETA_ADOPTED', // a learned model replaces the built-in arrival prediction (#315)
   'STRATEGY_ADOPTED',
+  // the team's people (#377): written by the database when an admin changes them, never by the page
+  'TEAM_MEMBER_SET',
+  'TEAM_MEMBER_REMOVED',
+  'CLIENT_USER_SET',
+  'CLIENT_USER_REMOVED',
+  'TEAM_INVITED',
+  'TEAM_INVITE_CANCELLED',
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) ? 'admin' : 'contributor');
 export const allows = (role: Role, type: string) => RANK[role] >= RANK[roleFor(type)];
