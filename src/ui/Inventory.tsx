@@ -4,11 +4,12 @@ import { LOC, LOCATIONS } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { ordersByShipment, type Forecast } from '@/kernel/stock';
 import { fitSteps, runTwin } from '@/kernel/twin';
-import { CAPACITY_WINDOW_D, HORIZON_D, MIN_COVER_D, actionErrors, shipmentImpact, projectInventory, sampleStock, suggest, type Position, type StockAction } from '@/kernel/inventory';
+import { CAPACITY_WINDOW_D, HORIZON_D, MIN_COVER_D, actionErrors, shipmentImpact, projectInventory, sampleStock, type Position, type StockAction } from '@/kernel/inventory';
 import { Btn, cx, Empty } from './bits';
 import { day } from './format';
 import { Def } from './Explore';
 import { useUi } from './Shell';
+import { StockComparison, StockMoveSettings, useStockMoves } from './StockMoves';
 
 const place = (id?: string) => (id ? (LOC[id]?.name ?? id) : '');
 const n0 = (v: number) => Math.round(v).toLocaleString('en-IN');
@@ -35,7 +36,8 @@ export function InventoryView() {
   const [cap, setCap] = useState<Record<string, string>>({});
   const byShip = useMemo(() => ordersByShipment(k.orders), [k.orders]);
   const inv = useMemo(() => projectInventory(k.events, k.shipments.values(), now, fc?.map, byShip), [k.events, k.shipments, now, fc, byShip]);
-  const ideas = useMemo(() => suggest(inv, now), [inv, now]);
+  const moves = useStockMoves(inv, now); // weighed by cost unless an admin chose the fixed rule (#421)
+  const ideas = moves.ideas;
   const sim = k.workspace === 'sandbox';
   const own = useMemo(() => [...k.shipments.values()], [k.shipments]);
   const twinReady = own.length >= 20 || (k.radarSource === 'network' && !!k.panel?.ships.length);
@@ -146,7 +148,11 @@ export function InventoryView() {
           <h3 className="mt-5 text-[13px] font-semibold">What to move or order</h3>
           {ideas.length === 0 && inv.actions.length === 0 ? (
             <p className="mt-1 text-muted">
-              Nothing to suggest: every item with a rate of use has at least {MIN_COVER_D} days of cover counting what is on its way.
+              {moves.setup.plan.method === 'cost'
+                ? moves.plans.length
+                  ? `Nothing to suggest: for every item that may run short in the next ${moves.setup.plan.minCoverD} days, doing nothing costs less than any move on the figures below.`
+                  : `Nothing to suggest: no item with a rate of use runs short in the next ${moves.setup.plan.minCoverD} days, counting what is on its way.`
+                : `Nothing to suggest: every item with a rate of use has at least ${moves.setup.plan.minCoverD} days of cover counting what is on its way.`}
             </p>
           ) : (
             <table className="mt-1 w-full max-w-[1100px]" aria-label="Suggestions">
@@ -195,6 +201,8 @@ export function InventoryView() {
               </tbody>
             </table>
           )}
+          <StockComparison plans={moves.plans} windowD={moves.setup.plan.minCoverD} />
+          <StockMoveSettings setup={moves.setup} owner={moves.owner} />
 
           <div className="mt-5 flex flex-wrap items-center gap-3">
             <h3 className="text-[13px] font-semibold">
