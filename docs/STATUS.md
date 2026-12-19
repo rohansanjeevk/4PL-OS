@@ -375,6 +375,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797712104-a8bf` | `09fdeb5` | 2026-12-20 | Recovery findings from eight detectors (#567) |
 | `1797710995-224c` | `06cfb2d` | 2026-12-20 | Operations lessons (#543 part A): the Academy complete with 9 tracks |
 | `1797709583-ce48` | `f8e1499` | 2026-12-20 | Tours for every app by role (#544), business lessons (#543 part B), recovery ledger and gainshare (#566), data-sharing agreement (#545) |
 | `1797705913-322d` | `6cdec40` | 2026-12-20 | Academy with the First day track (#542); know-how from experienced users (#547); road regions ready to build (#548) |
