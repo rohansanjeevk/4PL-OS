@@ -91,7 +91,10 @@ function readRef<T extends Rec>(kind: RefKind, rows: string[][], m: SheetMapping
       continue;
     }
     for (const x of keys) seen.set(x, row);
-    const rec = { ...(v as object), id } as T;
+    // a changed record keeps what the sheet does not carry (GST details, #384), so an import never wipes them
+    const { removed: _gone, ...kept } = (match ?? {}) as T & { removed?: boolean };
+    void _gone;
+    const rec = { ...kept, ...(v as object), id } as T;
     if (!match) {
       fresh.add(id);
       out.write.push({ row, rec, status: 'add', changes: [] });
