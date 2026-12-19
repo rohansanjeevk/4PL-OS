@@ -196,6 +196,9 @@ pnpm test:browser                    # Browser tests: tests/browser/*.spec.ts ag
   that import. The same file still runs as a script with `pnpm check <name>`.
 - The other files in `tests/logic` are diagnostics that print; `tests/browser/smoke*.py` are older
   walk-throughs that print and take screenshots (`python3 tests/browser/smoke22.py`).
+- `pnpm check synth4pl` runs the OS over generated synthetic 4PL businesses with planted problems and scores
+  every workflow (caught, missed, wrong alarms, timings); the test script and latest results are in
+  `docs/SYNTH_TEST.md`.
 - `ARTIFACT=path/to/folder pnpm test:browser` tests another copy of the artifact folder; `pnpm serve:artifact`
   serves it at http://127.0.0.1:4173/app/ to look at by hand.
 - Playwright's Chromium needs macOS 14 or later, and the swc binary behind `pnpm build:artifact` needs a

@@ -47,3 +47,6 @@ supabase/functions/team/team.mjs
 # the document readers' files, copied from node_modules by scripts/vendor.mjs (#314)
 /public/vendor/
 __pycache__/
+
+# synthetic 4PL test output (#477)
+tests/synth/out/
