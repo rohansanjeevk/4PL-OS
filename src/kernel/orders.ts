@@ -75,7 +75,9 @@ export type OrderEvent =
   | { type: 'TENDER_WITHDRAWN'; tenderId: string; loadId: string }
   | { type: 'LOAD_BOOKED'; loadId: string; bookedShipmentId: string }
   // a booking message written to the team's EDI outbox by the scheduled worker; never sent by the OS (#105)
-  | { type: 'BOOKING_MESSAGE_WRITTEN'; loadId: string; legSeq: number; partyId: string; format: 'IFTMIN'; path: string; controlRef: string };
+  | { type: 'BOOKING_MESSAGE_WRITTEN'; loadId: string; legSeq: number; partyId: string; format: 'IFTMIN'; path: string; controlRef: string }
+  // a person approved a planned trip as this load (#388): its stops in delivery order, the truck and the road km
+  | { type: 'TRIP_APPROVED'; loadId: string; origin: string; stops: { destination: string; orderIds: string[] }[]; truck: string; km: number };
 
 // ---------- money (sample rates; finance enters real ones in slice 3) ----------
 export const FX_SAMPLE: Record<Ccy, number> = { INR: 1, USD: 84.5, EUR: 91.2 };
@@ -340,6 +342,7 @@ export interface LoadState extends LoadPlan {
   messages?: { legSeq: number; partyId: string; format: 'IFTMIN'; path: string; at: number }[]; // booking messages in the outbox, not sent
   equipmentSet?: { by: string; at: number; was: string }; // a person chose the container option (#180); was: the label before
   securing?: Record<string, { by: string; at: number }>; // securing checklist lines ticked by the loader (#179), by line key
+  trip?: { origin: string; stops: { destination: string; orderIds: string[] }[]; truck: string; km: number; by: string; at: number }; // a multi-drop trip a person approved (#388)
 }
 export type OrderStatus = 'Open' | 'Planned' | 'Tendering' | 'Covered' | 'Booked' | 'In transit' | 'Delivered' | 'Cancelled';
 export interface OrderState extends Order {
@@ -423,6 +426,14 @@ export function projectOrders(events: KernelEvent[], shipments: Map<string, Ship
       case 'TENDER_WITHDRAWN': {
         const t = tenders.get((e as Ev<'TENDER_WITHDRAWN'>).tenderId);
         if (t && (t.status === 'sent' || t.status === 'accepted')) t.status = 'withdrawn';
+        break;
+      }
+      case 'TRIP_APPROVED': {
+        // only on a load still being planned, and only with the load's own orders
+        const x = e as Ev<'TRIP_APPROVED'>;
+        const l = loads.get(x.loadId);
+        const ids = new Set(l?.orderIds ?? []);
+        if (l && l.status === 'Planning' && x.stops.length && x.stops.every((s) => s.orderIds.every((id) => ids.has(id)))) l.trip = { origin: x.origin, stops: x.stops, truck: x.truck, km: x.km, by: e.actor, at: e.recordedAt };
         break;
       }
       case 'LOAD_BOOKED': {
