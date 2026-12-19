@@ -338,6 +338,12 @@ export function fromClaude(j: any): Reading {
 }
 
 // ---------- from approved terms to rate cards ----------
+/** One passage per charge, the first found; none at all leaves the field off. */
+function passagesOf(ps: { code: ChargeCode; text: string }[]): { passages?: { code: ChargeCode; text: string }[] } {
+  const seen = new Set<string>();
+  const out = ps.filter((p) => !seen.has(p.code) && (seen.add(p.code), true));
+  return out.length ? { passages: out } : {};
+}
 export interface Draft {
   cards: RateCard[];
   missing: string[]; // what must be supplied before anything can be published
@@ -368,6 +374,17 @@ export function draftCards(terms: Term[], choose: { partyId?: string; from?: str
   const dem = terms.find((t) => t.kind === 'demurrage');
   const det = terms.find((t) => t.kind === 'detention');
   const sto = terms.find((t) => t.kind === 'storage');
+  // the exact words behind each charge, for dispute packs (#415): only passages found in the document
+  const said = (t: Term | undefined, code: ChargeCode) => (t && t.at >= 0 && t.evidence.trim() ? [{ code, text: t.evidence.trim().slice(0, 1000) }] : []);
+  // a card carries the charges its mode takes; its passages are for those same terms only
+  const takes = (mode: Mode, per: RateCharge['per'] | undefined) => (mode === 'ocean' ? per !== 'kg' : mode === 'air' ? per !== 'container' : per === 'shipment');
+  const passagesFor = (mode: Mode, ts: Term[]) => [
+    ...ts.flatMap((t) => said(t, 'BASE')),
+    ...terms.filter((t) => t.kind === 'charge' && t.code && t.amount != null && t.ccy && t.per && takes(mode, t.per)).flatMap((t) => said(t, t.code!)),
+    ...(mode === 'ocean' && dem?.ccy ? said(dem, 'DEMURRAGE') : []),
+    ...(mode === 'ocean' && det?.ccy ? said(det, 'DETENTION') : []),
+    ...(mode === 'air' && sto?.ccy ? said(sto, 'STORAGE') : []),
+  ];
   const cards: RateCard[] = [];
   for (const [k, ts] of byLane) {
     const [from, to, mode] = k.split('|') as [string, string, Mode];
@@ -393,6 +410,7 @@ export function draftCards(terms: Term[], choose: { partyId?: string; from?: str
       storage: mode === 'air' && sto?.ccy ? { freeHours: sto.freeHours!, perKgDay: sto.perDay!, ccy: sto.ccy } : undefined,
       validFrom: validFrom!,
       validTo: validTo!,
+      ...passagesOf(passagesFor(mode, ts)),
     });
   }
   return { cards, missing };

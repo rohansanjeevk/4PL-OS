@@ -7,6 +7,8 @@ import { Btn, cx } from './bits';
 import { abs } from './format';
 import { saveFile } from './savefile';
 
+// saveFile lives in savefile.ts (#386); kept exported here for the screens that import it from this file
+export { saveFile };
 
 const when = (t?: number) => (t ? new Date(t).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : '');
 
