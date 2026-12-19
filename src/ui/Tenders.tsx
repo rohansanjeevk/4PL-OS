@@ -1,3 +1,4 @@
+import { TenderAnalysis, TenderLimits } from './TenderAnalysis';
 import { useMemo, useState } from 'react';
 import { ShouldCostLane } from './ShouldCost';
 import { useKernel } from '@/kernel/kernel';
@@ -180,6 +181,7 @@ function TenderDetail({ r }: { r: RfqState }) {
         </div>
       )}
       {r.status === 'cancelled' && r.cancelled && <div className="border-b border-line bg-panel px-5 py-2 text-[12.5px] text-muted">Cancelled {day(r.cancelled.at)} by {k.nameOf(r.cancelled.by)}: {r.cancelled.reason}</div>}
+      {open && <TenderLimits key={JSON.stringify([r.id, r.counterLimits])} tender={r} />}
       {rankings.map((lr) => (
         <LaneTable key={lr.lane.key} r={r} lr={lr} shares={shares} setShares={setShares} open={open} />
       ))}
@@ -288,6 +290,7 @@ function LaneTable({ r, lr, shares, setShares, open }: { r: RfqState; lr: LaneRa
               })}
             </tbody>
           </table>
+          {open && <TenderAnalysis key={r.id} ranking={lr} tender={r} />}
           {open && (
             <p className="mt-1.5 text-[12px] text-muted">
               Suggested split, a month (estimate): {inr(lr.suggested.priceInr)} quoted plus about {inr(lr.suggested.lateInr)} of lateness, covering {pct(lr.suggested.covered)} of the volume. Picking on price alone: {inr(lr.cheapest.priceInr)} plus about {inr(lr.cheapest.lateInr)} of lateness{saving > 1 ? `, so the suggested split is expected to save about ${inr(saving)} a month` : ''}.
