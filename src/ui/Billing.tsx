@@ -229,7 +229,7 @@ export function Billing() {
       )}
 
       <Invoices open={open} setOpen={setOpen} />
-      <GstSettingsPanel />
+      <GstSettingsPanel key={k.workspace} />
       <Rates />
     </div>
   );

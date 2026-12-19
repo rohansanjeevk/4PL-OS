@@ -347,3 +347,57 @@ export function inputTaxSplit(inv: { lines: Pick<InvoiceLine, 'code' | 'amount'>
     reverseCharge: rc,
   };
 }
+
+// ---------- the position both ways ----------
+export interface GstHeads {
+  /** invoices counted */
+  n: number;
+  cgstInr: number;
+  sgstInr: number;
+  igstInr: number;
+  /** tax not split by head: invoices drafted before #384, or a carrier or the team with no state */
+  unsplitInr: number;
+  /** owed under reverse charge, not collected or billed; never added to the heads */
+  rcmInr: number;
+}
+/**
+ * GST on approved invoices both ways (#384). Output: approved client invoices less their approved credit notes,
+ * by head. Input: approved (or exported) carrier invoices as billed, by `inputTaxSplit`. Drafts and voided
+ * documents are left out.
+ */
+export function gstPosition(
+  clientInvoices: { status: string; gst?: InvoiceGst; gstInr: number; gstPct?: number; subtotalInr: number; credits: { status: string; gst?: InvoiceGst; gstInr: number; amountInr: number }[] }[],
+  carrierInvoices: { status: string; partyId: string; ccy: Ccy; lines: Pick<InvoiceLine, 'code' | 'amount'>[] }[],
+  partyOf: (id: string) => GstParty | undefined,
+  team: GstSettings,
+  toInr: (v: number, ccy: Ccy) => number,
+): { output: GstHeads; input: GstHeads } {
+  const z = (): GstHeads => ({ n: 0, cgstInr: 0, sgstInr: 0, igstInr: 0, unsplitInr: 0, rcmInr: 0 });
+  const output = z(),
+    input = z();
+  const add = (a: GstHeads, g: { kind: string; cgstInr: number; sgstInr: number; igstInr: number; rcmInr: number }, unsplit: number, sign = 1) => {
+    a.cgstInr = r2(a.cgstInr + sign * g.cgstInr);
+    a.sgstInr = r2(a.sgstInr + sign * g.sgstInr);
+    a.igstInr = r2(a.igstInr + sign * g.igstInr);
+    if (g.kind === 'flat' || g.kind === 'unknown') a.unsplitInr = r2(a.unsplitInr + sign * unsplit);
+    a.rcmInr = r2(a.rcmInr + sign * g.rcmInr);
+  };
+  for (const i of clientInvoices) {
+    if (i.status !== 'approved') continue;
+    output.n++;
+    const g = gstSplit(i);
+    add(output, g, g.taxInr);
+    for (const c of i.credits) {
+      if (c.status !== 'approved') continue;
+      const cg = gstSplit(c);
+      add(output, cg, cg.taxInr, -1);
+    }
+  }
+  for (const i of carrierInvoices) {
+    if (i.status !== 'Approved' && i.status !== 'Exported') continue;
+    input.n++;
+    const t = inputTaxSplit(i, partyOf(i.partyId), team, toInr);
+    add(input, t, t.billedTaxInr);
+  }
+  return { output, input };
+}

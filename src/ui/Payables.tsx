@@ -3,7 +3,7 @@ import { useKernel } from '@/kernel/kernel';
 import { CLIENT, PARTY } from '@/kernel/ref';
 import { ageing, cashByWeek, DEFAULT_TERMS, duePayables, openPayables, openReceivables, projectPay, type Ageing, type PayRun } from '@/kernel/payables';
 import { conv } from '@/kernel/audit';
-import { gstSplit, inputTaxSplit } from '@/kernel/gst';
+import { gstPosition, type GstHeads } from '@/kernel/gst';
 import { Btn, cx } from './bits';
 import { day } from './format';
 
@@ -192,42 +192,21 @@ export function PayablesView() {
 function GstPosition() {
   const k = useKernel();
   const rows = useMemo(() => {
-    const z = () => ({ cgst: 0, sgst: 0, igst: 0, flat: 0, rcm: 0, n: 0 });
-    const out = z(),
-      inp = z();
-    const add = (a: ReturnType<typeof z>, g: { kind: string; cgstInr: number; sgstInr: number; igstInr: number; taxInr: number; rcmInr: number }, sign = 1) => {
-      a.cgst += sign * g.cgstInr;
-      a.sgst += sign * g.sgstInr;
-      a.igst += sign * g.igstInr;
-      if (g.kind === 'flat' || g.kind === 'unknown') a.flat += sign * g.taxInr;
-      a.rcm += sign * g.rcmInr;
-    };
-    for (const i of k.clientInvoices) {
-      if (i.status !== 'approved') continue;
-      out.n++;
-      add(out, gstSplit(i));
-      for (const c of i.credits) if (c.status === 'approved') add(out, gstSplit(c), -1);
-    }
-    for (const i of k.invoices) {
-      if (i.status !== 'Approved' && i.status !== 'Exported') continue;
-      inp.n++;
-      const t = inputTaxSplit(i, PARTY[i.partyId], k.gst, (v, c) => conv(v, c, 'INR'));
-      add(inp, { ...t, taxInr: t.billedTaxInr });
-    }
-    return { out, inp };
+    const p = gstPosition(k.clientInvoices, k.invoices, (id) => PARTY[id], k.gst, (v, c) => conv(v, c, 'INR'));
+    return { out: p.output, inp: p.input };
   }, [k.clientInvoices, k.invoices, k.gst]);
   if (!rows.out.n && !rows.inp.n) return null;
-  const Row = ({ label, a, rcm }: { label: string; a: typeof rows.out; rcm: string }) => (
+  const Row = ({ label, a, rcm }: { label: string; a: GstHeads; rcm: string }) => (
     <tr className="tnum border-b border-line2">
       <td className="py-1.5">
         {label} <span className="text-[11.5px] text-muted">({a.n})</span>
       </td>
-      <td className="text-right">{inr(a.cgst)}</td>
-      <td className="text-right">{inr(a.sgst)}</td>
-      <td className="text-right">{inr(a.igst)}</td>
-      <td className="text-right">{a.flat ? inr(a.flat) : '—'}</td>
+      <td className="text-right">{inr(a.cgstInr)}</td>
+      <td className="text-right">{inr(a.sgstInr)}</td>
+      <td className="text-right">{inr(a.igstInr)}</td>
+      <td className="text-right">{a.unsplitInr ? inr(a.unsplitInr) : '—'}</td>
       <td className="text-right" title={rcm}>
-        {a.rcm ? inr(a.rcm) : '—'}
+        {a.rcmInr ? inr(a.rcmInr) : '—'}
       </td>
     </tr>
   );

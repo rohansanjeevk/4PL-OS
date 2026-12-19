@@ -1,14 +1,16 @@
 // GST on client invoices (#384): GSTIN check digit, place of supply, SAC codes, reverse charge, credit notes
 // that follow their invoice, input tax on carrier invoices, and old invoices that read as before.
 import { ok, done } from './_ok';
-import { cleanGstSettings, creditSplit, collected, DEFAULT_GST, gstinCheckChar, gstinErrors, gstPartyErrors, gstSplit, inputTaxSplit, partyState, projectGst, splitLines, type GstSettings } from '../../src/kernel/gst';
+import { cleanGstSettings, creditSplit, gstPosition, collected, DEFAULT_GST, gstinCheckChar, gstinErrors, gstPartyErrors, gstSplit, inputTaxSplit, partyState, projectGst, splitLines, type GstSettings } from '../../src/kernel/gst';
 import { draftInvoice, projectBilling, sacFor, type BillRow, type ClientInvoice } from '../../src/kernel/billing';
 import { projectPay } from '../../src/kernel/payables';
 import { manualLegs } from '../../src/kernel/work';
 import { project } from '../../src/kernel/projector';
 import { allows } from '../../src/kernel/roles';
 import { OTHER_DEFINITIONS } from '../../src/kernel/metrics';
-import { exportColumns, invoiceSheet } from '../../src/kernel/sheets';
+import { exportColumns, guessMapping, invoiceSheet } from '../../src/kernel/sheets';
+import { readClients } from '../../src/kernel/refsheets';
+import type { Client } from '../../src/kernel/ref';
 import type { KernelEvent, ShipmentState } from '../../src/kernel/types';
 
 const D = 864e5, H = 36e5, now = Date.UTC(2026, 11, 15, 10);
@@ -150,7 +152,28 @@ ok('approved credit notes follow, with their own split', sheet.rows.some((r) => 
 const oldSheet = invoiceSheet(old, false);
 ok('an old invoice exports as one flat GST line', oldSheet.rows.filter((r) => r.row === 'GST').length === 1 && oldSheet.rows.find((r) => r.row === 'GST')!.gst === 180);
 
-// 12. one definition each
-ok('the split and input tax are defined in the measures catalogue', !!OTHER_DEFINITIONS.gstSplit && !!OTHER_DEFINITIONS.inputTax && /reverse charge/.test(OTHER_DEFINITIONS.gstSplit.definition));
+// 12. the position both ways
+const cinvApproved = { status: 'Approved', partyId: 'KA1', ...cinv };
+const pos = gstPosition(
+  [pinv, { ...rc, status: 'approved', credits: [] }, { ...inter, status: 'draft', credits: [] }, { ...old, status: 'approved', credits: [] }, { ...old, status: 'void', credits: [] }],
+  [cinvApproved, { ...cinvApproved, status: 'Disputed' }, { status: 'Approved', partyId: 'NONE', ...cinv }],
+  (id) => (id === 'KA1' ? { state: '29' } : undefined),
+  team,
+  inr,
+);
+ok('output counts approved invoices only', pos.output.n === 3);
+ok('approved credit notes come off the heads', Math.abs(pos.output.cgstInr - (si.cgstInr - cnIntra.lines.reduce((a, l) => a + l.cgstInr, 0))) < 0.005 && pos.output.cgstInr === pos.output.sgstInr);
+ok('IGST from the inter-state invoice, reverse charge apart', pos.output.igstInr === sr.igstInr && pos.output.rcmInr === sr.rcmInr);
+ok('old invoices are unsplit, not guessed', pos.output.unsplitInr === 180);
+ok('input: approved carrier invoices only, split by state or unsplit', pos.input.n === 2 && pos.input.igstInr === 2160.01 && pos.input.unsplitInr === 2160.01 && pos.input.cgstInr === 0);
+
+// 13. a re-import from a spreadsheet keeps GST details the sheet does not carry
+const acme: Client = { id: 'ACME-FOODS', name: 'Acme Foods Pvt Ltd', short: 'Acme', sla: 'standard', gstin: KA, reverseCharge: true };
+const head = ['Client name', 'Short name', 'Service level'];
+const re = readClients([head, ['Acme Foods Pvt Ltd', 'Acme', 'premium']], guessMapping(head, 'clients'), { list: [acme], builtin: () => false, taken: (id) => id === acme.id });
+ok('a changed client keeps its GSTIN and reverse charge', re.write.length === 1 && re.write[0].rec.sla === 'premium' && re.write[0].rec.gstin === KA && re.write[0].rec.reverseCharge === true);
+
+// 14. one definition each
+ok('the split, input tax and the position are defined in the measures catalogue', !!OTHER_DEFINITIONS.gstSplit && !!OTHER_DEFINITIONS.inputTax && !!OTHER_DEFINITIONS.gstPosition && /reverse charge/.test(OTHER_DEFINITIONS.gstSplit.definition));
 
 done();
