@@ -162,9 +162,18 @@ export function disruptionErrors(map: Pick<SupplyMap, 'nodes'>, d: SupplyDisrupt
 
 // ---------- the projection ----------
 type Ev<T extends SupplierEvent['type']> = Extract<KernelEvent, { type: T }>;
+// Events written in the same millisecond (the sample map, a pasted sheet) sort by id, which is a hash, so a link could
+// come before the supplier it names, or a closure before its supplier, and be dropped. Within one millisecond,
+// suppliers come first, then links, then disruptions; otherwise the log's order stands.
+const SUPPLY_RANK: Record<string, number> = { SUPPLIER_NODE_SET: 0, SUPPLIER_LINK_SET: 1, SUPPLY_DISRUPTION_SET: 2 };
 export function projectSupply(events: KernelEvent[]): SupplyMap {
   const m: SupplyMap = { nodes: new Map(), links: new Map(), disruptions: new Map(), loops: 0, hasSample: false };
-  for (const raw of events) {
+  const own = events
+    .map((e, i) => ({ e, i, r: SUPPLY_RANK[e.type] }))
+    .filter((x) => x.r != null)
+    .sort((a, b) => a.e.recordedAt - b.e.recordedAt || a.r - b.r || a.i - b.i)
+    .map((x) => x.e);
+  for (const raw of own) {
     if (raw.type === 'SUPPLIER_NODE_SET') {
       const e = raw as Ev<'SUPPLIER_NODE_SET'>;
       if (!e.node || typeof e.node.id !== 'string') continue;

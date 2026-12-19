@@ -162,4 +162,19 @@ const bad = readSupplierRows('Steel mill,IN,Jharkhand,Steel,Precision castings,\
 ok('a pasted row that would make a loop refuses the whole paste', bad.events.length === 0 && bad.errors.some((e) => /Row 2: This link would make a loop/.test(e)), bad.errors.join(' '));
 ok('and a row supplying someone unknown says so', readSupplierRows('X,IN,,,Nowhere,', 'KES', projectSupply(base), [T1]).errors[0]?.includes('Nowhere') === true);
 
+// written in one millisecond, in any order (the sample map is five writes in a row): the map comes out whole
+{
+  const same = (x: Record<string, unknown>, id: string) => ({ id, aggregateId: '_suppliers:x', shipmentId: '_suppliers', occurredAt: 5, recordedAt: 5, source: 'manual', actor: 'u1', ...x }) as any;
+  const evs = [
+    same({ type: 'SUPPLY_DISRUPTION_SET', disruption: { id: 'dz', kind: 'closure', supplier: 'z2', from: now - D, until: now + 10 * D, source: 'Sample' } }, 'a1'),
+    same({ type: 'SUPPLIER_LINK_SET', link: { clientId: 'KES', from: 'z3', to: 'z2', skus: [] } }, 'a2'),
+    same({ type: 'SUPPLIER_LINK_SET', link: { clientId: 'KES', from: 'z2', to: T1, skus: [] } }, 'a3'),
+    same({ type: 'SUPPLIER_NODE_SET', node: { id: 'z3', clientId: 'KES', name: 'Mill', country: 'IN' } }, 'a4'),
+    same({ type: 'SUPPLIER_NODE_SET', node: { id: 'z2', clientId: 'KES', name: 'Maker', country: 'IN' } }, 'a5'),
+  ];
+  const m = projectSupply(evs);
+  ok('events of one millisecond in any order: suppliers, then links, then the closure all kept', m.nodes.size === 2 && m.links.size === 2 && m.disruptions.has('dz'), `${m.nodes.size} ${m.links.size} ${m.disruptions.size}`);
+  ok('and a loop against that map is still refused', linkErrors(m, { clientId: 'KES', from: 'z2', to: 'z3', skus: [] }).some((x) => x.startsWith('This link would make a loop')));
+}
+
 done();
