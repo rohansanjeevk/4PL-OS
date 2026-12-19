@@ -17,7 +17,7 @@ import { FX_SAMPLE, fxRate, type Ccy } from '@/kernel/orders';
 import { CLIENT, LOC, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
 import { connectorsHere, GMAIL_ONLY_IN_CLAUDE, AiError, draftDispute, gmailCreateDraft } from '@/kernel/ai';
 import { hash } from '@/kernel/ids';
-import { SIM_NOTE, buildPack, disputeRecord, flaggedLines, letterProblem, ruleLetter } from '@/kernel/dispute';
+import { SIM_NOTE, buildPack, disputeRecord, flaggedLines, keptPassages, letterProblem, ruleLetter } from '@/kernel/dispute';
 import { PackEvidence, PackExport } from './DisputePack';
 import { invoicesMatched } from '@/kernel/metrics';
 import { abs, day, rel } from './format';
@@ -1001,7 +1001,8 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
                     setBusy(true);
                     setErr(null);
                     try {
-                      await k.publishCards([{ ...draft, version: c.version + 1 }]);
+                      // a passage whose term was edited no longer says what the card says (#415)
+                      await k.publishCards([{ ...draft, version: c.version + 1, passages: keptPassages(c, draft) }]);
                       onEdit();
                     } catch (e) {
                       setErr(e instanceof Error ? e.message : String(e));

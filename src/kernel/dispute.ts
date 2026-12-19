@@ -19,7 +19,7 @@
 // in a number the pack does not have, is refused and the rule-based letter stands. Nothing is sent from the OS:
 // a person exports the pack (print to PDF, or the letter and a list of the evidence as files) and sends it.
 import type { ShipmentState } from './types';
-import type { CardState, InvoiceState, LegContract, LineMatch } from './audit';
+import type { CardState, ChargeCode, InvoiceState, LegContract, LineMatch, RateCard } from './audit';
 import { CHARGE_LABEL, gateOut, money } from './audit';
 import type { Gate } from './surcharges';
 import { podCaptures } from './podlink';
@@ -129,7 +129,13 @@ function timesFor(code: LineMatch['code'], s: ShipmentState, leg: Leg, gates: Ma
       if (g.releasedAt != null) times.push({ label: `Gate release at ${name(g.site)}`, at: g.releasedAt, loc: g.site, source: 'the dock’s gate times' });
       else missing.push(`the gate release time at ${name(leg.to)}`);
     } else missing.push(`the gate arrival and release times at ${name(leg.to)} (no dock appointment there)`);
-  } else if (code === 'DEMURRAGE' || code === 'DETENTION') {
+  } else if (code === 'DETENTION') {
+    // container detention runs from gate-out to the empty container's return, which the OS does not record
+    const out = gateOut(s, leg.seq);
+    if (out != null) times.push({ label: `Gate-out at ${name(leg.to)}`, at: out, loc: leg.to, source: 'the shipment’s milestones' });
+    else missing.push(`the actual gate-out time at ${name(leg.to)}`);
+    missing.push('the time the empty container was returned');
+  } else if (code === 'DEMURRAGE') {
     const disc = act(leg, 'DISCHARGED');
     const out = gateOut(s, leg.seq);
     if (disc != null) times.push({ label: `Discharged at ${name(leg.to)}`, at: disc, loc: leg.to, source: 'the shipment’s milestones' });
@@ -179,8 +185,8 @@ export function buildPack(inv: InvoiceState, ctx: PackContext): DisputePack {
     // the contract's own words for this charge; for a charge outside the contract, the passage is what it does allow
     const p = card?.passages?.find((x) => x.code === m.code && x.text.trim());
     if (p && card) line.passage = { text: p.text, doc: card.source ?? 'the contract' };
-    else if (c.source === 'tender') {
-      /* an all-in tender has no clause per charge: the tender itself is the basis */
+    else if (c.source === 'tender' || m.status === 'unexpected') {
+      /* an all-in tender has no clause per charge; a charge outside the contract has none by definition, and its reason says what the card allows */
     } else if (card && !card.passages?.length) line.missing.push(`the contract passage for ${CHARGE_LABEL[m.code].toLowerCase()}: rate card v${card.version} was not read from a contract`);
     else if (card) line.missing.push(`the contract passage for ${CHARGE_LABEL[m.code].toLowerCase()}: the contract reader found none on rate card v${card.version}`);
     const t = timesFor(m.code, s, leg, ctx.gates);
@@ -278,6 +284,20 @@ export function letterProblem(p: DisputePack, text: string): string | null {
   if (extra.length) return `The draft has figures the pack does not (${extra.slice(0, 3).join(', ')}), so the rule-based letter is kept.`;
   if (p.simulated && !text.includes(SIM_NOTE)) return 'The draft dropped the practice-data notice, so the rule-based letter is kept.';
   return null;
+}
+
+/**
+ * The passages a hand-edited card may keep (#415): only those whose term did not change, so a letter never quotes
+ * words the new version contradicts. Base freight, each charge, demurrage, detention (and the detention extra),
+ * storage and the fuel clause are compared separately.
+ */
+export function keptPassages(before: RateCard, after: RateCard): RateCard['passages'] {
+  if (!before.passages?.length) return undefined;
+  const j = (v: unknown) => JSON.stringify(v ?? null);
+  const termOf = (c: RateCard, code: ChargeCode) =>
+    code === 'BASE' ? [c.base, c.basis, c.ccy] : code === 'DEMURRAGE' ? c.demurrage : code === 'DETENTION' ? [c.detention, c.extras?.filter((x) => x.code === code)] : code === 'STORAGE' ? c.storage : [c.charges.filter((x) => x.code === code), c.extras?.filter((x) => x.code === code), code === 'FUEL' ? c.fuel : null];
+  const kept = before.passages.filter((p) => j(termOf(before, p.code)) === j(termOf(after, p.code)));
+  return kept.length ? kept : undefined;
 }
 
 /** What is recorded on the invoice's dispute: the letter and what went with it, by path and fingerprint, never a link. */

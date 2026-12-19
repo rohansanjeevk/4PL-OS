@@ -106,14 +106,14 @@ export function PackExport({ pack, letter }: { pack: DisputePack; letter: { subj
       setPrinting(false);
     };
     window.addEventListener('afterprint', done);
-    // let the pictures start loading before the print dialog opens
+    // the print sheet is mounted with the dialog, so the pictures have been loading since it opened
     const t = setTimeout(() => {
       try {
         window.print();
       } catch {
         done();
       }
-    }, 300);
+    }, 50);
     return () => clearTimeout(t);
   }, [printing]);
   return (
@@ -125,8 +125,7 @@ export function PackExport({ pack, letter }: { pack: DisputePack; letter: { subj
       <Btn onClick={async () => (setMsg(await saveFile(`${fileBase(pack)} evidence.json`, packManifest(pack), 'application/json')))}>Download the evidence list</Btn>
       {msg && <span className="text-muted">{msg}</span>}
       <span className="w-full text-[12px] text-muted">Nothing is sent from the OS: send the letter and the files yourself. Proof-of-delivery pictures print with the pack in the standalone app when signed in.</span>
-      {printing &&
-        createPortal(
+      {createPortal(
           <div data-print-sheet className="hidden bg-white p-6 text-[12px] text-black print:block">
             <h1 className="text-[16px] font-semibold">{letter.subject}</h1>
             <pre className="mt-3 whitespace-pre-wrap font-sans">{letter.body}</pre>

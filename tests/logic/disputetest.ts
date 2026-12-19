@@ -7,7 +7,7 @@ import { chargeFromText, matchInvoices, projectAudit, type Invoice, type RateCar
 import { gatesFrom } from '../../src/kernel/surcharges';
 import { projectDocks, dayStart } from '../../src/kernel/docks';
 import { SAMPLE_CONTRACT, draftCards, readByRules, verify } from '../../src/kernel/contract';
-import { SIM_NOTE, buildPack, disputeRecord, letterProblem, missingQuotes, packManifest, ruleLetter } from '../../src/kernel/dispute';
+import { SIM_NOTE, buildPack, disputeRecord, keptPassages, letterProblem, missingQuotes, packManifest, ruleLetter } from '../../src/kernel/dispute';
 
 const H = 36e5;
 const D = 864e5;
@@ -24,6 +24,8 @@ const pd = drafted?.passages?.find((p) => p.code === 'DETENTION');
 ok('a card read from a contract carries the passage for each charge', !!pd && /Detention: 7 free days from gate-out/.test(pd.text) && SAMPLE_CONTRACT.includes(pd.text), JSON.stringify(drafted?.passages));
 ok('the base rate and demurrage passages are kept too, one per charge', !!drafted?.passages?.some((p) => p.code === 'BASE') && !!drafted?.passages?.some((p) => p.code === 'DEMURRAGE') && new Set(drafted!.passages!.map((p) => p.code)).size === drafted!.passages!.length);
 ok('a passage the reader could not find in the document is not kept', !draftCards(read.terms.map((t) => (t.kind === 'detention' ? { ...t, at: -1 } : t)), {}, new Map()).cards[0].passages?.some((p) => p.code === 'DETENTION'));
+const roadCard = draftCards(read.terms.map((t) => (t.kind === 'base' ? { ...t, mode: 'road' as const } : t)), {}, new Map()).cards[0];
+ok('a road card read from the same contract carries no ocean passages', !!roadCard && !roadCard.passages?.some((p) => p.code === 'DETENTION' || p.code === 'DEMURRAGE' || p.code === 'THC' || p.code === 'FUEL') && !!roadCard.passages?.some((p) => p.code === 'BASE'), JSON.stringify(roadCard?.passages));
 ok('the injected line is never a passage', !drafted?.passages?.some((p) => /automated reader/i.test(p.text)));
 
 // ---- one road shipment into a dock (as in surchargetest) ----
@@ -111,6 +113,18 @@ ok('a gate time the OS does not hold is listed as missing, never estimated', pNR
 const typed = matchInvoices(projectAudit(evs.map((e) => (e.type === 'RATECARD_PUBLISHED' ? { ...e, card: { ...card, passages: undefined, source: undefined } } : e)), ships, new Map(), gates));
 const pT = buildPack(typed.invoices.find((i) => i.id === 'i2')!, { ...ctx, cards: projectAudit(evs.map((e) => (e.type === 'RATECARD_PUBLISHED' ? { ...e, card: { ...card, passages: undefined } } : e)), ships, new Map(), gates).cards, contractFor: typed.contractFor });
 ok('a card typed in or from a sheet has no passage, and the pack says why', pT.lines.every((l) => !l.passage) && pT.missing.some((m) => /was not read from a contract/.test(m.what)));
+
+// a charge outside the contract: its reason says what the card allows, and no passage is reported missing
+const iU = matchInvoices(projectAudit([...evs, E({ type: 'INVOICE_RECEIVED', invoice: inv('i5', 's2', [['Unloading charges', 2500]]) })], ships, new Map(), gates)).invoices.find((i) => i.id === 'i5')!;
+const pU = buildPack(iU, ctx).lines[0];
+ok('a charge with no contract basis is not short of a passage: the absence is the point', pU.status === 'unexpected' && !pU.missing.some((m) => /contract passage/.test(m)) && /allows/.test(pU.why), JSON.stringify(pU));
+
+// ---- a hand edit keeps only the passages whose terms did not change ----
+const withBase = { ...card, passages: [{ code: 'BASE' as const, text: 'Base rate INR 1,00,000 per trip.' }, { code: 'DETENTION' as const, text: PASSAGE }] };
+ok('an unchanged card keeps its passages', keptPassages(withBase, { ...withBase })?.length === 2);
+const editedDet = keptPassages(withBase, { ...withBase, extras: [{ code: 'DETENTION', unit: 'hour', rate: 600, ccy: 'INR', freeH: 4 }] });
+ok('editing detention drops the detention passage and keeps the base one', editedDet?.length === 1 && editedDet[0].code === 'BASE');
+ok('editing the base rate drops the base passage', !keptPassages(withBase, { ...withBase, base: { '*': 110000 } })?.some((p) => p.code === 'BASE'));
 
 // ---- the letter ----
 const letter = ruleLetter(pack);
