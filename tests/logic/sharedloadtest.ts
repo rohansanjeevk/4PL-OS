@@ -12,6 +12,9 @@ import { CLIENT, SAMPLE_SKUS } from '../../src/kernel/ref';
 import type { Instruction } from '../../src/kernel/instructions';
 import type { KernelEvent } from '../../src/kernel/types';
 import { creationEvent, makePlan } from '../../src/kernel/sim';
+import { project as projectShips } from '../../src/kernel/projector';
+import { trackingView, weekly } from '../../src/kernel/client';
+import { buildFeed, clientBook } from '../../src/kernel/feed';
 
 const D = 864e5, H = 36e5, now = Date.UTC(2026, 11, 15, 10);
 const cards = scorecards([], []);
@@ -130,6 +133,14 @@ for (const [me, other] of [['KES', 'NWA'], ['NWA', 'KES']]) {
   }
   ok(`${me}'s portal and export never show ${other}'s goods or orders`, !out.startsWith('error') && out.includes(`SH-X${me === 'KES' ? 1 : 2}`) && !out.includes(`SH-X${other === 'KES' ? 1 : 2}`) && !out.includes(`PO-${other}`) && !out.includes(p.id), out.slice(0, 200));
 }
+
+// client updates and the client feed are the same with or without the pool events
+const plain = log.filter((e) => !e.type.startsWith('SHARED_LOAD'));
+const clientOut = (evs: KernelEvent[], c: string) => {
+  const ships = [...projectShips(evs, now).values()];
+  return JSON.stringify([trackingView(ships, c), weekly(ships, c, now, []), buildFeed(clientBook(evs, c, now), { from: now - 90 * D, to: now + 1, now, scope: { kind: 'client', clientId: c } })]);
+};
+for (const c of ['KES', 'NWA']) ok(`${c}'s client updates and feed are unchanged by a shared load`, clientOut(log, c) === clientOut(plain, c) && !clientOut(log, c).includes(p.id));
 
 // ---------- sample orders ----------
 const sample = project(sampleOrders(120, now, 42042));
