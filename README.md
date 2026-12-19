@@ -145,6 +145,7 @@ otherwise.
 | Forecasts | The next 8 weeks of on time, delay, exceptions, cost, emissions and volume per client, lane and carrier, with ranges from past errors and how often past ranges held |
 | Targets | A target on any measure for the book, a client, lane or carrier, and whether the forecast says it will be met |
 | Freight spend | Where approved carrier spend goes, charges with no contract basis, and contract rates against a market index typed in by hand |
+| Own market index | Weekly prices on our own lanes from tender bids, accepted load tenders and paid invoices, kept apart, each a median with its range and count; weeks with too few prices marked and not used; rate cards set against it. Internal |
 | Peers | Each lane, carrier and client ranked among like-for-like peers, with a range |
 | KPI tree | One page for leadership: top measures broken down into what drives them, down to the shipments, with a client-safe version |
 | Workbench | Read-only SQL over shipments, legs, exceptions, invoices and the log, on the built-in engine or on DuckDB in the browser (joins, window functions, your own CSV files, which stay in the page); saved and shared queries, charts, pins to a board; no cost columns for a viewer |
