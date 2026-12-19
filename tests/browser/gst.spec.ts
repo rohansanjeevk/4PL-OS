@@ -1,7 +1,7 @@
 // GST on client invoices (#384): the team's GSTIN is set in Client billing, a bad client GSTIN is refused with a
 // plain message, a client in another state is saved with its GSTIN, and the invoice drafted for that client
 // shows IGST by SAC code with the place of supply, with an Excel export beside it.
-import { test, expect, loadDemo } from './fixtures';
+import { test, expect, loadDemo, sampleRateCards } from './fixtures';
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -19,8 +19,7 @@ test('GST split on a client invoice: GSTIN checks, place of supply and IGST', as
   // rates, and the team's GSTIN, in Client billing
   await page.evaluate(() => (location.hash = 'audit'));
   await main.getByRole('button', { name: /^Invoices/ }).click();
-  await main.getByRole('button', { name: 'Publish rate cards from current market quotes' }).click();
-  await expect(main.getByRole('button', { name: /^Rate cards \([1-9]/ })).toBeVisible();
+  await sampleRateCards(page);
   await main.getByRole('button', { name: /^Client billing/ }).click();
   await main.getByRole('button', { name: 'Use sample client rates' }).click();
   const settings = main.getByRole('region', { name: 'GST settings' });
