@@ -14,6 +14,10 @@ import type { ShipmentState } from '@/kernel/types';
 import { Btn, cx } from './bits';
 import { day } from './format';
 import { Def } from './Explore';
+import { ElectricPlanner } from './ElectricPlanner';
+import { sources } from '@/kernel/sources';
+import { electricDefaults, electricModel, savedElectric, type ElectricPlan } from '@/kernel/electric';
+import { DEFAULT_TRUCK } from '@/kernel/shouldcost';
 
 const D = 864e5;
 const range = (e: Est, unit = '') => `${fmtKg(e.lo)} to ${fmtKg(e.hi)}${unit}`;
@@ -168,7 +172,14 @@ export function ClientEmissions({ f, ships }: { f: Filter; ships: Map<string, Sh
   const target = clientId ? (targets.get(clientId) ?? null) : null;
   const months = useMemo(() => (clientId ? trend(list, clientId, k.now, target) : []), [list, clientId, k.now, target]);
   const shifts = useMemo(() => (clientId ? modalShift(list, clientId, f.from, f.to, share, k.now - 180 * D, k.rateCards, k.loads) : []), [list, clientId, f.from, f.to, share, k.now, k.rateCards, k.loads]);
-  const path = useMemo(() => (clientId ? pathway(list, clientId, k.now, target, { levers, shiftShare: share, fillTarget: fill }, k.rateCards, k.loads) : null), [list, clientId, k.now, target, levers, share, fill, k.rateCards, k.loads]);
+  const [draftPlan, setDraftPlan] = useState<{ key: string; plan: ElectricPlan } | null>(null);
+  const planKey = k.workspace + ':' + clientId;
+  const preview = draftPlan?.key === planKey ? draftPlan.plan : null;
+  const saved = useMemo(() => clientId ? savedElectric(k.events, clientId) : null, [clientId, k.events]);
+  const costInputs = sources.costInputs.read(k.events);
+  const electric = useMemo(() => clientId ? electricModel(preview ?? saved ?? electricDefaults(DEFAULT_TRUCK), costInputs, k.now, sources.lanes.all(), clientId, list, k.now - PATH_ASSUMPTIONS.windowDays * D) : undefined,
+    [preview, saved, costInputs, k.now, clientId, list]);
+  const path = useMemo(() => (clientId ? pathway(list, clientId, k.now, target, { levers, shiftShare: share, fillTarget: fill }, k.rateCards, k.loads, electric) : null), [list, clientId, k.now, target, levers, share, fill, k.rateCards, k.loads, electric]);
 
   if (!clientId || !r)
     return (
@@ -317,6 +328,8 @@ export function ClientEmissions({ f, ships }: { f: Filter; ships: Map<string, Sh
           def="carbonPathway"
           note={`Levers applied in order, each on what the ones before leave, from the last ${PATH_ASSUMPTIONS.windowDays} days with volume held. The mode shift share is the one chosen above. Cost is internal and never added to emissions; the client's report pack leaves it out.`}
         />
+        {electric && <ElectricPlanner key={planKey} clientId={clientId} model={electric} cost={costInputs} saved={!!saved} changed={!!preview}
+          preview={plan => setDraftPlan(plan ? { key: planKey, plan } : null)} />}
         {!path || !path.shipments ? (
           <p className="text-[12.5px] text-muted">{name} had no deliveries in the last {PATH_ASSUMPTIONS.windowDays} days, so there is nothing to build a pathway from.</p>
         ) : (
