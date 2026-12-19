@@ -57,6 +57,8 @@ export interface RateCard {
   fuel?: FuelClause;
   /** the extra charges the contract allows (#387) */
   extras?: ExtraCharge[];
+  /** the exact passages the contract reader tied to each charge (#415), only those found in the document; for dispute packs */
+  passages?: { code: ChargeCode; text: string }[];
 }
 export interface InvoiceLine {
   n: number;
@@ -82,7 +84,7 @@ export type AuditEvent =
   | { type: 'INVOICE_RECEIVED'; invoice: Invoice }
   | { type: 'INVOICE_LINE_OVERRIDE'; invoiceId: string; line: number; reason: string }
   | { type: 'INVOICE_APPROVED'; invoiceId: string; amount: number; note?: string }
-  | { type: 'INVOICE_DISPUTED'; invoiceId: string; lines: number[]; amount: number; note: string }
+  | ({ type: 'INVOICE_DISPUTED'; invoiceId: string; lines: number[]; amount: number; note: string } & Partial<import('./dispute').DisputeRecord>)
   | { type: 'DISPUTE_SETTLED'; invoiceId: string; credit: number; note?: string }
   | { type: 'INVOICE_EXPORTED'; invoiceIds: string[]; batch: string };
 
@@ -343,7 +345,7 @@ export interface InvoiceState extends Invoice {
   approvedAmount?: number;
   approvedBy?: string;
   approvedAt?: number;
-  dispute?: { lines: number[]; amount: number; note: string; by: string; at: number };
+  dispute?: { lines: number[]; amount: number; note: string; by: string; at: number } & Partial<import('./dispute').DisputeRecord>;
   credit?: number;
   exportBatch?: string;
   duplicateOf?: string;
@@ -508,6 +510,10 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>) {
       const d = e as Ev<'INVOICE_DISPUTED'>;
       inv.status = 'Disputed';
       inv.dispute = { lines: d.lines, amount: d.amount, note: d.note, by: e.actor, at: e.recordedAt };
+      // the letter and what went with it (#415)
+      if (d.letter) inv.dispute.letter = d.letter;
+      if (Array.isArray(d.attached)) inv.dispute.attached = d.attached;
+      if (Array.isArray(d.missing)) inv.dispute.missing = d.missing;
     } else if (e.type === 'DISPUTE_SETTLED' && inv) {
       const d = e as Ev<'DISPUTE_SETTLED'>;
       inv.credit = d.credit;
