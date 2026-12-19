@@ -6,6 +6,18 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 The nightly test run found sheets the importers could not read. Order sheets now recognise "Delivery deadline" and "Deadline" for the required date, and "Desc" for the description. Rate sheets recognise "Orig", "Destn", "Dest" and "Veh Type". "Party" is still left to the person's mapping, since it can mean the carrier. A new check makes sure no header name maps to two fields in one sheet kind. Tests: `tests/logic/sheettest.ts`.
 
+## Road networks for the big markets: the scripts and the loader (#548, part 1) (2026-12-19, artifact session)
+
+Part of #548. Road distances can now come from one file per market: India, the Gulf states, Japan, Southeast Asia,
+China, western and central Europe, Mexico, the United States, Canada, Brazil and Australia (`scripts/road-regions.json`,
+mirrored in `kernel/roadregions.ts`). A place's country picks its region, and its position only when the country is not
+known. Each region's file loads only when a place in it needs a road distance. `scripts/gen-roads.sh <ids|all>`
+downloads each region's Geofabrik extracts, cuts them to main roads (motorway, trunk, primary; India also secondary),
+deletes the download and builds the file; `OSMIUM` lets it run osmium through Docker. `scripts/gen-roadkm.ts` now builds
+the places-on-record table for every region with a file. Until the owner builds them, the new regions ship as
+placeholders and their places keep the straight line × 1.3, which trip plans now name ("the United States road network
+is not built yet"). Test `roadregionstest.ts`.
+
 ## Tighten database access rules (2026-12-19, code)
 
 From the security review (`docs/security/testing-2026-12.md`). Rules the page already kept are now enforced by the database for any client of the API: admin-only events need an admin, an event cannot name someone else as its author, only admins compact the event log and only into an archive that holds every event, only a team admin or a listed founder starts a team, and EDI files are limited to 5 MB (the worker checks it too once redeployed). Migration `20261219050000_access_rules.sql`. Tests: `tests/backend/accessrules.test.ts`, `tests/logic/adminrulestest.ts`.

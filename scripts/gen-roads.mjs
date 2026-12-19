@@ -171,7 +171,9 @@ async function main() {
   console.log(`read ${features.length.toLocaleString()} roads`);
   const g = buildGraph(features, { snap, classes });
   const km = g.edges.reduce((s, e) => s + e[2], 0) / 1000;
-  const meta = { source: 'OpenStreetMap contributors', licence: 'ODbL 1.0', extract: opt('source', 'Geofabrik india-latest.osm.pbf'), sourceDate: opt('source-date', new Date().toISOString().slice(0, 10)), classes, snapDeg: snap, nodes: g.nodes.length, edges: g.edges.length, km: Math.round(km) };
+  const box = g.nodes.reduce((b, [la, lo]) => [Math.min(b[0], la), Math.min(b[1], lo), Math.max(b[2], la), Math.max(b[3], lo)], [90, 180, -90, -180]);
+  const bbox = g.nodes.length ? box.map((x) => Math.round(x * 100) / 100) : null;
+  const meta = { region: opt('region', 'in'), bbox, source: 'OpenStreetMap contributors', licence: 'ODbL 1.0', extract: opt('source', 'Geofabrik india-latest.osm.pbf'), sourceDate: opt('source-date', new Date().toISOString().slice(0, 10)), classes, snapDeg: snap, nodes: g.nodes.length, edges: g.edges.length, km: Math.round(km) };
   const gz = gzipSync(encodeRoads(g.nodes, g.edges, meta), { level: 9 });
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, gz);
