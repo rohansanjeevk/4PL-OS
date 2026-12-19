@@ -100,10 +100,15 @@ function MapSvg({ box, active, exc, onPick, onHover, now }: { box: Box; active: 
   const X = (lon: number) => ox + (lon - box.lon0) * Math.cos(midLat) * sc;
   const Y = (lat: number) => oy + (box.lat1 - lat) * sc;
 
-  const lanes = active.map((s) => {
-    const l = s.legs.find((x) => x.seq === s.currentLeg)!;
-    const A = LOC[l.from],
-      B = LOC[l.to];
+  // a leg to a place the catalogue no longer lists (removed under Master data) cannot be placed: leave it off
+  // rather than stop the screen (#452)
+  const placed = active.flatMap((s) => {
+    const l = s.legs.find((x) => x.seq === s.currentLeg);
+    const A = l && LOC[l.from],
+      B = l && LOC[l.to];
+    return l && A && B ? [{ s, l, A, B }] : [];
+  });
+  const lanes = placed.map(({ s, l, A, B }) => {
     const ax = X(A.lon),
       ay = Y(A.lat),
       bx = X(B.lon),
