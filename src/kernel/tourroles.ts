@@ -54,7 +54,7 @@ export const TRACK_HINTS: Record<TourRole, RegExp> = {
   operations: /first-day|first day|operat|desk|exception|shipment|disrupt|carrier/i,
   finance: /financ|money|billing|invoice|audit|business|cost|pay/i,
   management: /manag|lead|business|analytic|report|plan|commercial/i,
-  admin: /admin|setup|set up|control|data|master|first-day/i,
+  admin: /admin|setup|set up|control|data|master/i,
 };
 
 /** Items in the order listed for the role; anything not listed keeps its place after them. Stable. */

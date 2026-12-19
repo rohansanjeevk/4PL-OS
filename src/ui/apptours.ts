@@ -75,6 +75,7 @@ export const APP_TOURS: AppTour[] = [
   {
     id: 'app-twin',
     app: 'twin',
+    lesson: 'an-network',
     screens: ['Twin'],
     title: 'Twin',
     blurb: 'Try a disruption before it happens and see which deliveries and clients it would hit.',
@@ -88,6 +89,7 @@ export const APP_TOURS: AppTour[] = [
   {
     id: 'app-ops',
     app: 'ops',
+    lesson: 'ad-limits',
     screens: ['Ops'],
     title: 'Ops room',
     blurb: 'Agents price the moves for an incident; a person approves the plan.',
@@ -138,6 +140,7 @@ export const APP_TOURS: AppTour[] = [
   {
     id: 'app-network',
     app: 'network',
+    lesson: 'ad-places',
     screens: ['Network', 'LaneMap', 'SupplierRisk'],
     title: 'Network',
     blurb: 'Places, carriers and clients; the lanes on a map; partners’ documents; and suppliers beyond the first tier.',
@@ -151,6 +154,7 @@ export const APP_TOURS: AppTour[] = [
   {
     id: 'app-data',
     app: 'data',
+    lesson: 'ad-roles',
     screens: ['SimData', 'DataSharing'],
     title: 'Sim & data',
     blurb: 'The simulator, roles, what feeds the OS, data sharing and the integrity of history.',
@@ -164,6 +168,7 @@ export const APP_TOURS: AppTour[] = [
   {
     id: 'app-orders',
     app: 'orders',
+    lesson: 'cc-portal',
     screens: ['Orders'],
     title: 'Orders',
     blurb: 'Orders into loads, tenders to carriers, quotes for clients, stock by site and handling instructions.',
@@ -177,6 +182,7 @@ export const APP_TOURS: AppTour[] = [
   {
     id: 'app-audit',
     app: 'audit',
+    lesson: 'money-audit',
     screens: ['Audit', 'ProspectAudit'],
     title: 'Audit',
     blurb: 'Carrier invoices checked against the contract, rate cards, charges for waiting, client billing and the free audit for a prospect.',
@@ -205,6 +211,7 @@ export const APP_TOURS: AppTour[] = [
   {
     id: 'app-analytics',
     app: 'analytics',
+    lesson: 'an-ranges',
     screens: ['Analytics'],
     title: 'Analytics',
     blurb: 'Every measure from one definition, with its range, and only real changes called out.',

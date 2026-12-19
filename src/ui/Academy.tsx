@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { openAttempt, teamProgress, trackStanding, type Track } from '@/kernel/academy';
-import { TRACKS } from '@/kernel/lessons';
+import { useTracks } from './useTracks';
 import { GLOSSARY } from '@/kernel/glossary';
 import { useUi } from './Shell';
 import { Btn, cx } from './bits';
@@ -37,7 +37,8 @@ export function Academy() {
   const ui = useUi();
   const [q, setQ] = useState('');
   const mine = k.lessons.get(k.me);
-  const team = useMemo(() => teamProgress(k.lessons, TRACKS), [k.lessons]);
+  const TRACKS = useTracks();
+  const team = useMemo(() => teamProgress(k.lessons, TRACKS), [k.lessons, TRACKS]);
   const [role, setRole] = useTourRole();
   const tracks = orderTracks(TRACKS, role);
   const appTours = orderApps(APP_TOURS, role);
@@ -69,9 +70,9 @@ export function Academy() {
             <p className="text-[12.5px] text-muted">A minute or two each: the guide opens the app, rings each control and says what it is for. Then practise it here.</p>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               {appTours.map((t) => (
-                <Btn key={t.id} kind="line" onClick={() => ui.openTour(t.id)} title={t.blurb}>
+                <button key={t.id} type="button" onClick={() => ui.openTour(t.id)} title={t.blurb} aria-label={`Tour of ${t.title}`} className="inline-flex h-7 items-center rounded-[4px] border border-line bg-raise px-2.5 text-[12.5px] font-medium hover:bg-hover">
                   {t.title}
-                </Btn>
+                </button>
               ))}
             </div>
           </section>

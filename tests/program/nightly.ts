@@ -9,7 +9,7 @@
 //
 //   TP_FRESH=3           fresh businesses tonight            TP_REG_SEEDS=1,7,11   regression seeds
 //   TP_SCALE=1           volume of each business              TP_AI=on|off
-//   TP_BUDGET=30         most OpenRouter requests tonight     TP_MODEL=<id>         model to ask first
+//   TP_BUDGET=100        most OpenRouter requests tonight     TP_MODEL=<id>         model to ask first
 //   TP_SUITES=a,b        only these AI suites (for a manual run)
 //
 // Everything is invented (Meridian Chain Partners). Run pages of a public repository are public.
@@ -19,6 +19,7 @@ import { buildSynth4pl } from '../synth/synth4pl';
 import { evaluate, type Score, type Status } from '../synth/evaluate';
 import { context, runSuites, type SuiteResult } from './aisuites';
 import { openRouter, modelsUsed, type CallRecord } from './openrouter';
+import { shareFor } from './budget';
 
 /** The moment the regression businesses are generated for. Changing it, the seeds or the scale starts a new baseline. */
 export const REG_NOW = Date.UTC(2026, 11, 19, 6, 30);
@@ -33,8 +34,9 @@ const int = (k: string, d: number, lo: number, hi: number) => {
 };
 const fresh = int('TP_FRESH', 3, 0, 10);
 const scale = Math.max(0.1, Math.min(4, Number(env('TP_SCALE', '1')) || 1));
-// the free key allows 50 requests a day: a run never takes more than 40, and 30 by default
-const budget = int('TP_BUDGET', 30, 0, 40);
+// free models allow this key 1,000 requests a day (it has bought credit): a run never takes more than 200, and 100
+// by default, which leaves most of the day for other testing
+const budget = int('TP_BUDGET', 100, 0, 200);
 const model = env('TP_MODEL', 'z-ai/glm-5.3:free');
 const aiOn = env('TP_AI', 'on') !== 'off' && !!process.env.OPENROUTER_API_KEY;
 const only = env('TP_SUITES', '').split(',').map((x) => x.trim()).filter(Boolean);
@@ -108,12 +110,14 @@ let aiNote = aiOn ? '' : process.env.OPENROUTER_API_KEY ? 'switched off for this
 if (aiOn) {
   const seed = freshSeeds[0] ?? regSeeds[0];
   const s = buildSynth4pl({ seed, now: freshSeeds.length ? freshNow : REG_NOW, scale: 0.5 });
-  const client = openRouter({ key: process.env.OPENROUTER_API_KEY!, model, maxCalls: budget });
-  console.log(`AI suites on seed ${seed}, at most ${budget} requests, asking ${model} first`);
+  // cut to what is left of the testing jobs' daily share (budget.ts); with nothing left the suites are skipped, not failed
+  const share = await shareFor(process.env.OPENROUTER_API_KEY!, budget);
+  const client = openRouter({ key: process.env.OPENROUTER_API_KEY!, model, maxCalls: share.budget });
+  console.log(`AI suites on seed ${seed}, at most ${share.budget} requests (${share.note}), asking ${model} first`);
   suites = await runSuites(client, context(s), nightNo, only);
   calls = client.calls;
-  stopped = client.stopped();
-  aiNote = `seed ${seed}, scale 0.5`;
+  stopped = client.stopped() ?? (share.budget < budget ? share.note : undefined);
+  aiNote = `seed ${seed}, scale 0.5; ${share.note}`;
 }
 
 const night = {

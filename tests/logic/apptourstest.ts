@@ -87,7 +87,7 @@ for (const t of APP_TOURS) {
   ok(`${t.id}: every step but at most one points at a control`, pointed >= t.steps.length - 1);
   if (t.lesson) ok(`${t.id}: its lesson ${t.lesson} exists`, !!findLesson(TRACKS, t.lesson));
 }
-ok('tours end with a lesson where one exists (at least the four first-day lessons)', APP_TOURS.filter((t) => t.lesson).length >= 4);
+ok('tours end with a lesson where one exists', APP_TOURS.filter((t) => t.lesson).length >= 11);
 ok('the screen checker would catch a missing target', !known('No such control anywhere 123', codeOf('Overview') + shellSrc));
 ok('nothing names the old company', !/rhenus/i.test(JSON.stringify(APP_TOURS)));
 
@@ -116,7 +116,9 @@ const tracks = [
 ];
 ok('operations: first day first', orderTracks(tracks, 'operations')[0].id === 'first-day');
 ok('finance: money track first', orderTracks(tracks, 'finance')[0].id === 'business');
-ok('admin: setup and first day before money', orderTracks(tracks, 'admin').map((t) => t.id).join() === 'first-day,setup,business');
+ok('admin: setup first, the rest in order', orderTracks(tracks, 'admin').map((t) => t.id).join() === 'setup,first-day,business');
+ok('finance gets the money track first', orderTracks(TRACKS, 'finance')[0].id === 'money');
+ok('admin gets the admin track first', orderTracks(TRACKS, 'admin')[0].id === 'admin');
 ok('real tracks keep every track for every role', TOUR_ROLES.every((r) => orderTracks(TRACKS, r.id).length === TRACKS.length));
 
 // the remembered choice: latest by the person wins; others' choices and bad values are ignored

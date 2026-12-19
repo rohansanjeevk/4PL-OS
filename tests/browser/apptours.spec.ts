@@ -25,7 +25,7 @@ test('start here orders the tours, and every app tour finds what it points at', 
   await expect(main.getByRole('radiogroup', { name: 'Your role' }).getByRole('radio', { name: /^Finance/ })).toHaveAttribute('aria-checked', 'true');
 
   // an app tour opens from the Academy
-  await main.getByRole('region', { name: 'Tours of each app' }).getByRole('button', { name: 'Tower', exact: true }).click();
+  await main.getByRole('region', { name: 'Tours of each app' }).getByRole('button', { name: 'Tour of Tower', exact: true }).click();
   const bar = page.getByRole('region', { name: 'Guided demo' });
   await expect(bar).toContainText('Tower · 1 of');
 
@@ -52,6 +52,6 @@ test('start here orders the tours, and every app tour finds what it points at', 
     if (await bar.getByRole('button', { name: /^Practise it:/ }).count()) practise.push(title);
   }
   expect(missing, `steps whose target was not found:\n${missing.join('\n')}`).toEqual([]);
-  expect(practise).toEqual(expect.arrayContaining(['Tower', 'Shipments', 'Exceptions', 'Client updates']));
+  expect(practise).toEqual(expect.arrayContaining(['Tower', 'Shipments', 'Exceptions', 'Client updates', 'Audit', 'Analytics']));
   expect(app.errors).toEqual([]);
 });

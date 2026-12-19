@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { currentStep, eventsSince, findLesson, lessonCompleted, openAttempt, stepDone, stepPasses, txt, type LessonCtx } from '@/kernel/academy';
-import { TRACKS } from '@/kernel/lessons';
+import { useTracks } from './useTracks';
 import { useUi, type Route } from './Shell';
 import { Btn, cx } from './bits';
 import { findTarget } from './guideTarget';
@@ -24,6 +24,7 @@ const mins = (ms: number) => (ms < 60_000 ? 'under a minute' : `${Math.round(ms 
 export function LessonBar({ id, go, onExit }: { id: string; go: (r: Route) => void; onExit: () => void }) {
   const k = useKernel();
   const ui = useUi();
+  const TRACKS = useTracks();
   const found = findLesson(TRACKS, id);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
