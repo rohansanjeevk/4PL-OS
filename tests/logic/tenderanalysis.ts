@@ -33,7 +33,11 @@ ok('only admins set counter limits', roleFor('RFQ_COUNTER_LIMITS_SET') === 'admi
 const events = [{ type: 'RFQ_OPENED', rfq }, { type: 'RFQ_COUNTER_LIMITS_SET', rfqId: rfq.id, limits: { stepPct: 1, maxPct: 3 } },
   { type: 'RFQ_COUNTER_LIMITS_SET', rfqId: rfq.id, limits: { stepPct: 1, maxPct: 101 } }] as KernelEvent[];
 ok('replay retains the last valid limits', projectRfqs(events).get('r')?.counterLimits?.stepPct === 1 && projectRfqs(events).get('r')?.counterLimits?.maxPct === 3);
-const opening = { ...events[0], rfq: { ...rfq, counterLimits: { stepPct: 50, maxPct: 80 } } } as KernelEvent;
+const unexpectedTerms = { ...rfq, counterLimits: { stepPct: 50, maxPct: 80 } };
+const opening: KernelEvent = {
+  type: 'RFQ_OPENED', rfq: unexpectedTerms, source: 'manual', actor: 'buyer',
+  id: 'opening', aggregateId: '_rfq:r', shipmentId: '_rfq', occurredAt: 1, recordedAt: 1,
+};
 ok('opening data cannot set admin limits', projectRfqs([opening]).get('r')?.counterLimits == null);
 const card: import('../../src/kernel/audit').CardState = {
   id: 'rc:Slow:A:B', mode: 'road', partyId: 'Slow', from: 'A', to: 'B', basis: 'trip', ccy: 'INR',
