@@ -5,11 +5,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { KernelEvent } from '@/kernel/types';
-import { answerPortalQuote, clientEvents, portalReference, requestPortalQuote, type ClientMembership } from '@/kernel/providers/supabase';
+import { answerPortalQuote, clientEvents, createTrackingLink, listTrackingLinks, portalReference, requestPortalQuote, revokeTrackingLink, trackingLinkFor, type ClientMembership } from '@/kernel/providers/supabase';
+import { TrackingLink, type TrackingApi } from './TrackingLink';
+import { bandsFor } from '@/kernel/tracklink';
+import type { Calibration } from '@/kernel/conformal';
 import { applyPortalReference, portalQuotes, readPortalReference, type PortalQuote } from '@/kernel/portalquote';
 import { laneName } from '@/kernel/quote';
 import { QuoteRequestForm } from './QuoteRequestForm';
-import { portalCsv, portalSheet, portalView, withRange, type PortalView } from '@/kernel/portal';
+import { portalCalibration, portalCsv, portalSheet, portalView, withRange, type PortalView } from '@/kernel/portal';
 import { ExportXlsx } from './xlsx';
 import { fmtKg } from '@/kernel/carbon';
 import { CLIENT, MODE_LABEL } from '@/kernel/ref';
@@ -75,6 +78,17 @@ export function ClientPortal({ sb, members, email, onSignOut }: { sb: SupabaseCl
   }, [sb, pick]);
 
   const view = useMemo(() => (load.s === 'ready' ? portalView(load.events, pick.clientId, now, DAYS) : null), [load, pick.clientId, now]);
+  // tracking links for a consignee (#382), with arrival ranges from this client's own deliveries
+  const cal = useMemo(() => (load.s === 'ready' ? portalCalibration(load.events, pick.clientId, Date.now()) : null), [load, pick.clientId]);
+  const tracking = useMemo<TrackingApi>(
+    () => ({
+      create: (shipmentId, opts) => createTrackingLink(sb, pick.teamId, shipmentId, opts),
+      list: (shipmentId) => listTrackingLinks(sb, pick.teamId, shipmentId),
+      revoke: (id) => revokeTrackingLink(sb, id),
+      url: trackingLinkFor,
+    }),
+    [sb, pick.teamId],
+  );
 
   const choose = (k: string) => {
     const m = members.find((x) => keyOf(x) === k);
@@ -120,6 +134,7 @@ export function ClientPortal({ sb, members, email, onSignOut }: { sb: SupabaseCl
             now={now}
             loadedAt={load.at}
             lanesError={load.lanesError}
+            tracking={cal ? { api: tracking, cal } : undefined}
             onRequest={async (r) => {
               const { clientId: _c, ...rest } = r;
               await requestPortalQuote(sb, pick.teamId, rest);
@@ -139,7 +154,8 @@ export function ClientPortal({ sb, members, email, onSignOut }: { sb: SupabaseCl
 type OnRequest = (r: import('@/kernel/portalquote').QuoteRequest) => Promise<void>;
 type OnAnswer = (quoteId: string, version: number, answer: 'accepted' | 'declined', reason?: string) => Promise<void>;
 
-function Portal({ view, events, now, loadedAt, lanesError, onRequest, onAnswer }: { view: PortalView; events: KernelEvent[]; now: number; loadedAt: number; lanesError?: string; onRequest: OnRequest; onAnswer: OnAnswer }) {
+type Tracking = { api: TrackingApi; cal: Calibration };
+function Portal({ view, events, now, loadedAt, lanesError, tracking, onRequest, onAnswer }: { view: PortalView; events: KernelEvent[]; now: number; loadedAt: number; lanesError?: string; tracking?: Tracking; onRequest: OnRequest; onAnswer: OnAnswer }) {
   const [tab, setTab] = useState<Tab>('shipments');
   const quotes = useMemo(() => portalQuotes(events, view.clientId, now), [events, view.clientId, now]);
   const waiting = quotes.filter((q) => q.status === 'offered').length;
@@ -180,7 +196,7 @@ function Portal({ view, events, now, loadedAt, lanesError, onRequest, onAnswer }
         </Btn>
         {(view.delivered.value || view.open) ? <ExportXlsx label="Download shipments (Excel)" spec={() => portalSheet(events, view.clientId, Date.now(), DAYS)} /> : null}
       </div>
-      {tab === 'shipments' ? <Shipments view={view} /> : tab === 'updates' ? <Updates view={view} /> : <Quotes clientId={view.clientId} quotes={quotes} now={now} lanesError={lanesError} onRequest={onRequest} onAnswer={onAnswer} />}
+      {tab === 'shipments' ? <Shipments view={view} now={now} tracking={tracking} /> : tab === 'updates' ? <Updates view={view} /> : <Quotes clientId={view.clientId} quotes={quotes} now={now} lanesError={lanesError} onRequest={onRequest} onAnswer={onAnswer} />}
       <p className="px-4 pb-6 pt-2 text-[11.5px] text-muted">
         Live shipments only. Times are in your time zone; expected times of shipments in transit are forecasts. On time means within the mode&apos;s grace of the planned delivery, and the ranges say how sure each figure is with this many shipments.
         Emissions are estimates from indicative factors per mode, on the structure of ISO 14083, not figures reported by carriers.
@@ -189,7 +205,7 @@ function Portal({ view, events, now, loadedAt, lanesError, onRequest, onAnswer }
   );
 }
 
-function Shipments({ view }: { view: PortalView }) {
+function Shipments({ view, now, tracking }: { view: PortalView; now: number; tracking?: Tracking }) {
   const [show, setShow] = useState<Show>('open');
   const [q, setQ] = useState('');
   const query = q.trim().toLowerCase();
@@ -246,6 +262,7 @@ function Shipments({ view }: { view: PortalView }) {
                       <span className="mono">{r.ref}</span>
                       <span className="sr-only">{MODE_LABEL[r.mode]}</span>
                     </span>
+                    {tracking && <TrackingLink api={tracking.api} shipmentId={r.id} bands={bandsFor(tracking.cal, r.mode)} deliveredAt={r.delivered ? r.expectedDelivery : undefined} now={now} />}
                   </td>
                   <td className="pr-2">
                     {r.from} → {r.to}
