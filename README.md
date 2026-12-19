@@ -120,6 +120,7 @@ otherwise.
 | Demurrage and detention | The free-time clock on every container, and what it will cost if nothing changes |
 | Client billing | Client rates per lane, invoices and credit notes a person approves; margin stays internal |
 | GST on invoices | GSTIN checks, CGST and SGST or IGST by place of supply, SAC codes, reverse charge on road freight, credit notes that follow their invoice, input tax on carrier invoices |
+| Accounting export | Approved invoices, credit notes, carrier invoices and payment runs as Tally Prime vouchers or a journal file for any ERP, and a payment run as a bank upload file in your bank's column layout; ledger names set once by an admin; nothing is sent, and every file says whether it is simulated |
 | Month-end forecast and accruals | What the month will close at, and freight delivered but not yet invoiced |
 | Claims desk | Loss and damage claims against carriers, with Indian and international number grouping for amounts, evidence and separate notice and filing warnings sorted by the earliest outstanding deadline |
 | Landed cost and duties | Freight, insurance, duty and tax per shipment and per unit |
