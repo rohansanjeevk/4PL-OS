@@ -23,7 +23,7 @@
 import type { ShipmentState } from './types';
 import type { Ccy } from './orders';
 import type { DockState } from './docks';
-import type { InvoiceLineOut } from './billing';
+import { sacFor, type InvoiceLineOut } from './billing';
 import { CHARGE_LABEL, conv, money, type ChargeCode, type InvoiceState, type RateCard } from './audit';
 import { missingFields, sheetDate, toRecords, type RowError, type SheetMapping } from './sheets';
 
@@ -308,5 +308,6 @@ export function passThroughLines(
     deliveredAt: r.s.actualDelivery!,
     amountInr: Math.round(r.inr * 100) / 100,
     how: `${CHARGE_LABEL[r.code]}, passed through under your contract`,
+    ...sacFor(r.s), // the shipment's SAC code and road flag (#384): a carrier charge passed through is taxed as the freight is
   }));
 }

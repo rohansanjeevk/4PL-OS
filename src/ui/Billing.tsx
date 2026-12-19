@@ -5,9 +5,12 @@ import { laneVolumes } from '@/kernel/rfq';
 import { BASIS_LABEL, sampleClientRates, type BillRow, type ClientInvoiceState, type RateBasis } from '@/kernel/billing';
 import type { Mode } from '@/kernel/types';
 import type { Ccy } from '@/kernel/orders';
+import { DEFAULT_GST, GST_STATES, SAC_LABEL, gstPartyErrors, gstSplit, partyState, stateName, type GstSplit } from '@/kernel/gst';
+import { invoiceSheet } from '@/kernel/sheets';
 import { useUi } from './Shell';
 import { Btn, cx } from './bits';
 import { day } from './format';
+import { ExportXlsx } from './xlsx';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
 const head = 'border-b border-line px-3 py-1.5 text-left text-[11.5px] font-medium text-muted';
@@ -176,7 +179,7 @@ export function Billing() {
             GST on new invoices
             <input className={cx(field, 'tnum w-14')} value={gst} onChange={(e) => setGst(e.target.value)} inputMode="decimal" aria-label="GST percentage for new invoices" />%
           </label>
-          <span>GST is passed through and shown on its own line. Enter the rate that applies to the service; the OS does not decide it.</span>
+          <span>{partyState(k.gst) ? 'Used only for a client with no GSTIN or state: other invoices are split by SAC code and place of supply, at the rates under GST settings.' : 'GST is passed through and shown on its own line. Set the team’s GSTIN under GST settings to split it into CGST, SGST and IGST by SAC code.'}</span>
         </div>
       </section>
 
@@ -226,6 +229,7 @@ export function Billing() {
       )}
 
       <Invoices open={open} setOpen={setOpen} />
+      <GstSettingsPanel key={k.workspace} />
       <Rates />
     </div>
   );
@@ -257,8 +261,9 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
       ...i.lines.map((l) => `${l.ref}\t${day(l.deliveredAt)}\t${l.amountInr.toFixed(2)}\t${l.how}`),
       '',
       `Subtotal\t\t${i.subtotalInr.toFixed(2)}`,
-      `GST ${i.gstPct}%\t\t${i.gstInr.toFixed(2)}`,
+      ...taxLines(gstSplit(i)).map(([l, v]) => `${l}\t\t${v.toFixed(2)}`),
       `Total\t\t${i.totalInr.toFixed(2)}`,
+      ...(gstSplit(i).kind === 'flat' ? [] : ['', gstSplit(i).note]),
     ].join('\n');
   const act = async (id: string, d: 'approved' | 'void') => {
     setBusy(true);
@@ -296,7 +301,7 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
               <td className={cx(cell, 'tnum text-right')}>{i.lines.length}</td>
               <td className={cx(cell, 'tnum text-right')}>{inr(i.subtotalInr)}</td>
               <td className={cx(cell, 'tnum text-right')}>
-                {inr(i.gstInr)} <span className="text-faint">· {i.gstPct}%</span>
+                {inr(i.gstInr)} <span className="text-faint">· {heads(gstSplit(i), i.gstPct)}</span>
               </td>
               <td className={cx(cell, 'tnum text-right font-medium')}>{inr(i.totalInr)}</td>
               <td className={cx(cell, tone(i.status))}>
@@ -340,6 +345,7 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
               >
                 Copy invoice lines
               </Btn>
+              <ExportXlsx spec={() => invoiceSheet(inv, k.workspace === 'sandbox')} />
             </span>
           </div>
           <table className="mt-2 w-full max-w-[1100px] border-collapse text-[12.5px]">
@@ -348,34 +354,142 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
                 <tr key={l.shipmentId}>
                   <td className={cx(cell, 'mono w-[130px]')}>{l.ref}</td>
                   <td className={cx(cell, 'tnum w-[90px] whitespace-nowrap')}>{day(l.deliveredAt)}</td>
+                  <td className={cx(cell, 'mono w-[60px] text-muted')} title={l.sac ? SAC_LABEL[l.sac] : undefined}>
+                    {l.sac ?? ''}
+                  </td>
                   <td className={cx(cell, 'text-muted')}>{l.how}</td>
                   <td className={cx(cell, 'tnum w-[120px] text-right')}>{inr(l.amountInr)}</td>
                 </tr>
               ))}
               <tr>
-                <td className="px-3 py-1 text-right" colSpan={3}>
+                <td className="px-3 py-1 text-right" colSpan={4}>
                   Subtotal
                 </td>
                 <td className="tnum px-3 py-1 text-right">{inr(inv.subtotalInr)}</td>
               </tr>
-              <tr>
-                <td className="px-3 py-1 text-right" colSpan={3}>
-                  GST at {inv.gstPct}%, passed through
-                </td>
-                <td className="tnum px-3 py-1 text-right">{inr(inv.gstInr)}</td>
-              </tr>
+              {gstSplit(inv).kind === 'flat' ? (
+                <tr>
+                  <td className="px-3 py-1 text-right" colSpan={4}>
+                    GST at {inv.gstPct}%, passed through
+                  </td>
+                  <td className="tnum px-3 py-1 text-right">{inr(inv.gstInr)}</td>
+                </tr>
+              ) : (
+                taxLines(gstSplit(inv)).map(([l, v]) => (
+                  <tr key={l}>
+                    <td className="px-3 py-1 text-right" colSpan={4}>
+                      {l}
+                    </td>
+                    <td className="tnum px-3 py-1 text-right">{inr2(v)}</td>
+                  </tr>
+                ))
+              )}
               <tr className="font-semibold">
-                <td className="px-3 py-1 text-right" colSpan={3}>
+                <td className="px-3 py-1 text-right" colSpan={4}>
                   Total
                 </td>
                 <td className="tnum px-3 py-1 text-right">{inr(inv.totalInr)}</td>
               </tr>
             </tbody>
           </table>
+          <GstNote g={gstSplit(inv)} />
           <p className="mt-1 text-[12px] text-muted">Nothing is sent from here. Approval records that a person has checked it; the lines can then be copied into your invoicing system.</p>
           <CreditNotes inv={inv} />
         </div>
       )}
+    </section>
+  );
+}
+
+const inr2 = (v: number) => `₹${v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/** A short label for how the tax is made up: "IGST", "CGST + SGST", or the flat rate of an older invoice. */
+function heads(g: GstSplit, flatPct: number) {
+  if (g.kind === 'flat') return flatPct ? `${flatPct}%` : 'GST';
+  const h = g.kind === 'intra' ? `CGST + ${g.stateHead}` : 'IGST';
+  return g.reverseCharge ? (g.taxInr ? `${h}, part reverse charge` : 'reverse charge') : h;
+}
+/** The tax rows of a split invoice, one per SAC code and head: CGST and SGST within a state, IGST across. */
+function taxLines(g: GstSplit): [string, number][] {
+  if (g.kind === 'flat') return [[`GST at ${g.lines[0]?.ratePct ?? 0}%`, g.taxInr]];
+  const out: [string, number][] = [];
+  for (const l of g.lines) {
+    const sac = `SAC ${l.sac}`;
+    if (l.reverseCharge) out.push([`${sac} on ${inr2(l.taxableInr)}: reverse charge, ${l.ratePct}% payable by the recipient (${inr2(l.rcmInr)}), not collected`, 0]);
+    else if (g.kind === 'intra') out.push([`${sac} on ${inr2(l.taxableInr)}: CGST at ${l.ratePct / 2}%`, l.cgstInr], [`${sac} on ${inr2(l.taxableInr)}: ${g.stateHead} at ${l.ratePct / 2}%`, l.sgstInr]);
+    else out.push([`${sac} on ${inr2(l.taxableInr)}: IGST at ${l.ratePct}%`, l.igstInr]);
+  }
+  return out;
+}
+function GstNote({ g }: { g: GstSplit }) {
+  if (g.kind === 'flat') return <p className="mt-1 text-[12px] text-muted">{g.note}</p>;
+  return (
+    <p className="mt-1 text-[12px] text-muted" data-testid="gst-note">
+      {g.note} Supplier GSTIN <span className="mono">{g.supplierGstin ?? 'not set'}</span>; recipient GSTIN <span className="mono">{g.recipientGstin ?? 'not given'}</span>.
+    </p>
+  );
+}
+
+/** The team's GSTIN, state and rates per SAC code (#384). Admins change them; a new rate applies to invoices drafted after. */
+function GstSettingsPanel() {
+  const k = useKernel();
+  const g = k.gst;
+  const [f, setF] = useState({ gstin: g.gstin ?? '', state: g.state ?? '', rcm: String(g.rcmPct), rates: Object.fromEntries(Object.entries(g.sacRates).map(([a, b]) => [a, String(b)])) as Record<string, string> });
+  const [saved, setSaved] = useState('');
+  const err = gstPartyErrors({ gstin: f.gstin, state: f.state || undefined });
+  const nums = [f.rcm, ...Object.values(f.rates)].map(Number);
+  const numsOk = nums.every((v) => Number.isFinite(v) && v >= 0 && v <= 40);
+  const admin = k.can('GST_SETTINGS_SET');
+  return (
+    <section className="border-b border-line" aria-label="GST settings">
+      <h2 className="px-4 pb-1 pt-3 text-[14px] font-semibold">GST settings</h2>
+      <p className="max-w-[110ch] px-4 text-[12px] text-muted">
+        The team’s GSTIN and state decide the split: a client in the same state is charged CGST and SGST, a client in another state IGST, at the rate set for each SAC code. Starting rates are {Object.entries(DEFAULT_GST.sacRates).map(([a, b]) => `${a} at ${b}%`).join(', ')} and {DEFAULT_GST.rcmPct}% under reverse charge. They are defaults, not tax advice: set the rates your tax adviser confirms. A change applies to invoices drafted after it; drafted invoices keep their split. Each client’s GSTIN, state and reverse charge are set in Master data.
+        {g.setBy && ` Last set by ${k.nameOf(g.setBy)} on ${day(g.setAt!)}.`}
+      </p>
+      <form
+        className="flex flex-wrap items-end gap-2 px-4 pb-3 pt-2"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (err.length || !numsOk) return;
+          await k.saveGstSettings({ gstin: f.gstin.trim() || undefined, state: f.state || undefined, rcmPct: Number(f.rcm), sacRates: Object.fromEntries(Object.entries(f.rates).map(([a, b]) => [a, Number(b)])) });
+          setSaved('Saved. New invoices use these settings.');
+        }}
+      >
+        <label className="text-[12px] text-muted">
+          Team GSTIN
+          <input className={cx(field, 'mono mt-0.5 block w-44')} value={f.gstin} onChange={(e) => (setF({ ...f, gstin: e.target.value.toUpperCase() }), setSaved(''))} placeholder="15 characters" aria-label="Team GSTIN" />
+        </label>
+        <label className="text-[12px] text-muted">
+          State
+          <select className={cx(field, 'mt-0.5 block max-w-[200px]')} value={f.state} onChange={(e) => (setF({ ...f, state: e.target.value }), setSaved(''))} aria-label="Team state">
+            <option value="">{f.gstin.length >= 2 && GST_STATES[f.gstin.slice(0, 2)] ? `From the GSTIN: ${stateName(f.gstin.slice(0, 2))}` : 'Not set'}</option>
+            {Object.entries(GST_STATES).map(([c, n]) => (
+              <option key={c} value={c}>
+                {c} {n}
+              </option>
+            ))}
+          </select>
+        </label>
+        {Object.keys(f.rates).map((sac) => (
+          <label key={sac} className="text-[12px] text-muted" title={SAC_LABEL[sac]}>
+            SAC {sac}
+            <span className="mt-0.5 flex items-center gap-1">
+              <input className={cx(field, 'tnum w-14')} value={f.rates[sac]} onChange={(e) => (setF({ ...f, rates: { ...f.rates, [sac]: e.target.value } }), setSaved(''))} inputMode="decimal" aria-label={`GST rate for SAC ${sac}`} />%
+            </span>
+          </label>
+        ))}
+        <label className="text-[12px] text-muted">
+          Reverse charge
+          <span className="mt-0.5 flex items-center gap-1">
+            <input className={cx(field, 'tnum w-14')} value={f.rcm} onChange={(e) => (setF({ ...f, rcm: e.target.value }), setSaved(''))} inputMode="decimal" aria-label="Reverse charge rate" />%
+          </span>
+        </label>
+        <Btn kind="solid" type="submit" disabled={!admin || !!err.length || !numsOk} title={admin ? undefined : 'Changing GST settings needs admin access'}>
+          Save GST settings
+        </Btn>
+        {(err.length > 0 || !numsOk) && <span className="w-full text-[12px] text-red">{[...err, ...(numsOk ? [] : ['Rates are percentages from 0 to 40.'])].join(' ')}</span>}
+        {saved && <span className="w-full text-[12px] text-ok">{saved}</span>}
+      </form>
     </section>
   );
 }
@@ -528,7 +642,7 @@ function CreditNotes({ inv }: { inv: ClientInvoiceState }) {
                 <td className={cx(cell, 'mono w-[170px]')}>{c.number}</td>
                 <td className={cell}>{c.reason}</td>
                 <td className={cx(cell, 'tnum w-[200px] text-right')}>
-                  {inr(c.amountInr)} <span className="text-faint">+ GST {inr(c.gstInr)}</span>
+                  {inr(c.amountInr)} <span className="text-faint">+ {heads(gstSplit(c), 0)} {inr(c.gstInr)}</span>
                 </td>
                 <td className={cx(cell, 'w-[220px]', c.status === 'approved' ? 'text-ok' : c.status === 'void' ? 'text-muted line-through' : 'text-amber')}>
                   {c.status === 'draft' ? 'Draft: needs approval' : c.status === 'approved' ? `Approved by ${k.nameOf(c.decidedBy ?? '')}` : 'Void'}

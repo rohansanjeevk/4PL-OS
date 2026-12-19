@@ -24,6 +24,8 @@ import { lanesFor } from './lanes';
 import { parseWhen, resolveLocation } from './intake';
 import { hash } from './ids';
 import { wilson } from './metrics';
+import { gstSplit, SAC_LABEL, stateName } from './gst';
+import type { ClientInvoice, CreditNote } from './billing';
 import type { Mode } from './types';
 
 const D = 24 * 3600_000;
@@ -685,5 +687,50 @@ export function orderSheet(orders: Iterable<Order & { status?: string; source?: 
       { key: 'source', label: 'Came from' },
     ],
     rows: [...orders].map((o) => ({ po: o.ref, client: CLIENT[o.clientId]?.short ?? o.clientId, origin: LOC[o.origin]?.code ?? o.origin, destination: LOC[o.destination]?.code ?? o.destination, ready: o.readyAt, required: o.requiredAt, incoterm: o.incoterm, lines: o.lines.length, weight: o.weightKg, volume: o.volumeCbm, status: o.status ?? '', source: o.source ?? '' })),
+  };
+}
+
+/**
+ * A client invoice as a workbook (#384): one row per line with its SAC code, then the GST by SAC with its heads
+ * (CGST and SGST or UTGST within a state, IGST across states), then the total. Made for the client, so how a
+ * charge was worked out (which can name carrier cost) is left out (rule 11). Credit notes approved against it
+ * follow, each with its own split.
+ */
+export function invoiceSheet(inv: ClientInvoice & { credits?: (CreditNote & { status?: string })[] }, simulated: boolean): SheetSpec {
+  const g = gstSplit(inv);
+  const st = g.stateHead;
+  const rows: Record<string, unknown>[] = inv.lines.map((l) => ({ row: 'Line', ref: l.ref, delivered: l.deliveredAt, sac: l.sac ?? '', description: l.sac ? (SAC_LABEL[l.sac] ?? '') : 'Freight', taxable: l.amountInr, how: l.how }));
+  const taxRows = (label: string, split: typeof g) =>
+    split.lines.map((l) => ({ row: label, sac: l.sac, description: l.reverseCharge ? `Reverse charge: payable by the recipient, ${l.rcmInr.toFixed(2)} at ${l.ratePct}%` : split.kind === 'flat' ? 'GST, one line' : (SAC_LABEL[l.sac] ?? ''), taxable: l.taxableInr, rate: l.reverseCharge ? 0 : l.ratePct, cgst: l.cgstInr || null, sgst: l.sgstInr || null, igst: l.igstInr || null, gst: l.taxInr }));
+  rows.push(...taxRows('GST', g));
+  rows.push({ row: 'Total', taxable: inv.subtotalInr, cgst: g.cgstInr || null, sgst: g.sgstInr || null, igst: g.igstInr || null, gst: g.taxInr, total: inv.totalInr });
+  for (const c of inv.credits ?? []) {
+    if (c.status && c.status !== 'approved') continue;
+    const cg = gstSplit(c);
+    rows.push(...taxRows(`Credit note ${c.number}`, cg).map((r) => ({ ...r, description: `${c.reason}${r.description ? `; ${r.description}` : ''}` })));
+    rows.push({ row: `Credit note ${c.number} total`, taxable: -c.amountInr, cgst: cg.cgstInr ? -cg.cgstInr : null, sgst: cg.sgstInr ? -cg.sgstInr : null, igst: cg.igstInr ? -cg.igstInr : null, gst: -c.gstInr, total: -c.totalInr });
+  }
+  const who = g.kind === 'flat' ? '' : ` Supplier GSTIN ${g.supplierGstin ?? 'not set'} (${stateName(g.supplierState)}); recipient GSTIN ${g.recipientGstin ?? 'not given'}; place of supply ${stateName(g.placeOfSupply)}.`;
+  return {
+    title: `Invoice ${inv.number}`,
+    note: `${CLIENT[inv.clientId]?.name ?? inv.clientId}. ${g.note}${who} Amounts in INR.`,
+    audience: 'client',
+    simulated,
+    columns: [
+      { key: 'row', label: 'Row' },
+      { key: 'ref', label: 'Shipment' },
+      { key: 'delivered', label: 'Delivered', type: 'date' },
+      { key: 'sac', label: 'SAC' },
+      { key: 'description', label: 'Description' },
+      { key: 'how', label: 'How the charge is made up', internal: true },
+      { key: 'taxable', label: 'Taxable value', type: 'money', dp: 2 },
+      { key: 'rate', label: 'GST rate', type: 'percent', dp: 1 },
+      { key: 'cgst', label: 'CGST', type: 'money', dp: 2 },
+      { key: 'sgst', label: st, type: 'money', dp: 2 },
+      { key: 'igst', label: 'IGST', type: 'money', dp: 2 },
+      { key: 'gst', label: 'GST collected', type: 'money', dp: 2 },
+      { key: 'total', label: 'Total', type: 'money', dp: 2 },
+    ],
+    rows,
   };
 }

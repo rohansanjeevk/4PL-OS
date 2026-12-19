@@ -111,6 +111,7 @@ otherwise.
 | Contract reader | A carrier contract read into rate cards, each term tied to its passage, approved by a person |
 | Demurrage and detention | The free-time clock on every container, and what it will cost if nothing changes |
 | Client billing | Client rates per lane, invoices and credit notes a person approves; margin stays internal |
+| GST on invoices | GSTIN checks, CGST and SGST or IGST by place of supply, SAC codes, reverse charge on road freight, credit notes that follow their invoice, input tax on carrier invoices |
 | Month-end forecast and accruals | What the month will close at, and freight delivered but not yet invoiced |
 | Claims desk | Loss and damage claims against carriers, with Indian and international number grouping for amounts, evidence and separate notice and filing warnings sorted by the earliest outstanding deadline |
 | Landed cost and duties | Freight, insurance, duty and tax per shipment and per unit |
