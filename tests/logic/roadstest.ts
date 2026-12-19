@@ -74,7 +74,7 @@ if (!shipped.meta.placeholder) {
     ['Chennai to Bengaluru', pl(13.0827, 80.2707), pl(12.9716, 77.5946), 345],
   ] as const) {
     const x = roadRoute(shipped, a, b);
-    ok(`${name} within 10% of ${km} km`, x.routed && Math.abs(x.km - km) / km < 0.1, `${x.km.toFixed(0)} km`);
+    ok(`${name} within 5% of ${km} km`, x.routed && Math.abs(x.km - km) / km < 0.05, `${x.km.toFixed(0)} km`);
   }
 }
 done();

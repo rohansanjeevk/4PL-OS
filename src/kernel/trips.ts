@@ -84,6 +84,8 @@ export interface TripPlan {
   /** orders no truck carries on its own: they need a load of more than one truck */
   unplaced: { orderId: string; why: string }[];
   settings: TripSettings;
+  /** how the distances were found: pairs routed on the road network, and pairs estimated as straight line × 1.3 */
+  distances: { routed: number; estimated: number; note: string };
 }
 
 const ROAD = 1.3;
@@ -332,11 +334,14 @@ function exact(drops: Drop[], c: Ctx): Trip[] | null {
 }
 
 /** Plan the trips for road orders leaving `origin`. Points hold the origin and every destination's position. */
-export function planTrips(origin: string, orders: TripOrder[], points: TripPoint[], settings: TripSettings, trucks: TripTruck[] = TRIP_TRUCKS): TripPlan {
+/** Plan trips. `routedKm`, when given, holds road km for pairs of place ids ("a|b", either order) found on the road
+ * network (kernel/roads.ts); any pair missing from it is estimated as the straight line × 1.3. */
+export function planTrips(origin: string, orders: TripOrder[], points: TripPoint[], settings: TripSettings, trucks: TripTruck[] = TRIP_TRUCKS, routedKm?: Record<string, number>, routedNote?: string): TripPlan {
   const pts = new Map(points.map((p) => [p.id, p]));
   const o = pts.get(origin);
   if (!o) throw new Error(`No position for ${origin}.`);
   const cache = new Map<string, number>();
+  const used = { routed: new Set<string>(), estimated: new Set<string>() };
   const d = (a: string, b: string) => {
     if (a === b) return 0;
     const k = a < b ? `${a}|${b}` : `${b}|${a}`;
@@ -344,7 +349,9 @@ export function planTrips(origin: string, orders: TripOrder[], points: TripPoint
     if (v == null) {
       const A = pts.get(a),
         B = pts.get(b);
-      v = A && B ? roadKm(A, B) : Infinity;
+      const r = routedKm?.[k] ?? routedKm?.[`${b}|${a}`];
+      v = r != null ? r : A && B ? roadKm(A, B) : Infinity;
+      (r != null ? used.routed : used.estimated).add(k);
       cache.set(k, v);
     }
     return v;
@@ -377,5 +384,12 @@ export function planTrips(origin: string, orders: TripOrder[], points: TripPoint
     method: ex && trips === ex ? 'exact' : 'savings and local search',
     unplaced,
     settings,
+    distances: {
+      routed: used.routed.size,
+      estimated: used.estimated.size,
+      note: used.routed.size
+        ? `${routedNote ?? 'Road km routed on the road network'}${used.estimated.size ? `; ${used.estimated.size} pair${used.estimated.size === 1 ? '' : 's'} estimated as straight line × ${ROAD}` : ''}`
+        : `Road km estimated as straight line × ${ROAD}: no road network available`,
+    },
   };
 }

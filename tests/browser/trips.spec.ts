@@ -21,6 +21,8 @@ test('a day of road orders is planned on fewer trucks, and an approved trip beco
   await view.getByLabel('Day').fill(later);
   await plan.click();
   const summary = view.getByTestId('trip-summary');
+  // road km come from the road network shipped with the app (#458)
+  await expect(view.getByTestId('trip-distances')).toContainText('routed on main roads from OpenStreetMap', { timeout: 30_000 });
   await expect(summary).toContainText(/\d+ trucks? instead of \d+/, { timeout: 60_000 });
   const m = /(\d+) trucks? instead of (\d+)/.exec((await summary.textContent()) ?? '')!;
   expect(Number(m[1])).toBeLessThanOrEqual(Number(m[2]));

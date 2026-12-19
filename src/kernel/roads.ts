@@ -10,6 +10,11 @@
 export const ROAD_FACTOR = 1.3;
 export const SNAP_KM = 25;
 export const CLASS_NAMES = ['motorway', 'trunk', 'primary', 'secondary'] as const;
+/** Typical truck speeds by class of road, km/h: used only to choose the route a driver would take (main roads over
+ * shortcuts on smaller ones), not to promise a time. An assumption, stated with every routed distance. */
+export const ROUTE_KMH = [65, 60, 40, 28] as const;
+const MAX_KMH = 65;
+const costOf = (g: RoadGraph, p: number) => (g.metres[p] / (ROUTE_KMH[g.cls[p]] ?? 28)) * 3.6; // seconds
 
 export interface RoadMeta {
   source?: string;
@@ -161,11 +166,11 @@ export function roadRoute(g: RoadGraph | null, a: { lat: number; lon: number }, 
     sb = nearestJunction(g, b);
   if (!sa || !sb) return fallback(a, b, `Estimated: ${!sa ? 'the start' : 'the end'} is more than ${SNAP_KM} km from a main road on file, straight line × ${ROAD_FACTOR}`);
   const n = g.lat.length;
-  const dist = new Float64Array(n).fill(Infinity);
+  const dist = new Float64Array(n).fill(Infinity); // seconds at the routing speeds
   const prev = new Int32Array(n).fill(-1);
   const prevE = new Int32Array(n).fill(-1);
   const goal = { lat: g.lat[sb.n], lon: g.lon[sb.n] };
-  const h = (k: number) => straightKm({ lat: g.lat[k], lon: g.lon[k] }, goal) * 1000;
+  const h = (k: number) => (straightKm({ lat: g.lat[k], lon: g.lon[k] }, goal) / MAX_KMH) * 3600;
   // binary heap of [f, node]
   const hf: number[] = [],
     hn: number[] = [];
@@ -213,7 +218,7 @@ export function roadRoute(g: RoadGraph | null, a: { lat: number; lon: number }, 
     if (k === sb.n) break;
     for (let p = g.off[k]; p < g.off[k + 1]; p++) {
       const m = g.nbr[p];
-      const d = dist[k] + g.metres[p];
+      const d = dist[k] + costOf(g, p);
       if (d < dist[m]) {
         dist[m] = d;
         prev[m] = k;
@@ -225,9 +230,11 @@ export function roadRoute(g: RoadGraph | null, a: { lat: number; lon: number }, 
   if (!Number.isFinite(dist[sb.n])) return fallback(a, b, `Estimated: the two ends are on road networks that do not join in the data, straight line × ${ROAD_FACTOR}`);
   const byClass: RoadRoute['byClass'] = {};
   const nodes: number[] = [];
+  let metres = 0;
   for (let k = sb.n; k >= 0; k = prev[k]) {
     nodes.push(k);
     if (prevE[k] >= 0) {
+      metres += g.metres[prevE[k]];
       const c = CLASS_NAMES[g.cls[prevE[k]]] ?? 'secondary';
       byClass[c] = (byClass[c] ?? 0) + g.metres[prevE[k]] / 1000;
     }
@@ -237,12 +244,103 @@ export function roadRoute(g: RoadGraph | null, a: { lat: number; lon: number }, 
   const ends = (sa.km + sb.km) * ROAD_FACTOR;
   if (ends > 0) byClass.estimated = ends;
   return {
-    km: dist[sb.n] / 1000 + ends,
+    km: metres / 1000 + ends,
     routed: true,
-    note: `Routed on main roads from OpenStreetMap${g.meta.sourceDate ? ` (${g.meta.sourceDate})` : ''}${ends >= 1 ? `; ${Math.round(ends)} km at the ends estimated as straight line × ${ROAD_FACTOR}` : ''}`,
+    note: `Routed on main roads from OpenStreetMap${g.meta.sourceDate ? ` (${g.meta.sourceDate})` : ''}, preferring main roads as a driver would${ends >= 1 ? `; ${Math.round(ends)} km at the ends estimated as straight line × ${ROAD_FACTOR}` : ''}`,
     path: [[a.lat, a.lon], ...nodes.map((k) => [g.lat[k], g.lon[k]] as [number, number]), [b.lat, b.lon]],
     byClass,
   };
+}
+
+class MinHeap {
+  f: number[] = [];
+  n: number[] = [];
+  get size() {
+    return this.f.length;
+  }
+  push(f: number, k: number) {
+    const F = this.f,
+      N = this.n;
+    let i = F.length;
+    F.push(f);
+    N.push(k);
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (F[p] <= F[i]) break;
+      [F[p], F[i]] = [F[i], F[p]];
+      [N[p], N[i]] = [N[i], N[p]];
+      i = p;
+    }
+  }
+  pop(): number {
+    const F = this.f,
+      N = this.n;
+    const top = N[0];
+    const lf = F.pop()!,
+      ln = N.pop()!;
+    if (F.length) {
+      F[0] = lf;
+      N[0] = ln;
+      let i = 0;
+      for (;;) {
+        const l = 2 * i + 1,
+          r = l + 1;
+        let s = i;
+        if (l < F.length && F[l] < F[s]) s = l;
+        if (r < F.length && F[r] < F[s]) s = r;
+        if (s === i) break;
+        [F[s], F[i]] = [F[i], F[s]];
+        [N[s], N[i]] = [N[i], N[s]];
+        i = s;
+      }
+    }
+    return top;
+  }
+}
+
+/** Road km between every pair of points, one search per point, choosing routes as roadRoute does. A pair that cannot
+ * be routed (off the network, or networks that do not join) is null, for the caller to estimate. */
+export function roadMatrix(g: RoadGraph, points: { lat: number; lon: number }[]): (number | null)[][] {
+  const snaps = points.map((p) => nearestJunction(g, p));
+  const n = g.lat.length;
+  const out = points.map(() => points.map(() => null as number | null));
+  const targetsAt = new Map<number, number[]>();
+  snaps.forEach((s, i) => s && targetsAt.set(s.n, [...(targetsAt.get(s.n) ?? []), i]));
+  const cost = new Float64Array(n),
+    metres = new Float64Array(n),
+    seen = new Uint8Array(n);
+  for (let i = 0; i < points.length; i++) {
+    out[i][i] = 0;
+    const si = snaps[i];
+    if (!si) continue;
+    cost.fill(Infinity);
+    seen.fill(0);
+    cost[si.n] = 0;
+    metres[si.n] = 0;
+    let left = targetsAt.size;
+    const heap = new MinHeap();
+    heap.push(0, si.n);
+    while (heap.size && left > 0) {
+      const k = heap.pop();
+      if (seen[k]) continue;
+      seen[k] = 1;
+      const here = targetsAt.get(k);
+      if (here) {
+        left--;
+        for (const j of here) if (j !== i) out[i][j] = metres[k] / 1000 + (si.km + snaps[j]!.km) * ROAD_FACTOR;
+      }
+      for (let p = g.off[k]; p < g.off[k + 1]; p++) {
+        const m = g.nbr[p];
+        const c = cost[k] + costOf(g, p);
+        if (c < cost[m]) {
+          cost[m] = c;
+          metres[m] = metres[k] + g.metres[p];
+          heap.push(c, m);
+        }
+      }
+    }
+  }
+  return out;
 }
 
 let loading: Promise<RoadGraph | null> | null = null;
