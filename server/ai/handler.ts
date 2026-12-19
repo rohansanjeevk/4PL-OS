@@ -50,8 +50,10 @@ const JSON_SYSTEM =
 const TEXT_SYSTEM = 'Follow the request exactly. Use only the facts it gives; do not invent numbers, names or causes.';
 
 const reply = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
-const fail = (status: number, code: string, message = code) => reply(status, { code, message });
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+/** Keys never travel back to the browser, even inside an upstream error message (#487). */
+export const redact = (s: string) => s.replace(/sk-(?:ant-|or-)?[A-Za-z0-9_-]{16,}/g, '[redacted]').replace(/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, '[redacted]');
+const fail = (status: number, code: string, message = code) => reply(status, { code, message: redact(message) });
 
 export const enabled = (env: Env) => !!(env.ANTHROPIC_API_KEY && env.SUPABASE_URL && env.SUPABASE_PUBLISHABLE_KEY && env.SUPABASE_SERVICE_ROLE_KEY);
 
@@ -291,8 +293,9 @@ async function run(request: Request, env: Env, now: Date, at: { step: string }):
     if (e instanceof Anthropic.APIUserAbortError) return fail(499, 'cancelled');
     if (e instanceof Anthropic.RateLimitError) return fail(429, 'rate_limited', 'Claude is busy just now. Try again in a little while.');
     if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return fail(503, 'unavailable', 'The proxy’s Claude key was refused.');
-    if (e instanceof Anthropic.BadRequestError) return fail(400, /too long|too many tokens|prompt is too/i.test(e.message) ? 'prompt_too_large' : 'upstream_error', e.message.slice(0, 300));
+    // the browser goes by the code; upstream messages and internal errors stay on the server (#487)
+    if (e instanceof Anthropic.BadRequestError) return /too long|too many tokens|prompt is too/i.test(e.message) ? fail(400, 'prompt_too_large', 'The request is too long for Claude.') : fail(400, 'upstream_error', 'Claude refused the request.');
     if (e instanceof Anthropic.APIError) return fail(502, 'upstream_error', `Claude API error ${e.status ?? ''}`.trim());
-    return fail(502, 'upstream_error', String((e as Error)?.message ?? e).slice(0, 300));
+    return fail(502, 'upstream_error', 'The Claude call failed.');
   }
 }
