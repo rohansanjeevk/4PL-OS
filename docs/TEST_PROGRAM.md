@@ -37,6 +37,29 @@ The app's own AI features run unchanged: the test plugs the free model into the 
 (`setSampleProvider` in `src/kernel/ai.ts`), so the prompts, the quote checks and the reference checks are the
 production ones. Each request records which model answered.
 
+## Two more jobs on the free model
+
+- **Weekly format mining** (`.github/workflows/format-mining.yml`, Sundays 02:17 UTC, and by hand;
+  `tests/program/mining.ts`). For each of the 12 sheet kinds the OS imports, the free model proposes header rows in
+  the voices of different senders (an Indian transporter, an ERP export, a planner, a forwarder, a dispatch team…), and
+  the OS's own header guess is scored against what each header was meant to be. What is left of the budget rewrites
+  shipping documents in other layouts (the "messier shipping documents" suite again, on other documents). Headers it
+  missed, headers it took for the wrong column, and fields the document reader lost go to one open issue
+  ("Format mining: …", labelled `enhancement`). These are leads for a person: an ambiguous word stays unmapped.
+  At most **200 requests** a run.
+- **After-merge checks** (`.github/workflows/after-merge.yml`, each push to `main`; `tests/program/aftermerge.ts`).
+  Only the suites for the readers the merge touched run (the map is in `tests/program/merge.ts`), up to three times
+  over, and the result is compared with the scorecard history. A protection that must always hold, or a figure well
+  below recent nights, opens or adds to one issue ("After-merge AI checks: …", labelled `bug`). A push that touches no
+  reader makes no requests. At most **50 requests** a run. The commits checked run from the workflow's last
+  successful run, so a run GitHub skips while another is queued is still covered.
+
+**One daily share for all of them** (`tests/program/budget.ts`). Before it asks anything, each job reads OpenRouter's
+count of the key's free requests today (`free_model_daily_requests.used`) and keeps the nightly program, the mining,
+the after-merge checks and any manual runs together under **500** of the 1,000. A job with nothing left skips its AI
+part and says so in its summary; it does not fail. Everything sent is invented, the run pages are public, and the free
+model is used for testing only.
+
 ## The scorecard
 
 - **Run summary:** each run's page in the Actions tab shows tonight's tables, the AI results with the models that
@@ -72,8 +95,12 @@ compare with. Security scanning is not part of this program (#487).
 TP_AI=off pnpm test:program                          # the businesses only, about 10 s
 OPENROUTER_API_KEY=… TP_BUDGET=10 pnpm test:program  # with the AI suites (counts against the key's 1,000 a day)
 TP_SUITES=imports.orders,ask.os pnpm test:program    # only some suites
+OPENROUTER_API_KEY=… TP_BUDGET=15 pnpm test:mining   # a short format mining run
+TP_CHANGED=src/kernel/sheets.ts OPENROUTER_API_KEY=… pnpm test:aftermerge   # the checks a change to the sheet reader runs
 node scripts/scorecard.mjs tests/program/out/night.json /tmp/scorecard   # a scorecard from that run
 ```
 
 Unit tests: `tests/logic/testprogramtest.ts` (the client's cap and retries, and every suite end to end against a
-stand-in model) and `tests/logic/scorecardtest.ts` (the rules above).
+stand-in model) and `tests/logic/scorecardtest.ts` (the rules above); `tests/logic/freejobstest.ts` (the daily share, the mining's
+scoring, which suites a change runs and the comparison with history, and that neither new workflow runs on a pull
+request).

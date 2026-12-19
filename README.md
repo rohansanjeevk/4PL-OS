@@ -212,7 +212,10 @@ pnpm test:browser                    # Browser tests: tests/browser/*.spec.ts ag
   fixed ones for regressions and fresh ones, and has a free OpenRouter model test imports, documents, status emails,
   hidden instructions, the contract reader and Ask the OS. Results on the `scorecard` branch
   ([SCORECARD.md](https://github.com/rohansanjeevk/4PL-OS/blob/scorecard/SCORECARD.md)); anything worse opens an
-  issue. `TP_AI=off pnpm test:program` runs it locally; details in `docs/TEST_PROGRAM.md`.
+  issue. `TP_AI=off pnpm test:program` runs it locally; details in `docs/TEST_PROGRAM.md`. Two more jobs use the
+  same free model: a weekly format mining run (`format-mining.yml`) that files headers and fields the importers miss,
+  and after-merge checks (`after-merge.yml`) that rerun only the AI suites for the readers a merge touched. All of
+  them together stay under 500 of the key's 1,000 free requests a day, and skip rather than fail past that.
 - `ARTIFACT=path/to/folder pnpm test:browser` tests another copy of the artifact folder; `pnpm serve:artifact`
   serves it at http://127.0.0.1:4173/app/ to look at by hand.
 - Playwright's Chromium needs macOS 14 or later, and the swc binary behind `pnpm build:artifact` needs a
