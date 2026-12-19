@@ -5,6 +5,13 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## Supplier risk beyond tier 1 (#419) (2026-12-19, agent team)
 
 Closes #419. Network → **Supplier risk**. A client's tier 1 supplier stays what it was, the site its orders ship from; behind it a person adds the suppliers further up (name, country, region, what it makes) and links each to whom it supplies, with the client's items that depend on the link (none listed means all). Rows can be pasted from a sheet; a row with an error refuses the whole paste. A link that would make a supplier depend on itself is refused when written and ignored if written anyway. A disruption (strike, fire, closure, flood, sanctions) is recorded at a supplier or across a country and region with dates and a source; the walk goes from each supplier it touches down the links to the tier 1 sites, narrowing the items, and lists the order lines not yet handed over (shipments not yet picked up and open orders not yet on a shipment) with the tier 1 supplier, the client, the need-by date and days of cover from stock at the receiving site from Stock by site. Each shipment at risk gets an exception (rule "Disruption at a supplier up the chain"), high when a line has under 14 days of cover or none on record. A concentration list shows items with one tier 1 supplier, a sub-tier supplier behind all of them, or tier 1 suppliers all in one country. The sandbox offers a sample map with a closure at a tier 2 supplier. The walk takes weather warnings for an area as disruptions, ready for #418. Events only, no migration; the map never reaches the client-safe copy. `suppliertest` and `supplierrisk.spec.ts`.
+## Tender comparison checks (#426)
+
+Tender analysis and drafts skip expired and future rates and cards in a different mode or billing unit. Counter-offer limits start at the defaults until an admin sets them.
+
+## Lane tender analysis and counter-offer drafts (#416)
+
+Open a lane’s bid analysis to compare price, service, capacity and emissions and review a suggested split. Optional Claude highlights must match ranking statements exactly. The same analysis and drafts work without Claude. Admins set the request and maximum discount per tender. Defaults are 2% and 5%. A person decides what to send and award.
 
 ## GST on client invoices: place of supply, SAC codes and reverse charge (#384) (2026-12-19, agent team)
 
