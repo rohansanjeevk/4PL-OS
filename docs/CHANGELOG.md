@@ -2,6 +2,15 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Lane map no longer blanks the app after a redeploy (#452) (2026-12-19, agent team)
+
+Closes #452. On the standalone site a page opened before a deploy asked for the Lanes map's file under its old name;
+Cloudflare Pages answered with the app's page, the import failed and the whole app went blank. Screens that load on
+demand now sit inside an error boundary (`ScreenBoundary` in `src/ui/screens.tsx`): the screen says it could not load,
+probably because the app was updated, and offers a reload, while the rest of the app keeps working. The Network map
+leaves off a leg to a place no longer in the catalogue instead of stopping. `lanemap.spec.ts` now checks the map is
+ready within 15 seconds of the click and covers a file that does not arrive. Still needed deploy-side: long caching
+for `/assets/*` and a real 404 for missing assets (see STATUS).
 ## GST columns in the client and carrier import sheets (#435) (2026-12-19, agent team)
 
 Closes #435, a follow-up to #384. Master data → Import from Excel reads optional **GSTIN**, **GST state** (a name or a GST state code, a lost leading zero forgiven) and **Reverse charge** (yes or no) columns on the clients and carriers sheets, guessed from headers such as "GST No", "State" or "RCM". Each row is checked offline with `gstPartyErrors`: the shape, state code and check character of the GSTIN, that it agrees with the state given, that reverse charge has a GSTIN, and on the carriers sheet that only a road haulier is reverse charge. Problems are listed by row. A column left out of the file keeps what is on record; a blank cell in a column that is there clears it. Templates and exports carry the three columns (the state by name, reverse charge as yes), and an export imports again with every row left alone. The sample clients file has GST columns. New asserting `tests/logic/gstimporttest.ts`. No migration.
