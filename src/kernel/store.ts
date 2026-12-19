@@ -59,6 +59,13 @@ export interface Backend {
     revoke: (id: string) => Promise<void>;
     feedUrl: (client?: string | null) => string | null;
   };
+  /** Optional: carrier tender links (#381), for the Supabase provider only (contributors and admins make them; the
+   * database refuses anyone else). `create` returns the token once; `list` gives each link's state, never its token. */
+  tenderLinks?: {
+    create: (tenderId: string, view: import('./tenderlink').CarrierView) => Promise<string>;
+    list: (tenderIds: string[]) => Promise<import('./tenderlink').TenderLinkRow[]>;
+    url: (token: string) => string;
+  };
   /** Optional: the team's people (#377), for the Supabase provider only and admins only (the database refuses
    * anyone else). `invite` adds someone with an account at once, or has the "team" Edge Function send Supabase
    * Auth's invitation email; the service-role key never reaches the page. */

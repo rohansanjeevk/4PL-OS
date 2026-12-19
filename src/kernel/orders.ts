@@ -71,7 +71,8 @@ export type OrderEvent =
   // the loader ticks (or unticks) a line of the load's securing checklist (#179); item is the line's key in kernel/securing.ts
   | { type: 'SECURING_TICKED'; loadId: string; item: string; done: boolean }
   | { type: 'TENDER_SENT'; tender: Tender }
-  | { type: 'TENDER_RESPONSE'; tenderId: string; loadId: string; response: 'accepted' | 'rejected'; reason?: string; via: 'manual' | 'email' | 'sim' }
+  // via 'link': the carrier answered from their tender link (#381), with the vehicle and driver's phone on an acceptance
+  | { type: 'TENDER_RESPONSE'; tenderId: string; loadId: string; response: 'accepted' | 'rejected'; reason?: string; via: 'manual' | 'email' | 'sim' | 'link'; vehicle?: string; driverPhone?: string }
   | { type: 'TENDER_WITHDRAWN'; tenderId: string; loadId: string }
   | { type: 'LOAD_BOOKED'; loadId: string; bookedShipmentId: string }
   // a booking message written to the team's EDI outbox by the scheduled worker; never sent by the OS (#105)
@@ -317,6 +318,9 @@ export interface TenderState extends Tender {
   respondedAt?: number;
   reason?: string;
   via?: string;
+  /** from a carrier's tender link (#381) */
+  vehicle?: string;
+  driverPhone?: string;
 }
 export interface LegCover {
   seq: number;
@@ -420,6 +424,8 @@ export function projectOrders(events: KernelEvent[], shipments: Map<string, Ship
           t.respondedAt = e.recordedAt;
           t.reason = r.reason;
           t.via = r.via;
+          if (r.vehicle) t.vehicle = r.vehicle;
+          if (r.driverPhone) t.driverPhone = r.driverPhone;
         }
         break;
       }
