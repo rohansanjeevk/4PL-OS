@@ -361,6 +361,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797702923-217c` | `cfe5125` | 2026-12-19 | Routed road km everywhere road distance is used (#536); World pulse on the Globe (#532, #534) |
 | `1797700969-a449` | `5854d61` | 2026-12-19 | Road network from OpenStreetMap for trip planning (#458) |
 | `1797697226-5ede` | `22f777c` | 2026-12-19 | Product master (#462), accounting export (#386), own market index (#405), and the other slices merged since `1797678060-0e3b` |
 | `1797678060-0e3b` | `8de60d3` | 2026-12-19 | TDS on carrier payments (#385), trip planning (#388), documents made from a shipment (#389), carton labels and piece counts (#390), offline driver link (#391, standalone); GST (#384), fuel surcharge (#387), tender checks (#416, #426), alerts and mentions (#378, #379, #408), client portal quotes (#380) |

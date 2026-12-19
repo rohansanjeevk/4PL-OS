@@ -8,7 +8,7 @@ From the security review (`docs/security/testing-2026-12.md`). Rules the page al
 
 ## Routed road km everywhere road distance is used (#536) (2026-12-19, artifact session)
 
-Closes #536. Follow-up to #458. `km()` in `kernel/samplelanes.ts`, which the simulator and everything reading
+Published artifact version: `1797702923-217c`. Closes #536. Follow-up to #458. `km()` in `kernel/samplelanes.ts`, which the simulator and everything reading
 `distanceKm` use (road carbon, billing, freight audit, analytics, orders, returns, network design, consolidation), and
 should-cost's `legKm` now read routed road km from `kernel/roadkm.gen.ts`: a table of the 55 pairs of places on record
 in India, made from the road network by `scripts/gen-roadkm.ts`, so road distance stays synchronous and the same in
