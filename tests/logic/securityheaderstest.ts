@@ -8,10 +8,12 @@ import { redact } from '../../server/ai/handler';
 const SB = 'https://abcdefgh.supabase.co';
 const csp = contentSecurityPolicy(SB);
 const dir = (name: string) => csp.split('; ').find((d) => d.startsWith(name + ' ')) ?? '';
+/** Whether a directive lists exactly this source (a whole token, not part of one). */
+const has = (name: string, source: string) => dir(name).split(' ').some((t) => t === source);
 
 ok('script-src allows only our own files and WebAssembly', dir('script-src') === "script-src 'self' 'wasm-unsafe-eval'", dir('script-src'));
 ok('no inline script or eval is allowed', !/'unsafe-inline'|'unsafe-eval'/.test(dir('script-src')));
-ok('connect-src names the Supabase project over https and wss', dir('connect-src').split(' ').includes(SB) && dir('connect-src').split(' ').includes('wss://abcdefgh.supabase.co'));
+ok('connect-src names the Supabase project over https and wss', has('connect-src', SB) && has('connect-src', 'wss://abcdefgh.supabase.co'));
 ok('the app cannot be framed', csp.includes("frame-ancestors 'none'"));
 ok('no plugins and no base tag', csp.includes("object-src 'none'") && csp.includes("base-uri 'none'"));
 ok('a build without Supabase connects only to itself', !contentSecurityPolicy(undefined).includes('supabase'));
