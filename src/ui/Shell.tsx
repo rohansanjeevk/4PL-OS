@@ -32,6 +32,8 @@ import {
   MeaningSearch,
   Detail,
   Demo,
+  Academy,
+  LessonBar,
   Ask,
   NewShipment,
   Loading,
@@ -58,7 +60,8 @@ export type Route =
   | "twin"
   | "ops"
   | "mywork"
-  | "clients";
+  | "clients"
+  | "academy";
 const ROUTES: Route[] = [
   "tower",
   "shipments",
@@ -76,6 +79,7 @@ const ROUTES: Route[] = [
   "ops",
   "mywork",
   "clients",
+  "academy",
 ];
 
 interface UiApi {
@@ -94,6 +98,9 @@ interface UiApi {
   excSel: string | null;
   setExcSel: (id: string | null) => void;
   newShipment: () => void;
+  /** the Academy lesson open in the lesson bar (#542), kept in this browser */
+  lesson: string | null;
+  openLesson: (id: string | null) => void;
 }
 const UiCtx = createContext<UiApi | null>(null);
 export const useUi = () => useContext(UiCtx)!;
@@ -250,6 +257,8 @@ const NAV: {
   },
 ];
 
+const LESSON_KEY = "fourpl-academy-lesson";
+
 const fromHash = (): Route => {
   const h = location.hash.slice(1) as Route;
   return ROUTES.includes(h) ? h : "tower";
@@ -263,6 +272,23 @@ export function Shell() {
   const [asking, setAsking] = useState<string | null>(null);
   const [seeking, setSeeking] = useState<string | null>(null);
   const [demo, setDemo] = useState(false);
+  const [lesson, setLesson] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(LESSON_KEY);
+    } catch {
+      return null;
+    }
+  });
+  const openLesson = (id: string | null) => {
+    setLesson(id);
+    if (id) setDemo(false);
+    try {
+      if (id) localStorage.setItem(LESSON_KEY, id);
+      else localStorage.removeItem(LESSON_KEY);
+    } catch {
+      /* storage unavailable */
+    }
+  };
   const [creating, setCreating] = useState(false);
   const [help, setHelp] = useState(false);
   const [shipFilter, setShipFilter] = useState<UiApi["shipFilter"]>({});
@@ -365,6 +391,8 @@ export function Shell() {
     excSel,
     setExcSel,
     newShipment: () => setCreating(true),
+    lesson,
+    openLesson,
   };
 
   return (
@@ -555,6 +583,21 @@ export function Shell() {
                   Guided demo
                 </button>
               )}
+              {k.status === "ready" && (
+                <button
+                  onClick={() => go("academy")}
+                  aria-pressed={route === "academy"}
+                  className={cx(
+                    "h-7 rounded-[4px] border px-2.5 text-[12.5px] font-medium",
+                    route === "academy"
+                      ? "border-transparent bg-aibg text-ai"
+                      : "border-line hover:bg-hover",
+                  )}
+                  title="Hands-on lessons on simulated data, with progress and badges"
+                >
+                  Academy
+                </button>
+              )}
               {k.status === "ready" && <ActingAloneChip go={go} />}
               <RolePreviewChip />
               {k.pendingWrites > 0 && (
@@ -585,7 +628,20 @@ export function Shell() {
           {k.status === "ready" && <ActingAloneBanner go={go} />}
           {demo && (
             <Later>
-              <Demo go={go} onExit={() => setDemo(false)} />
+              <Demo
+                go={go}
+                onExit={() => setDemo(false)}
+                onLesson={(id: string) => openLesson(id)}
+              />
+            </Later>
+          )}
+          {lesson && !demo && k.status === "ready" && (
+            <Later>
+              <LessonBar
+                id={lesson}
+                go={go}
+                onExit={() => openLesson(null)}
+              />
             </Later>
           )}
           {k.fatal && (
@@ -638,6 +694,8 @@ export function Shell() {
                   <Network />
                 ) : route === "data" ? (
                   <SimData />
+                ) : route === "academy" ? (
+                  <Academy />
                 ) : (
                   <Future route={route} />
                 )}

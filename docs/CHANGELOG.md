@@ -6,6 +6,20 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 The nightly test run found sheets the importers could not read. Order sheets now recognise "Delivery deadline" and "Deadline" for the required date, and "Desc" for the description. Rate sheets recognise "Orig", "Destn", "Dest" and "Veh Type". "Party" is still left to the person's mapping, since it can mean the carrier. A new check makes sure no header name maps to two fields in one sheet kind. Tests: `tests/logic/sheettest.ts`.
 
+## Academy: hands-on lessons with checked steps, progress and badges (#542) (2026-12-19, artifact session)
+
+Closes #542. An **Academy**, opened from the top bar (route `#academy`) and from the end of the "Running the day"
+tour: tracks of lessons, each opening with why it matters in plain words, then short hands-on steps with a hint and
+"Show me" (opens the screen, the practice shipment or its exception, and rings the control, reusing the guide's
+pointing). A step ticks only when a check over what the learner really did since the lesson began passes, or when
+they answer a question about the screen correctly. Each lesson sets up its own practice case in the sandbox from a
+fixed seed (a broken-down truck Bhiwandi to Gurugram, 20 hours late, under the learner's own `LSN-` reference);
+"Start again" makes a fresh one. Progress is events (`LESSON_STARTED`, `LESSON_STEP_DONE`, `LESSON_COMPLETED`):
+ticks, time taken, a badge per track, and the team's progress for admins. A glossary of 35 logistics terms in plain
+words, linked from lesson text. First track "First day": find a shipment, read its timeline, resolve an exception,
+send the client an update for approval. Lessons run only in the sandbox. The engine is `kernel/academy.ts`, the
+content `kernel/lessons/`, the format in ARCHITECTURE "Academy lessons". Tests `academytest.ts`, `academy.spec.ts`.
+
 ## Tighten database access rules (2026-12-19, code)
 
 From the security review (`docs/security/testing-2026-12.md`). Rules the page already kept are now enforced by the database for any client of the API: admin-only events need an admin, an event cannot name someone else as its author, only admins compact the event log and only into an archive that holds every event, only a team admin or a listed founder starts a team, and EDI files are limited to 5 MB (the worker checks it too once redeployed). Migration `20261219050000_access_rules.sql`. Tests: `tests/backend/accessrules.test.ts`, `tests/logic/adminrulestest.ts`.

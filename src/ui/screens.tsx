@@ -31,6 +31,9 @@ export const MeaningSearch = on(() => import('./MeaningSearch'), 'MeaningSearch'
 // and its tours, Ask the OS and the new-shipment form. The command palette stays in the first file.
 export const Detail = on(() => import('./Detail'), 'Detail');
 export const Demo = on(() => import('./Demo'), 'Demo');
+// The Academy (#542): its screen, and the lesson bar shown across screens while a lesson is open
+export const Academy = on(() => import('./Academy'), 'Academy');
+export const LessonBar = on(() => import('./LessonBar'), 'LessonBar');
 export const Ask = on(() => import('./Ask'), 'Ask');
 export const NewShipment = on(() => import('./NewShipment'), 'NewShipment');
 // Master data → Import from Excel (#371): the spreadsheet importer (and SheetJS) load only when it is opened

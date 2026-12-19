@@ -174,6 +174,7 @@ export type KernelEvent =
   | (Base & import('./learneta').LearnedEtaEvent)
   | (Base & import('./notes').NoteEvent)
   | (Base & import('./suppliers').SupplierEvent)
+  | (Base & import('./academy').LessonEvent) // Academy progress (#542)
   | (Base & {
       type: 'EXC_RESOLVE';
       exceptionId: string;
