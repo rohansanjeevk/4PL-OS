@@ -67,6 +67,8 @@ export function SupplierRisk() {
     const evs = sampleSupply(k.canSimulate, k.shipments.values(), k.orders.values(), Date.now(), byShip);
     if (!evs.length) return setMsg({ ok: false, t: 'No simulated shipment is waiting to be picked up with order lines on it. Generate some shipments first.' });
     for (const [i, e] of evs.entries()) await write(e, `sample:${i}`);
+    const first = evs[0];
+    if (first.type === 'SUPPLIER_NODE_SET') setClient(first.node.clientId);
     setMsg({ ok: true, t: 'Sample supplier map and a sample closure recorded.' });
   };
   const addNode = async () => {
