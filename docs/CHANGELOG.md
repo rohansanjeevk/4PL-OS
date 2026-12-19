@@ -2,6 +2,9 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Mentions in the alerts inbox (#408) (2026-12-19, agent team)
+
+Closes #408, the follow-up to #378 and #379. The bell in the standalone header now counts notes that mention you alongside the ops plans sent to you, newest first in one list, until you open each note. Open the note takes you to the shipment, exception or claim and records it as opened, so it leaves My work too; Mark all read does the same for mentions. Whether a mention is read lives in the event log, not the browser, so the bell and My work agree on every device. No new event type, no migration.
 ## Client portal quotes on the team's own lanes (#380) (2026-12-19, code)
 
 Closes #380. The standalone client portal offered the simulator's sample lanes, and the server took a request on any route. Migration `20261219000000_portal_lanes.sql` adds `team_reference`, the current state of each live lane, place and client the team defined, folded from the event log by a trigger on `docs` (newest wins, in the projector's order; deleting or replacing a stored reference event folds the team's log again). `portal_reference(team)` gives a client user the lanes open to their client (legs with mode, from and to only: no lane name, transit times or list of clients), the team's own places on them and their client's name. `request_portal_quote` now refuses a route and main mode that is not one of those lanes, with the same words as `requestErrors`. The portal page folds the reply into its lane book (`readPortalReference`, `applyPortalReference`), so the quote form lists only those routes, and says so if they could not be loaded. Tests: `tests/logic/portallanestest.ts`, `tests/backend/portallanes.test.ts`; `portalquotes.test.ts` now defines its lane first.
