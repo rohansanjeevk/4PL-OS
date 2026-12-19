@@ -30,7 +30,7 @@ is where the data lives, how Claude is reached, and what can run with no browser
 | Mail intake | Gmail, through the artifact's connector | Not yet |
 | Files from partners | Paste or upload on the intake screen | EDI and file drops: IFTSTA and X12 214 status, INVOIC, X12 210 and CSV invoices in; IFTMIN booking requests written to an outbox (nothing is sent) |
 | Carrier tracking | Simulated | Connectors to ocean carriers' DCSA Track & Trace APIs, switched on per carrier by its key |
-| Alerts | On screen | Approve and reject links per person (held until an email provider is chosen); a team Slack or Teams channel and each person's own alert settings; a bell in the header with each contributor's and admin's own alerts, unread count and a button that opens the plan (#378) |
+| Alerts | On screen | Approve and reject links per person (held until an email provider is chosen); a team Slack or Teams channel and each person's own alert settings; a bell in the header with each contributor's and admin's own alerts, unread count and a button that opens the plan (#378), and notes that mention them until they open the note (#408) |
 | Clients | Client updates shows what a client would see | A client user who signs in gets the client portal: their own live shipments, figures and approved updates, from an allowlisted copy of their events. Carrier pages are still to come (#12) |
 | Built by | The artifact session (Claude in the browser), which also publishes | The code session (Claude Code), behind the same seams |
 
@@ -290,12 +290,14 @@ their client's page in place of the app (`ui/ClientPortal.tsx`, `kernel/portal.t
 - a CSV download of the shipments, with the same columns as the analytics feed gives a client;
 - quotes (#188): they ask for a price for a shipment, see it once a team member has priced and approved it in
   Quotes (price and any delay-risk surcharge only, never cost or margin), and accept or decline it; an
-  acceptance creates the order. Needs migration `…_portal_quotes` applied. The routes offered are still the
-  sample lanes: the team's own lanes (#370) do not reach the client-safe copy yet, which needs a migration.
+  acceptance creates the order. Needs migration `…_portal_quotes` applied. The routes offered are the team's
+  own live lanes (#370) open to that client (#380, migration `…_portal_lanes`): `portal_reference` gives the
+  portal each lane's places and modes, never its name or which other clients use it, and the database refuses a
+  request on any other route.
 
 It updates as new steps arrive. Its only writes are a client's own quote requests and answers, through two
 database functions that fix the client to their own. It shows no cost or margin, carrier rates, exceptions or other
-clients, and never shows practice data. Place names come from the built-in reference list, and on time uses
+clients, and never shows practice data. Place names come from the built-in reference list plus the team's own places on its lanes, and on time uses
 each mode's grace without the team's own SLA changes or orders' required dates, which a client cannot read. A
 person in both `memberships` and `client_members` gets the app, not the portal.
 

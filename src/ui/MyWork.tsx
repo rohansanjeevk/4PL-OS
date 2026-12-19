@@ -7,8 +7,7 @@ import { useUi } from './Shell';
 import { Btn, Sev, SlaClock, Stat, Status, cx } from './bits';
 import { rel, signedH } from './format';
 import { TeamWorkload } from './Workload';
-import { wantFocus } from './Notes';
-import { KIND_LABEL } from '@/kernel/claims';
+import { noteOn, openNoteTarget } from './noteopen';
 import type { Note } from '@/kernel/notes';
 
 const D = 864e5;
@@ -46,33 +45,7 @@ export function MyWork() {
     ui.setExcSel(x.id);
     ui.go('exceptions');
   };
-  /** what a note is on, in words */
-  const noteOn = (n: Note) => {
-    const t = n.target;
-    if (t.kind === 'shipment') return `shipment ${(k.shipments.get(t.id) ?? k.archived.get(t.id))?.plan.ref ?? t.id}`;
-    if (t.kind === 'exception') {
-      const x = k.exceptions.find((e) => e.id === t.id);
-      return x ? `exception: ${x.title} (${k.shipments.get(x.shipmentId)?.plan.ref ?? x.shipmentId})` : 'an exception';
-    }
-    const c = k.claims.find((e) => e.id === t.id);
-    return c ? `${KIND_LABEL[c.kind].toLowerCase()} claim on ${c.ref}` : 'a claim';
-  };
-  const openMention = async (n: Note) => {
-    if (k.canWrite) await k.openNote(n.id);
-    const t = n.target;
-    if (t.kind === 'shipment') ui.select(t.id);
-    else if (t.kind === 'exception') {
-      // the Exceptions page lists open ones; a closed one is shown with its shipment, which lists them all
-      const x = k.exceptions.find((e) => e.id === t.id);
-      if (x && (x.state === 'open' || x.state === 'acknowledged')) {
-        ui.setExcSel(t.id);
-        ui.go('exceptions');
-      } else if (x) ui.select(x.shipmentId);
-    } else {
-      wantFocus(t);
-      ui.go('audit');
-    }
-  };
+  const openMention = (n: Note) => openNoteTarget(k, ui, n);
   const startHandover = () => {
     setText(draftHandover(w, k.shipments, k.now, plansWaiting.length));
     setWriting(true);
@@ -226,7 +199,7 @@ export function MyWork() {
               <li key={n.id} className="flex flex-wrap items-start justify-between gap-2 border-b border-line pb-2 last:border-b-0 last:pb-0">
                 <div className="min-w-0 flex-1">
                   <div className="text-[12px] text-muted">
-                    {k.nameOf(n.by)} on {noteOn(n)} · {rel(n.at, k.now)}
+                    {k.nameOf(n.by)} on {noteOn(k, n)} · {rel(n.at, k.now)}
                   </div>
                   <p className="line-clamp-3 whitespace-pre-wrap break-words text-[12.5px] leading-[1.5]">{n.text}</p>
                 </div>
