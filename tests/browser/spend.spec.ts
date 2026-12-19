@@ -1,5 +1,5 @@
 // Freight spend (#206): approved invoices broken down, leakage listed, and a typed-in market index against contracts.
-import { test, expect, loadDemo } from './fixtures';
+import { test, expect, loadDemo, sampleRateCards } from './fixtures';
 
 test('freight spend: breakdown of approved invoices and a typed-in market index', async ({ app }) => {
   const { page } = app;
@@ -7,7 +7,7 @@ test('freight spend: breakdown of approved invoices and a typed-in market index'
   await loadDemo(app);
   await app.open('audit');
   await page.getByRole('button', { name: /^Rate cards/ }).click();
-  await page.getByRole('button', { name: 'Publish rate cards from current market quotes' }).click();
+  await sampleRateCards(page);
   await page.getByRole('button', { name: /^Invoices/ }).click();
   await page.getByRole('button', { name: 'Simulate carrier invoices' }).click();
   const approve = page.getByRole('button', { name: /^Approve \d+ clean$/ });

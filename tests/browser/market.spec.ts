@@ -1,6 +1,6 @@
 // Market rate benchmarks (#398): a road truckload figure and a trend index entered by hand show beside the rate card,
 // a carrier above the margin is flagged, and the import offers market sheets. The comparisons are in tests/logic/markettest.ts.
-import { test, expect, loadDemo } from './fixtures';
+import { test, expect, loadDemo, sampleRateCards } from './fixtures';
 
 test('a road truckload figure and a trend index show beside rate cards, and a carrier above market is flagged', async ({ app }) => {
   const { page } = app;
@@ -8,9 +8,7 @@ test('a road truckload figure and a trend index show beside rate cards, and a ca
   await loadDemo(app);
   await app.open('audit');
   await page.getByRole('button', { name: /^Rate cards/ }).click();
-  // the sandbox may already have seeded sample cards (#430); publish them only when it has not
-  const seed = page.getByRole('button', { name: 'Publish rate cards from current market quotes' });
-  if (await seed.isVisible().catch(() => false)) await seed.click();
+  await sampleRateCards(page);
   await expect(page.locator('tbody tr').filter({ hasText: 'Road' }).first()).toBeVisible({ timeout: 30_000 });
 
   await app.open('analytics');
