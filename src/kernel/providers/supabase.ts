@@ -249,9 +249,9 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
       async myAlerts(limit) {
         const { data: u } = await sb.auth.getUser();
         if (!u.user) return [];
-        const { data, error } = await sb.from('notifications').select('subject, status, created_at, send_after, detail').eq('team_id', team).eq('user_id', u.user.id).order('created_at', { ascending: false }).limit(limit);
+        const { data, error } = await sb.from('notifications').select('id, kind, ref, subject, status, created_at, send_after, detail').eq('team_id', team).eq('user_id', u.user.id).order('created_at', { ascending: false }).limit(limit);
         if (error) throw new Error(error.message);
-        return (data ?? []).map((r) => ({ subject: r.subject, status: r.status, createdAt: Date.parse(r.created_at), sendAfter: Date.parse(r.send_after), detail: r.detail }));
+        return (data ?? []).map((r) => ({ id: r.id, kind: r.kind, ref: r.ref, subject: r.subject, status: r.status, createdAt: Date.parse(r.created_at), sendAfter: Date.parse(r.send_after), detail: r.detail }));
       },
     },
     subscribe(collection, onDocs, onErr) {

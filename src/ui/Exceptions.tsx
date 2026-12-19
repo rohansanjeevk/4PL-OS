@@ -170,10 +170,10 @@ function ExcPanel({ id, resolveSig }: { id: string; resolveSig: number }) {
         <dt className="text-muted">Opened</dt>
         <dd className="tnum">{abs(x.openedAt)}</dd>
         <dt className="text-muted">Acknowledge by</dt>
-        <dd className="tnum">{abs(x.ackDueAt)}</dd>
+        <dd className="tnum">{abs(x.ackDueAt)} {x.clockSource && `· ${x.clockSource.ack}`}</dd>
         <dt className="text-muted">Resolve by</dt>
-        <dd className="tnum">{abs(x.resolveDueAt)}</dd>
-        <dt className="text-muted">Client SLA</dt>
+        <dd className="tnum">{abs(x.resolveDueAt)} {x.clockSource && `· ${x.clockSource.resolve}`}</dd>
+        <dt className="text-muted">Client tier</dt>
         <dd className="capitalize">{CLIENT[s.plan.clientId]?.sla}</dd>
       </dl>
       <ExcActions x={x} resolveSignal={resolveSig} />

@@ -9,6 +9,8 @@ import { targetFor } from '@/kernel/slabudget';
 import { DEFAULT_TERMS, projectPay } from '@/kernel/payables';
 import {
   SAMPLE_CLIENT_CONTRACT,
+  CLOCK_KEYS,
+  clockParts,
   TERM_KEYS,
   cleanTerms,
   creditTarget,
@@ -55,6 +57,10 @@ const FIELDS: { key: TermKey; label: string; unit: string; kind: 'text' | 'date'
   { key: 'late.air', label: 'Late by air after', unit: 'hours past plan', kind: 'num' },
   { key: 'late.road', label: 'Late by road after', unit: 'hours past plan', kind: 'num' },
   { key: 'podH', label: 'Proof of delivery within', unit: 'hours', kind: 'num' },
+  ...CLOCK_KEYS.map(key => {
+    const [action, severity] = clockParts(key)!;
+    return { key, label: `${action === 'ackH' ? 'Acknowledge' : 'Resolve'} ${severity} exceptions`, unit: 'hours from opening', kind: 'num' as const };
+  }),
   { key: 'penalty.perLate', label: 'Penalty per late delivery', unit: '₹', kind: 'num' },
   { key: 'penalty.perDay', label: 'Penalty per day late', unit: '₹ per day beyond the allowance', kind: 'num' },
   { key: 'penalty.cap', label: 'Penalty cap', unit: '₹ per shipment', kind: 'num' },
@@ -73,8 +79,14 @@ const fromForm = (f: Form): ClientTerms => {
   const d = (k: TermKey) => (f[k] && /^\d{4}-\d{2}-\d{2}$/.test(f[k]!) ? Date.parse(`${f[k]}T00:00:00Z`) : undefined);
   const late: Partial<Record<Mode, number>> = {};
   for (const m of ['ocean', 'air', 'road'] as Mode[]) if (n(`late.${m}` as TermKey) != null) late[m] = n(`late.${m}` as TermKey);
+  const clocks: ClientTerms = {};
+  for (const key of CLOCK_KEYS) {
+    const [action, severity] = clockParts(key)!;
+    const hours = n(key);
+    if (hours != null) (clocks[action] ??= {})[severity] = hours;
+  }
   const target = n('onTimeTarget');
-  return cleanTerms({ ref: f.ref, startAt: d('startAt'), renewalAt: d('renewalAt'), noticeDays: n('noticeDays'), paymentDays: n('paymentDays'), onTimeTarget: target != null ? target / 100 : undefined, late, podH: n('podH'), penalty: { perLate: n('penalty.perLate'), perDay: n('penalty.perDay'), cap: n('penalty.cap') } });
+  return cleanTerms({ ...clocks, ref: f.ref, startAt: d('startAt'), renewalAt: d('renewalAt'), noticeDays: n('noticeDays'), paymentDays: n('paymentDays'), onTimeTarget: target != null ? target / 100 : undefined, late, podH: n('podH'), penalty: { perLate: n('penalty.perLate'), perDay: n('penalty.perDay'), cap: n('penalty.cap') } });
 };
 
 /** Client updates → Contract: the terms agreed with one client, read from its contract or entered, and what follows from them. */
@@ -105,6 +117,8 @@ export function ContractTab({ clientId }: { clientId: string }) {
   const due60 = renewals(k.clientContracts, now).filter((r) => r.state !== 'ok');
   const tier = CLIENT[clientId]?.sla ?? 'standard';
   const standard = (key: TermKey): string => {
+    const clock = clockParts(key);
+    if (clock) return `${tier} tier ${hours((CLIENT_PROFILES[tier] ?? CLIENT_PROFILES.standard)[clock[0]][clock[1]])}`;
     if (key.startsWith('late.')) return `standard ${hours(MODE_SLA[key.slice(5) as Mode].etaDriftH)}`;
     if (key === 'podH') return `${tier} tier ${hours((CLIENT_PROFILES[tier] ?? CLIENT_PROFILES.standard).podH)}`;
     if (key === 'paymentDays') return `${DEFAULT_TERMS.client} days unless set`;
@@ -117,7 +131,7 @@ export function ContractTab({ clientId }: { clientId: string }) {
     await k.record({ type: 'CLIENT_CONTRACT_SET', clientId, terms, ...(terms && Object.keys(evidence).length ? { evidence } : {}) }, 'clientcontract', `${clientId}:${Date.now()}`);
     setForm(null);
     setReading(null);
-    setMsg({ ok: true, t: terms ? 'Contract saved. Its allowances, target, penalty and payment terms are now in force.' : 'Contract removed. The standard values apply again.' });
+    setMsg({ ok: true, t: terms ? 'Contract saved. Its terms are now in force.' : 'Contract removed. The standard values apply again.' });
   };
   const read = async (how: 'claude' | 'rules') => {
     setMsg(null);
@@ -144,6 +158,7 @@ export function ContractTab({ clientId }: { clientId: string }) {
   };
   const editing = form != null;
   const shown = editing ? fromForm(form!) : c?.terms;
+  const invalidClock = (key: TermKey) => !!(form?.[key]?.trim() && clockParts(key) && shown && termValue(shown, key) == null);
   return (
     <div className="px-4 py-3 text-[12.5px]" aria-label="Client contract">
       <p className="max-w-[960px] text-muted">
@@ -179,7 +194,7 @@ export function ContractTab({ clientId }: { clientId: string }) {
           )}
           {editing && (
             <>
-              <Btn kind="solid" disabled={!admin || !Object.keys(fromForm(form!)).length} onClick={() => save(fromForm(form!))}>
+              <Btn kind="solid" disabled={!admin || CLOCK_KEYS.some(invalidClock) || !Object.keys(fromForm(form!)).length} onClick={() => save(fromForm(form!))}>
                 Save the contract
               </Btn>
               <Btn kind="line" onClick={() => setForm(null)}>
@@ -207,7 +222,10 @@ export function ContractTab({ clientId }: { clientId: string }) {
                   <td className="tnum w-[300px] py-1.5">
                     {editing ? (
                       <span className="flex items-center gap-1.5">
-                        <input className={input} type={f.kind === 'date' ? 'date' : 'text'} inputMode={f.kind === 'num' ? 'decimal' : undefined} value={form![f.key] ?? ''} onChange={(e) => setForm({ ...form!, [f.key]: e.target.value })} aria-label={f.label} />
+                        <input className={input} type={f.kind === 'date' ? 'date' : 'text'} inputMode={f.kind === 'num' ? 'decimal' : undefined} value={form![f.key] ?? ''} aria-invalid={invalidClock(f.key)} onChange={(e) => {
+                          setForm({ ...form!, [f.key]: e.target.value });
+                          if (clockParts(f.key)) setEv(previous => ({ ...previous, [f.key]: '' }));
+                        }} aria-label={f.label} />
                         <span className="text-muted">{f.unit}</span>
                       </span>
                     ) : f.kind === 'date' ? (
@@ -221,6 +239,7 @@ export function ContractTab({ clientId }: { clientId: string }) {
                     ) : (
                       String(v)
                     )}
+                    {invalidClock(f.key) && <div className="text-red">Enter 0.01 to 2160 hours or leave blank for the tier.</div>}
                     {standard(f.key) && <div className="text-[11.5px] text-muted">{standard(f.key)}</div>}
                   </td>
                   <td className="py-1.5 text-muted">{(editing ? ev[f.key] : c?.evidence[f.key]) ? <span title="The passage this term was read from">“{(editing ? ev[f.key] : c!.evidence[f.key]).slice(0, 220)}”</span> : editing ? '' : 'entered by hand'}</td>
@@ -237,7 +256,7 @@ export function ContractTab({ clientId }: { clientId: string }) {
           ))}
         </ul>
       )}
-      {c && !editing && <p className="mt-2 max-w-[960px] text-[12px] text-muted">Times to acknowledge and resolve exceptions still follow the client’s tier (Settings → SLA).</p>}
+      {c && !editing && <p className="mt-2 max-w-[960px] text-[12px] text-muted">Each exception deadline left blank follows the client’s tier in Settings → SLA.</p>}
 
       <h2 className="mt-6 text-[13px] font-semibold">Read the agreement</h2>
       <p className="mt-1 max-w-[960px] text-muted">Paste the text. Each term is shown with the passage it came from and is checked against the text; a clause that leaves an amount open is listed as unclear and never turned into a number. Nothing is in force until an admin saves it.</p>

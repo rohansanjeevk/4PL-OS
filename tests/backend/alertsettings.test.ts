@@ -11,7 +11,7 @@ const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const tag = Math.random().toString(36).slice(2, 8);
 const SLACK = `https://hooks.slack.com/services/T${tag}/B${tag}/one${tag}`;
 const SLACK2 = `https://hooks.slack.com/services/T${tag}/B${tag}/two${tag}`;
-type Role = 'admin' | 'contributor';
+type Role = 'admin' | 'contributor' | 'viewer';
 
 describe.skipIf(!(URL && ANON && SERVICE))('alert settings through the seam', () => {
   let admin: SupabaseClient;
@@ -26,7 +26,7 @@ describe.skipIf(!(URL && ANON && SERVICE))('alert settings through the seam', ()
     const t = await admin.from('teams').insert({ name: `Alerts ${tag}` }).select('id').single();
     if (t.error) throw t.error;
     team = t.data.id;
-    for (const role of ['admin', 'contributor'] as const) {
+    for (const role of ['admin', 'contributor', 'viewer'] as const) {
       const email = `alerts-${role}-${tag}@example.test`;
       const password = `pw-${tag}-${Math.random().toString(36).slice(2)}`;
       const u = await admin.auth.admin.createUser({ email, password, email_confirm: true });
@@ -88,5 +88,22 @@ describe.skipIf(!(URL && ANON && SERVICE))('alert settings through the seam', ()
     expect(mine).toHaveLength(1);
     expect(mine[0]).toMatchObject({ subject: 'Ops plan waiting: port strike', status: 'held' });
     expect(await alerts('admin').myAlerts(5)).toEqual([]);
+  });
+
+  test('the alerts inbox (#378): each contributor and admin reads their own plan alerts with the plan id; a viewer reads none', async () => {
+    const ref = `plan3-${tag}`;
+    for (const r of ['contributor', 'admin'] as const) {
+      const w = await admin.from('notifications').insert({ team_id: team, user_id: uid[r], kind: 'plan', ref, channel: 'email', subject: 'Ops plan waiting: canal closure', body: 'x', status: 'held' });
+      if (w.error) throw w.error;
+    }
+    for (const r of ['contributor', 'admin'] as const) {
+      const got = (await alerts(r).myAlerts(10)).filter((a) => a.ref === ref);
+      expect(got).toHaveLength(1);
+      expect(got[0]).toMatchObject({ kind: 'plan', ref, subject: 'Ops plan waiting: canal closure' });
+      expect(typeof got[0].id).toBe('string');
+    }
+    expect(await alerts('viewer').myAlerts(10)).toEqual([]);
+    const { data } = await sb.viewer.from('notifications').select('id').eq('team_id', team);
+    expect(data ?? []).toHaveLength(0);
   });
 });
