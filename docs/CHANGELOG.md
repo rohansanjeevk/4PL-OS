@@ -5,6 +5,13 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## Own market index from the team's bids, quotes and audited invoices (#405) (2026-12-19, artifact)
 
 Closes #405. Analytics → Own index collects the prices transporters asked for or were paid on our own lanes: current bids on lane tenders, load tenders a carrier accepted, and the base freight line of carrier invoices approved in Freight audit (fuel and extras left out, scaled as approved like Freight spend). Each is per unit: 20 ft or 40 ft container, kg for air, or a trip by truck type for road. They are grouped by lane, unit and ISO week, shown as a median in INR with its range (the median's range from 6 prices, below that the lowest to highest) and the count of prices and carriers. A week with fewer than 3 prices or from fewer than 2 carriers is marked too few prices and never used for a comparison. Bids, tenders and invoices are three series, shown one at a time or side by side, never added together. Contracted rates are set against the newest usable week through the existing market benchmark (`benchmark()`, #206), under the source name "Own index (team prices)"; containers and air per kg for now, road trips once #398 adds road units. The live workspace holds live prices only (the index filters by workspace as well as the kernel); the sandbox says its prices are simulated. Internal. `kernel/ownindex.ts` (`collectPrices`, `ownIndex`, `ownIndexFromLog`, `latestUsable`, `asIndexEntries`, `compareWithCards`), definition `ownIndex` in `metrics.ts`, `ui/OwnIndex.tsx`; tests `ownindextest.ts` and `ownindex.spec.ts`. No new event type, no migration.
+## Tender comparison checks (#426)
+
+Tender analysis and drafts skip expired and future rates and cards in a different mode or billing unit. Counter-offer limits start at the defaults until an admin sets them.
+
+## Lane tender analysis and counter-offer drafts (#416)
+
+Open a lane’s bid analysis to compare price, service, capacity and emissions and review a suggested split. Optional Claude highlights must match ranking statements exactly. The same analysis and drafts work without Claude. Admins set the request and maximum discount per tender. Defaults are 2% and 5%. A person decides what to send and award.
 
 ## GST on client invoices: place of supply, SAC codes and reverse charge (#384) (2026-12-19, agent team)
 
