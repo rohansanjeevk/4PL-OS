@@ -66,6 +66,14 @@ export interface Backend {
     list: (tenderIds: string[]) => Promise<import('./tenderlink').TenderLinkRow[]>;
     url: (token: string) => string;
   };
+  /** Optional: consignee tracking links (#382), for the Supabase provider only (contributors and admins, or the
+   * shipment's own client in the portal). `create` returns the token once; `list` never gives a token back. */
+  trackingLinks?: {
+    create: (shipmentId: string, opts: { expiresAt?: number; bands?: import('./tracklink').LinkBands }) => Promise<string>;
+    list: (shipmentId: string) => Promise<import('./tracklink').TrackingLinkRow[]>;
+    revoke: (id: string) => Promise<void>;
+    url: (token: string) => string;
+  };
   /** Optional: the team's people (#377), for the Supabase provider only and admins only (the database refuses
    * anyone else). `invite` adds someone with an account at once, or has the "team" Edge Function send Supabase
    * Auth's invitation email; the service-role key never reaches the page. */
