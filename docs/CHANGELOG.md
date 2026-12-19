@@ -2,6 +2,9 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Licence: Apache 2.0 (2026-12-19, code)
+
+The repository is licensed under the Apache License 2.0, copyright 2026 Rohan Kamalia: `LICENSE` (the standard text), `NOTICE`, and `"license": "Apache-2.0"` in `package.json`.
 ## More header names for order and rate sheets (#530, part) (2026-12-19, code)
 
 The nightly test run found sheets the importers could not read. Order sheets now recognise "Delivery deadline" and "Deadline" for the required date, and "Desc" for the description. Rate sheets recognise "Orig", "Destn", "Dest" and "Veh Type". "Party" is still left to the person's mapping, since it can mean the carrier. A new check makes sure no header name maps to two fields in one sheet kind. Tests: `tests/logic/sheettest.ts`.
@@ -19,6 +22,17 @@ ticks, time taken, a badge per track, and the team's progress for admins. A glos
 words, linked from lesson text. First track "First day": find a shipment, read its timeline, resolve an exception,
 send the client an update for approval. Lessons run only in the sandbox. The engine is `kernel/academy.ts`, the
 content `kernel/lessons/`, the format in ARCHITECTURE "Academy lessons". Tests `academytest.ts`, `academy.spec.ts`.
+## Road networks for the big markets: the scripts and the loader (#548, part 1) (2026-12-19, artifact session)
+
+Part of #548. Road distances can now come from one file per market: India, the Gulf states, Japan, Southeast Asia,
+China, western and central Europe, Mexico, the United States, Canada, Brazil and Australia (`scripts/road-regions.json`,
+mirrored in `kernel/roadregions.ts`). A place's country picks its region, and its position only when the country is not
+known. Each region's file loads only when a place in it needs a road distance. `scripts/gen-roads.sh <ids|all>`
+downloads each region's Geofabrik extracts, cuts them to main roads (motorway, trunk, primary; India also secondary),
+deletes the download and builds the file; `OSMIUM` lets it run osmium through Docker. `scripts/gen-roadkm.ts` now builds
+the places-on-record table for every region with a file. Until the owner builds them, the new regions ship as
+placeholders and their places keep the straight line × 1.3, which trip plans now name ("the United States road network
+is not built yet"). Test `roadregionstest.ts`.
 
 ## Tighten database access rules (2026-12-19, code)
 
