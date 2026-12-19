@@ -4,7 +4,7 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 ## Driver link that works offline (#391) (2026-12-19, artifact session)
 
-Closes #391. Standalone only. The driver's proof-of-delivery page (`pod.html`) registers a service worker
+Published artifact version: `1797678060-0e3b` (with #385, #388, #389, #390). Closes #391. Standalone only. The driver's proof-of-delivery page (`pod.html`) registers a service worker
 (`public/pod-sw.js`, scope `/pod.html`) that keeps a copy of the page and serves it when there is no signal; the
 delivery details are kept on the phone with the link, so a link opened once opens again offline and the delivery can
 be recorded. The page says "Saved on this phone, sending when online" with the time the capture was taken, tries again

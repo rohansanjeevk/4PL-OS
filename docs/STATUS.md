@@ -329,6 +329,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797678060-0e3b` | `8de60d3` | 2026-12-19 | TDS on carrier payments (#385), trip planning (#388), documents made from a shipment (#389), carton labels and piece counts (#390), offline driver link (#391, standalone); GST (#384), fuel surcharge (#387), tender checks (#416, #426), alerts and mentions (#378, #379, #408), client portal quotes (#380) |
 | `1797672480-22d8` | `12af520` | 2026-12-19 | Place finder (#375); lanes the team defines and sheet import (#370, #371) |
 | `1797609108-da53` | `f934c74` | 2026-12-18 | Lanes map height (#366) |
 | `1797604283-03c4` | `8e2b3a2` | 2026-12-18 | Loose ends from the live AI run (#364) |
