@@ -16,7 +16,7 @@ which AI suites, which model). It never runs on pull requests.
 2. **Fresh businesses.** Three more, from seeds made from the date, generated for the current hour. These find
    problems the fixed data never shows.
 3. **AI-assisted tests** (`tests/program/aisuites.ts`), on one fresh business, using the free OpenRouter model
-   (`z-ai/glm-5.3:free` first, any free model when it stays busy). At most **300 requests a night**; the suites
+   (`z-ai/glm-5.3:free` first, any free model when it stays busy). At most **100 requests a night**; the suites
    use about 14 to 25 today, so the cap leaves room for more. The key has bought credit, so free models allow it
    1,000 requests a day (checked 2026-12-20); the run comes early in the key's day, so most of the rest is left for
    daytime testing. The free model is used for testing only.
