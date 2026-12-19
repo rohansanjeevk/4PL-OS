@@ -20,6 +20,7 @@ export const ADMIN_ONLY = new Set<string>([
   'LATENESS_SET',
   'CLIENT_RATE_SET',
   'GST_SETTINGS_SET', // the team's GSTIN, state and rates per SAC code (#384)
+  'ACCT_SETTINGS_SET', // ledger names, bank details and bank layouts for the accounting export (#386)
   'CLIENT_INVOICE_DECIDED',
   'CLIENT_CREDIT_DECIDED',
   'CLIENT_TARGET_SET',
