@@ -4,6 +4,8 @@
 // labels are ordinary page elements. MapLibre's worker is a file in the same folder. This screen loads on demand.
 // Picking a site (on the map or in the list) shows it close up (#333): its lanes in and out, framed with its road
 // legs, and the tracked shipments there now. At 1:110m a site is a point: no berth, terminal or yard is drawn.
+// The hexagon layer (#445) counts shipments or open exceptions per H3 hexagon; H3 and Turf (kernel/spatial.ts) are
+// fetched only when the layer is switched on, so opening the map costs no more than before.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import type { GeoJSONSource, StyleSpecification } from 'maplibre-gl';
@@ -13,6 +15,8 @@ import { sources } from '@/kernel/sources';
 import { LOC, MODE_LABEL } from '@/kernel/ref';
 import { lanesGeoJSON, mapBounds, networkMap, siteCloseUp, sitesGeoJSON, type MapLane, type MapSite } from '@/kernel/netmap';
 import { BASEMAP } from '@/assets/basemap';
+import type { HexMeasure } from '@/kernel/spatial';
+import { HEAT_RAMP } from '@/kernel/laneheat';
 import { cx } from './bits';
 import { useUi } from './Shell';
 
@@ -45,12 +49,15 @@ function style(): StyleSpecification {
       borders: { type: 'geojson', data: BASEMAP.borders as never },
       lanes: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, promoteId: 'key' },
       sites: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, promoteId: 'id' },
+      hex: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, promoteId: 'cell' },
     },
     layers: [
       { id: 'sea', type: 'background', paint: { 'background-color': cssColour('--bg', '#f2f1ec') } },
       { id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': cssColour('--line2', '#ebe8e1') } },
       { id: 'coast', type: 'line', source: 'land', paint: { 'line-color': cssColour('--line', '#dedbd3'), 'line-width': 0.8 } },
       { id: 'borders', type: 'line', source: 'borders', paint: { 'line-color': cssColour('--line', '#dedbd3'), 'line-width': 0.6, 'line-dasharray': [2, 2] } },
+      // the hexagon heatmap sits under the lanes and sites, so both stay readable over it
+      { id: 'hex', type: 'fill', source: 'hex', paint: { 'fill-color': ['get', 'colour'], 'fill-opacity': 0.6, 'fill-outline-color': cssColour('--panel', '#fbfaf6') } },
       {
         id: 'lanes',
         type: 'line',
@@ -78,6 +85,21 @@ function style(): StyleSpecification {
   };
 }
 
+const HEX_LABEL: Record<HexMeasure, { label: string; unit: string }> = {
+  ships: { label: 'Shipments now', unit: 'shipment' },
+  exceptions: { label: 'Open exceptions', unit: 'open exception' },
+};
+interface HexLayer {
+  measure: HexMeasure;
+  gj: { type: 'FeatureCollection'; features: unknown[] } | null;
+  cells: number;
+  points: number;
+  lo: number;
+  hi: number;
+  acrossKm: number;
+  failed?: boolean;
+}
+
 const plural = (n: number, w: string) => `${n.toLocaleString('en')} ${w}${n === 1 ? '' : 's'}`;
 const laneName = (l: MapLane) => `${LOC[l.from]?.name ?? l.from} → ${LOC[l.to]?.name ?? l.to}`;
 /** Close-ups stop at this zoom: past it the 1:110m coastline is visibly coarse. */
@@ -96,6 +118,8 @@ export function LaneMap() {
   const [hover, setHover] = useState<{ kind: 'lane' | 'site'; id: string; x: number; y: number } | null>(null);
   const [pick, setPick] = useState<string | null>(null);
   const [site, setSite] = useState<string | null>(null);
+  const [hex, setHex] = useState<HexMeasure | 'off'>('off');
+  const [hexLayer, setHexLayer] = useState<HexLayer | null>(null);
   const ui = useUi();
 
   const panelShips = k.panel?.ships ?? null;
@@ -104,6 +128,27 @@ export function LaneMap() {
   const net = useMemo(() => networkMap(tracked, useWider ? panelShips : null), [tracked, useWider, panelShips]);
   const simulated = k.canSimulate || (net.widerIncluded && sources.network.simulated);
   const close = useMemo(() => (site ? siteCloseUp(net, tracked, site, k.now) : null), [net, tracked, site, k.now]);
+
+  // --- the hexagon layer: H3 and Turf arrive with kernel/spatial.ts, fetched the first time the layer is switched on
+  const minute = Math.floor(k.now / 6e4);
+  useEffect(() => {
+    if (hex === 'off') {
+      setHexLayer(null);
+      return;
+    }
+    let live = true;
+    import('@/kernel/spatial')
+      .then((sp) => {
+        if (!live) return;
+        const pts = sp.hexPoints(hex, tracked, k.exceptions, minute * 6e4);
+        const h = sp.hexHeat(pts);
+        setHexLayer({ measure: hex, gj: sp.hexGeoJSON(h.cells), cells: h.cells.length, points: pts.length, lo: h.lo, hi: h.hi, acrossKm: Math.round(sp.cellEdgeKm(sp.HEAT_RES) * 2) });
+      })
+      .catch(() => live && setHexLayer({ measure: hex, gj: null, cells: 0, points: 0, lo: 0, hi: 0, acrossKm: 0, failed: true }));
+    return () => {
+      live = false;
+    };
+  }, [hex, tracked, k.exceptions, minute]);
 
   // --- map lifecycle
   useEffect(() => {
@@ -191,6 +236,12 @@ export function LaneMap() {
     }
   }, [net, styled]);
 
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !styled) return;
+    (m.getSource('hex') as GeoJSONSource | undefined)?.setData((hexLayer?.gj ?? { type: 'FeatureCollection', features: [] }) as never);
+  }, [hexLayer, styled]);
+
   // --- highlight the lane picked in the list or hovered on the map
   const lit = useRef<string | null>(null);
   useEffect(() => {
@@ -262,6 +313,14 @@ export function LaneMap() {
           <i className="inline-block h-[3px] w-4 rounded" style={{ background: 'var(--muted)' }} /> Road
         </span>
         <span className="text-muted">Line width: shipments on the lane</span>
+        <label className="flex items-center gap-1.5">
+          Hexagons
+          <select className="rounded-[3px] border border-line bg-panel px-1 py-0.5" value={hex} onChange={(e) => setHex(e.target.value as HexMeasure | 'off')} data-testid="lanemap-hex">
+            <option value="off">Off</option>
+            <option value="ships">{HEX_LABEL.ships.label}</option>
+            <option value="exceptions">{HEX_LABEL.exceptions.label}</option>
+          </select>
+        </label>
         {panelShips && (
           <label className="flex items-center gap-1.5">
             <input type="checkbox" checked={wide} onChange={(e) => setWide(e.target.checked)} />
@@ -283,6 +342,7 @@ export function LaneMap() {
             </div>
           )}
           {state === 'loading' && <div className="pointer-events-none absolute left-3 top-3 text-[12px] text-muted">Drawing the map…</div>}
+          {hex !== 'off' && <HexLegend layer={hexLayer} measure={hex} />}
           {(hl || hs) && hover && (
             <div className="pointer-events-none absolute z-10 rounded-[4px] border border-line bg-raise px-3 py-2 text-[12.5px] shadow-md" style={{ left: hover.x + 12, top: hover.y + 12 }} data-testid="lanemap-hover">
               {hl && (
@@ -375,6 +435,37 @@ export function LaneMap() {
           )}
         </aside>
       </div>
+    </div>
+  );
+}
+
+/** What the hexagon layer shows: its measure, the size of a hexagon and the five colour steps from fewest to most. */
+function HexLegend({ layer, measure }: { layer: HexLayer | null; measure: HexMeasure }) {
+  const { label, unit } = HEX_LABEL[measure];
+  const ready = layer && layer.measure === measure;
+  return (
+    <div className="absolute bottom-3 left-3 z-10 max-w-[320px] rounded-[4px] border border-line bg-raise px-3 py-2 text-[12px] shadow-md" data-testid="lanemap-hex-legend">
+      <div className="font-semibold">{label} per hexagon</div>
+      {!ready ? (
+        <div className="text-muted">Counting…</div>
+      ) : layer.failed ? (
+        <div className="text-muted">The hexagon layer could not load. The lanes and sites are unaffected.</div>
+      ) : layer.cells === 0 ? (
+        <div className="text-muted">No {unit}s to place right now.</div>
+      ) : (
+        <>
+          <div className="mt-1 flex items-center gap-1">
+            <span className="tnum text-muted">{layer.lo.toLocaleString('en')}</span>
+            {HEAT_RAMP.map((c) => (
+              <i key={c} className="inline-block h-[10px] w-5 rounded-[2px]" style={{ background: c }} />
+            ))}
+            <span className="tnum text-muted">{layer.hi.toLocaleString('en')}</span>
+          </div>
+          <div className="mt-1 text-muted">
+            {plural(layer.points, unit)} in {plural(layer.cells, 'hexagon')}, each about {layer.acrossKm.toLocaleString('en')} km across. Placed where each shipment is now; road legs are straight lines here.
+          </div>
+        </>
+      )}
     </div>
   );
 }

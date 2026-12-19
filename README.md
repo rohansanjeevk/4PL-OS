@@ -48,8 +48,8 @@ otherwise.
 | Area | What it does |
 |---|---|
 | Control tower, shipments, exceptions | Ocean, air, road and warehouse shipments on DCSA and IATA-mapped milestones, SLA clocks, escalation, and a My work list with handover notes; team notes with @mentions on shipments, exceptions and claims, shown in My work until opened and never to clients |
-| Globe | Every shipment on its sea lane or air arc in 3D, with delay building at ports; lanes coloured by delay, on-time rate, exceptions, cost or emissions, each opening its shipments |
-| Lanes map | Network → Lanes map: a flat, zoomable map of every site in the catalogue and every lane shipments travel (ocean, air, road), sized by shipments, with the wider network optional in the sandbox. Pick a site to see it close up: its lanes in and out, its road legs and the shipments there now. The low-detail basemap (Natural Earth) ships with the app, so the map contacts no map service |
+| Globe | Every shipment on its sea lane or air arc in 3D (sea lanes on realistic sailing routes between 52 major ports, through Suez and Malacca), with delay building at ports; lanes coloured by delay, on-time rate, exceptions, cost or emissions, each opening its shipments |
+| Lanes map | Network → Lanes map: a flat, zoomable map of every site in the catalogue and every lane shipments travel (ocean, air, road), sized by shipments, with the wider network optional in the sandbox. Pick a site to see it close up: its lanes in and out, its road legs and the shipments there now. The low-detail basemap (Natural Earth) ships with the app, so the map contacts no map service. A hexagon layer (H3) shows shipments now or open exceptions per area, loaded only when switched on |
 | Cargo sensors | Temperature, humidity, shock and door readings from trackers charted on the shipment against the allowed band, with excursions marked and raised as exceptions; limits set per client by admins or per shipment, and the readings beside a damage or shortage claim. Linking devices and ingest keys on screen are not built yet. In the sandbox, practice readings are marked as such |
 | Carton labels and piece counts | A QR label for every carton and pallet (A4 sheets or 100 x 150 mm), scanned at pickup and delivery by camera, photo or hand scanner; a short count raises an exception and goes into a claim's evidence |
 | Documents on the shipment | Bills of lading, invoices, packing lists and customs papers read by Claude or by rules, each field tied to its passage |
@@ -338,13 +338,28 @@ tender in Orders, a contributor makes a link (`create_tender_link`) and sends it
 - The carrier sees only what the link was made with, cut to an allowlist in the database: the route, times, pieces,
   weight, volume and equipment, plus the rate and expiry from the tender itself. No client name, margin or other
   carrier's bid.
-- It answers once: accept (with the vehicle and the driver's phone, both optional) or decline with a reason. The
+- It answers once: accept, with the vehicle and the driver's phone, or decline with a reason. The
   answer is a `TENDER_RESPONSE` in the live log with source `link`, so the tender shows it like any other reply.
   A link stops working when the tender expires, is withdrawn or is answered another way.
 - After accepting a load that is booked, the carrier can send pickup and delivery times from the same link for
   30 days (at most 10 sends). They arrive in Intake as candidates for a person to accept, never as recorded
   milestones.
 - All of it is database functions the anonymous role may call with the token, so no Edge Function is involved.
+
+### Tracking links for a consignee
+
+A live shipment can be followed by its consignee without an account (#382, migration `…_tracking_links`). In the
+shipment's detail (contributors and admins) or in the client portal (the shipment's own client), **Tracking link**
+makes a link to `track.html#t=<token>`; the sender passes it on. The database keeps only a hash of the token.
+
+- The page shows that one shipment: status, latest and next step, expected arrival with its range, and whether proof
+  of delivery came in. It reads the client-safe copy (`client_events`) through `tracking_link_view`, narrowed again:
+  no client, PO number, order lines or carrier, and no other shipment.
+- The arrival range is the app's own (kernel/conformal.ts). The consignee cannot read past deliveries, so the bands
+  for the shipment's mode are stored with the link when it is made: the team's from the whole log, a client's from
+  its own deliveries.
+- A link works until the date its maker picks, or until 30 days after delivery; the maker can turn it off.
+- No Edge Function: one database function the anonymous role may call with the token.
 
 ## Claude API proxy
 

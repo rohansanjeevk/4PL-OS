@@ -29,6 +29,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `panel.ts`, `sources.ts` | The wider network's journeys, and the seams every input arrives through |
 | `radar.ts` | Disruption detection from arrival windows and carrier behaviour; backtest against the world model |
 | `geo.ts` | Sea-lane waypoints, air arcs, positions along a route |
+| `searoutes.ts` | Sea distances between ports (#446): the route table (`src/assets/seakm.ts`, paths in `seapaths.ts`, made by `scripts/gen-searoutes.mjs`), the Cape route when Suez is avoided, and the fallback, each leg saying its source. Carbon and the globe read sea distance only from here |
 | `twin.ts` | Step-time distributions learned from reported milestones; Monte Carlo futures; calibration |
 | `mitigate.ts`, `ops.ts` | Priced mitigation levers; the five-agent ops room, limits and plans |
 | `carbon.ts` | Tonne-km × intensity emissions per leg |
@@ -82,6 +83,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `kernel/kpitree.ts` | The KPI tree: top measures broken down by mode, carrier, lane, stage and charge |
 | `kernel/sqlmini.ts`, `kernel/sqltables.ts` | The workbench: a read-only SQL engine and the tables it reads, by role |
 | `kernel/laneheat.ts` | Lane heatmaps: a catalogue measure per lane and its colour step |
+| `kernel/spatial.ts` | Spatial building blocks (#445): distance from a point to a lane (`nearLane`), lane corridors (Turf buffers), H3 cells for lanes and areas, `indexLanes` / `lanesInArea` / `lanesNear`, the hexagon heatmap. Loads H3 and Turf, so import it on demand only |
 | `kernel/digest.ts` | Weekly digests per role, by rules, with an optional Claude wording checked against the figures |
 | `kernel/frontier.ts` | The trade-off frontier: the best plan at each budget, run through the twin, and revised plans |
 | `kernel/conformal.ts` | Arrival ranges with a stated coverage: split and adaptive conformal prediction on the OS's own errors |
