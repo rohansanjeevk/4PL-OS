@@ -27,6 +27,7 @@ export const ADMIN_ONLY = new Set<string>([
   'RETURN_RATE_SET',
   'RATECARD_PUBLISHED',
   'FX_RATE_SET',
+  'DIESEL_PRICE_SET', // weekly diesel prices behind the fuel clauses (#387)
   'REF_CLIENT_SET',
   'REF_LOCATION_SET',
   'REF_PARTY_SET',
