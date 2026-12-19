@@ -123,7 +123,7 @@ otherwise.
 | Area | What it does |
 |---|---|
 | Client updates | The tracking view a client would see, delay notices and weekly summaries a person approves |
-| Client contracts and quarterly reviews | Each client's own late allowances, target, penalty clause and payment terms read from its agreement; penalties and renewal reminders; a review pack with nothing internal in it |
+| Client contracts and quarterly reviews | Each client's own late allowances, exception deadlines by severity, target, penalty clause and payment terms read from its agreement; penalties and renewal reminders; a review pack with nothing internal in it |
 | SLA settings and budget | Thresholds per mode, lane and client; how many late deliveries a client's target still allows this month |
 | Trade compliance | Denied-party screening with a hold a person clears, duty under trade agreements, Indian road papers |
 | Roles | Viewer, contributor and admin, with the actions only an admin may take |

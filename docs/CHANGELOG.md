@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Exception deadlines from client contracts (#393)
+
+Client updates → Contract accepts hours to acknowledge and resolve each severity, entered by hand or read from an agreement for review. Exceptions show where each deadline came from. Team workload and the daily briefing follow the same deadlines. Blank values use the client tier.
+
 ## Alerts inbox in the app (#378) (2026-12-19, agent team)
 
 Closes #378. The standalone app signed in to Supabase has a bell in the header with the number of unread alerts. It opens an inbox of the person's own `notifications` rows, newest first: subject, how long ago, how it went out (held, waiting, sent, not sent), and an **Open the plan** button that switches to Live if needed and opens that plan in the ops room. Rows are read through the existing `Backend.alerts.myAlerts`, which now also returns each row's `id`, `kind` and `ref` (the plan id), under the existing policy that people read their own rows; the worker writes rows only for contributors and admins, and the bell is hidden for viewers. Read and unread are kept in this browser, per person (`fourpl.inbox.read:<user>`), so there is no migration. The bell asks again every minute and when the tab comes back (the notifications table is not in the realtime feed). Hidden in the artifact and with local storage. Items carry a kind, so mentions in notes (#379) can join the list. `kernel/inbox.ts`, `ui/InboxBell.tsx`, `ui/Inbox.tsx` (loaded on demand); tests `inboxtest.ts`, `inbox.spec.ts` and a case in `tests/backend/alertsettings.test.ts`.
