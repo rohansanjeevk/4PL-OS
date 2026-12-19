@@ -6,6 +6,7 @@
 //  - the document reader takes a container number only after a container label or when its check digit holds, not
 //    any four letters and seven digits (a house bill number looks the same);
 //  - a place on a document is the one it names in full, not a site whose bracket names the same city;
+//  - Ask the OS reads a team's own references (MCP-2611-1856), not only the OS's own shape;
 //  - an order sheet's client written without its legal form ("Pvt Ltd") is still recognised.
 import { ok, done } from './_ok';
 import { cardAt, matchInvoices, projectAudit, type Invoice, type RateCard } from '../../src/kernel/audit';
@@ -13,6 +14,7 @@ import { project } from '../../src/kernel/projector';
 import { applyReference, CLIENTS } from '../../src/kernel/ref';
 import { placeOf, readDocByRules } from '../../src/kernel/docs';
 import { clientByText } from '../../src/kernel/orders';
+import { checkAnswer, parseQuestion } from '../../src/kernel/ask';
 import type { KernelEvent, ShipmentPlan } from '../../src/kernel/types';
 
 const H = 36e5;
@@ -92,4 +94,9 @@ const kes = CLIENTS.find((c) => c.id === 'KES')!;
 ok('the client name with "Pvt Ltd" added is recognised', clientByText(`${kes.name} Pvt. Ltd.`) === 'KES');
 ok('the exact name still is', clientByText(kes.name) === 'KES' && clientByText('KES') === 'KES');
 ok('another company is not', clientByText('Kestrel Home Furnishings Ltd') == null);
+// ---- Ask the OS reads a team's own references ----
+ok('a team reference in a question is read', parseQuestion('Where is MCP-2611-1856?', now).refs.join() === 'MCP-2611-1856', parseQuestion('Where is MCP-2611-1856?', now).refs.join());
+ok('a PO with a four-letter client code is read', parseQuestion('status of PO-ORBE-123456', now).refs.includes('PO-ORBE-123456'));
+ok('the OS’s own references still are', parseQuestion('where is 4PL-2612-0042', now).refs.includes('4PL-2612-0042'));
+ok('a model answer naming a team reference not in its facts is struck', checkAnswer({ answer: 'MCP-2611-9999 is late' }, []).struck.includes('MCP-2611-9999'));
 done();
