@@ -192,17 +192,23 @@ export async function scanGdelt(watches: Map<string, Watch>, known: NewsScan[], 
   const gkgParams = [...window, placesP, namesP, { name: 'words', type: 'STRING', value: WORDS_RE } as BqParam];
   const runEvents = m.places.length > 0;
 
+  // once a real query is sent, bytes may be billed even if what follows fails: such an attempt is recorded too
+  let sent = false;
+  let billedSoFar = 0;
+  let est = 0;
   try {
     // 1. estimates
     const [estE, estG] = await Promise.all([runEvents ? o.bq.query(EVENTS_SQL, evParams, { dryRun: true, signal }) : null, o.bq.query(GKG_SQL, gkgParams, { dryRun: true, signal })]);
     // BigQuery bills at least 10 MB for each table a query reads
-    const est = Math.max(estE?.bytesProcessed ?? 0, runEvents ? 10e6 : 0) + Math.max(estG.bytesProcessed, 10e6);
+    est = Math.max(estE?.bytesProcessed ?? 0, runEvents ? 10e6 : 0) + Math.max(estG.bytesProcessed, 10e6);
     out.bytesEstimated = est;
     if (est > policy.maxBytesPerScan) return { ...out, status: 'refused', note: `GDELT: estimate ${mb(est)} is over the per-scan cap of ${mb(policy.maxBytesPerScan)}; nothing run` };
     if (plan.monthBilled + est > policy.maxBytesPerMonth) return { ...out, status: 'refused', note: `GDELT: estimate ${mb(est)} would take the month over its cap (${mb(plan.monthBilled)} of ${mb(policy.maxBytesPerMonth)} used); nothing run` };
 
     // 2. the real queries, each capped by BigQuery itself
+    sent = true;
     const ev = runEvents ? await o.bq.query(EVENTS_SQL, evParams, { maxBytesBilled: policy.maxBytesPerScan, signal }) : null;
+    billedSoFar = ev?.bytesBilled ?? 0;
     const gk = await o.bq.query(GKG_SQL, gkgParams, { maxBytesBilled: Math.max(10e6, policy.maxBytesPerScan - (ev?.bytesBilled ?? 0)), signal });
     out.bytesBilled = (ev?.bytesBilled ?? 0) + gk.bytesBilled;
     const scan: NewsScan = { from: plan.from, to: plan.to, bytesEstimated: est, bytesProcessed: (ev?.bytesProcessed ?? 0) + gk.bytesProcessed, bytesBilled: out.bytesBilled, rows: (ev?.rows.length ?? 0) + gk.rows.length };
@@ -269,7 +275,14 @@ export async function scanGdelt(watches: Map<string, Watch>, known: NewsScan[], 
     const found = [...signals.values()].reduce((a, s) => a + s.length, 0);
     return { ...out, status: 'ok', note: `GDELT: scanned ${dayOf(plan.from)} to ${new Date(plan.to).toISOString().slice(0, 16)}Z, ${mb(out.bytesBilled)} billed (estimate ${mb(est)}), ${mb(plan.monthBilled + out.bytesBilled)} this month; ${found} matches` };
   } catch (e) {
-    return { ...out, status: 'error', note: `GDELT: ${String((e as Error)?.message ?? e).slice(0, 240)}` };
+    const note = `GDELT: ${String((e as Error)?.message ?? e).slice(0, 240)}`;
+    if (!sent) return { ...out, status: 'error', note, events: new Map() };
+    // the attempt counts: what was billed if known, otherwise the estimate (a job cut off may still run and bill)
+    const bytes = Math.max(billedSoFar, est);
+    const scan: NewsScan = { from: plan.from, to: plan.to, bytesEstimated: est, bytesProcessed: 0, bytesBilled: bytes, rows: 0, failed: true };
+    const events = new Map<string, KernelEvent[]>();
+    for (const [team, w] of watches) if (w.places.length || w.names.length) events.set(team, [stamp({ ...base(evtId('gdelt', 'scan', scan.to), now), type: 'NEWS_SCAN', scan } as Omit<KernelEvent, 'ws'>)]);
+    return { ...out, status: 'error', note: `${note} (counted as ${mb(bytes)} against the month; next try in ${policy.retryH} h)`, bytesBilled: billedSoFar, scan, events };
   }
 }
 

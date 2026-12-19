@@ -68,7 +68,7 @@ interface Call {
   dryRun: boolean;
   max?: number;
 }
-function stubBq(opts: { estimate?: number; billed?: number; events?: Record<string, string | number | null>[]; gkg?: Record<string, string | number | null>[]; fail?: boolean }) {
+function stubBq(opts: { estimate?: number; billed?: number; events?: Record<string, string | number | null>[]; gkg?: Record<string, string | number | null>[]; fail?: boolean; failGkg?: boolean }) {
   const calls: Call[] = [];
   const bq: BigQuery = {
     project: 'test',
@@ -76,6 +76,7 @@ function stubBq(opts: { estimate?: number; billed?: number; events?: Record<stri
       calls.push({ sql, params, dryRun: !!q.dryRun, max: q.maxBytesBilled });
       if (opts.fail && !q.dryRun) throw new Error('BigQuery 400: bytes billed limit exceeded');
       const isEvents = sql.includes('events_partitioned');
+      if (opts.failGkg && !isEvents && !q.dryRun) throw new Error('BigQuery did not finish in time');
       if (q.dryRun) return { rows: [], bytesProcessed: (opts.estimate ?? 1.5e8) / 2, bytesBilled: 0, dryRun: true };
       return { rows: (isEvents ? opts.events : opts.gkg) ?? [], bytesProcessed: (opts.billed ?? 1.5e8) / 2, bytesBilled: (opts.billed ?? 1.5e8) / 2, dryRun: false };
     },
@@ -118,7 +119,14 @@ ok('the same scan gives the same event ids, so writing it twice is harmless', JS
 const twice = projectNews([...evs, ...again.events.get('team-a')!]);
 ok('two copies of one scan are counted once', twice.attention.get('2026-12-19')!.places.INNSA === 400 && twice.scans.length === 1);
 const failed = await scanGdelt(watches, [], now, { bq: stubBq({ fail: true }).bq });
-ok('a query BigQuery refuses comes back as an error with its note, not a throw', failed.status === 'error' && failed.note.includes('limit exceeded') && failed.events.size === 0);
+ok('a query BigQuery refuses comes back as an error with its note, not a throw', failed.status === 'error' && failed.note.includes('limit exceeded'));
+const half = await scanGdelt(watches, [], now, { bq: stubBq({ events: evRows, failGkg: true, billed: 8e7, estimate: 3e8 }).bq });
+const halfScan = projectNews(half.events.get('team-a') ?? []).scans[0];
+ok('a scan that fails after a real query is recorded as failed, counting the estimate against the month', half.status === 'error' && halfScan?.failed === true && halfScan.bytesBilled === 3e8 && !projectNews(half.events.get('team-a') ?? []).signals.length);
+const retry = planScan([halfScan], now + 30 * 60_000);
+const good8 = scan(now - 8 * H);
+const retried = planScan([good8, { ...halfScan, to: now - H }], now + 2.5 * H);
+ok('after a failed scan the next try waits two hours, the month counts it, and the window starts where the last good scan ended', !retry.due && retry.reason.includes('failed') && retry.monthBilled === 3e8 && retried.due && retried.from === now - 8 * H && retried.monthBilled === 3e8 + 3e8);
 
 // ---- the worker pass
 function memStore(teamEvents: Record<string, KernelEvent[]>) {

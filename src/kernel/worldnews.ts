@@ -55,6 +55,9 @@ export interface NewsScan {
   bytesBilled: number;
   /** rows returned by BigQuery across both tables */
   rows: number;
+  /** a scan that sent a real query and then failed (or ran out of time): its bytes still count against the
+   *  month (the billed figure when known, otherwise the estimate), and the next try waits `retryH` */
+  failed?: boolean;
 }
 
 export type NewsKind = 'event' | 'article';
@@ -166,10 +169,13 @@ export interface ScanPolicy {
   maxBytesPerScan: number;
   /** bytes all scans in a calendar month (UTC) may bill together */
   maxBytesPerMonth: number;
+  /** hours to wait after a failed scan before trying again */
+  retryH: number;
 }
 const GB = 1e9;
-/** Defaults: four scans a day, each a few hundred MB, so about 30 to 60 GB a month against BigQuery's free 1 TiB. */
-export const DEFAULT_SCAN_POLICY: ScanPolicy = { everyH: 6, maxWindowH: 48, lagH: 1, maxBytesPerScan: 2 * GB, maxBytesPerMonth: 200 * GB };
+/** Defaults: four scans a day, each about 20 to 200 MB (README "World news from GDELT"), so about 10 to 15 GB a
+ *  month against BigQuery's free 1 TiB. */
+export const DEFAULT_SCAN_POLICY: ScanPolicy = { everyH: 6, maxWindowH: 48, lagH: 1, maxBytesPerScan: 2 * GB, maxBytesPerMonth: 200 * GB, retryH: 2 };
 
 const QUARTER = 15 * 60_000;
 const monthStart = (t: number) => {
@@ -179,13 +185,16 @@ const monthStart = (t: number) => {
 
 export type ScanPlan = { due: true; from: number; to: number; monthBilled: number } | { due: false; reason: string; monthBilled: number };
 
-/** Whether a scan is due now, and its window, from the scans already recorded (in any team's log). */
+/** Whether a scan is due now, and its window, from the scans already recorded (in any team's log). Every attempt
+ *  counts against the month; the window starts where the last successful scan ended. */
 export function planScan(scans: NewsScan[], now: number, p: ScanPolicy = DEFAULT_SCAN_POLICY): ScanPlan {
   const to = Math.floor((now - p.lagH * H) / QUARTER) * QUARTER;
-  const last = scans.reduce((m, s) => Math.max(m, s.to), -Infinity);
+  const last = scans.filter((s) => !s.failed).reduce((m, s) => Math.max(m, s.to), -Infinity);
+  const lastFail = scans.filter((s) => s.failed).reduce((m, s) => Math.max(m, s.to), -Infinity);
   const monthBilled = scans.filter((s) => s.to >= monthStart(now)).reduce((a, s) => a + (s.bytesBilled || 0), 0);
   if (monthBilled >= p.maxBytesPerMonth) return { due: false, reason: `monthly cap reached: ${mb(monthBilled)} of ${mb(p.maxBytesPerMonth)} billed this month`, monthBilled };
   if (Number.isFinite(last) && to - last < p.everyH * H) return { due: false, reason: `next scan due ${new Date(last + p.everyH * H).toISOString().slice(0, 16)}Z`, monthBilled };
+  if (lastFail > last && to - lastFail < p.retryH * H) return { due: false, reason: `the last scan failed; next try ${new Date(lastFail + p.retryH * H).toISOString().slice(0, 16)}Z`, monthBilled };
   // the first scan looks back a day; later ones start where the last ended, never more than maxWindowH back
   const from = Number.isFinite(last) ? Math.max(last, to - p.maxWindowH * H) : to - 24 * H;
   if (from >= to) return { due: false, reason: 'nothing new to scan', monthBilled };

@@ -330,7 +330,8 @@ async function worldNews(store: WorkerStore, g: GdeltOptions, watches: Map<strin
     clearTimeout(timer);
   }
   let note = out.note;
-  if (out.status === 'ok') {
+  if (out.status === 'ok' || out.status === 'error') {
+    // a failed attempt is written too (a NEWS_SCAN marked failed), so the caps and the retry delay hold
     for (const [team, evs] of out.events) {
       try {
         if (evs.length) await store.insertEvents(team, evs);
