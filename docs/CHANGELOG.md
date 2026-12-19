@@ -5,6 +5,9 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## Licence: Apache 2.0 (2026-12-19, code)
 
 The repository is licensed under the Apache License 2.0, copyright 2026 Rohan Kamalia: `LICENSE` (the standard text), `NOTICE`, and `"license": "Apache-2.0"` in `package.json`.
+## More header names for order and rate sheets (#530, part) (2026-12-19, code)
+
+The nightly test run found sheets the importers could not read. Order sheets now recognise "Delivery deadline" and "Deadline" for the required date, and "Desc" for the description. Rate sheets recognise "Orig", "Destn", "Dest" and "Veh Type". "Party" is still left to the person's mapping, since it can mean the carrier. A new check makes sure no header name maps to two fields in one sheet kind. Tests: `tests/logic/sheettest.ts`.
 
 ## Tighten database access rules (2026-12-19, code)
 
@@ -12,7 +15,7 @@ From the security review (`docs/security/testing-2026-12.md`). Rules the page al
 
 ## Routed road km everywhere road distance is used (#536) (2026-12-19, artifact session)
 
-Closes #536. Follow-up to #458. `km()` in `kernel/samplelanes.ts`, which the simulator and everything reading
+Published artifact version: `1797702923-217c`. Closes #536. Follow-up to #458. `km()` in `kernel/samplelanes.ts`, which the simulator and everything reading
 `distanceKm` use (road carbon, billing, freight audit, analytics, orders, returns, network design, consolidation), and
 should-cost's `legKm` now read routed road km from `kernel/roadkm.gen.ts`: a table of the 55 pairs of places on record
 in India, made from the road network by `scripts/gen-roadkm.ts`, so road distance stays synchronous and the same in
