@@ -6,6 +6,7 @@ import { simulate } from '../whtwin';
 import { runAutomated } from '../flowsim';
 import { compareAutomated, outageBase, outageOne } from '../flowwhatif';
 import { optimiseNetwork } from '../optimise';
+import { planTrips } from '../trips';
 
 export const TASKS = {
   /** the staffed warehouse twin: a day, RUNS seeds */
@@ -20,6 +21,8 @@ export const TASKS = {
   outageOne,
   /** network design solved exactly with HiGHS, with its gap to the search and the cost of each limit */
   optimiseNetwork,
+  /** multi-drop road trips for a site's orders on a day (#388) */
+  planTrips,
 };
 export type TaskName = keyof typeof TASKS;
 export type TaskArgs<N extends TaskName> = Parameters<(typeof TASKS)[N]>;

@@ -1,0 +1,10 @@
+{
+  "name": "Proof of delivery · 4PL OS",
+  "short_name": "Delivery",
+  "start_url": "/pod.html",
+  "scope": "/pod.html",
+  "display": "standalone",
+  "background_color": "#f6f7f9",
+  "theme_color": "#1a7f37",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
