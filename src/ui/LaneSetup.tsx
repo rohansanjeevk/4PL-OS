@@ -1,7 +1,7 @@
 // Master data → Lanes (#370): the routes this workspace plans orders, prices quotes and takes portal requests on.
 // An admin defines a lane as legs (mode, from, to, planned transit hours); each write is a REF_LANE_SET event, checked
 // by `laneErrors` first. The sandbox also lists the simulator's sample lanes; the live workspace starts with none.
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, CLIENTS, LOC, LOCATIONS, MODE_LABEL } from '@/kernel/ref';
 import { allLanes, isSampleLane, laneById, laneDuration, laneErrors, LANE_MODES, MAX_LEGS, type Lane, type LaneLeg } from '@/kernel/lanes';
@@ -10,6 +10,7 @@ import { refId } from '@/kernel/work';
 import { useUi } from './Shell';
 import { Btn, cx, ModeIcon } from './bits';
 import { dur } from './format';
+import { laneWarnings, windowText, WEATHER_KIND_LABEL } from '@/kernel/weather';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
 
@@ -46,6 +47,8 @@ export function LaneBook() {
   const [busy, setBusy] = useState(false);
   const [fail, setFail] = useState<string | null>(null);
   const lanes = allLanes();
+  // weather warned ahead on each lane (#418), from the warnings on the radar screen
+  const wx = useMemo(() => laneWarnings(k.weatherWarnings, lanes, Date.now()), [k.weatherWarnings, lanes]);
   const draft: Lane = {
     id: refId(label.trim() || 'LANE', (id) => !!laneById(id)),
     label: label.trim(),
@@ -197,6 +200,11 @@ export function LaneBook() {
                 <tr key={l.id}>
                   <td className={cell}>
                     {l.label} <span className="mono text-[11.5px] text-faint">{l.id}</span>
+                    {wx.get(l.id)?.map((w) => (
+                      <div key={w.id} className="text-[11.5px] text-amber">
+                        Weather warned: {WEATHER_KIND_LABEL[w.kind].toLowerCase()} ({w.level}) on {w.region}, {windowText(w.from, w.to)}
+                      </div>
+                    ))}
                   </td>
                   <td className={cell}>
                     <span className="inline-flex flex-wrap items-center gap-1">
