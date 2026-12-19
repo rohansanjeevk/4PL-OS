@@ -10,7 +10,7 @@ import { abs } from './format';
  * Hand the viewer a file. Inside the Claude artifact a page may not start a download itself, so the save
  * goes through the artifact's downloads capability; standalone it is an ordinary browser download.
  */
-async function saveFile(filename: string, text: string, type: string): Promise<string> {
+export async function saveFile(filename: string, text: string, type: string): Promise<string> {
   if (window.claude?.use) {
     const d = await window.claude.use('downloads').catch(() => null);
     if (!d) return 'Saving files is not available in this view.';
