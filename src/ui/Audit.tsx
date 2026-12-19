@@ -2,8 +2,10 @@ import { PayablesView } from './Payables';
 import { ExportXlsx } from './xlsx';
 import { rateCardSheet } from '@/kernel/sheets';
 import { ComplianceView } from './Compliance';
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Billing } from './Billing';
+// the accounting export (#386) loads when its tab is opened
+const AcctExport = lazy(() => import('./AcctExport').then((m) => ({ default: m.AcctExport })));
 import { Dnd } from './Dnd';
 import { ContractReader } from './ContractReader';
 import { Claims } from './Claims';
@@ -25,7 +27,7 @@ import { PackEvidence, PackExport } from './DisputePack';
 import { invoicesMatched } from '@/kernel/metrics';
 import { abs, day, rel } from './format';
 
-type Tab = 'invoices' | 'accruals' | 'cards' | 'diesel' | 'shouldcost' | 'fx' | 'billing' | 'dnd' | 'claims' | 'pay' | 'comply' | 'prospect';
+type Tab = 'invoices' | 'accruals' | 'cards' | 'diesel' | 'shouldcost' | 'fx' | 'billing' | 'dnd' | 'claims' | 'pay' | 'acct' | 'comply' | 'prospect';
 const inr = (v: number) => money(Math.round(v), 'INR');
 const ST: Record<LineStatus, { label: string; tone: string }> = {
   ok: { label: 'Matches', tone: 'text-ok' },
@@ -59,6 +61,7 @@ export function Audit() {
     ['claims', `Claims${claimsOpen ? ` (${claimsOpen} open)` : ''}`],
     ['billing', `Client billing${draftsN ? ` (${draftsN} to approve)` : ''}`],
     ['pay', 'Payables & cash'],
+    ['acct', 'Accounting export'],
     ['comply', 'Compliance'],
     ['prospect', 'Prospect audit'],
   ];
@@ -81,6 +84,11 @@ export function Audit() {
         {tab === 'fx' && <Fx />}
         {tab === 'billing' && <Billing />}
         {tab === 'pay' && <PayablesView />}
+        {tab === 'acct' && (
+          <Suspense fallback={<div className="p-4 text-muted">Loading…</div>}>
+            <AcctExport />
+          </Suspense>
+        )}
         {tab === 'comply' && <ComplianceView />}
         {tab === 'dnd' && <Dnd />}
         {tab === 'claims' && <Claims />}
