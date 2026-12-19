@@ -1,5 +1,5 @@
 // Self-service quotes in the client portal (issue #188) against the local Supabase, with
-// 20261218060000_portal_quotes.sql applied. A portal user asks for a quote and answers it only through the two
+// 20261218060000_portal_quotes.sql and 20261219000000_portal_lanes.sql applied. A portal user asks for a quote and answers it only through the two
 // database functions, only for their own client; the copy they read back has prices and no cost, carrier or
 // margin; an acceptance counts once, for the latest version, and writes the order.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
@@ -43,6 +43,10 @@ describe.skipIf(!(URL && ANON && SERVICE))('client portal quotes: request, price
     const t = await admin.from('teams').insert({ name: `Portal quotes ${tag}` }).select('id').single();
     if (t.error) throw t.error;
     team = t.data.id;
+    // #380: a request must be on a live lane the team defined
+    const lane = { id: 'PNQ-DUS', label: 'Pune to Dusseldorf', legs: [{ mode: 'road', from: 'PNQ', to: 'INNSA', transitH: 12 }, { mode: 'ocean', from: 'INNSA', to: 'DUS', transitH: 600 }] };
+    const l = await admin.from('docs').insert({ team_id: team, collection: 'events', id: `live_lane-${tag}`, data: { kind: 'event', event: { id: `lane-${tag}`, aggregateId: '_ref', shipmentId: '_ref', type: 'REF_LANE_SET', lane, occurredAt: now, recordedAt: now, source: 'manual', actor: 'someone', ws: 'live' } } });
+    if (l.error) throw l.error;
     kes = await signIn('KES');
     aur = await signIn('AUR');
     viewer = await signIn('viewer');
