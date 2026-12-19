@@ -140,7 +140,8 @@ def main() -> int:
     s, _, info = request(f"{API}/key", key)
     if s == 200:
         d = info.get("data", {})
-        for field in ("is_free_tier", "limit", "limit_remaining", "usage", "usage_daily", "rate_limit"):
+        # `limit` is a spending cap in dollars on this key; the free models' daily request cap is free_model_daily_requests
+        for field in ("is_free_tier", "free_model_daily_requests", "limit", "limit_remaining", "usage", "usage_daily", "rate_limit"):
             if field in d:
                 summary(f"- `{field}`: {json.dumps(d[field])}")
     summary(f"- Free models listed right now: {len(free)}")

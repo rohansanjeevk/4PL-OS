@@ -23,7 +23,7 @@ test('a learner completes the First day track', async ({ app }) => {
   await page.getByRole('button', { name: 'Academy', exact: true }).click();
   const main = page.locator('main');
   await expect(main.getByRole('heading', { name: 'Academy' })).toBeVisible();
-  await expect(main.getByLabel('Badge not yet earned: First day on the desk')).toBeVisible();
+  await expect(main.getByTestId('badge-locked').filter({ hasText: 'First day on the desk' })).toBeVisible();
   await main.getByRole('listitem', { name: 'Lesson: Find a shipment' }).getByRole('button', { name: 'Start' }).click();
 
   // 1. find a shipment
