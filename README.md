@@ -59,6 +59,7 @@ otherwise.
 | Search by meaning | From the command bar: shipments, exceptions and past cases found by what a search means, not only its words. A small sentence model (all-MiniLM-L6-v2) runs on the page from the app's own folder, loaded only when asked for; keyword search is used until then, or if it cannot load |
 | Team workload | For team leads: open work, pace and people needed by shift and person, with a suggested rebalance a lead assigns |
 | Saved views, playbooks, personal boards | The filters, steps and charts a person keeps for themselves |
+| Item custody | Shipment → Documents → Item custody. Choose a line for its recorded handovers, sensor readings, gaps and estimated whole-shipment emissions per leg. Save a client JSON or print to PDF. Admins can check the client copy against an internal audit bundle. |
 | Tamper-evident log | Every event is chained and sealed, so a changed or missing event shows; an admin can export the whole log for an auditor to verify on their own |
 
 ### Predicting and responding
@@ -682,6 +683,16 @@ endpoints that carry no team data:
 
 A failure fails the run, which GitHub emails to the owner, and opens an issue labelled `incident` (or comments
 on the open one), so every session sees it. Errors inside the page itself are not reported yet.
+
+### Item custody records
+
+Build a snapshot from a shipment’s Documents tab. The client copy contains only selected fields and link references. It omits internal notes, prices, private file paths, identities of recipients and device identifiers. The PDF carries the record digest. To verify the underlying record, use the client JSON and the separate **internal** auditor JSON with Node 18 or later.
+
+```sh
+node tools/verify-log.mjs custody-audit.json custody.json
+```
+
+Compare the printed audit digest with the one received separately. The verifier checks the shipment links, seals and exact client copy. A seal covers only its events. Linked orders, client settings and estimated emissions are context, not sealed shipment facts. The PDF is a readable rendition, not a signed file. The local mapping in `kernel/custody.ts` makes no compliance claim. The [European Commission’s textile guidance](https://single-market-economy.ec.europa.eu/single-market/digital-product-passport/textile-apparel_en) leaves final apparel fields to delegated acts and technical specifications. Portal download is separate (#427).
 
 ### The log for an auditor
 

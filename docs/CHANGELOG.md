@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Item custody records (#422)
+
+Shipment → Documents → Item custody shows each leg, proof references, missing evidence, sensor readings and estimated emissions for the shipment carrying the selected line. Save a client JSON or print to PDF. Admins can verify a separate auditor bundle against that client copy using the existing log checker.
+
 ## The synthetic 4PL test: a seeded data generator and an end-to-end harness (#477) (2026-12-19, cloud)
 
 Part of #477. Before promising anything to a first customer, the OS is run over realistic synthetic businesses. `tests/synth/synth4pl.ts` generates one from a seed: Meridian Chain Partners (invented), 5 clients in different sectors, 16 ocean, air and road carriers, 15 lanes on real routes, about 6 months of shipments, milestones, documents and carrier invoices, with plausible rates and a logged set of planted problems (late and missing milestones, customs dwell, missing proof of delivery, overcharges, duplicates, wrong GST, rate card mismatches, document differences, bad addresses and messy import files). `tests/synth/evaluate.ts` runs the kernel's own engines over it with no AI and scores 17 workflows: caught, missed, wrong alarms and timings. `pnpm check synth4pl` pools many seeds, adds a 12-month learning run and a 10,000-shipment timing run, and writes a report; `tests/logic/synth4pltest.ts` holds each workflow to its bar; `tests/browser/synth4pl.spec.ts` opens every screen on a generated business and times it (skipped when the data has not been generated). Results and the test script in `docs/SYNTH_TEST.md`. Tests only: nothing in the app changes.
