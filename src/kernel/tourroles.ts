@@ -51,10 +51,10 @@ export const AREA_ORDER: Record<TourRole, string[]> = {
  * without editing this file. A track that matches comes first; the rest keep the Academy's own order.
  */
 export const TRACK_HINTS: Record<TourRole, RegExp> = {
-  operations: /first-day|first day|operat|desk|exception|shipment|disrupt|carrier/i,
+  operations: /first-day|first day|operat|desk|exception|shipment|disrupt|carrier|tower|road|ocean/i,
   finance: /financ|money|billing|invoice|audit|business|cost|pay/i,
   management: /manag|lead|business|analytic|report|plan|commercial/i,
-  admin: /admin|setup|set up|control|data|master/i,
+  admin: /admin|setup|set up|data|master/i,
 };
 
 /** Items in the order listed for the role; anything not listed keeps its place after them. Stable. */

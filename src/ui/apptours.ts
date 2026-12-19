@@ -41,6 +41,7 @@ export const APP_TOURS: AppTour[] = [
   {
     id: 'app-mywork',
     app: 'mywork',
+    lesson: 'ct-severity',
     screens: ['MyWork'],
     title: 'My work',
     blurb: 'Your own queue, the team’s queue and the hand-over at the end of a shift.',
@@ -53,6 +54,7 @@ export const APP_TOURS: AppTour[] = [
   {
     id: 'app-globe',
     app: 'globe',
+    lesson: 'ct-weather',
     screens: ['Globe'],
     title: 'Globe',
     blurb: 'Every shipment on its route, the wider network and where delay is building.',
@@ -64,6 +66,7 @@ export const APP_TOURS: AppTour[] = [
   {
     id: 'app-radar',
     app: 'radar',
+    lesson: 'ct-weather',
     screens: ['Radar'],
     title: 'Radar',
     blurb: 'Finds ports, customs points and carriers drifting from their normal before anyone announces it.',
@@ -75,7 +78,7 @@ export const APP_TOURS: AppTour[] = [
   {
     id: 'app-twin',
     app: 'twin',
-    lesson: 'an-network',
+    lesson: 'ct-twin',
     screens: ['Twin'],
     title: 'Twin',
     blurb: 'Try a disruption before it happens and see which deliveries and clients it would hit.',
@@ -89,7 +92,7 @@ export const APP_TOURS: AppTour[] = [
   {
     id: 'app-ops',
     app: 'ops',
-    lesson: 'ad-limits',
+    lesson: 'ct-ops-room',
     screens: ['Ops'],
     title: 'Ops room',
     blurb: 'Agents price the moves for an incident; a person approves the plan.',
@@ -127,6 +130,7 @@ export const APP_TOURS: AppTour[] = [
   {
     id: 'app-intake',
     app: 'intake',
+    lesson: 'oa-docs',
     screens: ['Intake', 'SheetImport'],
     title: 'Intake',
     blurb: 'Bring outside information in: files, sheets, documents and email. A person checks it first.',
@@ -168,7 +172,7 @@ export const APP_TOURS: AppTour[] = [
   {
     id: 'app-orders',
     app: 'orders',
-    lesson: 'cc-portal',
+    lesson: 'rd-orders',
     screens: ['Orders'],
     title: 'Orders',
     blurb: 'Orders into loads, tenders to carriers, quotes for clients, stock by site and handling instructions.',

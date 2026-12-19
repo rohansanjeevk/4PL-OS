@@ -16,6 +16,31 @@ The OpenRouter key has bought credit, so free models allow it 1,000 requests a d
 ## Licence: Apache 2.0 (2026-12-19, code)
 
 The repository is licensed under the Apache License 2.0, copyright 2026 Rohan Kamalia: `LICENSE` (the standard text), `NOTICE`, and `"license": "Apache-2.0"` in `package.json`.
+## Academy lessons: control tower, road operations, ocean and air (#543, part A) (2026-12-20, artifact session)
+
+Part of #543. Three new Academy tracks, each lesson opening with why it matters, then short steps that tick only on
+the real action or on the right answer about the screen, with hints and "Show me", on its own practice case in the
+sandbox:
+
+- **Control tower** (5 lessons, linked to the "Disruption and recovery" tour): handle the worst exception first by
+  severity, draft an escalation to the carrier, approve an ops room plan, a weather warning on a lane in the Radar,
+  and what-if in the twin.
+- **Road operations** (6): client orders, planning a truck trip, loading and the 3D view with load securing, carton
+  labels and piece counts, papers made from a shipment (lorry receipt), and proof of delivery from the driver.
+- **Ocean and air** (5): reading an ocean booking, an air waybill read by rules, settling a difference from the
+  booking, free time and demurrage, and landed cost.
+
+Ten practice cases in `kernel/lessons/opscases.ts` (two late trucks of different severity, a truck heading into a fog
+warning, a drafted ops room plan, four orders ready to share a truck, a truck about to be picked up with 12 pieces, a
+delivered truck with the driver's proof, a container being discharged, an air export, a container with its bill of
+lading read, a container past its free days), all simulated, deterministic and dated before the lesson starts.
+Seventeen glossary terms (`kernel/lessons/opsterms.ts`); the glossary is now listed in alphabetical order. The
+escalation dialog shows its To, Subject and Body fields from the start, so the email can be written by hand when
+Claude is not available. The app tours (#544) now end with these lessons where they fit: My work (handle the worst
+first), Globe and Radar (weather warned on a lane), Intake (read an air waybill), Twin (ask the twin “what if”), Ops room
+(approve an ops room plan) and Orders (client orders); Evolution has no matching lesson yet. In "Start here", the three tracks come first for operations, and "Control tower" no longer counts
+as an admin track (`TRACK_HINTS` in `kernel/tourroles.ts`). Tests: `tests/logic/academyopstest.ts`; `tests/browser/academyops.spec.ts` completes every
+lesson of the three tracks by following its steps.
 ## Recovery ledger and gainshare (#566) (2026-12-20, artifact session)
 
 Closes #566. Freight audit gains a **Recoveries** tab (`ui/Recoveries.tsx`, lazy) over a pure kernel module, `kernel/recovery.ts`. Every amount asked back from a carrier is a recovery case, opened from an invoice's flagged lines (one case per client and type: overcharge, duplicate, charge with no evidence; the dispute pack's letter and attachments become its evidence), from a claim, or by hand. Steps are events: `RECOVERY_RAISED`, `_ACKNOWLEDGED`, `_AGREED`, `_REALISED` (credit note, deduction from a payment run, or refund, with its reference), `_REJECTED`, `_WRITTEN_OFF`, and `_CHASED` when a person has sent a chase. Only realised money counts. Types are an open list (`registerRecoveryType`) so #567 can add detectors without changing the ledger. Ageing of open cases by carrier, the next chase date, and a chase draft by rules for a person to copy and send (practice cases say they must not be sent). Gainshare terms per client (`GAINSHARE_TERMS_SET`, admin only in the writer and the screen): share, share per type, cap, minimum, period (month, quarter or year), and prevention hidden, reported or charged. The monthly statement lists each realised recovery with its evidence and share, prevention on its own line (overbilling stopped before payment, never added to recoveries and never counted for an invoice a case covers), the cap and the minimum over the period; the client's copy shows recoveries and the fee only. The share invoice is drafted into client billing (SAC 9967, GST as billing applies it) for a person to approve; client billing now shows its invoices even when the client has no rates. The value view: recovered against freight spend with a bootstrap range, cases realised (Wilson range), asked against realised, time to realise (median with range), by carrier, type and month; definitions in `metrics.ts`. Sandbox: "Add practice recoveries" writes cases across every type and outcome and sample terms, as simulated. Tests: `tests/logic/recoverytest.ts`, `tests/browser/recoveries.spec.ts`.
