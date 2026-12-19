@@ -172,6 +172,8 @@ The Academy (`ui/Academy.tsx`, route `#academy`) lists tracks; an open lesson ru
   every learner gets the same case under their own reference and "Start again" makes a fresh one. The facts
   (shipment id, reference, right answers) are stored on `LESSON_STARTED`. `planLessonStart` refuses outside the
   sandbox; `k.startLesson` writes `LESSON_STARTED` and the case as one document.
+  A track's own cases can sit in their own file that adds them to `SITUATIONS` when it loads
+  (`lessons/opscases.ts`, with `practiceShip` for a shipment on any sample lane timed to one of its steps).
 - A **step** has `do` (one short sentence), `hint` (generous: where to click, what to look for), optionally `show`
   (`route`, tabs to `click`, the `target` to ring as in the guide's tours, and `open: 'shipment' | 'exception'`),
   `done` (said when it passes), and exactly one of `check` or `ask`. `check(ctx)` is a pure predicate over

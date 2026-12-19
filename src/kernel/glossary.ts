@@ -2,6 +2,7 @@
 // square brackets, `[[ETA]]`, or with other words shown, `[[the estimate|ETA]]`. `splitTerms` turns such text into
 // plain parts and term parts for a screen to draw; `glossaryErrors` (and the lesson checks in academy.ts) refuse a
 // link to a term that is not here.
+import { OPS_TERMS } from './lessons/opsterms';
 
 export interface Term {
   term: string;
@@ -46,7 +47,8 @@ export const GLOSSARY: Term[] = [
   { term: 'TDS', aka: ['tax deducted at source'], plain: 'Tax deducted at source: in India, part of a payment to a carrier that the payer keeps back and pays to the tax office for the carrier.' },
   { term: 'Tender', plain: 'Offering a load, or a lane for a period, to carriers so they can accept it or bid a price.' },
   { term: 'Timeline', plain: 'The list of a shipment’s steps with the planned, estimated and actual time of each.' },
-];
+  ...OPS_TERMS,
+].sort((a, b) => a.term.localeCompare(b.term, 'en', { sensitivity: 'base' }));
 
 const norm = (s: string) => s.trim().toLowerCase();
 const INDEX = new Map<string, Term>();

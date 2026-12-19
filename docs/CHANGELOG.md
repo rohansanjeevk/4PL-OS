@@ -5,6 +5,29 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## Licence: Apache 2.0 (2026-12-19, code)
 
 The repository is licensed under the Apache License 2.0, copyright 2026 Rohan Kamalia: `LICENSE` (the standard text), `NOTICE`, and `"license": "Apache-2.0"` in `package.json`.
+## Academy lessons: control tower, road operations, ocean and air (#543, part A) (2026-12-20, artifact session)
+
+Part of #543. Three new Academy tracks, each lesson opening with why it matters, then short steps that tick only on
+the real action or on the right answer about the screen, with hints and "Show me", on its own practice case in the
+sandbox:
+
+- **Control tower** (5 lessons, linked to the "Disruption and recovery" tour): handle the worst exception first by
+  severity, draft an escalation to the carrier, approve an ops room plan, a weather warning on a lane in the Radar,
+  and what-if in the twin.
+- **Road operations** (6): client orders, planning a truck trip, loading and the 3D view with load securing, carton
+  labels and piece counts, papers made from a shipment (lorry receipt), and proof of delivery from the driver.
+- **Ocean and air** (5): reading an ocean booking, an air waybill read by rules, settling a difference from the
+  booking, free time and demurrage, and landed cost.
+
+Ten practice cases in `kernel/lessons/opscases.ts` (two late trucks of different severity, a truck heading into a fog
+warning, a drafted ops room plan, four orders ready to share a truck, a truck about to be picked up with 12 pieces, a
+delivered truck with the driver's proof, a container being discharged, an air export, a container with its bill of
+lading read, a container past its free days), all simulated, deterministic and dated before the lesson starts.
+Seventeen glossary terms (`kernel/lessons/opsterms.ts`); the glossary is now listed in alphabetical order. The
+escalation dialog shows its To, Subject and Body fields from the start, so the email can be written by hand when
+Claude is not available. Tests: `tests/logic/academyopstest.ts`; `tests/browser/academyops.spec.ts` completes every
+lesson of the three tracks by following its steps.
+
 ## More header names for order and rate sheets (#530, part) (2026-12-19, code)
 
 The nightly test run found sheets the importers could not read. Order sheets now recognise "Delivery deadline" and "Deadline" for the required date, and "Desc" for the description. Rate sheets recognise "Orig", "Destn", "Dest" and "Veh Type". "Party" is still left to the person's mapping, since it can mean the carrier. A new check makes sure no header name maps to two fields in one sheet kind. Tests: `tests/logic/sheettest.ts`.
