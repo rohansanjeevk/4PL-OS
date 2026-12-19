@@ -28,7 +28,7 @@ import type { Mode } from './types';
 
 const D = 24 * 3600_000;
 // clients, parties and sites are the team's reference data (#371); readers in refsheets.ts
-export type SheetKind = 'orders' | 'rates' | 'scores' | 'clients' | 'parties' | 'sites' | 'lanes';
+export type SheetKind = 'orders' | 'rates' | 'scores' | 'clients' | 'parties' | 'sites' | 'lanes' | 'diesel';
 export interface Field {
   key: string;
   label: string;
@@ -127,6 +127,14 @@ export const SHEET_KINDS: Record<SheetKind, { label: string; fields: Field[] }> 
       { key: 'dwellH', label: 'Dwell hours', aliases: ['dwell hours', 'dwell', 'stay hours', 'warehouse hours'], hint: 'for a warehouse stay' },
       { key: 'customs', label: 'Customs', aliases: ['customs', 'customs clearance', 'clearance'], hint: 'yes when goods clear customs at the end of the leg' },
       { key: 'clients', label: 'Clients', aliases: ['clients', 'client', 'customers', 'customer'], hint: 'ids or names, separated by ; — any client when left out' },
+    ],
+  },
+  // weekly diesel prices for the fuel clauses on rate cards (#387); reader in surcharges.ts
+  diesel: {
+    label: 'Diesel prices',
+    fields: [
+      { key: 'week', label: 'Week', required: true, aliases: ['week', 'week of', 'week starting', 'date', 'from', 'effective', 'effective date'], hint: 'any date in the week; a week starts on Monday' },
+      { key: 'price', label: 'Diesel ₹ per litre', required: true, aliases: ['diesel', 'price', 'diesel price', 'rate', 'inr per litre', 'rs per litre', 'diesel inr', 'hsd'] },
     ],
   },
 };

@@ -20,6 +20,8 @@ import { makeSeal } from './chain';
 import { docHits, projectDocs, type Doc, type Mismatch } from './docs';
 import { projectNotices, type NoticeRecord } from './client';
 import { applySla, type SlaChange, shipSla } from './sla';
+import { gatesFrom, passThroughLines, termsErrors, type DieselEntry, type DieselPrice } from './surcharges';
+import { projectDocks } from './docks';
 import { projectContracts, withContractPenalties, withContractTargets, type ContractState } from './clientcontract';
 import { blockedCarriers, blockText, projectOnboarding, type Block, type Onboarding } from './onboarding';
 import { allows, lower, refused, roleForEvent, RoleError, type Role } from './roles';
@@ -129,6 +131,10 @@ export interface KernelApi {
   can: (eventType: string) => boolean;
   rateCards: Map<string, CardState>;
   fxEntries: { ccy: Ccy; rate: number; date: number; by: string; at: number }[];
+  /** weekly diesel prices behind the fuel clauses on rate cards (#387), by week start */
+  diesel: Map<number, DieselEntry>;
+  /** admin: record weekly diesel prices, typed in or from a sheet (#387) */
+  setDieselPrices: (prices: DieselPrice[], source: string) => Promise<void>;
   invoices: InvoiceState[];
   accrualRows: AccrualRow[];
   contractFor: (sid: string, seq: number) => LegContract;
@@ -651,7 +657,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     void fxLatest;
     return projectOrders(events, shipments, now);
   }, [events, shipments, now, fxLatest]);
-  const auditP = useMemo(() => projectAudit(events, shipments, ord.loads), [events, shipments, ord.loads]);
+  // dock gate times prove road detention (#387)
+  const dockGates = useMemo(() => gatesFrom(projectDocks(events, shipments, 0, archived)), [events, shipments, archived]);
+  const auditP = useMemo(() => projectAudit(events, shipments, ord.loads, dockGates), [events, shipments, ord.loads, dockGates]);
   const audit = useMemo(() => matchInvoices(auditP), [auditP]);
   // demurrage and detention clocks, on the carrier terms of each ocean leg
   const dndBoxes = useMemo(() => {
@@ -691,9 +699,11 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const recovered = useMemo(() => recoveredByShipment(claimsP), [claimsP]);
   const billRow = useCallback(
     (s: ShipmentState): BillRow => {
+      // a charge the client's contract passes through is billed on its own line (#387), so it is left out here
+      const pass = new Set<string>(clientContracts.get(s.plan.clientId)?.terms.passThrough ?? []);
       const legCost = (seq: number) => {
         const c = audit.contractFor(s.id, seq);
-        return c.source === 'none' ? null : c.expected.reduce((a, x) => a + conv(x.amount, x.ccy, 'INR'), 0);
+        return c.source === 'none' ? null : c.expected.reduce((a, x) => (pass.has(x.code) ? a : a + conv(x.amount, x.ccy, 'INR')), 0);
       };
       const costs = s.legs.map((l) => legCost(l.seq));
       const costInr = costs.some((c) => c != null) ? costs.reduce<number>((a, c) => a + (c ?? 0), 0) : null;
@@ -702,7 +712,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       const rec = recovered.get(s.id) ?? 0;
       return { s, revenue, revenueInr, costInr, recoveredInr: rec, marginInr: revenueInr != null && costInr != null ? revenueInr - costInr + rec : null, invoiceId: billing.billed.get(s.id) };
     },
-    [audit, billing, recovered],
+    [audit, billing, recovered, clientContracts],
   );
   const cards = useMemo(() => scorecards(shipments.values(), ord.tenders), [shipments, ord.tenders]);
 
@@ -1105,7 +1115,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const b = billEvent(`inv:${clientId}`);
     const rows = [...shipments.values()].map(billRow);
     const rets = returnInvoiceLines(projectGoodsReturns(events, Date.now()), clientId, from, to, billing.billed, (sid) => (shipments.get(sid) ?? archived.get(sid))?.plan.ref ?? sid);
-    const inv = draftInvoice(rows, clientId, from, to, gstPct, billing.invoices.filter((i) => i.clientId === clientId).length + 1, `CI${hash(b.id).slice(0, 9).toUpperCase()}`, rets);
+    const pass = passThroughLines(audit.invoices, clientId, new Set(clientContracts.get(clientId)?.terms.passThrough ?? []), to, (sid) => shipments.get(sid) ?? archived.get(sid), billing.billed);
+    const inv = draftInvoice(rows, clientId, from, to, gstPct, billing.invoices.filter((i) => i.clientId === clientId).length + 1, `CI${hash(b.id).slice(0, 9).toUpperCase()}`, [...rets, ...pass]);
     if (!inv) return null;
     await writeEvent({ ...b, type: 'CLIENT_INVOICE_DRAFTED', invoice: inv });
     return inv.id;
@@ -1545,6 +1556,11 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   };
   const publishCards = useCallback(
     async (cards: RateCard[], asSystem = false) => {
+      // a fuel clause or extra that does not make sense is refused, not published (#387)
+      for (const c of cards) {
+        const err = termsErrors(c);
+        if (err.length) throw new Error(err.join(' '));
+      }
       const evs = cards.map((c) => ({ ...ev0(c.id, asSystem ? 'system' : 'manual'), ...(asSystem ? { actor: 'system' } : {}), id: evtId('manual', c.id, 'v', c.version, Date.now()), type: 'RATECARD_PUBLISHED', card: c }) as KernelEvent);
       await putBatch(evs, 'manual', `${evs.length} rate cards`);
     },
@@ -1571,6 +1587,15 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const setFxRate = useCallback(
     async (ccy: Ccy, rate: number) => {
       await writeEvent({ ...ev0('FX'), id: evtId('manual', 'FX', ccy, Date.now()), type: 'FX_RATE_SET', ccy, rate, date: Date.now() } as KernelEvent);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [writeEvent, me],
+  );
+  const setDieselPrices = useCallback(
+    async (prices: DieselPrice[], source: string) => {
+      if (!prices.length) return;
+      const t = Date.now();
+      await writeEvent({ ...ev0('DIESEL'), id: evtId('manual', 'DIESEL', prices.map((p) => `${p.weekStart}:${p.inrPerL}`).join(','), t), type: 'DIESEL_PRICE_SET', prices, source: source.slice(0, 120) } as KernelEvent);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [writeEvent, me],
@@ -1688,6 +1713,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     archived,
     rateCards: auditP.cards,
     fxEntries: auditP.fx,
+    diesel: auditP.evidence.diesel as Map<number, DieselEntry>,
+    setDieselPrices,
     invoices: audit.invoices,
     accrualRows,
     contractFor: audit.contractFor,
