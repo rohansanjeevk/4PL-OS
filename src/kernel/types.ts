@@ -148,6 +148,7 @@ export type KernelEvent =
   | (Base & import('./compliance').ComplianceEvent)
   | (Base & import('./clientcontract').ClientContractEvent)
   | (Base & import('./inventory').InventoryEvent)
+  | (Base & import('./transfercost').TransferCostEvent)
   | (Base & import('./docks').DockEvent)
   | (Base & import('./returns').ReturnEvent)
   | (Base & import('./onboarding').OnboardingEvent)
