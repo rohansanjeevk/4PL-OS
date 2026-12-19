@@ -21,6 +21,7 @@
 // above zero only when the one W/M minimum applies. Both figures are defined in metrics.ts (boxCost, boxLeftover).
 //
 // Nothing here writes to the log. A person chooses; the choice is a LOAD_EQUIPMENT_SET event (kernel/orders.ts).
+import type { ProductMaster } from './product';
 import { conv, type RateCard } from './audit';
 import { laneLegTemplates } from './lanes';
 import { oceanUnit, type Equipment, type Order } from './orders';
@@ -91,7 +92,7 @@ function cardCost(c: RateCard, type: BoxType, count: number, kg: number, cbm: nu
 }
 
 /** Each container option for these orders on this lane, priced from the rate cards, and the cheapest that fits. */
-export function chooseBox(orders: LoadOrder[], laneId: string, cards: Iterable<RateCard>, now: number): BoxChoice {
+export function chooseBox(orders: LoadOrder[], laneId: string, cards: Iterable<RateCard>, now: number, master?: ProductMaster): BoxChoice {
   const kg = orders.reduce((a, o) => a + o.lines.reduce((b, l) => b + l.weightKg, 0), 0);
   const cbm = orders.reduce((a, o) => a + o.lines.reduce((b, l) => b + l.volumeCbm, 0), 0);
   const leg = oceanLeg(laneId);
@@ -110,7 +111,7 @@ export function chooseBox(orders: LoadOrder[], laneId: string, cards: Iterable<R
       used = own / revenueTonnes(kg, cbm);
       equipment = lclEquipment(kg, cbm);
     } else {
-      plan = planPacking(orders, fcl(type, 1, kg, cbm));
+      plan = planPacking(orders, fcl(type, 1, kg, cbm), 40, master);
       pieces = plan.pieces;
       count = Math.max(1, plan.units.length);
       if (plan.unplaced.length) {

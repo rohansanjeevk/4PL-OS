@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useProductMaster } from './usePacks';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { QuotesView } from './Quotes';
@@ -261,7 +262,8 @@ function Consolidations({ onPlan }: { onPlan: (orders: OrderState[]) => void }) 
 function Group({ g, onPlan }: { g: Candidate; onPlan: () => void }) {
   const k = useKernel();
   // how the group sits in the box (#128): whether it fits the units the saving was priced on
-  const fit = useMemo(() => (g.together.mode === 'air' ? null : combineFit(g)), [g]);
+  const master = useProductMaster();
+  const fit = useMemo(() => (g.together.mode === 'air' ? null : combineFit(g, master)), [g, master]);
   const fill = (v: number) => (
     <div className="flex items-center gap-1.5">
       <div className="h-2 w-16 overflow-hidden rounded-[2px] bg-line2">

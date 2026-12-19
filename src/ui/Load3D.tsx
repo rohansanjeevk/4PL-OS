@@ -7,6 +7,7 @@ import { choosePlan, onwardLoads, type Placed, type PlanChoice, type Unit3D } fr
 import { LOC } from '@/kernel/ref';
 import { LoadScene } from './load3d/scene';
 import { cx } from './bits';
+import { useProductMaster } from './usePacks';
 
 const pct = (v: number | null) => (v === null ? '–' : `${Math.round(v * 100)}%`);
 const m = (v: number) => `${v.toFixed(2)} m`;
@@ -14,7 +15,8 @@ const m = (v: number) => `${v.toFixed(2)} m`;
 const SERIES = ['#257de0', '#f47230', '#7b61c9', '#2aa7a0', '#9a8f3a', '#c2477e'];
 
 export function Load3DPanel({ orders, equipment, stopOrder }: { orders: OrderState[]; equipment: Equipment; stopOrder?: string[] }) {
-  const choice = useMemo(() => choosePlan(orders, equipment, stopOrder), [orders, equipment, stopOrder]);
+  const master = useProductMaster();
+  const choice = useMemo(() => choosePlan(orders, equipment, stopOrder, master), [orders, equipment, stopOrder, master]);
   const d3 = choice.d3;
   const [unitIx, setUnitIx] = useState(0);
   const u = d3.units[Math.min(unitIx, d3.units.length - 1)];
