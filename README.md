@@ -47,7 +47,7 @@ otherwise.
 
 | Area | What it does |
 |---|---|
-| Control tower, shipments, exceptions | Ocean, air, road and warehouse shipments on DCSA and IATA-mapped milestones, SLA clocks, escalation, and a My work list with handover notes |
+| Control tower, shipments, exceptions | Ocean, air, road and warehouse shipments on DCSA and IATA-mapped milestones, SLA clocks, escalation, and a My work list with handover notes; team notes with @mentions on shipments, exceptions and claims, shown in My work until opened and never to clients |
 | Globe | Every shipment on its sea lane or air arc in 3D, with delay building at ports; lanes coloured by delay, on-time rate, exceptions, cost or emissions, each opening its shipments |
 | Lanes map | Network → Lanes map: a flat, zoomable map of every site in the catalogue and every lane shipments travel (ocean, air, road), sized by shipments, with the wider network optional in the sandbox. Pick a site to see it close up: its lanes in and out, its road legs and the shipments there now. The low-detail basemap (Natural Earth) ships with the app, so the map contacts no map service |
 | Cargo sensors | Temperature, humidity, shock and door readings from trackers charted on the shipment against the allowed band, with excursions marked and raised as exceptions; limits set per client by admins or per shipment, and the readings beside a damage or shortage claim. Linking devices and ingest keys on screen are not built yet. In the sandbox, practice readings are marked as such |
@@ -124,7 +124,7 @@ otherwise.
 | Area | What it does |
 |---|---|
 | Client updates | The tracking view a client would see, delay notices and weekly summaries a person approves |
-| Client contracts and quarterly reviews | Each client's own late allowances, target, penalty clause and payment terms read from its agreement; penalties and renewal reminders; a review pack with nothing internal in it |
+| Client contracts and quarterly reviews | Each client's own late allowances, exception deadlines by severity, target, penalty clause and payment terms read from its agreement; penalties and renewal reminders; a review pack with nothing internal in it |
 | SLA settings and budget | Thresholds per mode, lane and client; how many late deliveries a client's target still allows this month |
 | Trade compliance | Denied-party screening with a hold a person clears, duty under trade agreements, Indian road papers |
 | Roles | Viewer, contributor and admin, with the actions only an admin may take |

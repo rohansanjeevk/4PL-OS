@@ -7,6 +7,9 @@ import { useUi } from './Shell';
 import { Btn, Sev, SlaClock, Stat, Status, cx } from './bits';
 import { rel, signedH } from './format';
 import { TeamWorkload } from './Workload';
+import { wantFocus } from './Notes';
+import { KIND_LABEL } from '@/kernel/claims';
+import type { Note } from '@/kernel/notes';
 
 const D = 864e5;
 
@@ -42,6 +45,33 @@ export function MyWork() {
   const openExc = (x: ExceptionState) => {
     ui.setExcSel(x.id);
     ui.go('exceptions');
+  };
+  /** what a note is on, in words */
+  const noteOn = (n: Note) => {
+    const t = n.target;
+    if (t.kind === 'shipment') return `shipment ${(k.shipments.get(t.id) ?? k.archived.get(t.id))?.plan.ref ?? t.id}`;
+    if (t.kind === 'exception') {
+      const x = k.exceptions.find((e) => e.id === t.id);
+      return x ? `exception: ${x.title} (${k.shipments.get(x.shipmentId)?.plan.ref ?? x.shipmentId})` : 'an exception';
+    }
+    const c = k.claims.find((e) => e.id === t.id);
+    return c ? `${KIND_LABEL[c.kind].toLowerCase()} claim on ${c.ref}` : 'a claim';
+  };
+  const openMention = async (n: Note) => {
+    if (k.canWrite) await k.openNote(n.id);
+    const t = n.target;
+    if (t.kind === 'shipment') ui.select(t.id);
+    else if (t.kind === 'exception') {
+      // the Exceptions page lists open ones; a closed one is shown with its shipment, which lists them all
+      const x = k.exceptions.find((e) => e.id === t.id);
+      if (x && (x.state === 'open' || x.state === 'acknowledged')) {
+        ui.setExcSel(t.id);
+        ui.go('exceptions');
+      } else if (x) ui.select(x.shipmentId);
+    } else {
+      wantFocus(t);
+      ui.go('audit');
+    }
   };
   const startHandover = () => {
     setText(draftHandover(w, k.shipments, k.now, plansWaiting.length));
@@ -185,6 +215,35 @@ export function MyWork() {
           <pre className="mt-1.5 max-w-[110ch] whitespace-pre-wrap font-sans text-[12.5px] leading-[1.5]">{h.text}</pre>
         </div>
       ))}
+
+      {k.myMentions.length > 0 && (
+        <section className="border-b border-line bg-panel px-4 py-3" aria-label="Notes that mention you">
+          <h2 className="mb-1.5 text-[13px] font-semibold">
+            Mentioned in {k.myMentions.length} note{k.myMentions.length === 1 ? '' : 's'} <span className="font-normal text-muted">· here until you open them</span>
+          </h2>
+          <ul className="space-y-2">
+            {k.myMentions.slice(0, 20).map((n) => (
+              <li key={n.id} className="flex flex-wrap items-start justify-between gap-2 border-b border-line pb-2 last:border-b-0 last:pb-0">
+                <div className="min-w-0 flex-1">
+                  <div className="text-[12px] text-muted">
+                    {k.nameOf(n.by)} on {noteOn(n)} · {rel(n.at, k.now)}
+                  </div>
+                  <p className="line-clamp-3 whitespace-pre-wrap break-words text-[12.5px] leading-[1.5]">{n.text}</p>
+                </div>
+                <div className="flex gap-1.5">
+                  <Btn kind="line" disabled={busy === n.id} onClick={() => run(n.id, () => openMention(n))}>
+                    Open
+                  </Btn>
+                  <Btn disabled={!k.canWrite || busy === n.id} onClick={() => run(n.id, () => k.openNote(n.id))}>
+                    Mark as seen
+                  </Btn>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {k.myMentions.length > 20 && <p className="mt-1 text-[12px] text-muted">and {k.myMentions.length - 20} older</p>}
+        </section>
+      )}
 
       <div className="grid grid-cols-1 gap-px bg-line xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <section className="bg-panel">
