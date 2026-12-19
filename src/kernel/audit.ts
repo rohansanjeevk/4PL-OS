@@ -6,9 +6,10 @@ import { D, H, hash, rng } from './ids';
 import { fxRate, quote, type Ccy, type Equipment, type LoadState } from './orders';
 import { PROFILES, eligibleParties } from './sim';
 import { buildIndex } from './intake';
+import { allowedText, extrasFor, fuelLine, projectDiesel, type DieselPrice, type ExtraCharge, type FuelClause, type Gate } from './surcharges';
 
 // ---------- types ----------
-export type ChargeCode = 'BASE' | 'FUEL' | 'THC' | 'DO' | 'DOC' | 'DEMURRAGE' | 'STORAGE' | 'DETENTION' | 'TAX' | 'OTHER';
+export type ChargeCode = 'BASE' | 'FUEL' | 'THC' | 'DO' | 'DOC' | 'DEMURRAGE' | 'STORAGE' | 'DETENTION' | 'TAX' | 'OTHER' | 'LOADING' | 'UNLOADING' | 'STOP' | 'TOLL';
 export const CHARGE_LABEL: Record<ChargeCode, string> = {
   BASE: 'Base freight',
   FUEL: 'Fuel / bunker surcharge',
@@ -20,6 +21,11 @@ export const CHARGE_LABEL: Record<ChargeCode, string> = {
   DETENTION: 'Detention',
   TAX: 'GST / tax',
   OTHER: 'Other charge',
+  // road extras (#387)
+  LOADING: 'Loading',
+  UNLOADING: 'Unloading',
+  STOP: 'Extra delivery stop',
+  TOLL: 'Toll',
 };
 
 export interface RateCharge {
@@ -47,6 +53,10 @@ export interface RateCard {
   validTo: number;
   /** the document the card was read from, when it came from the contract reader */
   source?: string;
+  /** fuel surcharge by the diesel price (#387); replaces a flat fuel charge (surcharges.ts) */
+  fuel?: FuelClause;
+  /** the extra charges the contract allows (#387) */
+  extras?: ExtraCharge[];
 }
 export interface InvoiceLine {
   n: number;
@@ -89,6 +99,11 @@ export function chargeFromText(t: string): ChargeCode {
   // "repair" and "chair" are not "air", "dock" is not "doc", "database" is not "base" (#338)
   if (/demurr|\bport storage|storage at (the )?port\b|ground rent/.test(s)) return 'DEMURRAGE';
   if (/detention/.test(s)) return 'DETENTION';
+  // road extras (#387): unloading before loading, toll as a word
+  if (/\bunload/.test(s)) return 'UNLOADING';
+  if (/\bloading\b|\bload(ing)? charge/.test(s)) return 'LOADING';
+  if (/\btolls?\b|\bfastag\b/.test(s)) return 'TOLL';
+  if (/multi.?(point|drop|stop)|(extra|additional) (stop|drop|point|delivery point)/.test(s)) return 'STOP';
   if (/storage|warehous/.test(s) && !/\bport\b/.test(s)) return 'STORAGE';
   if (/baf|bunker|fuel|fsc|myc/.test(s)) return 'FUEL';
   if (/thc|terminal/.test(s)) return 'THC';
@@ -165,6 +180,8 @@ export interface LegContract {
   expected: Expected[];
   evidenceMissing: ChargeCode[];
   delivered: boolean;
+  /** what the card allows, in words, when there is a card (#387) */
+  allows?: string;
 }
 
 export interface CardState extends RateCard {
@@ -189,7 +206,12 @@ export function unitsFor(_s: ShipmentState, load?: LoadState) {
   return load?.equipment.mode === 'ocean' || load?.equipment.mode === 'road' ? load.equipment.count : 1;
 }
 
-export function legContract(s: ShipmentState, legSeq: number, cards: Map<string, CardState>, loadByShipment: Map<string, LoadState>): LegContract {
+/** Diesel prices and dock gate times, for fuel clauses and detention (#387). */
+export interface ChargeEvidence {
+  diesel: Map<number, DieselPrice>;
+  gates?: Map<string, Gate>;
+}
+export function legContract(s: ShipmentState, legSeq: number, cards: Map<string, CardState>, loadByShipment: Map<string, LoadState>, ev?: ChargeEvidence): LegContract {
   const leg = s.legs.find((l) => l.seq === legSeq)!;
   const load = loadByShipment.get(s.id);
   const tender = load?.legs.find((l) => l.seq === legSeq)?.accepted;
@@ -200,7 +222,10 @@ export function legContract(s: ShipmentState, legSeq: number, cards: Map<string,
   const wm = Math.max(1, load?.volumeCbm ?? 0, s.plan.weightKg / 1000);
   const units = lcl ? 0 : unitsFor(s, load);
   const out: LegContract = { shipmentId: s.id, legSeq, partyId: leg.partyId, source: 'none', allIn: false, expected: [], evidenceMissing: [], delivered: leg.milestones[leg.milestones.length - 1].act != null };
-  if (card) out.card = { id: card.id, version: card.version, publishedBy: card.publishedBy, publishedAt: card.publishedAt };
+  if (card) {
+    out.card = { id: card.id, version: card.version, publishedBy: card.publishedBy, publishedAt: card.publishedAt };
+    out.allows = allowedText(card);
+  }
   if (tender && tender.partyId === leg.partyId) {
     out.source = 'tender';
     out.allIn = true;
@@ -212,9 +237,22 @@ export function legContract(s: ShipmentState, legSeq: number, cards: Map<string,
     out.expected.push({ code: 'BASE', amount: per * qty, ccy: card.ccy, why: `Rate card v${card.version}: ${money(per, card.ccy)} per ${lcl ? 'W/M' : card.basis === 'kg' ? 'kg' : card.basis === 'container' ? eqType : card.basis} × ${qty.toLocaleString('en-IN')}` });
     for (const c of card.charges) {
       if (lcl && c.per === 'container') continue;
+      if (card.fuel && c.code === 'FUEL') continue; // the fuel clause replaces a flat fuel charge (#387)
       const q = c.per === 'container' ? units : c.per === 'kg' ? s.plan.weightKg : 1;
       out.expected.push({ code: c.code, amount: c.amount * q, ccy: c.ccy, why: `Rate card v${card.version}: ${money(c.amount, c.ccy)} per ${c.per}${q > 1 ? ` × ${q.toLocaleString('en-IN')}` : ''}` });
     }
+  }
+  // fuel by the diesel price, on the card's base freight (#387)
+  if (card?.fuel && out.source === 'ratecard') {
+    const f = fuelLine(card, leg, out.expected[0]?.amount ?? 0, ev?.diesel ?? new Map());
+    if (f) out.expected.push(f);
+    else out.evidenceMissing.push('FUEL');
+  }
+  // the contract's extras, from our own events (#387): payable under either basis
+  if (card?.extras?.length) {
+    const x = extrasFor(card, s, leg, ev?.gates);
+    for (const e of x.expected) if (!out.expected.some((y) => y.code === e.code)) out.expected.push(e);
+    out.evidenceMissing.push(...x.missing);
   }
   // event-derived accessorials: payable under either basis, computed from our own milestones
   const terms = card ?? undefined;
@@ -283,9 +321,13 @@ const TOL: Record<ChargeCode, { pct: number; absInr: number }> = {
   DETENTION: { pct: 0.05, absInr: 500 },
   TAX: { pct: 1, absInr: 1e12 },
   OTHER: { pct: 0, absInr: 0 },
+  LOADING: { pct: 0.03, absInr: 200 },
+  UNLOADING: { pct: 0.03, absInr: 200 },
+  STOP: { pct: 0.03, absInr: 200 },
+  TOLL: { pct: 0.05, absInr: 200 },
 };
 
-export function projectAudit(events: KernelEvent[], shipments: Map<string, ShipmentState>, loads: Map<string, LoadState>) {
+export function projectAudit(events: KernelEvent[], shipments: Map<string, ShipmentState>, loads: Map<string, LoadState>, gates?: Map<string, Gate>) {
   const cards = new Map<string, CardState>();
   const fx: { ccy: Ccy; rate: number; date: number; by: string; at: number }[] = [];
   const invoices = new Map<string, InvoiceState>();
@@ -318,12 +360,12 @@ export function projectAudit(events: KernelEvent[], shipments: Map<string, Shipm
         break;
     }
   }
-  return { cards, fx, invoices, flow, shipments, loads };
+  return { cards, fx, invoices, flow, shipments, loads, evidence: { diesel: projectDiesel(events), gates } as ChargeEvidence };
 }
 
 /** Run the match. Separate from projectAudit so FX can be applied first. */
 export function matchInvoices(p: ReturnType<typeof projectAudit>) {
-  const { cards, invoices, flow, shipments, loads } = p;
+  const { cards, invoices, flow, shipments, loads, evidence } = p;
   const idx = buildIndex([...shipments.values()]);
   const loadByShipment = new Map<string, LoadState>();
   for (const l of loads.values()) if (l.shipmentId) loadByShipment.set(l.shipmentId, l);
@@ -354,7 +396,7 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>) {
     if (!c) {
       const s = shipments.get(sid);
       // an archived shipment is out of this map: no contract is worked out for it (it used to throw)
-      c = s ? legContract(s, seq, cards, loadByShipment) : { shipmentId: sid, legSeq: seq, partyId: '', source: 'none', allIn: false, expected: [], evidenceMissing: [], delivered: false };
+      c = s ? legContract(s, seq, cards, loadByShipment, evidence) : { shipmentId: sid, legSeq: seq, partyId: '', source: 'none', allIn: false, expected: [], evidenceMissing: [], delivered: false };
       contracts.set(key, c);
     }
     return c;
@@ -388,12 +430,14 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>) {
           m = { ...base, shipmentId: sid, legSeq: leg.seq, status: 'included', expected: 0, variance: ln.amount, why: 'Included in the all-in tender rate' };
         else if (c.evidenceMissing.includes(ln.code)) m = { ...base, shipmentId: sid, legSeq: leg.seq, status: 'no-evidence', why: 'The milestones that prove this charge haven’t been reported yet' };
         else if (c.source === 'none') m = { ...base, shipmentId: sid, legSeq: leg.seq, status: 'no-evidence', why: 'No rate card or tender for this carrier and lane' };
-        else m = { ...base, shipmentId: sid, legSeq: leg.seq, status: 'unexpected', expected: 0, variance: ln.amount, why: `No contract basis for “${ln.description}”` };
+        else m = { ...base, shipmentId: sid, legSeq: leg.seq, status: 'unexpected', expected: 0, variance: ln.amount, why: `No contract basis for “${ln.description}”${c.allows ? `: ${c.allows}` : ''}` };
       } else {
         const e = conv(exp.amount, exp.ccy, inv.ccy);
         const tol = Math.max(TOL[ln.code].pct * e, conv(TOL[ln.code].absInr, 'INR', inv.ccy));
         const v = ln.amount - e;
-        m = { ...base, shipmentId: sid, legSeq: leg.seq, expected: e, variance: v, status: Math.abs(v) <= tol ? 'ok' : v > 0 ? 'over' : 'under', why: exp.why + (exp.ccy !== inv.ccy ? ` (converted at ${fxRate(exp.ccy)}/${fxRate(inv.ccy)})` : '') };
+        // nothing is due (inside free time, no stop after the first): any amount billed is over, whatever the tolerance (#387)
+        const nothingDue = e === 0 && ln.amount > 0;
+        m = { ...base, shipmentId: sid, legSeq: leg.seq, expected: e, variance: v, status: nothingDue ? 'over' : Math.abs(v) <= tol ? 'ok' : v > 0 ? 'over' : 'under', why: exp.why + (exp.ccy !== inv.ccy ? ` (converted at ${fxRate(exp.ccy)}/${fxRate(inv.ccy)})` : '') };
         if (ln.code === 'BASE' && !c.delivered) inv.holds.push(`${s.plan.ref}: billed before delivery`);
       }
       if (ov?.has(ln.n)) m = { ...m, status: 'accepted', override: ov.get(ln.n) };
