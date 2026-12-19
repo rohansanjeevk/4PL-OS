@@ -1,0 +1,85 @@
+// The bell in the header (#378): the signed-in person's unread alerts. Shown only in the standalone app signed in
+// to Supabase (where `k.alerts` exists), and not to viewers, who are never sent plans to decide. The list itself
+// loads on demand (screens.tsx).
+import { useCallback, useEffect, useState } from 'react';
+import { useKernel } from '@/kernel/kernel';
+import { bellText, fromAlerts, INBOX_LIMIT, INBOX_POLL_MS, loadRead, markRead, saveRead, unreadCount, type InboxItem } from '@/kernel/inbox';
+import { cx } from './bits';
+import { Inbox, Later } from './screens';
+
+export function InboxBell({ onOpenPlan }: { onOpenPlan: (planId: string) => void }) {
+  const k = useKernel();
+  const alerts = k.alerts;
+  const shown = !!alerts && k.actualRole !== 'viewer';
+  const [items, setItems] = useState<InboxItem[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [read, setRead] = useState<Set<string>>(() => loadRead(k.me));
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => setRead(loadRead(k.me)), [k.me]);
+
+  const fetch = useCallback(async () => {
+    if (!alerts) return;
+    try {
+      setItems(fromAlerts(await alerts.myAlerts(INBOX_LIMIT)));
+      setErr(null);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  }, [alerts]);
+
+  // the notifications table is not in the realtime feed, so ask every minute and when the tab comes back
+  useEffect(() => {
+    if (!shown) return;
+    void fetch();
+    const t = setInterval(() => void fetch(), INBOX_POLL_MS);
+    const onFocus = () => document.visibilityState === 'visible' && void fetch();
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [shown, fetch]);
+
+  if (!shown) return null;
+  const n = items ? unreadCount(items, read) : 0;
+  const mark = (keys: string[]) => {
+    if (!items) return;
+    const next = markRead(read, keys, items);
+    setRead(next);
+    saveRead(k.me, next);
+  };
+
+  return (
+    <div className="relative">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        aria-label={n ? `Alerts, ${n} unread` : 'Alerts'}
+        aria-expanded={open}
+        title="Alerts sent to you"
+        className={cx('relative flex h-7 w-7 items-center justify-center rounded-[4px] hover:bg-hover', open ? 'text-ink' : 'text-muted')}
+      >
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
+          <path d="M4 11V7a4 4 0 0 1 8 0v4l1.2 1.5H2.8L4 11ZM6.5 14a1.6 1.6 0 0 0 3 0" />
+        </svg>
+        {n > 0 && <span className="tnum absolute -right-1 -top-0.5 min-w-[15px] rounded-full bg-red px-1 text-center text-[10px] font-semibold leading-[15px] text-white">{bellText(n)}</span>}
+      </button>
+      {open && (
+        <Later>
+          <Inbox
+            items={items}
+            error={err}
+            read={read}
+            onClose={() => setOpen(false)}
+            onMarkAll={() => mark(items?.map((x) => x.key) ?? [])}
+            onOpen={(x: InboxItem) => {
+              mark([x.key]);
+              setOpen(false);
+              if (x.kind === 'plan') onOpenPlan(x.ref);
+            }}
+          />
+        </Later>
+      )}
+    </div>
+  );
+}
