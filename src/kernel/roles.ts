@@ -43,6 +43,7 @@ export const ADMIN_ONLY = new Set<string>([
   'RFQ_AWARDED',
   'COMPLIANCE_CLEARED',
   'CLIENT_CONTRACT_SET',
+  'SHARED_LOAD_RULE_SET', // how a shared load's cost is split between clients (#420)
   'CARRIER_BLOCK_LIFTED',
   'LABOUR_RATES_SET',
   'AUTONOMY_BARS_SET',
