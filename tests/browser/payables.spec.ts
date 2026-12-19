@@ -16,12 +16,25 @@ test('approved invoices are paid through a run a person approves', async ({ app 
   await page.getByRole('button', { name: 'Payables & cash' }).click();
   await expect(page.getByTestId('pay-summary')).toContainText(/[1-9]\d* payables?/, { timeout: 30_000 });
   await expect(page.getByRole('table', { name: 'Cash by week' })).toContainText('and anything overdue');
+  // TDS (#385): record one carrier with no PAN, so its invoices carry 20% TDS in the run
+  const tds = page.getByRole('region', { name: 'TDS on carrier payments' });
+  await expect(tds).toContainText('section 194C');
+  const first = tds.getByTestId('tds-carrier').first();
+  await expect(first).toContainText('Tax details not recorded');
+  await first.getByRole('checkbox').uncheck();
+  await first.getByRole('button', { name: 'Save' }).click();
+  await expect(tds.getByTestId('tds-carrier').filter({ hasText: 'No PAN held' }).first()).toContainText('20%');
+  await expect(page.getByTestId('pay-summary')).toContainText(/TDS to deposit/);
+  await expect(page.getByRole('table', { name: 'Cash by week' })).toContainText('TDS to deposit');
   await page.getByLabel('Days ahead').fill('90');
   await page.getByRole('button', { name: 'Draft a payment run' }).click();
   const run = page.getByTestId('pay-run').first();
   await expect(run).toContainText('Draft: needs approval');
   await run.getByRole('button', { name: 'Approve the run' }).click();
   await expect(run).toContainText('Approved by');
+  await expect(run).toContainText(/TDS, .* to pay/);
+  await expect(run).toContainText('less ');
+  await expect(tds.getByRole('table', { name: 'TDS by quarter and carrier' })).toContainText('20%');
   await expect(page.getByText('Nothing is paid from here')).toBeVisible();
   expect(app.errors).toEqual([]);
 });
