@@ -21,7 +21,7 @@ const inv = projectInventory(base, [], now);
 const route = (costInr: number, transit = 2): RouteCost => ({ from: 'BHW', to: 'GGN', shipments: 8, priced: 8, transitD: [transit - 0.5, transit, transit + 1], costInr: [costInr * 0.8, costInr, costInr * 1.3], unitsPerShipment: 400 });
 const ctx = (over: Partial<WeighContext> = {}, events: any[] = []): WeighContext => ({
   setup: projectTransferSetup(events),
-  routes: new Map([['BHW>GGN', route(20000)]]),
+  routes: new Map([['BHW>GGN', route(10000)]]),
   clientOf: () => 'KES',
   unitValueInr: () => null,
   dutyRate: () => 'no duty rate',
@@ -48,7 +48,7 @@ ok('doing nothing costs the expected units short times the margin lost a unit', 
 ok('use varies by week here, so running short has a range', nothing.shortUnits.lo < nothing.shortUnits.hi);
 ok('each option says what it rests on, and that unentered costs are assumed', g.options.every((o) => o.restsOn.length > 0) && nothing.restsOn.some((r) => /assumed, nothing entered/.test(r)));
 const tr = g.options[2];
-ok('a transfer costs the trucks the quantity needs at the measured cost of a shipment, with its 10th to 90th percentile', tr.trucks === 1 && tr.transportInr!.mean === 20000 && tr.transportInr!.lo === 16000 && tr.transportInr!.hi === 26000 && tr.shipmentCostInr === 20000);
+ok('a transfer costs the trucks the quantity needs at the measured cost of a shipment, with its 10th to 90th percentile', tr.trucks === 1 && tr.transportInr!.mean === 10000 && tr.transportInr!.lo === 8000 && tr.transportInr!.hi === 13000 && tr.shipmentCostInr === 10000);
 ok('a cheap transfer that lands in two days is suggested', g.best === tr && g.action?.kind === 'transfer' && g.action.from === 'BHW' && g.action.to === 'GGN' && g.action.qty === 108);
 ok('the suggestion says its expected cost, its range and that it is an estimate', /Cheapest expected option: ₹[\d,]+ \(₹[\d,]+ to ₹[\d,]+\) against ₹[\d,]+ for doing nothing/.test(g.action!.why) && /an estimate on/.test(g.action!.why));
 
@@ -105,7 +105,7 @@ const cleared = projectTransferSetup([E({ type: 'STOCK_COST_SET', clientId: 'KES
 ok('a figure set to nothing returns to the default', costsFor(cleared, 'KES', 'L').from.lostMarginPerUnitInr === 'default');
 ok('a penalty a day adds to the cost of running short', (() => {
   const p = planFor(weighTransfers(inv, now, ctx({}, [E({ type: 'STOCK_COST_SET', clientId: 'KES', penaltyPerDayInr: 1000 })])), 'GGN', 'L').options[0];
-  return Math.abs(p.totalInr!.mean - (p.shortUnits.mean * 600 + p.shortDays.mean * 1000)) < 1e-6;
+  return Math.abs(p.totalInr!.mean - (p.shortUnits.mean * DEFAULT_COSTS.lostMarginPerUnitInr + p.shortDays.mean * 1000)) < 1e-6;
 })());
 ok('an admin sets how stock moves are weighed; a contributor enters the costs', roleFor('STOCK_PLAN_SET') === 'admin' && roleFor('STOCK_COST_SET') === 'contributor');
 const rule20 = suggest(inv, now, { minCoverD: 14, targetCoverD: 20 }).find((a) => a.sku === 'L')!;

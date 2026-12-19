@@ -61,7 +61,7 @@ export interface StockCostAssumptions {
   hs: string | null; // for duty on a cross-border transfer
 }
 /** Used where nothing is entered, and labelled as such on the screen. Not measured. */
-export const DEFAULT_COSTS: StockCostAssumptions = { lostMarginPerUnitInr: 600, penaltyPerDayInr: 0, expediteCostPerUnitInr: 350, expediteLeadLoD: 2, expediteLeadHiD: 7, hs: null };
+export const DEFAULT_COSTS: StockCostAssumptions = { lostMarginPerUnitInr: 800, penaltyPerDayInr: 0, expediteCostPerUnitInr: 150, expediteLeadLoD: 2, expediteLeadHiD: 5, hs: null };
 const COST_KEYS = Object.keys(DEFAULT_COSTS) as (keyof StockCostAssumptions)[];
 
 export type TransferCostEvent =
