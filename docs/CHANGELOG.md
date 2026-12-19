@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Nightly test program: request budget for the paid-up key (2026-12-20, code)
+
+The OpenRouter key has bought credit, so free models allow it 1,000 requests a day, not 50. The nightly budget goes from 30 to 100 requests (most 200), and the job limit from 45 to 60 minutes (#530 item 3). The OpenRouter check workflow now also prints the key's `free_model_daily_requests` (used, limit, remaining) and never the key. Free models stay on testing only.
+
 ## Licence: Apache 2.0 (2026-12-19, code)
 
 The repository is licensed under the Apache License 2.0, copyright 2026 Rohan Kamalia: `LICENSE` (the standard text), `NOTICE`, and `"license": "Apache-2.0"` in `package.json`.
