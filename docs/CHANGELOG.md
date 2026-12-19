@@ -2,6 +2,9 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Licence: Apache 2.0 (2026-12-19, code)
+
+The repository is licensed under the Apache License 2.0, copyright 2026 Rohan Kamalia: `LICENSE` (the standard text), `NOTICE`, and `"license": "Apache-2.0"` in `package.json`.
 ## More header names for order and rate sheets (#530, part) (2026-12-19, code)
 
 The nightly test run found sheets the importers could not read. Order sheets now recognise "Delivery deadline" and "Deadline" for the required date, and "Desc" for the description. Rate sheets recognise "Orig", "Destn", "Dest" and "Veh Type". "Party" is still left to the person's mapping, since it can mean the carrier. A new check makes sure no header name maps to two fields in one sheet kind. Tests: `tests/logic/sheettest.ts`.
@@ -9,6 +12,17 @@ The nightly test run found sheets the importers could not read. Order sheets now
 ## Data-sharing agreement with a preview of what is shared (#545) (2026-12-19, artifact)
 
 Sim & data → Data sharing. An admin switches each of four uses on or off: pooled rate benchmarks, marketplace matching, training models, lessons and playbooks. Each use states what is shared, how it is anonymised and what is never shared, under terms version 1.0. Each change is an admin-only `DATA_SHARING_SET` event and takes effect when it is recorded, so switching a use off stops sharing for it from then. Consent given to older terms counts for nothing until an admin agrees again. The preview shows the rows each use would share. Lanes appear as regions, never places, by ISO week. Prices are rounded to two significant figures and the rest are counts and rounded medians. There are no client or carrier names, references, people, free text, documents or margins. A group is shared only with at least 3 records from 2 clients and no client above 75%. The plan line says 4PL OS is free for now. Nothing is sent: rows go only through the new `sources.sharing` seam, which is off, and only from the live workspace. The pooled store is #546. New `kernel/datasharing.ts`, `ui/DataSharing.tsx` (lazy), `tests/logic/datasharingtest.ts`, `tests/browser/datasharing.spec.ts`.
+## Road networks for the big markets: the scripts and the loader (#548, part 1) (2026-12-19, artifact session)
+
+Part of #548. Road distances can now come from one file per market: India, the Gulf states, Japan, Southeast Asia,
+China, western and central Europe, Mexico, the United States, Canada, Brazil and Australia (`scripts/road-regions.json`,
+mirrored in `kernel/roadregions.ts`). A place's country picks its region, and its position only when the country is not
+known. Each region's file loads only when a place in it needs a road distance. `scripts/gen-roads.sh <ids|all>`
+downloads each region's Geofabrik extracts, cuts them to main roads (motorway, trunk, primary; India also secondary),
+deletes the download and builds the file; `OSMIUM` lets it run osmium through Docker. `scripts/gen-roadkm.ts` now builds
+the places-on-record table for every region with a file. Until the owner builds them, the new regions ship as
+placeholders and their places keep the straight line × 1.3, which trip plans now name ("the United States road network
+is not built yet"). Test `roadregionstest.ts`.
 
 ## Tighten database access rules (2026-12-19, code)
 
