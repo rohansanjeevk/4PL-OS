@@ -63,6 +63,9 @@ import { monthOf } from '@/kernel/monthend';
 import { slaBudget, targetFor } from '@/kernel/slabudget';
 import { emissions, fmtKg, HUB_KG_PER_T, INTENSITY, type Emissions } from '@/kernel/carbon';
 import { clientReport, modalShift, projectEmissionTargets, targetStatus, trend } from '@/kernel/carbonreport';
+import { electricDefaults, electricModel, savedElectric } from '@/kernel/electric';
+import { DEFAULT_TRUCK } from '@/kernel/shouldcost';
+import { sources } from '@/kernel/sources';
 import { DEFAULT_PATH_SETTINGS, PATH_ASSUMPTIONS, clientPathway, pathway } from '@/kernel/carbonpath';
 
 function EmissionsView({ em, extra }: { em: Emissions; extra?: React.ReactNode }) {
@@ -795,7 +798,8 @@ function buildReport(clientId: string, a: A, f: Filter, k: ReturnType<typeof use
     }
     if (tgt) {
       // client-safe: clientPathway drops every cost field (#183)
-      const pw = clientPathway(pathway(shipsAll, clientId, k.now, tgt, DEFAULT_PATH_SETTINGS, k.rateCards, k.loads));
+      const electric = electricModel(savedElectric(k.events, clientId) ?? electricDefaults(DEFAULT_TRUCK), sources.costInputs.read(k.events), k.now, sources.lanes.all(), clientId, shipsAll, k.now - PATH_ASSUMPTIONS.windowDays * 864e5);
+      const pw = clientPathway(pathway(shipsAll, clientId, k.now, tgt, DEFAULT_PATH_SETTINGS, k.rateCards, k.loads, electric));
       const lastM = pw.months[pw.months.length - 1];
       if (pw.shipments && lastM && pw.goal != null) {
         lines.push('');
