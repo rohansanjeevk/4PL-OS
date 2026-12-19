@@ -7,6 +7,7 @@ import { LIVE_WORLD, type World } from './world';
 import { sampleDutyTable, type DutyTable } from './landed';
 import { sampleDeniedList, type DeniedList } from './compliance';
 import { laneBook, type LaneBook } from './lanes';
+import { logMarket, type MarketProvider } from './market';
 import { manualCostInputs, type CostInputFeed } from './shouldcost';
 import type { WeatherWarning } from './weather';
 
@@ -61,6 +62,9 @@ export const sources: {
   denied: DeniedList;
   /** the lanes orders, quotes and portal requests use (#370): the team's own, plus the simulator's sample lanes in the sandbox */
   lanes: LaneBook;
+  /** market rate figures and trend indices (#398): every source is read and kept apart by name. Today the log only
+   *  (typed in, from a sheet); a licensed feed (#400), the team's own prices (#405) and others are added here */
+  market: MarketProvider[];
   /** diesel prices and tolls behind the should-cost estimate (#407): typed in or from a sheet, no outside feed */
   costInputs: CostInputFeed;
   /** weather warnings from a feed (#418): none today, switched off; warnings are typed in or imported from a sheet */
@@ -71,6 +75,7 @@ export const sources: {
   duty: sampleDutyTable,
   denied: sampleDeniedList,
   lanes: laneBook,
+  market: [logMarket],
   costInputs: manualCostInputs,
   weather: noWeatherFeed,
 };
@@ -93,6 +98,7 @@ export const SOURCE_MAP: SourceRow[] = [
   { area: 'Orders', feeds: 'Orders, load planning', today: 'Manual entry, CSV, simulated orders', kind: 'manual', production: 'Client ERP / OMS (SAP, Oracle), EDI 850/940, client portal', seam: 'ORDER_CREATED events' },
   { area: 'Carrier tender responses', feeds: 'Tendering, scorecards', today: 'Simulated carrier replies; emails classified by Claude', kind: 'simulated', production: 'Carrier portals / APIs, EDI 990, email', seam: 'TENDER_RESPONSE events' },
   { area: 'Rates and FX', feeds: 'Tendering, freight audit', today: 'Sample rate cards and diesel prices seeded with the sandbox practice data, read from contracts or imported from a spreadsheet; FX entered by finance', kind: 'manual', production: 'Contract management, rate APIs, treasury FX feed', seam: 'RATECARD_PUBLISHED and FX_RATE_SET events' },
+  { area: 'Market rates', feeds: 'Freight spend, rate cards, container choice, freight audit, lane tenders', today: 'Figures and trend indices typed in or imported from a spreadsheet, each with its source and date; practice figures in the sandbox', kind: 'manual', production: 'A licensed rate feed (#400), the team\'s own prices (#405), rate requests to transporters (#406)', seam: 'kernel/sources.ts → sources.market (MarketProvider); MARKET_INDEX_ENTERED and MARKET_FIGURES_IMPORTED events' },
   { area: 'Carrier invoices', feeds: 'Freight audit, accruals', today: 'Simulated invoices, uploads read in the browser by rules (Intake → Read a document); live: EDI INVOIC, X12 210 and CSV invoices dropped in the team\'s inbox (scheduled worker)', kind: 'simulated', production: 'AP inbox, e-invoicing (IRN / Peppol), EDI 210', seam: 'INVOICE_RECEIVED events' },
   { area: 'Wider network traffic', feeds: 'Disruption radar, Globe, Twin', today: 'Simulated network panel (about 3,600 journeys)', kind: 'simulated', production: 'The full book of business across clients; AIS vessel positions; port and terminal feeds; community data', seam: 'kernel/sources.ts → sources.network (NetworkFeed)' },
   { area: 'World news', feeds: 'Not on screen yet (later: Disruption radar, daily briefing, carrier tone)', today: 'Live only: GDELT events and articles near the team\'s places and naming its carriers, read from GDELT\'s public BigQuery dataset by the scheduled worker once the owner sets GDELT_GCP_KEY (#440). Internal, never shown to clients', kind: 'connected', production: 'GDELT (free, in BigQuery within the free monthly allowance), later other news or risk feeds', seam: 'server/gdelt → NEWS_SIGNAL, NEWS_ATTENTION and NEWS_SCAN events; kernel/worldnews.ts' },
