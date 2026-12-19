@@ -2,6 +2,7 @@
 // great-circle air and road legs, and where a shipment is at a given moment.
 import type { Mode, ShipmentState } from './types';
 import { LOC } from './ref';
+import { drawnWay, networkWay } from './searoutes';
 
 export type V3 = [number, number, number];
 const R = Math.PI / 180;
@@ -25,13 +26,16 @@ const slerp = (a: V3, b: V3, t: number): V3 => {
 };
 const angle = (a: V3, b: V3) => Math.acos(Math.max(-1, Math.min(1, dot(norm(a), norm(b)))));
 
-// waypoints [lat, lon] between the two ports, in sailing order
-const SEA: Record<string, [number, number][]> = {
-  'CNSHA>INNSA': [[30.5, 122.8], [25, 120], [21, 116.5], [13, 112], [6, 107], [1.3, 104.3], [2.5, 101.3], [5.8, 97], [5.6, 88], [5.5, 80.5], [7.5, 76.5], [13, 73.5], [18.5, 72.3]],
-  'INNSA>NLRTM': [[18.5, 72], [15, 62], [12.8, 51.5], [12.3, 45], [12.6, 43.4], [16, 41.2], [21, 38], [27, 34.3], [29.9, 32.55], [31.4, 32.3], [33.5, 28], [35.5, 20], [37.3, 11.2], [37.8, 5], [36.5, -1.5], [35.95, -5.6], [36.7, -9.6], [42.6, -10.2], [47.5, -7], [49.6, -3.5], [51, 1.5], [51.95, 3.4]],
-  'AEJEA>INMUN': [[25.6, 55], [26.5, 56.5], [25, 58.5], [23.5, 63], [22.6, 68.6]],
-  'SGSIN>INMAA': [[1.2, 103.6], [2.5, 101.3], [5.8, 97], [8, 92], [11.5, 84], [13, 80.7]],
-};
+// Sea legs follow waypoints between their ports: the route table's path where a screen that draws routes has loaded
+// it (setSeaPaths, from src/assets/seapaths.ts), else the hand-drawn waypoints, else a straight line (searoutes.ts).
+let seaPaths: Record<string, number[]> | null = null;
+/** Gives the globe and the maps the route table's paths (src/assets/seapaths.ts); routes already drawn are redrawn. */
+export function setSeaPaths(paths: Record<string, number[]>) {
+  if (seaPaths === paths) return;
+  seaPaths = paths;
+  cache.clear();
+}
+const seaWay = (from: string, to: string): [number, number][] => (seaPaths && networkWay(from, to, seaPaths)) || drawnWay(from, to) || [];
 
 export interface Route {
   key: string;
@@ -88,9 +92,7 @@ export function route(from: string, to: string, mode: Mode): Route {
     b = toV(B.lat, B.lon);
   let pts: V3[];
   if (mode === 'ocean') {
-    const fwd = SEA[`${from}>${to}`];
-    const rev = SEA[`${to}>${from}`];
-    const way = fwd ?? (rev ? [...rev].reverse() : []);
+    const way = seaWay(from, to);
     pts = densify([a, ...way.map(([la, lo]) => toV(la, lo)), b], () => 0.004, 0.012);
   } else if (mode === 'air') {
     const w = angle(a, b);

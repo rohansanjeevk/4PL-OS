@@ -1,0 +1,51 @@
+# Free OpenRouter model check (issue #474).
+# Run by hand from the Actions tab: it sends one prompt to a free OpenRouter model and writes the reply, the model
+# that answered, the time taken and the free-tier limits to the run's summary. It proves the OPENROUTER_API_KEY
+# repository secret works, so this workflow can later take small batch tasks.
+#
+# Safety: manual runs only (never on pull requests, since the repository is public), read-only token, and the key
+# is read from the secret and never printed (GitHub masks secrets in logs). The summary of a public repository is
+# public, so do not send it anything private. Free models are rate limited and may log prompts on the provider's
+# side; nothing here is client data.
+name: OpenRouter free model
+
+on:
+  workflow_dispatch:
+    inputs:
+      prompt:
+        description: What to ask the model
+        required: false
+        default: Summarise the text below in two plain sentences.
+      model:
+        description: OpenRouter model id (a free one ends in ":free"; "openrouter/free" picks any free model)
+        required: false
+        default: z-ai/glm-5.3:free
+      context_file:
+        description: A file in this repository to append to the prompt (its first 4,000 characters); leave empty for none
+        required: false
+        default: README.md
+
+permissions:
+  contents: read
+
+concurrency:
+  group: openrouter-test
+  cancel-in-progress: false
+
+jobs:
+  ask:
+    name: Ask a free model
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Call OpenRouter
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          PROMPT: ${{ inputs.prompt }}
+          MODEL: ${{ inputs.model }}
+          CONTEXT_FILE: ${{ inputs.context_file }}
+        run: python3 -I scripts/openrouter-ask.py

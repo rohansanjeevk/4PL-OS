@@ -8,7 +8,10 @@ import { Dnd } from './Dnd';
 import { ContractReader } from './ContractReader';
 import { Claims } from './Claims';
 import { CardTermsEditor, CardTermsText, DieselPrices } from './CardTerms';
+import { CardMarketLine, InvoiceMarketNotes } from './MarketBeside';
+import { ShouldCostCard, ShouldCostTab } from './ShouldCost';
 import { peekFocus } from './noteopen';
+import { Loading, ProspectAudit } from './screens';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, ModeIcon, Stat } from './bits';
@@ -22,7 +25,7 @@ import { PackEvidence, PackExport } from './DisputePack';
 import { invoicesMatched } from '@/kernel/metrics';
 import { abs, day, rel } from './format';
 
-type Tab = 'invoices' | 'accruals' | 'cards' | 'diesel' | 'fx' | 'billing' | 'dnd' | 'claims' | 'pay' | 'comply';
+type Tab = 'invoices' | 'accruals' | 'cards' | 'diesel' | 'shouldcost' | 'fx' | 'billing' | 'dnd' | 'claims' | 'pay' | 'comply' | 'prospect';
 const inr = (v: number) => money(Math.round(v), 'INR');
 const ST: Record<LineStatus, { label: string; tone: string }> = {
   ok: { label: 'Matches', tone: 'text-ok' },
@@ -50,12 +53,14 @@ export function Audit() {
     ['accruals', 'Accruals'],
     ['cards', `Rate cards (${k.rateCards.size})`],
     ['diesel', 'Diesel prices'],
+    ['shouldcost', 'Should-cost'],
     ['fx', 'Exchange rates'],
     ['dnd', `Demurrage and detention${dndHot ? ` (${dndHot})` : ''}`],
     ['claims', `Claims${claimsOpen ? ` (${claimsOpen} open)` : ''}`],
     ['billing', `Client billing${draftsN ? ` (${draftsN} to approve)` : ''}`],
     ['pay', 'Payables & cash'],
     ['comply', 'Compliance'],
+    ['prospect', 'Prospect audit'],
   ];
   return (
     <div className="flex h-full flex-col">
@@ -72,12 +77,18 @@ export function Audit() {
         {tab === 'accruals' && <Accruals />}
         {tab === 'cards' && <CardsTab />}
         {tab === 'diesel' && <DieselPrices />}
+        {tab === 'shouldcost' && <ShouldCostTab />}
         {tab === 'fx' && <Fx />}
         {tab === 'billing' && <Billing />}
         {tab === 'pay' && <PayablesView />}
         {tab === 'comply' && <ComplianceView />}
         {tab === 'dnd' && <Dnd />}
         {tab === 'claims' && <Claims />}
+        {tab === 'prospect' && (
+          <Loading>
+            <ProspectAudit />
+          </Loading>
+        )}
       </div>
     </div>
   );
@@ -414,6 +425,7 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
             ))}
           </tbody>
         </table>
+        <InvoiceMarketNotes inv={inv} />
         {inv.dispute && (
           <div className="m-4 rounded-[4px] border border-line bg-panel p-3 text-[12.5px]">
             <div className="font-medium">
@@ -925,6 +937,8 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
               {money(v, c.ccy)} <span className="text-muted">{t === '*' ? `per ${c.basis}` : `per ${t}`}</span>
             </div>
           ))}
+          <CardMarketLine c={c} />
+          <ShouldCostCard c={c} />
         </td>
         <td className="tnum px-2 py-1.5 text-muted">
           {c.charges.map((x) => (

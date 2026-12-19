@@ -13,6 +13,7 @@ import { optionStats } from './netchange';
 import { PARTY } from './ref';
 import type { CardState } from './audit';
 import type { LoadState } from './orders';
+import { PAYLOAD, type ElectricModel } from './electric';
 
 const D = 864e5;
 type Moving = Exclude<Mode, 'warehouse'>;
@@ -23,7 +24,7 @@ export const LEVERS: LeverId[] = ['modeShift', 'fullerLoads', 'electricTrucks', 
 export const LEVER_LABEL: Record<LeverId, string> = {
   modeShift: 'Move freight to another mode',
   fullerLoads: 'Fuller trucks',
-  electricTrucks: 'Electric trucks on short road lanes',
+  electricTrucks: 'Electric trucks on reachable road lanes',
   carriers: 'Lower-carbon carriers',
 };
 
@@ -129,6 +130,8 @@ interface Lane {
   to: string;
   km: number;
   legsMonth: number;
+  eligibleKg: number;
+  eligibleLegs: number;
   /** transport CO2e a month (no hubs), central, low and high */
   T: Est;
   topCarrier: string;
@@ -163,7 +166,7 @@ export function roadFill(loads: Map<string, LoadState>, clientId: string, from: 
  * A pathway for one client: the four levers at full effect, applied in order, each on what the levers before it
  * leave; then the chosen levers ramped in month by month from the month after `now` to the target date.
  */
-export function pathway(ships: ShipmentState[], clientId: string, now: number, target: EmissionsTarget | null, settings: PathSettings, cards: Map<string, CardState>, loads: Map<string, LoadState>): Pathway {
+export function pathway(ships: ShipmentState[], clientId: string, now: number, target: EmissionsTarget | null, settings: PathSettings, cards: Map<string, CardState>, loads: Map<string, LoadState>, electric?: ElectricModel): Pathway {
   const A = PATH_ASSUMPTIONS;
   const from = now - A.windowDays * D;
   const months = A.windowDays / 30;
@@ -185,8 +188,12 @@ export function pathway(ships: ShipmentState[], clientId: string, now: number, t
       const c = legCo2(s, l);
       const ln =
         lanes.get(key) ??
-        lanes.set(key, { key, mode: l.mode, from: l.from, to: l.to, km: legKm(l.mode, l.from, l.to), legsMonth: 0, T: zero(), topCarrier: l.partyId, carriers: new Set(), weights: [], rem: { kg: 1, lo: 1, hi: 1 }, share: 1 }).get(key)!;
+        lanes.set(key, { key, mode: l.mode, from: l.from, to: l.to, km: legKm(l.mode, l.from, l.to), legsMonth: 0, eligibleKg: 0, eligibleLegs: 0, T: zero(), topCarrier: l.partyId, carriers: new Set(), weights: [], rem: { kg: 1, lo: 1, hi: 1 }, share: 1 }).get(key)!;
       ln.legsMonth += 1 / months;
+      if (electric && s.plan.weightKg > 0 && s.plan.weightKg <= PAYLOAD[electric.plan.truck]) {
+        ln.eligibleKg += c.transportKg / months;
+        ln.eligibleLegs++;
+      }
       ln.T.kg += c.transportKg / months;
       ln.T.lo += (c.transportKg * lowOf(l.mode)) / months;
       ln.T.hi += (c.transportKg * highOf(l.mode)) / months;
@@ -262,11 +269,13 @@ export function pathway(ships: ShipmentState[], clientId: string, now: number, t
     });
   }
 
+  let fewerTrucks = 0;
   // 2. fuller trucks
   {
     const measured = roadFill(loads, clientId, from, now);
     const cur = measured?.fill ?? A.fillDefault;
     const ratio = settings.fillTarget > cur ? 1 - cur / settings.fillTarget : 0;
+    fewerTrucks = ratio;
     const f: Est = { kg: ratio * A.fillSaving.kg, lo: ratio * A.fillSaving.lo, hi: ratio * A.fillSaving.hi };
     const saved = zero();
     let cost = 0,
@@ -288,8 +297,39 @@ export function pathway(ships: ShipmentState[], clientId: string, now: number, t
     });
   }
 
-  // 3. electric trucks on short road lanes
-  {
+  // 3. Apply the electric/diesel ratio to eligible transport emissions only. Keep the
+  // pathway's tonne-km and hub accounting intact even when the road factor changes.
+  if (electric) {
+    const saved = zero();
+    let switched = 0, legs = 0, hours = 0, cost = 0, unpriced = 0;
+    const byLane = new Map(electric.rows.map(row => [`road|${row.from}|${row.to}`, row]));
+    for (const ln of road) {
+      const row = byLane.get(ln.key);
+      if (!row || !row.feasible || row.minutes == null || !ln.eligibleKg || !(row.savedKg && row.savedKg > 0) || !ln.share) continue;
+      const fraction = ln.eligibleKg / ln.T.kg;
+      const ratio = row.electricKgKm / row.dieselKgKm;
+      const cut = (scale: number) => Math.max(0, 1 - ratio * scale) * fraction;
+      const trips = (ln.eligibleLegs / months) * ln.share * (on.has('fullerLoads') ? 1 - fewerTrucks : 1);
+      add(saved, take(ln, { kg: cut(1), lo: cut(1.1), hi: cut(0.9) }, on.has('electricTrucks')));
+      if (row.savedInr == null) unpriced++;
+      else cost -= row.savedInr * trips;
+      legs += trips;
+      hours += (row.minutes / 60) * trips;
+      switched++;
+    }
+    const p = electric.plan;
+    push({
+      id: 'electricTrucks',
+      savedKgMonth: saved,
+      scope: `${switched} of ${road.length} road lanes with reachable stops, loads within payload and a carbon saving`,
+      assumption: `${p.truck}, ${p.rangeKm} km usable range from a full start on each road leg. Apply the percentage reduction per km to eligible transport emissions. Assume ${p.kwhKm} kWh/km at ${p.gridKg} kg CO2e/kWh (grid intensity ±10%, no switch if dirtier), and ${p.dieselKg} kg CO2e per litre of diesel at ${electric.kmPerL} km/L.`,
+      transitDays: legs ? +(hours / legs / 24).toFixed(3) : null,
+      transitNote: legs ? `Average ${r1(hours / legs * 60)} minutes of charging per converted trip at entered power. No queues or detours` : 'No trips converted',
+      costInrMonth: switched && !unpriced ? Math.round(cost) : null,
+      costNote: unpriced ? 'Missing a current diesel price on at least one converted lane' : 'Difference in energy, vehicle and running costs per trip, at the remaining monthly volume',
+    });
+  } else {
+    // Compatibility for callers without a lane model. Both the planner and client report pass one.
     const short = road.filter((l) => l.km > 0 && l.km <= A.evMaxKm);
     const saved = zero();
     let cost = 0,

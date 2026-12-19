@@ -2,7 +2,8 @@
 // fetched the first time someone opens it, so the first screen does not wait for the 3D views, the workbench or
 // the twins. Overview and Shipments stay in the first file: they are where people land.
 // A new top-level screen goes here, not as a static import in Shell.tsx.
-import { lazy, Suspense, type ComponentType, type ReactNode } from 'react';
+import { Component, lazy, Suspense, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
+import { Btn } from './bits';
 
 const on = <T extends Record<string, unknown>, K extends keyof T>(load: () => Promise<T>, name: K) =>
   lazy(async () => ({ default: (await load())[name] as ComponentType<any> }));
@@ -34,15 +35,74 @@ export const Ask = on(() => import('./Ask'), 'Ask');
 export const NewShipment = on(() => import('./NewShipment'), 'NewShipment');
 // Master data → Import from Excel (#371): the spreadsheet importer (and SheetJS) load only when it is opened
 export const SheetImport = on(() => import('./SheetImport'), 'SheetImport');
+// Freight audit → Prospect audit (#486): a prospect's invoices audited in the page, nothing stored
+export const ProspectAudit = on(() => import('./ProspectAudit'), 'ProspectAudit');
 
+// Network → Supplier risk (#419): the supplier map beyond tier 1 and what a disruption puts at risk
+export const SupplierRisk = on(() => import('./SupplierRisk'), 'SupplierRisk');
 // The alerts inbox (#378): opened from the bell in the header of the standalone app
 export const Inbox = on(() => import('./Inbox'), 'Inbox');
+/**
+ * A screen's file that did not arrive (#452). The standalone site is redeployed often; a page opened before a
+ * deploy asks for files whose names have since changed, and the host answers with the app's page instead of a
+ * script. Without this, React drops the whole app and leaves a blank page.
+ */
+export function isLoadFailure(e: unknown): boolean {
+  const m = String((e as { message?: unknown } | null)?.message ?? e);
+  return /dynamically imported module|Importing a module script failed|error loading dynamically|Failed to load module script|Loading chunk|preload CSS/i.test(m);
+}
+
+/** Catches a screen that failed to load or stopped with an error, so the rest of the app stays usable. */
+export class ScreenBoundary extends Component<{ children: ReactNode; compact?: boolean }, { error: unknown }> {
+  state: { error: unknown } = { error: null };
+  static getDerivedStateFromError(error: unknown) {
+    return { error };
+  }
+  componentDidCatch(error: unknown, info: ErrorInfo) {
+    console.warn('Screen stopped:', error, info.componentStack?.slice(0, 500));
+  }
+  // moving to another screen tries again
+  private reset = () => this.state.error && this.setState({ error: null });
+  componentDidMount() {
+    window.addEventListener('hashchange', this.reset);
+  }
+  componentWillUnmount() {
+    window.removeEventListener('hashchange', this.reset);
+  }
+  render() {
+    const { error } = this.state;
+    if (!error) return this.props.children;
+    const load = isLoadFailure(error);
+    return (
+      <div role="alert" data-testid="screen-failed" className={this.props.compact ? 'm-3 rounded-[4px] border border-line bg-raise p-3 text-[12.5px]' : 'p-6 text-[13px]'}>
+        <div className="font-semibold">{load ? 'This screen could not load.' : 'This screen stopped with an error.'}</div>
+        <div className="mt-1 text-muted">
+          {load ? 'The app has probably been updated since this page was opened. Reload to get the current version.' : String((error as { message?: unknown })?.message ?? error).slice(0, 300)}
+        </div>
+        <div className="mt-2">
+          <Btn kind="line" onClick={() => location.reload()}>
+            Reload
+          </Btn>
+        </div>
+      </div>
+    );
+  }
+}
+
 /** Shown for the moment a screen's file is on its way. */
 export function Loading({ children }: { children: ReactNode }) {
-  return <Suspense fallback={<div className="p-6 text-muted">Loading…</div>}>{children}</Suspense>;
+  return (
+    <ScreenBoundary>
+      <Suspense fallback={<div className="p-6 text-muted">Loading…</div>}>{children}</Suspense>
+    </ScreenBoundary>
+  );
 }
 
 /** For a drawer or dialog: shows nothing for the moment its file is on its way, so the page does not jump. */
 export function Later({ children }: { children: ReactNode }) {
-  return <Suspense fallback={null}>{children}</Suspense>;
+  return (
+    <ScreenBoundary compact>
+      <Suspense fallback={null}>{children}</Suspense>
+    </ScreenBoundary>
+  );
 }

@@ -33,8 +33,8 @@ function backendConfig(): Plugin {
 export default defineConfig({
   plugins: [react(), backendConfig()],
   // act.html: the page behind alert links (issue #104), pod.html: proof of delivery from the driver's phone (#135),
-  // tender.html: a carrier answers a tender (#381); all get the same backend settings as index.html
-  build: { rollupOptions: { input: { main: path.resolve(import.meta.dirname, "index.html"), act: path.resolve(import.meta.dirname, "act.html"), pod: path.resolve(import.meta.dirname, "pod.html"), tender: path.resolve(import.meta.dirname, "tender.html") } } },
+  // tender.html: a carrier answers a tender (#381); track.html: a consignee follows one shipment (#382); all get the same backend settings as index.html
+  build: { rollupOptions: { input: { main: path.resolve(import.meta.dirname, "index.html"), act: path.resolve(import.meta.dirname, "act.html"), pod: path.resolve(import.meta.dirname, "pod.html"), tender: path.resolve(import.meta.dirname, "tender.html"), track: path.resolve(import.meta.dirname, "track.html") } } },
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "./src"),

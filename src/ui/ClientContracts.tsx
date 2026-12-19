@@ -128,7 +128,9 @@ export function ContractTab({ clientId }: { clientId: string }) {
   };
   const save = async (terms0: ClientTerms | null) => {
     // the charges passed through (#387) are set below, not in this form: keep them
-    const terms = terms0 && c?.terms.passThrough && !terms0.passThrough ? { ...terms0, passThrough: c.terms.passThrough } : terms0;
+    const terms1 = terms0 && c?.terms.passThrough && !terms0.passThrough ? { ...terms0, passThrough: c.terms.passThrough } : terms0;
+    // so is the opt-out from shared loads (#420), set on Orders → Shared loads
+    const terms = terms1 && c?.terms.sharedLoads != null && terms1.sharedLoads == null ? { ...terms1, sharedLoads: c.terms.sharedLoads } : terms1;
     const evidence: Record<string, string> = {};
     if (terms) for (const key of TERM_KEYS) if (ev[key] && termValue(terms, key) != null) evidence[key] = ev[key];
     await k.record({ type: 'CLIENT_CONTRACT_SET', clientId, terms, ...(terms && Object.keys(evidence).length ? { evidence } : {}) }, 'clientcontract', `${clientId}:${Date.now()}`);

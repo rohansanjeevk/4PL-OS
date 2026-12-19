@@ -11,6 +11,8 @@ import { trackingView, type TrackRow } from './client';
 import { buildFeed, clientBook, toCsv } from './feed';
 import { inWorkspace } from './work';
 import { tableSheet, type SheetSpec } from './sheets';
+import { adaptive, calibrationErrors, type Calibration } from './conformal';
+import { project } from './projector';
 
 const D = 864e5;
 
@@ -111,4 +113,12 @@ export function withRange(id: 'onTime' | 'delay', c: Cell): string {
   const v = m.format(c.value);
   if (c.lo == null || c.hi == null || !Number.isFinite(c.lo) || !Number.isFinite(c.hi)) return v;
   return `${v} (likely ${m.format(c.lo)} to ${m.format(c.hi)})`;
+}
+
+/** The arrival-range calibration from this client's own delivered shipments (kernel/conformal.ts), for the bands a
+ *  tracking link keeps (#382). A client cannot read the team's other deliveries, so its ranges come from its own. */
+export function portalCalibration(events: KernelEvent[], clientId: string, now: number): Calibration {
+  const book = clientBook(portalEvents(events).filter((e) => PROJECTED.has(e.type)), clientId, now);
+  const delivered = [...book.shipments.values()].filter((s) => s.actualDelivery != null);
+  return adaptive(calibrationErrors(delivered, (evs, asOf) => [...project(evs, now, asOf).values()][0])).cal;
 }
