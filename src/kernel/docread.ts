@@ -215,14 +215,18 @@ function find(text: string, pats: [RegExp, boolean][]): Found | undefined {
 }
 /** The value after a label: the rest of that line, or the next non-empty line when the label stands alone. */
 function after(text: string, label: RegExp): Found | undefined {
-  const m = label.exec(text);
-  if (!m) return undefined;
-  const rest = text.slice(m.index + m[0].length);
-  const same = rest.split('\n')[0].replace(/^[\s:.\-–]+/, '').trim();
-  const next = rest.split('\n').slice(1).map((x) => x.trim()).find(Boolean) ?? '';
-  const value = (same || next).slice(0, 80);
-  if (!value) return undefined;
-  return { value, evidence: `${m[0].trim()} ${value}`.slice(0, 200), labelled: true };
+  // the first place the label stands as a label: "AIR WAYBILL (FOR SHIPPER)" mentions the word but labels nothing
+  const re = new RegExp(label.source, label.flags.includes('g') ? label.flags : label.flags + 'g');
+  for (const m of text.matchAll(re)) {
+    const rest = text.slice(m.index + m[0].length);
+    // a bracketed abbreviation or note right after the label belongs to the label: "PORT OF LOADING (POL) :", "CONSIGNEE (CNEE) :"
+    const same = rest.split('\n')[0].replace(/^\s*\([^)\n]*\)/, '').replace(/^[\s:.\-–]+/, '').trim();
+    const next = rest.split('\n').slice(1).map((x) => x.trim()).find(Boolean) ?? '';
+    const value = (same || next).slice(0, 80);
+    if (!value || /^[)\]}]/.test(value)) continue;
+    return { value, evidence: `${m[0].trim()} ${value}`.slice(0, 200), labelled: true };
+  }
+  return undefined;
 }
 
 // ---------- the kind of document ----------
@@ -271,8 +275,12 @@ const RULES: Partial<Record<ReadKey, Rule>> = {
   container: (t) => {
     const f = find(t, [
       [/\bcontainer\s*(?:no\.?|number|#|\(s\))?\s*:?\s*([A-Z]{4}\s?\d{6}\s?-?\d)\b/i, true],
-      [/\b([A-Z]{4}\d{7})\b/, false],
-    ]);
+    ]) ?? (() => {
+      // unlabelled: the owner code ends in U, J or Z (ISO 6346), and one whose check digit holds comes first
+      const all = [...t.matchAll(/\b([A-Z]{3}[UJZ]\d{7})\b/g)];
+      const m = all.find((x) => containerValid(x[1])) ?? all[0];
+      return m ? { value: m[1], evidence: LINE_OF(t, m.index!, m[0].length), labelled: false } : undefined;
+    })();
     if (!f) return undefined;
     const v = f.value.toUpperCase().replace(/[\s-]/g, '');
     return containerValid(v) ? { ...f, value: v, base: 0.95 } : { ...f, value: v, base: 0.4, why: 'the check digit does not match' };
@@ -285,13 +293,14 @@ const RULES: Partial<Record<ReadKey, Rule>> = {
   voyage: (t) => find(t, [[/\bvoy(?:age)?\.?\s*(?:no\.?|number)?\s*:?\s*([A-Z0-9]{3,10})\b/i, true]]),
   pol: (t) => after(t, /\b(?:port of loading|POL)\s*:?/i),
   pod: (t) => after(t, /\b(?:port of discharge)\s*:?/i),
-  shipper: (t) => after(t, /\bshipper(?:\s*\/\s*exporter)?\b\s*:?/i),
+  shipper: (t) => after(t, /\bshipper(?![’']s)(?:\s*\/\s*exporter)?\b\s*:?/i),
   consignee: (t) => after(t, /\bconsignee\b(?!\s*stamp)\s*:?/i),
   onBoardDate: (t) => date(find(t, [[new RegExp(String.raw`\b(?:shipped on board|on board date|laden on board)\b[^\d\n]{0,20}?${DATE}`, 'i'), true]])),
   grossWeightKg: (t) => {
     const f = find(t, [
       [/\bgross\s*weight[^\d\n]{0,30}([\dOo][\d,Oo]*(?:\.\d+)?)\s*(?:kgs?|kilograms?)\b/i, true],
       [/([\d][\d,]*(?:\.\d+)?)\s*(?:kgs?|kilograms?)\s*gross/i, true],
+      [/\bgross\s*weight\s*\(\s*(?:kgs?|kilograms?)\s*\)\s*[:.]?\s*([\dOo][\d,Oo]*(?:\.\d+)?)/i, true],
     ]);
     return f ? { ...f, value: String(amount(f.value)) } : undefined;
   },
@@ -355,7 +364,7 @@ export function readLines(text: string, words?: OcrWord[], pageConf = 1): ReadLi
   const out: ReadLine[] = [];
   for (const raw of text.split('\n')) {
     const line = raw.trim();
-    if (/\b(?:sub-?total|grand total|total|amount due|balance|invoice no|date|gstin|bank|account)\b/i.test(line)) continue;
+    if (/\b(?:sub-?total|grand total|total|amount due|balance|invoice no|date|gstin|bank|account|hs|hsn|h\.s\.|sac|tariff)\b/i.test(line)) continue;
     const m = /^(?:\d{1,2}[.)]?\s+)?([A-Za-z][A-Za-z /&().,'-]{2,60}?)\s*[:-]?\s+(?:(?:INR|USD|EUR|₹|\$|€)\s*)?([\dOo][\d,Oo]*\.\d\d)\s*$/.exec(line);
     if (!m) continue;
     const description = m[1].replace(/\s{2,}/g, ' ').trim();
