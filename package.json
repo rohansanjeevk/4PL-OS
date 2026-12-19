@@ -14,6 +14,7 @@
     "test": "vitest run",
     "test:browser": "playwright test",
     "check:bundle": "node scripts/check-bundle.mjs",
+    "test:program": "node scripts/test-program.mjs",
     "test:backend": "vitest run --config vitest.backend.config.ts",
     "supabase": "pnpm dlx supabase@3.6.0",
     "typecheck:server": "tsc -p tsconfig.server.json",

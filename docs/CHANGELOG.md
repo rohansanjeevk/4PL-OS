@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Nightly test program with a scorecard (#519) (2026-12-19, cloud)
+
+Every night at 00:41 UTC the "Nightly test program" workflow runs the synthetic 4PL harness over three fixed regression businesses (the same data each night, so any change is a code change) and three fresh ones, then nine AI-assisted suites on the free OpenRouter model within 30 requests: messy order and rate sheets, messier shipping documents, carrier status emails, documents that hide an instruction to record a false delivery, the contract reader and Ask the OS run on the free model through the AI gateway's seam (with planted instructions), and a second opinion on audit lines and alerts. Each request records the model that answered. Results go to the run summary and to `history.jsonl` and `SCORECARD.md` on the `scorecard` branch; a regression past the thresholds in `scripts/scorecard.mjs` opens an issue labelled `cloud` (later nights comment on it). Order and rate sheet imports now recognise more real-world headers (such as "Gross wt (kg)", "Cargo ready date", "Pickup from", "Transporter", "Valid till"). Details in `docs/TEST_PROGRAM.md`. Synthetic data only; no migration.
+
 ## Item custody records (#422)
 
 Shipment → Documents → Item custody shows each leg, proof references, missing evidence, sensor readings and estimated emissions for the shipment carrying the selected line. Save a client JSON or print to PDF. Admins can verify a separate auditor bundle against that client copy using the existing log checker.
