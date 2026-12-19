@@ -240,6 +240,16 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+## Sea route table (`src/assets/seakm.ts`, `src/assets/seapaths.ts`, made by `scripts/gen-searoutes.mjs`, #446)
+
+Sailing distances and simplified paths between 52 ports, computed offline on the maritime network of Eurostat SeaRoute
+(https://github.com/eurostat/searoute, European Union Public Licence 1.2), which is based on Oak Ridge National
+Laboratory's CTA Transportation Network Group Global Shipping Lane Network. The network was read from the densified
+copy in the searoute-js package 0.1.0 (MIT, https://github.com/johnx25bd/searoute). The network itself is not in this
+repository or the app: only the distances and paths computed from it, straightened against Natural Earth 1:110m land
+(public domain). The README of searoute-js says its routes are for realistic-looking maps, "not for routing purposes";
+here they give planning distances for emissions and the globe, never navigation.
+
 ## Natural Earth (via world-atlas 2.0.2)
 
 The lanes map basemap (src/assets/basemap.ts, made by scripts/gen-basemap.mjs) is Natural Earth 1:110m land and
