@@ -1,3 +1,4 @@
+import { TenderAnalysis, TenderLimits } from './TenderAnalysis';
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, MODE_LABEL, PARTIES, PARTY } from '@/kernel/ref';
@@ -147,9 +148,9 @@ function TenderDetail({ r }: { r: RfqState }) {
         const key = `${pid}|${lane.key}`;
         if (!cache.has(key)) cache.set(key, carrierPerf(ships, pid, lane, since));
         return cache.get(key)!;
-      }, k.rateCards),
+      }, k.rateCards, k.now),
     );
-  }, [r, ships, since, k.rateCards]);
+  }, [r, ships, since, k.rateCards, k.now]);
   const [shares, setShares] = useState<Record<string, number>>({});
   const [note, setNote] = useState('');
   const [errors, setErrors] = useState<string[]>([]);
@@ -179,6 +180,7 @@ function TenderDetail({ r }: { r: RfqState }) {
         </div>
       )}
       {r.status === 'cancelled' && r.cancelled && <div className="border-b border-line bg-panel px-5 py-2 text-[12.5px] text-muted">Cancelled {day(r.cancelled.at)} by {k.nameOf(r.cancelled.by)}: {r.cancelled.reason}</div>}
+      {open && <TenderLimits key={JSON.stringify([r.id, r.counterLimits])} tender={r} />}
       {rankings.map((lr) => (
         <LaneTable key={lr.lane.key} r={r} lr={lr} shares={shares} setShares={setShares} open={open} />
       ))}
@@ -286,6 +288,7 @@ function LaneTable({ r, lr, shares, setShares, open }: { r: RfqState; lr: LaneRa
               })}
             </tbody>
           </table>
+          {open && <TenderAnalysis key={r.id} ranking={lr} tender={r} />}
           {open && (
             <p className="mt-1.5 text-[12px] text-muted">
               Suggested split, a month (estimate): {inr(lr.suggested.priceInr)} quoted plus about {inr(lr.suggested.lateInr)} of lateness, covering {pct(lr.suggested.covered)} of the volume. Picking on price alone: {inr(lr.cheapest.priceInr)} plus about {inr(lr.cheapest.lateInr)} of lateness{saving > 1 ? `, so the suggested split is expected to save about ${inr(saving)} a month` : ''}.

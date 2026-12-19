@@ -73,7 +73,16 @@ export interface Award {
   bidId: string;
   share: number; // 0..1 of the lane's volume
 }
+export interface CounterLimits {
+  stepPct: number;
+  maxPct: number;
+}
+export const DEFAULT_COUNTER: CounterLimits = { stepPct: 2, maxPct: 5 };
+export const validCounter = (v: CounterLimits) =>
+  !!v && Number.isFinite(v.stepPct) && Number.isFinite(v.maxPct) && v.stepPct >= 0 && v.stepPct <= v.maxPct && v.maxPct < 100;
+
 export type RfqEvent =
+  | { type: 'RFQ_COUNTER_LIMITS_SET'; rfqId: string; limits: CounterLimits }
   | { type: 'RFQ_OPENED'; rfq: Rfq }
   | { type: 'RFQ_BID'; bid: Bid }
   | { type: 'RFQ_BID_WITHDRAWN'; rfqId: string; bidId: string }
@@ -87,6 +96,7 @@ export interface BidState extends Bid {
   revisions: number;
 }
 export interface RfqState extends Rfq {
+  counterLimits?: CounterLimits;
   openedBy: string;
   openedAt: number;
   bids: BidState[]; // the latest bid per carrier and lane
@@ -104,7 +114,12 @@ export function projectRfqs(events: KernelEvent[]): Map<string, RfqState> {
     switch (e.type) {
       case 'RFQ_OPENED': {
         const r = (e as Ev<'RFQ_OPENED'>).rfq;
-        if (!out.has(r.id)) out.set(r.id, { ...r, openedBy: e.actor, openedAt: e.recordedAt, bids: [], status: 'open' });
+        if (!out.has(r.id)) out.set(r.id, { ...r, counterLimits: undefined, openedBy: e.actor, openedAt: e.recordedAt, bids: [], status: 'open' });
+        break;
+      }
+      case 'RFQ_COUNTER_LIMITS_SET': {
+        const r = out.get(e.rfqId);
+        if (r?.status === 'open' && validCounter(e.limits)) r.counterLimits = { ...e.limits };
         break;
       }
       case 'RFQ_BID': {
@@ -251,7 +266,7 @@ function fill(rows: { maxShare: number }[]): number[] {
   });
 }
 
-export function rankLane(r: Pick<Rfq, 'lateCostPerDayInr' | 'maxShare'>, lane: RfqLane, bids: BidState[], perfOf: (partyId: string) => Perf, cards: Map<string, CardState>): LaneRanking {
+export function rankLane(r: Pick<Rfq, 'lateCostPerDayInr' | 'maxShare'>, lane: RfqLane, bids: BidState[], perfOf: (partyId: string) => Perf, cards: Map<string, CardState>, at?: number): LaneRanking {
   const mine = bids.filter((b) => b.laneKey === lane.key);
   const perfs = mine.map((b) => perfOf(b.partyId));
   const avg = modeAverage(perfs);
@@ -264,7 +279,9 @@ export function rankLane(r: Pick<Rfq, 'lateCostPerDayInr' | 'maxShare'>, lane: R
     const hi = known ? perf.hi : avg.hi;
     const priceInr = conv(bid.rate, bid.ccy, 'INR') * lane.units;
     const cur = cards.get(`rc:${bid.partyId}:${lane.from}:${lane.to}`);
-    const cr = cardRate(cur, lane.equipment);
+    const comparable = cur && cur.mode === lane.mode && cur.basis === lane.basis &&
+      (at == null || (cur.validFrom <= at && at <= cur.validTo));
+    const cr = comparable ? cardRate(cur, lane.equipment) : null;
     const lateDays = p * dl;
     const lateInr = lateDays * r.lateCostPerDayInr;
     return {
