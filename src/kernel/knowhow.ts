@@ -25,6 +25,7 @@ import { medianRange, wilson } from './metrics';
 import { creditTo, isPractice, practiceName, PRACTICE_TEAM } from './workload';
 import { evtId, hash } from './ids';
 import { REASON_LABEL } from './precedent';
+import { consented, projectSharing } from './datasharing';
 
 const H = 36e5;
 
@@ -718,11 +719,11 @@ export function knowHowLessons(reviews: Reviews): KnowHowLesson[] {
     }));
 }
 /**
- * Whether a published playbook may go beyond the team. Always false until the data-sharing agreement (#545) is on
- * main: that slice should make this true only while the team's agreement includes "lessons and playbooks".
+ * Whether a published playbook may go beyond the team: only while the team's data-sharing agreement (#545) includes
+ * "lessons and playbooks", consented under the terms in force, at `at` (the wall clock: consent is a real-world act).
  */
-export function sharingAllowed(_events: readonly { type: string }[]): boolean {
-  return false;
+export function sharingAllowed(events: readonly { type: string }[], at = Date.now()): boolean {
+  return consented(projectSharing(events as readonly KernelEvent[]), 'lessons', at);
 }
 
 // ---------- AI wording (with the rule wording as the fallback) ----------

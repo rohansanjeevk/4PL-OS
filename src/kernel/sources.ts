@@ -10,6 +10,7 @@ import { laneBook, type LaneBook } from './lanes';
 import { logMarket, type MarketProvider } from './market';
 import { manualCostInputs, type CostInputFeed } from './shouldcost';
 import type { WeatherWarning } from './weather';
+import type { SharingBatch } from './datasharing';
 
 /** Journeys from the wider network (beyond the shipments tracked in this store), as known at a moment. */
 export interface NetworkFeed {
@@ -44,6 +45,25 @@ const noWeatherFeed: WeatherFeed = {
   load: async () => [],
 };
 
+/**
+ * Where the rows a team agreed to share go (#545). The page works out the consented, anonymised rows
+ * (`handOff` in datasharing.ts, live workspace only); a provider hands them to the pooled data store (#546).
+ * Off in the artifact and until the store exists: nothing calls `send` while `enabled` is false.
+ */
+export interface SharingSink {
+  id: string;
+  label: string;
+  enabled: boolean;
+  /** hand over one use's rows; returns how many the store accepted */
+  send(batch: SharingBatch): Promise<{ accepted: number }>;
+}
+const noSharing: SharingSink = {
+  id: 'none',
+  label: 'Nothing is sent: the pooled data store is not connected yet',
+  enabled: false,
+  send: async () => ({ accepted: 0 }),
+};
+
 const simulatedNetwork: NetworkFeed = {
   id: 'sim-network',
   label: 'Simulated network panel',
@@ -69,6 +89,8 @@ export const sources: {
   costInputs: CostInputFeed;
   /** weather warnings from a feed (#418): none today, switched off; warnings are typed in or imported from a sheet */
   weather: WeatherFeed;
+  /** where consented, anonymised rows go (#545): nowhere today; the pooled data store (#546) plugs in here */
+  sharing: SharingSink;
 } = {
   network: simulatedNetwork,
   truth: LIVE_WORLD,
@@ -78,6 +100,7 @@ export const sources: {
   market: [logMarket],
   costInputs: manualCostInputs,
   weather: noWeatherFeed,
+  sharing: noSharing,
 };
 
 export type SourceKind = 'simulated' | 'manual' | 'ai' | 'connected';
@@ -110,6 +133,7 @@ export const SOURCE_MAP: SourceRow[] = [
   { area: 'Item package sizes', feeds: 'Load plans, 3D loading, carton labels, container choice, network design', today: 'The product master (Network → Master data → Items), typed in or imported from a sheet; a guess by type of goods where an item has no size, marked as an assumption. Sandbox: the simulator\'s sample sizes too', kind: 'manual', production: 'The client\'s item master or WMS export', seam: 'kernel/product.ts: PRODUCT_SET, PRODUCTS_IMPORTED, PRODUCT_CATEGORY_SET; packOf in loading.ts' },
   { area: 'Diesel prices and tolls', feeds: 'Fuel clauses in freight audit, the should-cost estimate on rate cards and tenders', today: 'Typed in or imported from a sheet by an admin: one diesel price a week (and, for the estimate, a place\'s own price), tolls per lane and truck with the day they were checked. No feed: the official pages (PPAC, NHAI) state no terms for automated reuse', kind: 'manual', production: 'An official diesel or toll feed, only if its terms allow automated use', seam: 'kernel/sources.ts → sources.costInputs (DIESEL_PRICE_SET and TOLLS_SET events)' },
   { area: 'Weather warnings', feeds: 'Disruption radar (warned ahead), lanes, Twin stress test', today: 'Typed in or imported from a sheet by the team (Radar → Weather warned ahead); practice warnings in the sandbox only', kind: 'manual', production: 'A forecast or warning feed run by the scheduled worker (IMD district warnings, Open-Meteo), switched on by the owner', seam: 'kernel/sources.ts → sources.weather (WeatherFeed, off); WEATHER_WARNING_SET events' },
+  { area: 'Shared data (outgoing)', feeds: 'Pooled benchmarks, marketplace, models, lessons (later, #546)', today: 'Nothing leaves the team. An admin can record consent per use and see the anonymised rows that would be shared (Sim & data → Data sharing)', kind: 'manual', production: 'The pooled data store, which receives only consented, anonymised rows from the live workspace', seam: 'kernel/sources.ts → sources.sharing (SharingSink, off); DATA_SHARING_SET events; handOff in kernel/datasharing.ts' },
   { area: 'AI', feeds: 'Extraction, drafting, Evolution, briefs', today: 'Claude through the artifact’s built-in connection (each viewer’s own usage)', kind: 'ai', production: 'Claude API from a backend, with keys, budgets and audit held server-side', seam: 'kernel/ai.ts → sampleJson() and friends' },
   { area: 'Storage', feeds: 'The event log', today: 'Artifact database (25,000-document cap) or this browser', kind: 'connected', production: 'An event store (Postgres or Kafka-backed) behind the same Backend interface', seam: 'kernel/store.ts → Backend' },
 ];

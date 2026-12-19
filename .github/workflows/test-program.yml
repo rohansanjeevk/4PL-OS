@@ -2,9 +2,10 @@
 # Each night it runs the synthetic 4PL harness over three fixed regression businesses (the same data every night, so a
 # change in a figure is a change in the code) and three fresh ones, then the AI-assisted tests on a free OpenRouter
 # model: messy order and rate sheets, messier documents, carrier status emails, documents with hidden instructions,
-# the contract reader and Ask the OS on the free model, and a second opinion on audit lines and alerts. At most 30
-# requests a night (the free key allows 50 a day), and it runs at 00:41 UTC (6:11 AM IST), early in the key's day,
-# so most of the rest of the day's allowance is left for daytime use.
+# the contract reader and Ask the OS on the free model, and a second opinion on audit lines and alerts. At most 100
+# requests a night (the key has bought credit, so free models allow it 1,000 a day; checked 2026-12-20 with the
+# "OpenRouter free model" workflow), and it runs at 00:41 UTC (6:11 AM IST), early in the key's day, so most of the
+# rest of the day's allowance is left for daytime use. The free model is for testing only, never for product work.
 #
 # The results go to the run's summary, to history.jsonl and SCORECARD.md on the `scorecard` branch, and when a
 # figure gets worse past the thresholds in scripts/scorecard.mjs, to an issue labelled "cloud" (one open issue at a
@@ -27,9 +28,9 @@ on:
         options: ['on', 'off']
         default: 'on'
       budget:
-        description: Most OpenRouter requests for this run (40 at most)
+        description: Most OpenRouter requests for this run (200 at most)
         required: false
-        default: '30'
+        default: '100'
       fresh:
         description: Fresh businesses to generate (10 at most)
         required: false
@@ -51,7 +52,7 @@ jobs:
   run:
     name: Run the tests
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     permissions:
       contents: read
     steps:

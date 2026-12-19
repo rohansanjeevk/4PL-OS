@@ -16,6 +16,7 @@ import { SensorLimitsEditor } from './Sensors';
 import { LatenessEditor } from './LatenessEditor';
 import type { MilestoneCode } from '@/kernel/types';
 import { rel } from './format';
+import { DataSharing, Later } from './screens';
 
 const CAP = 25_000;
 
@@ -228,6 +229,10 @@ export function SimData() {
           </table>
         </section>
       </div>
+
+      <Later>
+        <DataSharing />
+      </Later>
       <section className="border-t border-line bg-bg p-5">
         <h2 className={h2}>Data sources: what feeds the OS today, and what replaces it in production</h2>
         <p className="mt-1 max-w-[90ch] text-[12.5px] text-muted">Every input arrives through a named seam in the code. Going to production means swapping the provider behind a seam; the apps on top do not change.</p>

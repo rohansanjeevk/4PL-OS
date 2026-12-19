@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Nightly test program: request budget for the paid-up key (2026-12-20, code)
+
+The OpenRouter key has bought credit, so free models allow it 1,000 requests a day, not 50. The nightly budget goes from 30 to 100 requests (most 200), and the job limit from 45 to 60 minutes (#530 item 3). The OpenRouter check workflow now also prints the key's `free_model_daily_requests` (used, limit, remaining) and never the key. Free models stay on testing only.
+
 ## Licence: Apache 2.0 (2026-12-19, code)
 
 The repository is licensed under the Apache License 2.0, copyright 2026 Rohan Kamalia: `LICENSE` (the standard text), `NOTICE`, and `"license": "Apache-2.0"` in `package.json`.
@@ -14,9 +18,13 @@ Four new Academy tracks, 19 lessons, each opening with why it matters in plain w
 
 The nightly test run found sheets the importers could not read. Order sheets now recognise "Delivery deadline" and "Deadline" for the required date, and "Desc" for the description. Rate sheets recognise "Orig", "Destn", "Dest" and "Veh Type". "Party" is still left to the person's mapping, since it can mean the carrier. A new check makes sure no header name maps to two fields in one sheet kind. Tests: `tests/logic/sheettest.ts`.
 
+## Data-sharing agreement with a preview of what is shared (#545) (2026-12-19, artifact)
+
+Sim & data → Data sharing. An admin switches each of four uses on or off: pooled rate benchmarks, marketplace matching, training models, lessons and playbooks. Each use states what is shared, how it is anonymised and what is never shared, under terms version 1.0. Each change is an admin-only `DATA_SHARING_SET` event and takes effect when it is recorded, so switching a use off stops sharing for it from then. Consent given to older terms counts for nothing until an admin agrees again. The preview shows the rows each use would share. Lanes appear as regions, never places, by ISO week. Prices are rounded to two significant figures and the rest are counts and rounded medians. There are no client or carrier names, references, people, free text, documents or margins. A group is shared only with at least 3 records from 2 clients and no client above 75%. The plan line says 4PL OS is free for now. Nothing is sent: rows go only through the new `sources.sharing` seam, which is off, and only from the live workspace. The pooled store is #546. New `kernel/datasharing.ts`, `ui/DataSharing.tsx` (lazy), `tests/logic/datasharingtest.ts`, `tests/browser/datasharing.spec.ts`.
+
 ## Academy: hands-on lessons with checked steps, progress and badges (#542) (2026-12-19, artifact session)
 
-Closes #542. An **Academy**, opened from the top bar (route `#academy`) and from the end of the "Running the day"
+Published artifact version: `1797705913-322d` (with #547). Closes #542. An **Academy**, opened from the top bar (route `#academy`) and from the end of the "Running the day"
 tour: tracks of lessons, each opening with why it matters in plain words, then short hands-on steps with a hint and
 "Show me" (opens the screen, the practice shipment or its exception, and rings the control, reusing the guide's
 pointing). A step ticks only when a check over what the learner really did since the lesson began passes, or when
@@ -27,9 +35,11 @@ ticks, time taken, a badge per track, and the team's progress for admins. A glos
 words, linked from lesson text. First track "First day": find a shipment, read its timeline, resolve an exception,
 send the client an update for approval. Lessons run only in the sandbox. The engine is `kernel/academy.ts`, the
 content `kernel/lessons/`, the format in ARCHITECTURE "Academy lessons". Tests `academytest.ts`, `academy.spec.ts`.
+
 ## Learning from experienced users: playbook drafts reviewed before publishing (#547) (2026-12-19, artifact session)
 
 New pure `kernel/knowhow.ts` mines the event log for handled cases: resolved exceptions per rule (actions in order and by whom: acknowledged, playbook steps, notes, hand-offs, escalations, recovery moves with their cost, client notices; time to resolve; reopened, escalated), invoice disputes and claims. Experienced colleagues are those with at least 10 resolved cases and a 95% range of good outcomes starting at 70% or more; each kind of case compares them with everyone else, with case counts and ranges. Where at least 5 of their good cases share the same steps, the steps become a draft playbook worded by rules (Claude may reword it; the rewording is kept only with the same steps and no new figures). My work gains "Playbook drafts" (admins: evidence, edit, credit by name or anonymous, publish, set aside, withdraw) and "Learned from my work" (each person, with the opt-out). Published steps appear in the exception's playbook beside the built-in steps, and are offered as lessons for the Academy (#542). Playbooks stay within the team until the data-sharing agreement (#545) allows more. In the sandbox, "Fill in practice handling" records how six practice colleagues plausibly worked past exceptions, so drafts appear for four rules; every screen says this evidence is simulated.
+
 ## Road networks for the big markets: the scripts and the loader (#548, part 1) (2026-12-19, artifact session)
 
 Part of #548. Road distances can now come from one file per market: India, the Gulf states, Japan, Southeast Asia,
@@ -49,6 +59,7 @@ From the security review (`docs/security/testing-2026-12.md`). Rules the page al
 ## News to check: World pulse into the radar and the twin (#538) (2026-12-19, code)
 
 The Radar gains **News to check**: stories GDELT found at watched places, each a lead until a person confirms or dismisses it. Confirming asks what kind of disruption it is (strike, blockade, weather, closure or other) and how long a delay to assume, with defaults per kind, and records `NEWS_STORY_REVIEWED`. A confirmed story runs in Twin → Stress test under "From the news" as a scenario on its own dates, with the delay stated as the person's assumption, not measured. Claude can group the reports into stories first where AI is available; otherwise they are grouped by shared headline words. Internal only. `ui/NewsCheck.tsx`, `newsDef`, `projectReviews`, `storiesFromAi`, `groupNewsAi`; test `newsradartest.ts`.
+
 ## Routed road km everywhere road distance is used (#536) (2026-12-19, artifact session)
 
 Published artifact version: `1797702923-217c`. Closes #536. Follow-up to #458. `km()` in `kernel/samplelanes.ts`, which the simulator and everything reading
@@ -62,6 +73,7 @@ the longer, real distances. Test `roadkmtest.ts`.
 ## World pulse: GDELT news on the Globe (#534) (2026-12-19, code)
 
 The Globe gains a **World pulse** layer: each place with GDELT matches in the last 7 days gets a turning reticle and a light beam (taller with more news, faster and brighter on an attention spike). Pulsing rings stay for radar incidents. The radar panel lists the places, their stories (grouped by rules, with sources and links, marked as leads to check) and news tone per carrier. A switch turns the layer off. Still when motion is reduced. In the sandbox it says the news is real and the places are practice data. Internal only. `ui/GlobeNews.tsx`, `newsByPlace`, scene `setNews`; tests `gdelttest.ts`, `worldpulse.spec.ts`.
+
 ## Real GDELT matches in the sandbox (#532) (2026-12-19, code)
 
 The worker's GDELT scan also watches each team's sandbox network: the simulator's built-in sample places and carriers. The real matches go into the sandbox (events without `ws`). The scan record stays in the live log, so the 6-hour cadence and the monthly cap hold for a team with no live network yet. The news is real; only the watch list is sample data. No extra bytes. `GDELT_SANDBOX=off` turns it off. No screen yet. Needs a worker redeploy.
@@ -69,6 +81,7 @@ The worker's GDELT scan also watches each team's sandbox network: the simulator'
 ## Webhooks to clients' systems (#383) (2026-12-19, code)
 
 Closes #383. Clients wanted milestones and proof of delivery in their own systems, not on a page. An admin now adds a client's https address and what it receives (steps, arrival changes, lateness raised and cleared, proof of delivery) and gets a signing secret once. Steps and proof-of-delivery uploads are queued by a trigger on the client-safe copy; the worker queues arrival changes past the mode's grace and lateness as facts only, and sends signed JSON (HMAC-SHA256 over time and body), never following redirects, with waits of 1 min to 12 h, 6 attempts per delivery, a pause after 10 failures in a row (a `WEBHOOK_PAUSED` event, shown in the admins' bell) and a log of every attempt. Migration `20261219040000_webhooks.sql`. **The worker needs redeploying** before anything is sent. Tests: `tests/logic/webhookstest.ts`, `tests/backend/webhooks.test.ts`.
+
 ## Road network for road distances (#458) (2026-12-19, artifact session)
 
 Published artifact version: `1797700969-a449`. Closes #458. India's motorways, trunk, primary and secondary roads from OpenStreetMap (Geofabrik extract of 18 December,
@@ -93,9 +106,11 @@ A new Security workflow runs on every pull request, on main and weekly: a secret
 ## Security and certification evidence pack (#487, part 2) (2026-12-19, cloud)
 
 `docs/security/` holds the security overview, a data map, the sub-processor list, a control matrix mapping SOC 2 criteria and ISO 27001 Annex A to what exists in the repo, draft policies (access control, incident response, vulnerability management, change management, secure development, backup and recovery, vendors, retention, acceptable use), a DPDP data processing agreement and privacy notice marked as drafts for a lawyer, answers to a typical security questionnaire, a certification roadmap that lists what needs an outside auditor, a penetration tester or the owner, and a note of the December security testing. Every control cites the file that implements it; anything unchecked is marked "to confirm".
+
 ## Product master: real package sizes, with a guess by type of goods where missing (#462) (2026-12-19, artifact)
 
 Network → Master data → **Items**. Each item's package type, outside size, gross weight, units per package, stacking, this side up and fragile, typed in or imported from Excel (sheet kind `products`, every row checked: half a size, unknown type of goods, out-of-range values, yes/no that is neither, a second row for one SKU), written as events (`PRODUCT_SET`, `PRODUCTS_IMPORTED` in batches of 200) and projected by `projectProducts` (`kernel/product.ts`). Types of goods (`PRODUCT_CATEGORY_SET`, admin only) give a density and a package where an item has no size; five starting types, labelled assumptions. `packOf(sku, master?)` falls back in order: the item's own size, the simulator's sample sizes (sandbox only), the type of goods' guess, the standard pallet. Load plans, the 3D view (handling rules from the master win), carton labels, container choice and load securing read it; every plan lists the items packed on a guess and which guess (`PackingPlan.assumed`, "Items packed on a guess" table). Network design reads an item's own density or its type's for a shipment with a weight and no volume, and says how many flows rest on the assumed 250 kg per cbm. A row in the Data sources table. Tests: `productmastertest`, `productmaster.spec.ts`.
+
 ## Nightly test program with a scorecard (#519) (2026-12-19, cloud)
 
 Every night at 00:41 UTC the "Nightly test program" workflow runs the synthetic 4PL harness over three fixed regression businesses (the same data each night, so any change is a code change) and three fresh ones, then nine AI-assisted suites on the free OpenRouter model within 30 requests: messy order and rate sheets, messier shipping documents, carrier status emails, documents that hide an instruction to record a false delivery, the contract reader and Ask the OS run on the free model through the AI gateway's seam (with planted instructions), and a second opinion on audit lines and alerts. Each request records the model that answered. Results go to the run summary and to `history.jsonl` and `SCORECARD.md` on the `scorecard` branch; a regression past the thresholds in `scripts/scorecard.mjs` opens an issue labelled `cloud` (later nights comment on it). Order and rate sheet imports now recognise more real-world headers (such as "Gross wt (kg)", "Cargo ready date", "Pickup from", "Transporter", "Valid till"). Details in `docs/TEST_PROGRAM.md`. Synthetic data only; no migration.
