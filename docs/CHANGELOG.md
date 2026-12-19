@@ -2,6 +2,17 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Driver link that works offline (#391) (2026-12-19, artifact session)
+
+Closes #391. Standalone only. The driver's proof-of-delivery page (`pod.html`) registers a service worker
+(`public/pod-sw.js`, scope `/pod.html`) that keeps a copy of the page and serves it when there is no signal; the
+delivery details are kept on the phone with the link, so a link opened once opens again offline and the delivery can
+be recorded. The page says "Saved on this phone, sending when online" with the time the capture was taken, tries again
+when the phone comes online and every 30 seconds, and sends that time, not the time it arrives. The capture id made on
+the phone keeps a repeat from writing twice (#135). The page can be added to the home screen (`public/pod.webmanifest`)
+and then opens the last link. Browser test `podoffline.spec.ts` cuts the network, records, restores it, and sees one
+submit with the original time.
+
 ## Fuel surcharge and extra charges in contracts, audit and billing (#387) (2026-12-19, agent team)
 
 Closes #387. A rate card (Freight audit → Rate cards → Edit) can carry a **fuel clause**: base diesel price, the step in ₹ per litre and the percentage per step. Steps are whole steps; below the base there is no surcharge and no credit; the clause replaces a flat fuel charge on that card. **Diesel prices** (a new Freight audit tab) are one per week, a week starting Monday in India time, typed in or imported through the #317 spreadsheet importer (`DIESEL_PRICE_SET`). The card can also list **extra charges**: detention per hour past free hours (time on site from the dock's gate times, #129; the site's free time when the card gives none), loading, unloading, extra delivery stops (each stop after the first), toll, documentation or other, per shipment, per stop or per tonne. Freight audit works out the expected fuel line from the week the leg was picked up and the extras from our own events. With no diesel price for that week or no gate release, the line needs evidence rather than being flagged. A charge billed when nothing is due (detention inside free time) is flagged whatever the tolerance. A charge with no contract basis is flagged with what the card allows. A client contract (Clients → contract) can pass fuel, detention and the extras through: once the carrier invoice is approved, each accepted charge goes on the next client invoice at what the carrier billed, and is left out of the cost-plus base so it is not charged twice. No migration. `kernel/surcharges.ts`, `ui/CardTerms.tsx`, `ui/PassThrough.tsx`; tests `surchargetest.ts` and `surcharges.spec.ts`.
