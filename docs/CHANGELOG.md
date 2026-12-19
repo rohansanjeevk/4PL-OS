@@ -6,6 +6,10 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 The repository is licensed under the Apache License 2.0, copyright 2026 Rohan Kamalia: `LICENSE` (the standard text), `NOTICE`, and `"license": "Apache-2.0"` in `package.json`.
 
+## Narrated tours for every app, by role (#544) (2026-12-20, artifact)
+
+One short tour per app (17, in `ui/apptours.ts`), each opening the app, ringing the controls it talks about and saying what they are for in plain words, with glossary links. Tours of Tower, Shipments, Exceptions and Client updates end by offering the matching Academy lesson; the rest offer the Academy. "Start here" (in the guided demo and at the top of the Academy) asks the person's role, operations, finance, management or admin, and orders the app tours, the tours by area and the Academy's tracks for it (`kernel/tourroles.ts`). The choice is a new event, `TOUR_ROLE_SET`, with a copy in this browser for viewers. The Academy lists the app tours and opens the guide at any of them. Tests: `tests/logic/apptourstest.ts` (every screen in `screens.tsx` has a tour, every target and tab is in that app's code, glossary links, role order) and `tests/browser/apptours.spec.ts` (walks every app tour).
+
 ## More header names for order and rate sheets (#530, part) (2026-12-19, code)
 
 The nightly test run found sheets the importers could not read. Order sheets now recognise "Delivery deadline" and "Deadline" for the required date, and "Desc" for the description. Rate sheets recognise "Orig", "Destn", "Dest" and "Veh Type". "Party" is still left to the person's mapping, since it can mean the carrier. A new check makes sure no header name maps to two fields in one sheet kind. Tests: `tests/logic/sheettest.ts`.

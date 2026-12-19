@@ -9,6 +9,9 @@ import { GLOSSARY } from '@/kernel/glossary';
 import { useUi } from './Shell';
 import { Btn, cx } from './bits';
 import { Terms } from './Terms';
+import { orderApps, orderTracks, TOUR_ROLES } from '@/kernel/tourroles';
+import { APP_TOURS } from './apptours';
+import { StartHere, useTourRole } from './StartHere';
 
 const mins = (ms: number) => (ms < 60_000 ? 'under 1 min' : `${Math.round(ms / 60_000)} min`);
 const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -35,6 +38,10 @@ export function Academy() {
   const [q, setQ] = useState('');
   const mine = k.lessons.get(k.me);
   const team = useMemo(() => teamProgress(k.lessons, TRACKS), [k.lessons]);
+  const [role, setRole] = useTourRole();
+  const tracks = orderTracks(TRACKS, role);
+  const appTours = orderApps(APP_TOURS, role);
+  const roleLabel = TOUR_ROLES.find((r) => r.id === role)?.label;
   const terms = GLOSSARY.filter((t) => !q.trim() || [t.term, ...(t.aka ?? []), t.plain].some((x) => x.toLowerCase().includes(q.trim().toLowerCase())));
 
   return (
@@ -55,10 +62,25 @@ export function Academy() {
           )}
         </header>
 
+        <div className="space-y-2">
+          <StartHere role={role} onPick={(r) => void setRole(r).catch(() => undefined)} />
+          <section aria-label="Tours of each app">
+            <h2 className="text-[13px] font-semibold">Tours of each app{roleLabel ? `, in order for ${roleLabel.toLowerCase()}` : ''}</h2>
+            <p className="text-[12.5px] text-muted">A minute or two each: the guide opens the app, rings each control and says what it is for. Then practise it here.</p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {appTours.map((t) => (
+                <Btn key={t.id} kind="line" onClick={() => ui.openTour(t.id)} title={t.blurb}>
+                  {t.title}
+                </Btn>
+              ))}
+            </div>
+          </section>
+        </div>
+
         <section aria-label="Your badges">
           <h2 className="mb-1.5 text-[13px] font-semibold">Your badges</h2>
           <div className="flex flex-wrap gap-2">
-            {TRACKS.map((t) => (
+            {tracks.map((t) => (
               <Badge key={t.id} track={t} at={trackStanding(t, mine).badgeAt} />
             ))}
           </div>
@@ -66,7 +88,7 @@ export function Academy() {
 
         <section aria-label="Tracks" className="space-y-3">
           <h2 className="text-[13px] font-semibold">Tracks</h2>
-          {TRACKS.map((t) => {
+          {tracks.map((t) => {
             const st = trackStanding(t, mine);
             return (
               <article key={t.id} className="rounded-[5px] border border-line bg-raise" aria-label={`Track: ${t.title}`}>
