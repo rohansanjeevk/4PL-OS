@@ -155,6 +155,7 @@ export type KernelEvent =
   | (Base & import('./spend').SpendEvent)
   | (Base & import('./sqltables').QueryEvent)
   | (Base & import('./instructions').InstructionEvent)
+  | (Base & import('./sharedloads').SharedLoadEvent)
   | (Base & import('./scenario').ScenarioEvent)
   | (Base & import('./sensors').SensorEvent)
   | (Base & import('./overrides').OverrideEvent)

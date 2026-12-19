@@ -350,6 +350,7 @@ export interface OrderState extends Order {
   loadId?: string;
   shipmentId?: string;
   promisedAt?: number; // planned or predicted delivery
+  poolId?: string; // approved into a shared load with other clients' orders (#420, kernel/sharedloads.ts)
 }
 
 type Ev<T extends OrderEvent['type']> = Extract<KernelEvent, { type: T }>;
@@ -358,8 +359,17 @@ export function projectOrders(events: KernelEvent[], shipments: Map<string, Ship
   const orders = new Map<string, OrderState>();
   const loads = new Map<string, LoadState>();
   const tenders = new Map<string, TenderState>();
+  const pools = new Map<string, { orderIds: string[]; delivery: number }>(); // shared loads approved and not cancelled (#420)
   for (const e of events) {
     switch (e.type) {
+      case 'SHARED_LOAD_APPROVED': {
+        const p = (e as Extract<KernelEvent, { type: 'SHARED_LOAD_APPROVED' }>).pool;
+        if (p?.id && Array.isArray(p.orderIds) && !pools.has(p.id)) pools.set(p.id, { orderIds: p.orderIds, delivery: p.delivery });
+        break;
+      }
+      case 'SHARED_LOAD_CANCELLED':
+        pools.delete((e as Extract<KernelEvent, { type: 'SHARED_LOAD_CANCELLED' }>).poolId);
+        break;
       case 'ORDER_CREATED': {
         const o = (e as Ev<'ORDER_CREATED'>).order;
         orders.set(o.id, { ...o, createdAt: e.recordedAt, createdBy: e.actor, source: e.source, status: 'Open' });
@@ -468,6 +478,16 @@ export function projectOrders(events: KernelEvent[], shipments: Map<string, Ship
         o.shipmentId = s.id;
         o.status = s.actualDelivery ? 'Delivered' : s.legs.some((x) => x.milestones.some((m) => m.act != null)) ? 'In transit' : 'Booked';
       }
+    }
+  }
+  // a shared load holds its orders only while none of them is cancelled, in a load of its own or in an earlier pool
+  for (const [id, p] of pools) {
+    const os = p.orderIds.map((x) => orders.get(x));
+    if (os.length < 2 || os.some((o) => !o || o.status !== 'Open' || o.loadId || o.poolId)) continue;
+    for (const o of os as OrderState[]) {
+      o.status = 'Planned';
+      o.poolId = id;
+      o.promisedAt = p.delivery;
     }
   }
   return { orders, loads, tenders: [...tenders.values()] };

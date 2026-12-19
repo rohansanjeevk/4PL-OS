@@ -50,6 +50,8 @@ export interface ClientTerms extends ClockTerms {
   penalty?: { perDay?: number; perLate?: number; cap?: number }; // INR
   /** carrier charges billed on to the client at what the carrier billed (#387): fuel, detention, extras */
   passThrough?: ChargeCode[];
+  /** false: the client opted out of shared loads with other clients (#420); absent or true: it may be pooled */
+  sharedLoads?: boolean;
 }
 /** `evidence` ties a term (keyed as in TERM_KEYS) to the passage of the contract it was read from. */
 export type ClientContractEvent = { type: 'CLIENT_CONTRACT_SET'; clientId: string; terms: ClientTerms | null; evidence?: Record<string, string> };
@@ -87,6 +89,7 @@ export function cleanTerms(t: ClientTerms): ClientTerms {
   if (p.perDay || p.perLate) out.penalty = p; // a cap alone is not a penalty
   const pass = PASS_CODES.filter((c) => Array.isArray(t.passThrough) && t.passThrough.includes(c));
   if (pass.length) out.passThrough = pass;
+  if (typeof t.sharedLoads === 'boolean') out.sharedLoads = t.sharedLoads;
   return out;
 }
 export function projectContracts(events: { type: string; recordedAt: number; actor: string }[]): Map<string, ContractState> {
