@@ -143,6 +143,7 @@ export type KernelEvent =
   | (Base & import('./webhooks').WebhookEvent) // a client webhook paused by the worker after repeated failures (#383)
   | (Base & import('./allocation').AllocationEvent)
   | (Base & import('./carbonreport').EmissionsTargetEvent)
+  | (Base & import('./datasharing').SharingEvent) // the data-sharing agreement (#545), admin only
   | (Base & import('./electric').ElectricEvent)
   | (Base & import('./payables').PayEvent)
   | (Base & import('./tds').TdsEvent)

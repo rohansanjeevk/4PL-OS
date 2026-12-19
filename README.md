@@ -140,6 +140,7 @@ otherwise.
 | SLA settings and budget | Thresholds per mode, lane and client; how many late deliveries a client's target still allows this month |
 | Trade compliance | Denied-party screening with a hold a person clears, duty under trade agreements, Indian road papers |
 | Roles | Viewer, contributor and admin, with the actions only an admin may take |
+| Data sharing | Sim & data → Data sharing: an admin switches on, one by one, sharing anonymised data for pooled rate benchmarks, marketplace matching, training models and lessons, after reading what each shares and what never leaves (names, places, contacts, documents, margins) and seeing a preview of the exact rows; every change is in the log, others read it. Nothing is sent yet: the pooled store comes later. The discount for sharing applies once paid plans start (free for now) |
 
 ### Analytics
 
