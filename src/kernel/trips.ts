@@ -336,7 +336,7 @@ function exact(drops: Drop[], c: Ctx): Trip[] | null {
 /** Plan the trips for road orders leaving `origin`. Points hold the origin and every destination's position. */
 /** Plan trips. `routedKm`, when given, holds road km for pairs of place ids ("a|b", either order) found on the road
  * network (kernel/roads.ts); any pair missing from it is estimated as the straight line × 1.3. */
-export function planTrips(origin: string, orders: TripOrder[], points: TripPoint[], settings: TripSettings, trucks: TripTruck[] = TRIP_TRUCKS, routedKm?: Record<string, number>, routedNote?: string): TripPlan {
+export function planTrips(origin: string, orders: TripOrder[], points: TripPoint[], settings: TripSettings, trucks: TripTruck[] = TRIP_TRUCKS, routedKm?: Record<string, number>, routedNote?: string, estimatedNote?: string): TripPlan {
   const pts = new Map(points.map((p) => [p.id, p]));
   const o = pts.get(origin);
   if (!o) throw new Error(`No position for ${origin}.`);
@@ -389,7 +389,7 @@ export function planTrips(origin: string, orders: TripOrder[], points: TripPoint
       estimated: used.estimated.size,
       note: used.routed.size
         ? `${routedNote ?? 'Road km routed on the road network'}${used.estimated.size ? `; ${used.estimated.size} pair${used.estimated.size === 1 ? '' : 's'} estimated as straight line × ${ROAD}` : ''}`
-        : `Road km estimated as straight line × ${ROAD}: no road network available`,
+        : (estimatedNote ?? `Road km estimated as straight line × ${ROAD}: no road network available`),
     },
   };
 }

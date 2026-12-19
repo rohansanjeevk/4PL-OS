@@ -7,6 +7,8 @@
 // fall back to the straight line times 1.3 for the whole trip, with the reason. The result always says whether it
 // was routed or estimated (rule 8).
 
+import { ROAD_REGIONS, regionOf, type RoadRegion } from './roadregions';
+
 export const ROAD_FACTOR = 1.3;
 export const SNAP_KM = 25;
 export const CLASS_NAMES = ['motorway', 'trunk', 'primary', 'secondary'] as const;
@@ -154,7 +156,7 @@ export function nearestJunction(g: RoadGraph, p: { lat: number; lon: number }): 
   return best >= 0 && bestKm <= SNAP_KM ? { n: best, km: bestKm } : null;
 }
 
-const fallback = (a: { lat: number; lon: number }, b: { lat: number; lon: number }, note: string): RoadRoute => {
+export const fallback = (a: { lat: number; lon: number }, b: { lat: number; lon: number }, note: string): RoadRoute => {
   const km = straightKm(a, b) * ROAD_FACTOR;
   return { km, routed: false, note, path: [[a.lat, a.lon], [b.lat, b.lon]], byClass: { estimated: km } };
 };
@@ -343,19 +345,30 @@ export function roadMatrix(g: RoadGraph, points: { lat: number; lon: number }[])
   return out;
 }
 
-let loading: Promise<RoadGraph | null> | null = null;
-/** Load the shipped network once; null when it is the placeholder or cannot be read. */
-export function loadRoads(): Promise<RoadGraph | null> {
-  loading ??= (async () => {
-    try {
-      const res = await fetch(new URL('../assets/roads.gz.wasm', import.meta.url));
-      if (!res.ok || !res.body) return null;
-      const buf = new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-      const g = decodeRoads(buf);
-      return g.meta.placeholder || !g.lat.length ? null : g;
-    } catch {
-      return null;
-    }
-  })();
-  return loading;
+const loading = new Map<string, Promise<RoadGraph | null>>();
+/** Load a region's network once (#548; India by default); null when it is a placeholder or cannot be read. */
+export function loadRoads(regionId = 'in'): Promise<RoadGraph | null> {
+  let p = loading.get(regionId);
+  if (!p) {
+    p = (async () => {
+      try {
+        const region = ROAD_REGIONS.find((r) => r.id === regionId);
+        if (!region) return null;
+        const res = await fetch(region.url());
+        if (!res.ok || !res.body) return null;
+        const buf = new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+        const g = decodeRoads(buf);
+        return g.meta.placeholder || !g.lat.length ? null : g;
+      } catch {
+        return null;
+      }
+    })();
+    loading.set(regionId, p);
+  }
+  return p;
+}
+/** The network that covers a place, loaded on first use, with the region; null graph when there is none yet. */
+export async function roadsFor(p: { lat: number; lon: number; country?: string }): Promise<{ region: RoadRegion | null; graph: RoadGraph | null }> {
+  const region = regionOf(p);
+  return { region, graph: region ? await loadRoads(region.id) : null };
 }
