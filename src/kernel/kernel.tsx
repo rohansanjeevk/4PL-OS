@@ -21,7 +21,8 @@ import { docHits, projectDocs, type Doc, type Mismatch } from './docs';
 import { cartonHits, projectCounts } from './cartons';
 import { projectNotices, type NoticeRecord } from './client';
 import { applySla, type SlaChange, shipSla } from './sla';
-import { gatesFrom, passThroughLines, termsErrors, type DieselEntry, type DieselPrice } from './surcharges';
+import { gatesFrom, passThroughLines, termsErrors, type DieselEntry, type DieselPrice, type Gate } from './surcharges';
+import type { DisputeRecord } from './dispute';
 import { projectDocks } from './docks';
 import { projectWeather, warningErrors, type WarningEntry, type WeatherWarning } from './weather';
 import { projectContracts, withContractPenalties, withContractTargets, type ContractState } from './clientcontract';
@@ -152,12 +153,15 @@ export interface KernelApi {
   invoices: InvoiceState[];
   accrualRows: AccrualRow[];
   contractFor: (sid: string, seq: number) => LegContract;
+  /** dock gate arrival and release per shipment, the times behind road detention (#387, for dispute packs #415) */
+  dockGates: Map<string, Gate>;
   publishCards: (cards: RateCard[], asSystem?: boolean) => Promise<void>;
   setFxRate: (ccy: Ccy, rate: number) => Promise<void>;
   addInvoices: (invs: Invoice[], source: 'manual' | 'document' | 'sim' | 'csv') => Promise<void>;
   overrideLine: (inv: InvoiceState, line: number, reason: string) => Promise<void>;
   approveInvoice: (inv: InvoiceState, amount: number, note?: string) => Promise<void>;
-  disputeInvoice: (inv: InvoiceState, lines: number[], amount: number, note: string) => Promise<void>;
+  /** `pack`: the letter and what was attached, from the dispute pack (#415) */
+  disputeInvoice: (inv: InvoiceState, lines: number[], amount: number, note: string, pack?: DisputeRecord) => Promise<void>;
   settleDispute: (inv: InvoiceState, credit: number, note?: string) => Promise<void>;
   exportInvoices: (ids: string[]) => Promise<string>;
   // network sensing
@@ -1724,7 +1728,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     [writeEvent, me],
   );
   const disputeInvoice = useCallback(
-    async (inv: InvoiceState, lines: number[], amount: number, note: string) => writeEvent({ ...ev0(inv.id), id: evtId('manual', inv.id, 'DISPUTE', Date.now()), type: 'INVOICE_DISPUTED', invoiceId: inv.id, lines, amount, note: note.slice(0, 2000) } as KernelEvent),
+    async (inv: InvoiceState, lines: number[], amount: number, note: string, pack?: DisputeRecord) => writeEvent({ ...ev0(inv.id), id: evtId('manual', inv.id, 'DISPUTE', Date.now()), type: 'INVOICE_DISPUTED', invoiceId: inv.id, lines, amount, note: note.slice(0, 2000), ...(pack ? { letter: pack.letter, attached: pack.attached, missing: pack.missing } : {}) } as KernelEvent),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [writeEvent, me],
   );
@@ -1844,6 +1848,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     invoices: audit.invoices,
     accrualRows,
     contractFor: audit.contractFor,
+    dockGates,
     publishCards,
     setFxRate,
     addInvoices,

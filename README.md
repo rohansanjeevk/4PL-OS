@@ -110,7 +110,7 @@ otherwise.
 
 | Area | What it does |
 |---|---|
-| Freight audit | Carrier invoices matched to contract rates and to what happened; disputes with their evidence. A rate card can carry a fuel clause on the weekly diesel price (typed in or imported from a sheet) and a catalogue of extras (detention from dock gate times, loading, unloading, extra stops, toll); a charge outside them is flagged with what the card allows, and a client contract can pass approved charges through to the client invoice. The sandbox comes with made-up rate cards and diesel prices to practise on |
+| Freight audit | Carrier invoices matched to contract rates and to what happened; disputes with their evidence. A rate card can carry a fuel clause on the weekly diesel price (typed in or imported from a sheet) and a catalogue of extras (detention from dock gate times, loading, unloading, extra stops, toll); a charge outside them is flagged with what the card allows, and a client contract can pass approved charges through to the client invoice. A dispute comes as a pack: for each flagged line the contract passage the contract reader tied to the charge, the rate card version, the gate or milestone times that decide it and the driver's proof of delivery, with what the OS does not hold listed as missing; the letter quotes each passage exactly (Claude may reword it, the rule-based letter needs no AI), prints to PDF or downloads as files to send yourself, and is recorded on the dispute. The sandbox comes with made-up rate cards and diesel prices to practise on |
 | Contract reader | A carrier contract read into rate cards, each term tied to its passage, approved by a person |
 | Demurrage and detention | The free-time clock on every container, and what it will cost if nothing changes |
 | Client billing | Client rates per lane, invoices and credit notes a person approves; margin stays internal |
@@ -149,6 +149,7 @@ otherwise.
 | Forecasts | The next 8 weeks of on time, delay, exceptions, cost, emissions and volume per client, lane and carrier, with ranges from past errors and how often past ranges held |
 | Targets | A target on any measure for the book, a client, lane or carrier, and whether the forecast says it will be met |
 | Freight spend | Where approved carrier spend goes, charges with no contract basis, and contract rates against a market index typed in by hand |
+| Own market index | Weekly prices on our own lanes from tender bids, accepted load tenders and paid invoices, kept apart, each a median with its range and count; weeks with too few prices marked and not used; rate cards set against it. Internal |
 | Peers | Each lane, carrier and client ranked among like-for-like peers, with a range |
 | KPI tree | One page for leadership: top measures broken down into what drives them, down to the shipments, with a client-safe version |
 | Workbench | Read-only SQL over shipments, legs, exceptions, invoices and the log, on the built-in engine or on DuckDB in the browser (joins, window functions, your own CSV files, which stay in the page); saved and shared queries, charts, pins to a board; no cost columns for a viewer |
