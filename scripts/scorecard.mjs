@@ -7,7 +7,7 @@
 // In <scorecard dir> (the `scorecard` branch): history.jsonl (one compact line per run), latest.json (the last
 // run in full) and SCORECARD.md. In <out dir> (default: next to night.json): regressions.json and issue.md. Appends
 // the night's summary to $GITHUB_STEP_SUMMARY and writes `regressed=true|false` to $GITHUB_OUTPUT.
-import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, appendFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -268,7 +268,13 @@ function main() {
   const n = compact(full);
   mkdirSync(dir, { recursive: true });
   const histPath = join(dir, 'history.jsonl');
-  const history = existsSync(histPath) ? parseHistory(readFileSync(histPath, 'utf8')).filter((h) => h.runId !== n.runId) : [];
+  let text = '';
+  try {
+    text = readFileSync(histPath, 'utf8');
+  } catch (e) {
+    if (e?.code !== 'ENOENT') throw e; // the first night: no history yet
+  }
+  const history = parseHistory(text).filter((h) => h.runId !== n.runId);
   const regs = regressions(n, history);
   const all = [...history, n];
   writeFileSync(histPath, all.map((h) => JSON.stringify(h)).join('\n') + '\n');
