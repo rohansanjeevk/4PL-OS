@@ -199,10 +199,10 @@ export const normHeader = (s: string) => s.toLowerCase().replace(/[^a-z0-9%]/g, 
 export type SheetMapping = Record<string, string>;
 
 /** The OS's first guess at the mapping: each field takes the first unused header whose name is one of its aliases. */
-export function guessMapping(headers: string[], kind: SheetKind): SheetMapping {
+export function guessMapping(headers: string[], kind: SheetKind | Field[]): SheetMapping {
   const used = new Set<string>();
   const out: SheetMapping = {};
-  for (const f of SHEET_KINDS[kind].fields) {
+  for (const f of fieldsOf(kind)) {
     const names = new Set([f.label, ...f.aliases].map(normHeader));
     const h = headers.find((x) => x && !used.has(x) && names.has(normHeader(x)));
     out[f.key] = h ?? '';
@@ -210,7 +210,9 @@ export function guessMapping(headers: string[], kind: SheetKind): SheetMapping {
   }
   return out;
 }
-export const missingFields = (m: SheetMapping, kind: SheetKind) => SHEET_KINDS[kind].fields.filter((f) => f.required && !m[f.key]).map((f) => f.label);
+export const missingFields = (m: SheetMapping, kind: SheetKind | Field[]) => fieldsOf(kind).filter((f) => f.required && !m[f.key]).map((f) => f.label);
+/** A kind's fields, or a field list of a reader that is not a sheet kind (the prospect audit's files, #486). */
+const fieldsOf = (kind: SheetKind | Field[]) => (Array.isArray(kind) ? kind : SHEET_KINDS[kind].fields);
 
 /**
  * A worksheet as rows of text, from the cells' values rather than what their number format shows, so a rate of
@@ -268,6 +270,8 @@ export interface RowError {
   /** the sheet the row is on, when a whole workbook is read (#371) */
   sheet?: string;
 }
+/** A number as a sheet holds it: thousands separators, spaces and a currency sign or code are ignored; NaN when unreadable. */
+export const sheetNum = (s: string | undefined) => num(s);
 const num = (s: string | undefined) => {
   if (s == null) return NaN;
   const t = s.replace(/[,\s₹$€]/g, '').replace(/(inr|usd|eur)$/i, '');
@@ -547,6 +551,8 @@ export interface SheetSpec {
   simulated: boolean;
   /** one line on what the figures are, e.g. "Carrier scores from delivered legs, 1 Oct to 30 Dec" */
   note?: string;
+  /** where the figures come from, in place of "Live workspace data." when they are neither (a prospect's own files, #486) */
+  dataLine?: string;
 }
 /** Words that mark a figure as the business's own money: never in a client's workbook (rule 11). */
 export const INTERNAL_WORDS = /margin|revenue|profit|markup|mark-up|cost|buy rate|sell rate|spend|payable|accrual/i;
@@ -572,7 +578,7 @@ export function noteLines(s: SheetSpec, now: number): string[] {
   return [
     s.title,
     s.note ?? '',
-    s.simulated ? 'Simulated data: these figures come from the practice workspace, not real shipments.' : 'Live workspace data.',
+    s.simulated ? 'Simulated data: these figures come from the practice workspace, not real shipments.' : (s.dataLine ?? 'Live workspace data.'),
     `Exported ${new Date(now).toISOString().slice(0, 16).replace('T', ' ')} UTC. Dates and times are in UTC.${s.audience === 'client' ? '' : ' For internal use.'}`,
   ];
 }

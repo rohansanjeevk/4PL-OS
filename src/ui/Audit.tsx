@@ -11,6 +11,7 @@ import { CardTermsEditor, CardTermsText, DieselPrices } from './CardTerms';
 import { CardMarketLine, InvoiceMarketNotes } from './MarketBeside';
 import { ShouldCostCard, ShouldCostTab } from './ShouldCost';
 import { peekFocus } from './noteopen';
+import { Loading, ProspectAudit } from './screens';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, ModeIcon, Stat } from './bits';
@@ -24,7 +25,7 @@ import { PackEvidence, PackExport } from './DisputePack';
 import { invoicesMatched } from '@/kernel/metrics';
 import { abs, day, rel } from './format';
 
-type Tab = 'invoices' | 'accruals' | 'cards' | 'diesel' | 'shouldcost' | 'fx' | 'billing' | 'dnd' | 'claims' | 'pay' | 'comply';
+type Tab = 'invoices' | 'accruals' | 'cards' | 'diesel' | 'shouldcost' | 'fx' | 'billing' | 'dnd' | 'claims' | 'pay' | 'comply' | 'prospect';
 const inr = (v: number) => money(Math.round(v), 'INR');
 const ST: Record<LineStatus, { label: string; tone: string }> = {
   ok: { label: 'Matches', tone: 'text-ok' },
@@ -59,6 +60,7 @@ export function Audit() {
     ['billing', `Client billing${draftsN ? ` (${draftsN} to approve)` : ''}`],
     ['pay', 'Payables & cash'],
     ['comply', 'Compliance'],
+    ['prospect', 'Prospect audit'],
   ];
   return (
     <div className="flex h-full flex-col">
@@ -82,6 +84,11 @@ export function Audit() {
         {tab === 'comply' && <ComplianceView />}
         {tab === 'dnd' && <Dnd />}
         {tab === 'claims' && <Claims />}
+        {tab === 'prospect' && (
+          <Loading>
+            <ProspectAudit />
+          </Loading>
+        )}
       </div>
     </div>
   );
