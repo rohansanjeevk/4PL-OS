@@ -28,6 +28,13 @@ export interface Parsed {
 }
 
 const lc = (s: string) => s.toLowerCase();
+/**
+ * What a reference looks like in a question: the OS's own (4PL-2612-0042), a team's own in the same shape
+ * (MCP-2611-1856), a container, an air waybill, a PO (PO-KES-123456, PO-ORBE-123456), a lorry receipt (SHR1234567) or
+ * a bill of lading. Before #477 only the OS's own shape was read, so a question about a team's shipment matched
+ * everything.
+ */
+export const REF_RE = /\b(?:[A-Z0-9]{2,6}-\d{4}-\d{3,6}|[A-Z]{4}\d{7}|\d{3}-\d{8}|PO-[A-Z]{2,6}-\d+|[A-Z]{3}\d{7}|[A-Z]{4}\d{8,12})\b/gi;
 const has = (q: string, ...w: string[]) => w.some((x) => new RegExp(`\\b${x}\\b`, 'i').test(q));
 const startOfDay = (t: number) => Math.floor(t / D) * D;
 const startOfWeek = (t: number) => {
@@ -72,7 +79,7 @@ export function parseQuestion(q: string, now: number): Parsed {
       break;
     }
   }
-  for (const m of q.matchAll(/\b(?:4PL-\d{4}-\d{4,6}|[A-Z]{4}\d{7}|\d{3}-\d{8}|PO-[A-Z]{3}-\d+|[A-Z]{4}\d{8,12})\b/gi)) p.refs.push(m[0].toUpperCase());
+  for (const m of q.matchAll(REF_RE)) p.refs.push(m[0].toUpperCase());
   if (p.refs.length) p.words.push(`reference ${p.refs.join(', ')}`);
   const st: [State, string[]][] = [
     ['at_risk', ['at risk', 'risk', 'risky', 'might be late', 'could be late', 'likely late', 'slipping']],
@@ -225,7 +232,7 @@ export interface Answer {
 export function checkAnswer(j: any, matches: Match[]): Answer {
   const text = typeof j?.answer === 'string' ? j.answer.slice(0, 4000) : '';
   const byRef = new Map(matches.map((m) => [m.s.plan.ref.toUpperCase(), m.s.id]));
-  const named = new Set<string>([...(Array.isArray(j?.cites) ? j.cites.map(String) : []), ...(text.match(/\b4PL-\d{4}-\d{4,6}\b/gi) ?? [])].map((r) => r.toUpperCase()));
+  const named = new Set<string>([...(Array.isArray(j?.cites) ? j.cites.map(String) : []), ...(text.match(/\b[A-Z0-9]{2,6}-\d{4}-\d{3,6}\b/gi) ?? [])].map((r) => r.toUpperCase()));
   const cites: string[] = [];
   const struck: string[] = [];
   for (const r of named) (byRef.has(r) ? cites.push(byRef.get(r)!) : struck.push(r));

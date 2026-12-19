@@ -601,8 +601,21 @@ export function sampleOrders(n: number, now: number, seed: number): Order[] {
 }
 
 export const ORDER_CSV_HEADERS = 'PO,Client,Origin,Destination,Ready,Required,Incoterm,SKU,Description,Qty,Weight kg,Volume cbm';
+/** A company name without its legal form and punctuation: "Himalaya Fresh Foods Pvt. Ltd." reads as "himalaya fresh foods". */
+export const bareName = (t: string) =>
+  t
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]+/g, ' ')
+    .replace(/\b(?:pvt|private|ltd|limited|llp|inc|incorporated|llc|gmbh|bv|b v|nv|ag|sa|plc|co|company|corp|corporation)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 export function clientByText(t: string) {
   const v = t.trim().toLowerCase();
-  return CLIENTS.find((c) => c.id.toLowerCase() === v || c.short.toLowerCase() === v || c.name.toLowerCase() === v)?.id;
+  const exact = CLIENTS.find((c) => c.id.toLowerCase() === v || c.short.toLowerCase() === v || c.name.toLowerCase() === v)?.id;
+  if (exact) return exact;
+  // the registered name written without its legal form, or the other way round; only when it names one client
+  const b = bareName(t);
+  const hits = b ? CLIENTS.filter((c) => bareName(c.name) === b) : [];
+  return hits.length === 1 ? hits[0].id : undefined;
 }
 export const partyName = (id: string) => PARTY[id]?.name ?? id;

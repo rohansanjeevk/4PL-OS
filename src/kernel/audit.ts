@@ -230,6 +230,19 @@ export interface CardState extends RateCard {
   publishedBy: string;
   publishedAt: number;
   history: { version: number; publishedBy: string; publishedAt: number }[];
+  /** every version published, oldest first, so a leg is priced on the terms in force when it moved (#477) */
+  versions?: (RateCard & { publishedBy: string; publishedAt: number })[];
+}
+/**
+ * The version of a card in force at a moment: the newest version whose validity covers it, or the newest version
+ * when none does. Without this a rate revision reprices legs that moved before it (#477).
+ */
+export function cardAt(card: CardState, t: number): CardState {
+  const vs = card.versions;
+  if (!vs?.length || !Number.isFinite(t)) return card;
+  const fit = vs.filter((v) => (v.validFrom ?? -Infinity) <= t && t <= (v.validTo ?? Infinity)).sort((a, b) => b.version - a.version)[0];
+  if (!fit || fit.version === card.version) return card;
+  return { ...fit, history: card.history, versions: vs };
 }
 
 /** Terms used when a leg has no rate card of its own. */
@@ -257,7 +270,8 @@ export function legContract(s: ShipmentState, legSeq: number, cards: Map<string,
   const leg = s.legs.find((l) => l.seq === legSeq)!;
   const load = loadByShipment.get(s.id);
   const tender = load?.legs.find((l) => l.seq === legSeq)?.accepted;
-  const card = cards.get(`rc:${leg.partyId}:${leg.from}:${leg.to}`);
+  const latest = cards.get(`rc:${leg.partyId}:${leg.from}:${leg.to}`);
+  const card = latest ? cardAt(latest, leg.milestones[0]?.act ?? leg.milestones[0]?.plannedAt ?? NaN) : undefined;
   const eqType = String(leg.details.equipment ?? load?.equipment.type ?? '40HC');
   // LCL (#180): charged by the revenue tonne; no container of its own, so no per-container charges or demurrage
   const lcl = leg.mode === 'ocean' && eqType === 'LCL';
@@ -380,7 +394,9 @@ export function projectAudit(events: KernelEvent[], shipments: Map<string, Shipm
         const c = (e as Ev<'RATECARD_PUBLISHED'>).card;
         const prev = cards.get(c.id);
         const history = [...(prev?.history ?? []), { version: c.version, publishedBy: e.actor, publishedAt: e.recordedAt }];
-        if (!prev || c.version >= prev.version) cards.set(c.id, { ...c, publishedBy: e.actor, publishedAt: e.recordedAt, history });
+        const versions = [...(prev?.versions ?? []).filter((v) => v.version !== c.version), { ...c, publishedBy: e.actor, publishedAt: e.recordedAt }].sort((a, b) => a.version - b.version);
+        if (!prev || c.version >= prev.version) cards.set(c.id, { ...c, publishedBy: e.actor, publishedAt: e.recordedAt, history, versions });
+        else cards.set(c.id, { ...prev, history, versions });
         break;
       }
       case 'FX_RATE_SET': {
@@ -403,6 +419,30 @@ export function projectAudit(events: KernelEvent[], shipments: Map<string, Shipm
     }
   }
   return { cards, fx, invoices, flow, shipments, loads, evidence: { diesel: projectDiesel(events), gates } as ChargeEvidence };
+}
+
+/** The GST rates a carrier's freight invoice can carry, percent: goods transport and other logistics services. */
+export const GST_RATES = [5, 12, 18];
+/**
+ * GST on a carrier invoice (#477). A carrier set up as reverse charge bills no GST (the team pays it itself), so any
+ * tax it bills would be paid twice. Otherwise, on a rupee invoice, the tax as a share of the freight must sit at one
+ * of the GST rates; anything else (tax on the wrong base, a rate that is no rate) goes to review. The check sits on
+ * the first tax line; the others pass. A foreign currency invoice is passed through: its tax is not GST.
+ */
+function taxLine(inv: InvoiceState, ln: InvoiceLine, base: LineMatch): LineMatch {
+  const party = PARTY[inv.partyId];
+  if (party?.reverseCharge && ln.amount > 0) return { ...base, status: 'unexpected', expected: 0, variance: ln.amount, why: `${party.name} is set up as reverse charge: it bills no GST and the team pays the tax itself, so this would pay it twice` };
+  const taxLines = inv.lines.filter((l) => l.code === 'TAX');
+  if (inv.ccy !== 'INR' || taxLines[0]?.n !== ln.n) return { ...base, status: 'pass', why: inv.ccy !== 'INR' ? 'Tax on a foreign currency invoice is passed through' : 'Checked with the first tax line' };
+  const tax = taxLines.reduce((a, l) => a + l.amount, 0);
+  const freight = inv.lines.filter((l) => l.code !== 'TAX').reduce((a, l) => a + l.amount, 0);
+  if (freight <= 0 || tax <= 0) return { ...base, status: 'pass', why: 'No freight to check the tax against' };
+  const pct = (tax / freight) * 100;
+  const rate = GST_RATES.reduce((b, r) => (Math.abs(r - pct) < Math.abs(b - pct) ? r : b), GST_RATES[0]);
+  const exp = (freight * rate) / 100;
+  const v = tax - exp;
+  if (Math.abs(v) <= Math.max(50, exp * 0.005)) return { ...base, status: 'ok', expected: +ln.amount.toFixed(2), variance: 0, why: `GST ${rate}% on freight of ${money(freight, 'INR')}` };
+  return { ...base, status: v > 0 ? 'over' : 'under', expected: +(ln.amount - v).toFixed(2), variance: +v.toFixed(2), why: `GST billed is ${pct.toFixed(2)}% of the freight on this invoice (${money(tax, 'INR')} on ${money(freight, 'INR')}); at ${rate}% it would be ${money(exp, 'INR')}` };
 }
 
 /** Run the match. Separate from projectAudit so FX can be applied first. */
@@ -453,7 +493,7 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>) {
     inv.matches = inv.lines.map((ln) => {
       const base: LineMatch = { ...ln, status: 'unmatched', variance: 0, why: '' };
       if (inv.duplicateOf) return { ...base, status: 'duplicate', variance: ln.amount, why: `Invoice number already received (${inv.number})` };
-      if (ln.code === 'TAX') return { ...base, status: 'pass', why: 'Tax is passed through, not audited' };
+      if (ln.code === 'TAX') return taxLine(inv, ln, base);
       const sid = findShipment(ln.ref);
       if (!sid) return { ...base, why: `No shipment matches “${ln.ref}”` };
       const s = shipments.get(sid)!;
