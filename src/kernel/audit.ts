@@ -429,8 +429,8 @@ export const GST_RATES = [5, 12, 18];
  * of the GST rates; anything else (tax on the wrong base, a rate that is no rate) goes to review. The check sits on
  * the first tax line; the others pass. A foreign currency invoice is passed through: its tax is not GST.
  */
-function taxLine(inv: InvoiceState, ln: InvoiceLine, base: LineMatch): LineMatch {
-  const party = PARTY[inv.partyId];
+function taxLine(inv: InvoiceState, ln: InvoiceLine, base: LineMatch, partyOf: PartyLookup): LineMatch {
+  const party = partyOf(inv.partyId);
   if (party?.reverseCharge && ln.amount > 0) return { ...base, status: 'unexpected', expected: 0, variance: ln.amount, why: `${party.name} is set up as reverse charge: it bills no GST and the team pays the tax itself, so this would pay it twice` };
   const taxLines = inv.lines.filter((l) => l.code === 'TAX');
   if (inv.ccy !== 'INR' || taxLines[0]?.n !== ln.n) return { ...base, status: 'pass', why: inv.ccy !== 'INR' ? 'Tax on a foreign currency invoice is passed through' : 'Checked with the first tax line' };
@@ -445,9 +445,15 @@ function taxLine(inv: InvoiceState, ln: InvoiceLine, base: LineMatch): LineMatch
   return { ...base, status: v > 0 ? 'over' : 'under', expected: +(ln.amount - v).toFixed(2), variance: +v.toFixed(2), why: `GST billed is ${pct.toFixed(2)}% of the freight on this invoice (${money(tax, 'INR')} on ${money(freight, 'INR')}); at ${rate}% it would be ${money(exp, 'INR')}` };
 }
 
-/** Run the match. Separate from projectAudit so FX can be applied first. */
-export function matchInvoices(p: ReturnType<typeof projectAudit>) {
+/** Who a carrier is, for the match's words and the reverse charge check; the team's reference data unless told otherwise. */
+export type PartyLookup = (id: string) => { name: string; reverseCharge?: boolean } | undefined;
+/**
+ * Run the match. Separate from projectAudit so FX can be applied first. `opts.party` names the carriers when they are
+ * not the team's own (the prospect audit, #486, works on a prospect's carriers and never on the reference data).
+ */
+export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?: PartyLookup } = {}) {
   const { cards, invoices, flow, shipments, loads, evidence } = p;
+  const partyOf: PartyLookup = opts.party ?? ((id) => PARTY[id]);
   const idx = buildIndex([...shipments.values()]);
   const loadByShipment = new Map<string, LoadState>();
   for (const l of loads.values()) if (l.shipmentId) loadByShipment.set(l.shipmentId, l);
@@ -493,12 +499,12 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>) {
     inv.matches = inv.lines.map((ln) => {
       const base: LineMatch = { ...ln, status: 'unmatched', variance: 0, why: '' };
       if (inv.duplicateOf) return { ...base, status: 'duplicate', variance: ln.amount, why: `Invoice number already received (${inv.number})` };
-      if (ln.code === 'TAX') return taxLine(inv, ln, base);
+      if (ln.code === 'TAX') return taxLine(inv, ln, base, partyOf);
       const sid = findShipment(ln.ref);
       if (!sid) return { ...base, why: `No shipment matches “${ln.ref}”` };
       const s = shipments.get(sid)!;
       const leg = s.legs.find((l) => l.partyId === inv.partyId);
-      if (!leg) return { ...base, shipmentId: sid, status: 'unexpected', variance: ln.amount, why: `${PARTY[inv.partyId]?.name ?? inv.partyId} didn’t carry any leg of ${s.plan.ref}` };
+      if (!leg) return { ...base, shipmentId: sid, status: 'unexpected', variance: ln.amount, why: `${partyOf(inv.partyId)?.name ?? inv.partyId} didn’t carry any leg of ${s.plan.ref}` };
       const c = contractFor(sid, leg.seq);
       if (c.card && c.source === 'ratecard') used.add(`${c.card.publishedBy}|${c.card.publishedAt}`);
       const bk = `${sid}|${leg.seq}|${ln.code}`;
