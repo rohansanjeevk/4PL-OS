@@ -22,7 +22,7 @@ The OpenRouter key has bought credit, so free models allow it 1,000 requests a d
 The repository is licensed under the Apache License 2.0, copyright 2026 Rohan Kamalia: `LICENSE` (the standard text), `NOTICE`, and `"license": "Apache-2.0"` in `package.json`.
 ## Academy lessons: control tower, road operations, ocean and air (#543, part A) (2026-12-20, artifact session)
 
-Part of #543. Three new Academy tracks, each lesson opening with why it matters, then short steps that tick only on
+Published artifact version: `1797710995-224c`. Part of #543. Three new Academy tracks, each lesson opening with why it matters, then short steps that tick only on
 the real action or on the right answer about the screen, with hints and "Show me", on its own practice case in the
 sandbox:
 
