@@ -25,6 +25,9 @@ is not built yet"). Test `roadregionstest.ts`.
 
 From the security review (`docs/security/testing-2026-12.md`). Rules the page already kept are now enforced by the database for any client of the API: admin-only events need an admin, an event cannot name someone else as its author, only admins compact the event log and only into an archive that holds every event, only a team admin or a listed founder starts a team, and EDI files are limited to 5 MB (the worker checks it too once redeployed). Migration `20261219050000_access_rules.sql`. Tests: `tests/backend/accessrules.test.ts`, `tests/logic/adminrulestest.ts`.
 
+## News to check: World pulse into the radar and the twin (#538) (2026-12-19, code)
+
+The Radar gains **News to check**: stories GDELT found at watched places, each a lead until a person confirms or dismisses it. Confirming asks what kind of disruption it is (strike, blockade, weather, closure or other) and how long a delay to assume, with defaults per kind, and records `NEWS_STORY_REVIEWED`. A confirmed story runs in Twin → Stress test under "From the news" as a scenario on its own dates, with the delay stated as the person's assumption, not measured. Claude can group the reports into stories first where AI is available; otherwise they are grouped by shared headline words. Internal only. `ui/NewsCheck.tsx`, `newsDef`, `projectReviews`, `storiesFromAi`, `groupNewsAi`; test `newsradartest.ts`.
 ## Routed road km everywhere road distance is used (#536) (2026-12-19, artifact session)
 
 Published artifact version: `1797702923-217c`. Closes #536. Follow-up to #458. `km()` in `kernel/samplelanes.ts`, which the simulator and everything reading

@@ -9,6 +9,7 @@ import { Btn, cx, Sev } from './bits';
 import { day, rel } from './format';
 import { incidentFacts, SimTrigger, Spark, sevDot } from './RadarBits';
 import { WeatherAhead } from './Weather';
+import { NewsCheck } from './NewsCheck';
 
 const D = 864e5;
 const STEP: Record<string, string> = { port: 'berthing and discharge', customs: 'customs clearance', aircap: 'air uplift', road: 'road delivery', roll: 'sailing' };
@@ -97,6 +98,7 @@ export function Radar() {
       {/* forecast warnings, apart from the measured disruptions above (#418) */}
       <div className="border-t border-line">
         <WeatherAhead />
+        <NewsCheck />
       </div>
       {inc && (
         <div className="border-t border-line">
