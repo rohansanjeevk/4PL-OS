@@ -290,12 +290,14 @@ their client's page in place of the app (`ui/ClientPortal.tsx`, `kernel/portal.t
 - a CSV download of the shipments, with the same columns as the analytics feed gives a client;
 - quotes (#188): they ask for a price for a shipment, see it once a team member has priced and approved it in
   Quotes (price and any delay-risk surcharge only, never cost or margin), and accept or decline it; an
-  acceptance creates the order. Needs migration `…_portal_quotes` applied. The routes offered are still the
-  sample lanes: the team's own lanes (#370) do not reach the client-safe copy yet, which needs a migration.
+  acceptance creates the order. Needs migration `…_portal_quotes` applied. The routes offered are the team's
+  own live lanes (#370) open to that client (#380, migration `…_portal_lanes`): `portal_reference` gives the
+  portal each lane's places and modes, never its name or which other clients use it, and the database refuses a
+  request on any other route.
 
 It updates as new steps arrive. Its only writes are a client's own quote requests and answers, through two
 database functions that fix the client to their own. It shows no cost or margin, carrier rates, exceptions or other
-clients, and never shows practice data. Place names come from the built-in reference list, and on time uses
+clients, and never shows practice data. Place names come from the built-in reference list plus the team's own places on its lanes, and on time uses
 each mode's grace without the team's own SLA changes or orders' required dates, which a client cannot read. A
 person in both `memberships` and `client_members` gets the app, not the portal.
 
