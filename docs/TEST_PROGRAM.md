@@ -16,9 +16,10 @@ which AI suites, which model). It never runs on pull requests.
 2. **Fresh businesses.** Three more, from seeds made from the date, generated for the current hour. These find
    problems the fixed data never shows.
 3. **AI-assisted tests** (`tests/program/aisuites.ts`), on one fresh business, using the free OpenRouter model
-   (`z-ai/glm-5.3:free` first, any free model when it stays busy). At most **30 requests a night**; a quiet night
-   uses about 14. The free key allows 50 a day, and the run comes early in the key's day, so most of the rest is left
-   for daytime use.
+   (`z-ai/glm-5.3:free` first, any free model when it stays busy). At most **300 requests a night**; the suites
+   use about 14 to 25 today, so the cap leaves room for more. The key has bought credit, so free models allow it
+   1,000 requests a day (checked 2026-12-20); the run comes early in the key's day, so most of the rest is left for
+   daytime testing. The free model is used for testing only.
 
 | Suite | What the model does | What is scored |
 |---|---|---|
@@ -69,7 +70,7 @@ compare with. Security scanning is not part of this program (#487).
 
 ```bash
 TP_AI=off pnpm test:program                          # the businesses only, about 10 s
-OPENROUTER_API_KEY=… TP_BUDGET=10 pnpm test:program  # with the AI suites (counts against the key's 50 a day)
+OPENROUTER_API_KEY=… TP_BUDGET=10 pnpm test:program  # with the AI suites (counts against the key's 1,000 a day)
 TP_SUITES=imports.orders,ask.os pnpm test:program    # only some suites
 node scripts/scorecard.mjs tests/program/out/night.json /tmp/scorecard   # a scorecard from that run
 ```

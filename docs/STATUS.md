@@ -359,7 +359,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
   `ws: 'live'`; the stamp is applied in `put` in `kernel.tsx`, and a backend must store and return it
   unchanged. `KernelApi` gained `workspace`, `canSimulate`, `createShipment` and the My work commands.
   Exception clocks are floored at the shipment's `createdAt` (`rules.ts`).
-- **2026-12-19 · cloud** – #519 nightly test program. New workflow `.github/workflows/test-program.yml` (00:41 UTC and manual; never on pull requests) writes to a new `scorecard` branch (history only; never merge it into `main`) and opens issues titled "Nightly test program: …" with labels `cloud` and `bug`. It uses at most 30 of the free OpenRouter key's 50 requests a day, early in the day; a manual run of the "OpenRouter free model" workflow shares the same allowance. `SHEET_KINDS` order and rate aliases grew (additive). A new AI suite goes in `tests/program/aisuites.ts` `SUITES`, and must stay within the budget and send only invented data. No event, seam or `KernelApi` change, no migration.
+- **2026-12-19 · cloud** – #519 nightly test program. New workflow `.github/workflows/test-program.yml` (00:41 UTC and manual; never on pull requests) writes to a new `scorecard` branch (history only; never merge it into `main`) and opens issues titled "Nightly test program: …" with labels `cloud` and `bug`. It uses at most 300 of the OpenRouter key's 1,000 free-model requests a day (raised 2026-12-20; it was 30 of 50), early in the day; a manual run of the "OpenRouter free model" workflow shares the same allowance. `SHEET_KINDS` order and rate aliases grew (additive). A new AI suite goes in `tests/program/aisuites.ts` `SUITES`, and must stay within the budget and send only invented data. No event, seam or `KernelApi` change, no migration.
 
 ## Published artifact
 
@@ -442,6 +442,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-20 · code** – The OpenRouter key's free-model cap is 1,000 requests a day (the "OpenRouter free model" workflow now prints `free_model_daily_requests`). The nightly test program's budget went from 30 to 300 (most 400), and its job limit from 45 to 60 minutes (#530 item 3). The suites still use about 14 to 25 requests, so the higher cap is headroom. The free model stays on testing work only.
 - **2026-12-19 · code** – Database access rules from the security review (migration `20261219050000_access_rules.sql`). Left: a worker redeploy (owner's yes) brings the worker's own EDI size check and starts webhook sending (#383). The low-severity hardening list in `docs/security/testing-2026-12.md` is not done.
 - **2026-12-19 · code** – #538 World pulse into the Radar ("News to check", confirmed by a person) and the twin ("From the news" scenarios); Claude grouping with the rules as fallback. Checked in the browser with real GDELT events: confirm on the Radar, the story appears in the stress test.
 - **2026-12-19 · code** – Licence: Apache 2.0 (`LICENSE`, `NOTICE`, `license` in `package.json`, a README line). From now on main's branch protection also requires Secret scan, Dependency audit and CodeQL, alongside the five CI checks.

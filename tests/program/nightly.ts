@@ -9,7 +9,7 @@
 //
 //   TP_FRESH=3           fresh businesses tonight            TP_REG_SEEDS=1,7,11   regression seeds
 //   TP_SCALE=1           volume of each business              TP_AI=on|off
-//   TP_BUDGET=30         most OpenRouter requests tonight     TP_MODEL=<id>         model to ask first
+//   TP_BUDGET=300        most OpenRouter requests tonight     TP_MODEL=<id>         model to ask first
 //   TP_SUITES=a,b        only these AI suites (for a manual run)
 //
 // Everything is invented (Meridian Chain Partners). Run pages of a public repository are public.
@@ -33,8 +33,9 @@ const int = (k: string, d: number, lo: number, hi: number) => {
 };
 const fresh = int('TP_FRESH', 3, 0, 10);
 const scale = Math.max(0.1, Math.min(4, Number(env('TP_SCALE', '1')) || 1));
-// the free key allows 50 requests a day: a run never takes more than 40, and 30 by default
-const budget = int('TP_BUDGET', 30, 0, 40);
+// free models allow this key 1,000 requests a day (it has bought credit): a run never takes more than 400, and 300
+// by default, which leaves most of the day for other testing
+const budget = int('TP_BUDGET', 300, 0, 400);
 const model = env('TP_MODEL', 'z-ai/glm-5.3:free');
 const aiOn = env('TP_AI', 'on') !== 'off' && !!process.env.OPENROUTER_API_KEY;
 const only = env('TP_SUITES', '').split(',').map((x) => x.trim()).filter(Boolean);

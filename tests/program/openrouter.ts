@@ -1,6 +1,6 @@
 // A small OpenRouter client for the nightly test program (#519), with a hard cap on requests.
 //
-// The free key allows about 20 requests a minute and 50 a day, so every HTTP request counts against `maxCalls`,
+// Free models allow about 20 requests a minute, and 1,000 a day for a key that has bought credit (50 for one that never has), so every HTTP request counts against `maxCalls`,
 // retries included, and calls are spaced out. A 429 that names the daily limit stops every later call. An empty
 // reply (a reasoning model that spent its budget thinking) is asked again once with more room, as
 // scripts/openrouter-ask.py found. The key is read by the caller from the environment and never printed.
