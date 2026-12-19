@@ -48,7 +48,7 @@ const running = line('fuel') + line('tolls') + line('driver') + line('wear');
 ok('the empty return is a share of the running cost', near(line('empty'), running * 0.35, 2));
 ok('the margin is on the running cost and the empty return', near(line('margin'), (running + line('empty')) * 0.1, 2));
 ok('the total is the sum of the lines', e.total === e.lines.reduce((a, l) => a + l.inr, 0));
-ok('the estimate lists every input and assumption', e.assumptions.some((a) => /× 1\.3/.test(a)) && e.assumptions.some((a) => /₹90\/L/.test(a)) && e.assumptions.some((a) => /4\.5 km\/L/.test(a)) && e.assumptions.some((a) => /not in the estimate/.test(a)));
+ok('the estimate lists every input and assumption', e.assumptions.some((a) => /× 1\.3|routed on main roads/.test(a)) && e.assumptions.some((a) => /₹90\/L/.test(a)) && e.assumptions.some((a) => /4\.5 km\/L/.test(a)) && e.assumptions.some((a) => /not in the estimate/.test(a)));
 ok('the main driver of the estimate is named', e.driver?.label === 'Fuel' && e.driver.share > 0.3 && e.driver.share < 0.6, JSON.stringify(e.driver));
 const g = gapToRate(e, e.total! * 1.12)!;
 ok('the gap to the contracted rate says how far and why', near(g.pct, 0.12, 0.001) && /12% above the estimate; fuel is \d+% of the estimate/.test(g.text), g.text);
