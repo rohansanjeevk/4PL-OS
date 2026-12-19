@@ -24,9 +24,16 @@ test('lanes map: lanes and sites on a bundled basemap, with no outside request',
   page.on('worker', (w) => record(w.url()));
   const outsideBefore = app.outside.length;
 
+  const clicked = Date.now();
   await page.getByRole('button', { name: 'Lanes map', exact: true }).click();
   const map = page.getByTestId('lane-map');
   await expect(map).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+  // drawn within a time budget (#452): its files, MapLibre's worker and the basemap, then the first idle frame
+  const readyMs = Date.now() - clicked;
+  console.log(`lanes map ready in ${readyMs} ms`);
+  expect(readyMs, 'lanes map ready within 15 s of the click').toBeLessThan(15_000);
+  await expect(map.locator('canvas')).toHaveCount(1);
+  await expect(page.getByRole('table', { name: 'Lanes' }).locator('tbody tr').first()).toBeVisible();
   await expect(map.locator('canvas')).toBeVisible();
   // the map fills its pane: MapLibre's stylesheet once left it 0 px tall, a blank area (#366)
   const box = await map.boundingBox();
@@ -62,4 +69,29 @@ test('lanes map: lanes and sites on a bundled basemap, with no outside request',
   expect(seen.some((u) => /\/LaneMap\.[0-9a-f]+\.js$/.test(u)), 'the map came in its own file').toBe(true);
   expect(seen.some((u) => /maplibre-gl-worker\.[0-9a-f]+\.(m?js)$/.test(u)), 'the map worker came from the folder').toBe(true);
   expect(app.errors).toEqual([]);
+});
+
+// A page opened before a redeploy asks for the map's file under a name that has since changed, and the host
+// answers with the app's page instead (#452). The screen says so and offers a reload; the rest of the app stays.
+test('lanes map: a file that does not arrive leaves the app usable, with a reload', async ({ app, page }) => {
+  test.setTimeout(120_000);
+  await page.route(/\/LaneMap[.-][^/]*\.js$/, (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html></html>' }));
+  await loadDemo(app);
+  await app.open('network');
+  await page.getByRole('button', { name: 'Lanes map', exact: true }).click();
+  const failed = page.getByTestId('screen-failed');
+  await expect(failed).toContainText('This screen could not load', { timeout: 30_000 });
+  await expect(failed).toContainText('Reload to get the current version');
+  await expect(failed.getByRole('button', { name: 'Reload' })).toBeVisible();
+  await expect(page.locator('main')).toBeVisible();
+  // the rest of the network screen and the other screens still work
+  await page.locator('main').getByRole('button', { name: 'Map', exact: true }).click();
+  await expect(page.getByRole('img', { name: /Map of active shipments/ })).toBeVisible();
+  await page.evaluate(() => (location.hash = 'shipments'));
+  await expect(page.locator('main')).toBeVisible();
+  await expect(page.getByTestId('screen-failed')).toHaveCount(0);
+  await expect(page.locator('main')).not.toBeEmpty();
+  // the only errors are the browser's and React's reports of the file that did not load
+  const other = app.errors.filter((e) => !/LaneMap|module script|dynamically imported module|MIME type/i.test(e));
+  expect(other).toEqual([]);
 });
