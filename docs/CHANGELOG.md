@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Lane tender analysis and counter-offer drafts (#416)
+
+Open a lane’s bid analysis to compare price, service, capacity and emissions and review a suggested split. Optional Claude highlights must match ranking statements exactly. The same analysis and drafts work without Claude. Admins set the request and maximum discount per tender. Defaults are 2% and 5%. A person decides what to send and award.
+
 ## Mentions in the alerts inbox (#408) (2026-12-19, agent team)
 
 Closes #408, the follow-up to #378 and #379. The bell in the standalone header now counts notes that mention you alongside the ops plans sent to you, newest first in one list, until you open each note. Open the note takes you to the shipment, exception or claim and records it as opened, so it leaves My work too; Mark all read does the same for mentions. Whether a mention is read lives in the event log, not the browser, so the bell and My work agree on every device. No new event type, no migration.
