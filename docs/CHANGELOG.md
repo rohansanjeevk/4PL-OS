@@ -44,6 +44,13 @@ Closes #388. Orders → Trips plans one client's open road orders leaving one si
 ## TDS on carrier payments (#385) (2026-12-19, artifact)
 
 Closes #385. Payables and cash now deduct tax at source under section 194C. Each carrier has its tax details (company or individual, PAN held, transporter declaration and its financial year), set by an admin; the rates are admin settings with the usual 1%, 2% and 20% as defaults. TDS works on each invoice before GST (its TAX lines, in the proportion billed), rounded to the rupee; a declaration for the year with the PAN means no deduction, and a carrier with nothing recorded gets none and is flagged (it may be outside 194C, such as a shipping line based abroad). A payment run fixes each invoice's TDS and rate when drafted, so later changes never rewrite it, and shows gross, TDS and net. Cash by week pays carriers the net and deposits the TDS on the 7th of the following month. A quarterly summary per carrier (financial year, Q1 April to June) exports to Excel for the accountant. New events `CARRIER_TAX_SET` and `TDS_RATES_SET` (admin only); one definition, `tds`, in `metrics.ts`. `kernel/tds.ts`, `ui/Tds.tsx`; tests `tdstest.ts` and the payables browser test.
+## Tender comparison checks (#426)
+
+Tender analysis and drafts skip expired and future rates and cards in a different mode or billing unit. Counter-offer limits start at the defaults until an admin sets them.
+
+## Lane tender analysis and counter-offer drafts (#416)
+
+Open a lane’s bid analysis to compare price, service, capacity and emissions and review a suggested split. Optional Claude highlights must match ranking statements exactly. The same analysis and drafts work without Claude. Admins set the request and maximum discount per tender. Defaults are 2% and 5%. A person decides what to send and award.
 
 ## GST on client invoices: place of supply, SAC codes and reverse charge (#384) (2026-12-19, agent team)
 
