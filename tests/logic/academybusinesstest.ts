@@ -139,6 +139,10 @@ checks('ad-limits', 'back', {}, [up, { type: 'OPS_LIMITS_SET', level: 1, perActi
 const sla = { type: 'SLA_SET', scope: 'mode', key: 'road', values: { etaDriftH: 6 } };
 checks('ad-settings', 'change', {}, [sla], [{ type: 'SLA_SET', scope: 'mode', key: 'air', values: { etaDriftH: 6 } }, { type: 'SLA_SET', scope: 'mode', key: 'road', values: null }]);
 checks('ad-settings', 'reset', {}, [sla, { type: 'SLA_SET', scope: 'mode', key: 'road', values: null }], [sla]);
+const shareOn = { type: 'DATA_SHARING_SET', uses: { benchmarks: false, marketplace: false, models: false, lessons: true }, termsVersion: '1.0' };
+const shareOff = { type: 'DATA_SHARING_SET', uses: { benchmarks: false, marketplace: false, models: false, lessons: false }, termsVersion: '1.0' };
+checks('ad-sharing', 'on', {}, [shareOn], [shareOff]);
+checks('ad-sharing', 'off', {}, [shareOn, shareOff], [shareOff]);
 const open = step('money-cards', 'open-audit');
 ok('opening a screen passes only on that screen', !stepPasses(open, ctxFor({}, [], 'clients')) && stepPasses(open, ctxFor({}, [], 'audit')));
 ok('a question passes only on its right answer', !stepPasses(step('money-tds', 'rate'), ctxFor(ft, []), '2%') && stepPasses(step('money-tds', 'rate'), ctxFor(ft, []), '20%'));

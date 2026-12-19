@@ -169,5 +169,49 @@ export const ADMIN: Track = {
       ],
       wrap: 'The same screen holds the exception clocks by client tier, lateness costs, roles and alert settings.',
     },
+    {
+      id: 'ad-sharing',
+      title: 'The data-sharing agreement',
+      why: 'A team can choose to share some of its data, anonymised, so every team gets better price benchmarks, matching, models and lessons, in return for a lower price. Each use is switched on separately by an admin, under written terms, and some things are never shared whatever is switched on. Knowing exactly what leaves the team, and what never does, is what makes the choice safe.',
+      minutes: 4,
+      steps: [
+        openScreen('data'),
+        question(
+          'never',
+          'Which of these is never shared, whatever is switched on?',
+          'Scroll to “Data sharing” at the bottom of this screen and read “Never shared, whatever is switched on”.',
+          'Client and carrier names, references and margins',
+          ['Lane prices rounded and grouped by region', 'Counts of shipments by week', 'Planned transit times by region'],
+          { show: { route: 'data', target: 'Data sharing' } },
+        ),
+        {
+          id: 'on',
+          do: 'In the sandbox, switch on “Lessons and playbooks” and save.',
+          hint: 'In “Data sharing”, tick “Lessons and playbooks”, read what it shares and how it is anonymised, then press “Agree to terms version … and save”. Only an admin can do this; in the sandbox nothing could ever be shared.',
+          show: { route: 'data', target: 'Data sharing' },
+          check: (c) => did(c, 'DATA_SHARING_SET', (e) => (e.uses as { lessons?: boolean } | undefined)?.lessons === true),
+          done: 'Recorded under “Changes”, with your name, the time and the terms version.',
+        },
+        question(
+          'sandbox',
+          'What does consent you record in the sandbox do?',
+          'Read the line under “Your plan”: in the sandbox, consent applies to the sandbox only, its rows are simulated, and only the live workspace’s agreement counts.',
+          'Nothing leaves: only the live workspace’s agreement counts',
+          ['It shares the live data too', 'It shares the practice rows', 'It turns sharing on for every team'],
+        ),
+        {
+          id: 'off',
+          do: 'This was practice: switch it off again and save.',
+          hint: 'Untick “Lessons and playbooks” and press the save button again. Switching a use off stops sharing for it from that moment.',
+          show: { route: 'data', target: 'Data sharing' },
+          check: (c) => {
+            const on = done(c, 'DATA_SHARING_SET', (e) => (e.uses as { lessons?: boolean } | undefined)?.lessons === true)[0];
+            return !!on && did(c, 'DATA_SHARING_SET', (e) => (e.uses as { lessons?: boolean } | undefined)?.lessons === false && e.recordedAt >= on.recordedAt && e.id !== on.id);
+          },
+          done: 'Off again, and both changes are in the history.',
+        },
+      ],
+      wrap: 'When the terms change, every use goes off until an admin agrees again. Playbooks reach other teams only while “Lessons and playbooks” is on in the live workspace.',
+    },
   ],
 };
