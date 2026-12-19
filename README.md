@@ -51,7 +51,9 @@ otherwise.
 | Globe | Every shipment on its sea lane or air arc in 3D, with delay building at ports; lanes coloured by delay, on-time rate, exceptions, cost or emissions, each opening its shipments |
 | Lanes map | Network → Lanes map: a flat, zoomable map of every site in the catalogue and every lane shipments travel (ocean, air, road), sized by shipments, with the wider network optional in the sandbox. Pick a site to see it close up: its lanes in and out, its road legs and the shipments there now. The low-detail basemap (Natural Earth) ships with the app, so the map contacts no map service |
 | Cargo sensors | Temperature, humidity, shock and door readings from trackers charted on the shipment against the allowed band, with excursions marked and raised as exceptions; limits set per client by admins or per shipment, and the readings beside a damage or shortage claim. Linking devices and ingest keys on screen are not built yet. In the sandbox, practice readings are marked as such |
+| Carton labels and piece counts | A QR label for every carton and pallet (A4 sheets or 100 x 150 mm), scanned at pickup and delivery by camera, photo or hand scanner; a short count raises an exception and goes into a claim's evidence |
 | Documents on the shipment | Bills of lading, invoices, packing lists and customs papers read by Claude or by rules, each field tied to its passage |
+| Documents made from a shipment | A lorry receipt, delivery challan, shipping instructions and packing list printed on A4 from what the OS holds, with your company details; fields it does not hold are left blank and listed |
 | Daily briefing | At the top of the Tower: what changed since you last read it, what waits on your decision today and what the OS did on its own, for operations, account managers or admins, each figure opening its screen; worded by rules or by Claude, never with a figure that is not in the list |
 | Ask the OS | Questions in plain words answered from the log, with the shipments behind each answer |
 | Search by meaning | From the command bar: shipments, exceptions and past cases found by what a search means, not only its words. A small sentence model (all-MiniLM-L6-v2) runs on the page from the app's own folder, loaded only when asked for; keyword search is used until then, or if it cannot load |
@@ -116,7 +118,8 @@ otherwise.
 | Claims desk | Loss and damage claims against carriers, with Indian and international number grouping for amounts, evidence and separate notice and filing warnings sorted by the earliest outstanding deadline |
 | Landed cost and duties | Freight, insurance, duty and tax per shipment and per unit |
 | Cost to serve | What each client, lane, mode and carrier really earns |
-| Payables and cash | What is owed to carriers and by clients, payment runs a person approves, ageing, cash by week |
+| Trip planning | Orders → Trips: a client's road orders from one site on a day put on as few trucks as make sense, in stop order and on the right truck type, against one truck per order; a person approves each trip as a load, its 3D plan loads the last stop first, and the trip sheet prints |
+| Payables and cash | What is owed to carriers and by clients, payment runs a person approves, ageing, cash by week. TDS on carrier payments (section 194C) from each carrier's PAN and transporter declaration: runs show gross, TDS and net, and a quarterly summary per carrier exports to Excel |
 | Value delivered | What the 4PL saved or recovered for a client, measured and estimated kept apart |
 
 ### Clients and compliance
@@ -450,8 +453,11 @@ with nothing to install (`pod.html`, the `pod` Edge Function, `server/pod`, issu
 - **One capture per link.** A retry of the same capture returns the stored record and writes nothing; a
   different capture is refused. Uploads never overwrite, and no upload URL is issued once the link is used.
 - **Weak signal:** a capture is kept on the phone until the server has it and sent again when the phone is
-  back online or the link is opened again; a refused one is kept, never deleted. There is no service worker,
-  so the page itself needs signal to open: open the link before setting off.
+  back online (checked again every 30 seconds) or the link is opened again; a refused one is kept, never
+  deleted. It is sent with the time it was taken, not the time it arrives. A service worker (`public/pod-sw.js`,
+  scope `/pod.html` only) keeps a copy of the page, and the delivery details are kept with the link, so a link
+  opened once with signal opens again without it and says "Saved on this phone, sending when online" (#391).
+  The page can be added to the home screen (`public/pod.webmanifest`); opened from there it uses the last link.
 - **To make a link** from the app: issue #152 (artifact session). Until then a contributor can call
   `create_pod_link` with the Supabase client. `pnpm deploy:worker` deploys the `pod` function with the others.
 
