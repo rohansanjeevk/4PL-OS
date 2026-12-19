@@ -160,9 +160,9 @@ export function SimData() {
             <div className={cx('h-full', docCount / CAP > 0.8 ? 'bg-red' : 'bg-ink/70')} style={{ width: `${Math.min(100, (docCount / CAP) * 100)}%` }} />
           </div>
           <p className="max-w-[62ch] text-muted">
-            The store caps an artifact at 25,000 documents. Compaction folds each finished shipment (delivered over 3 days ago, POD in, nothing open) into a single archive document and deletes its event documents. Archived shipments leave the live views but still count in Analytics.
+            The store caps an artifact at 25,000 documents. Compaction folds each finished shipment (delivered over 3 days ago, POD in, nothing open) into a single archive document and deletes its event documents. Archived shipments leave the live views but still count in Analytics. Only an admin compacts.
           </p>
-          <Btn kind="line" disabled={busy || !k.canWrite || !finished} onClick={() => run(async () => `${await k.compact()} shipments archived.`)}>
+          <Btn kind="line" disabled={busy || !k.canWrite || !k.isAdmin || !finished} onClick={() => run(async () => `${await k.compact()} shipments archived.`)}>
             Compact {finished} finished shipment{finished === 1 ? '' : 's'}
           </Btn>
         </section>

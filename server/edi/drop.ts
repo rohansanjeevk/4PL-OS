@@ -44,6 +44,9 @@ export interface DropResult {
   errors: string[];
 }
 
+/** The largest file read; the bucket refuses bigger uploads too (…_access_rules.sql). */
+export const MAX_EDI_BYTES = 5 * 1024 * 1024;
+
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 
 /** Read a team's inbox. `events` are the team's live events (with anything written earlier in this run). */
@@ -58,6 +61,13 @@ export async function processDrop(store: EdiStore, teamId: string, events: Kerne
       const bytes = await store.read(path);
       const sha = hex(await crypto.subtle.digest('SHA-256', new Uint8Array(bytes)));
       const stamp = new Date(now).toISOString().replace(/[:.]/g, '-');
+      if (bytes.byteLength > MAX_EDI_BYTES) {
+        const dest = `${teamId}/rejected/${stamp}-${name}`;
+        await store.log({ team_id: teamId, name, path: dest, sha256: sha, format: 'unknown', status: 'rejected', reason: `The file is over ${MAX_EDI_BYTES / 1024 / 1024} MB.`, milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0, event_ids: [] });
+        await store.move(path, dest);
+        out.files++;
+        continue;
+      }
       if (await store.seen(teamId, sha)) {
         // read before: put it with the processed files and do nothing else
         await store.move(path, `${teamId}/processed/${stamp}-duplicate-${name}`);

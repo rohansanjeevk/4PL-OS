@@ -69,6 +69,8 @@ describe.skipIf(!(URL && ANON && SERVICE))('feed keys for a scheduled refresh', 
   beforeAll(async () => {
     admin = createClient(URL!, SERVICE!, { auth: { persistSession: false } });
     ana = await person('ana');
+    // only an admin of a team, or someone the owner lists in team_founders, starts a team
+    await admin.from('team_founders').upsert({ user_id: (await ana.auth.getSession()).data.session!.user.id });
     const t = await ana.rpc('create_team', { team_name: `Feed keys ${tag}` });
     if (t.error) throw t.error;
     team = t.data as string;
