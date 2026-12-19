@@ -33,4 +33,19 @@ ok('only admins set counter limits', roleFor('RFQ_COUNTER_LIMITS_SET') === 'admi
 const events = [{ type: 'RFQ_OPENED', rfq }, { type: 'RFQ_COUNTER_LIMITS_SET', rfqId: rfq.id, limits: { stepPct: 1, maxPct: 3 } },
   { type: 'RFQ_COUNTER_LIMITS_SET', rfqId: rfq.id, limits: { stepPct: 1, maxPct: 101 } }] as KernelEvent[];
 ok('replay retains the last valid limits', projectRfqs(events).get('r')?.counterLimits?.stepPct === 1 && projectRfqs(events).get('r')?.counterLimits?.maxPct === 3);
+const unexpectedTerms = { ...rfq, counterLimits: { stepPct: 50, maxPct: 80 } };
+const opening: KernelEvent = {
+  type: 'RFQ_OPENED', rfq: unexpectedTerms, source: 'manual', actor: 'buyer',
+  id: 'opening', aggregateId: '_rfq:r', shipmentId: '_rfq', occurredAt: 1, recordedAt: 1,
+};
+ok('opening data cannot set admin limits', projectRfqs([opening]).get('r')?.counterLimits == null);
+const card: import('../../src/kernel/audit').CardState = {
+  id: 'rc:Slow:A:B', mode: 'road', partyId: 'Slow', from: 'A', to: 'B', basis: 'trip', ccy: 'INR',
+  base: { '*': 80 }, version: 1, validFrom: 2, validTo: 8, charges: [], publishedAt: 1, publishedBy: 'admin', history: [],
+};
+const compare = (at: number, changes: Partial<typeof card> = {}) =>
+  rankLane(rfq, lane, [bid('Slow', 100)], () => ranked.rows[0].perf, new Map([[card.id, { ...card, ...changes }]]), at).rows[0].currentInr;
+ok('active matching contract is compared per shipment', compare(5) === 160);
+ok('expired or future contracts are omitted', compare(1) === null && compare(9) === null);
+ok('incompatible transport modes and rate units are omitted', compare(5, { mode: 'air' }) === null && compare(5, { basis: 'kg' }) === null);
 done();

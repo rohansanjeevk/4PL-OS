@@ -148,9 +148,9 @@ function TenderDetail({ r }: { r: RfqState }) {
         const key = `${pid}|${lane.key}`;
         if (!cache.has(key)) cache.set(key, carrierPerf(ships, pid, lane, since));
         return cache.get(key)!;
-      }, k.rateCards),
+      }, k.rateCards, k.now),
     );
-  }, [r, ships, since, k.rateCards]);
+  }, [r, ships, since, k.rateCards, k.now]);
   const [shares, setShares] = useState<Record<string, number>>({});
   const [note, setNote] = useState('');
   const [errors, setErrors] = useState<string[]>([]);

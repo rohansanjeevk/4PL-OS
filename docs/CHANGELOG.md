@@ -5,6 +5,9 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## Sample rate cards come with the sandbox's practice data (#430) (2026-12-19, agent team)
 
 Closes #430, asked for by Rohan. Once the sandbox holds simulated shipments it seeds made-up rate cards for the simulator's lanes, with no button to press; Live never gets them. Indian road lanes have three carriers at different prices, a rate per truck type (Tata 407, 20 ft and 32 ft, single and multi axle, open and closed body), a fuel clause on the weekly diesel price and extras (detention past free hours, loading, unloading, extra stops, toll). Three cards also have an older version, so version history shows. The sandbox also gets a made-up diesel price for each of the past 26 weeks and the current one, so fuel lines work. Each card says it is sample data. The ids are fixed, so a reload or a second open copy adds nothing. A card someone published, or a week that already has a price, is left alone. The **Sample rate cards** button still works.
+## Tender comparison checks (#426)
+
+Tender analysis and drafts skip expired and future rates and cards in a different mode or billing unit. Counter-offer limits start at the defaults until an admin sets them.
 
 ## Lane tender analysis and counter-offer drafts (#416)
 
