@@ -1,17 +1,15 @@
-// Demurrage and detention (ported from smoke20.py): clocks on default terms until rate cards exist, then
-// the card's terms; recording an empty return; free-time exceptions on the exceptions list.
-import { test, expect, loadDemo } from './fixtures';
+// Demurrage and detention (ported from smoke20.py): clocks on the rate cards' terms (the sandbox comes with
+// sample cards, #430; default terms are in tests/logic/dndtest.ts); recording an empty return; free-time
+// exceptions on the exceptions list.
+import { test, expect, loadDemo, sampleRateCards } from './fixtures';
 
 test('demurrage and detention clocks, returns and exceptions', async ({ app }) => {
   const { page } = app;
   await loadDemo(app);
   const main = page.locator('main');
   await page.evaluate(() => (location.hash = 'audit'));
-  await main.getByRole('button', { name: /^Demurrage and detention/ }).click();
-  await expect(main).toContainText('default terms (4 free days');
   await main.getByRole('button', { name: /^Invoices/ }).click();
-  await main.getByRole('button', { name: 'Publish rate cards from current market quotes' }).click();
-  await expect(main.getByRole('button', { name: /^Rate cards \([1-9]/ })).toBeVisible();
+  await sampleRateCards(page);
   await main.getByRole('button', { name: /^Demurrage and detention/ }).click();
   await expect(main.locator('tbody tr').first()).toBeVisible();
   const returns = main.getByRole('button', { name: 'Empty returned' });

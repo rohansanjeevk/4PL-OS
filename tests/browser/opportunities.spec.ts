@@ -1,6 +1,6 @@
 // Opportunity finder: with rate cards published, savings are listed with their service risk, assumption
 // and the shipments behind them, ranked by INR or CO2e.
-import { test, expect } from './fixtures';
+import { test, expect, sampleRateCards } from './fixtures';
 
 test('opportunities ranked with risk and assumption', async ({ app }) => {
   const { page } = app;
@@ -15,11 +15,9 @@ test('opportunities ranked with risk and assumption', async ({ app }) => {
     .toBe(true);
   await page.getByRole('button', { name: 'Exit the guided demo' }).click();
   const main = page.locator('main');
-  await page.evaluate(() => (location.hash = 'analytics'));
-  await main.getByRole('button', { name: 'Opportunities' }).click();
-  await expect(main).toContainText('No rate cards yet');
+  // the sandbox comes with sample rate cards (#430); the button is pressed only if they are not there yet
   await page.evaluate(() => (location.hash = 'audit'));
-  await main.getByRole('button', { name: 'Publish rate cards from current market quotes' }).first().click();
+  await sampleRateCards(page);
   await page.evaluate(() => (location.hash = 'analytics'));
   await main.getByRole('button', { name: '90 days' }).click();
   await main.getByRole('button', { name: 'Opportunities' }).click();
