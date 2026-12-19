@@ -79,6 +79,8 @@ export interface KernelApi {
   feedKeys?: Backend['feedKeys'];
   /** the team's people (#377): Supabase only, admins only */
   team?: Backend['team'];
+  /** carrier tender links (#381): Supabase only */
+  tenderLinks?: Backend['tenderLinks'];
   canWrite: boolean;
   now: number;
   events: KernelEvent[];
@@ -1785,6 +1787,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     alerts: backend?.alerts,
     feedKeys: backend?.feedKeys,
     team: backend?.team,
+    tenderLinks: backend?.tenderLinks,
     canWrite: role !== 'viewer',
     now,
     events,
