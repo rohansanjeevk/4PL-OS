@@ -4,6 +4,7 @@ import { PARTIES } from '@/kernel/ref';
 import { sources } from '@/kernel/sources';
 import { DEFAULT_COST, type StepModel } from '@/kernel/twin';
 import { searchSteps, DAYS } from '@/kernel/worstcase';
+import { weatherDef, weatherView } from '@/kernel/weather';
 import { STRESS_LIBRARY, busiestCarrier, replaysFromRadar, replaysFromWorld, runStress, type Group, type StressDef, type StressResult } from '@/kernel/stress';
 import { fmtKg } from '@/kernel/carbon';
 import type { ShipmentState } from '@/kernel/types';
@@ -37,7 +38,9 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
   }, [k.radar, k.canSimulate]);
   const [worst, setWorst] = useState<{ defs: StressDef[]; evaluated: number; candidates: number } | null>(null);
   const [searching, setSearching] = useState(false);
-  const all = useMemo(() => [...(worst?.defs ?? []), ...STRESS_LIBRARY, ...replays], [worst, replays]);
+  // weather warned ahead (#418): each warning on our lanes, on its own dates, with its delay assumption stated
+  const weather = useMemo(() => weatherView(k.weatherWarnings, sources.lanes.all(), own, Date.now()).map((v) => weatherDef(v, own)).filter((d): d is StressDef => !!d), [k.weatherWarnings, own]);
+  const all = useMemo(() => [...(worst?.defs ?? []), ...STRESS_LIBRARY, ...replays, ...weather], [worst, replays, weather]);
   const partyFor = (d: StressDef) => (d.needsParty ? party[d.id] ?? busiestCarrier(own, d.needsParty) : undefined);
   const inputFor = (d: StressDef) => ({ start: Date.now() + startD * D, party: partyFor(d) });
 
@@ -225,6 +228,14 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
               </tr>
             )}
             {replays.map(row)}
+            {weather.length > 0 && (
+              <tr>
+                <td colSpan={8} className="border-b border-line bg-panel px-3 pb-1 pt-3 text-[12px] font-semibold">
+                  Weather warned ahead <span className="font-normal text-muted">from the warnings on the radar screen, on their own dates; the delay is an assumption by kind and level</span>
+                </td>
+              </tr>
+            )}
+            {weather.map(row)}
           </tbody>
         </table>
       </div>
