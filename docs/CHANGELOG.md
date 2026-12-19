@@ -5,10 +5,17 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## The document reader copes with messier layouts; a free model as a second judge (#477) (2026-12-19, cloud)
 
 Closes #477. A free OpenRouter model rewrote the synthetic 4PL's documents the way carriers send them, and the rule reader kept only 30 of 50 fields. Fixed in `docread.ts`: a bracketed abbreviation after a label belongs to the label ("PORT OF LOADING (POL) :", "CONSIGNEE (CNEE) :", or a long note with the value on the next line); "SHIPPER'S LOAD, STOW & COUNT" and "AIR WAYBILL (FOR SHIPPER)" are no longer read as the shipper; a weight whose unit is in the label ("GROSS WEIGHT (KGS) :") is read; an unlabelled container number needs U, J or Z as its fourth letter, so a house bill is never one; an HS code line is not an invoice charge line. Now 44 of 50 (`tests/logic/docmessytest.ts`). The same model judged 19 audit lines (agreed with the truth on 16) and 15 alerts (13); `pnpm check synthjudge` writes the prompts and scores the replies. The "OpenRouter free model" workflow now asks again with 8,000 tokens when a reasoning model returns no text. Preview-site screen check and results in `docs/SYNTH_TEST.md`. No migration.
+## Item custody records (#422)
+
+Shipment → Documents → Item custody shows each leg, proof references, missing evidence, sensor readings and estimated emissions for the shipment carrying the selected line. Save a client JSON or print to PDF. Admins can verify a separate auditor bundle against that client copy using the existing log checker.
 
 ## The synthetic 4PL test: a seeded data generator and an end-to-end harness (#477) (2026-12-19, cloud)
 
 Part of #477. Before promising anything to a first customer, the OS is run over realistic synthetic businesses. `tests/synth/synth4pl.ts` generates one from a seed: Meridian Chain Partners (invented), 5 clients in different sectors, 16 ocean, air and road carriers, 15 lanes on real routes, about 6 months of shipments, milestones, documents and carrier invoices, with plausible rates and a logged set of planted problems (late and missing milestones, customs dwell, missing proof of delivery, overcharges, duplicates, wrong GST, rate card mismatches, document differences, bad addresses and messy import files). `tests/synth/evaluate.ts` runs the kernel's own engines over it with no AI and scores 17 workflows: caught, missed, wrong alarms and timings. `pnpm check synth4pl` pools many seeds, adds a 12-month learning run and a 10,000-shipment timing run, and writes a report; `tests/logic/synth4pltest.ts` holds each workflow to its bar; `tests/browser/synth4pl.spec.ts` opens every screen on a generated business and times it (skipped when the data has not been generated). Results and the test script in `docs/SYNTH_TEST.md`. Tests only: nothing in the app changes.
+
+## Electric truck planner for road lanes (#423) (2026-12-19, Codex)
+
+In Analytics → Emissions, choose a client and open the electric truck planner under the pathway. Compare truck types, enter charging sites and power by direction, and inspect estimated stops, added time, cost per km and CO₂e savings. The electric lever uses reachable legs with enough payload and a carbon saving. A preview updates the pathway immediately. Admins can save assumptions for a client. The client report excludes costs and charging locations.
 
 ## Six fixes found by the synthetic 4PL test (#477, part 1) (2026-12-19, cloud)
 

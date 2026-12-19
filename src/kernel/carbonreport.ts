@@ -30,6 +30,14 @@ const addLeg = (e: Est, transportKg: number, hubKg: number, mode: Mode) => {
   e.lo += transportKg * lowOf(mode) + hubKg;
   e.hi += transportKg * highOf(mode) + hubKg;
 };
+/** The same intensity range as the client report, before whole-shipment rounding. */
+export function legEstimate(s: ShipmentState, leg: ShipmentState['legs'][number]): Est {
+  const c = legCo2(s, leg);
+  const range = est();
+  addLeg(range, c.transportKg, c.hubKg, leg.mode);
+  return { kg: c.kg, lo: Math.min(c.kg, range.lo), hi: Math.max(c.kg, range.hi) };
+}
+
 const round = (e: Est): Est => ({ kg: Math.round(e.kg), lo: Math.round(e.lo), hi: Math.round(e.hi) });
 
 export interface ModeRow {
