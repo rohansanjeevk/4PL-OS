@@ -1,0 +1,85 @@
+# Weekly format mining. A free OpenRouter model proposes the column headers real teams put on each kind of sheet the
+# OS imports, in the voices of different senders, and rewrites shipping documents in other layouts; the OS's own
+# readers are scored against what each header or field was meant to be (tests/program/mining.ts). Headers and fields
+# it missed go to one open issue, for a person to judge which become aliases. At most 200 requests a run, cut to
+# what is left of the testing jobs' 500 a day (tests/program/budget.ts); with nothing left it skips, it does not fail.
+#
+# Safety: scheduled and manual runs only, never on pull requests (the repository is public). The job that holds the
+# OpenRouter key reads the repository only; the job that writes the issue has no key. Everything sent is invented
+# (field names, and documents from the synthetic business); the run pages are public. Free models may log prompts on
+# the provider's side. The free model is for testing only.
+name: Format mining
+
+on:
+  schedule:
+    - cron: '17 2 * * 0'
+  workflow_dispatch:
+    inputs:
+      budget:
+        description: Most OpenRouter requests for this run (300 at most)
+        required: false
+        default: '200'
+      model:
+        description: OpenRouter model to ask first (a free one ends in ":free")
+        required: false
+        default: z-ai/glm-5.3:free
+
+permissions:
+  contents: read
+
+concurrency:
+  group: format-mining
+  cancel-in-progress: false
+
+jobs:
+  mine:
+    name: Mine headers and fields
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    permissions:
+      contents: read
+    outputs:
+      found: ${{ steps.mine.outputs.found }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Ask the free model and score the readers
+        id: mine
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          TP_BUDGET: ${{ inputs.budget }}
+          TP_MODEL: ${{ inputs.model }}
+        run: pnpm test:mining
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mining
+          path: tests/program/out/
+          retention-days: 30
+
+  issue:
+    name: File what was missed
+    needs: mine
+    if: ${{ needs.mine.result == 'success' && needs.mine.outputs.found == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: mining
+          path: out
+      - name: Open or add to the format mining issue
+        run: |
+          prefix='Format mining: headers and fields the importers missed'
+          n=$(gh api -X GET "repos/$REPO/issues" -f state=open -f labels=enhancement -f per_page=100 --jq "[.[] | select(.title | startswith(\"$prefix\"))][0].number // empty")
+          if [ -n "$n" ]; then
+            gh api -X POST "repos/$REPO/issues/$n/comments" -F body=@out/issue.md --jq .html_url
+          else
+            gh api -X POST "repos/$REPO/issues" -f title="$prefix ($(date -u +%F))" -F body=@out/issue.md -f 'labels[]=enhancement' --jq .html_url
+          fi

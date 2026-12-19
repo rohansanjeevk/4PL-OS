@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Format mining and after-merge checks on the free model (2026-12-20, code)
+
+Two more testing jobs use the OpenRouter key's free requests. **Format mining** runs weekly: a free model proposes the headers real senders put on each of the 12 sheet kinds the OS imports, and rewrites shipping documents in other layouts. The OS's readers are scored against what each header or field was meant to be, and the misses go to one issue for a person to judge. **After-merge checks** run on each push to `main`: only the AI suites for the readers the merge touched, up to three times, compared with the nightly history. A failed must-hold check or a big drop opens an issue. A shared daily allowance keeps all the jobs under 500 of the 1,000 free requests a day, read from OpenRouter's own count, and a job past it skips without failing. Everything sent is invented. `tests/program/{budget,mine,mining,merge,aftermerge}.ts`; tests `tests/logic/freejobstest.ts`.
+
 ## Nightly test program: request budget for the paid-up key (2026-12-20, code)
 
 The OpenRouter key has bought credit, so free models allow it 1,000 requests a day, not 50. The nightly budget goes from 30 to 100 requests (most 200), and the job limit from 45 to 60 minutes (#530 item 3). The OpenRouter check workflow now also prints the key's `free_model_daily_requests` (used, limit, remaining) and never the key. Free models stay on testing only.

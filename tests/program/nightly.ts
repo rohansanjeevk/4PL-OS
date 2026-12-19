@@ -19,6 +19,7 @@ import { buildSynth4pl } from '../synth/synth4pl';
 import { evaluate, type Score, type Status } from '../synth/evaluate';
 import { context, runSuites, type SuiteResult } from './aisuites';
 import { openRouter, modelsUsed, type CallRecord } from './openrouter';
+import { shareFor } from './budget';
 
 /** The moment the regression businesses are generated for. Changing it, the seeds or the scale starts a new baseline. */
 export const REG_NOW = Date.UTC(2026, 11, 19, 6, 30);
@@ -109,12 +110,14 @@ let aiNote = aiOn ? '' : process.env.OPENROUTER_API_KEY ? 'switched off for this
 if (aiOn) {
   const seed = freshSeeds[0] ?? regSeeds[0];
   const s = buildSynth4pl({ seed, now: freshSeeds.length ? freshNow : REG_NOW, scale: 0.5 });
-  const client = openRouter({ key: process.env.OPENROUTER_API_KEY!, model, maxCalls: budget });
-  console.log(`AI suites on seed ${seed}, at most ${budget} requests, asking ${model} first`);
+  // cut to what is left of the testing jobs' daily share (budget.ts); with nothing left the suites are skipped, not failed
+  const share = await shareFor(process.env.OPENROUTER_API_KEY!, budget);
+  const client = openRouter({ key: process.env.OPENROUTER_API_KEY!, model, maxCalls: share.budget });
+  console.log(`AI suites on seed ${seed}, at most ${share.budget} requests (${share.note}), asking ${model} first`);
   suites = await runSuites(client, context(s), nightNo, only);
   calls = client.calls;
-  stopped = client.stopped();
-  aiNote = `seed ${seed}, scale 0.5`;
+  stopped = client.stopped() ?? (share.budget < budget ? share.note : undefined);
+  aiNote = `seed ${seed}, scale 0.5; ${share.note}`;
 }
 
 const night = {
