@@ -29,6 +29,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `panel.ts`, `sources.ts` | The wider network's journeys, and the seams every input arrives through |
 | `radar.ts` | Disruption detection from arrival windows and carrier behaviour; backtest against the world model |
 | `geo.ts` | Sea-lane waypoints, air arcs, positions along a route |
+| `searoutes.ts` | Sea distances between ports (#446): the route table (`src/assets/seakm.ts`, paths in `seapaths.ts`, made by `scripts/gen-searoutes.mjs`), the Cape route when Suez is avoided, and the fallback, each leg saying its source. Carbon and the globe read sea distance only from here |
 | `twin.ts` | Step-time distributions learned from reported milestones; Monte Carlo futures; calibration |
 | `mitigate.ts`, `ops.ts` | Priced mitigation levers; the five-agent ops room, limits and plans |
 | `carbon.ts` | Tonne-km × intensity emissions per leg |
