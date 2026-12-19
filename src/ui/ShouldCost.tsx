@@ -63,7 +63,7 @@ export function EstimateDetail({ e, rateInr, what }: { e: Estimate; rateInr?: nu
 /** One line under a road rate card's base rate: the estimate, the gap and its main driver; the build-up on a click. */
 export function ShouldCostCard({ c }: { c: RateCard }) {
   const st = useCostInputs();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
   const rows = useMemo(() => {
     if (c.mode !== 'road' || c.basis !== 'trip') return [];
     return Object.entries(c.base).map(([eq, v]) => ({ eq, rateInr: conv(v, c.ccy, 'INR'), e: shouldCost([{ from: c.from, to: c.to }], eq, Date.now(), st) }));
@@ -75,11 +75,11 @@ export function ShouldCostCard({ c }: { c: RateCard }) {
         const gap = gapToRate(e, rateInr);
         return (
           <div key={eq}>
-            <button className="text-left text-ai hover:underline" onClick={() => setOpen((x) => !x)} aria-expanded={open}>
-              Should-cost{rows.length > 1 || eq !== '*' ? ` (${isTruck(eq) ? eq : DEFAULT_TRUCK})` : ''}: {e.total != null ? `${inr(e.total)} (estimate)` : `incomplete, ${e.missing.length} input${e.missing.length === 1 ? '' : 's'} missing`}
+            <button className="text-left text-ai hover:underline" onClick={() => setOpen((x) => (x === eq ? null : eq))} aria-expanded={open === eq}>
+              Should-cost{rows.length > 1 || eq !== '*' ? ` (${isTruck(eq) ? eq : eq === '*' ? `any truck, as ${DEFAULT_TRUCK}` : `${eq}, as ${DEFAULT_TRUCK}`})` : ''}: {e.total != null ? `${inr(e.total)} (estimate)` : `incomplete, ${e.missing.length} input${e.missing.length === 1 ? '' : 's'} missing`}
             </button>
             {gap && <span className={cx('ml-1', Math.abs(gap.pct) < 0.1 ? 'text-muted' : gap.pct > 0 ? 'text-amber' : 'text-ok')}>{`${gap.pct >= 0 ? '+' : '−'}${pct(Math.abs(gap.pct))}`}{e.driver ? `, ${e.driver.label.toLowerCase()} ${pct(e.driver.share)}` : ''}</span>}
-            {open && (
+            {open === eq && (
               <div className="mt-1 rounded-[4px] border border-line bg-panel p-2">
                 <EstimateDetail e={e} rateInr={rateInr} />
               </div>
