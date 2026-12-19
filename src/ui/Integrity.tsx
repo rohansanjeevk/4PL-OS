@@ -5,30 +5,8 @@ import type { KernelEvent, ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
 import { Btn, cx } from './bits';
 import { abs } from './format';
+import { saveFile } from './savefile';
 
-/**
- * Hand the viewer a file. Inside the Claude artifact a page may not start a download itself, so the save
- * goes through the artifact's downloads capability; standalone it is an ordinary browser download.
- */
-async function saveFile(filename: string, text: string, type: string): Promise<string> {
-  if (window.claude?.use) {
-    const d = await window.claude.use('downloads').catch(() => null);
-    if (!d) return 'Saving files is not available in this view.';
-    try {
-      await d.save({ filename, data: text });
-      return `Saved ${filename}.`;
-    } catch {
-      return 'The save was declined or failed.';
-    }
-  }
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  return `Downloaded ${filename}.`;
-}
 
 const when = (t?: number) => (t ? new Date(t).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : '');
 
