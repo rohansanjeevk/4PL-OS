@@ -118,6 +118,8 @@ describe.skipIf(!run)('Claude proxy against Supabase and a stub Claude API', () 
     const ana = await user('ana');
     await user('ben');
     await user('out');
+    // only an admin of a team, or someone the owner lists in team_founders, starts a team
+    await admin.from('team_founders').upsert({ user_id: (await ana.sb.auth.getSession()).data.session!.user.id });
     const t = await ana.sb.rpc('create_team', { team_name: `AI ${tag}` });
     if (t.error) throw t.error;
     teams.push(t.data as string);

@@ -1336,7 +1336,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
 
   // Compaction: fold a finished shipment's event docs into one archive doc.
   const compact = useCallback(async () => {
-    if (!queue.current) return 0;
+    // the event history is append-only for everyone but admins; the shared store refuses it too
+    if (!queue.current || !isAdmin) return 0;
     const t = Date.now();
     const openFor = new Set(exceptions.filter((x) => x.state === 'open' || x.state === 'acknowledged').map((x) => x.shipmentId));
     let n = 0;
@@ -1354,7 +1355,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       n++;
     }
     return n;
-  }, [shipments, docIndex, exceptions, put]);
+  }, [shipments, docIndex, exceptions, put, isAdmin]);
 
   // ---- intake ----
   const staging = useMemo(

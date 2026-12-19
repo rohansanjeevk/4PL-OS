@@ -51,6 +51,8 @@ test('someone not signed in gets the sign-in screen', async ({ page }) => {
 test('a contributor\'s writes reach a viewer on the same team, live; the viewer cannot write', async ({ browser }) => {
   const ana = await user('ana');
   const vic = await user('vic');
+  // only an admin of a team, or someone the owner lists in team_founders, starts a team
+  await admin.from('team_founders').upsert({ user_id: (await ana.sb.auth.getSession()).data.session!.user.id });
   const t = await ana.sb.rpc('create_team', { team_name: `Team ${tag}` });
   if (t.error) throw t.error;
   team = t.data as string;

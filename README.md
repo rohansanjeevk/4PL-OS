@@ -248,8 +248,12 @@ sits behind the `Backend` seam (`src/kernel/providers/supabase.ts`). A build use
 `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` are set; without them the app runs in "This browser only"
 mode as before. The Claude artifact always uses its own shared store.
 
-- **Roles:** viewer (reads), contributor (writes), admin (also manages members). Events are append-only
-  on the server. An event document can be deleted only once its shipment is archived (compaction).
+- **Roles:** viewer (reads), contributor (writes), admin (also manages members and changes what the business has
+  agreed). The database refuses admin-only events from anyone else, and an event naming someone other than its
+  writer. Events are append-only on the server: only an admin archives finished shipments (compaction), and an
+  event document is removed only once every event in it is in its shipment's archive.
+- **New teams:** only an admin of a team, or someone the owner lists in `team_founders`, starts one; a client
+  portal user never. EDI files are limited to 5 MB.
 - **Privacy:** everything a team writes is visible only to its members, the live workspace included.
   Sign-up is off: an admin invites people.
 - **Keys:** the project URL and the publishable (anon) key are public by design, and row-level security is
@@ -284,7 +288,8 @@ Setting up the hosted project (owner, once):
    create the team in the SQL editor:
    `insert into teams (name) values ('Your team') returning id;` followed by
    `insert into memberships (team_id, user_id, role) values ('<team id>', '<your user id>', 'admin');`.
-   Add everyone else from the app (Team, below).
+   Add everyone else from the app (Team, below). To let someone who is not yet an admin start a team with
+   `create_team`, add them in the SQL editor: `insert into team_founders (user_id) values ('<their user id>');`.
 
 ### Team
 

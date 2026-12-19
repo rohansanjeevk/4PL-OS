@@ -45,6 +45,8 @@ describe.skipIf(!run)('Supabase backend', () => {
     admin = createClient(URL!, SERVICE!, { auth: { persistSession: false } });
     const [a, b, v, x] = [await signIn('ana'), await signIn('ben'), await signIn('vic'), await signIn('xan')];
     // ana creates the team (and so is its admin); the others are added the way an admin would
+    // only an admin of a team, or someone the owner lists in team_founders, starts a team
+    await admin.from('team_founders').upsert({ user_id: (await a.sb.auth.getSession()).data.session!.user.id });
     const t = await a.sb.rpc('create_team', { team_name: `Team ${tag}` });
     if (t.error) throw t.error;
     team = t.data as string;
@@ -53,6 +55,8 @@ describe.skipIf(!run)('Supabase backend', () => {
       { team_id: team, user_id: v.id, role: 'viewer' },
     ]);
     if (add.error) throw add.error;
+    // only an admin of a team, or someone the owner lists in team_founders, starts a team
+    await admin.from('team_founders').upsert({ user_id: (await x.sb.auth.getSession()).data.session!.user.id });
     const o = await x.sb.rpc('create_team', { team_name: `Other ${tag}` });
     if (o.error) throw o.error;
     other = o.data as string;
@@ -157,10 +161,16 @@ describe.skipIf(!run)('Supabase backend', () => {
     expect(r.data ?? []).toEqual([]);
   });
 
-  test('an event document is deleted only once its shipment is archived', async () => {
+  test('an event document is deleted only by an admin, once its shipment is archived with that event', async () => {
     await expect(users.ben.backend!.del('events/e2')).rejects.toMatchObject({ code: 'invalid_argument' });
-    await users.ben.backend!.set('archive/S2', { shipmentId: 'S2', events: [] });
-    await users.ben.backend!.del('events/e2');
+    // a contributor neither writes archives nor compacts
+    await expect(users.ben.backend!.set('archive/S2', { shipmentId: 'S2', events: [ev('e2', 'S2').event] })).rejects.toBeTruthy();
+    // an archive that leaves the event out does not let even an admin delete it
+    await users.ana.backend!.set('archive/S2', { shipmentId: 'S2', events: [] });
+    await expect(users.ana.backend!.del('events/e2')).rejects.toMatchObject({ code: 'invalid_argument' });
+    await users.ana.backend!.set('archive/S2', { shipmentId: 'S2', events: [ev('e2', 'S2').event] });
+    await expect(users.ben.backend!.del('events/e2')).rejects.toMatchObject({ code: 'invalid_argument' });
+    await users.ana.backend!.del('events/e2');
     const r = await users.ana.sb.from('docs').select('id').eq('team_id', team).eq('id', 'e2');
     expect(r.data).toEqual([]);
   });

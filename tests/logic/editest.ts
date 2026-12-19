@@ -8,7 +8,7 @@ import { project } from '../../src/kernel/projector';
 import { LOC } from '../../src/kernel/ref';
 import { readEdifact, readX12 } from '../../server/edi/envelope';
 import { ingest } from '../../server/edi/ingest';
-import { processDrop, readers, type EdiLogRow } from '../../server/edi/drop';
+import { MAX_EDI_BYTES, processDrop, readers, type EdiLogRow } from '../../server/edi/drop';
 import type { KernelEvent, ShipmentPlan, ShipmentState } from '../../src/kernel/types';
 
 const now = Date.UTC(2026, 11, 16, 6);
@@ -169,5 +169,15 @@ readers.ingest = () => {
 const dropped = await processDrop(fake, 't1', [], now);
 readers.ingest = real;
 ok('a file that makes the reader fail is logged as rejected and moved out of the inbox', dropped.files === 1 && logged[0]?.status === 'rejected' && /Could not read the file: boom/.test(logged[0].reason ?? '') && /^t1\/rejected\//.test(moved[0] ?? ''), JSON.stringify({ logged, moved }));
+
+// a file over the size limit is rejected unread, never handed to the readers
+const big = { ...fake, read: async () => new Uint8Array(MAX_EDI_BYTES + 1) };
+moved.length = 0;
+logged.length = 0;
+let readCalled = false;
+readers.ingest = (...args) => ((readCalled = true), real(...args));
+const tooBig = await processDrop(big, 't1', [], now);
+readers.ingest = real;
+ok('a file over 5 MB is logged as rejected and moved out of the inbox, unread', tooBig.files === 1 && !readCalled && logged[0]?.status === 'rejected' && /over 5 MB/.test(logged[0].reason ?? '') && /^t1\/rejected\//.test(moved[0] ?? ''), JSON.stringify({ logged, moved }));
 
 done();
