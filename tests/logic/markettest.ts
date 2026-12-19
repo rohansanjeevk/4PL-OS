@@ -66,6 +66,7 @@ const cheap = card('SAFE', { base: { '*': 41000 } });
 const expired = card('XPR', { base: { '*': 60000 }, validTo: now - D });
 const fl = aboveMarket(series, [roadTyped, pricey, cheap, expired], now, DEFAULT_MARKET);
 ok('a carrier more than the margin above an up-to-date figure is flagged, with the figure used', fl.flags.length === 2 && fl.flags.every((f) => f.figure.value === 40500) && fl.flags.some((f) => f.carrier === 'TCI') && fl.flags.some((f) => f.carrier === 'GATI'));
+ok('a flag on a card with one rate for any truck says so', fl.flags.find((f) => f.carrier === 'TCI')!.anyTruck === true && !fl.flags.find((f) => f.carrier === 'GATI')!.anyTruck);
 ok('a carrier within the margin, or on a card no longer valid, is not flagged', !fl.flags.some((f) => f.carrier === 'SAFE' || f.carrier === 'XPR'));
 ok('an out-of-date figure is not used for the flag', fl.staleSkipped.length === 1 && fl.staleSkipped[0].source === 'Old index' && !fl.flags.some((f) => f.figure.source === 'Old index'));
 ok('a wider margin clears the flag', aboveMarket(series, [roadTyped, pricey], now, { marginPct: 15, staleDays: 30 }).flags.length === 0);
@@ -99,18 +100,21 @@ ok('the figure on the invoice date is used, and not when out of date by then', i
 // ---------- from a sheet ----------
 ok('units read the way people write them', unitFromText('per FEU') === '40ft container' && unitFromText('20ft') === '20ft container' && unitFromText('Truck') === 'trip' && unitFromText('MT') === 'tonne' && unitFromText('per kg') === 'kg' && unitFromText('Index') === 'index' && unitFromText('pallet') === undefined);
 const rows = [
-  ['Index name', 'From', 'To', 'Per', 'Vehicle type', 'Rate', 'Currency', 'As of', 'Base period'],
+  ['Index name', 'From', 'To', 'Per', 'Vehicle type', 'Rate', 'Currency', 'As of', 'Base period', 'Mode'],
   ['Road index', 'INNSA', 'BHW', 'trip', '32 ft MXL', '40,000', 'INR', '2026-12-15', ''],
   ['Road index', 'INNSA', 'BHW', 'trip', '32ft MXL', '41000', 'INR', '2026-12-15', ''],
-  ['TCI road index', '*', '*', 'index', '', '112.4', '', '2026-12-01', 'Apr 2023 = 100'],
+  ['TCI road index', '*', '*', 'index', '', '112.4', '', '2026-12-01', 'Apr 2023 = 100', 'road'],
   ['Bad', 'Nowhere', 'BHW', 'trip', '', '-3', 'GBP', 'soon', ''],
   ['Air', 'INNSA', 'BHW', 'kg', '32 ft MXL', '3', 'USD', '2026-12-15', ''],
+  ['No mode', '*', '*', 'index', '', '100', '', '2026-12-01', ''],
 ];
 const m = guessMapping(toRecords(rows).headers, 'market');
 const r = readMarket(rows, m);
 ok('the columns are guessed from common names', m.source === 'Index name' && m.unit === 'Per' && m.truck === 'Vehicle type' && m.value === 'Rate' && m.date === 'As of' && m.basePeriod === 'Base period');
 ok('a sheet gives road trip figures by truck type and a trend index for every lane', r.entries.length === 2 && r.entries.some((e) => e.unit === 'trip' && e.truck === '32 ft MXL' && e.value === 40000 && e.via === 'sheet') && r.entries.some((e) => e.unit === 'index' && e.from === '*' && e.basePeriod === 'Apr 2023 = 100'));
-ok('problems are listed by row: a repeated figure, unknown place, bad value, currency and date, a truck on a per-kg figure', r.errors.some((e) => e.row === 3 && /second figure/.test(e.msg)) && ['unknown place', 'not a number above zero', 'GBP', 'unreadable date'].every((w) => r.errors.some((e) => e.row === 5 && e.msg.includes(w))) && r.errors.some((e) => e.row === 6 && /truck type goes with/.test(e.msg)));
+ok('problems are listed by row: a repeated figure, unknown place, bad value, currency and date, a truck on a per-kg figure', r.errors.some((e) => e.row === 3 && /second figure/.test(e.msg)) && ['unknown place', 'not a number above zero', 'GBP', 'unreadable date'].every((w) => r.errors.some((e) => e.row === 5 && e.msg.includes(w))) && r.errors.some((e) => e.row === 6 && /truck type goes with/.test(e.msg)) && r.errors.some((e) => e.row === 7 && /needs its mode/.test(e.msg)));
+const sheetFig = r.entries.find((e) => e.unit === 'trip')!;
+ok('a sheet date is the day as written, the same ref as typing it in', sheetFig.asOf === Date.UTC(2026, 11, 15) && sheetFig.ref === marketRef({ ...sheetFig, asOf: Date.parse('2026-12-15T00:00:00Z'), truck: '32ft MXL' }));
 const sample = readMarket(sampleMarketRows([roadAny, ocean, air], now, 3), guessMapping(sampleMarketRows([], now)[0], 'market'));
 ok('practice rows read back cleanly and say they are simulated', sample.errors.length === 0 && sample.entries.length > 10 && sample.entries.every((e) => /simulated/.test(e.source)));
 

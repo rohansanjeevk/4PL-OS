@@ -187,6 +187,8 @@ export interface AboveMarket {
   figure: MarketFigure;
   inMarketCcy: number;
   diffPct: number;
+  /** a road card with one rate for any truck, set against a figure for one truck type */
+  anyTruck?: boolean;
 }
 /** Carriers whose current contract sits above an up-to-date market figure for the same lane and unit by more than the margin. */
 export function aboveMarket(series: MarketSeries[], cards: Map<string, CardState> | CardState[], now: number, s: MarketSettings): { flags: AboveMarket[]; staleSkipped: MarketSeries[] } {
@@ -201,7 +203,7 @@ export function aboveMarket(series: MarketSeries[], cards: Map<string, CardState
     }
     for (const c of benchmark([sr.latest], current)[0].contracts) {
       if (c.estimate || !(c.diffPct > s.marginPct / 100)) continue;
-      flags.push({ carrier: c.carrier, cardId: c.cardId, from: sr.from, to: sr.to, unit: sr.unit, truck: sr.truck, equipment: c.equipment, rate: c.rate, ccy: c.ccy, figure: sr.latest, inMarketCcy: c.inIndexCcy, diffPct: c.diffPct });
+      flags.push({ carrier: c.carrier, cardId: c.cardId, from: sr.from, to: sr.to, unit: sr.unit, truck: sr.truck, equipment: c.equipment, rate: c.rate, ccy: c.ccy, figure: sr.latest, inMarketCcy: c.inIndexCcy, diffPct: c.diffPct, ...(c.anyTruck ? { anyTruck: true } : {}) });
     }
   }
   return { flags: flags.sort((a, b) => a.carrier.localeCompare(b.carrier) || b.diffPct - a.diffPct), staleSkipped };
@@ -297,7 +299,13 @@ export function readMarket(rows: string[][], m: SheetMapping): { entries: IndexE
   const miss = missingFields(m, 'market');
   if (miss.length) return { entries: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length };
   const place = (t: string) => resolveLocation(t);
-  const date = (t: string) => sheetDate(t);
+  // the calendar day as written, at UTC midnight, as the hand-entry form stores it (so both give the same ref)
+  const date = (t: string) => {
+    const v = sheetDate(t, 'Asia/Kolkata');
+    if (v == null) return undefined;
+    const d = new Date(v + 5.5 * 3600e3);
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  };
   const out = new Map<string, IndexEntry>();
   const errors: RowError[] = [];
   for (const { row, r } of records) {
@@ -315,6 +323,7 @@ export function readMarket(rows: string[][], m: SheetMapping): { entries: IndexE
     if (!from) err.push(`unknown place "${fromRaw}"`);
     if (!to) err.push(`unknown place "${toRaw}"`);
     if ((from === '*') !== (to === '*')) err.push('a trend index is for one lane or for every lane, so give both places or neither');
+    if (from === '*' && !get('mode')) err.push('a trend index for every lane needs its mode (ocean, air or road)');
     const value = Number(get('value').replace(/[,\s₹$€]/g, '').replace(/(inr|usd|eur)$/i, ''));
     if (!(value > 0)) err.push(`value "${get('value')}" is not a number above zero`);
     const ccyRaw = get('currency').toUpperCase();

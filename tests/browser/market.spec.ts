@@ -8,7 +8,9 @@ test('a road truckload figure and a trend index show beside rate cards, and a ca
   await loadDemo(app);
   await app.open('audit');
   await page.getByRole('button', { name: /^Rate cards/ }).click();
-  await page.getByRole('button', { name: 'Publish rate cards from current market quotes' }).click();
+  // the sandbox may already have seeded sample cards (#430); publish them only when it has not
+  const seed = page.getByRole('button', { name: 'Publish rate cards from current market quotes' });
+  if (await seed.isVisible().catch(() => false)) await seed.click();
   await expect(page.locator('tbody tr').filter({ hasText: 'Road' }).first()).toBeVisible({ timeout: 30_000 });
 
   await app.open('analytics');

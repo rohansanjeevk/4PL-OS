@@ -224,6 +224,7 @@ export function MarketSection() {
                     <td className="pl-3 text-muted">
                       {f.figure.source}, {shortDay(f.figure.asOf)}
                       {f.figure.via === 'sample' ? ', practice figure' : ''}
+                      {f.anyTruck ? '; card has one rate for any truck' : ''}
                     </td>
                     <td className="text-right text-red">{(f.diffPct * 100).toFixed(1)}%</td>
                   </tr>
