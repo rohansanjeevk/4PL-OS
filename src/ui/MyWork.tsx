@@ -62,8 +62,12 @@ export function MyWork() {
     const t = n.target;
     if (t.kind === 'shipment') ui.select(t.id);
     else if (t.kind === 'exception') {
-      ui.setExcSel(t.id);
-      ui.go('exceptions');
+      // the Exceptions page lists open ones; a closed one is shown with its shipment, which lists them all
+      const x = k.exceptions.find((e) => e.id === t.id);
+      if (x && (x.state === 'open' || x.state === 'acknowledged')) {
+        ui.setExcSel(t.id);
+        ui.go('exceptions');
+      } else if (x) ui.select(x.shipmentId);
     } else {
       wantFocus(t);
       ui.go('audit');

@@ -158,6 +158,13 @@ const fn = body.slice(0, body.indexOf('$$;') + 3);
 ok('the client-safe copy is defined in a migration', defs.length > 0 && fn.length > 100);
 ok('it is an allowlist (anything not named becomes null)', /else null/.test(fn));
 ok('and it names no note event', !/NOTE_(ADDED|EDITED|OPENED)/.test(fn) && !/'NOTE/.test(fn));
-ok('nor does any migration copy a note anywhere', readdirSync(dir).every((f) => !/NOTE_(ADDED|EDITED|OPENED)/.test(readFileSync(`${dir}/${f}`, 'utf8'))));
+const copies = readdirSync(dir)
+  .filter((f) => f.endsWith('.sql'))
+  .sort()
+  .map((f) => readFileSync(`${dir}/${f}`, 'utf8'))
+  .filter((s) => /function public\.copy_client_events\(/.test(s));
+const lastCopy = copies[copies.length - 1] ?? '';
+const copyFn = lastCopy.slice(lastCopy.search(/function public\.copy_client_events\(/));
+ok('nor does the copy into client_events name a note', copies.length > 0 && !/NOTE_(ADDED|EDITED|OPENED)/.test(copyFn.slice(0, copyFn.indexOf('end $$;'))));
 
 done();

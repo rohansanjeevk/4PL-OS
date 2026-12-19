@@ -176,15 +176,16 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
   return {
     mode: 'shared',
     ...extra,
-    // the team's members, for @mentions in notes (#379): every member may read their team's memberships rows
+    // the team's members, for @mentions in notes (#379): every member may read their team's memberships rows. Emails
+    // are not readable from the browser, so a member with no display name is told apart by role and a piece of their id.
     async members() {
       const { data, error } = await sb.from('memberships').select('user_id, role, display_name').eq('team_id', team);
       if (error) throw storeError(error);
-      return (data ?? []).map((r) => ({
-        id: r.user_id as string,
-        name: ((r.display_name as string | null) ?? '').trim() || 'Team member',
-        role: r.role as 'viewer' | 'contributor' | 'admin',
-      }));
+      return (data ?? []).map((r) => {
+        const id = r.user_id as string;
+        const role = r.role as 'viewer' | 'contributor' | 'admin';
+        return { id, name: ((r.display_name as string | null) ?? '').trim() || `Team member (${role}, ${id.slice(0, 6)})`, role };
+      });
     },
     pod: {
       async link(shipmentId, legSeq, hours) {
