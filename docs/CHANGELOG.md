@@ -2,6 +2,9 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Team panel: invite people, set roles, add client users (#377) (2026-12-19, code)
+
+Closes #377. Adding a person, changing a role or adding a client user took the Supabase dashboard and SQL. An admin now does it in Sim & data → Team: members and client users with role, client and last sign-in; invite by email (a team member with a role, or a client user for one client); change a role; remove someone; cancel an invitation still waiting. Migration `20261219010000_team_admin.sql` adds `team_invites`, admin-checked `team_people`, `invite_person`, `set_member_role`, `remove_person` and `cancel_invite`, a trigger that gives an invited account its membership when it is made, a trigger that refuses removing or demoting the last admin for anyone signed in, and triggers that write every change to memberships, client users and invitations as an event in the live log (`kernel/team.ts`). Someone with an account joins at once; someone new gets Supabase Auth's invitation email from the new `team` Edge Function (`server/team`), which calls `invite_person` as the admin before using the service-role key. **The function needs deploying** (`pnpm deploy:worker`). Tests: `tests/logic/teamtest.ts`, `tests/backend/team.test.ts`; the backup, read and Supabase backend tests now allow for the team's own events.
 ## Driver link that works offline (#391) (2026-12-19, artifact session)
 
 Published artifact version: `1797678060-0e3b` (with #385, #388, #389, #390). Closes #391. Standalone only. The driver's proof-of-delivery page (`pod.html`) registers a service worker
