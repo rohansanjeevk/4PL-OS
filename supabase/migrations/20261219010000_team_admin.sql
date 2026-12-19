@@ -14,6 +14,8 @@
 -- Every change to memberships, client_members and team_invites is an event in the team's live log, written by the
 -- triggers below whoever made it (these functions, the existing admin policies, or the dashboard): TEAM_MEMBER_SET,
 -- TEAM_MEMBER_REMOVED, CLIENT_USER_SET, CLIENT_USER_REMOVED, TEAM_INVITED, TEAM_INVITE_CANCELLED (kernel/team.ts).
+-- The member and client-user events name the person by user id only: every team member can read the log, and the
+-- panel looks up each email from team_people. The invitation events carry the email address they were sent to.
 -- A signed-in person cannot remove or demote the team's last admin, by any path; the service role (dashboard,
 -- maintenance) still can.
 
@@ -53,21 +55,15 @@ begin
 end $$;
 revoke all on function public.team_event(uuid, text, text, jsonb) from public, anon, authenticated;
 
-create function public.email_of(person uuid) returns text
-language sql stable security definer set search_path = '' as $$
-  select lower(u.email) from auth.users u where u.id = person
-$$;
-revoke all on function public.email_of(uuid) from public, anon, authenticated;
-
 create function public.memberships_log() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   if tg_op = 'DELETE' then
     perform public.team_event(old.team_id, 'TEAM_MEMBER_REMOVED', old.user_id::text,
-      jsonb_strip_nulls(jsonb_build_object('userId', old.user_id, 'email', public.email_of(old.user_id), 'role', old.role)));
+      jsonb_build_object('userId', old.user_id, 'role', old.role));
   elsif tg_op = 'INSERT' or new.role is distinct from old.role then
     perform public.team_event(new.team_id, 'TEAM_MEMBER_SET', new.user_id::text,
-      jsonb_strip_nulls(jsonb_build_object('userId', new.user_id, 'email', public.email_of(new.user_id), 'role', new.role,
+      jsonb_strip_nulls(jsonb_build_object('userId', new.user_id, 'role', new.role,
         'previous', case when tg_op = 'UPDATE' then old.role end)));
   end if;
   return null;
@@ -79,11 +75,11 @@ language plpgsql security definer set search_path = '' as $$
 begin
   if tg_op in ('DELETE', 'UPDATE') and (tg_op = 'DELETE' or new.client_id is distinct from old.client_id) then
     perform public.team_event(old.team_id, 'CLIENT_USER_REMOVED', old.user_id::text,
-      jsonb_strip_nulls(jsonb_build_object('userId', old.user_id, 'email', public.email_of(old.user_id), 'clientId', old.client_id)));
+      jsonb_build_object('userId', old.user_id, 'clientId', old.client_id));
   end if;
   if tg_op = 'INSERT' or (tg_op = 'UPDATE' and new.client_id is distinct from old.client_id) then
     perform public.team_event(new.team_id, 'CLIENT_USER_SET', new.user_id::text,
-      jsonb_strip_nulls(jsonb_build_object('userId', new.user_id, 'email', public.email_of(new.user_id), 'clientId', new.client_id)));
+      jsonb_build_object('userId', new.user_id, 'clientId', new.client_id));
   end if;
   return null;
 end $$;

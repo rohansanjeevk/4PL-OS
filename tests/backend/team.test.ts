@@ -127,7 +127,9 @@ describe.skipIf(!(URL && ANON && SERVICE))('the team panel: invite, roles, remov
     expect(evs.every((e) => e.ws === 'live')).toBe(true);
     const types = evs.map((e) => e.type);
     for (const t of ['TEAM_MEMBER_SET', 'CLIENT_USER_SET', 'CLIENT_USER_REMOVED', 'TEAM_INVITED', 'TEAM_INVITE_CANCELLED']) expect(types).toContain(t);
-    expect(evs.some((e) => e.type === 'TEAM_MEMBER_SET' && e.email === emailOf('ana') && e.role === 'viewer' && e.previous === 'admin' && e.actor === ids.ana)).toBe(true);
+    expect(evs.some((e) => e.type === 'TEAM_MEMBER_SET' && (e as { userId?: string }).userId === ids.ana && e.role === 'viewer' && e.previous === 'admin' && e.actor === ids.ana)).toBe(true);
+    // a member event names the person by id only; the address appears only on invitations
+    expect(evs.filter((e) => e.type !== 'TEAM_INVITED' && e.type !== 'TEAM_INVITE_CANCELLED').every((e) => !('email' in e))).toBe(true);
     expect(evs.some((e) => e.type === 'CLIENT_USER_REMOVED' && e.clientId === 'KES' && e.actor === ids.cy)).toBe(true);
   });
 });

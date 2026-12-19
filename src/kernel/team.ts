@@ -11,10 +11,10 @@ import type { KernelEvent } from './types';
 import type { Role } from './roles';
 
 export type TeamEvent =
-  | { type: 'TEAM_MEMBER_SET'; userId: string; email?: string; role: Role; previous?: Role }
-  | { type: 'TEAM_MEMBER_REMOVED'; userId: string; email?: string; role: Role }
-  | { type: 'CLIENT_USER_SET'; userId: string; email?: string; clientId: string }
-  | { type: 'CLIENT_USER_REMOVED'; userId: string; email?: string; clientId: string }
+  | { type: 'TEAM_MEMBER_SET'; userId: string; role: Role; previous?: Role }
+  | { type: 'TEAM_MEMBER_REMOVED'; userId: string; role: Role }
+  | { type: 'CLIENT_USER_SET'; userId: string; clientId: string }
+  | { type: 'CLIENT_USER_REMOVED'; userId: string; clientId: string }
   | { type: 'TEAM_INVITED'; email: string; role?: Role; clientId?: string }
   | { type: 'TEAM_INVITE_CANCELLED'; email: string };
 export const TEAM_EVENT_TYPES = ['TEAM_MEMBER_SET', 'TEAM_MEMBER_REMOVED', 'CLIENT_USER_SET', 'CLIENT_USER_REMOVED', 'TEAM_INVITED', 'TEAM_INVITE_CANCELLED'] as const;
@@ -109,9 +109,11 @@ export interface TeamChange {
   by: string;
   text: string;
 }
-const who = (e: { email?: string; userId?: string }) => e.email || (e.userId ? `user ${e.userId.slice(0, 8)}` : 'someone');
-/** The history of the team's people from the log, newest first. Only live events: the sandbox has no people. */
-export function teamChanges(events: KernelEvent[], clientName: (id: string) => string = (id) => id): TeamChange[] {
+/** The history of the team's people from the log, newest first. Only live events: the sandbox has no people. The
+ *  member events name a person by user id only (every member can read the log); `personName` turns one into an
+ *  email from `team_people`, for an admin. */
+export function teamChanges(events: KernelEvent[], clientName: (id: string) => string = (id) => id, personName: (userId: string) => string | undefined = () => undefined): TeamChange[] {
+  const who = (e: { userId: string }) => personName(e.userId) ?? `a former member (${e.userId.slice(0, 8)})`;
   const out: TeamChange[] = [];
   for (const e of events) {
     if (e.ws !== 'live') continue;

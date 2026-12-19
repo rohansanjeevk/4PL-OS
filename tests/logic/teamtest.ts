@@ -37,15 +37,19 @@ let t = 1000;
 const E = (x: Record<string, unknown>, live = true) => ({ id: `e${t}`, aggregateId: '_team:x', shipmentId: '_team', occurredAt: t, recordedAt: (t += 1000), source: 'system', actor: 'u1', ...(live ? { ws: 'live' } : {}), ...x }) as unknown as KernelEvent;
 const log = [
   E({ type: 'TEAM_INVITED', email: 'new@x.co', role: 'contributor' }),
-  E({ type: 'TEAM_MEMBER_SET', userId: 'u9', email: 'new@x.co', role: 'contributor' }),
-  E({ type: 'TEAM_MEMBER_SET', userId: 'u9', email: 'new@x.co', role: 'admin', previous: 'contributor' }),
-  E({ type: 'CLIENT_USER_SET', userId: 'u8', email: 'buyer@k.in', clientId: 'KES' }),
-  E({ type: 'TEAM_MEMBER_REMOVED', userId: 'u9', email: 'new@x.co', role: 'admin' }),
+  E({ type: 'TEAM_MEMBER_SET', userId: 'u9', role: 'contributor' }),
+  E({ type: 'TEAM_MEMBER_SET', userId: 'u9', role: 'admin', previous: 'contributor' }),
+  E({ type: 'CLIENT_USER_SET', userId: 'u8', clientId: 'KES' }),
+  E({ type: 'TEAM_MEMBER_REMOVED', userId: 'u9', role: 'admin' }),
+  E({ type: 'TEAM_MEMBER_SET', userId: 'gone-user-1', role: 'viewer' }),
   E({ type: 'TEAM_INVITED', email: 'sandbox@x.co', role: 'viewer' }, false),
   E({ type: 'MILESTONE' }),
 ];
-const h = teamChanges(log, (id) => (id === 'KES' ? 'Kestrel' : id));
-ok('the history lists the live team changes, newest first', h.length === 5 && h[0].text === 'new@x.co removed from the team' && h[4].text === 'new@x.co invited as contributor', h.map((x) => x.text).join(' | '));
+const emails: Record<string, string> = { u9: 'new@x.co', u8: 'buyer@k.in' };
+const h = teamChanges(log, (id) => (id === 'KES' ? 'Kestrel' : id), (id) => emails[id]);
+ok('the history lists the live team changes, newest first', h.length === 6 && h[1].text === 'new@x.co removed from the team' && h[5].text === 'new@x.co invited as contributor', h.map((x) => x.text).join(' | '));
+ok('someone no longer on the team is named by a short id', h[0].text === 'a former member (gone-use) joined as viewer', h[0].text);
+ok('the member events carry no email address', !/'email', public\.email_of|'userId', new\.user_id, 'email'/.test(sql) && !sql.includes('email_of'));
 ok('a role change and a client user read plainly', h.some((x) => x.text === 'new@x.co: Contributor to Admin') && h.some((x) => x.text === 'buyer@k.in added as a client user for Kestrel'));
 
 // ---------- the Edge Function ----------

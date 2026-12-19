@@ -277,7 +277,8 @@ one client; change a role; remove someone; cancel an invitation still waiting.
 - Every change to `memberships`, `client_members` and `team_invites` is an event in the team's live log
   (`TEAM_MEMBER_SET`, `TEAM_MEMBER_REMOVED`, `CLIENT_USER_SET`, `CLIENT_USER_REMOVED`, `TEAM_INVITED`,
   `TEAM_INVITE_CANCELLED`, `kernel/team.ts`), written by triggers whoever made the change, a restore included.
-  The panel lists the latest. The events carry the person's email address.
+  The panel lists the latest. Member and client-user events name the person by user id only (every member can
+  read the log); invitation events carry the address the invitation went to.
 - The Claude artifact shows none of this: identity comes from Claude there.
 
 ### Client organisations (for the portal)

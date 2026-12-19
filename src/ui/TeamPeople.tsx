@@ -121,7 +121,11 @@ export function TeamPeople() {
   useEffect(() => {
     if (show) void load();
   }, [show, load]);
-  const history = useMemo(() => (show ? teamChanges(k.events, clientName).slice(0, 20) : []), [show, k.events]);
+  const history = useMemo(() => {
+    if (!show) return [];
+    const emails = new Map([...(people?.members ?? []), ...(people?.clientUsers ?? [])].map((p) => [p.userId, p.email]));
+    return teamChanges(k.events, clientName, (id) => emails.get(id)).slice(0, 20);
+  }, [show, k.events, people]);
   if (!show || !t) return null;
   const act = async (id: string, f: () => Promise<void>) => {
     setBusy(id);
