@@ -13,6 +13,9 @@ HS codes, value of goods, a missing vessel) is left blank to fill by hand and li
 shipments carry a line saying the document is not valid for real goods. `kernel/docmake.ts`, `ui/MadeDocs.tsx`;
 tests `docmaketest.ts`, `docmake.spec.ts`.
 
+## Notes with @mentions on shipments, exceptions and claims (#379) (2026-12-19, agent team)
+
+Closes #379. A shipment's detail panel, each exception and each claim has **Team notes**: plain text up to 2,000 characters, with people from the team picked to mention. A mentioned person sees the note at the top of My work, with who wrote it and what it is on, until they open it (Open takes them to it; Mark as seen clears it). The author can edit a note; each edit is a new event and the earlier versions stay in its history. Notes are internal: they are written against their own aggregate, the client-safe copy is an allowlist without them, and a test checks that the portal, its export, the client feed, client updates and the shipment states behind report packs are the same with or without notes. On the standalone app the people come from the team's memberships; in the artifact and local storage they are the people seen in the log, and with nobody else there mentions are off and say so. New events `NOTE_ADDED`, `NOTE_EDITED`, `NOTE_OPENED`; `mentionsFor` is ready for the alerts inbox (#378). No migration.
 ## Exception deadlines from client contracts (#393)
 
 Client updates → Contract accepts hours to acknowledge and resolve each severity, entered by hand or read from an agreement for review. Exceptions show where each deadline came from. Team workload and the daily briefing follow the same deadlines. Blank values use the client tier.

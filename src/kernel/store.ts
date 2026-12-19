@@ -29,6 +29,9 @@ export interface Backend {
   /** Optional: who is signed in and what they may do, for backends that sign people in themselves
    * (the Supabase provider). Without it the kernel asks window.claude, or assumes a single local user. */
   identity?: () => Promise<{ id: string; name?: string; canWrite: boolean; isAdmin: boolean } | null>;
+  /** Optional: the team's members, for @mentions in notes (#379), for backends that sign people in (the Supabase
+   * provider reads `memberships`, which every member may read). Without it the kernel offers the people seen in the log. */
+  members?: () => Promise<{ id: string; name: string; role: 'viewer' | 'contributor' | 'admin' }[]>;
   /** Optional: sign out, for backends that sign people in. */
   signOut?: () => Promise<void>;
   /** Optional: delivery links for drivers and their proof (#152), for the Supabase provider only. `link` makes a
