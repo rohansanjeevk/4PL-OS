@@ -10,6 +10,8 @@
 // anything a client sees. The portal, tracking links and client exports do not read these events.
 // Matches are news, not facts about a shipment (rule 7): nothing here changes a shipment, an ETA or a milestone.
 import type { KernelEvent } from './types';
+import type { StressDef } from './stress';
+import type { Effect } from './twin';
 import type { Location, Party } from './ref';
 import type { Lane } from './lanes';
 import { wilson } from './metrics';
@@ -95,7 +97,9 @@ export interface AttentionDay {
 export type NewsEvent =
   | { type: 'NEWS_SCAN'; scan: NewsScan }
   | { type: 'NEWS_SIGNAL'; signal: NewsSignal }
-  | { type: 'NEWS_ATTENTION'; scanTo: number; days: AttentionDay[] };
+  | { type: 'NEWS_ATTENTION'; scanTo: number; days: AttentionDay[] }
+  /** a person's decision on a story (#538): confirmed (and so a twin scenario, with its delay assumption) or dismissed */
+  | { type: 'NEWS_STORY_REVIEWED'; review: NewsReview };
 
 export const NEWS_AGG = '_news';
 
@@ -477,4 +481,134 @@ export function newsByPlace(st: NewsState, now: number, days = 7): PlaceNews[] {
       return { placeId, n: mine.length, stories: groupStories(mine), spike };
     })
     .sort((a, b) => Number(!!b.spike) - Number(!!a.spike) || b.n - a.n);
+}
+
+// ---- into the Radar and the twin (#538) ---------------------------------------------------------------------
+
+export type NewsImpact = 'strike' | 'blockade' | 'weather' | 'closure' | 'other';
+export const IMPACT_LABEL: Record<NewsImpact, string> = { strike: 'Strike or shutdown', blockade: 'Road blockade or protest', weather: 'Weather', closure: 'Closure or outage', other: 'Something else' };
+/** The delay assumed for each kind of news, before a person changes it: hours added per shipment at the place, and
+ *  for how many days. An assumption, written out wherever it is used (rule 10), not a measurement. */
+export const IMPACT_DEFAULT: Record<NewsImpact, { hours: number; days: number }> = {
+  strike: { hours: 36, days: 3 },
+  blockade: { hours: 12, days: 2 },
+  weather: { hours: 18, days: 3 },
+  closure: { hours: 48, days: 2 },
+  other: { hours: 8, days: 2 },
+};
+const IMPACT_WORDS: [NewsImpact, RegExp][] = [
+  ['strike', /\b(strike|strikes|bandh|hartal|walkout|stoppage|boycott)\b/],
+  ['blockade', /\b(block|blocks|blocked|blockade|protest|protests|chakka|jam|agitation|riot|clash)\b/],
+  ['weather', /\b(rain|rains|flood|floods|flooding|cyclone|storm|fog|landslide|heatwave|snow)\b/],
+  ['closure', /\b(closed|closure|shut|shutdown|outage|suspended|halted|fire|blaze|explosion|collapse|cyberattack)\b/],
+];
+/** The kind of impact a story suggests, by rules from its headline words and event types. */
+export function guessImpact(story: Story): NewsImpact {
+  const text = fold([story.title, ...story.signals.map((s) => `${s.title} ${s.what ?? ''}`)].join(' '));
+  for (const [k, re] of IMPACT_WORDS) if (re.test(text)) return k;
+  return 'other';
+}
+
+export interface NewsReview {
+  storyId: string;
+  decision: 'confirmed' | 'dismissed';
+  title: string;
+  placeId: string;
+  impact: NewsImpact;
+  /** hours added per shipment at the place, and for how many days from `start`: the person's assumption */
+  hours: number;
+  days: number;
+  start: number;
+  /** up to five source addresses, so the scenario can be traced back to the news */
+  urls: string[];
+}
+
+/** The latest decision on each story. */
+export function projectReviews(events: KernelEvent[]): Map<string, NewsReview & { by: string; at: number }> {
+  const out = new Map<string, NewsReview & { by: string; at: number }>();
+  for (const e of events) if (e.type === 'NEWS_STORY_REVIEWED' && e.review?.storyId) out.set(e.review.storyId, { ...e.review, by: e.actor, at: e.recordedAt });
+  return out;
+}
+
+/** Why a review cannot be recorded, or null. Checked in code, not left to the screen. */
+export function reviewErrors(r: NewsReview): string | null {
+  if (!r.storyId || !r.placeId) return 'The story or its place is missing.';
+  if (!(r.impact in IMPACT_LABEL)) return 'Choose what kind of impact it has.';
+  if (r.decision === 'confirmed') {
+    if (!Number.isFinite(r.hours) || r.hours < 1 || r.hours > 240) return 'The delay assumed must be between 1 and 240 hours.';
+    if (!Number.isFinite(r.days) || r.days < 1 || r.days > 21) return 'The length must be between 1 and 21 days.';
+    if (!Number.isFinite(r.start)) return 'Give a start date.';
+  }
+  return null;
+}
+
+export interface NewsLead {
+  story: Story;
+  placeId: string;
+  impact: NewsImpact;
+}
+
+/** Radar → News to check: stories near the team's places in the last 7 days that nobody has reviewed, newest first.
+ *  `stories` is the grouping to use (Claude's when it has run, the rules' otherwise), per place. */
+export function newsLeads(places: PlaceNews[], reviews: Map<string, NewsReview>): NewsLead[] {
+  const seen = new Set<string>();
+  const out: NewsLead[] = [];
+  for (const p of places)
+    for (const story of p.stories) {
+      if (reviews.has(story.id) || seen.has(story.id)) continue;
+      seen.add(story.id);
+      out.push({ story, placeId: p.placeId, impact: guessImpact(story) });
+    }
+  return out.sort((a, b) => b.story.last - a.story.last);
+}
+
+/** A confirmed story as a twin scenario, on the dates and with the delay the person set (rule 10: stated). */
+export function newsDef(r: NewsReview, loc: (id: string) => { name: string; kind: string; country: string } | undefined): StressDef | null {
+  if (r.decision !== 'confirmed') return null;
+  const L = loc(r.placeId);
+  if (!L) return null;
+  const win = { start: r.start, end: r.start + r.days * DAY };
+  const share = Math.min(1, r.hours / 24);
+  const where = L.kind === 'port' ? `${L.name}: arrivals ${r.hours} h later` : L.kind === 'airport' ? `${L.name}: about half of departures offloaded, a day late` : `road legs in ${L.country}: the hours driven take ${Math.round(share * 100)}% longer`;
+  return {
+    id: `news:${r.storyId}`,
+    name: `${IMPACT_LABEL[r.impact]} near ${L.name}`,
+    shape: `From the news, confirmed by a person: ${r.title.slice(0, 80)}`,
+    days: r.days,
+    effects: () => {
+      const e: Effect = L.kind === 'port' ? { kind: 'port', loc: r.placeId, hours: r.hours, ...win } : L.kind === 'airport' ? { kind: 'aircap', loc: r.placeId, ...win } : { kind: 'road', country: L.country, factor: share, ...win };
+      return [e];
+    },
+    params: () => [
+      { label: 'Window', value: `${new Date(win.start).toISOString().slice(0, 10)} to ${new Date(win.end).toISOString().slice(0, 10)} (${r.days} days), as confirmed (the start date above does not move it)` },
+      { label: 'Where', value: where },
+      { label: 'Sources', value: `${r.urls.length} news report${r.urls.length === 1 ? '' : 's'} from GDELT` },
+    ],
+    assumes: [
+      `The delay is the person's assumption for ${IMPACT_LABEL[r.impact].toLowerCase()} (${r.hours} h for ${r.days} days), not measured.`,
+      'The news is right about where and when; no freight is rerouted or held back.',
+    ],
+  };
+}
+
+/** Claude's grouping, checked: every id must be one of the signals given and appear once; a signal Claude leaves out
+ *  stays in as its own story, so nothing is lost. Off-topic groups are kept apart, not deleted. */
+export function storiesFromAi(raw: unknown, signals: NewsSignal[]): { stories: Story[]; offTopic: Story[] } | null {
+  const groups = (raw as { stories?: { ids?: unknown; title?: unknown; relevant?: unknown }[] })?.stories;
+  if (!Array.isArray(groups)) return null;
+  const byKey = new Map(signals.map((s) => [`${s.kind}:${s.key}`, s]));
+  const used = new Set<string>();
+  const stories: Story[] = [];
+  const offTopic: Story[] = [];
+  for (const g of groups) {
+    const ids = Array.isArray(g.ids) ? g.ids.filter((x): x is string => typeof x === 'string' && byKey.has(x) && !used.has(x)) : [];
+    if (!ids.length) continue;
+    ids.forEach((x) => used.add(x));
+    const sig = ids.map((x) => byKey.get(x)!).sort((a, b) => a.at - b.at);
+    const title = typeof g.title === 'string' && g.title.trim() ? g.title.trim().slice(0, 140) : sig[0].title || sig[0].what || sig[0].domain;
+    const story: Story = { id: `story:${sig[0].kind}:${sig[0].key}`, title, places: [...new Set(sig.flatMap((s) => s.places))], parties: [...new Set(sig.flatMap((s) => s.parties))], first: sig[0].at, last: sig[sig.length - 1].at, signals: sig, domains: [...new Set(sig.map((s) => s.domain).filter(Boolean))], tone: sig.reduce((a, s) => a + s.tone, 0) / sig.length, by: 'claude' };
+    (g.relevant === false ? offTopic : stories).push(story);
+  }
+  const left = signals.filter((s) => !used.has(`${s.kind}:${s.key}`));
+  return { stories: [...stories, ...groupStories(left)].sort((a, b) => b.last - a.last), offTopic };
 }

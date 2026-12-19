@@ -22,6 +22,9 @@ ticks, time taken, a badge per track, and the team's progress for admins. A glos
 words, linked from lesson text. First track "First day": find a shipment, read its timeline, resolve an exception,
 send the client an update for approval. Lessons run only in the sandbox. The engine is `kernel/academy.ts`, the
 content `kernel/lessons/`, the format in ARCHITECTURE "Academy lessons". Tests `academytest.ts`, `academy.spec.ts`.
+## Learning from experienced users: playbook drafts reviewed before publishing (#547) (2026-12-19, artifact session)
+
+New pure `kernel/knowhow.ts` mines the event log for handled cases: resolved exceptions per rule (actions in order and by whom: acknowledged, playbook steps, notes, hand-offs, escalations, recovery moves with their cost, client notices; time to resolve; reopened, escalated), invoice disputes and claims. Experienced colleagues are those with at least 10 resolved cases and a 95% range of good outcomes starting at 70% or more; each kind of case compares them with everyone else, with case counts and ranges. Where at least 5 of their good cases share the same steps, the steps become a draft playbook worded by rules (Claude may reword it; the rewording is kept only with the same steps and no new figures). My work gains "Playbook drafts" (admins: evidence, edit, credit by name or anonymous, publish, set aside, withdraw) and "Learned from my work" (each person, with the opt-out). Published steps appear in the exception's playbook beside the built-in steps, and are offered as lessons for the Academy (#542). Playbooks stay within the team until the data-sharing agreement (#545) allows more. In the sandbox, "Fill in practice handling" records how six practice colleagues plausibly worked past exceptions, so drafts appear for four rules; every screen says this evidence is simulated.
 ## Road networks for the big markets: the scripts and the loader (#548, part 1) (2026-12-19, artifact session)
 
 Part of #548. Road distances can now come from one file per market: India, the Gulf states, Japan, Southeast Asia,
@@ -38,6 +41,9 @@ is not built yet"). Test `roadregionstest.ts`.
 
 From the security review (`docs/security/testing-2026-12.md`). Rules the page already kept are now enforced by the database for any client of the API: admin-only events need an admin, an event cannot name someone else as its author, only admins compact the event log and only into an archive that holds every event, only a team admin or a listed founder starts a team, and EDI files are limited to 5 MB (the worker checks it too once redeployed). Migration `20261219050000_access_rules.sql`. Tests: `tests/backend/accessrules.test.ts`, `tests/logic/adminrulestest.ts`.
 
+## News to check: World pulse into the radar and the twin (#538) (2026-12-19, code)
+
+The Radar gains **News to check**: stories GDELT found at watched places, each a lead until a person confirms or dismisses it. Confirming asks what kind of disruption it is (strike, blockade, weather, closure or other) and how long a delay to assume, with defaults per kind, and records `NEWS_STORY_REVIEWED`. A confirmed story runs in Twin → Stress test under "From the news" as a scenario on its own dates, with the delay stated as the person's assumption, not measured. Claude can group the reports into stories first where AI is available; otherwise they are grouped by shared headline words. Internal only. `ui/NewsCheck.tsx`, `newsDef`, `projectReviews`, `storiesFromAi`, `groupNewsAi`; test `newsradartest.ts`.
 ## Routed road km everywhere road distance is used (#536) (2026-12-19, artifact session)
 
 Published artifact version: `1797702923-217c`. Closes #536. Follow-up to #458. `km()` in `kernel/samplelanes.ts`, which the simulator and everything reading

@@ -175,6 +175,7 @@ export type KernelEvent =
   | (Base & import('./notes').NoteEvent)
   | (Base & import('./suppliers').SupplierEvent)
   | (Base & import('./academy').LessonEvent) // Academy progress (#542)
+  | (Base & import('./knowhow').KnowHowEvent) // playbooks learned from how cases were handled, and the opt-out (#547)
   | (Base & {
       type: 'EXC_RESOLVE';
       exceptionId: string;

@@ -44,6 +44,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `ask.ts` | Ask the OS: reading a question into filters, retrieval over projections with reasons, fact lines for the model, checking its citations |
 | `views.ts` | Saved views: per-person named filters as events |
 | `playbooks.ts` | Checklists per exception rule; ticks as events |
+| `knowhow.ts` | Learning from experienced users (#547): handled cases mined from the log (exceptions, disputes, claims) with actions, time and outcome; experienced colleagues with ranges; drafts from their commonest good sequences; review events and the opt-out; practice handling for the sandbox |
 | `monthend.ts` | Month-end forecast: measured so far plus twin draws for open shipments, kept forecasts and their scoring |
 | `slabudget.ts` | SLA budget: per-client on-time targets, late deliveries the month can still absorb, shipments ranked by chance of being late |
 | `quality.ts` | Prediction quality: carrier estimate errors and the OS's replayed predictions, grouped and judged the same way |
