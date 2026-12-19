@@ -1,0 +1,20 @@
+# Dependency updates (#487). Security updates also need "Dependabot security updates" switched on in the
+# repository's settings (Code security). Pull requests are grouped so they do not flood the queue.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      actions:
+        patterns: ['*']
