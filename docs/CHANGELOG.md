@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## World news from GDELT, first version (#440) (2026-12-19, code)
+
+The scheduled worker reads world news near the team's network from GDELT's public BigQuery dataset. It watches the team's places, lane ends and the places and carriers on its open shipments. It records strikes, blockades, riots, protests and emergencies within 20 to 30 km, articles near a place whose address mentions a disruption, and articles naming a carrier (`NEWS_SIGNAL`). It also records daily attention against all coverage (`NEWS_ATTENTION`) and each scan's window and bytes (`NEWS_SCAN`). There is one scan for every team, every 6 hours. Each scan is dry-run first and refused over the per-scan cap (2 GB) or the monthly cap (200 GB); `maximumBytesBilled` is set on every job. A 24-hour scan billed 194 MB. `kernel/worldnews.ts` reads it back: attention spikes against each place's own baseline, stories grouped by rules and news tone per carrier. Internal only. Off until the owner sets `GDELT_GCP_KEY`. `server/gdelt`, tests `gdelttest.ts`, local diagnostic `gdeltlive.ts`. No migration. Needs a worker redeploy.
+
 ## Lane tender analysis and counter-offer drafts (#416)
 
 Open a lane’s bid analysis to compare price, service, capacity and emissions and review a suggested split. Optional Claude highlights must match ranking statements exactly. The same analysis and drafts work without Claude. Admins set the request and maximum discount per tender. Defaults are 2% and 5%. A person decides what to send and award.

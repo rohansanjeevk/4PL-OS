@@ -11,7 +11,7 @@
 // spent; the room then works by its rules. Evolution does not run here (a run takes minutes; see #11).
 // Platform-neutral: the Edge Function (supabase/functions/worker) and the tests both call it.
 import { project } from '../../src/kernel/projector';
-import { inWorkspace } from '../../src/kernel/work';
+import { inWorkspace, projectReference } from '../../src/kernel/work';
 import { computeRadar, ObsIndex, radarHits, radarRaisedAt, type Incident } from '../../src/kernel/radar';
 import { deriveExceptions } from '../../src/kernel/rules';
 import { convene, DEFAULT_LIMITS, projectPlans, type Plan } from '../../src/kernel/ops';
@@ -26,6 +26,9 @@ import { processDrop, type EdiStore } from '../edi/drop';
 import { writeBookings, type OutboxStore } from '../edi/booking';
 import { flushWaiting, notifyPlan, type NotifyStore, type Sender } from '../notify/notify';
 import { postPlan, type ChannelStore, type Poster } from '../notify/channels';
+import { LOC, PARTY } from '../../src/kernel/ref';
+import { projectNews, watchFor, type NewsScan, type Watch } from '../../src/kernel/worldnews';
+import { scanGdelt, type GdeltOptions } from '../gdelt/scan';
 
 export type Ask = (prompt: string, signal?: AbortSignal) => Promise<unknown>;
 
@@ -83,6 +86,11 @@ export interface WorkerOptions {
   outbox?: { store: OutboxStore; sender: string };
   /** alerts (server/notify): who to tell about drafted plans, and how; none means no alerts */
   notify?: { store: NotifyStore; appUrl: string; sender: Sender | null; channels?: { store: ChannelStore; post: Poster } };
+  /** world news from GDELT (server/gdelt, #440): one BigQuery scan per run for every team; a null client (no key)
+   *  means no scan, and the reason is kept for the run's reply */
+  gdelt?: GdeltOptions;
+  /** set by runAll: receives each team's watch list and the scans already in its log */
+  onWatch?: (teamId: string, watch: Watch, scans: NewsScan[]) => void;
 }
 
 const PLAN_EVERY = 3 * D; // as the ops room in the browser: one plan per incident in three days
@@ -125,6 +133,15 @@ export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | nul
           .sort((a, b) => a.recordedAt - b.recordedAt);
         const archived = project(archivedEvents, now);
         row.live_shipments = shipments.size;
+
+        // 0. what this team's world news scan should watch (its own places, lane ends, and its shipments' places
+        //    and carriers), read while its settings are held; the scan itself runs once for all teams in runAll
+        if (opts.onWatch) {
+          const ref = projectReference(events);
+          const legs = [...shipments.values()].filter((s) => s.status !== 'Delivered').flatMap((s) => s.legs.map((l) => ({ from: l.from, to: l.to, partyId: l.partyId })));
+          const watch = watchFor({ locations: ref.locations, parties: ref.parties, lanes: ref.lanes.filter((l) => !l.removed), legs, loc: (id) => LOC[id], party: (id) => PARTY[id] });
+          opts.onWatch(teamId, watch, projectNews(events).scans);
+        }
 
         // 1. carrier tracking: real milestones first, so the radar sees them
         if (opts.carriers?.size) {
@@ -271,12 +288,21 @@ export async function runAll(store: WorkerStore, askFor: (teamId: string) => Ask
   const rows: RunRow[] = [];
   try {
     if (opts.notify) await flushWaiting(opts.notify.store, opts.notify.sender, { now: opts.now ?? Date.now(), appUrl: opts.notify.appUrl }).catch(() => 0);
+    const watches = new Map<string, Watch>();
+    const scans = new Map<number, NewsScan>();
+    const onWatch = opts.gdelt
+      ? (team: string, w: Watch, s: NewsScan[]) => {
+          watches.set(team, w);
+          for (const x of s) scans.set(x.to, x); // the same scan is in every team's log; any one copy will do
+        }
+      : undefined;
     for (const team of await store.teams()) {
       const left = (opts.budgetMs ?? 90_000) - (Date.now() - t0);
-      const row = await runTeam(store, team, askFor(team), { ...opts, runId, budgetMs: Math.max(0, left) });
+      const row = await runTeam(store, team, askFor(team), { ...opts, runId, budgetMs: Math.max(0, left), onWatch });
       rows.push(row);
       await store.recordRun(row).catch(() => {});
     }
+    if (opts.gdelt) await worldNews(store, opts.gdelt, watches, [...scans.values()], { runId, now: opts.now ?? Date.now(), left: (opts.budgetMs ?? 90_000) - (Date.now() - t0) }, rows);
   } catch (e) {
     const row: RunRow = { run_id: runId, team_id: null, started_at: new Date(t0).toISOString(), finished_at: new Date().toISOString(), status: 'error', live_shipments: 0, incidents: 0, raised: 0, plans: 0, ai: 'none', ms: Date.now() - t0, detail: scrub(e) };
     rows.push(row);
@@ -285,3 +311,37 @@ export async function runAll(store: WorkerStore, askFor: (teamId: string) => Ask
   return rows;
 }
 
+/** The run's world news line: what the GDELT pass did, for the reply and (when a scan was tried) the run log. */
+export const gdeltNote = (rows: RunRow[]) => rows.find((r) => r.team_id === null && r.detail?.startsWith('GDELT'))?.detail ?? (rows as RunRow[] & { gdelt?: string }).gdelt;
+
+/** One GDELT scan for every team, after the teams' own passes. A scan that ran (or failed, or was refused) is
+ *  recorded as a run row with no team, its bytes in the note; a pass that was off or not due records nothing. */
+async function worldNews(store: WorkerStore, g: GdeltOptions, watches: Map<string, Watch>, scans: NewsScan[], ctx: { runId: string; now: number; left: number }, rows: RunRow[]) {
+  const t0 = Date.now();
+  const say = (note: string) => ((rows as RunRow[] & { gdelt?: string }).gdelt = note);
+  if (!g.bq) return say(g.off ?? 'GDELT scan off: no key set (GDELT_GCP_KEY)');
+  if (ctx.left < 30_000) return say('GDELT: not enough time left in this run; the next run scans');
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), Math.max(5_000, ctx.left - 10_000));
+  let out;
+  try {
+    out = await scanGdelt(watches, scans, ctx.now, g, ctl.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+  let note = out.note;
+  if (out.status === 'ok') {
+    for (const [team, evs] of out.events) {
+      try {
+        if (evs.length) await store.insertEvents(team, evs);
+      } catch (e) {
+        note = `${note}; not written for one team: ${scrub(e)}`.slice(0, 500);
+      }
+    }
+  }
+  say(note);
+  if (out.status === 'off' || out.status === 'skipped') return;
+  const row: RunRow = { run_id: ctx.runId, team_id: null, started_at: new Date(t0).toISOString(), finished_at: new Date().toISOString(), status: out.status === 'error' ? 'error' : 'ok', live_shipments: 0, incidents: 0, raised: 0, plans: 0, ai: 'none', ms: Date.now() - t0, detail: note.slice(0, 500) };
+  rows.push(row);
+  await store.recordRun(row).catch(() => {});
+}

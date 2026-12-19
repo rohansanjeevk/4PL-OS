@@ -478,6 +478,36 @@ The tests run the worker against the local Supabase and a stub of the Claude API
 There is no hosted preview of the worker: the free plan allows two active projects. The local stack is its
 preview.
 
+### World news from GDELT
+
+The worker also reads world news near the team's network from GDELT (https://www.gdeltproject.org/), through
+its public BigQuery dataset (`server/gdelt`, issue #440). **Internal only**: nothing from it reaches the client
+portal, tracking links or anything else a client sees (the portal reads an allowlisted copy of the log).
+
+- **What it watches:** the places the team added, the ends of its lanes and the places and carriers on its open
+  live shipments. Built-in sample places the team never uses are not watched.
+- **What it reads:** GDELT events (`gdelt-bq.gdeltv2.events_partitioned`) that are strikes, blockades, riots,
+  protests or emergencies geocoded within 20 to 30 km of a watched place, and GKG articles
+  (`gdelt-bq.gdeltv2.gkg_partitioned`) geocoded near a place or naming a carrier. It records the matches
+  (`NEWS_SIGNAL`, at most 40 per team per scan), how many articles mentioned each place and carrier per day
+  against all GDELT coverage that day (`NEWS_ATTENTION`, so a busy news day everywhere is not a spike), and
+  each scan's window and bytes (`NEWS_SCAN`). `kernel/worldnews.ts` reads them back: attention spikes against a
+  place's own baseline, stories grouped by rules, news tone per carrier. Nothing on screen yet.
+- **What it costs:** BigQuery bills by columns read, not rows matched, so there is **one scan per run for every
+  team**, on lean columns, every 6 hours. Each scan is dry-run first; it does not run if the estimate is over
+  the per-scan cap or would take the month over its cap, and the real query carries `maximumBytesBilled`, so
+  BigQuery refuses rather than bills more. Measured on 19 Dec 2026 over a 24-hour window: **194 MB billed**.
+  Four scans a day is about 20 to 30 GB a month, against BigQuery's free 1 TiB a month.
+- **Privacy:** places go to Google as positions rounded to about 11 km with opaque keys, and carrier names as
+  patterns, all as query parameters. No team id, place name or client name is sent.
+- **Switching it on** (the owner): create a Google Cloud service account in a project, give it the role
+  **BigQuery Job User** on that project, make a JSON key, and set it as the Edge Function secret
+  `GDELT_GCP_KEY`. Optional secrets: `GDELT_GCP_PROJECT` (the project billed, default the key's own),
+  `GDELT_EVERY_HOURS` (default 6), `GDELT_MAX_GB_PER_SCAN` (default 2), `GDELT_MAX_GB_PER_MONTH` (default 200,
+  never above 900). Without the key the scan is off and the run's reply says so. Then `pnpm deploy:worker`.
+- **Trying it locally** with your own Google sign-in (writes nothing):
+  `GDELT_TOKEN="$(gcloud auth print-access-token)" GDELT_PROJECT="$(gcloud config get-value project)" pnpm check gdeltlive`.
+
 ## Analytics feed for BI tools
 
 Power BI, Excel or a client's data warehouse can read a team's live figures as flat tables, with the same
