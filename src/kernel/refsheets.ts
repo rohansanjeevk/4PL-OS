@@ -15,11 +15,16 @@
 // against the places and clients on record plus those added by the same workbook: a workbook can bring new sites
 // and the lanes between them in one run, and the sites are written before the lanes.
 //
+// GST details (#435, after #384): optional GSTIN, GST state and Reverse charge columns on the clients and carriers
+// sheets, checked with gst.ts. A column left out of the file keeps what is on record; a blank cell in a column
+// that is there clears it.
+//
 // Nothing here touches the store, and the record lists are passed in, so the tests can feed them.
 import type { Client, Location, Party } from './ref';
 import { guessMapping, missingFields, normHeader, toRecords, type RowError, type SheetKind, type SheetMapping, type SheetSpec, type Col } from './sheets';
 import { laneErrors, type Lane, type LaneLeg } from './lanes';
 import { refId } from './work';
+import { GST_STATES, cleanGstin, gstPartyErrors, stateName, type GstParty } from './gst';
 import type { Mode } from './types';
 
 export type RefKind = 'clients' | 'parties' | 'sites';
@@ -118,8 +123,46 @@ function readRef<T extends Rec>(kind: RefKind, rows: string[][], m: SheetMapping
   return out;
 }
 
+// ---------------- GST details (#435) ----------------
+const GST_FIELDS = { gstin: 'GSTIN', state: 'GST state', reverseCharge: 'Reverse charge' };
+const RC_YES = new Set(['yes', 'y', 'true', '1', 'x', 'rcm', 'reverse charge']);
+const RC_NO = new Set(['', 'no', 'n', 'false', '0', '-']);
+/** A GST state from a code ("27", "7") or a name ("Maharashtra"), or undefined. */
+export function gstStateOf(raw: string): string | undefined {
+  const t = raw.trim();
+  if (/^\d{1,2}$/.test(t)) {
+    const c = t.padStart(2, '0');
+    return GST_STATES[c] ? c : undefined;
+  }
+  const n = low(t);
+  return Object.keys(GST_STATES).find((c) => low(GST_STATES[c]) === n);
+}
+/** The GST columns of a row that are in the file, checked; a column left out is not returned, so the record keeps it. */
+function readGst(g: (k: string) => string, m: SheetMapping, err: string[], rcOk: boolean, rcWhy: string): Partial<GstParty> {
+  if (!m.gstin && !m.state && !m.reverseCharge) return {};
+  const out: Partial<GstParty> = {};
+  if (m.gstin) out.gstin = cleanGstin(g('gstin')) || undefined;
+  if (m.state) {
+    const raw = g('state');
+    out.state = raw ? gstStateOf(raw) : undefined;
+    if (raw && !out.state) err.push(`GST state "${raw}" is not a state name or GST state code`);
+  }
+  if (m.reverseCharge) {
+    const raw = low(g('reverseCharge'));
+    if (RC_YES.has(raw)) out.reverseCharge = true;
+    else if (RC_NO.has(raw)) out.reverseCharge = undefined;
+    else err.push(`reverse charge "${g('reverseCharge')}" is not yes or no`);
+    if (out.reverseCharge && !rcOk) err.push(rcWhy);
+  }
+  // the GSTIN's own checks, and that it agrees with the state; only for what the file gives
+  for (const e of gstPartyErrors({ gstin: out.gstin, state: out.state, reverseCharge: m.gstin ? out.reverseCharge : undefined })) err.push(`GSTIN: ${e.charAt(0).toLowerCase()}${e.slice(1).replace(/\.$/, '')}`);
+  return out;
+}
+/** The GST columns of a record for an export, in the words the reader takes back. */
+const gstCells = (x: GstParty) => ({ gstin: x.gstin ?? '', state: x.state ? stateName(x.state) : '', reverseCharge: x.reverseCharge ? 'yes' : '' });
+
 // ---------------- clients ----------------
-const CLIENT_FIELDS = { id: 'Id', name: 'Client name', short: 'Short name', sla: 'Service level' };
+const CLIENT_FIELDS = { id: 'Id', name: 'Client name', short: 'Short name', sla: 'Service level', ...GST_FIELDS };
 export function readClients(rows: string[][], m: SheetMapping, known: RefKnown<Client>): RefRead<Client> {
   return readRef('clients', rows, m, known, CLIENT_FIELDS, (g, err) => {
     const name = g('name');
@@ -127,7 +170,8 @@ export function readClients(rows: string[][], m: SheetMapping, known: RefKnown<C
     const slaRaw = low(g('sla'));
     const sla = !slaRaw ? 'standard' : /^prem/.test(slaRaw) ? 'premium' : /^stand/.test(slaRaw) ? 'standard' : undefined;
     if (!sla) err.push(`service level "${g('sla')}" is not standard or premium`);
-    return { name, short: (g('short') || name.split(/\s+/)[0] || '').slice(0, 18), sla: sla ?? 'standard' };
+    const gst = readGst(g, m, err, true, '');
+    return { name, short: (g('short') || name.split(/\s+/)[0] || '').slice(0, 18), sla: sla ?? 'standard', ...gst };
   });
 }
 
@@ -136,7 +180,7 @@ const PARTY_KIND: Record<string, Party['kind']> = {};
 for (const [k, words] of Object.entries({ ocean: ['ocean', 'ocean carrier', 'sea', 'shipping line', 'line', 'nvocc', 'sea freight'], air: ['air', 'airline', 'air carrier', 'air freight'], road: ['road', 'road haulier', 'haulier', 'haulage', 'trucking', 'trucker', 'truck', 'transporter'], warehouse: ['warehouse', '3pl', 'wms', 'storage', 'warehousing'] }))
   for (const w of words) PARTY_KIND[normHeader(w)] = k as Party['kind'];
 export const SUPPLIER_TO_SITES = 'a supplier is kept as a site, the place orders ship from: put this row on the sites sheet with type plant';
-const PARTY_FIELDS = { id: 'Id', name: 'Name', kind: 'Type', code: 'Code', feed: 'Status data arrives as' };
+const PARTY_FIELDS = { id: 'Id', name: 'Name', kind: 'Type', code: 'Code', feed: 'Status data arrives as', ...GST_FIELDS };
 export function readParties(rows: string[][], m: SheetMapping, known: RefKnown<Party>): RefRead<Party> {
   return readRef('parties', rows, m, known, PARTY_FIELDS, (g, err) => {
     const name = g('name');
@@ -146,7 +190,8 @@ export function readParties(rows: string[][], m: SheetMapping, known: RefKnown<P
     if (/supplier|vendor|manufacturer|factory/.test(kindRaw)) err.push(SUPPLIER_TO_SITES);
     else if (!kind) err.push(g('kind') ? `type "${g('kind')}" is not ocean, air, road or warehouse` : 'no type');
     const code = (g('code') || refId(name || 'X', () => false)).toUpperCase().slice(0, 14);
-    return { name, kind: kind ?? 'road', code, feed: g('feed') || 'Manual / email' };
+    const gst = readGst(g, m, err, kind === 'road', 'reverse charge applies only to a road haulier that bills no GST');
+    return { name, kind: kind ?? 'road', code, feed: g('feed') || 'Manual / email', ...gst };
   });
 }
 
@@ -202,6 +247,9 @@ const COLS: Record<RefKind, Col[]> = {
     { key: 'name', label: 'Client name' },
     { key: 'short', label: 'Short name' },
     { key: 'sla', label: 'Service level' },
+    { key: 'gstin', label: 'GSTIN' },
+    { key: 'state', label: 'GST state' },
+    { key: 'reverseCharge', label: 'Reverse charge' },
   ],
   parties: [
     { key: 'id', label: 'Id' },
@@ -209,6 +257,9 @@ const COLS: Record<RefKind, Col[]> = {
     { key: 'kind', label: 'Type' },
     { key: 'code', label: 'Code' },
     { key: 'feed', label: 'Status data arrives as' },
+    { key: 'gstin', label: 'GSTIN' },
+    { key: 'state', label: 'GST state' },
+    { key: 'reverseCharge', label: 'Reverse charge' },
   ],
   sites: [
     { key: 'id', label: 'Id' },
@@ -224,14 +275,14 @@ const COLS: Record<RefKind, Col[]> = {
 export const REF_TITLE: Record<ImportKind, string> = { clients: 'Clients', parties: 'Carriers and warehouses', sites: 'Sites and suppliers', lanes: 'Lanes' };
 export const REF_HELP: Record<ImportKind, string> = {
   lanes: 'One row per leg; rows with the same lane id make one lane, in the order of the Leg column (or of the rows). From and To are place ids, codes or names. Legs must join up; a warehouse stay starts and ends at the same site and has dwell hours.',
-  clients: 'One row per client. Service level is standard or premium.',
-  parties: 'One row per carrier or warehouse. Type is ocean, air, road or warehouse. Suppliers go on the sites sheet, as plants.',
+  clients: 'One row per client. Service level is standard or premium. GSTIN, GST state (name or code) and Reverse charge (yes or no) are optional.',
+  parties: 'One row per carrier or warehouse. Type is ocean, air, road or warehouse. Suppliers go on the sites sheet, as plants. GSTIN, GST state and Reverse charge (road hauliers only) are optional.',
   sites: 'One row per site: ports, airports, distribution centres, plants and customer sites. A supplier is a plant: the place orders ship from. Latitude and longitude place it on the map.',
 };
 
 /** What is on record now, in the importer's own columns, so the file can be edited and imported again. */
 export function refSheet(kind: RefKind, list: Rec[], simulated: boolean): SheetSpec {
-  return { title: REF_TITLE[kind], note: `${REF_HELP[kind]} Edit and import again from Master data; rows are matched by Id.`, audience: 'internal', simulated, columns: COLS[kind], rows: list.map((x) => ({ ...x })) };
+  return { title: REF_TITLE[kind], note: `${REF_HELP[kind]} Edit and import again from Master data; rows are matched by Id.`, audience: 'internal', simulated, columns: COLS[kind], rows: list.map((x) => (kind === 'sites' ? { ...x } : { ...x, ...gstCells(x as GstParty) })) };
 }
 /** A blank sheet with the importer's columns and the same help line. */
 export function refTemplate(kind: RefKind): SheetSpec {
@@ -252,11 +303,11 @@ export function sampleRefRows(kind: ImportKind, seed = 1): string[][] {
     ];
   if (kind === 'clients')
     return [
-      ['Client name', 'Short name', 'Service level'],
-      [`Harbourline Foods ${n} Pvt Ltd`, 'Harbourline', 'premium'],
-      [`Saffron Textiles ${n}`, 'Saffron', 'standard'],
-      [`Nimbus Electronics ${n}`, '', ''],
-      ['Q', '', 'gold'],
+      ['Client name', 'Short name', 'Service level', 'GSTIN', 'GST state', 'Reverse charge'],
+      [`Harbourline Foods ${n} Pvt Ltd`, 'Harbourline', 'premium', '29AABCA5678P1ZW', '', 'yes'],
+      [`Saffron Textiles ${n}`, 'Saffron', 'standard', '', 'Gujarat', ''],
+      [`Nimbus Electronics ${n}`, '', '', '', '', ''],
+      ['Q', '', 'gold', '27AAPFU0939F1ZW', '', ''],
     ];
   if (kind === 'parties')
     return [
