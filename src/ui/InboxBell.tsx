@@ -1,17 +1,20 @@
 // The bell in the header (#378): the signed-in person's unread alerts. Shown only in the standalone app signed in
 // to Supabase (where `k.alerts` exists), and not to viewers, who are never sent plans to decide. The list itself
-// loads on demand (screens.tsx).
-import { useCallback, useEffect, useState } from 'react';
+// loads on demand (screens.tsx). Notes that mention the person and they have not opened are items too (#408).
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { bellText, fromAlerts, INBOX_LIMIT, INBOX_POLL_MS, loadRead, markRead, saveRead, unreadCount, type InboxItem } from '@/kernel/inbox';
+import { bellText, fromAlerts, fromMentions, inboxItems, INBOX_LIMIT, INBOX_POLL_MS, loadRead, markRead, saveRead, splitRead, unreadCount, type InboxItem } from '@/kernel/inbox';
 import { cx } from './bits';
 import { Inbox, Later } from './screens';
+import { useUi } from './Shell';
+import { noteOn, openNoteTarget } from './noteopen';
 
 export function InboxBell({ onOpenPlan }: { onOpenPlan: (planId: string) => void }) {
   const k = useKernel();
   const alerts = k.alerts;
   const shown = !!alerts && k.actualRole !== 'viewer';
-  const [items, setItems] = useState<InboxItem[] | null>(null);
+  const ui = useUi();
+  const [alertItems, setItems] = useState<InboxItem[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [read, setRead] = useState<Set<string>>(() => loadRead(k.me));
   const [open, setOpen] = useState(false);
@@ -41,13 +44,19 @@ export function InboxBell({ onOpenPlan }: { onOpenPlan: (planId: string) => void
     };
   }, [shown, fetch]);
 
+  // a mention is in the list until its note is opened (NOTE_OPENED), so it is always unread while it is here
+  const mentions = useMemo(() => fromMentions(k.myMentions, k.nameOf, (n) => noteOn(k, n)), [k.myMentions, k.nameOf, k.shipments, k.archived, k.exceptions, k.claims]); // eslint-disable-line react-hooks/exhaustive-deps
+  const items = useMemo(() => inboxItems(alertItems ?? (err ? [] : null), mentions), [alertItems, err, mentions]);
+
   if (!shown) return null;
   const n = items ? unreadCount(items, read) : 0;
   const mark = (keys: string[]) => {
     if (!items) return;
-    const next = markRead(read, keys, items);
+    const { browser, notes } = splitRead(keys);
+    const next = markRead(read, browser, items);
     setRead(next);
     saveRead(k.me, next);
+    if (k.canWrite) for (const id of notes) void k.openNote(id).catch(() => {});
   };
 
   return (
@@ -73,9 +82,14 @@ export function InboxBell({ onOpenPlan }: { onOpenPlan: (planId: string) => void
             onClose={() => setOpen(false)}
             onMarkAll={() => mark(items?.map((x) => x.key) ?? [])}
             onOpen={(x: InboxItem) => {
-              mark([x.key]);
               setOpen(false);
-              if (x.kind === 'plan') onOpenPlan(x.ref);
+              if (x.kind === 'plan') {
+                mark([x.key]);
+                onOpenPlan(x.ref);
+              } else {
+                const note = k.notes.get(x.ref);
+                if (note) void openNoteTarget(k, ui, note).catch(() => {});
+              }
             }}
           />
         </Later>

@@ -17,9 +17,9 @@ import type { KernelEvent, Mode } from './types';
 import type { Order } from './orders';
 import type { QuoteState, Quote } from './quote';
 import { newLane, laneName } from './quote';
-import { LOC } from './ref';
+import { LOC, applyReference, type Location } from './ref';
 import { inWorkspace } from './work';
-import { allLanes, laneFrom, laneServes, laneTo, type Lane } from './lanes';
+import { allLanes, applyLanes, laneFrom, laneServes, laneTo, LANE_MODES, type Lane } from './lanes';
 
 const D = 864e5;
 export const REQUEST_MODES: Mode[] = ['ocean', 'air', 'road'];
@@ -61,8 +61,9 @@ export type PortalQuoteEvent =
 /** The routes a client can ask for: the lanes in the lane book (the same list Orders plans on), each with its main
  *  mode, so an accepted quote gives an order that can be planned. Only lanes open to the client when one is given.
  *  In the artifact and the app this is the workspace's book: the sample lanes in the sandbox, the team's own in live.
- *  The client portal page (ClientPortal, Supabase) runs without the kernel, so it sees the module's default book, the
- *  sample lanes, until the team's REF_LANE_SET events reach the client-safe copy (a database change, not made in #370). */
+ *  The client portal page (ClientPortal, Supabase) runs without the kernel: it loads the lanes open to its client
+ *  from `portal_reference` and folds them in with `applyPortalReference` (#380), and `request_portal_quote` refuses a
+ *  route that is not one of them (supabase/migrations/…_portal_lanes.sql). */
 export interface Route {
   from: string;
   to: string;
@@ -80,6 +81,39 @@ export function requestRoutes(clientId?: string, lanes: Lane[] = allLanes()): Ro
     seen.set(`${mode}|${from}|${to}`, { from, to, mode });
   }
   return [...seen.values()];
+}
+
+/** What `portal_reference(team)` gives a client user (#380): the team's live lanes open to their client (legs with
+ *  mode, from and to only: no label, transit times or list of clients), the team's own places on them, and their
+ *  client's name. */
+export interface PortalReference {
+  lanes: { id: string; legs: { mode: Mode; from: string; to: string }[] }[];
+  places: Location[];
+  client?: { id: string; name: string };
+}
+/** Read a `portal_reference` reply, keeping only well-formed lanes and places. */
+export function readPortalReference(x: unknown): PortalReference {
+  const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
+  const str = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
+  const lanes: PortalReference['lanes'] = [];
+  for (const l of Array.isArray(o.lanes) ? o.lanes : []) {
+    const legs = Array.isArray(l?.legs) ? l.legs : [];
+    if (!str(l?.id) || !legs.length || !legs.every((g: { mode?: unknown; from?: unknown; to?: unknown }) => LANE_MODES.includes(g?.mode as Mode) && str(g?.from) && str(g?.to))) continue;
+    lanes.push({ id: l.id, legs: legs.map((g: { mode: Mode; from: string; to: string }) => ({ mode: g.mode, from: g.from, to: g.to })) });
+  }
+  const places = (Array.isArray(o.places) ? o.places : []).filter((p): p is Location => str(p?.id) && str(p?.name));
+  const c = o.client as { id?: unknown; name?: unknown } | undefined;
+  return { lanes, places, ...(c && str(c.id) && str(c.name) ? { client: { id: c.id, name: c.name } } : {}) };
+}
+/** Fold a client's reference into the page's lane book and place list: the portal is a live view, so it offers only
+ *  these lanes (none when the team has opened none to the client). The sample places and clients stay as names. */
+export function applyPortalReference(ref: PortalReference) {
+  const placeOf = (p: Partial<Location> & { id: string; name: string }): Location => ({ code: p.id, kind: 'dc', country: '', lat: 0, lon: 0, tz: 'UTC', ...p });
+  applyReference({ clients: ref.client ? [{ id: ref.client.id, name: ref.client.name, short: ref.client.name, sla: 'standard' }] : [], parties: [], locations: ref.places.map(placeOf), lanes: [] }, true);
+  applyLanes(
+    ref.lanes.map((l) => ({ id: l.id, label: `${LOC[laneFrom(l as Lane)]?.name ?? laneFrom(l as Lane)} to ${LOC[laneTo(l as Lane)]?.name ?? laneTo(l as Lane)}`, legs: l.legs.map((g) => ({ ...g, transitH: 0 })) })),
+    false,
+  );
 }
 
 export const newRequestId = (t = Date.now(), r = Math.random) => `qr_${t.toString(36)}${Math.floor(r() * 36 ** 6).toString(36).padStart(6, '0')}`;

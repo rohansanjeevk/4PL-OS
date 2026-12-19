@@ -6,19 +6,6 @@ import { NOTE_MAX, notesFor, type Note, type NoteTarget } from '@/kernel/notes';
 import { Btn, cx } from './bits';
 import { abs, rel } from './format';
 
-// Which claim to show when the Claims tab opens from a mention in My work. Kept here, not in Claims.tsx, so My work
-// does not pull the claims screen into its own file.
-let wanted: NoteTarget | null = null;
-export const wantFocus = (t: NoteTarget) => {
-  wanted = t;
-};
-export const peekFocus = (kind: NoteTarget['kind']) => (wanted?.kind === kind ? wanted.id : null);
-export const takeFocus = (kind: NoteTarget['kind']) => {
-  const id = peekFocus(kind);
-  if (id) wanted = null;
-  return id;
-};
-
 const field = 'w-full rounded-[4px] border border-line bg-raise p-2 text-[16px] leading-[1.45] sm:text-[12.5px]';
 
 /** Pick people to mention from the team list; with nobody else known, says mentions are off. */
