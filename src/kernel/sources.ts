@@ -7,6 +7,7 @@ import { LIVE_WORLD, type World } from './world';
 import { sampleDutyTable, type DutyTable } from './landed';
 import { sampleDeniedList, type DeniedList } from './compliance';
 import { laneBook, type LaneBook } from './lanes';
+import { manualCostInputs, type CostInputFeed } from './shouldcost';
 import type { WeatherWarning } from './weather';
 
 /** Journeys from the wider network (beyond the shipments tracked in this store), as known at a moment. */
@@ -60,6 +61,8 @@ export const sources: {
   denied: DeniedList;
   /** the lanes orders, quotes and portal requests use (#370): the team's own, plus the simulator's sample lanes in the sandbox */
   lanes: LaneBook;
+  /** diesel prices and tolls behind the should-cost estimate (#407): typed in or from a sheet, no outside feed */
+  costInputs: CostInputFeed;
   /** weather warnings from a feed (#418): none today, switched off; warnings are typed in or imported from a sheet */
   weather: WeatherFeed;
 } = {
@@ -68,6 +71,7 @@ export const sources: {
   duty: sampleDutyTable,
   denied: sampleDeniedList,
   lanes: laneBook,
+  costInputs: manualCostInputs,
   weather: noWeatherFeed,
 };
 
@@ -97,6 +101,7 @@ export const SOURCE_MAP: SourceRow[] = [
   { area: 'Denied-party list', feeds: 'Screening on the shipment, Audit → Compliance', today: 'Made-up names, sandbox only', kind: 'simulated', production: 'A consolidated sanctions and denied-party list from a screening provider or the official lists', seam: 'kernel/sources.ts → sources.denied (DeniedList)' },
   { area: 'Reference data', feeds: 'Everything', today: 'Built-in places and carriers, plus clients, carriers and places the team adds (Network, Master data); SLAs fixed in code', kind: 'manual', production: 'Master data service: UN/LOCODE, SCAC and IATA codes, client contracts', seam: 'kernel/ref.ts and kernel/sla.ts' },
   { area: 'Lanes', feeds: 'Orders, load planning, Quotes, client portal requests, Globe', today: 'Sandbox: the simulator\'s sample lanes plus any the team adds. Live: only the lanes the team defines (Network → Master data → Lanes)', kind: 'manual', production: 'The team\'s lane list, or a TMS or contract system export', seam: 'kernel/lanes.ts (sources.lanes): REF_LANE_SET events, applyLanes' },
+  { area: 'Diesel prices and tolls', feeds: 'Fuel clauses in freight audit, the should-cost estimate on rate cards and tenders', today: 'Typed in or imported from a sheet by an admin: one diesel price a week (and, for the estimate, a place\'s own price), tolls per lane and truck with the day they were checked. No feed: the official pages (PPAC, NHAI) state no terms for automated reuse', kind: 'manual', production: 'An official diesel or toll feed, only if its terms allow automated use', seam: 'kernel/sources.ts → sources.costInputs (DIESEL_PRICE_SET and TOLLS_SET events)' },
   { area: 'Weather warnings', feeds: 'Disruption radar (warned ahead), lanes, Twin stress test', today: 'Typed in or imported from a sheet by the team (Radar → Weather warned ahead); practice warnings in the sandbox only', kind: 'manual', production: 'A forecast or warning feed run by the scheduled worker (IMD district warnings, Open-Meteo), switched on by the owner', seam: 'kernel/sources.ts → sources.weather (WeatherFeed, off); WEATHER_WARNING_SET events' },
   { area: 'AI', feeds: 'Extraction, drafting, Evolution, briefs', today: 'Claude through the artifact’s built-in connection (each viewer’s own usage)', kind: 'ai', production: 'Claude API from a backend, with keys, budgets and audit held server-side', seam: 'kernel/ai.ts → sampleJson() and friends' },
   { area: 'Storage', feeds: 'The event log', today: 'Artifact database (25,000-document cap) or this browser', kind: 'connected', production: 'An event store (Postgres or Kafka-backed) behind the same Backend interface', seam: 'kernel/store.ts → Backend' },
