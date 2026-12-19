@@ -45,6 +45,8 @@ export const Recoveries = on(() => import('./Recoveries'), 'Recoveries');
 
 // Network → Supplier risk (#419): the supplier map beyond tier 1 and what a disruption puts at risk
 export const SupplierRisk = on(() => import('./SupplierRisk'), 'SupplierRisk');
+// Sim & data → Data sharing (#545): consent per use and the preview of what would be shared
+export const DataSharing = on(() => import('./DataSharing'), 'DataSharing');
 // The alerts inbox (#378): opened from the bell in the header of the standalone app
 export const Inbox = on(() => import('./Inbox'), 'Inbox');
 /**

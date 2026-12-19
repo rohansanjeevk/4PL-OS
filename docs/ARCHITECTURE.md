@@ -82,6 +82,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `kernel/mtargets.ts` | Targets on any measure and their standing from `mforecast.forecast` |
 | `kernel/spend.ts` | Freight spend from approved carrier invoices, leakage, and the typed-in market benchmark |
 | `kernel/ownindex.ts` | The own market index (#405): prices from tender bids, accepted load tenders and approved invoices' base freight, per lane, unit and ISO week, as medians with ranges; thin weeks marked; offered to `benchmark()` as "Own index (team prices)" |
+| `kernel/datasharing.ts` | The data-sharing agreement (#545): four uses with plain terms and a version, `DATA_SHARING_SET` (admin), consent history and spells, withdrawal from the moment it is recorded; the anonymiser (`previewRows`: lane by region, ISO week, rounded prices and medians, groups too small to hide a client dropped) and `handOff` (live workspace and consented uses only) for `sources.sharing` |
 | `kernel/peers.ts` | Percentiles among like-for-like peers, with ranges |
 | `kernel/kpitree.ts` | The KPI tree: top measures broken down by mode, carrier, lane, stage and charge |
 | `kernel/sqlmini.ts`, `kernel/sqltables.ts` | The workbench: a read-only SQL engine and the tables it reads, by role |
@@ -182,6 +183,8 @@ The Academy (`ui/Academy.tsx`, route `#academy`) lists tracks; an open lesson ru
   facts and may link glossary terms as `[[ETA]]` or `[[shown words|ETA]]`.
 - Progress: the bar writes `LESSON_STEP_DONE` when the current step passes and `LESSON_COMPLETED` after the last,
   with `k.record(…, 'lesson', key)`; ids are fixed by learner, lesson, attempt and step, so a repeat is harmless.
+- Practice cases may live beside their track: `kernel/lessons/businesscases.ts` (#543) adds its builders to `SITUATIONS` when imported. A case that needs a rate card writes the sandbox seed's own card and diesel events (`sampleSeed`), so the ids match and nothing is written twice.
+- "From your team" is built from the log, not listed in `TRACKS`: `withTeamTrack` (`kernel/lessons/fromteam.ts`) turns published know-how playbooks (#547) into lessons with one question each. Screens read tracks with `ui/useTracks.ts`.
 - `lessonErrors(TRACKS)` (run by `tests/logic/academytest.ts`) refuses duplicate ids, a step with no check or
   question, a missing hint, an unknown practice case and a glossary link to a term not in `glossary.ts`.
 
@@ -206,6 +209,7 @@ feed are off, booked loads carry no generated references, and tenders are sent b
 | `sources.network` | simulated network panel | visibility provider, carrier and port feeds |
 | `sources.truth` | the simulator's world, used as an answer key | `null` |
 | `sources.market` (`market.ts`) | market rate figures and trend indices: the log's figures, typed in or imported from a sheet (`MARKET_INDEX_ENTERED`, `MARKET_FIGURES_IMPORTED`) | a licensed rate feed (#400), the team's own prices (#405), as more `MarketProvider`s |
+| `sources.sharing` (`datasharing.ts`) | off: nothing leaves the team; the preview shows what would | the pooled data store (#546), receiving consented, anonymised rows |
 | `sources.lanes` (`lanes.ts`) | the lanes the team defines (`REF_LANE_SET`), plus the simulator's sample lanes in the sandbox | the same events, or a lane export from a TMS or contract system |
 | shipment milestones | simulator tick, manual entry, intake | carrier APIs / EDI, mapped to the same milestone events |
 | `ai.ts` `sampleJson` | the artifact's Claude capability, or the Claude proxy standalone (`providers/claude-proxy.ts`, `server/ai`) | the same proxy, with the team's budget |

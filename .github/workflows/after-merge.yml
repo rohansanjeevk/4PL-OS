@@ -1,0 +1,110 @@
+# After-merge AI checks. On each push to main, the AI suites of the nightly test program run again, but only those for
+# the readers the change touched (sheets, documents, emails, contracts, Ask the OS, audit, alerts; the map is in
+# tests/program/merge.ts), up to three times over, and the result is compared with the nightly history on the
+# scorecard branch. A protection that must always hold, or a figure well below recent nights, opens or adds to one
+# issue. A push that touches no reader makes no requests. At most 50 requests a run, cut to what is left of the
+# testing jobs' 500 a day (tests/program/budget.ts); with nothing left it skips, it does not fail. Not a required
+# check, and it never runs on pull requests.
+#
+# The commits checked run from the last successful run of this workflow, so a run GitHub skips while another is
+# queued is still covered. Safety as in test-program.yml: the job with the key reads only; the issue job has no key;
+# everything sent is invented; free models are for testing only.
+name: After-merge AI checks
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      suites:
+        description: Run these suites whatever changed, comma separated (empty to follow the last merge)
+        required: false
+        default: ''
+      budget:
+        description: Most OpenRouter requests for this run (100 at most)
+        required: false
+        default: '50'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: after-merge
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check the readers this merge touched
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      found: ${{ steps.check.outputs.found }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 200
+          persist-credentials: false
+      - name: What changed since the last checked commit
+        id: changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          base=$(gh run list -R "$GITHUB_REPOSITORY" --workflow after-merge.yml --branch main --status success -L 1 --json headSha -q '.[0].headSha' 2>/dev/null || true)
+          if [ -z "$base" ] || ! git merge-base --is-ancestor "$base" HEAD 2>/dev/null; then base="$BEFORE"; fi
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then base=$(git rev-parse HEAD~1); fi
+          d="files_$(openssl rand -hex 8)"
+          {
+            echo "files<<$d"
+            git diff --name-only "$base" HEAD
+            echo "$d"
+            echo "range=${base:0:7}..${GITHUB_SHA:0:7}"
+          } >> "$GITHUB_OUTPUT"
+      - name: The nightly history
+        run: |
+          if git fetch -q --depth=1 origin scorecard 2>/dev/null; then git show FETCH_HEAD:history.jsonl > "$RUNNER_TEMP/history.jsonl" || true; fi
+      - uses: ./.github/actions/setup
+      - name: Run the suites for the readers that changed
+        id: check
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          TP_CHANGED: ${{ steps.changed.outputs.files }}
+          TP_RANGE: ${{ steps.changed.outputs.range }}
+          TP_SUITES: ${{ inputs.suites }}
+          TP_BUDGET: ${{ inputs.budget }}
+          TP_HISTORY: ${{ runner.temp }}/history.jsonl
+        run: pnpm test:aftermerge
+      - uses: actions/upload-artifact@v4
+        with:
+          name: after-merge
+          path: tests/program/out/
+          retention-days: 14
+
+  issue:
+    name: Report a reader that got worse
+    needs: check
+    if: ${{ needs.check.result == 'success' && needs.check.outputs.found == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: after-merge
+          path: out
+      - name: Open or add to the after-merge issue
+        run: |
+          prefix='After-merge AI checks: a reader got worse'
+          n=$(gh api -X GET "repos/$REPO/issues" -f state=open -f labels=bug -f per_page=100 --jq "[.[] | select(.title | startswith(\"$prefix\"))][0].number // empty")
+          if [ -n "$n" ]; then
+            gh api -X POST "repos/$REPO/issues/$n/comments" -F body=@out/issue.md --jq .html_url
+          else
+            gh api -X POST "repos/$REPO/issues" -f title="$prefix ($(date -u +%F))" -F body=@out/issue.md -f 'labels[]=bug' --jq .html_url
+          fi

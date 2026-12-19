@@ -74,7 +74,15 @@ export const ADMIN_ONLY = new Set<string>([
   'TEAM_INVITE_CANCELLED',
   'WEBHOOK_PAUSED', // written by the worker (#383); admins see it in the bell
 ]);
-export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) ? 'admin' : 'contributor');
+/**
+ * Admin-only types the page enforces before the database knows them. A type moves into ADMIN_ONLY in the pull request
+ * whose migration adds it to `admin_event_types` (code session); until then a contributor's write is refused by the
+ * kernel but not yet by the database. Keep this list short and name the issue that carries the migration.
+ */
+export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
+  'DATA_SHARING_SET', // the data-sharing agreement (#545); the migration comes with the pooled data store (#546)
+]);
+export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) || ADMIN_ONLY_AWAITING_DB.has(type) ? 'admin' : 'contributor');
 export const allows = (role: Role, type: string) => RANK[role] >= RANK[roleFor(type)];
 /** One event type, two levels: a client's cargo sensor limits are agreed terms (admins); one shipment's are the day's work (#197). */
 export const roleForEvent = (e: { type: string; scope?: unknown }): Role => (e.type === 'SENSOR_LIMITS_SET' && e.scope === 'client' ? 'admin' : roleFor(e.type));

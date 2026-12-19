@@ -142,6 +142,7 @@ otherwise.
 | SLA settings and budget | Thresholds per mode, lane and client; how many late deliveries a client's target still allows this month |
 | Trade compliance | Denied-party screening with a hold a person clears, duty under trade agreements, Indian road papers |
 | Roles | Viewer, contributor and admin, with the actions only an admin may take |
+| Data sharing | Sim & data → Data sharing: an admin switches on, one by one, sharing anonymised data for pooled rate benchmarks, marketplace matching, training models and lessons, after reading what each shares and what never leaves (names, places, contacts, documents, margins) and seeing a preview of the exact rows; every change is in the log, others read it. Nothing is sent yet: the pooled store comes later. The discount for sharing applies once paid plans start (free for now) |
 
 ### Analytics
 
@@ -172,7 +173,7 @@ otherwise.
 |---|---|
 | Evolution | The system rewrites its own ETA predictor and warning rule, tests candidates in a sandbox, promotes winners only past a frozen gate, and rolls back regressions |
 | Guide | Tours through every part of the OS, each step pointing at the real screen; a tour ends by offering the lesson that practises it |
-| Academy | Hands-on lessons on practice cases in the sandbox, opened from the top bar: why each lesson matters in plain words, short steps that tick only when really done, hints and "Show me", progress, time taken and a badge per track, a glossary of logistics terms, and the team's progress for admins. First track: "First day" (find a shipment, read its timeline, resolve an exception, send the client an update) |
+| Academy | Hands-on lessons on practice cases in the sandbox, opened from the top bar: why each lesson matters in plain words, short steps that tick only when really done, hints and "Show me", progress, time taken and a badge per track, a glossary of logistics terms, and the team's progress for admins. Tracks: "First day" (find a shipment, read its timeline, resolve an exception, send the client an update); "Money" (rate cards and tenders, disputing an overbilled invoice, should-cost and the own index, paying carriers with TDS, billing a client with GST, the accounting export); "Clients and carriers" (what the client sees, a price request from the portal, carrier scorecards, a claim before its deadline); "Analytics and planning" (figures and their ranges, network design, carbon, the warehouse twin); "Admin" (a new place, the product master, roles, limits for moves ordered alone, settings, the data-sharing agreement); and "From your team", the playbooks an admin publishes from how experienced colleagues handled cases |
 | Sim and data | The simulator, the map of every input and what would replace it with a real feed, and scale to 10,000 shipments |
 
 ## Run it
@@ -212,7 +213,10 @@ pnpm test:browser                    # Browser tests: tests/browser/*.spec.ts ag
   fixed ones for regressions and fresh ones, and has a free OpenRouter model test imports, documents, status emails,
   hidden instructions, the contract reader and Ask the OS. Results on the `scorecard` branch
   ([SCORECARD.md](https://github.com/rohansanjeevk/4PL-OS/blob/scorecard/SCORECARD.md)); anything worse opens an
-  issue. `TP_AI=off pnpm test:program` runs it locally; details in `docs/TEST_PROGRAM.md`.
+  issue. `TP_AI=off pnpm test:program` runs it locally; details in `docs/TEST_PROGRAM.md`. Two more jobs use the
+  same free model: a weekly format mining run (`format-mining.yml`) that files headers and fields the importers miss,
+  and after-merge checks (`after-merge.yml`) that rerun only the AI suites for the readers a merge touched. All of
+  them together stay under 500 of the key's 1,000 free requests a day, and skip rather than fail past that.
 - `ARTIFACT=path/to/folder pnpm test:browser` tests another copy of the artifact folder; `pnpm serve:artifact`
   serves it at http://127.0.0.1:4173/app/ to look at by hand.
 - Playwright's Chromium needs macOS 14 or later, and the swc binary behind `pnpm build:artifact` needs a
