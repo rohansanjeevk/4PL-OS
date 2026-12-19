@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Domestic Indian road claim reminders (#466)
+
+Claims use written notice at handover as the conservative default under rule 12(6) of the Carriage by Road Rules 2011, and show the six-day hidden-damage provision. Section 16 of the Carriage by Road Act 2007 uses the actual booking date for its 180-day notice condition. The Limitation Act 1963 Schedule articles 10 and 11 generally provide three years for suits, but the legally relevant dates may not be known. The existing filing reminder is explicitly assumed and contract reminders still override. Pure-delay notice remains an assumed reminder. Sources are linked in the claims screens.
+
 ## Format mining and after-merge checks on the free model (2026-12-20, code)
 
 Two more testing jobs use the OpenRouter key's free requests. **Format mining** runs weekly: a free model proposes the headers real senders put on each of the 12 sheet kinds the OS imports, and rewrites shipping documents in other layouts. The OS's readers are scored against what each header or field was meant to be, and the misses go to one issue for a person to judge. **After-merge checks** run on each push to `main`: only the AI suites for the readers the merge touched, up to three times, compared with the nightly history. A failed must-hold check or a big drop opens an issue. A shared daily allowance keeps all the jobs under 500 of the 1,000 free requests a day, read from OpenRouter's own count, and a job past it skips without failing. Everything sent is invented. `tests/program/{budget,mine,mining,merge,aftermerge}.ts`; tests `tests/logic/freejobstest.ts`.

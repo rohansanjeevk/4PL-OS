@@ -18,7 +18,7 @@ test('a claim opened from an exception, worked through to settlement', async ({ 
   const main = page.locator('main');
   await main.getByRole('button', { name: 'Open a claim against the carrier' }).click();
   const dlg = page.getByRole('dialog', { name: 'Open a claim' });
-  await expect(dlg).toContainText('Limits: notice within');
+  await expect(dlg).toContainText('Limits: notice');
   await expect(dlg.getByRole('button', { name: 'Open the claim' })).toBeDisabled();
   await dlg.getByLabel('Amount claimed').fill('1e999');
   await expect(dlg.getByRole('button', { name: 'Open the claim' })).toBeDisabled();

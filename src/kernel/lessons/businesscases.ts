@@ -11,7 +11,7 @@
 //                       the team does not hold, so a payment run would deduct TDS at the no-PAN rate
 //   approved-invoice    a truck delivered yesterday and its invoice approved today, for the accounting export
 //   claim-near-deadline a truck delivered six days ago with goods damaged: a claim is open and the notice to the
-//                       carrier is due in about a day
+//                       carrier has a contract reminder in about a day
 //   portal-request      a request for a price from Kestrel's client portal, for a truck on the same lane
 //   new-place           no events: the details of a new warehouse a client wants delivered to
 //   new-item            no events: the details of a new item a client is about to ship
@@ -170,14 +170,14 @@ export function approvedInvoice(s: SituationInput): Situation {
 }
 
 export function claimNearDeadline(s: SituationInput): Situation {
-  // a domestic road claim: 7 days for notice from delivery (the assumed limit), so about a day is left
+  // a simulated contract gives a 7-day follow-up reminder; statutory notice must still be checked
   const t = deliveredTruck(s, 6 * 24 + 2, false);
   const id = `CL${hash(`lesson-claim:${keyOf(s)}`).slice(0, 8).toUpperCase()}`;
   const opened = {
     ...sim(id, t.shipmentId, s.now - 2 * H),
     id: evtId('sim', id, 'OPENED'),
     type: 'CLAIM_OPENED',
-    claim: { id, shipmentId: t.shipmentId, legSeq: 1, partyId: t.partyId, kind: 'damage', amount: 18500, ccy: 'INR', description: 'Six cartons of washing machines crushed in transit; damage noted on the delivery receipt (practice case)', from: 'manual' },
+    claim: { id, shipmentId: t.shipmentId, legSeq: 1, partyId: t.partyId, kind: 'damage', amount: 18500, ccy: 'INR', description: 'Six cartons of washing machines crushed in transit; damage noted on the delivery receipt (practice case). Contract follow-up reminder: seven days.', from: 'manual', noticeDays: 7 },
   } as KernelEvent;
   const leftH = Math.round((t.deliveredAt + 7 * D - s.now) / H);
   return { events: [...t.events, opened], facts: { ...t.facts, claimId: id, leftH, amount: rupees(18500) } };

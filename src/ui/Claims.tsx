@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, PARTY, MODE_LABEL } from '@/kernel/ref';
 import { ClaimSensors } from './Sensors';
-import { CLAIM_WARNING_HOURS, urgentClaims, KIND_LABEL, pendingClocks, evidenceFor, limitsFor, shortages, type ClaimKind, type ClaimState } from '@/kernel/claims';
+import { CLAIM_WARNING_HOURS, urgentClaims, KIND_LABEL, pendingClocks, evidenceFor, limitsForLeg, bookingNoticeDeadline, ROAD_ACT, ROAD_RULES, LIMITATION_ACT, shortages, type ClaimKind, type ClaimState } from '@/kernel/claims';
 import { NotesPanel } from './Notes';
 import { takeFocus } from './noteopen';
 import type { Ccy } from '@/kernel/orders';
@@ -37,7 +37,7 @@ export function Claims() {
   if (!k.claims.length)
     return (
       <Empty title="No claims yet">
-        <p>Claims against carriers for damage, shortage or delay are opened from an exception (the button under it in Exceptions) or from a delivery whose count came up short (on the shipment, under its order lines). Each claim gathers its evidence from the event log and runs two clocks from delivery: the deadline to give the carrier notice, and the time bar.</p>
+        <p>Claims against carriers for damage, shortage or delay are opened from an exception (the button under it in Exceptions) or from a delivery whose count came up short (on the shipment, under its order lines). Each claim gathers its evidence from the event log and tracks notice and filing deadlines. For Indian domestic road claims, check the booking date and the applicable legal limits.</p>
       </Empty>
     );
   return (
@@ -79,7 +79,7 @@ export function Claims() {
                     <div className="flex gap-2 text-[12px] text-muted">
                       <span>{PARTY[x.partyId]?.name ?? x.partyId}</span>
                       <span className="tnum">{money(x.amount, x.ccy)}</span>
-                      {clocks.map((ck, index) => (index === 0 || ck.leftH < CLAIM_WARNING_HOURS) && <span key={ck.which} className={cx('ml-auto tnum', ck.missed ? 'font-medium text-red' : ck.leftH < CLAIM_WARNING_HOURS ? 'text-amber' : '')}>{ck.missed ? `${ck.which === 'notice' ? 'notice' : 'time bar'} missed` : `${ck.which === 'notice' ? 'notice' : 'time bar'} in ${left(ck.leftH)}`}</span>)}
+                      {clocks.map((ck, index) => (index === 0 || ck.leftH < CLAIM_WARNING_HOURS) && <span key={ck.which} className={cx('ml-auto tnum', ck.missed ? 'font-medium text-red' : ck.leftH < CLAIM_WARNING_HOURS ? 'text-amber' : '')}>{ck.missed ? `${ck.which === 'notice' ? 'notice' : x.limits.indianRoad ? 'filing reminder' : 'time bar'} missed` : `${ck.which === 'notice' ? 'notice' : x.limits.indianRoad ? 'filing reminder' : 'time bar'} in ${left(ck.leftH)}`}</span>)}
                     </div>
                   </button>
                 </li>
@@ -137,24 +137,25 @@ function ClaimPanel({ c, onShip, onClosed }: { c: ClaimState; onClosed: () => vo
       </div>
       <div className="rounded-[4px] border border-line bg-raise p-3 text-[12.5px]">
         <div className="font-medium">Deadlines</div>
-        {c.startsAt == null ? (
-          <p className="text-muted">The clocks start when the leg is delivered; it has not been yet.</p>
+        {c.startsAt == null && c.noticeDue == null ? (
+          <p className="text-muted">No recorded date for these reminders yet. Check the source documents and notify the carrier promptly.</p>
         ) : (
           <dl className="mt-1 grid grid-cols-[140px_minmax(0,1fr)] gap-y-0.5">
             <dt className="text-muted">Delivered</dt>
-            <dd className="tnum">{abs(c.startsAt)}</dd>
+            <dd className="tnum">{c.startsAt == null ? 'Not recorded' : abs(c.startsAt)}</dd>
             <dt className="text-muted">Notice to the carrier</dt>
             <dd className={cx('tnum', !c.noticeAt && notice?.which === 'notice' && (notice.missed ? 'font-medium text-red' : notice.leftH < CLAIM_WARNING_HOURS ? 'text-amber' : ''))}>
-              by {abs(c.noticeDue!)} {c.noticeAt ? `· given ${day(c.noticeAt)}${c.noticeAt > c.noticeDue! ? ', after the deadline' : ''}` : notice?.which === 'notice' ? (notice.missed ? '· missed' : `· ${left(notice.leftH)} left`) : ''}
+              {c.noticeDue == null ? 'Date unknown' : `by ${abs(c.noticeDue)}`} {c.noticeAt ? `· given ${day(c.noticeAt)}${c.noticeDue != null && c.noticeAt > c.noticeDue ? ', after the deadline' : ''}` : notice?.which === 'notice' ? (notice.missed ? '· missed' : `· ${left(notice.leftH)} left`) : ''}
             </dd>
-            <dt className="text-muted">Time bar</dt>
+            <dt className="text-muted">{c.limits.indianRoad ? 'Filing reminder' : 'Time bar'}</dt>
             <dd className={cx('tnum', filing?.which === 'bar' && (filing.missed ? 'font-medium text-red' : filing.leftH < CLAIM_WARNING_HOURS ? 'text-amber' : ''))}>
-              by {abs(c.barDue!)} {c.filedAt ? `· filed ${day(c.filedAt)}` : filing?.which === 'bar' ? (filing.missed ? '· missed' : `· ${left(filing.leftH)} left`) : ''}
+              {c.barDue == null ? 'Date unknown' : `by ${abs(c.barDue)}`} {c.filedAt ? `· filed ${day(c.filedAt)}` : filing?.which === 'bar' ? (filing.missed ? '· missed' : `· ${left(filing.leftH)} left`) : ''}
             </dd>
           </dl>
         )}
         <p className="mt-1 text-[11.5px] text-muted">
-          {c.limits.source}. {c.limits.assumed ? '' : 'Usual limits, not legal advice; the contract may differ.'}
+          {c.limits.source}. Usual limits, not legal advice; check the contract and legal deadlines.
+          {c.limits.indianRoad && <RoadSources bookingDue={c.bookingNoticeDue} showBooking={c.kind !== 'delay'} />}
         </p>
       </div>
       <div>
@@ -234,7 +235,7 @@ export function OpenClaim({ s, x, kind: kind0, onClose, onOpened }: { s: Shipmen
   const [bd, setBd] = useState('');
   const [busy, setBusy] = useState(false);
   const leg = s.legs.find((l) => l.seq === legSeq)!;
-  const lim = limitsFor(leg.mode, kind, LOC[leg.from]?.country !== LOC[leg.to]?.country);
+  const lim = limitsForLeg(leg, kind);
   const claimedAmount = claimAmount(amount);
   const valid = claimedAmount !== null && desc.trim().length > 3 && (!own || (Number(nd) > 0 && Number(bd) > 0));
   return (
@@ -287,9 +288,11 @@ export function OpenClaim({ s, x, kind: kind0, onClose, onOpened }: { s: Shipmen
           </label>
           <div className="rounded-[4px] border border-line bg-raise p-2.5">
             <div>
-              Limits: notice within <b>{own ? nd || '…' : lim.noticeDays} days</b> and claim within <b>{own ? bd || '…' : lim.barDays} days</b> of delivery.
+              {!own && lim.indianRoad ? (
+                <>Limits: notice reminder {lim.noticeDays === 0 ? 'at delivery' : `within ${lim.noticeDays} days of delivery`}. Filing reminder within {lim.barDays} days of delivery.</>
+              ) : <>Limits: notice within <b>{own ? nd || '…' : lim.noticeDays} days</b> and claim within <b>{own ? bd || '…' : lim.barDays} days</b> of delivery.</>}
             </div>
-            <div className="text-[11.5px] text-muted">{lim.source}.</div>
+            <div className="text-[11.5px] text-muted">{lim.source}. Usual limits, not legal advice. {lim.indianRoad && <RoadSources bookingDue={bookingNoticeDeadline(leg, lim)} showBooking={lim.bookingNoticeDays != null} />}</div>
             <label className="mt-1 flex items-center gap-2 text-[12px]">
               <input type="checkbox" checked={own} onChange={(e) => setOwn(e.target.checked)} className="h-4 w-4 accent-[var(--ink)]" /> The contract sets other limits
             </label>
@@ -323,4 +326,12 @@ export function OpenClaim({ s, x, kind: kind0, onClose, onOpened }: { s: Shipmen
       </div>
     </div>
   );
+}
+
+function RoadSources({ bookingDue, showBooking }: { bookingDue?: number | null; showBooking?: boolean }) {
+  return <span className="block">
+    {showBooking && (bookingDue == null ? 'Actual booking date not confirmed. Check the goods receipt for the separate section 16 deadline. ' : `Section 16 booking-based notice by ${abs(bookingDue)}. `)}
+    {showBooking && <>Rule 12(6): written notice at handover for apparent loss or damage, within 6 days if hidden. Section 16: written notice within 180 days of booking before instituting suit. Contract reminders do not remove statutory requirements. </>}No separate filing time bar was confirmed in the Carriage by Road Act. The Limitation Act 1963, Schedule articles 10 and 11, generally provides three years for suits against carriers, starting from loss or injury, or when delivery was due. Confirm the applicable date and law separately.{' '}
+    <a className="underline" href={ROAD_ACT} target="_blank" rel="noreferrer">Act</a> · <a className="underline" href={ROAD_RULES} target="_blank" rel="noreferrer">Rules</a> · <a className="underline" href={LIMITATION_ACT} target="_blank" rel="noreferrer">Limitation Act</a>
+  </span>;
 }

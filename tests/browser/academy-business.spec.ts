@@ -62,7 +62,7 @@ test('a learner completes one lesson in each of the four business tracks', async
   await main.getByRole('button', { name: 'Record notice given' }).click();
   await expect(step(app)).toContainText('File the claim');
   await main.getByRole('button', { name: 'Record claim filed' }).click();
-  await answer(app, 'Why does this claim show 7 days', 'No convention covers road inside India, so 7 days is assumed until you enter the contract’s limit');
+  await answer(app, 'Why does this claim show a 7-day notice reminder', 'The simulated contract sets the reminder; statutory deadlines still apply');
   await finish(app, 'Claim before the deadline');
 
   // Analytics and planning: a figure and its range
