@@ -9,6 +9,7 @@ import { InstructionsView } from './Instructions';
 import { AllocationsView } from './Allocations';
 import { LoadingView } from './Loading';
 import { SharedLoadsView } from './SharedLoads';
+import { TripsView } from './Trips';
 import { Btn, cx, Empty, ModeIcon, useDialog } from './bits';
 import { CLIENTS, CLIENT, LOC, LOCATIONS, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
 import { CARBON_PRICE_DEFAULT, fmtKg } from '@/kernel/carbon';
@@ -24,7 +25,7 @@ import { hash } from '@/kernel/ids';
 import { REFERENCE_FILL, WINDOW_D, findConsolidations, type Candidate } from '@/kernel/consolidate';
 import { combineFit } from '@/kernel/loading';
 
-type Tab = 'orders' | 'loads' | 'shared' | 'carriers' | 'quotes' | 'space' | 'loading' | 'stock' | 'lanecost' | 'returns' | 'instructions';
+type Tab = 'orders' | 'loads' | 'shared' | 'trips' | 'carriers' | 'quotes' | 'space' | 'loading' | 'stock' | 'lanecost' | 'returns' | 'instructions';
 const inr = (v: number) => fmtMoney(Math.round(v), 'INR');
 
 export function Orders() {
@@ -37,6 +38,7 @@ export function Orders() {
     ['orders', `Orders${openOrders ? ` (${openOrders} open)` : ''}`],
     ['loads', `Loads & tenders${active ? ` (${active})` : ''}`],
     ['shared', 'Shared loads'],
+    ['trips', 'Trips'],
     ['carriers', 'Carrier scorecards'],
     ['quotes', 'Quotes'],
     ['space', 'Forecast & space'],
@@ -67,6 +69,7 @@ export function Orders() {
         )}
         {tab === 'loads' && <Loads open={openLoad} setOpen={setOpenLoad} />}
         {tab === 'shared' && <SharedLoadsView />}
+        {tab === 'trips' && <TripsView />}
         {tab === 'carriers' && <Carriers />}
         {tab === 'quotes' && <QuotesView />}
         {tab === 'space' && <AllocationsView />}

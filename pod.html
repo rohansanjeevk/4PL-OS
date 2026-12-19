@@ -6,6 +6,8 @@
     <meta name="referrer" content="no-referrer" />
     <meta name="robots" content="noindex" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/pod.webmanifest" />
+    <meta name="theme-color" content="#1a7f37" />
     <title>Proof of delivery · 4PL OS</title>
     <style>
       body { font: 16px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; color: #1f2328; background: #f6f7f9; margin: 0; }
@@ -23,6 +25,8 @@
       .note { margin-top: 16px; padding: 10px 12px; border-radius: 6px; background: #f1f3f5; }
       .bad { background: #fff1f0; color: #a40e26; }
       .good { background: #ecfdf0; color: #116329; }
+      .wait { background: #fff8c5; color: #4d2d00; }
+      #net { position: sticky; top: 0; margin: -20px -16px 12px; padding: 6px 16px; font-size: 14px; background: #fff8c5; color: #4d2d00; }
     </style>
   </head>
   <body>
@@ -32,10 +36,15 @@
       // server log. The photo is redrawn through a canvas (at most 1600 px), which also drops the photo's own
       // metadata, location included; the phone's location is sent only if the driver taps "Add my location".
       // A capture is kept on the phone (IndexedDB) until the server has it, and sent again when the phone is back
-      // online or the link is opened again; a refused one is never deleted. There is no service worker, so the
-      // page itself needs signal to open: a driver should open the link before losing signal.
+      // online or the link is opened again; a refused one is never deleted. A service worker (/pod-sw.js, #391) keeps a
+      // copy of this page, and the delivery details are kept with the link, so a link opened once with signal opens
+      // again without it. The page can be added to the home screen; opened from there, it uses the last link.
       const app = document.getElementById('app');
-      const token = new URLSearchParams(location.hash.slice(1)).get('t') ?? '';
+      const hashToken = new URLSearchParams(location.hash.slice(1)).get('t') ?? '';
+      const lastToken = (() => { try { return localStorage.getItem('pod-last-token') ?? ''; } catch { return ''; } })();
+      const token = hashToken || lastToken;
+      try { if (hashToken) localStorage.setItem('pod-last-token', hashToken); } catch {}
+      if ('serviceWorker' in navigator) navigator.serviceWorker.register('/pod-sw.js', { scope: '/pod.html' }).catch(() => {});
       const base = window.__BACKEND?.supabaseUrl;
       const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
       const show = (html) => (app.innerHTML = html);
@@ -46,11 +55,17 @@
       };
 
       // ---- the queue on the phone ----
-      const db = () => new Promise((res, rej) => { const o = indexedDB.open('pod-queue', 1); o.onupgradeneeded = () => o.result.createObjectStore('q', { keyPath: 'token' }); o.onsuccess = () => res(o.result); o.onerror = () => rej(o.error); });
-      const tx = async (mode, fn) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction('q', mode); const r = fn(t.objectStore('q')); t.oncomplete = () => res(r?.result); t.onerror = () => rej(t.error); }); };
+      // q: captures waiting to be sent; v: the delivery details last seen for a link, to open the form without signal
+      const db = () => new Promise((res, rej) => { const o = indexedDB.open('pod-queue', 2); o.onupgradeneeded = () => { const d = o.result; if (!d.objectStoreNames.contains('q')) d.createObjectStore('q', { keyPath: 'token' }); if (!d.objectStoreNames.contains('v')) d.createObjectStore('v', { keyPath: 'token' }); }; o.onsuccess = () => res(o.result); o.onerror = () => rej(o.error); });
+      const tx = async (mode, fn, store = 'q') => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction(store, mode); const r = fn(t.objectStore(store)); t.oncomplete = () => res(r?.result); t.onerror = () => rej(t.error); }); };
       const saved = () => tx('readonly', (s) => s.get(token));
       const keep = (item) => tx('readwrite', (s) => s.put(item));
       const forget = () => tx('readwrite', (s) => s.delete(token));
+      const keepView = (delivery) => tx('readwrite', (s) => s.put({ token, delivery, at: Date.now() }), 'v').catch(() => {});
+      const lastView = () => tx('readonly', (s) => s.get(token), 'v').catch(() => null);
+      const net = () => { const el = document.getElementById('net'); if (el) el.hidden = navigator.onLine; };
+      addEventListener('offline', net);
+      addEventListener('online', net);
 
       async function send(item) {
         const up = await call('upload', { captureId: item.captureId });
@@ -63,19 +78,29 @@
         }
         return call('submit', { captureId: item.captureId, name: item.name, capturedAt: item.capturedAt, ...(item.geo ? { geo: item.geo } : {}) });
       }
+      let flushing = false;
       async function flush() {
+        if (flushing) return;
         const item = await saved().catch(() => null);
         if (!item) return;
+        flushing = true;
+        try { await flushOne(item); } finally { flushing = false; }
+      }
+      const waiting = (item, why) => show(`<h1>Proof of delivery</h1><p class="note wait"><b>Saved on this phone, sending when online.</b></p><p class="muted">Taken ${esc(when(item.capturedAt))}, from ${esc(item.name)}. That time is sent, not the time it reaches the office.${why ? ` (${esc(why)})` : ''} You can close this page; open the link again later.</p>`);
+      async function flushOne(item) {
+        if (!navigator.onLine) return waiting(item);
         show('<p class="muted">Sending the proof of delivery…</p>');
         let r;
         try { r = await send(item); } catch { r = { ok: false, retry: true, reason: 'No connection.' }; }
         if (r.ok) { await forget(); return done(r.milestone); }
-        if (r.retry || !r.status || r.status >= 500) return show(`<p class="note">Saved on this phone. It will be sent when you are back online (${esc(r.reason)}). You can close this page and open the link again later.</p>`);
+        if (r.retry || !r.status || r.status >= 500) return waiting(item, r.reason);
         // refused (an expired link, for one): the photo and signature stay on this phone as evidence
         show(`<p class="note bad">${esc(r.reason)}</p><p class="note">The photo and signature are kept on this phone. Call the office.</p>`);
       }
       const done = (milestone) => show(`<h1>Thank you</h1><p class="note good">Proof of delivery received.${milestone === 'queued' ? ' The office will check the delivery time.' : ''}</p>`);
       addEventListener('online', flush);
+      // the online event is not reliable on every phone: try again every 30 s while something waits
+      setInterval(() => { if (navigator.onLine) flush(); }, 30_000);
 
       // ---- capture ----
       const shrink = (file) => new Promise((res, rej) => {
@@ -93,7 +118,8 @@
       });
 
       function form(d) {
-        show(`<h1>Proof of delivery</h1>
+        show(`<p id="net" ${navigator.onLine ? 'hidden' : ''}>No signal. You can still record the delivery: it is saved on this phone and sent when online.</p>
+          <h1>Proof of delivery</h1>
           <p class="muted">Shipment ${esc(d.ref)} · delivery at ${esc(d.place)} · planned ${esc(when(d.plannedAt))}</p>
           <label for="photo">Photo of the delivered goods</label>
           <input id="photo" type="file" accept="image/*" capture="environment" />
@@ -143,8 +169,14 @@
         if (!token) return show('<p class="note bad">This link is incomplete. Open it again from the message you were sent.</p>');
         if (await saved().catch(() => null)) return flush();
         let r;
-        try { r = await call('view'); } catch { return show('<p class="note">No connection. Open the link again when you have signal.</p>'); }
+        try { r = await call('view'); } catch {
+          // no signal: the details from when the link was last opened, if it was opened on this phone
+          const v = await lastView();
+          if (v) return form(v.delivery);
+          return show('<p class="note">No connection, and this link has not been opened on this phone before. Open it again when you have signal.</p>');
+        }
         if (!r.ok) return show(`<p class="note bad">${esc(r.reason)}</p>`);
+        if (r.state !== 'done') await keepView(r.delivery);
         if (r.state === 'done') return show(`<h1>Proof of delivery</h1><p class="muted">Shipment ${esc(r.delivery.ref)}</p><p class="note good">Proof of delivery has already been sent from this link.</p>`);
         form(r.delivery);
       }

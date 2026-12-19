@@ -13,8 +13,8 @@ const m = (v: number) => `${v.toFixed(2)} m`;
 /** Series colours (status colours stay for status). */
 const SERIES = ['#257de0', '#f47230', '#7b61c9', '#2aa7a0', '#9a8f3a', '#c2477e'];
 
-export function Load3DPanel({ orders, equipment }: { orders: OrderState[]; equipment: Equipment }) {
-  const choice = useMemo(() => choosePlan(orders, equipment), [orders, equipment]);
+export function Load3DPanel({ orders, equipment, stopOrder }: { orders: OrderState[]; equipment: Equipment; stopOrder?: string[] }) {
+  const choice = useMemo(() => choosePlan(orders, equipment, stopOrder), [orders, equipment, stopOrder]);
   const d3 = choice.d3;
   const [unitIx, setUnitIx] = useState(0);
   const u = d3.units[Math.min(unitIx, d3.units.length - 1)];
@@ -51,7 +51,7 @@ export function Load3DPanel({ orders, equipment }: { orders: OrderState[]; equip
       )}
       {u && <UnitView key={`${u.spec.type}-${u.index}-${u.boxes.length}`} u={u} c={choice} />}
       <p className="text-[11.5px] text-faint">
-        Handling rules for the demo SKUs (this side up, fragile, no stacking) are sample figures, like the package sizes. Delivery stops are taken in order of the earliest required date. Securing below follows the column plan.
+        Handling rules for the demo SKUs (this side up, fragile, no stacking) are sample figures, like the package sizes. {stopOrder?.length ? 'Delivery stops follow the approved trip.' : 'Delivery stops are taken in order of the earliest required date.'} Securing below follows the column plan.
       </p>
     </section>
   );

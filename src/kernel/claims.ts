@@ -182,7 +182,7 @@ export interface Evidence {
   what: string;
 }
 /** What the event log holds that bears on a claim about one leg. */
-export function evidenceFor(s: ShipmentState, legSeq: number, kind: ClaimKind, comments: { at: number; text: string }[] = []): Evidence[] {
+export function evidenceFor(s: ShipmentState, legSeq: number, kind: ClaimKind, comments: { at: number; text: string }[] = [], pieceCounts: { at: 'pickup' | 'delivery'; when: number; expected: number; counted: number; missing: string[] }[] = []): Evidence[] {
   const out: Evidence[] = [];
   const l = s.legs.find((x) => x.seq === legSeq);
   if (!l) return out;
@@ -209,6 +209,8 @@ export function evidenceFor(s: ShipmentState, legSeq: number, kind: ClaimKind, c
       }
   }
   if (kind !== 'delay') out.push(...sensorEvidence(s, legSeq));
+  // labelled pieces scanned at each hand-over (#390)
+  if (kind !== 'delay') for (const c of pieceCounts) out.push({ at: c.when, what: `Pieces scanned at ${c.at}: ${c.counted} of ${c.expected}${c.missing.length ? ` (${c.missing.length} missing)` : ', none missing'}` });
   for (const c of comments) out.push({ at: c.at, what: `Note on the exception: ${c.text}` });
   if (kind === 'delay' && last.act != null) out.push({ at: last.act, what: `Leg completed ${Math.round((last.act - last.plannedAt) / H)} h after plan` });
   return out.sort((a, b) => a.at - b.at);

@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, PARTY } from '@/kernel/ref';
-import { ageing, cashByWeek, DEFAULT_TERMS, duePayables, openPayables, openReceivables, projectPay, type Ageing, type PayRun } from '@/kernel/payables';
+import { ageing, cashByWeek, DEFAULT_TERMS, duePayables, openPayables, openReceivables, projectPay, runItems, type Ageing, type PayRun } from '@/kernel/payables';
 import { conv } from '@/kernel/audit';
 import { gstPosition, type GstHeads } from '@/kernel/gst';
+import { TdsPanel } from './Tds';
 import { Btn, cx } from './bits';
 import { day } from './format';
 
@@ -39,7 +40,9 @@ export function PayablesView() {
   const draft = async () => {
     const t = Date.now();
     const d = new Date(t);
-    const run: PayRun = { id: `pr_${t.toString(36)}`, number: `PAY-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(st.runs.length + 1).padStart(3, '0')}`, payOn: t + 2 * D, items: due.map((p) => ({ invoiceId: p.invoiceId, amountInr: p.amountInr })) };
+    const payOn = t + 2 * D;
+    // each invoice's TDS is fixed now, at the run's pay date (#385)
+    const run: PayRun = { id: `pr_${t.toString(36)}`, number: `PAY-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(st.runs.length + 1).padStart(3, '0')}`, payOn, items: runItems(st, due, payOn) };
     await k.record({ type: 'PAYRUN_DRAFTED', run }, 'pay', run.id);
   };
   const open = openPayables(st);
@@ -53,7 +56,7 @@ export function PayablesView() {
         An approved carrier invoice is payable on its date plus the carrier’s terms ({DEFAULT_TERMS.carrier} days unless set). Disputed invoices are held in full until a person approves them. A payment run is drafted from what is due and approved by an admin. Nothing is paid from here: an approved run is the instruction for your finance system or bank.
       </p>
       <p className="mt-2" data-testid="pay-summary">
-        {open.length} payable{open.length === 1 ? '' : 's'}, {inr(open.reduce((a, p) => a + p.amountInr, 0))} still to leave. Held in dispute: {st.held} invoice{st.held === 1 ? '' : 's'}, {inr(st.heldInr)}. {st.inReview} more still in review and not payable yet.
+        {open.length} payable{open.length === 1 ? '' : 's'}, {inr(open.reduce((a, p) => a + p.amountInr, 0))} gross: {inr(open.reduce((a, p) => a + p.netInr, 0))} to the carriers and {inr(open.reduce((a, p) => a + p.tdsInr, 0))} TDS to deposit. Held in dispute: {st.held} invoice{st.held === 1 ? '' : 's'}, {inr(st.heldInr)}. {st.inReview} more still in review and not payable yet.
       </p>
 
       <h3 className="mt-4 text-[13px] font-semibold">Ageing</h3>
@@ -79,7 +82,8 @@ export function PayablesView() {
         <thead className="text-left text-[11.5px] text-muted">
           <tr className="border-b border-line">
             <th className="py-1 font-normal">Week of</th>
-            <th className="text-right font-normal">Due out to carriers</th>
+            <th className="text-right font-normal">Due out to carriers (net)</th>
+            <th className="text-right font-normal">TDS to deposit</th>
             <th className="text-right font-normal">Due in from clients</th>
             <th className="text-right font-normal">Net</th>
             <th className="text-right font-normal">Running net</th>
@@ -92,6 +96,7 @@ export function PayablesView() {
                 {wk(w.week)} {i === 0 && <span className="text-[11px] text-muted">and anything overdue</span>}
               </td>
               <td className="text-right">{w.outInr ? inr(w.outInr) : '—'}</td>
+              <td className="text-right">{w.tdsInr ? inr(w.tdsInr) : '—'}</td>
               <td className="text-right">{w.inInr ? inr(w.inInr) : '—'}</td>
               <td className={cx('text-right', w.netInr < 0 && 'text-red')}>{w.netInr ? inr(w.netInr) : '—'}</td>
               <td className={cx('text-right font-medium', w.cumulativeInr < 0 && 'text-red')}>{inr(w.cumulativeInr)}</td>
@@ -100,7 +105,7 @@ export function PayablesView() {
         </tbody>
       </table>
       <p className="mt-1 max-w-[820px] text-[12px] text-muted">
-        Measured from approved invoices on both sides. Apart from these weeks: about {inr(accrue)} of freight is delivered but not yet invoiced by carriers (an estimate from contract rates, with no due date yet), so it is not in any week above.
+        Measured from approved invoices on both sides. Carriers are paid the net of TDS, and the TDS is deposited by the 7th of the following month. Apart from these weeks: about {inr(accrue)} of freight is delivered but not yet invoiced by carriers (an estimate from contract rates, with no due date yet), so it is not in any week above.
       </p>
 
       <h3 className="mt-4 text-[13px] font-semibold">Payment runs</h3>
@@ -108,7 +113,7 @@ export function PayablesView() {
         <span className="text-muted">Due within</span>
         <input type="number" min={0} max={90} aria-label="Days ahead" className={cx(input, 'w-[56px]')} value={days} onChange={(e) => setDays(Math.max(0, Number(e.target.value) || 0))} />
         <span className="text-muted">
-          days and not in a run: {due.length} invoice{due.length === 1 ? '' : 's'}, {inr(due.reduce((a, p) => a + p.amountInr, 0))}
+          days and not in a run: {due.length} invoice{due.length === 1 ? '' : 's'}, {inr(due.reduce((a, p) => a + p.amountInr, 0))} gross, {inr(due.reduce((a, p) => a + p.netInr, 0))} net of TDS
         </span>
         <Btn kind="line" disabled={!due.length || !k.canWrite} onClick={draft}>
           Draft a payment run
@@ -119,7 +124,7 @@ export function PayablesView() {
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5">
             <span className="mono font-medium">{r.number}</span>
             <span>
-              {r.items.length} invoice{r.items.length === 1 ? '' : 's'}, {inr(r.totalInr)}, to pay {day(r.payOn)}
+              {r.items.length} invoice{r.items.length === 1 ? '' : 's'}, {inr(r.totalInr)} gross, {inr(r.tdsInr)} TDS, <span className="font-medium">{inr(r.netInr)} to pay</span> on {day(r.payOn)}
             </span>
             <span className={r.status === 'approved' ? 'text-ok' : r.status === 'void' ? 'text-muted line-through' : 'text-amber'}>{r.status === 'draft' ? 'Draft: needs approval' : r.status === 'approved' ? `Approved by ${k.nameOf(r.decidedBy ?? '')}` : 'Void'}</span>
             <span className="text-muted">drafted by {k.nameOf(r.draftedBy)}</span>
@@ -139,7 +144,7 @@ export function PayablesView() {
               .slice(0, 12)
               .map((x) => {
                 const p = st.payables.find((y) => y.invoiceId === x.invoiceId);
-                return `${PARTY[p?.partyId ?? '']?.name ?? p?.partyId ?? ''} ${p?.number ?? x.invoiceId} ${inr(x.amountInr)}`;
+                return `${PARTY[p?.partyId ?? '']?.name ?? p?.partyId ?? ''} ${p?.number ?? x.invoiceId} ${inr(x.amountInr)}${x.tdsInr ? ` less ${inr(x.tdsInr)} TDS (${x.tdsPct}%)` : ''}`;
               })
               .join(' · ')}
             {r.items.length > 12 ? ` · and ${r.items.length - 12} more` : ''}
@@ -147,6 +152,8 @@ export function PayablesView() {
         </div>
       ))}
       {!st.runs.length && <p className="mt-1 text-muted">No payment run yet.</p>}
+
+      <TdsPanel st={st} />
 
       <h3 className="mt-4 text-[13px] font-semibold">Owed by clients</h3>
       {st.receivables.length === 0 ? (
