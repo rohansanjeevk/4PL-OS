@@ -4,6 +4,7 @@ import { ShipmentLines } from './Stock';
 import { PromiseDates } from './PromiseDates';
 import { VerifyHistory } from './Integrity';
 import { Documents } from './Documents';
+const ItemCustody = lazy(() => import('./ItemCustody'));
 const Pieces = lazy(() => import('./Pieces'));
 import { ShipmentInstructions } from './Instructions';
 import { DriverPod } from './DriverPod';
@@ -165,6 +166,11 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
         <DriverPod s={s} live={asOf == null} />
         <ShipmentSensors s={s} live={asOf == null} now={asOf ?? k.now} />
         <ShipmentLines s={s} canWrite={asOf == null && k.canWrite} />
+        {asOf == null && tab === 'documents' && (
+          <Suspense fallback={<p className="px-4 py-2 text-muted">Loading item records…</p>}>
+            <ItemCustody key={k.workspace + s.id} shipment={s} />
+          </Suspense>
+        )}
         {asOf == null && (
           <section className="border-t border-line px-4 py-3">
             <NotesPanel target={{ kind: 'shipment', id: s.id }} />
