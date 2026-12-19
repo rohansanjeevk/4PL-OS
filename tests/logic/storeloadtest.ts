@@ -15,6 +15,7 @@ interface Call {
   after: string | null;
   limit: number;
   range: boolean;
+  in?: string[];
 }
 
 /** A fake Supabase client over one sorted list of docs. `fail(call)` returns an error for that request, or null. */
@@ -31,12 +32,13 @@ function fakeSb(all: string[], fail: (c: Call, i: number) => unknown = () => nul
         gt: (_col: string, v: string) => ((c.after = v), q),
         limit: (n: number) => ((c.limit = n), q),
         range: () => ((c.range = true), q),
+        in: (_col: string, v: string[]) => ((c.in = v), q),
         then: (res: (v: unknown) => void, rej: (e: unknown) => void) => {
           const i = calls.push(c) - 1;
           const err = fail(c, i);
           if (err instanceof Error) return Promise.reject(err).then(res, rej);
           if (err) return Promise.resolve({ data: null, error: err }).then(res, rej);
-          const rows = all.filter((id) => c.after === null || id > c.after).slice(0, c.limit).map((id) => ({ id, data: { id } }));
+          const rows = (c.in ? all.filter((id) => c.in!.includes(id)) : all.filter((id) => c.after === null || id > c.after).slice(0, c.limit)).map((id) => ({ id, data: { id }, updated_at: '2026-12-19T00:00:00+00:00' }));
           return Promise.resolve({ data: rows, error: null }).then(res, rej);
         },
       };
@@ -97,7 +99,8 @@ await (async () => {
   const stopE = supabaseBackend(e.sb, m, {}, fast).subscribe('events', (l) => lists.push(l), (x) => errs.push(x));
   await sleep(80);
   ok('each failed load is reported as unavailable and retrying', errs.length === 2 && errs.every((x) => x.code === 'unavailable' && x.retrying === true), JSON.stringify(errs));
-  ok('the load comes back after two failures with every document', lists.length === 1 && lists[0].length === 30 && e.calls.length === 3);
+  // two failed lists, then the list (one page and the empty page that ends it) and one fetch of all 30 by id (#368)
+  ok('the load comes back after two failures with every document', lists.length === 1 && lists[0].length === 30 && e.calls.length === 5, String(e.calls.length));
   stopE();
   ok('unsubscribing removes the live channel', e.channels[0].removed);
 
