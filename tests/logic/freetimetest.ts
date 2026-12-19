@@ -22,6 +22,7 @@ const text = SAMPLE_CONTRACT + '\n' + example.replace('INNSA','NLRTM');
 const read = verify(text, readByRules(text));
 const draft = draftCards(read.terms, {}, new Map());
 ok('contract reader proposes the full schedule for review', !draft.missing.length && draft.cards[0].containerTerms?.[0]?.slabs.length === 2);
+ok('scoped clause retained alongside generic demurrage for disputes', !!draft.cards[0].passages?.some(p=>p.text.includes('days 6+ USD 80')));
 ok('deselecting extracted terms leaves them out of publication', !draftCards(read.terms.filter(t => !t.schedule), {}, new Map()).cards[0].containerTerms);
 ok('incomplete clauses cannot be reduced to a flat rate', !readByRules(example.replace('6+', '8+')).terms.length);
 const legs = manualLegs([

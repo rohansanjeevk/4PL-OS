@@ -364,10 +364,10 @@ export function fromClaude(j: any): Reading {
 }
 
 // ---------- from approved terms to rate cards ----------
-/** One passage per charge, the first found; none at all leaves the field off. */
+/** Keep each scoped calendar alongside the first general passage per charge. */
 function passagesOf(ps: { code: ChargeCode; text: string }[]): { passages?: { code: ChargeCode; text: string }[] } {
   const seen = new Set<string>();
-  const out = ps.filter((p) => !seen.has(p.code) && (seen.add(p.code), true));
+  const out = ps.filter(p => parseSchedule(p.text) || (!seen.has(p.code) && (seen.add(p.code), true)));
   return out.length ? { passages: out } : {};
 }
 export interface Draft {
