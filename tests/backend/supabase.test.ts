@@ -140,7 +140,8 @@ describe.skipIf(!run)('Supabase backend', () => {
   test('another team sees nothing and cannot write into this one', async () => {
     const seen = watch(users.xan.backend!, 'events');
     expect(await until(() => seen.box.loaded)).toBe(true);
-    expect(seen.box.docs).toEqual([]);
+    // xan sees only his own team's log: the event of his joining it (#377), nothing of this team
+    expect(seen.box.docs.every((d) => d.id.startsWith('live_evt_team_') && !JSON.stringify(d.data).includes(team))).toBe(true);
     seen.stop();
     const direct = await users.xan.sb.from('docs').select('id').eq('team_id', team);
     expect(direct.data).toEqual([]);

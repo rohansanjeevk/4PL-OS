@@ -72,6 +72,8 @@ export interface KernelApi {
   alerts?: Backend['alerts'];
   /** feed keys for a scheduled refresh of the analytics feed (#191); Supabase only, admins only */
   feedKeys?: Backend['feedKeys'];
+  /** the team's people (#377): Supabase only, admins only */
+  team?: Backend['team'];
   canWrite: boolean;
   now: number;
   events: KernelEvent[];
@@ -1719,6 +1721,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     pod: backend?.pod,
     alerts: backend?.alerts,
     feedKeys: backend?.feedKeys,
+    team: backend?.team,
     canWrite: role !== 'viewer',
     now,
     events,
