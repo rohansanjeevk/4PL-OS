@@ -5,8 +5,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { KernelEvent } from '@/kernel/types';
-import { answerPortalQuote, clientEvents, requestPortalQuote, type ClientMembership } from '@/kernel/providers/supabase';
-import { portalQuotes, type PortalQuote } from '@/kernel/portalquote';
+import { answerPortalQuote, clientEvents, portalReference, requestPortalQuote, type ClientMembership } from '@/kernel/providers/supabase';
+import { applyPortalReference, portalQuotes, readPortalReference, type PortalQuote } from '@/kernel/portalquote';
 import { laneName } from '@/kernel/quote';
 import { QuoteRequestForm } from './QuoteRequestForm';
 import { portalCsv, portalSheet, portalView, withRange, type PortalView } from '@/kernel/portal';
@@ -22,7 +22,7 @@ const PICK_KEY = 'fourpl.portal';
 const DAYS = 90;
 type Show = 'open' | 'delivered' | 'all';
 type Tab = 'shipments' | 'updates' | 'quotes';
-type Load = { s: 'loading' } | { s: 'error'; message: string } | { s: 'ready'; events: KernelEvent[]; at: number };
+type Load = { s: 'loading' } | { s: 'error'; message: string } | { s: 'ready'; events: KernelEvent[]; at: number; lanesError?: string };
 
 const keyOf = (m: ClientMembership) => `${m.teamId}|${m.clientId}`;
 const nameOf = (m: ClientMembership) => CLIENT[m.clientId]?.name ?? m.clientId;
@@ -43,8 +43,13 @@ export function ClientPortal({ sb, members, email, onSignOut }: { sb: SupabaseCl
 
   useEffect(() => {
     let alive = true;
-    clientEvents(sb, pick.teamId, pick.clientId)
-      .then((events) => alive && setLoad({ s: 'ready', events, at: Date.now() }))
+    // the team's lanes open to this client (#380); without them the quote form offers no routes
+    const lanes = portalReference(sb, pick.teamId).then(
+      (x) => (applyPortalReference(readPortalReference(x)), undefined),
+      (e) => (applyPortalReference({ lanes: [], places: [] }), (e as Error)?.message ?? String(e)),
+    );
+    Promise.all([clientEvents(sb, pick.teamId, pick.clientId), lanes])
+      .then(([events, lanesError]) => alive && setLoad({ s: 'ready', events, at: Date.now(), ...(lanesError ? { lanesError } : {}) }))
       .catch((e) => alive && setLoad({ s: 'error', message: e?.message ?? String(e) }));
     return () => {
       alive = false;
@@ -114,6 +119,7 @@ export function ClientPortal({ sb, members, email, onSignOut }: { sb: SupabaseCl
             events={load.events}
             now={now}
             loadedAt={load.at}
+            lanesError={load.lanesError}
             onRequest={async (r) => {
               const { clientId: _c, ...rest } = r;
               await requestPortalQuote(sb, pick.teamId, rest);
@@ -133,7 +139,7 @@ export function ClientPortal({ sb, members, email, onSignOut }: { sb: SupabaseCl
 type OnRequest = (r: import('@/kernel/portalquote').QuoteRequest) => Promise<void>;
 type OnAnswer = (quoteId: string, version: number, answer: 'accepted' | 'declined', reason?: string) => Promise<void>;
 
-function Portal({ view, events, now, loadedAt, onRequest, onAnswer }: { view: PortalView; events: KernelEvent[]; now: number; loadedAt: number; onRequest: OnRequest; onAnswer: OnAnswer }) {
+function Portal({ view, events, now, loadedAt, lanesError, onRequest, onAnswer }: { view: PortalView; events: KernelEvent[]; now: number; loadedAt: number; lanesError?: string; onRequest: OnRequest; onAnswer: OnAnswer }) {
   const [tab, setTab] = useState<Tab>('shipments');
   const quotes = useMemo(() => portalQuotes(events, view.clientId, now), [events, view.clientId, now]);
   const waiting = quotes.filter((q) => q.status === 'offered').length;
@@ -174,7 +180,7 @@ function Portal({ view, events, now, loadedAt, onRequest, onAnswer }: { view: Po
         </Btn>
         {(view.delivered.value || view.open) ? <ExportXlsx label="Download shipments (Excel)" spec={() => portalSheet(events, view.clientId, Date.now(), DAYS)} /> : null}
       </div>
-      {tab === 'shipments' ? <Shipments view={view} /> : tab === 'updates' ? <Updates view={view} /> : <Quotes clientId={view.clientId} quotes={quotes} now={now} onRequest={onRequest} onAnswer={onAnswer} />}
+      {tab === 'shipments' ? <Shipments view={view} /> : tab === 'updates' ? <Updates view={view} /> : <Quotes clientId={view.clientId} quotes={quotes} now={now} lanesError={lanesError} onRequest={onRequest} onAnswer={onAnswer} />}
       <p className="px-4 pb-6 pt-2 text-[11.5px] text-muted">
         Live shipments only. Times are in your time zone; expected times of shipments in transit are forecasts. On time means within the mode&apos;s grace of the planned delivery, and the ranges say how sure each figure is with this many shipments.
         Emissions are estimates from indicative factors per mode, on the structure of ISO 14083, not figures reported by carriers.
@@ -303,7 +309,7 @@ const QUOTE_STATUS: Record<PortalQuote['status'], [string, string]> = {
 };
 const rupees = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 
-function Quotes({ clientId, quotes, now, onRequest, onAnswer }: { clientId: string; quotes: PortalQuote[]; now: number; onRequest: OnRequest; onAnswer: OnAnswer }) {
+function Quotes({ clientId, quotes, now, lanesError, onRequest, onAnswer }: { clientId: string; quotes: PortalQuote[]; now: number; lanesError?: string; onRequest: OnRequest; onAnswer: OnAnswer }) {
   const [asking, setAsking] = useState(false);
   const [sent, setSent] = useState(false);
   return (
@@ -316,6 +322,7 @@ function Quotes({ clientId, quotes, now, onRequest, onAnswer }: { clientId: stri
           </Btn>
         )}
       </div>
+      {lanesError && <p className="mb-3 text-[12.5px] text-red" role="alert">Your team's lanes could not be loaded, so there are no routes to ask about: {lanesError}</p>}
       {sent && <p className="mb-3 text-[12.5px] text-ok" role="status">Your request was sent. The price appears here once your team has checked it.</p>}
       {asking && (
         <div className="mb-4 rounded-[6px] border border-line bg-raise p-3">

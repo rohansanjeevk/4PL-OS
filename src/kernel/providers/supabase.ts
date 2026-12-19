@@ -94,6 +94,14 @@ export async function requestPortalQuote(sb: SupabaseClient, teamId: string, req
   return String(data ?? '');
 }
 
+/** The team's lanes open to a portal user's client, the places on them and the client's name (#380), as the
+ *  database sends it: read it with `readPortalReference` (kernel/portalquote.ts). */
+export async function portalReference(sb: SupabaseClient, teamId: string): Promise<unknown> {
+  const { data, error } = await sb.rpc('portal_reference', { team: teamId });
+  if (error) throw new Error(error.message);
+  return data;
+}
+
 /** A portal user accepts or declines the latest version of a quote; an acceptance also creates the order (#188). */
 export async function answerPortalQuote(sb: SupabaseClient, teamId: string, quoteId: string, version: number, answer: 'accepted' | 'declined', reason?: string): Promise<string> {
   const { data, error } = await sb.rpc('answer_portal_quote', { team: teamId, quote: quoteId, version, answer, reason: reason?.trim() || null });
