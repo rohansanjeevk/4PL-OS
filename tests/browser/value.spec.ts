@@ -1,6 +1,6 @@
 // Value delivered (ported from smoke21.py): overbilling measured from simulated invoices, the estimate kept
 // beside it, hours saved moving with the stated minutes, and a client filter.
-import { test, expect, loadDemo } from './fixtures';
+import { test, expect, loadDemo, sampleRateCards } from './fixtures';
 
 test('value delivered from invoices and stated minutes', async ({ app }) => {
   const { page } = app;
@@ -10,7 +10,7 @@ test('value delivered from invoices and stated minutes', async ({ app }) => {
   await main.getByRole('button', { name: 'Value delivered' }).click();
   await expect(main.locator('h2').first()).toContainText('No overbilling was found');
   await page.evaluate(() => (location.hash = 'audit'));
-  await main.getByRole('button', { name: 'Publish rate cards from current market quotes' }).first().click();
+  await sampleRateCards(page);
   await main.getByRole('button', { name: 'Simulate carrier invoices' }).click();
   await expect(main.locator('tbody tr').first()).toBeVisible({ timeout: 20_000 });
   await page.evaluate(() => (location.hash = 'analytics'));
