@@ -29,6 +29,7 @@ export const ADMIN_ONLY = new Set<string>([
   'RATECARD_PUBLISHED',
   'FX_RATE_SET',
   'DIESEL_PRICE_SET', // weekly diesel prices behind the fuel clauses (#387)
+  'MARKET_SETTINGS_SET', // the margin above market that flags a carrier, and when a market figure is out of date (#398)
   'SHOULD_COST_SET', // the inputs behind the should-cost estimate per lane (#407)
   'TOLLS_SET', // tolls per lane and truck for the should-cost estimate (#407)
   'REF_CLIENT_SET',

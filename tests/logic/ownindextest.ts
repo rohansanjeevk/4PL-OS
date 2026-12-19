@@ -68,7 +68,7 @@ ok('the newest usable week is the one offered', latestUsable(twoWeeks).length ==
 const oc = ownIndex(Array.from({ length: 4 }, (_, i) => ({ series: 'invoice' as const, mode: 'ocean' as const, from: 'INNSA', to: 'NLRTM', unit: '40ft container', carrier: i % 2 ? 'MSK' : 'HLC', at: mon, inr: 160000 + i * 1000, ref: `o${i}` })));
 const entries = asIndexEntries([...oc, ...cells], mon);
 ok('offered to the benchmark as "Own index (team prices)", containers and kg only, thin cells never', entries.length >= 1 && entries.every((e) => e.source === OWN_INDEX_SOURCE && e.ccy === 'INR' && ['40ft container', '20ft container', 'kg'].includes(e.unit)) && !entries.some((e) => e.ref.includes(oLane.key) && e.ref.includes('bid')));
-const card = (party: string, base: Record<string, number>) => ({ id: party, partyId: party, from: 'INNSA', to: 'NLRTM', ccy: 'INR', base, validFrom: mon - 100 * D, validTo: mon + 100 * D }) as any;
+const card = (party: string, base: Record<string, number>) => ({ id: party, partyId: party, from: 'INNSA', to: 'NLRTM', mode: 'ocean', basis: 'container', ccy: 'INR', base, validFrom: mon - 100 * D, validTo: mon + 100 * D }) as any;
 const cmp = compareWithCards(oc, [card('MSK', { '40HC': oc[0].median * 1.2 })], mon);
 ok('a contracted rate is set against the own index through benchmark()', cmp.length === 1 && Math.abs(cmp[0].contracts[0].diffPct - 0.2) < 1e-9 && cmp[0].entry.source === OWN_INDEX_SOURCE);
 
