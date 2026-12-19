@@ -38,6 +38,8 @@ import {
   Later,
 } from "./screens";
 import { Palette } from "./Palette";
+import { InboxBell } from "./InboxBell";
+import { requestPlan } from "@/kernel/inbox";
 import { isBreached } from "@/kernel/rules";
 
 export type Route =
@@ -561,6 +563,13 @@ export function Shell() {
                 </span>
               )}
               <SyncBadge />
+              <InboxBell
+                onOpenPlan={(id) => {
+                  if (k.workspace !== "live") k.setWorkspace("live");
+                  requestPlan(id);
+                  go("ops");
+                }}
+              />
               {k.signOut && (
                 <button
                   onClick={() => void k.signOut!()}
