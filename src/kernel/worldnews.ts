@@ -211,7 +211,7 @@ export function gdeltTime(n: number | string): number {
   if (!/^\d{14}$/.test(s)) return NaN;
   return Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8), +s.slice(8, 10), +s.slice(10, 12), +s.slice(12, 14));
 }
-export const gdeltNumber = (t: number) => Number(new Date(t).toISOString().replace(/[-:T]/g, '').slice(0, 14));
+export const gdeltNumber = (t: number) => Number(new Date(t).toISOString().replace(/\D/g, '').slice(0, 14));
 export const dayOf = (t: number) => new Date(t).toISOString().slice(0, 10);
 
 /** Headline words from an article's address: the longest path part that reads as words ("port-strike-hits-mumbai"). */
