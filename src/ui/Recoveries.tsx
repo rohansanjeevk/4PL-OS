@@ -40,12 +40,13 @@ import { OTHER_DEFINITIONS, recoveryRate, recoveryRealised, recoveryTime } from 
 import { hash } from '@/kernel/ids';
 import { Btn, cx, Empty } from './bits';
 import { day } from './format';
+import { Findings } from './RecoveryFindings';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 const pct = (v: number | null, d = 1) => (v == null ? '—' : `${(v * 100).toFixed(d)}%`);
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
 const TONE: Record<string, string> = { raised: 'text-ink', acknowledged: 'text-ai', agreed: 'text-ai', realised: 'text-ok', rejected: 'text-red', 'written-off': 'text-faint' };
-type Tab = 'ledger' | 'chase' | 'statement' | 'value';
+type Tab = 'ledger' | 'findings' | 'chase' | 'statement' | 'value';
 
 function useRecoveries() {
   const k = useKernel();
@@ -68,6 +69,7 @@ export function Recoveries() {
         {(
           [
             ['ledger', `Ledger (${open.length} open)`],
+            ['findings', 'Findings'],
             ['chase', `Ageing and chases${due ? ` (${due} due)` : ''}`],
             ['statement', 'Gainshare statement'],
             ['value', 'Value'],
@@ -86,6 +88,7 @@ export function Recoveries() {
       {sim && <p className="border-b border-line bg-amberbg px-4 py-1.5 text-[12px] text-amber">Sandbox: these recoveries, invoices and claims are simulated. Practice cases are marked as such.</p>}
       <div className="scroll-y min-h-0 flex-1">
         {tab === 'ledger' && <Ledger />}
+        {tab === 'findings' && <Findings />}
         {tab === 'chase' && <Chase />}
         {tab === 'statement' && <Statement />}
         {tab === 'value' && <Value />}
