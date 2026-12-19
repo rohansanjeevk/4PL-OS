@@ -136,6 +136,7 @@ export type KernelEvent =
   | (Base & import('./review').ReviewEvent)
   | (Base & import('./quote').QuoteEvent)
   | (Base & import('./portalquote').PortalQuoteEvent)
+  | (Base & import('./team').TeamEvent) // the team's people, written by database triggers (#377)
   | (Base & import('./allocation').AllocationEvent)
   | (Base & import('./carbonreport').EmissionsTargetEvent)
   | (Base & import('./payables').PayEvent)

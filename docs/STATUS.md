@@ -29,6 +29,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- **2026-12-19 · code** – #377 Team panel. **Migration `20261219010000_team_admin.sql`**: `team_invites`; functions `team_people`, `invite_person`, `set_member_role`, `remove_person`, `cancel_invite` (admins only); triggers `claim_team_invites` (on `auth.users`), `keep_last_admin` and `memberships_log` / `client_members_log`. **New event types** (written only by the database, `source: 'system'`, shipmentId `_team`, admin only in `roles.ts`): `TEAM_MEMBER_SET {userId, role, previous?}`, `TEAM_MEMBER_REMOVED {userId, role}`, `CLIENT_USER_SET {userId, clientId}`, `CLIENT_USER_REMOVED {userId, clientId}`, `TEAM_INVITED {email, role?, clientId?}`, `TEAM_INVITE_CANCELLED {email}` (`kernel/team.ts`, history `teamChanges`). Every team's log now holds these, so a test counting a team's documents must allow for them (filter `live_evt_team_%`). **New optional `Backend.team`** and `KernelApi.team` (people, invite, setRole, remove, cancelInvite). **New Edge Function `team`** (`server/team/edge.ts`, in `build-worker.mjs`, `deploy:worker` and `config.jsonc`): needs deploying. Only `TEAM_INVITED` and `TEAM_INVITE_CANCELLED` carry an email address (#392, purge, must handle them); the member events name people by user id.
 - #426 (Codex) adds an optional comparison time to `rankLane`. Tenders passes the workspace clock. Opening a tender cannot set counter limits. Only the admin settings event can change them. No new events or KernelApi changes.
 
 - #416 (Codex) adds admin-only `RFQ_COUNTER_LIMITS_SET { rfqId, limits: { stepPct, maxPct } }` through `rfqWrite`. `projectRfqs` applies valid limits to open tenders as optional `RfqState.counterLimits`. No new KernelApi method. `analyseLane` accepts optional comparable INR per shipment from #398 and #407 when available. No sending or award writes from analysis.
@@ -329,6 +330,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797678060-0e3b` | `8de60d3` | 2026-12-19 | TDS on carrier payments (#385), trip planning (#388), documents made from a shipment (#389), carton labels and piece counts (#390), offline driver link (#391, standalone); GST (#384), fuel surcharge (#387), tender checks (#416, #426), alerts and mentions (#378, #379, #408), client portal quotes (#380) |
 | `1797672480-22d8` | `12af520` | 2026-12-19 | Place finder (#375); lanes the team defines and sheet import (#370, #371) |
 | `1797609108-da53` | `f934c74` | 2026-12-18 | Lanes map height (#366) |
 | `1797604283-03c4` | `8e2b3a2` | 2026-12-18 | Loose ends from the live AI run (#364) |

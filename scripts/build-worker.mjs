@@ -6,14 +6,15 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-// five functions: the scheduled worker, the page behind alert links (approve or reject a plan), proof of
-// delivery from the driver's phone, cargo sensor readings, and the analytics feed for BI tools
+// six functions: the scheduled worker, the page behind alert links (approve or reject a plan), proof of
+// delivery from the driver's phone, cargo sensor readings, the analytics feed for BI tools, and team invitations
 for (const [name, entry, file] of [
   ['worker', join(root, 'server', 'worker', 'edge.ts'), 'worker.mjs'],
   ['act', join(root, 'server', 'notify', 'edge.ts'), 'act.mjs'],
   ['pod', join(root, 'server', 'pod', 'edge.ts'), 'pod.mjs'],
   ['sensors', join(root, 'server', 'sensors', 'edge.ts'), 'sensors.mjs'],
   ['feed', join(root, 'server', 'feed', 'edge.ts'), 'feed.mjs'],
+  ['team', join(root, 'server', 'team', 'edge.ts'), 'team.mjs'], // inviting people to a team (#377)
 ]) {
   const outfile = join(root, 'supabase', 'functions', name, file);
   const r = await build({
