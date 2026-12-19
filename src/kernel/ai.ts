@@ -432,6 +432,12 @@ ${facts.slice(0, 12000)}`,
   }
 }
 
+// ---------- playbook drafts from experience (#547) ----------
+/** Claude's rewording of a draft playbook (prompt from knowhow.ts `rewordPrompt`). The caller keeps the rule wording unless `checkReword` accepts the reply. */
+export async function rewordPlaybook(prompt: string, signal?: AbortSignal): Promise<unknown> {
+  return sampleJson(prompt.slice(0, 8000), { signal, cache: false, maxTokens: 1200 });
+}
+
 // ---------- daily briefing (#185) ----------
 /** Claude's wording of a person's daily briefing, from the facts only. The caller refuses a text that brings in a new number (briefing.ts `newNumbers`). */
 export async function briefingProse(facts: string, signal?: AbortSignal): Promise<string> {

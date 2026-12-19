@@ -174,6 +174,7 @@ export type KernelEvent =
   | (Base & import('./learneta').LearnedEtaEvent)
   | (Base & import('./notes').NoteEvent)
   | (Base & import('./suppliers').SupplierEvent)
+  | (Base & import('./knowhow').KnowHowEvent) // playbooks learned from how cases were handled, and the opt-out (#547)
   | (Base & {
       type: 'EXC_RESOLVE';
       exceptionId: string;
