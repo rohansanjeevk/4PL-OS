@@ -25,6 +25,11 @@ export interface NotifyPrefs {
 export const DEFAULT_PREFS: NotifyPrefs = { plans: true, quietFrom: null, quietTo: null, tz: 'Asia/Kolkata' };
 
 export interface MyAlert {
+  /** the notification row's id (#378) */
+  id: string;
+  /** what it is about; 'plan' is an ops plan drafted by the worker, and `ref` is the plan id */
+  kind: string;
+  ref: string;
   subject: string;
   status: 'held' | 'waiting' | 'sent' | 'failed';
   createdAt: number;

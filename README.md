@@ -30,7 +30,7 @@ is where the data lives, how Claude is reached, and what can run with no browser
 | Mail intake | Gmail, through the artifact's connector | Not yet |
 | Files from partners | Paste or upload on the intake screen | EDI and file drops: IFTSTA and X12 214 status, INVOIC, X12 210 and CSV invoices in; IFTMIN booking requests written to an outbox (nothing is sent) |
 | Carrier tracking | Simulated | Connectors to ocean carriers' DCSA Track & Trace APIs, switched on per carrier by its key |
-| Alerts | On screen | Approve and reject links per person (held until an email provider is chosen); a team Slack or Teams channel and each person's own alert settings |
+| Alerts | On screen | Approve and reject links per person (held until an email provider is chosen); a team Slack or Teams channel and each person's own alert settings; a bell in the header with each contributor's and admin's own alerts, unread count and a button that opens the plan (#378) |
 | Clients | Client updates shows what a client would see | A client user who signs in gets the client portal: their own live shipments, figures and approved updates, from an allowlisted copy of their events. Carrier pages are still to come (#12) |
 | Built by | The artifact session (Claude in the browser), which also publishes | The code session (Claude Code), behind the same seams |
 
@@ -123,7 +123,7 @@ otherwise.
 | Area | What it does |
 |---|---|
 | Client updates | The tracking view a client would see, delay notices and weekly summaries a person approves |
-| Client contracts and quarterly reviews | Each client's own late allowances, target, penalty clause and payment terms read from its agreement; penalties and renewal reminders; a review pack with nothing internal in it |
+| Client contracts and quarterly reviews | Each client's own late allowances, exception deadlines by severity, target, penalty clause and payment terms read from its agreement; penalties and renewal reminders; a review pack with nothing internal in it |
 | SLA settings and budget | Thresholds per mode, lane and client; how many late deliveries a client's target still allows this month |
 | Trade compliance | Denied-party screening with a hold a person clears, duty under trade agreements, Indian road papers |
 | Roles | Viewer, contributor and admin, with the actions only an admin may take |
