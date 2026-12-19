@@ -6,6 +6,10 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 From the security review (`docs/security/testing-2026-12.md`). Rules the page already kept are now enforced by the database for any client of the API: admin-only events need an admin, an event cannot name someone else as its author, only admins compact the event log and only into an archive that holds every event, only a team admin or a listed founder starts a team, and EDI files are limited to 5 MB (the worker checks it too once redeployed). Migration `20261219050000_access_rules.sql`. Tests: `tests/backend/accessrules.test.ts`, `tests/logic/adminrulestest.ts`.
 
+## News to check: World pulse into the radar and the twin (#538) (2026-12-19, code)
+
+The Radar gains **News to check**: stories GDELT found at watched places, each a lead until a person confirms or dismisses it. Confirming asks what kind of disruption it is (strike, blockade, weather, closure or other) and how long a delay to assume, with defaults per kind, and records `NEWS_STORY_REVIEWED`. A confirmed story runs in Twin → Stress test under "From the news" as a scenario on its own dates, with the delay stated as the person's assumption, not measured. Claude can group the reports into stories first where AI is available; otherwise they are grouped by shared headline words. Internal only. `ui/NewsCheck.tsx`, `newsDef`, `projectReviews`, `storiesFromAi`, `groupNewsAi`; test `newsradartest.ts`.
+
 ## World pulse: GDELT news on the Globe (#534) (2026-12-19, code)
 
 The Globe gains a **World pulse** layer: each place with GDELT matches in the last 7 days gets a turning reticle and a light beam (taller with more news, faster and brighter on an attention spike). Pulsing rings stay for radar incidents. The radar panel lists the places, their stories (grouped by rules, with sources and links, marked as leads to check) and news tone per carrier. A switch turns the layer off. Still when motion is reduced. In the sandbox it says the news is real and the places are practice data. Internal only. `ui/GlobeNews.tsx`, `newsByPlace`, scene `setNews`; tests `gdelttest.ts`, `worldpulse.spec.ts`.

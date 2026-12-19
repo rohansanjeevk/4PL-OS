@@ -506,6 +506,23 @@ ${facts.slice(0, 8000)}`,
   }
 }
 
+/** World pulse (#538): Claude groups news articles near the team's places into stories and marks those that could
+ *  not affect freight. The answer is checked (`storiesFromAi`); with no AI the rules group them (`groupStories`). */
+export async function groupNewsAi(signals: import('./worldnews').NewsSignal[], placeName: (id: string) => string, signal?: AbortSignal): Promise<unknown> {
+  const lines = signals.slice(0, 120).map((s) => `${s.kind}:${s.key} | ${s.title || s.what || '(no headline)'} | near ${s.places.map(placeName).join(', ') || '-'}${s.parties.length ? ` | names ${s.parties.join(', ')}` : ''} | ${s.domain}`);
+  return sampleJson(
+    `You group news reports for a freight forwarder's operations team. Each line is: id | headline words from the address | the team's places it was found near | carriers named | outlet.
+
+Group reports that describe the same real-world event into one story. Mark a story relevant only if it could plausibly delay or disrupt freight near those places: strikes, protests or blockades on roads or at ports, closures, accidents on highways, weather, outages, port or airport trouble, or news about the named carriers' operations. Crime, court cases, politics and features with no effect on movement are not relevant. Use only the ids given; put each id in at most one story. Write each title as a short plain headline (under 12 words) using only facts in the headlines; never invent places, numbers or causes.
+
+Reply as JSON: {"stories":[{"ids":["..."],"title":"...","relevant":true}]}
+
+REPORTS:
+${lines.join('\n')}`,
+    { signal, cache: false },
+  );
+}
+
 export async function createClaudeDoc(name: string, markdown: string): Promise<{ url?: string }> {
   const mcp = await getMcp();
   if (!mcp) throw new AiError('unavailable', 'Docs aren’t available in this view. Copy the report instead.');

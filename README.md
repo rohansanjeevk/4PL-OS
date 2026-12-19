@@ -604,7 +604,11 @@ portal, tracking links or anything else a client sees (the portal reads an allow
   each scan's window and bytes (`NEWS_SCAN`). `kernel/worldnews.ts` reads them back: attention spikes against a
   place's own baseline, stories grouped by rules, news tone per carrier. The Globe shows them as **World pulse**
   (#534): a marker and beam on each place in the news, its stories with their sources, and carrier tone; a switch
-  turns the layer off.
+  turns the layer off. The Radar's **News to check** (#538) lists the stories at watched places; a person confirms or
+  dismisses each, choosing what kind of disruption it is and how long a delay to assume. A confirmed story runs as a
+  scenario in Twin → Stress test under "From the news", with that delay written out as the person's assumption, not
+  a measurement. Claude can group the reports into stories first where AI is available; otherwise they are grouped
+  by shared headline words.
 - **What it costs:** BigQuery bills by columns read, not rows matched, so there is **one scan per run for every
   team**, on lean columns, every 6 hours. Each scan is dry-run first; it does not run if the estimate is over
   the per-scan cap or would take the month over its cap, and the real query carries `maximumBytesBilled`, so
