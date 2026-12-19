@@ -101,6 +101,8 @@ interface UiApi {
   /** the Academy lesson open in the lesson bar (#542), kept in this browser */
   lesson: string | null;
   openLesson: (id: string | null) => void;
+  /** open the guided demo at one tour (#544) */
+  openTour: (id: string) => void;
 }
 const UiCtx = createContext<UiApi | null>(null);
 export const useUi = () => useContext(UiCtx)!;
@@ -272,6 +274,7 @@ export function Shell() {
   const [asking, setAsking] = useState<string | null>(null);
   const [seeking, setSeeking] = useState<string | null>(null);
   const [demo, setDemo] = useState(false);
+  const [demoTour, setDemoTour] = useState<string | undefined>();
   const [lesson, setLesson] = useState<string | null>(() => {
     try {
       return localStorage.getItem(LESSON_KEY);
@@ -393,6 +396,11 @@ export function Shell() {
     newShipment: () => setCreating(true),
     lesson,
     openLesson,
+    openTour: (id: string) => {
+      setDemoTour(`${id}@${Date.now()}`);
+      setDemo(true);
+      openLesson(null);
+    },
   };
 
   return (
@@ -576,7 +584,7 @@ export function Shell() {
               </div>
               {!demo && k.status === "ready" && k.workspace === "sandbox" && (
                 <button
-                  onClick={() => setDemo(true)}
+                  onClick={() => (setDemoTour(undefined), setDemo(true))}
                   className="h-7 rounded-[4px] bg-aibg px-2.5 text-[12.5px] font-medium text-ai hover:opacity-90"
                   title="Tours through every part of the OS, starting with a ten-step story"
                 >
@@ -629,6 +637,8 @@ export function Shell() {
           {demo && (
             <Later>
               <Demo
+                key={demoTour}
+                initial={demoTour?.split("@")[0]}
                 go={go}
                 onExit={() => setDemo(false)}
                 onLesson={(id: string) => openLesson(id)}

@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Domestic Indian road claim reminders (#466)
+
+Claims use written notice at handover as the conservative default under rule 12(6) of the Carriage by Road Rules 2011, and show the six-day hidden-damage provision. Section 16 of the Carriage by Road Act 2007 uses the actual booking date for its 180-day notice condition. The Limitation Act 1963 Schedule articles 10 and 11 generally provide three years for suits, but the legally relevant dates may not be known. The existing filing reminder is explicitly assumed and contract reminders still override. Pure-delay notice remains an assumed reminder. Sources are linked in the claims screens.
+
 ## Format mining and after-merge checks on the free model (2026-12-20, code)
 
 Two more testing jobs use the OpenRouter key's free requests. **Format mining** runs weekly: a free model proposes the headers real senders put on each of the 12 sheet kinds the OS imports, and rewrites shipping documents in other layouts. The OS's readers are scored against what each header or field was meant to be, and the misses go to one issue for a person to judge. **After-merge checks** run on each push to `main`: only the AI suites for the readers the merge touched, up to three times, compared with the nightly history. A failed must-hold check or a big drop opens an issue. A shared daily allowance keeps all the jobs under 500 of the 1,000 free requests a day, read from OpenRouter's own count, and a job past it skips without failing. Everything sent is invented. `tests/program/{budget,mine,mining,merge,aftermerge}.ts`; tests `tests/logic/freejobstest.ts`.
@@ -10,6 +14,9 @@ Two more testing jobs use the OpenRouter key's free requests. **Format mining** 
 
 Closes #567. Freight audit → Recoveries has a **Findings** tab: rules look for money owed back where the line-by-line audit does not, and list each finding with its evidence and an "Open recovery case" button; nothing is raised or sent without a person. Eight detectors (`kernel/findings.ts`): **service failure credits** (a leg late beyond the carrier's guaranteed service on its rate card, counting only the carrier's own delay, with the client contract's allowance and penalty as evidence), **demurrage disputes** (demurrage billed for days the line had not released the container: a recorded release, new event `CONTAINER_RELEASED`, else the AVAILABLE milestone, later than planned after customs or discharge), **weight and size corrections** (a billed chargeable weight on the line above the documents' gross weight, else the product master's, else the booking, with air volume weight from package sizes), **volume rebates and tiers** (a tier on the card the month's shipments reached, not applied to base freight), **currency and fuel index** (fuel above the clause at the week's diesel price; a rupee invoice for a foreign-currency card above finance's rate on the invoice date), **overpayments** (an invoice re-sent and paid in a second run; paid above the amount approved now), **GST input credit matching** (carrier invoices missing from, or taxed short on, the supplier statement the team downloads from the GST portal and imports as a spreadsheet; nothing calls the portal; a matching report, not tax advice) and the **monthly post-payment audit** (the prospect audit, #486, run on each client's invoices paid in full in the last three months). Rate cards take a service guarantee and a volume tier in the editor. One invoice line goes into one case: a finding whose lines are in a case drops out, and a case opened from a finding takes its lines out of "Ready to open" and out of prevention. New definition `recoveryFindings` (amounts that could be asked, never counted as recovered). The sandbox's "Add practice findings" builds practice data on the sandbox's own shipments, cards and invoices and says which detectors it had nothing to build on. Tests `findingstest.ts` (a worked example per detector with the cases that must not be flagged) and `findings.spec.ts`. No migration.
 
+## Narrated tours for every app, by role (#544) (2026-12-20, artifact)
+
+Published artifact version: `1797709583-ce48` (with #545, #566 and #543 part B). One short tour per app (17, in `ui/apptours.ts`), each opening the app, ringing the controls it talks about and saying what they are for in plain words, with glossary links. Eleven tours end by offering the matching Academy lesson (Tower, Shipments, Exceptions, Client updates, Twin, Ops room, Network, Sim & data, Orders, Audit, Analytics); the rest offer the Academy. "Start here" (in the guided demo and at the top of the Academy) asks the person's role, operations, finance, management or admin, and orders the app tours, the tours by area and the Academy's tracks for it (`kernel/tourroles.ts`). The choice is a new event, `TOUR_ROLE_SET`, with a copy in this browser for viewers. The Academy lists the app tours and opens the guide at any of them. Tests: `tests/logic/apptourstest.ts` (every screen in `screens.tsx` has a tour, every target and tab is in that app's code, glossary links, role order) and `tests/browser/apptours.spec.ts` (walks every app tour).
 ## Nightly test program: request budget for the paid-up key (2026-12-20, code)
 
 The OpenRouter key has bought credit, so free models allow it 1,000 requests a day, not 50. The nightly budget goes from 30 to 100 requests (most 200), and the job limit from 45 to 60 minutes (#530 item 3). The OpenRouter check workflow now also prints the key's `free_model_daily_requests` (used, limit, remaining) and never the key. Free models stay on testing only.
@@ -17,6 +24,31 @@ The OpenRouter key has bought credit, so free models allow it 1,000 requests a d
 ## Licence: Apache 2.0 (2026-12-19, code)
 
 The repository is licensed under the Apache License 2.0, copyright 2026 Rohan Kamalia: `LICENSE` (the standard text), `NOTICE`, and `"license": "Apache-2.0"` in `package.json`.
+## Academy lessons: control tower, road operations, ocean and air (#543, part A) (2026-12-20, artifact session)
+
+Published artifact version: `1797710995-224c`. Part of #543. Three new Academy tracks, each lesson opening with why it matters, then short steps that tick only on
+the real action or on the right answer about the screen, with hints and "Show me", on its own practice case in the
+sandbox:
+
+- **Control tower** (5 lessons, linked to the "Disruption and recovery" tour): handle the worst exception first by
+  severity, draft an escalation to the carrier, approve an ops room plan, a weather warning on a lane in the Radar,
+  and what-if in the twin.
+- **Road operations** (6): client orders, planning a truck trip, loading and the 3D view with load securing, carton
+  labels and piece counts, papers made from a shipment (lorry receipt), and proof of delivery from the driver.
+- **Ocean and air** (5): reading an ocean booking, an air waybill read by rules, settling a difference from the
+  booking, free time and demurrage, and landed cost.
+
+Ten practice cases in `kernel/lessons/opscases.ts` (two late trucks of different severity, a truck heading into a fog
+warning, a drafted ops room plan, four orders ready to share a truck, a truck about to be picked up with 12 pieces, a
+delivered truck with the driver's proof, a container being discharged, an air export, a container with its bill of
+lading read, a container past its free days), all simulated, deterministic and dated before the lesson starts.
+Seventeen glossary terms (`kernel/lessons/opsterms.ts`); the glossary is now listed in alphabetical order. The
+escalation dialog shows its To, Subject and Body fields from the start, so the email can be written by hand when
+Claude is not available. The app tours (#544) now end with these lessons where they fit: My work (handle the worst
+first), Globe and Radar (weather warned on a lane), Intake (read an air waybill), Twin (ask the twin “what if”), Ops room
+(approve an ops room plan) and Orders (client orders); Evolution has no matching lesson yet. In "Start here", the three tracks come first for operations, and "Control tower" no longer counts
+as an admin track (`TRACK_HINTS` in `kernel/tourroles.ts`). Tests: `tests/logic/academyopstest.ts`; `tests/browser/academyops.spec.ts` completes every
+lesson of the three tracks by following its steps.
 ## Recovery ledger and gainshare (#566) (2026-12-20, artifact session)
 
 Closes #566. Freight audit gains a **Recoveries** tab (`ui/Recoveries.tsx`, lazy) over a pure kernel module, `kernel/recovery.ts`. Every amount asked back from a carrier is a recovery case, opened from an invoice's flagged lines (one case per client and type: overcharge, duplicate, charge with no evidence; the dispute pack's letter and attachments become its evidence), from a claim, or by hand. Steps are events: `RECOVERY_RAISED`, `_ACKNOWLEDGED`, `_AGREED`, `_REALISED` (credit note, deduction from a payment run, or refund, with its reference), `_REJECTED`, `_WRITTEN_OFF`, and `_CHASED` when a person has sent a chase. Only realised money counts. Types are an open list (`registerRecoveryType`) so #567 can add detectors without changing the ledger. Ageing of open cases by carrier, the next chase date, and a chase draft by rules for a person to copy and send (practice cases say they must not be sent). Gainshare terms per client (`GAINSHARE_TERMS_SET`, admin only in the writer and the screen): share, share per type, cap, minimum, period (month, quarter or year), and prevention hidden, reported or charged. The monthly statement lists each realised recovery with its evidence and share, prevention on its own line (overbilling stopped before payment, never added to recoveries and never counted for an invoice a case covers), the cap and the minimum over the period; the client's copy shows recoveries and the fee only. The share invoice is drafted into client billing (SAC 9967, GST as billing applies it) for a person to approve; client billing now shows its invoices even when the client has no rates. The value view: recovered against freight spend with a bootstrap range, cases realised (Wilson range), asked against realised, time to realise (median with range), by carrier, type and month; definitions in `metrics.ts`. Sandbox: "Add practice recoveries" writes cases across every type and outcome and sample terms, as simulated. Tests: `tests/logic/recoverytest.ts`, `tests/browser/recoveries.spec.ts`.

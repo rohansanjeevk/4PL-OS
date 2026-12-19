@@ -174,6 +174,8 @@ The Academy (`ui/Academy.tsx`, route `#academy`) lists tracks; an open lesson ru
   every learner gets the same case under their own reference and "Start again" makes a fresh one. The facts
   (shipment id, reference, right answers) are stored on `LESSON_STARTED`. `planLessonStart` refuses outside the
   sandbox; `k.startLesson` writes `LESSON_STARTED` and the case as one document.
+  A track's own cases can sit in their own file that adds them to `SITUATIONS` when it loads
+  (`lessons/opscases.ts`, with `practiceShip` for a shipment on any sample lane timed to one of its steps).
 - A **step** has `do` (one short sentence), `hint` (generous: where to click, what to look for), optionally `show`
   (`route`, tabs to `click`, the `target` to ring as in the guide's tours, and `open: 'shipment' | 'exception'`),
   `done` (said when it passes), and exactly one of `check` or `ask`. `check(ctx)` is a pure predicate over
@@ -185,6 +187,7 @@ The Academy (`ui/Academy.tsx`, route `#academy`) lists tracks; an open lesson ru
   with `k.record(…, 'lesson', key)`; ids are fixed by learner, lesson, attempt and step, so a repeat is harmless.
 - Practice cases may live beside their track: `kernel/lessons/businesscases.ts` (#543) adds its builders to `SITUATIONS` when imported. A case that needs a rate card writes the sandbox seed's own card and diesel events (`sampleSeed`), so the ids match and nothing is written twice.
 - "From your team" is built from the log, not listed in `TRACKS`: `withTeamTrack` (`kernel/lessons/fromteam.ts`) turns published know-how playbooks (#547) into lessons with one question each. Screens read tracks with `ui/useTracks.ts`.
+- **Tours** (#544): one short tour per app in `ui/apptours.ts` (static data: steps with `route`, `click`, `target` and a body that may link glossary terms; `lesson` names the lesson offered at the end). Every screen in `screens.tsx` belongs to a tour's `screens` or to `NOT_APPS` (`tests/logic/apptourstest.ts`). "Start here" (`ui/StartHere.tsx`) records the person's role as `TOUR_ROLE_SET`; `kernel/tourroles.ts` orders app tours, tours by area and tracks for it.
 - `lessonErrors(TRACKS)` (run by `tests/logic/academytest.ts`) refuses duplicate ids, a step with no check or
   question, a missing hint, an unknown practice case and a glossary link to a term not in `glossary.ts`.
 
