@@ -494,3 +494,54 @@ export function sampleSupply(canSimulate: boolean, ships: Iterable<ShipmentState
     { type: 'SUPPLY_DISRUPTION_SET', disruption: { id: `smp-closure-${clientId}`, kind: 'closure', supplier: t2, from: now - D, until: now + 10 * D, source: 'Sample record for practice', note: 'Plant closed after an inspection (sample)' }, sample: true },
   ];
 }
+
+// ---------- rows pasted from a sheet ----------
+export const SUPPLIER_ROWS_HEADER = ['Supplier', 'Country', 'Region', 'Makes', 'Supplies to', 'Items'];
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32) || 'supplier';
+/** Rows copied from a sheet, one per supplier: name, country, region, what it makes, who it supplies (a supplier on
+ *  the map or in the same rows, or a tier 1 site by its name or code) and the items that depend on it (separated by
+ *  ; or spaces; none means all). Every row is checked, loops included; any error refuses the whole paste. */
+export function readSupplierRows(text: string, clientId: string, map: Pick<SupplyMap, 'nodes' | 'links'>, tier1: string[], named?: Map<string, string>): { events: SupplierEvent[]; errors: string[] } {
+  const rows = text
+    .split(/\r?\n/)
+    .map((r) => r.trim())
+    .filter(Boolean)
+    .map((r) => (r.includes('\t') ? r.split('\t') : r.split(',')).map((c) => c.trim()));
+  if (rows.length && /^supplier/i.test(rows[0][0] ?? '')) rows.shift();
+  const work = { nodes: new Map([...map.nodes].filter(([, n]) => n.clientId === clientId)), links: new Map(map.links) } as Pick<SupplyMap, 'nodes' | 'links'>;
+  const byName = new Map([...work.nodes.values()].map((n) => [norm(n.name), n.id]));
+  const errors: string[] = [];
+  const events: SupplierEvent[] = [];
+  const ids = new Set(map.nodes.keys());
+  // first every supplier, so a row may supply one further down the paste
+  rows.forEach(([name = '', country = '', region = '', supplies = ''], i) => {
+    const id = byName.get(norm(name)) ?? (() => {
+      let x = slug(name),
+        n = 2;
+      while (ids.has(x)) x = `${slug(name).slice(0, 28)}-${n++}`;
+      ids.add(x);
+      return x;
+    })();
+    const node: SubSupplier = { id, clientId, name, country: country.toUpperCase(), ...(region ? { region } : {}), ...(supplies ? { supplies } : {}) };
+    const e = nodeErrors(node);
+    if (e.length) return errors.push(`Row ${i + 1}: ${e.join(' ')}`);
+    byName.set(norm(name), id);
+    work.nodes.set(id, { ...node, at: 0, by: '', sample: false });
+    events.push({ type: 'SUPPLIER_NODE_SET', node });
+  });
+  const site = (s: string) => tier1.find((k) => [tier1Site(k), LOC[tier1Site(k)]?.name, LOC[tier1Site(k)]?.code, named?.get(k)].some((v) => v && norm(v) === norm(s)));
+  rows.forEach(([name = '', , , supplies = '', to = '', items = ''], i) => {
+    if (!to) return;
+    const from = byName.get(norm(name));
+    if (!from) return;
+    const target = byName.get(norm(to)) ?? site(to);
+    if (!target) return errors.push(`Row ${i + 1}: “${to}” is neither a supplier on the map nor one of this client’s tier 1 sites.`);
+    const link: SupplyLink = { clientId, from, to: target, skus: items.split(/[;\s]+/).filter(Boolean), ...(supplies ? { supplies } : {}) };
+    const e = linkErrors(work, link);
+    if (e.length) return errors.push(`Row ${i + 1}: ${e.join(' ')}`);
+    work.links.set(linkId(link), { ...link, at: 0, by: '', sample: false });
+    events.push({ type: 'SUPPLIER_LINK_SET', link });
+  });
+  if (!rows.length) errors.push('Nothing to read: paste rows with a supplier, country, region, what it makes, who it supplies and the items.');
+  return errors.length ? { events: [], errors } : { events, errors };
+}

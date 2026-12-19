@@ -4,7 +4,7 @@
 // map that only the sandbox may write. The map is internal: the client-safe copy names none of its events.
 import { readdirSync, readFileSync } from 'node:fs';
 import { ok, done } from './_ok';
-import { projectSupply, linkErrors, nodeErrors, disruptionErrors, walkDown, tierOf, supplyRisk, supplierHits, concentration, sampleSupply, stakes, tier1Key, SUPPLY_RULE, type SupplierEvent } from '../../src/kernel/suppliers';
+import { projectSupply, readSupplierRows, linkErrors, nodeErrors, disruptionErrors, walkDown, tierOf, supplyRisk, supplierHits, concentration, sampleSupply, stakes, tier1Key, SUPPLY_RULE, type SupplierEvent } from '../../src/kernel/suppliers';
 import { projectInventory } from '../../src/kernel/inventory';
 import { deriveExceptions, ruleName } from '../../src/kernel/rules';
 import { allows } from '../../src/kernel/roles';
@@ -54,7 +54,7 @@ ok('a link with no items listed passes all of them', walkDown(map, 'paint')[0].s
 ok('tiers count from the tier 1 site', tierOf(map, T1) === 1 && tierOf(map, 'cast') === 2 && tierOf(map, 'mill') === 3);
 
 // ---- loops ----
-const loopy = { type: 'SUPPLIER_LINK_SET', link: { clientId: 'KES', from: 'cast', to: 'mill', skus: [] } } as const;
+const loopy = { type: 'SUPPLIER_LINK_SET' as const, link: { clientId: 'KES', from: 'cast', to: 'mill', skus: [] as string[] } };
 const errs = linkErrors(map, loopy.link);
 ok('a link that would make a supplier depend on itself is refused when written', errs.some((e) => e.startsWith('This link would make a loop')), errs.join(' '));
 ok('and a supplier cannot supply itself', linkErrors(map, { clientId: 'KES', from: 'cast', to: 'cast', skus: [] }).length > 0);
@@ -152,5 +152,14 @@ const safe = lastDef('client_safe');
 ok('the client-safe copy is an allowlist and names no supplier map event', safe.length > 100 && /else null/.test(safe) && !/SUPPLIER_|SUPPLY_/.test(safe.slice(0, safe.indexOf('$$;'))));
 const copy = lastDef('copy_client_events');
 ok('nor does the copy into client events', copy.length > 0 && !/SUPPLIER_|SUPPLY_/.test(copy.slice(0, copy.indexOf('end $$;'))));
+
+// ---- rows pasted from a sheet ----
+const pasted = 'Supplier\tCountry\tRegion\tMakes\tSupplies to\tItems\nForge works\tIN\tMaharashtra\tForgings\tPrecision castings\tA\nNew caster\tin\tGujarat\tCastings\tPune plant\tA;B\nOre co\tIN\t\tOre\tForge works\t';
+const rd = readSupplierRows(pasted, 'KES', projectSupply(base), [T1, T1b]);
+const rm = projectSupply([...base, ...rd.events.map(E)]);
+ok('rows from a sheet add suppliers and links, to a supplier on the map, one in the same rows or a tier 1 site by name', rd.errors.length === 0 && rm.nodes.size === 6 && rm.links.size === 6 && walkDown(rm, 'ore-co')[0]?.path.length === 4, rd.errors.join(' '));
+const bad = readSupplierRows('Steel mill,IN,Jharkhand,Steel,Precision castings,\nPrecision castings,IN,Gujarat,Castings,Steel mill,', 'KES', projectSupply(base), [T1]);
+ok('a pasted row that would make a loop refuses the whole paste', bad.events.length === 0 && bad.errors.some((e) => /Row 2: This link would make a loop/.test(e)), bad.errors.join(' '));
+ok('and a row supplying someone unknown says so', readSupplierRows('X,IN,,,Nowhere,', 'KES', projectSupply(base), [T1]).errors[0]?.includes('Nowhere') === true);
 
 done();

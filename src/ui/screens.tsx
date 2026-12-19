@@ -35,6 +35,8 @@ export const NewShipment = on(() => import('./NewShipment'), 'NewShipment');
 // Master data → Import from Excel (#371): the spreadsheet importer (and SheetJS) load only when it is opened
 export const SheetImport = on(() => import('./SheetImport'), 'SheetImport');
 
+// Network → Supplier risk (#419): the supplier map beyond tier 1 and what a disruption puts at risk
+export const SupplierRisk = on(() => import('./SupplierRisk'), 'SupplierRisk');
 // The alerts inbox (#378): opened from the bell in the header of the standalone app
 export const Inbox = on(() => import('./Inbox'), 'Inbox');
 /** Shown for the moment a screen's file is on its way. */
