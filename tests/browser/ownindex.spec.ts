@@ -1,6 +1,6 @@
 // Own market index (#405): practice bids on a lane tender and approved practice invoices show as weekly medians
 // with ranges, kept in separate series, marked simulated, and contracted rates are set against the index.
-import { test, expect, loadDemo } from './fixtures';
+import { test, expect, loadDemo, sampleRateCards } from './fixtures';
 
 test('own index: weekly medians from bids and paid invoices, series apart, rate cards compared', async ({ app }) => {
   const { page } = app;
@@ -8,7 +8,7 @@ test('own index: weekly medians from bids and paid invoices, series apart, rate 
   await loadDemo(app);
   await app.open('audit');
   await page.getByRole('button', { name: /^Rate cards/ }).click();
-  await page.getByRole('button', { name: 'Publish rate cards from current market quotes' }).click();
+  await sampleRateCards(page);
   await page.getByRole('button', { name: /^Invoices/ }).click();
   await page.getByRole('button', { name: 'Simulate carrier invoices' }).click();
   const approve = page.getByRole('button', { name: /^Approve \d+ clean$/ });
