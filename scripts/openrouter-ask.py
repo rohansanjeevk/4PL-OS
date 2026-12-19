@@ -75,18 +75,35 @@ def main() -> int:
     extra = context_text(os.environ.get("CONTEXT_FILE", ""))
     content = f"{prompt}\n\n---\n{extra}" if extra else prompt
 
+    def ask(m: str):
+        # Low reasoning effort and room to answer: free reasoning models can spend a small budget on thinking alone.
+        body = {
+            "model": m,
+            "messages": [{"role": "user", "content": content}],
+            "max_tokens": 2000,
+            "reasoning": {"effort": "low"},
+        }
+        return request(f"{API}/chat/completions", key, body)
+
     started = time.monotonic()
-    status, headers, reply = request(
-        f"{API}/chat/completions",
-        key,
-        {"model": model, "messages": [{"role": "user", "content": content}], "max_tokens": 600},
-    )
+    status, headers, reply = ask(model)
+    # Free models share an upstream pool that is often busy (429). Wait as asked and retry twice, then try the router.
+    for _ in range(2):
+        if status != 429:
+            break
+        wait = (reply.get("error", {}).get("metadata", {}) or {}).get("retry_after_seconds") or 5
+        time.sleep(min(float(wait), 15))
+        status, headers, reply = ask(model)
+    if status == 429 and model != FALLBACK:
+        summary(f"> `{model}` stayed busy upstream, so the run asked `{FALLBACK}` instead.")
+        model = FALLBACK
+        status, headers, reply = ask(model)
     seconds = time.monotonic() - started
 
     limits = {k: v for k, v in headers.items() if k.lower().startswith("x-ratelimit")}
     summary(f"- **Asked for:** `{model}`")
     summary(f"- **HTTP status:** {status}")
-    summary(f"- **Time taken:** {seconds:.1f} s")
+    summary(f"- **Time taken:** {seconds:.1f} s (waits for retries included)")
 
     ok = status == 200 and reply.get("choices")
     if ok:
@@ -99,6 +116,7 @@ def main() -> int:
         )
         summary("\n### Reply\n")
         summary(text or "_The model returned no text (it may have spent its token budget thinking)._")
+        ok = bool(text)
     else:
         err = reply.get("error", reply)
         summary("\n### Error\n")
