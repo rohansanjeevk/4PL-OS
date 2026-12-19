@@ -75,15 +75,18 @@ def main() -> int:
     extra = context_text(os.environ.get("CONTEXT_FILE", ""))
     content = f"{prompt}\n\n---\n{extra}" if extra else prompt
 
-    def ask(m: str):
+    def ask(m: str, max_tokens: int = 2000):
         # Low reasoning effort and room to answer: free reasoning models can spend a small budget on thinking alone.
         body = {
             "model": m,
             "messages": [{"role": "user", "content": content}],
-            "max_tokens": 2000,
+            "max_tokens": max_tokens,
             "reasoning": {"effort": "low"},
         }
         return request(f"{API}/chat/completions", key, body)
+
+    def empty(st: int, rep: dict) -> bool:
+        return st == 200 and bool(rep.get("choices")) and not (rep["choices"][0].get("message", {}).get("content") or "").strip()
 
     started = time.monotonic()
     status, headers, reply = ask(model)
@@ -98,6 +101,11 @@ def main() -> int:
         summary(f"> `{model}` stayed busy upstream, so the run asked `{FALLBACK}` instead.")
         model = FALLBACK
         status, headers, reply = ask(model)
+    # A reasoning model can spend the whole budget thinking and return no text (about half the calls in the synthetic
+    # test, #477). Ask once more with room to finish; free models cost nothing per token.
+    if empty(status, reply):
+        summary(f"> `{reply.get('model', model)}` returned no text within 2,000 tokens, so the run asked again with 8,000.")
+        status, headers, reply = ask(model, 8000)
     seconds = time.monotonic() - started
 
     limits = {k: v for k, v in headers.items() if k.lower().startswith("x-ratelimit")}

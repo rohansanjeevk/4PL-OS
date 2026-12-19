@@ -199,7 +199,8 @@ pnpm test:browser                    # Browser tests: tests/browser/*.spec.ts ag
   walk-throughs that print and take screenshots (`python3 tests/browser/smoke22.py`).
 - `pnpm check synth4pl` runs the OS over generated synthetic 4PL businesses with planted problems and scores
   every workflow (caught, missed, wrong alarms, timings); the test script and latest results are in
-  `docs/SYNTH_TEST.md`.
+  `docs/SYNTH_TEST.md`. `pnpm check synthjudge` writes prompts for a free model's second opinion (sent through the
+  manual "OpenRouter free model" workflow) and, with `SYNTH_JUDGE=score`, scores the replies.
 - The nightly test program (`.github/workflows/test-program.yml`, 00:41 UTC) runs those businesses every night,
   fixed ones for regressions and fresh ones, and has a free OpenRouter model test imports, documents, status emails,
   hidden instructions, the contract reader and Ask the OS. Results on the `scorecard` branch
