@@ -2,6 +2,7 @@ import { RolePanel } from './RolePanel';
 import { AlertSettings } from './AlertSettings';
 import { FeedKeys } from './FeedKeys';
 import { TeamPeople } from './TeamPeople';
+import { ClientWebhooks } from './ClientWebhooks';
 import { useState } from 'react';
 import { HistoryIntegrity } from './Integrity';
 import { useKernel } from '@/kernel/kernel';
@@ -186,6 +187,7 @@ export function SimData() {
           <LatenessEditor />
           <RolePanel />
           <TeamPeople />
+          <ClientWebhooks />
           <AlertSettings />
           <FeedKeys />
         </section>

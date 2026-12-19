@@ -82,6 +82,7 @@ export interface KernelApi {
   feedKeys?: Backend['feedKeys'];
   /** the team's people (#377): Supabase only, admins only */
   team?: Backend['team'];
+  webhooks?: Backend['webhooks'];
   /** carrier tender links (#381): Supabase only */
   tenderLinks?: Backend['tenderLinks'];
   trackingLinks?: Backend['trackingLinks'];
@@ -1811,6 +1812,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     alerts: backend?.alerts,
     feedKeys: backend?.feedKeys,
     team: backend?.team,
+    webhooks: backend?.webhooks,
     tenderLinks: backend?.tenderLinks,
     trackingLinks: backend?.trackingLinks,
     canWrite: role !== 'viewer',

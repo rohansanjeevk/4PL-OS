@@ -21,6 +21,8 @@ import { restChannelStore, restNotifyStore, senderFrom } from '../notify/edge';
 import { fetchPoster } from '../notify/channels';
 import type { EdiStore } from '../edi/drop';
 import type { OutboxStore } from '../edi/booking';
+import { restHookStore } from '../hooks/edge';
+import { fetchHookPoster } from '../hooks/hooks';
 import { bigQueryFromEnv } from '../gdelt/bigquery';
 import type { GdeltOptions } from '../gdelt/scan';
 import { DEFAULT_SCAN_POLICY } from '../../src/kernel/worldnews';
@@ -208,7 +210,8 @@ export async function handleWorker(request: Request, rawEnv: WorkerEnv, opts: Wo
     // booking messages are written only once the owner has set our interchange id (up to 35 characters)
     const sender = rawEnv.EDI_SENDER_ID?.trim();
     const outbox = sender && /^[A-Za-z0-9 ._-]{1,35}$/.test(sender) ? { store: edi, sender } : undefined;
-    const rows = await runAll(restStore(env), (team) => unattendedAsk(env, team), { carriers: carrierClients(rawEnv as CarrierEnv), edi, outbox, notify, gdelt: gdeltFrom(rawEnv), ...opts });
+    const hooks = { store: restHookStore(env), post: fetchHookPoster };
+    const rows = await runAll(restStore(env), (team) => unattendedAsk(env, team), { carriers: carrierClients(rawEnv as CarrierEnv), edi, outbox, notify, hooks, gdelt: gdeltFrom(rawEnv), ...opts });
     return reply(200, {
       ok: rows.every((r) => r.status === 'ok'),
       teams: rows.length,

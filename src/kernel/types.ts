@@ -140,6 +140,7 @@ export type KernelEvent =
   | (Base & import('./quote').QuoteEvent)
   | (Base & import('./portalquote').PortalQuoteEvent)
   | (Base & import('./team').TeamEvent) // the team's people, written by database triggers (#377)
+  | (Base & import('./webhooks').WebhookEvent) // a client webhook paused by the worker after repeated failures (#383)
   | (Base & import('./allocation').AllocationEvent)
   | (Base & import('./carbonreport').EmissionsTargetEvent)
   | (Base & import('./electric').ElectricEvent)

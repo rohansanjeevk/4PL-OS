@@ -8,8 +8,8 @@
 import { ALERT_STATUS, type MyAlert } from './alertsettings';
 import type { Note } from './notes';
 
-export type InboxKind = 'plan' | 'mention';
-export const INBOX_KIND_LABEL: Record<InboxKind, string> = { plan: 'Ops plan', mention: 'Mention' };
+export type InboxKind = 'plan' | 'mention' | 'webhook';
+export const INBOX_KIND_LABEL: Record<InboxKind, string> = { plan: 'Ops plan', mention: 'Mention', webhook: 'Webhook' };
 
 export interface InboxItem {
   /** unique across kinds: `${kind}:${id}` */

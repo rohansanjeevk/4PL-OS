@@ -57,7 +57,7 @@ async function main() {
     ? `<p class="big">Delivered ${esc(when(r.expectedDelivery))}</p>${pod ? '<p class="note good">Proof of delivery received.</p>' : ''}`
     : `<p class="muted">Expected arrival</p><p class="big">${esc(when(r.expectedDelivery))}</p>${
         range
-          ? `<p>Likely between ${esc(when(range.lo))} and ${esc(when(range.hi))}.</p><p class="muted">About ${Math.round(COVERAGE * 100)} in 100 past deliveries like this arrived inside a range worked out this way (from ${esc(range.band.n.toLocaleString())} earlier forecasts).</p>`
+          ? `<p>Likely between ${esc(when(range.lo))} and ${esc(when(range.hi))}.</p><p class="muted">About ${Math.round(COVERAGE * 100)} in 100 past deliveries like this arrived inside a range worked out this way.</p>`
           : '<p class="muted">Too few past deliveries to give a range yet.</p>'
       }<p class="muted">Planned for ${esc(when(r.plannedDelivery))}.</p>`;
   show(`<h1>Shipment ${esc(r.ref)}</h1>
