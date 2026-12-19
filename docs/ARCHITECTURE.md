@@ -182,6 +182,8 @@ The Academy (`ui/Academy.tsx`, route `#academy`) lists tracks; an open lesson ru
   facts and may link glossary terms as `[[ETA]]` or `[[shown words|ETA]]`.
 - Progress: the bar writes `LESSON_STEP_DONE` when the current step passes and `LESSON_COMPLETED` after the last,
   with `k.record(…, 'lesson', key)`; ids are fixed by learner, lesson, attempt and step, so a repeat is harmless.
+- Practice cases may live beside their track: `kernel/lessons/businesscases.ts` (#543) adds its builders to `SITUATIONS` when imported. A case that needs a rate card writes the sandbox seed's own card and diesel events (`sampleSeed`), so the ids match and nothing is written twice.
+- "From your team" is built from the log, not listed in `TRACKS`: `withTeamTrack` (`kernel/lessons/fromteam.ts`) turns published know-how playbooks (#547) into lessons with one question each. Screens read tracks with `ui/useTracks.ts`.
 - `lessonErrors(TRACKS)` (run by `tests/logic/academytest.ts`) refuses duplicate ids, a step with no check or
   question, a missing hint, an unknown practice case and a glossary link to a term not in `glossary.ts`.
 

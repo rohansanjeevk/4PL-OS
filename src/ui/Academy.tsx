@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { openAttempt, teamProgress, trackStanding, type Track } from '@/kernel/academy';
-import { TRACKS } from '@/kernel/lessons';
+import { useTracks } from './useTracks';
 import { GLOSSARY } from '@/kernel/glossary';
 import { useUi } from './Shell';
 import { Btn, cx } from './bits';
@@ -34,7 +34,8 @@ export function Academy() {
   const ui = useUi();
   const [q, setQ] = useState('');
   const mine = k.lessons.get(k.me);
-  const team = useMemo(() => teamProgress(k.lessons, TRACKS), [k.lessons]);
+  const TRACKS = useTracks();
+  const team = useMemo(() => teamProgress(k.lessons, TRACKS), [k.lessons, TRACKS]);
   const terms = GLOSSARY.filter((t) => !q.trim() || [t.term, ...(t.aka ?? []), t.plain].some((x) => x.toLowerCase().includes(q.trim().toLowerCase())));
 
   return (
