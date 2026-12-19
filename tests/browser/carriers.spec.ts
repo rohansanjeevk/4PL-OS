@@ -1,6 +1,6 @@
 // Carrier scorecards: scores by mode from visible parts, adjustable weights, the records behind a part,
 // and a suggested split by lane once rate cards exist. The sandbox says carrier figures are simulated.
-import { test, expect } from './fixtures';
+import { test, expect, sampleRateCards } from './fixtures';
 
 test('carrier scorecards, weights, evidence and split', async ({ app }) => {
   const { page } = app;
@@ -16,7 +16,7 @@ test('carrier scorecards, weights, evidence and split', async ({ app }) => {
   await page.getByRole('button', { name: 'Exit the guided demo' }).click();
   const main = page.locator('main');
   await page.evaluate(() => (location.hash = 'audit'));
-  await main.getByRole('button', { name: 'Publish rate cards from current market quotes' }).first().click();
+  await sampleRateCards(page);
   await page.evaluate(() => (location.hash = 'analytics'));
   await main.getByRole('button', { name: '90 days' }).click();
   await main.getByRole('button', { name: 'Carriers' }).click();

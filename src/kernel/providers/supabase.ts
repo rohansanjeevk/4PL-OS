@@ -11,6 +11,8 @@ import type { KernelEvent } from '../types';
 import type { QuoteRequest } from '../portalquote';
 import type { ChannelKind, ChannelStatus } from '../alertsettings';
 import { KEY_RE, feedUrl, fromRow, newKeyErrors, type FeedKey } from '../feedkeys';
+import { inviteErrors, readTeamPeople } from '../team';
+import { tenderLinkUrl, type TenderLinkRow } from '../tenderlink';
 
 export interface SupabaseConfig {
   url: string;
@@ -231,6 +233,68 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
       feedUrl(client) {
         const base = supabaseConfig()?.url;
         return base ? feedUrl(base, team, client) : null;
+      },
+    },
+    tenderLinks: {
+      async create(tenderId, view) {
+        const { data, error } = await sb.rpc('create_tender_link', { team, tender: tenderId, view });
+        if (error) throw new Error(error.message);
+        if (typeof data !== 'string' || !data) throw new Error('No link came back.');
+        return data;
+      },
+      async list(tenderIds) {
+        if (!tenderIds.length) return [];
+        const { data, error } = await sb.from('tender_links').select('tender_id, created_at, expires_at, answer, answered_at, times_sent').eq('team_id', team).in('tender_id', tenderIds).order('created_at', { ascending: false });
+        if (error) throw new Error(error.message);
+        return (data ?? []).map(
+          (r): TenderLinkRow => ({
+            tenderId: r.tender_id as string,
+            createdAt: Date.parse(r.created_at as string),
+            expiresAt: Date.parse(r.expires_at as string),
+            ...(r.answer ? { answer: r.answer as 'accepted' | 'rejected' } : {}),
+            ...(r.answered_at ? { answeredAt: Date.parse(r.answered_at as string) } : {}),
+            timesSent: (r.times_sent as number) ?? 0,
+          }),
+        );
+      },
+      url: (token) => tenderLinkUrl(location.origin + location.pathname.replace(/[^/]*$/, ''), token),
+    },
+    team: {
+      async people() {
+        const { data, error } = await sb.rpc('team_people', { team });
+        if (error) throw new Error(error.message);
+        return readTeamPeople(data);
+      },
+      async invite(x) {
+        const errs = inviteErrors(x);
+        if (errs.length) throw new Error(errs.join(' '));
+        // the Edge Function checks the admin by calling invite_person as them, then sends Supabase Auth's invitation
+        const { data, error } = await sb.functions.invoke('team', { body: { team, email: x.email.trim().toLowerCase(), role: x.role ?? null, clientId: x.clientId ?? null, redirectTo: location.origin + location.pathname } });
+        if (error) {
+          const ctx = (error as { context?: Response }).context;
+          let reason = '';
+          try {
+            reason = ((await ctx?.json()) as { reason?: string })?.reason ?? '';
+          } catch {
+            /* no body */
+          }
+          throw new Error(reason || (/not found|404|Failed to send/i.test(error.message) ? 'Inviting by email needs the team function deployed (README "Team").' : error.message));
+        }
+        const r = (data as { result?: string } | null)?.result;
+        if (r !== 'added' && r !== 'invited') throw new Error('No answer came back.');
+        return r;
+      },
+      async setRole(userId, role) {
+        const { error } = await sb.rpc('set_member_role', { team, member: userId, role });
+        if (error) throw new Error(error.message);
+      },
+      async remove(userId) {
+        const { error } = await sb.rpc('remove_person', { team, person: userId });
+        if (error) throw new Error(error.message);
+      },
+      async cancelInvite(email) {
+        const { error } = await sb.rpc('cancel_invite', { team, email });
+        if (error) throw new Error(error.message);
       },
     },
     alerts: {

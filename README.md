@@ -66,6 +66,7 @@ otherwise.
 | Area | What it does |
 |---|---|
 | Disruption radar | Finds port congestion, customs outages, rolled sailings and slipping carriers from network signals |
+| Weather warned ahead | Weather warnings (heavy rain, flood, cyclone, fog, heat) typed in or imported from a sheet, matched to the lanes and the shipments due through them days ahead, shown on the radar apart from measured delay and run in the twin's stress test with the delay assumption stated; no weather feed is connected yet |
 | Digital twin | Learns delay behaviour from the log and runs Monte Carlo futures for what-if scenarios, a stress test and changes to the network; a scenario room turns a disruption described in your own words into settings you check, then shows the impact with ranges and the recovery moves the ops room would make, and keeps saved runs to compare |
 | Network design | Searches the layout of ports, airports and DCs, and the route each flow takes, for the lowest yearly cost within service and carbon limits, and sets the best few beside today's: cost (internal), on time and CO2e, with the assumptions |
 | Ops room | Five AI agents build a costed recovery plan within capacity limits; decision intelligence compares checking a prerequisite with committing now, accounting for inaccurate or missing replies and showing where the decision changes. A person approves the plan. Approvals share one budget across batches, and each incident is reviewed afterwards. A kind of move can earn the right to be ordered alone, but only below a limit an admin sets, which starts at zero; the header shows it on every screen while it is on, and each move ordered alone is listed |
@@ -110,7 +111,7 @@ otherwise.
 
 | Area | What it does |
 |---|---|
-| Freight audit | Carrier invoices matched to contract rates and to what happened; disputes with their evidence. A rate card can carry a fuel clause on the weekly diesel price (typed in or imported from a sheet) and a catalogue of extras (detention from dock gate times, loading, unloading, extra stops, toll); a charge outside them is flagged with what the card allows, and a client contract can pass approved charges through to the client invoice |
+| Freight audit | Carrier invoices matched to contract rates and to what happened; disputes with their evidence. A rate card can carry a fuel clause on the weekly diesel price (typed in or imported from a sheet) and a catalogue of extras (detention from dock gate times, loading, unloading, extra stops, toll); a charge outside them is flagged with what the card allows, and a client contract can pass approved charges through to the client invoice. The sandbox comes with made-up rate cards and diesel prices to practise on |
 | Contract reader | A carrier contract read into rate cards, each term tied to its passage, approved by a person |
 | Demurrage and detention | The free-time clock on every container, and what it will cost if nothing changes |
 | Client billing | Client rates per lane, invoices and credit notes a person approves; margin stays internal |
@@ -263,7 +264,28 @@ Setting up the hosted project (owner, once):
    create the team in the SQL editor:
    `insert into teams (name) values ('Your team') returning id;` followed by
    `insert into memberships (team_id, user_id, role) values ('<team id>', '<your user id>', 'admin');`.
-   Add others the same way, as `viewer` or `contributor`.
+   Add everyone else from the app (Team, below).
+
+### Team
+
+An admin runs the team from Sim & data → Team (#377, migration `…_team_admin`): the members and client users
+with role, client and last sign-in; invite by email as a viewer, contributor or admin, or as a client user for
+one client; change a role; remove someone; cancel an invitation still waiting.
+
+- Someone who already has an account joins at once (`invite_person`). Someone new gets Supabase Auth's own
+  invitation email, sent by the `team` Edge Function (`server/team`), which first calls `invite_person` as the
+  admin, so the database decides who may invite; the service-role key stays in Supabase. The account the
+  invitation makes joins the team with the role given (trigger `claim_team_invites`). Deploy the function with
+  `pnpm deploy:worker`; until it is deployed, inviting someone new says so, and adding someone with an account
+  still works. The email comes from Supabase's built-in sender, which allows only a few emails an hour.
+- A team always keeps an admin: anyone signed in is refused when removing or demoting the last one, whether
+  through the panel or the table (`keep_last_admin`).
+- Every change to `memberships`, `client_members` and `team_invites` is an event in the team's live log
+  (`TEAM_MEMBER_SET`, `TEAM_MEMBER_REMOVED`, `CLIENT_USER_SET`, `CLIENT_USER_REMOVED`, `TEAM_INVITED`,
+  `TEAM_INVITE_CANCELLED`, `kernel/team.ts`), written by triggers whoever made the change, a restore included.
+  The panel lists the latest. Member and client-user events name the person by user id only (every member can
+  read the log); invitation events carry the address the invitation went to.
+- The Claude artifact shows none of this: identity comes from Claude there.
 
 ### Client organisations (for the portal)
 
@@ -278,8 +300,7 @@ client user goes in `client_members` instead (one client per person per team), a
 - Each shipment's client comes from its `SHIPMENT_CREATED` (`shipment_clients`). An event stored before its
   shipment's creation is not copied; `select rebuild_client_events('<team id>');` fills in what a team's copy is missing (it only adds, never deletes).
 - A failure in the copy never blocks an event from being stored; it is logged as a warning.
-- Add a client user: invite them under Authentication, then
-  `insert into client_members (team_id, user_id, client_id) values ('<team id>', '<user id>', 'KES');`.
+- Add a client user from Team (above), as a client user for their client.
   Team members can read every client's copy, to preview what a client sees.
 - The Claude artifact's shared store has no such separation: the portal runs only on Supabase.
 
@@ -305,6 +326,23 @@ database functions that fix the client to their own. It shows no cost or margin,
 clients, and never shows practice data. Place names come from the built-in reference list plus the team's own places on its lanes, and on time uses
 each mode's grace without the team's own SLA changes or orders' required dates, which a client cannot read. A
 person in both `memberships` and `client_members` gets the app, not the portal.
+
+### Carrier tender links
+
+A sent tender can be answered by the carrier without an account (#381, migration `…_tender_links`). On a sent
+tender in Orders, a contributor makes a link (`create_tender_link`) and sends it however they like; the page is
+`tender.html#t=<token>`, built with the app. The database keeps only a hash of the token.
+
+- The carrier sees only what the link was made with, cut to an allowlist in the database: the route, times, pieces,
+  weight, volume and equipment, plus the rate and expiry from the tender itself. No client name, margin or other
+  carrier's bid.
+- It answers once: accept (with the vehicle and the driver's phone, both optional) or decline with a reason. The
+  answer is a `TENDER_RESPONSE` in the live log with source `link`, so the tender shows it like any other reply.
+  A link stops working when the tender expires, is withdrawn or is answered another way.
+- After accepting a load that is booked, the carrier can send pickup and delivery times from the same link for
+  30 days (at most 10 sends). They arrive in Intake as candidates for a person to accept, never as recorded
+  milestones.
+- All of it is database functions the anonymous role may call with the token, so no Edge Function is involved.
 
 ## Claude API proxy
 
