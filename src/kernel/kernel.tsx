@@ -49,6 +49,7 @@ import { runModule } from './sandbox';
 import { predict as predictLearned, projectLearned } from './learneta';
 import type { RuleHit } from './rules';
 import { sources } from './sources';
+import { applyFactors } from './carbonfactors';
 import { applyReference, type Client, type CustomRef, type Location, type Party } from './ref';
 import { applyLanes, laneById, laneErrors, laneServes, type Lane } from './lanes';
 import { creditErrors, draftInvoice, projectBilling, revenueFor, type BillRow, type ClientInvoiceState, type ClientRate, type InvoiceLineOut } from './billing';
@@ -520,6 +521,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   // team master data is folded into the reference lists before anything is projected from them
   const [customRef, slaLog] = useMemo(() => {
     const c = projectReference(events);
+    applyFactors(events);
     applyReference(c, workspace === 'sandbox');
     applyLanes(c.lanes, workspace === 'sandbox'); // the lane book: sample lanes in the sandbox, only the team's in live (#370)
     return [c, applySla(events)] as const; // team SLA changes too, before anything reads the thresholds
