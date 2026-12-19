@@ -116,7 +116,7 @@ otherwise.
 | Claims desk | Loss and damage claims against carriers, with Indian and international number grouping for amounts, evidence and separate notice and filing warnings sorted by the earliest outstanding deadline |
 | Landed cost and duties | Freight, insurance, duty and tax per shipment and per unit |
 | Cost to serve | What each client, lane, mode and carrier really earns |
-| Payables and cash | What is owed to carriers and by clients, payment runs a person approves, ageing, cash by week |
+| Payables and cash | What is owed to carriers and by clients, payment runs a person approves, ageing, cash by week. TDS on carrier payments (section 194C) from each carrier's PAN and transporter declaration: runs show gross, TDS and net, and a quarterly summary per carrier exports to Excel |
 | Value delivered | What the 4PL saved or recovered for a client, measured and estimated kept apart |
 
 ### Clients and compliance
