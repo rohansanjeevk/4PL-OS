@@ -30,7 +30,7 @@ import type { Mode } from './types';
 
 const D = 24 * 3600_000;
 // clients, parties and sites are the team's reference data (#371); readers in refsheets.ts
-export type SheetKind = 'orders' | 'rates' | 'scores' | 'clients' | 'parties' | 'sites' | 'lanes' | 'diesel' | 'weather';
+export type SheetKind = 'orders' | 'rates' | 'scores' | 'clients' | 'parties' | 'sites' | 'lanes' | 'diesel' | 'weather' | 'tolls';
 export interface Field {
   key: string;
   label: string;
@@ -143,6 +143,19 @@ export const SHEET_KINDS: Record<SheetKind, { label: string; fields: Field[] }> 
     fields: [
       { key: 'week', label: 'Week', required: true, aliases: ['week', 'week of', 'week starting', 'date', 'from', 'effective', 'effective date'], hint: 'any date in the week; a week starts on Monday' },
       { key: 'price', label: 'Diesel ₹ per litre', required: true, aliases: ['diesel', 'price', 'diesel price', 'rate', 'inr per litre', 'rs per litre', 'diesel inr', 'hsd'] },
+      { key: 'place', label: 'Place', aliases: ['place', 'site', 'city', 'location', 'region', 'depot'], hint: 'optional (#407): a place’s own price for the should-cost estimate; leave out for the price the fuel clauses use' },
+    ],
+  },
+  // tolls per lane and truck for the should-cost estimate (#407); reader in shouldcost.ts
+  tolls: {
+    label: 'Tolls',
+    fields: [
+      { key: 'from', label: 'From', required: true, aliases: ['from', 'origin', 'start', 'pickup'] },
+      { key: 'to', label: 'To', required: true, aliases: ['to', 'destination', 'end', 'delivery'] },
+      { key: 'truck', label: 'Truck', required: true, aliases: ['truck', 'truck type', 'vehicle', 'vehicle type', 'class', 'vehicle class', 'equipment'], hint: 'Tata 407, 20 ft SXL or 32 ft MXL' },
+      { key: 'toll', label: 'Toll ₹ a trip', required: true, aliases: ['toll', 'tolls', 'toll inr', 'toll a trip', 'toll per trip', 'total toll', 'amount'] },
+      { key: 'plazas', label: 'Plazas', aliases: ['plazas', 'toll plazas', 'number of plazas', 'plaza count'] },
+      { key: 'checked', label: 'Checked on', required: true, aliases: ['checked', 'checked on', 'date', 'as of', 'date checked', 'effective'], hint: 'the day the fees were looked up' },
     ],
   },
   // weather warnings on road and port lanes (#418); reader in weathersheet.ts

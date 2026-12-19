@@ -112,6 +112,7 @@ otherwise.
 | Area | What it does |
 |---|---|
 | Freight audit | Carrier invoices matched to contract rates and to what happened; disputes with their evidence. A rate card can carry a fuel clause on the weekly diesel price (typed in or imported from a sheet) and a catalogue of extras (detention from dock gate times, loading, unloading, extra stops, toll); a charge outside them is flagged with what the card allows, and a client contract can pass approved charges through to the client invoice. A dispute comes as a pack: for each flagged line the contract passage the contract reader tied to the charge, the rate card version, the gate or milestone times that decide it and the driver's proof of delivery, with what the OS does not hold listed as missing; the letter quotes each passage exactly (Claude may reword it, the rule-based letter needs no AI), prints to PDF or downloads as files to send yourself, and is recorded on the dispute. The sandbox comes with made-up rate cards and diesel prices to practise on |
+| Should-cost per lane | What a truck trip ought to cost from fuel (the same diesel price as the fuel clauses, or a place's own), tolls entered per lane and truck, the driver's days, maintenance and tyres, the empty return and the transporter's margin; every input is a default an admin can change, shown beside road rate cards and tender bids as an estimate with the gap and its main driver, internal only |
 | Contract reader | A carrier contract read into rate cards, each term tied to its passage, approved by a person |
 | Demurrage and detention | The free-time clock on every container, and what it will cost if nothing changes |
 | Client billing | Client rates per lane, invoices and credit notes a person approves; margin stays internal |
@@ -337,13 +338,28 @@ tender in Orders, a contributor makes a link (`create_tender_link`) and sends it
 - The carrier sees only what the link was made with, cut to an allowlist in the database: the route, times, pieces,
   weight, volume and equipment, plus the rate and expiry from the tender itself. No client name, margin or other
   carrier's bid.
-- It answers once: accept (with the vehicle and the driver's phone, both optional) or decline with a reason. The
+- It answers once: accept, with the vehicle and the driver's phone, or decline with a reason. The
   answer is a `TENDER_RESPONSE` in the live log with source `link`, so the tender shows it like any other reply.
   A link stops working when the tender expires, is withdrawn or is answered another way.
 - After accepting a load that is booked, the carrier can send pickup and delivery times from the same link for
   30 days (at most 10 sends). They arrive in Intake as candidates for a person to accept, never as recorded
   milestones.
 - All of it is database functions the anonymous role may call with the token, so no Edge Function is involved.
+
+### Tracking links for a consignee
+
+A live shipment can be followed by its consignee without an account (#382, migration `…_tracking_links`). In the
+shipment's detail (contributors and admins) or in the client portal (the shipment's own client), **Tracking link**
+makes a link to `track.html#t=<token>`; the sender passes it on. The database keeps only a hash of the token.
+
+- The page shows that one shipment: status, latest and next step, expected arrival with its range, and whether proof
+  of delivery came in. It reads the client-safe copy (`client_events`) through `tracking_link_view`, narrowed again:
+  no client, PO number, order lines or carrier, and no other shipment.
+- The arrival range is the app's own (kernel/conformal.ts). The consignee cannot read past deliveries, so the bands
+  for the shipment's mode are stored with the link when it is made: the team's from the whole log, a client's from
+  its own deliveries.
+- A link works until the date its maker picks, or until 30 days after delivery; the maker can turn it off.
+- No Edge Function: one database function the anonymous role may call with the token.
 
 ## Claude API proxy
 

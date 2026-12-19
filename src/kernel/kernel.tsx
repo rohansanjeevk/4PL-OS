@@ -84,6 +84,7 @@ export interface KernelApi {
   team?: Backend['team'];
   /** carrier tender links (#381): Supabase only */
   tenderLinks?: Backend['tenderLinks'];
+  trackingLinks?: Backend['trackingLinks'];
   canWrite: boolean;
   now: number;
   events: KernelEvent[];
@@ -1804,6 +1805,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     feedKeys: backend?.feedKeys,
     team: backend?.team,
     tenderLinks: backend?.tenderLinks,
+    trackingLinks: backend?.trackingLinks,
     canWrite: role !== 'viewer',
     now,
     events,
