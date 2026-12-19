@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Security and certification evidence pack (#487, part 2) (2026-12-19, cloud)
+
+`docs/security/` holds the security overview, a data map, the sub-processor list, a control matrix mapping SOC 2 criteria and ISO 27001 Annex A to what exists in the repo, draft policies (access control, incident response, vulnerability management, change management, secure development, backup and recovery, vendors, retention, acceptable use), a DPDP data processing agreement and privacy notice marked as drafts for a lawyer, answers to a typical security questionnaire, a certification roadmap that lists what needs an outside auditor, a penetration tester or the owner, and a note of the December security testing. Every control cites the file that implements it; anything unchecked is marked "to confirm".
+
 ## Item custody records (#422)
 
 Shipment → Documents → Item custody shows each leg, proof references, missing evidence, sensor readings and estimated emissions for the shipment carrying the selected line. Save a client JSON or print to PDF. Admins can verify a separate auditor bundle against that client copy using the existing log checker.
