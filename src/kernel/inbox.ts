@@ -2,8 +2,11 @@
 // signed-in person's own `notifications` rows, read through the Supabase seam (`Backend.alerts.myAlerts`), which
 // row-level security keeps to their own rows; the worker writes rows only for contributors and admins. Whether an
 // item has been read is kept in this browser, per person, so the inbox needs no table of its own.
-// An item has a kind, so other things meant for a person (a mention in a note, #379) can join the same list.
+// An item has a kind, so other things meant for a person join the same list: a note that mentions them (#379, #408)
+// is an item until they open it. Its read state is the NOTE_OPENED event in the log, not this browser's set, so the
+// bell and My work always agree.
 import { ALERT_STATUS, type MyAlert } from './alertsettings';
+import type { Note } from './notes';
 
 export type InboxKind = 'plan' | 'mention';
 export const INBOX_KIND_LABEL: Record<InboxKind, string> = { plan: 'Ops plan', mention: 'Mention' };
@@ -16,7 +19,7 @@ export interface InboxItem {
   at: number;
   /** how the alert went out, in words, or null when the kind has no delivery */
   status: string | null;
-  /** what the item opens: the plan id for a plan */
+  /** what the item opens: the plan id for a plan, the note id for a mention */
   ref: string;
 }
 
@@ -33,6 +36,39 @@ export function fromAlerts(alerts: MyAlert[]): InboxItem[] {
     out.push({ key: `plan:${a.id}`, kind: 'plan', subject: a.subject, at: a.createdAt, status: ALERT_STATUS[a.status] ?? a.status, ref: a.ref });
   }
   return newestFirst(out);
+}
+
+/** How long a mention's subject may run before it is cut. */
+export const MENTION_SUBJECT_MAX = 140;
+
+/** Notes that mention a person and they have not opened (`mentionsFor(notes, me, { unopened: true })`) as inbox items.
+ *  `who` names the author and `on` says what the note is on. Every one is unread until it is opened. */
+export function fromMentions(notes: Note[], who: (id: string) => string, on: (n: Note) => string): InboxItem[] {
+  return newestFirst(
+    notes.map((n) => {
+      const text = n.text.replace(/\s+/g, ' ').trim();
+      const head = `${who(n.by)} mentioned you on ${on(n)}: `;
+      const room = Math.max(20, MENTION_SUBJECT_MAX - head.length);
+      return { key: `mention:${n.id}`, kind: 'mention' as const, subject: head + (text.length > room ? `${text.slice(0, room - 1)}…` : text), at: n.editedAt ?? n.at, status: null, ref: n.id };
+    }),
+  );
+}
+
+/** The bell's list: the person's alerts (null while they load) and their unopened mentions, newest first. Null only
+ *  while the alerts load and there is no mention to show yet. */
+export function inboxItems(alerts: InboxItem[] | null, mentions: InboxItem[]): InboxItem[] | null {
+  if (!alerts && !mentions.length) return null;
+  return newestFirst([...(alerts ?? []), ...mentions]);
+}
+
+/** Marking items read splits by kind: plans go into this browser's read set; mentions become NOTE_OPENED events,
+ *  so they are left out of the set and their note ids returned. */
+export function splitRead(keys: string[]): { browser: string[]; notes: string[] } {
+  const browser: string[] = [];
+  const notes: string[] = [];
+  for (const k of keys) if (k.startsWith('mention:')) notes.push(k.slice('mention:'.length));
+  else browser.push(k);
+  return { browser, notes };
 }
 
 /** Items of every kind in one list, newest first; a repeated key is kept once. */
