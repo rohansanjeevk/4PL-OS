@@ -6,6 +6,9 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 Two more testing jobs use the OpenRouter key's free requests. **Format mining** runs weekly: a free model proposes the headers real senders put on each of the 12 sheet kinds the OS imports, and rewrites shipping documents in other layouts. The OS's readers are scored against what each header or field was meant to be, and the misses go to one issue for a person to judge. **After-merge checks** run on each push to `main`: only the AI suites for the readers the merge touched, up to three times, compared with the nightly history. A failed must-hold check or a big drop opens an issue. A shared daily allowance keeps all the jobs under 500 of the 1,000 free requests a day, read from OpenRouter's own count, and a job past it skips without failing. Everything sent is invented. `tests/program/{budget,mine,mining,merge,aftermerge}.ts`; tests `tests/logic/freejobstest.ts`.
 
+## Narrated tours for every app, by role (#544) (2026-12-20, artifact)
+
+Published artifact version: `1797709583-ce48` (with #545, #566 and #543 part B). One short tour per app (17, in `ui/apptours.ts`), each opening the app, ringing the controls it talks about and saying what they are for in plain words, with glossary links. Eleven tours end by offering the matching Academy lesson (Tower, Shipments, Exceptions, Client updates, Twin, Ops room, Network, Sim & data, Orders, Audit, Analytics); the rest offer the Academy. "Start here" (in the guided demo and at the top of the Academy) asks the person's role, operations, finance, management or admin, and orders the app tours, the tours by area and the Academy's tracks for it (`kernel/tourroles.ts`). The choice is a new event, `TOUR_ROLE_SET`, with a copy in this browser for viewers. The Academy lists the app tours and opens the guide at any of them. Tests: `tests/logic/apptourstest.ts` (every screen in `screens.tsx` has a tour, every target and tab is in that app's code, glossary links, role order) and `tests/browser/apptours.spec.ts` (walks every app tour).
 ## Nightly test program: request budget for the paid-up key (2026-12-20, code)
 
 The OpenRouter key has bought credit, so free models allow it 1,000 requests a day, not 50. The nightly budget goes from 30 to 100 requests (most 200), and the job limit from 45 to 60 minutes (#530 item 3). The OpenRouter check workflow now also prints the key's `free_model_daily_requests` (used, limit, remaining) and never the key. Free models stay on testing only.
@@ -33,7 +36,10 @@ delivered truck with the driver's proof, a container being discharged, an air ex
 lading read, a container past its free days), all simulated, deterministic and dated before the lesson starts.
 Seventeen glossary terms (`kernel/lessons/opsterms.ts`); the glossary is now listed in alphabetical order. The
 escalation dialog shows its To, Subject and Body fields from the start, so the email can be written by hand when
-Claude is not available. Tests: `tests/logic/academyopstest.ts`; `tests/browser/academyops.spec.ts` completes every
+Claude is not available. The app tours (#544) now end with these lessons where they fit: My work (handle the worst
+first), Globe and Radar (weather warned on a lane), Intake (read an air waybill), Twin (ask the twin “what if”), Ops room
+(approve an ops room plan) and Orders (client orders); Evolution has no matching lesson yet. In "Start here", the three tracks come first for operations, and "Control tower" no longer counts
+as an admin track (`TRACK_HINTS` in `kernel/tourroles.ts`). Tests: `tests/logic/academyopstest.ts`; `tests/browser/academyops.spec.ts` completes every
 lesson of the three tracks by following its steps.
 ## Recovery ledger and gainshare (#566) (2026-12-20, artifact session)
 
