@@ -29,6 +29,7 @@ const D = 864e5;
 const H = 36e5;
 export const MIN_COVER_D = 14;
 export const TARGET_COVER_D = 30;
+const TARGET_COVER_DEFAULT = TARGET_COVER_D;
 export const HORIZON_D = 90;
 export const CAPACITY_WINDOW_D = 14;
 
@@ -283,11 +284,12 @@ export function projectInventory(events: KernelEvent[], ships: Iterable<Shipment
   return { positions, actions: [...actions.values()].sort((a, b) => b.at - a.at), sites, hasSample };
 }
 
-/** What to move or order so that every item under 14 days of cover reaches 30: stock already held elsewhere first. */
-export function suggest(inv: Inventory, now: number): StockAction[] {
+/** The fixed rule: what to move or order so that every item under 14 days of cover (a setting) reaches 30 (a setting), stock already held elsewhere first. Weighing by cost is in transfercost.ts (#421). */
+export function suggest(inv: Inventory, now: number, cfg: { minCoverD: number; targetCoverD: number } = { minCoverD: MIN_COVER_D, targetCoverD: TARGET_COVER_D }): StockAction[] {
+  const { minCoverD: MIN_COVER_D, targetCoverD: TARGET_COVER_D } = cfg; // kept as settings (#421)
   const out: StockAction[] = [];
   const day = new Date(now).toISOString().slice(0, 10); // an idea keeps its id for the day, so approving it twice is refused
-  const spare = spareStock(inv.positions);
+  const spare = spareStock(inv.positions, TARGET_COVER_D);
   for (const p of inv.positions) {
     if (p.daily == null || p.daily <= 0 || p.outInD == null || p.outInD >= MIN_COVER_D || p.state === 'recount') continue;
     const within = p.inbound.filter((x) => (x.at - now) / D <= TARGET_COVER_D).reduce((a, x) => a + x.qty, 0);
@@ -384,7 +386,7 @@ export function sampleStock(ships: Iterable<ShipmentState>, now: number, seed = 
   ];
 }
 
-function spareStock(positions: readonly Position[]) {
+function spareStock(positions: readonly Position[], TARGET_COVER_D = TARGET_COVER_DEFAULT) {
   // what each possible source can spare: beyond 30 days of its own use and anything already promised
   const spare = new Map<string, number>();
   for (const p of positions) {
