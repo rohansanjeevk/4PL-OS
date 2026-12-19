@@ -8,6 +8,7 @@ import { Dnd } from './Dnd';
 import { ContractReader } from './ContractReader';
 import { Claims } from './Claims';
 import { CardTermsEditor, CardTermsText, DieselPrices } from './CardTerms';
+import { CardMarketLine, InvoiceMarketNotes } from './MarketBeside';
 import { peekFocus } from './noteopen';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
@@ -412,6 +413,7 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
             ))}
           </tbody>
         </table>
+        <InvoiceMarketNotes inv={inv} />
         {inv.dispute && (
           <div className="m-4 rounded-[4px] border border-line bg-panel p-3 text-[12.5px]">
             <div className="font-medium">
@@ -868,6 +870,7 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
               {money(v, c.ccy)} <span className="text-muted">{t === '*' ? `per ${c.basis}` : `per ${t}`}</span>
             </div>
           ))}
+          <CardMarketLine c={c} />
         </td>
         <td className="tnum px-2 py-1.5 text-muted">
           {c.charges.map((x) => (

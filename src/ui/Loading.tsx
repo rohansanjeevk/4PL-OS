@@ -5,6 +5,8 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, LOC, PARTY } from '@/kernel/ref';
 import { BOX_LABEL, chooseBox, type BoxChoice } from '@/kernel/boxchoice';
+import { BoxMarketLine } from './MarketBeside';
+import type { CardState } from '@/kernel/audit';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { findConsolidations, type Candidate } from '@/kernel/consolidate';
 import { combineFit, fillOf, planPacking, type FitCheck, type PackingPlan, type Spread, type UnitPlan } from '@/kernel/loading';
@@ -119,6 +121,8 @@ function LoadPlanView({ l, orders }: { l: LoadState; orders: OrderState[] }) {
   );
 }
 
+const boxCards = (cards: Iterable<CardState>, from: string, to: string, now: number) => [...cards].filter((c) => c.mode === 'ocean' && c.from === from && c.to === to && c.validFrom <= now && now <= c.validTo);
+
 // Container choice (#180): each option's cost from the contract rate cards, the cheapest that fits, and for a
 // load still being planned, a button that sets its equipment. A person chooses; nothing is set from here otherwise.
 function BoxChoicePanel({ orders, laneId, load }: { orders: OrderState[]; laneId: string; load?: LoadState }) {
@@ -200,6 +204,7 @@ function BoxChoicePanel({ orders, laneId, load }: { orders: OrderState[]; laneId
           </tbody>
         </table>
       </div>
+      <BoxMarketLine from={c.leg.from} to={c.leg.to} cards={boxCards(k.rateCards.values(), c.leg.from, c.leg.to, k.now)} />
       <p className="mt-1.5 text-[12px] text-muted">
         {c.note} Costs are contract rates in rupees; the box counts come from the packing plan, an estimate. LCL is charged by the revenue tonne and has no box to plan.{' '}
         {load ? (canSet ? 'Choosing an option sets the load’s equipment before it is tendered.' : load.status === 'Planning' && !k.canWrite ? 'Viewers cannot change a load.' : 'Tenders are out, so the equipment stays as priced.') : 'Nothing is planned from here: plan the group under Orders, then choose its container here.'}
