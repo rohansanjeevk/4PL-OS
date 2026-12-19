@@ -88,8 +88,8 @@ export interface Stop {
   destination: string;
   orderIds: string[];
 }
-/** Delivery stops: one per destination, the earliest required date first. Orders with no destination share one stop. */
-export function stopsOf(orders: StopOrder[]): Stop[] {
+/** Delivery stops: one per destination, the earliest required date first, or in a planned trip's order (#388). Orders with no destination share one stop. */
+export function stopsOf(orders: StopOrder[], order?: string[]): Stop[] {
   const by = new Map<string, { req: number; ids: string[] }>();
   for (const o of orders) {
     const d = o.destination ?? '';
@@ -98,7 +98,8 @@ export function stopsOf(orders: StopOrder[]): Stop[] {
     cur.ids.push(o.id);
     by.set(d, cur);
   }
-  return [...by.entries()].sort((a, b) => a[1].req - b[1].req || a[0].localeCompare(b[0])).map(([destination, v], i) => ({ n: i + 1, destination, orderIds: v.ids }));
+  const at = (d: string) => (order && order.includes(d) ? order.indexOf(d) : Infinity);
+  return [...by.entries()].sort((a, b) => at(a[0]) - at(b[0]) || a[1].req - b[1].req || a[0].localeCompare(b[0])).map(([destination, v], i) => ({ n: i + 1, destination, orderIds: v.ids }));
 }
 
 export function boxesOf(orders: StopOrder[], stops = stopsOf(orders)): Box[] {
@@ -328,8 +329,8 @@ function shiftFor(probe: UnitPlan, s: UnitSpec): number {
 }
 
 /** The 3D plan for some orders in an equipment type. Air and LCL have none, as in the column planner. */
-export function plan3d(orders: StopOrder[], eq: Equipment, maxUnits = 40): Plan3D {
-  const stops = stopsOf(orders);
+export function plan3d(orders: StopOrder[], eq: Equipment, maxUnits = 40, stopOrder?: string[]): Plan3D {
+  const stops = stopsOf(orders, stopOrder);
   const boxes = boxesOf(orders, stops);
   const groups = piecesOf(orders);
   const assumedSkus = [...new Set(groups.filter((g) => g.assumed).map((g) => g.sku))];
@@ -397,7 +398,7 @@ export function plan3d(orders: StopOrder[], eq: Equipment, maxUnits = 40): Plan3
   const left = unplaced.reduce((a, u) => a + u.n, 0);
   if (left) plan.checks.push({ level: 'stop', text: `${left} package${left === 1 ? '' : 's'} could not be placed` });
   plan.checks.push(n > planned ? { level: 'warn', text: `Packs into ${n} × ${s.type}, against ${planned} planned by volume and weight` } : { level: 'ok', text: n < planned ? `Packs into ${n} × ${s.type}, fewer than the ${planned} planned` : `Packs into the ${n} × ${s.type} planned` });
-  if (stops.length > 1) plan.checks.push({ level: 'ok', text: `${stops.length} delivery stops, taken in order of the earliest required date: the last stop’s goods go in first` });
+  if (stops.length > 1) plan.checks.push({ level: 'ok', text: `${stops.length} delivery stops, taken in ${stopOrder?.length ? 'the order of the approved trip' : 'order of the earliest required date'}: the last stop’s goods go in first` });
   const worst = planUnits.flatMap((u) => u.checks).filter((c) => c.level !== 'ok');
   plan.checks.push(...worst.map((c) => ({ ...c })));
   const broken = verify3d(plan);
@@ -455,9 +456,9 @@ const stops = (checks: Check[]) => checks.some((c) => c.level === 'stop');
 
 /** Both plans, and which one to load by: the 3D plan when it places everything in no more units and breaks no
  * rule; otherwise the column plan, which stays the baseline. */
-export function choosePlan(orders: StopOrder[], eq: Equipment): PlanChoice {
+export function choosePlan(orders: StopOrder[], eq: Equipment, stopOrder?: string[]): PlanChoice {
   const columns = planPacking(orders, eq);
-  const d3 = plan3d(orders, eq);
+  const d3 = plan3d(orders, eq, 40, stopOrder);
   const fill3d = volFill(d3.units);
   const fillColumns = volFill(columns.units);
   const floor3d = d3.units.reduce((a, u) => a + u.floorM, 0);

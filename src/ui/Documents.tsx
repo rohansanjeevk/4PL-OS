@@ -1,5 +1,6 @@
 import { landedCost } from '@/kernel/landed';
 import { CompliancePanel } from './Compliance';
+import { MadeDocs } from './MadeDocs';
 import { sources } from '@/kernel/sources';
 import { conv } from '@/kernel/audit';
 import { useRef, useState } from 'react';
@@ -33,6 +34,7 @@ export function Documents({ s, canWrite }: { s: ShipmentState; canWrite: boolean
         )}
       </div>
       {adding && <Attach s={s} onDone={() => setAdding(false)} />}
+      <MadeDocs s={s} canWrite={canWrite} />
       {mm.length > 0 && (
         <section>
           <h3 className="text-[12.5px] font-semibold">Differences</h3>
