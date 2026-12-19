@@ -23,6 +23,8 @@ export interface Backend {
     onDocs: (docs: RawDoc[], meta: { fromCache: boolean }) => void,
     /** `retrying`: the backend will load again by itself, so the error may clear without a reload. */
     onErr: (e: { code: string; message: string; retrying?: boolean }) => void,
+    /** Optional: how far a first load has got, in documents (the Supabase provider, when nothing is cached, #368). */
+    onProgress?: (fetched: number, total: number) => void,
   ): () => void;
   set(path: string, data: Record<string, unknown>): Promise<void>;
   del(path: string): Promise<void>;

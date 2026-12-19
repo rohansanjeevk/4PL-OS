@@ -14,6 +14,7 @@ import { KEY_RE, feedUrl, fromRow, newKeyErrors, type FeedKey } from '../feedkey
 import { inviteErrors, readTeamPeople } from '../team';
 import { tenderLinkUrl, type TenderLinkRow } from '../tenderlink';
 import { trackingLinkUrl, type LinkBands, type TrackingLinkRow } from '../tracklink';
+import { clearDocCache, idbCache, stamp, type CachedDoc, type DocCache } from './doccache';
 
 export interface SupabaseConfig {
   url: string;
@@ -200,16 +201,112 @@ export async function loadCollection(sb: SupabaseClient, team: string, collectio
   }
 }
 
+/** Ids per request when fetching documents by id. Event documents average about 21 KB of JSON (1,403 of them made
+ * 29 MB on Dec 19, 2026), so 40 is under 1 MB a request, well inside the 8-second time limit. */
+export const FETCH_CHUNK = 40;
+/** Requests in flight at once when fetching documents by id. */
+export const FETCH_PARALLEL = 4;
+/** Rows per request when listing a collection's ids (no document bodies, so a page is small). */
+export const LIST_PAGE = 1000;
+
+/** Which documents one collection holds and when each last changed (id to `stamp(updated_at)`), without their
+ * bodies: a short index range per page, however large the documents are. */
+export async function listCollection(sb: SupabaseClient, team: string, collection: string, page = LIST_PAGE): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  let after: string | null = null;
+  for (;;) {
+    let q = sb.from('docs').select('id, updated_at').eq('team_id', team).eq('collection', collection);
+    if (after !== null) q = q.gt('id', after);
+    const { data, error } = await q.order('id').limit(page);
+    if (error) throw storeError(error);
+    const rows = (data ?? []) as { id: string; updated_at: string }[];
+    for (const r of rows) out.set(r.id, stamp(r.updated_at));
+    // the server may cap a page below what was asked for: only an empty page ends the list for sure
+    if (!rows.length) return out;
+    after = rows[rows.length - 1].id;
+  }
+}
+
+/** The documents with these ids, a few requests at a time. A request that runs past the time limit is split in
+ * two and asked again. `onFetched` is told the running count as requests come back. */
+export async function fetchDocs(
+  sb: SupabaseClient,
+  team: string,
+  collection: string,
+  ids: string[],
+  onFetched?: (n: number) => void,
+  opts: { chunk?: number; parallel?: number } = {},
+): Promise<CachedDoc[]> {
+  const size = opts.chunk ?? FETCH_CHUNK;
+  const todo: string[][] = [];
+  for (let i = 0; i < ids.length; i += size) todo.push(ids.slice(i, i + size));
+  const out: CachedDoc[] = [];
+  let asked = 0;
+  const one = async (chunk: string[]): Promise<void> => {
+    const { data, error } = await sb.from('docs').select('id, data, updated_at').eq('team_id', team).eq('collection', collection).in('id', chunk);
+    if (error) {
+      if ((error as { code?: string }).code === STATEMENT_TIMEOUT && chunk.length > 1) {
+        const half = Math.ceil(chunk.length / 2);
+        await one(chunk.slice(0, half));
+        await one(chunk.slice(half));
+        return;
+      }
+      throw storeError(error);
+    }
+    for (const r of (data ?? []) as { id: string; data: Record<string, unknown>; updated_at: string }[]) out.push({ id: r.id, data: r.data, at: stamp(r.updated_at) });
+    asked += chunk.length;
+    onFetched?.(asked);
+  };
+  const worker = async () => {
+    for (let c = todo.shift(); c; c = todo.shift()) await one(c);
+  };
+  await Promise.all(Array.from({ length: Math.min(opts.parallel ?? FETCH_PARALLEL, todo.length) }, worker));
+  return out;
+}
+
+/** What one load changed: the documents to set and the ids that are gone from the store. */
+export interface SyncResult {
+  put: CachedDoc[];
+  gone: string[];
+  /** How many documents the store holds now. */
+  total: number;
+}
+
+/** Bring a copy of one collection up to date: list ids and change times, fetch only what is new or changed, and
+ * name what is gone. With an empty copy this is a full load, fetched in parallel. */
+export async function syncCollection(
+  sb: SupabaseClient,
+  team: string,
+  collection: string,
+  have: ReadonlyMap<string, { at: string }>,
+  onProgress?: (fetched: number, toFetch: number) => void,
+): Promise<SyncResult> {
+  const server = await listCollection(sb, team, collection);
+  const need: string[] = [];
+  for (const [id, at] of server) if (have.get(id)?.at !== at) need.push(id);
+  const gone: string[] = [];
+  for (const id of have.keys()) if (!server.has(id)) gone.push(id);
+  onProgress?.(0, need.length);
+  const put = need.length ? await fetchDocs(sb, team, collection, need, (n) => onProgress?.(n, need.length)) : [];
+  return { put, gone, total: server.size };
+}
+
 export interface SupabaseBackendOptions {
   /** How long to wait before the next load after a failed one (tests shorten it). */
   retryDelay?: (attempt: number) => number;
+  /** A copy of the team's documents in this browser (#368). Default: none. SignIn passes `idbCache(user:team)`. */
+  cache?: DocCache | null;
 }
+
+/** The browser copy for one signed-in person and team, or null where the browser has no IndexedDB. */
+export const browserCache = (userId: string, teamId: string) => idbCache(`${userId}:${teamId}`);
+export { clearDocCache };
 
 /** A Backend over the docs table, scoped to one team. */
 export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<Backend, 'identity' | 'signOut'> = {}, opts: SupabaseBackendOptions = {}): Backend {
   const team = m.teamId;
   const wait = opts.retryDelay ?? retryDelay;
-  const load = (collection: string) => loadCollection(sb, team, collection);
+  const cache = opts.cache ?? null;
 
   return {
     mode: 'shared',
@@ -371,9 +468,14 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
         return (data ?? []).map((r) => ({ id: r.id, kind: r.kind, ref: r.ref, subject: r.subject, status: r.status, createdAt: Date.parse(r.created_at), sendAfter: Date.parse(r.send_after), detail: r.detail }));
       },
     },
-    subscribe(collection, onDocs, onErr) {
-      let docs: Map<string, Record<string, unknown>> | null = null;
-      const early: { id: string; data?: Record<string, unknown> }[] = [];
+    subscribe(collection, onDocs, onErr, onProgress) {
+      // What the screen sees, with each document's change time. Null until the browser copy or the first load is in.
+      let docs: Map<string, { data: Record<string, unknown>; at: string }> | null = null;
+      // false while the screen shows the browser copy and the store has not yet confirmed it (#368)
+      let confirmed = false;
+      const early: { id: string; data?: Record<string, unknown>; at: string }[] = [];
+      // ids that live updates changed while a load was running: the load must not undo them
+      let touched: Set<string> | null = null;
       let timer: ReturnType<typeof setTimeout> | 0 = 0;
       let closed = false;
       const emit = () => {
@@ -382,53 +484,128 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
         timer = setTimeout(() => {
           timer = 0;
           if (closed || !docs) return;
-          const list: RawDoc[] = [...docs].map(([id, data]) => ({ id, data }));
+          const list: RawDoc[] = [...docs].map(([id, d]) => ({ id, data: d.data }));
           list.sort((a, b) => (a.id < b.id ? -1 : 1));
-          onDocs(list, { fromCache: false });
+          onDocs(list, { fromCache: !confirmed });
         }, 0);
       };
-      const apply = (c: { id: string; data?: Record<string, unknown> }) => {
+      // live changes go into the browser copy too, a burst at a time
+      let cachePut = new Map<string, CachedDoc>();
+      let cacheDel = new Set<string>();
+      let cacheTimer: ReturnType<typeof setTimeout> | 0 = 0;
+      const saveSoon = () => {
+        if (!cache || cacheTimer) return;
+        cacheTimer = setTimeout(() => {
+          cacheTimer = 0;
+          const put = [...cachePut.values()];
+          const del = [...cacheDel];
+          cachePut = new Map();
+          cacheDel = new Set();
+          void cache.write(collection, { put, del });
+        }, 1000);
+      };
+      const apply = (c: { id: string; data?: Record<string, unknown>; at: string }) => {
         if (!docs) return void early.push(c);
-        if (c.data) docs.set(c.id, c.data);
-        else docs.delete(c.id);
+        touched?.add(c.id);
+        if (c.data) {
+          docs.set(c.id, { data: c.data, at: c.at });
+          cachePut.set(c.id, { id: c.id, data: c.data, at: c.at });
+          cacheDel.delete(c.id);
+        } else {
+          docs.delete(c.id);
+          cacheDel.add(c.id);
+          cachePut.delete(c.id);
+        }
+        if (confirmed) saveSoon();
         emit();
       };
+      // Show the browser copy at once where there is one; the first load then fetches only what changed since.
+      // A copy that takes more than 3 seconds to read is skipped and the load goes ahead without it.
+      let copySaved = false;
+      const cached = cache
+        ? Promise.race([cache.read(collection), new Promise<null>((r) => setTimeout(() => r(null), 3000))]).then(
+            (list) => {
+              if (closed || docs || !list) return;
+              copySaved = true;
+              docs = new Map(list.map((d) => [d.id, { data: d.data, at: d.at }]));
+              for (const c of early.splice(0)) apply(c);
+              emit();
+            },
+            () => {},
+          )
+        : Promise.resolve();
       // Load at once so the screen is not kept waiting, then load again when Postgres confirms the live
-      // subscription: anything written between the first load and that moment is picked up then.
+      // subscription: anything written between the first load and that moment is picked up then. A load asked for
+      // while one runs waits for it and then runs once (it used to start over and throw the first one away), and
+      // after the first, a load fetches only documents that are new or changed.
       // A load that fails because the store did not answer or was busy is tried again after a growing wait
       // (#274); the kernel shows the error meanwhile and clears it when a load comes back.
-      let loads = 0;
+      let running = false;
+      let again = false;
       let failures = 0;
       let retry: ReturnType<typeof setTimeout> | 0 = 0;
       const refresh = () => {
         clearTimeout(retry);
         retry = 0;
-        const n = ++loads;
-        load(collection)
-          .then((d) => {
-            if (closed || n !== loads) return;
+        if (running) return void (again = true);
+        running = true;
+        again = false;
+        void cached
+          .then(async () => {
+            if (closed) return;
+            touched = new Set();
+            const have = new Map(docs ?? []);
+            const r = await syncCollection(sb, team, collection, have, confirmed || docs ? undefined : onProgress);
+            if (closed) return;
             failures = 0;
-            docs = d;
+            const t = touched;
+            touched = null;
+            if (!docs) docs = new Map();
+            for (const d of r.put) if (!t.has(d.id)) docs.set(d.id, { data: d.data, at: d.at });
+            for (const id of r.gone) if (!t.has(id)) docs.delete(id);
             for (const c of early.splice(0)) apply(c);
+            confirmed = true;
             emit();
+            if (cache) {
+              const put = r.put.filter((d) => !t.has(d.id));
+              const gone = r.gone.filter((id) => !t.has(id));
+              if (!copySaved) {
+                // the first full copy: everything the screen now holds, live changes included
+                clearTimeout(cacheTimer);
+                cacheTimer = 0;
+                cachePut = new Map();
+                cacheDel = new Set();
+                copySaved = true;
+                void cache.write(collection, { all: [...docs].map(([id, d]) => ({ id, data: d.data, at: d.at })) });
+              } else {
+                for (const d of put) cachePut.set(d.id, d);
+                for (const id of gone) cacheDel.add(id);
+                if (cachePut.size || cacheDel.size) saveSoon();
+              }
+            }
           })
           .catch((e) => {
-            if (closed || n !== loads) return;
+            touched = null;
+            if (closed) return;
             const err = storeError(e);
-            const again = retryable(err.code);
-            onErr({ ...err, retrying: again });
-            if (again) retry = setTimeout(refresh, wait(failures++));
+            const retryIt = retryable(err.code);
+            onErr({ ...err, retrying: retryIt });
+            if (retryIt) retry = setTimeout(refresh, wait(failures++));
+          })
+          .finally(() => {
+            running = false;
+            if (again && !closed && !retry) refresh();
           });
       };
       const channel = sb
         .channel(`docs:${team}:${collection}:${Math.random().toString(36).slice(2)}`)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'docs', filter: `team_id=eq.${team}` }, (p) => {
-          const row = (p.eventType === 'DELETE' ? p.old : p.new) as { collection?: string; id?: string; data?: Record<string, unknown>; team_id?: string };
+          const row = (p.eventType === 'DELETE' ? p.old : p.new) as { collection?: string; id?: string; data?: Record<string, unknown>; team_id?: string; updated_at?: string };
           if (!row?.id) return;
           // deletes arrive with the key only; the key includes the collection and the team
           if (row.team_id && row.team_id !== team) return;
           if (row.collection !== collection) return;
-          apply({ id: row.id, data: p.eventType === 'DELETE' ? undefined : row.data });
+          apply({ id: row.id, data: p.eventType === 'DELETE' ? undefined : row.data, at: stamp(row.updated_at) });
         })
         .on('system', {}, (p: { extension?: string; status?: string }) => {
           if (p?.extension === 'postgres_changes' && p.status === 'ok') refresh();
@@ -442,6 +619,11 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
         closed = true;
         clearTimeout(timer);
         clearTimeout(retry);
+        if (cacheTimer && cache) {
+          // keep the last burst of live changes
+          clearTimeout(cacheTimer);
+          void cache.write(collection, { put: [...cachePut.values()], del: [...cacheDel] });
+        }
         void sb.removeChannel(channel);
       };
     },

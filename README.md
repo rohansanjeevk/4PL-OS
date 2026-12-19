@@ -239,6 +239,9 @@ mode as before. The Claude artifact always uses its own shared store.
 - **Keys:** the project URL and the publishable (anon) key are public by design, and row-level security is
   what protects the data. The service-role key never goes into the browser, a build or this repository.
   The build refuses a key that looks secret.
+- **Fast start:** the app keeps a copy of the team's documents in the browser (IndexedDB, per person and team,
+  deleted on sign-out). A later visit shows the screen from it at once, then fetches only what changed; the
+  store stays the source of truth (#368).
 - **Previews:** only `main` is connected to the real project. Pull request previews stay in "This browser
   only" mode, because their code has not been reviewed.
 
