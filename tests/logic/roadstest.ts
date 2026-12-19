@@ -30,6 +30,14 @@ ok('a crossing mid-road is a junction', sharedMid.nodes.length === 4 && sharedMi
 // a junction left with two roads after snapping is contracted
 const chain = buildGraph([line('trunk', [21, 70], [21, 70.2]), line('trunk', [21, 70.2], [21, 70.4])]);
 ok('a two-road junction is contracted', chain.nodes.length === 2 && chain.edges.length === 1);
+// real roads have a point every 100 m or so, closer than the snap grid: the whole length must still count
+const dense = (la0: number, la1: number, lo: number, n: number) => line('trunk', ...Array.from({ length: n }, (_, i) => [la0 + ((la1 - la0) * i) / (n - 1), lo] as [number, number]));
+const one = buildGraph([dense(22, 22.1, 70, 100)], { minPiece: 1 });
+ok('a densely drawn road keeps its full length', one.edges.length === 1 && Math.abs(one.edges[0][2] - 11_120) < 100, `${one.edges.map((e) => Math.round(e[2]))} m`);
+// two carriageways 30 m apart, drawn densely: no edge comes out shorter than the straight line between its ends
+const twin = buildGraph([dense(23, 23.2, 70, 150), dense(23.2, 23, 70.0003, 170), line('primary', [23.1, 69.9], [23.1, 70.1])], { minPiece: 1 });
+const metresBetween = (e: number[]) => straightKm({ lat: twin.nodes[e[0]][0], lon: twin.nodes[e[0]][1] }, { lat: twin.nodes[e[1]][0], lon: twin.nodes[e[1]][1] }) * 1000;
+ok('no edge shorter than its straight line', twin.edges.every((e) => e[2] >= metresBetween(e) - 1));
 
 // format round trip
 const g = decodeRoads(encodeRoads(g0.nodes, g0.edges, { sourceDate: '2026-12-19' }));

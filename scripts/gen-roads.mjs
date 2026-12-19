@@ -37,7 +37,10 @@ export function buildGraph(features, { snap = 0.002, classes = CLASSES, minPiece
     if (c < 0) continue;
     const ks = g.coordinates.map(key);
     ways.push({ coords: g.coordinates, ks, c });
-    ks.forEach((k, i) => uses.set(k, (uses.get(k) ?? 0) + (i === 0 || i === ks.length - 1 ? 2 : 1)));
+    // a junction is a cell that two roads pass through, or a road end: count each cell once per road, or a road
+    // with several points in one cell would make a junction at every cell along it
+    const ends = new Set([ks[0], ks[ks.length - 1]]);
+    for (const k of new Set(ks)) uses.set(k, (uses.get(k) ?? 0) + (ends.has(k) ? 2 : 1));
   }
   // junction ids, with a representative coordinate (the first seen)
   const id = new Map();
@@ -61,11 +64,15 @@ export function buildGraph(features, { snap = 0.002, classes = CLASSES, minPiece
       if (!last && (uses.get(w.ks[i]) ?? 0) < 2) continue;
       const u = nodeOf(w.ks[start], w.coords[start]),
         v = nodeOf(w.ks[i], w.coords[i]);
-      if (u !== v) {
-        const k = u < v ? `${u}-${v}` : `${v}-${u}`;
-        const prev = best.get(k);
-        if (!prev || acc < prev[2]) best.set(k, [u, v, acc, Math.min(w.c, prev?.[3] ?? 99)]);
-      }
+      // points in the same snap cell are one junction: keep measuring until the road reaches another one, so
+      // the length between them is not dropped
+      if (u === v) continue;
+      const k = u < v ? `${u}-${v}` : `${v}-${u}`;
+      const prev = best.get(k);
+      // never shorter than the straight line between the two junctions: a road can enter and leave a snap cell
+      // anywhere in it, so the length along the road alone can undercount
+      const m = Math.max(acc, metres([pos[u][1], pos[u][0]], [pos[v][1], pos[v][0]]));
+      if (!prev || m < prev[2]) best.set(k, [u, v, m, Math.min(w.c, prev?.[3] ?? 99)]);
       start = i;
       acc = 0;
     }
