@@ -602,7 +602,9 @@ portal, tracking links or anything else a client sees (the portal reads an allow
   (`NEWS_SIGNAL`, at most 40 per team per scan), how many articles mentioned each place and carrier per day
   against all GDELT coverage that day (`NEWS_ATTENTION`, so a busy news day everywhere is not a spike), and
   each scan's window and bytes (`NEWS_SCAN`). `kernel/worldnews.ts` reads them back: attention spikes against a
-  place's own baseline, stories grouped by rules, news tone per carrier. Nothing on screen yet.
+  place's own baseline, stories grouped by rules, news tone per carrier. The Globe shows them as **World pulse**
+  (#534): a marker and beam on each place in the news, its stories with their sources, and carrier tone; a switch
+  turns the layer off.
 - **What it costs:** BigQuery bills by columns read, not rows matched, so there is **one scan per run for every
   team**, on lean columns, every 6 hours. Each scan is dry-run first; it does not run if the estimate is over
   the per-scan cap or would take the month over its cap, and the real query carries `maximumBytesBilled`, so

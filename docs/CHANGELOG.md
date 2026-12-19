@@ -16,6 +16,9 @@ Node and the browser. Places the network does not cover keep the straight line Ã
 electric truck planner and the emissions method say which applies. Simulated figures on Indian road lanes change with
 the longer, real distances. Test `roadkmtest.ts`.
 
+## World pulse: GDELT news on the Globe (#534) (2026-12-19, code)
+
+The Globe gains a **World pulse** layer: each place with GDELT matches in the last 7 days gets a turning reticle and a light beam (taller with more news, faster and brighter on an attention spike). Pulsing rings stay for radar incidents. The radar panel lists the places, their stories (grouped by rules, with sources and links, marked as leads to check) and news tone per carrier. A switch turns the layer off. Still when motion is reduced. In the sandbox it says the news is real and the places are practice data. Internal only. `ui/GlobeNews.tsx`, `newsByPlace`, scene `setNews`; tests `gdelttest.ts`, `worldpulse.spec.ts`.
 ## Real GDELT matches in the sandbox (#532) (2026-12-19, code)
 
 The worker's GDELT scan also watches each team's sandbox network: the simulator's built-in sample places and carriers. The real matches go into the sandbox (events without `ws`). The scan record stays in the live log, so the 6-hour cadence and the monthly cap hold for a team with no live network yet. The news is real; only the watch list is sample data. No extra bytes. `GDELT_SANDBOX=off` turns it off. No screen yet. Needs a worker redeploy.
