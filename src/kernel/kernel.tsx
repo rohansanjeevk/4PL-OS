@@ -54,6 +54,7 @@ import { computeRadar, ObsIndex, radarHits as radarHitsOf, radarRaisedAt, type R
 import { LIVE_WORLD, type Overlay, type Shock } from './world';
 import { boxes, dndHits, projectReturns, DEFAULT_TERMS, type Box, type Terms } from './dnd';
 import { unitsFor } from './audit';
+import { mentionable, mentionsFor, noteAggregate, noteErrors, NOTE_SHIPMENT, peopleFromLog, projectNotes, type Note, type NoteTarget, type Person } from './notes';
 import { accruals, matchInvoices, projectAudit, type AccrualRow, type CardState, type Invoice, type InvoiceState, type LegContract, type RateCard } from './audit';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -178,6 +179,20 @@ export interface KernelApi {
   markHandoverRead: (id: string) => Promise<void>;
   watching: Set<string>;
   setWatch: (shipmentId: string, on: boolean) => Promise<void>;
+  /** notes on shipments, exceptions and claims (#379), by note id; internal, never shown to a client */
+  notes: Map<string, Note>;
+  /** people a note can mention: the team's members (Supabase) or, without a roster, those seen in the log; never me */
+  mentionCandidates: Person[];
+  /** where the mention list comes from: the team's memberships, or the people seen acting in the log */
+  peopleFrom: 'team' | 'log';
+  /** notes that mention me and I have not opened, newest first (`mentionsFor` in notes.ts) */
+  myMentions: Note[];
+  /** add a note; refused with the reasons when `noteErrors` finds any. Returns the note id. */
+  addNote: (target: NoteTarget, text: string, mentions: string[]) => Promise<string>;
+  /** a new version of my own note; the earlier text stays in its history */
+  editNote: (noteId: string, text: string, mentions: string[]) => Promise<void>;
+  /** I have seen a note that mentions me: it leaves My work */
+  openNote: (noteId: string) => Promise<void>;
   /** register a shipment by hand: no simulator, no invented references */
   /** demurrage and detention clocks for every ocean container leg, most avoidable cost first */
   dnd: Box[];
@@ -319,6 +334,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     }
   }, []);
   const [names, setNames] = useState<Record<string, string>>({});
+  const [members, setMembers] = useState<Person[] | null>(null);
   const [autoSim, setAutoSimState] = useState(ls.get('fourpl.autoSim') !== '0');
   const [lastTick, setLastTick] = useState<number | null>(null);
   const [workspace, setWorkspaceState] = useState<Workspace>(ls.get('fourpl.ws') === 'live' ? 'live' : 'sandbox');
@@ -376,6 +392,16 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
         } catch {
           /* identity optional */
         }
+        if (b.members)
+          b.members()
+            .then((ms) => {
+              if (!alive) return;
+              setMembers(ms);
+              setNames((n) => ({ ...Object.fromEntries(ms.map((m) => [m.id, m.name])), ...n }));
+            })
+            .catch(() => {
+              /* the roster is optional: mentions fall back to the people seen in the log */
+            });
       } else if (b.mode === 'shared' && window.claude) {
         try {
           const u = await window.claude.use('user');
@@ -712,11 +738,19 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const cards = useMemo(() => scorecards(shipments.values(), ord.tenders), [shipments, ord.tenders]);
 
+  // notes with @mentions (#379)
+  const notes = useMemo(() => projectNotes(events), [events]);
+
   // names for actors / assignees
   useEffect(() => {
     const u = userRef.current;
     if (!u?.profiles) return;
     const ids = new Set<string>();
+    for (const n of notes.values()) {
+      ids.add(n.by);
+      n.mentions.forEach((m) => ids.add(m));
+    }
+    for (const e of events) if (e.source === 'manual' && e.actor && !e.actor.includes(':')) ids.add(e.actor);
     for (const x of exceptions) {
       if (x.assignee) ids.add(x.assignee);
       if (x.ackedBy) ids.add(x.ackedBy);
@@ -733,7 +767,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
         setNames((n) => ({ ...n, ...add }));
       })
       .catch(() => {});
-  }, [exceptions, me, names]);
+  }, [exceptions, me, names, notes, events]);
 
   const nameOf = useCallback(
     (id?: string) => {
@@ -1057,6 +1091,30 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const b = workEvent('handover');
     return writeEvent({ ...b, type: 'SHIFT_HANDOVER', handoverId: hash(b.id).slice(0, 10), text, open, ...(to ? { to } : {}) });
   };
+  const people: Person[] = useMemo(() => (members ? members : peopleFromLog(events, me, (id) => names[id] || 'Teammate')), [members, events, me, names]);
+  const mentionCandidates = useMemo(() => mentionable(people).filter((p) => p.id !== me), [people, me]);
+  const myMentions = useMemo(() => mentionsFor(notes, me, { unopened: true }), [notes, me]);
+  const noteEvent = (noteId: string, key: string) => {
+    const t = Date.now();
+    return { id: evtId('manual', 'note', noteId, key, me, t), aggregateId: noteAggregate(noteId), shipmentId: NOTE_SHIPMENT, occurredAt: t, recordedAt: t, source: 'manual' as const, actor: me };
+  };
+  const addNote = async (target: NoteTarget, text: string, mentions: string[]) => {
+    const errs = noteErrors(text, mentions, members ?? undefined);
+    if (errs.length) throw new Error(errs.join(' '));
+    const noteId = hash(`${me}:${target.kind}:${target.id}:${Date.now()}:${text}`).slice(0, 12);
+    await writeEvent({ ...noteEvent(noteId, 'add'), type: 'NOTE_ADDED', noteId, target: { kind: target.kind, id: target.id }, text: text.trim(), mentions: [...new Set(mentions)].filter((m) => m !== me) });
+    return noteId;
+  };
+  const editNote = async (noteId: string, text: string, mentions: string[]) => {
+    const n = notes.get(noteId);
+    if (!n) throw new Error('That note is not there any more.');
+    if (n.by !== me) throw new Error('Only the person who wrote a note can edit it.');
+    const errs = noteErrors(text, mentions, members ?? undefined);
+    if (errs.length) throw new Error(errs.join(' '));
+    await writeEvent({ ...noteEvent(noteId, 'edit'), type: 'NOTE_EDITED', noteId, text: text.trim(), mentions: [...new Set(mentions)].filter((m) => m !== me) });
+  };
+  // one per person and note: opening it again writes the same id, which is harmless
+  const openNote = (noteId: string) => writeEvent({ ...noteEvent(noteId, 'open'), id: evtId('manual', 'note', noteId, 'open', me), type: 'NOTE_OPENED', noteId });
   const markHandoverRead = (id: string) => writeEvent({ ...workEvent(`read:${id}`), id: evtId('manual', 'work', 'read', id, me), type: 'HANDOVER_READ', handoverId: id });
   const recordReturn = (shipmentId: string, legSeq: number, at: number) => {
     const t = Date.now();
@@ -1737,6 +1795,13 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     markHandoverRead,
     watching: work.watching,
     setWatch,
+    notes,
+    mentionCandidates,
+    peopleFrom: members ? 'team' : 'log',
+    myMentions,
+    addNote,
+    editNote,
+    openNote,
     createShipment,
     setShipmentRef,
     recordReceipt,
