@@ -9,7 +9,7 @@ import { abs } from './format';
 
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
 
-function Picture({ path, label }: { path: string; label: string }) {
+export function Picture({ path, label }: { path: string; label: string }) {
   const k = useKernel();
   const [url, setUrl] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
