@@ -5,12 +5,13 @@
 //    go to review; tax at a GST rate passes;
 //  - the document reader takes a container number only after a container label or when its check digit holds, not
 //    any four letters and seven digits (a house bill number looks the same);
+//  - a place on a document is the one it names in full, not a site whose bracket names the same city;
 //  - an order sheet's client written without its legal form ("Pvt Ltd") is still recognised.
 import { ok, done } from './_ok';
 import { cardAt, matchInvoices, projectAudit, type Invoice, type RateCard } from '../../src/kernel/audit';
 import { project } from '../../src/kernel/projector';
 import { applyReference, CLIENTS } from '../../src/kernel/ref';
-import { readDocByRules } from '../../src/kernel/docs';
+import { placeOf, readDocByRules } from '../../src/kernel/docs';
 import { clientByText } from '../../src/kernel/orders';
 import type { KernelEvent, ShipmentPlan } from '../../src/kernel/types';
 
@@ -20,7 +21,10 @@ const now = Date.UTC(2026, 11, 19, 6, 30);
 let n = 1;
 const E = (x: Record<string, unknown>) => ({ id: 'e' + n, aggregateId: String(x.shipmentId ?? '_t'), shipmentId: '_t', occurredAt: n, recordedAt: n++, source: 'manual', actor: 'admin', ...x }) as unknown as KernelEvent;
 
-applyReference({ clients: [], locations: [], lanes: [], parties: [{ id: 'RCX', name: 'Reverse Charge Roadways', kind: 'road', code: 'RCX', feed: 'Email status', reverseCharge: true, gstin: '27AAPFN7702H1ZZ' }] }, true);
+applyReference({ clients: [], lanes: [], locations: [
+  { id: 'KOLD', name: 'Dankuni DC (Kolkata)', code: 'IN-KOL-01', kind: 'dc', country: 'IN', lat: 22.68, lon: 88.29, tz: 'Asia/Kolkata' },
+  { id: 'INCCU', name: 'Kolkata port (Syama Prasad Mookerjee)', code: 'INCCU', kind: 'port', country: 'IN', lat: 22.55, lon: 88.31, tz: 'Asia/Kolkata' },
+], parties: [{ id: 'RCX', name: 'Reverse Charge Roadways', kind: 'road', code: 'RCX', feed: 'Email status', reverseCharge: true, gstin: '27AAPFN7702H1ZZ' }] }, true);
 
 // two road shipments on one lane, one before the revision and one after
 const ship = (id: string, start: number, partyId: string, lr: string): KernelEvent[] => {
@@ -77,6 +81,11 @@ ok('a house bill number is not read as the container', bl('').fields.Container =
 ok('a labelled container is read', bl('Container: BWCU 940219 7 40HC\n').fields.Container?.value === 'BWCU9402197', bl('Container: BWCU 940219 7 40HC\n').fields.Container?.value);
 ok('an unlabelled container with a good check digit is read', bl('Equipment BWCU9402197 40HC\n').fields.Container?.value === 'BWCU9402197', bl('Equipment BWCU9402197 40HC\n').fields.Container?.value);
 ok('an unlabelled one with a bad check digit is not', bl('Equipment BWCU9402190 40HC\n').fields.Container == null);
+
+// ---- places named on documents ----
+ok('a port named in full is that port, not a site whose bracket names the city', placeOf('Port of discharge: Kolkata port (Syama Prasad Mookerjee)') === 'INCCU', placeOf('Port of discharge: Kolkata port (Syama Prasad Mookerjee)'));
+ok('the city alone still finds the site whose bracket names it', placeOf('Kolkata') === 'KOLD', placeOf('Kolkata'));
+ok('a code is matched as a word, not inside another word', placeOf('Record of loading: Nhava Sheva (JNPT)') === 'INNSA', placeOf('Record of loading: Nhava Sheva (JNPT)'));
 
 // ---- client names on an order sheet ----
 const kes = CLIENTS.find((c) => c.id === 'KES')!;

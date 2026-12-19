@@ -213,9 +213,25 @@ export const sameParty = (a: string, b: string) => {
   const wa = new Set(words(a));
   return words(b).some((w) => wa.has(w));
 };
-const placeOf = (s: string) => {
+/**
+ * The place a document names: its whole name, else its code as a word, else its name without the bracket, else the
+ * word in its bracket. The strongest kind of match wins, and the longer text within a kind, so "Kolkata port (Syama
+ * Prasad Mookerjee)" is the port and not "Dankuni DC (Kolkata)" whose bracket says Kolkata (#477).
+ */
+export const placeOf = (s: string) => {
   const t = s.toLowerCase();
-  return LOCATIONS.find((l) => t.includes(l.code.toLowerCase()) || t.includes(l.name.toLowerCase().replace(/\s*\(.*\)/, '')) || (/\((\w+)\)/.exec(l.name)?.[1] && t.includes(/\((\w+)\)/.exec(l.name)![1].toLowerCase())))?.id;
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  let best: string | undefined;
+  let top = 0;
+  for (const l of LOCATIONS) {
+    const name = l.name.toLowerCase();
+    const bare = name.replace(/\s*\(.*\)/, '');
+    const paren = /\((\w+)\)/.exec(name)?.[1];
+    const code = l.code.toLowerCase();
+    const sc = t.includes(name) ? 4000 + name.length : code && new RegExp(`(^|[^a-z0-9])${esc(code)}($|[^a-z0-9])`).test(t) ? 3000 + code.length : bare && t.includes(bare) ? 2000 + bare.length : paren && t.includes(paren) ? 1000 + paren.length : 0;
+    if (sc > top) (top = sc), (best = l.id);
+  }
+  return best;
 };
 /** The main leg's ports or airports, where a document's loading and discharge should match. */
 function mainPorts(s: ShipmentState) {
