@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Lane tender analysis and counter-offer drafts (#416)
+
+Open a lane’s bid analysis to compare price, service, capacity and emissions and review a suggested split. Optional Claude highlights must match ranking statements exactly. The same analysis and drafts work without Claude. Admins set the request and maximum discount per tender. Defaults are 2% and 5%. A person decides what to send and award.
+
 ## GST on client invoices: place of supply, SAC codes and reverse charge (#384) (2026-12-19, agent team)
 
 Closes #384. Client invoices carried one flat GST percentage. Clients and carriers now have a GSTIN, a state and, for road freight, reverse charge (Network → Master data → GST details); the GSTIN is checked offline (shape, state code and the base-36 check character) with a plain message when it fails. The team's GSTIN, state, rate per SAC code and reverse-charge rate are an admin's setting in Client billing → GST settings (`GST_SETTINGS_SET`), starting at 18% for 9965, 9967 and 9968 and 5% under reverse charge, stated as defaults rather than tax advice. Invoice lines carry a SAC code (9965 for a shipment that moves, 9967 for warehousing alone and return charges). Within the team's state the tax is CGST plus SGST (UTGST in a union territory without a legislature), across states IGST; a reverse-charge client with a GSTIN pays the tax on road-only shipments itself, so those lines collect nothing and the invoice says so. The split is frozen on the invoice when drafted; credit notes follow it pro rata over its SAC lines. Invoices drafted before, or with no team or client state, keep their flat line and read as before. The invoice view shows the split by SAC and head, and it exports to Excel (made for the client, without how a charge was worked out). Payables shows GST on approved invoices both ways: output tax less credit notes, and input tax on carrier invoices split by the carrier's state. `kernel/gst.ts` (`gstSplit`, `creditSplit`, `inputTaxSplit`, `gstinErrors`); tests `gsttest.ts` and `gst.spec.ts`. No migration.
