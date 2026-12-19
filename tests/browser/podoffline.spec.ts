@@ -75,8 +75,8 @@ test('a delivery recorded without signal is sent once, with the time it was take
   await page.mouse.up();
   const before = Date.now();
   await page.locator('#go').click();
-  const after = Date.now();
   await expect(page.locator('body')).toContainText('Saved on this phone, sending when online.');
+  const after = Date.now(); // the time is taken when the capture is saved, just after the tap
   expect(calls.filter((c) => c.op === 'submit')).toHaveLength(0);
 
   // still offline, the link opened again shows it waiting
