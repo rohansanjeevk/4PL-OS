@@ -4,7 +4,7 @@
 // margin, revenue or cost; a workbook this OS exported imports again as it is.
 import * as XLSX from 'xlsx';
 import { ok, done } from './_ok';
-import { exportColumns, guessMapping, orderSheet, projectReported, rateCardSheet, readBack, readOrders, readRateCards, readScorecards, reportedRange, sheetRows, sampleOrderRows, sampleRateRows, sampleScoreRows, sheetDate, tableSheet, toRecords, toWorkbook, type SheetSpec } from '../../src/kernel/sheets';
+import { SHEET_KINDS, exportColumns, guessMapping, normHeader, orderSheet, projectReported, rateCardSheet, readBack, readOrders, readRateCards, readScorecards, reportedRange, sheetRows, sampleOrderRows, sampleRateRows, sampleScoreRows, sheetDate, tableSheet, toRecords, toWorkbook, type SheetSpec } from '../../src/kernel/sheets';
 import { sampleOrders } from '../../src/kernel/orders';
 import { PROFILES } from '../../src/kernel/sim';
 import { PARTIES } from '../../src/kernel/ref';
@@ -138,4 +138,21 @@ ok('the sample rate sheet imports, with exactly its one bad row named', srr.card
 const sscore = sampleScoreRows(PARTIES.filter((p) => p.kind !== 'warehouse').map((p) => p.id), now, 5);
 const ssr = readScorecards(sscore, guessMapping(sscore[0], 'scores'), 'sample');
 ok('the sample scorecard imports, with exactly its one bad row named', ssr.scores.length === 6 && ssr.errors.length === 1 && /between 0 and 100/.test(ssr.errors[0].msg), JSON.stringify(ssr.errors));
+// headers a rewritten sheet used in the nightly test run (#530)
+const om = guessMapping(['PO no', 'Party', 'Pickup from', 'Ship to', 'Ready by', 'Delivery deadline', 'Desc', 'Weight', 'CBM'], 'orders');
+ok('"Delivery deadline" is the required date and "Desc" the description', om.required === 'Delivery deadline' && om.description === 'Desc', JSON.stringify(om));
+ok('"Deadline" alone is the required date too', guessMapping(['Deadline'], 'orders').required === 'Deadline');
+ok('"Party" is not taken as the client: it can mean the carrier', om.client === '', JSON.stringify(om));
+const ram = guessMapping(['Carrier', 'Orig', 'Destn', 'Veh Type', 'Rate'], 'rates');
+ok('"Orig", "Destn" and "Veh Type" map to origin, destination and equipment', ram.origin === 'Orig' && ram.destination === 'Destn' && ram.equipment === 'Veh Type', JSON.stringify(ram));
+ok('"Dest" is a destination as well', guessMapping(['Dest'], 'rates').destination === 'Dest');
+const clashes = Object.entries(SHEET_KINDS).flatMap(([kind, spec]) => {
+  const seen = new Map<string, string>();
+  return spec.fields.flatMap((f) => [...new Set([f.label, ...f.aliases].map(normHeader))].flatMap((n) => {
+    const other = seen.get(n);
+    seen.set(n, f.key);
+    return other && other !== f.key ? [`${kind}: "${n}" is both ${other} and ${f.key}`] : [];
+  }));
+});
+ok('no header name means two fields within one sheet kind', clashes.length === 0, clashes.join('; '));
 done();

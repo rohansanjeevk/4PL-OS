@@ -30,7 +30,7 @@ until their fixes have shipped; the detail lives in the pull requests that fix t
 | High | Some permission checks need to be enforced in the database as well as in the app | Fixed: migration `20261219050000_access_rules.sql` |
 | Medium | Team creation and invitation rules | Team creation fixed in the same migration |
 | Medium | Server-side rules for the event log's compaction | Fixed in the same migration |
-| Medium | Size limits on uploaded files processed by the scheduled worker | Bucket limit fixed in the same migration; the worker's own check waits for its redeploy |
+| Medium | Size limits on uploaded files processed by the scheduled worker | Fixed: bucket limit in the same migration, and the worker's own check (redeployed 2026-12-19) |
 | Low | Several hardening items: redirects on outgoing webhooks, request size limits before sign-in checks, expiry on long-lived keys, rate limits, a constant-time secret comparison, CSV export escaping in two screens, sign-in flow type | Planned |
 
 ## What the scans cover from now on

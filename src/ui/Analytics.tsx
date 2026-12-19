@@ -120,7 +120,7 @@ function EmissionsView({ em, extra }: { em: Emissions; extra?: React.ReactNode }
       <div className="border-t border-line bg-panel px-4 py-3 text-[12.5px] text-muted">
         <span className="font-medium text-ink">Method. </span>
         Follows the structure of ISO 14083 and the GLEC Framework: each leg is tonne-km × a well-to-wheel intensity for its mode ({INTENSITY.ocean} g ocean, {INTENSITY.air} g air, {INTENSITY.road} g road per tonne-km), adjusted by a carrier efficiency index, plus {HUB_KG_PER_T} kg per tonne for each port or airport
-        handling. Sea legs use the actual sailing route, air legs the great-circle distance plus 95 km, road legs the road distance. The intensities and the carrier index are indicative placeholders, not official defaults or carrier-reported figures: replace them with current GLEC default values or carriers’ primary data
+        handling. Sea legs use the actual sailing route, air legs the great-circle distance plus 95 km, road legs the road km routed on main roads from OpenStreetMap where the road network covers both places, otherwise the straight line × 1.3. The intensities and the carrier index are indicative placeholders, not official defaults or carrier-reported figures: replace them with current GLEC default values or carriers’ primary data
         before reporting.
       </div>
     </div>

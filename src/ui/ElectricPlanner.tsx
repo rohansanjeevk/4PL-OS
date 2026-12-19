@@ -63,7 +63,7 @@ export function ElectricPlanner({ clientId, model, cost, preview, changed, saved
       <summary className="cursor-pointer font-medium">Electric truck planner · {plan.truck} · {changed ? 'unsaved preview' : saved ? 'saved assumptions' : 'example assumptions'}</summary>
       <p className="my-2 text-muted">
         Estimates only · internal costs. {k.workspace === 'sandbox' && 'Simulated workspace. '}
-        Compare road legs for this client. Each leg starts full. Route length is the straight-line distance × {cost.inputs.roadFactor}.
+        Compare road legs for this client. Each leg starts full. Route length is the road km routed on main roads from OpenStreetMap where the road network covers both places, otherwise the straight-line distance × {cost.inputs.roadFactor}.
         Charging uses the fewest stops at entered power, with no queues, detours or charging losses. Verify sites and range before dispatch.
         <Def name={def.name} text={def.definition} />
       </p>

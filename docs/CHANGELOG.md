@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## More header names for order and rate sheets (#530, part) (2026-12-19, code)
+
+The nightly test run found sheets the importers could not read. Order sheets now recognise "Delivery deadline" and "Deadline" for the required date, and "Desc" for the description. Rate sheets recognise "Orig", "Destn", "Dest" and "Veh Type". "Party" is still left to the person's mapping, since it can mean the carrier. A new check makes sure no header name maps to two fields in one sheet kind. Tests: `tests/logic/sheettest.ts`.
+
 ## Tighten database access rules (2026-12-19, code)
 
 From the security review (`docs/security/testing-2026-12.md`). Rules the page already kept are now enforced by the database for any client of the API: admin-only events need an admin, an event cannot name someone else as its author, only admins compact the event log and only into an archive that holds every event, only a team admin or a listed founder starts a team, and EDI files are limited to 5 MB (the worker checks it too once redeployed). Migration `20261219050000_access_rules.sql`. Tests: `tests/backend/accessrules.test.ts`, `tests/logic/adminrulestest.ts`.
@@ -9,6 +13,15 @@ From the security review (`docs/security/testing-2026-12.md`). Rules the page al
 ## News to check: World pulse into the radar and the twin (#538) (2026-12-19, code)
 
 The Radar gains **News to check**: stories GDELT found at watched places, each a lead until a person confirms or dismisses it. Confirming asks what kind of disruption it is (strike, blockade, weather, closure or other) and how long a delay to assume, with defaults per kind, and records `NEWS_STORY_REVIEWED`. A confirmed story runs in Twin → Stress test under "From the news" as a scenario on its own dates, with the delay stated as the person's assumption, not measured. Claude can group the reports into stories first where AI is available; otherwise they are grouped by shared headline words. Internal only. `ui/NewsCheck.tsx`, `newsDef`, `projectReviews`, `storiesFromAi`, `groupNewsAi`; test `newsradartest.ts`.
+## Routed road km everywhere road distance is used (#536) (2026-12-19, artifact session)
+
+Published artifact version: `1797702923-217c`. Closes #536. Follow-up to #458. `km()` in `kernel/samplelanes.ts`, which the simulator and everything reading
+`distanceKm` use (road carbon, billing, freight audit, analytics, orders, returns, network design, consolidation), and
+should-cost's `legKm` now read routed road km from `kernel/roadkm.gen.ts`: a table of the 55 pairs of places on record
+in India, made from the road network by `scripts/gen-roadkm.ts`, so road distance stays synchronous and the same in
+Node and the browser. Places the network does not cover keep the straight line × 1.3. Should-cost's assumptions, the
+electric truck planner and the emissions method say which applies. Simulated figures on Indian road lanes change with
+the longer, real distances. Test `roadkmtest.ts`.
 
 ## World pulse: GDELT news on the Globe (#534) (2026-12-19, code)
 

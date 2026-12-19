@@ -1,7 +1,7 @@
 // Carbon accounting for freight, following the structure of ISO 14083 and the GLEC Framework:
 // each transport leg is tonne-km x a well-to-wheel emission intensity for its mode, plus a handling
 // amount for each hub the cargo passes through. Distances: sea legs use the sailing route (searoutes.ts seaLeg),
-// air legs the great-circle distance plus 95 km, road legs the road distance.
+// air legs the great-circle distance plus 95 km, road legs the routed road km (kernel/roadkm.gen.ts, #536).
 // The intensities below are INDICATIVE PLACEHOLDERS in the range the industry publishes, not official
 // defaults: replace them with the current GLEC default values or, better, carriers' primary data.
 import type { LegState, Mode, ShipmentState } from './types';
