@@ -35,9 +35,34 @@ export function shipLaneOverride(s: { modes: Mode[]; legs: { mode: Mode; from: s
 /**
  * What a client's own contract sets (#126), keyed by client id and filled by applySla from CLIENT_CONTRACT_SET
  * events: the hours past plan before a delivery counts as late, per main mode, and the hours allowed for proof
- * of delivery. More specific than the lane, the mode or the tier.
+ * of delivery, plus exception deadlines by severity. More specific than the lane, the mode or the tier.
  */
-export const CLIENT_SLA: Record<string, { late?: Partial<Record<Mode, number>>; podH?: number }> = {};
+export const SEVERITIES = ['critical', 'high', 'medium', 'low'] as const;
+export type ClockTerms = Partial<Record<'ackH' | 'resolveH', Partial<Record<Severity, number>>>>;
+type ClientSla = ClockTerms & { late?: Partial<Record<Mode, number>>; podH?: number };
+export const CLIENT_SLA: Record<string, ClientSla> = {};
+
+export function cleanClocks(terms?: ClockTerms | null): ClockTerms {
+  const out: ClockTerms = {};
+  for (const key of ['ackH', 'resolveH'] as const) {
+    for (const severity of SEVERITIES) {
+      const h = terms?.[key]?.[severity];
+      if (typeof h === 'number' && h >= 0.01 && okH(h)) (out[key] ??= {})[severity] = h;
+    }
+  }
+  return out;
+}
+
+export function exceptionHours(clientId: string, tier: string, severity: Severity) {
+  const profile = CLIENT_PROFILES[tier] ?? CLIENT_PROFILES.standard;
+  const ack = CLIENT_SLA[clientId]?.ackH?.[severity];
+  const resolve = CLIENT_SLA[clientId]?.resolveH?.[severity];
+  return {
+    ackH: ack ?? profile.ackH[severity],
+    resolveH: resolve ?? profile.resolveH[severity],
+    clockSource: { ack: ack != null ? 'contract' : 'tier', resolve: resolve != null ? 'contract' : 'tier' } as const,
+  };
+}
 type OfClient = { plan?: { clientId: string } };
 /** The client's own late allowance for this shipment's main mode, if its contract sets one. */
 export function clientLateH(s: { modes: Mode[] } & OfClient): number | undefined {
@@ -123,13 +148,14 @@ export function applySla(events: { type: string; recordedAt: number; actor: stri
   for (const e0 of events) {
     if (e0.type === 'CLIENT_CONTRACT_SET') {
       // the client's own allowances from its contract; the rest of the contract is projected in clientcontract.ts
-      const c = e0 as unknown as { clientId?: string; terms?: { late?: Partial<Record<Mode, number>>; podH?: number } | null };
+      const c = e0 as unknown as { clientId?: string; terms?: ClientSla | null };
       if (!c.clientId) continue;
       delete CLIENT_SLA[c.clientId];
       const late: Partial<Record<Mode, number>> = {};
       for (const m of Object.keys(DEFAULT_MODE) as Mode[]) if (okH(c.terms?.late?.[m])) late[m] = c.terms!.late![m];
       const podH = okH(c.terms?.podH) ? c.terms!.podH : undefined;
-      if (Object.keys(late).length || podH != null) CLIENT_SLA[c.clientId] = { ...(Object.keys(late).length ? { late } : {}), ...(podH != null ? { podH } : {}) };
+      const clocks = cleanClocks(c.terms);
+      if (Object.keys(clocks).length || Object.keys(late).length || podH != null) CLIENT_SLA[c.clientId] = { ...clocks, ...(Object.keys(late).length ? { late } : {}), ...(podH != null ? { podH } : {}) };
       continue;
     }
     if (e0.type !== 'SLA_SET') continue;

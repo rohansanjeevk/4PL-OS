@@ -250,6 +250,7 @@ export interface ExceptionState {
   severity: Severity;
   legSeq: number;
   openedAt: number;
+  clockSource?: { ack: 'contract' | 'tier'; resolve: 'contract' | 'tier' };
   ackDueAt: number;
   resolveDueAt: number;
   state: 'open' | 'acknowledged' | 'resolved' | 'cleared';

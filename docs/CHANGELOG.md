@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Exception deadlines from client contracts (#393)
+
+Client updates → Contract accepts hours to acknowledge and resolve each severity, entered by hand or read from an agreement for review. Exceptions show where each deadline came from. Team workload and the daily briefing follow the same deadlines. Blank values use the client tier.
+
 ## Master data places: find the position from the name, and confirm it on a map (#375) (2026-12-19, artifact)
 
 Published artifact version: `1797672480-22d8`. Closes #375. Typing a place's name in Network → Master data → Places offers matches from a list kept in the app (about 49,000 towns of 5,000 people and more from GeoNames, 5,800 airports with IATA codes from OpenFlights, 3,800 seaports with UN/LOCODEs from the NGA World Port Index), ranked so a port finds the seaport, an airport the airport and a site the town. Picking one fills the position, country, code and time zone. A small map under the form shows the pin: drag it or click the map to set a site the list does not hold, which borrows the time zone of the nearest listed place within 150 km. A place added this way keeps its own time zone instead of the browser's. The list is a 1 MB gzipped file (`src/assets/places.gz.wasm`, built by `scripts/gen-places.mjs`); no request leaves the page, so it works in the artifact too. `kernel/places.ts`, `ui/PlaceMap.tsx` (loaded with the Places tab); tests `placestest.ts` and `placefind.spec.ts`.
