@@ -21,6 +21,7 @@ import { profileLabel } from '@/kernel/lanes';
 import { zonedToUtc } from '@/kernel/intake';
 import { isLate } from './Overview';
 import { fmtKg, shipmentCo2 } from '@/kernel/carbon';
+import { NotesPanel } from './Notes';
 
 export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
   const k = useKernel();
@@ -154,6 +155,11 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
         <DriverPod s={s} live={asOf == null} />
         <ShipmentSensors s={s} live={asOf == null} now={asOf ?? k.now} />
         <ShipmentLines s={s} canWrite={asOf == null && k.canWrite} />
+        {asOf == null && (
+          <section className="border-t border-line px-4 py-3">
+            <NotesPanel target={{ kind: 'shipment', id: s.id }} />
+          </section>
+        )}
         <section className="border-t border-line px-4 py-3">
           <h3 className="mb-1.5 text-[12.5px] font-semibold">References</h3>
           <dl className="grid grid-cols-[110px_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-[12.5px]">

@@ -1,0 +1,200 @@
+// Notes with @mentions (#379), shown under an exception, on a shipment and on a claim. Internal: a client never
+// sees them (kernel/notes.ts says why). Plain text up to 2,000 characters; an edit keeps the earlier versions.
+import { useMemo, useState } from 'react';
+import { useKernel } from '@/kernel/kernel';
+import { NOTE_MAX, notesFor, type Note, type NoteTarget } from '@/kernel/notes';
+import { Btn, cx } from './bits';
+import { abs, rel } from './format';
+
+// Which claim to show when the Claims tab opens from a mention in My work. Kept here, not in Claims.tsx, so My work
+// does not pull the claims screen into its own file.
+let wanted: NoteTarget | null = null;
+export const wantFocus = (t: NoteTarget) => {
+  wanted = t;
+};
+export const peekFocus = (kind: NoteTarget['kind']) => (wanted?.kind === kind ? wanted.id : null);
+export const takeFocus = (kind: NoteTarget['kind']) => {
+  const id = peekFocus(kind);
+  if (id) wanted = null;
+  return id;
+};
+
+const field = 'w-full rounded-[4px] border border-line bg-raise p-2 text-[16px] leading-[1.45] sm:text-[12.5px]';
+
+/** Pick people to mention from the team list; with nobody else known, says mentions are off. */
+function MentionPicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  const k = useKernel();
+  const left = k.mentionCandidates.filter((p) => !value.includes(p.id));
+  if (!k.mentionCandidates.length)
+    return (
+      <p className="text-[11.5px] text-muted">
+        Mentions are off: nobody else on the team is known here yet. In the standalone app with sign-in, anyone on the team who can work in the app can be mentioned.
+      </p>
+    );
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {value.map((id) => (
+        <span key={id} className="inline-flex items-center gap-1 rounded-[4px] bg-aibg px-1.5 py-0.5 text-[12px] text-ai">
+          @{k.nameOf(id)}
+          <button type="button" className="hover:underline" aria-label={`Remove ${k.nameOf(id)}`} onClick={() => onChange(value.filter((x) => x !== id))}>
+            ×
+          </button>
+        </span>
+      ))}
+      {left.length > 0 && (
+        <select
+          aria-label="Mention someone"
+          className="h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]"
+          value=""
+          onChange={(e) => e.target.value && onChange([...value, e.target.value])}
+        >
+          <option value="">Mention someone…</option>
+          {left.map((p) => (
+            <option key={p.id} value={p.id}>
+              {k.nameOf(p.id)}
+            </option>
+          ))}
+        </select>
+      )}
+      {k.peopleFrom === 'log' && <span className="text-[11.5px] text-muted">people who have worked in this copy of the app</span>}
+    </div>
+  );
+}
+
+function Editor({ start = '', mentions: m0 = [], label, onSave, onCancel }: { start?: string; mentions?: string[]; label: string; onSave: (text: string, mentions: string[]) => Promise<void>; onCancel?: () => void }) {
+  const [text, setText] = useState(start);
+  const [mentions, setMentions] = useState<string[]>(m0);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const n = text.trim().length;
+  const over = n > NOTE_MAX;
+  return (
+    <form
+      className="space-y-1.5"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setErr(null);
+        try {
+          await onSave(text, mentions);
+          setText('');
+          setMentions([]);
+        } catch (x) {
+          setErr(x instanceof Error ? x.message : String(x));
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <textarea className={cx(field, 'h-20')} value={text} onChange={(e) => setText(e.target.value)} aria-label={label} placeholder="Write a note for the team. Clients never see notes." aria-invalid={over} />
+      <MentionPicker value={mentions} onChange={setMentions} />
+      <div className="flex flex-wrap items-center gap-2">
+        <Btn kind="solid" type="submit" disabled={busy || !n || over}>
+          {busy ? 'Saving…' : label}
+        </Btn>
+        {onCancel && (
+          <Btn kind="line" onClick={onCancel}>
+            Cancel
+          </Btn>
+        )}
+        <span className={cx('tnum text-[11.5px]', over ? 'text-red' : 'text-muted')}>
+          {n.toLocaleString('en-GB')} of {NOTE_MAX.toLocaleString('en-GB')} characters
+        </span>
+      </div>
+      {err && (
+        <p role="alert" className="text-[12px] text-red">
+          {err}
+        </p>
+      )}
+    </form>
+  );
+}
+
+function NoteItem({ n }: { n: Note }) {
+  const k = useKernel();
+  const [editing, setEditing] = useState(false);
+  const [history, setHistory] = useState(false);
+  const mine = n.by === k.me;
+  const forMe = n.mentions.includes(k.me) && !n.openedBy.has(k.me);
+  if (editing) return <Editor start={n.text} mentions={n.mentions} label="Save edit" onSave={async (t, m) => { await k.editNote(n.id, t, m); setEditing(false); }} onCancel={() => setEditing(false)} />;
+  return (
+    <li className={cx('rounded-[4px] border border-line px-2.5 py-2', forMe && 'bg-amberbg')}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2 text-[12px] text-muted">
+        <span>
+          <span className="font-medium text-ink">{k.nameOf(n.by)}</span> · <span title={abs(n.at)}>{rel(n.at, k.now)}</span>
+          {n.editedAt && (
+            <>
+              {' '}
+              ·{' '}
+              <button className="hover:underline" onClick={() => setHistory((v) => !v)}>
+                edited {rel(n.editedAt, k.now)}
+              </button>
+            </>
+          )}
+        </span>
+        <span className="flex gap-2">
+          {forMe && k.canWrite && (
+            <button className="text-ai hover:underline" onClick={() => k.openNote(n.id)}>
+              Mark as seen
+            </button>
+          )}
+          {mine && k.can('NOTE_EDITED') && (
+            <button className="text-ai hover:underline" onClick={() => setEditing(true)}>
+              Edit
+            </button>
+          )}
+        </span>
+      </div>
+      <p className="mt-0.5 whitespace-pre-wrap break-words text-[12.5px] leading-[1.5]">{n.text}</p>
+      {n.mentions.length > 0 && <div className="mt-0.5 text-[12px] text-ai">{n.mentions.map((m) => `@${k.nameOf(m)}`).join(' ')}</div>}
+      {history && (
+        <ol className="mt-1.5 space-y-1 border-t border-line pt-1.5 text-[12px] text-muted">
+          {n.history.slice(0, -1).map((v, i) => (
+            <li key={i}>
+              <span className="text-faint">{abs(v.at)}:</span> <span className="whitespace-pre-wrap">{v.text}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </li>
+  );
+}
+
+/** The notes on one shipment, exception or claim, with a box to add one. */
+export function NotesPanel({ target, className }: { target: NoteTarget; className?: string }) {
+  const k = useKernel();
+  const list = useMemo(() => notesFor(k.notes, target), [k.notes, target.kind, target.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [adding, setAdding] = useState(false);
+  const canAdd = k.can('NOTE_ADDED');
+  return (
+    <div className={cx('space-y-1.5', className)} data-notes={`${target.kind}:${target.id}`}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="text-[12.5px] font-semibold">
+          Team notes{list.length ? ` (${list.length})` : ''} <span className="font-normal text-muted">· internal, never shown to clients</span>
+        </span>
+        {canAdd && !adding && (
+          <button className="text-[12px] text-ai hover:underline" onClick={() => setAdding(true)}>
+            Add a note
+          </button>
+        )}
+      </div>
+      {list.length > 0 && (
+        <ul className="space-y-1.5">
+          {list.map((n) => (
+            <NoteItem key={n.id} n={n} />
+          ))}
+        </ul>
+      )}
+      {adding && (
+        <Editor
+          label="Save note"
+          onSave={async (t, m) => {
+            await k.addNote(target, t, m);
+            setAdding(false);
+          }}
+          onCancel={() => setAdding(false)}
+        />
+      )}
+    </div>
+  );
+}

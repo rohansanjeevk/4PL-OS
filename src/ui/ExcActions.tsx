@@ -4,6 +4,7 @@ import type { ExceptionState, ResolutionCode } from '@/kernel/types';
 import { Btn } from './bits';
 import { abs } from './format';
 import { Escalation } from './Escalation';
+import { NotesPanel } from './Notes';
 
 export const REASONS: { v: ResolutionCode; l: string }[] = [
   { v: 'CARRIER_CONFIRMED_NEW_ETA', l: 'Carrier confirmed new ETA' },
@@ -126,6 +127,7 @@ export function ExcActions({ x, compact = false, resolveSignal = 0 }: { x: Excep
           )}
         </ul>
       ) : null}
+      {!compact && <NotesPanel target={{ kind: 'exception', id: x.id }} className="pt-1" />}
     </div>
   );
 }
