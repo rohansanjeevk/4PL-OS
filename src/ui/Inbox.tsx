@@ -1,6 +1,6 @@
 // The alerts inbox (#378), opened from the bell in the header (InboxBell.tsx): the person's own alerts, newest
 // first, each with when it came, how it went out, and a button that opens the plan in the ops room. Read and
-// unread are kept in this browser.
+// unread are kept in this browser. Notes that mention the person (#408) stay unread until the note is opened.
 import { INBOX_KIND_LABEL, unreadCount, type InboxItem } from '@/kernel/inbox';
 import { Btn, cx, useDialog } from './bits';
 import { rel } from './format';
@@ -43,7 +43,7 @@ export function Inbox({
         {error && <p className="px-3 py-2 text-[12px] text-red">Could not read your alerts: {error}</p>}
         {!items && !error && <p className="px-3 py-3 text-[12px] text-muted">Reading your alerts…</p>}
         {items && items.length === 0 && (
-          <p className="px-3 py-3 text-[12px] text-muted">Nothing yet. When the scheduled worker drafts an ops plan for you to decide, it shows here.</p>
+          <p className="px-3 py-3 text-[12px] text-muted">Nothing yet. When the scheduled worker drafts an ops plan for you to decide, or a colleague mentions you in a note, it shows here.</p>
         )}
         {items?.map((x) => {
           const isNew = !read.has(x.key);
@@ -61,6 +61,11 @@ export function Inbox({
                 {x.kind === 'plan' && (
                   <Btn kind="ai" onClick={() => onOpen(x)}>
                     Open the plan
+                  </Btn>
+                )}
+                {x.kind === 'mention' && (
+                  <Btn kind="ai" onClick={() => onOpen(x)}>
+                    Open the note
                   </Btn>
                 )}
               </div>
