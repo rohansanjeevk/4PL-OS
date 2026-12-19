@@ -6,6 +6,16 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 From the security review (`docs/security/testing-2026-12.md`). Rules the page already kept are now enforced by the database for any client of the API: admin-only events need an admin, an event cannot name someone else as its author, only admins compact the event log and only into an archive that holds every event, only a team admin or a listed founder starts a team, and EDI files are limited to 5 MB (the worker checks it too once redeployed). Migration `20261219050000_access_rules.sql`. Tests: `tests/backend/accessrules.test.ts`, `tests/logic/adminrulestest.ts`.
 
+## Routed road km everywhere road distance is used (#536) (2026-12-19, artifact session)
+
+Closes #536. Follow-up to #458. `km()` in `kernel/samplelanes.ts`, which the simulator and everything reading
+`distanceKm` use (road carbon, billing, freight audit, analytics, orders, returns, network design, consolidation), and
+should-cost's `legKm` now read routed road km from `kernel/roadkm.gen.ts`: a table of the 55 pairs of places on record
+in India, made from the road network by `scripts/gen-roadkm.ts`, so road distance stays synchronous and the same in
+Node and the browser. Places the network does not cover keep the straight line × 1.3. Should-cost's assumptions, the
+electric truck planner and the emissions method say which applies. Simulated figures on Indian road lanes change with
+the longer, real distances. Test `roadkmtest.ts`.
+
 ## Real GDELT matches in the sandbox (#532) (2026-12-19, code)
 
 The worker's GDELT scan also watches each team's sandbox network: the simulator's built-in sample places and carriers. The real matches go into the sandbox (events without `ws`). The scan record stays in the live log, so the 6-hour cadence and the monthly cap hold for a team with no live network yet. The news is real; only the watch list is sample data. No extra bytes. `GDELT_SANDBOX=off` turns it off. No screen yet. Needs a worker redeploy.

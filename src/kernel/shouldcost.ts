@@ -3,8 +3,8 @@
 //
 // One trip, loaded one way, in rupees:
 //
-//   distance        the lane's road legs (#370), or the leg a rate card or tender lane names: great-circle distance
-//                   between the two places × a road factor (an assumption; no road routing)
+//   distance        the lane's road legs (#370), or the leg a rate card or tender lane names: road km routed on the
+//                   road network where it covers both places (#536), otherwise great-circle × a road factor (an assumption)
 //   fuel            distance ÷ the truck's mileage (km per litre) × the diesel price. The diesel price is the same
 //                   input as the fuel clauses on rate cards (#387, DIESEL_PRICE_SET, one definition): a price entered
 //                   for the place the trip starts at, otherwise the one weekly price, from the latest week entered no
@@ -21,6 +21,7 @@
 // Every input has a stated default an admin can change (SHOULD_COST_SET). The estimate lists every input and
 // assumption; a missing input is listed and the estimate then has no total (rule 7). It is an estimate: it is shown
 // beside measured or contracted figures and never added to them (rule 10). Cost and margin are internal (rule 11).
+import { ROAD_KM, ROAD_KM_SOURCE } from './roadkm.gen';
 import type { KernelEvent } from './types';
 import { LOC } from './ref';
 import { km as greatCircleKm } from './places';
@@ -245,12 +246,15 @@ export function dieselForTrip(st: Pick<CostInputState, 'diesel' | 'placeDiesel'>
   return null;
 }
 
-/** The road distance of one leg, km: great-circle × the road factor; null for a place not on record. */
+/** The road distance of one leg, km: routed on the road network where it covers both places (#536), otherwise
+ * great-circle × the road factor; null for a place not on record. */
 export function legKm(leg: CostLeg, roadFactor: number): number | null {
   const a = LOC[leg.from],
     b = LOC[leg.to];
   if (!a || !b) return null;
-  return greatCircleKm(a, b) * roadFactor;
+  if (leg.from === leg.to) return 0;
+  const routed = ROAD_KM[leg.from < leg.to ? `${leg.from}|${leg.to}` : `${leg.to}|${leg.from}`];
+  return routed ?? greatCircleKm(a, b) * roadFactor;
 }
 
 /**
@@ -277,7 +281,13 @@ export function shouldCost(legs: CostLeg[], truck: string, at: number, st: Pick<
       km = null;
     } else if (km != null) km += d;
   }
-  if (km != null && legs.length) assumptions.push(`Distance ${r0(km).toLocaleString('en-IN')} km: straight-line distance between the places × ${I.roadFactor} for the road${legs.length > 1 ? `, over ${legs.length} road legs` : ''}; no road routing.`);
+  if (km != null && legs.length) {
+    const routed = legs.filter((l) => l.from !== l.to && ROAD_KM[l.from < l.to ? `${l.from}|${l.to}` : `${l.to}|${l.from}`] != null).length;
+    const est = legs.length - routed;
+    assumptions.push(
+      `Distance ${r0(km).toLocaleString('en-IN')} km${legs.length > 1 ? ` over ${legs.length} road legs` : ''}: ${routed ? `${est ? `${routed} leg${routed === 1 ? '' : 's'} ` : ''}${ROAD_KM_SOURCE}` : ''}${routed && est ? '; ' : ''}${est ? `${routed ? `${est} leg${est === 1 ? '' : 's'} ` : ''}straight-line distance × ${I.roadFactor} (no road network for ${est === 1 && !routed ? 'it' : 'those places'})` : ''}.`,
+    );
+  }
 
   // fuel
   const start = legs[0]?.from;
