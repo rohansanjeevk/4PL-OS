@@ -8,7 +8,7 @@ import { deriveExceptions } from './rules';
 import { creationEvent, dueEvents, makePlan, silentWindow } from './sim';
 import { evtId, hash, H, D } from './ids';
 import { CLIENT_SENSOR_LIMITS, SAMPLE_LIMITS, cleanLimits, readingsId, sampleReadings, type SensorLimits } from './sensors';
-import { CLIENT, LOC, PARTY } from './ref';
+import { CLIENT, CLIENTS, LOC, PARTIES, PARTY } from './ref';
 import { toEvents, type Candidate, type StagingItem } from './intake';
 import type { MilestoneCode } from './types';
 import { buildEquipment, oneClient, nextToTender, projectOrders, scorecards, simResponse, tenderEvent, type Equipment, type LoadState, type Order, type OrderState, type Ranked, type Scorecard, type TenderState } from './orders';
@@ -17,6 +17,7 @@ import { setFx, type Ccy } from './orders';
 import { BOX_TYPES, oceanLeg } from './boxchoice';
 import { practiceHistory } from './precedent';
 import { practiceHandling } from './knowhow';
+import { practiceRecoveries, projectRecoveries } from './recovery';
 import { makeSeal } from './chain';
 import { docHits, projectDocs, type Doc, type Mismatch } from './docs';
 import { cartonHits, projectCounts } from './cartons';
@@ -50,7 +51,7 @@ import type { RuleHit } from './rules';
 import { sources } from './sources';
 import { applyReference, type Client, type CustomRef, type Location, type Party } from './ref';
 import { applyLanes, laneById, laneErrors, laneServes, type Lane } from './lanes';
-import { creditErrors, draftInvoice, projectBilling, revenueFor, type BillRow, type ClientInvoiceState, type ClientRate } from './billing';
+import { creditErrors, draftInvoice, projectBilling, revenueFor, type BillRow, type ClientInvoiceState, type ClientRate, type InvoiceLineOut } from './billing';
 import { cleanGstSettings, collected, creditSplit, projectGst, type GstSettings } from './gst';
 import { invoiceLines as returnInvoiceLines, projectGoodsReturns } from './returns';
 import { conv } from './audit';
@@ -256,6 +257,10 @@ export interface KernelApi {
   addPracticeHistory: () => Promise<number>;
   /** sandbox only (#547): practice history plus how each practice colleague worked those cases (steps, notes, hand-offs, reopenings); returns how many events */
   addPracticeHandling: () => Promise<number>;
+  /** sandbox only: practice recovery cases across every type and sample gainshare terms (#566, kernel/recovery.ts); returns the events written */
+  addPracticeRecoveries: () => Promise<number>;
+  /** draft the gainshare share invoice for a client and month in client billing (#566): the lines from `shareInvoiceLines`, GST as billing applies it; null when there is nothing to bill */
+  draftGainshareInvoice: (clientId: string, month: string, lines: InvoiceLineOut[]) => Promise<string | null>;
   /** seal the history of these shipments (all, when none are given): a CHAIN_SEALED event for each one with something new; returns how many */
   sealHistories: (ids?: string[]) => Promise<number>;
   slaLog: SlaChange[];
@@ -1228,6 +1233,15 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     await writeEvent({ ...billEvent(`credit:${id}`), type: 'CLIENT_CREDIT_DRAFTED', note: { id, number: `CN-${inv.number.replace(/^INV-/, '')}-${n}`, invoiceId, clientId: inv.clientId, amountInr: amt, gstInr, totalInr: Math.round((amt + gstInr) * 100) / 100, reason: reason.trim().slice(0, 300), ...(gst ? { gst } : {}) } });
     return [];
   };
+  const draftGainshareInvoice = async (clientId: string, month: string, lines: InvoiceLineOut[]) => {
+    if (!lines.length || lines.some((l) => !l.shipmentId.startsWith(`gainshare:${clientId}:${month}:`) || billing.billed.has(l.shipmentId) || !(l.amountInr > 0))) return null;
+    const b = billEvent(`gainshare:${clientId}:${month}`);
+    const [y, m] = month.split('-').map(Number);
+    const inv = draftInvoice([], clientId, Date.UTC(y, m - 1, 1), Date.UTC(y, m, 1), gstSettings.sacRates['9967'] ?? 18, billing.invoices.filter((i) => i.clientId === clientId).length + 1, `CI${hash(b.id).slice(0, 9).toUpperCase()}`, lines, { supplier: gstSettings, recipient: CLIENT[clientId] ?? {}, settings: gstSettings });
+    if (!inv) return null;
+    await writeEvent({ ...b, type: 'CLIENT_INVOICE_DRAFTED', invoice: inv });
+    return inv.id;
+  };
   const decideCreditNote = (creditId: string, decision: 'approved' | 'void') => writeEvent({ ...billEvent(`cdec:${creditId}:${decision}`), type: 'CLIENT_CREDIT_DECIDED', creditId, decision });
   const draftClientInvoice = async (clientId: string, from: number, to: number, gstPct: number) => {
     const b = billEvent(`inv:${clientId}`);
@@ -1679,6 +1693,11 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     if (evs.length) await putBatch(evs, 'sim', `${evs.length / 2} practice resolutions`);
     return evs.length / 2;
   }, [archived, shipments, exceptions, putBatch]);
+  const addPracticeRecoveries = useCallback(async () => {
+    const evs = practiceRecoveries({ canSimulate: wsRef.current === 'sandbox', now: Date.now(), clients: CLIENTS.map((c) => c.id), carriers: PARTIES.filter((p) => p.kind !== 'warehouse').map((p) => p.id), ships: [...archived.values(), ...shipments.values()], ledger: projectRecoveries(events, Date.now()) });
+    if (evs.length) await putBatch(evs, 'sim', `${evs.length} practice recovery events`);
+    return evs.length;
+  }, [archived, shipments, events, putBatch]);
   const addPracticeHandling = useCallback(async () => {
     if (wsRef.current === 'live') throw new Error('Practice handling is for the sandbox only.');
     const t = Date.now();
@@ -1953,6 +1972,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     recordReceipt,
     addPracticeHistory,
     addPracticeHandling,
+    addPracticeRecoveries,
+    draftGainshareInvoice,
     sealHistories,
     slaLog,
     setSla,
