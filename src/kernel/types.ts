@@ -178,6 +178,7 @@ export type KernelEvent =
   | (Base & import('./academy').LessonEvent) // Academy progress (#542)
   | (Base & import('./knowhow').KnowHowEvent) // playbooks learned from how cases were handled, and the opt-out (#547)
   | (Base & import('./tourroles').TourRoleEvent) // the role chosen under "Start here", which orders tours and tracks (#544)
+  | (Base & import('./recovery').RecoveryEvent) // recovery ledger and gainshare terms (#566)
   | (Base & {
       type: 'EXC_RESOLVE';
       exceptionId: string;

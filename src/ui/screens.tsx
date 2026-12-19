@@ -40,6 +40,8 @@ export const NewShipment = on(() => import('./NewShipment'), 'NewShipment');
 export const SheetImport = on(() => import('./SheetImport'), 'SheetImport');
 // Freight audit → Prospect audit (#486): a prospect's invoices audited in the page, nothing stored
 export const ProspectAudit = on(() => import('./ProspectAudit'), 'ProspectAudit');
+// Freight audit → Recoveries (#566): the recovery ledger, chases, the gainshare statement and the value view
+export const Recoveries = on(() => import('./Recoveries'), 'Recoveries');
 
 // Network → Supplier risk (#419): the supplier map beyond tier 1 and what a disruption puts at risk
 export const SupplierRisk = on(() => import('./SupplierRisk'), 'SupplierRisk');
