@@ -1,5 +1,5 @@
 // Cost to serve (#123): with sample rate cards and client rates in place, the roll-up shows contribution and margin.
-import { test, expect, loadDemo } from './fixtures';
+import { test, expect, loadDemo, sampleRateCards } from './fixtures';
 
 test('cost to serve rolls delivered shipments up by client and lane', async ({ app }) => {
   const { page } = app;
@@ -7,7 +7,7 @@ test('cost to serve rolls delivered shipments up by client and lane', async ({ a
   await loadDemo(app);
   await app.open('audit');
   await page.getByRole('button', { name: /^Rate cards/ }).click();
-  await page.getByRole('button', { name: 'Publish rate cards from current market quotes' }).click();
+  await sampleRateCards(page);
   await page.getByRole('button', { name: 'Client billing' }).click();
   await page.getByRole('button', { name: 'Use sample client rates' }).click();
   await app.open('analytics');

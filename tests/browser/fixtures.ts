@@ -80,3 +80,17 @@ export async function loadDemo(app: App) {
     .toBe(true);
   await page.getByRole('button', { name: 'Exit the guided demo' }).click();
 }
+
+/**
+ * Sample rate cards, from Freight audit (on its Rate cards or Invoices tab). The sandbox seeds them a few seconds
+ * after it holds simulated shipments (#430), so the button is pressed only when they are not there yet; either way
+ * this waits until the Rate cards tab counts some.
+ */
+export async function sampleRateCards(page: Page) {
+  const main = page.locator('main');
+  const cards = main.getByRole('button', { name: /^Rate cards \([1-9]/ });
+  const btn = main.getByRole('button', { name: 'Publish rate cards from current market quotes' }).first();
+  await expect(cards.or(btn).first()).toBeVisible({ timeout: 30_000 });
+  if (!(await cards.isVisible())) await btn.click({ timeout: 5_000 }).catch(() => {}); // the seed may land first
+  await expect(cards).toBeVisible({ timeout: 30_000 });
+}
