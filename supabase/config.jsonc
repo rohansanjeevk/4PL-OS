@@ -524,6 +524,12 @@
     "feed": {
       "verify_jwt": false,
       "entrypoint": "./functions/feed/index.ts"
+    },
+    // team invitations (#377): it passes the caller's sign-in to the database, which verifies it and allows only
+    // that team's admins, so the platform's JWT check is off as for the others
+    "team": {
+      "verify_jwt": false,
+      "entrypoint": "./functions/team/index.ts"
     }
   }
 }

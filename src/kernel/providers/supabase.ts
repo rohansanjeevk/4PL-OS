@@ -11,6 +11,7 @@ import type { KernelEvent } from '../types';
 import type { QuoteRequest } from '../portalquote';
 import type { ChannelKind, ChannelStatus } from '../alertsettings';
 import { KEY_RE, feedUrl, fromRow, newKeyErrors, type FeedKey } from '../feedkeys';
+import { inviteErrors, readTeamPeople } from '../team';
 
 export interface SupabaseConfig {
   url: string;
@@ -231,6 +232,44 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
       feedUrl(client) {
         const base = supabaseConfig()?.url;
         return base ? feedUrl(base, team, client) : null;
+      },
+    },
+    team: {
+      async people() {
+        const { data, error } = await sb.rpc('team_people', { team });
+        if (error) throw new Error(error.message);
+        return readTeamPeople(data);
+      },
+      async invite(x) {
+        const errs = inviteErrors(x);
+        if (errs.length) throw new Error(errs.join(' '));
+        // the Edge Function checks the admin by calling invite_person as them, then sends Supabase Auth's invitation
+        const { data, error } = await sb.functions.invoke('team', { body: { team, email: x.email.trim().toLowerCase(), role: x.role ?? null, clientId: x.clientId ?? null, redirectTo: location.origin + location.pathname } });
+        if (error) {
+          const ctx = (error as { context?: Response }).context;
+          let reason = '';
+          try {
+            reason = ((await ctx?.json()) as { reason?: string })?.reason ?? '';
+          } catch {
+            /* no body */
+          }
+          throw new Error(reason || (/not found|404|Failed to send/i.test(error.message) ? 'Inviting by email needs the team function deployed (README "Team").' : error.message));
+        }
+        const r = (data as { result?: string } | null)?.result;
+        if (r !== 'added' && r !== 'invited') throw new Error('No answer came back.');
+        return r;
+      },
+      async setRole(userId, role) {
+        const { error } = await sb.rpc('set_member_role', { team, member: userId, role });
+        if (error) throw new Error(error.message);
+      },
+      async remove(userId) {
+        const { error } = await sb.rpc('remove_person', { team, person: userId });
+        if (error) throw new Error(error.message);
+      },
+      async cancelInvite(email) {
+        const { error } = await sb.rpc('cancel_invite', { team, email });
+        if (error) throw new Error(error.message);
       },
     },
     alerts: {
