@@ -142,6 +142,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `work.ts` | Workspaces (live and sandbox), team master data, shipments registered by hand, My work and shift handover |
 | `weather.ts`, `weathersheet.ts` | Weather warnings (#418): `WEATHER_WARNING_SET`, `projectWeather`, `warningErrors`, the match to lanes (`lanesHit`) and to shipments in flight (`dueThrough`, `weatherView`), the delay assumed by kind and level, and `weatherDef`, a warning as a twin stress scenario on its own dates; the sheet reader. A feed plugs in at `sources.weather` (off) |
 | `notes.ts` | Notes with @mentions on shipments, exceptions and claims (#379): `NOTE_ADDED`, `NOTE_EDITED`, `NOTE_OPENED` on their own `_note:` aggregate, `projectNotes`, `notesFor`, `mentionsFor`; internal, never in the client-safe copy |
+| `academy.ts`, `glossary.ts`, `lessons/` | The Academy (#542): tracks of lessons, practice cases set up in the sandbox (`SITUATIONS`), step checks, `LESSON_*` progress events and `projectLessons`; the glossary of terms lessons link to; the tracks themselves (see "Academy lessons" below) |
 | `features.ts`, `evolve.ts`, `evolution.tsx`, `sandbox.ts` | Self-evolution: features, the frozen scoring harness, the improvement loop, the worker sandbox |
 
 ## Apps (`src/ui`)
@@ -149,12 +150,40 @@ inputs (seams) ──> events ──> projections ──> apps
 `Shell.tsx` is the frame and router (hash routes, one-key shortcuts). One file per app: `Overview` (tower),
 `Globe` (+ `globe/scene.ts`, three.js), `Radar`, `Twin`, `Ops`, `Shipments`, `Detail`, `Exceptions`,
 `MyWork`, `NewShipment`, `Setup` (first run of Live, master data), `Intake`, `Network`, `SimData`, `Orders`, `Audit`, `Analytics` (with `Explore` and `Explain`), `Evolution`. `Demo.tsx` and `demoBus.ts`
-drive the guided demo by sending commands to the apps. Shared pieces are in `bits.tsx` and `format.ts`.
+drive the guided demo by sending commands to the apps; `Academy.tsx` and `LessonBar.tsx` are the Academy. Shared pieces are in `bits.tsx` and `format.ts`.
 
 Apps other than Overview and Shipments load on demand (#309): `screens.tsx` wraps each in `lazy()`, so the
 artifact build gives each its own file, fetched the first time the screen is opened. A new top-level app goes
 there. The artifact is the folder `artifact/`; every reference in it is relative because Claude serves it
 under a sub-path.
+
+## Academy lessons
+
+The Academy (`ui/Academy.tsx`, route `#academy`) lists tracks; an open lesson runs in the lesson bar
+(`ui/LessonBar.tsx`) above whatever screen the learner is on. The engine is `kernel/academy.ts`; the content is
+`kernel/lessons/`.
+
+- A **track** (`Track`) has an id, a title, a blurb, a badge name, its lessons and optionally the tour that
+  introduces the same ground. Add it to `TRACKS` in `kernel/lessons/index.ts`.
+- A **lesson** has `why` (the narrated intro: why it matters, in plain words), `minutes`, `steps`, `wrap` (said at
+  the end) and optionally `situation`, the name of a practice case in `SITUATIONS`.
+- A **practice case** is a `SituationBuilder`: `(learner, lessonId, attempt, now) → { events, facts }`. It must be
+  deterministic, build its events from the simulator's own pieces (`makePlan`, sample lines) with `source: 'sim'`,
+  date them before `now`, and give its shipment an id and an `LSN-` reference from the learner and attempt, so
+  every learner gets the same case under their own reference and "Start again" makes a fresh one. The facts
+  (shipment id, reference, right answers) are stored on `LESSON_STARTED`. `planLessonStart` refuses outside the
+  sandbox; `k.startLesson` writes `LESSON_STARTED` and the case as one document.
+- A **step** has `do` (one short sentence), `hint` (generous: where to click, what to look for), optionally `show`
+  (`route`, tabs to `click`, the `target` to ring as in the guide's tours, and `open: 'shipment' | 'exception'`),
+  `done` (said when it passes), and exactly one of `check` or `ask`. `check(ctx)` is a pure predicate over
+  `ctx.since` (events recorded since the lesson began, so the case's own events never count), `ctx.facts`,
+  `ctx.me` and `ctx.ui` (`route`, the open shipment); `didOnShipment(ctx, type)` covers the common case. `ask`
+  is a question about what is on screen with `choices(facts)` and `answer(facts)`. Text may be a function of the
+  facts and may link glossary terms as `[[ETA]]` or `[[shown words|ETA]]`.
+- Progress: the bar writes `LESSON_STEP_DONE` when the current step passes and `LESSON_COMPLETED` after the last,
+  with `k.record(…, 'lesson', key)`; ids are fixed by learner, lesson, attempt and step, so a repeat is harmless.
+- `lessonErrors(TRACKS)` (run by `tests/logic/academytest.ts`) refuses duplicate ids, a step with no check or
+  question, a missing hint, an unknown practice case and a glossary link to a term not in `glossary.ts`.
 
 ## Workspaces
 

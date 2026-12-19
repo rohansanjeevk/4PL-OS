@@ -27,6 +27,8 @@ export interface Tour {
   title: string;
   blurb: string;
   steps: GuideStep[];
+  /** the Academy lesson that practises the same ground (#542), offered at the end of the tour */
+  lesson?: string;
 }
 
 const PORT = 'INNSA';
@@ -134,6 +136,7 @@ export function tours(k: KernelApi): Tour[] {
   const day: Tour = {
     id: 'day',
     title: 'Running the day',
+    lesson: 'fd-find',
     blurb: 'The control tower and the daily briefing, your queue and the team’s workload, shipments and their documents, exceptions and what worked last time, intake, orders, handling instructions and returns.',
     steps: [
       { title: 'The control tower', body: 'The day at a glance: deliveries due, the shipments furthest behind plan, where cargo is now and how each client stands. Every number here opens the shipments behind it.', route: 'tower', target: 'Deliveries due', status: needData },

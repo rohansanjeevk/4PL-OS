@@ -5,6 +5,9 @@ import { Btn, cx } from './bits';
 import { demoClear } from './demoBus';
 import { tours, type GuideStep, type Tour } from './tours';
 import { findTarget } from './guideTarget';
+import { Spotlight } from './Spotlight';
+import { findLesson } from '@/kernel/academy';
+import { TRACKS } from '@/kernel/lessons';
 
 // The guide (#118): tours through every part of the OS. Each step opens a screen, clicks the tab it needs,
 // draws a ring round the part it describes, and says what it is for. Progress is kept in this browser.
@@ -35,38 +38,8 @@ const waitFor = async (spec: string, ms = 3000) => {
   }
 };
 
-/** The ring round the part a step is about. It follows the element as the page moves. */
-function Spotlight({ spec, k }: { spec?: string; k: number }) {
-  const [rect, setRect] = useState<DOMRect | null>(null);
-  useEffect(() => {
-    if (!spec) return void setRect(null);
-    let scrolled = false;
-    const tick = () => {
-      const el = findTarget(spec);
-      if (el && !scrolled) {
-        el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-        scrolled = true;
-      }
-      setRect(el ? el.getBoundingClientRect() : null);
-    };
-    tick();
-    const id = setInterval(tick, 300);
-    return () => clearInterval(id);
-  }, [spec, k]);
-  if (!rect || rect.width === 0) return null;
-  const pad = 4;
-  return (
-    <div
-      aria-hidden
-      data-testid="guide-spotlight"
-      className="pointer-events-none fixed z-[60] rounded-[6px] border-2 border-ai transition-all duration-200"
-      style={{ left: rect.left - pad, top: rect.top - pad, width: rect.width + pad * 2, height: Math.min(rect.height + pad * 2, window.innerHeight - rect.top + pad), boxShadow: '0 0 0 4px rgba(99,102,241,0.18)' }}
-    />
-  );
-}
-
 /** A captioned walk through the OS. It drives the same apps anyone can use by hand. */
-export function Demo({ go, onExit }: { go: (r: Route) => void; onExit: () => void }) {
+export function Demo({ go, onExit, onLesson }: { go: (r: Route) => void; onExit: () => void; onLesson?: (lessonId: string) => void }) {
   const k = useKernel();
   const ui = useUi();
   const all = tours(k);
@@ -123,6 +96,8 @@ export function Demo({ go, onExit }: { go: (r: Route) => void; onExit: () => voi
     setPicking(false);
   };
   const next = all[all.indexOf(tour) + 1];
+  // the tour's last step offers the Academy lesson that practises the same ground
+  const practise = i === tour.steps.length - 1 && tour.lesson && onLesson ? findLesson(TRACKS, tour.lesson) : undefined;
 
   return (
     <>
@@ -160,6 +135,11 @@ export function Demo({ go, onExit }: { go: (r: Route) => void; onExit: () => voi
                 }}
               >
                 {busy ? 'Working…' : s.action.label}
+              </Btn>
+            )}
+            {practise && (
+              <Btn kind="ai" onClick={() => onLesson!(practise.lesson.id)} title={`A hands-on lesson in the Academy: ${practise.track.title}`}>
+                Practise it: {practise.lesson.title}
               </Btn>
             )}
             <Btn kind="line" onClick={() => setPicking((p) => !p)} aria-expanded={picking}>

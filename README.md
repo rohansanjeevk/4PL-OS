@@ -171,7 +171,8 @@ otherwise.
 | Area | What it does |
 |---|---|
 | Evolution | The system rewrites its own ETA predictor and warning rule, tests candidates in a sandbox, promotes winners only past a frozen gate, and rolls back regressions |
-| Guide | Tours through every part of the OS, each step pointing at the real screen |
+| Guide | Tours through every part of the OS, each step pointing at the real screen; a tour ends by offering the lesson that practises it |
+| Academy | Hands-on lessons on practice cases in the sandbox, opened from the top bar: why each lesson matters in plain words, short steps that tick only when really done, hints and "Show me", progress, time taken and a badge per track, a glossary of logistics terms, and the team's progress for admins. First track: "First day" (find a shipment, read its timeline, resolve an exception, send the client an update) |
 | Sim and data | The simulator, the map of every input and what would replace it with a real feed, and scale to 10,000 shipments |
 
 ## Run it

@@ -8,7 +8,7 @@ export function findTarget(spec: string): HTMLElement | null {
     const byLabel = [...root.querySelectorAll('[aria-label]')].find((e) => e.getAttribute('aria-label') === spec && visible(e));
     if (byLabel) return byLabel as HTMLElement;
     const byText = [...root.querySelectorAll('button, [role="tab"], a, h1, h2, h3, th, label, summary, span, div')]
-      .filter((e) => visible(e) && !e.closest('[aria-label="Guided demo"]'))
+      .filter((e) => visible(e) && !e.closest('[aria-label="Guided demo"], [aria-label="Lesson"]'))
       .find((e) => {
         const t = (e as HTMLElement).innerText?.trim().toLowerCase() ?? '';
         const w = spec.toLowerCase();
