@@ -203,6 +203,11 @@ pnpm test:browser                    # Browser tests: tests/browser/*.spec.ts ag
   every workflow (caught, missed, wrong alarms, timings); the test script and latest results are in
   `docs/SYNTH_TEST.md`. `pnpm check synthjudge` writes prompts for a free model's second opinion (sent through the
   manual "OpenRouter free model" workflow) and, with `SYNTH_JUDGE=score`, scores the replies.
+- The nightly test program (`.github/workflows/test-program.yml`, 00:41 UTC) runs those businesses every night,
+  fixed ones for regressions and fresh ones, and has a free OpenRouter model test imports, documents, status emails,
+  hidden instructions, the contract reader and Ask the OS. Results on the `scorecard` branch
+  ([SCORECARD.md](https://github.com/rohansanjeevk/4PL-OS/blob/scorecard/SCORECARD.md)); anything worse opens an
+  issue. `TP_AI=off pnpm test:program` runs it locally; details in `docs/TEST_PROGRAM.md`.
 - `ARTIFACT=path/to/folder pnpm test:browser` tests another copy of the artifact folder; `pnpm serve:artifact`
   serves it at http://127.0.0.1:4173/app/ to look at by hand.
 - Playwright's Chromium needs macOS 14 or later, and the swc binary behind `pnpm build:artifact` needs a

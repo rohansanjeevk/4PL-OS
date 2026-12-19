@@ -50,3 +50,4 @@ __pycache__/
 
 # synthetic 4PL test output (#477)
 tests/synth/out/
+tests/program/out/
