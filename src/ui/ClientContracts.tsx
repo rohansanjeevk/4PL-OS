@@ -1,3 +1,4 @@
+import { PassThrough } from './PassThrough';
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT } from '@/kernel/ref';
@@ -125,7 +126,9 @@ export function ContractTab({ clientId }: { clientId: string }) {
     if (key === 'onTimeTarget') return `${Math.round(targetFor(clientId, new Map()).value * 100)}% for the ${tier} tier unless agreed`;
     return '';
   };
-  const save = async (terms: ClientTerms | null) => {
+  const save = async (terms0: ClientTerms | null) => {
+    // the charges passed through (#387) are set below, not in this form: keep them
+    const terms = terms0 && c?.terms.passThrough && !terms0.passThrough ? { ...terms0, passThrough: c.terms.passThrough } : terms0;
     const evidence: Record<string, string> = {};
     if (terms) for (const key of TERM_KEYS) if (ev[key] && termValue(terms, key) != null) evidence[key] = ev[key];
     await k.record({ type: 'CLIENT_CONTRACT_SET', clientId, terms, ...(terms && Object.keys(evidence).length ? { evidence } : {}) }, 'clientcontract', `${clientId}:${Date.now()}`);
@@ -257,6 +260,8 @@ export function ContractTab({ clientId }: { clientId: string }) {
         </ul>
       )}
       {c && !editing && <p className="mt-2 max-w-[960px] text-[12px] text-muted">Each exception deadline left blank follows the client’s tier in Settings → SLA.</p>}
+
+      {c && !editing && <PassThrough clientId={clientId} />}
 
       <h2 className="mt-6 text-[13px] font-semibold">Read the agreement</h2>
       <p className="mt-1 max-w-[960px] text-muted">Paste the text. Each term is shown with the passage it came from and is checked against the text; a clause that leaves an amount open is listed as unclear and never turned into a number. Nothing is in force until an admin saves it.</p>
