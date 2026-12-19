@@ -17,7 +17,7 @@
 // a file changed after export, seals rewritten to match, passes these checks: only the digest sent separately
 // shows that.
 //
-// Usage: node tools/verify-log.mjs export.json     exit 0 when every check passes, 1 otherwise
+// Usage: node tools/verify-log.mjs export.json [client-custody.json]     exit 0 when every check passes, 1 otherwise
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
@@ -66,6 +66,32 @@ for (const p of x.shipments) {
     events += r.events;
     sealed += r.sealed;
     if (r.sealed < r.events) unsealed++;
+  }
+}
+// A custody export includes the exact client copy in the digest-covered proof.
+// The optional second file lets an auditor compare a separately supplied client JSON.
+const clientFile = process.argv[3];
+if (clientFile || x.shipments.some(p => p.custody)) {
+  const p = x.shipments[0];
+  const copy = p?.custody;
+  if (x.shipments.length !== 1 || copy?.record?.kind !== '4pl-os/item-custody' ||
+      sha(canon(copy.record)) !== copy.digest ||
+      (clientFile && canon(JSON.parse(readFileSync(clientFile, 'utf8'))) !== canon(copy))) {
+    console.log('BROKEN  Missing or changed custody record.');
+    bad++;
+  } else {
+    const record = copy.record;
+    const refs = [...record.history.sources, ...record.legs.flatMap(l => [...l.milestones, ...l.handovers, ...l.samples])];
+    const sealed = Math.max(0, ...p.seals.map(s => s.count));
+    if (record.shipmentReference !== p.shipment.ref || record.history.covered !== sealed ||
+        record.history.unsealed !== p.links.length - sealed ||
+        refs.some(({ link }) => !link || !Number.isInteger(link.number) || link.number < 1 || link.number > p.links.length ||
+          p.links[link.number - 1] !== link.hash || link.sealed !== (link.number <= sealed))) {
+      console.log('BROKEN  Custody references do not match the shipment proof.');
+      bad++;
+    } else {
+      console.log(`Custody digest ${copy.digest}. Compare with the printed record. ${clientFile ? 'The client copy matches.' : ''}`);
+    }
   }
 }
 const digest = sha(canon(x.shipments));

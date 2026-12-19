@@ -59,6 +59,7 @@ otherwise.
 | Search by meaning | From the command bar: shipments, exceptions and past cases found by what a search means, not only its words. A small sentence model (all-MiniLM-L6-v2) runs on the page from the app's own folder, loaded only when asked for; keyword search is used until then, or if it cannot load |
 | Team workload | For team leads: open work, pace and people needed by shift and person, with a suggested rebalance a lead assigns |
 | Saved views, playbooks, personal boards | The filters, steps and charts a person keeps for themselves |
+| Item custody | Shipment → Documents → Item custody. Choose a line for its recorded handovers, sensor readings, gaps and estimated whole-shipment emissions per leg. Save a client JSON or print to PDF. Admins can check the client copy against an internal audit bundle. |
 | Tamper-evident log | Every event is chained and sealed, so a changed or missing event shows; an admin can export the whole log for an auditor to verify on their own |
 
 ### Predicting and responding
@@ -146,7 +147,7 @@ otherwise.
 | What explains it | Which of carrier, lane, ports, pick-up weekday, mode, order size and booking lead time explain on-time, transit or cost once the others are held fixed, each effect with its range, and a plain summary ("late more because of the port than the carrier") |
 | Prediction quality | How good the arrival estimates and the twin's ranges have been; every shipment in transit gets an 80% arrival range from adaptive conformal prediction, with its record shown. A learned arrival-time model is trained on the page from the log and shown beside the built-in one with its coverage, checked once on the newest deliveries; it replaces the built-in prediction only when the gain is real |
 | Opportunity finder and carrier scorecards | Where money or time is being lost, and how each carrier performs |
-| Emissions | CO2e per shipment and leg on the ISO 14083 and GLEC structure, for clients and in tenders; a report per client with its range, intensity targets, what moving freight to another mode would save, and a pathway of levers to a client's target |
+| Emissions | CO2e per shipment and leg on the ISO 14083 and GLEC structure, for clients and in tenders; a report per client with its range, intensity targets, what moving freight to another mode would save, a pathway to a client's target and an electric truck planner comparing charging stops, time, costs and carbon per road leg |
 | Client report packs | A client's period on one page, created as a document a person shares |
 | What changed this week | Every measure checked across every client, lane, carrier and port each week; only changes too large to be chance are listed, ranked, with the shipments behind them |
 | Data quality | How far the figures can be trusted, per carrier, source and client: steps never reported, late messages, times out of order, shipments gone quiet; findings resting on poor data say so |
@@ -199,7 +200,8 @@ pnpm test:browser                    # Browser tests: tests/browser/*.spec.ts ag
   walk-throughs that print and take screenshots (`python3 tests/browser/smoke22.py`).
 - `pnpm check synth4pl` runs the OS over generated synthetic 4PL businesses with planted problems and scores
   every workflow (caught, missed, wrong alarms, timings); the test script and latest results are in
-  `docs/SYNTH_TEST.md`.
+  `docs/SYNTH_TEST.md`. `pnpm check synthjudge` writes prompts for a free model's second opinion (sent through the
+  manual "OpenRouter free model" workflow) and, with `SYNTH_JUDGE=score`, scores the replies.
 - `ARTIFACT=path/to/folder pnpm test:browser` tests another copy of the artifact folder; `pnpm serve:artifact`
   serves it at http://127.0.0.1:4173/app/ to look at by hand.
 - Playwright's Chromium needs macOS 14 or later, and the swc binary behind `pnpm build:artifact` needs a
@@ -683,6 +685,16 @@ endpoints that carry no team data:
 
 A failure fails the run, which GitHub emails to the owner, and opens an issue labelled `incident` (or comments
 on the open one), so every session sees it. Errors inside the page itself are not reported yet.
+
+### Item custody records
+
+Build a snapshot from a shipment’s Documents tab. The client copy contains only selected fields and link references. It omits internal notes, prices, private file paths, identities of recipients and device identifiers. The PDF carries the record digest. To verify the underlying record, use the client JSON and the separate **internal** auditor JSON with Node 18 or later.
+
+```sh
+node tools/verify-log.mjs custody-audit.json custody.json
+```
+
+Compare the printed audit digest with the one received separately. The verifier checks the shipment links, seals and exact client copy. A seal covers only its events. Linked orders, client settings and estimated emissions are context, not sealed shipment facts. The PDF is a readable rendition, not a signed file. The local mapping in `kernel/custody.ts` makes no compliance claim. The [European Commission’s textile guidance](https://single-market-economy.ec.europa.eu/single-market/digital-product-passport/textile-apparel_en) leaves final apparel fields to delegated acts and technical specifications. Portal download is separate (#427).
 
 ### The log for an auditor
 
