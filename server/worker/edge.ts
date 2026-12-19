@@ -9,6 +9,9 @@
 // WORKER_SECRET is required; ANTHROPIC_API_KEY switches Claude on (rules without it);
 // WORKER_DAILY_BUDGET_USD is the per-team daily limit for unattended Claude calls (default 5); APP_URL switches
 // on alerts about drafted plans (server/notify); CARRIER_<SCAC>_KEY switches on a carrier's tracking.
+// GDELT_GCP_KEY (a Google Cloud service account key, as JSON) switches on the world news scan (server/gdelt, #440);
+// optional: GDELT_GCP_PROJECT (the project billed, default the key's), GDELT_EVERY_HOURS (default 6),
+// GDELT_MAX_GB_PER_SCAN (default 2) and GDELT_MAX_GB_PER_MONTH (default 200, against BigQuery's free 1 TiB).
 import { callClaude, clean, failedUsage, logCall, maxCost, MODEL, parseJson, release, settle, supa, type AiRequest, type Env } from '../ai/handler';
 import type { KernelEvent } from '../../src/kernel/types';
 import { eventDocId } from '../../src/kernel/work';
@@ -18,7 +21,10 @@ import { restChannelStore, restNotifyStore, senderFrom } from '../notify/edge';
 import { fetchPoster } from '../notify/channels';
 import type { EdiStore } from '../edi/drop';
 import type { OutboxStore } from '../edi/booking';
-import { runAll, type Ask, type RunRow, type WorkerOptions, type WorkerStore } from './run';
+import { bigQueryFromEnv } from '../gdelt/bigquery';
+import type { GdeltOptions } from '../gdelt/scan';
+import { DEFAULT_SCAN_POLICY } from '../../src/kernel/worldnews';
+import { gdeltNote, runAll, type Ask, type RunRow, type WorkerOptions, type WorkerStore } from './run';
 
 export interface WorkerEnv extends Env {
   WORKER_SECRET?: string;
@@ -27,6 +33,27 @@ export interface WorkerEnv extends Env {
   APP_URL?: string;
   /** our EDI interchange id, agreed with the carriers; no booking messages without it */
   EDI_SENDER_ID?: string;
+  GDELT_GCP_KEY?: string;
+  GDELT_GCP_PROJECT?: string;
+  GDELT_EVERY_HOURS?: string;
+  GDELT_MAX_GB_PER_SCAN?: string;
+  GDELT_MAX_GB_PER_MONTH?: string;
+}
+
+/** The world news scan's settings from the secrets. With no key the scan is off and says why; a cap that is not a
+ *  positive number keeps its default, and no setting can raise a cap past BigQuery's free 1 TiB a month. */
+export function gdeltFrom(env: WorkerEnv): GdeltOptions {
+  const num = (v: string | undefined, d: number, max: number) => {
+    const n = Number(v);
+    return v?.trim() && Number.isFinite(n) && n > 0 ? Math.min(n, max) : d;
+  };
+  const bq = bigQueryFromEnv(env);
+  const policy = {
+    everyH: num(env.GDELT_EVERY_HOURS, DEFAULT_SCAN_POLICY.everyH, 24 * 7),
+    maxBytesPerScan: num(env.GDELT_MAX_GB_PER_SCAN, DEFAULT_SCAN_POLICY.maxBytesPerScan / 1e9, 50) * 1e9,
+    maxBytesPerMonth: num(env.GDELT_MAX_GB_PER_MONTH, DEFAULT_SCAN_POLICY.maxBytesPerMonth / 1e9, 900) * 1e9,
+  };
+  return typeof bq === 'string' ? { bq: null, off: bq, policy } : { bq, policy };
 }
 
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -181,7 +208,7 @@ export async function handleWorker(request: Request, rawEnv: WorkerEnv, opts: Wo
     // booking messages are written only once the owner has set our interchange id (up to 35 characters)
     const sender = rawEnv.EDI_SENDER_ID?.trim();
     const outbox = sender && /^[A-Za-z0-9 ._-]{1,35}$/.test(sender) ? { store: edi, sender } : undefined;
-    const rows = await runAll(restStore(env), (team) => unattendedAsk(env, team), { carriers: carrierClients(rawEnv as CarrierEnv), edi, outbox, notify, ...opts });
+    const rows = await runAll(restStore(env), (team) => unattendedAsk(env, team), { carriers: carrierClients(rawEnv as CarrierEnv), edi, outbox, notify, gdelt: gdeltFrom(rawEnv), ...opts });
     return reply(200, {
       ok: rows.every((r) => r.status === 'ok'),
       teams: rows.length,
@@ -193,6 +220,7 @@ export async function handleWorker(request: Request, rawEnv: WorkerEnv, opts: Wo
       channel_posts: rows.reduce((s, r) => s + (r.channel_posts ?? 0), 0),
       edi_files: rows.reduce((s, r) => s + (r.edi_files ?? 0), 0),
       booking_messages: rows.reduce((s, r) => s + (r.booking_messages ?? 0), 0),
+      gdelt: gdeltNote(rows) ?? null,
     });
   } catch (e) {
     return reply(500, { ok: false, reason: String((e as Error)?.message ?? e).replace(/(sb_[a-z]+_|eyJ)[A-Za-z0-9._-]+/g, '[key]').slice(0, 200) });
