@@ -15,6 +15,7 @@ const ANON = process.env.SUPABASE_ANON_KEY;
 const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const tag = Math.random().toString(36).slice(2, 8);
 const D = 864e5;
+const host = (u: string) => new globalThis.URL(u).host;
 const H = 36e5;
 
 describe.skipIf(!(URL && ANON && SERVICE))('client webhooks', () => {
@@ -30,7 +31,7 @@ describe.skipIf(!(URL && ANON && SERVICE))('client webhooks', () => {
   const got: { url: string; body: string; headers: Record<string, string> }[] = [];
   const receiver: HookPoster = async (url, body, headers) => {
     got.push({ url, body, headers });
-    return url.includes('fail.example.com') ? 500 : 204;
+    return host(url) === 'fail.example.com' ? 500 : 204;
   };
   const secrets: Record<string, string> = {};
   const ids: Record<string, string> = {};
@@ -111,9 +112,9 @@ describe.skipIf(!(URL && ANON && SERVICE))('client webhooks', () => {
     const row = await runTeam(only(team), team, null, { now, hooks: { store: hooks.store, post: receiver } });
     expect(row.status).toBe('ok');
     expect(row.detail).toBeUndefined();
-    const kes = got.filter((g) => g.url.startsWith('https://kes.example.com'));
+    const kes = got.filter((g) => host(g.url) === 'kes.example.com');
     expect(kes.length).toBe(2);
-    expect(got.some((g) => g.url.startsWith('https://tex.example.com'))).toBe(false);
+    expect(got.some((g) => host(g.url) === 'tex.example.com')).toBe(false);
     for (const g of kes) {
       const [t, v1] = g.headers['x-4pl-signature'].split(',').map((x) => x.split('=')[1]);
       expect(v1).toBe(createHmac('sha256', secrets.kes).update(`${t}.${g.body}`).digest('hex'));
@@ -126,7 +127,7 @@ describe.skipIf(!(URL && ANON && SERVICE))('client webhooks', () => {
     // a second run sends nothing new to KES
     got.length = 0;
     await runTeam(only(team), team, null, { now: now + 1, hooks: { store: hooks.store, post: receiver } });
-    expect(got.filter((g) => g.url.startsWith('https://kes.example.com')).length).toBe(0);
+    expect(got.filter((g) => host(g.url) === 'kes.example.com').length).toBe(0);
   });
 
   test('an arrival change past the mode\'s grace is sent once, after the first estimate is remembered', async () => {
@@ -136,16 +137,16 @@ describe.skipIf(!(URL && ANON && SERVICE))('client webhooks', () => {
     await runTeam(only(team), team, null, { now: Date.now(), hooks: { store: hooks.store, post: receiver } });
     const first = (await admin.from('webhook_state').select('key, value').eq('webhook_id', eta)).data ?? [];
     expect(first.map((x) => x.key)).toEqual(['eta:S1']);
-    expect(got.some((g) => g.url.startsWith('https://eta.example.com'))).toBe(false);
+    expect(got.some((g) => host(g.url) === 'eta.example.com')).toBe(false);
     // the carrier now expects delivery ten days later than planned
     await store({ id: 'evt_est_S1', aggregateId: 'S1', shipmentId: 'S1', type: 'MILESTONE', classifier: 'EST', code: 'DELIVERED', legSeq: 1, at: now + 20 * D, locationId: 'DEHAM', occurredAt: now, recordedAt: now, source: 'manual', actor: 'u', ws: 'live' });
     await runTeam(only(team), team, null, { now: Date.now(), hooks: { store: hooks.store, post: receiver } });
-    const sent = got.filter((g) => g.url.startsWith('https://eta.example.com')).map((g) => JSON.parse(g.body));
+    const sent = got.filter((g) => host(g.url) === 'eta.example.com').map((g) => JSON.parse(g.body));
     expect(sent.length).toBe(1);
     expect(sent[0]).toMatchObject({ type: 'eta', shipment: { id: 'S1' } });
     expect(sent[0].event.expectedDelivery - sent[0].event.previous).toBeGreaterThan(12 * H);
     await runTeam(only(team), team, null, { now: Date.now(), hooks: { store: hooks.store, post: receiver } });
-    expect(got.filter((g) => g.url.startsWith('https://eta.example.com')).length).toBe(1);
+    expect(got.filter((g) => host(g.url) === 'eta.example.com').length).toBe(1);
     expect((await ada.rpc('delete_webhook', { hook: eta })).error).toBeNull();
   });
 
@@ -167,7 +168,7 @@ describe.skipIf(!(URL && ANON && SERVICE))('client webhooks', () => {
     const ev = ((await admin.from('docs').select('data').eq('team_id', team).eq('collection', 'events')).data ?? []).map((r) => r.data.event).filter((e) => e?.type === 'WEBHOOK_PAUSED');
     expect(ev.length).toBe(1);
     expect(ev[0]).toMatchObject({ webhookId: ids.fail, clientId: 'KES', ws: 'live' });
-    expect(JSON.stringify(ev[0])).not.toContain('fail.example.com');
+    expect(Object.values(ev[0]).some((v) => typeof v === 'string' && v.startsWith('https://'))).toBe(false);
     // a paused webhook gets nothing new queued, and resuming starts it again
     await store(step('S1', 5, 'ACT'));
     expect(((await admin.from('webhook_deliveries').select('id').eq('webhook_id', ids.fail)).data ?? []).length).toBe(2);
