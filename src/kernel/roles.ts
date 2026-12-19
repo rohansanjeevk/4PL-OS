@@ -49,6 +49,7 @@ export const ADMIN_ONLY = new Set<string>([
   'PAY_TERMS_SET',
   'CARRIER_TAX_SET', // a carrier's PAN and transporter declaration decide its TDS (#385)
   'TDS_RATES_SET',
+  'TEAM_DETAILS_SET', // the name, address and GSTIN printed on documents the OS makes (#389)
   'ALLOCATION_SET',
   'ALLOCATION_REMOVED',
   'RFQ_CANCELLED',

@@ -11,6 +11,16 @@ Closes #385. Payables and cash now deduct tax at source under section 194C. Each
 ## Trip planning for multi-drop road deliveries (#388) (2026-12-19, artifact)
 
 Closes #388. Orders → Trips plans one client's open road orders leaving one site on a day: which orders share a truck, in what stop order and on which truck (the 2.5 t, 7 t and 15 t types and sample rates the load builder uses). Orders for one destination become one drop, split where they outgrow the biggest truck; an order bigger than any truck is left out with the reason. The plan joins trips where it saves money without making a stop late, then moves drops between trips and orders each trip's stops; up to nine drops it also finds the best split exactly and keeps the better plan. Trips are priced per km to the last stop (at least the minimum charge, the empty run home not priced), timed at 40 km/h with 45 minutes a stop unless changed, and a stop is late after its orders' required time. The summary sets the trucks, cost, km and late stops against one truck per order. It runs in a background worker (`runTask('planTrips')`). Approving a trip makes it a load (the trip's truck as its equipment) and records `TRIP_APPROVED` with the stop order, so the 3D loading plan puts the last stop's goods in first. Each trip prints as a trip sheet. A trip whose last stop has no road lane from the site says to add one in Master data → Lanes. `kernel/trips.ts`, `ui/Trips.tsx`; tests `tripstest.ts` and `trips.spec.ts`.
+## Documents made from a shipment (#389) (2026-12-19, artifact session)
+
+Closes #389. A shipment's Documents tab has "Make a document": a lorry receipt, delivery challan, shipping instructions
+and packing list, previewed as an A4 page and printed. Every field comes from the shipment's plan, legs and references,
+the order lines on its load (weights and volumes on the packing list), master data, and the company's own name,
+address and GSTIN, which an admin sets there once (`TEAM_DETAILS_SET`). A field the OS does not hold (freight terms,
+HS codes, value of goods, a missing vessel) is left blank to fill by hand and listed above the page. Printing records
+`DOCUMENT_GENERATED` (kind, version, number, fields left blank); the next one of the same kind is version 2. Practice
+shipments carry a line saying the document is not valid for real goods. `kernel/docmake.ts`, `ui/MadeDocs.tsx`;
+tests `docmaketest.ts`, `docmake.spec.ts`.
 ## Mentions in the alerts inbox (#408) (2026-12-19, agent team)
 
 Closes #408, the follow-up to #378 and #379. The bell in the standalone header now counts notes that mention you alongside the ops plans sent to you, newest first in one list, until you open each note. Open the note takes you to the shipment, exception or claim and records it as opened, so it leaves My work too; Mark all read does the same for mentions. Whether a mention is read lives in the event log, not the browser, so the bell and My work agree on every device. No new event type, no migration.

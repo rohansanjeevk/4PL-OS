@@ -67,6 +67,7 @@ button { font: inherit; color: inherit; }
 .live-dot { animation: pulse-dot 2s ease-in-out infinite; }
 
 /* Loading sheet (#178): "Print loading sheet" prints only the sheet, every row, without the scroll box. */
+@page { size: A4; margin: 12mm; }
 @media print {
   body.print-sheet * { visibility: hidden; }
   body.print-sheet [data-print-sheet], body.print-sheet [data-print-sheet] * { visibility: visible; }
