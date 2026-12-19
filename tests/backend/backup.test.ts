@@ -22,7 +22,8 @@ describe.skipIf(!(URL && ANON && SERVICE))('backups and restore', () => {
   const now = Date.now();
 
   const snapshot = async () => {
-    const { data: docs } = await admin.from('docs').select('collection, id, data').eq('team_id', team).order('collection').order('id');
+    // the team's own events about its people (#377) record every change to memberships, a restore's included, so they are left out here
+    const { data: docs } = await admin.from('docs').select('collection, id, data').eq('team_id', team).not('id', 'like', 'live_evt_team_%').order('collection').order('id');
     const { data: members } = await admin.from('memberships').select('user_id, role, display_name').eq('team_id', team).order('user_id');
     const shipments = project(flatten((docs ?? []).filter((d) => d.collection === 'events') as { id: string; data: Record<string, unknown> }[]), now);
     return { docs, members, shipments: JSON.stringify([...shipments.values()]) };
@@ -84,7 +85,7 @@ describe.skipIf(!(URL && ANON && SERVICE))('backups and restore', () => {
     const dry = await restore(moment, false);
     expect(dry.error).toBeNull();
     expect(dry.data).toEqual(expect.arrayContaining([
-      { tbl: 'docs', op: 'removed', rows: 1 },
+      { tbl: 'docs', op: 'removed', rows: 3 }, // the added batch, and the two team events the role change and removal wrote (#377)
       { tbl: 'docs', op: 'put back', rows: 2 },
       { tbl: 'memberships', op: 'put back', rows: 2 },
     ]));

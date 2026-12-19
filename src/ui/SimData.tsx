@@ -1,6 +1,7 @@
 import { RolePanel } from './RolePanel';
 import { AlertSettings } from './AlertSettings';
 import { FeedKeys } from './FeedKeys';
+import { TeamPeople } from './TeamPeople';
 import { useState } from 'react';
 import { HistoryIntegrity } from './Integrity';
 import { useKernel } from '@/kernel/kernel';
@@ -184,6 +185,7 @@ export function SimData() {
           <SensorLimitsEditor />
           <LatenessEditor />
           <RolePanel />
+          <TeamPeople />
           <AlertSettings />
           <FeedKeys />
         </section>

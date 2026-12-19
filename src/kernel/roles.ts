@@ -58,6 +58,13 @@ export const ADMIN_ONLY = new Set<string>([
   'LEARNED_ETA_ADOPTED', // a learned model replaces the built-in arrival prediction (#315)
   'STRATEGY_ADOPTED',
   'STOCK_PLAN_SET', // how stock moves are weighed, the cover settings and cross-border transfers (#421)
+  // the team's people (#377): written by the database when an admin changes them, never by the page
+  'TEAM_MEMBER_SET',
+  'TEAM_MEMBER_REMOVED',
+  'CLIENT_USER_SET',
+  'CLIENT_USER_REMOVED',
+  'TEAM_INVITED',
+  'TEAM_INVITE_CANCELLED',
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) ? 'admin' : 'contributor');
 export const allows = (role: Role, type: string) => RANK[role] >= RANK[roleFor(type)];
