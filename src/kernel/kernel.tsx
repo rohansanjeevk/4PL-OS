@@ -16,6 +16,7 @@ import { bookLegs } from './sim';
 import { setFx, type Ccy } from './orders';
 import { BOX_TYPES, oceanLeg } from './boxchoice';
 import { practiceHistory } from './precedent';
+import { practiceHandling } from './knowhow';
 import { makeSeal } from './chain';
 import { docHits, projectDocs, type Doc, type Mismatch } from './docs';
 import { cartonHits, projectCounts } from './cartons';
@@ -252,6 +253,8 @@ export interface KernelApi {
   recordReceipt: (shipmentId: string, lines: { sku: string; po?: string; qty: number }[], note?: string) => Promise<void>;
   /** sandbox only: record how past exceptions on delivered simulated shipments were plausibly closed; returns how many */
   addPracticeHistory: () => Promise<number>;
+  /** sandbox only (#547): practice history plus how each practice colleague worked those cases (steps, notes, hand-offs, reopenings); returns how many events */
+  addPracticeHandling: () => Promise<number>;
   /** seal the history of these shipments (all, when none are given): a CHAIN_SEALED event for each one with something new; returns how many */
   sealHistories: (ids?: string[]) => Promise<number>;
   slaLog: SlaChange[];
@@ -1660,6 +1663,14 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     if (evs.length) await putBatch(evs, 'sim', `${evs.length / 2} practice resolutions`);
     return evs.length / 2;
   }, [archived, shipments, exceptions, putBatch]);
+  const addPracticeHandling = useCallback(async () => {
+    if (wsRef.current === 'live') throw new Error('Practice handling is for the sandbox only.');
+    const t = Date.now();
+    const hist = practiceHistory([...archived.values(), ...shipments.values()], new Set(exceptions.map((x) => x.id)), t);
+    const evs = [...hist, ...practiceHandling([...events, ...hist], t)];
+    if (evs.length) await putBatch(evs, 'sim', `${evs.length} practice handling events`);
+    return evs.length;
+  }, [archived, shipments, exceptions, events, putBatch]);
 
   const ev0 = (agg: string, source: KernelEvent['source'] = 'manual') => {
     const t = Date.now();
@@ -1925,6 +1936,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     setShipmentRef,
     recordReceipt,
     addPracticeHistory,
+    addPracticeHandling,
     sealHistories,
     slaLog,
     setSla,

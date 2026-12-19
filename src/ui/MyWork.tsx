@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT } from '@/kernel/ref';
 import { draftHandover, dueAt, myWork } from '@/kernel/work';
@@ -11,6 +11,9 @@ import { noteOn, openNoteTarget } from './noteopen';
 import type { Note } from '@/kernel/notes';
 
 const D = 864e5;
+// #547: the playbook review queue and "what the app learned from my work" load only when opened
+const PlaybookQueue = lazy(async () => ({ default: (await import('./KnowHow')).PlaybookQueue }));
+const LearnedFromMe = lazy(async () => ({ default: (await import('./KnowHow')).LearnedFromMe }));
 
 /** One person's desk: what is theirs, what nobody has picked up, what is waiting on them, and the shift handover. */
 export function MyWork() {
@@ -22,6 +25,7 @@ export function MyWork() {
   const [allTeam, setAllTeam] = useState(false);
   const [older, setOlder] = useState(false);
   const [teamView, setTeamView] = useState(false);
+  const [knowView, setKnowView] = useState<null | 'queue' | 'mine'>(null);
 
   const w = useMemo(() => myWork(k.exceptions, k.shipments, k.watching, k.me, k.now), [k.exceptions, k.shipments, k.watching, k.me, k.now]);
   const plansWaiting = k.plans.filter((p) => !p.decided && k.now - p.createdAt < 3 * D);
@@ -99,6 +103,21 @@ export function MyWork() {
   };
 
   const teamShown = allTeam ? w.team : w.team.slice(0, 8);
+  if (knowView)
+    return (
+      <div className="h-full overflow-y-auto">
+        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line bg-raise px-4 py-3">
+          <div>
+            <div className="text-[12px] text-muted">My work · learning from experience</div>
+            <h1 className="text-[20px] font-semibold leading-tight">{knowView === 'queue' ? 'Playbook drafts' : 'What the app learned from my work'}</h1>
+          </div>
+          <Btn kind="line" onClick={() => setKnowView(null)}>
+            Back to my desk
+          </Btn>
+        </div>
+        <Suspense fallback={<p className="p-4 text-[12.5px] text-muted">Loading…</p>}>{knowView === 'queue' ? <PlaybookQueue /> : <LearnedFromMe />}</Suspense>
+      </div>
+    );
   if (teamView && k.isAdmin)
     return (
       <div className="h-full overflow-y-auto">
@@ -133,6 +152,14 @@ export function MyWork() {
               Team workload
             </Btn>
           )}
+          {k.isAdmin && (
+            <Btn kind="line" onClick={() => setKnowView('queue')} title="Playbook steps drafted from how experienced colleagues handled cases, for review before publishing">
+              Playbook drafts
+            </Btn>
+          )}
+          <Btn kind="line" onClick={() => setKnowView('mine')} title="What the app learned from the cases you handled, and the opt-out">
+            Learned from my work
+          </Btn>
           <Btn kind="solid" disabled={!k.canWrite || writing} onClick={startHandover} title="Write a note for whoever picks up after you">
             Hand over my shift
           </Btn>

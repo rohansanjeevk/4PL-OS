@@ -72,6 +72,7 @@ otherwise.
 | Network design | Searches the layout of ports, airports and DCs, and the route each flow takes, for the lowest yearly cost within service and carbon limits, and sets the best few beside today's: cost (internal), on time and CO2e, with the assumptions |
 | Ops room | Five AI agents build a costed recovery plan within capacity limits; decision intelligence compares checking a prerequisite with committing now, accounting for inaccurate or missing replies and showing where the decision changes. A person approves the plan. Approvals share one budget across batches, and each incident is reviewed afterwards. A kind of move can earn the right to be ordered alone, but only below a limit an admin sets, which starts at zero; the header shows it on every screen while it is on, and each move ordered alone is listed |
 | What worked last time | Past incidents like this one, and how the moves made then turned out |
+| Learning from experienced colleagues | My work → Playbook drafts: how each kind of exception, invoice dispute and claim was handled, by whom, how long it took and whether it stayed resolved, read from the log; experienced colleagues set against everyone else with ranges; the steps their good cases share drafted as a playbook that an admin edits, credits by name or anonymously and publishes beside the built-in steps. Nothing is published by itself. Each person sees what was learned from their work and can opt out. In the sandbox the cases are simulated practice history |
 | Promise dates | A delivery date with the chance of meeting it |
 | Cost of lateness | What a day late costs on each shipment, from penalty clauses and stock-outs, with its sources |
 
@@ -605,7 +606,11 @@ portal, tracking links or anything else a client sees (the portal reads an allow
   each scan's window and bytes (`NEWS_SCAN`). `kernel/worldnews.ts` reads them back: attention spikes against a
   place's own baseline, stories grouped by rules, news tone per carrier. The Globe shows them as **World pulse**
   (#534): a marker and beam on each place in the news, its stories with their sources, and carrier tone; a switch
-  turns the layer off.
+  turns the layer off. The Radar's **News to check** (#538) lists the stories at watched places; a person confirms or
+  dismisses each, choosing what kind of disruption it is and how long a delay to assume. A confirmed story runs as a
+  scenario in Twin → Stress test under "From the news", with that delay written out as the person's assumption, not
+  a measurement. Claude can group the reports into stories first where AI is available; otherwise they are grouped
+  by shared headline words.
 - **What it costs:** BigQuery bills by columns read, not rows matched, so there is **one scan per run for every
   team**, on lean columns, every 6 hours. Each scan is dry-run first; it does not run if the estimate is over
   the per-scan cap or would take the month over its cap, and the real query carries `maximumBytesBilled`, so

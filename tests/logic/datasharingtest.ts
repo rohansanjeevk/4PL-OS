@@ -6,6 +6,7 @@ import { activeUses, cleanUses, consented, consentSpells, handOff, hidesClients,
 import { roleFor, allows } from '../../src/kernel/roles';
 import { LOC } from '../../src/kernel/ref';
 import { sources } from '../../src/kernel/sources';
+import { sharingAllowed } from '../../src/kernel/knowhow';
 
 const D = 864e5;
 const H = 36e5;
@@ -118,6 +119,13 @@ const off = projectSharing([ev(now - D, { benchmarks: true, lessons: true }), ev
 ok('withdrawn: a use switched off gives nothing from then', handOff(off, p, { ws: 'live', now }).map((b) => b.use).join() === 'lessons');
 ok('old terms: nothing is handed off', handOff(projectSharing([ev(now - D, { benchmarks: true }, '0.9')]), p, { ws: 'live', now }).length === 0);
 ok('the seam in the artifact is off and sends nothing', !sources.sharing.enabled);
+// ---- know-how playbooks beyond the team (#547) ----
+ok('playbooks: not shared without an agreement', !sharingAllowed([], now));
+ok('playbooks: shared while lessons and playbooks is on', sharingAllowed([ev(now - D, { lessons: true })], now));
+ok('playbooks: not shared when only other uses are on', !sharingAllowed([ev(now - D, { benchmarks: true, models: true })], now));
+ok('playbooks: not shared before consent or after withdrawal', !sharingAllowed([ev(now + D, { lessons: true })], now) && !sharingAllowed([ev(now - D, { lessons: true }), ev(now - H, {})], now));
+ok('playbooks: not shared under older terms', !sharingAllowed([ev(now - D, { lessons: true }, '0.9')], now));
+
 const r = await sources.sharing.send(live[0]);
 ok('the no-op provider accepts nothing', r.accepted === 0);
 done();
