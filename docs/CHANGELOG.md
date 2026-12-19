@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Licence: Apache 2.0 (2026-12-19, code)
+
+The repository is licensed under the Apache License 2.0, copyright 2026 Rohan Kamalia: `LICENSE` (the standard text), `NOTICE`, and `"license": "Apache-2.0"` in `package.json`.
+
 ## Tighten database access rules (2026-12-19, code)
 
 From the security review (`docs/security/testing-2026-12.md`). Rules the page already kept are now enforced by the database for any client of the API: admin-only events need an admin, an event cannot name someone else as its author, only admins compact the event log and only into an archive that holds every event, only a team admin or a listed founder starts a team, and EDI files are limited to 5 MB (the worker checks it too once redeployed). Migration `20261219050000_access_rules.sql`. Tests: `tests/backend/accessrules.test.ts`, `tests/logic/adminrulestest.ts`.

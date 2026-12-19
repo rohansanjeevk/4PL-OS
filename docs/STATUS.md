@@ -437,6 +437,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-19 · code** – Licence: Apache 2.0 (`LICENSE`, `NOTICE`, `license` in `package.json`, a README line). From now on main's branch protection also requires Secret scan, Dependency audit and CodeQL, alongside the five CI checks.
 - **2026-12-19 · code** – Database access rules from the security review (migration `20261219050000_access_rules.sql`). Left: a worker redeploy (owner's yes) brings the worker's own EDI size check and starts webhook sending (#383). The low-severity hardening list in `docs/security/testing-2026-12.md` is not done.
 - **2026-12-19 · code** – #534 World pulse on the Globe: GDELT places in the news (reticle and beam), stories with sources, carrier tone, and a switch. The name is one constant (`NEWS_NAME` in `ui/GlobeNews.tsx`). Next, if the owner wants it: news into the radar and scenarios with a person confirming.
 - **2026-12-19 · code** – #532: the worker's GDELT scan also watches each team's sandbox (built-in sample places and carriers) and writes the real matches into the sandbox; the scan record stays in live. `GDELT_SANDBOX=off` turns it off. No screen or Globe layer yet.

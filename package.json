@@ -1,6 +1,7 @@
 {
   "name": "4pl-os",
   "private": true,
+  "license": "Apache-2.0",
   "version": "0.78.0",
   "type": "module",
   "scripts": {

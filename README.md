@@ -790,3 +790,7 @@ not covered.
 - `docs/STATUS.md` – read first: what changed that others depend on; `docs/BACKLOG.md` – what gets built where
 - `docs/` – architecture, spec, roadmap, changelog
 - `CLAUDE.md` – instructions for Claude Code and Claude sessions working on this repo
+
+## Licence
+
+Apache License 2.0, copyright 2026 Rohan Kamalia. See `LICENSE` and `NOTICE`.
