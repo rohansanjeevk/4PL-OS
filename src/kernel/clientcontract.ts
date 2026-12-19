@@ -30,6 +30,8 @@ import { chargeFor, type LatenessSettings } from './lateness';
 import { locate, parseDate, passages, type Unclear } from './contract';
 import { MEASURE, change, VERDICT_TEXT, type Row } from './metrics';
 import type { ClientInvoiceState } from './billing';
+import type { ChargeCode } from './audit';
+import { PASS_CODES } from './surcharges';
 
 const D = 864e5;
 const H = 36e5;
@@ -46,6 +48,8 @@ export interface ClientTerms extends ClockTerms {
   late?: Partial<Record<Mode, number>>; // hours past plan before a delivery counts as late
   podH?: number;
   penalty?: { perDay?: number; perLate?: number; cap?: number }; // INR
+  /** carrier charges billed on to the client at what the carrier billed (#387): fuel, detention, extras */
+  passThrough?: ChargeCode[];
 }
 /** `evidence` ties a term (keyed as in TERM_KEYS) to the passage of the contract it was read from. */
 export type ClientContractEvent = { type: 'CLIENT_CONTRACT_SET'; clientId: string; terms: ClientTerms | null; evidence?: Record<string, string> };
@@ -81,6 +85,8 @@ export function cleanTerms(t: ClientTerms): ClientTerms {
   const p: NonNullable<ClientTerms['penalty']> = {};
   for (const k of ['perDay', 'perLate', 'cap'] as const) if (num(t.penalty?.[k], 0.01, 1e9)) p[k] = t.penalty![k];
   if (p.perDay || p.perLate) out.penalty = p; // a cap alone is not a penalty
+  const pass = PASS_CODES.filter((c) => Array.isArray(t.passThrough) && t.passThrough.includes(c));
+  if (pass.length) out.passThrough = pass;
   return out;
 }
 export function projectContracts(events: { type: string; recordedAt: number; actor: string }[]): Map<string, ContractState> {
