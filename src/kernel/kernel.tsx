@@ -18,6 +18,7 @@ import { BOX_TYPES, oceanLeg } from './boxchoice';
 import { practiceHistory } from './precedent';
 import { makeSeal } from './chain';
 import { docHits, projectDocs, type Doc, type Mismatch } from './docs';
+import { cartonHits, projectCounts } from './cartons';
 import { projectNotices, type NoticeRecord } from './client';
 import { applySla, type SlaChange, shipSla } from './sla';
 import { gatesFrom, passThroughLines, termsErrors, type DieselEntry, type DieselPrice } from './surcharges';
@@ -74,6 +75,8 @@ export interface KernelApi {
   alerts?: Backend['alerts'];
   /** feed keys for a scheduled refresh of the analytics feed (#191); Supabase only, admins only */
   feedKeys?: Backend['feedKeys'];
+  /** the team's people (#377): Supabase only, admins only */
+  team?: Backend['team'];
   canWrite: boolean;
   now: number;
   events: KernelEvent[];
@@ -705,6 +708,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     return boxes(shipments.values(), termsFor, (s) => unitsFor(s, loadBy.get(s.id)), projectReturns(events), Math.floor(now / 60_000) * 60_000, workspace === 'sandbox');
   }, [shipments, events, now, audit, auditP, ord.loads, workspace]);
   const docsP = useMemo(() => projectDocs(events), [events]);
+  const pieceCounts = useMemo(() => projectCounts(events), [events]);
   const notices = useMemo(() => projectNotices(events), [events]);
   const views = useMemo(() => projectViews(events, me), [events, me]);
   const playbooks = useMemo(() => projectPlaybooks(events), [events]);
@@ -722,8 +726,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const lateness = useMemo(() => withContractPenalties(projectLateness(events), clientContracts), [events, clientContracts]);
   const rfqs = useMemo(() => projectRfqs(events), [events]);
   const exceptions = useMemo(
-    () => deriveExceptions(shipments, events, now, Infinity, [...(ruleMod && evoOut.ruleId === ruleMod.id ? evoOut.rules : []), ...radarHits, ...dndHits(dndBoxes, now), ...docHits(shipments, docsP)]),
-    [shipments, events, now, evoOut, ruleMod, radarHits, dndBoxes, docsP],
+    () => deriveExceptions(shipments, events, now, Infinity, [...(ruleMod && evoOut.ruleId === ruleMod.id ? evoOut.rules : []), ...radarHits, ...dndHits(dndBoxes, now), ...docHits(shipments, docsP), ...cartonHits(shipments, pieceCounts)]),
+    [shipments, events, now, evoOut, ruleMod, radarHits, dndBoxes, docsP, pieceCounts],
   );
   const accrualRows = useMemo(() => accruals(shipments, audit.contractFor, audit.invoices), [shipments, audit]);
   const billing = useMemo(() => projectBilling(events), [events]);
@@ -1745,6 +1749,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     pod: backend?.pod,
     alerts: backend?.alerts,
     feedKeys: backend?.feedKeys,
+    team: backend?.team,
     canWrite: role !== 'viewer',
     now,
     events,

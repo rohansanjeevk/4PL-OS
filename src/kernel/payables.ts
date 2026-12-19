@@ -10,6 +10,9 @@
 //   receivable     an approved client invoice: its total less approved credit notes (with their GST), due the
 //                  approval date plus the client's terms (45 days unless set here or in the client's contract), less receipts recorded
 //   ageing         what is outstanding by how far past due: not due, 1 to 30 days, 31 to 60, over 60
+//   TDS            tax deducted at source from each carrier payment (#385, kernel/tds.ts): a payable shows its
+//                  gross, TDS and net; a run fixes each invoice's TDS when drafted. The carrier is paid the net,
+//                  and the TDS goes to the government by the 7th of the month after the payment
 //   cash by week   money due out and in for each of the coming weeks, all measured from approved documents.
 //                  Freight delivered but not yet invoiced is an estimate with no due date, so it is shown as
 //                  one figure beside the weeks and never added to them (rule 10)
@@ -19,6 +22,7 @@ import { conv } from './audit';
 import type { ClientInvoiceState } from './billing';
 import { weekStart, WEEK } from './allocation';
 import { cleanTerms } from './clientcontract';
+import { projectTds, taxableInr, tdsAmount, tdsRule, fyOf, fyQuarter, type TdsBasis, type TdsState } from './tds';
 
 const D = 864e5;
 export const DEFAULT_TERMS = { carrier: 30, client: 45 };
@@ -27,7 +31,8 @@ export interface PayRun {
   id: string;
   number: string;
   payOn: number;
-  items: { invoiceId: string; amountInr: number }[];
+  /** gross per invoice; tdsInr and tdsPct fixed when the run is drafted (#385); a run drafted before TDS had none */
+  items: { invoiceId: string; amountInr: number; tdsInr?: number; tdsPct?: number }[];
 }
 export type PayEvent =
   | { type: 'PAY_TERMS_SET'; scope: 'carrier' | 'client'; key: string; days: number }
@@ -38,7 +43,11 @@ type Ev<T extends PayEvent['type']> = Extract<KernelEvent, { type: T }>;
 
 export interface PayRunState extends PayRun {
   status: 'draft' | 'approved' | 'void';
+  /** gross: what the invoices come to */
   totalInr: number;
+  tdsInr: number;
+  /** what leaves for the carriers: gross less TDS */
+  netInr: number;
   draftedBy: string;
   draftedAt: number;
   decidedBy?: string;
@@ -48,7 +57,15 @@ export interface Payable {
   invoiceId: string;
   number: string;
   partyId: string;
+  /** gross: the approved amount in INR */
   amountInr: number;
+  /** the part TDS is worked on: gross less its GST */
+  taxableInr: number;
+  tdsPct: number;
+  tdsBasis: TdsBasis;
+  tdsInr: number;
+  /** what the carrier is paid: gross less TDS */
+  netInr: number;
   dueAt: number;
   runId?: string; // the live run it sits in
   runStatus?: 'draft' | 'approved';
@@ -72,11 +89,13 @@ export interface PayState {
   inReview: number; // invoices not yet through audit
   runs: PayRunState[];
   receivables: Receivable[];
+  tds: TdsState;
 }
 
 export function projectPay(events: KernelEvent[], invoices: InvoiceState[], clientInvoices: ClientInvoiceState[], now: number): PayState {
   const terms: PayState['terms'] = { carrier: {}, client: {} };
   const payables = new Map<string, Payable>();
+  const tds = projectTds(events);
   let heldInr = 0,
     held = 0,
     inReview = 0;
@@ -91,8 +110,13 @@ export function projectPay(events: KernelEvent[], invoices: InvoiceState[], clie
   }
   for (const i of invoices) {
     if (i.status === 'Approved' || i.status === 'Exported') {
-      const amt = conv(i.approvedAmount ?? i.total, i.ccy, 'INR');
-      payables.set(i.id, { invoiceId: i.id, number: i.number, partyId: i.partyId, amountInr: Math.round(amt * 100) / 100, dueAt: i.date + (terms.carrier[i.partyId] ?? DEFAULT_TERMS.carrier) * D, paid: false });
+      const amountInr = Math.round(conv(i.approvedAmount ?? i.total, i.ccy, 'INR') * 100) / 100;
+      const dueAt = i.date + (terms.carrier[i.partyId] ?? DEFAULT_TERMS.carrier) * D;
+      // an estimate at today's details and rates, paid on the due date; a run replaces it with what it fixed
+      const rule = tdsRule(tds.carriers.get(i.partyId), tds.rates, dueAt);
+      const taxable = taxableInr(i, amountInr);
+      const tdsInr = Math.min(amountInr, tdsAmount(taxable, rule));
+      payables.set(i.id, { invoiceId: i.id, number: i.number, partyId: i.partyId, amountInr, taxableInr: taxable, tdsPct: rule.pct, tdsBasis: rule.basis, tdsInr, netInr: Math.round((amountInr - tdsInr) * 100) / 100, dueAt, paid: false });
     } else if (i.status === 'Disputed') {
       held++;
       heldInr += conv(i.total, i.ccy, 'INR');
@@ -106,9 +130,11 @@ export function projectPay(events: KernelEvent[], invoices: InvoiceState[], clie
       const r = (e as Ev<'PAYRUN_DRAFTED'>).run;
       if (runs.has(r.id) || !r.items.length) continue;
       // every item must be a payable not already in a live run, for no more than is owed: checked here, whoever wrote it
-      const ok = r.items.every((x) => payables.has(x.invoiceId) && !inRun.has(x.invoiceId) && x.amountInr > 0 && x.amountInr <= payables.get(x.invoiceId)!.amountInr + 0.005) && new Set(r.items.map((x) => x.invoiceId)).size === r.items.length;
+      const ok = r.items.every((x) => payables.has(x.invoiceId) && !inRun.has(x.invoiceId) && x.amountInr > 0 && x.amountInr <= payables.get(x.invoiceId)!.amountInr + 0.005 && (x.tdsInr == null || (x.tdsInr >= 0 && x.tdsInr <= x.amountInr))) && new Set(r.items.map((x) => x.invoiceId)).size === r.items.length;
       if (!ok) continue;
-      runs.set(r.id, { ...r, status: 'draft', totalInr: r.items.reduce((a, x) => a + x.amountInr, 0), draftedBy: e.actor, draftedAt: e.recordedAt });
+      const totalInr = r.items.reduce((a, x) => a + x.amountInr, 0);
+      const tdsInr = r.items.reduce((a, x) => a + (x.tdsInr ?? 0), 0);
+      runs.set(r.id, { ...r, status: 'draft', totalInr, tdsInr, netInr: Math.round((totalInr - tdsInr) * 100) / 100, draftedBy: e.actor, draftedAt: e.recordedAt });
       for (const x of r.items) inRun.set(x.invoiceId, r.id);
     } else if (e.type === 'PAYRUN_DECIDED') {
       const x = e as Ev<'PAYRUN_DECIDED'>;
@@ -124,7 +150,11 @@ export function projectPay(events: KernelEvent[], invoices: InvoiceState[], clie
   for (const [inv, rid] of inRun) {
     const p = payables.get(inv);
     const r = runs.get(rid)!;
-    if (p) Object.assign(p, { runId: rid, runStatus: r.status as 'draft' | 'approved', payOn: r.payOn, paid: r.status === 'approved' && r.payOn <= now });
+    if (!p) continue;
+    Object.assign(p, { runId: rid, runStatus: r.status as 'draft' | 'approved', payOn: r.payOn, paid: r.status === 'approved' && r.payOn <= now });
+    // the TDS the run fixed, not today's estimate
+    const it = r.items.find((x) => x.invoiceId === inv)!;
+    if (it.tdsInr != null) Object.assign(p, { tdsInr: it.tdsInr, tdsPct: it.tdsPct ?? p.tdsPct, netInr: Math.round((it.amountInr - it.tdsInr) * 100) / 100 });
   }
   const receivables: Receivable[] = [];
   for (const i of clientInvoices) {
@@ -134,7 +164,57 @@ export function projectPay(events: KernelEvent[], invoices: InvoiceState[], clie
     const receivedInr = Math.min(amountInr, receipts.get(i.id) ?? 0);
     receivables.push({ invoiceId: i.id, number: i.number, clientId: i.clientId, amountInr, receivedInr, outstandingInr: Math.round((amountInr - receivedInr) * 100) / 100, dueAt: (i.decidedAt ?? i.draftedAt) + (terms.client[i.clientId] ?? DEFAULT_TERMS.client) * D });
   }
-  return { terms, payables: [...payables.values()].sort((a, b) => a.dueAt - b.dueAt), heldInr, held, inReview, runs: [...runs.values()].sort((a, b) => b.draftedAt - a.draftedAt), receivables: receivables.sort((a, b) => a.dueAt - b.dueAt) };
+  return { terms, payables: [...payables.values()].sort((a, b) => a.dueAt - b.dueAt), heldInr, held, inReview, runs: [...runs.values()].sort((a, b) => b.draftedAt - a.draftedAt), receivables: receivables.sort((a, b) => a.dueAt - b.dueAt), tds };
+}
+
+/** A run's items for the payables picked: gross, with each invoice's TDS fixed at the run's pay date (#385). */
+export function runItems(st: PayState, picked: Payable[], payOn: number): PayRun['items'] {
+  return picked.map((p) => {
+    const rule = tdsRule(st.tds.carriers.get(p.partyId), st.tds.rates, payOn);
+    const tdsInr = Math.min(p.amountInr, tdsAmount(p.taxableInr, rule));
+    return { invoiceId: p.invoiceId, amountInr: p.amountInr, tdsInr, tdsPct: rule.pct };
+  });
+}
+
+export interface TdsSummaryRow {
+  partyId: string;
+  quarter: 1 | 2 | 3 | 4;
+  invoices: number;
+  grossInr: number;
+  tdsInr: number;
+  netInr: number;
+  /** the rates applied, e.g. [1] or [0, 2] when a declaration lapsed in the quarter */
+  rates: number[];
+}
+/** TDS deducted per carrier and quarter of a financial year, from approved runs by their pay date: what the accountant files. */
+export function tdsSummary(st: PayState, fy: string): TdsSummaryRow[] {
+  const out = new Map<string, TdsSummaryRow>();
+  for (const r of st.runs) {
+    if (r.status !== 'approved' || fyOf(r.payOn) !== fy) continue;
+    const q = fyQuarter(r.payOn);
+    for (const it of r.items) {
+      const p = st.payables.find((x) => x.invoiceId === it.invoiceId);
+      if (!p) continue;
+      const key = `${p.partyId}|${q}`;
+      const row = out.get(key) ?? { partyId: p.partyId, quarter: q, invoices: 0, grossInr: 0, tdsInr: 0, netInr: 0, rates: [] };
+      const tds = it.tdsInr ?? 0;
+      row.invoices++;
+      row.grossInr += it.amountInr;
+      row.tdsInr += tds;
+      row.netInr += it.amountInr - tds;
+      const rate = it.tdsPct ?? 0;
+      if (!row.rates.includes(rate)) row.rates.push(rate);
+      out.set(key, row);
+    }
+  }
+  return [...out.values()].map((r) => ({ ...r, grossInr: Math.round(r.grossInr * 100) / 100, netInr: Math.round(r.netInr * 100) / 100, rates: r.rates.sort((a, b) => a - b) })).sort((a, b) => a.quarter - b.quarter || a.partyId.localeCompare(b.partyId));
+}
+
+const IST = 5.5 * 36e5;
+/** When TDS deducted on a payment is due to the government: the 7th of the following month, by the date in India. */
+export function tdsDepositDue(payOn: number): number {
+  const d = new Date(payOn + IST);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 7) - IST;
 }
 
 /** Payables not in any live run and due on or before `dueBy`: what a new run would pick up. */
@@ -162,7 +242,10 @@ export const openReceivables = (st: PayState) => st.receivables.filter((r) => r.
 
 export interface CashWeek {
   week: number;
+  /** to carriers: the net of each payable, gross less TDS */
   outInr: number;
+  /** TDS deposited with the government in the week, on the 7th of the month after each payment */
+  tdsInr: number;
   inInr: number;
   netInr: number;
   cumulativeInr: number; // running net from the first week
@@ -170,11 +253,22 @@ export interface CashWeek {
 /** Money due out and in over the coming weeks; anything already past due lands in the first week. An approved run moves its invoices to its pay date. */
 export function cashByWeek(st: PayState, now: number, weeks = 8): CashWeek[] {
   const first = weekStart(now);
-  const out = Array.from({ length: weeks }, (_, i) => ({ week: first + i * WEEK, outInr: 0, inInr: 0, netInr: 0, cumulativeInr: 0 }));
+  const out = Array.from({ length: weeks }, (_, i) => ({ week: first + i * WEEK, outInr: 0, tdsInr: 0, inInr: 0, netInr: 0, cumulativeInr: 0 }));
   const slot = (t: number) => Math.max(0, Math.floor((weekStart(t) - first) / WEEK));
   for (const p of openPayables(st)) {
-    const i = slot(p.runStatus === 'approved' && p.payOn ? p.payOn : p.dueAt);
-    if (i < weeks) out[i].outInr += p.amountInr;
+    const when = p.runStatus === 'approved' && p.payOn ? p.payOn : p.dueAt;
+    const i = slot(when);
+    if (i < weeks) out[i].outInr += p.netInr;
+    const j = slot(tdsDepositDue(when));
+    if (p.tdsInr > 0 && j < weeks) out[j].tdsInr += p.tdsInr;
+  }
+  // TDS already deducted on payments made, still to be deposited
+  for (const p of st.payables) {
+    if (!p.paid || !p.payOn || p.tdsInr <= 0) continue;
+    const due = tdsDepositDue(p.payOn);
+    if (due < now) continue; // deposit date passed: taken as deposited
+    const j = slot(due);
+    if (j < weeks) out[j].tdsInr += p.tdsInr;
   }
   for (const r of openReceivables(st)) {
     const i = slot(r.dueAt);
@@ -182,7 +276,7 @@ export function cashByWeek(st: PayState, now: number, weeks = 8): CashWeek[] {
   }
   let run = 0;
   for (const w of out) {
-    w.netInr = w.inInr - w.outInr;
+    w.netInr = w.inInr - w.outInr - w.tdsInr;
     run += w.netInr;
     w.cumulativeInr = run;
   }
