@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Backend } from '@/kernel/store';
-import { clientMemberships, memberships, supabaseBackend, supabaseClient, supabaseConfig, type ClientMembership, type Membership } from '@/kernel/providers/supabase';
+import { browserCache, clearDocCache, clientMemberships, memberships, supabaseBackend, supabaseClient, supabaseConfig, type ClientMembership, type Membership } from '@/kernel/providers/supabase';
 import { setSampleProvider } from '@/kernel/ai';
 import { claudeProxy } from '@/kernel/providers/claude-proxy';
 import { Btn } from './bits';
@@ -37,13 +37,20 @@ async function open(sb: SupabaseClient): Promise<State> {
   }
   const m: Membership = ms.find((x) => x.teamId === saved) ?? ms[0];
   const { data: me } = await sb.from('memberships').select('display_name').eq('team_id', m.teamId).eq('user_id', user.id).maybeSingle();
-  const backend = supabaseBackend(sb, m, {
-    identity: async () => ({ id: user.id, name: (me?.display_name as string | null) ?? user.email ?? undefined, canWrite: m.role !== 'viewer', isAdmin: m.role === 'admin' }),
-    signOut: async () => {
-      await sb.auth.signOut();
-      location.reload();
+  const backend = supabaseBackend(
+    sb,
+    m,
+    {
+      identity: async () => ({ id: user.id, name: (me?.display_name as string | null) ?? user.email ?? undefined, canWrite: m.role !== 'viewer', isAdmin: m.role === 'admin' }),
+      signOut: async () => {
+        await clearDocCache();
+        await sb.auth.signOut();
+        location.reload();
+      },
     },
-  });
+    // this person's copy of the team's documents in this browser (#368): the screen shows it at once, then catches up
+    { cache: browserCache(user.id, m.teamId) },
+  );
   // AI features go through the server proxy with this sign-in (issue #9); off there means rule-based answers
   setSampleProvider(claudeProxy(async () => (await sb.auth.getSession()).data.session?.access_token ?? null, m.teamId));
   return { s: 'ready', backend };
@@ -64,6 +71,8 @@ export function SignInGate({ children }: { children: (backend?: Backend) => Reac
         .catch((e) => alive && setState({ s: 'error', message: e?.message ?? String(e) }));
     void check();
     const { data } = sb.auth.onAuthStateChange((event) => {
+      // the browser copy of the team's documents goes with the sign-in, whichever way it ended (#368)
+      if (event === 'SIGNED_OUT') void clearDocCache();
       if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') void check();
     });
     return () => {

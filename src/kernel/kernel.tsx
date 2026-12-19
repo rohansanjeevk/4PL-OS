@@ -457,7 +457,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   // subscribe once per collection
   useEffect(() => {
     if (!backend) return;
-    const timer = window.setTimeout(() => setLoadNote('The shared store has not answered yet. Showing what is cached, which may be out of date.'), 10000);
+    // a first load on this device says how far it has got (#368); a store that has not answered at all says so
+    let progress = '';
+    const timer = window.setTimeout(() => setLoadNote(progress || 'The shared store has not answered yet. Showing what is cached, which may be out of date.'), 10000);
     const u1 = backend.subscribe(
       'events',
       (d, meta) => {
@@ -473,6 +475,11 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
         clearTimeout(timer);
         setStatus('error');
         setLoadNote(loadErrorNote(e));
+      },
+      (fetched, total) => {
+        if (total < 200 || fetched >= total) return;
+        progress = `Loading the team's history for the first time in this browser: ${fetched.toLocaleString()} of ${total.toLocaleString()} documents. Later visits start from a copy kept here.`;
+        setLoadNote((n) => (n === null || n.startsWith('Loading the team') ? progress : n));
       },
     );
     const u2 = backend.subscribe('telemetry', (d) => setTele(d), () => {});
