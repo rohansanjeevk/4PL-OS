@@ -1,0 +1,104 @@
+{
+  "_note": "Road network regions (#458, #548). Each region is one file in src/assets, built by scripts/gen-roads.sh <id> from these Geofabrik extracts (https://download.geofabrik.de/<path>-latest.osm.pbf). bbox is [south, west, north, east] in degrees, used with countries (ISO codes) to pick the file for a place: a place's country decides first, and only a place without a known country goes by the first box that holds it.",
+  "regions": [
+    {
+      "id": "in",
+      "name": "India",
+      "file": "roads.gz.wasm",
+      "classes": "motorway,trunk,primary,secondary",
+      "countries": ["IN"],
+      "bbox": [6, 68, 37.5, 97.5],
+      "extracts": ["asia/india"]
+    },
+    {
+      "id": "gcc",
+      "name": "Gulf states",
+      "file": "roads-gcc.gz.wasm",
+      "classes": "motorway,trunk,primary",
+      "countries": ["AE", "SA", "QA", "KW", "BH", "OM"],
+      "bbox": [16, 34, 32.5, 60],
+      "extracts": ["asia/gcc-states"]
+    },
+    {
+      "id": "jp",
+      "name": "Japan",
+      "file": "roads-jp.gz.wasm",
+      "classes": "motorway,trunk,primary",
+      "countries": ["JP"],
+      "bbox": [24, 122.5, 46, 146],
+      "extracts": ["asia/japan"]
+    },
+    {
+      "id": "sea",
+      "name": "Southeast Asia",
+      "file": "roads-sea.gz.wasm",
+      "classes": "motorway,trunk,primary",
+      "countries": ["MY", "SG", "BN", "TH", "VN", "ID"],
+      "bbox": [-11, 92, 24, 141.5],
+      "extracts": ["asia/malaysia-singapore-brunei", "asia/thailand", "asia/vietnam", "asia/indonesia"]
+    },
+    {
+      "id": "cn",
+      "name": "China",
+      "file": "roads-cn.gz.wasm",
+      "classes": "motorway,trunk,primary",
+      "countries": ["CN"],
+      "bbox": [18, 73, 54, 135.5],
+      "extracts": ["asia/china"]
+    },
+    {
+      "id": "eu",
+      "name": "Western and central Europe",
+      "file": "roads-eu.gz.wasm",
+      "classes": "motorway,trunk,primary",
+      "countries": ["DE", "NL", "BE", "LU", "FR", "CH", "AT", "IT", "ES", "PT", "PL", "CZ", "DK", "GB", "IE"],
+      "bbox": [35.5, -11, 61, 24.5],
+      "extracts": ["europe/germany", "europe/netherlands", "europe/belgium", "europe/luxembourg", "europe/france", "europe/switzerland", "europe/austria", "europe/italy", "europe/spain", "europe/portugal", "europe/poland", "europe/czech-republic", "europe/denmark", "europe/united-kingdom", "europe/ireland-and-northern-ireland"]
+    },
+    {
+      "id": "mx",
+      "name": "Mexico",
+      "file": "roads-mx.gz.wasm",
+      "classes": "motorway,trunk,primary",
+      "countries": ["MX"],
+      "bbox": [14.3, -118.5, 32.8, -86.5],
+      "extracts": ["north-america/mexico"]
+    },
+    {
+      "id": "us",
+      "name": "United States",
+      "file": "roads-us.gz.wasm",
+      "classes": "motorway,trunk,primary",
+      "countries": ["US"],
+      "bbox": [24.3, -125, 49.5, -66.8],
+      "extracts": ["north-america/us"]
+    },
+    {
+      "id": "ca",
+      "name": "Canada",
+      "file": "roads-ca.gz.wasm",
+      "classes": "motorway,trunk,primary",
+      "countries": ["CA"],
+      "bbox": [41.6, -141, 70, -52.5],
+      "extracts": ["north-america/canada"]
+    },
+    {
+      "id": "br",
+      "name": "Brazil",
+      "file": "roads-br.gz.wasm",
+      "classes": "motorway,trunk,primary",
+      "countries": ["BR"],
+      "bbox": [-34, -74, 5.5, -34.5],
+      "extracts": ["south-america/brazil"]
+    },
+    {
+      "id": "au",
+      "name": "Australia",
+      "file": "roads-au.gz.wasm",
+      "classes": "motorway,trunk,primary",
+      "countries": ["AU"],
+      "bbox": [-44, 112.5, -10, 154],
+      "extracts": ["australia-oceania/australia"]
+    }
+  ]
+}

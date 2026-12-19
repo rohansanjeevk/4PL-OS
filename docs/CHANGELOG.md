@@ -2,6 +2,9 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Licence: Apache 2.0 (2026-12-19, code)
+
+The repository is licensed under the Apache License 2.0, copyright 2026 Rohan Kamalia: `LICENSE` (the standard text), `NOTICE`, and `"license": "Apache-2.0"` in `package.json`.
 ## More header names for order and rate sheets (#530, part) (2026-12-19, code)
 
 The nightly test run found sheets the importers could not read. Order sheets now recognise "Delivery deadline" and "Deadline" for the required date, and "Desc" for the description. Rate sheets recognise "Orig", "Destn", "Dest" and "Veh Type". "Party" is still left to the person's mapping, since it can mean the carrier. A new check makes sure no header name maps to two fields in one sheet kind. Tests: `tests/logic/sheettest.ts`.
@@ -9,6 +12,17 @@ The nightly test run found sheets the importers could not read. Order sheets now
 ## Learning from experienced users: playbook drafts reviewed before publishing (#547) (2026-12-19, artifact session)
 
 New pure `kernel/knowhow.ts` mines the event log for handled cases: resolved exceptions per rule (actions in order and by whom: acknowledged, playbook steps, notes, hand-offs, escalations, recovery moves with their cost, client notices; time to resolve; reopened, escalated), invoice disputes and claims. Experienced colleagues are those with at least 10 resolved cases and a 95% range of good outcomes starting at 70% or more; each kind of case compares them with everyone else, with case counts and ranges. Where at least 5 of their good cases share the same steps, the steps become a draft playbook worded by rules (Claude may reword it; the rewording is kept only with the same steps and no new figures). My work gains "Playbook drafts" (admins: evidence, edit, credit by name or anonymous, publish, set aside, withdraw) and "Learned from my work" (each person, with the opt-out). Published steps appear in the exception's playbook beside the built-in steps, and are offered as lessons for the Academy (#542). Playbooks stay within the team until the data-sharing agreement (#545) allows more. In the sandbox, "Fill in practice handling" records how six practice colleagues plausibly worked past exceptions, so drafts appear for four rules; every screen says this evidence is simulated.
+## Road networks for the big markets: the scripts and the loader (#548, part 1) (2026-12-19, artifact session)
+
+Part of #548. Road distances can now come from one file per market: India, the Gulf states, Japan, Southeast Asia,
+China, western and central Europe, Mexico, the United States, Canada, Brazil and Australia (`scripts/road-regions.json`,
+mirrored in `kernel/roadregions.ts`). A place's country picks its region, and its position only when the country is not
+known. Each region's file loads only when a place in it needs a road distance. `scripts/gen-roads.sh <ids|all>`
+downloads each region's Geofabrik extracts, cuts them to main roads (motorway, trunk, primary; India also secondary),
+deletes the download and builds the file; `OSMIUM` lets it run osmium through Docker. `scripts/gen-roadkm.ts` now builds
+the places-on-record table for every region with a file. Until the owner builds them, the new regions ship as
+placeholders and their places keep the straight line × 1.3, which trip plans now name ("the United States road network
+is not built yet"). Test `roadregionstest.ts`.
 
 ## Tighten database access rules (2026-12-19, code)
 
