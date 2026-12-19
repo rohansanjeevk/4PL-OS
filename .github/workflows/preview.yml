@@ -33,7 +33,7 @@ jobs:
       - name: Cloudflare not set up yet
         if: env.HAS_TOKEN != 'true'
         run: echo "::notice::Preview skipped. Add the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets to deploy (README, Preview deployments)."
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: env.HAS_TOKEN == 'true'
       - uses: ./.github/actions/setup
         if: env.HAS_TOKEN == 'true'
@@ -81,7 +81,7 @@ jobs:
           [ -n "$ALIAS" ] && echo "Branch link: $ALIAS" >> "$GITHUB_STEP_SUMMARY" || true
       - name: Post the link on the pull request
         if: env.HAS_TOKEN == 'true' && github.event_name == 'pull_request'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           URL: ${{ steps.deploy.outputs.deployment-url }}
           ALIAS: ${{ steps.deploy.outputs.pages-deployment-alias-url }}
