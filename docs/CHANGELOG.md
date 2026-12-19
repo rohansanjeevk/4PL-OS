@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Tracking links for a consignee (#382) (2026-12-19, code)
+
+Closes #382. Only signed-in client users could see a shipment. From a live shipment, in its detail or in the client portal, a contributor or the shipment's own client now makes a read-only link; the consignee opens `track.html` without signing in and sees that shipment only: status, latest and next step, expected arrival with the app's conformal range (bands stored with the link), and proof of delivery once in. It reads the client-safe copy, narrowed again (no client, PO number, order lines or carrier). A link runs until a chosen date or 30 days after delivery and can be turned off. Migration `20261219030000_tracking_links.sql` (`tracking_links`, `create_tracking_link`, `revoke_tracking_link`, anon-callable `tracking_link_view`). No Edge Function. Tests: `tests/logic/tracklinktest.ts`, `tests/backend/trackinglinks.test.ts`.
+
 ## Carrier tender links (#381) (2026-12-19, code)
 
 Closes #381. A carrier could only answer a tender through a person typing their reply in. A contributor now makes a link on a sent tender; the carrier opens `tender.html` with no account, sees the load (an allowlisted view, with the rate and expiry from the tender) and accepts, with vehicle and driver's phone, or declines with a reason. The answer is a `TENDER_RESPONSE` with source `link`. A link answers once and stops at the tender's expiry, withdrawal or another answer; after an accepted, booked load it takes pickup and delivery times for 30 days, which go to Intake as candidates. Migration `20261219020000_tender_links.sql` (`tender_links`, `create_tender_link`, anon-callable `tender_link_view`, `tender_link_answer`, `tender_link_times`). No Edge Function. Tests: `tests/logic/tenderlinktest.ts`, `tests/backend/tenderlinks.test.ts`.
