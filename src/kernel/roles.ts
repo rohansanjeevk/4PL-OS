@@ -61,6 +61,7 @@ export const ADMIN_ONLY = new Set<string>([
   'MODULE_PROMOTED',
   'LEARNED_ETA_ADOPTED', // a learned model replaces the built-in arrival prediction (#315)
   'STRATEGY_ADOPTED',
+  'STOCK_PLAN_SET', // how stock moves are weighed, the cover settings and cross-border transfers (#421)
   // the team's people (#377): written by the database when an admin changes them, never by the page
   'TEAM_MEMBER_SET',
   'TEAM_MEMBER_REMOVED',
