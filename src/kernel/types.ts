@@ -3,7 +3,7 @@
 
 export type Mode = 'ocean' | 'air' | 'road' | 'warehouse';
 export type Classifier = 'PLN' | 'EST' | 'ACT';
-export type Source = 'manual' | 'csv' | 'email' | 'document' | 'sim' | 'system' | 'edi' | 'driver' | 'sensor' | 'portal';
+export type Source = 'manual' | 'csv' | 'email' | 'document' | 'sim' | 'system' | 'edi' | 'driver' | 'sensor' | 'portal' | 'link';
 
 // Internal milestone vocabulary (mapped to DCSA / IATA in ref.ts)
 export type MilestoneCode =
@@ -113,6 +113,7 @@ export type KernelEvent =
   | (Base & import('./orders').OrderEvent)
   | (Base & import('./audit').AuditEvent)
   | (Base & import('./surcharges').SurchargeEvent)
+  | (Base & import('./weather').WeatherEvent)
   | (Base & import('./evolve').EvolveEvent)
   | (Base & import('./world').WorldEvent)
   | (Base & import('./ops').OpsEvent)

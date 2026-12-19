@@ -23,6 +23,7 @@ import { projectNotices, type NoticeRecord } from './client';
 import { applySla, type SlaChange, shipSla } from './sla';
 import { gatesFrom, passThroughLines, termsErrors, type DieselEntry, type DieselPrice } from './surcharges';
 import { projectDocks } from './docks';
+import { projectWeather, warningErrors, type WarningEntry, type WeatherWarning } from './weather';
 import { projectContracts, withContractPenalties, withContractTargets, type ContractState } from './clientcontract';
 import { blockedCarriers, blockText, projectOnboarding, type Block, type Onboarding } from './onboarding';
 import { allows, lower, refused, roleForEvent, RoleError, type Role } from './roles';
@@ -77,6 +78,8 @@ export interface KernelApi {
   feedKeys?: Backend['feedKeys'];
   /** the team's people (#377): Supabase only, admins only */
   team?: Backend['team'];
+  /** carrier tender links (#381): Supabase only */
+  tenderLinks?: Backend['tenderLinks'];
   canWrite: boolean;
   now: number;
   events: KernelEvent[];
@@ -141,6 +144,11 @@ export interface KernelApi {
   diesel: Map<number, DieselEntry>;
   /** admin: record weekly diesel prices, typed in or from a sheet (#387) */
   setDieselPrices: (prices: DieselPrice[], source: string) => Promise<void>;
+  /** weather warnings on record (#418), typed in, from a sheet or (later) from a feed; withdrawn ones are gone */
+  weatherWarnings: WarningEntry[];
+  /** record weather warnings; `via` says how they came in ('typed in', a sheet's name). A warning with errors is refused */
+  setWeatherWarnings: (warnings: WeatherWarning[], via: string) => Promise<void>;
+  withdrawWeatherWarning: (id: string) => Promise<void>;
   invoices: InvoiceState[];
   accrualRows: AccrualRow[];
   contractFor: (sid: string, seq: number) => LegContract;
@@ -755,6 +763,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
 
   // notes with @mentions (#379)
   const notes = useMemo(() => projectNotes(events), [events]);
+  const weatherWarnings = useMemo(() => [...projectWeather(events).values()], [events]);
 
   // names for actors / assignees
   useEffect(() => {
@@ -1663,6 +1672,30 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [writeEvent, me],
   );
+  const setWeatherWarnings = useCallback(
+    async (ws: WeatherWarning[], via: string) => {
+      // a warning that cannot be matched or dated is refused, not written (#418)
+      for (const w of ws) {
+        const err = warningErrors(w);
+        if (err.length) throw new Error(err.join(' '));
+      }
+      const t = Date.now();
+      const evs = ws.map((w) => ({ ...ev0('_wx'), id: evtId('manual', 'WX', w.id, hash(JSON.stringify(w)), t), type: 'WEATHER_WARNING_SET', warning: w, via: via.slice(0, 120), occurredAt: t }) as KernelEvent);
+      await putBatch(evs, 'manual', `${evs.length} weather warnings`);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [putBatch, me],
+  );
+  const withdrawWeatherWarning = useCallback(
+    async (id: string) => {
+      const w = weatherWarnings.find((x) => x.id === id);
+      if (!w) return;
+      const { by: _b, at: _a, via: _v, ...warning } = w;
+      await writeEvent({ ...ev0('_wx'), id: evtId('manual', 'WX', id, 'off', Date.now()), type: 'WEATHER_WARNING_SET', warning, removed: true } as KernelEvent);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [writeEvent, weatherWarnings, me],
+  );
   const setDieselPrices = useCallback(
     async (prices: DieselPrice[], source: string) => {
       if (!prices.length) return;
@@ -1750,6 +1783,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     alerts: backend?.alerts,
     feedKeys: backend?.feedKeys,
     team: backend?.team,
+    tenderLinks: backend?.tenderLinks,
     canWrite: role !== 'viewer',
     now,
     events,
@@ -1804,6 +1838,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     fxEntries: auditP.fx,
     diesel: auditP.evidence.diesel as Map<number, DieselEntry>,
     setDieselPrices,
+    weatherWarnings,
+    setWeatherWarnings,
+    withdrawWeatherWarning,
     invoices: audit.invoices,
     accrualRows,
     contractFor: audit.contractFor,

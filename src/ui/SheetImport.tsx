@@ -14,6 +14,8 @@ import { Btn, cx } from './bits';
 import { day } from './format';
 import { downloadWorkbook, readFileRows, readFileSheets, rowsToFile } from './xlsx';
 import { readDiesel, sampleDieselRows, weekLabel } from '@/kernel/surcharges';
+import { readWarnings, sampleWeatherRows } from '@/kernel/weathersheet';
+import { windowText, WEATHER_KIND_LABEL } from '@/kernel/weather';
 
 const KINDS: SheetKind[] = ['orders', 'rates', 'scores'];
 const sel = 'h-7 w-full rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]';
@@ -60,6 +62,7 @@ export function SheetImport({ kinds = KINDS, initial, workbook }: { kinds?: Shee
     if (isRef(kind)) return open(await rowsToFile(sampleRefRows(kind, seed), `sample-${kind}.xlsx`));
     if (kind === 'orders') return open(await rowsToFile(sampleOrderRows(sampleOrders(4, now, seed)), 'sample-orders.xlsx'));
     if (kind === 'diesel') return open(await rowsToFile(sampleDieselRows(now, 12, seed), 'sample-diesel-prices.xlsx'));
+    if (kind === 'weather') return open(await rowsToFile(sampleWeatherRows(now), 'sample-weather-warnings.xlsx'));
     if (kind === 'rates') {
       const lanes = PROFILES.flatMap((p) => p.legs).map((l, i) => {
         const ps = PARTIES.filter((x) => x.kind === l.mode);
@@ -91,6 +94,8 @@ export function SheetImport({ kinds = KINDS, initial, workbook }: { kinds?: Shee
         return { kind, ...readScorecards(file.rows, map, file.name) } as const;
       case 'diesel':
         return { kind, ...readDiesel(file.rows, map) } as const;
+      case 'weather':
+        return { kind, ...readWarnings(file.rows, map, Date.now()) } as const;
       case 'clients':
         return { kind, ref: readClients(file.rows, map, known.clients) as RefRead<AnyRef> } as const;
       case 'parties':
@@ -103,11 +108,11 @@ export function SheetImport({ kinds = KINDS, initial, workbook }: { kinds?: Shee
   }, [file, kind, map, k.orders, k.rateCards, known]);
   const refR = result && 'ref' in result ? result.ref : null;
   const check = !result ? null : refR ? { errors: refR.errors, rows: refR.rows } : 'errors' in result ? { errors: result.errors, rows: result.rows } : null;
-  const ready = !result ? 0 : refR ? refR.write.length : result.kind === 'orders' ? result.orders.length : result.kind === 'rates' ? result.cards.length : result.kind === 'scores' ? result.scores.length : result.kind === 'diesel' ? result.prices.length : 0;
+  const ready = !result ? 0 : refR ? refR.write.length : result.kind === 'orders' ? result.orders.length : result.kind === 'rates' ? result.cards.length : result.kind === 'scores' ? result.scores.length : result.kind === 'diesel' ? result.prices.length : result.kind === 'weather' ? result.warnings.length : 0;
   const missing = missingFields(map, kind);
-  const allowed = isRef(kind) ? k.can(REF_EVENT[kind]) : kind === 'rates' ? k.can('RATECARD_PUBLISHED') : kind === 'orders' ? k.can('ORDER_CREATED') : kind === 'diesel' ? k.can('DIESEL_PRICE_SET') : k.can('CARRIER_SCORECARD_IMPORTED');
-  const noun = isRef(kind) ? REF_NOUN[kind] : kind === 'orders' ? 'orders' : kind === 'rates' ? 'rate cards' : kind === 'diesel' ? 'diesel prices' : 'scorecards';
-  const action = isRef(kind) ? `Write ${ready} ${REF_NOUN[kind]}` : kind === 'orders' ? `Create ${ready} orders` : kind === 'rates' ? `Publish ${ready} rate cards` : kind === 'diesel' ? `Save ${ready} weekly diesel prices` : `Record ${ready} scorecards`;
+  const allowed = isRef(kind) ? k.can(REF_EVENT[kind]) : kind === 'rates' ? k.can('RATECARD_PUBLISHED') : kind === 'orders' ? k.can('ORDER_CREATED') : kind === 'diesel' ? k.can('DIESEL_PRICE_SET') : kind === 'weather' ? k.can('WEATHER_WARNING_SET') : k.can('CARRIER_SCORECARD_IMPORTED');
+  const noun = isRef(kind) ? REF_NOUN[kind] : kind === 'orders' ? 'orders' : kind === 'rates' ? 'rate cards' : kind === 'diesel' ? 'diesel prices' : kind === 'weather' ? 'weather warnings' : 'scorecards';
+  const action = isRef(kind) ? `Write ${ready} ${REF_NOUN[kind]}` : kind === 'orders' ? `Create ${ready} orders` : kind === 'rates' ? `Publish ${ready} rate cards` : kind === 'diesel' ? `Save ${ready} weekly diesel prices` : kind === 'weather' ? `Save ${ready} weather warnings` : `Record ${ready} scorecards`;
 
   const write = async () => {
     if (!result || !file) return;
@@ -126,6 +131,9 @@ export function SheetImport({ kinds = KINDS, initial, workbook }: { kinds?: Shee
       } else if (result.kind === 'rates') {
         await k.publishCards(result.cards);
         setMsg(`${result.cards.length} rate cards published from ${file.name}.`);
+      } else if (result.kind === 'weather') {
+        await k.setWeatherWarnings(result.warnings, `Sheet: ${file.name}`.slice(0, 120));
+        setMsg(`${result.warnings.length} weather warnings saved from ${file.name}. The radar lists them under Weather warned ahead.`);
       } else if (result.kind === 'diesel') {
         await k.setDieselPrices(result.prices, `Spreadsheet: ${file.name}`);
         setMsg(`${result.prices.length} weekly diesel prices saved from ${file.name}.`);
@@ -164,6 +172,7 @@ export function SheetImport({ kinds = KINDS, initial, workbook }: { kinds?: Shee
         <p className="max-w-3xl text-[12.5px] text-muted">
           {kind === 'orders' && 'One row per order line; rows with the same PO become one order. Orders are created as if typed in, and land in Orders for planning.'}
           {kind === 'rates' && 'One row per carrier, lane and equipment. Each lane becomes the next version of its rate card; other charges and free time on the current card are kept. Publishing rate cards needs an admin.'}
+          {kind === 'weather' && 'One row per warning: the region, the places it covers (or a centre and radius), what is coming, its level (yellow, orange or red), the dates it holds and who issued it. A region with no places is matched to places by name. The same warning imported again changes nothing. Saving needs a contributor or an admin.'}
           {kind === 'diesel' && 'One row per week: a date in the week and the diesel price in ₹ per litre. A week starts on Monday; a price for a week already entered replaces it. The fuel clauses on rate cards use these. Saving needs an admin.'}
           {kind === 'scores' && 'The carrier’s own figures for a period. They are kept beside the scores the OS works out from delivered legs, invoices and tenders, and never mixed into them.'}
           {isRef(kind) && `${REF_HELP[kind]} ${kind === 'lanes' ? 'A lane with the id of one already here replaces it' : 'A row with the Id, code or name of a record already here updates it'}; rows that match exactly are left alone. Writing needs an admin.`}
@@ -186,7 +195,7 @@ export function SheetImport({ kinds = KINDS, initial, workbook }: { kinds?: Shee
           )}
           {file && <span className="text-[12.5px] text-muted">{file.name} · {toRecords(file.rows).records.length} rows</span>}
         </div>
-        {k.canSimulate && <p className="text-[12px] text-amber">Practice workspace: sample files hold made-up {isRef(kind) ? 'records' : kind === 'diesel' ? 'diesel prices' : 'orders, rates and scores'}.</p>}
+        {k.canSimulate && <p className="text-[12px] text-amber">Practice workspace: sample files hold made-up {isRef(kind) ? 'records' : kind === 'diesel' ? 'diesel prices' : kind === 'weather' ? 'weather warnings' : 'orders, rates and scores'}.</p>}
         {err && <p className="text-[12.5px] text-red">{err}</p>}
         {msg && <p className="text-[12.5px] text-ok" role="status">{msg}</p>}
       </section>
@@ -226,7 +235,7 @@ export function SheetImport({ kinds = KINDS, initial, workbook }: { kinds?: Shee
               <Btn kind="solid" disabled={!ready || busy || !allowed || !k.canWrite} onClick={write} title={allowed ? undefined : 'Your role cannot write these'}>
                 {action}
               </Btn>
-              {!allowed && <span className="text-[12px] text-muted">Needs an admin.</span>}
+              {!allowed && <span className="text-[12px] text-muted">{kind === 'weather' ? 'Needs a contributor or an admin.' : 'Needs an admin.'}</span>}
             </div>
             {check.errors.length > 0 && (
               <table className="mt-2 w-full max-w-3xl text-[12.5px]" aria-label="Problems by row">
@@ -285,6 +294,18 @@ export function SheetImport({ kinds = KINDS, initial, workbook }: { kinds?: Shee
                           {result.kept[c.id] && <span className="text-muted"> · kept from the current card: {result.kept[c.id].map((x) => (x === '*' ? 'any equipment' : x)).join(', ')}</span>}
                         </td>
                         <td>{day(c.validFrom)} to {day(c.validTo)}</td>
+                      </tr>
+                    ))}
+                  {result.kind === 'weather' &&
+                    result.warnings.slice(0, 60).map((w) => (
+                      <tr key={w.id} className="border-b border-line2">
+                        <td className="py-1">{WEATHER_KIND_LABEL[w.kind]} ({w.level})</td>
+                        <td>
+                          {w.region}: {w.places.map((p) => LOC[p]?.name ?? p).join(', ') || 'the area given'}
+                          {result.named[w.region] && <span className="text-muted"> · matched by name</span>}
+                        </td>
+                        <td className="tnum">{windowText(w.from, w.to)}</td>
+                        <td>{w.source}</td>
                       </tr>
                     ))}
                   {result.kind === 'diesel' &&
