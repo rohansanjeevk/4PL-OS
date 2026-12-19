@@ -59,6 +59,16 @@ export interface Backend {
     revoke: (id: string) => Promise<void>;
     feedUrl: (client?: string | null) => string | null;
   };
+  /** Optional: the team's people (#377), for the Supabase provider only and admins only (the database refuses
+   * anyone else). `invite` adds someone with an account at once, or has the "team" Edge Function send Supabase
+   * Auth's invitation email; the service-role key never reaches the page. */
+  team?: {
+    people: () => Promise<import('./team').TeamPeople>;
+    invite: (x: import('./team').InviteInput) => Promise<import('./team').InviteResult>;
+    setRole: (userId: string, role: 'viewer' | 'contributor' | 'admin') => Promise<void>;
+    remove: (userId: string) => Promise<void>;
+    cancelInvite: (email: string) => Promise<void>;
+  };
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
