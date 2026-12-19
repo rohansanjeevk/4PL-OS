@@ -6,6 +6,10 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 From the security review (`docs/security/testing-2026-12.md`). Rules the page already kept are now enforced by the database for any client of the API: admin-only events need an admin, an event cannot name someone else as its author, only admins compact the event log and only into an archive that holds every event, only a team admin or a listed founder starts a team, and EDI files are limited to 5 MB (the worker checks it too once redeployed). Migration `20261219050000_access_rules.sql`. Tests: `tests/backend/accessrules.test.ts`, `tests/logic/adminrulestest.ts`.
 
+## Real GDELT matches in the sandbox (#532) (2026-12-19, code)
+
+The worker's GDELT scan also watches each team's sandbox network: the simulator's built-in sample places and carriers. The real matches go into the sandbox (events without `ws`). The scan record stays in the live log, so the 6-hour cadence and the monthly cap hold for a team with no live network yet. The news is real; only the watch list is sample data. No extra bytes. `GDELT_SANDBOX=off` turns it off. No screen yet. Needs a worker redeploy.
+
 ## Webhooks to clients' systems (#383) (2026-12-19, code)
 
 Closes #383. Clients wanted milestones and proof of delivery in their own systems, not on a page. An admin now adds a client's https address and what it receives (steps, arrival changes, lateness raised and cleared, proof of delivery) and gets a signing secret once. Steps and proof-of-delivery uploads are queued by a trigger on the client-safe copy; the worker queues arrival changes past the mode's grace and lateness as facts only, and sends signed JSON (HMAC-SHA256 over time and body), never following redirects, with waits of 1 min to 12 h, 6 attempts per delivery, a pause after 10 failures in a row (a `WEBHOOK_PAUSED` event, shown in the admins' bell) and a log of every attempt. Migration `20261219040000_webhooks.sql`. **The worker needs redeploying** before anything is sent. Tests: `tests/logic/webhookstest.ts`, `tests/backend/webhooks.test.ts`.
