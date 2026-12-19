@@ -1,7 +1,7 @@
 // World news from GDELT (#440): what is watched, when a scan is due and what it may cost, the dry run and the caps,
 // the BigQuery client (stubbed fetch), the worker pass, and what is read back (spikes, stories, tone).
 import { ok, done } from './_ok';
-import { attentionSpikes, DEFAULT_SCAN_POLICY, gdeltNumber, gdeltTime, groupStories, namePattern, partyTone, planScan, projectNews, titleFromUrl, watchFor, type AttentionDay, type NewsScan, type NewsSignal, type Watch } from '../../src/kernel/worldnews';
+import { newsByPlace, attentionSpikes, DEFAULT_SCAN_POLICY, gdeltNumber, gdeltTime, groupStories, namePattern, partyTone, planScan, projectNews, titleFromUrl, watchFor, type AttentionDay, type NewsScan, type NewsSignal, type Watch } from '../../src/kernel/worldnews';
 import { mergeWatches, scanGdelt } from '../../server/gdelt/scan';
 import { bigQueryRest, parseKey, serviceAccountToken, type BigQuery, type BqParam } from '../../server/gdelt/bigquery';
 import { gdeltFrom } from '../../server/worker/edge';
@@ -234,5 +234,8 @@ const stories = groupStories([
 ]);
 ok('articles on one story at one place group together; the same words elsewhere do not', stories.length === 4 && stories[0].signals.length === 2 && stories.some((s) => s.signals.map((x) => x.key).join() === 'a,b'));
 ok('events of the same kind at a place on the same day with no headline group together, by rules', stories.some((s) => s.signals.map((x) => x.key).join() === 'e,f' && s.by === 'rules'));
+
+const byPlace = newsByPlace({ scans: [], signals: [sig('x1', now - H, 'port strike at jnpt', ['INNSA']), sig('x2', now - 2 * H, 'jnpt port strike day two', ['INNSA']), sig('x3', now - 3 * H, 'fog at pune', ['PNQ']), sig('old', now - 10 * D, 'old news', ['CNSHA'])], attention: new Map() }, now);
+ok('the globe lists places with news in the last 7 days, most first, with their stories', byPlace.map((p) => p.placeId).join() === 'INNSA,PNQ' && byPlace[0].n === 2 && byPlace[0].stories.length === 1);
 
 done();

@@ -453,3 +453,28 @@ export function rankSignals(signals: NewsSignal[], max: number): NewsSignal[] {
   const score = (s: NewsSignal) => (s.kind === 'event' ? Math.log2(1 + (s.articles ?? 1)) * 2 : 1) + Math.max(0, -s.tone) / 2 + (s.parties.length ? 3 : 0);
   return [...signals].sort((a, b) => score(b) - score(a) || b.at - a.at).slice(0, max);
 }
+
+export interface PlaceNews {
+  placeId: string;
+  /** matches near the place in the period */
+  n: number;
+  stories: Story[];
+  /** the place's latest attention spike in the period, if any */
+  spike?: Spike;
+}
+
+/** What the Globe shows (#534): each place with news in the last `days` days, its stories, and any attention spike. */
+export function newsByPlace(st: NewsState, now: number, days = 7): PlaceNews[] {
+  const since = now - days * DAY;
+  const recent = st.signals.filter((s) => s.at >= since);
+  const sinceDay = dayOf(since);
+  const spikes = attentionSpikes(st.attention, { days: [...st.attention.keys()].filter((d) => d >= sinceDay) });
+  const ids = new Set([...recent.flatMap((s) => s.places), ...spikes.map((s) => s.placeId)]);
+  return [...ids]
+    .map((placeId) => {
+      const mine = recent.filter((s) => s.places.includes(placeId));
+      const spike = spikes.filter((s) => s.placeId === placeId).sort((a, b) => (a.day < b.day ? 1 : -1))[0];
+      return { placeId, n: mine.length, stories: groupStories(mine), spike };
+    })
+    .sort((a, b) => Number(!!b.spike) - Number(!!a.spike) || b.n - a.n);
+}
