@@ -13,6 +13,7 @@ import type { ChannelKind, ChannelStatus } from '../alertsettings';
 import { KEY_RE, feedUrl, fromRow, newKeyErrors, type FeedKey } from '../feedkeys';
 import { inviteErrors, readTeamPeople } from '../team';
 import { tenderLinkUrl, type TenderLinkRow } from '../tenderlink';
+import { trackingLinkUrl, type LinkBands, type TrackingLinkRow } from '../tracklink';
 
 export interface SupabaseConfig {
   url: string;
@@ -103,6 +104,33 @@ export async function portalReference(sb: SupabaseClient, teamId: string): Promi
   if (error) throw new Error(error.message);
   return data;
 }
+
+/** Make a consignee tracking link for one live shipment (#382): a team contributor, or the shipment's own client. Returns the token once. */
+export async function createTrackingLink(sb: SupabaseClient, teamId: string, shipmentId: string, opts: { expiresAt?: number; bands?: LinkBands } = {}): Promise<string> {
+  const { data, error } = await sb.rpc('create_tracking_link', { team: teamId, shipment: shipmentId, expires_at: opts.expiresAt != null ? new Date(opts.expiresAt).toISOString() : null, bands: opts.bands ?? null });
+  if (error) throw new Error(error.message);
+  if (typeof data !== 'string' || !data) throw new Error('No link came back.');
+  return data;
+}
+/** The tracking links of one shipment, newest first, without their tokens. */
+export async function listTrackingLinks(sb: SupabaseClient, teamId: string, shipmentId: string): Promise<TrackingLinkRow[]> {
+  const { data, error } = await sb.from('tracking_links').select('id, created_at, expires_at, revoked_at').eq('team_id', teamId).eq('shipment_id', shipmentId).order('created_at', { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data ?? []).map(
+    (r): TrackingLinkRow => ({
+      id: r.id as string,
+      createdAt: Date.parse(r.created_at as string),
+      ...(r.expires_at ? { expiresAt: Date.parse(r.expires_at as string) } : {}),
+      ...(r.revoked_at ? { revokedAt: Date.parse(r.revoked_at as string) } : {}),
+    }),
+  );
+}
+export async function revokeTrackingLink(sb: SupabaseClient, id: string): Promise<void> {
+  const { error } = await sb.rpc('revoke_tracking_link', { link: id });
+  if (error) throw new Error(error.message);
+}
+/** The page a tracking link opens, next to the app. */
+export const trackingLinkFor = (token: string) => trackingLinkUrl(location.origin + location.pathname.replace(/[^/]*$/, ''), token);
 
 /** A portal user accepts or declines the latest version of a quote; an acceptance also creates the order (#188). */
 export async function answerPortalQuote(sb: SupabaseClient, teamId: string, quoteId: string, version: number, answer: 'accepted' | 'declined', reason?: string): Promise<string> {
@@ -258,6 +286,12 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
         );
       },
       url: (token) => tenderLinkUrl(location.origin + location.pathname.replace(/[^/]*$/, ''), token),
+    },
+    trackingLinks: {
+      create: (shipmentId, opts) => createTrackingLink(sb, team, shipmentId, opts),
+      list: (shipmentId) => listTrackingLinks(sb, team, shipmentId),
+      revoke: (id) => revokeTrackingLink(sb, id),
+      url: trackingLinkFor,
     },
     team: {
       async people() {
