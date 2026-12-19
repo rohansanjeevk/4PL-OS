@@ -14,6 +14,7 @@ export const PLAYBOOKS: Record<string, string[]> = {
   RADAR: ['Check which of our shipments the warning touches', 'Decide whether to act now or watch', 'Note the decision on the exception'],
   FREE_TIME: ['Plan the pick-up or return before free time ends', 'Ask the line for an extension if it cannot be met', 'Tell the client if charges are likely'],
   DOC_MISMATCH: ['Compare the document with the booking in the Documents tab', 'Ask the shipper or carrier which value is right', 'Settle each difference with a note', 'Request a corrected document if the booking is right'],
+  PIECES_SHORT: ['Check the missing pieces in the Pieces tab', 'Ask the driver and the site to look for them', 'Scan again if they turn up', 'Open a claim for what is still missing'],
   EVOLVED: ['Read why the self-written rule raised it', 'Decide whether it is a real problem', 'Mark it helpful or not when resolving, so the rule learns'],
 };
 export const GENERIC = ['Find out what happened from the carrier', 'Decide the next step and who owns it', 'Record the cause when resolving'];
