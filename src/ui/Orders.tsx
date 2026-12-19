@@ -16,6 +16,7 @@ import { CARBON_PRICE_DEFAULT, fmtKg } from '@/kernel/carbon';
 import { activeWeights, buildEquipment, fmtMoney, loadCost, ORDER_CSV_HEADERS, rankLeg, sampleOrders, TENDER_WINDOW_H, type LoadState, type Order, type OrderState, type Ranked, type TenderState, type Weights } from '@/kernel/orders';
 import { allLanes, laneById, laneDuration, laneEnds, laneFrom, lanesFor, laneTo, profileLabel } from '@/kernel/lanes';
 import { NoLanesNote } from './LaneSetup';
+import { TenderLink } from './TenderLink';
 import { parseCsv, parseWhen } from '@/kernel/intake';
 import { guessMapping, orderSheet, readOrders } from '@/kernel/sheets';
 import { ExportXlsx } from './xlsx';
@@ -861,6 +862,13 @@ function LegTender({ load, legSeq, weights, carbonPrice, disabled, run }: { load
                         {t.status === 'sent' ? `Sent · lapses ${rel(t.expiresAt, k.now)}` : t.status[0].toUpperCase() + t.status.slice(1)}
                       </span>
                       {t.reason && <div className="text-[11px] text-muted">{t.reason}</div>}
+                      {t.vehicle && (
+                        <div className="text-[11px] text-muted">
+                          Vehicle {t.vehicle}
+                          {t.driverPhone ? ` · driver ${t.driverPhone}` : ''}
+                          {t.via === 'link' ? ' · from the carrier link' : ''}
+                        </div>
+                      )}
                       {t.status === 'sent' && !disabled && (
                         <div className="mt-0.5 flex flex-wrap gap-1">
                           <button className="rounded-[3px] px-1 text-[11.5px] text-ok hover:bg-okbg" onClick={() => run(() => k.respondTender(t, 'accepted', undefined, 'manual'))}>
@@ -878,6 +886,7 @@ function LegTender({ load, legSeq, weights, carbonPrice, disabled, run }: { load
                           <button className="rounded-[3px] px-1 text-[11.5px] text-muted hover:bg-hover" onClick={() => run(() => k.withdrawTender(t))}>
                             Withdraw
                           </button>
+                          <TenderLink load={load} tender={t} orders={os} />
                         </div>
                       )}
                       {t.status === 'accepted' && !disabled && (
