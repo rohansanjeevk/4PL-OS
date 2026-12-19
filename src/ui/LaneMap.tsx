@@ -13,7 +13,7 @@ import { sources } from '@/kernel/sources';
 import { LOC, MODE_LABEL } from '@/kernel/ref';
 import { lanesGeoJSON, mapBounds, networkMap, siteCloseUp, sitesGeoJSON, type MapLane, type MapSite } from '@/kernel/netmap';
 import { BASEMAP } from '@/assets/basemap';
-import { cx } from './bits';
+import { cx, Waiting } from './bits';
 import { useUi } from './Shell';
 
 // MapLibre would look for its worker beside its own file, which bundling moves; point it at the copy the build
@@ -282,7 +282,13 @@ export function LaneMap() {
               This browser could not start map graphics (WebGL). The lanes and sites are listed on the right; the Map tab shows a schematic.
             </div>
           )}
-          {state === 'loading' && <div className="pointer-events-none absolute left-3 top-3 text-[12px] text-muted">Drawing the map…</div>}
+          {state === 'loading' && (
+            <div className="pointer-events-none absolute inset-0 grid place-items-center">
+              <Waiting className="rounded-[4px] border border-line bg-raise px-3 py-2 text-[12.5px] shadow-sm" slow="The basemap and the lanes are still arriving.">
+                Drawing the map…
+              </Waiting>
+            </div>
+          )}
           {(hl || hs) && hover && (
             <div className="pointer-events-none absolute z-10 rounded-[4px] border border-line bg-raise px-3 py-2 text-[12.5px] shadow-md" style={{ left: hover.x + 12, top: hover.y + 12 }} data-testid="lanemap-hover">
               {hl && (

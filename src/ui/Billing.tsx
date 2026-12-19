@@ -77,7 +77,7 @@ export function Billing() {
             Add what each client is charged: carrier cost plus a percentage, or agreed amounts per kg, TEU, km or shipment. Revenue and margin are then worked out for every delivered shipment, and client invoices can be drafted for a person to approve.
           </p>
           {k.canSimulate && (
-            <Btn kind="solid" className="mt-3" disabled={!k.canWrite || !!busy} onClick={() => run('sample', async () => void (await Promise.all(sampleClientRates(CLIENTS.map((c) => c.id), Date.now()).map((r) => k.saveClientRate(r)))))} title="A different commercial arrangement for each sample shipper">
+            <Btn busy={!!(busy === 'sample')} kind="solid" className="mt-3" disabled={!k.canWrite || !!busy} onClick={() => run('sample', async () => void (await Promise.all(sampleClientRates(CLIENTS.map((c) => c.id), Date.now()).map((r) => k.saveClientRate(r)))))} title="A different commercial arrangement for each sample shipper">
               {busy === 'sample' ? 'Adding…' : 'Use sample client rates'}
             </Btn>
           )}

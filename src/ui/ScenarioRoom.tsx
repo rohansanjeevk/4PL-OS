@@ -124,7 +124,7 @@ export function ScenarioRoom({ model, own }: { model: StepModel | null; own: Shi
           }}
         >
           <textarea className="min-h-[52px] w-[min(640px,100%)] rounded-[4px] border border-line bg-raise px-2 py-1.5 text-[13px]" value={text} onChange={(e) => setText(e.target.value)} aria-label="Describe the scenario" placeholder="For example: Nhava Sheva closed for 10 days from next Monday" maxLength={2000} />
-          <Btn kind="solid" type="submit" disabled={!text.trim() || !!busy}>
+          <Btn busy={!!(busy === 'reading')} kind="solid" type="submit" disabled={!text.trim() || !!busy}>
             {busy === 'reading' ? 'Reading…' : 'Read it'}
           </Btn>
         </form>
@@ -256,7 +256,7 @@ export function ScenarioRoom({ model, own }: { model: StepModel | null; own: Shi
               </dl>
             </div>
           )}
-          <Btn kind="solid" className="mt-3" disabled={!!busy || problems.length > 0} onClick={go}>
+          <Btn busy={!!(busy === 'running')} kind="solid" className="mt-3" disabled={!!busy || problems.length > 0} onClick={go}>
             {busy === 'running' ? 'Running…' : 'Run this scenario'}
           </Btn>
         </section>

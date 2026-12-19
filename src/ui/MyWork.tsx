@@ -153,7 +153,7 @@ export function MyWork() {
           <div className="mb-2 max-w-[90ch] text-[12.5px] text-muted">Written from your open work as it stands now. Edit it, then save: everyone on the team sees it at the top of their My work until they mark it read.</div>
           <textarea className="mono h-56 w-full max-w-[110ch] rounded-[4px] border border-line bg-raise p-2 text-[12.5px] leading-[1.5]" value={text} onChange={(e) => setText(e.target.value)} aria-label="Handover note" />
           <div className="mt-2 flex gap-2">
-            <Btn
+            <Btn busy={!!(busy === 'handover')}
               kind="solid"
               disabled={!text.trim() || busy === 'handover'}
               onClick={() =>

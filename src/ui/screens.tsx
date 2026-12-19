@@ -3,7 +3,7 @@
 // the twins. Overview and Shipments stay in the first file: they are where people land.
 // A new top-level screen goes here, not as a static import in Shell.tsx.
 import { Component, lazy, Suspense, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
-import { Btn } from './bits';
+import { Btn, Waiting } from './bits';
 
 const on = <T extends Record<string, unknown>, K extends keyof T>(load: () => Promise<T>, name: K) =>
   lazy(async () => ({ default: (await load())[name] as ComponentType<any> }));
@@ -89,7 +89,7 @@ export class ScreenBoundary extends Component<{ children: ReactNode; compact?: b
 export function Loading({ children }: { children: ReactNode }) {
   return (
     <ScreenBoundary>
-      <Suspense fallback={<div className="p-6 text-muted">Loading…</div>}>{children}</Suspense>
+      <Suspense fallback={<Waiting className="p-6">Loading…</Waiting>}>{children}</Suspense>
     </ScreenBoundary>
   );
 }

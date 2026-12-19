@@ -104,7 +104,7 @@ export function DigestsView({ ships, onOpen }: { ships: Map<string, ShipmentStat
           <div className="flex items-center gap-2">
             <h4 className="font-semibold">As a message</h4>
             <span className="text-[11.5px] text-muted">{claude && claude.key === facts ? 'Worded by Claude, checked against the figures above' : 'Worded by rules'}</span>
-            <Btn className="ml-auto" disabled={busy} onClick={write}>
+            <Btn busy={!!busy} className="ml-auto" disabled={busy} onClick={write}>
               {busy ? 'Wording…' : 'Word it with Claude'}
             </Btn>
           </div>

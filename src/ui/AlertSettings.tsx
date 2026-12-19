@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { ALERT_STATUS, CHANNEL_CONTENT, CHANNEL_LABEL, DEFAULT_PREFS, channelUrlError, lastPostText, prefsErrors, quietText, type ChannelKind, type ChannelStatus, type MyAlert, type NotifyPrefs } from '@/kernel/alertsettings';
-import { Btn, cx } from './bits';
+import { Btn, cx, Waiting } from './bits';
 import { abs } from './format';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -99,7 +99,7 @@ function MyAlerts() {
       off = true;
     };
   }, [k.alerts]);
-  if (!prefs) return note ? <p className="text-[12px] text-red">{note.t}</p> : <p className="text-[12px] text-muted">Reading your alert settings…</p>;
+  if (!prefs) return note ? <p className="text-[12px] text-red">{note.t}</p> : <Waiting className="text-[12px]">Reading your alert settings…</Waiting>;
   const errors = prefsErrors(prefs);
   const set = (p: Partial<NotifyPrefs>) => setPrefs({ ...prefs, ...p });
   const hourSelect = (name: string, v: number | null, on: (h: number | null) => void) => (
@@ -222,7 +222,7 @@ export function AlertSettings() {
           ))}
         </ul>
       ) : (
-        !err && <p className="mt-1 text-[12px] text-muted">Reading the team channels…</p>
+        !err && <Waiting className="mt-1 text-[12px]">Reading the team channels…</Waiting>
       )}
       <h3 className="mt-3 text-[12.5px] font-semibold">My alerts</h3>
       <MyAlerts />

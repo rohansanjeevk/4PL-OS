@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
-import { Btn, cx, Empty } from './bits';
+import { Btn, cx, Empty, Waiting } from './bits';
 import { readFileRows } from './xlsx';
 import { SheetImport } from './SheetImport';
 import { useEvolution } from '@/kernel/evolution';
@@ -395,7 +395,7 @@ function FileImport({ onStaged }: { onStaged: (id: string) => void }) {
               </div>
               {tpl === 'generic' && (
                 <div className="flex flex-wrap items-center gap-2 rounded-[4px] border border-line bg-aibg px-3 py-2 text-[12.5px]">
-                  <Btn
+                  <Btn busy={!!teach.busy}
                     kind="ai"
                     disabled={teach.busy}
                     onClick={async () => {
@@ -678,7 +678,7 @@ function EmailImport({ onStaged }: { onStaged: (id: string) => void }) {
       </div>
       {(step || err) && (
         <div className="sticky bottom-0 flex items-center gap-3 border-t border-line bg-panel px-5 py-2">
-          {step && <span>{step}</span>}
+          {step && <Waiting inline tone={step.startsWith('Claude') ? 'ai' : 'muted'}>{step}</Waiting>}
           {step && (
             <Btn kind="line" onClick={() => ctl.current?.abort()}>
               Stop

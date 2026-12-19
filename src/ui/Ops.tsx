@@ -12,7 +12,7 @@ import { connectorsHere, GMAIL_ONLY_IN_CLAUDE, getSample, gmailCreateDraft, samp
 import { CLIENT } from '@/kernel/ref';
 import { shipSla } from '@/kernel/sla';
 import type { Incident } from '@/kernel/radar';
-import { Btn, cx } from './bits';
+import { Btn, cx, Waiting } from './bits';
 import { rel } from './format';
 import { sevDot } from './RadarBits';
 import { DecisionCheck } from './DecisionCheck';
@@ -258,7 +258,7 @@ function Thread({ title, msgs, live, onStop, endRef, plan }: { title: string; ms
             </div>
           </li>
         ))}
-        {live && <li className="animate-pulse pl-[38px] text-[12.5px] text-ai">{msgs.length ? 'The desks are working…' : 'The twin is simulating every open move…'}</li>}
+        {live && <li className="pl-[38px] text-[12.5px]"><Waiting inline tone="ai">{msgs.length ? 'The desks are working…' : 'The twin is simulating every open move…'}</Waiting></li>}
       </ol>
       <div ref={endRef} />
     </div>
@@ -415,7 +415,7 @@ function TradeOff({ plan }: { plan: PlanState }) {
       <div className="flex items-center gap-2">
         <h3 className="text-[13px] font-semibold">What more money would buy</h3>
         {!pts && (
-          <Btn className="ml-auto" disabled={busy} onClick={build}>
+          <Btn busy={!!busy} className="ml-auto" disabled={busy} onClick={build}>
             {busy ? 'Running the twin…' : 'Show the trade-off'}
           </Btn>
         )}
@@ -625,7 +625,7 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
 
       {!done || pending.length ? (
         <div className="space-y-1.5">
-          <Btn
+          <Btn busy={!!busy}
             kind="solid"
             disabled={busy || !k.canWrite || limits.level === 0 || (!!done && !chosen.length)}
             onClick={async () => {

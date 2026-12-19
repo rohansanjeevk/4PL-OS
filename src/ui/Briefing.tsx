@@ -160,7 +160,7 @@ export function Briefing() {
       <p className="mb-1 max-w-[80ch] leading-relaxed">{prose ?? rules}</p>
       <div className="mb-3 flex flex-wrap items-center gap-2 text-[11.5px] text-muted">
         <span>{prose ? 'Worded by Claude from the figures below; every figure is from the list.' : 'Written by rules from the figures below.'}</span>
-        <Btn kind="ai" disabled={busy} onClick={write}>
+        <Btn busy={!!busy} kind="ai" disabled={busy} onClick={write}>
           {busy ? 'Writing…' : prose ? 'Word it again with Claude' : 'Word it with Claude'}
         </Btn>
         <Btn kind="line" onClick={markRead}>

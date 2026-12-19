@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { ExceptionState, Mode, Severity, ShipmentStatus } from '@/kernel/types';
 import { dur } from './format';
 import { slaDue } from '@/kernel/rules';
@@ -91,11 +91,79 @@ export function SlaClock({ x, now }: { x: ExceptionState; now: number }) {
   );
 }
 
+/** A small turning ring (#469), for a button or a line of text whose words already say what is happening
+ *  ("Reading…"). Hidden from screen readers: the words are what they hear. */
+export function Spin({ className }: { className?: string }) {
+  return <span aria-hidden="true" data-testid="spin" className={cx('wait-ring', className)} />;
+}
+
+/** The app waiting for data (#469): a parcel travelling between two stops, with the words beside it. Announced to
+ *  screen readers as a status. `slow` appears under the words once the wait passes `slowAfter` (8 s by default), so
+ *  a long first load does not look frozen. `size="lg"` is for a whole screen; `inline` sits in a line of text. */
+export function Waiting({
+  children,
+  slow,
+  slowAfter = 8000,
+  size = 'md',
+  inline,
+  tone = 'muted',
+  className,
+}: {
+  children: React.ReactNode;
+  /** `ai` when Claude is doing the work. */
+  tone?: 'muted' | 'ai';
+  slow?: React.ReactNode;
+  slowAfter?: number;
+  size?: 'md' | 'lg';
+  inline?: boolean;
+  className?: string;
+}) {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!slow) return;
+    const t = setTimeout(() => setLate(true), slowAfter);
+    return () => clearTimeout(t);
+  }, [slow, slowAfter]);
+  const ink = tone === 'ai' ? 'text-ai' : 'text-muted';
+  const route = (
+    <span aria-hidden="true" className={cx('wait-route', size === 'lg' && 'wait-lg')}>
+      <span className="wait-stop a" />
+      <span className="wait-parcel" />
+      <span className="wait-stop b" />
+    </span>
+  );
+  if (inline)
+    return (
+      <span role="status" data-testid="waiting" className={cx('inline-flex items-center gap-2', ink, className)}>
+        {route}
+        <span>{children}</span>
+      </span>
+    );
+  if (size === 'lg')
+    return (
+      <div role="status" data-testid="waiting" className={cx('flex h-full min-h-[260px] flex-col items-center justify-center gap-4 px-8 py-10 text-center', className)}>
+        {route}
+        <div className="text-[14px] font-medium text-ink">{children}</div>
+        {late && slow && <div className="max-w-[46ch] text-[12.5px] text-muted">{slow}</div>}
+      </div>
+    );
+  return (
+    <div role="status" data-testid="waiting" className={cx('flex items-center gap-3', ink, className)}>
+      {route}
+      <div>
+        <div>{children}</div>
+        {late && slow && <div className="mt-0.5 text-[12px] text-faint">{slow}</div>}
+      </div>
+    </div>
+  );
+}
+
 export function Btn({
   children,
   onClick,
   kind = 'ghost',
   disabled,
+  busy,
   title,
   className,
   type = 'button',
@@ -104,6 +172,8 @@ export function Btn({
   onClick?: () => void;
   kind?: 'ghost' | 'solid' | 'line' | 'ai';
   disabled?: boolean;
+  /** Work started by this button is under way: shows a turning ring before the words (#469). */
+  busy?: boolean;
   title?: string;
   className?: string;
   type?: 'button' | 'submit';
@@ -120,8 +190,10 @@ export function Btn({
       title={title}
       disabled={disabled}
       onClick={onClick}
-      className={cx('inline-flex h-7 items-center gap-1.5 rounded-[4px] px-2.5 text-[12.5px] font-medium disabled:cursor-not-allowed disabled:opacity-40', k, className)}
+      aria-busy={busy || undefined}
+      className={cx('inline-flex h-7 items-center gap-1.5 rounded-[4px] px-2.5 text-[12.5px] font-medium disabled:cursor-not-allowed', busy ? 'disabled:opacity-70' : 'disabled:opacity-40', k, className)}
     >
+      {busy && <Spin />}
       {children}
     </button>
   );

@@ -216,7 +216,7 @@ export function TripsView() {
             Minutes a stop
             <input className={cx(input, 'tnum mt-0.5 block w-16')} inputMode="numeric" value={service} onChange={(e) => setService(e.target.value)} />
           </label>
-          <Btn kind="solid" disabled={!picked.length || busy} onClick={run}>
+          <Btn busy={!!busy} kind="solid" disabled={!picked.length || busy} onClick={run}>
             {busy ? 'Planning…' : `Plan trips for ${picked.length} order${picked.length === 1 ? '' : 's'}`}
           </Btn>
           <span className="self-center text-[12px] text-muted">Orders ready by the end of the day, times in India.</span>

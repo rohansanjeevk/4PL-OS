@@ -4,7 +4,7 @@ import { AiError, getSample, readContractWithClaude, readPdf } from '@/kernel/ai
 import { SAMPLE_CONTRACT, draftCards, readByRules, verify, type Reading, type Term } from '@/kernel/contract';
 import { LOC, LOCATIONS, PARTIES, PARTY } from '@/kernel/ref';
 import { money } from '@/kernel/audit';
-import { Btn, cx } from './bits';
+import { Btn, cx, Waiting } from './bits';
 
 const toDay = (t?: number) => (t == null ? '' : new Date(t).toISOString().slice(0, 10));
 const fromDay = (v: string, end = false) => (v ? Date.parse(`${v}T00:00:00Z`) + (end ? 864e5 - 1 : 0) : undefined);
@@ -100,7 +100,7 @@ export function ContractReader({ onClose }: { onClose: () => void }) {
             </Btn>
           )}
           {name && <span className="text-[12.5px] text-muted">{name}</span>}
-          {busy && <span className="text-[12.5px] text-ai">{busy}</span>}
+          {busy && <Waiting inline tone="ai" className="text-[12.5px]">{busy}</Waiting>}
         </div>
         <textarea value={text} onChange={(e) => (setText(e.target.value), setReading(null))} rows={reading ? 4 : 9} placeholder="Or paste the contract text here" className="mono w-full rounded-[4px] border border-line bg-raise p-2 text-[16px] sm:text-[12px]" aria-label="Contract text" />
         <div className="flex flex-wrap items-center gap-2">

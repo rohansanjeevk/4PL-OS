@@ -111,7 +111,7 @@ export function LearnedEta() {
         <p className="mt-2 text-[12.5px] text-muted">Not trained yet. The built-in prediction is in use.</p>
       )}
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Btn kind="line" disabled={busy || !k.canWrite} onClick={check}>
+        <Btn busy={!!busy} kind="line" disabled={busy || !k.canWrite} onClick={check}>
           {busy ? 'Replaying and training…' : last ? 'Train again and check on newer deliveries' : 'Train and check'}
         </Btn>
         {last?.better && !st.active && (

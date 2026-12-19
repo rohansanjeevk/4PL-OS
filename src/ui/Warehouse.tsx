@@ -23,7 +23,7 @@ import {
   type WhatIf,
   type WhSetup,
 } from '@/kernel/whtwin';
-import { Btn, cx, Empty } from './bits';
+import { Btn, cx, Empty, Waiting } from './bits';
 import { Def } from './Explore';
 import { SlottingView } from './Slotting';
 import { AutomatedView } from './Automated';
@@ -210,13 +210,13 @@ export function WarehouseView() {
                   </label>
                 ))}
               </span>
-              <Btn kind="solid" disabled={busy || !base} onClick={runWhatIf}>
+              <Btn busy={!!busy} kind="solid" disabled={busy || !base} onClick={runWhatIf}>
                 {busy ? 'Running…' : 'Run the what-if'}
               </Btn>
             </div>
 
             {!base ? (
-              <p className="mt-3 text-muted">Running {30} days…</p>
+              <Waiting className="mt-3">Running {30} days…</Waiting>
             ) : (
               <>
                 <div className="mt-4 grid gap-3 md:grid-cols-2">

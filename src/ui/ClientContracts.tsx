@@ -267,7 +267,7 @@ export function ContractTab({ clientId }: { clientId: string }) {
       <p className="mt-1 max-w-[960px] text-muted">Paste the text. Each term is shown with the passage it came from and is checked against the text; a clause that leaves an amount open is listed as unclear and never turned into a number. Nothing is in force until an admin saves it.</p>
       <textarea className="mt-2 h-[140px] w-full max-w-[960px] rounded-[4px] border border-line bg-raise p-2 font-mono text-[16px] sm:text-[12px]" value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste the agreement text here" aria-label="Agreement text" />
       <div className="mt-2 flex flex-wrap gap-2">
-        <Btn kind="ai" disabled={busy || !text.trim()} onClick={() => read('claude')}>
+        <Btn busy={!!busy} kind="ai" disabled={busy || !text.trim()} onClick={() => read('claude')}>
           {busy ? 'Reading…' : 'Read with Claude'}
         </Btn>
         <Btn kind="line" disabled={busy || !text.trim()} onClick={() => read('rules')}>

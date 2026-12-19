@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useEvolution, type ViewSpec } from '@/kernel/evolution';
 import { lift, SEED, BASE_MARGIN, MAX_FINAL_CHECKS, type ModuleDef, type ModuleKind, type ModuleState } from '@/kernel/evolve';
-import { Btn, cx } from './bits';
+import { Btn, cx, Waiting } from './bits';
 import { rel } from './format';
 
 const KIND_LABEL: Record<ModuleKind, string> = { eta: 'ETA predictor', rule: 'Early-warning rule', mapper: 'File importer', view: 'Analytics view' };
@@ -119,7 +119,7 @@ export function Evolution() {
                   <span>{s}</span>
                 </li>
               ))}
-              {busy && <li className="animate-pulse text-ai">Working…</li>}
+              {busy && <li><Waiting inline tone="ai">Working…</Waiting></li>}
             </ol>
           ) : (
             <ul className="space-y-1 text-[12.5px] text-muted">
@@ -267,7 +267,7 @@ function TrainingData() {
               ))}
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Btn
+              <Btn busy={!!ev.building}
                 kind="solid"
                 disabled={ev.building}
                 onClick={() => {
@@ -643,7 +643,7 @@ export function GeneratedViews() {
           }}
         >
           <input className="h-8 min-w-0 flex-1 rounded-[4px] border border-line bg-raise px-2.5 text-[13px]" placeholder="e.g. Which lanes had the most late deliveries this month?" value={q} onChange={(e) => setQ(e.target.value)} maxLength={400} />
-          <Btn kind="ai" type="submit" disabled={busy || !q.trim()}>
+          <Btn busy={!!busy} kind="ai" type="submit" disabled={busy || !q.trim()}>
             {busy ? 'Writing code…' : 'Build view'}
           </Btn>
         </form>
@@ -706,7 +706,7 @@ function PinnedView({ m }: { m: ModuleState }) {
           Unpin
         </button>
       </div>
-      {err ? <div className="text-[12.5px] text-red">{err}</div> : spec ? <ViewRender spec={spec} /> : <div className="text-muted">Running…</div>}
+      {err ? <div className="text-[12.5px] text-red">{err}</div> : spec ? <ViewRender spec={spec} /> : <Waiting>Running…</Waiting>}
     </div>
   );
 }

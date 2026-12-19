@@ -4,7 +4,7 @@ import type { ShipmentState } from '@/kernel/types';
 import { buildRows } from '@/kernel/metrics';
 import { run, SqlError, type Result } from '@/kernel/sqlmini';
 import { buildTables, projectQueries, resultView, visibleTables, type SavedQuery } from '@/kernel/sqltables';
-import { Btn, cx } from './bits';
+import { Btn, cx, Waiting } from './bits';
 import { DUCK_MAX_FILE, openDuck, tableNameFor, type Duck, type DuckFile } from '@/kernel/duck';
 
 type Engine = 'small' | 'duck';
@@ -169,7 +169,7 @@ export function WorkbenchView() {
             {l}
           </button>
         ))}
-        {duckNote && <span className="text-amber">{duckNote}</span>}
+        {duckNote && <Waiting inline className="text-[12.5px]">{duckNote}</Waiting>}
       </div>
       {engine === 'small' ? (
         <p className="mt-1 max-w-[980px] text-muted">Read-only SQL over shipments, legs, exceptions, carrier invoices and the event log. SELECT only, one table at a time: WHERE, GROUP BY, HAVING, ORDER BY and LIMIT, with COUNT, SUM, AVG, MIN, MAX, MEDIAN, and DATE, WEEK and MONTH for times. Nothing here can change the data.</p>
@@ -208,7 +208,7 @@ export function WorkbenchView() {
             }}
           />
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <Btn kind="solid" disabled={running} onClick={() => exec()}>
+            <Btn busy={!!running} kind="solid" disabled={running} onClick={() => exec()}>
               {running ? 'Running…' : 'Run'}
             </Btn>
             <span className="text-muted">Ctrl or ⌘ + Enter</span>

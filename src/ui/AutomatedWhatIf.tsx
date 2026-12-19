@@ -121,7 +121,7 @@ export function AutoWhatIfPanel({ o }: { o: AutoOptions }) {
             ))}
           </select>
         </label>
-        <Btn disabled={busy || !changed} onClick={run}>
+        <Btn busy={!!busy} disabled={busy || !changed} onClick={run}>
           {busy ? 'Running…' : 'Run against the baseline'}
         </Btn>
       </div>

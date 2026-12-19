@@ -10,7 +10,7 @@ import React, {
 import { useKernel } from "@/kernel/kernel";
 import { getSample } from "@/kernel/ai";
 import { useEvolution } from "@/kernel/evolution";
-import { cx, Kbd, useDialog } from "./bits";
+import { cx, Kbd, Spin, useDialog, Waiting } from "./bits";
 import { Overview } from "./Overview";
 import { Shipments } from "./Shipments";
 import {
@@ -603,9 +603,12 @@ export function Shell() {
             <main className="min-w-0 flex-1">
               <Loading>
                 {k.status === "connecting" ? (
-                  <div className="p-6 text-muted">
+                  <Waiting
+                    size="lg"
+                    slow="A team with a long history takes longer to read the first time. It is still coming in."
+                  >
                     Connecting to the shared store…
-                  </div>
+                  </Waiting>
                 ) : route === "tower" ? (
                   <Overview />
                 ) : route === "shipments" ? (
@@ -733,7 +736,12 @@ function PreviewBanner() {
 function SyncBadge() {
   const k = useKernel();
   if (k.status === "connecting")
-    return <span className="text-muted">Connecting…</span>;
+    return (
+      <span className="flex items-center gap-1.5 text-muted">
+        <Spin />
+        Connecting…
+      </span>
+    );
   if (k.mode === "local")
     return (
       <span

@@ -4,7 +4,7 @@ import { casesFrom } from '@/kernel/precedent';
 import { corpus, keywordSearch, meaningSearch, textKey, type DocKind, type Hit } from '@/kernel/meaning';
 import { loadEmbedder, MODEL_MB, MODEL_NAME, type Embedder } from '@/kernel/meaningload';
 import { useUi } from './Shell';
-import { Btn, cx, useDialog } from './bits';
+import { Btn, cx, useDialog, Waiting } from './bits';
 
 const KIND: Record<DocKind, string> = { shipment: 'Shipment', exception: 'Exception', case: 'Past case' };
 // vectors are kept for the page's life, one per text, so a second search costs only the query
@@ -93,14 +93,14 @@ export function MeaningSearch({ initial, onClose }: { initial: string; onClose: 
           ) : (
             <>
               <span className="text-muted">By keywords: items that share a word with the search.</span>
-              <Btn className="ml-auto" disabled={!!step} onClick={() => void load()}>
+              <Btn className="ml-auto" disabled={!!step} busy={!!step} onClick={() => void load()}>
                 {step ? 'Loading…' : `Search by meaning (loads ${MODEL_MB} MB once)`}
               </Btn>
             </>
           )}
         </div>
         <div className="scroll-y min-h-0 flex-1 space-y-2 px-4 py-3 text-[13px]">
-          {step && <p className="text-[12.5px] text-ai">{step}</p>}
+          {step && <Waiting tone="ai" className="text-[12.5px]">{step}</Waiting>}
           {err && <p className="text-[12.5px] text-amber">{err}</p>}
           <p className="text-[12px] text-muted">
             {docs.length} items searched: shipments, exceptions and closed exceptions with what was done (past cases){k.workspace === 'sandbox' ? ' · practice data' : ''}.

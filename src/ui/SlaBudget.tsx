@@ -65,7 +65,7 @@ export function SlaBudgetPanel() {
           ) : (
             <>
               <span>From each shipment&apos;s predicted ETA</span>
-              <Btn kind="line" disabled={busy || !twinReady} onClick={runTheTwin}>
+              <Btn busy={!!busy} kind="line" disabled={busy || !twinReady} onClick={runTheTwin}>
                 {busy ? 'Running the twin…' : 'Check against the twin'}
               </Btn>
             </>

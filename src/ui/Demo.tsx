@@ -147,7 +147,7 @@ export function Demo({ go, onExit }: { go: (r: Route) => void; onExit: () => voi
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             {s.action && !s.action.done && (
-              <Btn
+              <Btn busy={!!busy}
                 kind="solid"
                 disabled={busy || s.action.disabled}
                 onClick={async () => {
