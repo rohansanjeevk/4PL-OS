@@ -45,6 +45,8 @@ export const ADMIN_ONLY = new Set<string>([
   'MEASURE_TARGET_REMOVED',
   'PAYRUN_DECIDED',
   'PAY_TERMS_SET',
+  'CARRIER_TAX_SET', // a carrier's PAN and transporter declaration decide its TDS (#385)
+  'TDS_RATES_SET',
   'ALLOCATION_SET',
   'ALLOCATION_REMOVED',
   'RFQ_CANCELLED',
