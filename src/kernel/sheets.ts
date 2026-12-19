@@ -30,7 +30,7 @@ import type { Mode } from './types';
 
 const D = 24 * 3600_000;
 // clients, parties and sites are the team's reference data (#371); readers in refsheets.ts
-export type SheetKind = 'orders' | 'rates' | 'scores' | 'clients' | 'parties' | 'sites' | 'lanes' | 'diesel' | 'weather';
+export type SheetKind = 'orders' | 'rates' | 'scores' | 'clients' | 'parties' | 'sites' | 'lanes' | 'diesel' | 'market' | 'weather' | 'tolls';
 export interface Field {
   key: string;
   label: string;
@@ -143,6 +143,36 @@ export const SHEET_KINDS: Record<SheetKind, { label: string; fields: Field[] }> 
     fields: [
       { key: 'week', label: 'Week', required: true, aliases: ['week', 'week of', 'week starting', 'date', 'from', 'effective', 'effective date'], hint: 'any date in the week; a week starts on Monday' },
       { key: 'price', label: 'Diesel ₹ per litre', required: true, aliases: ['diesel', 'price', 'diesel price', 'rate', 'inr per litre', 'rs per litre', 'diesel inr', 'hsd'] },
+      { key: 'place', label: 'Place', aliases: ['place', 'site', 'city', 'location', 'region', 'depot'], hint: 'optional (#407): a place’s own price for the should-cost estimate; leave out for the price the fuel clauses use' },
+    ],
+  },
+  // tolls per lane and truck for the should-cost estimate (#407); reader in shouldcost.ts
+  tolls: {
+    label: 'Tolls',
+    fields: [
+      { key: 'from', label: 'From', required: true, aliases: ['from', 'origin', 'start', 'pickup'] },
+      { key: 'to', label: 'To', required: true, aliases: ['to', 'destination', 'end', 'delivery'] },
+      { key: 'truck', label: 'Truck', required: true, aliases: ['truck', 'truck type', 'vehicle', 'vehicle type', 'class', 'vehicle class', 'equipment'], hint: 'Tata 407, 20 ft SXL or 32 ft MXL' },
+      { key: 'toll', label: 'Toll ₹ a trip', required: true, aliases: ['toll', 'tolls', 'toll inr', 'toll a trip', 'toll per trip', 'total toll', 'amount'] },
+      { key: 'plazas', label: 'Plazas', aliases: ['plazas', 'toll plazas', 'number of plazas', 'plaza count'] },
+      { key: 'checked', label: 'Checked on', required: true, aliases: ['checked', 'checked on', 'date', 'as of', 'date checked', 'effective'], hint: 'the day the fees were looked up' },
+    ],
+  },
+  // market rate figures and trend indices (#398); reader in market.ts
+  market: {
+    label: 'Market rates',
+    fields: [
+      { key: 'source', label: 'Source', required: true, aliases: ['source', 'index', 'index name', 'publisher', 'benchmark', 'source name'], hint: 'the index or publication the figure is from' },
+      { key: 'origin', label: 'Origin', required: true, aliases: ['origin', 'from', 'pol', 'origin city', 'lane from', 'loading'], hint: 'a place id, code or name; * for a trend index over every lane' },
+      { key: 'destination', label: 'Destination', required: true, aliases: ['destination', 'to', 'pod', 'destination city', 'lane to', 'unloading'] },
+      { key: 'unit', label: 'Unit', required: true, aliases: ['unit', 'per', 'basis', 'uom', 'rate per'], hint: '40ft container, 20ft container, kg, trip, tonne, or index for a trend index' },
+      { key: 'value', label: 'Value', required: true, aliases: ['value', 'rate', 'price', 'amount', 'market rate', 'index value', 'spot rate'] },
+      { key: 'date', label: 'Date', required: true, aliases: ['date', 'as of', 'asof', 'week', 'for', 'period', 'effective', 'effective date', 'month'], hint: 'the date the figure is for' },
+      { key: 'currency', label: 'Currency', aliases: ['currency', 'ccy', 'cur'], hint: 'INR, USD or EUR; INR when left out' },
+      { key: 'truck', label: 'Truck type', aliases: ['truck', 'truck type', 'vehicle', 'vehicle type', 'vehicle size'], hint: 'for road: 20 ft SXL, 32 ft MXL open, and so on' },
+      { key: 'mode', label: 'Mode', aliases: ['mode', 'transport mode'], hint: 'ocean, air or road; read from the unit when left out, needed for a trend index' },
+      { key: 'indexLane', label: 'Their lane name', aliases: ['index lane', 'their lane', 'lane name', 'route', 'lane'] },
+      { key: 'basePeriod', label: 'Base period', aliases: ['base', 'base period', 'base year', 'base month'], hint: 'for a trend index: the period it is measured against' },
     ],
   },
   // weather warnings on road and port lanes (#418); reader in weathersheet.ts
@@ -169,10 +199,10 @@ export const normHeader = (s: string) => s.toLowerCase().replace(/[^a-z0-9%]/g, 
 export type SheetMapping = Record<string, string>;
 
 /** The OS's first guess at the mapping: each field takes the first unused header whose name is one of its aliases. */
-export function guessMapping(headers: string[], kind: SheetKind): SheetMapping {
+export function guessMapping(headers: string[], kind: SheetKind | Field[]): SheetMapping {
   const used = new Set<string>();
   const out: SheetMapping = {};
-  for (const f of SHEET_KINDS[kind].fields) {
+  for (const f of fieldsOf(kind)) {
     const names = new Set([f.label, ...f.aliases].map(normHeader));
     const h = headers.find((x) => x && !used.has(x) && names.has(normHeader(x)));
     out[f.key] = h ?? '';
@@ -180,7 +210,9 @@ export function guessMapping(headers: string[], kind: SheetKind): SheetMapping {
   }
   return out;
 }
-export const missingFields = (m: SheetMapping, kind: SheetKind) => SHEET_KINDS[kind].fields.filter((f) => f.required && !m[f.key]).map((f) => f.label);
+export const missingFields = (m: SheetMapping, kind: SheetKind | Field[]) => fieldsOf(kind).filter((f) => f.required && !m[f.key]).map((f) => f.label);
+/** A kind's fields, or a field list of a reader that is not a sheet kind (the prospect audit's files, #486). */
+const fieldsOf = (kind: SheetKind | Field[]) => (Array.isArray(kind) ? kind : SHEET_KINDS[kind].fields);
 
 /**
  * A worksheet as rows of text, from the cells' values rather than what their number format shows, so a rate of
@@ -238,6 +270,8 @@ export interface RowError {
   /** the sheet the row is on, when a whole workbook is read (#371) */
   sheet?: string;
 }
+/** A number as a sheet holds it: thousands separators, spaces and a currency sign or code are ignored; NaN when unreadable. */
+export const sheetNum = (s: string | undefined) => num(s);
 const num = (s: string | undefined) => {
   if (s == null) return NaN;
   const t = s.replace(/[,\s₹$€]/g, '').replace(/(inr|usd|eur)$/i, '');
@@ -517,6 +551,8 @@ export interface SheetSpec {
   simulated: boolean;
   /** one line on what the figures are, e.g. "Carrier scores from delivered legs, 1 Oct to 30 Dec" */
   note?: string;
+  /** where the figures come from, in place of "Live workspace data." when they are neither (a prospect's own files, #486) */
+  dataLine?: string;
 }
 /** Words that mark a figure as the business's own money: never in a client's workbook (rule 11). */
 export const INTERNAL_WORDS = /margin|revenue|profit|markup|mark-up|cost|buy rate|sell rate|spend|payable|accrual/i;
@@ -542,7 +578,7 @@ export function noteLines(s: SheetSpec, now: number): string[] {
   return [
     s.title,
     s.note ?? '',
-    s.simulated ? 'Simulated data: these figures come from the practice workspace, not real shipments.' : 'Live workspace data.',
+    s.simulated ? 'Simulated data: these figures come from the practice workspace, not real shipments.' : (s.dataLine ?? 'Live workspace data.'),
     `Exported ${new Date(now).toISOString().slice(0, 16).replace('T', ' ')} UTC. Dates and times are in UTC.${s.audience === 'client' ? '' : ' For internal use.'}`,
   ];
 }

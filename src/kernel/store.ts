@@ -23,6 +23,8 @@ export interface Backend {
     onDocs: (docs: RawDoc[], meta: { fromCache: boolean }) => void,
     /** `retrying`: the backend will load again by itself, so the error may clear without a reload. */
     onErr: (e: { code: string; message: string; retrying?: boolean }) => void,
+    /** Optional: how far a first load has got, in documents (the Supabase provider, when nothing is cached, #368). */
+    onProgress?: (fetched: number, total: number) => void,
   ): () => void;
   set(path: string, data: Record<string, unknown>): Promise<void>;
   del(path: string): Promise<void>;
@@ -64,6 +66,14 @@ export interface Backend {
   tenderLinks?: {
     create: (tenderId: string, view: import('./tenderlink').CarrierView) => Promise<string>;
     list: (tenderIds: string[]) => Promise<import('./tenderlink').TenderLinkRow[]>;
+    url: (token: string) => string;
+  };
+  /** Optional: consignee tracking links (#382), for the Supabase provider only (contributors and admins, or the
+   * shipment's own client in the portal). `create` returns the token once; `list` never gives a token back. */
+  trackingLinks?: {
+    create: (shipmentId: string, opts: { expiresAt?: number; bands?: import('./tracklink').LinkBands }) => Promise<string>;
+    list: (shipmentId: string) => Promise<import('./tracklink').TrackingLinkRow[]>;
+    revoke: (id: string) => Promise<void>;
     url: (token: string) => string;
   };
   /** Optional: the team's people (#377), for the Supabase provider only and admins only (the database refuses

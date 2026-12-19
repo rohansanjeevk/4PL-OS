@@ -142,6 +142,7 @@ export type KernelEvent =
   | (Base & import('./team').TeamEvent) // the team's people, written by database triggers (#377)
   | (Base & import('./allocation').AllocationEvent)
   | (Base & import('./carbonreport').EmissionsTargetEvent)
+  | (Base & import('./electric').ElectricEvent)
   | (Base & import('./payables').PayEvent)
   | (Base & import('./tds').TdsEvent)
   | (Base & import('./docmake').DocMakeEvent)
@@ -149,6 +150,7 @@ export type KernelEvent =
   | (Base & import('./compliance').ComplianceEvent)
   | (Base & import('./clientcontract').ClientContractEvent)
   | (Base & import('./inventory').InventoryEvent)
+  | (Base & import('./transfercost').TransferCostEvent)
   | (Base & import('./docks').DockEvent)
   | (Base & import('./returns').ReturnEvent)
   | (Base & import('./onboarding').OnboardingEvent)
@@ -162,12 +164,14 @@ export type KernelEvent =
   | (Base & import('./spend').SpendEvent)
   | (Base & import('./sqltables').QueryEvent)
   | (Base & import('./instructions').InstructionEvent)
+  | (Base & import('./sharedloads').SharedLoadEvent)
   | (Base & import('./scenario').ScenarioEvent)
   | (Base & import('./sensors').SensorEvent)
   | (Base & import('./overrides').OverrideEvent)
   | (Base & import('./autonomy').AutonomyEvent)
   | (Base & import('./learneta').LearnedEtaEvent)
   | (Base & import('./notes').NoteEvent)
+  | (Base & import('./suppliers').SupplierEvent)
   | (Base & {
       type: 'EXC_RESOLVE';
       exceptionId: string;

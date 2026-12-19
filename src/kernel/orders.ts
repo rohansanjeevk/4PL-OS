@@ -357,6 +357,7 @@ export interface OrderState extends Order {
   loadId?: string;
   shipmentId?: string;
   promisedAt?: number; // planned or predicted delivery
+  poolId?: string; // approved into a shared load with other clients' orders (#420, kernel/sharedloads.ts)
 }
 
 type Ev<T extends OrderEvent['type']> = Extract<KernelEvent, { type: T }>;
@@ -365,8 +366,17 @@ export function projectOrders(events: KernelEvent[], shipments: Map<string, Ship
   const orders = new Map<string, OrderState>();
   const loads = new Map<string, LoadState>();
   const tenders = new Map<string, TenderState>();
+  const pools = new Map<string, { orderIds: string[]; delivery: number }>(); // shared loads approved and not cancelled (#420)
   for (const e of events) {
     switch (e.type) {
+      case 'SHARED_LOAD_APPROVED': {
+        const p = (e as Extract<KernelEvent, { type: 'SHARED_LOAD_APPROVED' }>).pool;
+        if (p?.id && Array.isArray(p.orderIds) && !pools.has(p.id)) pools.set(p.id, { orderIds: p.orderIds, delivery: p.delivery });
+        break;
+      }
+      case 'SHARED_LOAD_CANCELLED':
+        pools.delete((e as Extract<KernelEvent, { type: 'SHARED_LOAD_CANCELLED' }>).poolId);
+        break;
       case 'ORDER_CREATED': {
         const o = (e as Ev<'ORDER_CREATED'>).order;
         orders.set(o.id, { ...o, createdAt: e.recordedAt, createdBy: e.actor, source: e.source, status: 'Open' });
@@ -487,6 +497,16 @@ export function projectOrders(events: KernelEvent[], shipments: Map<string, Ship
       }
     }
   }
+  // a shared load holds its orders only while none of them is cancelled, in a load of its own or in an earlier pool
+  for (const [id, p] of pools) {
+    const os = p.orderIds.map((x) => orders.get(x));
+    if (os.length < 2 || os.some((o) => !o || o.status !== 'Open' || o.loadId || o.poolId)) continue;
+    for (const o of os as OrderState[]) {
+      o.status = 'Planned';
+      o.poolId = id;
+      o.promisedAt = p.delivery;
+    }
+  }
   return { orders, loads, tenders: [...tenders.values()] };
 }
 
@@ -581,8 +601,21 @@ export function sampleOrders(n: number, now: number, seed: number): Order[] {
 }
 
 export const ORDER_CSV_HEADERS = 'PO,Client,Origin,Destination,Ready,Required,Incoterm,SKU,Description,Qty,Weight kg,Volume cbm';
+/** A company name without its legal form and punctuation: "Himalaya Fresh Foods Pvt. Ltd." reads as "himalaya fresh foods". */
+export const bareName = (t: string) =>
+  t
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]+/g, ' ')
+    .replace(/\b(?:pvt|private|ltd|limited|llp|inc|incorporated|llc|gmbh|bv|b v|nv|ag|sa|plc|co|company|corp|corporation)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 export function clientByText(t: string) {
   const v = t.trim().toLowerCase();
-  return CLIENTS.find((c) => c.id.toLowerCase() === v || c.short.toLowerCase() === v || c.name.toLowerCase() === v)?.id;
+  const exact = CLIENTS.find((c) => c.id.toLowerCase() === v || c.short.toLowerCase() === v || c.name.toLowerCase() === v)?.id;
+  if (exact) return exact;
+  // the registered name written without its legal form, or the other way round; only when it names one client
+  const b = bareName(t);
+  const hits = b ? CLIENTS.filter((c) => bareName(c.name) === b) : [];
+  return hits.length === 1 ? hits[0].id : undefined;
 }
 export const partyName = (id: string) => PARTY[id]?.name ?? id;

@@ -4,6 +4,7 @@ import { ShipmentLines } from './Stock';
 import { PromiseDates } from './PromiseDates';
 import { VerifyHistory } from './Integrity';
 import { Documents } from './Documents';
+const ItemCustody = lazy(() => import('./ItemCustody'));
 const Pieces = lazy(() => import('./Pieces'));
 import { ShipmentInstructions } from './Instructions';
 import { DriverPod } from './DriverPod';
@@ -22,7 +23,11 @@ import { profileLabel } from '@/kernel/lanes';
 import { zonedToUtc } from '@/kernel/intake';
 import { isLate } from './Overview';
 import { fmtKg, shipmentCo2 } from '@/kernel/carbon';
+import { SEA_SOURCE_LABEL } from '@/kernel/searoutes';
 import { NotesPanel } from './Notes';
+import { TrackingLink } from './TrackingLink';
+import { bandsFor } from '@/kernel/tracklink';
+import { primaryMode } from '@/kernel/analytics';
 
 export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
   const k = useKernel();
@@ -153,9 +158,19 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
         <ShipmentInstructions s={s} canWrite={asOf == null && k.canWrite} asOf={asOf} />
         {tab === 'timeline' ? <Timeline s={s} now={asOf ?? k.now} canRecord={asOf == null && k.canWrite} /> : tab === 'documents' ? <Documents s={live} canWrite={asOf == null && k.canWrite} /> : tab === 'pieces' ? <Suspense fallback={<p className="text-[12.5px] text-muted">Loading…</p>}><Pieces s={live} canWrite={asOf == null && k.canWrite} /></Suspense> : (<>{asOf == null && <VerifyHistory s={live} />}<EventLog events={s.events} /></>)}
         {asOf == null && <PromiseDates s={s} />}
+        {asOf == null && k.trackingLinks && k.workspace === 'live' && k.canWrite && !s.plan.sim && (
+          <section className="border-t border-line px-4 py-3">
+            <TrackingLink api={k.trackingLinks} shipmentId={s.id} bands={bandsFor(cal, primaryMode(s))} deliveredAt={s.actualDelivery ?? undefined} now={k.now} />
+          </section>
+        )}
         <DriverPod s={s} live={asOf == null} />
         <ShipmentSensors s={s} live={asOf == null} now={asOf ?? k.now} />
         <ShipmentLines s={s} canWrite={asOf == null && k.canWrite} />
+        {asOf == null && tab === 'documents' && (
+          <Suspense fallback={<p className="px-4 py-2 text-muted">Loading item records…</p>}>
+            <ItemCustody key={k.workspace + s.id} shipment={s} />
+          </Suspense>
+        )}
         {asOf == null && (
           <section className="border-t border-line px-4 py-3">
             <NotesPanel target={{ kind: 'shipment', id: s.id }} />
@@ -221,7 +236,7 @@ function Timeline({ s, now, canRecord }: { s: ShipmentState; now: number; canRec
               {lc && lc.kg > 0 && (
                 <span className="tnum">
                   {' '}
-                  · {fmtKg(lc.kg)} CO2e{lc.km ? ` over ${lc.km.toLocaleString('en-IN')} km` : ''}
+                  · {fmtKg(lc.kg)} CO2e{lc.km ? ` over ${lc.km.toLocaleString('en-IN')} km` : ''}{lc.seaSource ? ` (${SEA_SOURCE_LABEL[lc.seaSource]})` : ''}
                 </span>
               )}
               {det.length > 0 && (

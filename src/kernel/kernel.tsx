@@ -27,6 +27,9 @@ import { projectDocks } from './docks';
 import { projectWeather, warningErrors, type WarningEntry, type WeatherWarning } from './weather';
 import { projectContracts, withContractPenalties, withContractTargets, type ContractState } from './clientcontract';
 import { blockedCarriers, blockText, projectOnboarding, type Block, type Onboarding } from './onboarding';
+import { activeDisruptions, projectSupply, supplierHits, supplyRisk, type SupplyMap, type SupplyRisk } from './suppliers';
+import { projectInventory } from './inventory';
+import { ordersByShipment } from './stock';
 import { allows, lower, refused, roleForEvent, RoleError, type Role } from './roles';
 import { projectReviews, reviewEventId, reviewPlan, toRecord, type RecordedReview } from './review';
 import { cleanFilter, projectViews, type SavedView, type ViewPage } from './views';
@@ -81,6 +84,7 @@ export interface KernelApi {
   team?: Backend['team'];
   /** carrier tender links (#381): Supabase only */
   tenderLinks?: Backend['tenderLinks'];
+  trackingLinks?: Backend['trackingLinks'];
   canWrite: boolean;
   now: number;
   events: KernelEvent[];
@@ -258,6 +262,10 @@ export interface KernelApi {
   /** partner documents, checklists and lifts (kernel/onboarding.ts), and the carriers a lapsed document blocks from new bookings right now */
   onboarding: Onboarding;
   blockedCarriers: Map<string, Block>;
+  /** each client's supplier map beyond tier 1 and the disruptions recorded against it (#419, kernel/suppliers.ts) */
+  supply: SupplyMap;
+  /** the order lines and shipments those disruptions put at risk now, with cover from stock; empty with none running */
+  supplyRisk: SupplyRisk;
   /** each client's contract: its own late allowances, target, penalty clause, payment terms and end date (kernel/clientcontract.ts) */
   clientContracts: Map<string, ContractState>;
   /** on-time targets set per client (a client without one uses its tier's default) */
@@ -449,7 +457,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   // subscribe once per collection
   useEffect(() => {
     if (!backend) return;
-    const timer = window.setTimeout(() => setLoadNote('The shared store has not answered yet. Showing what is cached, which may be out of date.'), 10000);
+    // a first load on this device says how far it has got (#368); a store that has not answered at all says so
+    let progress = '';
+    const timer = window.setTimeout(() => setLoadNote(progress || 'The shared store has not answered yet. Showing what is cached, which may be out of date.'), 10000);
     const u1 = backend.subscribe(
       'events',
       (d, meta) => {
@@ -465,6 +475,11 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
         clearTimeout(timer);
         setStatus('error');
         setLoadNote(loadErrorNote(e));
+      },
+      (fetched, total) => {
+        if (total < 200 || fetched >= total) return;
+        progress = `Loading the team's history for the first time in this browser: ${fetched.toLocaleString()} of ${total.toLocaleString()} documents. Later visits start from a copy kept here.`;
+        setLoadNote((n) => (n === null || n.startsWith('Loading the team') ? progress : n));
       },
     );
     const u2 = backend.subscribe('telemetry', (d) => setTele(d), () => {});
@@ -729,6 +744,15 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const onboardSlot = Math.floor(now / 60_000);
   const onboarding = useMemo(() => projectOnboarding(events, onboardSlot * 60_000), [events, onboardSlot]);
   const blocked = useMemo(() => blockedCarriers(onboarding, onboardSlot * 60_000), [onboarding, onboardSlot]);
+  // supplier risk beyond tier 1 (#419): stock positions are worked out only while a disruption is running
+  const supply = useMemo(() => projectSupply(events), [events]);
+  const supplyRiskNow = useMemo(() => {
+    const t = onboardSlot * 60_000;
+    if (!activeDisruptions(supply, t).length) return { risks: [], lines: [] } as SupplyRisk;
+    const byShip = ordersByShipment(ord.orders);
+    return supplyRisk(supply, shipments.values(), ord.orders.values(), t, { byShip, positions: projectInventory(events, shipments.values(), t, undefined, byShip).positions });
+  }, [supply, shipments, ord.orders, events, onboardSlot]);
+  const supplyHits = useMemo(() => supplierHits(supply, supplyRiskNow, onboardSlot * 60_000, onboarding.names), [supply, supplyRiskNow, onboardSlot, onboarding.names]);
   const blockedRef = useRef(blocked);
   blockedRef.current = blocked;
   // what each client's contract says (#126); its target and penalty clause feed the figures below
@@ -738,8 +762,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const lateness = useMemo(() => withContractPenalties(projectLateness(events), clientContracts), [events, clientContracts]);
   const rfqs = useMemo(() => projectRfqs(events), [events]);
   const exceptions = useMemo(
-    () => deriveExceptions(shipments, events, now, Infinity, [...(ruleMod && evoOut.ruleId === ruleMod.id ? evoOut.rules : []), ...radarHits, ...dndHits(dndBoxes, now), ...docHits(shipments, docsP), ...cartonHits(shipments, pieceCounts)]),
-    [shipments, events, now, evoOut, ruleMod, radarHits, dndBoxes, docsP, pieceCounts],
+    () => deriveExceptions(shipments, events, now, Infinity, [...(ruleMod && evoOut.ruleId === ruleMod.id ? evoOut.rules : []), ...radarHits, ...dndHits(dndBoxes, now), ...docHits(shipments, docsP), ...cartonHits(shipments, pieceCounts), ...supplyHits]),
+    [shipments, events, now, evoOut, ruleMod, radarHits, dndBoxes, docsP, pieceCounts, supplyHits],
   );
   const accrualRows = useMemo(() => accruals(shipments, audit.contractFor, audit.invoices), [shipments, audit]);
   const billing = useMemo(() => projectBilling(events), [events]);
@@ -1788,6 +1812,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     feedKeys: backend?.feedKeys,
     team: backend?.team,
     tenderLinks: backend?.tenderLinks,
+    trackingLinks: backend?.trackingLinks,
     canWrite: role !== 'viewer',
     now,
     events,
@@ -1910,6 +1935,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     clientContracts,
     onboarding,
     blockedCarriers: blocked,
+    supply,
+    supplyRisk: supplyRiskNow,
     setTarget,
     lateness,
     rfqs,

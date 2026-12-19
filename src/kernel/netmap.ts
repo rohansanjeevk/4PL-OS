@@ -5,7 +5,8 @@
 // where things are and which ways they travel. A site's close-up (#333) frames one port, airport, DC or customer
 // site with the lanes in and out of it and the shipments there now.
 import { LOC, LOCATIONS, type Location } from './ref';
-import { route, whereIs, type V3 } from './geo';
+import { route, setSeaPaths, whereIs, type V3 } from './geo';
+import { SEA_PATHS } from '../assets/seapaths';
 import type { Mode, ShipmentState } from './types';
 
 export interface MapSite {
@@ -45,6 +46,9 @@ export interface NetMap {
   /** true when the wider network's journeys were counted */
   widerIncluded: boolean;
 }
+
+// sea lanes follow the route table's paths (#446); the file is loaded with this one, never on the first screen
+setSeaPaths(SEA_PATHS);
 
 const D = 180 / Math.PI;
 const r2 = (n: number) => Math.round(n * 100) / 100;

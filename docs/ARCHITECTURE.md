@@ -29,6 +29,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `panel.ts`, `sources.ts` | The wider network's journeys, and the seams every input arrives through |
 | `radar.ts` | Disruption detection from arrival windows and carrier behaviour; backtest against the world model |
 | `geo.ts` | Sea-lane waypoints, air arcs, positions along a route |
+| `searoutes.ts` | Sea distances between ports (#446): the route table (`src/assets/seakm.ts`, paths in `seapaths.ts`, made by `scripts/gen-searoutes.mjs`), the Cape route when Suez is avoided, and the fallback, each leg saying its source. Carbon and the globe read sea distance only from here |
 | `twin.ts` | Step-time distributions learned from reported milestones; Monte Carlo futures; calibration |
 | `mitigate.ts`, `ops.ts` | Priced mitigation levers; the five-agent ops room, limits and plans |
 | `carbon.ts` | Tonne-km × intensity emissions per leg |
@@ -83,6 +84,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `kernel/kpitree.ts` | The KPI tree: top measures broken down by mode, carrier, lane, stage and charge |
 | `kernel/sqlmini.ts`, `kernel/sqltables.ts` | The workbench: a read-only SQL engine and the tables it reads, by role |
 | `kernel/laneheat.ts` | Lane heatmaps: a catalogue measure per lane and its colour step |
+| `kernel/spatial.ts` | Spatial building blocks (#445): distance from a point to a lane (`nearLane`), lane corridors (Turf buffers), H3 cells for lanes and areas, `indexLanes` / `lanesInArea` / `lanesNear`, the hexagon heatmap. Loads H3 and Turf, so import it on demand only |
 | `kernel/digest.ts` | Weekly digests per role, by rules, with an optional Claude wording checked against the figures |
 | `kernel/frontier.ts` | The trade-off frontier: the best plan at each budget, run through the twin, and revised plans |
 | `kernel/conformal.ts` | Arrival ranges with a stated coverage: split and adaptive conformal prediction on the OS's own errors |
@@ -171,6 +173,7 @@ feed are off, booked loads carry no generated references, and tenders are sent b
 | `store.ts` `Backend` | local storage, the artifact's shared database, or Supabase standalone (`providers/supabase.ts`) | a real event store (Postgres) with auth and row-level rules |
 | `sources.network` | simulated network panel | visibility provider, carrier and port feeds |
 | `sources.truth` | the simulator's world, used as an answer key | `null` |
+| `sources.market` (`market.ts`) | market rate figures and trend indices: the log's figures, typed in or imported from a sheet (`MARKET_INDEX_ENTERED`, `MARKET_FIGURES_IMPORTED`) | a licensed rate feed (#400), the team's own prices (#405), as more `MarketProvider`s |
 | `sources.lanes` (`lanes.ts`) | the lanes the team defines (`REF_LANE_SET`), plus the simulator's sample lanes in the sandbox | the same events, or a lane export from a TMS or contract system |
 | shipment milestones | simulator tick, manual entry, intake | carrier APIs / EDI, mapped to the same milestone events |
 | `ai.ts` `sampleJson` | the artifact's Claude capability, or the Claude proxy standalone (`providers/claude-proxy.ts`, `server/ai`) | the same proxy, with the team's budget |

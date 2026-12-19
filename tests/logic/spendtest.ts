@@ -37,7 +37,7 @@ const entry = { ref: 'x1', source: 'Weekly container index', indexLane: 'Indiaâ€
 const idx = projectIndex([E({ type: 'MARKET_INDEX_ENTERED', entry }), E({ type: 'MARKET_INDEX_ENTERED', entry: { ...entry, ref: 'bad', value: 0 } }), E({ type: 'MARKET_INDEX_ENTERED', entry: { ...entry, ref: 'x2', source: ' ' } })]);
 ok('an entered index keeps its source, date and who typed it; empty or zero figures are refused', idx.length === 1 && idx[0].by === 'ana' && idx[0].asOf === entry.asOf);
 ok('removing an entry takes it off', projectIndex([E({ type: 'MARKET_INDEX_ENTERED', entry }), E({ type: 'MARKET_INDEX_REMOVED', ref: 'x1' })]).length === 0);
-const card = (party: string, base: Record<string, number>, ccy = 'USD') => ({ id: party, partyId: party, from: 'INNSA', to: 'NLRTM', ccy, base, validFrom: now - 100 * D, validTo: now + 100 * D }) as any;
+const card = (party: string, base: Record<string, number>, ccy = 'USD') => ({ id: party, partyId: party, from: 'INNSA', to: 'NLRTM', mode: 'ocean', basis: 'container', ccy, base, validFrom: now - 100 * D, validTo: now + 100 * D }) as any;
 const b = benchmark(idx, [card('MSK', { '40HC': 2200, '20GP': 1500 }), card('HLC', { '40GP': 1800 }), card('ONE', { '20GP': 1200 }), { ...card('X', { '40HC': 1 }), to: 'DEHAM' }]);
 ok('each contract on the lane is set against the index, cheapest first', b[0].contracts.length === 2 && b[0].contracts[0].carrier === 'HLC' && Math.abs(b[0].contracts[0].diffPct + 0.1) < 1e-9 && Math.abs(b[0].contracts[1].diffPct - 0.1) < 1e-9);
 ok('a card in another currency is converted to the index currency', Math.abs(benchmark(idx, [card('E', { '40HC': conv(2000, 'USD', 'EUR') }, 'EUR')])[0].contracts[0].diffPct) < 1e-9);

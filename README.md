@@ -48,8 +48,8 @@ otherwise.
 | Area | What it does |
 |---|---|
 | Control tower, shipments, exceptions | Ocean, air, road and warehouse shipments on DCSA and IATA-mapped milestones, SLA clocks, escalation, and a My work list with handover notes; team notes with @mentions on shipments, exceptions and claims, shown in My work until opened and never to clients |
-| Globe | Every shipment on its sea lane or air arc in 3D, with delay building at ports; lanes coloured by delay, on-time rate, exceptions, cost or emissions, each opening its shipments |
-| Lanes map | Network → Lanes map: a flat, zoomable map of every site in the catalogue and every lane shipments travel (ocean, air, road), sized by shipments, with the wider network optional in the sandbox. Pick a site to see it close up: its lanes in and out, its road legs and the shipments there now. The low-detail basemap (Natural Earth) ships with the app, so the map contacts no map service |
+| Globe | Every shipment on its sea lane or air arc in 3D (sea lanes on realistic sailing routes between 52 major ports, through Suez and Malacca), with delay building at ports; lanes coloured by delay, on-time rate, exceptions, cost or emissions, each opening its shipments |
+| Lanes map | Network → Lanes map: a flat, zoomable map of every site in the catalogue and every lane shipments travel (ocean, air, road), sized by shipments, with the wider network optional in the sandbox. Pick a site to see it close up: its lanes in and out, its road legs and the shipments there now. The low-detail basemap (Natural Earth) ships with the app, so the map contacts no map service. A hexagon layer (H3) shows shipments now or open exceptions per area, loaded only when switched on |
 | Cargo sensors | Temperature, humidity, shock and door readings from trackers charted on the shipment against the allowed band, with excursions marked and raised as exceptions; limits set per client by admins or per shipment, and the readings beside a damage or shortage claim. Linking devices and ingest keys on screen are not built yet. In the sandbox, practice readings are marked as such |
 | Carton labels and piece counts | A QR label for every carton and pallet (A4 sheets or 100 x 150 mm), scanned at pickup and delivery by camera, photo or hand scanner; a short count raises an exception and goes into a claim's evidence |
 | Documents on the shipment | Bills of lading, invoices, packing lists and customs papers read by Claude or by rules, each field tied to its passage |
@@ -59,6 +59,7 @@ otherwise.
 | Search by meaning | From the command bar: shipments, exceptions and past cases found by what a search means, not only its words. A small sentence model (all-MiniLM-L6-v2) runs on the page from the app's own folder, loaded only when asked for; keyword search is used until then, or if it cannot load |
 | Team workload | For team leads: open work, pace and people needed by shift and person, with a suggested rebalance a lead assigns |
 | Saved views, playbooks, personal boards | The filters, steps and charts a person keeps for themselves |
+| Item custody | Shipment → Documents → Item custody. Choose a line for its recorded handovers, sensor readings, gaps and estimated whole-shipment emissions per leg. Save a client JSON or print to PDF. Admins can check the client copy against an internal audit bundle. |
 | Tamper-evident log | Every event is chained and sealed, so a changed or missing event shows; an admin can export the whole log for an auditor to verify on their own |
 
 ### Predicting and responding
@@ -86,6 +87,7 @@ otherwise.
 | Lanes | Network → Master data → Lanes: the routes the team runs, leg by leg with planned transit hours, checked before they are saved (known places, legs that join up, hours above zero). Orders, quotes and clients' quote requests use them. The sandbox keeps the sample lanes; the live workspace starts with none |
 | Orders, loads and tendering | Orders grouped into loads, tendered to carriers ranked on cost, on-time record, acceptance and carbon |
 | Consolidation finder | Orders that could travel together, and what that saves |
+| Shared loads across clients | Orders → Shared loads: part-loads of different clients on the same route and week offered as one load, on a lane that serves them all, with each client's share (by weight, volume or pallet space, an admin's choice), its saving and CO2e, and each order's wait. Goods that cannot travel together (temperature, dangerous goods, a handling instruction) are refused with the reason, a client can opt out in its contract, and a person approves the pool. A client is shown only its own share and saving, never the other client |
 | Container and truck loading | A packing plan per load: fill by volume, weight and floor, axle loads and balance |
 | 3D loading with handling rules | Mixed cartons and pallets packed in three dimensions, keeping this side up, fragile on top, no stacking and stacking limits by weight, with the last stop's goods loaded first; compared with the column plan, shown as a view you can turn and step through, with a loading sheet to print and simulated pallet models. Inspect the weight and balance left on board after each delivery |
 | Load securing | For each container or truck in a packing plan: the forces the goods put on their securing by the CTU Code's accelerations for road and sea, what friction and the walls hold, and the gaps, dunnage bags, battens, straps and lashing points needed, each with the rule behind it; a checklist the loader ticks |
@@ -95,10 +97,11 @@ otherwise.
 | Self-service quotes | A client asks for a price in the portal (or the team records a request from an email or call); a person prices and approves it, the client sees the price only and accepts, and the order is created |
 | Forecast and space | Volume per lane week by week with its range, space held with carriers and minimum commitments |
 | Stock at risk | Order lines that will arrive after the site needs them |
-| Stock by site | Simulate an inbound delay to trace purchase orders, stockouts and possible transfer sources. What is held at each site, days of cover with its range, what is on its way and when, transfers and replenishments suggested for a person to approve, and site capacity |
+| Stock by site | Simulate an inbound delay to trace purchase orders, stockouts and possible transfer sources. What is held at each site, days of cover with its range, what is on its way and when, transfers and replenishments suggested for a person to approve, weighed by what each costs against what running short would cost, and site capacity |
 | Stock and transport cost | For each lane and mode: contract cost, door-to-door transit and its spread, the safety stock that spread needs for a chosen service level and the stock in transit, the cost of holding both, and the total a year, with the value of a unit and the holding rate entered per client or item as assumptions |
 | Dock appointments | A slot on a dock for each delivery, moved when the arrival time moves, with waiting and detention measured at the gate. Explore simulated dock and yard layouts in 3D |
 | Carriers and suppliers | Insurance, licences and certificates with expiry; a carrier with a lapsed document cannot be booked until an admin lifts the block; onboarding checklists and supplier performance |
+| Supplier risk | Each client's suppliers behind its tier 1 sites, entered by hand or pasted from a sheet, with the items that depend on each; a strike, fire, closure, flood or sanctions recorded at a supplier or a region lists the order lines and shipments at risk with days of cover from stock and raises an exception; items that depend on one supplier or one country. Loops in the map are refused |
 | Client handling instructions | Written once per client, site, lane or item and shown at the step they apply to; a person ticks each one, and missed instructions are counted |
 | Returns | Reverse flows with their own steps and SLAs, from request and authorisation to inspection and disposal; cost kept internal and the client's return charge billed once |
 | Warehouse twin | A day at a site simulated minute by minute from receiving to loading: which step runs out first and when, with ranges, and what another shift, more people, fast movers near the dock or a peak day would change; and the site as an automated goods-to-person layout, drawn live in 3D with seeded hours: lines per hour, how busy each machine is, where the flow is held up and what is left waiting, each with its range, beside the staffed site (simulated, by openflow3d) |
@@ -111,6 +114,8 @@ otherwise.
 | Area | What it does |
 |---|---|
 | Freight audit | Carrier invoices matched to contract rates and to what happened; disputes with their evidence. A rate card can carry a fuel clause on the weekly diesel price (typed in or imported from a sheet) and a catalogue of extras (detention from dock gate times, loading, unloading, extra stops, toll); a charge outside them is flagged with what the card allows, and a client contract can pass approved charges through to the client invoice. A dispute comes as a pack: for each flagged line the contract passage the contract reader tied to the charge, the rate card version, the gate or milestone times that decide it and the driver's proof of delivery, with what the OS does not hold listed as missing; the letter quotes each passage exactly (Claude may reword it, the rule-based letter needs no AI), prints to PDF or downloads as files to send yourself, and is recorded on the dispute. The sandbox comes with made-up rate cards and diesel prices to practise on |
+| Free invoice audit for a prospect | Freight audit → Prospect audit: a prospect's carrier invoices, rate cards and an optional shipment export from Excel or CSV (messy column names, carrier names spelt two ways, dates and rupees as people write them) run through the freight audit's own match, in the page only: nothing is saved to the workspace or sent anywhere, and closing the page clears it after a warning. The recovery report lists what can be recovered on the contract (base freight over the card, surcharges over it, charges it does not allow, duplicates, GST errors, invoice arithmetic, demurrage beyond the port dates when there is an export) with each line's evidence, what could not be checked and why, possible duplicates to ask about (never added in) and the assumptions; it prints as a PDF or downloads as Excel. The sandbox has a sample prospect with planted problems |
+| Should-cost per lane | What a truck trip ought to cost from fuel (the same diesel price as the fuel clauses, or a place's own), tolls entered per lane and truck, the driver's days, maintenance and tyres, the empty return and the transporter's margin; every input is a default an admin can change, shown beside road rate cards and tender bids as an estimate with the gap and its main driver, internal only |
 | Contract reader | A carrier contract read into rate cards, each term tied to its passage, approved by a person |
 | Demurrage and detention | The free-time clock on every container, and what it will cost if nothing changes |
 | Client billing | Client rates per lane, invoices and credit notes a person approves; margin stays internal |
@@ -143,14 +148,15 @@ otherwise.
 | What explains it | Which of carrier, lane, ports, pick-up weekday, mode, order size and booking lead time explain on-time, transit or cost once the others are held fixed, each effect with its range, and a plain summary ("late more because of the port than the carrier") |
 | Prediction quality | How good the arrival estimates and the twin's ranges have been; every shipment in transit gets an 80% arrival range from adaptive conformal prediction, with its record shown. A learned arrival-time model is trained on the page from the log and shown beside the built-in one with its coverage, checked once on the newest deliveries; it replaces the built-in prediction only when the gain is real |
 | Opportunity finder and carrier scorecards | Where money or time is being lost, and how each carrier performs |
-| Emissions | CO2e per shipment and leg on the ISO 14083 and GLEC structure, for clients and in tenders; a report per client with its range, intensity targets, what moving freight to another mode would save, and a pathway of levers to a client's target |
+| Emissions | CO2e per shipment and leg on the ISO 14083 and GLEC structure, for clients and in tenders; a report per client with its range, intensity targets, what moving freight to another mode would save, a pathway to a client's target and an electric truck planner comparing charging stops, time, costs and carbon per road leg |
 | Client report packs | A client's period on one page, created as a document a person shares |
 | What changed this week | Every measure checked across every client, lane, carrier and port each week; only changes too large to be chance are listed, ranked, with the shipments behind them |
 | Data quality | How far the figures can be trusted, per carrier, source and client: steps never reported, late messages, times out of order, shipments gone quiet; findings resting on poor data say so |
 | Forecasts | The next 8 weeks of on time, delay, exceptions, cost, emissions and volume per client, lane and carrier, with ranges from past errors and how often past ranges held |
 | Targets | A target on any measure for the book, a client, lane or carrier, and whether the forecast says it will be met |
-| Freight spend | Where approved carrier spend goes, charges with no contract basis, and contract rates against a market index typed in by hand |
+| Freight spend | Where approved carrier spend goes, charges with no contract basis, and contract rates against the market |
 | Own market index | Weekly prices on our own lanes from tender bids, accepted load tenders and paid invoices, kept apart, each a median with its range and count; weeks with too few prices marked and not used; rate cards set against it. Internal |
+| Market rates | Road truckload rates by truck type and per tonne, air per kg, ocean per container and trend indices, typed in or imported from Excel, with their history per source and lane; shown beside rate cards, container choice, freight audit and lane tenders, with carriers above the market flagged (internal) |
 | Peers | Each lane, carrier and client ranked among like-for-like peers, with a range |
 | KPI tree | One page for leadership: top measures broken down into what drives them, down to the shipments, with a client-safe version |
 | Workbench | Read-only SQL over shipments, legs, exceptions, invoices and the log, on the built-in engine or on DuckDB in the browser (joins, window functions, your own CSV files, which stay in the page); saved and shared queries, charts, pins to a board; no cost columns for a viewer |
@@ -193,6 +199,10 @@ pnpm test:browser                    # Browser tests: tests/browser/*.spec.ts ag
   that import. The same file still runs as a script with `pnpm check <name>`.
 - The other files in `tests/logic` are diagnostics that print; `tests/browser/smoke*.py` are older
   walk-throughs that print and take screenshots (`python3 tests/browser/smoke22.py`).
+- `pnpm check synth4pl` runs the OS over generated synthetic 4PL businesses with planted problems and scores
+  every workflow (caught, missed, wrong alarms, timings); the test script and latest results are in
+  `docs/SYNTH_TEST.md`. `pnpm check synthjudge` writes prompts for a free model's second opinion (sent through the
+  manual "OpenRouter free model" workflow) and, with `SYNTH_JUDGE=score`, scores the replies.
 - `ARTIFACT=path/to/folder pnpm test:browser` tests another copy of the artifact folder; `pnpm serve:artifact`
   serves it at http://127.0.0.1:4173/app/ to look at by hand.
 - Playwright's Chromium needs macOS 14 or later, and the swc binary behind `pnpm build:artifact` needs a
@@ -239,6 +249,9 @@ mode as before. The Claude artifact always uses its own shared store.
 - **Keys:** the project URL and the publishable (anon) key are public by design, and row-level security is
   what protects the data. The service-role key never goes into the browser, a build or this repository.
   The build refuses a key that looks secret.
+- **Fast start:** the app keeps a copy of the team's documents in the browser (IndexedDB, per person and team,
+  deleted on sign-out). A later visit shows the screen from it at once, then fetches only what changed; the
+  store stays the source of truth (#368).
 - **Previews:** only `main` is connected to the real project. Pull request previews stay in "This browser
   only" mode, because their code has not been reviewed.
 
@@ -337,13 +350,28 @@ tender in Orders, a contributor makes a link (`create_tender_link`) and sends it
 - The carrier sees only what the link was made with, cut to an allowlist in the database: the route, times, pieces,
   weight, volume and equipment, plus the rate and expiry from the tender itself. No client name, margin or other
   carrier's bid.
-- It answers once: accept (with the vehicle and the driver's phone, both optional) or decline with a reason. The
+- It answers once: accept, with the vehicle and the driver's phone, or decline with a reason. The
   answer is a `TENDER_RESPONSE` in the live log with source `link`, so the tender shows it like any other reply.
   A link stops working when the tender expires, is withdrawn or is answered another way.
 - After accepting a load that is booked, the carrier can send pickup and delivery times from the same link for
   30 days (at most 10 sends). They arrive in Intake as candidates for a person to accept, never as recorded
   milestones.
 - All of it is database functions the anonymous role may call with the token, so no Edge Function is involved.
+
+### Tracking links for a consignee
+
+A live shipment can be followed by its consignee without an account (#382, migration `…_tracking_links`). In the
+shipment's detail (contributors and admins) or in the client portal (the shipment's own client), **Tracking link**
+makes a link to `track.html#t=<token>`; the sender passes it on. The database keeps only a hash of the token.
+
+- The page shows that one shipment: status, latest and next step, expected arrival with its range, and whether proof
+  of delivery came in. It reads the client-safe copy (`client_events`) through `tracking_link_view`, narrowed again:
+  no client, PO number, order lines or carrier, and no other shipment.
+- The arrival range is the app's own (kernel/conformal.ts). The consignee cannot read past deliveries, so the bands
+  for the shipment's mode are stored with the link when it is made: the team's from the whole log, a client's from
+  its own deliveries.
+- A link works until the date its maker picks, or until 30 days after delivery; the maker can turn it off.
+- No Edge Function: one database function the anonymous role may call with the token.
 
 ## Claude API proxy
 
@@ -658,6 +686,16 @@ endpoints that carry no team data:
 
 A failure fails the run, which GitHub emails to the owner, and opens an issue labelled `incident` (or comments
 on the open one), so every session sees it. Errors inside the page itself are not reported yet.
+
+### Item custody records
+
+Build a snapshot from a shipment’s Documents tab. The client copy contains only selected fields and link references. It omits internal notes, prices, private file paths, identities of recipients and device identifiers. The PDF carries the record digest. To verify the underlying record, use the client JSON and the separate **internal** auditor JSON with Node 18 or later.
+
+```sh
+node tools/verify-log.mjs custody-audit.json custody.json
+```
+
+Compare the printed audit digest with the one received separately. The verifier checks the shipment links, seals and exact client copy. A seal covers only its events. Linked orders, client settings and estimated emissions are context, not sealed shipment facts. The PDF is a readable rendition, not a signed file. The local mapping in `kernel/custody.ts` makes no compliance claim. The [European Commission’s textile guidance](https://single-market-economy.ec.europa.eu/single-market/digital-product-passport/textile-apparel_en) leaves final apparel fields to delegated acts and technical specifications. Portal download is separate (#427).
 
 ### The log for an auditor
 

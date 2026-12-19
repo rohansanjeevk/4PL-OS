@@ -35,7 +35,11 @@ export const Ask = on(() => import('./Ask'), 'Ask');
 export const NewShipment = on(() => import('./NewShipment'), 'NewShipment');
 // Master data → Import from Excel (#371): the spreadsheet importer (and SheetJS) load only when it is opened
 export const SheetImport = on(() => import('./SheetImport'), 'SheetImport');
+// Freight audit → Prospect audit (#486): a prospect's invoices audited in the page, nothing stored
+export const ProspectAudit = on(() => import('./ProspectAudit'), 'ProspectAudit');
 
+// Network → Supplier risk (#419): the supplier map beyond tier 1 and what a disruption puts at risk
+export const SupplierRisk = on(() => import('./SupplierRisk'), 'SupplierRisk');
 // The alerts inbox (#378): opened from the bell in the header of the standalone app
 export const Inbox = on(() => import('./Inbox'), 'Inbox');
 /**

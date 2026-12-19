@@ -10,6 +10,7 @@ import type { ShipmentState } from './types';
 import { CLIENT, LOC, LOCATIONS } from './ref';
 import { locate } from './contract';
 import { excId, type RuleHit } from './rules';
+import { containerValid } from './docread';
 
 export type DocKind = 'BL' | 'AWB' | 'INVOICE' | 'PACKING_LIST' | 'BOE' | 'COO' | 'OTHER';
 export const DOC_LABEL: Record<DocKind, string> = { BL: 'Bill of lading', AWB: 'Air waybill', INVOICE: 'Commercial invoice', PACKING_LIST: 'Packing list', BOE: 'Bill of entry', COO: 'Certificate of origin', OTHER: 'Other document' };
@@ -113,7 +114,6 @@ export function readDocByRules(text: string, kind?: DocKind): Omit<Doc, 'id' | '
     ['HBL', /\b(?:house\s*B\/?L|HBL)\s*(?:no\.?|number)?\s*:?\s*([A-Z0-9-]{6,20})/i],
     ['MAWB', /\b(?:MAWB|master\s*air\s*waybill)\s*(?:no\.?|number)?\s*:?\s*(\d{3}-?\d{8})/i],
     ['HAWB', /\b(?:HAWB|house\s*air\s*waybill)\s*(?:no\.?|number)?\s*:?\s*([A-Z0-9-]{5,20})/i],
-    ['Container', /\b([A-Z]{4}\d{7})\b/],
     ['PO', /\b(?:P\.?O\.?|purchase order)\s*(?:no\.?|number)?\s*:?\s*([A-Z0-9][A-Z0-9-]{3,25})/i],
     ['invoiceNo', /\binvoice\s*(?:no\.?|number)\s*:?\s*([A-Z0-9][A-Z0-9/-]{2,25})/i],
   ];
@@ -129,6 +129,16 @@ export function readDocByRules(text: string, kind?: DocKind): Omit<Doc, 'id' | '
     const v = grab(text, re);
     if (v) f[k] = v;
   }
+  // a container number: the one after a "container" label, else the first ISO 6346 number whose check digit holds.
+  // Four letters and seven digits alone is not enough: house bill and booking numbers often look the same (#477)
+  const cl = grab(text, /\bcontainer\s*(?:no\.?|number|#|\(s\))?\s*:?\s*([A-Z]{4}\s?\d{6}\s?-?\d)\b/i);
+  if (cl) f.Container = { ...cl, value: cl.value.toUpperCase().replace(/[\s-]/g, '') };
+  else
+    for (const m of text.matchAll(/\b([A-Z]{3}[UJZ]\d{7})\b/g))
+      if (containerValid(m[1])) {
+        f.Container = grab(text, new RegExp(`\\b(${m[1]})\\b`));
+        break;
+      }
   if (!f.MBL && /\bB\/?L\s*(?:no\.?|number)\s*:?\s*([A-Z0-9-]{6,20})/i.test(text)) f.MBL = grab(text, /\bB\/?L\s*(?:no\.?|number)\s*:?\s*([A-Z0-9-]{6,20})/i);
   const want: FieldKey[] = ['grossWeightKg', 'pieces', 'consignee'];
   return { kind: kind ?? kindOf(text), by: 'rules', fields: f, excerpt: text.slice(0, 6000), unread: want.filter((k) => !f[k]).map((k) => FIELD_LABEL[k]) };
@@ -203,9 +213,25 @@ export const sameParty = (a: string, b: string) => {
   const wa = new Set(words(a));
   return words(b).some((w) => wa.has(w));
 };
-const placeOf = (s: string) => {
+/**
+ * The place a document names: its whole name, else its code as a word, else its name without the bracket, else the
+ * word in its bracket. The strongest kind of match wins, and the longer text within a kind, so "Kolkata port (Syama
+ * Prasad Mookerjee)" is the port and not "Dankuni DC (Kolkata)" whose bracket says Kolkata (#477).
+ */
+export const placeOf = (s: string) => {
   const t = s.toLowerCase();
-  return LOCATIONS.find((l) => t.includes(l.code.toLowerCase()) || t.includes(l.name.toLowerCase().replace(/\s*\(.*\)/, '')) || (/\((\w+)\)/.exec(l.name)?.[1] && t.includes(/\((\w+)\)/.exec(l.name)![1].toLowerCase())))?.id;
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  let best: string | undefined;
+  let top = 0;
+  for (const l of LOCATIONS) {
+    const name = l.name.toLowerCase();
+    const bare = name.replace(/\s*\(.*\)/, '');
+    const paren = /\((\w+)\)/.exec(name)?.[1];
+    const code = l.code.toLowerCase();
+    const sc = t.includes(name) ? 4000 + name.length : code && new RegExp(`(^|[^a-z0-9])${esc(code)}($|[^a-z0-9])`).test(t) ? 3000 + code.length : bare && t.includes(bare) ? 2000 + bare.length : paren && t.includes(paren) ? 1000 + paren.length : 0;
+    if (sc > top) (top = sc), (best = l.id);
+  }
+  return best;
 };
 /** The main leg's ports or airports, where a document's loading and discharge should match. */
 function mainPorts(s: ShipmentState) {

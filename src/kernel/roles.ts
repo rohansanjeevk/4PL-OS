@@ -25,11 +25,15 @@ export const ADMIN_ONLY = new Set<string>([
   'CLIENT_CREDIT_DECIDED',
   'CLIENT_TARGET_SET',
   'EMISSIONS_TARGET_SET',
+  'ELECTRIC_PLAN_SET',
   'RETURN_DECIDED',
   'RETURN_RATE_SET',
   'RATECARD_PUBLISHED',
   'FX_RATE_SET',
   'DIESEL_PRICE_SET', // weekly diesel prices behind the fuel clauses (#387)
+  'MARKET_SETTINGS_SET', // the margin above market that flags a carrier, and when a market figure is out of date (#398)
+  'SHOULD_COST_SET', // the inputs behind the should-cost estimate per lane (#407)
+  'TOLLS_SET', // tolls per lane and truck for the should-cost estimate (#407)
   'REF_CLIENT_SET',
   'REF_LOCATION_SET',
   'REF_PARTY_SET',
@@ -41,6 +45,7 @@ export const ADMIN_ONLY = new Set<string>([
   'RFQ_AWARDED',
   'COMPLIANCE_CLEARED',
   'CLIENT_CONTRACT_SET',
+  'SHARED_LOAD_RULE_SET', // how a shared load's cost is split between clients (#420)
   'CARRIER_BLOCK_LIFTED',
   'LABOUR_RATES_SET',
   'AUTONOMY_BARS_SET',
@@ -58,6 +63,7 @@ export const ADMIN_ONLY = new Set<string>([
   'MODULE_PROMOTED',
   'LEARNED_ETA_ADOPTED', // a learned model replaces the built-in arrival prediction (#315)
   'STRATEGY_ADOPTED',
+  'STOCK_PLAN_SET', // how stock moves are weighed, the cover settings and cross-border transfers (#421)
   // the team's people (#377): written by the database when an admin changes them, never by the page
   'TEAM_MEMBER_SET',
   'TEAM_MEMBER_REMOVED',

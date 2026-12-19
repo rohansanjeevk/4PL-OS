@@ -1,5 +1,6 @@
 import { TenderAnalysis, TenderLimits } from './TenderAnalysis';
 import { useMemo, useState } from 'react';
+import { ShouldCostLane } from './ShouldCost';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, MODE_LABEL, PARTIES, PARTY } from '@/kernel/ref';
 import { FALLBACK } from '@/kernel/lateness';
@@ -23,6 +24,7 @@ import {
   type RfqState,
 } from '@/kernel/rfq';
 import { Btn, cx, Empty, ModeIcon } from './bits';
+import { BidMarketCell, BidMarketHead } from './MarketBeside';
 import { fmtKg } from '@/kernel/carbon';
 import { day } from './format';
 
@@ -232,6 +234,7 @@ function LaneTable({ r, lr, shares, setShares, open }: { r: RfqState; lr: LaneRa
           {MODE_LABEL[l.mode]} · {l.volume} shipments a month · {l.units} {l.basis === 'kg' ? 'kg' : l.basis === 'container' ? `× ${l.equipment}` : l.basis} per shipment
         </span>
       </h3>
+      <ShouldCostLane lane={l} lowestInr={lr.rows.length ? Math.min(...lr.rows.map((x) => x.priceInr)) : null} />
       {!lr.rows.length ? (
         <p className="text-[12.5px] text-muted">No bids yet.</p>
       ) : (
@@ -243,6 +246,9 @@ function LaneTable({ r, lr, shares, setShares, open }: { r: RfqState; lr: LaneRa
                 <th className="text-right font-normal">Bid</th>
                 <th className="text-right font-normal">Price a shipment</th>
                 <th className="text-right font-normal">vs current card</th>
+                <th className="text-right font-normal">
+                  <BidMarketHead />
+                </th>
                 <th className="text-right font-normal">Late legs</th>
                 <th className="text-right font-normal">Expected lateness a shipment (estimate)</th>
                 <th className="text-right font-normal">Estimated cost a shipment</th>
@@ -265,6 +271,9 @@ function LaneTable({ r, lr, shares, setShares, open }: { r: RfqState; lr: LaneRa
                     </td>
                     <td className="text-right">{inr(x.priceInr)}</td>
                     <td className={cx('text-right', x.currentInr == null ? 'text-muted' : x.priceInr <= x.currentInr ? 'text-ok' : 'text-red')}>{x.currentInr == null ? 'no card' : `${x.priceInr <= x.currentInr ? '−' : '+'}${pct(Math.abs(x.priceInr / x.currentInr - 1))}`}</td>
+                    <td className="text-right">
+                      <BidMarketCell lane={l} bid={x.bid} />
+                    </td>
                     <td className="text-right" title={x.perfFrom === 'mode average' ? 'No delivered legs: the mode average across bidders is used' : `${x.perf.late} of ${x.perf.n} legs late, on ${x.perfFrom === 'lane' ? 'this lane' : `all its ${l.mode} legs`}`}>
                       {x.perfFrom === 'mode average' ? <span className="text-muted">no history</span> : `${pct(x.perf.pLate)} (${pct(x.perf.lo)}–${pct(x.perf.hi)})`}
                       <span className="ml-1 text-[11px] text-muted">{x.perfFrom === 'lane' ? `lane, ${x.perf.n}` : x.perfFrom === 'mode' ? `${l.mode}, ${x.perf.n}` : ''}</span>

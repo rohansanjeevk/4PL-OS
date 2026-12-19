@@ -48,9 +48,19 @@ test('carbon pathway to a client target, with the client version free of cost', 
   await expect(path.getByRole('img', { name: /Pathway: projected emissions intensity/ })).toBeVisible();
   await expect(path.getByRole('list', { name: 'Pathway assumptions' })).toContainText('simulated');
 
+  const planner = path.getByTestId('electric-planner');
+  await planner.locator('summary').click();
+  await expect(planner.getByRole('table')).toBeVisible();
+  await planner.getByLabel('Usable range (km)').fill('1');
+  await expect(planner).toContainText('unsaved preview');
+  await expect(planner).toContainText('Not feasible');
+  await expect(table).toContainText('0 of');
+  await planner.getByRole('button', { name: 'Discard preview' }).click();
+  await expect(planner.getByLabel('Usable range (km)')).toHaveValue('300');
+
   // leaving a lever out keeps it on the list as what it would add
-  await path.getByRole('checkbox', { name: 'Electric trucks on short road lanes' }).uncheck();
-  await expect(table).toContainText('Not chosen: Electric trucks on short road lanes');
+  await path.getByRole('checkbox', { name: 'Electric trucks on reachable road lanes' }).uncheck();
+  await expect(table).toContainText('Not chosen: Electric trucks on reachable road lanes');
   await path.getByRole('button', { name: '95% full' }).click();
   await expect(table).toContainText('to 95%');
 
