@@ -11,7 +11,8 @@
 // on alerts about drafted plans (server/notify); CARRIER_<SCAC>_KEY switches on a carrier's tracking.
 // GDELT_GCP_KEY (a Google Cloud service account key, as JSON) switches on the world news scan (server/gdelt, #440);
 // optional: GDELT_GCP_PROJECT (the project billed, default the key's), GDELT_EVERY_HOURS (default 6),
-// GDELT_MAX_GB_PER_SCAN (default 2) and GDELT_MAX_GB_PER_MONTH (default 200, against BigQuery's free 1 TiB).
+// GDELT_MAX_GB_PER_SCAN (default 2) and GDELT_MAX_GB_PER_MONTH (default 200, against BigQuery's free 1 TiB);
+// GDELT_SANDBOX=off stops the scan also watching each team's sandbox (the simulator's sample places, #532).
 import { callClaude, clean, failedUsage, logCall, maxCost, MODEL, parseJson, release, settle, supa, type AiRequest, type Env } from '../ai/handler';
 import type { KernelEvent } from '../../src/kernel/types';
 import { eventDocId } from '../../src/kernel/work';
@@ -40,6 +41,8 @@ export interface WorkerEnv extends Env {
   GDELT_EVERY_HOURS?: string;
   GDELT_MAX_GB_PER_SCAN?: string;
   GDELT_MAX_GB_PER_MONTH?: string;
+  /** 'off' stops watching the sandbox's sample network (#532) */
+  GDELT_SANDBOX?: string;
 }
 
 /** The world news scan's settings from the secrets. With no key the scan is off and says why; a cap that is not a
@@ -55,7 +58,8 @@ export function gdeltFrom(env: WorkerEnv): GdeltOptions {
     maxBytesPerScan: num(env.GDELT_MAX_GB_PER_SCAN, DEFAULT_SCAN_POLICY.maxBytesPerScan / 1e9, 50) * 1e9,
     maxBytesPerMonth: num(env.GDELT_MAX_GB_PER_MONTH, DEFAULT_SCAN_POLICY.maxBytesPerMonth / 1e9, 900) * 1e9,
   };
-  return typeof bq === 'string' ? { bq: null, off: bq, policy } : { bq, policy };
+  const sandbox = env.GDELT_SANDBOX?.trim().toLowerCase() !== 'off';
+  return typeof bq === 'string' ? { bq: null, off: bq, policy, sandbox } : { bq, policy, sandbox };
 }
 
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });

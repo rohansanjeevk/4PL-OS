@@ -127,6 +127,7 @@ otherwise.
 | Landed cost and duties | Freight, insurance, duty and tax per shipment and per unit |
 | Cost to serve | What each client, lane, mode and carrier really earns |
 | Trip planning | Orders → Trips: a client's road orders from one site on a day put on as few trucks as make sense, in stop order and on the right truck type, against one truck per order; a person approves each trip as a load, its 3D plan loads the last stop first, and the trip sheet prints |
+| Road network | Road km for trip planning from India's main roads (OpenStreetMap, shipped with the app and working offline), choosing the route a driver would take; places off the network fall back to the straight line × 1.3, and the plan says which |
 | Payables and cash | What is owed to carriers and by clients, payment runs a person approves, ageing, cash by week. TDS on carrier payments (section 194C) from each carrier's PAN and transporter declaration: runs show gross, TDS and net, and a quarterly summary per carrier exports to Excel |
 | Value delivered | What the 4PL saved or recovered for a client, measured and estimated kept apart |
 
@@ -591,7 +592,10 @@ its public BigQuery dataset (`server/gdelt`, issue #440). **Internal only**: not
 portal, tracking links or anything else a client sees (the portal reads an allowlisted copy of the log).
 
 - **What it watches:** the places the team added, the ends of its lanes and the places and carriers on its open
-  live shipments. Built-in sample places the team never uses are not watched.
+  live shipments. Built-in sample places the team never uses are not watched in live.
+- **In the sandbox** (#532), the same scan also watches the simulator's sample places and carriers, and writes the
+  real matches into the team's sandbox, apart from live data. The news is real; only the list of places is sample
+  data. This adds no bytes. `GDELT_SANDBOX=off` turns it off.
 - **What it reads:** GDELT events (`gdelt-bq.gdeltv2.events_partitioned`) that are strikes, blockades, riots,
   protests or emergencies geocoded within 20 to 30 km of a watched place, and GKG articles
   (`gdelt-bq.gdeltv2.gkg_partitioned`) geocoded near a place or naming a carrier. It records the matches

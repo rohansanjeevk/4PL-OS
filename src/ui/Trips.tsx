@@ -174,7 +174,7 @@ export function TripsView() {
         {k.workspace === 'sandbox' && <span className="text-[12px] text-amber">Practice data: these orders are simulated.</span>}
       </div>
       <p className="mt-1 max-w-[980px] text-muted">
-        Which of a client’s open road orders leaving one site on a day share a truck, in what stop order, and on which truck. Trips are priced at the sample truck rates per km to the last stop (the empty run home is not priced), at {speed} km/h with {service} minutes at each stop. A stop is late when the truck reaches it after its orders are needed. Nothing is booked until a person approves a trip, which makes it a load.
+        Which of a client’s open road orders leaving one site on a day share a truck, in what stop order, and on which truck. Trips are priced at the sample truck rates per km to the last stop (the empty run home is not priced), at {speed} km/h with {service} minutes at each stop. A stop is late when the truck reaches it after its orders are needed. Nothing is booked until a person approves a trip, which makes it a load. Road km come from the road network shipped with the app (main roads from OpenStreetMap) where both ends are within 25 km of one; otherwise they are the straight line × 1.3, and the plan says which.
       </p>
       {!sites.length ? (
         <p className="mt-3 text-muted">No open orders can go by road from their site. Orders on a lane with only road legs show here.</p>
@@ -231,6 +231,9 @@ export function TripsView() {
             </span>{' '}
             (one per order): {inr(plan.costInr)} against {inr(plan.baseline.costInr)}, {plan.km.toLocaleString('en-IN')} km against {plan.baseline.km.toLocaleString('en-IN')}, {plan.lateStops} late stop{plan.lateStops === 1 ? '' : 's'} against {plan.baseline.lateStops}.{' '}
             <span className="text-muted">{plan.method === 'exact' ? 'The best split of these orders into trips, found exactly.' : 'Found by joining trips where it saves money and then improving them; not proven the best.'}</span>
+          </p>
+          <p className="text-[12px] text-muted" data-testid="trip-distances">
+            {plan.distances.note}.
           </p>
           {plan.unplaced.length > 0 && (
             <ul className="mt-1 text-amber">

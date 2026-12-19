@@ -6,7 +6,8 @@ import { simulate } from '../whtwin';
 import { runAutomated } from '../flowsim';
 import { compareAutomated, outageBase, outageOne } from '../flowwhatif';
 import { optimiseNetwork } from '../optimise';
-import { planTrips } from '../trips';
+import { planTrips, type TripOrder, type TripPoint, type TripSettings } from '../trips';
+import { loadRoads, roadMatrix } from '../roads';
 
 export const TASKS = {
   /** the staffed warehouse twin: a day, RUNS seeds */
@@ -21,8 +22,16 @@ export const TASKS = {
   outageOne,
   /** network design solved exactly with HiGHS, with its gap to the search and the cost of each limit */
   optimiseNetwork,
-  /** multi-drop road trips for a site's orders on a day (#388) */
-  planTrips,
+  /** multi-drop road trips for a site's orders on a day (#388), on road km from the road network where it has them (#458) */
+  planTrips: async (origin: string, orders: TripOrder[], points: TripPoint[], settings: TripSettings) => {
+    const g = await loadRoads();
+    if (!g) return planTrips(origin, orders, points, settings);
+    const ids = [...new Set([origin, ...orders.map((o) => o.destination)])].filter((id) => points.some((p) => p.id === id));
+    const m = roadMatrix(g, ids.map((id) => points.find((p) => p.id === id)!));
+    const km: Record<string, number> = {};
+    ids.forEach((a, i) => ids.forEach((b, j) => i < j && m[i][j] != null && (km[a < b ? `${a}|${b}` : `${b}|${a}`] = m[i][j]!)));
+    return planTrips(origin, orders, points, settings, undefined, km, `Road km routed on main roads from OpenStreetMap${g.meta.sourceDate ? ` (${g.meta.sourceDate})` : ''}, preferring main roads as a driver would`);
+  },
 };
 export type TaskName = keyof typeof TASKS;
 export type TaskArgs<N extends TaskName> = Parameters<(typeof TASKS)[N]>;
