@@ -161,6 +161,7 @@ export type KernelEvent =
   | (Base & import('./autonomy').AutonomyEvent)
   | (Base & import('./learneta').LearnedEtaEvent)
   | (Base & import('./notes').NoteEvent)
+  | (Base & import('./suppliers').SupplierEvent)
   | (Base & {
       type: 'EXC_RESOLVE';
       exceptionId: string;
