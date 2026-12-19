@@ -72,4 +72,6 @@ button { font: inherit; color: inherit; }
   body.print-sheet [data-print-sheet], body.print-sheet [data-print-sheet] * { visibility: visible; }
   body.print-sheet [data-print-sheet] { position: absolute; left: 0; top: 0; width: 100%; max-height: none !important; overflow: visible !important; border: 0; }
   body.print-sheet [data-print-sheet] .print\:block { display: block; }
+  body.print-label [data-print-sheet] .piece-label { page: label; break-after: page; border: 0; }
 }
+@page label { size: 100mm 150mm; margin: 0; }

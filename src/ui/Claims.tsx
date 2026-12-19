@@ -1,4 +1,5 @@
 import { claimAmount } from '@/kernel/claimamount';
+import { projectCounts } from '@/kernel/cartons';
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, PARTY, MODE_LABEL } from '@/kernel/ref';
@@ -96,7 +97,7 @@ function ClaimPanel({ c, onShip, onClosed }: { c: ClaimState; onClosed: () => vo
   const k = useKernel();
   const s = k.shipments.get(c.shipmentId) ?? k.archived.get(c.shipmentId);
   const x = c.exceptionId ? k.exceptions.find((e) => e.id === c.exceptionId) : undefined;
-  const ev = useMemo(() => (s ? evidenceFor(s, c.legSeq, c.kind, x?.comments ?? []) : []), [s, c.legSeq, c.kind, x]);
+  const ev = useMemo(() => (s ? evidenceFor(s, c.legSeq, c.kind, x?.comments ?? [], projectCounts(k.events).get(s.id) ?? []) : []), [s, c.legSeq, c.kind, x, k.events]);
   const clocks = pendingClocks(c, k.now);
   const notice = clocks.find((x) => x.which === 'notice');
   const filing = clocks.find((x) => x.which === 'bar');

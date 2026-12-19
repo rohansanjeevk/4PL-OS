@@ -2,6 +2,19 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Carton labels and piece counts (#390) (2026-12-19, artifact session)
+
+Closes #390. A shipment has a Pieces tab. Every package gets a label with a QR code holding the shipment, the order and
+"piece n of N": packages come from the order lines on the shipment's load, split the way the load planner splits them,
+or from the number of pieces on the booking. Labels print on A4 sheets (8 to a page) or on 100 x 150 mm label printers.
+At pickup or delivery the labels are scanned with the phone camera (the browser's BarcodeDetector, or the bundled jsQR
+decoder, loaded only when needed), read from photos, typed by a hand scanner, or pasted. The count is checked against
+the pieces expected: missing pieces listed, another shipment's labels set apart, repeats counted once. Recording it
+writes `PIECES_COUNTED`; a short count raises a `PIECES_SHORT` exception (high at delivery, medium at pickup) that a
+later full count clears, and the counts appear in a shortage or damage claim's evidence. The driver link (#152) does
+not have the scan step yet: that needs the code session (`pod_links`). `kernel/cartons.ts`, `ui/Pieces.tsx`; new
+packages `qrcode-generator` (MIT) and `jsqr` (Apache-2.0); tests `cartonstest.ts`, `pieces.spec.ts`.
+
 ## Notes with @mentions on shipments, exceptions and claims (#379) (2026-12-19, agent team)
 
 Closes #379. A shipment's detail panel, each exception and each claim has **Team notes**: plain text up to 2,000 characters, with people from the team picked to mention. A mentioned person sees the note at the top of My work, with who wrote it and what it is on, until they open it (Open takes them to it; Mark as seen clears it). The author can edit a note; each edit is a new event and the earlier versions stay in its history. Notes are internal: they are written against their own aggregate, the client-safe copy is an allowlist without them, and a test checks that the portal, its export, the client feed, client updates and the shipment states behind report packs are the same with or without notes. On the standalone app the people come from the team's memberships; in the artifact and local storage they are the people seen in the log, and with nobody else there mentions are off and say so. New events `NOTE_ADDED`, `NOTE_EDITED`, `NOTE_OPENED`; `mentionsFor` is ready for the alerts inbox (#378). No migration.
