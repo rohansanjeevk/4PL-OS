@@ -1,7 +1,7 @@
 // Accounting export (#386): Tally vouchers, a journal and a bank upload file from approved documents, each
 // marked simulated in the sandbox and recorded as a download.
 import { readFileSync } from 'node:fs';
-import { test, expect, loadDemo } from './fixtures';
+import { test, expect, loadDemo, sampleRateCards } from './fixtures';
 
 test('approved documents export to Tally, a journal and a bank file, marked simulated', async ({ app }) => {
   const { page } = app;
@@ -11,7 +11,7 @@ test('approved documents export to Tally, a journal and a bank file, marked simu
   const main = page.locator('main');
   // carrier invoices approved and paid in a run
   await main.getByRole('button', { name: /^Rate cards/ }).click();
-  await main.getByRole('button', { name: 'Publish rate cards from current market quotes' }).click();
+  await sampleRateCards(page);
   await main.getByRole('button', { name: /^Invoices/ }).click();
   await main.getByRole('button', { name: 'Simulate carrier invoices' }).click();
   const approve = main.getByRole('button', { name: /^Approve \d+ clean$/ });
