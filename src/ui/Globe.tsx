@@ -236,7 +236,7 @@ export function Globe() {
   };
 
   return (
-    <div className="relative h-full overflow-hidden" style={{ colorScheme: 'dark', background: '#03050a', color: 'var(--ink)' }}>
+    <div className="scheme-dark relative h-full overflow-hidden" style={{ background: '#03050a', color: 'var(--ink)' }} data-testid="globe">
       <div
         ref={host}
         className="absolute inset-0"
@@ -267,6 +267,7 @@ export function Globe() {
           return (
             <span
               key={l.id}
+              data-testid="globe-label"
               ref={(el) => {
                 if (el) labels.current.set(l.id, el);
                 else labels.current.delete(l.id);
