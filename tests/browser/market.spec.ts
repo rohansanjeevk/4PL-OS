@@ -42,7 +42,8 @@ test('a road truckload figure and a trend index show beside rate cards, and a ca
   await app.open('audit');
   await page.getByRole('button', { name: /^Rate cards/ }).click();
   await page.getByLabel('Filter rate cards').fill('Bhiwandi');
-  const m = page.getByTestId('card-market').first();
+  // the card on the lane of the figure (other Bhiwandi lanes show only the trend estimate)
+  const m = page.getByTestId('card-market').filter({ hasText: 'Road spot survey' }).first();
   await expect(m).toContainText('Road spot survey');
   await expect(m).toContainText('above market');
   await expect(m).toContainText('At today’s market (estimate');
