@@ -5,6 +5,7 @@
 import { ok, done } from './_ok';
 import { creationEvent, dueEvents, makePlan } from '../../src/kernel/sim';
 import { project } from '../../src/kernel/projector';
+import { deriveExceptions } from '../../src/kernel/rules';
 import { portalEvents } from '../../src/kernel/portal';
 import { checkPortalAnswer, portalAnswerByRules, portalFact, portalShipments, refusal } from '../../src/kernel/portalask';
 import { fromPortalQuestions } from '../../src/kernel/inbox';
@@ -16,7 +17,7 @@ const TEAM = '11111111-2222-3333-4444-555555555555';
 const book = (i: number, clientId: string) => {
   const p = makePlan(i, 4171, now, 40);
   const id = `P${clientId}${i}`;
-  const out: KernelEvent[] = [creationEvent(id, { ...p.plan, clientId, ref: `4PL-2612-${String(i).padStart(4, '0')}` }, p.createdAt)];
+  const out: KernelEvent[] = [creationEvent(id, { ...p.plan, clientId, ref: i === 6 ? '' : `4PL-2612-${String(i).padStart(4, '0')}` }, p.createdAt)];
   let st = project(out, now).get(id)!;
   const posted = new Set<string>();
   for (let pass = 0; pass < 3; pass++) {
@@ -33,6 +34,8 @@ const kes = portalEvents([1, 2, 3, 4, 5, 6].flatMap((i) => book(i, 'KES')));
 const aur = portalEvents([7, 8].flatMap((i) => book(i, 'AUR')));
 const ships = portalShipments(kes, 'KES', now);
 ok('the client copy gives the client shipments', ships.length === 6, `${ships.length}`);
+const bare = ships.find((s) => !s.plan.ref)!;
+ok('a shipment with no reference is known by its id in the facts', portalFact(bare, 'KES').startsWith(`${bare.id} |`));
 
 // ---- facts and rules
 const fact = portalFact(ships[0], 'KES');
@@ -51,6 +54,8 @@ const money = checkPortalAnswer({ answer: `${ships[0].plan.ref} cost ₹42,000 t
 ok('an answer with a money figure is held back for the rules', money.by === 'rules' && /money/.test(money.held ?? ''));
 const other = checkPortalAnswer({ answer: 'Aurum Pharma has two late shipments too.', cites: [] }, matches, 'KES', rules.answer, ships);
 ok('an answer naming another client is held back', other.by === 'rules' && /someone other than you/.test(other.held ?? ''));
+const byId = checkPortalAnswer({ answer: `${bare.id} is expected on time; a forecast.`, cites: [bare.id] }, matches, 'KES', rules.answer, ships);
+ok('a shipment with no reference is cited by its id', byId.by === 'claude' && byId.refs[0]?.ref === bare.id && byId.refs[0]?.id === bare.id);
 const outside = checkPortalAnswer({ answer: 'See 4PL-2612-9999.', cites: ['4PL-2612-9999'] }, matches, 'KES', rules.answer, ships);
 ok('an answer naming a shipment outside the facts is held back', outside.by === 'rules' && /not among yours/.test(outside.held ?? ''));
 
@@ -114,6 +119,17 @@ ok('a question is passed to the account manager as an event', n1.status === 200 
 for (let i = 0; i < 12; i++) await ask('tok-kes', { op: 'note', question: `question ${i}` });
 ok('a client user passes on at most ten a day', events.length === 10);
 const items = fromPortalQuestions(events, (id) => (id === 'KES' ? 'Kestrel Home Appliances' : id));
+const withQ = [...kes, ...events];
+let projected = 0;
+let threw = false;
+try {
+  const st = project(withQ, now);
+  projected = st.has('_team') ? -1 : st.size;
+  deriveExceptions(st, withQ, now);
+} catch {
+  threw = true;
+}
+ok('a passed-on question makes no shipment and breaks no rule', !threw && projected === 6, `${projected}`);
 ok('the team sees each question in the inbox', items.length === 10 && items[0].kind === 'question' && /^Kestrel Home Appliances asked: /.test(items[0].subject));
 
 // the function itself

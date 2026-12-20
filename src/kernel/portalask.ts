@@ -12,6 +12,8 @@ import type { KernelEvent, ShipmentState } from './types';
 
 export const QUESTION_MAX = 500;
 const H = 36e5;
+/** What the client knows a shipment by: its reference, or its id when it has none. */
+export const shownRef = (s: ShipmentState) => s.plan.ref || s.id;
 
 /** The client's shipments as their portal copy shows them. */
 export function portalShipments(events: KernelEvent[], clientId: string, now: number): ShipmentState[] {
@@ -42,7 +44,7 @@ export function portalFact(s: ShipmentState, clientId: string): string {
   const r = trackingView([s], clientId)[0];
   const done = s.legs.flatMap((l) => l.milestones).filter((m) => m.act != null).sort((a, b) => b.act! - a.act!)[0];
   return [
-    s.plan.ref,
+    shownRef(s),
     `${r.from} to ${r.to}`,
     r.mode,
     `status ${r.delivered ? 'Delivered' : s.status}`,
@@ -82,7 +84,7 @@ export interface PortalAnswer extends Answer {
 }
 
 const withRefs = (a: Answer, ships: ShipmentState[], extra: Partial<PortalAnswer> = {}): PortalAnswer => {
-  const byId = new Map(ships.map((s) => [s.id, s.plan.ref]));
+  const byId = new Map(ships.map((s) => [s.id, shownRef(s)]));
   return { ...a, offerNote: !a.cites.length, refs: a.cites.filter((id) => byId.has(id)).map((id) => ({ id, ref: byId.get(id)! })), ...extra };
 };
 
@@ -104,7 +106,7 @@ export function checkPortalAnswer(reply: unknown, matches: Match[], clientId: st
   if (!text) return { ...rules, held: 'No answer came back.' };
   if (MONEY_A.test(text)) return { ...rules, held: 'The answer mentioned money, which this assistant does not discuss.' };
   if (mentions(text, otherClients(clientId))) return { ...rules, held: 'The answer named someone other than you.' };
-  const byRef = new Map(matches.map((m) => [m.s.plan.ref.toUpperCase(), m.s.id]));
+  const byRef = new Map(matches.map((m) => [shownRef(m.s).toUpperCase(), m.s.id]));
   const named = new Set([...(Array.isArray(j.cites) ? j.cites.map(String) : []), ...(text.match(/\b[A-Z0-9]{2,6}-\d{4}-\d{3,6}\b/gi) ?? [])].map((r) => r.toUpperCase()));
   const outside = [...named].filter((r) => !byRef.has(r));
   if (outside.length) return { ...rules, held: 'The answer named a shipment that is not among yours.' };

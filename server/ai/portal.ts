@@ -3,13 +3,13 @@
 //   { op: 'note', teamId, clientId, question }  → { ok }       the question passed to the account manager
 // The facts come from the client's own copy of the log (client_events), read with their sign-in, so row-level
 // security decides what they cover; the page sends only the question. Claude is asked only within a daily budget per
-// client user and per client (AI_PORTAL_USER_DAILY_USD, default 0.25; AI_PORTAL_CLIENT_DAILY_USD, default 2), and each
+// client user and per client (AI_PORTAL_USER_DAILY_USD, default 0.5; AI_PORTAL_CLIENT_DAILY_USD, default 2), and each
 // call is logged in ai_calls against the team, the user and the client, never the prompt.
 import { checkPortalAnswer, portalAnswerByRules, portalFact, portalPrompt, portalShipments, QUESTION_MAX, QUESTIONS_PER_DAY, refusal, type PortalAnswer } from '../../src/kernel/portalask';
 import { evtId } from '../../src/kernel/ids';
 import type { KernelEvent } from '../../src/kernel/types';
 import { loadClientEvents } from '../read/live';
-import { restStore } from '../worker/edge';
+import { eventDocId } from '../../src/kernel/work';
 import { MODEL, callClaude, clean, enabled, logCall, maxCost, parseJson, release, settle, signedInUser, spentToday, supa, type ClaudeResult, type Env } from './handler';
 
 export interface PortalDeps {
@@ -33,7 +33,8 @@ export interface PortalLimits {
   clientMicroUsd: number;
 }
 
-const MAX_TOKENS = 1200;
+// room for the model's thinking as well as the short answer: a reply cut off at the limit would not parse
+const MAX_TOKENS = 4000;
 const UUID = /^[0-9a-f-]{36}$/i;
 type Out = { status: number; body: Record<string, unknown> };
 const bad = (status: number, code: string, message: string): Out => ({ status, body: { code, message } });
@@ -53,7 +54,7 @@ export async function portalAsk(deps: PortalDeps, limits: PortalLimits, token: s
   if (b.op === 'note') {
     const actor = `client-user:${user}`;
     if ((await deps.questionsToday(teamId, actor, t)) >= QUESTIONS_PER_DAY) return bad(429, 'too_many', `You can pass on up to ${QUESTIONS_PER_DAY} questions a day. Your account manager has the ones you sent.`);
-    await deps.insertEvent(teamId, { id: evtId('portalq', user, question, Math.floor(t / 60_000)), aggregateId: `_client:${clientId}`, shipmentId: '_portal', type: 'PORTAL_QUESTION', clientId, question, occurredAt: t, recordedAt: t, source: 'manual', actor, ws: 'live' } as KernelEvent);
+    await deps.insertEvent(teamId, { id: evtId('portalq', user, question, Math.floor(t / 60_000)), aggregateId: `portalq:${clientId}`, shipmentId: '_team', type: 'PORTAL_QUESTION', clientId, question, occurredAt: t, recordedAt: t, source: 'manual', actor, ws: 'live' } as KernelEvent);
     return { status: 200, body: { ok: true } };
   }
   if (b.op !== 'ask') return bad(400, 'bad_request', 'Unknown request.');
@@ -128,7 +129,11 @@ export function realDeps(env: Env): PortalDeps {
       const docs = await rows(`/rest/v1/docs?select=data&team_id=eq.${encodeURIComponent(team)}&collection=eq.events&data->event->>type=eq.PORTAL_QUESTION&data->event->>actor=eq.${encodeURIComponent(actor)}`);
       return docs.filter((d) => Number((d.data as { event?: { recordedAt?: number } })?.event?.recordedAt ?? 0) > since).length;
     },
-    insertEvent: (team, e) => restStore(env).insertEvents(team, [e]),
+    insertEvent: async (team, e) => {
+      // the same row the worker writes for a live event, without pulling the worker into this function's bundle
+      const r = await supa(env, '/rest/v1/docs?on_conflict=team_id,collection,id', { method: 'POST', headers: { prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify([{ team_id: team, collection: 'events', id: eventDocId(e), data: { kind: 'event', event: e } }]) });
+      if (!r.ok) throw new Error(`docs insert ${r.status}`);
+    },
   };
 }
 
@@ -146,7 +151,7 @@ export async function handlePortalAsk(request: Request, rawEnv: Env, now = new D
     } catch {
       return reply(400, { code: 'bad_request', message: 'The request was not JSON.' });
     }
-    const limits = { userMicroUsd: Math.round(Number(env.AI_PORTAL_USER_DAILY_USD ?? '0.25') * 1e6), clientMicroUsd: Math.round(Number(env.AI_PORTAL_CLIENT_DAILY_USD ?? '2') * 1e6) };
+    const limits = { userMicroUsd: Math.round(Number(env.AI_PORTAL_USER_DAILY_USD ?? '0.5') * 1e6), clientMicroUsd: Math.round(Number(env.AI_PORTAL_CLIENT_DAILY_USD ?? '2') * 1e6) };
     const r = await portalAsk(deps ?? realDeps(env), limits, token, body, now);
     return reply(r.status, r.body);
   } catch {

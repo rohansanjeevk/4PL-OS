@@ -413,7 +413,7 @@ uses (`getSample()` and `sampleJson()` in `src/kernel/ai.ts`).
   the client's own copy of the log, read with their sign-in, so no carrier, note or money reaches the prompt. A
   question about prices or another client is refused, and an answer that names money, another client or a
   shipment outside the facts is replaced by the rule-based answer. Budgets are per client user
-  (`AI_PORTAL_USER_DAILY_USD`, default $0.25) and per client (`AI_PORTAL_CLIENT_DAILY_USD`, default $2); calls
+  (`AI_PORTAL_USER_DAILY_USD`, default $0.50) and per client (`AI_PORTAL_CLIENT_DAILY_USD`, default $2); calls
   are logged in `ai_calls` with the client. Without the Claude key the rules answer. A question the data cannot
   answer can be passed to the account manager: at most ten a day per person, shown in the team's bell.
 
@@ -428,7 +428,7 @@ request previews must stay off), add:
 | `SUPABASE_URL` | text | the project URL |
 | `SUPABASE_PUBLISHABLE_KEY` | text | the publishable (anon) key |
 | `AI_DAILY_BUDGET_USD` | text | optional, default `5` |
-| `AI_PORTAL_USER_DAILY_USD`, `AI_PORTAL_CLIENT_DAILY_USD` | text | optional, defaults `0.25` and `2` |
+| `AI_PORTAL_USER_DAILY_USD`, `AI_PORTAL_CLIENT_DAILY_USD` | text | optional, defaults `0.5` and `2` |
 
 The next deploy of `main` picks them up. The tests run the proxy against a stub of the Claude API
 (`pnpm test:backend`), so they spend nothing.
