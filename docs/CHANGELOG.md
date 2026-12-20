@@ -5,6 +5,13 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## Ops room plans around a weather warning (#456, 2026-12-20, code)
 
 The ops room can price its moves around a weather warning still to come or under way that touches our lanes or shipments: pick it above the incidents. The warning's assumed delay (the twin scenario's road, port and airport effects, `weatherDelay` in metrics.ts) is applied in the twin's baseline and in every move's future alike, so a move is priced against the same assumption. The twin says in the room that the weather delay is an estimate, the plan records the warning and its assumptions and shows them beside the forecast, and the trade-off view reprices with the same weather. The radar's measured figures are unchanged (rule 10). The scheduled worker's plan drafts still use measured incidents only.
+## Gainshare statement in the client portal (#569, part 2)
+
+An admin can share a month's gainshare statement with the client from Recoveries (the client's copy: recoveries from carriers and the fee, nothing internal). The client sees it under "Recovery statements" in the portal. Simulated statements, or months with no terms in force, cannot be shared, and the database copies only named fields to the client. Needs migration `20261220030000_gainshare_portal.sql`.
+
+## Gainshare terms admin-only in the database (#569, part 1)
+
+A client's gainshare terms were checked as admin-only by the page only. `GAINSHARE_TERMS_SET` is now in `ADMIN_ONLY`, and migration `20261220020000_gainshare_admin_rule.sql` adds it to the database's list.
 ## Weekly rate requests to transporters by link (#406)
 
 An admin sets up a weekly rate request in Freight spend: road lanes, truck types, the transporters to ask, the day it goes out and how long it stays open. Each week a person makes one link per transporter and sends it themselves; the transporter quotes a rate per trip on `rates.html` with no login, and sees nothing about other transporters, contracts or margin. Answers land as dated market figures, one series per transporter ("Carrier rate request: …"), beside the contracted rates, with who answered and who did not. A link past its deadline is refused. The sandbox can add practice answers. Needs migration `20261220040000_rate_requests.sql`.
@@ -14,6 +21,10 @@ Publishing, setting aside and withdrawing a playbook drawn from experience was c
 ## Worker reads events in smaller pages, with one retry (#573, 2026-12-20, code)
 
 The scheduled worker failed about one run in twenty with "events 500": it read the events collection in pages of 1,000 documents (about 6 MB), which could run past the database API's statement timeout. It now reads 200 at a time and tries a page once more after a server error; a client error, or a second failure, still stops the run and is recorded. Takes effect on the next worker deploy (`pnpm deploy:worker`).
+
+## Duty at eight digits from the Indian customs tariff, with exemptions (#460, 2026-12-20, artifact)
+
+Network → Master data → Customs tariff. An admin imports the schedule the team downloads as a spreadsheet (the page never fetches it), giving its date and source; each line is the tariff item, basic duty, IGST and whether the social welfare surcharge applies (10% of the basic duty unless the row says otherwise). Heading rows with no rate are skipped and a specific duty (an amount per unit) is refused with that reason. Stored as `TARIFF_IMPORTED` events, 800 lines to a document; the newest complete schedule by its own date is used. Landed cost, trade compliance and stock moves look a code up at eight digits, then six, four and the chapter, and say the level used; where the lines under a heading differ the highest is used and the screen says so. Every rate shown carries the tariff's date. Exemption notifications (`TARIFF_EXEMPTION_SET`, admin) apply to a shipment only when it claims them on its Documents tab (`DUTY_EXEMPTION_CLAIMED`), and the landed cost then shows the rate without it beside. The screen shows the duty formula with a worked example. Documents read by rules now keep HS codes at eight digits; codes at six and eight digits on two documents count as the same. A short sample schedule, marked sample, in the sandbox only. Not covered: specific duties, the agriculture cess, anti-dumping and safeguard duties, trade-agreement rates.
 
 ## Domestic Indian road claim reminders (#466)
 
