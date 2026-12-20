@@ -67,6 +67,7 @@ export interface CarrierRow {
   index: number;
 }
 export interface ClientReport {
+  methods: string[];
   clientId: string;
   from: number;
   to: number;
@@ -85,6 +86,7 @@ const perTkm = (e: Est, tkm: number): Est => (tkm ? { kg: +((e.kg * 1000) / tkm)
 /** A client's emissions for the shipments delivered in [from, to), by mode, lane and carrier. */
 export function clientReport(ships: Iterable<ShipmentState>, clientId: string, from: number, to: number): ClientReport {
   const total = est();
+  const methods = new Set<string>();
   const modes = new Map<Mode, { tkm: number; transport: Est; hubs: number; total: Est }>();
   const lanes = new Map<string, LaneRow>();
   const carriers = new Map<string, { tkm: number; total: Est }>();
@@ -95,6 +97,7 @@ export function clientReport(ships: Iterable<ShipmentState>, clientId: string, f
     n++;
     for (const l of s.legs) {
       const c = legCo2(s, l);
+      if (c.factor) methods.add(c.factor.publicMethod);
       tkm += c.tkm;
       addLeg(total, c.transportKg, c.hubKg, l.mode);
       const m = modes.get(l.mode) ?? modes.set(l.mode, { tkm: 0, transport: est(), hubs: 0, total: est() }).get(l.mode)!;
@@ -117,6 +120,7 @@ export function clientReport(ships: Iterable<ShipmentState>, clientId: string, f
     clientId,
     from,
     to,
+    methods: [...methods],
     shipments: n,
     tkm: Math.round(tkm),
     total: round(total),
