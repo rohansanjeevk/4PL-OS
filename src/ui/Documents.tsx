@@ -2,7 +2,8 @@ import { landedCost } from '@/kernel/landed';
 import { CompliancePanel } from './Compliance';
 import { MadeDocs } from './MadeDocs';
 import { CustomsFiling } from './CustomsFiling';
-import { sources } from '@/kernel/sources';
+import { dutyTable } from '@/kernel/sources';
+import { tariffBook } from '@/kernel/tariff';
 import { conv } from '@/kernel/audit';
 import { useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
@@ -65,7 +66,17 @@ function LandedPanel({ s }: { s: ShipmentState }) {
     const lc = k.contractFor(s.id, seq);
     return lc.source === 'none' ? null : lc.expected.reduce((a, x) => a + conv(x.amount, x.ccy, 'INR'), 0);
   };
-  const l = landedCost(s, docs, legInr, sources.duty, { live: k.workspace === 'live' });
+  const live = k.workspace === 'live';
+  const table = dutyTable({ events: k.events, live });
+  const book = tariffBook(k.events, live);
+  const claims = [...(book.claims.get(s.id) ?? [])];
+  const at = k.now;
+  const l = landedCost(s, docs, legInr, table, { live, claims, at });
+  const offered = l.importInto && table.exemptions ? [...new Map(l.hs.flatMap((h) => table.exemptions!(h, l.importInto!, at)).map((x) => [x.id, x] as const)).values()] : [];
+  const pct = (f: number) => `${Math.round(f * 10000) / 100}%`;
+  const claim = async (id: string, on: boolean) => {
+    await k.record({ type: 'DUTY_EXEMPTION_CLAIMED', shipment: s.id, exemptionId: id, claimed: on }, 'tariff', `claim:${s.id}:${id}:${Date.now()}`);
+  };
   const row = (label: string, v: number | null, note: string) => (
     <tr className="border-t border-line2">
       <td className="py-1 pr-3">{label}</td>
@@ -83,18 +94,36 @@ function LandedPanel({ s }: { s: ShipmentState }) {
           {l.importInto && row('Freight inside the country', l.freightDomesticInr, 'contract cost; not part of the assessable value')}
           {row('Insurance', l.insuranceInr, 'assumed 1.125% of the goods, as customs does when none is declared')}
           {l.importInto && row('Assessable value', l.assessableInr, 'goods + freight to the port + insurance')}
-          {l.rate && row('Basic customs duty', l.bcdInr, `${Math.round(l.rate.bcd * 1000) / 10}% (HS ${l.rate.hs}, ${l.rate.label})`)}
-          {l.rate && row('Social welfare surcharge', l.swsInr, '10% of the basic duty')}
-          {l.rate && row('IGST', l.igstInr, `${Math.round(l.rate.igst * 100)}% of the assessable value plus duties`)}
+          {l.rate && row('Basic customs duty', l.bcdInr, `${pct(l.rate.bcd)} of the assessable value (HS ${l.rate.hs}: ${l.rate.label})`)}
+          {l.rate && row('Social welfare surcharge', l.swsInr, l.rate.sws ? `${pct(l.rate.sws)} of the basic duty` : 'does not apply to this line')}
+          {l.rate && row('IGST', l.igstInr, `${pct(l.rate.igst)} of the assessable value plus duties`)}
           {l.dutiesInr != null && (
             <tr className="border-t border-line font-medium">
               <td className="py-1 pr-3">Duties and taxes (estimate)</td>
               <td className="tnum py-1 pr-3 text-right">{rupees(l.dutiesInr)}</td>
-              <td className="py-1 text-[11.5px] font-normal text-muted">{sources.duty.label}</td>
+              <td className="py-1 text-[11.5px] font-normal text-muted">{table.label}</td>
             </tr>
           )}
         </tbody>
       </table>
+      {l.rate?.exemption && (
+        <p className="mt-1 text-[12px]" data-testid="landed-exemption">
+          Notification {l.rate.exemption.notification} claimed. Without it: basic duty {pct(l.rate.exemption.normal.bcd)}, {l.rate.exemption.normal.sws ? `surcharge ${pct(l.rate.exemption.normal.sws)} of it` : 'no surcharge'}, IGST {pct(l.rate.exemption.normal.igst)}.
+        </p>
+      )}
+      {offered.length > 0 && (
+        <fieldset className="mt-1 text-[12px]" aria-label="Exemptions this shipment may claim">
+          <legend className="text-muted">Exemptions on file for these codes. One applies only when the shipment claims it; check its condition first.</legend>
+          {offered.map((x) => (
+            <label key={x.id} className="mr-3 inline-flex items-center gap-1">
+              <input type="checkbox" checked={claims.includes(x.id)} disabled={!k.canWrite || !k.can('DUTY_EXEMPTION_CLAIMED')} onChange={(e) => void claim(x.id, e.target.checked)} aria-label={`Claim notification ${x.notification}`} />
+              Claim {x.notification}
+              {x.slNo ? ` entry ${x.slNo}` : ''}: basic duty {pct(x.bcd)}
+              {x.condition ? ` (${x.condition})` : ''}
+            </label>
+          ))}
+        </fieldset>
+      )}
       {l.notes.length > 0 && <ul className="mt-1 list-disc pl-5 text-[12px] text-muted">{l.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
       <p className="mt-1 text-[11.5px] text-muted">The declared and contract figures are kept apart from the assumed and estimated ones; they are not added into one total.</p>
     </section>

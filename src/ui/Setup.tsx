@@ -14,6 +14,8 @@ import { describePlace, kindFor, loadGazetteer, nearestPlace, searchPlaces, type
 const PlaceMap = lazy(() => import('./PlaceMap'));
 // the product master (#462), loaded with the Items tab
 const ProductMasterView = lazy(() => import('./ProductMaster'));
+// the customs tariff and exemptions (#460), loaded with its tab
+const TariffMasterView = lazy(() => import('./TariffMaster'));
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
 const KIND_LABEL: Record<Party['kind'], string> = { ocean: 'Ocean carrier', air: 'Airline', road: 'Road haulier', warehouse: 'Warehouse' };
@@ -140,7 +142,7 @@ export function LiveSetup() {
 /** Clients, carriers and places a team has added, in the workspace it is in. */
 export function MasterData() {
   const k = useKernel();
-  const [tab, setTab] = useState<'clients' | 'parties' | 'places' | 'lanes' | 'items'>('clients');
+  const [tab, setTab] = useState<'clients' | 'parties' | 'places' | 'lanes' | 'items' | 'tariff'>('clients');
   const [importing, setImporting] = useState(false);
   const [gstFor, setGstFor] = useState<string | null>(null); // the client or carrier whose GST details are open (#384)
   const live = k.workspace === 'live';
@@ -188,6 +190,7 @@ export function MasterData() {
               ['places', `Places (${LOCATIONS.length})`],
               ['lanes', `Lanes (${allLanes().length})`],
               ['items', 'Items'],
+              ['tariff', 'Customs tariff'],
             ] as const
           ).map(([id, label]) => (
             <button key={id} onClick={() => setTab(id)} className={cx('h-[26px] px-2.5', tab === id ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
@@ -204,12 +207,17 @@ export function MasterData() {
       {importing && (
         <div className="border-b border-line" aria-label="Import from Excel" role="region">
           <Loading>
-            <SheetImport kinds={['clients', 'parties', 'sites', 'lanes']} workbook initial={tab === 'places' ? 'sites' : tab === 'items' ? 'clients' : tab} />
+            <SheetImport kinds={['clients', 'parties', 'sites', 'lanes']} workbook initial={tab === 'places' ? 'sites' : tab === 'items' || tab === 'tariff' ? 'clients' : tab} />
           </Loading>
         </div>
       )}
 
       {tab === 'lanes' && <LaneBook />}
+      {tab === 'tariff' && (
+        <Suspense fallback={<p className="px-4 py-3 text-[12.5px] text-muted">Loading the tariff…</p>}>
+          <TariffMasterView />
+        </Suspense>
+      )}
       {tab === 'items' && (
         <Suspense fallback={<p className="px-4 py-3 text-[12.5px] text-muted">Loading items…</p>}>
           <ProductMasterView />
