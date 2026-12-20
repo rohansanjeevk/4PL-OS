@@ -1928,7 +1928,3 @@ Published artifact version at export: `1797325706-a4bc`.
 ## Sites import: coordinates outside the site's country (#481) (2026-12-20, Muse)
 
 The sites sheet now checks the point against a rough bounding box for the country given (`COUNTRY_BOX` in `kernel/refsheets.ts`, generous on purpose) and names the row when it falls outside, saying "are latitude and longitude swapped?" when the swapped point is inside. A country with no box on record is not checked. Tests in `refimporttest.ts`.
-
-## Payables: a credit settled after approval no longer hides the run (#581) (2026-12-20, Muse)
-
-`projectPay` now checks a payment run's items against what was owed on each invoice when the run was drafted (from the approval and settlement events in the log), not the amount approved now. An approved run keeps the amounts it was approved with, its payables leave at those amounts, and a later credit shows up as the paid-over recovery finding instead of making the run vanish. A run drafted after the credit for the old amount is still refused. Tests in `paytest.ts`.
