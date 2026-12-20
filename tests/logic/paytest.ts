@@ -2,6 +2,7 @@
 // checked in code and approved by an admin, receivables net of credits and receipts, ageing and cash by week.
 import { ok, done } from './_ok';
 import { projectPay, duePayables, ageing, cashByWeek, openPayables, openReceivables, DEFAULT_TERMS } from '../../src/kernel/payables';
+import { overpayments } from '../../src/kernel/findings';
 import { weekStart, WEEK } from '../../src/kernel/allocation';
 import { allows } from '../../src/kernel/roles';
 
@@ -41,6 +42,25 @@ st = projectPay(approved, invoices, clients, now);
 ok('an approved run stays approved and records who approved it', st.runs[0].status === 'approved' && st.runs[0].decidedBy === 'u');
 ok('approving a payment run needs admin access', !allows('contributor', 'PAYRUN_DECIDED') && allows('admin', 'PAYRUN_DECIDED') && allows('contributor', 'PAYRUN_DRAFTED'));
 ok('an approved run counts as paid once its pay date has passed', openPayables(projectPay(approved, invoices, clients, now + 3 * D)).map((p) => p.invoiceId).join() === 'b' && openPayables(st).length === 3);
+
+// a credit settled after a run was approved (#581): the run keeps the amounts it was approved with, and the
+// difference is a paid-over finding, not a missing run
+const credited = invoices.map((i: any) => (i.id === 'a' ? { ...i, approvedAmount: 700, credit: 300 } : i));
+const run9 = { id: 'r9', number: 'PAY-9', payOn: now - D, items: [{ invoiceId: 'a', amountInr: 900 }] };
+const creditAfter = [
+  E({ type: 'INVOICE_APPROVED', invoiceId: 'a', amount: 900 }),
+  E({ type: 'PAYRUN_DRAFTED', run: run9 }),
+  E({ type: 'PAYRUN_DECIDED', runId: 'r9', decision: 'approved' }),
+  E({ type: 'DISPUTE_SETTLED', invoiceId: 'a', credit: 300 }),
+];
+st = projectPay(creditAfter, credited, clients, now);
+ok('a credit settled after approval does not make the run vanish', st.runs.length === 1 && st.runs[0].status === 'approved' && st.runs[0].totalInr === 900, JSON.stringify(st.runs));
+ok('the payable in an approved run leaves at the approved amount and counts as paid', (() => { const p = st.payables.find((x) => x.invoiceId === 'a')!; return p.amountInr === 900 && p.runId === 'r9' && p.paid; })(), JSON.stringify(st.payables.find((x) => x.invoiceId === 'a')));
+ok('the difference appears as a paid-over finding', overpayments({ invoices: credited, runs: st.runs, now, sandbox: false }).some((f) => f.rule === 'paid-over' && f.amount === 200), JSON.stringify(overpayments({ invoices: credited, runs: st.runs, now, sandbox: false })));
+const creditBefore = [E({ type: 'INVOICE_APPROVED', invoiceId: 'a', amount: 900 }), E({ type: 'DISPUTE_SETTLED', invoiceId: 'a', credit: 300 })];
+ok('a run drafted after the credit for the old amount is still refused', projectPay([...creditBefore, E({ type: 'PAYRUN_DRAFTED', run: { ...run9, id: 'r10' } })], credited, clients, now).runs.length === 0);
+ok('a run drafted after the credit for the amount now owed is accepted', projectPay([...creditBefore, E({ type: 'PAYRUN_DRAFTED', run: { ...run9, id: 'r11', items: [{ invoiceId: 'a', amountInr: 700 }] } })], credited, clients, now).runs.length === 1);
+ok('a run drafted before the invoice was approved is refused', projectPay([E({ type: 'PAYRUN_DRAFTED', run: { ...run9, id: 'r12' } }), E({ type: 'INVOICE_APPROVED', invoiceId: 'a', amount: 900 })], invoices, clients, now).runs.length === 0);
 
 const ag = ageing(openPayables(projectPay([], invoices, clients, now)), now);
 ok('ageing groups by days past due', ag.notDue === 2000 && ag.d30 === 900 && ag.d60 === 0 && ag.over === 300 && ag.total === 3200);
