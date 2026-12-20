@@ -6,7 +6,10 @@
 //                  payment terms (30 days unless set). A disputed invoice is held in full until a person
 //                  approves it, and an invoice still in review is not payable
 //   payment run    payables picked by due date, drafted, then approved or voided by an admin. An invoice sits
-//                  in at most one live run. Approved, it counts as leaving on the run's pay date
+//                  in at most one live run. Approved, it counts as leaving on the run's pay date. A run is
+//                  checked against what was owed when it was drafted, so a credit settled later (#581) does
+//                  not make an approved run vanish: it keeps the amounts it was approved with, and the
+//                  difference is money owed back (the paid-over finding, kernel/findings.ts)
 //   receivable     an approved client invoice: its total less approved credit notes (with their GST), due the
 //                  approval date plus the client's terms (45 days unless set here or in the client's contract), less receipts recorded
 //   ageing         what is outstanding by how far past due: not due, 1 to 30 days, 31 to 60, over 60
@@ -125,12 +128,49 @@ export function projectPay(events: KernelEvent[], invoices: InvoiceState[], clie
   const runs = new Map<string, PayRunState>();
   const receipts = new Map<string, number>();
   const inRun = new Map<string, string>(); // invoice → live run
-  for (const e of events) {
+  // What was owed on each invoice as the log unfolded (#581): a run is checked against the amount owed when
+  // it was drafted, not the amount approved now, so settling a credit after a run was approved cannot make
+  // the run vanish. An invoice with no approval or settlement in the log (seeded state) falls back to what
+  // is owed now. A dispute after approval changes nothing, as in the audit projection.
+  const invById = new Map(invoices.map((i) => [i.id, i]));
+  const owedLog = new Map<string, { at: number; owedInr: number | null }[]>();
+  const owedState = new Map<string, number | null>();
+  const setOwed = (at: number, invoiceId: string, owedInr: number | null) => {
+    owedState.set(invoiceId, owedInr);
+    owedLog.set(invoiceId, [...(owedLog.get(invoiceId) ?? []), { at, owedInr }]);
+  };
+  events.forEach((e, at) => {
+    if (e.type === 'INVOICE_APPROVED') {
+      const x = e as Extract<KernelEvent, { type: 'INVOICE_APPROVED' }>;
+      const inv = invById.get(x.invoiceId);
+      if (inv) setOwed(at, x.invoiceId, Math.round(conv(x.amount, inv.ccy, 'INR') * 100) / 100);
+    } else if (e.type === 'DISPUTE_SETTLED') {
+      const x = e as Extract<KernelEvent, { type: 'DISPUTE_SETTLED' }>;
+      const inv = invById.get(x.invoiceId);
+      if (inv) setOwed(at, x.invoiceId, Math.round(conv(inv.total - x.credit, inv.ccy, 'INR') * 100) / 100);
+    } else if (e.type === 'INVOICE_DISPUTED') {
+      const x = e as Extract<KernelEvent, { type: 'INVOICE_DISPUTED' }>;
+      if (invById.has(x.invoiceId) && owedState.get(x.invoiceId) == null) setOwed(at, x.invoiceId, null);
+    }
+  });
+  const owedAt = (at: number, invoiceId: string): number | null => {
+    const log = owedLog.get(invoiceId);
+    if (!log) return payables.get(invoiceId)?.amountInr ?? null;
+    let owed: number | null = null;
+    for (const x of log) if (x.at < at) owed = x.owedInr;
+    return owed;
+  };
+  for (const [at, e] of events.entries()) {
     if (e.type === 'PAYRUN_DRAFTED') {
       const r = (e as Ev<'PAYRUN_DRAFTED'>).run;
       if (runs.has(r.id) || !r.items.length) continue;
-      // every item must be a payable not already in a live run, for no more than is owed: checked here, whoever wrote it
-      const ok = r.items.every((x) => payables.has(x.invoiceId) && !inRun.has(x.invoiceId) && x.amountInr > 0 && x.amountInr <= payables.get(x.invoiceId)!.amountInr + 0.005 && (x.tdsInr == null || (x.tdsInr >= 0 && x.tdsInr <= x.amountInr))) && new Set(r.items.map((x) => x.invoiceId)).size === r.items.length;
+      // every item must be an invoice owed money when the run was drafted, not already in a live run, for no
+      // more than was owed then: checked here, whoever wrote it
+      const ok =
+        r.items.every((x) => {
+          const owed = owedAt(at, x.invoiceId);
+          return invById.has(x.invoiceId) && owed != null && !inRun.has(x.invoiceId) && x.amountInr > 0 && x.amountInr <= owed + 0.005 && (x.tdsInr == null || (x.tdsInr >= 0 && x.tdsInr <= x.amountInr));
+        }) && new Set(r.items.map((x) => x.invoiceId)).size === r.items.length;
       if (!ok) continue;
       const totalInr = r.items.reduce((a, x) => a + x.amountInr, 0);
       const tdsInr = r.items.reduce((a, x) => a + (x.tdsInr ?? 0), 0);
@@ -155,6 +195,8 @@ export function projectPay(events: KernelEvent[], invoices: InvoiceState[], clie
     // the TDS the run fixed, not today's estimate
     const it = r.items.find((x) => x.invoiceId === inv)!;
     if (it.tdsInr != null) Object.assign(p, { tdsInr: it.tdsInr, tdsPct: it.tdsPct ?? p.tdsPct, netInr: Math.round((it.amountInr - it.tdsInr) * 100) / 100 });
+    // an approved run leaves at the amount it was approved with, even if a credit settled since (#581)
+    if (r.status === 'approved') Object.assign(p, { amountInr: it.amountInr, netInr: Math.round((it.amountInr - p.tdsInr) * 100) / 100 });
   }
   const receivables: Receivable[] = [];
   for (const i of clientInvoices) {
