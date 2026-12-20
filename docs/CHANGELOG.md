@@ -9,6 +9,9 @@ An admin can share a month's gainshare statement with the client from Recoveries
 ## Gainshare terms admin-only in the database (#569, part 1)
 
 A client's gainshare terms were checked as admin-only by the page only. `GAINSHARE_TERMS_SET` is now in `ADMIN_ONLY`, and migration `20261220020000_gainshare_admin_rule.sql` adds it to the database's list.
+## Worker reads events in smaller pages, with one retry (#573, 2026-12-20, code)
+
+The scheduled worker failed about one run in twenty with "events 500": it read the events collection in pages of 1,000 documents (about 6 MB), which could run past the database API's statement timeout. It now reads 200 at a time and tries a page once more after a server error; a client error, or a second failure, still stops the run and is recorded. Takes effect on the next worker deploy (`pnpm deploy:worker`).
 
 ## Domestic Indian road claim reminders (#466)
 
