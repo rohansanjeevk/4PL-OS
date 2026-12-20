@@ -96,7 +96,6 @@ export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
   'NO_ENTRY_SET', // city no-entry hours for trucks (#459); migration #608
   'EMISSION_FACTOR_SET', // standalone only; shared backend enforcement remains with code session (#463)
   'DATA_SHARING_SET', // the data-sharing agreement (#545); the migration comes with the pooled data store (#546)
-  'TAX_MARKETS_SET', // billing entities, VAT and sales tax rates beyond India (#559)
   'CLIENT_AI_SET', // AI off for a client or every client (#487); the migration is listed for the code session on #487
   'TARIFF_IMPORTED', // the customs tariff from the official schedule (#460); migration #596
   'TARIFF_EXEMPTION_SET', // an exemption notification the team adds (#460); migration #596
