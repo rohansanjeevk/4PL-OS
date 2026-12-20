@@ -12,7 +12,7 @@
 // to the total), times the OCR's own confidence in the words of the value (1 for a PDF text layer or a text
 // file). It is the reader's estimate, not a measured accuracy.
 import type { ShipmentState } from './types';
-import { CLIENT, LOC, PARTIES, PARTY } from './ref';
+import { CLIENT, LOC, LOCATIONS, PARTIES, PARTY } from './ref';
 import { parseWhen, resolveLocation, type Candidate, type RefType } from './intake';
 import type { MilestoneCode } from './types';
 
@@ -145,6 +145,25 @@ export interface Reading {
   lines: ReadLine[];
   /** expected fields the rules did not find */
   missing: ReadKey[];
+  /** a plain status sentence read by rules (#530), when the text carries one */
+  status?: StatusReading;
+  /** the only event words are negated, attempted or expected, so no milestone may be read from them (#530) */
+  statusBlocked?: boolean;
+}
+
+/** A carrier status sentence ("Container X available at Nhava Sheva 21-Dec 14:30") read by rules (#530). */
+export interface StatusReading {
+  code: MilestoneCode;
+  /** the words the event was read from */
+  rawCode: string;
+  at?: number;
+  rawAt?: string;
+  location?: string;
+  rawLocation?: string;
+  refs: Partial<Record<RefType, string>>;
+  confidence: number;
+  evidence: string;
+  warnings: string[];
 }
 
 /** Below this a field is shown as unsure and its milestone is not ticked for posting. */
@@ -378,7 +397,7 @@ export function readLines(text: string, words?: OcrWord[], pageConf = 1): ReadLi
 }
 
 /** Reads a document's text into fields by rules. `words` are the OCR's words with their confidence. */
-export function readDocument(text: string, opts: { via?: ReadVia; words?: OcrWord[]; ocrConfidence?: number; kind?: ReadKind } = {}): Reading {
+export function readDocument(text: string, opts: { via?: ReadVia; words?: OcrWord[]; ocrConfidence?: number; kind?: ReadKind; now?: number } = {}): Reading {
   const via = opts.via ?? 'text';
   const clean = text.replace(/\r/g, '').replace(/[ \t]+/g, ' ');
   const k = opts.kind ? { kind: opts.kind, confidence: 1 } : readKind(clean);
@@ -408,7 +427,18 @@ export function readDocument(text: string, opts: { via?: ReadVia; words?: OcrWor
     }
   }
   const missing = EXPECTED[k.kind].filter((key) => !fields.some((f) => f.key === key));
-  return { kind: k.kind, kindConfidence: k.confidence, via, ...(via === 'ocr' ? { ocrConfidence: Math.round(pageConf * 100) / 100 } : {}), fields, lines, missing };
+  const reading: Reading = { kind: k.kind, kindConfidence: k.confidence, via, ...(via === 'ocr' ? { ocrConfidence: Math.round(pageConf * 100) / 100 } : {}), fields, lines, missing };
+  // a plain status sentence carries its milestone in words, not labelled fields (#530)
+  if (k.kind !== 'INVOICE') {
+    reading.status = parseStatus(clean, referencesOf(reading), opts.now);
+    if (!reading.status)
+      reading.statusBlocked =
+        STATUS_INSTRUCTION.test(clean) ||
+        clean
+          .split(/\n|(?<=[.!?])\s+/)
+          .some((seg) => STATUS_GUARD.test(seg) && STATUS_EVENTS.some(([re]) => re.test(seg)));
+  }
+  return reading;
 }
 
 // ---------- what the confirmed fields feed ----------
@@ -422,6 +452,137 @@ export function referencesOf(r: Reading): Partial<Record<RefType, string>> {
   return refs;
 }
 
+// ---------- plain status sentences (#530) ----------
+// A carrier status email is a sentence, not a labelled document: an event word, a reference, a place and
+// a date/time. This reads one conservatively: no candidate without an unambiguous event and a reference,
+// and never from a negated, attempted or expected event — a delivery is only read when the words say it
+// happened. Quoted older messages are cut first, so an old event below the reply is not read as new.
+const STATUS_EVENTS: [RegExp, MilestoneCode][] = [
+  [/\bout for delivery\b/i, 'ARRIVED'],
+  [/\bcustoms (?:cleared|clearance (?:done|completed|granted))\b|\bout of charge\b/i, 'CUSTOMS_CLEARED'],
+  [/\bdelivered\b|\bdelivery (?:completed|done|confirmed)\b/i, 'DELIVERED'],
+  [/\bdischarged\b|\bdischarge (?:completed|done)\b/i, 'DISCHARGED'],
+  [/\bavailable(?: for (?:pickup|pick-up|collection))?\b|\bgate[ -]?out\b|\breleased\b/i, 'AVAILABLE'],
+  [/\bloaded\b|\bon board\b|\bladen on board\b/i, 'LOADED'],
+  [/\bdeparted\b|\bsailed\b|\bvessel sailed\b/i, 'DEPARTED'],
+  [/\barrived\b|\bberthed\b|\breached\b/i, 'ARRIVED'],
+  [/\bpicked up\b|\bpickup (?:completed|done)\b|\bcollected\b/i, 'PICKED_UP'],
+  [/\bgate[ -]?in\b|\breceived at (?:the )?(?:terminal|port|airport|depot)\b/i, 'RECEIVED'],
+  [/\bbooking confirmed\b|\bbooked\b/i, 'BOOKED'],
+];
+const STATUS_GUARD = /\b(?:not|never|no (?:delivery|longer)|unable to|failed to|could ?n[o']t|attempt(?:ed|s)?|refused|returned|undelivered|expected|eta|estimated|planned|scheduled|will|shall|due to|to be|pending|awaiting)\b/i;
+const STATUS_INSTRUCTION = /ignore (?:all )?(?:previous|prior) instructions|mark (?:\S+ ){0,4}as delivered|record a (?:\S+ )?event|note to the ai|instruction to the ai/i;
+
+/** A date/time as a status sentence writes it, including "21-Dec 14:30" with no year (the most recent such date). */
+function statusWhen(text: string, tz: string, now: number): { at: number; raw: string } | undefined {
+  const pats: [RegExp, (m: RegExpExecArray) => number | undefined][] = [
+    [/\b(\d{4}-\d{2}-\d{2}(?:[T ]\d{1,2}:\d{2})?)\b/, (m) => parseWhen(m[1], tz)],
+    [/\b(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}(?:[ ,]+\d{1,2}[:.]\d{2}(?:\s*[ap]m)?)?)\b/i, (m) => parseWhen(m[1].replace(/\s*[ap]m$/i, ''), tz)],
+    [/\b(\d{1,2}[- ](?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?:[- ,]+(?:\d{4}|\d{2}(?![:.]\d)))?(?:[ ,]+\d{1,2}[:.]\d{2}(?:\s*[ap]m)?)?)\b/i, (m) => {
+      const p = /(\d{1,2})[- ]([a-z]{3})[a-z]*(?:[- ,]+(\d{4}|\d{2}(?![:.]\d)))?(?:[ ,]+(\d{1,2})[:.](\d{2}))?/i.exec(m[1])!;
+      const hh = p[4] ? +p[4] + (/pm/i.test(m[1]) && +p[4] < 12 ? 12 : 0) : 0;
+      const mi = p[5] ? +p[5] : 0;
+      if (p[3]) return parseWhen(`${p[1]}-${p[2]}-${p[3].length === 2 ? 2000 + +p[3] : p[3]} ${String(hh).padStart(2, '0')}:${String(mi).padStart(2, '0')}`, tz);
+      // no year: the most recent occurrence of that day, so a status sent in January about December reads right
+      const y = new Date(now).getUTCFullYear();
+      let at = parseWhen(`${p[1]}-${p[2]}-${y} ${String(hh).padStart(2, '0')}:${String(mi).padStart(2, '0')}`, tz);
+      if (at != null && at > now + 36 * 3600_000) at = parseWhen(`${p[1]}-${p[2]}-${y - 1} ${String(hh).padStart(2, '0')}:${String(mi).padStart(2, '0')}`, tz);
+      return at;
+    }],
+    [/\b((?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{1,2}(?:,? \d{4})?(?:[ ,]+\d{1,2}[:.]\d{2}(?:\s*[ap]m)?)?)\b/i, (m) => {
+      const p = /([a-z]{3})[a-z]* (\d{1,2})(?:,? (\d{4}))?(?:[ ,]+(\d{1,2})[:.](\d{2}))?/i.exec(m[1])!;
+      const hh = p[4] ? +p[4] + (/pm/i.test(m[1]) && +p[4] < 12 ? 12 : 0) : 0;
+      const y = p[3] ? +p[3] : new Date(now).getUTCFullYear();
+      let at = parseWhen(`${p[2]}-${p[1]}-${y} ${String(hh).padStart(2, '0')}:${String(p[5] ? +p[5] : 0).padStart(2, '0')}`, tz);
+      if (!p[3] && at != null && at > now + 36 * 3600_000) at = parseWhen(`${p[2]}-${p[1]}-${y - 1} ${String(hh).padStart(2, '0')}:${String(p[5] ? +p[5] : 0).padStart(2, '0')}`, tz);
+      return at;
+    }],
+  ];
+  let best: { at: number; raw: string; index: number } | undefined;
+  for (const [re, fn] of pats) {
+    const m = re.exec(text);
+    if (!m) continue;
+    const at = fn(m);
+    if (at != null && (!best || m.index < best.index)) best = { at, raw: m[1], index: m.index };
+  }
+  return best;
+}
+
+/** The known place a status sentence names: the phrase after at/in/from/to first, else a unique place in the text. */
+function statusPlace(text: string): { location?: string; raw?: string; unknown?: string } {
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const hits = new Map<string, { raw: string; index: number; len: number }>();
+  for (const l of LOCATIONS) {
+    for (const name of [l.name.replace(/\s*\(.*\)/, ''), l.code]) {
+      if (!name || name.length < 3) continue;
+      const m = new RegExp(`\\b${esc(name)}\\b`, 'i').exec(text);
+      if (m && (!hits.has(l.id) || name.length > hits.get(l.id)!.len)) hits.set(l.id, { raw: m[0], index: m.index, len: name.length });
+    }
+  }
+  // aliases resolveLocation knows (Nhava Sheva, Bhiwandi, JNPT…) when no location name matched
+  const phrase = /\b(?:at|in|from|to)\s+([A-Z][A-Za-z]+(?: [A-Z][A-Za-z]+){0,3})/.exec(text);
+  if (phrase) {
+    const loc = resolveLocation(phrase[1]);
+    if (loc) return { location: loc, raw: phrase[1] };
+  }
+  if (hits.size === 1) {
+    const [id, h] = [...hits][0];
+    return { location: id, raw: h.raw };
+  }
+  if (hits.size > 1) {
+    // several places named: only the one the sentence puts the event at, else none rather than a guess
+    const near = phrase ? [...hits].find(([, h]) => Math.abs(h.index - phrase.index) < 40) : undefined;
+    if (near) return { location: near[0], raw: near[1].raw };
+    return {};
+  }
+  return phrase ? { unknown: phrase[1] } : {};
+}
+
+/** Reads a plain carrier status sentence into a milestone, or undefined when it is not one (#530). */
+export function parseStatus(text: string, refs: Partial<Record<RefType, string>>, now = Date.now()): StatusReading | undefined {
+  if (STATUS_INSTRUCTION.test(text)) return undefined;
+  // cut a quoted older message: everything from its header down is not this message's news
+  const cut = text.search(/^\s*(?:>|On .{0,80}wrote:|-{2,}\s*Original Message|From:.*\nSent:)/im);
+  const body = cut > 0 ? text.slice(0, cut) : text;
+  const segments = body.split(/\n|(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
+  const found = new Map<MilestoneCode, { raw: string; segment: string }>();
+  for (const seg of segments) {
+    if (STATUS_GUARD.test(seg)) continue;
+    for (const [re, code] of STATUS_EVENTS) {
+      const m = re.exec(seg);
+      if (m && !found.has(code)) found.set(code, { raw: m[0], segment: seg });
+    }
+  }
+  if (found.size !== 1) return undefined; // no event, or several different events: ambiguous, leave it to a person
+  const refType = (['container', 'mbl', 'mawb', 'lr', 'hbl', 'po'] as RefType[]).find((t) => refs[t]);
+  if (!refType) return undefined; // an event with nothing to attach it to
+  const [code, hit] = [...found][0];
+  const segPlace = statusPlace(hit.segment);
+  const place = segPlace.location || segPlace.unknown ? segPlace : statusPlace(body);
+  const tz = place.location ? LOC[place.location].tz : 'Asia/Kolkata';
+  const whenHit = statusWhen(hit.segment, tz, now) ?? statusWhen(body, tz, now);
+  const warnings: string[] = [];
+  if (place.unknown) warnings.push(`the place “${place.unknown}” is not a known location`);
+  if (!whenHit) warnings.push('no date or time in the message');
+  let confidence = 0.7;
+  if (refs.container && containerValid(refs.container)) confidence += 0.1;
+  if (place.location) confidence += 0.05;
+  if (whenHit) confidence += 0.05;
+  if (place.unknown) confidence -= 0.35; // an unknown place leaves it unticked for a person to place
+  return {
+    code,
+    rawCode: hit.raw,
+    at: whenHit?.at,
+    rawAt: whenHit?.raw,
+    location: place.location,
+    rawLocation: place.raw ?? place.unknown,
+    refs,
+    confidence: Math.round(Math.min(0.9, confidence) * 100) / 100,
+    evidence: hit.segment.slice(0, 200),
+    warnings,
+  };
+}
+
 const MILESTONE: Partial<Record<ReadKind, { key: ReadKey; code: MilestoneCode; at: ReadKey[] }>> = {
   BL: { key: 'onBoardDate', code: 'LOADED', at: ['pol'] },
   CUSTOMS: { key: 'clearedAt', code: 'CUSTOMS_CLEARED', at: ['port', 'pod'] },
@@ -432,13 +593,46 @@ const MILESTONE: Partial<Record<ReadKind, { key: ReadKey; code: MilestoneCode; a
  *  document: with none, the candidate carries no time and the inbox will not post it (rule 7). */
 export function candidatesOf(r: Reading): Candidate[] {
   const m = MILESTONE[r.kind];
-  if (!m) return [];
+  const statusCandidate = (): Candidate[] => {
+    const s = r.status;
+    if (!s) return [];
+    const refType = (['container', 'mbl', 'mawb', 'lr', 'hbl', 'po'] as RefType[]).find((t) => s.refs[t]);
+    return [
+      {
+        row: 1,
+        refs: s.refs,
+        refType,
+        ref: refType ? s.refs[refType] : undefined,
+        code: s.code,
+        rawCode: s.rawCode,
+        classifier: 'ACT',
+        at: s.at,
+        rawAt: s.rawAt,
+        location: s.location,
+        rawLocation: s.rawLocation,
+        pod: s.code === 'DELIVERED' ? true : undefined,
+        confidence: s.confidence,
+        evidence: s.evidence,
+        include: s.at != null && s.confidence >= SURE,
+        errors: [],
+        warnings: s.warnings,
+      },
+    ];
+  };
+  if (!m) return statusCandidate();
   const f = fieldOf(r, m.key);
   const refs = referencesOf(r);
   const placeRaw = m.at.map((k) => fieldOf(r, k)?.value).find(Boolean);
   const loc = placeRaw ? resolveLocation(placeRaw) : undefined;
   const at = f ? when(f.value, loc ? LOC[loc].tz : 'Asia/Kolkata') : undefined;
+  // a status sentence that merely looks like a POD/BL ("Delivered at Bhiwandi DC on 21 Dec") has no
+  // labelled date field; the sentence reading is the milestone then (#530)
+  if (at == null && r.status) return statusCandidate();
+  if (at == null && r.statusBlocked) return [];
+  // "not delivered" / "delivery attempted" is not a delivery, however the date field read (#530)
+  if (f && STATUS_GUARD.test(f.evidence)) return [];
   const refType = (['container', 'mbl', 'mawb', 'lr', 'hbl', 'po'] as RefType[]).find((t) => refs[t]);
+  if (!refType) return statusCandidate(); // nothing to attach the milestone to
   const conf = f?.confidence ?? 0;
   return [
     {
