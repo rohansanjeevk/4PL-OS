@@ -11,6 +11,8 @@ import { creationEvent, dueEvents, makePlan, silentWindow } from './sim';
 import { evtId, hash, H, D } from './ids';
 import { CLIENT_SENSOR_LIMITS, SAMPLE_LIMITS, cleanLimits, readingsId, sampleReadings, type SensorLimits } from './sensors';
 import { CLIENT, CLIENTS, LOC, PARTIES, PARTY } from './ref';
+import { aiBlock, projectAiSettings } from './aipolicy';
+import { setAiBlock } from './ai';
 import { toEvents, type Candidate, type StagingItem } from './intake';
 import type { MilestoneCode } from './types';
 import { buildEquipment, oneClient, nextToTender, projectOrders, scorecards, simResponse, tenderEvent, type Equipment, type LoadState, type Order, type OrderState, type Ranked, type Scorecard, type TenderState } from './orders';
@@ -688,6 +690,13 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     }
     return m;
   }, [baseShipments, evoOut, etaMod, learnedActive, learnedEta]);
+  // AI off for a client (#487): every call to Claude passes the guard in ai.ts, which holds back a prompt carrying
+  // the data of a client whose AI an admin switched off (kernel/aipolicy.ts)
+  const aiSettings = useMemo(() => projectAiSettings(events), [events]);
+  useEffect(() => {
+    setAiBlock(aiBlock(aiSettings, [...baseShipments.values(), ...archived.values()], (id) => CLIENT[id]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aiSettings, events.length, archived, customRef]);
   const list = useMemo(() => [...shipments.values()].sort((a, b) => a.plannedEta - b.plannedEta), [shipments]);
   // ---- network sensing: triggered world events, the network panel, and the disruption radar ----
   const overlays = useMemo(() => {
