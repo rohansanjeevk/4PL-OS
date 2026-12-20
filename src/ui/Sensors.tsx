@@ -1,10 +1,11 @@
 // Cargo sensor screens (#197): the readings on a shipment with the limits they are judged against, the limits a
 // person sets for a shipment or a client, and the readings beside a claim. The judging is in kernel/sensors.ts.
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT_SENSOR_LIMITS, SAMPLE_LIMITS, describe, legAt, limitsOf } from '@/kernel/sensors';
 import { EMPTY_FORM, formOf, limitsFromForm, limitsText, sensorView, thin, type LimitsForm, type MeasureSeries, type SensorView } from '@/kernel/sensorview';
 import { allowsEvent } from '@/kernel/roles';
+import { deviceErrors, linkWords, type LinkedDevice } from '@/kernel/sensorlinks';
 import { CLIENT, CLIENTS } from '@/kernel/ref';
 import type { ShipmentState } from '@/kernel/types';
 import { Btn, cx } from './bits';
@@ -163,7 +164,9 @@ export function ShipmentSensors({ s, live, now }: { s: ShipmentState; live: bool
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const canSet = live && k.canWrite && k.can('SENSOR_LIMITS_SET');
   const hasOwn = !!own && own.type === 'SENSOR_LIMITS_SET' && !!own.limits;
-  if (!v && !hasOwn && !clientLimits && !canSet) return null;
+  // the database links a device to a live-workspace shipment only (link_sensor), so the sandbox offers no link
+  const canLink = live && k.canWrite && !!k.sensors && k.workspace === 'live';
+  if (!v && !hasOwn && !clientLimits && !canSet && !canLink) return null;
   const run = async (fn: () => Promise<void>, ok: string) => {
     try {
       await fn();
@@ -243,7 +246,72 @@ export function ShipmentSensors({ s, live, now }: { s: ShipmentState; live: bool
           {msg.t}
         </p>
       )}
+      {canLink && <Trackers shipmentId={s.id} />}
     </section>
+  );
+}
+
+/** Trackers travelling with a live shipment (#239): link one, move one here from another shipment, or stop one. Standalone, signed in. */
+function Trackers({ shipmentId }: { shipmentId: string }) {
+  const k = useKernel();
+  const api = k.sensors;
+  const [all, setAll] = useState<LinkedDevice[]>([]);
+  const [device, setDevice] = useState('');
+  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const load = useCallback(async () => {
+    if (!api) return;
+    try {
+      setAll(await api.devices());
+    } catch (e) {
+      setMsg({ ok: false, t: e instanceof Error ? e.message : String(e) });
+    }
+  }, [api]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  if (!api) return null;
+  const here = all.filter((d) => d.shipmentId === shipmentId);
+  const act = async (fn: () => Promise<void>, ok: string) => {
+    try {
+      await fn();
+      setMsg({ ok: true, t: ok });
+      await load();
+    } catch (e) {
+      setMsg({ ok: false, t: e instanceof Error ? e.message : String(e) });
+    }
+  };
+  const errs = device.trim() ? deviceErrors(device) : [];
+  return (
+    <div className="mt-3 border-t border-line2 pt-2" data-testid="sensor-trackers">
+      <div className="text-[12.5px] font-medium">Trackers on this shipment</div>
+      {here.length ? (
+        <ul className="mt-1 text-[12.5px]">
+          {here.map((d) => (
+            <li key={d.deviceId} className="flex items-center gap-2 py-0.5">
+              <span>{d.deviceId}</span>
+              <span className="text-[12px] text-muted">linked {abs(d.linkedAt)}</span>
+              <Btn kind="line" onClick={() => act(() => api.unlink(d.deviceId), `${d.deviceId} stopped: its later readings go to Intake until it is linked again.`)}>
+                Stop
+              </Btn>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-[12px] text-muted">No tracker linked. Readings from a tracker linked to nothing wait in Intake.</p>
+      )}
+      <div className="mt-1 flex flex-wrap items-center gap-2">
+        <input aria-label="Device id" className="h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]" value={device} maxLength={80} placeholder="Device id" onChange={(e) => setDevice(e.target.value)} />
+        <Btn kind="solid" disabled={!device.trim() || errs.length > 0} onClick={() => act(() => api.link(device, shipmentId), linkWords(device, shipmentId, all).replace('will be recorded', 'are now recorded')).then(() => setDevice(''))}>
+          Link tracker
+        </Btn>
+        {device.trim() && <span className="text-[12px] text-muted">{errs.length ? errs[0] : linkWords(device, shipmentId, all)}</span>}
+      </div>
+      {msg && (
+        <p role="status" className={cx('mt-1 text-[12px]', msg.ok ? 'text-muted' : 'text-red')}>
+          {msg.t}
+        </p>
+      )}
+    </div>
   );
 }
 
