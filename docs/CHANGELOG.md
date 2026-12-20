@@ -5,6 +5,9 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## Weather forecasts from Open-Meteo (#425, 2026-12-20, code)
 
 The scheduled worker fetches rain forecasts from Open-Meteo every 3 hours for each team's sites, ports and road legs in flight (one point per 0.2 degree cell, at most 250 a fetch and 2,000 a day for all teams together) and turns days of heavy rain into weather warnings: 64.5, 115.6 and 204.5 mm a day give yellow, orange and red, thresholds an admin can change. They are marked as forecasts, not official warnings, and credited "Weather data by Open-Meteo.com" with a link on the Radar, the lanes and the stress test. A later forecast updates the same warning and withdraws it if the rain drops below the threshold. An admin can switch the source off or record commercial use, which stops it: the free plan is for non-commercial use only. A limit answer or the cap stops the pass with a note, never the run. New admin-only events `WEATHER_FEED_SET` and `WEATHER_FEED_RUN`, with a migration. Needs the migration applied and a worker redeploy.
+## Worker reads events in smaller pages, with one retry (#573, 2026-12-20, code)
+
+The scheduled worker failed about one run in twenty with "events 500": it read the events collection in pages of 1,000 documents (about 6 MB), which could run past the database API's statement timeout. It now reads 200 at a time and tries a page once more after a server error; a client error, or a second failure, still stops the run and is recorded. Takes effect on the next worker deploy (`pnpm deploy:worker`).
 
 ## Domestic Indian road claim reminders (#466)
 

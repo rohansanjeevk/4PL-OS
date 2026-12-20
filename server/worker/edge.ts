@@ -75,6 +75,12 @@ export function gdeltFrom(env: WorkerEnv): GdeltOptions {
 
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 
+/** Documents per read of a collection, and the wait before trying a page again after a server error (#573). */
+export const DOCS_PAGE = 200;
+export let RETRY_MS = 1000;
+/** For tests only. */
+export const setRetryMs = (ms: number) => (RETRY_MS = ms);
+
 export function restStore(env: Env): WorkerStore {
   const ok = async (r: Response, what: string) => {
     if (!r.ok && r.status !== 206) throw new Error(`${what} ${r.status}`);
@@ -87,12 +93,17 @@ export function restStore(env: Env): WorkerStore {
     },
     async docs(teamId, collection) {
       const out: RawDoc[] = [];
-      const page = 1000;
+      // event documents run to several KB each, so a page of 1,000 could reach the database API's statement
+      // timeout and come back as a 500 (#573): read smaller pages, and try a page once more after a server error
+      const page = DOCS_PAGE;
       for (let from = 0; ; from += page) {
-        const r = await ok(
-          await supa(env, `/rest/v1/docs?select=id,data&collection=eq.${collection}&team_id=eq.${encodeURIComponent(teamId)}&order=id`, { headers: { range: `${from}-${from + page - 1}`, 'range-unit': 'items' } }),
-          collection,
-        );
+        const get = () => supa(env, `/rest/v1/docs?select=id,data&collection=eq.${collection}&team_id=eq.${encodeURIComponent(teamId)}&order=id`, { headers: { range: `${from}-${from + page - 1}`, 'range-unit': 'items' } });
+        let res = await get();
+        if (res.status >= 500) {
+          await new Promise((done) => setTimeout(done, RETRY_MS));
+          res = await get();
+        }
+        const r = await ok(res, collection);
         const rows = (await r.json()) as RawDoc[];
         out.push(...rows);
         if (rows.length < page) return out;
