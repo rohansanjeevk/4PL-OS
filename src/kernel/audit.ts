@@ -389,7 +389,6 @@ const TOL: Record<ChargeCode, { pct: number; absInr: number }> = {
   TOLL: { pct: 0.05, absInr: 200 },
 };
 
-
 export function projectAudit(events: KernelEvent[], shipments: Map<string, ShipmentState>, loads: Map<string, LoadState>, gates?: Map<string, Gate>) {
   const cards = new Map<string, CardState>();
   const fx: { ccy: Ccy; rate: number; date: number; by: string; at: number }[] = [];
