@@ -68,6 +68,17 @@ export interface Backend {
     list: (tenderIds: string[]) => Promise<import('./tenderlink').TenderLinkRow[]>;
     url: (token: string) => string;
   };
+  /** Optional: cargo sensor keys and device links (#239), for the Supabase provider only. Keys: admins only, the key
+   * returned once by `createKey`. Devices: contributors and admins link a device to a live shipment (linking again moves it). */
+  sensors?: {
+    listKeys: () => Promise<import('./sensorlinks').SensorKey[]>;
+    createKey: (name: string) => Promise<string>;
+    revokeKey: (id: string) => Promise<void>;
+    devices: (shipmentId?: string) => Promise<import('./sensorlinks').LinkedDevice[]>;
+    link: (device: string, shipmentId: string) => Promise<void>;
+    unlink: (device: string) => Promise<void>;
+    ingestUrl: () => string | null;
+  };
   /** Optional: consignee tracking links (#382), for the Supabase provider only (contributors and admins, or the
    * shipment's own client in the portal). `create` returns the token once; `list` never gives a token back. */
   trackingLinks?: {

@@ -29,6 +29,8 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #239 (agent team): **new `Backend['sensors']` / `KernelApi.sensors`** (Supabase only): `listKeys`, `createKey(name)` (key returned once), `revokeKey(id)`, `devices(shipmentId?)`, `link(device, shipmentId)`, `unlink(device)`, `ingestUrl()`, over the existing `…_sensors.sql` functions. Helpers in `kernel/sensorlinks.ts`. Screens: Sim & data → Cargo sensor keys (admins), and Trackers on this shipment in the shipment's Cargo sensors section (contributors, live workspace). No migration; the client-scope `SENSOR_LIMITS_SET` rule was already in `…_access_rules.sql` and `accessrules.test.ts`.
+
 - #466 (Codex) adds optional `Limits.indianRoad`, `Limits.bookingNoticeDays` and derived `ClaimState.bookingNoticeDue`; `limitsForLeg` selects known Indian domestic legs. Rule 12(6) and section 16 reminders use actual handover and actual booking only. No event or KernelApi change.
 
 - #548 (artifact session): road files per region (`scripts/road-regions.json`, `kernel/roadregions.ts` `regionOf`, `roads.ts` `loadRoads(regionId)` and `roadsFor(place)`); new regions are placeholders until built with `scripts/gen-roads.sh <id>`. `planTrips` gained an optional `estimatedNote` argument after `routedNote`.
@@ -456,6 +458,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-20 · agent team** – #239 cargo sensor screens in the standalone app (keys for admins, linking trackers on live shipments). No migration.
 - **2026-12-20 · code** – #573: the worker's "events 500" failures (5 of 99 runs in a day) came from 1,000-document pages of events hitting the database API's statement timeout. Pages are now 200 documents with one retry after a server error (`server/worker/edge.ts`, `tests/logic/workerpagestest.ts`). **Needs a worker redeploy** (`pnpm deploy:worker`) by whoever deploys; until then the hosted worker keeps the old reads.
 - **2026-12-20 · code** – Two more free-model testing jobs: weekly format mining (`format-mining.yml`, Sundays 02:17 UTC, 200 requests; files headers and fields the importers miss as an `enhancement` issue) and after-merge checks (`after-merge.yml`, each push to `main`, 50 requests; only the AI suites for the readers a merge touched, compared with the scorecard history; a `bug` issue when something must-hold fails or drops well below recent nights). All jobs, the nightly one included, read OpenRouter's count of today's free requests and stay under 500 together (`tests/program/budget.ts`), skipping rather than failing past that. **Builders:** a new AI suite in `tests/program/aisuites.ts` needs a line in the reader map in `tests/program/merge.ts` (`freejobstest` fails until it has one).
 - **2026-12-20 · artifact** – #567 recovery detectors and the Findings tab. See the contract note above.
