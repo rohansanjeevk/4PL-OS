@@ -29,6 +29,8 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #569 part 2 (agent team): **new event `GAINSHARE_STATEMENT_SHARED {clientId, month, statement}`** (in `RecoveryEvent`, `kernel/recovery.ts`; admin-only, in `ADMIN_ONLY`), written by `shareStatementEvent(st, isAdmin)` with key `shareStatementKey(clientId, month, version)`; `statement` is `clientStatement(st)` (new type `ClientStatement`); refused when simulated or with no terms. `sharedStatements(events, clientId)` gives the latest version per month. It joins `PORTAL_EVENT_TYPES`. **Migration `20261220030000_gainshare_portal.sql`** (not applied; database session): adds the type to `admin_event_types`, and redefines `client_safe` (one new branch, named fields only, simulated dropped) and `copy_client_events` (routes it by `clientId`). The client portal has a "Recovery statements" tab when any is shared; Recoveries → Gainshare statement → Client's copy has the share button (admin, live workspace).
+
 - #569 part 1 (agent team): `GAINSHARE_TERMS_SET` is now in `ADMIN_ONLY`; **migration `20261220020000_gainshare_admin_rule.sql`** adds it to `admin_event_types` (for the database session to apply).
 
 - #466 (Codex) adds optional `Limits.indianRoad`, `Limits.bookingNoticeDays` and derived `ClaimState.bookingNoticeDue`; `limitsForLeg` selects known Indian domestic legs. Rule 12(6) and section 16 reminders use actual handover and actual booking only. No event or KernelApi change.
@@ -458,6 +460,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-20 · agent team** – #569 part 2: gainshare statement shared with the client portal (new event, migration `20261220030000_gainshare_portal.sql`, not applied). See the contract note above.
 - **2026-12-20 · agent team** – #569 part 1: gainshare terms admin-only in the database (migration `20261220020000_gainshare_admin_rule.sql`, not applied). Part 2 (statement in the client portal) follows.
 - **2026-12-20 · code** – Two more free-model testing jobs: weekly format mining (`format-mining.yml`, Sundays 02:17 UTC, 200 requests; files headers and fields the importers miss as an `enhancement` issue) and after-merge checks (`after-merge.yml`, each push to `main`, 50 requests; only the AI suites for the readers a merge touched, compared with the scorecard history; a `bug` issue when something must-hold fails or drops well below recent nights). All jobs, the nightly one included, read OpenRouter's count of today's free requests and stay under 500 together (`tests/program/budget.ts`), skipping rather than failing past that. **Builders:** a new AI suite in `tests/program/aisuites.ts` needs a line in the reader map in `tests/program/merge.ts` (`freejobstest` fails until it has one).
 - **2026-12-20 · artifact** – #567 recovery detectors and the Findings tab. See the contract note above.
