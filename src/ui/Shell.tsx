@@ -44,6 +44,7 @@ import { InboxBell } from "./InboxBell";
 import { requestPlan } from "@/kernel/inbox";
 import { isBreached } from "@/kernel/rules";
 import { shown } from "@/kernel/teamkind";
+import { groupedCount } from "@/kernel/excgroups";
 
 export type Route =
   | "tower"
@@ -98,6 +99,9 @@ interface UiApi {
   setShipFilter: (f: UiApi["shipFilter"]) => void;
   excSel: string | null;
   setExcSel: (id: string | null) => void;
+  /** the radar incident to show when the Radar screen opens (#510) */
+  radarSel: string | null;
+  setRadarSel: (id: string | null) => void;
   newShipment: () => void;
   /** the Academy lesson open in the lesson bar (#542), kept in this browser */
   lesson: string | null;
@@ -299,6 +303,7 @@ export function Shell() {
   const [help, setHelp] = useState(false);
   const [shipFilter, setShipFilter] = useState<UiApi["shipFilter"]>({});
   const [excSel, setExcSel] = useState<string | null>(null);
+  const [radarSel, setRadarSel] = useState<string | null>(null);
   const gPending = useRef(0);
 
   const go = (r: Route) => {
@@ -361,9 +366,12 @@ export function Shell() {
     return () => window.removeEventListener("keydown", onKey);
   }, [help, k.teamKind]);
 
-  const openCount = k.exceptions.filter(
-    (x) => x.state === "open" || x.state === "acknowledged",
-  ).length;
+  // the badge counts rows in the Exceptions list: one radar warning counts once (#510)
+  const openCount = groupedCount(
+    k.exceptions.filter(
+      (x) => x.state === "open" || x.state === "acknowledged",
+    ),
+  );
   const breached = k.exceptions.filter((x) => isBreached(x, k.now)).length;
   const ev = useEvolution();
   const evoPending = [...k.evo.modules.values()].filter(
@@ -397,6 +405,8 @@ export function Shell() {
     setShipFilter,
     excSel,
     setExcSel,
+    radarSel,
+    setRadarSel,
     newShipment: () => setCreating(true),
     lesson,
     openLesson,

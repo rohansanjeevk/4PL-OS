@@ -277,6 +277,9 @@ export interface ExceptionState {
   detail: string;
   severity: Severity;
   legSeq: number;
+  /** the radar incident that raised this exception (inc:carrier:…, inc:port:…, inc:road:…), when one did;
+   *  derived with the exception, never stored — it only groups the list (#510) */
+  incidentId?: string;
   openedAt: number;
   clockSource?: { ack: 'contract' | 'tier'; resolve: 'contract' | 'tier' };
   ackDueAt: number;

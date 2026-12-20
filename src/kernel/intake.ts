@@ -404,7 +404,15 @@ export function resolve(c: Candidate, idx: Map<string, string>, ships: Map<strin
     else {
       out.legSeq = leg.seq;
       const m = leg.milestones.find((x) => x.code === out.code)!;
-      if (!out.location) out.location = m.locationId;
+      if (!out.location) {
+        out.location = m.locationId;
+        // A place the sender named but the OS cannot place must not pass silently
+        // as the planned place (#482): warn, so the checker can teach the alias.
+        if (out.rawLocation?.trim() && !resolveLocation(out.rawLocation)) {
+          const w = `Place "${out.rawLocation.trim()}" not recognised; the planned place (${LOC[m.locationId]?.name ?? m.locationId}) is used`;
+          if (!out.warnings.includes(w)) out.warnings.push(w);
+        }
+      }
       if (out.classifier === 'ACT' && m.act != null && out.at != null) {
         const d = Math.abs(m.act - out.at) / 3600_000;
         out.warnings.push(d < 1 ? 'Already reported (same time)' : `Already reported ${d.toFixed(0)}h apart; posting overrides it`);
@@ -412,6 +420,8 @@ export function resolve(c: Candidate, idx: Map<string, string>, ships: Map<strin
       if (out.at != null && out.classifier === 'ACT' && out.at > Date.now() + 2 * 3600_000) out.errors.push('Actual time is in the future');
     }
   }
+  if (!out.location && out.rawLocation?.trim() && !resolveLocation(out.rawLocation) && !out.warnings.some((w) => w.startsWith('Place "')))
+    out.warnings.push(`Place "${out.rawLocation.trim()}" not recognised`);
   if (out.confidence != null && out.confidence < 0.6) out.warnings.push(`Low confidence (${Math.round(out.confidence * 100)}%)`);
   return out;
 }
