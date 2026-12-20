@@ -13,7 +13,7 @@
 // optional: GDELT_GCP_PROJECT (the project billed, default the key's), GDELT_EVERY_HOURS (default 6),
 // GDELT_MAX_GB_PER_SCAN (default 2) and GDELT_MAX_GB_PER_MONTH (default 200, against BigQuery's free 1 TiB);
 // GDELT_SANDBOX=off stops the scan also watching each team's sandbox (the simulator's sample places, #532).
-import { callClaude, clean, failedUsage, logCall, maxCost, MODEL, parseJson, release, settle, supa, type AiRequest, type Env } from '../ai/handler';
+import { callClaude, clean, failedUsage, logCall, maxCost, modelFor, parseJson, release, settle, supa, type AiRequest, type Env } from '../ai/handler';
 import type { KernelEvent } from '../../src/kernel/types';
 import { eventDocId } from '../../src/kernel/work';
 import type { RawDoc } from '../../src/kernel/store';
@@ -160,10 +160,10 @@ async function unattendedSpentToday(env: Env, teamId: string, now: Date): Promis
 export function unattendedAsk(env: WorkerEnv, teamId: string): Ask | null {
   if (!env.ANTHROPIC_API_KEY) return null;
   const limit = Math.round(Number(env.WORKER_DAILY_BUDGET_USD ?? '5') * 1e6);
-  const model = env.AI_MODEL ?? MODEL;
+  const model = modelFor(env, 'default');
   return async (prompt, signal) => {
     const req: AiRequest = { kind: 'json', prompt, tier: 'default', maxTokens: 8000, images: [] };
-    const id = await logCall(env, { team_id: teamId, user_id: null, unattended: true, kind: 'json', tier: 'default', model, prompt_chars: prompt.length, images: 0, status: 'reserved', cost_micro_usd: maxCost(req) });
+    const id = await logCall(env, { team_id: teamId, user_id: null, unattended: true, kind: 'json', tier: 'default', model, prompt_chars: prompt.length, images: 0, status: 'reserved', cost_micro_usd: maxCost(req, model) });
     if ((await unattendedSpentToday(env, teamId, new Date())) > limit) {
       await release(env, id);
       throw new Error('budget_exceeded');
