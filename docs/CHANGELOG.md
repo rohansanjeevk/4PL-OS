@@ -2,6 +2,14 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Damage on the driver's photos (#187, part 1)
+
+- Under each photo the driver sends through the delivery link, a person records "Damage seen" (with an optional
+  note) or "No damage". The latest decision counts.
+- Confirmed damage opens a high-severity damage exception on the shipment, with a playbook. A claim opened from it
+  defaults to a damage claim, and the claim's evidence lists each driver photo on the leg with its decision.
+- Nothing is judged by code. Part 2 adds Claude's suggestion, which will only wait for a person, and photos at pickup.
+
 ## Gainshare statement in the client portal (#569, part 2)
 
 An admin can share a month's gainshare statement with the client from Recoveries (the client's copy: recoveries from carriers and the fee, nothing internal). The client sees it under "Recovery statements" in the portal. Simulated statements, or months with no terms in force, cannot be shared, and the database copies only named fields to the client. Needs migration `20261220030000_gainshare_portal.sql`.

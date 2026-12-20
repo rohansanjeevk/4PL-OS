@@ -125,7 +125,7 @@ otherwise.
 | GST on invoices | GSTIN checks, CGST and SGST or IGST by place of supply, SAC codes, reverse charge on road freight, credit notes that follow their invoice, input tax on carrier invoices |
 | Accounting export | Approved invoices, credit notes, carrier invoices and payment runs as Tally Prime vouchers or a journal file for any ERP, and a payment run as a bank upload file in your bank's column layout; ledger names set once by an admin; nothing is sent, and every file says whether it is simulated |
 | Month-end forecast and accruals | What the month will close at, and freight delivered but not yet invoiced |
-| Claims desk | Loss and damage claims against carriers, with Indian and international number grouping for amounts, evidence and separate notice and filing warnings sorted by the earliest outstanding deadline, including Indian road notice rules and clearly marked filing reminders |
+| Claims desk | Loss and damage claims against carriers, with Indian and international number grouping for amounts, evidence and separate notice and filing warnings sorted by the earliest outstanding deadline, including Indian road notice rules and clearly marked filing reminders; damage a person confirms on the driver's photo opens an exception and is listed in the claim's evidence |
 | Landed cost and duties | Freight, insurance, duty and tax per shipment and per unit; duty from the Indian customs tariff the team imports (Master data → Customs tariff), looked up at eight digits with the level used and the tariff's date shown, and exemption notifications applied only when the shipment claims them |
 | Cost to serve | What each client, lane, mode and carrier really earns |
 | Trip planning | Orders → Trips: a client's road orders from one site on a day put on as few trucks as make sense, in stop order and on the right truck type, against one truck per order; a person approves each trip as a load, its 3D plan loads the last stop first, and the trip sheet prints |
@@ -537,6 +537,9 @@ with nothing to install (`pod.html`, the `pod` Edge Function, `server/pod`, issu
   `pod: true`, only through the same rule as carrier tracking. An actual already known is never overwritten,
   and a time in the future or from before the link was made goes to the intake queue for a person. The client
   copy shows the delivery and the proof flag, never the photo, name or location.
+- **Damage** (#187): under each photo, a contributor records "Damage seen" (with a note) or "No damage"
+  (`DAMAGE_DECIDED`, the latest counts). Confirmed damage opens a `DAMAGE` exception, and a damage claim's
+  evidence lists the photos with their decisions. Nothing is judged automatically yet.
 - **One capture per link.** A retry of the same capture returns the stored record and writes nothing; a
   different capture is refused. Uploads never overwrite, and no upload URL is issued once the link is used.
 - **Weak signal:** a capture is kept on the phone until the server has it and sent again when the phone is

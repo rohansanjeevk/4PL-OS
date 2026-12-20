@@ -111,6 +111,7 @@ export type KernelEvent =
       promptVersion: string;
     })
   | (Base & import('./orders').OrderEvent)
+  | (Base & import('./damage').DamageEvent)
   | (Base & import('./audit').AuditEvent)
   | (Base & import('./surcharges').SurchargeEvent)
   | (Base & import('./weather').WeatherEvent)

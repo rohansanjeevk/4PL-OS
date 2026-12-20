@@ -13,6 +13,7 @@ import { conv } from './audit';
 import { receivedOf, linesOf } from './stock';
 import type { Ccy } from './orders';
 import { sensorEvidence } from './sensors';
+import { photoEvidence } from './damage';
 
 const H = 36e5,
   D = 864e5;
@@ -249,6 +250,8 @@ export function evidenceFor(s: ShipmentState, legSeq: number, kind: ClaimKind, c
       }
   }
   if (kind !== 'delay') out.push(...sensorEvidence(s, legSeq));
+  // the driver's photos on the leg, with what a person decided about damage (#187)
+  if (kind !== 'delay') for (const p of photoEvidence(s, legSeq)) out.push({ at: p.at, what: p.what });
   // labelled pieces scanned at each hand-over (#390)
   if (kind !== 'delay') for (const c of pieceCounts) out.push({ at: c.when, what: `Pieces scanned at ${c.at}: ${c.counted} of ${c.expected}${c.missing.length ? ` (${c.missing.length} missing)` : ', none missing'}` });
   for (const c of comments) out.push({ at: c.at, what: `Note on the exception: ${c.text}` });

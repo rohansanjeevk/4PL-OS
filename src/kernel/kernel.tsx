@@ -25,6 +25,7 @@ import { projectPay } from './payables';
 import { makeSeal } from './chain';
 import { docHits, projectDocs, type Doc, type Mismatch } from './docs';
 import { cartonHits, projectCounts } from './cartons';
+import { damageError, damageHits, projectDamage } from './damage';
 import { projectNotices, type NoticeRecord } from './client';
 import { applySla, type SlaChange, shipSla } from './sla';
 import { gatesFrom, passThroughLines, termsErrors, type DieselEntry, type DieselPrice, type Gate } from './surcharges';
@@ -235,6 +236,8 @@ export interface KernelApi {
   dnd: Box[];
   recordEmptyRelease: (shipmentId: string, legSeq: number, at: number) => Promise<void>;
   recordReturn: (shipmentId: string, legSeq: number, at: number) => Promise<void>;
+  /** a person's decision on whether a driver photo shows damage (#187); the latest one counts */
+  decideDamage: (shipmentId: string, captureId: string, damaged: boolean, note?: string) => Promise<void>;
   /** when the line released a container for collection (#567), from the delivery order or the terminal; the latest wins */
   recordRelease: (shipmentId: string, legSeq: number, at: number, ref?: string) => Promise<void>;
   /** cargo sensor limits (#197): a client's (stored under `_sensor`, admins) or one shipment's (on the shipment); null clears */
@@ -786,7 +789,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const lateness = useMemo(() => withContractPenalties(projectLateness(events), clientContracts), [events, clientContracts]);
   const rfqs = useMemo(() => projectRfqs(events), [events]);
   const exceptions = useMemo(
-    () => deriveExceptions(shipments, events, now, Infinity, [...(ruleMod && evoOut.ruleId === ruleMod.id ? evoOut.rules : []), ...radarHits, ...dndHits(dndBoxes, now), ...docHits(shipments, docsP), ...cartonHits(shipments, pieceCounts), ...supplyHits]),
+    () => deriveExceptions(shipments, events, now, Infinity, [...(ruleMod && evoOut.ruleId === ruleMod.id ? evoOut.rules : []), ...radarHits, ...dndHits(dndBoxes, now), ...docHits(shipments, docsP), ...cartonHits(shipments, pieceCounts), ...damageHits(shipments, projectDamage(events)), ...supplyHits]),
     [shipments, events, now, evoOut, ruleMod, radarHits, dndBoxes, docsP, pieceCounts, supplyHits],
   );
   const accrualRows = useMemo(() => accruals(shipments, audit.contractFor, audit.invoices), [shipments, audit]);
@@ -1201,6 +1204,16 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const t = Date.now();
     if (!Number.isFinite(at) || at > t) throw new Error('Enter the actual empty release time.');
     return writeEvent({ id: evtId('manual', shipmentId, 'EMPTY_RELEASED', legSeq), aggregateId: shipmentId, shipmentId, type: 'CONTAINER_EMPTY_RELEASED', legSeq, at, occurredAt: at, recordedAt: t, source: 'manual', actor: me });
+  };
+  const decideDamage = async (shipmentId: string, captureId: string, damaged: boolean, note?: string) => {
+    const s = shipments.get(shipmentId);
+    if (!s) throw new Error('No such shipment.');
+    const text = note?.trim() || undefined;
+    const err = damageError(s, captureId, text);
+    if (err) throw new Error(err);
+    const cap = s.events.find((e) => e.type === 'POD_CAPTURED' && e.captureId === captureId) as Extract<KernelEvent, { type: 'POD_CAPTURED' }>;
+    const t = Date.now();
+    await writeEvent({ id: evtId('manual', shipmentId, 'DAMAGE', captureId, t), aggregateId: shipmentId, shipmentId, type: 'DAMAGE_DECIDED', captureId, legSeq: cap.legSeq, damaged, ...(text ? { note: text } : {}), occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
   };
   const recordReturn = (shipmentId: string, legSeq: number, at: number) => {
     const t = Date.now();
@@ -2047,6 +2060,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     dnd: dndBoxes,
     recordEmptyRelease,
     recordReturn,
+    decideDamage,
     recordRelease,
     setSensorLimits,
     simSensors,
