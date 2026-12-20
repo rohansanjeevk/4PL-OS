@@ -255,10 +255,18 @@ export function mismatches(s: ShipmentState, docs: Doc[], decisions: Map<string,
     // the client is the shipper on exports and the consignee on imports: a mismatch only if neither names it
     if (client && (f.shipper || f.consignee) && ![f.shipper, f.consignee].some((x) => x && sameParty(x.value, client))) add(d, f.consignee ? 'consignee' : 'shipper', (f.consignee ?? f.shipper)!.value, `${client} (the client)`);
     if (d.kind === 'BL' || d.kind === 'AWB') {
-      const pl = f.pol ? placeOf(f.pol.value) : undefined;
-      if (f.pol && pl && pl !== ports.from) add(d, 'pol', f.pol.value, LOC[ports.from]?.name ?? ports.from);
-      const pd = f.pod ? placeOf(f.pod.value) : undefined;
-      if (f.pod && pd && pd !== ports.to) add(d, 'pod', f.pod.value, LOC[ports.to]?.name ?? ports.to);
+      // A named port or airport the OS does not know is a difference to settle, not a
+      // pass (#480): every planted port difference the synthetic test missed was a
+      // place not on record. Only a field that actually names a place is flagged.
+      const port = (field: 'pol' | 'pod', booked: string) => {
+        const v = f[field]?.value.trim();
+        if (!v || !/[a-z]/i.test(v)) return;
+        const found = placeOf(v);
+        if (found && found !== booked) add(d, field, v, LOC[booked]?.name ?? booked);
+        else if (!found) add(d, field, `${v} (not a place on record)`, LOC[booked]?.name ?? booked);
+      };
+      port('pol', ports.from);
+      port('pod', ports.to);
     }
     for (const k of ['MBL', 'HBL', 'MAWB', 'HAWB', 'Container', 'PO'] as const) {
       const b = s.plan.refs[k];
