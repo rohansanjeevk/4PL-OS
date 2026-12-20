@@ -17,7 +17,7 @@ import { Def } from './Explore';
 export const shortDay = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 export const gapText = (d: number) => (Math.abs(d) < 0.005 ? 'at market' : `${(Math.abs(d) * 100).toFixed(1)}% ${d > 0 ? 'above' : 'below'} market`);
 export const unitText = (f: Pick<MarketFigure, 'unit' | 'truck'>) => (f.unit === 'index' ? 'index' : `per ${f.unit}${f.truck ? ` (${f.truck})` : ''}`);
-const viaText = (f: MarketFigure) => (f.via === 'sample' ? ', practice figure' : f.via === 'feed' ? ', from a feed' : '');
+const viaText = (f: MarketFigure) => (f.via === 'sample' ? ', practice figure' : f.via === 'feed' ? ', from a feed' : f.via === 'link' ? ", a transporter's quote by link" : '');
 
 type Market = { figures: MarketFigure[]; series: MarketSeries[]; settings: MarketSettings & { by?: string; at?: number } };
 // one reading per state of the log and clock, shared by every row that shows the market
