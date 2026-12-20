@@ -151,7 +151,7 @@ export function runTool(name: string, args: Record<string, unknown>, caller: Cal
         .slice(0, limit)
         .map((x) => {
           const s = book.shipments.get(x.shipmentId);
-          return [`${x.severity}`, s ? refOf(s) : x.shipmentId, s ? clientLabel(s.plan.clientId) : null, x.title, x.state, `opened ${when(x.openedAt)}`, `resolve by ${when(x.resolveDueAt)}`, x.assignee ? 'assigned' : 'unassigned'].filter(Boolean).join(' | ');
+          return [`${x.severity}`, s ? refOf(s) : x.shipmentId, s ? clientLabel(s.plan.clientId) : null, x.title, x.state, `opened ${when(x.openedAt)}`, `resolve by ${when(x.resolveDueAt)}`, x.assignee ? 'assigned' : 'unassigned', `id ${x.id}`].filter(Boolean).join(' | ');
         })
         .join('\n')}`;
     }

@@ -11,7 +11,44 @@
 // the team's live workspace. No key of the server's own is used to read. A request with no valid token gets 401
 // with the metadata's address, which is how an MCP client knows to start signing in.
 import { restFeedSource, type FeedSource } from '../feed/edge';
+import { eventDocId } from '../../src/kernel/work';
+import type { KernelEvent } from '../../src/kernel/types';
 import { runTool, ToolError, TOOLS, type Caller, type Data } from './tools';
+import { act, ACTIONS, agentCall, isAction, proposePlan, Refused, type Acted } from './actions';
+
+/** The reads of the feed plus what the acting tools need, all with the caller's own token. */
+export interface McpSource extends FeedSource {
+  /** user ids of the team's members (row-level security shows a member their own team) */
+  teamMembers(token: string, teamId: string): Promise<string[]>;
+  /** writes live events as the caller; row-level security refuses anyone who may not write */
+  insertEvents(token: string, teamId: string, events: KernelEvent[]): Promise<void>;
+}
+
+export function restMcpSource(sb: { url: string; publishableKey: string }): McpSource {
+  const h = (token: string) => ({ apikey: sb.publishableKey, authorization: `Bearer ${token}`, 'content-type': 'application/json' });
+  return {
+    ...restFeedSource(sb),
+    async teamMembers(token, teamId) {
+      const r = await fetch(`${sb.url}/rest/v1/memberships?select=user_id&team_id=eq.${encodeURIComponent(teamId)}`, { headers: h(token) });
+      if (!r.ok) throw new Error(`memberships ${r.status}`);
+      return ((await r.json()) as { user_id: string }[]).map((x) => x.user_id);
+    },
+    async insertEvents(token, teamId, events) {
+      if (!events.length) return;
+      const rows = events.map((e) => ({ team_id: teamId, collection: 'events', id: eventDocId(e), data: { kind: 'event', event: e } }));
+      const r = await fetch(`${sb.url}/rest/v1/docs?on_conflict=team_id,collection,id`, { method: 'POST', headers: { ...h(token), prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify(rows) });
+      if (!r.ok) throw new Refused(r.status === 401 || r.status === 403 ? 'The database refused the change: you may not write in this team.' : `The change was not saved (${r.status}).`);
+    },
+  };
+}
+
+// One at a time per server: a team's settings are module state, and the ops room holds them across its awaits.
+let chain: Promise<unknown> = Promise.resolve();
+function serial<T>(fn: () => Promise<T> | T): Promise<T> {
+  const r = chain.then(fn, fn);
+  chain = r.catch(() => undefined);
+  return r;
+}
 
 export interface McpEnv {
   SUPABASE_URL?: string;
@@ -21,7 +58,7 @@ export interface McpEnv {
 export const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const SERVER = { name: '4pl-os', title: '4PL OS', version: '1.0.0' };
 const INSTRUCTIONS =
-  'Read-only access to the 4PL OS live workspace for the signed-in person. Answers never include prices, costs or margin. Expected delivery times are forecasts. A client user sees only their own shipments.';
+  'Access to the 4PL OS live workspace as the signed-in person: read tools for everyone, and for contributors and admins a few actions (acknowledge, assign or comment on an exception; propose an ops plan) that follow the same approvals as in the app. Answers never include prices, costs or margin. Expected delivery times are forecasts. A client user sees only their own shipments.';
 
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'authorization, content-type, mcp-protocol-version, mcp-session-id', 'access-control-expose-headers': 'www-authenticate, mcp-session-id' };
 const json = (status: number, body: unknown, extra: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...CORS, ...extra } });
@@ -49,7 +86,7 @@ async function callerOf(src: FeedSource, token: string, userId: string, team?: s
 }
 
 /** One MCP request. Never throws. `source` is for tests. */
-export async function handleMcp(request: Request, env: McpEnv, now = Date.now(), source?: FeedSource): Promise<Response> {
+export async function handleMcp(request: Request, env: McpEnv, now = Date.now(), source?: McpSource): Promise<Response> {
   const url = new URL(request.url);
   const supabaseUrl = (env.SUPABASE_URL ?? '').trim().replace(/\/+$/, '');
   const key = (env.SUPABASE_PUBLISHABLE_KEY ?? '').trim();
@@ -62,7 +99,7 @@ export async function handleMcp(request: Request, env: McpEnv, now = Date.now(),
   if (request.method === 'DELETE') return json(405, { error: 'There is no session to end.' });
   if (request.method !== 'POST') return json(405, { error: 'Use POST.' });
   if (!source && (!supabaseUrl || !key)) return json(503, err(null, -32000, 'The connector is not set up on this server.'));
-  const src = source ?? restFeedSource({ url: supabaseUrl, publishableKey: key });
+  const src = source ?? restMcpSource({ url: supabaseUrl, publishableKey: key });
 
   const challenge = { 'www-authenticate': `Bearer resource_metadata="${url.origin}/.well-known/oauth-protected-resource"` };
   const token = /^Bearer\s+(\S+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
@@ -91,20 +128,21 @@ export async function handleMcp(request: Request, env: McpEnv, now = Date.now(),
         return json(200, ok(msg.id, {}));
       case 'tools/list':
         // every tool takes an optional team, for a person on more than one team
-        return json(200, ok(msg.id, { tools: TOOLS.map((t) => ({ ...t, inputSchema: { ...t.inputSchema, properties: { ...t.inputSchema.properties, team: { type: 'string', description: 'The team id, only if you are on more than one team' } } } })) }));
+        return json(200, ok(msg.id, { tools: [...TOOLS, ...ACTIONS].map((t) => ({ ...t, inputSchema: { ...t.inputSchema, properties: { ...t.inputSchema.properties, team: { type: 'string', description: 'The team id, only if you are on more than one team' } } } })) }));
       case 'tools/call': {
         const name = String(msg.params?.name ?? '');
         const args = (msg.params?.arguments ?? {}) as Record<string, unknown>;
-        if (!TOOLS.some((t) => t.name === name)) return json(200, err(msg.id, -32602, `There is no tool called ${name}.`));
+        if (!TOOLS.some((t) => t.name === name) && !isAction(name)) return json(200, err(msg.id, -32602, `There is no tool called ${name}.`));
         const caller = await callerOf(src, token, userId, typeof args.team === 'string' ? args.team : undefined);
         if (typeof caller === 'string') return json(200, ok(msg.id, { content: [{ type: 'text', text: caller }], isError: true }));
+        if (isAction(name)) return json(200, ok(msg.id, await acting(src, token, userId, caller, name, args, now, url.origin)));
         let data: Data;
         if (caller.kind === 'team') {
           const [docs, archive] = await Promise.all([src.teamDocs(token, caller.team, 'events'), src.teamDocs(token, caller.team, 'archive')]);
           data = { kind: 'team', docs, archive };
         } else data = { kind: 'client', events: await src.clientEvents(token, caller.team, caller.clientId) };
         try {
-          const text = runTool(name, args, caller, data, now);
+          const text = await serial(() => runTool(name, args, caller, data, now));
           return json(200, ok(msg.id, { content: [{ type: 'text', text }], isError: false }));
         } catch (e) {
           if (e instanceof ToolError) return json(200, ok(msg.id, { content: [{ type: 'text', text: e.message }], isError: true }));
@@ -118,4 +156,24 @@ export async function handleMcp(request: Request, env: McpEnv, now = Date.now(),
     const reason = String((e as Error)?.message ?? e).replace(/(sb_[a-z]+_|eyJ)[A-Za-z0-9._-]+/g, '[key]').slice(0, 200);
     return json(500, err(msg.id, -32603, `Something went wrong: ${reason}`));
   }
+}
+
+/** One acting call: refused for a viewer or a client user before anything is read; otherwise worked out under the
+ *  lock, written with the caller's token, and logged as AGENT_CALL. */
+async function acting(src: McpSource, token: string, user: string, caller: Caller, name: string, args: Record<string, unknown>, now: number, origin: string) {
+  const say = (text: string, isError: boolean) => ({ content: [{ type: 'text', text }], isError });
+  if (caller.kind !== 'team') return say('A client user cannot act in the team’s workspace.', true);
+  if (caller.role === 'viewer') return say('Viewers can read but not change anything. Ask an admin to make you a contributor.', true);
+  const [docs, archive, members] = await Promise.all([src.teamDocs(token, caller.team, 'events'), src.teamDocs(token, caller.team, 'archive'), src.teamMembers(token, caller.team)]);
+  let done: Acted;
+  try {
+    done = await serial(() => (name === 'propose_ops_plan' ? proposePlan(caller, user, docs, archive, String(args.shipment ?? '').slice(0, 80), now, origin) : act(name, args, caller, user, members, docs, archive, now)));
+    await src.insertEvents(token, caller.team, done.events);
+  } catch (e) {
+    if (!(e instanceof Refused)) throw e;
+    await src.insertEvents(token, caller.team, [agentCall(user, name, args, false, e.message, now)]).catch(() => {});
+    return say(e.message, true);
+  }
+  await src.insertEvents(token, caller.team, [agentCall(user, name, args, true, done.text, now)]);
+  return say(`${done.text}\n(Live workspace; recorded as done through the assistant.)`, false);
 }

@@ -48,6 +48,8 @@ describe.skipIf(!(URL && ANON && SERVICE))('MCP connector', () => {
     team = t.data as string;
     await person('kes', (id) => admin.from('client_members').insert({ team_id: team, user_id: id, client_id: 'KES', display_name: 'Kestrel buyer' }));
     await person('nobody');
+    await person('con', (id) => admin.from('memberships').insert({ team_id: team, user_id: id, role: 'contributor' }));
+    await person('ben', (id) => admin.from('memberships').insert({ team_id: team, user_id: id, role: 'viewer' }));
     const p = makePlan(1, 4173, Date.now(), 40);
     const live = [
       { ...creationEvent(`MCPK${tag}`, { ...p.plan, clientId: 'KES', ref }, p.createdAt), ws: 'live' },
@@ -87,5 +89,20 @@ describe.skipIf(!(URL && ANON && SERVICE))('MCP connector', () => {
     const r = await call(tokens.nobody, 'find_shipment', { query: ref });
     expect(r.body.result.isError).toBe(true);
     expect(text(r)).toContain('not on any team');
+  });
+
+  test('a contributor acknowledges an exception, written as them and logged; a viewer is refused (#412)', async () => {
+    const list = text(await call(tokens.con, 'list_exceptions'));
+    const id = /id (\S+)$/m.exec(list)?.[1];
+    expect(id, list).toBeTruthy();
+    const v = await call(tokens.ben, 'acknowledge_exception', { exception_id: id });
+    expect(v.body.result.isError).toBe(true);
+    const r = await call(tokens.con, 'acknowledge_exception', { exception_id: id });
+    expect(r.body.result.isError, text(r)).toBe(false);
+    const { data } = await admin.from('docs').select('data, written_by').eq('team_id', team).eq('collection', 'events').in('data->event->>type', ['EXC_ACK', 'AGENT_CALL']);
+    const types = data!.map((d) => (d.data as { event: { type: string; actor: string } }).event);
+    expect(types.find((e) => e.type === 'EXC_ACK')?.actor).toBe(users[users.length - 2]);
+    expect(types.find((e) => e.type === 'AGENT_CALL')?.actor).toBe(`agent:${users[users.length - 2]}`);
+    expect(new Set(data!.map((d) => d.written_by))).toEqual(new Set([users[users.length - 2]]));
   });
 });
