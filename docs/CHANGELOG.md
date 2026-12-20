@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+
+## Cargo insurance per shipment, practice only (#514)
+
+A shipment can get a cargo insurance quote from a partner, priced on the goods, the mode and the lane's measured record: the share of delivered shipments on the lane with a damage or shortage claim, taken at the top of its range and stated with the price. The shipper accepts on the partner's page, and the policy number, cover and premium are kept on the shipment. A damage or shortage claim from the claims desk is sent to the insurer with the evidence the log holds. Commission is recorded from the partner's statement only and is internal. Selling insurance needs an IRDAI-licensed partner and the owner's go-ahead, so only a simulated partner exists, in the sandbox. The live workspace says there is no partner and refuses every insurance step.
 ## Gainshare statement in the client portal (#569, part 2)
 
 An admin can share a month's gainshare statement with the client from Recoveries (the client's copy: recoveries from carriers and the fee, nothing internal). The client sees it under "Recovery statements" in the portal. Simulated statements, or months with no terms in force, cannot be shared, and the database copies only named fields to the client. Needs migration `20261220030000_gainshare_portal.sql`.

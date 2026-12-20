@@ -1,4 +1,5 @@
 import { claimAmount } from '@/kernel/claimamount';
+import { InsuranceLedger } from './CargoInsurance';
 import { projectCounts } from '@/kernel/cartons';
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
@@ -88,7 +89,12 @@ export function Claims() {
             {!list.length && <li className="px-3 py-6 text-muted">{show === 'urgent' ? 'No missed deadlines or deadlines due in the next 3 days.' : 'No open claims.'}</li>}
           </ul>
         </div>
-        <div className="scroll-y">{c && <ClaimPanel key={c.id} c={c} onClosed={() => { setSel(c.id); setShow('all'); }} onShip={(id) => ui.select(id)} />}</div>
+        <div className="scroll-y">
+          {c && <ClaimPanel key={c.id} c={c} onClosed={() => { setSel(c.id); setShow('all'); }} onShip={(id) => ui.select(id)} />}
+          <div className="px-4 pb-4">
+            <InsuranceLedger />
+          </div>
+        </div>
       </div>
     </div>
   );
