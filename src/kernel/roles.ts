@@ -84,6 +84,8 @@ export const ADMIN_ONLY = new Set<string>([
  * kernel but not yet by the database. Keep this list short and name the issue that carries the migration.
  */
 export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
+  'ROAD_TIMING_SET', // truck speeds by class of road, rest stops and night rest (#459); migration #608
+  'NO_ENTRY_SET', // city no-entry hours for trucks (#459); migration #608
   'EMISSION_FACTOR_SET', // standalone only; shared backend enforcement remains with code session (#463)
   'DATA_SHARING_SET', // the data-sharing agreement (#545); the migration comes with the pooled data store (#546)
 ]);

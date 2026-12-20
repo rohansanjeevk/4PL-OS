@@ -5,6 +5,10 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## Playbook decisions admin-only in the database (#555)
 
 Publishing, setting aside and withdrawing a playbook drawn from experience was checked as admin-only by the page only. The three types now sit in `ADMIN_ONLY`, and migration `20261220010000_playbook_admin_rule.sql` adds them to the database's own list, so a contributor's write is refused there too once it is applied.
+## Road transit times: speed by road, rest stops and city no-entry hours for trucks (#459, 2026-12-20, artifact)
+
+Orders → Trips. Arrival times now come from the km on each class of road on the routed route (motorway, trunk, primary, secondary, and off the main roads) at truck speeds an admin sets (`ROAD_TIMING_SET`; until then defaults stated as assumptions), a rest stop every few hours of driving, and an optional night rest. City no-entry hours are place master data (`NO_ENTRY_SET`): a city, the places it covers or a centre and radius, weekdays, hours (a window may run past midnight), the truck sizes it applies to, and its source and the day it was checked, never presented as current law; sample windows for Mumbai, Delhi, Bengaluru, Chennai and Hyderabad in the sandbox only, labelled sample. A truck reaching a city during a window for its size waits at the edge, and the stop shows the wait and the later delivery, which counts for lateness. Each stop shows its time in parts (driving, rest stops, night rest, waiting) and the plan states its assumptions. The road matrix now carries km by class (`roadMatrixByClass`). Promise dates still come from the twin's learned step times and do not use this yet.
+
 ## Worker reads events in smaller pages, with one retry (#573, 2026-12-20, code)
 
 The scheduled worker failed about one run in twenty with "events 500": it read the events collection in pages of 1,000 documents (about 6 MB), which could run past the database API's statement timeout. It now reads 200 at a time and tries a page once more after a server error; a client error, or a second failure, still stops the run and is recorded. Takes effect on the next worker deploy (`pnpm deploy:worker`).
