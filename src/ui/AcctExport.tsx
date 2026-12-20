@@ -27,7 +27,17 @@ import {
   type BankColumn,
   type BankField,
   type RunForExport,
+  JOURNAL_FIELD_LABEL,
+  JOURNAL_FIELDS,
+  DATE_STYLES,
+  journalPresetsOf,
+  layoutCsv,
+  type DateStyle,
+  type JournalColumn,
+  type JournalField,
+  type Voucher,
 } from '@/kernel/acctexport';
+import { projectTaxMarkets } from '@/kernel/taxmarkets';
 import { Btn, cx } from './bits';
 import { day } from './format';
 import { saveFile } from './savefile';
@@ -52,9 +62,13 @@ export function AcctExport() {
   const from = startOf(fromS),
     to = startOf(toS) + D;
   const s = acct.settings;
+  const markets = useMemo(() => projectTaxMarkets(k.events), [k.events]);
+  // with entities outside India (#559), each entity's books are exported apart; with none, everything, as before
+  const [entity, setEntity] = useState('home');
+  const ent = markets.entities.length ? entity : undefined;
   const vouchers = useMemo(
-    () => (Number.isFinite(from) && Number.isFinite(to) && to > from ? buildVouchers({ from, to, clientInvoices: k.clientInvoices, carrierInvoices: k.invoices, runs: pay.runs as RunForExport[], settings: s, team: k.gst, carrierOf: (id) => PARTY[id], clientName: (id) => CLIENT[id]?.name, toInr: (v, c) => conv(v, c, 'INR') }) : []),
-    [from, to, k.clientInvoices, k.invoices, pay.runs, s, k.gst],
+    () => (Number.isFinite(from) && Number.isFinite(to) && to > from ? buildVouchers({ from, to, clientInvoices: k.clientInvoices, carrierInvoices: k.invoices, runs: pay.runs as RunForExport[], settings: s, team: k.gst, carrierOf: (id) => PARTY[id], clientName: (id) => CLIENT[id]?.name, toInr: (v, c) => conv(v, c, 'INR'), markets, entity: ent }) : []),
+    [from, to, k.clientInvoices, k.invoices, pay.runs, s, k.gst, markets, ent],
   );
   const totals = exportTotals(vouchers);
   const [msg, setMsg] = useState<string | null>(null);
@@ -90,6 +104,19 @@ export function AcctExport() {
           to <input type="date" aria-label="To" className={input} value={toS} onChange={(e) => setTo(e.target.value)} />
         </label>
         <span className="text-muted">dates in India</span>
+        {markets.entities.length > 0 && (
+          <label className="flex items-center gap-1.5">
+            Books of
+            <select aria-label="Entity" className={input} value={entity} onChange={(e) => setEntity(e.target.value)}>
+              <option value="home">Home entity (India)</option>
+              {markets.entities.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
       <p className="mt-2" data-testid="acct-summary">
         {totals.vouchers} voucher{totals.vouchers === 1 ? '' : 's'}: {totals.byKind.sales} sales, {totals.byKind.credit} credit note{totals.byKind.credit === 1 ? '' : 's'}, {totals.byKind.purchase} purchase, {totals.byKind.payment} payment. Debits {inr(totals.debitInr)}, credits {inr(totals.creditInr)}
@@ -137,6 +164,7 @@ export function AcctExport() {
       {vouchers.length > 40 && <p className="mt-1 text-muted">and {vouchers.length - 40} more in the files.</p>}
       {!vouchers.length && <p className="mt-1 text-muted">No approved documents dated in this period.</p>}
 
+      <LayoutFiles vouchers={vouchers} from={from} to={to} settings={s} simulated={simulated} unbalanced={totals.unbalanced} onFile={log} />
       <BankFile runs={pay.runs as RunForExport[]} settings={s} simulated={simulated} onFile={log} />
       <LedgerSettings settings={s} partyIds={[...new Set(k.invoices.map((i) => i.partyId))]} clientIds={[...new Set(k.clientInvoices.map((i) => i.clientId))]} setBy={acct.setBy ? `${k.nameOf(acct.setBy)}, ${day(acct.setAt ?? 0)}` : undefined} />
 
@@ -319,10 +347,25 @@ function LedgerSettings({ settings, partyIds, clientIds, setBy }: { settings: Ac
               <input aria-label="Company name in Tally" className={cx(input, 'w-[220px]')} value={d.company ?? ''} onChange={(e) => setD({ ...d, company: e.target.value })} />
             </label>
             <label className="flex items-center justify-between gap-2">
+              <span className="text-muted">SAP company code</span>
+              <input aria-label="SAP company code" className={cx(input, 'w-[220px]')} value={d.sapCompanyCode ?? ''} onChange={(e) => setD({ ...d, sapCompanyCode: e.target.value })} />
+            </label>
+            <label className="flex items-center justify-between gap-2">
               <span className="text-muted">Our account number, for bank files</span>
               <input aria-label="Our account number" className={cx(input, 'w-[220px]')} value={d.bankAccount ?? ''} onChange={(e) => setD({ ...d, bankAccount: e.target.value })} />
             </label>
           </div>
+          <details className="max-w-[820px]">
+            <summary className="cursor-pointer text-muted">Account codes for QuickBooks, Xero and SAP files (blank: the ledger name)</summary>
+            <div className="mt-1 grid grid-cols-1 gap-x-4 gap-y-1 md:grid-cols-2">
+              {[...new Set(LEDGER_KEYS.map((key) => d.ledgers[key]))].map((ledger) => (
+                <label key={ledger} className="flex items-center justify-between gap-2">
+                  <span className="text-muted">{ledger}</span>
+                  <input aria-label={`Account code for ${ledger}`} className={cx(input, 'w-[120px]')} value={d.codes?.[ledger] ?? ''} onChange={(e) => setD({ ...d, codes: { ...(d.codes ?? {}), [ledger]: e.target.value } })} />
+                </label>
+              ))}
+            </div>
+          </details>
           {clientIds.length > 0 && (
             <table className="w-full max-w-[820px]" aria-label="Client ledgers">
               <thead className="text-left text-[11.5px] text-muted">
@@ -390,6 +433,109 @@ function LedgerSettings({ settings, partyIds, clientIds, setBy }: { settings: Ac
           </div>
         </fieldset>
       )}
+    </>
+  );
+}
+
+/** QuickBooks Online, Xero and SAP journal files (#559): the same vouchers in each system's import layout, editable like the bank layouts. */
+function LayoutFiles({ vouchers, from, to, settings, simulated, unbalanced, onFile }: { vouchers: Voucher[]; from: number; to: number; settings: AcctSettings; simulated: boolean; unbalanced: string[]; onFile: (kind: AcctFileKind, content: string, x: Parameters<typeof exportRecord>[2], type: string) => Promise<void> }) {
+  const k = useKernel();
+  const presets = journalPresetsOf(settings);
+  const [presetId, setPresetId] = useState(presets[0].id);
+  const preset = presets.find((p) => p.id === presetId) ?? presets[0];
+  const [cols, setCols] = useState<JournalColumn[]>(preset.columns);
+  const [dateStyle, setDateStyle] = useState<DateStyle>(preset.dateStyle);
+  const [name, setName] = useState('');
+  const presetKey = JSON.stringify(preset);
+  useEffect(() => {
+    setCols(preset.columns);
+    setDateStyle(preset.dateStyle);
+  }, [presetKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const live = { ...preset, columns: cols, dateStyle };
+  const file = vouchers.length ? layoutCsv(vouchers, live, settings, { from, to, simulated, generatedAt: Date.now() }) : null;
+  const setCol = (i: number, c: Partial<JournalColumn>) => setCols(cols.map((x, j) => (j === i ? { ...x, ...c } : x)));
+  const download = async () => {
+    if (!file) return;
+    if (unbalanced.length || !file.balanced) return;
+    await onFile(preset.base, file.csv, { from, to, presetId: preset.id, vouchers: vouchers.length, debitInr: file.debitInr, creditInr: file.creditInr, simulated, file: fileName(preset.base, { from, to, simulated }) }, 'text/csv');
+  };
+  const savePreset = async () => {
+    const id = `team_${name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30)}`;
+    await k.record({ type: 'ACCT_SETTINGS_SET', settings: cleanAcctSettings({ ...settings, journalPresets: [...(settings.journalPresets ?? []).filter((p) => p.id !== id), { id, name: name.trim(), base: preset.base, dateStyle, columns: cols }] }) }, 'acct', `settings:${Date.now()}`);
+    setPresetId(id);
+    setName('');
+  };
+  return (
+    <>
+      <h3 className="mt-5 text-[13px] font-semibold">QuickBooks Online, Xero and SAP journal files</h3>
+      <p className="mt-1 max-w-[960px] text-muted">
+        The same vouchers, one row per ledger line, in each system’s journal import layout, amounts in rupees. Client and carrier lines go to the receivable and payable accounts with the party as name. Import templates change and every set-up differs: check the columns against your system’s own template before the first import, edit them here, and save the layout for the team. A simulated file starts with a line that stops an import.
+      </p>
+      <div className="mt-1 flex flex-wrap items-center gap-2">
+        <select aria-label="Journal layout" className={input} value={preset.id} onChange={(e) => setPresetId(e.target.value)}>
+          {presets.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+        <select aria-label="Date style" className={input} value={dateStyle} onChange={(e) => setDateStyle(e.target.value as DateStyle)}>
+          {DATE_STYLES.map((d) => (
+            <option key={d}>{d}</option>
+          ))}
+        </select>
+        <Btn kind="solid" disabled={!file || !file.balanced || unbalanced.length > 0 || !k.canWrite} onClick={download}>
+          Download {preset.base === 'quickbooks' ? 'QuickBooks' : preset.base === 'xero' ? 'Xero' : 'SAP'} file
+        </Btn>
+        {file && (
+          <span data-testid="layout-summary" className={file.balanced ? 'text-ok' : 'text-red'}>
+            {file.rows} row{file.rows === 1 ? '' : 's'}: debits {inr(file.debitInr)}, credits {inr(file.creditInr)}
+            {file.balanced ? ', balanced' : ', not balanced'}.
+          </span>
+        )}
+      </div>
+      <table className="mt-1 w-full max-w-[820px]" aria-label="Journal file columns">
+        <thead className="text-left text-[11.5px] text-muted">
+          <tr className="border-b border-line">
+            <th className="py-1 font-normal">Column heading</th>
+            <th className="font-normal">What goes in it</th>
+            <th className="font-normal">Fixed text</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {cols.map((c, i) => (
+            <tr key={i} className="border-b border-line2">
+              <td className="py-1">
+                <input aria-label={`Journal heading ${i + 1}`} className={cx(input, 'w-[200px]')} value={c.header} onChange={(e) => setCol(i, { header: e.target.value })} />
+              </td>
+              <td>
+                <select aria-label={`Journal field ${i + 1}`} className={input} value={c.field} onChange={(e) => setCol(i, { field: e.target.value as JournalField })}>
+                  {JOURNAL_FIELDS.map((f) => (
+                    <option key={f} value={f}>
+                      {JOURNAL_FIELD_LABEL[f]}
+                    </option>
+                  ))}
+                </select>
+              </td>
+              <td>{c.field === 'fixed' && <input aria-label={`Journal fixed text ${i + 1}`} className={cx(input, 'w-[120px]')} value={c.value ?? ''} onChange={(e) => setCol(i, { value: e.target.value })} />}</td>
+              <td className="text-right">
+                <button className="text-[12px] text-muted hover:underline" onClick={() => setCols(cols.filter((_, j) => j !== i))}>
+                  Remove
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="mt-1 flex flex-wrap items-center gap-2">
+        <Btn onClick={() => setCols([...cols, { header: 'New column', field: 'fixed', value: '' }])}>Add a column</Btn>
+        <Btn onClick={() => (setCols(preset.columns), setDateStyle(preset.dateStyle))}>Undo changes</Btn>
+        <input aria-label="Journal layout name" placeholder="Name, e.g. our QuickBooks" className={cx(input, 'w-[180px]')} value={name} onChange={(e) => setName(e.target.value)} />
+        <Btn kind="line" disabled={!k.can('ACCT_SETTINGS_SET') || !name.trim() || !cols.length} title={k.can('ACCT_SETTINGS_SET') ? undefined : 'Saving a layout for the team needs admin access; changes here still apply to your download'} onClick={savePreset}>
+          Save layout for the team
+        </Btn>
+      </div>
     </>
   );
 }

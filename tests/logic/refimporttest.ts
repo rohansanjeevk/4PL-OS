@@ -99,6 +99,23 @@ ok('a supplier is a plant on the sites sheet', rs.write[1].rec.kind === 'plant')
 ok("a site takes its country's zone when the places on record there agree", rs.write[0].rec.tz === 'Asia/Kolkata' && rs.write[2].rec.tz === 'Europe/Brussels');
 ok('a country with several zones, or none on record, needs a time zone column', rs.errors.some((e) => e.row === 5 && /time zone/i.test(e.msg)) && rs.errors.some((e) => e.row === 6 && /time zone/i.test(e.msg)));
 ok('a bad country, position and zone are each named', ['two-letter', 'latitude', 'longitude', 'Mars/Base'].every((w) => rs.errors.some((e) => e.row === 7 && e.msg.includes(w))), JSON.stringify(rs.errors));
+// a point outside the country given (#481): swapped latitude and longitude is the common spreadsheet mistake
+const swapped = readSites(
+  [
+    sh,
+    ['Surat plant', 'plant', 'IN-SRT-01', 'IN', '72.83', '21.17', 'Asia/Kolkata'], // Surat is 21.17, 72.83: swapped, a point in the Arctic
+    ['Surat plant', 'plant', 'IN-SRT-02', 'IN', '21.17', '72.83', 'Asia/Kolkata'],
+    ['Hamburg DC', 'dc', 'IN-HAM-01', 'IN', '53.55', '9.99', 'Asia/Kolkata'], // in Germany, not India, and not a swap
+    ['Reykjavik DC', 'dc', 'IS-REK-01', 'IS', '64.15', '-21.94', 'Atlantic/Reykjavik'],
+    ['Faraway DC', 'dc', 'ZZ-FAR-01', 'ZZ', '0', '0', 'UTC'], // no box on record for ZZ: not checked
+  ],
+  sm,
+  ks,
+);
+ok('swapped latitude and longitude are named as such, and the row is not written', swapped.errors.some((e) => e.row === 2 && /not in India \(IN\): are latitude and longitude swapped\?/.test(e.msg)) && !swapped.write.some((w) => w.rec.code === 'IN-SRT-01'), JSON.stringify(swapped.errors));
+ok('the same point the right way round is accepted', swapped.write.some((w) => w.rec.code === 'IN-SRT-02' && w.rec.lat === 21.17 && w.rec.lon === 72.83), JSON.stringify(swapped.write.map((w) => w.rec)));
+ok('a point in another country is named without the swap hint', swapped.errors.some((e) => e.row === 4 && /not in India \(IN\): check the country and the coordinates/.test(e.msg)), JSON.stringify(swapped.errors));
+ok('a valid site in a less common country passes, and a country with no box is not checked', swapped.write.some((w) => w.rec.code === 'IS-REK-01') && swapped.write.some((w) => w.rec.code === 'ZZ-FAR-01'), JSON.stringify(swapped.errors));
 
 // ---------- template, export and sample files ----------
 const roundTrip = <T extends { id: string; name: string }>(kind: 'clients' | 'parties' | 'sites', list: T[], read: (rows: string[][]) => { counts: { added: number; changed: number; unchanged: number }; errors: unknown[] }) => {
