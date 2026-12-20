@@ -2,6 +2,7 @@
 // fetched the first time someone opens it, so the first screen does not wait for the 3D views, the workbench or
 // the twins. Overview and Shipments stay in the first file: they are where people land.
 // A new top-level screen goes here, not as a static import in Shell.tsx.
+import { reportError } from '@/kernel/errorreport';
 import { Component, lazy, Suspense, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
 import { Btn } from './bits';
 
@@ -67,6 +68,7 @@ export class ScreenBoundary extends Component<{ children: ReactNode; compact?: b
   }
   componentDidCatch(error: unknown, info: ErrorInfo) {
     console.warn('Screen stopped:', error, info.componentStack?.slice(0, 500));
+    reportError('render', error); // counted for the uptime record (#488); nothing is sent in the artifact
   }
   // moving to another screen tries again
   private reset = () => this.state.error && this.setState({ error: null });

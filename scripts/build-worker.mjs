@@ -15,6 +15,7 @@ for (const [name, entry, file] of [
   ['sensors', join(root, 'server', 'sensors', 'edge.ts'), 'sensors.mjs'],
   ['feed', join(root, 'server', 'feed', 'edge.ts'), 'feed.mjs'],
   ['team', join(root, 'server', 'team', 'edge.ts'), 'team.mjs'], // inviting people to a team (#377)
+  ['errors', join(root, 'server', 'errors', 'edge.ts'), 'errors.mjs'], // errors inside the page, for the uptime record (#488)
 ]) {
   const outfile = join(root, 'supabase', 'functions', name, file);
   const r = await build({

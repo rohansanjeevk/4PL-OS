@@ -462,6 +462,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-20 · code** – #488: uptime record (Monitor every 10 min, results on the `status-data` branch), status page (`scripts/status-page.mjs`, GitHub Pages job) and page errors (`server/errors`, `kernel/errorreport.ts`, `page_errors`). **Owner/database steps:** apply `20261220100000_page_errors.sql`; `pnpm deploy:worker` (now includes `errors`); set repo variable `PAGE_ERRORS=true`; turn on GitHub Pages with GitHub Actions as source, then set `STATUS_PAGE=true`. Run Monitor by hand with "force failure" once to see the incident path.
 - **2026-12-20 · agent team** – #406 weekly rate requests to transporters by link (Freight spend → Rate requests). Migration `20261220040000_rate_requests.sql` not applied. Backend test `tests/backend/ratelinks.test.ts`.
 - **2026-12-20 · agent team** – #555: the three playbook review types are admin-only in the database too (migration `20261220010000_playbook_admin_rule.sql`, not applied; database session). No new event type.
 - **2026-12-20 · code** – #573: the worker's "events 500" failures (5 of 99 runs in a day) came from 1,000-document pages of events hitting the database API's statement timeout. Pages are now 200 documents with one retry after a server error (`server/worker/edge.ts`, `tests/logic/workerpagestest.ts`). **Needs a worker redeploy** (`pnpm deploy:worker`) by whoever deploys; until then the hosted worker keeps the old reads.

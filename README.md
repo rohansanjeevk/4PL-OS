@@ -724,8 +724,8 @@ Authorization: Bearer sk_…
 
 ### Monitoring
 
-The **Monitor** workflow (`.github/workflows/monitor.yml`, issue #108) checks every 30 minutes, through open
-endpoints that carry no team data:
+The **Monitor** workflow (`.github/workflows/monitor.yml`, issues #108 and #488) checks about every 10 minutes
+(when GitHub starts the scheduled run on time), through open endpoints that carry no team data:
 
 - the page answers;
 - the Claude proxy is on and had at most 5 failed calls in the last hour (`GET /api/ai?health=1`);
@@ -733,8 +733,30 @@ endpoints that carry no team data:
 - the worker ran in the last 45 minutes, its last run was fine, and it failed at most twice in 24 hours
   (once the repository variable `WORKER_SCHEDULED` is `true`).
 
+- errors inside the page: at most 20 in the last hour (once the repository variable `PAGE_ERRORS` is `true`).
+
 A failure fails the run, which GitHub emails to the owner, and opens an issue labelled `incident` (or comments
-on the open one), so every session sees it. Errors inside the page itself are not reported yet.
+on the open one), so every session sees it. Running the workflow by hand with **force failure** checks that path;
+that run is recorded as a test, not as downtime.
+
+### Uptime record and status page
+
+Every check is kept: one line per run, each part `up`, `down` or not checked, in `checks/<YYYY-MM>.jsonl` on the
+`status-data` branch (never `main`). `scripts/status-page.mjs` turns that record and the `incident` issues into a
+static page: the current state, the last 90 days per part (the app, the Claude proxy, approve and reject links, the
+scheduled worker), availability by month, and incidents, showing only the lines the Monitor wrote. A part's
+availability is the share of its checks that passed; a check GitHub did not run counts neither way. **The target is
+99.9% a month, about 43 minutes down.** Announced maintenance and problems in a customer's own network are not
+counted. The page is published to GitHub Pages from the same workflow once the repository variable `STATUS_PAGE` is
+`true`; the owner turns on Pages first, with GitHub Actions as its source.
+
+**Errors inside the page.** The standalone build with a backend sends each caught error (uncaught errors, rejected
+promises, a screen that stops) to the `errors` Edge Function (`server/errors`, `src/kernel/errorreport.ts`): at most
+five a page load, each message once. The function keeps the kind, a message with links, addresses, ids, numbers and
+keys removed, the build and the screen, in `page_errors`, which nobody but the function reads. It keeps no person or
+team, and a sender's address is kept only as a hash for the rate limit (five a minute each, 500 an hour in all),
+blanked after an hour. Rows go after 90 days. `GET` on it gives the Monitor the counts. The Claude artifact sends
+nothing. It needs the `…_page_errors.sql` migration and `pnpm deploy:worker`, then `PAGE_ERRORS=true`.
 
 ### Item custody records
 
