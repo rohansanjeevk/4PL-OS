@@ -6,21 +6,17 @@
 // counts them (whole days, rounded up), so the clock here and the audited invoice agree.
 import type { KernelEvent, ShipmentState } from './types';
 import type { RuleHit } from './rules';
-import type { Ccy } from './orders';
+import { measure, describe, type Rate, type Terms } from './freetime';
+export type { Terms } from './freetime';
 import { conv, DEFAULT_DEMURRAGE, gateOut } from './audit';
 import { LOC } from './ref';
 
 const D = 864e5,
   H = 36e5;
 
-export type DndEvent = { type: 'CONTAINER_RETURNED'; legSeq: number; at: number };
-export interface Terms {
-  demurrage: { freeDays: number; perDay: number; ccy: Ccy };
-  detention?: { freeDays: number; perDay: number; ccy: Ccy };
-  /** where the terms came from, for the screen to say */
-  source: 'rate card' | 'default';
-}
-export const DEFAULT_TERMS: Terms = { demurrage: DEFAULT_DEMURRAGE, source: 'default' };
+export type DndEvent = { type: 'CONTAINER_RETURNED'; legSeq: number; at: number }
+  | { type: 'CONTAINER_EMPTY_RELEASED'; legSeq: number; at: number };
+export const DEFAULT_TERMS: Terms & { demurrage: typeof DEFAULT_DEMURRAGE } = { demurrage: DEFAULT_DEMURRAGE, source: 'default' };
 
 /** Empty returns people have recorded, by shipment and leg. */
 export function projectReturns(events: KernelEvent[]): Map<string, number> {
@@ -37,6 +33,8 @@ export function simulatedReturn(s: ShipmentState): number | undefined {
 }
 
 export interface Clock {
+  rate: Rate;
+  units: number;
   start: number; // when it began (discharge, or gate-out)
   end?: number; // when it stopped; absent = still running
   freeDays: number;
@@ -49,6 +47,8 @@ export interface Clock {
 }
 export type Phase = 'not discharged' | 'in terminal' | 'out, not returned' | 'returned' | 'collected';
 export interface Box {
+  exporting?: boolean;
+  received?: number;
   shipmentId: string;
   ref: string;
   clientId: string;
@@ -73,15 +73,13 @@ export interface Box {
   forecastDemurrageInr: number | null;
   expectedGateOut?: number;
 }
-const count = (from: number, to: number) => Math.max(0, Math.ceil((to - from) / D));
-function clock(start: number, end: number | undefined, now: number, t: { freeDays: number; perDay: number; ccy: Ccy }, units: number): Clock {
-  const upTo = end ?? Math.max(now, start);
-  const days = count(start, upTo);
-  const chargeableDays = Math.max(0, days - t.freeDays);
-  const perDayInr = conv(t.perDay, t.ccy, 'INR') * units;
-  return { start, end, freeDays: t.freeDays, freeUntil: start + t.freeDays * D, days, chargeableDays, perDayInr, costInr: chargeableDays * perDayInr, running: end == null };
+function clock(start: number, end: number | undefined, now: number, rate: Rate, units: number): Clock {
+  const { days, freeUntil, chargeableDays, amount, nextRate } = measure(start, end ?? now, rate);
+  const perDayInr = conv(nextRate, rate.ccy, 'INR') * units;
+  return { start, end, rate, units, freeDays: rate.freeDays, freeUntil, days, chargeableDays, perDayInr,
+    costInr: conv(amount * units, rate.ccy, 'INR'), running: end == null };
 }
-const costAt = (c: Clock, at: number) => Math.max(0, count(c.start, at) - c.freeDays) * c.perDayInr;
+const costAt = (c: Clock, at: number) => conv(measure(c.start, at, c.rate).amount * c.units, c.rate.ccy, 'INR');
 
 /**
  * The clocks for every ocean container leg. `termsFor` supplies the carrier's terms for a leg,
@@ -89,7 +87,7 @@ const costAt = (c: Clock, at: number) => Math.max(0, count(c.start, at) - c.free
  */
 export function boxes(
   shipments: Iterable<ShipmentState>,
-  termsFor: (s: ShipmentState, legSeq: number) => Terms,
+  termsFor: (s: ShipmentState, legSeq: number) => Terms | undefined,
   unitsFor: (s: ShipmentState) => number,
   returns: Map<string, number>,
   now: number,
@@ -99,42 +97,48 @@ export function boxes(
   for (const s of shipments)
     for (const leg of s.legs) {
       if (leg.mode !== 'ocean') continue;
-      const disc = leg.milestones.find((m) => m.code === 'DISCHARGED');
-      if (!disc) continue;
-      const terms = termsFor(s, leg.seq);
+      const selected = termsFor(s, leg.seq);
+      if (!selected) continue;
       const units = Math.max(1, unitsFor(s));
-      const out_ = gateOut(s, leg.seq);
-      const onward = s.legs.find((l) => l.seq === leg.seq + 1)?.mode === 'road';
-      const recorded = returns.get(`${s.id}:${leg.seq}`);
-      const sim = recorded == null && allowSimulatedReturn ? simulatedReturn(s) : undefined;
-      const back = recorded ?? (sim != null && sim <= now ? sim : undefined);
-      const dem = disc.act != null ? clock(disc.act, out_, now, terms.demurrage, units) : null;
-      // detention needs terms, and a road leg that takes the box away; a box collected by the consignee is theirs to return
-      const det = out_ != null && onward && terms.detention ? clock(out_, back, now, terms.detention, units) : null;
-      const phase: Phase = disc.act == null ? 'not discharged' : out_ == null ? 'in terminal' : !onward ? 'collected' : back != null ? 'returned' : 'out, not returned';
-      const running = [dem, det].filter((c): c is Clock => !!c && c.running);
-      const accruedInr = (dem?.costInr ?? 0) + (det?.costInr ?? 0);
-      const expectedGateOut = out_ == null ? gateOut(s, leg.seq, true) : undefined;
-      out.push({
-        shipmentId: s.id,
-        ref: s.plan.ref,
-        clientId: s.plan.clientId,
-        legSeq: leg.seq,
-        port: leg.to,
-        carrier: leg.partyId,
-        units,
-        phase,
-        terms,
-        demurrage: dem,
-        detention: det,
-        returnSimulated: recorded == null && back != null,
-        accruedInr,
-        next7Inr: running.reduce((a, c) => a + costAt(c, now + 7 * D) - c.costInr, 0),
-        perDayNowInr: running.reduce((a, c) => a + (costAt(c, now + D) - c.costInr), 0),
-        daysToCharge: running.length ? Math.min(...running.map((c) => (c.freeUntil - now) / D)) : null,
-        forecastDemurrageInr: dem && dem.running ? costAt(dem, Math.max(now, expectedGateOut ?? now)) : null,
-        expectedGateOut,
-      });
+      const received = leg.milestones.find(m => m.code === 'RECEIVED')?.act;
+      const loaded = leg.milestones.find(m => m.code === 'LOADED');
+      for (const exporting of selected.origin ? [true, false] : [false]) {
+        const terms: Terms = exporting ? { ...selected, demurrage: selected.origin?.demurrage, detention: selected.origin?.detention } : selected;
+        const disc = exporting ? received : leg.milestones.find(m => m.code === 'DISCHARGED')?.act;
+        const onward = s.legs.find((l) => l.seq === leg.seq + 1)?.mode === 'road';
+        const out_ = exporting ? loaded?.act : selected.name ? selected.gate : gateOut(s, leg.seq);
+        const recorded = returns.get(`${s.id}:${leg.seq}`);
+        const sim = recorded == null && allowSimulatedReturn ? simulatedReturn(s) : undefined;
+        const back = recorded ?? (sim != null && sim <= now ? sim : undefined);
+        const dem = disc != null && terms.demurrage ? clock(disc, out_, now, terms.demurrage, units) : null;
+        const detStart = exporting ? selected.origin?.release : onward ? out_ : undefined;
+        const det = detStart != null && terms.detention ? clock(detStart, exporting ? received : back, now, terms.detention, units) : null;
+        const phase: Phase = disc == null ? 'not discharged' : out_ == null ? 'in terminal' : exporting || !onward ? 'collected' : back != null ? 'returned' : 'out, not returned';
+        const running = [dem, det].filter((c): c is Clock => !!c && c.running);
+        const accruedInr = (dem?.costInr ?? 0) + (det?.costInr ?? 0);
+        const expectedGateOut = out_ != null ? undefined : exporting ? loaded?.est ?? loaded?.plannedAt : gateOut(s, leg.seq, true);
+        out.push({
+          shipmentId: s.id,
+          ref: s.plan.ref,
+          clientId: s.plan.clientId,
+          legSeq: leg.seq,
+          exporting, received,
+          port: exporting ? leg.from : leg.to,
+          carrier: leg.partyId,
+          units,
+          phase,
+          terms,
+          demurrage: dem,
+          detention: det,
+          returnSimulated: !exporting && recorded == null && back != null,
+          accruedInr,
+          next7Inr: running.reduce((a, c) => a + costAt(c, now + 7 * D) - c.costInr, 0),
+          perDayNowInr: running.reduce((a, c) => a + (costAt(c, now + D) - c.costInr), 0),
+          daysToCharge: running.length ? Math.min(...running.map((c) => (c.freeUntil - now) / D)) : null,
+          forecastDemurrageInr: dem && dem.running ? costAt(dem, Math.max(now, expectedGateOut ?? now)) : null,
+          expectedGateOut,
+        });
+      }
     }
   // what can still be avoided first: the most expensive running clocks, then those closest to charging
   return out.sort((a, b) => b.next7Inr - a.next7Inr || (a.daysToCharge ?? 1e9) - (b.daysToCharge ?? 1e9) || b.accruedInr - a.accruedInr);
@@ -159,9 +163,7 @@ export function dndHits(bs: Box[], now: number): { shipmentId: string; rule: str
         openedAt: Math.min(now, c.freeUntil - WARN_DAYS * D),
         severity: charging ? 'high' : 'medium',
         title: charging ? `${what} running at ${where}` : `Free time at ${where} ends in ${b.daysToCharge < 1 ? `${Math.max(1, Math.round(b.daysToCharge * 24))} h` : `${b.daysToCharge.toFixed(1)} d`}`,
-        detail: charging
-          ? `${c.chargeableDays} chargeable day${c.chargeableDays === 1 ? '' : 's'} so far on ${b.units} container${b.units === 1 ? '' : 's'}: ${money(c.costInr)}, growing by ${money(c.perDayInr)} a day until ${c === b.demurrage ? 'the box leaves the terminal' : 'the empty box is returned'}.`
-          : `${c.freeDays} free days from ${c === b.demurrage ? 'discharge' : 'gate-out'}; after that ${money(c.perDayInr)} a day on ${b.units} container${b.units === 1 ? '' : 's'}. ${c === b.demurrage ? 'Move it out, or get clearance and transport lined up.' : 'Get the empty box back.'}`,
+        detail: `${b.terms.name ?? b.terms.source}. ${describe(c.rate)}. ${c.chargeableDays} charged days for ${b.units} containers, ${money(c.costInr)} so far. Next 24 hours if nothing moves: ${money(b.perDayNowInr)}.`,
       },
     });
   }
