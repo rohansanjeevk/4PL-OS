@@ -420,6 +420,11 @@ uses (`getSample()` and `sampleJson()` in `src/kernel/ai.ts`).
   prompt itself. People read their own calls, and admins read the team's.
 - Model `claude-opus-5-5` with server-side fallbacks on a refusal. The effort is medium, or high for
   Evolution's harder tasks.
+- Routing by tier (#413): each job is simple (classify, extract), default, or complex (ops plans, Evolution).
+  `AI_MODEL_SIMPLE` and `AI_MODEL_DEEP` pick the model for simple and complex jobs, each falling back to
+  `AI_MODEL`, so with neither set nothing changes. Simple jobs run at low effort. Each call is logged with its tier
+  and model and counted at that model's list price (a model the proxy does not know is counted at the dearest
+  price). The refusal fallback is sent only to models that have it, not Haiku. `GET /api/ai` lists the model per tier.
 - With the proxy off (any setting missing), `GET /api/ai` says so, and every feature uses its
   rule-based fallback.
 
@@ -434,6 +439,7 @@ request previews must stay off), add:
 | `SUPABASE_URL` | text | the project URL |
 | `SUPABASE_PUBLISHABLE_KEY` | text | the publishable (anon) key |
 | `AI_DAILY_BUDGET_USD` | text | optional, default `5` |
+| `AI_MODEL_SIMPLE`, `AI_MODEL_DEEP` | text | optional, for example `claude-haiku-5-5`; default `AI_MODEL` |
 
 The next deploy of `main` picks them up. The tests run the proxy against a stub of the Claude API
 (`pnpm test:backend`), so they spend nothing.
