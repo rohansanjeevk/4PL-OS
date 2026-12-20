@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { AiError, getSample, scenarioFromText } from '@/kernel/ai';
-import { CLIENT, LOCATIONS } from '@/kernel/ref';
+import { CLIENT, LOC, LOCATIONS } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { fmtKg } from '@/kernel/carbon';
 import type { StepModel } from '@/kernel/twin';
@@ -24,6 +24,8 @@ import {
   type ScenarioSettings,
   type ScenarioSummary,
 } from '@/kernel/scenario';
+import { learnedDisruptionDelay, monthOf } from '@/kernel/learndisruption';
+import { LearnedDelayLine, useDisruptionHistory } from './LearnedDelay';
 import { Btn, cx } from './bits';
 
 const RUNS = 400;
@@ -52,6 +54,7 @@ export function ScenarioRoom({ model, own }: { model: StepModel | null; own: Shi
   const [saved, setSaved] = useState<string | null>(null);
   const liveN = own.filter((s) => !s.actualDelivery).length;
   const history = useMemo(() => projectScenarios(k.events), [k.events]);
+  const { history: delayHistory, adopted: adoptedDelays } = useDisruptionHistory();
   const problems = form ? checkSettings(form, Date.now()) : [];
   const head = 'border-b border-line px-2 py-1 text-[11.5px] font-medium text-muted';
   const cell = 'border-b border-line2 px-2 py-1';
@@ -254,6 +257,27 @@ export function ScenarioRoom({ model, own }: { model: StepModel | null; own: Shi
                     </div>
                   ))}
               </dl>
+              {(form.kind === 'port' || form.kind === 'customs') && form.locs.length > 0 && (
+                <div className="mt-3 max-w-[760px] space-y-1.5" aria-label="Delay learned from history, or the assumption">
+                  <h4 className="text-[12px] font-semibold">Delay learned from history, beside the hours entered</h4>
+                  <p className="text-[12px] text-muted">
+                    This run uses the hours entered above, whatever they are. A learned delay an admin adopts applies to the library and weather scenarios in the stress test for that kind, place and month.
+                    {form.kind === 'port' ? ' No strike is recorded on a leg, so a port stoppage learns from port congestion recorded at that port.' : ''}
+                  </p>
+                  {form.locs.map((loc) => (
+                    <LearnedDelayLine
+                      key={loc}
+                      l={learnedDisruptionDelay(
+                        delayHistory,
+                        form.kind === 'port'
+                          ? { kind: 'PORT_CONGESTION', place: loc, mode: 'ocean', month: monthOf(form.start), assumedH: form.hours, assumedText: `${form.hours} h at the peak at ${LOC[loc]?.name ?? loc}, as entered above` }
+                          : { kind: 'CUSTOMS_HOLD', place: loc, month: monthOf(form.start), assumedH: form.hours, assumedText: `${form.hours} h at the peak at ${LOC[loc]?.name ?? loc}, as entered above` },
+                        adoptedDelays,
+                      )}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           )}
           <Btn kind="solid" className="mt-3" disabled={!!busy || problems.length > 0} onClick={go}>
