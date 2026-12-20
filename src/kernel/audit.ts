@@ -370,6 +370,8 @@ export interface InvoiceState extends Invoice {
   usesCardsBy: { by: string; at: number }[];
 }
 
+/** The fixed part of a tolerance never exceeds this share of the line, so it cannot swallow a small line (#483). */
+export const TOL_ABS_CAP_SHARE = 0.05;
 const TOL: Record<ChargeCode, { pct: number; absInr: number }> = {
   BASE: { pct: 0.02, absInr: 500 },
   FUEL: { pct: 0.05, absInr: 300 },
@@ -386,6 +388,16 @@ const TOL: Record<ChargeCode, { pct: number; absInr: number }> = {
   STOP: { pct: 0.03, absInr: 200 },
   TOLL: { pct: 0.05, absInr: 200 },
 };
+
+/**
+ * How far a billed line may sit from the contract amount, in INR: the charge's percentage, or its fixed
+ * amount capped at TOL_ABS_CAP_SHARE of the line, whichever is larger (#483). On a large line the fixed
+ * amount is unchanged; on a small line it no longer passes a double-digit percentage overcharge.
+ */
+export function toleranceFor(code: ChargeCode, expectedInr: number): number {
+  const t = TOL[code];
+  return Math.max(t.pct * expectedInr, Math.min(t.absInr, TOL_ABS_CAP_SHARE * Math.abs(expectedInr)));
+}
 
 export function projectAudit(events: KernelEvent[], shipments: Map<string, ShipmentState>, loads: Map<string, LoadState>, gates?: Map<string, Gate>) {
   const cards = new Map<string, CardState>();
@@ -525,7 +537,7 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
         else m = { ...base, shipmentId: sid, legSeq: leg.seq, status: 'unexpected', expected: 0, variance: ln.amount, why: `No contract basis for “${ln.description}”${c.allows ? `: ${c.allows}` : ''}` };
       } else {
         const e = conv(exp.amount, exp.ccy, inv.ccy);
-        const tol = Math.max(TOL[ln.code].pct * e, conv(TOL[ln.code].absInr, 'INR', inv.ccy));
+        const tol = conv(toleranceFor(ln.code, conv(e, inv.ccy, 'INR')), 'INR', inv.ccy);
         const v = ln.amount - e;
         // nothing is due (inside free time, no stop after the first): any amount billed is over, whatever the tolerance (#387)
         const nothingDue = e === 0 && ln.amount > 0;

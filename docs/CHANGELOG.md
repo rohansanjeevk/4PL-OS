@@ -2,12 +2,9 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
-## Playbook decisions admin-only in the database (#555)
+## Freight audit: the fixed tolerance no longer swallows small lines (#483) (2026-12-20, Muse)
 
-Publishing, setting aside and withdrawing a playbook drawn from experience was checked as admin-only by the page only. The three types now sit in `ADMIN_ONLY`, and migration `20261220010000_playbook_admin_rule.sql` adds them to the database's own list, so a contributor's write is refused there too once it is applied.
-## Worker reads events in smaller pages, with one retry (#573, 2026-12-20, code)
-
-The scheduled worker failed about one run in twenty with "events 500": it read the events collection in pages of 1,000 documents (about 6 MB), which could run past the database API's statement timeout. It now reads 200 at a time and tries a page once more after a server error; a client error, or a second failure, still stops the run and is recorded. Takes effect on the next worker deploy (`pnpm deploy:worker`).
+Each charge's tolerance is still its percentage or fixed amount, whichever is larger, but the fixed amount is now capped at 5% of the line (`toleranceFor` in `kernel/audit.ts`). Base freight of ₹2,268 billed at ₹2,522 (11% over) and fuel of ₹43 billed at ₹170 used to pass on the ₹500/₹300 fixed amounts; both now flag. Large lines keep the full fixed amount, and small variances within 5% still pass. The prospect audit's wording says the same. Tests in `audittoltest.ts`.
 
 ## Domestic Indian road claim reminders (#466)
 
@@ -24,10 +21,6 @@ Published artifact version: `1797712104-a8bf`. Closes #567. Freight audit → Re
 ## Narrated tours for every app, by role (#544) (2026-12-20, artifact)
 
 Published artifact version: `1797709583-ce48` (with #545, #566 and #543 part B). One short tour per app (17, in `ui/apptours.ts`), each opening the app, ringing the controls it talks about and saying what they are for in plain words, with glossary links. Eleven tours end by offering the matching Academy lesson (Tower, Shipments, Exceptions, Client updates, Twin, Ops room, Network, Sim & data, Orders, Audit, Analytics); the rest offer the Academy. "Start here" (in the guided demo and at the top of the Academy) asks the person's role, operations, finance, management or admin, and orders the app tours, the tours by area and the Academy's tracks for it (`kernel/tourroles.ts`). The choice is a new event, `TOUR_ROLE_SET`, with a copy in this browser for viewers. The Academy lists the app tours and opens the guide at any of them. Tests: `tests/logic/apptourstest.ts` (every screen in `screens.tsx` has a tour, every target and tab is in that app's code, glossary links, role order) and `tests/browser/apptours.spec.ts` (walks every app tour).
-## Emission factors by equipment and carrier (#463, Codex)
-
-Analytics → Emissions accepts authorized well-to-wheel factors. Each moving leg shows the source, version, month and assumptions or identifies a simulated fallback. Carrier figures take priority. The GLEC Framework v3.3 (October 2026, p. 6) requires permission for commercial reproduction, so no default values are bundled.
-
 ## Nightly test program: request budget for the paid-up key (2026-12-20, code)
 
 The OpenRouter key has bought credit, so free models allow it 1,000 requests a day, not 50. The nightly budget goes from 30 to 100 requests (most 200), and the job limit from 45 to 60 minutes (#530 item 3). The OpenRouter check workflow now also prints the key's `free_model_daily_requests` (used, limit, remaining) and never the key. Free models stay on testing only.
