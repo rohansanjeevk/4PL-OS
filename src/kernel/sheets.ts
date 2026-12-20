@@ -579,8 +579,9 @@ export interface SheetSpec {
   title: string;
   columns: Col[];
   rows: Record<string, unknown>[];
-  /** who will read it: a client's workbook never carries internal or money-made columns */
-  audience: 'internal' | 'client';
+  /** who will read it: a client's workbook never carries internal or money-made columns; a carrier's (#498) carries
+   *  only that carrier's own figures, so it keeps rate columns but drops internal ones */
+  audience: 'internal' | 'client' | 'carrier';
   /** true when the figures come from the practice workspace or the simulator */
   simulated: boolean;
   /** one line on what the figures are, e.g. "Carrier scores from delivered legs, 1 Oct to 30 Dec" */
@@ -591,7 +592,7 @@ export interface SheetSpec {
 /** Words that mark a figure as the business's own money: never in a client's workbook (rule 11). */
 export const INTERNAL_WORDS = /margin|revenue|profit|markup|mark-up|cost|buy rate|sell rate|spend|payable|accrual/i;
 export const clientSafe = (c: Col) => !c.internal && !INTERNAL_WORDS.test(c.key) && !INTERNAL_WORDS.test(c.label);
-export const exportColumns = (s: Pick<SheetSpec, 'columns' | 'audience'>) => (s.audience === 'client' ? s.columns.filter(clientSafe) : s.columns);
+export const exportColumns = (s: Pick<SheetSpec, 'columns' | 'audience'>) => (s.audience === 'client' ? s.columns.filter(clientSafe) : s.audience === 'carrier' ? s.columns.filter((c) => !c.internal) : s.columns);
 
 const XL_EPOCH = Date.UTC(1899, 11, 30);
 /** Milliseconds to an Excel date serial (UTC), and back. */
@@ -613,7 +614,7 @@ export function noteLines(s: SheetSpec, now: number): string[] {
     s.title,
     s.note ?? '',
     s.simulated ? 'Simulated data: these figures come from the practice workspace, not real shipments.' : (s.dataLine ?? 'Live workspace data.'),
-    `Exported ${new Date(now).toISOString().slice(0, 16).replace('T', ' ')} UTC. Dates and times are in UTC.${s.audience === 'client' ? '' : ' For internal use.'}`,
+    `Exported ${new Date(now).toISOString().slice(0, 16).replace('T', ' ')} UTC. Dates and times are in UTC.${s.audience === 'internal' ? ' For internal use.' : ''}`,
   ];
 }
 

@@ -155,7 +155,7 @@ otherwise.
 | Explain a change, explore, process map | Where a change came from; any measure by any dimension; the paths shipments actually took |
 | What explains it | Which of carrier, lane, ports, pick-up weekday, mode, order size and booking lead time explain on-time, transit or cost once the others are held fixed, each effect with its range, and a plain summary ("late more because of the port than the carrier") |
 | Prediction quality | How good the arrival estimates and the twin's ranges have been; every shipment in transit gets an 80% arrival range from adaptive conformal prediction, with its record shown. A learned arrival-time model is trained on the page from the log and shown beside the built-in one with its coverage, checked once on the newest deliveries; it replaces the built-in prediction only when the gain is real |
-| Opportunity finder and carrier scorecards | Where money or time is being lost, and how each carrier performs |
+| Opportunity finder and carrier scorecards | Where money or time is being lost, and how each carrier performs. A quarterly review pack for one carrier, to hand to them: on time with its range, transit spread by lane, exceptions, claims, invoice accuracy, tender acceptance, emissions intensity, their own rates against market and should-cost, and the actions agreed at earlier reviews carried forward until ticked. Prints on A4 or downloads as Excel, and never shows another carrier |
 | Emissions | Estimated CO2e per shipment and leg with the selected factor, version and assumptions. Admins can enter authorized GLEC defaults and carrier figures in Analytics → Emissions. Reporting on the ISO 14083 and GLEC structure, for clients and in tenders; a report per client with its range, intensity targets, what moving freight to another mode would save, a pathway to a client's target and an electric truck planner comparing charging stops, time, costs and carbon per road leg |
 | Client report packs | A client's period on one page, created as a document a person shares |
 | What changed this week | Every measure checked across every client, lane, carrier and port each week; only changes too large to be chance are listed, ranked, with the shipments behind them |
@@ -456,6 +456,12 @@ Function (`supabase/functions/worker`; the logic is in `server/worker`, issue #1
 - looks for disruptions in the team's own tracked shipments (the simulated network is never used);
 - records the first warning about each shipment (`RADAR_RAISED`), so its SLA clock starts even if nobody is
   looking (at most 40 per run);
+- takes a first look at each new open exception (`TRIAGE_NOTE`, at most 12 per run, issue #414): the likely cause
+  with the facts behind it (the radar's incidents, the carrier's record over 90 days, the milestone pattern), the
+  next step from how similar exceptions were closed and how those deliveries turned out, how sure it is, and where a
+  delay notice to the client is due, a **drafted** notice. Rules write it; Claude may reword the summary from the
+  same facts (at most 4 per run), and a rewording with a number not in the facts is dropped. A person approves or
+  skips the notice and accepts, changes or dismisses the note on the exception (`TRIAGE_DECIDED`);
 - convenes the ops room for an incident that puts shipments at risk of going late and has had no plan in three
   days, and saves the plan (`OPS_PLAN`, at most one per run). **It never approves a plan or orders a move**:
   plans wait in the ops room for a person, whatever the autonomy setting in their browser.

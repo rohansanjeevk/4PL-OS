@@ -30,6 +30,9 @@ import { queueTeam, sendDue, type HookPoster, type HookStore, type Webhook } fro
 import { isBuiltin, LOC, LOCATIONS, PARTIES, PARTY } from '../../src/kernel/ref';
 import { projectNews, watchFor, type NewsScan, type Watch } from '../../src/kernel/worldnews';
 import { SANDBOX, scanGdelt, type GdeltOptions } from '../gdelt/scan';
+import { checkedSummary, projectTriage, triageByRules, triagePrompt, untriaged } from '../../src/kernel/triage';
+import { casesFrom } from '../../src/kernel/precedent';
+import { projectNotices } from '../../src/kernel/client';
 
 export type Ask = (prompt: string, signal?: AbortSignal) => Promise<unknown>;
 
@@ -99,6 +102,9 @@ export interface WorkerOptions {
   onWatch?: (teamId: string, watch: Watch, scans: NewsScan[], sandbox: Watch) => void;
 }
 
+/** most exceptions triaged in one run, and most of those worded by Claude */
+export const MAX_TRIAGE = 12;
+export const MAX_TRIAGE_AI = 4;
 const PLAN_EVERY = 3 * D; // as the ops room in the browser: one plan per incident in three days
 const MAX_RAISED = 40;
 
@@ -221,6 +227,10 @@ export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | nul
             row.detail = `${row.detail ? `${row.detail} ` : ''}Webhooks: ${scrub(e)}`.slice(0, 500);
           }
         }
+
+        // 2c. a first look at each new exception (#414): the cause, the next step and a drafted client notice, by
+        //     rules, worded by Claude within the team's budget; nothing is approved and nothing goes to a client
+        await triage(store, teamId, ask, { events, shipments, archived, hits, incidents: radar.incidents, now, t0, budgetMs: opts.budgetMs ?? 90_000, askTimeoutMs: opts.askTimeoutMs });
 
         // 3. a plan for each incident that needs one, most severe first
         const plans = projectPlans(events);
@@ -382,4 +392,39 @@ async function worldNews(store: WorkerStore, g: GdeltOptions, watches: Map<strin
   const row: RunRow = { run_id: ctx.runId, team_id: null, started_at: new Date(t0).toISOString(), finished_at: new Date().toISOString(), status: out.status === 'error' ? 'error' : 'ok', live_shipments: 0, incidents: 0, raised: 0, plans: 0, ai: 'none', ms: Date.now() - t0, detail: note.slice(0, 500) };
   rows.push(row);
   await store.recordRun(row).catch(() => {});
+}
+
+/** Triage notes for the exceptions that have none yet (#414), written as TRIAGE_NOTE events on the live workspace. */
+async function triage(
+  store: WorkerStore,
+  teamId: string,
+  ask: Ask | null,
+  c: { events: KernelEvent[]; shipments: Map<string, ShipmentState>; archived: Map<string, ShipmentState>; hits: ReturnType<typeof radarHits>; incidents: Incident[]; now: number; t0: number; budgetMs: number; askTimeoutMs?: number },
+): Promise<number> {
+  const all = deriveExceptions(c.shipments, c.events, c.now, Infinity, c.hits);
+  const todo = untriaged(all, projectTriage(c.events)).slice(0, MAX_TRIAGE);
+  if (!todo.length) return 0;
+  const ships = new Map([...c.archived, ...c.shipments]);
+  const cases = casesFrom(all, ships);
+  const notices = projectNotices(c.events);
+  const out: KernelEvent[] = [];
+  let worded = 0;
+  for (const x of todo) {
+    const s = c.shipments.get(x.shipmentId);
+    if (!s) continue;
+    let note = triageByRules(x, s, { incidents: c.incidents, cases, notices, ships: ships.values(), now: c.now });
+    // Claude rewords the summary from the same facts, while a third of the run's time is left for the plans
+    if (ask && worded < MAX_TRIAGE_AI && Date.now() - c.t0 < c.budgetMs / 3) {
+      worded++;
+      try {
+        const text = checkedSummary(await timed(ask, Math.min(c.askTimeoutMs ?? 40_000, 20_000))(triagePrompt(x, s, note)), x, note);
+        if (text) note = { ...note, summary: text, by: 'claude' };
+      } catch {
+        // out of budget or time: the rule wording stands
+      }
+    }
+    out.push(stamp({ id: evtId('triage', x.id), aggregateId: x.id, shipmentId: x.shipmentId, type: 'TRIAGE_NOTE', exceptionId: x.id, note, occurredAt: c.now, recordedAt: c.now, source: 'system', actor: 'system' } as KernelEvent));
+  }
+  if (out.length) await store.insertEvents(teamId, out);
+  return out.length;
 }
