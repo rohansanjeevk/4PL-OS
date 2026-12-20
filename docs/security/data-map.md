@@ -4,6 +4,10 @@ What 4PL OS stores, where, who processes it, how long it is kept, and what leave
 `supabase/migrations/*.sql`, `server/`, `functions/api/ai.ts` and the README. Regions marked **to confirm** must be
 checked in each vendor's dashboard before this map is given to a customer.
 
+Every event type in the log, by family, with its writer role and whether the client portal reads it, is listed in
+`pack.md`, generated from the code (`src/kernel/securitypack.ts`); a unit test fails if a new event type, table or
+bucket is not mapped.
+
 ## Where the data lives
 
 | Store | Processor | Region | Notes |
@@ -58,7 +62,7 @@ cover in the customer agreement and acceptable-use terms.
 
 | Flow | Destination | Data | Controls | Source |
 |---|---|---|---|---|
-| AI features (`/api/ai`) and the worker's unattended calls | Anthropic Claude API, via Cloudflare's edge | The prompt: shipment facts, document text from intake, plan details. These can contain personal data (names, addresses, phone numbers in documents) | Signed-in members only, daily budget, call log without prompts; rule fallbacks when off. Anthropic's processing region **to confirm** (expected United States) | `server/ai/handler.ts`, `server/worker/` |
+| AI features (`/api/ai`) and the worker's unattended calls | Anthropic Claude API, via Cloudflare's edge | The prompt: shipment facts, document text from intake, plan details. These can contain personal data (names, addresses, phone numbers in documents) | Signed-in members only, daily budget, call log without prompts; rule fallbacks when off. An admin can switch AI off per client or for every client (`CLIENT_AI_SET`); the browser app then holds back any prompt carrying that client's data (`src/kernel/ai.ts`); the proxy and the worker honouring it is still to come (#487). Anthropic's processing region **to confirm** (expected United States) | `server/ai/handler.ts`, `server/worker/` |
 | World news scan (when `GDELT_GCP_KEY` is set) | Google BigQuery | Positions rounded to about 11 km with opaque keys, carrier names as patterns. No team id, place name or client name | Server-side only; byte caps | `server/gdelt/`, README "World news from GDELT" |
 | Carrier tracking (when a carrier key is set) | That carrier's Track & Trace API | Container or bill of lading numbers | Server-side only | `server/carriers/` |
 | Slack or Teams post (when a team adds a channel) | Slack or Microsoft | Plan name, number of moves, late forecast, link to the ops room. No costs, no approve link | Admin sets the webhook; address unreadable to users | `server/notify/channels.ts` |
