@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Tender from completed history (#501)
+
+A draft can select lanes from the previous 12 full UTC months of completed legs, with month-by-month counts and editable volumes and units. A person enters special handling and service requirements. The calendar lists recorded rate cards ending within 90 days. Historical averages are a planning aid, not a forecast; sample cards and shipments remain simulated.
+
 ## Worker reads events in smaller pages, with one retry (#573, 2026-12-20, code)
 
 The scheduled worker failed about one run in twenty with "events 500": it read the events collection in pages of 1,000 documents (about 6 MB), which could run past the database API's statement timeout. It now reads 200 at a time and tries a page once more after a server error; a client error, or a second failure, still stops the run and is recorded. Takes effect on the next worker deploy (`pnpm deploy:worker`).

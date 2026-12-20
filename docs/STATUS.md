@@ -29,6 +29,8 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #501 (Codex): `metrics.tenderHistory` gives per-lane completed leg counts over 12 full UTC months; `rfq.tenderCalendar` selects recorded rate cards ending in 90 days. No events or KernelApi changes.
+
 - #466 (Codex) adds optional `Limits.indianRoad`, `Limits.bookingNoticeDays` and derived `ClaimState.bookingNoticeDue`; `limitsForLeg` selects known Indian domestic legs. Rule 12(6) and section 16 reminders use actual handover and actual booking only. No event or KernelApi change.
 
 - #548 (artifact session): road files per region (`scripts/road-regions.json`, `kernel/roadregions.ts` `regionOf`, `roads.ts` `loadRoads(regionId)` and `roadsFor(place)`); new regions are placeholders until built with `scripts/gen-roads.sh <id>`. `planTrips` gained an optional `estimatedNote` argument after `routedNote`.
