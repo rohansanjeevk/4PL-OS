@@ -5,6 +5,9 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## A payment run stays listed after a later credit (#581, 2026-12-20, code)
 
 A payment run was checked against each invoice's approved amount as it stands now, so settling a credit on an invoice after its run was approved made the whole run disappear from Payables, and the "paid more than approved" recovery finding could never fire. A run is now checked against the amount approved when it was drafted; it keeps its total, the invoice's payable carries what the run pays, and once the pay date passes the difference shows as a paid-over finding. A run drafted after the credit still cannot pay the old amount.
+## Worker reads events in smaller pages, with one retry (#573, 2026-12-20, code)
+
+The scheduled worker failed about one run in twenty with "events 500": it read the events collection in pages of 1,000 documents (about 6 MB), which could run past the database API's statement timeout. It now reads 200 at a time and tries a page once more after a server error; a client error, or a second failure, still stops the run and is recorded. Takes effect on the next worker deploy (`pnpm deploy:worker`).
 
 ## Domestic Indian road claim reminders (#466)
 
