@@ -37,6 +37,9 @@ test('a recovery realised, the gainshare statement and the share invoice', async
   await expect(page.getByTestId('gainshare-fee')).toHaveText('₹2,000');
   await rec.getByRole('button', { name: "Client's copy" }).click();
   await expect(rec).not.toContainText(/margin/i);
+  // sharing with the client portal (#569) is for the live workspace only: the sandbox never reaches a client
+  await expect(rec.getByRole('button', { name: 'Share with the client portal' })).toBeDisabled();
+  await expect(page.getByTestId('share-statement')).toContainText('live workspace only');
   await rec.getByRole('button', { name: 'Team view' }).click();
   await rec.getByRole('button', { name: 'Draft the share invoice' }).click();
   await expect(rec).toContainText('Share invoice drafted in Client billing');
