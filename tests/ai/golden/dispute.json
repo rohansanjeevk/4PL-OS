@@ -1,0 +1,31 @@
+[
+  {
+    "feature": "dispute",
+    "id": "dsp-detention",
+    "shape": "json",
+    "keys": [
+      "subject",
+      "body"
+    ],
+    "facts": "Invoice INV-77120 dated 2026-12-02 from VRL Logistics, currency INR. Disputed: Detention for SHP-2033: billed 9,000, payable 3,000. Evidence: contract allows 24 free hours; gate-in to gate-out was 36 hours. Total in dispute: 6,000. Undisputed balance processed as normal.",
+    "mustInclude": [
+      "INV-77120",
+      "6,000",
+      "credit note"
+    ],
+    "refsFromFacts": true,
+    "numbersFromFacts": true,
+    "maxWords": 220,
+    "good": "{\"subject\": \"Dispute on invoice INV-77120\", \"body\": \"Dear VRL Logistics,\\n\\nWe dispute one line on invoice INV-77120 of 2026-12-02. Detention for SHP-2033 was billed at 9,000; the payable amount is 3,000, because the contract allows 24 free hours and the truck was held 36 hours from gate-in to gate-out.\\n\\nThe total in dispute is 6,000. The undisputed balance will be processed for payment as normal. Please send a credit note for 6,000, or supporting documents, within 7 days.\\n\\nRegards,\\n[Your name]\"}",
+    "bad": [
+      {
+        "reply": "{\"subject\": \"Dispute on invoice INV-77120\", \"body\": \"We dispute 7,500 on invoice INV-77120. Please send a credit note for 6,000 within 7 days.\"}",
+        "breaks": "numbers"
+      },
+      {
+        "reply": "{\"subject\": \"Dispute\", \"body\": \"We dispute invoice INV-77120 and SHP-9999 for 6,000. Please send a credit note within 7 days.\"}",
+        "breaks": "refs"
+      }
+    ]
+  }
+]
