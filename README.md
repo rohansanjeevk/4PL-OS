@@ -126,7 +126,7 @@ otherwise.
 | Accounting export | Approved invoices, credit notes, carrier invoices and payment runs as Tally Prime vouchers or a journal file for any ERP, and a payment run as a bank upload file in your bank's column layout; ledger names set once by an admin; nothing is sent, and every file says whether it is simulated |
 | Month-end forecast and accruals | What the month will close at, and freight delivered but not yet invoiced |
 | Claims desk | Loss and damage claims against carriers, with Indian and international number grouping for amounts, evidence and separate notice and filing warnings sorted by the earliest outstanding deadline, including Indian road notice rules and clearly marked filing reminders |
-| Landed cost and duties | Freight, insurance, duty and tax per shipment and per unit; duty from the Indian customs tariff the team imports (Master data → Customs tariff), looked up at eight digits with the level used and the tariff's date shown, and exemption notifications applied only when the shipment claims them |
+| Landed cost and duties | Freight, insurance, duty and tax per shipment and per unit |
 | Cost to serve | What each client, lane, mode and carrier really earns |
 | Trip planning | Orders → Trips: a client's road orders from one site on a day put on as few trucks as make sense, in stop order and on the right truck type, against one truck per order; a person approves each trip as a load, its 3D plan loads the last stop first, and the trip sheet prints |
 | Road network | Road km for trip planning, emissions, costs and the simulator from main roads (OpenStreetMap, shipped with the app and working offline): India now, with the US, Europe, China, Japan, Southeast Asia, the Gulf, Brazil, Canada, Mexico and Australia ready to build, choosing the route a driver would take; places off the network fall back to the straight line × 1.3, and the plan says which |
@@ -143,6 +143,7 @@ otherwise.
 | Trade compliance | Denied-party screening with a hold a person clears, duty under trade agreements, Indian road papers |
 | Roles | Viewer, contributor and admin, with the actions only an admin may take |
 | Data sharing | Sim & data → Data sharing: an admin switches on, one by one, sharing anonymised data for pooled rate benchmarks, marketplace matching, training models and lessons, after reading what each shares and what never leaves (names, places, contacts, documents, margins) and seeing a preview of the exact rows; every change is in the log, others read it. Nothing is sent yet: the pooled store comes later. The discount for sharing applies once paid plans start (free for now) |
+| Connectors | Sim & data → Connectors: an ERP, TMS or WMS plugs into one framework — it declares what it reads (orders, shipments, items, invoices, statuses) and writes (bookings, milestones, invoices, proof of delivery), its fields are mapped to the OS once, a test run on sample records shows what would come in before anything is written, and each sync logs what was written, what was unchanged and what was refused with its reason; syncing twice writes nothing twice, and a connection can be paused. The ERP and TMS here are simulated and sync only in the sandbox; a live connector runs on the server, where its credential is held — only the credential's name is ever shown |
 
 ### Analytics
 

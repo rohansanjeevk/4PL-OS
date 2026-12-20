@@ -5,7 +5,6 @@ import type { ShipmentState } from './types';
 import { buildPanel, resetPanel } from './panel';
 import { LIVE_WORLD, type World } from './world';
 import { sampleDutyTable, type DutyTable } from './landed';
-import { tariffBook, tariffTable } from './tariff';
 import { sampleDeniedList, type DeniedList } from './compliance';
 import { laneBook, type LaneBook } from './lanes';
 import { logMarket, type MarketProvider } from './market';
@@ -13,6 +12,7 @@ import { rateRequestMarket } from './raterequest';
 import { manualCostInputs, type CostInputFeed } from './shouldcost';
 import type { WeatherWarning } from './weather';
 import type { SharingBatch } from './datasharing';
+import { SIMULATED_PROVIDERS, type ConnectorProvider } from './connectors';
 
 /** Journeys from the wider network (beyond the shipments tracked in this store), as known at a moment. */
 export interface NetworkFeed {
@@ -66,24 +66,6 @@ const noSharing: SharingSink = {
   send: async () => ({ accepted: 0 }),
 };
 
-/**
- * The customs tariff the team imported (#460): TARIFF_IMPORTED events from the official schedule's spreadsheet, with
- * the exemptions on file. Returns null while no complete schedule is in this workspace, and the sample table stands.
- */
-export interface TariffProvider {
-  id: string;
-  label: string;
-  table(ctx: { events: { type: string; recordedAt?: number }[]; live: boolean }): DutyTable | null;
-}
-const logTariff: TariffProvider = {
-  id: 'log',
-  label: 'The customs tariff imported from the schedule the team downloads',
-  table({ events, live }) {
-    const b = tariffBook(events, live);
-    return b.current ? tariffTable(b.current, b) : null;
-  },
-};
-
 const simulatedNetwork: NetworkFeed = {
   id: 'sim-network',
   label: 'Simulated network panel',
@@ -98,8 +80,6 @@ export const sources: {
   truth: World | null;
   /** customs duty and tax rates by HS code (#103). The built-in table holds sample rates; live shipments get no duty estimate from it */
   duty: DutyTable;
-  /** the customs tariff imported into the log (#460); when it has a schedule its table is used instead of `duty` */
-  tariff: TariffProvider;
   /** the denied-party list shipments are screened against (#125). The built-in list holds made-up names; live shipments are not screened against it */
   denied: DeniedList;
   /** the lanes orders, quotes and portal requests use (#370): the team's own, plus the simulator's sample lanes in the sandbox */
@@ -113,24 +93,21 @@ export const sources: {
   weather: WeatherFeed;
   /** where consented, anonymised rows go (#545): nowhere today; the pooled data store (#546) plugs in here */
   sharing: SharingSink;
+  /** ERP/TMS/WMS connectors (#550): simulated providers in the sandbox today. A live provider runs
+   *  server-side with its credential held there and is registered by the server, never by the page */
+  connectors: ConnectorProvider[];
 } = {
   network: simulatedNetwork,
   truth: LIVE_WORLD,
   duty: sampleDutyTable,
-  tariff: logTariff,
   denied: sampleDeniedList,
   lanes: laneBook,
   market: [logMarket, rateRequestMarket],
   costInputs: manualCostInputs,
   weather: noWeatherFeed,
   sharing: noSharing,
+  connectors: SIMULATED_PROVIDERS,
 };
-
-/** The duty table to use (#460): the imported tariff when this workspace has one, else `sources.duty` (sample rates,
- *  which landed cost does not use for live shipments). */
-export function dutyTable(ctx: { events: { type: string; recordedAt?: number }[]; live: boolean }): DutyTable {
-  return sources.tariff.table(ctx) ?? sources.duty;
-}
 
 export type SourceKind = 'simulated' | 'manual' | 'ai' | 'connected';
 export interface SourceRow {
@@ -155,7 +132,7 @@ export const SOURCE_MAP: SourceRow[] = [
   { area: 'Wider network traffic', feeds: 'Disruption radar, Globe, Twin', today: 'Simulated network panel (about 3,600 journeys)', kind: 'simulated', production: 'The full book of business across clients; AIS vessel positions; port and terminal feeds; community data', seam: 'kernel/sources.ts → sources.network (NetworkFeed)' },
   { area: 'World news', feeds: 'Not on screen yet (later: Disruption radar, daily briefing, carrier tone)', today: 'Live only: GDELT events and articles near the team\'s places and naming its carriers, read from GDELT\'s public BigQuery dataset by the scheduled worker once the owner sets GDELT_GCP_KEY (#440). Internal, never shown to clients', kind: 'connected', production: 'GDELT (free, in BigQuery within the free monthly allowance), later other news or risk feeds', seam: 'server/gdelt → NEWS_SIGNAL, NEWS_ATTENTION and NEWS_SCAN events; kernel/worldnews.ts' },
   { area: 'Ground truth for scoring', feeds: 'Radar and Twin answer keys', today: 'The simulator’s hidden world', kind: 'simulated', production: 'None exists. Scoring switches to outcomes only (what was later delivered late)', seam: 'kernel/sources.ts → sources.truth (null in production)' },
-  { area: 'Customs duty rates', feeds: 'Landed cost on the shipment, trade compliance, stock moves across a border', today: 'The Indian customs tariff at eight digits, imported by an admin from the schedule the team downloads (Network → Master data → Customs tariff), with its date and source, and exemption notifications the team adds; a shipment claims an exemption before it applies. Without one: sample rates by HS chapter, sandbox only', kind: 'manual', production: 'The same import each budget, or a trade-compliance data provider or the broker\'s classification behind the same seam', seam: 'kernel/sources.ts → sources.tariff (TARIFF_IMPORTED, TARIFF_EXEMPTION_SET, DUTY_EXEMPTION_CLAIMED), sources.duty (DutyTable)' },
+  { area: 'Customs duty rates', feeds: 'Landed cost on the shipment', today: 'Sample rates by HS chapter for imports into India, sandbox only', kind: 'simulated', production: 'The customs tariff (CBIC for India), a trade-compliance data provider, or the broker\'s classification', seam: 'kernel/sources.ts → sources.duty (DutyTable)' },
   { area: 'Denied-party list', feeds: 'Screening on the shipment, Audit → Compliance', today: 'Made-up names, sandbox only', kind: 'simulated', production: 'A consolidated sanctions and denied-party list from a screening provider or the official lists', seam: 'kernel/sources.ts → sources.denied (DeniedList)' },
   { area: 'Reference data', feeds: 'Everything', today: 'Built-in places and carriers, plus clients, carriers and places the team adds (Network, Master data); SLAs fixed in code', kind: 'manual', production: 'Master data service: UN/LOCODE, SCAC and IATA codes, client contracts', seam: 'kernel/ref.ts and kernel/sla.ts' },
   { area: 'Lanes', feeds: 'Orders, load planning, Quotes, client portal requests, Globe', today: 'Sandbox: the simulator\'s sample lanes plus any the team adds. Live: only the lanes the team defines (Network → Master data → Lanes)', kind: 'manual', production: 'The team\'s lane list, or a TMS or contract system export', seam: 'kernel/lanes.ts (sources.lanes): REF_LANE_SET events, applyLanes' },
@@ -163,6 +140,7 @@ export const SOURCE_MAP: SourceRow[] = [
   { area: 'Diesel prices and tolls', feeds: 'Fuel clauses in freight audit, the should-cost estimate on rate cards and tenders', today: 'Typed in or imported from a sheet by an admin: one diesel price a week (and, for the estimate, a place\'s own price), tolls per lane and truck with the day they were checked. No feed: the official pages (PPAC, NHAI) state no terms for automated reuse', kind: 'manual', production: 'An official diesel or toll feed, only if its terms allow automated use', seam: 'kernel/sources.ts → sources.costInputs (DIESEL_PRICE_SET and TOLLS_SET events)' },
   { area: 'Weather warnings', feeds: 'Disruption radar (warned ahead), lanes, Twin stress test', today: 'Typed in or imported from a sheet by the team (Radar → Weather warned ahead); practice warnings in the sandbox only', kind: 'manual', production: 'A forecast or warning feed run by the scheduled worker (IMD district warnings, Open-Meteo), switched on by the owner', seam: 'kernel/sources.ts → sources.weather (WeatherFeed, off); WEATHER_WARNING_SET events' },
   { area: 'Shared data (outgoing)', feeds: 'Pooled benchmarks, marketplace, models, lessons (later, #546)', today: 'Nothing leaves the team. An admin can record consent per use and see the anonymised rows that would be shared (Sim & data → Data sharing)', kind: 'manual', production: 'The pooled data store, which receives only consented, anonymised rows from the live workspace', seam: 'kernel/sources.ts → sources.sharing (SharingSink, off); DATA_SHARING_SET events; handOff in kernel/datasharing.ts' },
+  { area: 'ERP, TMS and WMS connectors', feeds: 'Orders, Items, Shipments', today: 'Sandbox: a simulated ERP (orders and items) and a simulated TMS (statuses) sync through the connector framework, with field mapping, a test run and a sync log. Live: no provider yet', kind: 'simulated', production: 'The client ERP, TMS or WMS, read and written by a provider running server-side with its credential held there, on a schedule or by webhook', seam: 'kernel/sources.ts → sources.connectors (ConnectorProvider); kernel/connectors.ts → planSync(); CONNECTOR_CONNECTION_SET and CONNECTOR_SYNCED events' },
   { area: 'AI', feeds: 'Extraction, drafting, Evolution, briefs', today: 'Claude through the artifact’s built-in connection (each viewer’s own usage)', kind: 'ai', production: 'Claude API from a backend, with keys, budgets and audit held server-side', seam: 'kernel/ai.ts → sampleJson() and friends' },
   { area: 'Storage', feeds: 'The event log', today: 'Artifact database (25,000-document cap) or this browser', kind: 'connected', production: 'An event store (Postgres or Kafka-backed) behind the same Backend interface', seam: 'kernel/store.ts → Backend' },
 ];

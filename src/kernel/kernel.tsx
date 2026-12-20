@@ -73,6 +73,7 @@ import { mentionable, mentionsFor, noteAggregate, noteErrors, NOTE_SHIPMENT, peo
 import { accruals, matchInvoices, projectAudit, type AccrualRow, type CardState, type Invoice, type InvoiceState, type LegContract, type RateCard } from './audit';
 import { sampleSeed } from './samplecards';
 import { nextAttempt, planLessonStart, projectLessons, type Lesson, type LessonProgress } from './academy';
+import { projectConnectors, providerById, runSync, syncEvent, type SyncRecord } from './connectors';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -329,6 +330,9 @@ export interface KernelApi {
   lessons: LessonProgress;
   /** begin a new attempt at a lesson: LESSON_STARTED and its practice case, in one document; sandbox only */
   startLesson: (lesson: Lesson, trackId: string) => Promise<void>;
+  /** sync one connector connection now (#550): refused when paused, and a simulated provider syncs only
+   *  in the sandbox. Writes the planned events and the sync-log record; returns the record. */
+  syncConnector: (connectionId: string) => Promise<SyncRecord>;
 }
 
 const Ctx = createContext<KernelApi | null>(null);
@@ -1631,6 +1635,23 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     },
     [writeEvent, me],
   );
+  const syncConnector = useCallback(
+    async (connectionId: string) => {
+      const state = projectConnectors(events, sources.connectors);
+      const connection = state.connections.get(connectionId);
+      if (!connection) throw new Error('That connection is not on file.');
+      const provider = providerById(sources.connectors, connection.providerId);
+      if (!provider) throw new Error(`Provider "${connection.providerId}" is not registered here.`);
+      // a simulated provider is sample data: sandbox only, whatever the screen allowed (rule 6).
+      // A live provider runs server-side; the page never holds its credential, so it cannot sync from here.
+      if (provider.simulated && wsRef.current === 'live') throw new Error('A simulated connector syncs only in the sandbox workspace.');
+      if (!provider.simulated) throw new Error('A live connector syncs from the server, where its credential is held; it cannot sync from this page.');
+      const plan = await runSync({ connection, provider, existing: events, now: Date.now(), by: me, trigger: 'manual', since: state.lastSync.get(connectionId)?.at ?? null });
+      await putBatch([...plan.events, syncEvent(plan, connection, provider)], 'sim', `${connection.name} sync: ${plan.sync.counts.written} written, ${plan.sync.counts.refused} refused`);
+      return plan.sync;
+    },
+    [events, me, putBatch],
+  );
   const startLesson = useCallback(
     async (lesson: Lesson, trackId: string) => {
       const attempt = nextAttempt(lessons, me, lesson.id);
@@ -2044,6 +2065,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     decideMismatch,
     lessons,
     startLesson,
+    syncConnector,
     dnd: dndBoxes,
     recordEmptyRelease,
     recordReturn,

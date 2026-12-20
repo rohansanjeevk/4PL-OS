@@ -47,6 +47,8 @@ export const Recoveries = on(() => import('./Recoveries'), 'Recoveries');
 export const SupplierRisk = on(() => import('./SupplierRisk'), 'SupplierRisk');
 // Sim & data → Data sharing (#545): consent per use and the preview of what would be shared
 export const DataSharing = on(() => import('./DataSharing'), 'DataSharing');
+// Sim & data → Connectors (#550): ERP/TMS/WMS connections, field mapping, test run and the sync log
+export const Connectors = on(() => import('./Connectors'), 'Connectors');
 // The alerts inbox (#378): opened from the bell in the header of the standalone app
 export const Inbox = on(() => import('./Inbox'), 'Inbox');
 /**
