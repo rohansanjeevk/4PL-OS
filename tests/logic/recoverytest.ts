@@ -7,6 +7,9 @@ import type { ClaimState } from '../../src/kernel/claims';
 import { draftInvoice } from '../../src/kernel/billing';
 import { DEFAULT_GST } from '../../src/kernel/gst';
 import { recoveryRate, recoveryRealised, recoveryTime } from '../../src/kernel/metrics';
+import { readdirSync, readFileSync } from 'node:fs';
+import { allows } from '../../src/kernel/roles';
+import { portalEvents, PORTAL_EVENT_TYPES } from '../../src/kernel/portal';
 import {
   ageing,
   caseFromClaim,
@@ -19,6 +22,8 @@ import {
   prevention,
   projectRecoveries,
   registerRecoveryType,
+  shareStatementEvent,
+  sharedStatements,
   shareInvoiceLines,
   termsEvent,
   typeLabel,
@@ -240,5 +245,52 @@ const mar = (d: number) => Date.UTC(2026, 2, d);
   ok('a practice chase draft says it must not be sent', chaseDraft(PL.cases.find((c) => c.status === 'raised')!, mar(1)).body.startsWith('Practice data'));
   const p2 = practiceRecoveries({ canSimulate: true, now: mar(1), clients: ['KES'], carriers: ['MAEU'], ships: [], ledger: { cases: [], terms: new Map() } });
   ok('practice cases are deterministic', JSON.stringify(p2.map((e) => e.id)) === JSON.stringify(practiceRecoveries({ canSimulate: true, now: mar(1), clients: ['KES'], carriers: ['MAEU'], ships: [], ledger: { cases: [], terms: new Map() } }).map((e) => e.id)));
+}
+// ---- #569: a statement shared with the client portal ----
+{
+  const evs = [terms('KES', { sharePct: 20, period: 'month', prevention: 'reported' }), raise(kase('s1', 'demurrage', 50000), jan(3)), realise('s1', feb(5), 40000)];
+  const st = gainshareStatement({ ledger: projectRecoveries(evs, mar(1)), prevention: [] }, 'KES', '2026-02');
+  let refused = '';
+  try {
+    shareStatementEvent(st, false);
+  } catch (x) {
+    refused = (x as Error).message;
+  }
+  ok('only an admin shares a statement with the client', /admin/.test(refused) && !allows('contributor', 'GAINSHARE_STATEMENT_SHARED') && allows('admin', 'GAINSHARE_STATEMENT_SHARED'));
+  const e = shareStatementEvent(st, true);
+  const flat = JSON.stringify(e);
+  ok('the shared statement is the client copy: recoveries and the fee, no terms, notes or asked amounts', e.statement.feeInr === 8000 && e.statement.recoveredInr === 40000 && !/notes|terms|askedInr|grossFeeInr|earlierInPeriod|margin/i.test(flat), flat);
+  let simRefused = false;
+  try {
+    shareStatementEvent({ ...st, simulated: true }, true);
+  } catch {
+    simRefused = true;
+  }
+  let noTerms = false;
+  try {
+    shareStatementEvent(gainshareStatement({ ledger: projectRecoveries([], mar(1)), prevention: [] }, 'KES', '2026-02'), true);
+  } catch {
+    noTerms = true;
+  }
+  ok('a simulated statement, or one with no terms in force, is never shared', simRefused && noTerms);
+  const live = (body: Record<string, unknown>, at: number) => ({ ...ev('GAINSHARE_STATEMENT_SHARED', at, body), ws: 'live' }) as KernelEvent;
+  const v1 = live({ clientId: 'KES', month: '2026-02', statement: { ...e.statement, feeInr: 1 } }, mar(2));
+  const v2 = live(e as unknown as Record<string, unknown>, mar(3));
+  const other = live({ ...(e as unknown as Record<string, unknown>), clientId: 'AUR' }, mar(3));
+  const sim = live({ clientId: 'KES', month: '2026-01', statement: { ...e.statement, simulated: true } }, mar(3));
+  const got = sharedStatements([v2, v1, other, sim], 'KES');
+  ok('the portal shows the latest version per month, for this client only, never a simulated one', got.length === 1 && got[0].statement.feeInr === 8000 && got[0].month === '2026-02');
+  ok('the portal keeps the shared statement type', (PORTAL_EVENT_TYPES as readonly string[]).includes('GAINSHARE_STATEMENT_SHARED') && portalEvents([v2]).length === 1);
+  // the server copy is an allowlist: the newest client_safe names the type, keeps named fields only and drops simulated ones
+  const dir = 'supabase/migrations';
+  const sql = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort().map((f) => readFileSync(`${dir}/${f}`, 'utf8'));
+  const lastDef = (name: string) => {
+    const x = sql.filter((y) => new RegExp(`function public\\.${name}\\(`).test(y)).pop() ?? '';
+    return x.slice(x.search(new RegExp(`function public\\.${name}\\(`)));
+  };
+  const safe = lastDef('client_safe');
+  const branch = safe.slice(safe.indexOf("'GAINSHARE_STATEMENT_SHARED'"), safe.indexOf('else null'));
+  ok('the client-safe copy rebuilds a shared statement from named fields and refuses a simulated one', branch.length > 100 && /simulated/.test(branch) && /public\.pick/.test(branch) && !/notes|terms|askedInr|grossFeeInr/.test(branch));
+  ok('and routes it to the client the event names', /GAINSHARE_STATEMENT_SHARED' then nullif\(e ->> 'clientId'/.test(lastDef('copy_client_events')));
 }
 done();
