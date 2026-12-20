@@ -111,6 +111,7 @@ export type KernelEvent =
       promptVersion: string;
     })
   | (Base & import('./orders').OrderEvent)
+  | (Base & { type: 'AGENT_CALL'; tool: string; args: Record<string, unknown>; ok: boolean; result: string })
   | (Base & import('./audit').AuditEvent)
   | (Base & import('./surcharges').SurchargeEvent)
   | (Base & import('./weather').WeatherEvent)
