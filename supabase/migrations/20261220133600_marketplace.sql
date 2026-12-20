@@ -55,16 +55,16 @@ language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.memberships m where m.user_id = auth.uid())
 $$;
 -- teams whose active listing serves one of the request's modes
-create function public.market_fits(modes text[], viewer uuid) returns boolean
+create function public.market_fits(req_modes text[], viewer uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.market_listings l where l.team_id = viewer and l.active and l.modes && modes)
+  select exists (select 1 from public.market_listings l where l.team_id = viewer and l.active and l.modes && req_modes)
 $$;
 
 create policy "members of any team read listings" on public.market_listings for select to authenticated using (public.in_any_team());
 -- the signed-in person belongs to another team whose active listing fits these modes
-create function public.market_visible(req_team uuid, modes text[]) returns boolean
+create function public.market_visible(req_team uuid, req_modes text[]) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.memberships m where m.user_id = auth.uid() and m.team_id <> req_team and public.market_fits(modes, m.team_id))
+  select exists (select 1 from public.memberships m where m.user_id = auth.uid() and m.team_id <> req_team and public.market_fits(req_modes, m.team_id))
 $$;
 create policy "a request is read by its team and by listed teams it fits" on public.market_requests for select to authenticated
   using (public.role_in(team_id) is not null or (status = 'open' and closes_at > now() and public.market_visible(team_id, modes)));
@@ -89,6 +89,7 @@ revoke all on function public.market_event(uuid, text, jsonb, uuid) from public,
 -- ---------- listings ----------
 create function public.market_set_listing(team uuid, listing jsonb) returns void
 language plpgsql security definer set search_path = '' as $$
+#variable_conflict use_variable
 declare
   ms text[];
 begin
@@ -109,6 +110,7 @@ grant execute on function public.market_set_listing(uuid, jsonb) to authenticate
 -- ---------- requests ----------
 create function public.market_post_request(team uuid, request jsonb, tax text, company text) returns text
 language plpgsql security definer set search_path = '' as $$
+#variable_conflict use_variable
 declare
   rid text := request ->> 'id';
   ms text[];
@@ -136,6 +138,7 @@ grant execute on function public.market_post_request(uuid, jsonb, text, text) to
 
 create function public.market_close_request(team uuid, request text) returns void
 language plpgsql security definer set search_path = '' as $$
+#variable_conflict use_variable
 begin
   if not public.can_write(team) then raise exception 'Only contributors and admins can close a request.' using errcode = '42501'; end if;
   update public.market_requests set status = 'closed' where id = request and team_id = team and status = 'open';
@@ -150,6 +153,7 @@ grant execute on function public.market_close_request(uuid, text) to authenticat
 -- lines: [{lane, rateInr, unit, transitDays}]
 create function public.market_quote(team uuid, request text, lines jsonb, note text, valid_days integer) returns text
 language plpgsql security definer set search_path = '' as $$
+#variable_conflict use_variable
 declare
   r public.market_requests;
   l public.market_listings;
