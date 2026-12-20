@@ -94,6 +94,8 @@ export interface KernelApi {
   webhooks?: Backend['webhooks'];
   /** carrier tender links (#381): Supabase only */
   tenderLinks?: Backend['tenderLinks'];
+  /** cargo sensor keys and device links (#239): Supabase only */
+  sensors?: Backend['sensors'];
   /** rate request links to transporters (#406): Supabase only */
   rateLinks?: Backend['rateLinks'];
   trackingLinks?: Backend['trackingLinks'];
@@ -1905,6 +1907,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     team: backend?.team,
     webhooks: backend?.webhooks,
     tenderLinks: backend?.tenderLinks,
+    sensors: backend?.sensors,
     rateLinks: backend?.rateLinks,
     trackingLinks: backend?.trackingLinks,
     canWrite: role !== 'viewer',
