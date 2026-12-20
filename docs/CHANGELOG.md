@@ -2,6 +2,9 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Item custody record download in the client portal (#427, 2026-12-20, code)
+
+Portal users can download the client-safe item custody record (#422) for their own shipment's order lines. A new `custody` Edge Function checks the sign-in, the client and the shipment, builds the record from the sealed history with the service role, and returns only the record and its digest. Lines from other clients' orders on a shared shipment are left out, and a broken history is refused. No migration. Needs `pnpm deploy:worker`, which now includes `custody`.
 ## Cargo sensor keys and tracker links in the standalone app (#239)
 
 Signed in to the team database, an admin makes a key for a tracker platform (shown once, with the address to post readings to), sees when each key was last used and revokes one. On a live shipment, a contributor links a tracker by its device id, moves one from another shipment (the page says so first) or stops one; readings from a tracker linked to nothing wait in Intake. The artifact shows neither.
