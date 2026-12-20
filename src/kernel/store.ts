@@ -79,6 +79,13 @@ export interface Backend {
     unlink: (device: string) => Promise<void>;
     ingestUrl: () => string | null;
   };
+  /** Optional: rate request links (#406), for the Supabase provider only (contributors and admins make them).
+   * `create` returns the token once; `list` gives each link's state, never its token. */
+  rateLinks?: {
+    create: (requestId: string, partyId: string, view: import('./raterequest').TransporterView) => Promise<string>;
+    list: (requestId: string) => Promise<import('./raterequest').RateLinkRow[]>;
+    url: (token: string) => string;
+  };
   /** Optional: consignee tracking links (#382), for the Supabase provider only (contributors and admins, or the
    * shipment's own client in the portal). `create` returns the token once; `list` never gives a token back. */
   trackingLinks?: {
