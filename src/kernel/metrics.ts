@@ -734,7 +734,7 @@ export function tenderHistory(ships: Iterable<ShipmentState>, now: number): { ke
       const at = last?.act;
       if (l.mode === 'warehouse' || at == null || !Number.isFinite(at) || at < start || at >= end) continue;
       const key = `${l.mode}|${l.from}|${l.to}`;
-      const g = groups.get(key) ?? { key, mode: l.mode, from: l.from, to: l.to, n: 0, totalWeight: 0, weightCount: 0, carriers: [], counts: Array(12).fill(0) };
+      const g = groups.get(key) ?? { key, mode: l.mode, from: l.from, to: l.to, n: 0, totalWeight: 0, weightCount: 0, carriers: [] as string[], counts: Array(12).fill(0) };
       const index = months.indexOf(new Date(at).toISOString().slice(0, 7));
       if (index < 0) continue;
       g.counts[index]++; g.n++;
