@@ -13,6 +13,7 @@ import type { ChannelKind, ChannelStatus } from '../alertsettings';
 import { KEY_RE, feedUrl, fromRow, newKeyErrors, type FeedKey } from '../feedkeys';
 import { inviteErrors, readTeamPeople } from '../team';
 import { tenderLinkUrl, type TenderLinkRow } from '../tenderlink';
+import { sensorIngestUrl, type LinkedDevice, type SensorKey } from '../sensorlinks';
 import { rateLinkUrl, type RateLinkRow } from '../raterequest';
 import { supplierLinkUrl, type SupplierLinkRow } from '../inbound';
 import type { HookAttempt, HookKind, WebhookRow } from '../webhooks';
@@ -415,6 +416,50 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
         );
       },
       url: (token) => supplierLinkUrl(location.origin + location.pathname.replace(/[^/]*$/, ''), token),
+    },
+    sensors: {
+      async listKeys() {
+        const { data, error } = await sb.rpc('sensor_keys_list', { team });
+        if (error) throw new Error(error.message);
+        return ((data ?? []) as Record<string, unknown>[]).map(
+          (r): SensorKey => ({
+            id: r.id as string,
+            name: r.name as string,
+            createdAt: Date.parse(r.created_at as string),
+            ...(r.last_used_at ? { lastUsedAt: Date.parse(r.last_used_at as string) } : {}),
+            ...(r.revoked_at ? { revokedAt: Date.parse(r.revoked_at as string) } : {}),
+          }),
+        );
+      },
+      async createKey(name) {
+        const { data, error } = await sb.rpc('create_sensor_key', { team, name: name.trim() });
+        if (error) throw new Error(error.message);
+        if (typeof data !== 'string' || !data.startsWith('sk_')) throw new Error('No key came back.');
+        return data;
+      },
+      async revokeKey(id) {
+        const { error } = await sb.rpc('revoke_sensor_key', { key_id: id });
+        if (error) throw new Error(error.message);
+      },
+      async devices(shipmentId) {
+        let q = sb.from('sensor_devices').select('device_id, shipment_id, linked_at').eq('team_id', team);
+        if (shipmentId) q = q.eq('shipment_id', shipmentId);
+        const { data, error } = await q.order('linked_at', { ascending: false });
+        if (error) throw new Error(error.message);
+        return (data ?? []).map((r): LinkedDevice => ({ deviceId: r.device_id as string, shipmentId: r.shipment_id as string, linkedAt: Date.parse(r.linked_at as string) }));
+      },
+      async link(device, shipmentId) {
+        const { error } = await sb.rpc('link_sensor', { team, device: device.trim(), shipment: shipmentId });
+        if (error) throw new Error(error.message);
+      },
+      async unlink(device) {
+        const { error } = await sb.rpc('unlink_sensor', { team, device });
+        if (error) throw new Error(error.message);
+      },
+      ingestUrl() {
+        const base = supabaseConfig()?.url;
+        return base ? sensorIngestUrl(base) : null;
+      },
     },
     rateLinks: {
       async create(requestId, partyId, view) {
