@@ -544,6 +544,7 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
   const shipments = new Map<string, ShipmentState>();
   const loads = new Map<string, LoadState>();
   const allExported = new Set<string>();
+  const gateOuts = new Map<string, number>(); // only explicit gate-out dates from the imported shipment export
   for (const [rk, lines] of byRef) {
     const legsIn: LegIn[] = [];
     const exp = (exportBy.get(rk) ?? []).slice().sort((a, b) => (a.pickup ?? a.discharged ?? a.delivered ?? 0) - (b.pickup ?? b.discharged ?? b.delivered ?? 0) || a.row - b.row);
@@ -584,6 +585,7 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
         status: acts[acts.length - 1] != null ? 'done' : 'active',
       };
     });
+    legsIn.forEach((x, i) => { if (x.mode === 'ocean' && x.gateOut != null) gateOuts.set(sid + ':' + (i + 1), x.gateOut); });
     const last = legsIn[legsIn.length - 1];
     const first = legsIn[0];
     // the units a card per container or per trip multiplies by: the export's count, else the first such line's quantity
@@ -645,7 +647,7 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
   }
 
   // ---- the freight audit's own match ----
-  const projected = projectAudit(events, shipments, loads);
+  const projected = projectAudit(events, shipments, loads, undefined, false, gateOuts);
   const matched = matchInvoices(projected, { party: (id) => parties.get(id) });
 
   // ---- what each line came to ----
