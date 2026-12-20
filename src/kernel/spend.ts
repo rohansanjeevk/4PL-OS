@@ -115,8 +115,8 @@ export interface IndexEntry {
   mode?: 'ocean' | 'air' | 'road';
   /** unit 'index': the period the index is measured against (for example "Apr 2023 = 100") */
   basePeriod?: string;
-  /** how it arrived: typed in, from a spreadsheet, a practice figure (sandbox), or a feed (#400) */
-  via?: 'manual' | 'sheet' | 'sample' | 'feed';
+  /** how it arrived: typed in, from a spreadsheet, a practice figure (sandbox), a feed (#400), or a transporter's rate request link (#406) */
+  via?: 'manual' | 'sheet' | 'sample' | 'feed' | 'link';
   /** the market source it belongs to (sources.market); 'log' for figures in the event log */
   provider?: string;
 }

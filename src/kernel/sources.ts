@@ -8,6 +8,7 @@ import { sampleDutyTable, type DutyTable } from './landed';
 import { sampleDeniedList, type DeniedList } from './compliance';
 import { laneBook, type LaneBook } from './lanes';
 import { logMarket, type MarketProvider } from './market';
+import { rateRequestMarket } from './raterequest';
 import { manualCostInputs, type CostInputFeed } from './shouldcost';
 import type { WeatherWarning } from './weather';
 import type { SharingBatch } from './datasharing';
@@ -97,7 +98,7 @@ export const sources: {
   duty: sampleDutyTable,
   denied: sampleDeniedList,
   lanes: laneBook,
-  market: [logMarket],
+  market: [logMarket, rateRequestMarket],
   costInputs: manualCostInputs,
   weather: noWeatherFeed,
   sharing: noSharing,

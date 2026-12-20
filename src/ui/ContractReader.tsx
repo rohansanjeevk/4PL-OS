@@ -1,3 +1,4 @@
+import { describe, example } from '@/kernel/freetime';
 import { useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { AiError, getSample, readContractWithClaude, readPdf } from '@/kernel/ai';
@@ -102,6 +103,10 @@ export function ContractReader({ onClose }: { onClose: () => void }) {
           {name && <span className="text-[12.5px] text-muted">{name}</span>}
           {busy && <span className="text-[12.5px] text-ai">{busy}</span>}
         </div>
+        <details className="text-[12px] text-muted"><summary>How to enter free time by equipment</summary>
+          One clause per line. Day 1 is the first charged day. State import or export, demurrage or detention, port code and equipment. Use included or excluded for weekends and holidays. List excluded dates in port time. Example
+          <div className="mono">{example}</div>
+        </details>
         <textarea value={text} onChange={(e) => (setText(e.target.value), setReading(null))} rows={reading ? 4 : 9} placeholder="Or paste the contract text here" className="mono w-full rounded-[4px] border border-line bg-raise p-2 text-[16px] sm:text-[12px]" aria-label="Contract text" />
         <div className="flex flex-wrap items-center gap-2">
           <Btn kind="solid" disabled={!text.trim() || !!busy} onClick={() => read('claude')}>
@@ -210,6 +215,7 @@ export function ContractReader({ onClose }: { onClose: () => void }) {
                     · version {c.version}
                     {c.version > 1 ? ' (replaces the current card)' : ''} · {Object.entries(c.base).map(([e, v]) => `${money(v, c.ccy)} per ${e === '*' ? c.basis : e}`).join(', ')}
                     {c.charges.length ? ` · ${c.charges.length} surcharge${c.charges.length === 1 ? '' : 's'}` : ''}
+                    {c.containerTerms?.map(t => <span key={describe(t)}> · {describe(t)}</span>)}
                     {c.demurrage ? ` · demurrage ${c.demurrage.freeDays} days free` : ''}
                     {c.detention ? ` · detention ${c.detention.freeDays} days free` : ''} · valid {toDay(c.validFrom)} to {toDay(c.validTo)}
                   </span>
