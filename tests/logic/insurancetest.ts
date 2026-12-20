@@ -49,7 +49,7 @@ const riskier = SIM_PARTNER.quote(r, { delivered: 50, withClaim: 10, lo: 0.1, hi
 ok('a worse lane record costs more', riskier.premiumInr > q.quote.premiumInr);
 ok('the minimum premium holds for small values', SIM_PARTNER.quote({ ...r, valueInr: 1000 }, lane, now).premiumInr === 250);
 
-const ev = (e: object, at = now) => ({ ...e, recordedAt: at });
+const ev = <T extends { type: string }>(e: T, at = now) => ({ ...e, recordedAt: at });
 let st = projectInsurance([ev(q)]).byShipment.get('open');
 const b = bindEvent(true, st, q.quote.id, now + 1);
 ok('accepting gives a policy with the cover and premium of the quote', b.policy.coverInr === q.quote.valueInr && b.policy.premiumInr === q.quote.premiumInr && b.policy.number.startsWith('PRAC-'));
