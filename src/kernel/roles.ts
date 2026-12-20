@@ -65,6 +65,10 @@ export const ADMIN_ONLY = new Set<string>([
   'STRATEGY_ADOPTED',
   'STOCK_PLAN_SET', // how stock moves are weighed, the cover settings and cross-border transfers (#421)
   'PRODUCT_CATEGORY_SET', // the guessed density and package for a type of goods (#462)
+  // a reviewer publishes, sets aside or withdraws a playbook drawn from experience (#547, database rule #555)
+  'PLAYBOOK_DRAFT_PUBLISHED',
+  'PLAYBOOK_DRAFT_SET_ASIDE',
+  'PLAYBOOK_WITHDRAWN',
   // the team's people (#377): written by the database when an admin changes them, never by the page
   'TEAM_MEMBER_SET',
   'TEAM_MEMBER_REMOVED',
