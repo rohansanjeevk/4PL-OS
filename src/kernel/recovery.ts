@@ -121,8 +121,10 @@ export type RecoveryEvent =
   | { type: 'RECOVERY_REJECTED'; caseId: string; note: string }
   | { type: 'RECOVERY_WRITTEN_OFF'; caseId: string; note: string }
   | { type: 'RECOVERY_CHASED'; caseId: string; note?: string }
-  | { type: 'GAINSHARE_TERMS_SET'; clientId: string; terms: GainshareTerms | null; sample?: boolean };
-/** Event types that only an admin may write. Checked by the writer and the screen; the database rule is a code issue. */
+  | { type: 'GAINSHARE_TERMS_SET'; clientId: string; terms: GainshareTerms | null; sample?: boolean }
+  // an admin shares a month's statement with the client (#569): the client's copy only, as clientStatement returns it
+  | { type: 'GAINSHARE_STATEMENT_SHARED'; clientId: string; month: string; statement: ClientStatement };
+/** Event types that only an admin may write. Checked by the writer and the screen, and by the database (ADMIN_ONLY, #569). */
 export const GAINSHARE_ADMIN = 'GAINSHARE_TERMS_SET';
 
 export function caseErrors(c: Partial<RecoveryCase>): string[] {
@@ -601,6 +603,30 @@ export function clientStatement(st: GainshareStatement) {
     feeInr: st.feeInr,
     simulated: st.simulated,
   };
+}
+export type ClientStatement = ReturnType<typeof clientStatement>;
+/**
+ * Share a month's statement with the client portal (#569). Only an admin, only the client's copy (recoveries and the
+ * fee: no margin, no internal note), and never a statement that rests on practice cases or sample terms (rule 8).
+ * The database copies it to the client from named fields only (client_safe), and refuses it from anyone but an admin.
+ */
+export function shareStatementEvent(st: GainshareStatement, isAdmin: boolean): Extract<RecoveryEvent, { type: 'GAINSHARE_STATEMENT_SHARED' }> {
+  if (!isAdmin) throw new Error('Only an admin can share a statement with the client.');
+  if (st.simulated) throw new Error('This statement rests on practice cases or sample terms: it cannot be shared with a client.');
+  if (!st.terms) throw new Error('No gainshare terms are in force for this client this month: there is nothing to share.');
+  if (!/^\d{4}-\d{2}$/.test(st.month)) throw new Error('The month must be written as YYYY-MM.');
+  return { type: 'GAINSHARE_STATEMENT_SHARED', clientId: st.clientId, month: st.month, statement: clientStatement(st) };
+}
+export const shareStatementKey = (clientId: string, month: string, version: number) => `gainshare-shared:${clientId}:${month}:${version}`;
+/** The statements shared with a client, newest month first; a month shared again shows its latest version. */
+export function sharedStatements(events: readonly KernelEvent[], clientId: string): { month: string; at: number; statement: ClientStatement }[] {
+  const by = new Map<string, { month: string; at: number; statement: ClientStatement }>();
+  for (const e of events as readonly (KernelEvent & { clientId?: string; month?: string; statement?: ClientStatement })[]) {
+    if (e.type !== 'GAINSHARE_STATEMENT_SHARED' || e.clientId !== clientId || !e.month || !e.statement || e.statement.simulated) continue;
+    const had = by.get(e.month);
+    if (!had || e.recordedAt >= had.at) by.set(e.month, { month: e.month, at: e.recordedAt, statement: e.statement });
+  }
+  return [...by.values()].sort((a, b) => b.month.localeCompare(a.month));
 }
 export const shareLineId = (clientId: string, month: string, part: 'rec' | 'prev' | 'min') => `gainshare:${clientId}:${month}:${part}`;
 /**
