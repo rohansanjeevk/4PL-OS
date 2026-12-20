@@ -29,6 +29,8 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #501 (Codex): `metrics.tenderHistory` gives per-lane completed leg counts over 12 full UTC months; `rfq.tenderCalendar` selects recorded rate cards ending in 90 days. No events or KernelApi changes.
+
 - **`CARRIER_ACTION_SET` / `CARRIER_ACTION_DONE`** (#498): actions agreed with a carrier at a review, `{ actionId, partyId, text, owner: 'us'|'carrier', dueAt?, quarter: '2026-27 Q3' }` and `{ actionId, partyId, done }`; contributors write them. **`SheetSpec.audience`** gains `'carrier'`: drops `internal` columns but keeps rate columns, and is not stamped for internal use. **`metrics.legTransitDays`** and **`metrics.quantile`** are the one definition of a leg's transit and of a quantile.
 - **Triage (#414):** new events `TRIAGE_NOTE { exceptionId, note }` (worker, id `evtId('triage', exceptionId)`, one per exception) and `TRIAGE_DECIDED { exceptionId, decision: accepted|changed|dismissed, step? }` (contributor). `projectTriage(events)` in `kernel/triage.ts`. A note's `notice` is a draft only; approval is the existing `CLIENT_NOTICE_APPROVED` by a person.
 - **AI tiers** (#413): the proxy now accepts `tier: 'simple'`; the page's `modelTier: 'quick'` is sent as `simple`. A new AI job that only classifies or extracts should ask for `quick`. `GET /api/ai` adds `models` (tier → model).

@@ -2,6 +2,10 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Tender from completed history (#501)
+
+A draft can select lanes from the previous 12 full UTC months of completed legs, with month-by-month counts and editable volumes and units. A person enters special handling and service requirements. The calendar lists recorded rate cards ending within 90 days. Historical averages are a planning aid, not a forecast; sample cards and shipments remain simulated.
+
 ## Carrier review pack for a quarterly carrier review (#498)
 
 - Analytics → Carriers: one carrier and one quarter of the financial year (Q1 April to June, as TDS counts them).
