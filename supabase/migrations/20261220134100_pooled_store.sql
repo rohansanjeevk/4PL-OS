@@ -13,7 +13,8 @@
 --              `pool.purge` (run on every contribution and by `pool_withdraw`); reads skip a team whose consent is off
 --              even before the purge runs
 --   benchmarks `pool_benchmarks()`: per mode, region lane, unit and week, the middle of the teams' prices with the
---              quarter points as a range, only where at least 5 teams and 20 prices stand behind it (#507)
+--              quarter points as a range, each rounded to two significant figures, only where at least 5 teams and
+--              20 prices stand behind it (#507)
 --   training   `pool.make_version(use)` freezes which rows a training job reads, `pool.version_rows(v)` gives them
 --              (consented teams only) and `pool.record_training(model, v, note)` records which version trained
 --              which model. Service role only: the nightly jobs (#448) run with it
@@ -226,6 +227,12 @@ begin
   from unnest(array['benchmarks', 'marketplace', 'models', 'lessons']) as u(use);
 end $$;
 
+-- two significant figures, like the shared rows: a pooled figure never carries more precision than one team sent
+create function pool.sig2(v double precision) returns numeric
+language sql immutable set search_path = '' as $$
+  select case when v is null or v <= 0 then null else round(v::numeric, 1 - floor(log(10, v::numeric))::integer) end
+$$;
+
 -- pooled rate benchmarks, only where at least 5 teams and 20 prices stand behind a figure (#507); members of any team
 create function public.pool_benchmarks()
 returns table (mode text, from_region text, to_region text, unit text, week text, teams integer, prices integer, price_inr numeric, low_inr numeric, high_inr numeric)
@@ -236,9 +243,9 @@ language sql stable security definer set search_path = '' as $$
   )
   select r.mode, r.from_region, r.to_region, r.vals ->> 'unit', r.week,
     count(distinct r.team_id)::integer, sum(r.n)::integer,
-    percentile_cont(0.5) within group (order by (r.vals ->> 'priceInr')::numeric)::numeric,
-    percentile_cont(0.25) within group (order by (r.vals ->> 'priceInr')::numeric)::numeric,
-    percentile_cont(0.75) within group (order by (r.vals ->> 'priceInr')::numeric)::numeric
+    pool.sig2(percentile_cont(0.5) within group (order by (r.vals ->> 'priceInr')::numeric)),
+    pool.sig2(percentile_cont(0.25) within group (order by (r.vals ->> 'priceInr')::numeric)),
+    pool.sig2(percentile_cont(0.75) within group (order by (r.vals ->> 'priceInr')::numeric))
   from pool.rows r
   join ok on ok.team_id = r.team_id
   where r.use = 'benchmarks' and r.superseded_at is null

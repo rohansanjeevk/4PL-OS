@@ -19,6 +19,7 @@ for (const u of USES) {
 }
 ok('the store refuses a row behind fewer records than the app shares', sql.includes(`(x ->> 'n')::integer < ${MIN_ROWS}`) && sql.includes(`n integer not null check (n between ${MIN_ROWS} and`));
 ok('pooled benchmarks need the same group sizes as the app', sql.includes(`count(distinct r.team_id) >= ${POOL_MIN_TEAMS} and sum(r.n) >= ${POOL_MIN_PRICES}`));
+ok('pooled figures are rounded to two significant figures, like the shared rows', (sql.match(/pool\.sig2\(percentile_cont/g) ?? []).length === 3 && sql.includes('round(v::numeric, 1 - floor(log(10, v::numeric))::integer)'));
 ok('one send per team and use an hour', POOL_RESEND_MINUTES === 60 && sql.includes(`interval '1 hour'`));
 ok('consent is read from the live log, not the batch', sql.includes(`e ->> 'type' = 'DATA_SHARING_SET' and e ->> 'ws' = 'live'`));
 ok('the agreement is admin-only in the database', /insert into public\.admin_event_types \(type\) values\s*\('DATA_SHARING_SET'\)/.test(sql));

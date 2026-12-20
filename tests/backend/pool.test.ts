@@ -77,12 +77,13 @@ describe.skipIf(!(URL && ANON && SERVICE))('pooled data store', () => {
   });
 
   test('a pooled figure shows only once five teams and twenty prices stand behind it', async () => {
-    for (let i = 0; i < 4; i++) expect((await members[i].rpc('pool_contribute', { team: teams[i], batch: batch(50000 + i * 2000) })).data).toBe(1);
+    for (let i = 0; i < 4; i++) expect((await members[i].rpc('pool_contribute', { team: teams[i], batch: batch(50000 + i * 2000 + (i === 3 ? 789 : 0)) })).data).toBe(1);
     expect(await ours(members[6])).toEqual([]);
     expect((await members[4].rpc('pool_contribute', { team: teams[4], batch: batch(58000) })).data).toBe(1);
     const rows = await ours(members[6]);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ teams: 5, prices: 25, price_inr: 54000, low_inr: 52000, high_inr: 56000 });
+    // the quarter point 56,789 comes back at two significant figures, like the shared rows
+    expect(rows[0]).toMatchObject({ teams: 5, prices: 25, price_inr: 54000, low_inr: 52000, high_inr: 57000 });
     expect((await createClient(URL!, ANON!, { auth: { persistSession: false } }).rpc('pool_benchmarks')).error).not.toBeNull();
   });
 
