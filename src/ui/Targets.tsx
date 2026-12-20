@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { measureShown } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import type { Filter } from '@/kernel/analytics';
 import type { ShipmentState } from '@/kernel/types';
@@ -80,7 +81,7 @@ export function TargetsView({ f, ships }: { f: Filter; ships: Map<string, Shipme
       {form && (
         <div className="mt-3 flex flex-wrap items-center gap-2 rounded-[4px] border border-line bg-raise p-3" aria-label="New target">
           <select className={input} value={form.measure} onChange={(e) => setForm({ ...form, measure: e.target.value })} aria-label="Target measure">
-            {FC_MEASURES.filter((id) => MEASURE[id].better).map((id) => (
+            {FC_MEASURES.filter((id) => MEASURE[id].better && measureShown(k.teamKind, id)).map((id) => (
               <option key={id} value={id}>
                 {MEASURE[id].name}
               </option>

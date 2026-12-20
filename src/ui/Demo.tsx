@@ -9,7 +9,7 @@ import { Spotlight } from './Spotlight';
 import { findLesson } from '@/kernel/academy';
 import { TRACKS } from '@/kernel/lessons';
 import { orderApps, orderAreas, TOUR_ROLES } from '@/kernel/tourroles';
-import { APP_TOURS, type AppTour } from './apptours';
+import { APP_TOURS, toursFor, type AppTour } from './apptours';
 import { StartHere, useTourRole } from './StartHere';
 import { Terms } from './Terms';
 
@@ -49,8 +49,8 @@ export function Demo({ go, onExit, onLesson, initial }: { go: (r: Route) => void
   const k = useKernel();
   const ui = useUi();
   const [role, setRole] = useTourRole();
-  const areas = orderAreas(tours(k), role);
-  const apps: AppTour[] = orderApps(APP_TOURS, role);
+  const areas = toursFor(k.teamKind, orderAreas(tours(k), role));
+  const apps: AppTour[] = toursFor(k.teamKind, orderApps(APP_TOURS, role));
   const all: Tour[] = [...areas, ...apps];
   const [tourId, setTourId] = useState(() => (initial && all.some((t) => t.id === initial) ? initial : 'story'));
   const [i, setI] = useState(0);

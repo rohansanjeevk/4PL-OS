@@ -1,4 +1,5 @@
 import { ChangesView } from './Changes';
+import { shown } from '@/kernel/teamkind';
 import { DataQualityView } from './DataQuality';
 import { ForecastsView } from './Forecasts';
 import { TargetsView } from './Targets';
@@ -142,6 +143,10 @@ export function Analytics() {
   const allShips = useMemo(() => (k.archived.size ? new Map([...k.archived, ...k.shipments]) : k.shipments), [k.archived, k.shipments]);
   const a = useMemo(() => compute(f, allShips, k.exceptions, k.invoices, k.contractFor, k.orders, k.loads), [f, allShips, k.exceptions, k.invoices, k.contractFor, k.orders, k.loads]);
   const [tab, setTab] = useState<'dash' | 'changes' | 'dq' | 'fc' | 'targets' | 'peers' | 'tree' | 'digest' | 'sql' | 'explore' | 'explain' | 'factors' | 'process' | 'value' | 'report' | 'gen' | 'co2' | 'month' | 'quality' | 'opps' | 'carriers' | 'tenders' | 'serve' | 'spend' | 'ownindex' | 'board'>('dash');
+  // a tab this kind of team does not have (#494) falls back to the dashboard
+  useEffect(() => {
+    if (!shown(k.teamKind, 'analytics', tab)) setTab('dash');
+  }, [k.teamKind, tab]);
   const [explainM, setExplainM] = useState('onTime');
   const openExplain = (id: string) => {
     setExplainM(id);
@@ -219,7 +224,7 @@ export function Analytics() {
               ['report', 'Client report pack'],
               ['gen', 'Generated views'],
             ] as const
-          ).map(([v, l]) => (
+          ).filter(([v]) => shown(k.teamKind, 'analytics', v)).map(([v, l]) => (
             <button key={v} onClick={() => setTab(v)} className={cx('h-7 whitespace-nowrap rounded-[4px] px-2.5 text-[12.5px]', tab === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
               {l}
             </button>

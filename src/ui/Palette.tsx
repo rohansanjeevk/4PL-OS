@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { shown } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import { useUi, type Route } from './Shell';
 import { CLIENT, LOC, PARTY } from '@/kernel/ref';
@@ -30,13 +31,13 @@ export function Palette({ onClose, onAsk, onMeaning }: { onClose: () => void; on
       ['exceptions', 'Go to Exceptions'],
       ['orders', 'Go to Orders, loads and tenders'],
       ['audit', 'Go to Freight audit (invoices, accruals, rate cards)'],
-      ['analytics', 'Go to Analytics and client report packs'],
+      ['analytics', k.teamKind === 'shipper' ? 'Go to Analytics' : 'Go to Analytics and client report packs'],
       ['intake', 'Go to Intake (import files, documents, email)'],
       ['network', 'Go to Network map'],
       ['data', 'Go to Sim & data'],
     ];
     const cmds: Item[] = [
-      ...nav.map(([r, l]) => ({ id: `nav-${r}`, group: 'Go to', label: l, run: () => ui.go(r) })),
+      ...nav.filter(([r]) => shown(k.teamKind, r)).map(([r, l]) => ({ id: `nav-${r}`, group: 'Go to', label: l, run: () => ui.go(r) })),
       { id: 'late', group: 'Views', label: 'Show late shipments', run: () => (ui.setShipFilter({ risk: 'late' }), ui.go('shipments')) },
       { id: 'customs', group: 'Views', label: 'Show shipments in customs', run: () => (ui.setShipFilter({ status: 'In customs' }), ui.go('shipments')) },
       ...(k.canWrite

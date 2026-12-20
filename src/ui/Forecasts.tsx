@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { measureShown } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import type { Filter } from '@/kernel/analytics';
 import type { ShipmentState } from '@/kernel/types';
@@ -116,7 +117,7 @@ export function ForecastsView({ f, ships }: { f: Filter; ships: Map<string, Ship
       <p className="mt-1 max-w-[980px] text-muted">The average of the last 6 weeks carried forward, with a range from how wrong the same method has been before. Coverage says how often past weeks fell inside their range: about 80% means the range can be believed. {f.client || f.mode ? 'The client and mode filters above apply; the date range does not.' : 'The date range above does not apply.'}</p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <select className="h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]" value={measure} onChange={(e) => (setMeasure(e.target.value), setPick(null))} aria-label="Measure">
-          {FC_MEASURES.map((id) => (
+          {FC_MEASURES.filter((id) => measureShown(k.teamKind, id)).map((id) => (
             <option key={id} value={id}>
               {MEASURE[id].name}
               {MEASURE[id].internal ? ' (internal)' : MEASURE[id].estimate ? ' (an estimate)' : ''}

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { measureShown } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, LOC, PARTY } from '@/kernel/ref';
 import type { Filter } from '@/kernel/analytics';
@@ -179,7 +180,7 @@ export function Explore({ f, ships }: { f: Filter; ships: Map<string, ShipmentSt
         </label>
         <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Measures">
           <span className="mr-0.5 text-muted">Show</span>
-          {MEASURES.map((m) => {
+          {MEASURES.filter((m) => measureShown(k.teamKind, m.id)).map((m) => {
             const on = picked.includes(m.id);
             return (
               <button key={m.id} aria-pressed={on} onClick={() => setPicked(on ? (picked.length > 1 ? picked.filter((p) => p !== m.id) : picked) : [...picked, m.id])} className={cx('h-[26px] rounded-[4px] border px-2 text-[12px]', on ? 'border-ink bg-ink text-bg' : 'border-line bg-raise hover:bg-hover')}>
@@ -204,7 +205,7 @@ export function Explore({ f, ships }: { f: Filter; ships: Map<string, ShipmentSt
         <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
           <h2 className="text-[14px] font-semibold">
             <select className="-ml-1 rounded-[4px] border border-transparent bg-transparent px-1 font-semibold hover:border-line" value={chartId} onChange={(e) => setChartId(e.target.value)} aria-label="Measure charted">
-              {MEASURES.map((m) => (
+              {MEASURES.filter((m) => measureShown(k.teamKind, m.id)).map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name}
                 </option>
@@ -316,7 +317,7 @@ export function Explore({ f, ships }: { f: Filter; ships: Map<string, ShipmentSt
         </button>
         {defs && (
           <dl className="mt-2 max-w-[100ch] space-y-2 text-[12.5px]">
-            {MEASURES.map((m) => (
+            {MEASURES.filter((m) => measureShown(k.teamKind, m.id)).map((m) => (
               <div key={m.id}>
                 <dt className="font-semibold">
                   {m.name} <span className="font-normal text-muted">· {m.unit}</span>

@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Backend } from '@/kernel/store';
-import { browserCache, clearDocCache, clientMemberships, memberships, supabaseBackend, supabaseClient, supabaseConfig, type ClientMembership, type Membership } from '@/kernel/providers/supabase';
+import { browserCache, clearDocCache, clientMemberships, memberships, supabaseBackend, teamKind, supabaseClient, supabaseConfig, type ClientMembership, type Membership } from '@/kernel/providers/supabase';
 import { setSampleProvider } from '@/kernel/ai';
 import { claudeProxy } from '@/kernel/providers/claude-proxy';
 import { Btn } from './bits';
@@ -35,7 +35,8 @@ async function open(sb: SupabaseClient): Promise<State> {
   } catch {
     /* storage unavailable */
   }
-  const m: Membership = ms.find((x) => x.teamId === saved) ?? ms[0];
+  const picked: Membership = ms.find((x) => x.teamId === saved) ?? ms[0];
+  const m: Membership = { ...picked, teamKind: await teamKind(sb, picked.teamId) };
   const { data: me } = await sb.from('memberships').select('display_name').eq('team_id', m.teamId).eq('user_id', user.id).maybeSingle();
   const backend = supabaseBackend(
     sb,

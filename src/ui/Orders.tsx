@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { shown } from '@/kernel/teamkind';
 import { useProductMaster } from './usePacks';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
@@ -49,7 +50,12 @@ export function Orders() {
     ['lanecost', 'Stock and transport cost'],
     ['returns', 'Returns'],
     ['instructions', 'Handling instructions'],
-  ];
+  ].filter(([t]) => shown(k.teamKind, 'orders', t)) as [Tab, string][];
+  // a tab this kind of team does not have (#494) falls back to the first one
+  useEffect(() => {
+    if (!shown(k.teamKind, 'orders', tab)) setTab('orders');
+  }, [k.teamKind, tab]);
+
   return (
     <div className="flex h-full flex-col">
       <div className="flex flex-wrap items-center gap-1 border-b border-line bg-panel px-3 py-2">

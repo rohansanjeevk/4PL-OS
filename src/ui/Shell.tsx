@@ -43,6 +43,7 @@ import { Palette } from "./Palette";
 import { InboxBell } from "./InboxBell";
 import { requestPlan } from "@/kernel/inbox";
 import { isBreached } from "@/kernel/rules";
+import { shown } from "@/kernel/teamkind";
 
 export type Route =
   | "tower"
@@ -268,7 +269,9 @@ const fromHash = (): Route => {
 
 export function Shell() {
   const k = useKernel();
-  const [route, setRoute] = useState<Route>(fromHash);
+  const [asked, setRoute] = useState<Route>(fromHash);
+  // a screen this kind of team does not have (#494) opens the tower instead, whichever way it was asked for
+  const route: Route = shown(k.teamKind, asked) ? asked : "tower";
   const [selected, setSelected] = useState<string | null>(null);
   const [palette, setPalette] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);
@@ -299,6 +302,7 @@ export function Shell() {
   const gPending = useRef(0);
 
   const go = (r: Route) => {
+    if (!shown(k.teamKind, r)) r = "tower";
     setRoute(r);
     try {
       history.replaceState(null, "", `#${r}`);
@@ -346,7 +350,7 @@ export function Shell() {
         return;
       }
       if (Date.now() - gPending.current < 900) {
-        const n = NAV.find((x) => x.key === e.key);
+        const n = NAV.find((x) => x.key === e.key && shown(k.teamKind, x.r));
         if (n) {
           go(n.r);
           gPending.current = 0;
@@ -355,7 +359,7 @@ export function Shell() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [help]);
+  }, [help, k.teamKind]);
 
   const openCount = k.exceptions.filter(
     (x) => x.state === "open" || x.state === "acknowledged",
@@ -418,7 +422,7 @@ export function Shell() {
             </div>
             <div className="text-[10px] text-[#8b8a85]">OS</div>
           </div>
-          {NAV.map((n) => (
+          {NAV.filter((n) => shown(k.teamKind, n.r)).map((n) => (
             <button
               key={n.r}
               onClick={() => go(n.r)}
@@ -582,6 +586,18 @@ export function Shell() {
                   </button>
                 ))}
               </div>
+              {k.workspace === "sandbox" && (
+                <select
+                  aria-label="Practise as"
+                  value={k.teamKind}
+                  onChange={(e) => k.setPracticeKind(e.target.value === "shipper" ? "shipper" : "4pl")}
+                  className="h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]"
+                  title="Practise the sandbox as a 4PL running freight for clients, or as a shipper buying freight for itself (#494). Simulated either way."
+                >
+                  <option value="4pl">Practise as a 4PL</option>
+                  <option value="shipper">Practise as a shipper</option>
+                </select>
+              )}
               {!demo && k.status === "ready" && k.workspace === "sandbox" && (
                 <button
                   onClick={() => (setDemoTour(undefined), setDemo(true))}
@@ -665,6 +681,11 @@ export function Shell() {
             </div>
           )}
 
+          {k.workspace === "sandbox" && k.teamKind === "shipper" && (
+            <div className="border-b border-line bg-panel px-4 py-1 text-[12px] text-amber" data-testid="practice-shipper">
+              Practising as a shipper on simulated data: the sample clients stand for your business units, and 4PL screens such as client billing, margin, quotes and client updates are hidden.
+            </div>
+          )}
           <div className="flex min-h-0 flex-1">
             <main className="min-w-0 flex-1">
               <Loading>
