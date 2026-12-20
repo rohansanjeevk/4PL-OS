@@ -7,11 +7,11 @@ const field = 'block w-full rounded border border-line bg-bg px-2 py-1 text-ink'
 
 export function CarbonFactors() {
   const k = useKernel();
-  const rows = useMemo(() => projectFactors(k.events), [k.events]);
+  const rows = useMemo(() => projectFactors(k.events, k.mode), [k.events, k.mode]);
   const [mode, setMode] = useState<Factor['mode']>('road');
   const [carrier, setCarrier] = useState('');
   const [message, setMessage] = useState('');
-  const admin = k.can('EMISSION_FACTOR_SET');
+  const admin = k.mode === 'local' && k.can('EMISSION_FACTOR_SET');
   const save = async (row: Factor, removed = false) => {
     if (!validFactor(row)) {
       setMessage('Check the source, version, month, factor and matching fields.');
@@ -25,6 +25,7 @@ export function CarbonFactors() {
   return (
     <details className="border-b border-line p-4 text-[12.5px]">
       <summary className="cursor-pointer font-semibold">Emission factors · {rows.length} saved</summary>
+      {k.mode !== 'local' && <p className="my-2 text-muted">Factor entry is available only in local storage until shared permissions are enforced.</p>}
       <p className="my-2 text-muted">Estimates use current rows, including for earlier shipments. Carrier figures take priority. Without a match the estimate uses an indicative mode factor and a simulated carrier index.</p>
       {rows.map(row => (
         <div key={factorKey(row)} className="flex flex-wrap justify-between gap-2 border-t border-line py-2">

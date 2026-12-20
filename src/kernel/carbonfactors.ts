@@ -36,7 +36,9 @@ export function factorKey(r: Factor) {
   return JSON.stringify([r.mode, r.partyId, norm(r.vehicle), r.loadPct, norm(r.trade), r.vesselTeu, norm(r.equipment), r.aircraft]);
 }
 
-export function projectFactors(events: readonly KernelEvent[]) {
+export function projectFactors(events: readonly KernelEvent[], mode: 'local' | 'shared' | null = 'local') {
+  // Until database enforcement exists, shared events may be forged by non-admins.
+  if (mode !== 'local') return [];
   const rows = new Map<string, Factor>();
   for (const e of events) {
     if (e.type !== 'EMISSION_FACTOR_SET' || !validFactor(e.row)) continue;
@@ -49,8 +51,8 @@ export function projectFactors(events: readonly KernelEvent[]) {
 
 // Replaced on every workspace fold, including when the next book is empty.
 let rows: Factor[] = [];
-export function applyFactors(events: readonly KernelEvent[]) {
-  rows = projectFactors(events);
+export function applyFactors(events: readonly KernelEvent[], mode: 'local' | 'shared' | null = 'local') {
+  rows = projectFactors(events, mode);
 }
 
 export function factorLabel(r: Factor) {

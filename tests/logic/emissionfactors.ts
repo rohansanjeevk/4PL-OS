@@ -34,6 +34,12 @@ ok('unrelated carrier still uses default', quoteCo2('VRL','road','PNQ','BHW',200
 applyFactors([...defaults, event(override), event(override, true)]);
 ok('withdrawal restores default', truck().kg === t.kg);
 ok('same selector replaced and invalid rows rejected', projectFactors([event(road), event({ ...road, grams: 75 }), event({ ...road, source: '' }), event({ ...road, grams: -1 })]).map(r => r.grams).join() === '75');
+applyFactors(defaults, 'shared');
+ok('shared events cannot alter emissions before database permissions exist', !!truck().factor?.simulated && projectFactors(defaults, 'shared').length === 0);
+applyFactors(defaults, null);
+ok('unknown backend fails closed', !!truck().factor?.simulated);
+applyFactors(defaults, 'local');
+ok('local factors still work', truck().factor?.grams === 100);
 applyFactors([]);
 ok('empty workspace clears rows', truck().kg === fallback.kg && !!truck().factor?.simulated);
 ok('only admins record factors', allows('admin','EMISSION_FACTOR_SET') && !allows('contributor','EMISSION_FACTOR_SET') && !allows('viewer','EMISSION_FACTOR_SET'));

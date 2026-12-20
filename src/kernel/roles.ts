@@ -25,7 +25,6 @@ export const ADMIN_ONLY = new Set<string>([
   'CLIENT_CREDIT_DECIDED',
   'CLIENT_TARGET_SET',
   'EMISSIONS_TARGET_SET',
-  'EMISSION_FACTOR_SET',
   'ELECTRIC_PLAN_SET',
   'RETURN_DECIDED',
   'RETURN_RATE_SET',
@@ -81,6 +80,7 @@ export const ADMIN_ONLY = new Set<string>([
  * kernel but not yet by the database. Keep this list short and name the issue that carries the migration.
  */
 export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
+  'EMISSION_FACTOR_SET', // standalone only; shared backend enforcement remains with code session (#463)
   'DATA_SHARING_SET', // the data-sharing agreement (#545); the migration comes with the pooled data store (#546)
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) || ADMIN_ONLY_AWAITING_DB.has(type) ? 'admin' : 'contributor');
