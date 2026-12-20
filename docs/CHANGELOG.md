@@ -11,6 +11,9 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 - Excel (answers, by mode, by lane, data quality) and a printed page to save as PDF. The figures are the emissions
   report's own, so totals match the screen. No money and no carrier names. Placeholder factors are flagged as not
   fit to report.
+## Security pack maps the warehouse-scan and learned-disruption-delay events (#464, #465, #487, 2026-12-20, code)
+
+Merge fix: `WH_SCAN` (#465) and `DISRUPTION_DELAY_ADOPTED` / `DISRUPTION_DELAY_RETIRED` (#464) joined the event union without a family in `EVENT_FAMILY` (`kernel/securitypack.ts`), so `pnpm typecheck` failed on main. `WH_SCAN` is now in the warehouse family (the pack notes the scanning person's user id and scan time as personal data, since a site's pace is measured from one person's consecutive scans) and the disruption-delay pair in automation, beside the learned-ETA events; `docs/security/pack.md` regenerated (228 event types). Also `ROAD_TIMING_SET` / `NO_ENTRY_SET` (#459) and `TARIFF_IMPORTED` / `TARIFF_EXEMPTION_SET` (#460) left `ADMIN_ONLY_AWAITING_DB` in `kernel/roles.ts`: both pairs are already in `ADMIN_ONLY` and their migrations (`20261220090000_road_timing_admin_rule.sql`, `20261220070000_tariff_admin_rule.sql`) are on main. No new event, no `KernelApi` change, no migration.
 
 ## Item custody record download in the client portal (#427, 2026-12-20, code)
 
