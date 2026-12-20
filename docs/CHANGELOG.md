@@ -1934,7 +1934,3 @@ Published artifact version at export: `1797325706-a4bc`.
 ## Sites import: coordinates outside the site's country (#481) (2026-12-20, Muse)
 
 The sites sheet now checks the point against a rough bounding box for the country given (`COUNTRY_BOX` in `kernel/refsheets.ts`, generous on purpose) and names the row when it falls outside, saying "are latitude and longitude swapped?" when the swapped point is inside. A country with no box on record is not checked. Tests in `refimporttest.ts`.
-
-## Connector framework for ERP, TMS and WMS (#550)
-
-Settings → Connectors: an admin connects a system's orders or items, checks the field mapping the OS guessed, tries it on sample records and saves it. A sync reads records with the same checks as a spreadsheet import. A record that does not fit is refused with its reason, a repeat sync adds nothing twice, a failed call is retried up to three times, and a connection can be paused. Every sync, test runs included, is logged. The only connector so far is a simulated ERP in the sandbox. Real connectors, with credentials kept on the server, follow in #551 and #552. Needs migration `20261220100000_connections_admin_rule.sql`.
