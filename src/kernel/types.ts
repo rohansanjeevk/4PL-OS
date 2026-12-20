@@ -148,12 +148,14 @@ export type KernelEvent =
   | (Base & import('./electric').ElectricEvent)
   | (Base & import('./payables').PayEvent)
   | (Base & import('./tds').TdsEvent)
+  | (Base & import('./taxmarkets').TaxMarketEvent) // billing entities and tax rates beyond India (#559), admin only
   | (Base & import('./docmake').DocMakeEvent)
   | (Base & import('./cartons').CartonEvent)
   | (Base & import('./compliance').ComplianceEvent)
   | (Base & import('./clientcontract').ClientContractEvent)
   | (Base & import('./inventory').InventoryEvent)
   | (Base & import('./transfercost').TransferCostEvent)
+  | (Base & import('./roadtime').RoadTimeEvent) // road speeds, rests and city no-entry hours (#459)
   | (Base & import('./tariff').TariffEvent) // the customs tariff, exemptions and the shipments that claim them (#460)
   | (Base & import('./product').ProductEvent) // the product master and the guesses by type of goods (#462)
   | (Base & import('./docks').DockEvent)
@@ -175,12 +177,14 @@ export type KernelEvent =
   | (Base & import('./overrides').OverrideEvent)
   | (Base & import('./autonomy').AutonomyEvent)
   | (Base & import('./learneta').LearnedEtaEvent)
+  | (Base & import('./learndisruption').DisruptionDelayEvent) // a learned disruption delay adopted by an admin (#464)
   | (Base & import('./notes').NoteEvent)
   | (Base & import('./suppliers').SupplierEvent)
   | (Base & import('./academy').LessonEvent) // Academy progress (#542)
   | (Base & import('./knowhow').KnowHowEvent) // playbooks learned from how cases were handled, and the opt-out (#547)
   | (Base & import('./tourroles').TourRoleEvent) // the role chosen under "Start here", which orders tours and tracks (#544)
   | (Base & import('./recovery').RecoveryEvent) // recovery ledger and gainshare terms (#566)
+  | (Base & import('./aipolicy').ClientAiEvent) // AI switched off for a client or every client (#487), admin only
   | (Base & import('./raterequest').RateRequestEvent) // weekly rate requests to transporters by link (#406)
   | (Base & import('./findings').FindingEvent) // container releases and GST supplier statements for the recovery detectors (#567)
   | (Base & import('./connectors').ConnectorEvent) // ERP/TMS/WMS connections and their sync log (#550)
@@ -275,6 +279,9 @@ export interface ExceptionState {
   detail: string;
   severity: Severity;
   legSeq: number;
+  /** the radar incident that raised this exception (inc:carrier:…, inc:port:…, inc:road:…), when one did;
+   *  derived with the exception, never stored — it only groups the list (#510) */
+  incidentId?: string;
   openedAt: number;
   clockSource?: { ack: 'contract' | 'tier'; resolve: 'contract' | 'tier' };
   ackDueAt: number;
