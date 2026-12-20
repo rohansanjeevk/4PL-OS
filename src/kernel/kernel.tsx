@@ -1,3 +1,4 @@
+import { scheduleErrors } from './freetime';
 import { validClaimAmount } from './claimamount';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { DisruptionKind, ExceptionState, KernelEvent, ResolutionCode, ShipmentState, StoredDoc, Telemetry } from './types';
@@ -66,7 +67,7 @@ import { acceptance, decidedMoves } from './overrides';
 type Panel = Awaited<ReturnType<(typeof sources)['network']['load']>>;
 import { computeRadar, ObsIndex, radarHits as radarHitsOf, radarRaisedAt, type RadarState } from './radar';
 import { LIVE_WORLD, type Overlay, type Shock } from './world';
-import { boxes, dndHits, projectReturns, DEFAULT_TERMS, type Box, type Terms } from './dnd';
+import { boxes, dndHits, projectReturns, type Box } from './dnd';
 import { unitsFor } from './audit';
 import { mentionable, mentionsFor, noteAggregate, noteErrors, NOTE_SHIPMENT, peopleFromLog, projectNotes, type Note, type NoteTarget, type Person } from './notes';
 import { accruals, matchInvoices, projectAudit, type AccrualRow, type CardState, type Invoice, type InvoiceState, type LegContract, type RateCard } from './audit';
@@ -230,6 +231,7 @@ export interface KernelApi {
   /** register a shipment by hand: no simulator, no invented references */
   /** demurrage and detention clocks for every ocean container leg, most avoidable cost first */
   dnd: Box[];
+  recordEmptyRelease: (shipmentId: string, legSeq: number, at: number) => Promise<void>;
   recordReturn: (shipmentId: string, legSeq: number, at: number) => Promise<void>;
   /** when the line released a container for collection (#567), from the delivery order or the terminal; the latest wins */
   recordRelease: (shipmentId: string, legSeq: number, at: number, ref?: string) => Promise<void>;
@@ -744,17 +746,13 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   }, [events, shipments, now, fxLatest]);
   // dock gate times prove road detention (#387)
   const dockGates = useMemo(() => gatesFrom(projectDocks(events, shipments, 0, archived)), [events, shipments, archived]);
-  const auditP = useMemo(() => projectAudit(events, shipments, ord.loads, dockGates), [events, shipments, ord.loads, dockGates]);
+  const auditP = useMemo(() => projectAudit(events, shipments, ord.loads, dockGates, workspace === 'sandbox'), [events, shipments, ord.loads, dockGates, workspace]);
   const audit = useMemo(() => matchInvoices(auditP), [auditP]);
   // demurrage and detention clocks, on the carrier terms of each ocean leg
   const dndBoxes = useMemo(() => {
     const loadBy = new Map<string, (typeof ord.loads extends Map<string, infer L> ? L : never)>();
     for (const l of ord.loads.values()) if (l.shipmentId) loadBy.set(l.shipmentId, l);
-    const termsFor = (s: ShipmentState, seq: number): Terms => {
-      const id = audit.contractFor(s.id, seq).card?.id;
-      const card = id ? auditP.cards.get(id) : undefined;
-      return card ? { demurrage: card.demurrage ?? DEFAULT_TERMS.demurrage, detention: card.detention, source: card.demurrage ? 'rate card' : 'default' } : DEFAULT_TERMS;
-    };
+    const termsFor = (s: ShipmentState, seq: number) => audit.contractFor(s.id, seq).container;
     return boxes(shipments.values(), termsFor, (s) => unitsFor(s, loadBy.get(s.id)), projectReturns(events), Math.floor(now / 60_000) * 60_000, workspace === 'sandbox');
   }, [shipments, events, now, audit, auditP, ord.loads, workspace]);
   const docsP = useMemo(() => projectDocs(events), [events]);
@@ -1197,6 +1195,11 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   // one per person and note: opening it again writes the same id, which is harmless
   const openNote = (noteId: string) => writeEvent({ ...noteEvent(noteId, 'open'), id: evtId('manual', 'note', noteId, 'open', me), type: 'NOTE_OPENED', noteId });
   const markHandoverRead = (id: string) => writeEvent({ ...workEvent(`read:${id}`), id: evtId('manual', 'work', 'read', id, me), type: 'HANDOVER_READ', handoverId: id });
+  const recordEmptyRelease = (shipmentId: string, legSeq: number, at: number) => {
+    const t = Date.now();
+    if (!Number.isFinite(at) || at > t) throw new Error('Enter the actual empty release time.');
+    return writeEvent({ id: evtId('manual', shipmentId, 'EMPTY_RELEASED', legSeq), aggregateId: shipmentId, shipmentId, type: 'CONTAINER_EMPTY_RELEASED', legSeq, at, occurredAt: at, recordedAt: t, source: 'manual', actor: me });
+  };
   const recordReturn = (shipmentId: string, legSeq: number, at: number) => {
     const t = Date.now();
     return writeEvent({ id: evtId('manual', shipmentId, 'RETURNED', legSeq), aggregateId: shipmentId, shipmentId, type: 'CONTAINER_RETURNED', legSeq, at, occurredAt: at, recordedAt: t, source: 'manual', actor: me });
@@ -1741,7 +1744,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     async (cards: RateCard[], asSystem = false) => {
       // a fuel clause or extra that does not make sense is refused, not published (#387)
       for (const c of cards) {
-        const err = [...termsErrors(c), ...recoveryTermsErrors(c)];
+        const err = [...termsErrors(c), ...scheduleErrors(c), ...recoveryTermsErrors(c)];
         if (err.length) throw new Error(err.join(' '));
       }
       const evs = cards.map((c) => ({ ...ev0(c.id, asSystem ? 'system' : 'manual'), ...(asSystem ? { actor: 'system' } : {}), id: evtId('manual', c.id, 'v', c.version, Date.now()), type: 'RATECARD_PUBLISHED', card: c }) as KernelEvent);
@@ -2039,6 +2042,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     lessons,
     startLesson,
     dnd: dndBoxes,
+    recordEmptyRelease,
     recordReturn,
     recordRelease,
     setSensorLimits,
