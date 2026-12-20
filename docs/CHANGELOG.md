@@ -1,5 +1,5 @@
 # Changelog
-
+Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
 ## Cargo sensor keys and tracker links in the standalone app (#239)
