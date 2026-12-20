@@ -10,7 +10,7 @@ import type { ExceptionState, KernelEvent, ShipmentState } from './types';
 import { CLIENT, LOC } from './ref';
 import { H, evtId, hash } from './ids';
 import type { Incident } from './radar';
-import { runTwin, type CostModel, type Mods, type StepModel } from './twin';
+import { runTwin, type CostModel, type Effect, type Mods, type StepModel } from './twin';
 import { candidatesFor, defaultCapacity, LEVER, resourceLabel, type Candidate, type LeverKind } from './mitigate';
 
 export type AgentId = 'twin' | 'lead' | 'carrier' | 'customs' | 'finance' | 'comms';
@@ -84,6 +84,8 @@ export interface Plan {
   candidates?: PlanAction[];
   /** the plan this one revises, when a person picked another point on the frontier */
   revises?: string;
+  /** a weather warning the plan was priced around (#456): its delay is an assumption, in both futures */
+  weather?: { id: string; name: string; assumes: string[]; effects: Effect[] };
 }
 export interface Selection {
   method: 'exact' | 'best found' | 'greedy';
@@ -295,6 +297,9 @@ export interface RoomCtx {
   me: string;
   /** what people have approved of each kind of move (#246); a kind they keep turning down is held to a higher bar */
   acceptance?: import('./overrides').Acceptance[];
+  /** a weather warning to plan around (#456): its effects are assumed in the baseline and in every move's future
+   *  alike, so moves are priced against the same assumption; never added to the radar's measured delay */
+  weather?: { id: string; name: string; effects: Effect[]; assumes: string[] };
   /** one call to Claude that returns JSON; null when Claude is not available */
   ask: ((prompt: string, signal?: AbortSignal) => Promise<any>) | null;
 }
@@ -311,6 +316,7 @@ export function worthByRule(o: { avoidedInr: number; costInr: number; clientId: 
 export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: AbortSignal): Promise<Plan> {
   const t = Date.now();
   const inc = ctx.incident;
+  const world = ctx.weather?.effects;
   const transcript: Msg[] = [];
   const say = (m: Omit<Msg, 'at'>) => {
     const msg = { ...m, at: Date.now() };
@@ -323,7 +329,7 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
   const options: PlanAction[] = [];
   for (const s of ships) {
     for (const c of candidatesFor(s)) {
-      const r = runTwin(ctx.model, [s], t, null, ctx.incidents, 250, ctx.cost, new Map([[s.id, [{ kind: c.kind, legSeq: c.legSeq }]]]));
+      const r = runTwin(ctx.model, [s], t, null, ctx.incidents, 250, ctx.cost, new Map([[s.id, [{ kind: c.kind, legSeq: c.legSeq }]]]), world);
       const x = r.ships[0];
       if (!x) continue;
       const savedH = x.base.p50 - x.scen.p50;
@@ -343,16 +349,19 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
   });
   const said = (x: unknown, n: number) => named(clip(x, n));
   const why = (o: PlanAction) => `avoids ${inr(o.avoidedInr)} of exposure for ${inr(o.costInr)}; late chance ${pct(o.pBase)} → ${pct(o.pPlan)}`;
-  const nothing = runTwin(ctx.model, ships, t, null, ctx.incidents, 300, ctx.cost);
+  const nothing = runTwin(ctx.model, ships, t, null, ctx.incidents, 300, ctx.cost, undefined, world);
+  // an estimate, said as one, with its assumption (rules 8 and 10)
+  const wxNote = ctx.weather ? ` Every future here, with and without a move, also assumes ${ctx.weather.name}: an estimated delay, not measured.` : '';
   say({
     agent: 'twin',
     text: ships.length
-      ? `${ships.length} of our shipments are in its path. If we do nothing, about ${nothing.expBase.toFixed(1)} of them deliver late, with ${inr(nothing.costBase)} of exposure. I simulated every move still open and found ${options.length} that would change a delivery. Nobody can end the disruption itself; these only buy time around it.`
-      : 'None of our shipments are in its path right now, so there is nothing to act on. I will keep watching.',
+      ? `${ships.length} of our shipments are in its path. If we do nothing, about ${nothing.expBase.toFixed(1)} of them deliver late, with ${inr(nothing.costBase)} of exposure. I simulated every move still open and found ${options.length} that would change a delivery. Nobody can end the disruption itself; these only buy time around it.${wxNote}`
+      : `None of our shipments are in its path right now, so there is nothing to act on. I will keep watching.${wxNote}`,
   });
 
   const board = [
     `INCIDENT: ${inc.title}. Severity ${inc.severity}. ${inc.n} shipments across the network observed running ${inc.excessH} h over normal${inc.kind === 'carrier' ? ' against peer carriers on the same lanes' : ''}. First seen ${dd(inc.startedAt)}.`,
+    ...(ctx.weather ? [`WEATHER ASSUMED IN EVERY FORECAST: ${ctx.weather.name}. ${ctx.weather.assumes.join(' ')}`] : []),
     `OUR SHIPMENTS IN ITS PATH (twin forecast if we do nothing):`,
     ...nothing.ships.map((x) => `- ${x.ref} | ${CLIENT[x.clientId]?.name ?? x.clientId}${x.premium ? ' (premium SLA)' : ''} | planned ${dd(x.plannedEta)} | late chance ${pct(x.base.pLate)} | likely ${dd(x.plannedEta + x.base.p50 * H)}`),
     `POSSIBLE MOVES (priced by the digital twin; you may ONLY choose ids from this list):`,
@@ -471,7 +480,7 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
   const actions = options.filter((o) => picked.has(o.id)).map((o) => ({ ...o, ...picked.get(o.id)! }));
   const mods: Mods = new Map();
   for (const a of actions) mods.set(a.sid, [...(mods.get(a.sid) ?? []), { kind: a.kind, legSeq: a.legSeq }]);
-  const fc = runTwin(ctx.model, ships, t, null, ctx.incidents, 400, ctx.cost, mods);
+  const fc = runTwin(ctx.model, ships, t, null, ctx.incidents, 400, ctx.cost, mods, world);
   const forecast: Forecast = { ships: ships.length, lateBase: +fc.expBase.toFixed(1), latePlan: +fc.expScen.toFixed(1), exposureBase: Math.round(fc.costBase), exposurePlan: Math.round(fc.costScen), costInr: spent, costBasis: fc.ships.every((x) => x.lateCost.assumed) ? 'flat' : fc.ships.some((x) => x.lateCost.assumed) ? 'mixed' : 'own' };
   const perShip = fc.ships.map((x) => ({ sid: x.sid, ref: x.ref, clientId: x.clientId, plannedEta: x.plannedEta, pBase: +x.base.pLate.toFixed(3), pPlan: +x.scen.pLate.toFixed(3), etaPlan: Math.round(x.plannedEta + x.scen.p50 * H) }));
   if (ships.length)
@@ -538,6 +547,7 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
     summary,
     watch,
     forecast,
+    ...(ctx.weather ? { weather: { id: ctx.weather.id, name: ctx.weather.name, assumes: ctx.weather.assumes, effects: ctx.weather.effects } } : {}),
     perShip,
     exceptions: open,
     budgetInr: ctx.budgetInr,
