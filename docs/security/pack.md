@@ -22,7 +22,7 @@ Generated from the code (`src/kernel/securitypack.ts`): the event list, the role
 
 ## 1. Data map
 
-Everything the product stores is an event in one append-only log. There are 218 event types in 17 families. "Writer" is the least role that may write the type; "Client portal" says whether a client’s users can read a copy (rebuilt from named fields, so costs, rates, margin, notes and people never reach it).
+Everything the product stores is an event in one append-only log. There are 222 event types in 17 families. "Writer" is the least role that may write the type; "Client portal" says whether a client’s users can read a copy (rebuilt from named fields, so costs, rates, margin, notes and people never reach it).
 
 | Family | What it holds | Personal data | Commercial (internal only) | Types | Admin-only types | Client portal reads |
 |---|---|---|---|---|---|---|
@@ -31,13 +31,13 @@ Everything the product stores is an event in one append-only log. There are 218 
 | Exceptions, notes and client updates | Exception acknowledgements, assignments, comments and resolutions, checklist ticks, notes, escalation drafts, client updates approved or skipped | Free text that may name people; User ids of assignees and authors | No | 12 | 0 | CLIENT_NOTICE_APPROVED |
 | Orders, loads, tenders and trips | Orders, loads, equipment, load tenders and replies, bookings, trips, dock bookings, returns, handling instructions, shared loads, carrier allocations | Driver phone number and vehicle number in a tender reply | Yes | 32 | 5 | None |
 | Stock and warehouse | Stock counts, receipts and moves, site capacity, warehouse and yard setups, slotting, labour plans, stock cost settings | None by design | Yes | 15 | 2 | None |
-| Carrier invoices, audit and recovery | Rate cards, exchange rates, diesel prices, carrier invoices and their lines, approvals, disputes, recovery cases and gainshare terms, supplier GST statements | Carrier contact names on invoices | Yes | 18 | 5 | None |
+| Carrier invoices, audit and recovery | Rate cards, exchange rates, diesel prices, carrier invoices and their lines, approvals, disputes, recovery cases, gainshare terms and statements shared with a client, supplier GST statements | Carrier contact names on invoices | Yes | 19 | 7 | GAINSHARE_STATEMENT_SHARED |
 | Client billing and payments | Client rates, invoices and credit notes, GST settings, accounting exports, payment terms and runs, receipts, TDS, carrier tax details, the team’s printed details | Carrier PAN (a tax identifier) and bank account details for payment runs | Yes | 15 | 10 | None |
 | Claims | Cargo claims: opened, notice sent, filed, settled, closed | Contact names in claim notes | Yes | 5 | 1 | None |
 | Quotes and lane tenders | Lane tenders, bids and awards, weekly rate requests to transporters and their answers, quotes drafted and sent, a client’s quote requests and answers | Client user ids on portal requests | Yes | 13 | 4 | QUOTE_SENT, QUOTE_OUTCOME, QUOTE_REQUESTED, QUOTE_ANSWERED |
 | Agreed terms and targets | SLA thresholds, lateness costs, client contracts, on-time and measure targets, emissions targets, electric plans, emission factors, lane cost assumptions, market figures | None by design | Yes | 15 | 10 | None |
 | AI, automation and planning | Ops plans and decisions, moves ordered alone, reviews, self-written code proposals and promotions, learned arrival models, scenarios, month-end forecasts, limits for acting alone | None by design | Yes | 24 | 5 | None |
-| Reference and partner data | Clients, carriers, places, lanes, products, partner documents and onboarding steps, suppliers beyond the first tier, carrier scorecards, compliance clearances | Partner contact names and emails in master data and documents | No | 17 | 7 | None |
+| Reference and partner data | Clients, carriers, places, lanes, products, partner documents and onboarding steps, suppliers beyond the first tier, carrier scorecards, compliance clearances, the customs tariff, exemptions and duty exemption claims | Partner contact names and emails in master data and documents | No | 20 | 9 | None |
 | Cargo sensors | Temperature, humidity and shock readings, and the limits they are judged against | None by design | No | 2 | 0 | None |
 | Radar, news and weather | World events the radar raised, news signals and reviews, weather warnings | None by design | No | 8 | 0 | None |
 | People, access and privacy settings | Team members and roles, client users, invitations, webhook pauses, the data-sharing agreement, AI switched off for a client | User ids; Invitee email addresses | No | 9 | 9 | None |
@@ -139,7 +139,8 @@ Everything the product stores is an event in one append-only log. There are 218 
 | `RECOVERY_REJECTED` | Carrier invoices, audit and recovery | Contributor | No |
 | `RECOVERY_WRITTEN_OFF` | Carrier invoices, audit and recovery | Contributor | No |
 | `RECOVERY_CHASED` | Carrier invoices, audit and recovery | Contributor | No |
-| `GAINSHARE_TERMS_SET` | Carrier invoices, audit and recovery | Contributor | No |
+| `GAINSHARE_TERMS_SET` | Carrier invoices, audit and recovery | Admin | No |
+| `GAINSHARE_STATEMENT_SHARED` | Carrier invoices, audit and recovery | Admin | Yes (allowlisted copy) |
 | `CLIENT_CREDIT_DRAFTED` | Client billing and payments | Contributor | No |
 | `CLIENT_CREDIT_DECIDED` | Client billing and payments | Admin | No |
 | `CLIENT_RATE_SET` | Client billing and payments | Admin | No |
@@ -206,6 +207,9 @@ Everything the product stores is an event in one append-only log. There are 218 
 | `SUPPLY_DISRUPTION_SET` | Reference and partner data | Contributor | No |
 | `CARRIER_SCORECARD_IMPORTED` | Reference and partner data | Contributor | No |
 | `COMPLIANCE_CLEARED` | Reference and partner data | Admin | No |
+| `TARIFF_IMPORTED` | Reference and partner data | Admin | No |
+| `TARIFF_EXEMPTION_SET` | Reference and partner data | Admin | No |
+| `DUTY_EXEMPTION_CLAIMED` | Reference and partner data | Contributor | No |
 | `SENSOR_READINGS` | Cargo sensors | Contributor | No |
 | `SENSOR_LIMITS_SET` | Cargo sensors | Contributor | No |
 | `MITIGATION` | AI, automation and planning | Contributor | No |

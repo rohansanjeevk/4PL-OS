@@ -58,10 +58,9 @@ ok(
     .sort()
     .join() === [...PORTAL_EVENT_TYPES].sort().join(),
 );
-ok(
-  'no family the portal reads is marked as commercial, except quotes (prices only)',
-  rows.filter((r) => r.portal).every((r) => !FAMILIES[r.family].commercial || r.family === 'quotes'),
-);
+// a quote's price and a gainshare statement are what the client is charged, sent as a client copy; never cost or margin
+const CLIENT_PRICED = /^(QUOTE_|GAINSHARE_STATEMENT_SHARED$)/;
+ok('the portal reads no commercial type except a client’s own quotes and gainshare statements', rows.filter((r) => r.portal).every((r) => !FAMILIES[r.family].commercial || CLIENT_PRICED.test(r.type)));
 ok('AI off for a client is admin only, awaiting its database rule', ADMIN_ONLY_AWAITING_DB.has('CLIENT_AI_SET') && rows.find((r) => r.type === 'CLIENT_AI_SET')?.writer === 'admin');
 
 // ---------- store collections used in the code ----------

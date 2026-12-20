@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { useKernel, type KernelApi } from '@/kernel/kernel';
 import { landedCost } from '@/kernel/landed';
 import { conv } from '@/kernel/audit';
-import { sources } from '@/kernel/sources';
+import { dutyTable, sources } from '@/kernel/sources';
+import { tariffBook } from '@/kernel/tariff';
 import { complianceOf, projectClearances, type Clearances, type ShipCompliance } from '@/kernel/compliance';
 import type { ShipmentState } from '@/kernel/types';
 import { CLIENT } from '@/kernel/ref';
@@ -19,7 +20,9 @@ function check(k: KernelApi, s: ShipmentState, cleared: Clearances, now: number)
     const lc = k.contractFor(s.id, seq);
     return lc.source === 'none' ? null : lc.expected.reduce((a, x) => a + conv(x.amount, x.ccy, 'INR'), 0);
   };
-  return complianceOf(s, docs, landedCost(s, docs, legInr, sources.duty, { live }), sources.duty, sources.denied, cleared, now, { live });
+  const table = dutyTable({ events: k.events, live });
+  const claims = [...(tariffBook(k.events, live).claims.get(s.id) ?? [])];
+  return complianceOf(s, docs, landedCost(s, docs, legInr, table, { live, claims, at: k.now }), table, sources.denied, cleared, now, { live });
 }
 
 /** Trade compliance on one shipment (#125): screening, origin and duty, Indian road papers. */

@@ -23,7 +23,7 @@ const rows = [];
 let failed = false;
 const add = (check, result, ok, detail = '') => {
   if (ok === false) failed = true;
-  rows.push(`| ${check} | ${ok === false ? 'Fail' : ok === true ? 'Pass' : 'Not run'}: ${result} | ${detail.replace(/\|/g, '\\|')} |`);
+  rows.push(`| ${check} | ${ok === false ? 'Fail' : ok === true ? 'Pass' : 'Not run'}: ${result} | ${detail.replace(/\\/g, '\\\\').replace(/\|/g, '\\|')} |`);
 };
 
 // dependencies
