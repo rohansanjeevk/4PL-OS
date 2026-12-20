@@ -50,6 +50,10 @@ export interface Party {
   gstin?: string;
   state?: string;
   reverseCharge?: boolean;
+  /** tax by country (#559), optional: ISO country (India when absent), VAT number or EIN, US state */
+  country?: string;
+  taxId?: string;
+  region?: string;
 }
 
 // Real carrier names are used only as labels for simulated data.
@@ -79,6 +83,10 @@ export interface Client {
   gstin?: string;
   state?: string;
   reverseCharge?: boolean;
+  /** tax by country (#559), optional: ISO country (India when absent), VAT number or EIN, US state */
+  country?: string;
+  taxId?: string;
+  region?: string;
 }
 // Fictional shippers for the simulator
 export const CLIENTS: Client[] = [
