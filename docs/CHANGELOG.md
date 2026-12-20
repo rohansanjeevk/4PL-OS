@@ -6,6 +6,9 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 Settings → Connectors: an admin connects a system's orders or items, checks the field mapping the OS guessed, tries it on sample records and saves it. A sync reads records with the same checks as a spreadsheet import. A record that does not fit is refused with its reason, a repeat sync adds nothing twice, a failed call is retried up to three times, and a connection can be paused. Every sync, test runs included, is logged. The only connector so far is a simulated ERP in the sandbox. Real connectors, with credentials kept on the server, follow in #551 and #552. Needs migration `20261220060000_connections_admin_rule.sql`.
 
+## Weekly rate requests to transporters by link (#406)
+
+An admin sets up a weekly rate request in Freight spend: road lanes, truck types, the transporters to ask, the day it goes out and how long it stays open. Each week a person makes one link per transporter and sends it themselves; the transporter quotes a rate per trip on `rates.html` with no login, and sees nothing about other transporters, contracts or margin. Answers land as dated market figures, one series per transporter ("Carrier rate request: …"), beside the contracted rates, with who answered and who did not. A link past its deadline is refused. The sandbox can add practice answers. Needs migration `20261220040000_rate_requests.sql`.
 ## Playbook decisions admin-only in the database (#555)
 
 Publishing, setting aside and withdrawing a playbook drawn from experience was checked as admin-only by the page only. The three types now sit in `ADMIN_ONLY`, and migration `20261220010000_playbook_admin_rule.sql` adds them to the database's own list, so a contributor's write is refused there too once it is applied.
