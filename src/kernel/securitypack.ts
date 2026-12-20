@@ -98,6 +98,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   VIEW_SAVED: 'workspace', BOARD_PINNED: 'workspace', BOARD_UNPINNED: 'workspace', BOARD_ORDERED: 'workspace', BOARD_SHARED: 'workspace', SQL_QUERY_SAVED: 'workspace', SQL_QUERY_REMOVED: 'workspace', SHIFT_HANDOVER: 'workspace', HANDOVER_READ: 'workspace',
   LESSON_STARTED: 'workspace', LESSON_STEP_DONE: 'workspace', LESSON_COMPLETED: 'workspace', TOUR_ROLE_SET: 'workspace', PLAYBOOK_DRAFT_PUBLISHED: 'workspace', PLAYBOOK_DRAFT_SET_ASIDE: 'workspace', PLAYBOOK_WITHDRAWN: 'workspace', KNOWHOW_OPT_OUT: 'workspace',
   TRIAGE_DECIDED: 'exceptions', TRIAGE_NOTE: 'exceptions',
+  CARRIER_ACTION_SET: 'reference', CARRIER_ACTION_DONE: 'reference',
   CHAIN_SEALED: 'integrity',
   CLIENT_PROTECTED: 'reference', MARKET_BLOCKED: 'quotes', MARKET_BLOCK_RECORDED: 'quotes',
 };
