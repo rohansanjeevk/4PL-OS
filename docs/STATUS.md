@@ -29,6 +29,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- **Open-Meteo feed (#425):** new event types `WEATHER_FEED_SET { on?, commercial?, thresholds? }` (admin) and `WEATHER_FEED_RUN { at, locations, note? }` (worker only, admin-only in the database). Forecast warnings are ordinary `WEATHER_WARNING_SET` with `via: 'open-meteo'`; any screen showing warnings must show `<WeatherCredit />` (`src/ui/WeatherFeed.tsx`) beside those (`fromFeed(w)`). The `WeatherFeed` seam in `sources.ts` stays off: the page never calls Open-Meteo.
 - #466 (Codex) adds optional `Limits.indianRoad`, `Limits.bookingNoticeDays` and derived `ClaimState.bookingNoticeDue`; `limitsForLeg` selects known Indian domestic legs. Rule 12(6) and section 16 reminders use actual handover and actual booking only. No event or KernelApi change.
 
 - #548 (artifact session): road files per region (`scripts/road-regions.json`, `kernel/roadregions.ts` `regionOf`, `roads.ts` `loadRoads(regionId)` and `roadsFor(place)`); new regions are placeholders until built with `scripts/gen-roads.sh <id>`. `planTrips` gained an optional `estimatedNote` argument after `routedNote`.
@@ -456,6 +457,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-20 · code** – #425: Open-Meteo weather forecasts in the worker (`server/weather`, `kernel/openmeteo.ts`). **For the database session:** migration `20261220010000_weather_feed.sql` (adds `WEATHER_FEED_SET` and `WEATHER_FEED_RUN` to `admin_event_types`), then `pnpm deploy:worker`. Until both, nothing fetches. The free plan is **non-commercial only**: it must move to a paid plan or another source before commercial use. The ops room weather picker from #456 does not show the credit yet if #456 merges after this; add `<WeatherCredit />` there.
 - **2026-12-20 · code** – Two more free-model testing jobs: weekly format mining (`format-mining.yml`, Sundays 02:17 UTC, 200 requests; files headers and fields the importers miss as an `enhancement` issue) and after-merge checks (`after-merge.yml`, each push to `main`, 50 requests; only the AI suites for the readers a merge touched, compared with the scorecard history; a `bug` issue when something must-hold fails or drops well below recent nights). All jobs, the nightly one included, read OpenRouter's count of today's free requests and stay under 500 together (`tests/program/budget.ts`), skipping rather than failing past that. **Builders:** a new AI suite in `tests/program/aisuites.ts` needs a line in the reader map in `tests/program/merge.ts` (`freejobstest` fails until it has one).
 - **2026-12-20 · artifact** – #567 recovery detectors and the Findings tab. See the contract note above.
 - **2026-12-20 · artifact** – #544 narrated tours: one per app (17), "Start here" role picker in the guided demo and the Academy ordering tours and tracks, `TOUR_ROLE_SET`. Eleven tours end with a lesson. Left: lessons for My work, Globe, Radar, Intake and Evolution once #543's operations lessons land.

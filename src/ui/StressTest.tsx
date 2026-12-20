@@ -5,6 +5,8 @@ import { sources } from '@/kernel/sources';
 import { DEFAULT_COST, type StepModel } from '@/kernel/twin';
 import { searchSteps, DAYS } from '@/kernel/worstcase';
 import { weatherDef, weatherView } from '@/kernel/weather';
+import { fromFeed } from '@/kernel/openmeteo';
+import { WeatherCredit } from './WeatherFeed';
 import { newsDef, projectReviews } from '@/kernel/worldnews';
 import { LOC } from '@/kernel/ref';
 import { STRESS_LIBRARY, busiestCarrier, replaysFromRadar, replaysFromWorld, runStress, type Group, type StressDef, type StressResult } from '@/kernel/stress';
@@ -42,6 +44,7 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
   const [searching, setSearching] = useState(false);
   // weather warned ahead (#418): each warning on our lanes, on its own dates, with its delay assumption stated
   const weather = useMemo(() => weatherView(k.weatherWarnings, sources.lanes.all(), own, Date.now()).map((v) => weatherDef(v, own)).filter((d): d is StressDef => !!d), [k.weatherWarnings, own]);
+  const feedWx = useMemo(() => k.weatherWarnings.some((w) => fromFeed(w) && weather.some((d) => d.id === `weather:${w.id}`)), [k.weatherWarnings, weather]);
   // news a person confirmed on the radar (#538): on its own dates, with the delay they assumed
   const news = useMemo(() => [...projectReviews(k.events).values()].map((r) => newsDef(r, (id) => LOC[id])).filter((d): d is StressDef => !!d), [k.events]);
   const all = useMemo(() => [...(worst?.defs ?? []), ...STRESS_LIBRARY, ...replays, ...weather, ...news], [worst, replays, weather, news]);
@@ -236,6 +239,12 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
               <tr>
                 <td colSpan={8} className="border-b border-line bg-panel px-3 pb-1 pt-3 text-[12px] font-semibold">
                   Weather warned ahead <span className="font-normal text-muted">from the warnings on the radar screen, on their own dates; the delay is an assumption by kind and level</span>
+                  {feedWx && (
+                    <span className="font-normal text-muted">
+                      {' '}
+                      · some are forecasts, not official warnings: <WeatherCredit />
+                    </span>
+                  )}
                 </td>
               </tr>
             )}

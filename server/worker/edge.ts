@@ -13,6 +13,8 @@
 // optional: GDELT_GCP_PROJECT (the project billed, default the key's), GDELT_EVERY_HOURS (default 6),
 // GDELT_MAX_GB_PER_SCAN (default 2) and GDELT_MAX_GB_PER_MONTH (default 200, against BigQuery's free 1 TiB);
 // GDELT_SANDBOX=off stops the scan also watching each team's sandbox (the simulator's sample places, #532).
+// Weather forecasts from Open-Meteo (server/weather, #425) need no key: on unless OPEN_METEO=off. Free plan, for
+// non-commercial use only; it must move to a paid plan or another source before any commercial use.
 import { callClaude, clean, failedUsage, logCall, maxCost, MODEL, parseJson, release, settle, supa, type AiRequest, type Env } from '../ai/handler';
 import type { KernelEvent } from '../../src/kernel/types';
 import { eventDocId } from '../../src/kernel/work';
@@ -27,7 +29,8 @@ import { fetchHookPoster } from '../hooks/hooks';
 import { bigQueryFromEnv } from '../gdelt/bigquery';
 import type { GdeltOptions } from '../gdelt/scan';
 import { DEFAULT_SCAN_POLICY } from '../../src/kernel/worldnews';
-import { gdeltNote, runAll, type Ask, type RunRow, type WorkerOptions, type WorkerStore } from './run';
+import { gdeltNote, runAll, weatherNote, type Ask, type RunRow, type WorkerOptions, type WorkerStore } from './run';
+import type { WeatherOptions } from '../weather/pass';
 
 export interface WorkerEnv extends Env {
   WORKER_SECRET?: string;
@@ -43,10 +46,18 @@ export interface WorkerEnv extends Env {
   GDELT_MAX_GB_PER_MONTH?: string;
   /** 'off' stops watching the sandbox's sample network (#532) */
   GDELT_SANDBOX?: string;
+  /** 'off' stops the Open-Meteo weather forecasts for every team (#425); on otherwise, with no key */
+  OPEN_METEO?: string;
 }
 
 /** The world news scan's settings from the secrets. With no key the scan is off and says why; a cap that is not a
  *  positive number keeps its default, and no setting can raise a cap past BigQuery's free 1 TiB a month. */
+/** Open-Meteo forecasts (#425): on unless the secret OPEN_METEO is 'off'. Free plan, non-commercial use only; each team
+ *  can also switch it off, or say it uses the OS commercially, which stops it for that team. */
+export function weatherFrom(env: WorkerEnv): WeatherOptions | undefined {
+  return env.OPEN_METEO?.trim().toLowerCase() === 'off' ? undefined : {};
+}
+
 export function gdeltFrom(env: WorkerEnv): GdeltOptions {
   const num = (v: string | undefined, d: number, max: number) => {
     const n = Number(v);
@@ -215,7 +226,7 @@ export async function handleWorker(request: Request, rawEnv: WorkerEnv, opts: Wo
     const sender = rawEnv.EDI_SENDER_ID?.trim();
     const outbox = sender && /^[A-Za-z0-9 ._-]{1,35}$/.test(sender) ? { store: edi, sender } : undefined;
     const hooks = { store: restHookStore(env), post: fetchHookPoster };
-    const rows = await runAll(restStore(env), (team) => unattendedAsk(env, team), { carriers: carrierClients(rawEnv as CarrierEnv), edi, outbox, notify, hooks, gdelt: gdeltFrom(rawEnv), ...opts });
+    const rows = await runAll(restStore(env), (team) => unattendedAsk(env, team), { carriers: carrierClients(rawEnv as CarrierEnv), edi, outbox, notify, hooks, gdelt: gdeltFrom(rawEnv), weather: weatherFrom(rawEnv), ...opts });
     return reply(200, {
       ok: rows.every((r) => r.status === 'ok'),
       teams: rows.length,
@@ -228,6 +239,7 @@ export async function handleWorker(request: Request, rawEnv: WorkerEnv, opts: Wo
       edi_files: rows.reduce((s, r) => s + (r.edi_files ?? 0), 0),
       booking_messages: rows.reduce((s, r) => s + (r.booking_messages ?? 0), 0),
       gdelt: gdeltNote(rows) ?? null,
+      weather: weatherNote(rows) ?? null,
     });
   } catch (e) {
     return reply(500, { ok: false, reason: String((e as Error)?.message ?? e).replace(/(sb_[a-z]+_|eyJ)[A-Za-z0-9._-]+/g, '[key]').slice(0, 200) });

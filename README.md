@@ -26,7 +26,7 @@ is where the data lives, how Claude is reached, and what can run with no browser
 | Storage | The artifact's shared store | Supabase (Postgres), each team's data visible only to its members. With no backend configured: the browser's local storage |
 | Claude | Through the artifact, as the person using it | Through a server route, `/api/ai`, with a daily budget per person and a log of every call. No key is ever in the browser |
 | With no Claude | Every AI feature falls back to rules | The same |
-| With no browser open | Nothing runs | A worker every 15 minutes: radar warnings and draft ops plans on the live workspace. It never approves a plan. Every 6 hours, once its key is set, it reads world news near the team's places and carriers from GDELT (internal only) |
+| With no browser open | Nothing runs | A worker every 15 minutes: radar warnings and draft ops plans on the live workspace. It never approves a plan. Every 6 hours, once its key is set, it reads world news near the team's places and carriers from GDELT (internal only). Every 3 hours it fetches rain forecasts from Open-Meteo for the team's sites, ports and road legs and turns heavy rain into warnings (free plan, **non-commercial use only**) |
 | Mail intake | Gmail, through the artifact's connector | Not yet |
 | Files from partners | Paste or upload on the intake screen | EDI and file drops: IFTSTA and X12 214 status, INVOIC, X12 210 and CSV invoices in; IFTMIN booking requests written to an outbox (nothing is sent) |
 | Carrier tracking | Simulated | Connectors to ocean carriers' DCSA Track & Trace APIs, switched on per carrier by its key |
@@ -634,6 +634,32 @@ portal, tracking links or anything else a client sees (the portal reads an allow
   never above 900). Without the key the scan is off and the run's reply says so. Then `pnpm deploy:worker`.
 - **Trying it locally** with your own Google sign-in (writes nothing):
   `GDELT_TOKEN="$(gcloud auth print-access-token)" GDELT_PROJECT="$(gcloud config get-value project)" pnpm check gdeltlive`.
+
+### Weather forecasts from Open-Meteo
+
+The worker turns rain forecasts from Open-Meteo (https://open-meteo.com/) into weather warnings (`server/weather`,
+`kernel/openmeteo.ts`, issue #425). They appear on the Radar under Weather warned ahead, on the lanes, in Twin →
+Stress test and in the ops room exactly like warnings typed in or imported, marked as forecasts, not official
+warnings, with "Weather data by Open-Meteo.com" linked beside them as its CC BY 4.0 licence asks.
+
+- **Non-commercial use only.** The free plan (no key, no account) is for non-commercial use: under 10,000 calls a
+  day (https://open-meteo.com/en/terms). The owner chose it while the business is not yet commercial. **Before any
+  commercial use it must move to a paid plan or another source.** An admin can switch it off, or record that the team
+  uses 4PL OS commercially, which stops it for that team; each change is an event (`WEATHER_FEED_SET`). The secret
+  `OPEN_METEO=off` stops it for every team.
+- **What it fetches:** the team's own places, both ends of every leg in flight, and points every ~100 km along road
+  legs (straight line), one per 0.2 degree cell, at most 250 a fetch. Only those rounded coordinates are sent: no
+  name, team or client. One fetch every 3 hours for all teams together, at most 2,000 locations a day, each counted
+  as a call; each fetch is recorded in the team's log (`WEATHER_FEED_RUN`), which paces the next. A limit answer
+  from Open-Meteo, or the daily cap, stops the pass with a note in the run's reply; it never fails the run.
+- **From forecast to warning:** a day whose forecast rain reaches 64.5, 115.6 or 204.5 mm (IMD's heavy, very heavy
+  and extremely heavy) becomes a yellow, orange or red heavy rain warning on a 30 km circle, for that day. An admin can
+  change the thresholds. A later forecast updates the same warning; a point fetched again and now under the threshold
+  has its warning withdrawn. Warnings typed in or imported are never touched.
+- **When it is off or down,** warnings typed in or imported from a sheet keep working, and each warning says where it
+  came from. The artifact has no worker, so there it never runs.
+- **Needs a worker redeploy** to start (`pnpm deploy:worker`), and the migration `20261220010000_weather_feed.sql`
+  (both new event types are admin-only).
 
 ## Analytics feed for BI tools
 
