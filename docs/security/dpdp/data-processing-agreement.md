@@ -74,8 +74,10 @@ outside India as described in Schedule 3, in particular calls to the Claude API 
 restricted by notification under the DPDP law, and will tell the Customer promptly if a listed transfer becomes
 restricted.
 
-6.3 [Option: the Customer may switch off the AI features, so that prompts are not sent to the Claude API; the product
-then uses its rule-based fallbacks.]
+6.3 [Option: the Customer may ask for the AI features to be switched off for some or all of its clients, so that
+prompts carrying their data are not sent to the Claude API; the product then uses its rule-based fallbacks. Built in
+the browser app as a per-client setting (`CLIENT_AI_SET`); the server side is to come (#487). Lawyer and owner to
+confirm the wording once it is complete.]
 
 ## 7. Personal data breaches
 

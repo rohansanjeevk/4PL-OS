@@ -19,7 +19,10 @@ export const ADMIN_ONLY = new Set<string>([
   'SLA_SET',
   'LATENESS_SET',
   'CLIENT_RATE_SET',
+  'ROAD_TIMING_SET', // #459
+  'NO_ENTRY_SET', // #459
   'GST_SETTINGS_SET', // the team's GSTIN, state and rates per SAC code (#384)
+  'TAX_MARKETS_SET', // #559
   'ACCT_SETTINGS_SET', // ledger names, bank details and bank layouts for the accounting export (#386)
   'CLIENT_INVOICE_DECIDED',
   'CLIENT_CREDIT_DECIDED',
@@ -28,6 +31,8 @@ export const ADMIN_ONLY = new Set<string>([
   'ELECTRIC_PLAN_SET',
   'RETURN_DECIDED',
   'RETURN_RATE_SET',
+  'TARIFF_IMPORTED', // #460
+  'TARIFF_EXEMPTION_SET', // #460
   'RATECARD_PUBLISHED',
   'FX_RATE_SET',
   'DIESEL_PRICE_SET', // weekly diesel prices behind the fuel clauses (#387)
@@ -68,6 +73,7 @@ export const ADMIN_ONLY = new Set<string>([
   'GAINSHARE_TERMS_SET', // a client's share of realised recoveries (#566, database rule #569)
   'GAINSHARE_STATEMENT_SHARED', // a month's statement shared with the client portal (#569)
   'RATE_REQUEST_SET', // a weekly rate request to transporters: lanes, trucks, who is asked (#406)
+  'CLIENT_PROTECTED', // a client kept from the marketplace, by PAN or by name (#504)
   // a reviewer publishes, sets aside or withdraws a playbook drawn from experience (#547, database rule #555)
   'PLAYBOOK_DRAFT_PUBLISHED',
   'PLAYBOOK_DRAFT_SET_ASIDE',
@@ -88,9 +94,9 @@ export const ADMIN_ONLY = new Set<string>([
  */
 export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
   'EMISSION_FACTOR_SET', // standalone only; shared backend enforcement remains with code session (#463)
+  'DISRUPTION_DELAY_ADOPTED', // a learned disruption delay replaces the fixed assumption (#464); the migration adding it to admin_event_types is a follow-up for the code session
   'DATA_SHARING_SET', // the data-sharing agreement (#545); the migration comes with the pooled data store (#546)
-  'TARIFF_IMPORTED', // the customs tariff from the official schedule (#460); migration #596
-  'TARIFF_EXEMPTION_SET', // an exemption notification the team adds (#460); migration #596
+  'CLIENT_AI_SET', // AI off for a client or every client (#487); the migration is listed for the code session on #487
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) || ADMIN_ONLY_AWAITING_DB.has(type) ? 'admin' : 'contributor');
 export const allows = (role: Role, type: string) => RANK[role] >= RANK[roleFor(type)];

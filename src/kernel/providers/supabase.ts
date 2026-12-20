@@ -13,6 +13,7 @@ import type { ChannelKind, ChannelStatus } from '../alertsettings';
 import { KEY_RE, feedUrl, fromRow, newKeyErrors, type FeedKey } from '../feedkeys';
 import { inviteErrors, readTeamPeople } from '../team';
 import { tenderLinkUrl, type TenderLinkRow } from '../tenderlink';
+import { sensorIngestUrl, type LinkedDevice, type SensorKey } from '../sensorlinks';
 import { rateLinkUrl, type RateLinkRow } from '../raterequest';
 import type { HookAttempt, HookKind, WebhookRow } from '../webhooks';
 import { trackingLinkUrl, type LinkBands, type TrackingLinkRow } from '../tracklink';
@@ -114,6 +115,21 @@ export async function createTrackingLink(sb: SupabaseClient, teamId: string, shi
   if (error) throw new Error(error.message);
   if (typeof data !== 'string' || !data) throw new Error('No link came back.');
   return data;
+}
+/** A client portal user's item custody download (#427), through the custody function with their own sign-in: the
+ *  lines that have a record when `line` is left out, otherwise the client-safe record and its digest. */
+export async function portalCustody(sb: SupabaseClient, teamId: string, shipmentId: string, line?: number): Promise<{ lines?: { line: number; sku: string; po?: string }[]; record?: Record<string, unknown>; digest?: string }> {
+  const { data, error } = await sb.functions.invoke('custody', { body: { team: teamId, shipment: shipmentId, ...(line ? { line } : {}) } });
+  if (error) {
+    let reason = '';
+    try {
+      reason = ((await (error as { context?: Response }).context?.json()) as { error?: string })?.error ?? '';
+    } catch {
+      /* no body */
+    }
+    throw new Error(reason || (/not found|404|Failed to send/i.test(error.message) ? 'The custody download is not set up on this server yet.' : error.message));
+  }
+  return (data ?? {}) as { lines?: { line: number; sku: string; po?: string }[]; record?: Record<string, unknown>; digest?: string };
 }
 /** The tracking links of one shipment, newest first, without their tokens. */
 export async function listTrackingLinks(sb: SupabaseClient, teamId: string, shipmentId: string): Promise<TrackingLinkRow[]> {
@@ -313,6 +329,12 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
   return {
     mode: 'shared',
     ...extra,
+    async marketGate(tax, company) {
+      const { data, error } = await sb.rpc('market_gate', { team, tax, company });
+      if (error) throw new Error(error.message);
+      const r = (data ?? {}) as { open?: boolean; reason?: string };
+      return r.open === false ? { open: false, reason: 'managed' } : { open: true };
+    },
     // the team's members, for @mentions in notes (#379): every member may read their team's memberships rows. Emails
     // are not readable from the browser, so a member with no display name is told apart by role and a piece of their id.
     async members() {
@@ -385,6 +407,50 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
         );
       },
       url: (token) => tenderLinkUrl(location.origin + location.pathname.replace(/[^/]*$/, ''), token),
+    },
+    sensors: {
+      async listKeys() {
+        const { data, error } = await sb.rpc('sensor_keys_list', { team });
+        if (error) throw new Error(error.message);
+        return ((data ?? []) as Record<string, unknown>[]).map(
+          (r): SensorKey => ({
+            id: r.id as string,
+            name: r.name as string,
+            createdAt: Date.parse(r.created_at as string),
+            ...(r.last_used_at ? { lastUsedAt: Date.parse(r.last_used_at as string) } : {}),
+            ...(r.revoked_at ? { revokedAt: Date.parse(r.revoked_at as string) } : {}),
+          }),
+        );
+      },
+      async createKey(name) {
+        const { data, error } = await sb.rpc('create_sensor_key', { team, name: name.trim() });
+        if (error) throw new Error(error.message);
+        if (typeof data !== 'string' || !data.startsWith('sk_')) throw new Error('No key came back.');
+        return data;
+      },
+      async revokeKey(id) {
+        const { error } = await sb.rpc('revoke_sensor_key', { key_id: id });
+        if (error) throw new Error(error.message);
+      },
+      async devices(shipmentId) {
+        let q = sb.from('sensor_devices').select('device_id, shipment_id, linked_at').eq('team_id', team);
+        if (shipmentId) q = q.eq('shipment_id', shipmentId);
+        const { data, error } = await q.order('linked_at', { ascending: false });
+        if (error) throw new Error(error.message);
+        return (data ?? []).map((r): LinkedDevice => ({ deviceId: r.device_id as string, shipmentId: r.shipment_id as string, linkedAt: Date.parse(r.linked_at as string) }));
+      },
+      async link(device, shipmentId) {
+        const { error } = await sb.rpc('link_sensor', { team, device: device.trim(), shipment: shipmentId });
+        if (error) throw new Error(error.message);
+      },
+      async unlink(device) {
+        const { error } = await sb.rpc('unlink_sensor', { team, device });
+        if (error) throw new Error(error.message);
+      },
+      ingestUrl() {
+        const base = supabaseConfig()?.url;
+        return base ? sensorIngestUrl(base) : null;
+      },
     },
     rateLinks: {
       async create(requestId, partyId, view) {

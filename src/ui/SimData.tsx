@@ -1,6 +1,7 @@
 import { RolePanel } from './RolePanel';
 import { AlertSettings } from './AlertSettings';
 import { FeedKeys } from './FeedKeys';
+import { SensorKeys } from './SensorKeys';
 import { TeamPeople } from './TeamPeople';
 import { ClientWebhooks } from './ClientWebhooks';
 import { useState } from 'react';
@@ -16,7 +17,7 @@ import { SensorLimitsEditor } from './Sensors';
 import { LatenessEditor } from './LatenessEditor';
 import type { MilestoneCode } from '@/kernel/types';
 import { rel } from './format';
-import { DataSharing, Later } from './screens';
+import { DataSharing, Later, SecurityPrivacy } from './screens';
 
 const CAP = 25_000;
 
@@ -191,6 +192,7 @@ export function SimData() {
           <ClientWebhooks />
           <AlertSettings />
           <FeedKeys />
+          <SensorKeys />
         </section>
         <section className="bg-bg p-5">
           <h2 className={h2}>Carriers and their data feeds</h2>
@@ -232,6 +234,9 @@ export function SimData() {
 
       <Later>
         <DataSharing />
+      </Later>
+      <Later>
+        <SecurityPrivacy />
       </Later>
       <section className="border-t border-line bg-bg p-5">
         <h2 className={h2}>Data sources: what feeds the OS today, and what replaces it in production</h2>

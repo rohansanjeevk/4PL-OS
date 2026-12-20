@@ -18,6 +18,9 @@ import { sevDot } from './RadarBits';
 import { DecisionCheck } from './DecisionCheck';
 import { useDemoCmd } from './demoBus';
 import { onPlanRequest } from '@/kernel/inbox';
+import { weatherDef, weatherView, windowText } from '@/kernel/weather';
+import { sources } from '@/kernel/sources';
+import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { planAccuracy, reviewPlan, REVIEW_AFTER_D, VERDICT_LABEL, type PlanReview } from '@/kernel/review';
 
 const inr = (v: number) => (Math.abs(v) >= 1e5 ? `₹${(v / 1e5).toFixed(1)} lakh` : `₹${Math.round(v).toLocaleString('en-IN')}`);
@@ -41,6 +44,11 @@ export function Ops() {
   const ctl = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const incidents = k.radar?.incidents ?? [];
+  // weather warnings still to come or under way that touch our lanes or shipments: one can be planned around (#456)
+  const [wxId, setWxId] = useState('');
+  const minute = Math.floor(Date.now() / 6e4);
+  const warnings = useMemo(() => weatherView(k.weatherWarnings, sources.lanes.all(), k.shipments.values(), Date.now()).filter((v) => !v.idle && v.w.to > Date.now()), [k.weatherWarnings, k.shipments, minute]); // eslint-disable-line react-hooks/exhaustive-deps
+  const wxView = warnings.find((v) => v.w.id === wxId) ?? null;
   const plan: PlanState | null = (sel ? k.plans.find((p) => p.id === sel) : null) ?? (draftPlan && draftPlan.id === sel ? draftPlan : null);
   const latestFor = (i: Incident) => k.plans.find((p) => p.incidentId === i.id && Date.now() - p.createdAt < 3 * 864e5);
 
@@ -72,6 +80,7 @@ export function Ops() {
           budgetInr: limits.perIncidentInr,
           acceptance: acceptance(decidedMoves(k.plans, k.events)),
           capacity: caps ?? capacity[inc.id],
+          weather: weatherFor(wxView, k.shipments.values()),
           me: k.me,
           ask: hasAi ? (prompt, signal) => sampleJson(prompt, { modelTier: 'default', cache: false, signal }) : null,
         },
@@ -106,6 +115,24 @@ export function Ops() {
           <div className="text-[13px] font-semibold">Ops room</div>
           <div className="text-[12px] text-muted">Five agents work an incident together. The twin prices every move; you decide.</div>
         </div>
+        {warnings.length > 0 && (
+          <label className="block border-b border-line2 px-3 py-2 text-[12px]">
+            <span className="text-muted">Plan around a weather warning</span>
+            <select className="mt-1 w-full rounded border border-line bg-panel px-1.5 py-1 text-[12.5px]" value={wxView ? wxId : ''} onChange={(e) => setWxId(e.target.value)} disabled={!!running}>
+              <option value="">None: measured delay only</option>
+              {warnings.map((v) => (
+                <option key={v.w.id} value={v.w.id}>
+                  {v.w.region}: {v.w.kind} ({v.w.level}), {windowText(v.w.from, v.w.to)}
+                </option>
+              ))}
+            </select>
+            {wxView && (
+              <span className="mt-1 block text-[11.5px] text-muted" title={OTHER_DEFINITIONS.weatherDelay.definition}>
+                The room prices every move with this warning's delay assumed in both futures, with and without the move. An estimate, not measured, and never added to the radar's figures.
+              </span>
+            )}
+          </label>
+        )}
         <div className="px-3 pt-2 text-[11.5px] text-muted">Open incidents</div>
         {!incidents.length && (
           <div className="px-3 py-2 text-[12.5px] text-muted">
@@ -375,7 +402,7 @@ function TradeOff({ plan }: { plan: PlanState }) {
             const a = byId.get(id);
             if (a) mods.set(a.sid, [...(mods.get(a.sid) ?? []), { kind: a.kind, legSeq: a.legSeq }]);
           }
-          const fc = runTwin(model, ships, now, null, incidents, 200, k.lateCost, mods);
+          const fc = runTwin(model, ships, now, null, incidents, 200, k.lateCost, mods, plan.weather?.effects);
           return { late: fc.expScen, exposure: fc.costScen, perShip: fc.ships.map((x) => ({ sid: x.sid, ref: x.ref, clientId: x.clientId, plannedEta: x.plannedEta, pBase: +x.base.pLate.toFixed(3), pPlan: +x.scen.pLate.toFixed(3), etaPlan: Math.round(x.plannedEta + x.scen.p50 * H_MS) })) };
         };
         const out = frontier(plan, run);
@@ -583,6 +610,11 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
         ))}
       </div>
       <div className="text-[11.5px] text-muted">Forecast by the digital twin over 400 simulated futures, with and without the moves. {plan.options} possible moves were priced.</div>
+      {plan.weather && (
+        <div className="rounded border border-line bg-panel px-2.5 py-2 text-[12px]" title={OTHER_DEFINITIONS.weatherDelay.definition}>
+          <b>Weather assumed: {plan.weather.name}.</b> Every future above, with and without the moves, includes its delay. That delay is an estimate, not measured, and is not part of the radar's figures. {plan.weather.assumes.join(' ')}
+        </div>
+      )}
 
       {plan.selection && plan.actions.length > 0 && <Chosen sel={plan.selection} />}
       {!done && <DecisionCheck key={plan.id} actions={plan.actions} sandbox={k.workspace === 'sandbox'} />}
@@ -944,4 +976,11 @@ function PlanAccuracyLine() {
       )}
     </div>
   );
+}
+
+/** A warning as the ops room's assumed weather (#456): the twin scenario's effects, applied to both futures. */
+function weatherFor(v: ReturnType<typeof weatherView>[number] | null, ships: Iterable<import('@/kernel/types').ShipmentState>) {
+  const def = v ? weatherDef(v, ships) : null;
+  if (!v || !def) return undefined;
+  return { id: v.w.id, name: def.name, effects: def.effects({ start: v.w.from } as Parameters<typeof def.effects>[0]), assumes: def.assumes };
 }

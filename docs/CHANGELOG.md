@@ -1,10 +1,48 @@
 # Changelog
-
+Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
 ## Tender from completed history (#501)
 
 A draft can select lanes from the previous 12 full UTC months of completed legs, with month-by-month counts and editable volumes and units. A person enters special handling and service requirements. The calendar lists recorded rate cards ending within 90 days. Historical averages are a planning aid, not a forecast; sample cards and shipments remain simulated.
+
+## Carrier review pack for a quarterly carrier review (#498)
+
+- Analytics → Carriers: one carrier and one quarter of the financial year (Q1 April to June, as TDS counts them).
+  On time, honest estimates, invoice accuracy and tender acceptance are the scorecard's own parts with their ranges;
+  transit spread by lane (median, 10th to 90th percentile); exceptions and claims; emissions intensity with its range;
+  the carrier's own rates against market figures and the should-cost estimate.
+- Actions agreed at a review are events (`CARRIER_ACTION_SET`, `CARRIER_ACTION_DONE`), carried into each later review
+  until ticked.
+- Prints on A4 (save as PDF) or downloads as Excel addressed to the carrier: nothing about any other carrier, and
+  nothing the team charges its clients. Leg transit is now defined once in `metrics.ts` and network change uses it.
+## A first look at each new exception, by the worker (#414, 2026-12-20, code)
+
+The scheduled worker writes a triage note on each new open exception on the live workspace, at the top of the exception: the likely cause with the facts behind it (the radar's incidents, the carrier's on-time record over 90 days, the milestone pattern), the next step from the closest precedents with how they turned out, and how sure it is. Where a delay notice to the client is due it drafts one; a person approves or skips it (nothing is sent from the worker). Rules write the note; Claude may reword the summary from the same facts within the team's budget, and a rewording with a number not in the facts is thrown away. A person accepts, changes or dismisses the note, and that is recorded. New events `TRIAGE_NOTE` and `TRIAGE_DECIDED`; no migration. Needs a worker redeploy.
+## Ops room plans around a weather warning (#456, 2026-12-20, code)
+
+The ops room can price its moves around a weather warning still to come or under way that touches our lanes or shipments: pick it above the incidents. The warning's assumed delay (the twin scenario's road, port and airport effects, `weatherDelay` in metrics.ts) is applied in the twin's baseline and in every move's future alike, so a move is priced against the same assumption. The twin says in the room that the weather delay is an estimate, the plan records the warning and its assumptions and shows them beside the forecast, and the trade-off view reprices with the same weather. The radar's measured figures are unchanged (rule 10). The scheduled worker's plan drafts still use measured incidents only.
+## Cheaper model for simple AI jobs (#413, routing)
+
+- The Claude proxy and the scheduled worker pick a model by job tier: `AI_MODEL_SIMPLE` for simple jobs (reading a
+  tender reply, turning a description into scenario settings), `AI_MODEL_DEEP` for the hardest, each defaulting to
+  `AI_MODEL`. Nothing changes until one is set.
+- Costs in the call log are at each model's own list price; simple jobs run at low effort; the refusal fallback goes
+  only to models that support it.
+
+## Marketplace walls: no-poaching guard before any marketplace screen (#504)
+
+A company that is already a client of a 4PL on the platform cannot have its marketplace requests opened to other providers. The check matches it by PAN (taken from a GSTIN, or given directly) against every team's live client list, and by name against clients an admin has marked as protected in master data. It runs inside a database function that answers only "open" or "managed" and never says which provider manages the company. Each block is recorded twice: in the shipper's log without naming the provider, and in the managing 4PL's log against its own client, so the 4PL can see the rule hold. A backend test scans every table another team can read for a team's private rows. Needs migration `20261220133500_market_walls.sql`.
+## Security pack maps the warehouse-scan and learned-disruption-delay events (#464, #465, #487, 2026-12-20, code)
+
+Merge fix: `WH_SCAN` (#465) and `DISRUPTION_DELAY_ADOPTED` / `DISRUPTION_DELAY_RETIRED` (#464) joined the event union without a family in `EVENT_FAMILY` (`kernel/securitypack.ts`), so `pnpm typecheck` failed on main. `WH_SCAN` is now in the warehouse family (the pack notes the scanning person's user id and scan time as personal data, since a site's pace is measured from one person's consecutive scans) and the disruption-delay pair in automation, beside the learned-ETA events; `docs/security/pack.md` regenerated (228 event types). Also `ROAD_TIMING_SET` / `NO_ENTRY_SET` (#459) and `TARIFF_IMPORTED` / `TARIFF_EXEMPTION_SET` (#460) left `ADMIN_ONLY_AWAITING_DB` in `kernel/roles.ts`: both pairs are already in `ADMIN_ONLY` and their migrations (`20261220090000_road_timing_admin_rule.sql`, `20261220070000_tariff_admin_rule.sql`) are on main. No new event, no `KernelApi` change, no migration.
+
+## Item custody record download in the client portal (#427, 2026-12-20, code)
+
+Portal users can download the client-safe item custody record (#422) for their own shipment's order lines. A new `custody` Edge Function checks the sign-in, the client and the shipment, builds the record from the sealed history with the service role, and returns only the record and its digest. Lines from other clients' orders on a shared shipment are left out, and a broken history is refused. No migration. Needs `pnpm deploy:worker`, which now includes `custody`.
+## Cargo sensor keys and tracker links in the standalone app (#239)
+
+Signed in to the team database, an admin makes a key for a tracker platform (shown once, with the address to post readings to), sees when each key was last used and revokes one. On a live shipment, a contributor links a tracker by its device id, moves one from another shipment (the page says so first) or stops one; readings from a tracker linked to nothing wait in Intake. The artifact shows neither.
 
 ## Gainshare statement in the client portal (#569, part 2)
 
@@ -16,13 +54,25 @@ A client's gainshare terms were checked as admin-only by the page only. `GAINSHA
 ## Weekly rate requests to transporters by link (#406)
 
 An admin sets up a weekly rate request in Freight spend: road lanes, truck types, the transporters to ask, the day it goes out and how long it stays open. Each week a person makes one link per transporter and sends it themselves; the transporter quotes a rate per trip on `rates.html` with no login, and sees nothing about other transporters, contracts or margin. Answers land as dated market figures, one series per transporter ("Carrier rate request: …"), beside the contracted rates, with who answered and who did not. A link past its deadline is refused. The sandbox can add practice answers. Needs migration `20261220040000_rate_requests.sql`.
+
 ## Playbook decisions admin-only in the database (#555)
 
 Publishing, setting aside and withdrawing a playbook drawn from experience was checked as admin-only by the page only. The three types now sit in `ADMIN_ONLY`, and migration `20261220010000_playbook_admin_rule.sql` adds them to the database's own list, so a contributor's write is refused there too once it is applied.
+
+## Road transit times: speed by road, rest stops and city no-entry hours for trucks (#459, 2026-12-20, artifact)
+
+Orders → Trips. Arrival times now come from the km on each class of road on the routed route (motorway, trunk, primary, secondary, and off the main roads) at truck speeds an admin sets (`ROAD_TIMING_SET`; until then defaults stated as assumptions), a rest stop every few hours of driving, and an optional night rest. City no-entry hours are place master data (`NO_ENTRY_SET`): a city, the places it covers or a centre and radius, weekdays, hours (a window may run past midnight), the truck sizes it applies to, and its source and the day it was checked, never presented as current law; sample windows for Mumbai, Delhi, Bengaluru, Chennai and Hyderabad in the sandbox only, labelled sample. A truck reaching a city during a window for its size waits at the edge, and the stop shows the wait and the later delivery, which counts for lateness. Each stop shows its time in parts (driving, rest stops, night rest, waiting) and the plan states its assumptions. The road matrix now carries km by class (`roadMatrixByClass`). Promise dates still come from the twin's learned step times and do not use this yet.
+
 ## Worker reads events in smaller pages, with one retry (#573, 2026-12-20, code)
 
 The scheduled worker failed about one run in twenty with "events 500": it read the events collection in pages of 1,000 documents (about 6 MB), which could run past the database API's statement timeout. It now reads 200 at a time and tries a page once more after a server error; a client error, or a second failure, still stops the run and is recorded. Takes effect on the next worker deploy (`pnpm deploy:worker`).
 
+## Tax and accounting beyond India: VAT, US sales tax, QuickBooks, Xero and SAP (#559, 2026-12-20, artifact)
+
+Published artifact version: `1797753392-d529` (with #487). New `kernel/taxmarkets.ts`. An admin adds billing entities in the EU, the UK or the US (event `TAX_MARKETS_SET`, with VAT and sales tax rates, each carrying its source and the date checked, the US states set to tax freight, and which entity bills a client). A client is billed by the entity assigned to it, else the entity in its country, else the home entity under GST, so with no entity nothing changes. VAT: domestic rate, reverse charge for a business client in another country (EU Article 196 wording; UK "customer accounts for the VAT, outside the scope of UK VAT"), outside the scope from the EU to a business outside it, zero rating for international transport. US: freight and storage recorded as not taxed with the reason, unless a state is set to tax freight. The tax is frozen on the invoice (`tax`), credit notes follow it, a missing rate blocks approval, and the share invoice and the workbook show the right labels. Carriers paid by an entity outside India have no withholding (`withholdingRule` in tds.ts). The accounting export gains per-entity books and QuickBooks Online, Xero and SAP journal layouts, editable and savable for the team, each balanced and marked simulated in the sandbox. The sandbox's "Add practice markets" writes a German and a US entity with sample rates, two practice clients and a draft invoice each. Unit tests `taxmarketstest`; browser test `taxmarkets.spec`.
+## Security and privacy pack, AI off per client (#487, 2026-12-20, artifact)
+
+Part of #487 (first-sale item 2). Sim & data → **Security and privacy** (lazy screen): the pack a client's security reviewer asks for, shown in short and downloadable as one Markdown document, and an admin's switch that turns AI off for one client or every client. The pack is generated from the code (`kernel/securitypack.ts`, committed as `docs/security/pack.md` by `scripts/gen-security-pack.ts`): all 222 event types in 17 families with the role that may write each and whether the client portal reads it, the store collections, 31 database tables and 2 buckets with who can read them, sub-processors, retention, AI and residency, access control, encryption, backups, incident response, DPDP terms marked as a draft for a lawyer, and the certification plan with 21 controls mapped to SOC 2 and ISO 27001 Annex A. `EVENT_FAMILY` is a Record over the event union, so a new event type does not type-check until it is mapped; `securitypacktest` also checks every collection the code uses, every table and bucket the migrations create, that `pack.md` is current, and that neither the pack nor anything in `docs/security` claims a certification, audit or penetration test. **AI off:** new admin-only event `CLIENT_AI_SET` (`kernel/aipolicy.ts`); every call to Claude from the browser (`getSample`, so every screen and engine, and Claude Docs) passes a guard in `kernel/ai.ts` that holds back a prompt carrying that client's id, name, short name, GSTIN or shipment references, and image reading while any client has AI off; the screen gets the code `client_ai_off` and uses its rules. Switching AI back on is honoured only from an admin on record where the log names the team. `scripts/security-summary.mjs` prints a table of the automated checks (dependency audit, build secrets, the pack's tests, row-level security with `--backend`), also at the end of the Security workflow's build job. Tests `securitypacktest.ts`, `aiofftest.ts`, `security.spec.ts`. Left for the code session: the proxy and worker honouring the setting, and the migration adding `CLIENT_AI_SET` to `admin_event_types`.
 ## Duty at eight digits from the Indian customs tariff, with exemptions (#460, 2026-12-20, artifact)
 
 Network → Master data → Customs tariff. An admin imports the schedule the team downloads as a spreadsheet (the page never fetches it), giving its date and source; each line is the tariff item, basic duty, IGST and whether the social welfare surcharge applies (10% of the basic duty unless the row says otherwise). Heading rows with no rate are skipped and a specific duty (an amount per unit) is refused with that reason. Stored as `TARIFF_IMPORTED` events, 800 lines to a document; the newest complete schedule by its own date is used. Landed cost, trade compliance and stock moves look a code up at eight digits, then six, four and the chapter, and say the level used; where the lines under a heading differ the highest is used and the screen says so. Every rate shown carries the tariff's date. Exemption notifications (`TARIFF_EXEMPTION_SET`, admin) apply to a shipment only when it claims them on its Documents tab (`DUTY_EXEMPTION_CLAIMED`), and the landed cost then shows the rate without it beside. The screen shows the duty formula with a worked example. Documents read by rules now keep HS codes at eight digits; codes at six and eight digits on two documents count as the same. A short sample schedule, marked sample, in the sandbox only. Not covered: specific duties, the agriculture cess, anti-dumping and safeguard duties, trade-agreement rates.
@@ -46,6 +96,7 @@ Published artifact version: `1797712104-a8bf`. Closes #567. Freight audit → Re
 ## Narrated tours for every app, by role (#544) (2026-12-20, artifact)
 
 Published artifact version: `1797709583-ce48` (with #545, #566 and #543 part B). One short tour per app (17, in `ui/apptours.ts`), each opening the app, ringing the controls it talks about and saying what they are for in plain words, with glossary links. Eleven tours end by offering the matching Academy lesson (Tower, Shipments, Exceptions, Client updates, Twin, Ops room, Network, Sim & data, Orders, Audit, Analytics); the rest offer the Academy. "Start here" (in the guided demo and at the top of the Academy) asks the person's role, operations, finance, management or admin, and orders the app tours, the tours by area and the Academy's tracks for it (`kernel/tourroles.ts`). The choice is a new event, `TOUR_ROLE_SET`, with a copy in this browser for viewers. The Academy lists the app tours and opens the guide at any of them. Tests: `tests/logic/apptourstest.ts` (every screen in `screens.tsx` has a tour, every target and tab is in that app's code, glossary links, role order) and `tests/browser/apptours.spec.ts` (walks every app tour).
+
 ## Emission factors by equipment and carrier (#463, Codex)
 
 Analytics → Emissions accepts authorized well-to-wheel factors. Each moving leg shows the source, version, month and assumptions or identifies a simulated fallback. Carrier figures take priority. The GLEC Framework v3.3 (October 2026, p. 6) requires permission for commercial reproduction, so no default values are bundled.
@@ -57,6 +108,7 @@ The OpenRouter key has bought credit, so free models allow it 1,000 requests a d
 ## Licence: Apache 2.0 (2026-12-19, code)
 
 The repository is licensed under the Apache License 2.0, copyright 2026 Rohan Kamalia: `LICENSE` (the standard text), `NOTICE`, and `"license": "Apache-2.0"` in `package.json`.
+
 ## Academy lessons: control tower, road operations, ocean and air (#543, part A) (2026-12-20, artifact session)
 
 Published artifact version: `1797710995-224c`. Part of #543. Three new Academy tracks, each lesson opening with why it matters, then short steps that tick only on
@@ -82,6 +134,7 @@ first), Globe and Radar (weather warned on a lane), Intake (read an air waybill)
 (approve an ops room plan) and Orders (client orders); Evolution has no matching lesson yet. In "Start here", the three tracks come first for operations, and "Control tower" no longer counts
 as an admin track (`TRACK_HINTS` in `kernel/tourroles.ts`). Tests: `tests/logic/academyopstest.ts`; `tests/browser/academyops.spec.ts` completes every
 lesson of the three tracks by following its steps.
+
 ## Recovery ledger and gainshare (#566) (2026-12-20, artifact session)
 
 Closes #566. Freight audit gains a **Recoveries** tab (`ui/Recoveries.tsx`, lazy) over a pure kernel module, `kernel/recovery.ts`. Every amount asked back from a carrier is a recovery case, opened from an invoice's flagged lines (one case per client and type: overcharge, duplicate, charge with no evidence; the dispute pack's letter and attachments become its evidence), from a claim, or by hand. Steps are events: `RECOVERY_RAISED`, `_ACKNOWLEDGED`, `_AGREED`, `_REALISED` (credit note, deduction from a payment run, or refund, with its reference), `_REJECTED`, `_WRITTEN_OFF`, and `_CHASED` when a person has sent a chase. Only realised money counts. Types are an open list (`registerRecoveryType`) so #567 can add detectors without changing the ledger. Ageing of open cases by carrier, the next chase date, and a chase draft by rules for a person to copy and send (practice cases say they must not be sent). Gainshare terms per client (`GAINSHARE_TERMS_SET`, admin only in the writer and the screen): share, share per type, cap, minimum, period (month, quarter or year), and prevention hidden, reported or charged. The monthly statement lists each realised recovery with its evidence and share, prevention on its own line (overbilling stopped before payment, never added to recoveries and never counted for an invoice a case covers), the cap and the minimum over the period; the client's copy shows recoveries and the fee only. The share invoice is drafted into client billing (SAC 9967, GST as billing applies it) for a person to approve; client billing now shows its invoices even when the client has no rates. The value view: recovered against freight spend with a bootstrap range, cases realised (Wilson range), asked against realised, time to realise (median with range), by carrier, type and month; definitions in `metrics.ts`. Sandbox: "Add practice recoveries" writes cases across every type and outcome and sample terms, as simulated. Tests: `tests/logic/recoverytest.ts`, `tests/browser/recoveries.spec.ts`.
@@ -1909,3 +1962,7 @@ Published artifact version at export: `1797325706-a4bc`.
 - Slice 5: Evolution engine – self-written modules, sandbox, frozen harness, rollback; simulated training worlds
 - Slices 0–4: event-sourced kernel and control tower, intake (documents, email, spreadsheets), orders and
   tendering, freight audit and pay, analytics and client report packs
+
+## Sites import: coordinates outside the site's country (#481) (2026-12-20, Muse)
+
+The sites sheet now checks the point against a rough bounding box for the country given (`COUNTRY_BOX` in `kernel/refsheets.ts`, generous on purpose) and names the row when it falls outside, saying "are latitude and longitude swapped?" when the swapped point is inside. A country with no box on record is not checked. Tests in `refimporttest.ts`.

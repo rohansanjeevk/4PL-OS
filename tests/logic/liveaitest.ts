@@ -60,7 +60,7 @@ ok('the plan shows a desk\'s name once before its reason', readFileSync('src/ui/
 
 // ---------- the proxy: a call cut off part way is charged for what it used ----------
 const pu = partialUsage({ input_tokens: 9000, output_tokens: 4000, cache_read_input_tokens: 100 });
-ok('partial usage adds cache reads to input and prices both sides', pu.input_tokens === 9100 && pu.output_tokens === 4000 && pu.cost === 9100 * 4 + 4000 * 20);
+ok('partial usage adds cache reads to input and prices both sides', pu.input_tokens === 9100 && pu.output_tokens === 4000 && pu.cost === 9100 * 4 + 4000 * 20 && partialUsage({ input_tokens: 1000, output_tokens: 100 }, 'claude-haiku-5-5').cost === 150);
 const err = Object.assign(new Error('aborted'), { usage: pu });
 ok('a failed call with usage is settled at that cost', failedUsage(err).cost_micro_usd === pu.cost && failedUsage(err).output_tokens === 4000);
 ok('a failed call with no usage is settled at nothing', failedUsage(new Error('x')).cost_micro_usd === 0 && failedUsage(null).cost_micro_usd === 0);

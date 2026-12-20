@@ -21,13 +21,44 @@ export interface Env {
   SUPABASE_SERVICE_ROLE_KEY?: string;
   AI_DAILY_BUDGET_USD?: string;
   AI_MODEL?: string;
+  /** the model for simple jobs and for the hardest ones (#413); each falls back to AI_MODEL */
+  AI_MODEL_SIMPLE?: string;
+  AI_MODEL_DEEP?: string;
 }
 
 export const MODEL = 'claude-opus-5-5';
-// List prices for claude-opus-5-5, in millionths of a dollar per token. The cost in the log is an estimate
-// at these prices; a call served by a fallback model is still counted at them.
-const MICRO_USD_PER_INPUT_TOKEN = 4;
-const MICRO_USD_PER_OUTPUT_TOKEN = 20;
+// List prices in millionths of a dollar per token, input and output (#413). The cost in the log is an estimate at the
+// price of the model asked for; a call served by a fallback model is still counted at it. A model not listed here is
+// counted at the dearest listed price, so a budget is never under-reserved.
+const PRICES: Record<string, [number, number]> = {
+  'claude-fable-5-2': [8, 40],
+  'claude-opus-5-5': [4, 20],
+  'claude-opus-5': [5, 25],
+  'claude-sonnet-5-5': [2, 10],
+  'claude-sonnet-5': [2, 10],
+  'claude-haiku-5-5': [0.1, 0.5],
+};
+const DEAREST: [number, number] = [8, 40];
+/** Haiku 5.5 costs more for a prompt over 100,000 tokens. */
+const LONG_PROMPT: Record<string, [number, number]> = { 'claude-haiku-5-5': [0.5, 2.5] };
+export function costOf(model: string, inputTokens: number, outputTokens: number): number {
+  const [i, o] = (inputTokens > 100_000 && LONG_PROMPT[model]) || PRICES[model] || DEAREST;
+  return Math.ceil(inputTokens * i + outputTokens * o);
+}
+
+/** How hard a job is, which decides its model and effort (#413). Simple: classify, extract, a short rewrite. Default:
+ *  drafts and summaries. Complex: ops plans and Evolution. */
+export type Tier = 'simple' | 'default' | 'complex';
+export const TIERS: readonly Tier[] = ['simple', 'default', 'complex'];
+/** The model for a tier from the settings: AI_MODEL_SIMPLE and AI_MODEL_DEEP, each falling back to AI_MODEL, then to
+ *  MODEL. With neither set, every tier uses the same model, as before. */
+export function modelFor(env: Pick<Env, 'AI_MODEL' | 'AI_MODEL_SIMPLE' | 'AI_MODEL_DEEP'>, tier: Tier = 'default'): string {
+  const base = env.AI_MODEL || MODEL;
+  return tier === 'simple' ? env.AI_MODEL_SIMPLE || base : tier === 'complex' ? env.AI_MODEL_DEEP || base : base;
+}
+/** Server-side fallback on a refusal exists for these models only (not Haiku). */
+export const hasServerFallback = (model: string) => /^claude-(opus-5|sonnet-5-5|fable-5|mythos-5)/.test(model);
+const EFFORT: Record<Tier, 'low' | 'medium' | 'high'> = { simple: 'low', default: 'medium', complex: 'high' };
 const MAX_PROMPT_CHARS = 400_000;
 const MAX_IMAGES = 20;
 const MAX_IMAGE_BASE64 = 7_000_000; // about 5 MB of image
@@ -39,7 +70,7 @@ const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'] as co
 export interface AiRequest {
   kind: 'text' | 'json';
   prompt: string;
-  tier?: 'default' | 'complex';
+  tier?: Tier;
   maxTokens?: number;
   images?: { mediaType: string; data: string }[];
   teamId?: string;
@@ -58,9 +89,9 @@ const fail = (status: number, code: string, message = code) => reply(status, { c
 export const enabled = (env: Env) => !!(env.ANTHROPIC_API_KEY && env.SUPABASE_URL && env.SUPABASE_PUBLISHABLE_KEY && env.SUPABASE_SERVICE_ROLE_KEY);
 
 /** The most a call could cost, used to reserve budget before it runs. */
-export function maxCost(req: Pick<AiRequest, 'prompt' | 'images' | 'maxTokens'>): number {
+export function maxCost(req: Pick<AiRequest, 'prompt' | 'images' | 'maxTokens'>, model = MODEL): number {
   const inputTokens = Math.ceil(req.prompt.length / 3) + (req.images?.length ?? 0) * 1600 + 200;
-  return inputTokens * MICRO_USD_PER_INPUT_TOKEN + (req.maxTokens ?? 16_000) * MICRO_USD_PER_OUTPUT_TOKEN;
+  return costOf(model, inputTokens, req.maxTokens ?? 16_000);
 }
 
 export function validate(body: unknown): AiRequest | string {
@@ -68,7 +99,7 @@ export function validate(body: unknown): AiRequest | string {
   if (!b || (b.kind !== 'text' && b.kind !== 'json')) return 'kind must be text or json';
   if (typeof b.prompt !== 'string' || !b.prompt.trim()) return 'prompt is required';
   if (b.prompt.length > MAX_PROMPT_CHARS) return 'prompt_too_large';
-  if (b.tier != null && b.tier !== 'default' && b.tier !== 'complex') return 'tier must be default or complex';
+  if (b.tier != null && !TIERS.includes(b.tier)) return 'tier must be simple, default or complex';
   if (b.maxTokens != null && !(Number.isInteger(b.maxTokens) && b.maxTokens > 0 && b.maxTokens <= MAX_OUTPUT_TOKENS)) return `maxTokens must be 1 to ${MAX_OUTPUT_TOKENS}`;
   if (b.images != null) {
     if (!Array.isArray(b.images) || b.images.length > MAX_IMAGES) return `at most ${MAX_IMAGES} images`;
@@ -115,9 +146,8 @@ export async function callClaude(env: Env, req: AiRequest, model: string, signal
       {
         model,
         max_tokens: req.maxTokens ?? 16_000,
-        betas: ['server-side-fallback-2026-07-01'],
-        fallbacks: 'default',
-        output_config: { effort: req.tier === 'complex' ? 'high' : 'medium' },
+        ...(hasServerFallback(model) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
+        output_config: { effort: EFFORT[req.tier ?? 'default'] },
         system: req.kind === 'json' ? JSON_SYSTEM : TEXT_SYSTEM,
         messages: [{ role: 'user', content }],
       },
@@ -129,20 +159,20 @@ export async function callClaude(env: Env, req: AiRequest, model: string, signal
   } catch (e) {
     // a call that stops part way (the page closed, the connection dropped) has still used tokens: say how many (#6)
     const u = stream.currentMessage?.usage;
-    if (u && e && typeof e === 'object') (e as { usage?: unknown }).usage = partialUsage(u);
+    if (u && e && typeof e === 'object') (e as { usage?: unknown }).usage = partialUsage(u, model);
     throw e;
   }
   const input_tokens = msg.usage.input_tokens + (msg.usage.cache_read_input_tokens ?? 0) + (msg.usage.cache_creation_input_tokens ?? 0);
   const output_tokens = msg.usage.output_tokens;
   const text = msg.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
-  return { status: msg.stop_reason === 'refusal' ? 'refused' : 'ok', text, input_tokens, output_tokens, cost: input_tokens * MICRO_USD_PER_INPUT_TOKEN + output_tokens * MICRO_USD_PER_OUTPUT_TOKEN };
+  return { status: msg.stop_reason === 'refusal' ? 'refused' : 'ok', text, input_tokens, output_tokens, cost: costOf(model, input_tokens, output_tokens) };
 }
 
 /** Tokens and cost of a call that did not finish, from the last usage the stream reported. */
-export function partialUsage(u: { input_tokens?: number | null; output_tokens?: number | null; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null }) {
+export function partialUsage(u: { input_tokens?: number | null; output_tokens?: number | null; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null }, model = MODEL) {
   const input_tokens = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
   const output_tokens = u.output_tokens ?? 0;
-  return { input_tokens, output_tokens, cost: input_tokens * MICRO_USD_PER_INPUT_TOKEN + output_tokens * MICRO_USD_PER_OUTPUT_TOKEN };
+  return { input_tokens, output_tokens, cost: costOf(model, input_tokens, output_tokens) };
 }
 /** What a failed call cost: the tokens it used before it stopped, when the stream said; nothing otherwise. */
 export const failedUsage = (e: unknown) => {
@@ -226,7 +256,7 @@ export async function handle(request: Request, rawEnv: Env, now = new Date()): P
 
 async function run(request: Request, env: Env, now: Date, at: { step: string }): Promise<Response> {
   if (request.method === 'GET') {
-    const base = { enabled: enabled(env), images: true, model: env.AI_MODEL ?? MODEL };
+    const base = { enabled: enabled(env), images: true, model: modelFor(env), models: Object.fromEntries(TIERS.map((t) => [t, modelFor(env, t)])) };
     // ?health=1 (the uptime monitor, #108): how many calls failed in the last hour; a count, no team data
     if (new URL(request.url).searchParams.get('health') !== '1' || !env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return reply(200, base);
     const since = new Date(now.getTime() - 3600_000).toISOString();
@@ -256,9 +286,9 @@ async function run(request: Request, env: Env, now: Date, at: { step: string }):
   const teamId = await teamOf(env, userId, req.teamId);
   if (!teamId) return fail(403, 'not_granted', 'You are not on a team.');
 
-  const model = env.AI_MODEL ?? MODEL;
+  const model = modelFor(env, req.tier);
   const limit = Math.round(Number(env.AI_DAILY_BUDGET_USD ?? '5') * 1e6);
-  const reserve = maxCost(req);
+  const reserve = maxCost(req, model);
   // Reserve first, then count: two calls at once both see each other's reservation, so neither slips past.
   at.step = 'writing the call log';
   const id = await logCall(env, {

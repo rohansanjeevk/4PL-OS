@@ -5,6 +5,8 @@ import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { ordersByShipment } from '@/kernel/stock';
 import { projectInventory } from '@/kernel/inventory';
 import {
+  PACE_GAP_MIN,
+  PACE_MIN_CASES,
   STEPS,
   STEP_LABEL,
   STEP_UNIT,
@@ -12,10 +14,12 @@ import {
   TYPICAL_PACE,
   UNITS_PER_LINE,
   UNITS_PER_PALLET,
+  adoptMeasuredPace,
   okSetup,
   projectWh,
   sampleDay,
   sampleSetup,
+  sitePace,
   volumeFrom,
   type Band,
   type Step,
@@ -36,6 +40,7 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 const pb = (b: Band) => `${pct(b.mid)} (${pct(b.lo)} to ${pct(b.hi)})`;
 const hb = (b: Band) => `${b.mid.toFixed(1)} h (${b.lo.toFixed(1)} to ${b.hi.toFixed(1)})`;
 const clock = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const mins = (v: number) => `${Math.round(v * 100) / 100} min`;
 
 /** Hourly units for one step as small bars; one series, one colour, the value on hover. */
 function Bars({ v, max }: { v: number[]; max: number }) {
@@ -68,6 +73,7 @@ export function WarehouseView() {
   const byShip = useMemo(() => ordersByShipment(k.orders), [k.orders]);
   const inv = useMemo(() => projectInventory(k.events, k.shipments.values(), k.now, undefined, byShip), [k.events, k.shipments, k.now, byShip]);
   const vol = useMemo(() => volumeFrom(inv.positions, site), [inv.positions, site]);
+  const pace = useMemo(() => sitePace(k.events, site), [k.events, site]);
   const day = useMemo(() => sampleDay(vol.lines, vol.pallets, 1, vol.fastShare, vol.basis), [vol.lines, vol.pallets, vol.fastShare, vol.basis]);
   const [w, setW] = useState<WhatIf>({});
   const [base, setBase] = useState<TwinResult | null>(null);
@@ -109,6 +115,18 @@ export function WarehouseView() {
     setSite(edit.site);
     setEdit(null);
     setMsg({ ok: true, t: `Layout and roster saved for ${place(edit.site)}.` });
+  };
+  const recordScan = async (step: Step) => {
+    const at = Date.now();
+    await k.record({ type: 'WH_SCAN', site, step, at }, 'wh', `scan:${site}:${step}:${at}:${Math.floor(Math.random() * 1e9)}`);
+    setMsg({ ok: true, t: `Scan recorded: one ${STEP_UNIT[step].replace(/s$/, '')} on ${STEP_LABEL[step].toLowerCase()} at ${place(site)}.` });
+  };
+  const adoptPace = async () => {
+    if (!setup) return;
+    const a = adoptMeasuredPace(setup, pace);
+    if (!a.adopted.length || !okSetup(a.setup)) return setMsg({ ok: false, t: 'No step has enough scans to adopt yet.' });
+    await k.record({ type: 'WH_SETUP_SET', setup: a.setup }, 'wh', `pace:${site}:${Date.now()}`);
+    setMsg({ ok: true, t: `Measured pace adopted for ${a.adopted.map((s) => STEP_LABEL[s].toLowerCase()).join(', ')}; the twin now uses it. Steps with too few scans keep the pace in use.` });
   };
   const whatIfText = (x: WhatIf) =>
     [x.extraShift && 'another shift', ...STEPS.filter((s) => x.more?.[s]).map((s) => `${x.more![s]! > 0 ? '+' : ''}${x.more![s]} on ${STEP_LABEL[s].toLowerCase()}`), x.nearDock && 'fast movers near the dock', x.volume && x.volume !== 1 && `volume ${pct(x.volume)}`].filter(Boolean).join(', ') || 'no change';
@@ -164,6 +182,68 @@ export function WarehouseView() {
             </div>
             <div className="mt-1 text-[12px] text-muted">
               {setup.layout.docks} docks, staging for {setup.layout.staging} pallets, {setup.layout.aisles} aisles of {setup.layout.bays} bays · {setup.shifts.map((s) => `${s.label} ${s.from}:00–${s.to % 24}:00`).join(', ')} · {setup.paceOwn ? 'the site’s own pace' : 'typical pace (the site’s own not entered)'}
+            </div>
+            <div className="mt-3 max-w-[980px] rounded-[4px] border border-line bg-raise p-3" aria-label="Pace from scans">
+              <div className="font-medium">
+                Pace at this site, measured from scans
+                <Def name={OTHER_DEFINITIONS.sitePace.name} text={OTHER_DEFINITIONS.sitePace.definition} />
+              </div>
+              <p className="mt-1 text-[12px] text-muted">
+                One scan is one unit done. The measured pace is the median time between one person’s consecutive scans on a step, with its range; gaps over {PACE_GAP_MIN} minutes are breaks and are ignored. It is shown beside the typical pace, never added to it, and the twin keeps the pace in use until an admin adopts the measured one.
+              </p>
+              <table className="mt-2 w-full" aria-label="Measured pace">
+                <thead>
+                  <tr className="border-b border-line text-left text-muted">
+                    <th className="py-1 font-medium">Step</th>
+                    <th className="text-right font-medium">Typical</th>
+                    <th className="text-right font-medium">In use</th>
+                    <th className="pl-4 font-medium">Measured at this site</th>
+                    <th className="text-right font-medium">Cases</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {STEPS.map((s) => {
+                    const p = pace[s];
+                    return (
+                      <tr key={s} className="tnum border-b border-line2">
+                        <td className="py-1.5">
+                          {STEP_LABEL[s]} <span className="text-muted">per {STEP_UNIT[s].replace(/s$/, '')}</span>
+                        </td>
+                        <td className="text-right">{mins(TYPICAL_PACE[s])}</td>
+                        <td className="text-right">{mins(setup.pace[s])}</td>
+                        <td className="pl-4">
+                          {p.enough && p.median != null ? (
+                            <>
+                              <b>{mins(p.median)}</b> <span className="text-muted">({mins(p.lo!)} to {mins(p.hi!)})</span>
+                            </>
+                          ) : (
+                            <span className="text-muted">
+                              not enough scans yet ({p.cases} of {PACE_MIN_CASES} gaps), so {setup.paceOwn ? 'the pace in use' : 'the typical pace'} stays
+                            </span>
+                          )}
+                        </td>
+                        <td className="text-right text-muted">
+                          {p.cases} gaps · {p.scans} scans{p.people ? ` · ${p.people} ${p.people === 1 ? 'person' : 'people'}` : ''}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <span className="text-muted">Record a scan, one unit done:</span>
+                {STEPS.map((s) => (
+                  <Btn key={s} disabled={!k.canWrite} onClick={() => void recordScan(s)}>
+                    {STEP_LABEL[s]}
+                  </Btn>
+                ))}
+                <span className="ml-auto">
+                  <Btn kind="solid" disabled={!k.canWrite || !k.isAdmin || !STEPS.some((s) => pace[s].enough)} title={k.isAdmin ? undefined : 'Only an admin can adopt the measured pace'} onClick={() => void adoptPace()}>
+                    Adopt measured pace for the twin
+                  </Btn>
+                </span>
+              </div>
+              {!k.isAdmin && STEPS.some((s) => pace[s].enough) && <p className="mt-1 text-[12px] text-muted">Only an admin can adopt the measured pace.</p>}
             </div>
             <div className="mt-3 flex gap-1" role="tablist">
               {(
