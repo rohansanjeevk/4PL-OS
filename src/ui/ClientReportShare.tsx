@@ -44,7 +44,7 @@ export function ShareClientReport({ clientId, pack }: { clientId: string; pack: 
   }, [k.archived, k.shipments, k.exceptions, k.contractFor, k.orders, k.loads, k.invoices, k.plans, k.staging, k.targets, k.clientContracts, clientId, m.month, simulated]); // eslint-disable-line react-hooks/exhaustive-deps
   const reports = useMemo(() => sharedReports(k.events, clientId), [k.events, clientId]);
   const packs = useMemo(() => sharedPacks(k.events, clientId), [k.events, clientId]);
-  const count = (type: string, key: 'month' | 'quarter', v: string) => k.events.filter((e) => e.type === type && (e as { clientId?: string }).clientId === clientId && (e as Record<string, unknown>)[key] === v).length;
+  const count = (type: string, key: 'month' | 'quarter', v: string) => k.events.filter((e) => e.type === type && (e as { clientId?: string }).clientId === clientId && (e as unknown as Record<string, unknown>)[key] === v).length;
   const lastReport = reports.find((r) => r.month === m.month);
   const lastPack = packs.find((p) => p.quarter === pack.quarter);
   const why = simulated ? 'Reports are shared from the live workspace only: the sandbox never reaches a client.' : k.role !== 'admin' ? 'Only an admin shares with the client portal.' : '';

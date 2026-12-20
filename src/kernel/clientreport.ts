@@ -69,7 +69,7 @@ export function scorecard(x: ScorecardInput): Scorecard {
     late,
     allowedLate: Math.floor((1 - target.value) * x.rows.length + 1e-9),
     lateRule,
-    pod: { limitH: x.podLimitH, source: t?.podH != null ? 'contract' : 'standard', overdue: x.podOverdue, of: x.rows.length },
+    pod: { limitH: t?.podH ?? x.podLimitH, source: t?.podH != null ? 'contract' : 'standard', overdue: x.podOverdue, of: x.rows.length },
     simulated: x.simulated,
   };
 }
@@ -109,7 +109,7 @@ export type ClientReportEvent =
 
 export const REVIEW_PACK_MAX = 30_000;
 const MONTH_RE = /^\d{4}-\d{2}$/;
-const QUARTER_RE = /^\d{4} Q[1-4]$/;
+const QUARTER_RE = /^\d{4}-Q[1-4]$/;
 
 /** The event that shares a month's report with the client. Admin only (rule 4: a person approves what reaches a client); never simulated. */
 export function shareReportEvent(r: ClientReport, isAdmin: boolean): Extract<ClientReportEvent, { type: 'CLIENT_REPORT_SHARED' }> {
@@ -125,12 +125,12 @@ const valueOnly = (v: ValueReportLine[]) => v.filter((l) => l.id !== ('plans' as
 export function sharePackEvent(p: { clientId: string; quarter: string; from: number; md: string; simulated: boolean }, isAdmin: boolean): Extract<ClientReportEvent, { type: 'REVIEW_PACK_SHARED' }> {
   if (!isAdmin) throw new Error('Only an admin can share a review pack with the client.');
   if (p.simulated) throw new Error('This pack rests on practice data: it cannot be shared with a client.');
-  if (!QUARTER_RE.test(p.quarter)) throw new Error('The quarter must be written as YYYY Qn.');
+  if (!QUARTER_RE.test(p.quarter)) throw new Error('The quarter must be written as YYYY-Qn.');
   if (!p.md.trim()) throw new Error('The pack is empty.');
   if (p.md.length > REVIEW_PACK_MAX) throw new Error(`The pack is over ${REVIEW_PACK_MAX.toLocaleString('en-IN')} characters: too long to share.`);
   return { type: 'REVIEW_PACK_SHARED', clientId: p.clientId, quarter: p.quarter, from: p.from, md: p.md };
 }
-export const shareReportKey = (clientId: string, period: string, version: number) => `client-report:${clientId}:${period.replace(' ', '')}:${version}`;
+export const shareReportKey = (clientId: string, period: string, version: number) => `client-report:${clientId}:${period}:${version}`;
 
 /** Reports shared with a client, newest month first; a month shared again shows its latest version. */
 export function sharedReports(events: readonly KernelEvent[], clientId: string): { month: string; at: number; report: ClientReport }[] {
