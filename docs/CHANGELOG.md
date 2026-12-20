@@ -17,6 +17,13 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
   can see, read with their own token; client users get their own client's copy only. Live workspace only; no money.
 - Sign-in through Supabase Auth's OAuth 2.1 server, with a consent page (`oauth-consent.html`). The owner switches
   it on in the dashboard (README).
+## Cheaper model for simple AI jobs (#413, routing)
+
+- The Claude proxy and the scheduled worker pick a model by job tier: `AI_MODEL_SIMPLE` for simple jobs (reading a
+  tender reply, turning a description into scenario settings), `AI_MODEL_DEEP` for the hardest, each defaulting to
+  `AI_MODEL`. Nothing changes until one is set.
+- Costs in the call log are at each model's own list price; simple jobs run at low effort; the refusal fallback goes
+  only to models that support it.
 
 ## Marketplace walls: no-poaching guard before any marketplace screen (#504)
 

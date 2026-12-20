@@ -5,7 +5,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 export interface SampleOpts {
-  modelTier?: 'default' | 'complex' | string;
+  modelTier?: 'quick' | 'simple' | 'default' | 'complex' | string;
   maxTokens?: number;
   signal?: AbortSignal;
   images?: Blob[];
@@ -43,7 +43,8 @@ export function claudeProxy(token: () => Promise<string | null>, teamId: string,
           kind,
           prompt,
           teamId,
-          tier: opts.modelTier === 'complex' ? 'complex' : 'default',
+          // the artifact's 'quick' is the proxy's 'simple' (#413): a cheaper model when AI_MODEL_SIMPLE is set
+          tier: opts.modelTier === 'complex' ? 'complex' : opts.modelTier === 'quick' || opts.modelTier === 'simple' ? 'simple' : 'default',
           maxTokens: opts.maxTokens,
           images: opts.images?.length ? await Promise.all(opts.images.map(toBase64)) : undefined,
         }),
