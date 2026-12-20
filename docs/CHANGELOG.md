@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Playbook decisions admin-only in the database (#555)
+
+Publishing, setting aside and withdrawing a playbook drawn from experience was checked as admin-only by the page only. The three types now sit in `ADMIN_ONLY`, and migration `20261220010000_playbook_admin_rule.sql` adds them to the database's own list, so a contributor's write is refused there too once it is applied.
+
 ## Domestic Indian road claim reminders (#466)
 
 Claims use written notice at handover as the conservative default under rule 12(6) of the Carriage by Road Rules 2011, and show the six-day hidden-damage provision. Section 16 of the Carriage by Road Act 2007 uses the actual booking date for its 180-day notice condition. The Limitation Act 1963 Schedule articles 10 and 11 generally provide three years for suits, but the legally relevant dates may not be known. The existing filing reminder is explicitly assumed and contract reminders still override. Pure-delay notice remains an assumed reminder. Sources are linked in the claims screens.
