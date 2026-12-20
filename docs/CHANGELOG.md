@@ -5,6 +5,9 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## Paying and posting an approved payment run (#562)
 
 Once an admin approves a payment run in Payables & cash, they can post it to accounting, make the payout instruction and record the bank's reference, each as an event. The instruction is an ISO 20022 credit transfer file (pain.001), paying each carrier the net of TDS. A carrier without bank details stops it, since details are never made up. In the sandbox the accounting system and the bank are simulated, and the file says it is practice data. Posting straight to a real accounting system or bank API needs a server connection, which comes later. Needs migration `20261220133100_payout_admin_rule.sql`.
+## Item custody record download in the client portal (#427, 2026-12-20, code)
+
+Portal users can download the client-safe item custody record (#422) for their own shipment's order lines. A new `custody` Edge Function checks the sign-in, the client and the shipment, builds the record from the sealed history with the service role, and returns only the record and its digest. Lines from other clients' orders on a shared shipment are left out, and a broken history is refused. No migration. Needs `pnpm deploy:worker`, which now includes `custody`.
 ## Cargo sensor keys and tracker links in the standalone app (#239)
 
 Signed in to the team database, an admin makes a key for a tracker platform (shown once, with the address to post readings to), sees when each key was last used and revokes one. On a live shipment, a contributor links a tracker by its device id, moves one from another shipment (the page says so first) or stops one; readings from a tracker linked to nothing wait in Intake. The artifact shows neither.
