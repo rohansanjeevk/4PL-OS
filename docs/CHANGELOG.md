@@ -1924,3 +1924,7 @@ Published artifact version at export: `1797325706-a4bc`.
 - Slice 5: Evolution engine – self-written modules, sandbox, frozen harness, rollback; simulated training worlds
 - Slices 0–4: event-sourced kernel and control tower, intake (documents, email, spreadsheets), orders and
   tendering, freight audit and pay, analytics and client report packs
+
+## Sites import: coordinates outside the site's country (#481) (2026-12-20, Muse)
+
+The sites sheet now checks the point against a rough bounding box for the country given (`COUNTRY_BOX` in `kernel/refsheets.ts`, generous on purpose) and names the row when it falls outside, saying "are latitude and longitude swapped?" when the swapped point is inside. A country with no box on record is not checked. Tests in `refimporttest.ts`.
