@@ -29,6 +29,11 @@ const bad: Doc = { ...doc, id: 'D2', fields: { ...f, consignee: { value: 'Someon
 const mb = mismatches(s, [bad], new Map());
 ok('a wrong consignee, package count, bill number and port are all listed', ['consignee', 'pieces', 'MBL', 'pol'].every((k) => mb.some((m) => m.field === k)), mb.map((m) => m.field).join(', '));
 ok('names that share a meaningful word are the same party', sameParty('Kestrel Home Appliances Pvt Ltd', 'KESTREL HOME APPLIANCES') && !sameParty('Kestrel Home Appliances', 'Velo Auto Parts'));
+// #479: a different company that shares only a trade word is not the client
+ok('sharing only a trade word is a different party', !sameParty('Sarvottam Pharma Ltd', 'Saraswati Pharma Ltd') && !sameParty('Kestrel Textiles', 'Velo Textiles Exports') && !sameParty('Acme Logistics', 'Zenith Logistics India'));
+ok('case and company suffix variants are the same party', sameParty('Saraswati Pharma', 'SARASWATI PHARMA LIMITED') && sameParty('saraswati pharma pvt. ltd.', 'Saraswati Pharma Ltd'));
+ok('a small spelling slip in the distinctive name still matches', sameParty('Sarswati Pharma Ltd', 'Saraswati Pharma Ltd') && sameParty('Kestral Home Appliances', 'Kestrel Home Appliances'));
+ok('a name with no distinctive part matches only itself', sameParty('Pharma Ltd', 'PHARMA LIMITED') && !sameParty('Pharma Ltd', 'Saraswati Pharma Ltd'));
 // HS codes across documents
 const inv: Doc = { id: 'D3', name: 'Invoice', sha256: 'y', kind: 'INVOICE', by: 'rules', excerpt: '', fields: { hsCodes: { value: '841821', evidence: 'HS code: 8418.21' } } };
 ok('HS codes that differ between documents are listed', mismatches(s, [doc, inv], new Map()).some((m) => m.field === 'hsCodes' && m.against === doc.name));
