@@ -1,3 +1,4 @@
+import { scheduleErrors } from './freetime';
 import { validClaimAmount } from './claimamount';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { DisruptionKind, ExceptionState, KernelEvent, ResolutionCode, ShipmentState, StoredDoc, Telemetry } from './types';
@@ -52,6 +53,7 @@ import { runModule } from './sandbox';
 import { predict as predictLearned, projectLearned } from './learneta';
 import type { RuleHit } from './rules';
 import { sources } from './sources';
+import { applyFactors } from './carbonfactors';
 import { applyReference, type Client, type CustomRef, type Location, type Party } from './ref';
 import { applyLanes, laneById, laneErrors, laneServes, type Lane } from './lanes';
 import { creditErrors, draftInvoice, projectBilling, revenueFor, type BillRow, type ClientInvoiceState, type ClientRate, type InvoiceLineOut } from './billing';
@@ -65,7 +67,7 @@ import { acceptance, decidedMoves } from './overrides';
 type Panel = Awaited<ReturnType<(typeof sources)['network']['load']>>;
 import { computeRadar, ObsIndex, radarHits as radarHitsOf, radarRaisedAt, type RadarState } from './radar';
 import { LIVE_WORLD, type Overlay, type Shock } from './world';
-import { boxes, dndHits, projectReturns, DEFAULT_TERMS, type Box, type Terms } from './dnd';
+import { boxes, dndHits, projectReturns, type Box } from './dnd';
 import { unitsFor } from './audit';
 import { mentionable, mentionsFor, noteAggregate, noteErrors, NOTE_SHIPMENT, peopleFromLog, projectNotes, type Note, type NoteTarget, type Person } from './notes';
 import { accruals, matchInvoices, projectAudit, type AccrualRow, type CardState, type Invoice, type InvoiceState, type LegContract, type RateCard } from './audit';
@@ -229,6 +231,7 @@ export interface KernelApi {
   /** register a shipment by hand: no simulator, no invented references */
   /** demurrage and detention clocks for every ocean container leg, most avoidable cost first */
   dnd: Box[];
+  recordEmptyRelease: (shipmentId: string, legSeq: number, at: number) => Promise<void>;
   recordReturn: (shipmentId: string, legSeq: number, at: number) => Promise<void>;
   /** when the line released a container for collection (#567), from the delivery order or the terminal; the latest wins */
   recordRelease: (shipmentId: string, legSeq: number, at: number, ref?: string) => Promise<void>;
@@ -527,10 +530,11 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   // team master data is folded into the reference lists before anything is projected from them
   const [customRef, slaLog] = useMemo(() => {
     const c = projectReference(events);
+    applyFactors(events, backend?.mode ?? null);
     applyReference(c, workspace === 'sandbox');
     applyLanes(c.lanes, workspace === 'sandbox'); // the lane book: sample lanes in the sandbox, only the team's in live (#370)
     return [c, applySla(events)] as const; // team SLA changes too, before anything reads the thresholds
-  }, [events, workspace]);
+  }, [events, workspace, backend?.mode]);
   const docIndex = useMemo(() => {
     const m = new Map<string, Set<string>>();
     for (const d of docs) {
@@ -742,17 +746,13 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   }, [events, shipments, now, fxLatest]);
   // dock gate times prove road detention (#387)
   const dockGates = useMemo(() => gatesFrom(projectDocks(events, shipments, 0, archived)), [events, shipments, archived]);
-  const auditP = useMemo(() => projectAudit(events, shipments, ord.loads, dockGates), [events, shipments, ord.loads, dockGates]);
+  const auditP = useMemo(() => projectAudit(events, shipments, ord.loads, dockGates, workspace === 'sandbox'), [events, shipments, ord.loads, dockGates, workspace]);
   const audit = useMemo(() => matchInvoices(auditP), [auditP]);
   // demurrage and detention clocks, on the carrier terms of each ocean leg
   const dndBoxes = useMemo(() => {
     const loadBy = new Map<string, (typeof ord.loads extends Map<string, infer L> ? L : never)>();
     for (const l of ord.loads.values()) if (l.shipmentId) loadBy.set(l.shipmentId, l);
-    const termsFor = (s: ShipmentState, seq: number): Terms => {
-      const id = audit.contractFor(s.id, seq).card?.id;
-      const card = id ? auditP.cards.get(id) : undefined;
-      return card ? { demurrage: card.demurrage ?? DEFAULT_TERMS.demurrage, detention: card.detention, source: card.demurrage ? 'rate card' : 'default' } : DEFAULT_TERMS;
-    };
+    const termsFor = (s: ShipmentState, seq: number) => audit.contractFor(s.id, seq).container;
     return boxes(shipments.values(), termsFor, (s) => unitsFor(s, loadBy.get(s.id)), projectReturns(events), Math.floor(now / 60_000) * 60_000, workspace === 'sandbox');
   }, [shipments, events, now, audit, auditP, ord.loads, workspace]);
   const docsP = useMemo(() => projectDocs(events), [events]);
@@ -862,12 +862,17 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const can = useCallback((t: string) => allows(role, t), [role]);
   const put = useCallback(async (path: string, data: Record<string, unknown>) => {
     if (!queue.current) throw new Error('not connected');
+    // Shared stores cannot enforce this event yet; neither direct nor batch writes may submit it.
+    const document = data as { kind?: string; event?: { type?: string }; events?: { type?: string }[] };
+    const pending = document.kind === 'event' ? [document.event] : document.kind === 'batch' ? document.events ?? [] : [];
+    if (backend?.mode !== 'local' && pending.some(e => e?.type === 'EMISSION_FACTOR_SET'))
+      throw new Error('Emission factors are available only in local storage until shared permissions are enforced.');
     // role permissions, action by action: the kernel refuses what the role may not write, whatever the screen did
     const no = refused(roleRef.current, data as Parameters<typeof refused>[1]);
     if (no) throw new RoleError(no.type, roleRef.current, roleForEvent(no));
     // a live event document has its own path, so the sandbox and live copies of one event never share one (#303)
     await queue.current.put(workspacePath(path, wsRef.current), stampWorkspace(path, data, wsRef.current));
-  }, []);
+  }, [backend]);
 
   const writeEvent = useCallback(
     async (e: KernelEvent) => {
@@ -1190,6 +1195,11 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   // one per person and note: opening it again writes the same id, which is harmless
   const openNote = (noteId: string) => writeEvent({ ...noteEvent(noteId, 'open'), id: evtId('manual', 'note', noteId, 'open', me), type: 'NOTE_OPENED', noteId });
   const markHandoverRead = (id: string) => writeEvent({ ...workEvent(`read:${id}`), id: evtId('manual', 'work', 'read', id, me), type: 'HANDOVER_READ', handoverId: id });
+  const recordEmptyRelease = (shipmentId: string, legSeq: number, at: number) => {
+    const t = Date.now();
+    if (!Number.isFinite(at) || at > t) throw new Error('Enter the actual empty release time.');
+    return writeEvent({ id: evtId('manual', shipmentId, 'EMPTY_RELEASED', legSeq), aggregateId: shipmentId, shipmentId, type: 'CONTAINER_EMPTY_RELEASED', legSeq, at, occurredAt: at, recordedAt: t, source: 'manual', actor: me });
+  };
   const recordReturn = (shipmentId: string, legSeq: number, at: number) => {
     const t = Date.now();
     return writeEvent({ id: evtId('manual', shipmentId, 'RETURNED', legSeq), aggregateId: shipmentId, shipmentId, type: 'CONTAINER_RETURNED', legSeq, at, occurredAt: at, recordedAt: t, source: 'manual', actor: me });
@@ -1734,7 +1744,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     async (cards: RateCard[], asSystem = false) => {
       // a fuel clause or extra that does not make sense is refused, not published (#387)
       for (const c of cards) {
-        const err = [...termsErrors(c), ...recoveryTermsErrors(c)];
+        const err = [...termsErrors(c), ...scheduleErrors(c), ...recoveryTermsErrors(c)];
         if (err.length) throw new Error(err.join(' '));
       }
       const evs = cards.map((c) => ({ ...ev0(c.id, asSystem ? 'system' : 'manual'), ...(asSystem ? { actor: 'system' } : {}), id: evtId('manual', c.id, 'v', c.version, Date.now()), type: 'RATECARD_PUBLISHED', card: c }) as KernelEvent);
@@ -2032,6 +2042,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     lessons,
     startLesson,
     dnd: dndBoxes,
+    recordEmptyRelease,
     recordReturn,
     recordRelease,
     setSensorLimits,

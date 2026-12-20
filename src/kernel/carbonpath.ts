@@ -134,6 +134,7 @@ interface Lane {
   eligibleLegs: number;
   /** transport CO2e a month (no hubs), central, low and high */
   T: Est;
+  sourced: boolean;
   topCarrier: string;
   carriers: Set<string>;
   weights: number[];
@@ -188,7 +189,8 @@ export function pathway(ships: ShipmentState[], clientId: string, now: number, t
       const c = legCo2(s, l);
       const ln =
         lanes.get(key) ??
-        lanes.set(key, { key, mode: l.mode, from: l.from, to: l.to, km: legKm(l.mode, l.from, l.to), legsMonth: 0, eligibleKg: 0, eligibleLegs: 0, T: zero(), topCarrier: l.partyId, carriers: new Set(), weights: [], rem: { kg: 1, lo: 1, hi: 1 }, share: 1 }).get(key)!;
+        lanes.set(key, { key, mode: l.mode, from: l.from, to: l.to, km: legKm(l.mode, l.from, l.to), legsMonth: 0, eligibleKg: 0, eligibleLegs: 0, T: zero(), sourced: false, topCarrier: l.partyId, carriers: new Set(), weights: [], rem: { kg: 1, lo: 1, hi: 1 }, share: 1 }).get(key)!;
+      if (c.factor && !c.factor.simulated) ln.sourced = true;
       ln.legsMonth += 1 / months;
       if (electric && s.plan.weightKg > 0 && s.plan.weightKg <= PAYLOAD[electric.plan.truck]) {
         ln.eligibleKg += c.transportKg / months;
@@ -360,6 +362,7 @@ export function pathway(ships: ShipmentState[], clientId: string, now: number, t
       tsum = 0;
     const switched: string[] = [];
     for (const ln of lanes.values()) {
+      if (ln.sourced) continue; // A simulated switch cannot improve a sourced baseline.
       const idx = carrierIndex(ln.topCarrier);
       const alt = [...(network.get(ln.key) ?? [])]
         .filter((p) => p !== ln.topCarrier && carrierIndex(p) < idx)

@@ -1,3 +1,4 @@
+import { describe, example, parseSchedule, type Schedule } from '@/kernel/freetime';
 import { PayablesView } from './Payables';
 import { ExportXlsx } from './xlsx';
 import { rateCardSheet } from '@/kernel/sheets';
@@ -930,7 +931,13 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
   const [draft, setDraft] = useState<RateCard>(c);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => (setDraft(c), setErr(null)), [c, editing]);
+  const [freeText, setFreeText] = useState('');
+  useEffect(() => {
+    setDraft(c);
+    setErr(null);
+    setFreeText((c.containerTerms ?? []).map(describe).join('\n'));
+  }, [c, editing]);
+  const schedules = freeText.split('\n').filter(line => line.trim()).map(parseSchedule);
   const num = 'h-6 w-24 rounded-[3px] border border-line bg-raise px-1 text-right text-[12px]';
   return (
     <>
@@ -964,7 +971,8 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
           {!c.charges.length && !c.fuel && !c.extras?.length && '—'}
         </td>
         <td className="px-2 py-1.5 text-muted">
-          {c.demurrage ? `${c.demurrage.freeDays} d free, then ${money(c.demurrage.perDay, c.demurrage.ccy)}/day/ctr` : c.storage ? `${c.storage.freeHours} h free, then ${money(c.storage.perKgDay, c.storage.ccy)}/kg/day` : '—'}
+          {c.containerTerms?.map(t => <div key={describe(t)}>{describe(t)}</div>)}
+          {c.demurrage ? `${c.demurrage.freeDays} d free, then ${money(c.demurrage.perDay, c.demurrage.ccy)}/day/ctr` : c.storage ? `${c.storage.freeHours} h free, then ${money(c.storage.perKgDay, c.storage.ccy)}/kg/day` : c.containerTerms?.length ? '' : '—'}
         </td>
         <td className="px-2 py-1.5">
           v{c.version}
@@ -1007,6 +1015,17 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
                   ))}
                 </div>
               )}
+              {draft.mode === 'ocean' && (
+                <div className="w-full max-w-2xl">
+                  <label className="font-medium">Free time by equipment
+                    <textarea className="mono mt-1 w-full rounded border border-line bg-raise p-2" rows={4}
+                      placeholder={example} value={freeText} onChange={e => setFreeText(e.target.value)} />
+                  </label>
+                  <p>One line per charge and equipment type. Use import at {draft.to} or export at {draft.from}, then demurrage or detention. Count from the first charged day. State weekends and holidays as included or excluded. List excluded dates in port time.</p>
+                  <p className="text-muted">Example · {example}</p>
+                  {schedules.map((t,i) => <div key={i} className={t ? 'text-ok' : 'text-red'}>{t ? describe(t) : 'Check line ' + (i + 1) + '. Use consecutive bands ending in a + band.'}</div>)}
+                </div>
+              )}
               {draft.demurrage && (
                 <div>
                   <div className="mb-1 font-medium">Demurrage</div>
@@ -1024,13 +1043,17 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
               <div className="flex items-end">
                 <Btn
                   kind="solid"
-                  disabled={busy}
+                  disabled={busy || schedules.includes(undefined)}
                   onClick={async () => {
                     setBusy(true);
                     setErr(null);
                     try {
                       // a passage whose term was edited no longer says what the card says (#415)
-                      await k.publishCards([{ ...draft, version: c.version + 1, passages: keptPassages(c, draft) }]);
+                      if (schedules.includes(undefined)) throw new Error('Check the free time terms.');
+                      const { history, versions, publishedBy, publishedAt, ...base } = draft as CardState;
+                      const changed = freeText !== (c.containerTerms ?? []).map(describe).join('\n');
+                      const passages = keptPassages(c, draft)?.filter(p => !changed || (p.code !== 'DEMURRAGE' && p.code !== 'DETENTION'));
+                      await k.publishCards([{ ...base, containerTerms: schedules as Schedule[], version: c.version + 1, passages }]);
                       onEdit();
                     } catch (e) {
                       setErr(e instanceof Error ? e.message : String(e));
