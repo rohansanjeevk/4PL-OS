@@ -5,6 +5,7 @@ import { CHARGE_LABEL, money, type ChargeCode } from '@/kernel/audit';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { approvedTotalInr, groupSpend, spendLines, UNMATCHED, type SpendDim } from '@/kernel/spend';
 import { MarketSection } from './MarketSpend';
+import { RateRequestsSection } from './RateRequests';
 import { cx, Empty } from './bits';
 import { Def } from './Explore';
 import { useUi } from './Shell';
@@ -171,6 +172,7 @@ export function SpendView() {
         </>
       )}
       <MarketSection />
+      <RateRequestsSection />
     </div>
   );
 }
