@@ -2,10 +2,9 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
-## Exceptions: one radar warning, one row (#510)
+## Weekly rate requests to transporters by link (#406)
 
-One radar warning used to open a near-identical exception per shipment in the list — twelve rows for one carrier running behind its peers. The per-shipment exceptions are unchanged (own owner, SLA clock from `RADAR_RAISED`, playbook and client, and they still count one by one in every figure), but the Exceptions list now folds the ones a single incident raised into one group row: the warning, the shipment count, the worst severity and the nearest SLA clock, opening to the shipments. From the group a person can acknowledge all, assign all to themselves (the existing per-exception commands, once per shipment — no new event types) or open the incident on the Radar screen. The open-count badge in the navigation counts a warning once, matching the rows in the list; the tabs and filters still count and select individual exceptions. `radarHits` stamps the incident id on each hit it raises and it is carried onto the derived exception (`incidentId`, never stored); grouping is the pure `kernel/excgroups.ts`. Non-radar exceptions and single-shipment incidents render as before. Tests `tests/logic/excgroupstest.ts`.
-
+An admin sets up a weekly rate request in Freight spend: road lanes, truck types, the transporters to ask, the day it goes out and how long it stays open. Each week a person makes one link per transporter and sends it themselves; the transporter quotes a rate per trip on `rates.html` with no login, and sees nothing about other transporters, contracts or margin. Answers land as dated market figures, one series per transporter ("Carrier rate request: …"), beside the contracted rates, with who answered and who did not. A link past its deadline is refused. The sandbox can add practice answers. Needs migration `20261220040000_rate_requests.sql`.
 ## Playbook decisions admin-only in the database (#555)
 
 Publishing, setting aside and withdrawing a playbook drawn from experience was checked as admin-only by the page only. The three types now sit in `ADMIN_ONLY`, and migration `20261220010000_playbook_admin_rule.sql` adds them to the database's own list, so a contributor's write is refused there too once it is applied.
