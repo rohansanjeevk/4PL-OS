@@ -182,6 +182,7 @@ export type KernelEvent =
   | (Base & import('./recovery').RecoveryEvent) // recovery ledger and gainshare terms (#566)
   | (Base & import('./raterequest').RateRequestEvent) // weekly rate requests to transporters by link (#406)
   | (Base & import('./findings').FindingEvent) // container releases and GST supplier statements for the recovery detectors (#567)
+  | (Base & import('./payout').PayoutEvent) // an approved payment run posted to accounting and its payout instruction (#562)
   | (Base & {
       type: 'EXC_RESOLVE';
       exceptionId: string;

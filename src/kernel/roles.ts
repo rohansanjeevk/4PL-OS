@@ -70,6 +70,10 @@ export const ADMIN_ONLY = new Set<string>([
   'PLAYBOOK_DRAFT_PUBLISHED',
   'PLAYBOOK_DRAFT_SET_ASIDE',
   'PLAYBOOK_WITHDRAWN',
+  // an approved payment run posted to accounting, its payout instruction and the bank's reference (#562)
+  'RUN_POSTED',
+  'PAYOUT_INSTRUCTED',
+  'PAYOUT_CONFIRMED',
   // the team's people (#377): written by the database when an admin changes them, never by the page
   'TEAM_MEMBER_SET',
   'TEAM_MEMBER_REMOVED',
