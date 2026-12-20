@@ -344,6 +344,12 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
   return {
     mode: 'shared',
     ...extra,
+    async marketGate(tax, company) {
+      const { data, error } = await sb.rpc('market_gate', { team, tax, company });
+      if (error) throw new Error(error.message);
+      const r = (data ?? {}) as { open?: boolean; reason?: string };
+      return r.open === false ? { open: false, reason: 'managed' } : { open: true };
+    },
     // the team's members, for @mentions in notes (#379): every member may read their team's memberships rows. Emails
     // are not readable from the browser, so a member with no display name is told apart by role and a piece of their id.
     async members() {
