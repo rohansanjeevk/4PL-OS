@@ -2,6 +2,33 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Carrier review pack for a quarterly carrier review (#498)
+
+- Analytics → Carriers: one carrier and one quarter of the financial year (Q1 April to June, as TDS counts them).
+  On time, honest estimates, invoice accuracy and tender acceptance are the scorecard's own parts with their ranges;
+  transit spread by lane (median, 10th to 90th percentile); exceptions and claims; emissions intensity with its range;
+  the carrier's own rates against market figures and the should-cost estimate.
+- Actions agreed at a review are events (`CARRIER_ACTION_SET`, `CARRIER_ACTION_DONE`), carried into each later review
+  until ticked.
+- Prints on A4 (save as PDF) or downloads as Excel addressed to the carrier: nothing about any other carrier, and
+  nothing the team charges its clients. Leg transit is now defined once in `metrics.ts` and network change uses it.
+## A first look at each new exception, by the worker (#414, 2026-12-20, code)
+
+The scheduled worker writes a triage note on each new open exception on the live workspace, at the top of the exception: the likely cause with the facts behind it (the radar's incidents, the carrier's on-time record over 90 days, the milestone pattern), the next step from the closest precedents with how they turned out, and how sure it is. Where a delay notice to the client is due it drafts one; a person approves or skips it (nothing is sent from the worker). Rules write the note; Claude may reword the summary from the same facts within the team's budget, and a rewording with a number not in the facts is thrown away. A person accepts, changes or dismisses the note, and that is recorded. New events `TRIAGE_NOTE` and `TRIAGE_DECIDED`; no migration. Needs a worker redeploy.
+## Ops room plans around a weather warning (#456, 2026-12-20, code)
+
+The ops room can price its moves around a weather warning still to come or under way that touches our lanes or shipments: pick it above the incidents. The warning's assumed delay (the twin scenario's road, port and airport effects, `weatherDelay` in metrics.ts) is applied in the twin's baseline and in every move's future alike, so a move is priced against the same assumption. The twin says in the room that the weather delay is an estimate, the plan records the warning and its assumptions and shows them beside the forecast, and the trade-off view reprices with the same weather. The radar's measured figures are unchanged (rule 10). The scheduled worker's plan drafts still use measured incidents only.
+## Cheaper model for simple AI jobs (#413, routing)
+
+- The Claude proxy and the scheduled worker pick a model by job tier: `AI_MODEL_SIMPLE` for simple jobs (reading a
+  tender reply, turning a description into scenario settings), `AI_MODEL_DEEP` for the hardest, each defaulting to
+  `AI_MODEL`. Nothing changes until one is set.
+- Costs in the call log are at each model's own list price; simple jobs run at low effort; the refusal fallback goes
+  only to models that support it.
+
+## Marketplace walls: no-poaching guard before any marketplace screen (#504)
+
+A company that is already a client of a 4PL on the platform cannot have its marketplace requests opened to other providers. The check matches it by PAN (taken from a GSTIN, or given directly) against every team's live client list, and by name against clients an admin has marked as protected in master data. It runs inside a database function that answers only "open" or "managed" and never says which provider manages the company. Each block is recorded twice: in the shipper's log without naming the provider, and in the managing 4PL's log against its own client, so the 4PL can see the rule hold. A backend test scans every table another team can read for a team's private rows. Needs migration `20261220133500_market_walls.sql`.
 ## Warehouse pace from each site's own scans (#465)
 
 The warehouse twin used typical handling pace unless a site's own figures were typed in. A site now records scans (`WH_SCAN`, one per unit done at a step, by the person who did it; buttons on the Warehouse screen, and the seam a scanner or warehouse system writes to later). The screen shows each step's measured pace beside the typical and the pace in use: the median time between one person's consecutive scans on that step, with its 10% to 90% range and case count, gaps over 30 minutes ignored as breaks, sample scans never counted. Under 20 gaps at a step it says so and the pace in use stays. An admin adopts the measured medians into the site setup (`WH_SETUP_SET`, the typed-in pace path) and only then does the twin use them; steps below the minimum keep the pace in use. Measured and typical are never added. Definition `sitePace` in `metrics.ts`; tests `tests/logic/whpacetest.ts`. No migration: a separate admin-only adoption event would need one (database `admin_event_types`), so adoption is admin-gated on the screen only for now.
