@@ -1,6 +1,7 @@
 import { landedCost } from '@/kernel/landed';
 import { CompliancePanel } from './Compliance';
 import { MadeDocs } from './MadeDocs';
+import { CustomsFiling } from './CustomsFiling';
 import { sources } from '@/kernel/sources';
 import { conv } from '@/kernel/audit';
 import { useRef, useState } from 'react';
@@ -47,6 +48,7 @@ export function Documents({ s, canWrite }: { s: ShipmentState; canWrite: boolean
       )}
       <CompliancePanel s={s} />
       {docs.length > 0 && <LandedPanel s={s} />}
+      <CustomsFiling s={s} canWrite={canWrite} />
       {docs.map((d) => (
         <DocCard key={d.id} d={d} />
       ))}
