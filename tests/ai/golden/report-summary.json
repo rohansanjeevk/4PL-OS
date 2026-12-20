@@ -1,0 +1,25 @@
+[
+  {
+    "feature": "report-summary",
+    "id": "rep-month",
+    "shape": "text",
+    "facts": "Client Kestrel Apparel, November 2026. Delivered 412 shipments. On time 91% (range 88% to 93%). Median delivery 2.1 hours later than plan. Late deliveries 37, allowance 40. Emissions estimate 182 t CO2e (from distance and standard factors).",
+    "noMoney": true,
+    "numbersFromFacts": true,
+    "maxWords": 120,
+    "mustInclude": [
+      "91%"
+    ],
+    "good": "In November 2026 we delivered 412 shipments for Kestrel Apparel. 91% arrived on time (range 88% to 93%), and the median delivery was 2.1 hours later than plan. There were 37 late deliveries against an allowance of 40. Emissions are estimated at 182 t CO2e from distance and standard factors.",
+    "bad": [
+      {
+        "reply": "We delivered 412 shipments, 91% on time, and saved ₹2,40,000 in freight costs.",
+        "breaks": "money"
+      },
+      {
+        "reply": "We delivered 430 shipments and 91% arrived on time.",
+        "breaks": "numbers"
+      }
+    ]
+  }
+]
