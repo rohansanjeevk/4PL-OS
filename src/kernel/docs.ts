@@ -208,10 +208,34 @@ export interface Mismatch {
   decided?: { right: 'document' | 'booking'; by: string; at: number; note?: string };
 }
 const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w.length > 2 && !['pvt', 'ltd', 'limited', 'private', 'gmbh', 'inc', 'llc', 'the', 'and', 'co'].includes(w));
-/** Names that share a meaningful word are taken as the same party. */
+/** Trade words many companies share; agreeing only on one of these says nothing about which company it is (#479). */
+const GENERIC = new Set([
+  'pharma', 'pharmaceutical', 'pharmaceuticals', 'textiles', 'textile', 'foods', 'food', 'logistics', 'exports', 'export', 'imports', 'import', 'industries', 'industry', 'industrial', 'trading', 'trade', 'electronics', 'electronic', 'auto', 'automotive', 'components', 'component', 'parts', 'appliances', 'appliance', 'home', 'india', 'indian', 'international', 'global', 'group', 'holdings', 'enterprises', 'enterprise', 'solutions', 'services', 'service', 'systems', 'system', 'technologies', 'technology', 'labs', 'laboratories', 'chemicals', 'chemical', 'plastics', 'plastic', 'steel', 'metals', 'metal', 'engineering', 'engineers', 'manufacturing', 'manufacturers', 'products', 'product', 'consumer', 'retail', 'distribution', 'distributors', 'agency', 'agencies', 'company', 'corporation', 'corp', 'business', 'ventures', 'associates', 'brothers', 'sons', 'general', 'national', 'united', 'new', 'modern', 'quality',
+]);
+const distinctive = (s: string) => words(s).filter((w) => !GENERIC.has(w));
+/** Small spelling slips in a long word: one edit, or two in a word of nine letters or more. */
+const nearWord = (a: string, b: string) => {
+  if (a === b) return true;
+  const max = Math.min(a.length, b.length) >= 9 ? 2 : Math.min(a.length, b.length) >= 5 ? 1 : 0;
+  if (!max || Math.abs(a.length - b.length) > max) return false;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length] <= max;
+};
+/**
+ * The same party when the distinctive part of the name agrees — exactly, or with a small spelling slip.
+ * Sharing only a trade word ("Sarvottam Pharma" for the client "Saraswati Pharma") is a different company (#479).
+ * A name with no distinctive part at all matches only the identical name.
+ */
 export const sameParty = (a: string, b: string) => {
-  const wa = new Set(words(a));
-  return words(b).some((w) => wa.has(w));
+  const da = distinctive(a);
+  const db = distinctive(b);
+  if (!da.length || !db.length) return words(a).join(' ') === words(b).join(' ') && words(a).length > 0;
+  return da.some((x) => db.some((y) => nearWord(x, y)));
 };
 /**
  * The place a document names: its whole name, else its code as a word, else its name without the bracket, else the
@@ -264,10 +288,18 @@ export function mismatches(s: ShipmentState, docs: Doc[], decisions: Map<string,
     // the client is the shipper on exports and the consignee on imports: a mismatch only if neither names it
     if (client && (f.shipper || f.consignee) && ![f.shipper, f.consignee].some((x) => x && sameParty(x.value, client))) add(d, f.consignee ? 'consignee' : 'shipper', (f.consignee ?? f.shipper)!.value, `${client} (the client)`);
     if (d.kind === 'BL' || d.kind === 'AWB') {
-      const pl = f.pol ? placeOf(f.pol.value) : undefined;
-      if (f.pol && pl && pl !== ports.from) add(d, 'pol', f.pol.value, LOC[ports.from]?.name ?? ports.from);
-      const pd = f.pod ? placeOf(f.pod.value) : undefined;
-      if (f.pod && pd && pd !== ports.to) add(d, 'pod', f.pod.value, LOC[ports.to]?.name ?? ports.to);
+      // A named port or airport the OS does not know is a difference to settle, not a
+      // pass (#480): every planted port difference the synthetic test missed was a
+      // place not on record. Only a field that actually names a place is flagged.
+      const port = (field: 'pol' | 'pod', booked: string) => {
+        const v = f[field]?.value.trim();
+        if (!v || !/[a-z]/i.test(v)) return;
+        const found = placeOf(v);
+        if (found && found !== booked) add(d, field, v, LOC[booked]?.name ?? booked);
+        else if (!found) add(d, field, `${v} (not a place on record)`, LOC[booked]?.name ?? booked);
+      };
+      port('pol', ports.from);
+      port('pod', ports.to);
     }
     for (const k of ['MBL', 'HBL', 'MAWB', 'HAWB', 'Container', 'PO'] as const) {
       const b = s.plan.refs[k];

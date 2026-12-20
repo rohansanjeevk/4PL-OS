@@ -80,8 +80,8 @@ Found by an outside code review in December 2026. One line each, no detail:
 
 - Some role and audit-trail checks need to be enforced in the database as well as in the app.
 - Team creation and the event log's compaction need tighter server-side rules.
-- No security headers or content security policy on the hosted site.
-- No security scans in CI (gitleaks, dependency audit, CodeQL and Dependabot are being added).
+- Security headers and a report-only content security policy on the hosted site: added in #522.
+- Security scans in CI (gitleaks, dependency audit, CodeQL, Dependabot): added in #522 (`.github/workflows/security.yml`).
 
 Details stay out of this public document until the fixes have shipped.
 
@@ -113,6 +113,12 @@ Details stay out of this public document until the fixes have shipped.
 - logs every call in `ai_calls` (size, tokens, estimated cost, outcome), **never the prompt**;
 - the scheduled worker has its own team budget for unattended calls (`WORKER_DAILY_BUDGET_USD`) and logs them the
   same way (`server/worker/run.ts`, `20261216000000_worker.sql`).
+
+**AI off per client.** An admin can switch AI off for one client or every client (`CLIENT_AI_SET`, admin only in the app,
+`src/kernel/aipolicy.ts`). Every model call in the browser passes a guard in `src/kernel/ai.ts` that holds back a
+prompt carrying that client's id, name, short name, GSTIN or shipment references, and image reading while any client
+has AI off; the screen uses its rule-based answer (`tests/logic/aiofftest.ts`). Gap: the proxy and the worker do not
+yet check the setting on the server, and the database does not yet refuse the type from a contributor (#487).
 
 **Every AI feature has a rule-based fallback** and works with the proxy off (CLAUDE.md rule 3; `src/kernel/ai.ts`).
 **A person approves** anything that contacts a client, and anything that spends money unless it is an eligible move

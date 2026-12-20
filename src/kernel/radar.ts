@@ -504,6 +504,7 @@ export function radarHits(radar: RadarState | null, raisedAt: Map<string, number
         rule: 'RADAR',
         hit: {
           legSeq: a.legSeq,
+          incidentId: inc.id,
           openedAt: raisedAt.get(`exc:${a.sid}:RADAR:${a.legSeq}`) ?? Math.floor(now / 60_000) * 60_000,
           severity: a.premium ? 'high' : 'medium',
           title: inc.kind === 'carrier' ? `Carrier risk: ${inc.title}` : `Heading into trouble: ${inc.title}`,

@@ -77,7 +77,6 @@ export const ADMIN_ONLY = new Set<string>([
   'PLAYBOOK_DRAFT_PUBLISHED',
   'PLAYBOOK_DRAFT_SET_ASIDE',
   'PLAYBOOK_WITHDRAWN',
-  'CONNECTION_SET', // a connection to a client's or partner's ERP, TMS or WMS and its field mapping (#550)
   // the team's people (#377): written by the database when an admin changes them, never by the page
   'TEAM_MEMBER_SET',
   'TEAM_MEMBER_REMOVED',
@@ -93,14 +92,10 @@ export const ADMIN_ONLY = new Set<string>([
  * kernel but not yet by the database. Keep this list short and name the issue that carries the migration.
  */
 export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
-  'ROAD_TIMING_SET', // truck speeds by class of road, rest stops and night rest (#459); migration #608
-  'NO_ENTRY_SET', // city no-entry hours for trucks (#459); migration #608
   'EMISSION_FACTOR_SET', // standalone only; shared backend enforcement remains with code session (#463)
   'DISRUPTION_DELAY_ADOPTED', // a learned disruption delay replaces the fixed assumption (#464); the migration adding it to admin_event_types is a follow-up for the code session
   'DATA_SHARING_SET', // the data-sharing agreement (#545); the migration comes with the pooled data store (#546)
   'CLIENT_AI_SET', // AI off for a client or every client (#487); the migration is listed for the code session on #487
-  'TARIFF_IMPORTED', // the customs tariff from the official schedule (#460); migration #596
-  'TARIFF_EXEMPTION_SET', // an exemption notification the team adds (#460); migration #596
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) || ADMIN_ONLY_AWAITING_DB.has(type) ? 'admin' : 'contributor');
 export const allows = (role: Role, type: string) => RANK[role] >= RANK[roleFor(type)];

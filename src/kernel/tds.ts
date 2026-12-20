@@ -16,6 +16,8 @@
 import type { KernelEvent } from './types';
 import type { InvoiceState } from './audit';
 import { conv } from './audit';
+import { PARTY } from './ref';
+import { entityForCarrier, projectTaxMarkets, type TaxMarketSettings } from './taxmarkets';
 
 export interface TdsRates {
   /** percent, individual or HUF with PAN */
@@ -40,7 +42,7 @@ export type TdsEvent =
   | { type: 'CARRIER_TAX_SET'; partyId: string; entity: 'individual' | 'other'; panHeld: boolean; declarationFy?: string | null }
   | { type: 'TDS_RATES_SET'; rates: TdsRates };
 
-export type TdsBasis = 'declaration' | 'no PAN' | 'individual' | 'other' | 'not recorded';
+export type TdsBasis = 'declaration' | 'no PAN' | 'individual' | 'other' | 'not recorded' | 'none in market';
 export interface TdsRule {
   pct: number;
   basis: TdsBasis;
@@ -76,9 +78,11 @@ export interface TdsState {
   ratesSetBy?: string;
   ratesSetAt?: number;
   carriers: Map<string, CarrierTax>;
+  /** billing entities outside India (#559): a carrier paid by one of them has no withholding */
+  markets?: TaxMarketSettings;
 }
 export function projectTds(events: KernelEvent[]): TdsState {
-  const st: TdsState = { rates: { ...DEFAULT_TDS_RATES }, carriers: new Map() };
+  const st: TdsState = { rates: { ...DEFAULT_TDS_RATES }, carriers: new Map(), markets: projectTaxMarkets(events) };
   for (const e of events) {
     if (e.type === 'TDS_RATES_SET') {
       st.rates = cleanRates(e.rates);
@@ -100,6 +104,16 @@ export function tdsRule(tax: CarrierTax | undefined, rates: TdsRates, payOn: num
   return tax.entity === 'individual' ? { pct: rates.individual, basis: 'individual' } : { pct: rates.other, basis: 'other' };
 }
 
+/**
+ * Withholding generalised by market (#559): a carrier paid by an entity outside India (the entity in the carrier's
+ * country, when the team has one) has none, since the markets the OS knows besides India withhold nothing on
+ * freight. Every other carrier gets `tdsRule`, unchanged.
+ */
+export function withholdingRule(st: Pick<TdsState, 'carriers' | 'rates' | 'markets'>, partyId: string, payOn: number): TdsRule {
+  if (st.markets && entityForCarrier(st.markets, PARTY[partyId])) return { pct: 0, basis: 'none in market' };
+  return tdsRule(st.carriers.get(partyId), st.rates, payOn);
+}
+
 /** The part of an approved invoice TDS is worked on: the approved amount in INR less its GST share. */
 export function taxableInr(inv: Pick<InvoiceState, 'lines' | 'total' | 'ccy' | 'approvedAmount'>, approvedInr = conv(inv.approvedAmount ?? inv.total, inv.ccy, 'INR')): number {
   const billed = inv.lines.reduce((a, l) => a + l.amount, 0);
@@ -117,4 +131,5 @@ export const BASIS_LABEL: Record<TdsBasis, string> = {
   individual: 'Individual or HUF with PAN',
   other: 'Company, firm or other, with PAN',
   'not recorded': 'Tax details not recorded: no TDS worked out',
+  'none in market': 'Paid by an entity outside India: no withholding in that market',
 };
