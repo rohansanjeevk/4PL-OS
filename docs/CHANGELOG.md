@@ -2,6 +2,14 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Ask the OS from an AI assistant (#23)
+
+- The standalone app is a remote MCP server at `/api/mcp` with four read-only tools: find a shipment, list open
+  exceptions, forecast a delivery, and summarise a client's week. Each answers only from what the signed-in person
+  can see, read with their own token; client users get their own client's copy only. Live workspace only; no money.
+- Sign-in through Supabase Auth's OAuth 2.1 server, with a consent page (`oauth-consent.html`). The owner switches
+  it on in the dashboard (README).
+
 ## Cargo sensor keys and tracker links in the standalone app (#239)
 
 Signed in to the team database, an admin makes a key for a tracker platform (shown once, with the address to post readings to), sees when each key was last used and revokes one. On a live shipment, a contributor links a tracker by its device id, moves one from another shipment (the page says so first) or stops one; readings from a tracker linked to nothing wait in Intake. The artifact shows neither.

@@ -467,6 +467,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-20 · code session** – #23 MCP connector: `/api/mcp` (Pages function, `server/mcp`), four read-only tools, scoped by the caller's own token. **Owner:** to let Claude connect, enable Supabase's OAuth 2.1 server with dynamic registration and authorization path `/oauth-consent.html` (README "Ask the OS from an AI assistant"). No migration. #412 (acting tools) builds on this.
 - **2026-12-20 · agent team** – #239 cargo sensor screens in the standalone app (keys for admins, linking trackers on live shipments). No migration.
 - **2026-12-20 · agent team** – #569 part 2: gainshare statement shared with the client portal (new event, migration `20261220030000_gainshare_portal.sql`, not applied). See the contract note above.
 - **2026-12-20 · agent team** – #569 part 1: gainshare terms admin-only in the database (migration `20261220020000_gainshare_admin_rule.sql`, not applied). Part 2 (statement in the client portal) follows.
