@@ -3,6 +3,10 @@
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
 
+## Shipper marketplace: lane requests, listings and quotes across teams (#503)
+
+Orders → Marketplace. An admin can list the team for marketplace work: a name, modes, regions, lanes served and only the figures it chooses to publish. A team posts a lane request (lanes with mode and volume, dates, contract or spot, service needs); before it opens, the server runs the #504 check, so a company another 4PL already manages is never offered. Listed teams whose modes fit see the request in their own workspace and quote per lane; the asker compares the quotes side by side, expired ones marked. A quote is seen only by the team that sent it and the asker, enforced by row-level security in migration `20261220120000_marketplace.sql` (not applied yet; it needs `20261220110000_market_walls.sql`). In the sandbox, practice quotes are labelled simulated. Not built yet: links for carriers without accounts and spot loads (#189). Tests: `marketplacetest`, `marketplace.spec.ts`, `tests/backend/marketplace.test.ts`.
+
 ## Marketplace walls: no-poaching guard before any marketplace screen (#504)
 
 A company that is already a client of a 4PL on the platform cannot have its marketplace requests opened to other providers. The check matches it by PAN (taken from a GSTIN, or given directly) against every team's live client list, and by name against clients an admin has marked as protected in master data. It runs inside a database function that answers only "open" or "managed" and never says which provider manages the company. Each block is recorded twice: in the shipper's log without naming the provider, and in the managing 4PL's log against its own client, so the 4PL can see the rule hold. A backend test scans every table another team can read for a team's private rows. Needs migration `20261220110000_market_walls.sql`.

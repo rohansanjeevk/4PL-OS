@@ -126,6 +126,7 @@ export type KernelEvent =
   | (Base & import('./stock').StockEvent)
   | (Base & import('./claims').ClaimEvent)
   | (Base & import('./marketwall').MarketWallEvent)
+  | (Base & import('./marketplace').MarketplaceEvent)
   | (Base & import('./chain').ChainEvent)
   | (Base & import('./docs').DocEvent)
   | (Base & import('./client').NoticeEvent)

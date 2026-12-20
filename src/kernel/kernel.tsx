@@ -99,6 +99,8 @@ export interface KernelApi {
   rateLinks?: Backend['rateLinks'];
   /** the marketplace gate (#504), Supabase only */
   marketGate?: Backend['marketGate'];
+  /** the marketplace (#503), Supabase only */
+  marketplace?: Backend['marketplace'];
   trackingLinks?: Backend['trackingLinks'];
   canWrite: boolean;
   now: number;
@@ -1899,6 +1901,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     sensors: backend?.sensors,
     rateLinks: backend?.rateLinks,
     marketGate: backend?.marketGate,
+    marketplace: backend?.marketplace,
     trackingLinks: backend?.trackingLinks,
     canWrite: role !== 'viewer',
     now,

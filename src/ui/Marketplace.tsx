@@ -1,0 +1,374 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useKernel } from '@/kernel/kernel';
+import {
+  MARKET_MODES,
+  compare,
+  listingErrors,
+  practiceQuotes,
+  projectMarket,
+  quoteErrors,
+  requestErrors,
+  requestId,
+  type Listing,
+  type MarketLane,
+  type MarketMode,
+  type MarketQuote,
+  type MarketRequest,
+  type QuoteLine,
+} from '@/kernel/marketplace';
+import { Btn, cx } from './bits';
+
+const D = 864e5;
+const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
+const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
+const isoDay = (t: number) => new Date(t).toISOString().slice(0, 10);
+type Rec = { type: string } & Record<string, unknown>;
+const UNIT_FOR: Record<MarketMode, QuoteLine['unit']> = { road: 'trip', rail: 'container', ocean: 'container', air: 'kg' };
+
+/** Orders → Marketplace (#503): post a lane request and compare quotes; list the team and quote on requests that fit. */
+export function Marketplace() {
+  const k = useKernel();
+  const api = k.workspace === 'live' ? k.marketplace : undefined;
+  const st = useMemo(() => projectMarket(k.events), [k.events]);
+  const mine = [...st.requests.values()].sort((a, b) => b.at - a.at);
+  return (
+    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="Marketplace">
+      <h2 className="text-[14px] font-semibold">Marketplace</h2>
+      <p className="mt-1 max-w-[980px] text-muted">
+        Post a lane request and listed providers whose modes fit quote from their own workspace; compare the quotes side by side. A quote is seen only by you and the provider that sent it, and nothing your team holds privately (rates, clients, volumes, notes) is shared: only what you type here. A company that is already a client of a provider on the platform is pointed to its own provider.
+      </p>
+      {k.workspace === 'sandbox' && <p className="mt-1 text-amber">Practice: in the sandbox, requests stay in your workspace and get quotes from simulated providers.</p>}
+      {k.workspace === 'live' && !api && <p className="mt-1 text-muted">The marketplace needs the team database (standalone, signed in).</p>}
+      <PostRequest />
+      <section className="mt-4" aria-label="Your lane requests">
+        <h3 className="font-semibold">Your lane requests</h3>
+        {mine.length === 0 ? (
+          <p className="text-muted" data-testid="market-none">
+            No request posted yet.
+          </p>
+        ) : (
+          mine.map((r) => <RequestCard key={r.id} r={r} quotes={st.received.get(r.id) ?? []} />)
+        )}
+      </section>
+      {api && <ForUs />}
+    </div>
+  );
+}
+
+const blankLane = (): MarketLane => ({ from: '', to: '', mode: 'road', volume: 1, unit: 'trips', per: 'week' });
+function PostRequest() {
+  const k = useKernel();
+  const api = k.workspace === 'live' ? k.marketplace : undefined;
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState('');
+  const [lanes, setLanes] = useState<MarketLane[]>([blankLane()]);
+  const [starts, setStarts] = useState(isoDay(Date.now() + 7 * D));
+  const [ends, setEnds] = useState(isoDay(Date.now() + 97 * D));
+  const [kind, setKind] = useState<'contract' | 'spot'>('contract');
+  const [needs, setNeeds] = useState('');
+  const [tax, setTax] = useState('');
+  const [company, setCompany] = useState('');
+  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const canPost = k.canWrite && (k.canSimulate || !!api);
+  const set = (i: number, p: Partial<MarketLane>) => setLanes(lanes.map((l, j) => (j === i ? { ...l, ...p } : l)));
+  const post = async () => {
+    const now = Date.now();
+    const r: MarketRequest = { id: requestId(title, now), title: title.trim(), lanes: lanes.map((l) => ({ ...l, from: l.from.trim(), to: l.to.trim() })), starts, ends, kind, needs: needs.trim(), closesAt: now + 14 * D };
+    const e = requestErrors(r);
+    if (api && !tax.trim() && !company.trim()) e.push('Give your company’s GSTIN or PAN, or its name, so the marketplace can check it is not already a provider’s client.');
+    if (e.length) return setMsg({ ok: false, t: e.join(' ') });
+    try {
+      if (api) await api.post(r, tax.trim(), company.trim());
+      else await k.record({ type: 'MARKET_REQUEST_POSTED', request: r, sample: true } as Rec, 'market', `request:${r.id}`);
+      setOpen(false);
+      setTitle('');
+      setLanes([blankLane()]);
+      setMsg({ ok: true, t: api ? 'Request posted to listed providers whose modes fit.' : 'Practice request posted. Add practice quotes from it below.' });
+    } catch (x) {
+      setMsg({ ok: false, t: (x as Error).message });
+    }
+  };
+  return (
+    <section className="mt-3">
+      {msg && (
+        <p className={cx('mb-1', msg.ok ? 'text-ok' : 'text-red')} role="status">
+          {msg.t}
+        </p>
+      )}
+      <Btn kind="line" disabled={!canPost} onClick={() => setOpen(!open)}>
+        Post a lane request
+      </Btn>
+      {open && (
+        <div className="mt-2 max-w-[980px] space-y-2 rounded-[4px] border border-line p-3" aria-label="New lane request">
+          <input className={cx(input, 'w-full')} aria-label="Request title" placeholder="For example: North India road contract, Q1" value={title} onChange={(e) => setTitle(e.target.value)} />
+          {lanes.map((l, i) => (
+            <div key={i} className="flex flex-wrap items-center gap-1.5">
+              <span className="w-12 text-muted">Lane {i + 1}</span>
+              <input className={cx(input, 'w-36')} aria-label={`Lane ${i + 1} from`} placeholder="From" value={l.from} onChange={(e) => set(i, { from: e.target.value })} />
+              <input className={cx(input, 'w-36')} aria-label={`Lane ${i + 1} to`} placeholder="To" value={l.to} onChange={(e) => set(i, { to: e.target.value })} />
+              <select className={input} aria-label={`Lane ${i + 1} mode`} value={l.mode} onChange={(e) => set(i, { mode: e.target.value as MarketMode })}>
+                {MARKET_MODES.map((m) => (
+                  <option key={m}>{m}</option>
+                ))}
+              </select>
+              <input className={cx(input, 'w-20')} aria-label={`Lane ${i + 1} volume`} inputMode="numeric" value={l.volume} onChange={(e) => set(i, { volume: Number(e.target.value) })} />
+              <select className={input} aria-label={`Lane ${i + 1} unit`} value={l.unit} onChange={(e) => set(i, { unit: e.target.value as MarketLane['unit'] })}>
+                {(['trips', 'tonnes', 'containers', 'kg'] as const).map((u) => (
+                  <option key={u}>{u}</option>
+                ))}
+              </select>
+              <select className={input} aria-label={`Lane ${i + 1} per`} value={l.per} onChange={(e) => set(i, { per: e.target.value as MarketLane['per'] })}>
+                {(['week', 'month', 'once'] as const).map((u) => (
+                  <option key={u} value={u}>
+                    {u === 'once' ? 'once' : `a ${u}`}
+                  </option>
+                ))}
+              </select>
+              {lanes.length > 1 && <Btn onClick={() => setLanes(lanes.filter((_, j) => j !== i))}>Remove</Btn>}
+            </div>
+          ))}
+          <Btn onClick={() => setLanes([...lanes, blankLane()])} disabled={lanes.length >= 20}>
+            Add a lane
+          </Btn>
+          <div className="flex flex-wrap items-center gap-2">
+            <label>
+              From <input type="date" className={input} aria-label="Starts" value={starts} onChange={(e) => setStarts(e.target.value)} />
+            </label>
+            <label>
+              to <input type="date" className={input} aria-label="Ends" value={ends} onChange={(e) => setEnds(e.target.value)} />
+            </label>
+            <select className={input} aria-label="Kind" value={kind} onChange={(e) => setKind(e.target.value as 'contract' | 'spot')}>
+              <option value="contract">A contract</option>
+              <option value="spot">A spot load</option>
+            </select>
+          </div>
+          <textarea className="h-14 w-full rounded-[4px] border border-line bg-raise p-2" aria-label="Service needs" placeholder="Service needs: temperature, insurance, delivery windows…" value={needs} onChange={(e) => setNeeds(e.target.value)} />
+          {api && (
+            <div className="flex flex-wrap items-center gap-2">
+              <input className={cx(input, 'w-48')} aria-label="Your GSTIN or PAN" placeholder="Your GSTIN or PAN" value={tax} onChange={(e) => setTax(e.target.value)} />
+              <input className={cx(input, 'w-64')} aria-label="Your company name" placeholder="Your company name" value={company} onChange={(e) => setCompany(e.target.value)} />
+              <span className="text-[11.5px] text-muted">Checked on the server and not shown to providers.</span>
+            </div>
+          )}
+          <Btn onClick={post}>Post the request</Btn>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function RequestCard({ r, quotes }: { r: MarketRequest & { closed: boolean; sample: boolean }; quotes: MarketQuote[] }) {
+  const k = useKernel();
+  const api = k.workspace === 'live' ? k.marketplace : undefined;
+  const cmp = compare(r, quotes, k.now);
+  return (
+    <div className="mt-2 rounded-[4px] border border-line" data-testid="market-request">
+      <div className="flex flex-wrap items-baseline gap-x-3 border-b border-line bg-raise px-3 py-1.5">
+        <b>{r.title}</b>
+        <span className="text-muted">
+          {r.kind === 'contract' ? 'Contract' : 'Spot load'}, {r.starts} to {r.ends} · {r.lanes.length} lane{r.lanes.length === 1 ? '' : 's'} · {r.closed ? 'closed' : 'open'}
+        </span>
+        {r.sample && <span className="text-[11.5px] text-amber">practice</span>}
+        <span className="ml-auto flex gap-2">
+          {k.canSimulate && r.sample && !quotes.length && (
+            <Btn
+              kind="line"
+              disabled={!k.canWrite}
+              onClick={async () => {
+                for (const e of practiceQuotes(r, Date.now())) await k.record(e as unknown as Rec, 'market', `quote:${e.quote.id}`);
+              }}
+            >
+              Add practice quotes
+            </Btn>
+          )}
+          {!r.closed && k.canWrite && (r.sample ? k.canSimulate : !!api) && (
+            <Btn
+              kind="line"
+              onClick={async () => {
+                if (api) await api.close(r.id);
+                else await k.record({ type: 'MARKET_REQUEST_CLOSED', requestId: r.id } as Rec, 'market', `close:${r.id}`);
+              }}
+            >
+              Close the request
+            </Btn>
+          )}
+        </span>
+      </div>
+      {cmp.providers.length === 0 ? (
+        <p className="px-3 py-2 text-muted">{cmp.expired.length ? `The quotes from ${cmp.expired.join(', ')} have expired.` : 'No quote yet.'}</p>
+      ) : (
+        <table className="w-full" aria-label={`Quotes for ${r.title}`}>
+          <thead className="text-left text-muted">
+            <tr>
+              <th className="px-3 py-1 font-normal">Lane</th>
+              {cmp.providers.map((p) => (
+                <th key={p} className="px-2 font-normal">
+                  {p}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {cmp.rows.map((row) => {
+              const l = r.lanes[row.lane];
+              return (
+                <tr key={row.lane} className="border-t border-line align-top">
+                  <td className="px-3 py-1">
+                    {l.from} → {l.to} <span className="text-muted">by {l.mode}, {l.volume} {l.unit}{l.per === 'once' ? '' : ` a ${l.per}`}</span>
+                  </td>
+                  {cmp.providers.map((p) => {
+                    const c = row.cells.find((x) => x.provider === p);
+                    return (
+                      <td key={p} className="px-2">
+                        {c ? (
+                          <>
+                            <span className={cx(c.lowest && 'font-semibold text-ok')}>
+                              {inr(c.rateInr)} a {c.unit}
+                            </span>
+                            <span className={cx('text-muted', c.fastest && 'text-ok')}> · {c.transitDays} d</span>
+                          </>
+                        ) : (
+                          <span className="text-muted">not quoted</span>
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      {cmp.providers.length > 1 && <p className="px-3 pb-2 text-[11.5px] text-muted">Green marks the lowest rate and the fastest transit on each lane. Rates are what each provider quoted, not checked against a contract.</p>}
+    </div>
+  );
+}
+
+/** Live only: this team's listing, and the requests it may quote on. */
+function ForUs() {
+  const k = useKernel();
+  const api = k.marketplace!;
+  const [listings, setListings] = useState<(Listing & { mine: boolean })[]>([]);
+  const [reqs, setReqs] = useState<(MarketRequest & { at: number })[]>([]);
+  const [ours, setOurs] = useState<MarketQuote[]>([]);
+  const [tick, setTick] = useState(0);
+  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    Promise.all([api.listings(), api.forUs(), api.ourQuotes()]).then(
+      ([l, r, q]) => alive && (setListings(l), setReqs(r), setOurs(q)),
+      (x) => alive && setMsg({ ok: false, t: (x as Error).message }),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [api, tick]);
+  const own = listings.find((l) => l.mine);
+  return (
+    <section className="mt-6" aria-label="Requests for your team">
+      <h3 className="font-semibold">Quoting on requests</h3>
+      {msg && <p className={msg.ok ? 'text-ok' : 'text-red'}>{msg.t}</p>}
+      <ListingForm own={own} onSaved={() => setTick(tick + 1)} />
+      {!own?.active ? (
+        <p className="mt-1 text-muted">With an active listing, requests whose modes you serve appear here.</p>
+      ) : reqs.length === 0 ? (
+        <p className="mt-1 text-muted">No open request fits your listing.</p>
+      ) : (
+        reqs.map((r) => <QuoteForm key={r.id} r={r} last={ours.filter((q) => q.requestId === r.id).sort((a, b) => b.version - a.version)[0]} onSent={() => setTick(tick + 1)} />)
+      )}
+    </section>
+  );
+}
+
+function ListingForm({ own, onSaved }: { own?: Listing; onSaved: () => void }) {
+  const k = useKernel();
+  const [l, setL] = useState<Listing>(own ?? { name: '', modes: ['road'], regions: [], lanes: [], published: '', active: true });
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    if (own) setL(own);
+  }, [own]);
+  if (k.role !== 'admin') return own ? <p className="mt-1 text-muted">Listed as {own.name} ({own.modes.join(', ')}).</p> : <p className="mt-1 text-muted">An admin can list the team.</p>;
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-2" aria-label="Your listing">
+      <input className={cx(input, 'w-48')} aria-label="Listing name" placeholder="Name shown to shippers" value={l.name} onChange={(e) => setL({ ...l, name: e.target.value })} />
+      {MARKET_MODES.map((m) => (
+        <label key={m} className="flex items-center gap-1">
+          <input type="checkbox" checked={l.modes.includes(m)} onChange={(e) => setL({ ...l, modes: e.target.checked ? [...l.modes, m] : l.modes.filter((x) => x !== m) })} />
+          {m}
+        </label>
+      ))}
+      <input className={cx(input, 'w-56')} aria-label="Regions" placeholder="Regions, comma separated" value={l.regions.join(', ')} onChange={(e) => setL({ ...l, regions: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} />
+      <input className={cx(input, 'w-72')} aria-label="Published figures" placeholder="Figures you choose to publish, if any" value={l.published} onChange={(e) => setL({ ...l, published: e.target.value })} />
+      <label className="flex items-center gap-1">
+        <input type="checkbox" checked={l.active} onChange={(e) => setL({ ...l, active: e.target.checked })} />
+        Listed
+      </label>
+      <Btn
+        kind="line"
+        onClick={async () => {
+          const e = listingErrors(l);
+          if (e.length) return setErr(e.join(' '));
+          try {
+            await k.marketplace!.setListing(l);
+            setErr('');
+            onSaved();
+          } catch (x) {
+            setErr((x as Error).message);
+          }
+        }}
+      >
+        Save the listing
+      </Btn>
+      {err && <span className="text-red">{err}</span>}
+    </div>
+  );
+}
+
+function QuoteForm({ r, last, onSent }: { r: MarketRequest & { at: number }; last?: MarketQuote; onSent: () => void }) {
+  const k = useKernel();
+  const [rates, setRates] = useState<Record<number, { rate: string; days: string }>>({});
+  const [note, setNote] = useState('');
+  const [err, setErr] = useState('');
+  const send = async () => {
+    const lines: QuoteLine[] = Object.entries(rates)
+      .filter(([, v]) => v.rate.trim())
+      .map(([i, v]) => ({ lane: Number(i), rateInr: Number(v.rate.replace(/[,\s₹]/g, '')), unit: UNIT_FOR[r.lanes[Number(i)].mode], transitDays: Number(v.days) }));
+    const e = quoteErrors(lines, r);
+    if (e.length) return setErr(e.join(' '));
+    try {
+      await k.marketplace!.quote(r.id, lines, note, 14);
+      setErr('');
+      onSent();
+    } catch (x) {
+      setErr((x as Error).message);
+    }
+  };
+  return (
+    <div className="mt-2 rounded-[4px] border border-line px-3 py-2" data-testid="market-for-us">
+      <div className="flex flex-wrap items-baseline gap-2">
+        <b>{r.title}</b>
+        <span className="text-muted">
+          {r.kind === 'contract' ? 'Contract' : 'Spot load'}, {r.starts} to {r.ends}
+        </span>
+        {last && <span className="text-ok">You quoted (version {last.version}), valid to {isoDay(last.validTo)}</span>}
+      </div>
+      {r.needs && <p className="text-muted">{r.needs}</p>}
+      {r.lanes.map((l, i) => (
+        <div key={i} className="mt-1 flex flex-wrap items-center gap-1.5">
+          <span className="w-72">
+            {l.from} → {l.to} <span className="text-muted">by {l.mode}, {l.volume} {l.unit}{l.per === 'once' ? '' : ` a ${l.per}`}</span>
+          </span>
+          <input className={cx(input, 'w-28')} aria-label={`Rate for lane ${i + 1}`} placeholder={`₹ a ${UNIT_FOR[l.mode]}`} value={rates[i]?.rate ?? ''} onChange={(e) => setRates({ ...rates, [i]: { rate: e.target.value, days: rates[i]?.days ?? '' } })} />
+          <input className={cx(input, 'w-20')} aria-label={`Transit days for lane ${i + 1}`} placeholder="days" value={rates[i]?.days ?? ''} onChange={(e) => setRates({ ...rates, [i]: { rate: rates[i]?.rate ?? '', days: e.target.value } })} />
+        </div>
+      ))}
+      <div className="mt-1 flex flex-wrap items-center gap-2">
+        <input className={cx(input, 'w-96')} aria-label="Note to the shipper" placeholder="Note to the shipper (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+        <Btn kind="line" disabled={!k.canWrite} onClick={send}>
+          {last ? 'Send a new version' : 'Send the quote'}
+        </Btn>
+        {err && <span className="text-red">{err}</span>}
+      </div>
+    </div>
+  );
+}

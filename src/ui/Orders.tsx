@@ -11,6 +11,7 @@ import { AllocationsView } from './Allocations';
 import { LoadingView } from './Loading';
 import { SharedLoadsView } from './SharedLoads';
 import { TripsView } from './Trips';
+import { Marketplace } from './Marketplace';
 import { Btn, cx, Empty, ModeIcon, useDialog } from './bits';
 import { CLIENTS, CLIENT, LOC, LOCATIONS, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
 import { CARBON_PRICE_DEFAULT, fmtKg } from '@/kernel/carbon';
@@ -27,7 +28,7 @@ import { hash } from '@/kernel/ids';
 import { REFERENCE_FILL, WINDOW_D, findConsolidations, type Candidate } from '@/kernel/consolidate';
 import { combineFit } from '@/kernel/loading';
 
-type Tab = 'orders' | 'loads' | 'shared' | 'trips' | 'carriers' | 'quotes' | 'space' | 'loading' | 'stock' | 'lanecost' | 'returns' | 'instructions';
+type Tab = 'orders' | 'loads' | 'shared' | 'trips' | 'carriers' | 'quotes' | 'market' | 'space' | 'loading' | 'stock' | 'lanecost' | 'returns' | 'instructions';
 const inr = (v: number) => fmtMoney(Math.round(v), 'INR');
 
 export function Orders() {
@@ -43,6 +44,7 @@ export function Orders() {
     ['trips', 'Trips'],
     ['carriers', 'Carrier scorecards'],
     ['quotes', 'Quotes'],
+    ['market', 'Marketplace'],
     ['space', 'Forecast & space'],
     ['loading', 'Loading'],
     ['stock', 'Stock by site'],
@@ -74,6 +76,7 @@ export function Orders() {
         {tab === 'trips' && <TripsView />}
         {tab === 'carriers' && <Carriers />}
         {tab === 'quotes' && <QuotesView />}
+        {tab === 'market' && <Marketplace />}
         {tab === 'space' && <AllocationsView />}
         {tab === 'loading' && <LoadingView />}
         {tab === 'stock' && <InventoryView />}
