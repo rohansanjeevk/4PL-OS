@@ -38,6 +38,7 @@ import {
 } from '@/kernel/recovery';
 import { OTHER_DEFINITIONS, recoveryRate, recoveryRealised, recoveryTime } from '@/kernel/metrics';
 import { hash } from '@/kernel/ids';
+import { projectTaxMarkets, taxLabelFor } from '@/kernel/taxmarkets';
 import { Btn, cx, Empty } from './bits';
 import { day } from './format';
 import { Findings } from './RecoveryFindings';
@@ -576,7 +577,7 @@ function Statement() {
           )}
           <tr className="border-t border-line text-[13px] font-semibold">
             <td className="py-1" colSpan={5}>
-              Fee for {month}, before GST
+              Fee for {month}, before {taxLabelFor(projectTaxMarkets(k.events), clientId, CLIENT[clientId])}
             </td>
             <td className="tnum text-right" data-testid="gainshare-fee">
               {inr(cs.feeInr)}

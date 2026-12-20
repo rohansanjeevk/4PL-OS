@@ -25,6 +25,7 @@ import { parseWhen, resolveLocation } from './intake';
 import { hash } from './ids';
 import { wilson } from './metrics';
 import { gstSplit, SAC_LABEL, stateName } from './gst';
+import { marketNote, type InvoiceTax } from './taxmarkets';
 import type { ClientInvoice, CreditNote } from './billing';
 import type { Mode } from './types';
 
@@ -776,6 +777,7 @@ export function orderSheet(orders: Iterable<Order & { status?: string; source?: 
  * follow, each with its own split.
  */
 export function invoiceSheet(inv: ClientInvoice & { credits?: (CreditNote & { status?: string })[] }, simulated: boolean): SheetSpec {
+  if (inv.tax) return marketInvoiceSheet(inv, inv.tax, simulated);
   const g = gstSplit(inv);
   const st = g.stateHead;
   const rows: Record<string, unknown>[] = inv.lines.map((l) => ({ row: 'Line', ref: l.ref, delivered: l.deliveredAt, sac: l.sac ?? '', description: l.sac ? (SAC_LABEL[l.sac] ?? '') : 'Freight', taxable: l.amountInr, how: l.how }));
@@ -808,6 +810,38 @@ export function invoiceSheet(inv: ClientInvoice & { credits?: (CreditNote & { st
       { key: 'sgst', label: st, type: 'money', dp: 2 },
       { key: 'igst', label: 'IGST', type: 'money', dp: 2 },
       { key: 'gst', label: 'GST collected', type: 'money', dp: 2 },
+      { key: 'total', label: 'Total', type: 'money', dp: 2 },
+    ],
+    rows,
+  };
+}
+
+/** An invoice billed by an entity outside India (#559): VAT or sales tax per line, with its treatment and the wording the invoice carries. */
+function marketInvoiceSheet(inv: ClientInvoice & { credits?: (CreditNote & { status?: string })[] }, t: InvoiceTax, simulated: boolean): SheetSpec {
+  const rows: Record<string, unknown>[] = inv.lines.map((l) => ({ row: 'Line', ref: l.ref, delivered: l.deliveredAt, sac: l.sac ?? '', description: l.intl ? 'International transport' : l.sac ? (SAC_LABEL[l.sac] ?? '') : 'Freight', taxable: l.amountInr, how: l.how }));
+  const taxRows = (label: string, x: InvoiceTax) => x.lines.map((l) => ({ row: label, sac: l.sac, description: l.reason, taxable: l.taxableInr, rate: l.ratePct, tax: l.taxInr }));
+  rows.push(...taxRows(t.label, t));
+  rows.push({ row: 'Total', taxable: inv.subtotalInr, tax: inv.gstInr, total: inv.totalInr });
+  for (const c of inv.credits ?? []) {
+    if ((c.status && c.status !== 'approved') || !c.tax) continue;
+    rows.push(...taxRows(`Credit note ${c.number}`, c.tax).map((r) => ({ ...r, description: `${c.reason}; ${r.description}` })));
+    rows.push({ row: `Credit note ${c.number} total`, taxable: -c.amountInr, tax: -c.gstInr, total: -c.totalInr });
+  }
+  return {
+    title: `Invoice ${inv.number}`,
+    note: `${CLIENT[inv.clientId]?.name ?? inv.clientId}. ${marketNote(t)} Amounts in INR.`,
+    audience: 'client',
+    simulated,
+    columns: [
+      { key: 'row', label: 'Row' },
+      { key: 'ref', label: 'Shipment' },
+      { key: 'delivered', label: 'Delivered', type: 'date' },
+      { key: 'sac', label: 'Code' },
+      { key: 'description', label: 'Description' },
+      { key: 'how', label: 'How the charge is made up', internal: true },
+      { key: 'taxable', label: 'Taxable value', type: 'money', dp: 2 },
+      { key: 'rate', label: `${t.label} rate`, type: 'percent', dp: 3 },
+      { key: 'tax', label: t.label, type: 'money', dp: 2 },
       { key: 'total', label: 'Total', type: 'money', dp: 2 },
     ],
     rows,

@@ -10,7 +10,8 @@ import type { KernelEvent, Mode, ShipmentState } from './types';
 import type { Ccy } from './orders';
 import { conv } from './audit';
 import { distanceKm } from './sim';
-import { CLIENT, MODE_LABEL } from './ref';
+import { CLIENT, LOC, MODE_LABEL } from './ref';
+import { collectedTax, effectiveTaxPct, marketTax, type InvoiceTax, type MarketContext } from './taxmarkets';
 import { canSplit, collected, effectivePct, splitLines, type GstContext, type InvoiceGst } from './gst';
 
 export type RateBasis = 'markup' | 'perShipment' | 'perKg' | 'perTeu' | 'perKm';
@@ -43,6 +44,8 @@ export interface InvoiceLineOut {
   sac?: string;
   /** the shipment moves only by road: reverse charge can apply (#384) */
   road?: boolean;
+  /** the shipment starts and ends in different countries (#559): international transport, zero-rated under VAT. Set only on invoices billed by an entity outside India */
+  intl?: boolean;
 }
 export interface ClientInvoice {
   id: string;
@@ -58,6 +61,8 @@ export interface ClientInvoice {
   totalInr: number;
   /** the GST split (#384), frozen when drafted; absent on invoices drafted before. Read it with gst.ts `gstSplit` */
   gst?: InvoiceGst;
+  /** VAT or sales tax (#559) when an entity outside India bills the client, frozen when drafted; then `gst` is absent and `gstInr`/`gstPct` hold this tax. Read it with taxmarkets.ts */
+  tax?: InvoiceTax;
 }
 /** A credit note against an approved client invoice (#99): an amount before GST, with a reason; final once a person approves it. */
 export interface CreditNote {
@@ -71,6 +76,8 @@ export interface CreditNote {
   reason: string;
   /** the original invoice's split applied to the credit (#384); absent when the invoice had none */
   gst?: InvoiceGst;
+  /** the original invoice's VAT or sales tax applied to the credit (#559) */
+  tax?: InvoiceTax;
 }
 export interface CreditNoteState extends CreditNote {
   status: 'draft' | 'approved' | 'void';
@@ -239,17 +246,25 @@ export function sacFor(s: Pick<ShipmentState, 'legs'>): { sac: string; road: boo
  * both the team's and the client's states are known, the tax is split by SAC and place of supply and frozen on the
  * invoice; otherwise it is the flat `gstPct`, as before.
  */
-export function draftInvoice(rows: BillRow[], clientId: string, from: number, to: number, gstPct: number, seq: number, id: string, extra: InvoiceLineOut[] = [], gst?: GstContext): ClientInvoice | null {
-  const lines: InvoiceLineOut[] = rows
+export function draftInvoice(rows: BillRow[], clientId: string, from: number, to: number, gstPct: number, seq: number, id: string, extra: InvoiceLineOut[] = [], gst?: GstContext, market?: MarketContext): ClientInvoice | null {
+  let lines: InvoiceLineOut[] = rows
     .filter((r) => r.s.plan.clientId === clientId && r.s.actualDelivery != null && r.s.actualDelivery >= from && r.s.actualDelivery < to && r.revenueInr != null && !r.invoiceId)
     .map((r): InvoiceLineOut => ({ shipmentId: r.s.id, ref: r.s.plan.ref, deliveredAt: r.s.actualDelivery!, amountInr: Math.round(r.revenueInr! * 100) / 100, how: r.revenue!.lines.map((l) => l.how).join('; '), ...sacFor(r.s) }))
     .concat(extra.map((l) => ({ sac: '9967', ...l })))
     .sort((a, b) => a.deliveredAt - b.deliveredAt);
   if (!lines.length) return null;
   const subtotalInr = Math.round(lines.reduce((a, l) => a + l.amountInr, 0) * 100) / 100;
-  const split = gst && canSplit(gst) ? splitLines(lines, gst) : null;
-  const gstInr = split ? collected(split) : Math.round(subtotalInr * gstPct) / 100;
-  if (split) gstPct = effectivePct(split, subtotalInr);
+  // an entity outside India bills under its own market's tax (#559); otherwise GST, exactly as before
+  let tax: InvoiceTax | undefined;
+  if (market) {
+    const intl = new Map(rows.map((r) => [r.s.id, (LOC[r.s.plan.origin]?.country ?? 'IN') !== (LOC[r.s.plan.destination]?.country ?? 'IN')]));
+    lines = lines.map((l) => ({ ...l, intl: l.intl ?? intl.get(l.shipmentId) ?? false }));
+    tax = marketTax(lines, market);
+  }
+  const split = !tax && gst && canSplit(gst) ? splitLines(lines, gst) : null;
+  const gstInr = tax ? collectedTax(tax) : split ? collected(split) : Math.round(subtotalInr * gstPct) / 100;
+  if (tax) gstPct = effectiveTaxPct(tax, subtotalInr);
+  else if (split) gstPct = effectivePct(split, subtotalInr);
   const d = new Date(to - 1);
   const short = (CLIENT[clientId]?.short ?? clientId).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
   return {
@@ -264,6 +279,7 @@ export function draftInvoice(rows: BillRow[], clientId: string, from: number, to
     gstInr,
     totalInr: Math.round((subtotalInr + gstInr) * 100) / 100,
     ...(split ? { gst: split } : {}),
+    ...(tax ? { tax } : {}),
   };
 }
 

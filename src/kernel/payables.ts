@@ -22,7 +22,7 @@ import { conv } from './audit';
 import type { ClientInvoiceState } from './billing';
 import { weekStart, WEEK } from './allocation';
 import { cleanTerms } from './clientcontract';
-import { projectTds, taxableInr, tdsAmount, tdsRule, fyOf, fyQuarter, type TdsBasis, type TdsState } from './tds';
+import { projectTds, taxableInr, tdsAmount, withholdingRule, fyOf, fyQuarter, type TdsBasis, type TdsState } from './tds';
 
 const D = 864e5;
 export const DEFAULT_TERMS = { carrier: 30, client: 45 };
@@ -113,7 +113,7 @@ export function projectPay(events: KernelEvent[], invoices: InvoiceState[], clie
       const amountInr = Math.round(conv(i.approvedAmount ?? i.total, i.ccy, 'INR') * 100) / 100;
       const dueAt = i.date + (terms.carrier[i.partyId] ?? DEFAULT_TERMS.carrier) * D;
       // an estimate at today's details and rates, paid on the due date; a run replaces it with what it fixed
-      const rule = tdsRule(tds.carriers.get(i.partyId), tds.rates, dueAt);
+      const rule = withholdingRule(tds, i.partyId, dueAt);
       const taxable = taxableInr(i, amountInr);
       const tdsInr = Math.min(amountInr, tdsAmount(taxable, rule));
       payables.set(i.id, { invoiceId: i.id, number: i.number, partyId: i.partyId, amountInr, taxableInr: taxable, tdsPct: rule.pct, tdsBasis: rule.basis, tdsInr, netInr: Math.round((amountInr - tdsInr) * 100) / 100, dueAt, paid: false });
@@ -170,7 +170,7 @@ export function projectPay(events: KernelEvent[], invoices: InvoiceState[], clie
 /** A run's items for the payables picked: gross, with each invoice's TDS fixed at the run's pay date (#385). */
 export function runItems(st: PayState, picked: Payable[], payOn: number): PayRun['items'] {
   return picked.map((p) => {
-    const rule = tdsRule(st.tds.carriers.get(p.partyId), st.tds.rates, payOn);
+    const rule = withholdingRule(st.tds, p.partyId, payOn);
     const tdsInr = Math.min(p.amountInr, tdsAmount(p.taxableInr, rule));
     return { invoiceId: p.invoiceId, amountInr: p.amountInr, tdsInr, tdsPct: rule.pct };
   });

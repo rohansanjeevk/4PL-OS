@@ -81,6 +81,7 @@ export const ADMIN_ONLY = new Set<string>([
  */
 export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
   'DATA_SHARING_SET', // the data-sharing agreement (#545); the migration comes with the pooled data store (#546)
+  'TAX_MARKETS_SET', // billing entities, VAT and sales tax rates beyond India (#559)
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) || ADMIN_ONLY_AWAITING_DB.has(type) ? 'admin' : 'contributor');
 export const allows = (role: Role, type: string) => RANK[role] >= RANK[roleFor(type)];
