@@ -99,6 +99,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   LESSON_STARTED: 'workspace', LESSON_STEP_DONE: 'workspace', LESSON_COMPLETED: 'workspace', TOUR_ROLE_SET: 'workspace', PLAYBOOK_DRAFT_PUBLISHED: 'workspace', PLAYBOOK_DRAFT_SET_ASIDE: 'workspace', PLAYBOOK_WITHDRAWN: 'workspace', KNOWHOW_OPT_OUT: 'workspace',
   TRIAGE_DECIDED: 'exceptions', TRIAGE_NOTE: 'exceptions',
   CHAIN_SEALED: 'integrity',
+  CLIENT_PROTECTED: 'reference', MARKET_BLOCKED: 'quotes', MARKET_BLOCK_RECORDED: 'quotes',
 };
 
 export const EVENT_TYPES = Object.keys(EVENT_FAMILY) as EventType[];
