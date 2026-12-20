@@ -35,6 +35,9 @@ import {
   type RealiseHow,
   type RecoveryCase,
   type RecoveryState,
+  shareStatementEvent,
+  shareStatementKey,
+  sharedStatements,
 } from '@/kernel/recovery';
 import { OTHER_DEFINITIONS, recoveryRate, recoveryRealised, recoveryTime } from '@/kernel/metrics';
 import { hash } from '@/kernel/ids';
@@ -586,7 +589,7 @@ function Statement() {
       </table>
       {view === 'team' && st.notes.map((n) => <p key={n} className="text-muted">{n}</p>)}
       {view === 'team' && st.earlierInPeriodInr > 0 && <p className="text-muted">Fees earlier in this {st.terms?.period}: {inr(st.earlierInPeriodInr)}.</p>}
-      {view === 'client' && <p className="text-muted">The client&apos;s copy shows its recoveries and the fee only. The client portal does not show it yet.</p>}
+      {view === 'client' && <ShareStatement st={st} />}
       {view === 'team' && (
         <div className="flex flex-wrap items-center gap-2">
           {billedOn ? (
@@ -609,6 +612,57 @@ function Statement() {
     </div>
   );
 }
+
+/** Share the client's copy with the client portal (#569): an admin's decision, live workspace only, never simulated. */
+function ShareStatement({ st }: { st: ReturnType<typeof gainshareStatement> }) {
+  const k = useKernel();
+  const [msg, setMsg] = useState('');
+  const shared = useMemo(() => sharedStatements(k.events, st.clientId), [k.events, st.clientId]);
+  const versions = useMemo(() => k.events.filter((e) => e.type === 'GAINSHARE_STATEMENT_SHARED' && (e as { clientId?: string; month?: string }).clientId === st.clientId && (e as { month?: string }).month === st.month).length, [k.events, st.clientId, st.month]);
+  const last = shared.find((x) => x.month === st.month);
+  const same = !!last && JSON.stringify(last.statement) === JSON.stringify(shareableOrNull(st));
+  const why =
+    k.workspace !== 'live'
+      ? 'Statements are shared from the live workspace only: the sandbox never reaches a client.'
+      : k.role !== 'admin'
+        ? 'Only an admin can share a statement with the client.'
+        : st.simulated
+          ? 'This statement rests on practice cases or sample terms: it cannot be shared.'
+          : !st.terms
+            ? 'No gainshare terms are in force this month: there is nothing to share.'
+            : '';
+  return (
+    <div className="space-y-1.5" data-testid="share-statement">
+      <p className="text-muted">The client&apos;s copy shows its recoveries and the fee only, nothing internal.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Btn
+          kind="solid"
+          disabled={!!why || same}
+          onClick={async () => {
+            try {
+              await k.record(shareStatementEvent(st, k.role === 'admin') as unknown as { type: string } & Record<string, unknown>, 'recovery', shareStatementKey(st.clientId, st.month, versions + 1));
+              setMsg('Shared. The client sees it in their portal.');
+            } catch (x) {
+              setMsg((x as Error).message);
+            }
+          }}
+        >
+          {last ? 'Share this version with the client' : 'Share with the client portal'}
+        </Btn>
+        {last && <span className="text-muted">{same ? `Shared ${new Date(last.at).toISOString().slice(0, 10)}; the client sees this version.` : `A different version was shared ${new Date(last.at).toISOString().slice(0, 10)}.`}</span>}
+        {why && <span className="text-muted">{why}</span>}
+        {msg && <span className="text-muted">{msg}</span>}
+      </div>
+    </div>
+  );
+}
+const shareableOrNull = (st: ReturnType<typeof gainshareStatement>) => {
+  try {
+    return shareStatementEvent(st, true).statement;
+  } catch {
+    return null;
+  }
+};
 
 function Terms({ clientId, month }: { clientId: string; month: string }) {
   const k = useKernel();

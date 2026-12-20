@@ -5,6 +5,7 @@ import type { ShipmentState } from './types';
 import { buildPanel, resetPanel } from './panel';
 import { LIVE_WORLD, type World } from './world';
 import { sampleDutyTable, type DutyTable } from './landed';
+import { tariffBook, tariffTable } from './tariff';
 import { sampleDeniedList, type DeniedList } from './compliance';
 import { laneBook, type LaneBook } from './lanes';
 import { logMarket, type MarketProvider } from './market';
@@ -65,6 +66,24 @@ const noSharing: SharingSink = {
   send: async () => ({ accepted: 0 }),
 };
 
+/**
+ * The customs tariff the team imported (#460): TARIFF_IMPORTED events from the official schedule's spreadsheet, with
+ * the exemptions on file. Returns null while no complete schedule is in this workspace, and the sample table stands.
+ */
+export interface TariffProvider {
+  id: string;
+  label: string;
+  table(ctx: { events: { type: string; recordedAt?: number }[]; live: boolean }): DutyTable | null;
+}
+const logTariff: TariffProvider = {
+  id: 'log',
+  label: 'The customs tariff imported from the schedule the team downloads',
+  table({ events, live }) {
+    const b = tariffBook(events, live);
+    return b.current ? tariffTable(b.current, b) : null;
+  },
+};
+
 const simulatedNetwork: NetworkFeed = {
   id: 'sim-network',
   label: 'Simulated network panel',
@@ -79,6 +98,8 @@ export const sources: {
   truth: World | null;
   /** customs duty and tax rates by HS code (#103). The built-in table holds sample rates; live shipments get no duty estimate from it */
   duty: DutyTable;
+  /** the customs tariff imported into the log (#460); when it has a schedule its table is used instead of `duty` */
+  tariff: TariffProvider;
   /** the denied-party list shipments are screened against (#125). The built-in list holds made-up names; live shipments are not screened against it */
   denied: DeniedList;
   /** the lanes orders, quotes and portal requests use (#370): the team's own, plus the simulator's sample lanes in the sandbox */
@@ -96,6 +117,7 @@ export const sources: {
   network: simulatedNetwork,
   truth: LIVE_WORLD,
   duty: sampleDutyTable,
+  tariff: logTariff,
   denied: sampleDeniedList,
   lanes: laneBook,
   market: [logMarket, rateRequestMarket],
@@ -103,6 +125,12 @@ export const sources: {
   weather: noWeatherFeed,
   sharing: noSharing,
 };
+
+/** The duty table to use (#460): the imported tariff when this workspace has one, else `sources.duty` (sample rates,
+ *  which landed cost does not use for live shipments). */
+export function dutyTable(ctx: { events: { type: string; recordedAt?: number }[]; live: boolean }): DutyTable {
+  return sources.tariff.table(ctx) ?? sources.duty;
+}
 
 export type SourceKind = 'simulated' | 'manual' | 'ai' | 'connected';
 export interface SourceRow {
@@ -127,7 +155,7 @@ export const SOURCE_MAP: SourceRow[] = [
   { area: 'Wider network traffic', feeds: 'Disruption radar, Globe, Twin', today: 'Simulated network panel (about 3,600 journeys)', kind: 'simulated', production: 'The full book of business across clients; AIS vessel positions; port and terminal feeds; community data', seam: 'kernel/sources.ts → sources.network (NetworkFeed)' },
   { area: 'World news', feeds: 'Not on screen yet (later: Disruption radar, daily briefing, carrier tone)', today: 'Live only: GDELT events and articles near the team\'s places and naming its carriers, read from GDELT\'s public BigQuery dataset by the scheduled worker once the owner sets GDELT_GCP_KEY (#440). Internal, never shown to clients', kind: 'connected', production: 'GDELT (free, in BigQuery within the free monthly allowance), later other news or risk feeds', seam: 'server/gdelt → NEWS_SIGNAL, NEWS_ATTENTION and NEWS_SCAN events; kernel/worldnews.ts' },
   { area: 'Ground truth for scoring', feeds: 'Radar and Twin answer keys', today: 'The simulator’s hidden world', kind: 'simulated', production: 'None exists. Scoring switches to outcomes only (what was later delivered late)', seam: 'kernel/sources.ts → sources.truth (null in production)' },
-  { area: 'Customs duty rates', feeds: 'Landed cost on the shipment', today: 'Sample rates by HS chapter for imports into India, sandbox only', kind: 'simulated', production: 'The customs tariff (CBIC for India), a trade-compliance data provider, or the broker\'s classification', seam: 'kernel/sources.ts → sources.duty (DutyTable)' },
+  { area: 'Customs duty rates', feeds: 'Landed cost on the shipment, trade compliance, stock moves across a border', today: 'The Indian customs tariff at eight digits, imported by an admin from the schedule the team downloads (Network → Master data → Customs tariff), with its date and source, and exemption notifications the team adds; a shipment claims an exemption before it applies. Without one: sample rates by HS chapter, sandbox only', kind: 'manual', production: 'The same import each budget, or a trade-compliance data provider or the broker\'s classification behind the same seam', seam: 'kernel/sources.ts → sources.tariff (TARIFF_IMPORTED, TARIFF_EXEMPTION_SET, DUTY_EXEMPTION_CLAIMED), sources.duty (DutyTable)' },
   { area: 'Denied-party list', feeds: 'Screening on the shipment, Audit → Compliance', today: 'Made-up names, sandbox only', kind: 'simulated', production: 'A consolidated sanctions and denied-party list from a screening provider or the official lists', seam: 'kernel/sources.ts → sources.denied (DeniedList)' },
   { area: 'Reference data', feeds: 'Everything', today: 'Built-in places and carriers, plus clients, carriers and places the team adds (Network, Master data); SLAs fixed in code', kind: 'manual', production: 'Master data service: UN/LOCODE, SCAC and IATA codes, client contracts', seam: 'kernel/ref.ts and kernel/sla.ts' },
   { area: 'Lanes', feeds: 'Orders, load planning, Quotes, client portal requests, Globe', today: 'Sandbox: the simulator\'s sample lanes plus any the team adds. Live: only the lanes the team defines (Network → Master data → Lanes)', kind: 'manual', production: 'The team\'s lane list, or a TMS or contract system export', seam: 'kernel/lanes.ts (sources.lanes): REF_LANE_SET events, applyLanes' },
