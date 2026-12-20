@@ -56,4 +56,15 @@ const cl = fromClaudeDoc({ kind: 'BL', fields: { grossWeightKg: { value: 9999, e
 ok('a number not in its passage, or a passage not in the text, is dropped and listed', !cl.fields.grossWeightKg && !!cl.fields.pieces && !cl.fields.consignee && cl.unread!.length === 2, cl.unread!.join(' | '));
 ok('checkFields keeps a clean field', Object.keys(checkFields(sample.text, { pieces: f.pieces! }).fields).length === 1);
 ok('a document with nothing readable says what it could not find', readDocByRules('Hello, see attached.').unread!.length === 3);
+
+// #480: a port or airport the OS does not know is flagged, not passed over
+const unknown: Doc = { ...doc, id: 'D4', fields: { ...f, grossWeightKg: undefined, pol: { value: 'Bengaluru airport (BLR)', evidence: 'Port of loading: Bengaluru airport (BLR)' } } };
+const mu = mismatches(s, [unknown], new Map());
+ok('an unknown port of loading is listed as not a place on record', mu.some((m) => m.field === 'pol' && m.document.includes('not a place on record')), mu.map((m) => `${m.field}: ${m.document}`).join('; '));
+const unknownPod: Doc = { ...doc, id: 'D5', fields: { ...f, grossWeightKg: undefined, pod: { value: 'Port Klang Westports', evidence: 'Port of discharge: Port Klang Westports' } } };
+ok('an unknown port of discharge is listed too', mismatches(s, [unknownPod], new Map()).some((m) => m.field === 'pod' && m.document.includes('not a place on record')));
+ok('a known matching port still passes', !mismatches(s, [{ ...doc, fields: { ...f, grossWeightKg: undefined } }], new Map()).some((m) => m.field === 'pol' || m.field === 'pod'));
+ok('a known different port is still flagged as before', mb.some((m) => m.field === 'pol' && !m.document.includes('not a place on record')));
+const noPort: Doc = { ...doc, id: 'D6', fields: { ...f, grossWeightKg: undefined, pol: undefined, pod: { value: '  ', evidence: 'Port of discharge:' } } };
+ok('an absent or blank port field is not flagged', !mismatches(s, [noPort], new Map()).some((m) => m.field === 'pol' || m.field === 'pod'));
 done();
