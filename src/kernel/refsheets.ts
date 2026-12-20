@@ -201,6 +201,53 @@ for (const [k, words] of Object.entries({ port: ['port', 'seaport', 'sea port', 
   for (const w of words) SITE_KIND[normHeader(w)] = k as Location['kind'];
 /** Countries that span more than one time zone: a site there needs its own. */
 const MANY_ZONES = new Set(['US', 'CA', 'RU', 'AU', 'BR', 'MX', 'ID', 'KZ', 'MN', 'CD', 'CL']);
+/**
+ * Rough bounding boxes per country (#481), [lat from, lat to, lon from, lon to], generous on purpose: the
+ * check is there to catch a point in the wrong part of the world (latitude and longitude swapped, most
+ * often), not to police a border. A country with no box here is not checked.
+ */
+const COUNTRY_BOX: Record<string, [number, number, number, number][]> = {
+  IN: [[6.5, 37.5, 68, 97.5]], CN: [[17.5, 54, 73, 135.5]], SG: [[1.1, 1.5, 103.5, 104.1]], AE: [[22.5, 26.5, 51, 56.5]],
+  NL: [[50.7, 53.6, 3.2, 7.3]], DE: [[47.2, 55.1, 5.8, 15.1]], US: [[17.5, 72, -172, -65], [13.2, 13.7, 144.6, 145]],
+  CA: [[41.5, 84, -141, -52]], MX: [[14, 32.8, -118.5, -86.5]], BR: [[-34, 5.5, -74, -34.5]], AU: [[-44, -9.5, 112, 154]],
+  NZ: [[-47.5, -33.5, 165.5, 179], [-44.5, -43.5, -177.5, -175.5]], JP: [[23.5, 46, 128.5, 146.5]], KR: [[33, 39.5, 124.5, 130]],
+  TW: [[21.5, 25.5, 119.5, 122.5]], HK: [[22.1, 22.6, 113.8, 114.5]], ID: [[-11.5, 6.5, 94.5, 141.5]], MY: [[0.7, 7.6, 99, 119.6]],
+  TH: [[5.5, 20.6, 97.2, 105.8]], VN: [[8, 23.5, 102, 110]], PH: [[4, 21.5, 116, 127]], MM: [[9, 28.7, 92, 101.2]],
+  BD: [[20.5, 26.8, 88, 92.8]], LK: [[5.8, 10, 79.5, 82]], PK: [[23, 37.2, 60.8, 77.9]], NP: [[26, 30.6, 80, 88.3]],
+  BT: [[26.7, 28.4, 88.7, 92.2]], MV: [[0.6, 7.2, 72.5, 73.9]], KH: [[10.3, 14.8, 102.3, 107.7]], LA: [[13.9, 22.6, 100, 107.8]],
+  BN: [[4.5, 5.1, 114.6, 115.4]], SA: [[16, 32.3, 34.5, 55.8]], QA: [[24.4, 26.3, 50.7, 51.7]], KW: [[28.4, 30.2, 46.5, 48.6]],
+  OM: [[16.5, 26.5, 51.8, 59.9]], BH: [[25.7, 26.4, 50.3, 50.9]], TR: [[35.8, 42.3, 25.5, 45]], IR: [[25, 39.8, 44, 63.4]],
+  IQ: [[29, 37.4, 38.8, 48.6]], IL: [[29.4, 33.4, 34.2, 35.9]], JO: [[29.1, 33.4, 34.9, 39.3]], LB: [[33, 34.8, 35.1, 36.7]],
+  YE: [[12, 19, 42.5, 55.1]], GB: [[49.8, 61, -8.7, 1.9]], IE: [[51.3, 55.5, -10.7, -5.9]], FR: [[41, 51.2, -5.2, 9.7]],
+  ES: [[35.8, 44, -9.5, 4.4], [27.5, 29.5, -18.3, -13.3]], IT: [[35.4, 47.2, 6.5, 18.6]], PT: [[36.8, 42.2, -9.6, -6], [32.5, 33.2, -17.3, -16.2], [36.9, 39.8, -31.3, -24.8]],
+  BE: [[49.4, 51.6, 2.4, 6.5]], LU: [[49.4, 50.2, 5.7, 6.6]], PL: [[48.9, 55, 14, 24.2]], CZ: [[48.5, 51.1, 12, 18.9]],
+  AT: [[46.3, 49.1, 9.5, 17.2]], CH: [[45.8, 47.9, 5.9, 10.6]], SE: [[55, 69.2, 10.9, 24.2]],
+  NO: [[57.8, 71.3, 4.5, 31.2], [76.5, 81.5, 10, 35]], DK: [[54.5, 57.8, 8, 15.2], [59, 84, -58, -20], [61.3, 62.5, -7.7, -6.2]],
+  FI: [[59.7, 70.2, 19, 31.6]], GR: [[34.7, 41.8, 19.3, 29.7]], HU: [[45.7, 48.6, 16.1, 22.9]], RO: [[43.6, 48.3, 20.2, 29.8]],
+  BG: [[41.2, 44.3, 22.3, 28.7]], HR: [[42.3, 46.6, 13.5, 19.5]], SI: [[45.4, 46.9, 13.3, 16.6]], SK: [[47.7, 49.7, 16.8, 22.6]],
+  LT: [[53.9, 56.5, 20.9, 26.9]], LV: [[55.6, 58.1, 20.9, 28.3]], EE: [[57.5, 59.7, 21.7, 28.2]], UA: [[44.3, 52.4, 22.1, 40.2]],
+  BY: [[51.2, 56.2, 23.1, 32.8]], RS: [[42.2, 46.2, 18.8, 23.1]], BA: [[42.5, 45.3, 15.7, 19.7]], AL: [[39.6, 42.7, 19.2, 21.1]],
+  MK: [[40.8, 42.4, 20.4, 23]], ME: [[41.8, 43.6, 18.4, 20.4]], MT: [[35.7, 36.2, 14.1, 14.7]], CY: [[35, 35.8, 32.2, 34.7]],
+  IS: [[63.2, 66.6, -24.6, -13.4]], RU: [[41, 82, 19, 180], [41, 72, -180, -168]], KZ: [[40.5, 55.5, 46.5, 87.5]],
+  MN: [[41.5, 52.2, 87.7, 120]], ZA: [[-35, -22, 16, 33]], EG: [[22, 31.7, 24.6, 36]], KE: [[-5.1, 5.1, 33.9, 42]],
+  NG: [[4.2, 13.9, 2.6, 15]], GH: [[4.7, 11.2, -3.3, 1.3]], CI: [[4.3, 10.8, -8.6, -2.4]], SN: [[12.3, 16.7, -17.6, -11.3]],
+  MA: [[27.6, 36, -17.3, -1]], DZ: [[18.9, 37.2, -8.7, 12]], TN: [[30.2, 37.4, 7.5, 11.6]], ET: [[3.3, 14.9, 32.9, 43.2]],
+  TZ: [[-11.8, -0.9, 29.3, 40.5]], AO: [[-18.1, -4.4, 11.6, 24.1]], MZ: [[-27, -10.4, 32.6, 40.9]], ZM: [[-18.1, -8.2, 21.9, 33.7]],
+  UG: [[-1.5, 4.3, 29.5, 35.1]], RW: [[-3, -1, 28.8, 30.9]], CM: [[1.6, 13.1, 8.4, 16.2]], MU: [[-20.6, -19.9, 57.2, 57.9]],
+  CL: [[-56, -17, -76, -66], [-27.2, -27, -109.5, -109.2]], AR: [[-55.2, -21.7, -73.6, -53.5]], PE: [[-18.5, 0, -81.4, -68.6]],
+  CO: [[-4.3, 13.5, -79.1, -66.8]],
+};
+const inCountry = (country: string, lat: number, lon: number) => {
+  const boxes = COUNTRY_BOX[country];
+  return !boxes || boxes.some(([a, b, c, d]) => lat >= a && lat <= b && lon >= c && lon <= d);
+};
+const countryLabel = (country: string) => {
+  try {
+    return new Intl.DisplayNames(['en'], { type: 'region' }).of(country) ?? country;
+  } catch {
+    return country;
+  }
+};
 export const validZone = (tz: string) => {
   try {
     new Intl.DateTimeFormat('en', { timeZone: tz });
@@ -229,6 +276,11 @@ export function readSites(rows: string[][], m: SheetMapping, known: RefKnown<Loc
       lon = num(g('lon'));
     if (!(Math.abs(lat) <= 90)) err.push(`latitude "${g('lat')}" is not a number from -90 to 90`);
     if (!(Math.abs(lon) <= 180)) err.push(`longitude "${g('lon')}" is not a number from -180 to 180`);
+    if (/^[A-Z]{2}$/.test(country) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && !inCountry(country, lat, lon))
+      err.push(
+        `the point ${lat}, ${lon} is not in ${countryLabel(country)} (${country})` +
+          (Math.abs(lon) <= 90 && inCountry(country, lon, lat) ? ': are latitude and longitude swapped?' : ': check the country and the coordinates'),
+      );
     let tz = g('tz');
     if (tz && !validZone(tz)) err.push(`time zone "${tz}" is not one the browser knows (e.g. Asia/Kolkata)`);
     if (!tz && /^[A-Z]{2}$/.test(country)) {
