@@ -115,6 +115,21 @@ export async function createTrackingLink(sb: SupabaseClient, teamId: string, shi
   if (typeof data !== 'string' || !data) throw new Error('No link came back.');
   return data;
 }
+/** A client portal user's item custody download (#427), through the custody function with their own sign-in: the
+ *  lines that have a record when `line` is left out, otherwise the client-safe record and its digest. */
+export async function portalCustody(sb: SupabaseClient, teamId: string, shipmentId: string, line?: number): Promise<{ lines?: { line: number; sku: string; po?: string }[]; record?: Record<string, unknown>; digest?: string }> {
+  const { data, error } = await sb.functions.invoke('custody', { body: { team: teamId, shipment: shipmentId, ...(line ? { line } : {}) } });
+  if (error) {
+    let reason = '';
+    try {
+      reason = ((await (error as { context?: Response }).context?.json()) as { error?: string })?.error ?? '';
+    } catch {
+      /* no body */
+    }
+    throw new Error(reason || (/not found|404|Failed to send/i.test(error.message) ? 'The custody download is not set up on this server yet.' : error.message));
+  }
+  return (data ?? {}) as { lines?: { line: number; sku: string; po?: string }[]; record?: Record<string, unknown>; digest?: string };
+}
 /** The tracking links of one shipment, newest first, without their tokens. */
 export async function listTrackingLinks(sb: SupabaseClient, teamId: string, shipmentId: string): Promise<TrackingLinkRow[]> {
   const { data, error } = await sb.from('tracking_links').select('id, created_at, expires_at, revoked_at').eq('team_id', teamId).eq('shipment_id', shipmentId).order('created_at', { ascending: false });
