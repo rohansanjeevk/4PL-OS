@@ -89,7 +89,7 @@ ok('link state: open, answered, expired, withdrawn', linkState(row, now) === 'op
 ok('purchase orders and supplier word never reach the client portal', !(PORTAL_EVENT_TYPES as readonly string[]).includes('INBOUND_PO_IMPORTED') && !(PORTAL_EVENT_TYPES as readonly string[]).includes('SUPPLIER_UPDATE'));
 ok('a contributor may import and record supplier word', allows('contributor', 'INBOUND_PO_IMPORTED') && allows('contributor', 'SUPPLIER_UPDATE'));
 
-const sql = readFileSync(new URL('../../supabase/migrations/20261220090000_supplier_links.sql', import.meta.url), 'utf8');
+const sql = readFileSync(new URL('../../supabase/migrations/20261220133300_supplier_links.sql', import.meta.url), 'utf8');
 ok('the database keeps token hashes, not tokens', /token_hash/.test(sql) && /sha256/i.test(sql));
 ok('the database refuses withdrawn and expired links', /revoked_at/.test(sql) && /expires_at/.test(sql));
 ok('the database writes the update as a link answer with a bounded count', /'link'/.test(sql) && /SUPPLIER_UPDATE/.test(sql) && /answers/.test(sql));
