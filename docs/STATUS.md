@@ -29,6 +29,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- **AI tiers** (#413): the proxy now accepts `tier: 'simple'`; the page's `modelTier: 'quick'` is sent as `simple`. A new AI job that only classifies or extracts should ask for `quick`. `GET /api/ai` adds `models` (tier → model).
 - #239 (agent team): **new `Backend['sensors']` / `KernelApi.sensors`** (Supabase only): `listKeys`, `createKey(name)` (key returned once), `revokeKey(id)`, `devices(shipmentId?)`, `link(device, shipmentId)`, `unlink(device)`, `ingestUrl()`, over the existing `…_sensors.sql` functions. Helpers in `kernel/sensorlinks.ts`. Screens: Sim & data → Cargo sensor keys (admins), and Trackers on this shipment in the shipment's Cargo sensors section (contributors, live workspace). No migration; the client-scope `SENSOR_LIMITS_SET` rule was already in `…_access_rules.sql` and `accessrules.test.ts`.
 - #569 part 2 (agent team): **new event `GAINSHARE_STATEMENT_SHARED {clientId, month, statement}`** (in `RecoveryEvent`, `kernel/recovery.ts`; admin-only, in `ADMIN_ONLY`), written by `shareStatementEvent(st, isAdmin)` with key `shareStatementKey(clientId, month, version)`; `statement` is `clientStatement(st)` (new type `ClientStatement`); refused when simulated or with no terms. `sharedStatements(events, clientId)` gives the latest version per month. It joins `PORTAL_EVENT_TYPES`. **Migration `20261220030000_gainshare_portal.sql`** (not applied; database session): adds the type to `admin_event_types`, and redefines `client_safe` (one new branch, named fields only, simulated dropped) and `copy_client_events` (routes it by `clientId`). The client portal has a "Recovery statements" tab when any is shared; Recoveries → Gainshare statement → Client's copy has the share button (admin, live workspace).
 
@@ -467,6 +468,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-20 · code session** – #413 routing: tiers `simple`/`default`/`complex` map to models via `AI_MODEL_SIMPLE`/`AI_MODEL_DEEP` (proxy and worker), prices per model. Left on #413: the CI job over the golden cases (needs #593 merged and an `ANTHROPIC_API_KEY` Actions secret from the owner). #413 stays claimed by the code session.
 - **2026-12-20 · agent team** – #239 cargo sensor screens in the standalone app (keys for admins, linking trackers on live shipments). No migration.
 - **2026-12-20 · agent team** – #569 part 2: gainshare statement shared with the client portal (new event, migration `20261220030000_gainshare_portal.sql`, not applied). See the contract note above.
 - **2026-12-20 · agent team** – #569 part 1: gainshare terms admin-only in the database (migration `20261220020000_gainshare_admin_rule.sql`, not applied). Part 2 (statement in the client portal) follows.
