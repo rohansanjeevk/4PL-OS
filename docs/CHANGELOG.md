@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Payables: a credit settled after approval no longer hides the run (#581) (2026-12-20, Muse)
+
+`projectPay` now checks a payment run's items against what was owed on each invoice when the run was drafted (from the approval and settlement events in the log), not the amount approved now. An approved run keeps the amounts it was approved with, its payables leave at those amounts, and a later credit shows up as the paid-over recovery finding instead of making the run vanish. A run drafted after the credit for the old amount is still refused. Tests in `paytest.ts`.
+
 ## Domestic Indian road claim reminders (#466)
 
 Claims use written notice at handover as the conservative default under rule 12(6) of the Carriage by Road Rules 2011, and show the six-day hidden-damage provision. Section 16 of the Carriage by Road Act 2007 uses the actual booking date for its 180-day notice condition. The Limitation Act 1963 Schedule articles 10 and 11 generally provide three years for suits, but the legally relevant dates may not be known. The existing filing reminder is explicitly assumed and contract reminders still override. Pure-delay notice remains an assumed reminder. Sources are linked in the claims screens.
