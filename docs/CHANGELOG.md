@@ -6,6 +6,13 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 The Monitor now checks about every 10 minutes and keeps every result on the `status-data` branch. `scripts/status-page.mjs` builds a static status page from that record and the incident issues: the current state, 90 days per part, availability by month against the 99.9% target with the method stated, and incidents. It publishes to GitHub Pages once `STATUS_PAGE` is `true`. A hand-run "force failure" checks the incident path without counting as downtime. The standalone page reports caught errors to a new `errors` Edge Function, which stores scrubbed, rate-limited rows in `page_errors`, and the Monitor counts them once `PAGE_ERRORS` is `true`. Needs the migration and `pnpm deploy:worker`.
 
+## Gainshare statement in the client portal (#569, part 2)
+
+An admin can share a month's gainshare statement with the client from Recoveries (the client's copy: recoveries from carriers and the fee, nothing internal). The client sees it under "Recovery statements" in the portal. Simulated statements, or months with no terms in force, cannot be shared, and the database copies only named fields to the client. Needs migration `20261220030000_gainshare_portal.sql`.
+
+## Gainshare terms admin-only in the database (#569, part 1)
+
+A client's gainshare terms were checked as admin-only by the page only. `GAINSHARE_TERMS_SET` is now in `ADMIN_ONLY`, and migration `20261220020000_gainshare_admin_rule.sql` adds it to the database's list.
 ## Weekly rate requests to transporters by link (#406)
 
 An admin sets up a weekly rate request in Freight spend: road lanes, truck types, the transporters to ask, the day it goes out and how long it stays open. Each week a person makes one link per transporter and sends it themselves; the transporter quotes a rate per trip on `rates.html` with no login, and sees nothing about other transporters, contracts or margin. Answers land as dated market figures, one series per transporter ("Carrier rate request: …"), beside the contracted rates, with who answered and who did not. A link past its deadline is refused. The sandbox can add practice answers. Needs migration `20261220040000_rate_requests.sql`.
