@@ -61,6 +61,10 @@ export interface RateCard {
   extras?: ExtraCharge[];
   /** the exact passages the contract reader tied to each charge (#415), only those found in the document; for dispute packs */
   passages?: { code: ChargeCode; text: string }[];
+  /** the carrier's guaranteed service: a credit when its own delay passes the hours (#567, findings.ts) */
+  serviceCredit?: import('./recoveryterms').ServiceCredit;
+  /** volume tiers on the base freight by shipments a month on the lane (#567, findings.ts) */
+  volumeTiers?: import('./recoveryterms').VolumeTiers;
 }
 export interface InvoiceLine {
   n: number;
@@ -268,6 +272,7 @@ export function unitsFor(_s: ShipmentState, load?: LoadState) {
 /** Diesel prices and dock gate times, for fuel clauses and detention (#387). */
 export interface ChargeEvidence {
   sandbox?: boolean;
+  gateOuts?: Map<string, number>; // explicitly supplied actual gate-out evidence
   returns?: Map<string, number>;
   releases?: Map<string, number>;
   diesel: Map<number, DieselPrice>;
@@ -343,7 +348,7 @@ export function legContract(s: ShipmentState, legSeq: number, cards: Map<string,
     }
     out.container = selected;
     const act = (code: string) => leg.milestones.find(m => m.code === code)?.act;
-    const gate = s.legs.some(l => l.seq === legSeq + 1 && l.mode === 'road') || ev?.sandbox ? gateOut(s, legSeq) : undefined;
+    const gate = ev?.gateOuts?.get(key) ?? (s.legs.some(l => l.seq === legSeq + 1 && l.mode === 'road') || ev?.sandbox ? gateOut(s, legSeq) : undefined);
     selected.gate = gate;
     selected.returned = ev?.returns?.get(key);
     for (const kind of ['demurrage', 'detention'] as const) {
@@ -435,7 +440,7 @@ const TOL: Record<ChargeCode, { pct: number; absInr: number }> = {
   TOLL: { pct: 0.05, absInr: 200 },
 };
 
-export function projectAudit(events: KernelEvent[], shipments: Map<string, ShipmentState>, loads: Map<string, LoadState>, gates?: Map<string, Gate>, sandbox = false) {
+export function projectAudit(events: KernelEvent[], shipments: Map<string, ShipmentState>, loads: Map<string, LoadState>, gates?: Map<string, Gate>, sandbox = false, gateOuts?: Map<string, number>) {
   const cards = new Map<string, CardState>();
   const fx: { ccy: Ccy; rate: number; date: number; by: string; at: number }[] = [];
   const invoices = new Map<string, InvoiceState>();
@@ -475,7 +480,7 @@ export function projectAudit(events: KernelEvent[], shipments: Map<string, Shipm
         break;
     }
   }
-  return { cards, fx, invoices, flow, shipments, loads, evidence: { diesel: projectDiesel(events), gates, sandbox, returns, releases } as ChargeEvidence };
+  return { cards, fx, invoices, flow, shipments, loads, evidence: { diesel: projectDiesel(events), gates, sandbox, returns, releases, gateOuts } as ChargeEvidence };
 }
 
 /** The GST rates a carrier's freight invoice can carry, percent: goods transport and other logistics services. */

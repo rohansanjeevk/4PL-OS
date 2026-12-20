@@ -19,6 +19,9 @@ import { BOX_TYPES, oceanLeg } from './boxchoice';
 import { practiceHistory } from './precedent';
 import { practiceHandling } from './knowhow';
 import { practiceRecoveries, projectRecoveries } from './recovery';
+import type { PracticeResult } from './findings';
+import { recoveryTermsErrors } from './recoveryterms';
+import { projectPay } from './payables';
 import { makeSeal } from './chain';
 import { docHits, projectDocs, type Doc, type Mismatch } from './docs';
 import { cartonHits, projectCounts } from './cartons';
@@ -229,6 +232,8 @@ export interface KernelApi {
   dnd: Box[];
   recordEmptyRelease: (shipmentId: string, legSeq: number, at: number) => Promise<void>;
   recordReturn: (shipmentId: string, legSeq: number, at: number) => Promise<void>;
+  /** when the line released a container for collection (#567), from the delivery order or the terminal; the latest wins */
+  recordRelease: (shipmentId: string, legSeq: number, at: number, ref?: string) => Promise<void>;
   /** cargo sensor limits (#197): a client's (stored under `_sensor`, admins) or one shipment's (on the shipment); null clears */
   setSensorLimits: (scope: 'shipment' | 'client', key: string, limits: SensorLimits | null) => Promise<void>;
   /** sandbox only (#197): practice tracker readings on started shipments of the sample cold-chain client, and its practice limits; returns how many readings */
@@ -261,6 +266,8 @@ export interface KernelApi {
   addPracticeHandling: () => Promise<number>;
   /** sandbox only: practice recovery cases across every type and sample gainshare terms (#566, kernel/recovery.ts); returns the events written */
   addPracticeRecoveries: () => Promise<number>;
+  /** sandbox only (#567): practice data that gives each recovery detector something to find; says what it made and skipped */
+  addPracticeFindings: () => Promise<Omit<PracticeResult, 'events'> & { n: number }>;
   /** draft the gainshare share invoice for a client and month in client billing (#566): the lines from `shareInvoiceLines`, GST as billing applies it; null when there is nothing to bill */
   draftGainshareInvoice: (clientId: string, month: string, lines: InvoiceLineOut[]) => Promise<string | null>;
   /** seal the history of these shipments (all, when none are given): a CHAIN_SEALED event for each one with something new; returns how many */
@@ -1190,6 +1197,10 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const t = Date.now();
     return writeEvent({ id: evtId('manual', shipmentId, 'RETURNED', legSeq), aggregateId: shipmentId, shipmentId, type: 'CONTAINER_RETURNED', legSeq, at, occurredAt: at, recordedAt: t, source: 'manual', actor: me });
   };
+  const recordRelease = (shipmentId: string, legSeq: number, at: number, ref?: string) => {
+    const t = Date.now();
+    return writeEvent({ id: evtId('manual', shipmentId, 'RELEASED', legSeq, at), aggregateId: shipmentId, shipmentId, type: 'CONTAINER_RELEASED', legSeq, at, ...(ref?.trim() ? { ref: ref.trim().slice(0, 60) } : {}), occurredAt: at, recordedAt: t, source: 'manual', actor: me });
+  };
   const setSensorLimits = (scope: 'shipment' | 'client', key: string, limits: SensorLimits | null) => {
     const t = Date.now();
     const sid = scope === 'client' ? '_sensor' : key;
@@ -1701,6 +1712,14 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     if (evs.length) await putBatch(evs, 'sim', `${evs.length} practice recovery events`);
     return evs.length;
   }, [archived, shipments, events, putBatch]);
+  const addPracticeFindings = useCallback(async () => {
+    const t = Date.now();
+    const ships = new Map([...archived, ...shipments]);
+    const { practiceFindings } = await import('./findings');
+    const r = practiceFindings({ canSimulate: wsRef.current === 'sandbox', now: t, ships, invoices: audit.invoices, cards: auditP.cards, contractFor: audit.contractFor, runs: projectPay(events, audit.invoices, billing.invoices, t).runs });
+    if (r.events.length) await putBatch(r.events, 'sim', `${r.events.length} practice finding events`);
+    return { made: r.made, skipped: r.skipped, n: r.events.length };
+  }, [archived, shipments, audit, auditP, events, billing, putBatch]);
   const addPracticeHandling = useCallback(async () => {
     if (wsRef.current === 'live') throw new Error('Practice handling is for the sandbox only.');
     const t = Date.now();
@@ -1718,7 +1737,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     async (cards: RateCard[], asSystem = false) => {
       // a fuel clause or extra that does not make sense is refused, not published (#387)
       for (const c of cards) {
-        const err = [...termsErrors(c), ...scheduleErrors(c)];
+        const err = [...termsErrors(c), ...scheduleErrors(c), ...recoveryTermsErrors(c)];
         if (err.length) throw new Error(err.join(' '));
       }
       const evs = cards.map((c) => ({ ...ev0(c.id, asSystem ? 'system' : 'manual'), ...(asSystem ? { actor: 'system' } : {}), id: evtId('manual', c.id, 'v', c.version, Date.now()), type: 'RATECARD_PUBLISHED', card: c }) as KernelEvent);
@@ -1976,6 +1995,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     addPracticeHistory,
     addPracticeHandling,
     addPracticeRecoveries,
+    addPracticeFindings,
     draftGainshareInvoice,
     sealHistories,
     slaLog,
@@ -2017,6 +2037,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     dnd: dndBoxes,
     recordEmptyRelease,
     recordReturn,
+    recordRelease,
     setSensorLimits,
     simSensors,
     clientRates: billing.rates,

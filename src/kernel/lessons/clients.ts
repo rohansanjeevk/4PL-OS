@@ -115,15 +115,15 @@ export const CLIENTS_CARRIERS: Track = {
     {
       id: 'cc-claims',
       title: 'Claim before the deadline',
-      why: 'When a carrier damages or loses goods, the team can claim the money back, but only if the carrier is told in time. Two clocks run from delivery: the notice deadline and the [[time bar]], after which the claim is lost. Your practice case is a truck delivered with crushed cartons six days ago, and the notice is due soon.',
+      why: 'When a carrier damages or loses goods, the team can claim the money back, but only if the carrier is told in time. Check the legal notice and filing deadlines as well as contract reminders. Your practice case is a truck delivered with crushed cartons six days ago, with damage noted at handover and a simulated contract follow-up reminder due soon.',
       minutes: 4,
       situation: 'claim-near-deadline',
       steps: [
         openScreen('audit'),
         question(
           'left',
-          (f) => `How long is left to give ${f.carrier} notice of the damage on ${f.ref}?`,
-          (f) => `Open the “Claims” tab and click the damage claim on ${f.ref}. The notice deadline and the time left are shown beside it, in amber when it is close.`,
+          (f) => `How long is left to give ${f.carrier} the contract follow-up notice about the damage on ${f.ref}?`,
+          (f) => `Open the “Claims” tab and click the damage claim on ${f.ref}. The contract reminder and time left are shown beside it, in amber when close.`,
           'About 1 day',
           ['About 7 days', 'About 6 months', 'It has already passed'],
           { show: { route: 'audit', click: ['Claims'], target: (f) => String(f.ref) }, done: (f) => `Right: about ${f.leftH} hours.` },
@@ -145,13 +145,13 @@ export const CLIENTS_CARRIERS: Track = {
         },
         question(
           'why7',
-          'Why does this claim show 7 days for notice?',
-          'Read the line under the clocks. International conventions set limits for sea, air and cross-border road. A road trip inside India has none, so 7 days is assumed until you enter the contract’s own limit.',
-          'No convention covers road inside India, so 7 days is assumed until you enter the contract’s limit',
+          'Why does this claim show a 7-day notice reminder?',
+          'Read the line under the clocks. The practice contract sets the reminder. Indian road law has separate written notice requirements; check these independently of the contract.',
+          'The simulated contract sets the reminder; statutory deadlines still apply',
           ['It is the law everywhere', 'The carrier chose it', 'It is the client’s rule'],
         ),
       ],
-      wrap: 'Notice on time, then the claim. Money recovered reduces the shipment’s cost, and an admin records the settlement.',
+      wrap: 'Record timely notice and check the statutory requirements before filing the claim. Money recovered reduces the shipment’s cost, and an admin records the settlement.',
     },
   ],
 };

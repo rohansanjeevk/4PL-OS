@@ -3,6 +3,9 @@
 // track built from the log (`withTeamTrack` in fromteam.ts, read by ui/useTracks.ts).
 import type { Track } from '../academy';
 import { FIRST_DAY } from './firstday';
+import { TOWER } from './tower';
+import { ROAD } from './road';
+import { OCEAN_AIR } from './oceanair';
 import { MONEY } from './money';
 import { CLIENTS_CARRIERS } from './clients';
 import { ANALYTICS_PLANNING } from './analytics';
@@ -10,6 +13,9 @@ import { ADMIN } from './admin';
 
 export const TRACKS: Track[] = [
   FIRST_DAY,
+  TOWER,
+  ROAD,
+  OCEAN_AIR,
   MONEY,
   CLIENTS_CARRIERS,
   ANALYTICS_PLANNING,

@@ -371,6 +371,8 @@ function describe(e: KernelEvent): string {
       return `Delivery photo and signature from the driver, signed by ${e.signedBy} · leg ${e.legSeq}${e.milestone === 'queued' ? ' · delivery time waiting in the intake queue' : ''}`;
     case 'CONTAINER_RETURNED':
       return 'Empty container returned';
+    case 'CONTAINER_RELEASED':
+      return `Container released for collection${e.ref ? `, reference ${e.ref}` : ''} · leg ${e.legSeq}`;
     case 'SHIPMENT_REF_SET':
       return e.value.trim() ? `Reference ${e.key} set to ${e.value.trim()}` : `Reference ${e.key} removed`;
     case 'DISRUPTION':

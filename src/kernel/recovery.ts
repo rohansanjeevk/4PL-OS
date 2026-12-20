@@ -54,6 +54,13 @@ for (const d of [
   { id: 'claim', label: 'Loss or damage claim', from: 'claim', blurb: 'Damage, shortage or delay claimed from the carrier' },
   { id: 'service-failure', label: 'Service failure credit', from: 'manual', blurb: 'A credit the contract gives for a missed service level' },
   { id: 'demurrage', label: 'Demurrage or detention dispute', from: 'manual', blurb: 'Container charges the carrier or terminal should not have billed' },
+  // the detectors' types (#567, findings.ts)
+  { id: 'reweigh', label: 'Weight and size correction', from: 'audit', blurb: 'Billed chargeable weight above the weight and size on our documents or product master' },
+  { id: 'rebate', label: 'Volume rebate or tier', from: 'audit', blurb: 'A volume tier in the contract the month reached, not applied by the carrier' },
+  { id: 'index', label: 'Currency or fuel index error', from: 'audit', blurb: 'Fuel percentage or exchange rate above the contract index on the date' },
+  { id: 'overpayment', label: 'Overpayment', from: 'audit', blurb: 'Paid twice, or paid more than approved' },
+  { id: 'gst-input', label: 'GST input credit follow-up', from: 'audit', blurb: 'Carrier invoice missing from the GST supplier statement: ask the carrier to file. Realise it once the credit shows' },
+  { id: 'post-payment', label: 'Post-payment audit', from: 'audit', blurb: 'Found by the monthly audit of invoices already paid' },
   { id: 'other', label: 'Other', from: 'manual', blurb: 'Anything else asked back from a carrier' },
 ] as RecoveryTypeDef[])
   registerRecoveryType(d);
@@ -61,7 +68,12 @@ export const recoveryTypes = (): RecoveryTypeDef[] => [...TYPES.values()];
 export const typeLabel = (id: string) => TYPES.get(id)?.label ?? id;
 
 // ---------- cases and events ----------
-export type RecoverySource = { kind: 'audit'; invoiceId: string; invoiceNumber: string; lines: number[] } | { kind: 'claim'; claimId: string } | { kind: 'manual' };
+export type RecoverySource =
+  | { kind: 'audit'; invoiceId: string; invoiceNumber: string; lines: number[] }
+  | { kind: 'claim'; claimId: string }
+  | { kind: 'manual' }
+  /** opened by a person from a detector's finding (#567, findings.ts); `lines` are the invoice lines it takes */
+  | { kind: 'finding'; findingId: string; rule: string; lines?: { invoiceId: string; n: number }[] };
 export interface RecoveryCase {
   id: string;
   type: string;
@@ -266,7 +278,12 @@ const AUDIT_TYPE: Record<string, string> = { over: 'overcharge', included: 'over
  */
 export function casesFromInvoice(inv: InvoiceState, ships: Map<string, ShipmentState>, ledger: Pick<RecoveryLedger, 'cases'>, at = Date.now()): RecoveryCase[] {
   const taken = new Set<number>();
-  for (const c of ledger.cases) if (c.source.kind === 'audit' && c.source.invoiceId === inv.id && c.status !== 'rejected') for (const n of c.source.lines) taken.add(n);
+  for (const c of ledger.cases) {
+    if (c.status === 'rejected') continue;
+    if (c.source.kind === 'audit' && c.source.invoiceId === inv.id) for (const n of c.source.lines) taken.add(n);
+    // a line a person took into a case from a finding (#567) is not offered again
+    if (c.source.kind === 'finding') for (const l of c.source.lines ?? []) if (l.invoiceId === inv.id) taken.add(l.n);
+  }
   const groups = new Map<string, { type: string; clientId?: string; shipmentId?: string; lines: InvoiceState['matches'] }>();
   for (const m of inv.matches) {
     const type = AUDIT_TYPE[m.status];
@@ -398,7 +415,12 @@ export interface PreventionRow {
  * the same money is never counted as both prevented and recovered.
  */
 export function prevention(invoices: InvoiceState[], ships: Map<string, ShipmentState>, ledger: Pick<RecoveryLedger, 'cases'>): PreventionRow[] {
-  const covered = new Set(ledger.cases.filter((c) => c.source.kind === 'audit' && c.status !== 'rejected').map((c) => (c.source as { invoiceId: string }).invoiceId));
+  const covered = new Set<string>();
+  for (const c of ledger.cases) {
+    if (c.status === 'rejected') continue;
+    if (c.source.kind === 'audit') covered.add(c.source.invoiceId);
+    else if (c.source.kind === 'finding') for (const l of c.source.lines ?? []) covered.add(l.invoiceId);
+  }
   const out: PreventionRow[] = [];
   for (const i of invoices) {
     if ((i.status !== 'Approved' && i.status !== 'Exported') || covered.has(i.id) || i.approvedAmount == null) continue;

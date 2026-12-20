@@ -10,7 +10,10 @@ const D = 864e5, H = 36e5, now = Date.UTC(2026, 11, 15, 10);
 ok('air: 14 days for damage, 21 for delay, 2 years to sue', limitsFor('air', 'damage', true).noticeDays === 14 && limitsFor('air', 'delay', true).noticeDays === 21 && limitsFor('air', 'damage', true).barDays === 730);
 ok('sea: 3 days notice, 1 year', limitsFor('ocean', 'shortage', true).noticeDays === 3 && limitsFor('ocean', 'shortage', true).barDays === 365);
 ok('international road: 7 days, 21 for delay, 1 year', limitsFor('road', 'damage', true).noticeDays === 7 && limitsFor('road', 'delay', true).noticeDays === 21);
-ok('domestic road has no convention: the figures are marked as assumed', limitsFor('road', 'damage', false).assumed && !limitsFor('ocean', 'damage', true).assumed);
+const domestic = limitsFor('road', 'damage', false, 'IN');
+ok('Indian road damage uses rule 12(6) and section 16, with filing reminder explicitly an assumption', domestic.noticeDays === 0 && domestic.bookingNoticeDays === 180 && domestic.assumed && domestic.source.includes('6 days') && domestic.source.includes('section 16'));
+ok('delay has no confirmed specific notice limit', limitsFor('road', 'delay', false, 'IN').noticeDays === 7 && limitsFor('road', 'delay', false, 'IN').source.includes('no separate'));
+ok('unknown or non-Indian domestic road retains fallback', !limitsFor('road', 'damage', false).indianRoad && !limitsFor('road', 'damage', false, 'US').indianRoad);
 
 const t0 = now - 10 * D;
 const plan: ShipmentPlan = { ref: 'T-9', clientId: 'KES', origin: 'BHW', destination: 'GGN', incoterm: 'DAP', refs: {}, weightKg: 1000, pieces: 2,
@@ -37,11 +40,18 @@ const claim: Claim = { id: 'CL1', shipmentId: 'X', legSeq: 1, partyId: 'DLV', ki
 const step = (id: string, at: number, e: Record<string, unknown>): KernelEvent => ({ ...base('CL1'), id, occurredAt: at, recordedAt: at, claimId: 'CL1', ...e }) as KernelEvent;
 const opened: KernelEvent = { ...base('CL1'), id: 'o', type: 'CLAIM_OPENED', claim, occurredAt: delivered + D, recordedAt: delivered + D };
 let c = projectClaims([...evs, opened], ships).get('CL1')!;
-ok('the clocks start at delivery of the leg', c.startsAt === delivered && c.noticeDue === delivered + 7 * D && c.barDue === delivered + 180 * D && c.status === 'Open');
+ok('the clocks start at delivery of the leg', c.startsAt === delivered && c.noticeDue === delivered && c.barDue === delivered + 180 * D && c.status === 'Open');
 const ck = clockOf(c, now);
-ok('the notice clock runs first, and shows when it is missed', !!ck && ck.which === 'notice' && ck.missed === now > delivered + 7 * D);
+ok('the notice clock runs first, and shows when it is missed', !!ck && ck.which === 'notice' && ck.missed === now > delivered);
 c = projectClaims([...evs, opened, step('n', delivered + 2 * D, { type: 'CLAIM_NOTICE_SENT', ref: 'N-1' })], ships).get('CL1')!;
 ok('after notice, the time bar clock runs', c.status === 'Notice given' && clockOf(c, now)!.which === 'bar' && c.noticeRef === 'N-1');
+ok('missing actual booking date stays unknown', c.bookingNoticeDue == null);
+const booking = { code: 'BOOKED' as const, plannedAt: delivered - 200 * D, act: delivered - 190 * D, locationId: 'BHW' };
+const withBooking = { ...s, legs: s.legs.map(l => ({ ...l, milestones: [booking, ...l.milestones] })) };
+const bookedClaim = projectClaims([opened], new Map([['X', withBooking]])).get('CL1')!;
+ok('section 16 uses actual booking, even if already overdue at handover', bookedClaim.bookingNoticeDue === delivered - 10 * D && bookedClaim.noticeDue === bookedClaim.bookingNoticeDue);
+const contractClaim = projectClaims([{ ...opened, claim: { ...claim, noticeDays: 2, barDays: 30 } } as KernelEvent], new Map([['X', withBooking]])).get('CL1')!;
+ok('contract reminders override while separate booking deadline remains visible', contractClaim.noticeDue === delivered + 2 * D && contractClaim.bookingNoticeDue === bookedClaim.bookingNoticeDue);
 const settled = [...evs, opened, step('n', delivered + 2 * D, { type: 'CLAIM_NOTICE_SENT' }), step('f', delivered + 3 * D, { type: 'CLAIM_FILED', ref: 'C-7' }), step('s', delivered + 6 * D, { type: 'CLAIM_SETTLED', recovered: 36000, ccy: 'INR', note: 'paid' }), step('z', delivered + 7 * D, { type: 'CLAIM_CLOSED', outcome: 'rejected' })];
 const cs = projectClaims(settled, ships);
 c = cs.get('CL1')!;

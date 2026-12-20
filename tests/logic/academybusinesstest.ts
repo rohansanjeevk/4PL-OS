@@ -76,14 +76,14 @@ const sorted = (evs: KernelEvent[]) => [...evs].sort((a, b) => a.recordedAt - b.
   const p = st.payables.find((x) => x.invoiceId === r.facts.invoiceId);
   ok('no-PAN payable: approved, due within a week and at the no-PAN rate', !!p && p.dueAt < NOW + 7 * 24 * H && p.tdsPct === 20 && p.tdsBasis === 'no PAN', JSON.stringify(p));
 }
-// the claim: notice due in about a day
+// the claim: simulated contract follow-up reminder due in about a day
 {
   const r = facts('cc-claims');
   const evs = sorted(r.events.slice(1));
   const ships = project(evs, NOW);
   const c = [...projectClaims(evs, ships).values()].find((x) => x.id === r.facts.claimId);
   const clock = c ? pendingClocks(c, NOW)[0] : undefined;
-  ok('claim: open, notice clock first, 12 to 36 hours left', c?.status === 'Open' && clock?.which === 'notice' && clock.leftH > 12 && clock.leftH < 36, JSON.stringify(clock));
+  ok('claim: open, notice clock first, 12 to 36 hours left', c?.status === 'Open' && c.noticeDays === 7 && c.limits.indianRoad === true && clock?.which === 'notice' && clock.leftH > 12 && clock.leftH < 36, JSON.stringify(clock));
 }
 // the portal request: a valid request, new and waiting for a price
 {
