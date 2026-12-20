@@ -5,6 +5,8 @@ import { sources } from '@/kernel/sources';
 import { DEFAULT_COST, type StepModel } from '@/kernel/twin';
 import { searchSteps, DAYS } from '@/kernel/worstcase';
 import { weatherDef, weatherView } from '@/kernel/weather';
+import { withLearnedDelays } from '@/kernel/learndisruption';
+import { useDisruptionHistory } from './LearnedDelay';
 import { newsDef, projectReviews } from '@/kernel/worldnews';
 import { LOC } from '@/kernel/ref';
 import { STRESS_LIBRARY, busiestCarrier, replaysFromRadar, replaysFromWorld, runStress, type Group, type StressDef, type StressResult } from '@/kernel/stress';
@@ -40,11 +42,27 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
   }, [k.radar, k.canSimulate]);
   const [worst, setWorst] = useState<{ defs: StressDef[]; evaluated: number; candidates: number } | null>(null);
   const [searching, setSearching] = useState(false);
+  // disruption delays learned from history (#464): the library and weather scenarios state their delay basis,
+  // and use a learned delay an admin adopted for that kind, place and month instead of the fixed assumption.
+  // A port strike learns from port congestion recorded at that port (no strike is recorded on a leg); the
+  // monsoon and weather warnings learn from weather recorded on past legs.
+  const { history: delayHistory, adopted: adoptedDelays } = useDisruptionHistory();
+  const library = useMemo(
+    () => STRESS_LIBRARY.map((d) => withLearnedDelays(d, delayHistory, adoptedDelays, { portKind: d.id === 'monsoon' ? 'WEATHER' : 'PORT_CONGESTION', sampleStart: Date.now() + startD * D })),
+    [delayHistory, adoptedDelays, startD],
+  );
   // weather warned ahead (#418): each warning on our lanes, on its own dates, with its delay assumption stated
-  const weather = useMemo(() => weatherView(k.weatherWarnings, sources.lanes.all(), own, Date.now()).map((v) => weatherDef(v, own)).filter((d): d is StressDef => !!d), [k.weatherWarnings, own]);
+  const weather = useMemo(
+    () =>
+      weatherView(k.weatherWarnings, sources.lanes.all(), own, Date.now())
+        .map((v) => weatherDef(v, own))
+        .filter((d): d is StressDef => !!d)
+        .map((d) => withLearnedDelays(d, delayHistory, adoptedDelays, { portKind: 'WEATHER' })),
+    [k.weatherWarnings, own, delayHistory, adoptedDelays],
+  );
   // news a person confirmed on the radar (#538): on its own dates, with the delay they assumed
   const news = useMemo(() => [...projectReviews(k.events).values()].map((r) => newsDef(r, (id) => LOC[id])).filter((d): d is StressDef => !!d), [k.events]);
-  const all = useMemo(() => [...(worst?.defs ?? []), ...STRESS_LIBRARY, ...replays, ...weather, ...news], [worst, replays, weather, news]);
+  const all = useMemo(() => [...(worst?.defs ?? []), ...library, ...replays, ...weather, ...news], [worst, library, replays, weather, news]);
   const partyFor = (d: StressDef) => (d.needsParty ? party[d.id] ?? busiestCarrier(own, d.needsParty) : undefined);
   const inputFor = (d: StressDef) => ({ start: Date.now() + startD * D, party: partyFor(d) });
 
@@ -87,7 +105,7 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
       const defs = out.found.slice(0, 3).map((f) => f.def);
       setWorst({ defs, evaluated: out.evaluated, candidates: out.candidates });
       setSearching(false);
-      run([...defs, ...STRESS_LIBRARY.filter((d) => !d.needsParty && !results[d.id])]);
+      run([...defs, ...library.filter((d) => !d.needsParty && !results[d.id])]);
       if (defs[0]) setSel(defs[0].id);
     };
     setTimeout(tick, 30);
@@ -218,11 +236,11 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
             {worst && worst.defs.length > 0 && (
               <tr>
                 <td colSpan={8} className="border-b border-line bg-panel px-3 pb-1 pt-3 text-[12px] font-semibold">
-                  The library
+                  The library <span className="font-normal text-muted">fixed delay assumptions, or a learned delay an admin adopted for that kind, place and month — select a scenario for its delay basis</span>
                 </td>
               </tr>
             )}
-            {STRESS_LIBRARY.map(row)}
+            {library.map(row)}
             {replays.length > 0 && (
               <tr>
                 <td colSpan={8} className="border-b border-line bg-panel px-3 pb-1 pt-3 text-[12px] font-semibold">
@@ -235,7 +253,7 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
             {weather.length > 0 && (
               <tr>
                 <td colSpan={8} className="border-b border-line bg-panel px-3 pb-1 pt-3 text-[12px] font-semibold">
-                  Weather warned ahead <span className="font-normal text-muted">from the warnings on the radar screen, on their own dates; the delay is an assumption by kind and level</span>
+                  Weather warned ahead <span className="font-normal text-muted">from the warnings on the radar screen, on their own dates; the delay is an assumption by kind and level, or a learned delay an admin adopted — each scenario states which</span>
                 </td>
               </tr>
             )}
