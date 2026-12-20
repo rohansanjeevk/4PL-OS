@@ -326,7 +326,7 @@ export function cardsFor(r: Pick<RfqState, 'title' | 'lanes' | 'bids'>, awards: 
     const id = `rc:${bid.partyId}:${lane.from}:${lane.to}`;
     const prev = cards.get(id);
     out.push({
-      ...(prev ? { charges: prev.charges, demurrage: prev.demurrage, detention: prev.detention, storage: prev.storage } : { charges: [] }),
+      ...(prev ? { charges: prev.charges, demurrage: prev.demurrage, containerTerms: prev.containerTerms, detention: prev.detention, storage: prev.storage } : { charges: [] }),
       id,
       version: (prev?.version ?? 0) + 1,
       partyId: bid.partyId,
