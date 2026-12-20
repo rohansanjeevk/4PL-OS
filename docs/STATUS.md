@@ -388,6 +388,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797753392-d529` | `0e74b45` | 2026-12-20 | Security and privacy pack, AI off per client (#487); tax and accounting beyond India (#559) |
 | `1797751718-002b` | `dec68d2` | 2026-12-20 | Eight-digit duty from the imported tariff (#460), road transit times with no-entry windows (#459) |
 | `1797712104-a8bf` | `09fdeb5` | 2026-12-20 | Recovery findings from eight detectors (#567) |
 | `1797710995-224c` | `06cfb2d` | 2026-12-20 | Operations lessons (#543 part A): the Academy complete with 9 tracks |
