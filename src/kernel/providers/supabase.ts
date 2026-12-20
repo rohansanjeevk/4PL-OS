@@ -13,6 +13,7 @@ import type { ChannelKind, ChannelStatus } from '../alertsettings';
 import { KEY_RE, feedUrl, fromRow, newKeyErrors, type FeedKey } from '../feedkeys';
 import { inviteErrors, readTeamPeople } from '../team';
 import { tenderLinkUrl, type TenderLinkRow } from '../tenderlink';
+import { rateLinkUrl, type RateLinkRow } from '../raterequest';
 import type { HookAttempt, HookKind, WebhookRow } from '../webhooks';
 import { trackingLinkUrl, type LinkBands, type TrackingLinkRow } from '../tracklink';
 import { clearDocCache, idbCache, stamp, type CachedDoc, type DocCache } from './doccache';
@@ -384,6 +385,29 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
         );
       },
       url: (token) => tenderLinkUrl(location.origin + location.pathname.replace(/[^/]*$/, ''), token),
+    },
+    rateLinks: {
+      async create(requestId, partyId, view) {
+        const { data, error } = await sb.rpc('create_rate_request_link', { team, request: requestId, party: partyId, view });
+        if (error) throw new Error(error.message);
+        if (typeof data !== 'string' || !data) throw new Error('No link came back.');
+        return data;
+      },
+      async list(requestId) {
+        const { data, error } = await sb.from('rate_request_links').select('request_id, week, party_id, created_at, expires_at, answered_at').eq('team_id', team).eq('request_id', requestId).order('created_at', { ascending: false });
+        if (error) throw new Error(error.message);
+        return (data ?? []).map(
+          (r): RateLinkRow => ({
+            requestId: r.request_id as string,
+            week: String(r.week),
+            partyId: r.party_id as string,
+            createdAt: Date.parse(r.created_at as string),
+            expiresAt: Date.parse(r.expires_at as string),
+            ...(r.answered_at ? { answeredAt: Date.parse(r.answered_at as string) } : {}),
+          }),
+        );
+      },
+      url: (token) => rateLinkUrl(location.origin + location.pathname.replace(/[^/]*$/, ''), token),
     },
     webhooks: {
       async list() {

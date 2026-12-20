@@ -1,3 +1,4 @@
+import { describe } from '@/kernel/freetime';
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, LOC, PARTY } from '@/kernel/ref';
@@ -39,8 +40,11 @@ export function Dnd() {
   const [show, setShow] = useState<'running' | 'closed'>('running');
   const [busy, setBusy] = useState('');
   const all = k.dnd;
+  const [error, setError] = useState('');
+  const incomplete = all.filter(b => !b.terms.demurrage || !b.terms.detention);
+  const releaseDue = all.filter(b => b.exporting && b.terms.detention && b.terms.origin?.release == null);
   const running = useMemo(() => all.filter((b) => b.demurrage?.running || b.detention?.running), [all]);
-  const closed = useMemo(() => all.filter((b) => !b.demurrage?.running && !b.detention?.running && b.demurrage && b.accruedInr > 0).sort((a, b) => b.accruedInr - a.accruedInr), [all]);
+  const closed = useMemo(() => all.filter((b) => !b.demurrage?.running && !b.detention?.running && b.accruedInr > 0).sort((a, b) => b.accruedInr - a.accruedInr), [all]);
   if (!all.length)
     return (
       <Empty title="No ocean containers yet">
@@ -59,7 +63,7 @@ export function Dnd() {
         <Tile label="Charged so far" value={inr(sum((b) => b.accruedInr))} sub="on clocks still running" tone={sum((b) => b.accruedInr) > 0 ? 'red' : undefined} />
         <Tile label="Next 7 days if nothing moves" value={inr(sum((b) => b.next7Inr))} sub={`${inr(sum((b) => b.perDayNowInr))} a day right now`} />
         <Tile label={`Free time ends within ${WARN_DAYS} days`} value={String(soon)} sub="still avoidable" tone={soon ? 'amber' : undefined} />
-        <Tile label="Already charging" value={String(charging)} sub="every day adds to it" tone={charging ? 'red' : undefined} />
+        <Tile label="Already charging" value={String(charging)} sub="subject to calendar exclusions" tone={charging ? 'red' : undefined} />
       </div>
       {k.workspace === 'sandbox' && <p className="border-b border-line bg-amberbg px-4 py-1.5 text-[12px] text-amber">Sandbox: discharge and pick-up times are simulated, and empty returns are stand-ins set some hours after delivery.</p>}
       <div className="flex flex-wrap items-center gap-3 px-4 pb-1.5 pt-3">
@@ -77,6 +81,30 @@ export function Dnd() {
         </div>
         <span className="text-[12px] text-muted">{show === 'running' ? 'Most avoidable cost first. Days are counted whole and rounded up, the way carriers bill them.' : 'Finished clocks that ended in a charge, largest first.'}</span>
       </div>
+      {incomplete.length > 0 && <details className="px-4 py-2 text-[12px] text-amber">
+        <summary>Missing free time terms on {incomplete.length} routes. Unpriced charges are excluded.</summary>
+        {incomplete.map(b => <div key={b.shipmentId + b.legSeq + b.port}>{b.ref} · {b.carrier} · {b.port} · {b.exporting ? 'export' : 'import'} · No {[!b.terms.demurrage && 'demurrage', !b.terms.detention && 'detention'].filter(Boolean).join(' or ')} terms on file.</div>)}
+      </details>}
+      {releaseDue.map(b => <form key={b.shipmentId + ':' + b.legSeq} className="flex flex-wrap items-center gap-2 px-4 py-2 text-[12px]"
+        onSubmit={async e => {
+          e.preventDefault();
+          const at = Date.parse(String(new FormData(e.currentTarget).get('released')));
+          if (!Number.isFinite(at) || at > Date.now() || (b.received != null && at > b.received)) {
+            setError('Enter the actual release time before receipt at the terminal.');
+            return;
+          }
+          setError('');
+          setBusy(b.shipmentId);
+          try { await k.recordEmptyRelease(b.shipmentId, b.legSeq, at); }
+          catch (err) { setError(String(err)); }
+          finally { setBusy(''); }
+        }}>
+        <label>{b.ref} · {b.port} · Empty release for export detention (your local time)
+          <input required type="datetime-local" name="released" className="mx-2 rounded border border-line bg-raise" />
+        </label>
+        <button className="underline" disabled={!k.canWrite || !!busy}>Record release</button>
+      </form>)}
+      {error && <p className="px-4 text-red" role="alert">{error}</p>}
       {rows.length ? (
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-[13px]">
@@ -96,9 +124,8 @@ export function Dnd() {
             </thead>
             <tbody>
               {rows.slice(0, 200).map((b) => {
-                const t = b.demurrage?.running || !b.detention ? b.terms.demurrage : b.terms.detention!;
                 return (
-                  <tr key={`${b.shipmentId}:${b.legSeq}`} className="hover:bg-raise">
+                  <tr key={`${b.shipmentId}:${b.legSeq}:${b.exporting}`} className="hover:bg-raise">
                     <td className={cell}>
                       <button className="mono font-medium hover:underline" onClick={() => ui.select(b.shipmentId)}>
                         {b.ref}
@@ -106,12 +133,12 @@ export function Dnd() {
                       <div className="text-[12px] text-muted">{CLIENT[b.clientId]?.short ?? b.clientId}</div>
                     </td>
                     <td className={cell}>
-                      {LOC[b.port]?.name ?? b.port}
+                      {LOC[b.port]?.name ?? b.port} · {b.exporting ? 'Export' : 'Import'}
                       <div className="text-[12px] text-muted">{PARTY[b.carrier]?.name ?? b.carrier}</div>
                     </td>
                     <td className={cx(cell, 'tnum text-right')}>{b.units}</td>
                     <td className={cell}>
-                      {PHASE[b.phase]}
+                      {b.exporting ? b.phase === 'collected' ? 'Loaded' : b.received == null ? 'Awaiting receipt' : 'In terminal' : PHASE[b.phase]}
                       {b.returnSimulated && <div className="text-[11.5px] text-muted">simulated return</div>}
                     </td>
                     <td className={cell}>
@@ -119,7 +146,9 @@ export function Dnd() {
                         {b.demurrage && <ClockBar c={b.demurrage} now={k.now} label="Demurrage" />}
                         {b.detention && <ClockBar c={b.detention} now={k.now} label="Detention" />}
                         <div className="text-[11.5px] text-muted">
-                          {t.freeDays} free days, then {t.ccy} {t.perDay} a day per box · {b.terms.source === 'default' ? 'default terms, no rate card for this leg' : 'from the rate card'}
+                          {b.terms.name}
+                          {b.demurrage && <div>{describe(b.demurrage.rate)}</div>}
+                          {b.detention && <div>{describe(b.detention.rate)}</div>}
                           {b.phase === 'out, not returned' && !b.detention && ' · no detention terms on the rate card'}
                         </div>
                       </div>
@@ -134,7 +163,7 @@ export function Dnd() {
                         ) : (
                           <>
                             {b.forecastDemurrageInr > 0 ? <span className="font-medium">{inr(b.forecastDemurrageInr)} demurrage</span> : 'No demurrage'}
-                            <div className="text-[11.5px] text-muted">{b.expectedGateOut ? (b.expectedGateOut < k.now ? 'pick-up is overdue' : `pick-up expected ${day(b.expectedGateOut)}`) : ''}</div>
+                            <div className="text-[11.5px] text-muted">{b.expectedGateOut ? (`${b.exporting ? 'loading' : 'pick-up'} expected ${day(b.expectedGateOut)}`) : ''}</div>
                           </>
                         )}
                       </td>

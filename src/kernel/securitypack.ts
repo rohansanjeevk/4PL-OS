@@ -56,8 +56,8 @@ export const FAMILIES: Record<FamilyId, Family> = {
   audit: { label: 'Carrier invoices, audit and recovery', holds: 'Rate cards, exchange rates, diesel prices, carrier invoices and their lines, approvals, disputes, recovery cases and gainshare terms, supplier GST statements', personal: ['Carrier contact names on invoices'], commercial: true },
   billing: { label: 'Client billing and payments', holds: 'Client rates, invoices and credit notes, GST settings, accounting exports, payment terms and runs, receipts, TDS, carrier tax details, the team’s printed details', personal: ['Carrier PAN (a tax identifier) and bank account details for payment runs'], commercial: true },
   claims: { label: 'Claims', holds: 'Cargo claims: opened, notice sent, filed, settled, closed', personal: ['Contact names in claim notes'], commercial: true },
-  quotes: { label: 'Quotes and lane tenders', holds: 'Lane tenders, bids and awards, quotes drafted and sent, a client’s quote requests and answers', personal: ['Client user ids on portal requests'], commercial: true },
-  terms: { label: 'Agreed terms and targets', holds: 'SLA thresholds, lateness costs, client contracts, on-time and measure targets, emissions targets, electric plans, lane cost assumptions, market figures', personal: [], commercial: true },
+  quotes: { label: 'Quotes and lane tenders', holds: 'Lane tenders, bids and awards, weekly rate requests to transporters and their answers, quotes drafted and sent, a client’s quote requests and answers', personal: ['Client user ids on portal requests'], commercial: true },
+  terms: { label: 'Agreed terms and targets', holds: 'SLA thresholds, lateness costs, client contracts, on-time and measure targets, emissions targets, electric plans, emission factors, lane cost assumptions, market figures', personal: [], commercial: true },
   reference: { label: 'Reference and partner data', holds: 'Clients, carriers, places, lanes, products, partner documents and onboarding steps, suppliers beyond the first tier, carrier scorecards, compliance clearances', personal: ['Partner contact names and emails in master data and documents'], commercial: false },
   sensors: { label: 'Cargo sensors', holds: 'Temperature, humidity and shock readings, and the limits they are judged against', personal: [], commercial: false },
   automation: { label: 'AI, automation and planning', holds: 'Ops plans and decisions, moves ordered alone, reviews, self-written code proposals and promotions, learned arrival models, scenarios, month-end forecasts, limits for acting alone', personal: [], commercial: true },
@@ -69,7 +69,7 @@ export const FAMILIES: Record<FamilyId, Family> = {
 
 /** Every event type in the log, by family. A Record over the union: a new event type does not type-check until it is here. */
 export const EVENT_FAMILY: Record<EventType, FamilyId> = {
-  SHIPMENT_CREATED: 'shipments', MILESTONE: 'shipments', DISRUPTION: 'shipments', SHIPMENT_WATCH: 'shipments', SHIPMENT_REF_SET: 'shipments', CONTAINER_RETURNED: 'shipments', CONTAINER_RELEASED: 'shipments', PIECES_COUNTED: 'shipments', DOC_ATTACHED: 'shipments', DOC_MISMATCH_DECIDED: 'shipments', DOCUMENT_GENERATED: 'shipments', BOOKING_MESSAGE_WRITTEN: 'shipments',
+  SHIPMENT_CREATED: 'shipments', MILESTONE: 'shipments', DISRUPTION: 'shipments', SHIPMENT_WATCH: 'shipments', SHIPMENT_REF_SET: 'shipments', CONTAINER_RETURNED: 'shipments', CONTAINER_EMPTY_RELEASED: 'shipments', CONTAINER_RELEASED: 'shipments', PIECES_COUNTED: 'shipments', DOC_ATTACHED: 'shipments', DOC_MISMATCH_DECIDED: 'shipments', DOCUMENT_GENERATED: 'shipments', BOOKING_MESSAGE_WRITTEN: 'shipments',
   POD_UPLOADED: 'pod', POD_CAPTURED: 'pod',
   EXC_ACK: 'exceptions', EXC_ASSIGN: 'exceptions', EXC_COMMENT: 'exceptions', EXC_RESOLVE: 'exceptions', AI_DRAFT: 'exceptions', PLAYBOOK_STEP: 'exceptions', NOTE_ADDED: 'exceptions', NOTE_EDITED: 'exceptions', NOTE_OPENED: 'exceptions', CLIENT_NOTICE_APPROVED: 'exceptions', CLIENT_NOTICE_SKIPPED: 'exceptions', TARGET_AT_RISK: 'exceptions',
   ORDER_CREATED: 'orders', ORDER_CANCELLED: 'orders', LOAD_PLANNED: 'orders', LOAD_CANCELLED: 'orders', LOAD_EQUIPMENT_SET: 'orders', SECURING_TICKED: 'orders', TENDER_SENT: 'orders', TENDER_RESPONSE: 'orders', TENDER_WITHDRAWN: 'orders', LOAD_BOOKED: 'orders', TRIP_APPROVED: 'orders',
@@ -83,8 +83,8 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   CLIENT_CREDIT_DRAFTED: 'billing', CLIENT_CREDIT_DECIDED: 'billing', CLIENT_RATE_SET: 'billing', CLIENT_INVOICE_DRAFTED: 'billing', CLIENT_INVOICE_DECIDED: 'billing', GST_SETTINGS_SET: 'billing', ACCT_SETTINGS_SET: 'billing', ACCT_EXPORTED: 'billing',
   PAY_TERMS_SET: 'billing', PAYRUN_DRAFTED: 'billing', PAYRUN_DECIDED: 'billing', RECEIPT_RECORDED: 'billing', CARRIER_TAX_SET: 'billing', TDS_RATES_SET: 'billing', TEAM_DETAILS_SET: 'billing',
   CLAIM_OPENED: 'claims', CLAIM_NOTICE_SENT: 'claims', CLAIM_FILED: 'claims', CLAIM_SETTLED: 'claims', CLAIM_CLOSED: 'claims',
-  RFQ_COUNTER_LIMITS_SET: 'quotes', RFQ_OPENED: 'quotes', RFQ_BID: 'quotes', RFQ_BID_WITHDRAWN: 'quotes', RFQ_AWARDED: 'quotes', RFQ_CANCELLED: 'quotes', QUOTE_DRAFTED: 'quotes', QUOTE_SENT: 'quotes', QUOTE_OUTCOME: 'quotes', QUOTE_REQUESTED: 'quotes', QUOTE_ANSWERED: 'quotes',
-  SLA_SET: 'terms', LATENESS_SET: 'terms', CLIENT_CONTRACT_SET: 'terms', CLIENT_TARGET_SET: 'terms', MEASURE_TARGET_SET: 'terms', MEASURE_TARGET_REMOVED: 'terms', EMISSIONS_TARGET_SET: 'terms', ELECTRIC_PLAN_SET: 'terms', LANE_COST_ASSUMPTIONS_SET: 'terms', LANE_COST_ASSUMPTIONS_CLEARED: 'terms',
+  RFQ_COUNTER_LIMITS_SET: 'quotes', RFQ_OPENED: 'quotes', RFQ_BID: 'quotes', RFQ_BID_WITHDRAWN: 'quotes', RFQ_AWARDED: 'quotes', RFQ_CANCELLED: 'quotes', QUOTE_DRAFTED: 'quotes', QUOTE_SENT: 'quotes', QUOTE_OUTCOME: 'quotes', QUOTE_REQUESTED: 'quotes', QUOTE_ANSWERED: 'quotes', RATE_REQUEST_SET: 'quotes', RATE_QUOTE_RECEIVED: 'quotes',
+  SLA_SET: 'terms', LATENESS_SET: 'terms', CLIENT_CONTRACT_SET: 'terms', CLIENT_TARGET_SET: 'terms', MEASURE_TARGET_SET: 'terms', MEASURE_TARGET_REMOVED: 'terms', EMISSIONS_TARGET_SET: 'terms', ELECTRIC_PLAN_SET: 'terms', EMISSION_FACTOR_SET: 'terms', LANE_COST_ASSUMPTIONS_SET: 'terms', LANE_COST_ASSUMPTIONS_CLEARED: 'terms',
   MARKET_INDEX_ENTERED: 'terms', MARKET_INDEX_REMOVED: 'terms', MARKET_FIGURES_IMPORTED: 'terms', MARKET_SETTINGS_SET: 'terms', MONTH_FORECAST_KEPT: 'automation',
   REF_CLIENT_SET: 'reference', REF_PARTY_SET: 'reference', REF_LOCATION_SET: 'reference', REF_LANE_SET: 'reference', PRODUCT_SET: 'reference', PRODUCTS_IMPORTED: 'reference', PRODUCT_CATEGORY_SET: 'reference',
   PARTNER_DOC_SET: 'reference', PARTNER_DOC_REMOVED: 'reference', PARTNER_STEP_SET: 'reference', SUPPLIER_NAMED: 'reference', CARRIER_BLOCK_LIFTED: 'reference', SUPPLIER_NODE_SET: 'reference', SUPPLIER_LINK_SET: 'reference', SUPPLY_DISRUPTION_SET: 'reference', CARRIER_SCORECARD_IMPORTED: 'reference', COMPLIANCE_CLEARED: 'reference',
@@ -145,6 +145,7 @@ export const TABLES: Record<string, TableRow> = {
   'public.pod_links': { holds: 'Delivery links; token stored only as SHA-256', personal: 'Maker’s user id', read: 'Members of the team' },
   'public.tender_links': { holds: 'Carrier tender links; token stored only as SHA-256', personal: 'Maker’s user id; driver phone and vehicle number in an answer', read: 'Members of the team' },
   'public.tracking_links': { holds: 'Consignee tracking links; token stored only as SHA-256', personal: 'Maker’s user id', read: 'Members of the team; that client’s portal users' },
+  'public.rate_request_links': { holds: 'Weekly rate request links to transporters; token stored only as SHA-256', personal: 'Maker’s user id', read: 'Members of the team' },
   'public.feed_keys': { holds: 'Power BI feed keys, hash only', personal: 'Maker’s user id', read: 'Nobody signed in directly; admins list them through a function' },
   'public.sensor_keys': { holds: 'Sensor ingest keys, hash only', personal: 'Maker’s user id', read: 'Nobody signed in directly; admins through a function' },
   'public.sensor_devices': { holds: 'Devices linked to shipments', personal: '–', read: 'Members of the team' },
@@ -305,7 +306,7 @@ export function packMarkdown(opts: PackOptions = {}): string {
   out.push('', '## 6. Access control', '');
   out.push('- Roles: viewer (reads), contributor (runs the day), admin (changes agreed terms, approves money, manages people). The app refuses an event the writer’s role does not allow; the database refuses the admin-only types listed in `admin_event_types`. Newer admin-only types are enforced in the app until their migration lands (#487).');
   out.push('- Sign-up is off: an admin invites people. The last admin cannot be removed. Every change to the team’s people is an event in its log.');
-  out.push('- Client users read only their client’s allowlisted copy. Links for people without an account (approve, delivery, tender, tracking) carry a 32-byte random token, stored only as a SHA-256 hash, after the # in the address, with an expiry.');
+  out.push('- Client users read only their client’s allowlisted copy. Links for people without an account (approve, delivery, tender, tracking, rate request) carry a 32-byte random token, stored only as a SHA-256 hash, after the # in the address, with an expiry.');
   out.push('- Sign-in is by emailed link. Single sign-on and multi-factor sign-in are planned (#108).');
   out.push('- Anything that contacts a client, and anything that spends money above an admin-set limit that starts at zero, needs a person’s approval, enforced in code.');
 

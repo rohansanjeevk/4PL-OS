@@ -65,6 +65,11 @@ export const ADMIN_ONLY = new Set<string>([
   'STRATEGY_ADOPTED',
   'STOCK_PLAN_SET', // how stock moves are weighed, the cover settings and cross-border transfers (#421)
   'PRODUCT_CATEGORY_SET', // the guessed density and package for a type of goods (#462)
+  'RATE_REQUEST_SET', // a weekly rate request to transporters: lanes, trucks, who is asked (#406)
+  // a reviewer publishes, sets aside or withdraws a playbook drawn from experience (#547, database rule #555)
+  'PLAYBOOK_DRAFT_PUBLISHED',
+  'PLAYBOOK_DRAFT_SET_ASIDE',
+  'PLAYBOOK_WITHDRAWN',
   // the team's people (#377): written by the database when an admin changes them, never by the page
   'TEAM_MEMBER_SET',
   'TEAM_MEMBER_REMOVED',
@@ -80,6 +85,7 @@ export const ADMIN_ONLY = new Set<string>([
  * kernel but not yet by the database. Keep this list short and name the issue that carries the migration.
  */
 export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
+  'EMISSION_FACTOR_SET', // standalone only; shared backend enforcement remains with code session (#463)
   'DATA_SHARING_SET', // the data-sharing agreement (#545); the migration comes with the pooled data store (#546)
   'CLIENT_AI_SET', // AI off for a client or every client (#487); the migration is listed for the code session on #487
 ]);

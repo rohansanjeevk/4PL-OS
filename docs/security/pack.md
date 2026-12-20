@@ -22,11 +22,11 @@ Generated from the code (`src/kernel/securitypack.ts`): the event list, the role
 
 ## 1. Data map
 
-Everything the product stores is an event in one append-only log. There are 214 event types in 17 families. "Writer" is the least role that may write the type; "Client portal" says whether a client’s users can read a copy (rebuilt from named fields, so costs, rates, margin, notes and people never reach it).
+Everything the product stores is an event in one append-only log. There are 218 event types in 17 families. "Writer" is the least role that may write the type; "Client portal" says whether a client’s users can read a copy (rebuilt from named fields, so costs, rates, margin, notes and people never reach it).
 
 | Family | What it holds | Personal data | Commercial (internal only) | Types | Admin-only types | Client portal reads |
 |---|---|---|---|---|---|---|
-| Shipments and milestones | Shipment plans, legs, places, references, planned, estimated and actual times, delays, watches, container returns and releases, piece counts | Consignee and contact names where a plan or reference carries them | No | 12 | 0 | SHIPMENT_CREATED, MILESTONE |
+| Shipments and milestones | Shipment plans, legs, places, references, planned, estimated and actual times, delays, watches, container returns and releases, piece counts | Consignee and contact names where a plan or reference carries them | No | 13 | 0 | SHIPMENT_CREATED, MILESTONE |
 | Proof of delivery | The delivery flag, and what a driver sent from a delivery link: file paths of the photo and signature with their SHA-256, the receiver’s name, capture times, the phone’s location only if the driver allowed it | Receiver’s name and signature (file path only; the file is in the private pod bucket); Driver phone location, only when shared | No | 2 | 0 | POD_UPLOADED |
 | Exceptions, notes and client updates | Exception acknowledgements, assignments, comments and resolutions, checklist ticks, notes, escalation drafts, client updates approved or skipped | Free text that may name people; User ids of assignees and authors | No | 12 | 0 | CLIENT_NOTICE_APPROVED |
 | Orders, loads, tenders and trips | Orders, loads, equipment, load tenders and replies, bookings, trips, dock bookings, returns, handling instructions, shared loads, carrier allocations | Driver phone number and vehicle number in a tender reply | Yes | 32 | 5 | None |
@@ -34,14 +34,14 @@ Everything the product stores is an event in one append-only log. There are 214 
 | Carrier invoices, audit and recovery | Rate cards, exchange rates, diesel prices, carrier invoices and their lines, approvals, disputes, recovery cases and gainshare terms, supplier GST statements | Carrier contact names on invoices | Yes | 18 | 5 | None |
 | Client billing and payments | Client rates, invoices and credit notes, GST settings, accounting exports, payment terms and runs, receipts, TDS, carrier tax details, the team’s printed details | Carrier PAN (a tax identifier) and bank account details for payment runs | Yes | 15 | 10 | None |
 | Claims | Cargo claims: opened, notice sent, filed, settled, closed | Contact names in claim notes | Yes | 5 | 1 | None |
-| Quotes and lane tenders | Lane tenders, bids and awards, quotes drafted and sent, a client’s quote requests and answers | Client user ids on portal requests | Yes | 11 | 3 | QUOTE_SENT, QUOTE_OUTCOME, QUOTE_REQUESTED, QUOTE_ANSWERED |
-| Agreed terms and targets | SLA thresholds, lateness costs, client contracts, on-time and measure targets, emissions targets, electric plans, lane cost assumptions, market figures | None by design | Yes | 14 | 9 | None |
+| Quotes and lane tenders | Lane tenders, bids and awards, weekly rate requests to transporters and their answers, quotes drafted and sent, a client’s quote requests and answers | Client user ids on portal requests | Yes | 13 | 4 | QUOTE_SENT, QUOTE_OUTCOME, QUOTE_REQUESTED, QUOTE_ANSWERED |
+| Agreed terms and targets | SLA thresholds, lateness costs, client contracts, on-time and measure targets, emissions targets, electric plans, emission factors, lane cost assumptions, market figures | None by design | Yes | 15 | 10 | None |
 | AI, automation and planning | Ops plans and decisions, moves ordered alone, reviews, self-written code proposals and promotions, learned arrival models, scenarios, month-end forecasts, limits for acting alone | None by design | Yes | 24 | 5 | None |
 | Reference and partner data | Clients, carriers, places, lanes, products, partner documents and onboarding steps, suppliers beyond the first tier, carrier scorecards, compliance clearances | Partner contact names and emails in master data and documents | No | 17 | 7 | None |
 | Cargo sensors | Temperature, humidity and shock readings, and the limits they are judged against | None by design | No | 2 | 0 | None |
 | Radar, news and weather | World events the radar raised, news signals and reviews, weather warnings | None by design | No | 8 | 0 | None |
 | People, access and privacy settings | Team members and roles, client users, invitations, webhook pauses, the data-sharing agreement, AI switched off for a client | User ids; Invitee email addresses | No | 9 | 9 | None |
-| Personal workspace and learning | Saved views, boards, saved queries, shift handovers, Academy progress, the chosen role for tours, playbooks learned from handled cases and the opt-out | User ids; Names of colleagues credited on a playbook unless they opted out | No | 17 | 0 | None |
+| Personal workspace and learning | Saved views, boards, saved queries, shift handovers, Academy progress, the chosen role for tours, playbooks learned from handled cases and the opt-out | User ids; Names of colleagues credited on a playbook unless they opted out | No | 17 | 3 | None |
 | Log integrity | Hash-chain seals over each shipment’s events | None by design | No | 1 | 0 | None |
 
 ### Every event type
@@ -54,6 +54,7 @@ Everything the product stores is an event in one append-only log. There are 214 
 | `SHIPMENT_WATCH` | Shipments and milestones | Contributor | No |
 | `SHIPMENT_REF_SET` | Shipments and milestones | Contributor | No |
 | `CONTAINER_RETURNED` | Shipments and milestones | Contributor | No |
+| `CONTAINER_EMPTY_RELEASED` | Shipments and milestones | Contributor | No |
 | `CONTAINER_RELEASED` | Shipments and milestones | Contributor | No |
 | `PIECES_COUNTED` | Shipments and milestones | Contributor | No |
 | `DOC_ATTACHED` | Shipments and milestones | Contributor | No |
@@ -170,6 +171,8 @@ Everything the product stores is an event in one append-only log. There are 214 
 | `QUOTE_OUTCOME` | Quotes and lane tenders | Contributor | Yes (allowlisted copy) |
 | `QUOTE_REQUESTED` | Quotes and lane tenders | Contributor | Yes (allowlisted copy) |
 | `QUOTE_ANSWERED` | Quotes and lane tenders | Contributor | Yes (allowlisted copy) |
+| `RATE_REQUEST_SET` | Quotes and lane tenders | Admin | No |
+| `RATE_QUOTE_RECEIVED` | Quotes and lane tenders | Contributor | No |
 | `SLA_SET` | Agreed terms and targets | Admin | No |
 | `LATENESS_SET` | Agreed terms and targets | Admin | No |
 | `CLIENT_CONTRACT_SET` | Agreed terms and targets | Admin | No |
@@ -178,6 +181,7 @@ Everything the product stores is an event in one append-only log. There are 214 
 | `MEASURE_TARGET_REMOVED` | Agreed terms and targets | Admin | No |
 | `EMISSIONS_TARGET_SET` | Agreed terms and targets | Admin | No |
 | `ELECTRIC_PLAN_SET` | Agreed terms and targets | Admin | No |
+| `EMISSION_FACTOR_SET` | Agreed terms and targets | Admin | No |
 | `LANE_COST_ASSUMPTIONS_SET` | Agreed terms and targets | Contributor | No |
 | `LANE_COST_ASSUMPTIONS_CLEARED` | Agreed terms and targets | Contributor | No |
 | `MARKET_INDEX_ENTERED` | Agreed terms and targets | Contributor | No |
@@ -257,9 +261,9 @@ Everything the product stores is an event in one append-only log. There are 214 
 | `LESSON_STEP_DONE` | Personal workspace and learning | Contributor | No |
 | `LESSON_COMPLETED` | Personal workspace and learning | Contributor | No |
 | `TOUR_ROLE_SET` | Personal workspace and learning | Contributor | No |
-| `PLAYBOOK_DRAFT_PUBLISHED` | Personal workspace and learning | Contributor | No |
-| `PLAYBOOK_DRAFT_SET_ASIDE` | Personal workspace and learning | Contributor | No |
-| `PLAYBOOK_WITHDRAWN` | Personal workspace and learning | Contributor | No |
+| `PLAYBOOK_DRAFT_PUBLISHED` | Personal workspace and learning | Admin | No |
+| `PLAYBOOK_DRAFT_SET_ASIDE` | Personal workspace and learning | Admin | No |
+| `PLAYBOOK_WITHDRAWN` | Personal workspace and learning | Admin | No |
 | `KNOWHOW_OPT_OUT` | Personal workspace and learning | Contributor | No |
 | `CHAIN_SEALED` | Log integrity | Contributor | No |
 
@@ -300,6 +304,7 @@ Standalone (the product a customer uses): Supabase, with row-level security on e
 | `public.pod_links` | Delivery links; token stored only as SHA-256 | Maker’s user id | Members of the team |
 | `public.tender_links` | Carrier tender links; token stored only as SHA-256 | Maker’s user id; driver phone and vehicle number in an answer | Members of the team |
 | `public.tracking_links` | Consignee tracking links; token stored only as SHA-256 | Maker’s user id | Members of the team; that client’s portal users |
+| `public.rate_request_links` | Weekly rate request links to transporters; token stored only as SHA-256 | Maker’s user id | Members of the team |
 | `public.feed_keys` | Power BI feed keys, hash only | Maker’s user id | Nobody signed in directly; admins list them through a function |
 | `public.sensor_keys` | Sensor ingest keys, hash only | Maker’s user id | Nobody signed in directly; admins through a function |
 | `public.sensor_devices` | Devices linked to shipments | – | Members of the team |
@@ -352,7 +357,7 @@ Built so far: the guard in the browser app, tested in `tests/logic/aiofftest.ts`
 
 - Roles: viewer (reads), contributor (runs the day), admin (changes agreed terms, approves money, manages people). The app refuses an event the writer’s role does not allow; the database refuses the admin-only types listed in `admin_event_types`. Newer admin-only types are enforced in the app until their migration lands (#487).
 - Sign-up is off: an admin invites people. The last admin cannot be removed. Every change to the team’s people is an event in its log.
-- Client users read only their client’s allowlisted copy. Links for people without an account (approve, delivery, tender, tracking) carry a 32-byte random token, stored only as a SHA-256 hash, after the # in the address, with an expiry.
+- Client users read only their client’s allowlisted copy. Links for people without an account (approve, delivery, tender, tracking, rate request) carry a 32-byte random token, stored only as a SHA-256 hash, after the # in the address, with an expiry.
 - Sign-in is by emailed link. Single sign-on and multi-factor sign-in are planned (#108).
 - Anything that contacts a client, and anything that spends money above an admin-set limit that starts at zero, needs a person’s approval, enforced in code.
 

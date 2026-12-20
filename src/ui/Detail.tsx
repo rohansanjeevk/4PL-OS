@@ -202,15 +202,15 @@ function Timeline({ s, now, canRecord }: { s: ShipmentState; now: number; canRec
   const [val, setVal] = useState('');
   const [pod, setPod] = useState(true);
   const [busy, setBusy] = useState(false);
-  const co2 = useMemo(() => shipmentCo2(s), [s]);
+  const co2 = useMemo(() => shipmentCo2(s), [s, k.events]);
   const localInput = (t: number, tz: string) => {
     const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(t).map((x) => [x.type, x.value]));
     return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
   };
   return (
     <div className="px-4 py-3">
-      <div className="mb-3 flex flex-wrap items-baseline gap-x-2 rounded-[4px] border border-line bg-panel px-3 py-1.5 text-[12.5px]" title="Tonne-km x well-to-wheel intensity per leg, plus hub handling. Indicative factors.">
-        <span className="text-muted">Carbon</span>
+      <div className="mb-3 flex flex-wrap items-baseline gap-x-2 rounded-[4px] border border-line bg-panel px-3 py-1.5 text-[12.5px]" title="Tonne-km x well-to-wheel intensity per leg, plus hub handling. Current estimates.">
+        <span className="text-muted">Carbon estimate</span>
         <span className="tnum font-semibold">{fmtKg(co2.kg)} CO2e</span>
         <span className="tnum text-muted">
           · {co2.tkm.toLocaleString('en-IN')} tonne-km · {co2.intensity} g per tonne-km
@@ -239,6 +239,7 @@ function Timeline({ s, now, canRecord }: { s: ShipmentState; now: number; canRec
                   · {fmtKg(lc.kg)} CO2e{lc.km ? ` over ${lc.km.toLocaleString('en-IN')} km` : ''}{lc.seaSource ? ` (${SEA_SOURCE_LABEL[lc.seaSource]})` : ''}
                 </span>
               )}
+              {lc?.factor && <div>Estimated · {lc.factor.grams.toLocaleString('en-IN', { maximumFractionDigits: 6 })} g CO2e per tonne-km · {lc.factor.label}</div>}
               {det.length > 0 && (
                 <span className="mono">
                   {' '}
