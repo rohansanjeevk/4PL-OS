@@ -300,23 +300,28 @@ class MinHeap {
   }
 }
 
-/** Road km between every pair of points, one search per point, choosing routes as roadRoute does. A pair that cannot
- * be routed (off the network, or networks that do not join) is null, for the caller to estimate. */
-export function roadMatrix(g: RoadGraph, points: { lat: number; lon: number }[]): (number | null)[][] {
+/** Road km between every pair of points, with the km on each class of road (#459, for the transit estimate),
+ * one search per point, choosing routes as roadRoute does. A pair that cannot be routed (off the network, or
+ * networks that do not join) is null, for the caller to estimate; the snapped ends are in "estimated". */
+export function roadMatrixRoutes(g: RoadGraph, points: { lat: number; lon: number }[]): ({ km: number; byClass: RoadRoute['byClass'] } | null)[][] {
   const snaps = points.map((p) => nearestJunction(g, p));
   const n = g.lat.length;
-  const out = points.map(() => points.map(() => null as number | null));
+  const out: ({ km: number; byClass: RoadRoute['byClass'] } | null)[][] = points.map(() => points.map(() => null));
   const targetsAt = new Map<number, number[]>();
   snaps.forEach((s, i) => s && targetsAt.set(s.n, [...(targetsAt.get(s.n) ?? []), i]));
   const cost = new Float64Array(n),
     metres = new Float64Array(n),
-    seen = new Uint8Array(n);
+    seen = new Uint8Array(n),
+    prevNode = new Int32Array(n),
+    prevEdge = new Int32Array(n);
   for (let i = 0; i < points.length; i++) {
-    out[i][i] = 0;
+    out[i][i] = { km: 0, byClass: {} };
     const si = snaps[i];
     if (!si) continue;
     cost.fill(Infinity);
     seen.fill(0);
+    prevNode.fill(-1);
+    prevEdge.fill(-1);
     cost[si.n] = 0;
     metres[si.n] = 0;
     let left = targetsAt.size;
@@ -329,7 +334,17 @@ export function roadMatrix(g: RoadGraph, points: { lat: number; lon: number }[])
       const here = targetsAt.get(k);
       if (here) {
         left--;
-        for (const j of here) if (j !== i) out[i][j] = metres[k] / 1000 + (si.km + snaps[j]!.km) * ROAD_FACTOR;
+        for (const j of here) {
+          if (j === i) continue;
+          const byClass: RoadRoute['byClass'] = {};
+          for (let x = k; x !== si.n && prevEdge[x] >= 0; x = prevNode[x]) {
+            const c = CLASS_NAMES[g.cls[prevEdge[x]]] ?? 'secondary';
+            byClass[c] = (byClass[c] ?? 0) + g.metres[prevEdge[x]] / 1000;
+          }
+          const ends = (si.km + snaps[j]!.km) * ROAD_FACTOR;
+          if (ends > 0) byClass.estimated = ends;
+          out[i][j] = { km: metres[k] / 1000 + ends, byClass };
+        }
       }
       for (let p = g.off[k]; p < g.off[k + 1]; p++) {
         const m = g.nbr[p];
@@ -337,12 +352,19 @@ export function roadMatrix(g: RoadGraph, points: { lat: number; lon: number }[])
         if (c < cost[m]) {
           cost[m] = c;
           metres[m] = metres[k] + g.metres[p];
+          prevNode[m] = k;
+          prevEdge[m] = p;
           heap.push(c, m);
         }
       }
     }
   }
   return out;
+}
+
+/** Road km between every pair of points: roadMatrixRoutes without the classes. */
+export function roadMatrix(g: RoadGraph, points: { lat: number; lon: number }[]): (number | null)[][] {
+  return roadMatrixRoutes(g, points).map((row) => row.map((x) => x?.km ?? null));
 }
 
 const loading = new Map<string, Promise<RoadGraph | null>>();

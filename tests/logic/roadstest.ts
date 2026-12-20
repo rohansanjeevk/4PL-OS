@@ -5,7 +5,7 @@ import { gunzipSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
 import { buildGraph } from '../../scripts/gen-roads.mjs';
 import { encodeRoads } from '../../scripts/roads-format.mjs';
-import { decodeRoads, roadRoute, straightKm, ROAD_FACTOR } from '../../src/kernel/roads';
+import { decodeRoads, roadMatrix, roadMatrixRoutes, roadRoute, straightKm, ROAD_FACTOR } from '../../src/kernel/roads';
 
 // a cross of two roads meeting at (19.0, 73.0), a branch, and a separate short road far away
 const line = (hw: string, ...pts: [number, number][]) => ({ geometry: { type: 'LineString', coordinates: pts.map(([la, lo]) => [lo, la] as [number, number]) }, properties: { highway: hw } });
@@ -59,6 +59,9 @@ ok('a place off the road is snapped with the end estimated', nearEnd.routed && (
 const far = roadRoute(g, { lat: 25, lon: 80 }, east);
 ok('far from any road: straight line × 1.3', !far.routed && Math.abs(far.km - straightKm({ lat: 25, lon: 80 }, east) * ROAD_FACTOR) < 1e-6 && /more than 25 km/.test(far.note));
 ok('no network: straight line × 1.3', !roadRoute(null, west, east).routed);
+const matrix = roadMatrixRoutes(g, [west, east, south]);
+ok('the matrix carries km by class for the transit estimate (#459)', Math.abs((matrix[0][1]?.byClass.trunk ?? 0) - (matrix[0][1]?.km ?? -1)) < 0.01 && (matrix[0][2]?.byClass.primary ?? 0) > 40);
+ok('the plain matrix is the same km without the classes', roadMatrix(g, [west, east])[0][1] === matrix[0][1]?.km);
 const split = decodeRoads(encodeRoads(twoPieces.nodes, twoPieces.edges, {}));
 ok('separate networks do not join', !roadRoute(split, west, { lat: 10.0, lon: 77.0 }).routed);
 

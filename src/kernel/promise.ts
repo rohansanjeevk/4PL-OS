@@ -8,6 +8,10 @@ import { runTwin, type CostModel, type StepModel, type TwinShip } from './twin';
 import { candidatesFor, type Candidate } from './mitigate';
 import type { Incident } from './radar';
 import { wilson } from './metrics';
+import { estimateRoadTransit, type RoadTransitEstimate, type RoadTransitState } from './roadtransit';
+import { ROAD_KM } from './roadkm.gen';
+import { LOC } from './ref';
+import { straightKm, ROAD_FACTOR } from './roads';
 
 const H = 36e5,
   D = 864e5;
@@ -107,4 +111,59 @@ export function checkPromises(then: ShipmentState[], nowById: Map<string, Shipme
   const inR = rows.filter((r) => r.actual >= r.f.range80[0] && r.actual <= r.f.range80[1]).length;
   const [lo, hi] = wilson(inR, rows.length);
   return { asOfDaysAgo: daysAgo, n: rows.length, held, range80: { p: 0.8, n: rows.length, met: inR, rate: rows.length ? inR / rows.length : NaN, lo, hi } };
+}
+
+export interface RoadLegEstimate {
+  from: string;
+  to: string;
+  estimate: RoadTransitEstimate;
+}
+/**
+ * The road transit estimate (#459) for a shipment's road legs still to run, as a check beside the twin's
+ * promise dates: driving, stops, night rest and waiting for a no-entry window on record, in parts, with its
+ * range. It is shown beside the twin's forecast and never added to it (rule 10): the twin learns from
+ * delivered history, which already includes typical waits, so adding the two would count a wait twice.
+ * A leg already under way is estimated over the share of its planned time still to run, from now; the vehicle
+ * size is taken from the load's weight, so a bigger truck may wait where this estimate does not. Road km are
+ * the routed km on record where there are any, else the straight line × 1.3 at the estimated-class speed
+ * (the km on record carry no class split).
+ */
+export function roadEstimateForShipment(s: ShipmentState, st: RoadTransitState, now: number): { legs: RoadLegEstimate[]; arriveAt: number; waitH: number } | null {
+  const legs: RoadLegEstimate[] = [];
+  let depart = now;
+  let sinceStopH = 0,
+    sinceNightH = 0;
+  for (const leg of s.legs) {
+    if (leg.mode !== 'road') continue;
+    const first = leg.milestones[0],
+      last = leg.milestones[leg.milestones.length - 1];
+    if (!first || !last || last.act != null) continue;
+    const a = LOC[leg.from],
+      b = LOC[leg.to];
+    if (!a || !b) continue;
+    let km = ROAD_KM[leg.from < leg.to ? `${leg.from}|${leg.to}` : `${leg.to}|${leg.from}`] ?? straightKm(a, b) * ROAD_FACTOR;
+    const plannedStart = first.est ?? first.plannedAt;
+    if (first.act != null && last.plannedAt > first.plannedAt) {
+      // already driving: the share of the leg's planned time still to run, over the same share of its km
+      km *= Math.max(0, Math.min(1, (last.plannedAt - now) / (last.plannedAt - first.plannedAt)));
+    }
+    depart = Math.max(depart, first.act != null ? now : plannedStart);
+    const estimate = estimateRoadTransit({
+      departAt: depart,
+      km,
+      settings: st.settings,
+      settingsAreDefaults: !st.setBy,
+      placeId: leg.to,
+      windows: [...st.windows.values()],
+      vehicleKg: s.plan.weightKg,
+      sinceStopH,
+      sinceNightH,
+    });
+    sinceStopH = estimate.endState.sinceStopH;
+    sinceNightH = estimate.endState.sinceNightH;
+    legs.push({ from: leg.from, to: leg.to, estimate });
+    depart = estimate.arriveAt;
+  }
+  if (!legs.length) return null;
+  return { legs, arriveAt: legs[legs.length - 1].estimate.arriveAt, waitH: legs.reduce((a, l) => a + l.estimate.waitH, 0) };
 }

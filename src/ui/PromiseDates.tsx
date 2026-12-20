@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { runTwin } from '@/kernel/twin';
-import { forecastOf, tighter, type Forecast, type Option } from '@/kernel/promise';
+import { forecastOf, roadEstimateForShipment, tighter, type Forecast, type Option } from '@/kernel/promise';
+import { roadTransitOf } from '@/kernel/roadtransit';
+import { LOC } from '@/kernel/ref';
 import type { ShipmentState } from '@/kernel/types';
 import { LEVER } from '@/kernel/mitigate';
 import { useTwinModel, lastPromiseCheck, runPromiseCheck, DAYS_BACK } from './twinModel';
@@ -25,6 +27,7 @@ export function PromiseDates({ s }: { s: ShipmentState }) {
     return r.ships[0] ? forecastOf(r.ships[0]) : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [model, s.id, s.lastEventAt, s.actualDelivery]);
+  const road = useMemo(() => (s.actualDelivery ? null : roadEstimateForShipment(s, roadTransitOf(k.events), k.now)), [s, k.events, k.now]);
   if (s.actualDelivery) return null;
   const check = lastPromiseCheck(k);
   return (
@@ -124,6 +127,21 @@ export function PromiseDates({ s }: { s: ShipmentState }) {
             )}
           </div>
         </>
+      )}
+      {road && (
+        <div className="mt-2 text-[12px] text-muted" data-testid="road-transit-estimate">
+          Road transit estimate for the road leg{road.legs.length === 1 ? '' : 's'} still to run (an estimate in parts, shown beside the twin's forecast and not added to it):{' '}
+          {road.legs.map((l, i) => (
+            <span key={i}>
+              {i > 0 ? '; ' : ''}
+              {LOC[l.from]?.name ?? l.from} to {LOC[l.to]?.name ?? l.to}: driving {Math.round(l.estimate.drivingH * 10) / 10} h, stops {Math.round(l.estimate.stopH * 10) / 10} h, night rest{' '}
+              {Math.round(l.estimate.nightRestH * 10) / 10} h
+              {l.estimate.waitH > 0 ? `, waiting ${Math.round(l.estimate.waitH * 10) / 10} h for the entry window at ${LOC[l.to]?.name ?? l.to} (reaches ${when(l.estimate.reachAt)})` : ', no entry-window wait on record'}, arriving{' '}
+              {when(l.estimate.arriveAt)} (range {when(l.estimate.rangeArriveAt[0])} to {when(l.estimate.rangeArriveAt[1])})
+            </span>
+          ))}
+          . {road.legs[0].estimate.assumptions[0]} {road.legs[road.legs.length - 1].estimate.assumptions[2]}
+        </div>
       )}
     </section>
   );

@@ -13,6 +13,11 @@ test('a day of road orders is planned on fewer trucks, and an approved trip beco
   await main.getByRole('button', { name: 'Trips', exact: true }).click();
   const view = main.getByLabel('Trip planning');
   await expect(view).toContainText('Nothing is booked until a person approves a trip');
+  // road transit figures and no-entry windows (#459): estimates in parts, windows never presented as current law
+  await expect(view.getByTestId('road-transit-panel')).toContainText('not a statement of current law');
+  await view.getByRole('button', { name: /Road transit figures and city no-entry windows/ }).click();
+  await expect(view.getByLabel('Motorway speed km/h')).toBeVisible();
+  await expect(view.getByRole('button', { name: 'Add sample windows (sandbox)' })).toBeVisible();
   // pick the busiest site and client: try each client until a day has two or more orders
   const plan = view.getByRole('button', { name: /^Plan trips for \d+ orders?$/ });
   await expect(plan).toBeVisible();
@@ -26,7 +31,9 @@ test('a day of road orders is planned on fewer trucks, and an approved trip beco
   await expect(summary).toContainText(/\d+ trucks? instead of \d+/, { timeout: 60_000 });
   const m = /(\d+) trucks? instead of (\d+)/.exec((await summary.textContent()) ?? '')!;
   expect(Number(m[1])).toBeLessThanOrEqual(Number(m[2]));
+  await expect(view.getByTestId('trip-transit-note')).toContainText('Driving times are estimates (not measured times)');
   const trip = view.getByTestId('trip').first();
+  await expect(trip.getByTestId('trip-transit-parts')).toContainText('estimate: driving');
   await expect(trip).toContainText('Load last stop first');
   await expect(trip.getByRole('button', { name: 'Print trip sheet' })).toBeVisible();
   await trip.getByRole('button', { name: 'Approve as a load' }).click();

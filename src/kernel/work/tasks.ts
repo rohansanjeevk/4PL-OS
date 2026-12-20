@@ -7,7 +7,8 @@ import { runAutomated } from '../flowsim';
 import { compareAutomated, outageBase, outageOne } from '../flowwhatif';
 import { optimiseNetwork } from '../optimise';
 import { planTrips, type TripOrder, type TripPoint, type TripSettings } from '../trips';
-import { roadMatrix, roadsFor } from '../roads';
+import { roadMatrixRoutes, roadsFor } from '../roads';
+import type { ByClassKm } from '../roadtransit';
 
 export const TASKS = {
   /** the staffed warehouse twin: a day, RUNS seeds */
@@ -28,8 +29,8 @@ export const TASKS = {
     const { graph: g, region } = at0 ? await roadsFor(at0) : { graph: null, region: null };
     if (!g) return planTrips(origin, orders, points, settings, undefined, undefined, undefined, region ? `Road km estimated as straight line × 1.3: the ${region.name} road network is not built yet` : undefined);
     const ids = [...new Set([origin, ...orders.map((o) => o.destination)])].filter((id) => points.some((p) => p.id === id));
-    const m = roadMatrix(g, ids.map((id) => points.find((p) => p.id === id)!));
-    const km: Record<string, number> = {};
+    const m = roadMatrixRoutes(g, ids.map((id) => points.find((p) => p.id === id)!));
+    const km: Record<string, { km: number; byClass?: ByClassKm }> = {};
     ids.forEach((a, i) => ids.forEach((b, j) => i < j && m[i][j] != null && (km[a < b ? `${a}|${b}` : `${b}|${a}`] = m[i][j]!)));
     return planTrips(origin, orders, points, settings, undefined, km, `Road km routed on main roads from OpenStreetMap (${region?.name ?? 'India'}${g.meta.sourceDate ? `, ${g.meta.sourceDate}` : ''}), preferring main roads as a driver would`);
   },

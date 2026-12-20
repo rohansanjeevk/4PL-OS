@@ -11,6 +11,9 @@ import { useUi } from './Shell';
 import { Btn, cx, ModeIcon } from './bits';
 import { dur } from './format';
 import { laneWarnings, windowText, WEATHER_KIND_LABEL } from '@/kernel/weather';
+import { estimateRoadTransit, roadTransitOf } from '@/kernel/roadtransit';
+import { ROAD_KM } from '@/kernel/roadkm.gen';
+import { straightKm, ROAD_FACTOR } from '@/kernel/roads';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
 
@@ -47,6 +50,15 @@ export function LaneBook() {
   const [busy, setBusy] = useState(false);
   const [fail, setFail] = useState<string | null>(null);
   const lanes = allLanes();
+  const transit = roadTransitOf(k.events);
+  // a road leg's transit estimate (#459), to offer as its planned hours: driving, stops and night rest, before
+  // any no-entry wait, which depends on when the truck reaches the city. The planned hours feed the twin.
+  const roadHint = (l: LegDraft) => {
+    if (l.mode !== 'road' || !LOC[l.from] || !LOC[l.to] || l.from === l.to) return null;
+    const km = ROAD_KM[l.from < l.to ? `${l.from}|${l.to}` : `${l.to}|${l.from}`] ?? straightKm(LOC[l.from], LOC[l.to]) * ROAD_FACTOR;
+    const e = estimateRoadTransit({ departAt: 0, km, settings: transit.settings, settingsAreDefaults: !transit.setBy, placeId: l.to, windows: [] });
+    return e;
+  };
   // weather warned ahead on each lane (#418), from the warnings on the radar screen
   const wx = useMemo(() => laneWarnings(k.weatherWarnings, lanes, Date.now()), [k.weatherWarnings, lanes]);
   const draft: Lane = {
@@ -147,6 +159,19 @@ export function LaneBook() {
                 {l.mode === 'warehouse' ? 'Hours in store' : 'Transit hours'}
                 <input aria-label={l.mode === 'warehouse' ? 'Hours in store' : 'Transit hours'} className={cx(field, 'tnum mt-0.5 block w-24')} inputMode="decimal" value={l.hours} onChange={(e) => setLeg(i, { hours: e.target.value })} placeholder="e.g. 360" />
               </label>
+              {(() => {
+                const hint = roadHint(l);
+                return hint ? (
+                  <span className="pb-1.5 text-[11.5px] text-muted" data-testid="lane-road-estimate">
+                    Road estimate {Math.round(hint.totalH * 10) / 10} h (range {Math.round(hint.rangeH[0] * 10) / 10} to {Math.round(hint.rangeH[1] * 10) / 10} h: driving{' '}
+                    {Math.round(hint.drivingH * 10) / 10} h, stops {Math.round(hint.stopH * 10) / 10} h, night rest {Math.round(hint.nightRestH * 10) / 10} h, before any no-entry wait at{' '}
+                    {LOC[l.to]?.name ?? l.to}, which depends on when the truck gets there){' '}
+                    <button type="button" className="text-ai hover:underline" onClick={() => setLeg(i, { hours: String(Math.round(hint.totalH * 10) / 10) })}>
+                      Use estimate
+                    </button>
+                  </span>
+                ) : null;
+              })()}
               {(l.mode === 'ocean' || l.mode === 'air') && (
                 <label className="flex items-center gap-1 pb-1.5 text-muted">
                   <input type="checkbox" checked={l.customs} onChange={(e) => setLeg(i, { customs: e.target.checked })} />

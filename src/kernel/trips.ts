@@ -6,9 +6,12 @@
 //   trucks       the Indian road types the load builder uses (payload, volume, rate per km and minimum charge)
 //   cost         a trip is priced like a one-way road leg: the truck's rate per km to its last stop, at least its
 //                minimum charge. The empty run home is not priced, as in the rate cards
-//   time         the truck leaves at the departure time (or when its last order is ready), drives at the average
-//                speed (40 km/h unless set: an assumption for Indian highways with stops) and spends the service
-//                time at each stop (45 minutes unless set). A stop is late when the truck reaches it after the
+//   time         the truck leaves at the departure time (or when its last order is ready) and spends the service
+//                time at each stop (45 minutes unless set). Driving time is the road transit estimate (#459,
+//                kernel/roadtransit.ts) when the settings carry it: speed by class of road, rest stops, the
+//                night rest option, and waiting for a city no-entry window on record at the destination, each
+//                shown in parts on the stop. Without it, the older one fixed speed (40 km/h unless set) stands,
+//                for callers that pass none. A stop is late when the truck may enter and deliver after the
 //                earliest required time of its orders
 //   the plan     savings first (join two trips where it saves money and makes no stop late), then local search
 //                (moving a drop to the best place in another trip; the best stop order within each trip). Up to 9
@@ -16,6 +19,8 @@
 //                splitting the drops into trips, and the better of the two is kept
 //   baseline     one truck per order, each the smallest that carries it, straight to its destination
 // Distances are great-circle with a road factor of 1.3, as the simulator's road legs.
+
+import { estimateRoadTransit, vehicleSizeForKg, type ByClassKm, type NoEntryWindow, type RoadTransitSettings } from './roadtransit';
 
 export interface TripTruck {
   type: string;
@@ -47,17 +52,36 @@ export interface TripOrder {
 export interface TripSettings {
   /** when the trucks may leave, ms */
   departAt: number;
+  /** the older one fixed speed, used only when `transit` is not given */
   speedKmh: number;
   serviceMin: number;
+  /** the road transit figures (#459): speed by class, stops, night rest. Given, they replace the fixed speed */
+  transit?: RoadTransitSettings;
+  /** whether those figures are the stated defaults (assumptions) rather than an admin's */
+  transitAreDefaults?: boolean;
+  /** city no-entry windows on record, as master data; never presented as current law */
+  noEntry?: NoEntryWindow[];
 }
 export const DEFAULT_TRIP_SETTINGS = { speedKmh: 40, serviceMin: 45 };
 export interface TripStop {
   destination: string;
   orderIds: string[];
   kmFromPrev: number;
+  /** when the truck reaches the place, before any no-entry wait */
+  reachAt: number;
+  /** when it may enter and deliver: reachAt plus the wait */
   arriveAt: number;
   dueAt: number;
   late: boolean;
+  /** the transit estimate for the drive to this stop, in parts, hours (#459) */
+  drivingH: number;
+  stopH: number;
+  nightRestH: number;
+  waitH: number;
+  /** the drive's total hours at speeds rangePct faster and slower */
+  transitRangeH: [number, number];
+  /** no-entry windows that made it wait, by id */
+  waitedFor: string[];
 }
 export interface Trip {
   truck: TripTruck;
@@ -71,6 +95,11 @@ export interface Trip {
   fillCbm: number;
   costInr: number;
   lateStops: number;
+  /** the trip's transit estimate in parts, hours: driving, rest stops, night rest, waiting to enter */
+  drivingH: number;
+  stopH: number;
+  nightRestH: number;
+  waitH: number;
 }
 export interface TripPlan {
   origin: string;
@@ -86,6 +115,8 @@ export interface TripPlan {
   settings: TripSettings;
   /** how the distances were found: pairs routed on the road network, and pairs estimated as straight line × 1.3 */
   distances: { routed: number; estimated: number; note: string };
+  /** how the driving times were estimated, with their assumptions (#459); an estimate, not a measured time */
+  transitNote: string;
 }
 
 const ROAD = 1.3;
@@ -141,6 +172,8 @@ interface Ctx {
   set: TripSettings;
   trucks: TripTruck[];
   d: (a: string, b: string) => number;
+  /** km and, where the road network routed it, km by class of road */
+  leg: (a: string, b: string) => { km: number; byClass?: ByClassKm };
 }
 
 /** Price and time one trip with the drops in this order; null if no truck carries them. */
@@ -154,12 +187,57 @@ function evalRoute(route: Drop[], c: Ctx): Trip | null {
   let at = c.origin.id;
   let km = 0;
   const stops: TripStop[] = [];
+  // driving since the last rest stop and night rest, carried from leg to leg of the trip (#459)
+  let sinceStopH = 0,
+    sinceNightH = 0;
   for (const x of route) {
-    const leg = c.d(at, x.destination);
-    km += leg;
-    t += (leg / c.set.speedKmh) * 36e5;
-    stops.push({ destination: x.destination, orderIds: x.orderIds, kmFromPrev: Math.round(leg), arriveAt: t, dueAt: x.dueAt, late: t > x.dueAt });
-    t += c.set.serviceMin * 6e4;
+    const leg = c.leg(at, x.destination);
+    km += leg.km;
+    const samePlace = at === x.destination && stops.length > 0;
+    let stop: TripStop;
+    if (c.set.transit && !samePlace) {
+      const e = estimateRoadTransit({
+        departAt: t,
+        km: leg.km,
+        byClass: leg.byClass,
+        settings: c.set.transit,
+        settingsAreDefaults: c.set.transitAreDefaults,
+        placeId: x.destination,
+        windows: c.set.noEntry ?? [],
+        vehicleSize: vehicleSizeForKg(truck.kg),
+        sinceStopH,
+        sinceNightH,
+      });
+      sinceStopH = e.endState.sinceStopH;
+      sinceNightH = e.endState.sinceNightH;
+      stop = {
+        destination: x.destination,
+        orderIds: x.orderIds,
+        kmFromPrev: Math.round(leg.km),
+        reachAt: e.reachAt,
+        arriveAt: e.arriveAt,
+        dueAt: x.dueAt,
+        late: e.arriveAt > x.dueAt,
+        drivingH: e.drivingH,
+        stopH: e.stopH,
+        nightRestH: e.nightRestH,
+        waitH: e.waitH,
+        transitRangeH: e.rangeH,
+        waitedFor: e.waitedFor,
+      };
+      t = e.arriveAt;
+    } else {
+      const drivingH = samePlace ? 0 : leg.km / c.set.speedKmh;
+      t += drivingH * 36e5;
+      stop = { destination: x.destination, orderIds: x.orderIds, kmFromPrev: Math.round(leg.km), reachAt: t, arriveAt: t, dueAt: x.dueAt, late: t > x.dueAt, drivingH, stopH: 0, nightRestH: 0, waitH: 0, transitRangeH: [drivingH, drivingH], waitedFor: [] };
+    }
+    stops.push(stop);
+    // two drops for one destination in a row are one stop for the driver: no second service time
+    if (!samePlace) {
+      t += c.set.serviceMin * 6e4;
+      // a service stop at least as long as a rest stop counts as the rest stop
+      if (c.set.transit && c.set.serviceMin >= c.set.transit.stopMin) sinceStopH = 0;
+    }
     at = x.destination;
   }
   // two drops for one destination in a row are one stop for the driver: no second service time
@@ -173,7 +251,23 @@ function evalRoute(route: Drop[], c: Ctx): Trip | null {
     } else merged.push({ ...s });
   }
   const costInr = Math.round(Math.max(truck.min, truck.perKm * km));
-  return { truck, stops: merged, leaveAt, km: Math.round(km), kg: Math.round(kg), cbm: Math.round(cbm * 10) / 10, fillKg: kg / truck.kg, fillCbm: cbm / truck.cbm, costInr, lateStops: merged.filter((s) => s.late).length };
+  const part = (k: 'drivingH' | 'stopH' | 'nightRestH' | 'waitH') => merged.reduce((a, s) => a + s[k], 0);
+  return {
+    truck,
+    stops: merged,
+    leaveAt,
+    km: Math.round(km),
+    kg: Math.round(kg),
+    cbm: Math.round(cbm * 10) / 10,
+    fillKg: kg / truck.kg,
+    fillCbm: cbm / truck.cbm,
+    costInr,
+    lateStops: merged.filter((s) => s.late).length,
+    drivingH: part('drivingH'),
+    stopH: part('stopH'),
+    nightRestH: part('nightRestH'),
+    waitH: part('waitH'),
+  };
 }
 
 /** The cheapest stop order for a trip: every order up to 7 drops, else nearest first improved by swapping pairs. Fewer late stops first. */
@@ -335,28 +429,39 @@ function exact(drops: Drop[], c: Ctx): Trip[] | null {
 
 /** Plan the trips for road orders leaving `origin`. Points hold the origin and every destination's position. */
 /** Plan trips. `routedKm`, when given, holds road km for pairs of place ids ("a|b", either order) found on the road
- * network (kernel/roads.ts); any pair missing from it is estimated as the straight line × 1.3. */
-export function planTrips(origin: string, orders: TripOrder[], points: TripPoint[], settings: TripSettings, trucks: TripTruck[] = TRIP_TRUCKS, routedKm?: Record<string, number>, routedNote?: string, estimatedNote?: string): TripPlan {
+ * network (kernel/roads.ts), with the km by class of road where the network has them (#459); any pair missing
+ * from it is estimated as the straight line × 1.3, at the estimated-class speed. */
+export function planTrips(
+  origin: string,
+  orders: TripOrder[],
+  points: TripPoint[],
+  settings: TripSettings,
+  trucks: TripTruck[] = TRIP_TRUCKS,
+  routedKm?: Record<string, number | { km: number; byClass?: ByClassKm }>,
+  routedNote?: string,
+  estimatedNote?: string,
+): TripPlan {
   const pts = new Map(points.map((p) => [p.id, p]));
   const o = pts.get(origin);
   if (!o) throw new Error(`No position for ${origin}.`);
-  const cache = new Map<string, number>();
+  const cache = new Map<string, { km: number; byClass?: ByClassKm }>();
   const used = { routed: new Set<string>(), estimated: new Set<string>() };
-  const d = (a: string, b: string) => {
-    if (a === b) return 0;
+  const leg = (a: string, b: string) => {
+    if (a === b) return { km: 0 };
     const k = a < b ? `${a}|${b}` : `${b}|${a}`;
     let v = cache.get(k);
     if (v == null) {
       const A = pts.get(a),
         B = pts.get(b);
       const r = routedKm?.[k] ?? routedKm?.[`${b}|${a}`];
-      v = r != null ? r : A && B ? roadKm(A, B) : Infinity;
+      v = r != null ? (typeof r === 'number' ? { km: r } : r) : { km: A && B ? roadKm(A, B) : Infinity };
       (r != null ? used.routed : used.estimated).add(k);
       cache.set(k, v);
     }
     return v;
   };
-  const c: Ctx = { origin: o, pts, set: settings, trucks, d };
+  const d = (a: string, b: string) => leg(a, b).km;
+  const c: Ctx = { origin: o, pts, set: settings, trucks, d, leg };
   const big = [...trucks].sort((a, b) => b.kg - a.kg)[0];
   const unplaced: TripPlan['unplaced'] = [];
   const known = orders.filter((x) => {
@@ -391,5 +496,8 @@ export function planTrips(origin: string, orders: TripOrder[], points: TripPoint
         ? `${routedNote ?? 'Road km routed on the road network'}${used.estimated.size ? `; ${used.estimated.size} pair${used.estimated.size === 1 ? '' : 's'} estimated as straight line × ${ROAD}` : ''}`
         : (estimatedNote ?? `Road km estimated as straight line × ${ROAD}: no road network available`),
     },
+    transitNote: settings.transit
+      ? `Driving times are estimates (not measured times): speed by class of road (motorway ${settings.transit.speedKmh.motorway}, trunk ${settings.transit.speedKmh.trunk}, primary ${settings.transit.speedKmh.primary}, secondary ${settings.transit.speedKmh.secondary}, class not known ${settings.transit.speedKmh.estimated} km/h), a ${settings.transit.stopMin}-minute stop every ${settings.transit.stopEveryH} driving hours${settings.transit.nightRest.enabled ? `, a ${settings.transit.nightRest.restH}-hour night rest after ${settings.transit.nightRest.maxDriveH} driving hours` : ', no night rest'} (${settings.transitAreDefaults === false ? 'figures an admin set' : 'stated defaults, assumptions an admin can replace'}), plus waiting for a city no-entry window on record at a stop${settings.noEntry?.some((w) => w.sample) ? ', including sample windows made up for the sandbox' : ''}. Windows are what the team has entered, not a statement of current law. Each stop shows its parts and the range at speeds ${settings.transit.rangePct}% faster and slower.`
+      : `Driving times are estimates at one fixed speed, ${settings.speedKmh} km/h (an assumption), with no rest stops or no-entry waits allowed for.`,
   };
 }
