@@ -4,6 +4,7 @@
 // A new top-level screen goes here, not as a static import in Shell.tsx.
 import { Component, lazy, Suspense, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
 import { Btn } from './bits';
+import { reportPageError } from '../pageerrors';
 
 const on = <T extends Record<string, unknown>, K extends keyof T>(load: () => Promise<T>, name: K) =>
   lazy(async () => ({ default: (await load())[name] as ComponentType<any> }));
@@ -67,6 +68,8 @@ export class ScreenBoundary extends Component<{ children: ReactNode; compact?: b
   }
   componentDidCatch(error: unknown, info: ErrorInfo) {
     console.warn('Screen stopped:', error, info.componentStack?.slice(0, 500));
+    // counted by the monitor on the hosted build (#488); a no-op in the artifact
+    reportPageError('screen', error);
   }
   // moving to another screen tries again
   private reset = () => this.state.error && this.setState({ error: null });

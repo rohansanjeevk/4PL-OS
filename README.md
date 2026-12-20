@@ -126,7 +126,7 @@ otherwise.
 | Accounting export | Approved invoices, credit notes, carrier invoices and payment runs as Tally Prime vouchers or a journal file for any ERP, and a payment run as a bank upload file in your bank's column layout; ledger names set once by an admin; nothing is sent, and every file says whether it is simulated |
 | Month-end forecast and accruals | What the month will close at, and freight delivered but not yet invoiced |
 | Claims desk | Loss and damage claims against carriers, with Indian and international number grouping for amounts, evidence and separate notice and filing warnings sorted by the earliest outstanding deadline, including Indian road notice rules and clearly marked filing reminders |
-| Landed cost and duties | Freight, insurance, duty and tax per shipment and per unit; duty from the Indian customs tariff the team imports (Master data → Customs tariff), looked up at eight digits with the level used and the tariff's date shown, and exemption notifications applied only when the shipment claims them |
+| Landed cost and duties | Freight, insurance, duty and tax per shipment and per unit |
 | Cost to serve | What each client, lane, mode and carrier really earns |
 | Trip planning | Orders → Trips: a client's road orders from one site on a day put on as few trucks as make sense, in stop order and on the right truck type, against one truck per order; a person approves each trip as a load, its 3D plan loads the last stop first, and the trip sheet prints |
 | Road network | Road km for trip planning, emissions, costs and the simulator from main roads (OpenStreetMap, shipped with the app and working offline): India now, with the US, Europe, China, Japan, Southeast Asia, the Gulf, Brazil, Canada, Mexico and Australia ready to build, choosing the route a driver would take; places off the network fall back to the straight line × 1.3, and the plan says which |
@@ -724,17 +724,22 @@ Authorization: Bearer sk_…
 
 ### Monitoring
 
-The **Monitor** workflow (`.github/workflows/monitor.yml`, issue #108) checks every 30 minutes, through open
-endpoints that carry no team data:
+The **Monitor** workflow (`.github/workflows/monitor.yml`, issues #108 and #488) checks every 15 minutes,
+through open endpoints that carry no team data:
 
 - the page answers;
 - the Claude proxy is on and had at most 5 failed calls in the last hour (`GET /api/ai?health=1`);
 - the approve/reject function answers an unknown link with 404, which also proves it reaches the database;
 - the worker ran in the last 45 minutes, its last run was fine, and it failed at most twice in 24 hours
-  (once the repository variable `WORKER_SCHEDULED` is `true`).
+  (once the repository variable `WORKER_SCHEDULED` is `true`);
+- errors inside the page itself, which the hosted page reports to `/api/page-error` (a count only: no
+  names, no team data), stayed at 5 or fewer in the last hour.
 
 A failure fails the run, which GitHub emails to the owner, and opens an issue labelled `incident` (or comments
-on the open one), so every session sees it. Errors inside the page itself are not reported yet.
+on the open one), so every session sees it. Every run's result is kept on the `status` branch, which also
+holds the public status page (current state, the last 90 days per part, monthly availability against the
+99.9% target, incidents) for GitHub Pages to serve. The counting method, what is and is not counted, and
+the one owner step that switches Pages on are in `docs/UPTIME.md`.
 
 ### Item custody records
 

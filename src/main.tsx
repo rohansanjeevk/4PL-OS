@@ -6,5 +6,9 @@ document.head.appendChild(font)
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
+import { installPageErrorReporting } from './pageerrors'
+
+// hosted build only (#488): count errors inside the page; a no-op in the artifact
+installPageErrorReporting()
 
 createRoot(document.getElementById('root')!).render(<App />)
