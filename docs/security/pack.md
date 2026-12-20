@@ -22,7 +22,7 @@ Generated from the code (`src/kernel/securitypack.ts`): the event list, the role
 
 ## 1. Data map
 
-Everything the product stores is an event in one append-only log. There are 225 event types in 17 families. "Writer" is the least role that may write the type; "Client portal" says whether a client’s users can read a copy (rebuilt from named fields, so costs, rates, margin, notes and people never reach it).
+Everything the product stores is an event in one append-only log. There are 227 event types in 17 families. "Writer" is the least role that may write the type; "Client portal" says whether a client’s users can read a copy (rebuilt from named fields, so costs, rates, margin, notes and people never reach it).
 
 | Family | What it holds | Personal data | Commercial (internal only) | Types | Admin-only types | Client portal reads |
 |---|---|---|---|---|---|---|
@@ -42,7 +42,7 @@ Everything the product stores is an event in one append-only log. There are 225 
 | Radar, news and weather | World events the radar raised, news signals and reviews, weather warnings | None by design | No | 8 | 0 | None |
 | People, access and privacy settings | Team members and roles, client users, invitations, webhook pauses, the data-sharing agreement, AI switched off for a client | User ids; Invitee email addresses | No | 9 | 9 | None |
 | Personal workspace and learning | Saved views, boards, saved queries, shift handovers, Academy progress, the chosen role for tours, playbooks learned from handled cases and the opt-out | User ids; Names of colleagues credited on a playbook unless they opted out | No | 17 | 3 | None |
-| Log integrity | Hash-chain seals over each shipment’s events | None by design | No | 1 | 0 | None |
+| Log integrity | Hash-chain seals over each shipment’s events | None by design | No | 3 | 2 | None |
 
 ### Every event type
 
@@ -272,6 +272,8 @@ Everything the product stores is an event in one append-only log. There are 225 
 | `PLAYBOOK_DRAFT_SET_ASIDE` | Personal workspace and learning | Admin | No |
 | `PLAYBOOK_WITHDRAWN` | Personal workspace and learning | Admin | No |
 | `KNOWHOW_OPT_OUT` | Personal workspace and learning | Contributor | No |
+| `PERSONAL_DATA_PURGED` | Log integrity | Admin | No |
+| `RETENTION_SET` | Log integrity | Admin | No |
 | `CHAIN_SEALED` | Log integrity | Contributor | No |
 
 Viewers read every event of their team and write none. Personal data categories: staff and client user emails and names, driver phone numbers and (only when shared) location, receivers’ names and signatures, partner contact details. No health data is collected by design. A carrier’s PAN is held for tax deducted at source; for an individual transporter it is personal data. A document a customer uploads to intake can carry whatever it holds.
