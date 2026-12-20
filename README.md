@@ -123,7 +123,8 @@ otherwise.
 | Demurrage and detention | Free time by carrier, port, direction and equipment. Review contract terms or enter them on the rate card. Clocks, forecasts and invoice checks use the same daily bands and calendar |
 | Client billing | Client rates per lane, invoices and credit notes a person approves; margin stays internal |
 | GST on invoices | GSTIN checks, CGST and SGST or IGST by place of supply, SAC codes, reverse charge on road freight, credit notes that follow their invoice, input tax on carrier invoices |
-| Accounting export | Approved invoices, credit notes, carrier invoices and payment runs as Tally Prime vouchers or a journal file for any ERP, and a payment run as a bank upload file in your bank's column layout; ledger names set once by an admin; nothing is sent, and every file says whether it is simulated |
+| Tax beyond India | Billing entities in the EU, the UK and the US beside the Indian one: VAT at the entity's rate, reverse charge with the required wording for a business client in another country, zero rating for international transport, US freight recorded as not taxed with the reason unless an admin sets a state to tax it, and no withholding on carriers paid abroad; rates are admin-set with their source and date, and the sandbox's sample rates and practice clients are labelled as such. India's GST and TDS are unchanged |
+| Accounting export | Approved invoices, credit notes, carrier invoices and payment runs as Tally Prime vouchers, a journal file for any ERP, or QuickBooks Online, Xero and SAP journal layouts you can edit (each balanced, per entity's books), and a payment run as a bank upload file in your bank's column layout; ledger names set once by an admin; nothing is sent, and every file says whether it is simulated |
 | Month-end forecast and accruals | What the month will close at, and freight delivered but not yet invoiced |
 | Claims desk | Loss and damage claims against carriers, with Indian and international number grouping for amounts, evidence and separate notice and filing warnings sorted by the earliest outstanding deadline, including Indian road notice rules and clearly marked filing reminders |
 | Landed cost and duties | Freight, insurance, duty and tax per shipment and per unit; duty from the Indian customs tariff the team imports (Master data → Customs tariff), looked up at eight digits with the level used and the tariff's date shown, and exemption notifications applied only when the shipment claims them |
@@ -143,6 +144,7 @@ otherwise.
 | Trade compliance | Denied-party screening with a hold a person clears, duty under trade agreements, Indian road papers |
 | Roles | Viewer, contributor and admin, with the actions only an admin may take |
 | Data sharing | Sim & data → Data sharing: an admin switches on, one by one, sharing anonymised data for pooled rate benchmarks, marketplace matching, training models and lessons, after reading what each shares and what never leaves (names, places, contacts, documents, margins) and seeing a preview of the exact rows; every change is in the log, others read it. Nothing is sent yet: the pooled store comes later. The discount for sharing applies once paid plans start (free for now) |
+| Security and privacy | Sim & data → Security and privacy: the pack a client's security review asks for, generated from the code (what is stored where and who can read it, sub-processors, retention, AI and data residency, draft DPDP terms for a lawyer, and the plan to SOC 2 and ISO 27001 with the control mapping), downloadable as one document. No certification is held, and the pack says so. An admin can switch AI off for one client or every client: the app then sends nothing carrying that client's data to Claude and uses the rule-based answers (the server side of this is still to come) |
 
 ### Analytics
 
@@ -376,6 +378,16 @@ tender in Orders, a contributor makes a link (`create_tender_link`) and sends it
   30 days (at most 10 sends). They arrive in Intake as candidates for a person to accept, never as recorded
   milestones.
 - All of it is database functions the anonymous role may call with the token, so no Edge Function is involved.
+
+### Item custody records in the portal
+
+A client portal user can download the item custody record (#422) for an order line of their own client's shipment:
+each leg, handover, sensor reading and emissions estimate, checked against the sealed history. The portal's own feed
+does not hold readings, order lines or seals, so the record is built by the `custody` Edge Function (`server/custody`,
+#427). The function checks the user's sign-in, their client and that the shipment is that client's, then reads with
+the service role and returns only the client-safe record and its digest: no money, notes, people, device ids or file
+paths, and on a shared shipment only that client's own lines. Another client's shipment reads as not found, and a
+history that no longer matches its seals is refused. `pnpm deploy:worker` deploys it with the other functions.
 
 ### Tracking links for a consignee
 

@@ -5,6 +5,7 @@
 #   Dependencies  pnpm audit of every installed package, high and critical advisories fail
 #   Build         no secret in the standalone build (scripts/check-build-secrets.mjs), and the security headers file
 #   CodeQL        static analysis of the TypeScript and JavaScript, results in the repository's Security tab
+#   Summary       scripts/security-summary.mjs at the end of the build job: a table for the security pack (#487)
 name: Security
 
 on:
@@ -68,6 +69,11 @@ jobs:
           grep -q 'X-Frame-Options: DENY' dist/_headers
           grep -q "frame-ancestors 'none'" dist/_headers
           if grep -rl '<script>' dist/*.html; then echo "::error::a page has an inline script; the Content-Security-Policy refuses inline scripts"; exit 1; fi
+      # a summary for the security pack (#487): audit, build secrets, the pack's own tests; in the job summary
+      - name: Security check summary
+        if: always()
+        # a report, not a gate: each check it summarises fails its own job
+        run: node scripts/security-summary.mjs || echo "::warning::a security check failed; see the job summary"
 
   codeql:
     name: CodeQL
