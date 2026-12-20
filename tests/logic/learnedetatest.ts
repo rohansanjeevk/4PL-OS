@@ -128,6 +128,39 @@ evs.push(E({ type: 'LEARNED_ETA_RETIRED', key: ck.key, reason: 'x' }));
 ok('going back to the built-in prediction', !projectLearned(evs).active);
 ok('only an admin adopts a learned model', roleFor('LEARNED_ETA_ADOPTED') === 'admin');
 
+// #484: one model per lead. A correction that exists only 3 days ahead (the network's added delay, not yet
+// reported 1 day ahead, where the built-in prediction already carries the latest delay) must not be pulled
+// into the 1-day prediction: pooled training overcorrected there and was worse on every synthetic business.
+{
+  const items: Item[] = [];
+  for (let i = 0; i < 600; i++) {
+    const mode: Mode = i % 2 ? 'ocean' : 'air';
+    const at = t0 + i * 6 * H;
+    for (const lead of [72, 24]) {
+      const carried = 10 * normal();
+      const net = 20 * r();
+      const target = carried + (lead === 72 ? 1.5 * net : 0) + 2 * normal();
+      items.push({ sid: `s${i}`, ref: `S${i}`, deliveredAt: at, leadH: lead, mode, f: feat(mode, carried, 5, net), builtinErrH: carried - target, targetH: target });
+    }
+  }
+  const ml = train(items)!;
+  ok('a model is trained per lead', !!ml.byLead?.[72] && !!ml.byLead?.[24] && ml.trainedN === items.length);
+  const p72 = predict(ml, feat('ocean', 0, 5, 10), 72)!;
+  const p24 = predict(ml, feat('ocean', 0, 5, 10), 24)!;
+  ok('3 days ahead it learns the correction', p72 > 8 && p72 < 22, String(p72));
+  ok('1 day ahead it does not import the 3-day correction', Math.abs(p24) < 4, String(p24));
+  const maeAt = (lead: number) => {
+    const xs = items.filter((i) => i.leadH === lead);
+    return xs.reduce((a, i) => a + Math.abs(predict(ml, i.f, lead)! - i.targetH), 0) / xs.length;
+  };
+  const builtinAt = (lead: number) => {
+    const xs = items.filter((i) => i.leadH === lead);
+    return xs.reduce((a, i) => a + Math.abs(i.builtinErrH), 0) / xs.length;
+  };
+  ok('1 day ahead the learned miss is no worse than the built-in miss', maeAt(24) <= builtinAt(24) + 0.5, `${maeAt(24).toFixed(2)} vs ${builtinAt(24).toFixed(2)}`);
+  ok('a live prediction picks the lead nearest the planned hours left', Math.abs(predict(ml, { ...feat('ocean', 0, 5, 10), plannedRemainingH: 20 })! - p24) < 1e-9 && Math.abs(predict(ml, { ...feat('ocean', 0, 5, 10), plannedRemainingH: 200 })! - p72) < 1e-9);
+}
+
 // replayed from a real projection, as the board replays the OS
 const created = { id: 'c', aggregateId: 'z', shipmentId: 'z', type: 'SHIPMENT_CREATED', occurredAt: t0, recordedAt: t0, source: 'sim', actor: 'sim', plan: { ref: 'Z', clientId: 'KES', origin: 'CNSHA', destination: 'INNSA', incoterm: 'FOB', refs: {}, weightKg: 1, pieces: 1, legs: [{ seq: 1, mode: 'ocean', partyId: 'MAEU', from: 'CNSHA', to: 'INNSA', details: {}, milestones: [{ code: 'DEPARTED', plannedAt: t0 + D, locationId: 'CNSHA' }, { code: 'DELIVERED', plannedAt: t0 + 10 * D, locationId: 'INNSA' }] }] } } as unknown as KernelEvent;
 const dep = { id: 'd', aggregateId: 'z', shipmentId: 'z', type: 'MILESTONE', classifier: 'ACT', code: 'DEPARTED', legSeq: 1, at: t0 + D, locationId: 'CNSHA', occurredAt: t0 + D, recordedAt: t0 + D, source: 'sim', actor: 'sim' } as KernelEvent;
