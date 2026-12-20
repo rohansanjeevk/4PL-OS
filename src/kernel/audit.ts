@@ -1,3 +1,4 @@
+import { measure, describe, type Schedule, type Terms } from './freetime';
 // Freight audit & pay: rate cards, FX, invoices, three-way match (invoice vs contract vs events),
 // disputes, approvals, accruals. All of it projected from the same event log.
 import type { KernelEvent, Mode, ShipmentState } from './types';
@@ -45,6 +46,7 @@ export interface RateCard {
   basis: 'container' | 'kg' | 'trip' | 'pallet-day';
   base: Record<string, number>; // equipment type -> amount per unit; '*' for any
   charges: RateCharge[];
+  containerTerms?: Schedule[];
   demurrage?: { freeDays: number; perDay: number; ccy: Ccy };
   /** container held outside the terminal: free days from gate-out to empty return, then a daily charge */
   detention?: { freeDays: number; perDay: number; ccy: Ccy };
@@ -224,6 +226,8 @@ export interface LegContract {
   allIn: boolean;
   card?: { id: string; version: number; publishedBy: string; publishedAt: number };
   expected: Expected[];
+  container?: Terms;
+  missingTerms?: Partial<Record<ChargeCode, string>>;
   evidenceMissing: ChargeCode[];
   delivered: boolean;
   /** what the card allows, in words, when there is a card (#387) */
@@ -267,6 +271,10 @@ export function unitsFor(_s: ShipmentState, load?: LoadState) {
 
 /** Diesel prices and dock gate times, for fuel clauses and detention (#387). */
 export interface ChargeEvidence {
+  sandbox?: boolean;
+  gateOuts?: Map<string, number>; // explicitly supplied actual gate-out evidence
+  returns?: Map<string, number>;
+  releases?: Map<string, number>;
   diesel: Map<number, DieselPrice>;
   gates?: Map<string, Gate>;
 }
@@ -296,6 +304,7 @@ export function legContract(s: ShipmentState, legSeq: number, cards: Map<string,
     const qty = lcl ? +wm.toFixed(2) : card.basis === 'kg' ? s.plan.weightKg : card.basis === 'pallet-day' ? Math.max(1, Number(leg.details.pallets ?? 10)) * Math.max(1, Math.round((leg.milestones[leg.milestones.length - 1].plannedAt - leg.milestones[0].plannedAt) / D)) : units;
     out.expected.push({ code: 'BASE', amount: per * qty, ccy: card.ccy, why: `Rate card v${card.version}: ${money(per, card.ccy)} per ${lcl ? 'W/M' : card.basis === 'kg' ? 'kg' : card.basis === 'container' ? eqType : card.basis} × ${qty.toLocaleString('en-IN')}` });
     for (const c of card.charges) {
+      if (leg.mode === 'ocean' && (c.code === 'DEMURRAGE' || c.code === 'DETENTION')) continue;
       if (lcl && c.per === 'container') continue;
       if (card.fuel && c.code === 'FUEL') continue; // the fuel clause replaces a flat fuel charge (#387)
       const q = c.per === 'container' ? units : c.per === 'kg' ? s.plan.weightKg : 1;
@@ -317,14 +326,58 @@ export function legContract(s: ShipmentState, legSeq: number, cards: Map<string,
   // event-derived accessorials: payable under either basis, computed from our own milestones
   const terms = card ?? undefined;
   if (leg.mode === 'ocean' && !lcl) {
-    const disc = leg.milestones.find((m) => m.code === 'DISCHARGED')?.act;
-    const out_ = gateOut(s, legSeq);
-    const dm = terms?.demurrage ?? DEFAULT_DEMURRAGE;
-    if (disc && out_) {
-      const days = Math.ceil((out_ - disc) / D);
-      const over = Math.max(0, days - dm.freeDays);
-      out.expected.push({ code: 'DEMURRAGE', amount: over * dm.perDay * units, ccy: dm.ccy, why: `Discharged → gate-out ${days} d (from events), ${dm.freeDays} free → ${over} chargeable d × ${money(dm.perDay, dm.ccy)} × ${units}` });
-    } else out.evidenceMissing.push('DEMURRAGE');
+    const equipment = String(leg.details.equipment ?? load?.equipment.type ?? '').toUpperCase();
+    const anchor = leg.milestones[0]?.act ?? leg.milestones[0]?.plannedAt;
+    const usable = card && (ev?.sandbox || (card.publishedBy !== 'system' && card.source !== SAMPLE_CARD_SOURCE)) && anchor >= card.validFrom && anchor <= card.validTo ? card : undefined;
+    const rates = usable?.containerTerms?.filter(t => t.equipment === equipment) ?? [];
+    const key = s.id + ':' + legSeq;
+    const origin: NonNullable<Terms['origin']> = { release: ev?.releases?.get(key) };
+    const selected: Terms = { source: 'missing', demurrage: usable?.demurrage, detention: usable?.detention };
+    for (const t of rates) {
+      if (t.direction === 'import' && t.port === leg.to) selected[t.kind] = t;
+      if (t.direction === 'export' && t.port === leg.from) origin[t.kind] = t;
+    }
+    if (origin.demurrage || origin.detention) selected.origin = origin;
+    if (selected.demurrage || selected.detention || selected.origin) {
+      selected.source = 'rate card';
+      selected.name = `${usable!.source || usable!.id} v${usable!.version}${usable!.publishedBy === 'system' ? ' (sample)' : ''}`;
+    } else if (ev?.sandbox) {
+      selected.source = 'default';
+      selected.name = 'No matching terms on file. Sandbox sample';
+      selected.demurrage = DEFAULT_DEMURRAGE;
+    }
+    out.container = selected;
+    const act = (code: string) => leg.milestones.find(m => m.code === code)?.act;
+    const gate = ev?.gateOuts?.get(key) ?? (s.legs.some(l => l.seq === legSeq + 1 && l.mode === 'road') || ev?.sandbox ? gateOut(s, legSeq) : undefined);
+    selected.gate = gate;
+    selected.returned = ev?.returns?.get(key);
+    for (const kind of ['demurrage', 'detention'] as const) {
+      const code = kind === 'demurrage' ? 'DEMURRAGE' : 'DETENTION';
+      const windows = kind === 'demurrage' ? [
+        { rate: selected.demurrage, start: act('DISCHARGED'), end: gate, label: 'Discharge to gate-out' },
+        { rate: origin.demurrage, start: act('RECEIVED'), end: act('LOADED'), label: 'Receipt to loading' },
+      ] : [
+        { rate: selected.detention, start: gate, end: selected.returned, label: 'Gate-out to empty return' },
+        { rate: origin.detention, start: origin.release, end: act('RECEIVED'), label: 'Empty release to receipt' },
+      ];
+      const priced = windows.filter(w => w.rate);
+      if (!priced.length || priced.some(w => w.start == null || w.end == null || w.end < w.start)) {
+        out.evidenceMissing.push(code);
+        (out.missingTerms ??= {})[code] = priced.length
+          ? `${selected.name}. Check dates for ${priced.map(w => w.label).join(' and ')}.`
+          : `No matching ${kind} terms on file for ${leg.partyId}, ${leg.from} to ${leg.to}, ${equipment || 'unknown equipment'}.`;
+        continue;
+      }
+      const ccy = priced[0].rate!.ccy;
+      let amount = 0;
+      const why = priced.map(w => {
+        const rate = w.rate!;
+        const m = measure(w.start!, w.end!, rate);
+        amount += conv(m.amount * units, rate.ccy, ccy);
+        return `${w.label}, ${describe(rate)}. ${m.days} days counted, ${m.chargeableDays} charged × ${units} containers`;
+      });
+      out.expected.push({ code, amount, ccy, why: selected.name + '. ' + why.join('. ') });
+    }
   }
   if (leg.mode === 'air') {
     const arr = leg.milestones.find((m) => m.code === 'ARRIVED')?.act;
@@ -387,13 +440,18 @@ const TOL: Record<ChargeCode, { pct: number; absInr: number }> = {
   TOLL: { pct: 0.05, absInr: 200 },
 };
 
-export function projectAudit(events: KernelEvent[], shipments: Map<string, ShipmentState>, loads: Map<string, LoadState>, gates?: Map<string, Gate>) {
+export function projectAudit(events: KernelEvent[], shipments: Map<string, ShipmentState>, loads: Map<string, LoadState>, gates?: Map<string, Gate>, sandbox = false, gateOuts?: Map<string, number>) {
   const cards = new Map<string, CardState>();
   const fx: { ccy: Ccy; rate: number; date: number; by: string; at: number }[] = [];
   const invoices = new Map<string, InvoiceState>();
   const flow: KernelEvent[] = [];
+  const returns = new Map<string, number>(), releases = new Map<string, number>();
   for (const e of events) {
     switch (e.type) {
+      case 'CONTAINER_EMPTY_RELEASED':
+      case 'CONTAINER_RETURNED':
+        (e.type === 'CONTAINER_RETURNED' ? returns : releases).set(e.shipmentId + ':' + e.legSeq, e.at);
+        break;
       case 'RATECARD_PUBLISHED': {
         const c = (e as Ev<'RATECARD_PUBLISHED'>).card;
         const prev = cards.get(c.id);
@@ -422,7 +480,7 @@ export function projectAudit(events: KernelEvent[], shipments: Map<string, Shipm
         break;
     }
   }
-  return { cards, fx, invoices, flow, shipments, loads, evidence: { diesel: projectDiesel(events), gates } as ChargeEvidence };
+  return { cards, fx, invoices, flow, shipments, loads, evidence: { diesel: projectDiesel(events), gates, sandbox, returns, releases, gateOuts } as ChargeEvidence };
 }
 
 /** The GST rates a carrier's freight invoice can carry, percent: goods transport and other logistics services. */
@@ -520,7 +578,7 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
       if (!exp) {
         if (c.allIn && (ln.code === 'FUEL' || ln.code === 'THC' || ln.code === 'DO' || ln.code === 'DOC'))
           m = { ...base, shipmentId: sid, legSeq: leg.seq, status: 'included', expected: 0, variance: ln.amount, why: 'Included in the all-in tender rate' };
-        else if (c.evidenceMissing.includes(ln.code)) m = { ...base, shipmentId: sid, legSeq: leg.seq, status: 'no-evidence', why: 'The milestones that prove this charge haven’t been reported yet' };
+        else if (c.evidenceMissing.includes(ln.code)) m = { ...base, shipmentId: sid, legSeq: leg.seq, status: 'no-evidence', why: c.missingTerms?.[ln.code] ?? 'The milestones that prove this charge haven’t been reported yet' };
         else if (c.source === 'none') m = { ...base, shipmentId: sid, legSeq: leg.seq, status: 'no-evidence', why: 'No rate card or tender for this carrier and lane' };
         else m = { ...base, shipmentId: sid, legSeq: leg.seq, status: 'unexpected', expected: 0, variance: ln.amount, why: `No contract basis for “${ln.description}”${c.allows ? `: ${c.allows}` : ''}` };
       } else {
@@ -528,7 +586,7 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
         const tol = Math.max(TOL[ln.code].pct * e, conv(TOL[ln.code].absInr, 'INR', inv.ccy));
         const v = ln.amount - e;
         // nothing is due (inside free time, no stop after the first): any amount billed is over, whatever the tolerance (#387)
-        const nothingDue = e === 0 && ln.amount > 0;
+        const nothingDue = (e === 0 && ln.amount > 0) || (c.container && (ln.code === 'DEMURRAGE' || ln.code === 'DETENTION') && v > 0.005);
         m = { ...base, shipmentId: sid, legSeq: leg.seq, expected: e, variance: v, status: nothingDue ? 'over' : Math.abs(v) <= tol ? 'ok' : v > 0 ? 'over' : 'under', why: exp.why + (exp.ccy !== inv.ccy ? ` (converted at ${fxRate(exp.ccy)}/${fxRate(inv.ccy)})` : '') };
         if (ln.code === 'BASE' && !c.delivered) inv.holds.push(`${s.plan.ref}: billed before delivery`);
       }

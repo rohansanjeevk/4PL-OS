@@ -69,6 +69,10 @@ export const ADMIN_ONLY = new Set<string>([
   'GAINSHARE_STATEMENT_SHARED', // a month's statement shared with the client portal (#569)
   'CLIENT_REPORT_SHARED', // a month's SLA scorecard and value report shared with the client portal (#489)
   'REVIEW_PACK_SHARED', // a quarterly review pack shared with the client portal (#489)
+  // a reviewer publishes, sets aside or withdraws a playbook drawn from experience (#547, database rule #555)
+  'PLAYBOOK_DRAFT_PUBLISHED',
+  'PLAYBOOK_DRAFT_SET_ASIDE',
+  'PLAYBOOK_WITHDRAWN',
   // the team's people (#377): written by the database when an admin changes them, never by the page
   'TEAM_MEMBER_SET',
   'TEAM_MEMBER_REMOVED',
@@ -84,6 +88,7 @@ export const ADMIN_ONLY = new Set<string>([
  * kernel but not yet by the database. Keep this list short and name the issue that carries the migration.
  */
 export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
+  'EMISSION_FACTOR_SET', // standalone only; shared backend enforcement remains with code session (#463)
   'DATA_SHARING_SET', // the data-sharing agreement (#545); the migration comes with the pooled data store (#546)
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) || ADMIN_ONLY_AWAITING_DB.has(type) ? 'admin' : 'contributor');
