@@ -34,6 +34,8 @@ export interface Row {
   deliveredAt: number;
   /** how far an arrival prediction missed this delivery, hours; set only on rows for scoring a predictor (predictionRows) */
   etaMissH?: number;
+  /** delay one completed leg added, hours; set only on rows for a disruption kind (legDelayRows, #464) */
+  legAddedH?: number;
 }
 
 /** Contract cost of a shipment's legs in INR; null when no leg has a rate. The one definition of freight cost. */
@@ -387,6 +389,46 @@ export const ETA_MISS: Measure = {
   format: (v) => `${v >= 48 ? `${(v / 24).toFixed(1)} d` : `${v.toFixed(v < 10 ? 1 : 0)} h`}`,
 };
 
+// ---------- delay one leg added, for learning a disruption kind's delay (#464) ----------
+// Not in the catalogue above either: it is a property of one completed leg, not of a delivered shipment. The
+// learned disruption delay (kernel/learndisruption.ts) compares legs a disruption was recorded on with similar
+// legs none was, through change(), so a difference is called real only the same way as everywhere else.
+/** Rows for one set of completed legs: each leg's shipment with the delay that leg added. Only LEG_ADDED_DELAY reads these rows. */
+export function legDelayRows(items: { s: ShipmentState; addedH: number }[]): Row[] {
+  return items.map(({ s, addedH }) => ({
+    s,
+    id: s.id,
+    onTime: onTime(s),
+    delayH: s.actualDelivery != null ? (s.actualDelivery - s.plannedEta) / H : 0,
+    costInr: null,
+    revenueInr: null,
+    kg: s.plan.weightKg,
+    co2Kg: 0,
+    tkm: 0,
+    exceptions: 0,
+    mode: primaryMode(s),
+    carrier: s.legs[0]?.partyId ?? '',
+    deliveredAt: s.actualDelivery ?? 0,
+    legAddedH: addedH,
+  }));
+}
+export const LEG_ADDED_DELAY: Measure = {
+  id: 'legAddedDelay',
+  name: 'Typical delay a leg added',
+  short: 'Delay added',
+  unit: 'hours',
+  kind: 'median',
+  better: 'low',
+  definition: 'For one completed leg: how late its last step was against plan, less how late its first step already was, in hours, so delay carried in from an earlier leg is not counted again. The middle leg of the set; the range comes from the legs ranked around the middle. Legs a disruption was recorded on are compared with similar legs none was recorded on, and a difference is called real only when a rank test says chance alone would rarely produce it.',
+  testOn: (r) => r.legAddedH ?? null,
+  calc: (r) => {
+    const s = sorted(r.map((x) => x.legAddedH).filter((v): v is number => v != null));
+    const m = medianRange(s);
+    return { value: s.length ? quant(s, 0.5) : null, n: s.length, lo: m?.[0], hi: m?.[1] };
+  },
+  format: (v) => `${Math.abs(v) >= 48 ? `${(v / 24).toFixed(1)} d` : `${v.toFixed(Math.abs(v) < 10 ? 1 : 0)} h`}`,
+};
+
 /** Figures shown on the dashboard that are not computed per group of shipments. Same rule: one definition. */
 export const OTHER_DEFINITIONS: Record<string, { name: string; definition: string }> = {
   recoveryRate: { name: 'Recovered against freight spend', definition: 'Recoveries realised in the period (a credit note received, a deduction from a later payment run, or a refund, with its reference; kernel/recovery.ts) in INR at the rate on the day each came back, as a share of approved carrier spend in the same period (invoices approved or exported, by approval date, at their approved amount). Asked, acknowledged and agreed amounts do not count. The range is a 95% bootstrap interval over the realised recoveries (2,000 resamples, spend held fixed). Prevention is never added.' },
@@ -459,6 +501,7 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   decisionCheck: CHECK_DEFINITION,
   weatherDue: { name: 'Shipments due through a weather warning', definition: 'A count, not a forecast of delay. A warning covers the places named in it and any place inside its area. A shipment counts once when a leg still to run is on the warned stretch inside the warning\'s window: a road leg either end of which is covered, or whose straight line crosses the area, from its first step to its last; a sea or air leg only at a covered port or airport, over its steps there; a warehouse stay at a covered site. Times are the ones known now: actual, else the carrier\'s estimate, else planned plus the delay already known. A delivered shipment, or a stretch already passed, does not count. The lanes listed are those in the lane book with a touched leg. The warning itself is what was entered or imported, with its source and issue time; the OS does not forecast weather.' },
   weatherDelay: { name: 'Delay assumed from a weather warning', definition: `An assumption, not a measurement, used only when a warning is run through the twin as a scenario; it is never added to the radar's measured delay. Road legs: the hours driven inside the window take longer by a share of 0.6 to 1.4 times ${WEATHER_KINDS.map((k) => `${WEATHER_KIND_LABEL[k].toLowerCase()} ${WEATHER_LEVELS.map((l) => `${Math.round(WEATHER_ROAD_SHARE[k][l] * 100)}%`).join(' / ')}`).join('; ')} (yellow / orange / red). Ports: vessels arriving in the window are later by 0.75 to 1.25 times ${WEATHER_KINDS.filter((k) => WEATHER_PORT_H[k].red > 0).map((k) => `${WEATHER_KIND_LABEL[k].toLowerCase()} ${WEATHER_LEVELS.map((l) => `${WEATHER_PORT_H[k][l]} h`).join(' / ')}`).join('; ')} at the peak, and about one sailing in seven rolls a week at the heaviest. Airports: dense fog or a cyclone at orange or red offloads a little under half of departures by a day. Orange heavy rain on the roads and red heavy rain at a port are the monsoon stress preset's figures; the rest are round figures on the same scale. The range is the 10th to 90th percentile across the twin's futures; the warning is taken as right about where and when, and nothing is rerouted.` },
+  disruptionDelay: { name: 'Delay learned from past disruptions', definition: 'For one disruption kind at one lane or place in one calendar month (India time, by the leg\u2019s planned start): the typical delay completed legs added (the delay a leg added, above) where that kind was recorded on the leg, less the same figure for similar legs \u2014 same lane or place, same mode where one is named, same month \u2014 with no disruption recorded on them. Each side is a median with its range; the learned delay\u2019s range runs from the exposed range\u2019s low end less the unexposed range\u2019s high end to the other way round, so it is wider than either. It is shown only with at least 8 legs on each side (the same minimum change() needs) and called real only when change() says the exposed legs really added more; below that, or when it is not real, the fixed assumption stays and the screen says so, with the counts. Above the minimum the learned figure sits beside the assumption and changes nothing until an admin adopts it (DISRUPTION_DELAY_ADOPTED, with its counts and range kept in the event); a scenario then uses the adopted figure for that kind, place and month and says so, and retiring it returns to the assumption. A learned figure is an estimate from past legs, never added to a measured delay; the assumption it sits beside states its own basis. Weather warnings learn from legs with weather recorded on them, whatever the warning\u2019s kind and level, because the log does not record those on a leg; a port strike learns from port congestion recorded at that port, because no strike is recorded on a leg either. Both are said on the screen.' },
   shipmentImpact: { name: 'Inbound delay impact', definition: 'Simulated first stockout over 90 days and peak unit shortfall through the delayed arrival, capped at 90 days. Compare the central arrival estimates with only the selected shipment shifted. Use counted stock less reservations and the current daily rate of use. Candidate sites retain reservations and 30 days of cover. No transfer feasibility or financial loss is assumed.' },
   electricTruck: { name: 'Electric truck estimates', definition: 'Per directed road leg, use the should-cost road distance and diesel mileage. Depart full, stop at the furthest reachable charger, then top up to full or just enough to finish. Extra minutes are energy added divided by effective power × 60. Cost per km is vehicle cost divided by lifetime km plus running cost and energy per km at entered prices. CO2e saved per trip is distance × (diesel kg per litre divided by km per litre less grid kg per kWh × kWh per km). Rank reachable legs first, then by CO2e saved per trip. All figures are estimates.' },
   carbonPathway: { name: 'Pathway to the carbon target', definition: 'Starts from the client\'s shipments delivered in the last 90 days, worked out with the same factors as the emissions report; a month is that period divided by three, and volume, the mix of lanes and tonne-km are held at that level for every month ahead. Four levers apply in order, each on what the levers before it leave, so no tonne is counted twice: moving a share of each lane to the mode that saves the most between the same regions (the modal shift figure); fuller trucks on road lanes, where the same goods need fewer trucks and a fuller truck burns more per km, so half to all of the trucks saved are counted (fill today is the client\'s planned road loads, or 65% when there are none); electric trucks on reachable road legs within payload, applying the proportional cut in kg CO2e per km with grid intensity varied by 10% each way (only reductions count); and the carrier with the lowest emissions index that has delivered on the same lane (the index is simulated, so lanes with sourced factors are excluded from this switch). Each saving has a range from the factor spread and the lever\'s own range. From the month after now each chosen lever ramps in to full effect over its stated months (mode shift 3, fuller trucks 2, electric trucks 6, carriers 1), and the projected intensity is the starting point less the savings so far, over the same tonne-km. The pathway meets the target when its central estimate in the last month is at or under the goal. Electric charging time is a trip-weighted mean. Other transit changes are medians from delivered legs in the last 180 days, or not measured where the lever has no history.' },
