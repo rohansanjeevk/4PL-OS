@@ -366,7 +366,7 @@ export interface GstHeads {
  * documents are left out.
  */
 export function gstPosition(
-  clientInvoices: { status: string; gst?: InvoiceGst; gstInr: number; gstPct?: number; subtotalInr: number; credits: { status: string; gst?: InvoiceGst; gstInr: number; amountInr: number }[] }[],
+  clientInvoices: { status: string; tax?: unknown; gst?: InvoiceGst; gstInr: number; gstPct?: number; subtotalInr: number; credits: { status: string; gst?: InvoiceGst; gstInr: number; amountInr: number }[] }[],
   carrierInvoices: { status: string; partyId: string; ccy: Ccy; lines: Pick<InvoiceLine, 'code' | 'amount'>[] }[],
   partyOf: (id: string) => GstParty | undefined,
   team: GstSettings,
@@ -383,7 +383,8 @@ export function gstPosition(
     a.rcmInr = r2(a.rcmInr + sign * g.rcmInr);
   };
   for (const i of clientInvoices) {
-    if (i.status !== 'approved') continue;
+    // an invoice billed by an entity outside India carries VAT or sales tax (#559), not GST
+    if (i.status !== 'approved' || i.tax) continue;
     output.n++;
     const g = gstSplit(i);
     add(output, g, g.taxInr);
