@@ -169,6 +169,7 @@ export type KernelEvent =
   | (Base & import('./sheets').ScorecardEvent)
   | (Base & import('./mtargets').MTargetEvent)
   | (Base & import('./spend').SpendEvent)
+  | (Base & import('./budget').BudgetEvent)
   | (Base & import('./sqltables').QueryEvent)
   | (Base & import('./instructions').InstructionEvent)
   | (Base & import('./sharedloads').SharedLoadEvent)

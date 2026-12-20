@@ -162,6 +162,7 @@ otherwise.
 | Forecasts | The next 8 weeks of on time, delay, exceptions, cost, emissions and volume per client, lane and carrier, with ranges from past errors and how often past ranges held |
 | Targets | A target on any measure for the book, a client, lane or carrier, and whether the forecast says it will be met |
 | Freight spend | Where approved carrier spend goes, charges with no contract basis, and contract rates against the market |
+| Freight budget | A budget per month for the book, a client or plant, a lane or a mode, typed in or from Excel, against approved invoices (measured), accruals and the forecast to year end (estimates, with a range), never added together; each month's variance split into volume, mix and rate |
 | Own market index | Weekly prices on our own lanes from tender bids, accepted load tenders and paid invoices, kept apart, each a median with its range and count; weeks with too few prices marked and not used; rate cards set against it. Internal |
 | Market rates | Road truckload rates by truck type and per tonne, air per kg, ocean per container and trend indices, typed in or imported from Excel, with their history per source and lane; shown beside rate cards, container choice, freight audit and lane tenders, with carriers above the market flagged (internal) |
 | Peers | Each lane, carrier and client ranked among like-for-like peers, with a range |

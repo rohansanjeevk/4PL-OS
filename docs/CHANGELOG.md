@@ -2,6 +2,10 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Freight budget against actual (#496)
+
+Analytics → Freight budget. An admin sets a budget per month for the whole book, a client (a shipper's plant), a lane or a mode, with the shipments it assumes, by hand or from an Excel or CSV sheet (Month, Scope, Key, Budget INR, Shipments); each line is an event and a later one replaces it. The financial year (April to March) shows the budget beside the actual (approved carrier invoices, measured) and the accrued (contract cost of delivered legs not yet invoiced, an estimate), never added together. A month's variance on fully invoiced shipments splits into volume, mix of lanes and rate, which add up to the total exactly, with the lanes behind most of it. The rest of the year is forecast at the last three months' run rate, with a range from the last six. Setting the budget is admin-only (migration `20261220134300_freight_budget_admin_rule.sql`, not applied yet). Internal in a 4PL team. Tests: `freightbudgettest` (the split adds up on 200 random budgets), `freightbudget.spec.ts`.
+
 ## Item custody record download in the client portal (#427, 2026-12-20, code)
 
 Portal users can download the client-safe item custody record (#422) for their own shipment's order lines. A new `custody` Edge Function checks the sign-in, the client and the shipment, builds the record from the sealed history with the service role, and returns only the record and its digest. Lines from other clients' orders on a shared shipment are left out, and a broken history is refused. No migration. Needs `pnpm deploy:worker`, which now includes `custody`.
