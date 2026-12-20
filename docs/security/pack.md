@@ -22,11 +22,11 @@ Generated from the code (`src/kernel/securitypack.ts`): the event list, the role
 
 ## 1. Data map
 
-Everything the product stores is an event in one append-only log. There are 222 event types in 17 families. "Writer" is the least role that may write the type; "Client portal" says whether a client’s users can read a copy (rebuilt from named fields, so costs, rates, margin, notes and people never reach it).
+Everything the product stores is an event in one append-only log. There are 228 event types in 17 families. "Writer" is the least role that may write the type; "Client portal" says whether a client’s users can read a copy (rebuilt from named fields, so costs, rates, margin, notes and people never reach it).
 
 | Family | What it holds | Personal data | Commercial (internal only) | Types | Admin-only types | Client portal reads |
 |---|---|---|---|---|---|---|
-| Shipments and milestones | Shipment plans, legs, places, references, planned, estimated and actual times, delays, watches, container returns and releases, piece counts | Consignee and contact names where a plan or reference carries them | No | 13 | 0 | SHIPMENT_CREATED, MILESTONE |
+| Shipments and milestones | Shipment plans, legs, places, references, planned, estimated and actual times, delays, watches, container returns and releases, piece counts | Consignee and contact names where a plan or reference carries them | No | 17 | 0 | SHIPMENT_CREATED, MILESTONE |
 | Proof of delivery | The delivery flag, and what a driver sent from a delivery link: file paths of the photo and signature with their SHA-256, the receiver’s name, capture times, the phone’s location only if the driver allowed it | Receiver’s name and signature (file path only; the file is in the private pod bucket); Driver phone location, only when shared | No | 2 | 0 | POD_UPLOADED |
 | Exceptions, notes and client updates | Exception acknowledgements, assignments, comments and resolutions, checklist ticks, notes, escalation drafts, client updates approved or skipped | Free text that may name people; User ids of assignees and authors | No | 12 | 0 | CLIENT_NOTICE_APPROVED |
 | Orders, loads, tenders and trips | Orders, loads, equipment, load tenders and replies, bookings, trips, dock bookings, returns, handling instructions, shared loads, carrier allocations | Driver phone number and vehicle number in a tender reply | Yes | 32 | 5 | None |
@@ -36,8 +36,8 @@ Everything the product stores is an event in one append-only log. There are 222 
 | Claims | Cargo claims: opened, notice sent, filed, settled, closed | Contact names in claim notes | Yes | 5 | 1 | None |
 | Quotes and lane tenders | Lane tenders, bids and awards, weekly rate requests to transporters and their answers, quotes drafted and sent, a client’s quote requests and answers | Client user ids on portal requests | Yes | 13 | 4 | QUOTE_SENT, QUOTE_OUTCOME, QUOTE_REQUESTED, QUOTE_ANSWERED |
 | Agreed terms and targets | SLA thresholds, lateness costs, client contracts, on-time and measure targets, emissions targets, electric plans, emission factors, lane cost assumptions, market figures | None by design | Yes | 15 | 10 | None |
+| Reference and partner data | Clients, carriers, places, lanes, products, partner documents and onboarding steps, suppliers beyond the first tier, carrier scorecards, compliance clearances, the customs tariff, exemptions and duty exemption claims | Partner contact names and emails in master data and documents | No | 22 | 11 | None |
 | AI, automation and planning | Ops plans and decisions, moves ordered alone, reviews, self-written code proposals and promotions, learned arrival models, scenarios, month-end forecasts, limits for acting alone | None by design | Yes | 24 | 5 | None |
-| Reference and partner data | Clients, carriers, places, lanes, products, partner documents and onboarding steps, suppliers beyond the first tier, carrier scorecards, compliance clearances, the customs tariff, exemptions and duty exemption claims | Partner contact names and emails in master data and documents | No | 20 | 9 | None |
 | Cargo sensors | Temperature, humidity and shock readings, and the limits they are judged against | None by design | No | 2 | 0 | None |
 | Radar, news and weather | World events the radar raised, news signals and reviews, weather warnings | None by design | No | 8 | 0 | None |
 | People, access and privacy settings | Team members and roles, client users, invitations, webhook pauses, the data-sharing agreement, AI switched off for a client | User ids; Invitee email addresses | No | 9 | 9 | None |
@@ -185,6 +185,8 @@ Everything the product stores is an event in one append-only log. There are 222 
 | `EMISSION_FACTOR_SET` | Agreed terms and targets | Admin | No |
 | `LANE_COST_ASSUMPTIONS_SET` | Agreed terms and targets | Contributor | No |
 | `LANE_COST_ASSUMPTIONS_CLEARED` | Agreed terms and targets | Contributor | No |
+| `ROAD_TIMING_SET` | Reference and partner data | Admin | No |
+| `NO_ENTRY_SET` | Reference and partner data | Admin | No |
 | `MARKET_INDEX_ENTERED` | Agreed terms and targets | Contributor | No |
 | `MARKET_INDEX_REMOVED` | Agreed terms and targets | Contributor | No |
 | `MARKET_FIGURES_IMPORTED` | Agreed terms and targets | Contributor | No |
@@ -270,6 +272,10 @@ Everything the product stores is an event in one append-only log. There are 222 
 | `PLAYBOOK_WITHDRAWN` | Personal workspace and learning | Admin | No |
 | `KNOWHOW_OPT_OUT` | Personal workspace and learning | Contributor | No |
 | `CHAIN_SEALED` | Log integrity | Contributor | No |
+| `CUSTOMS_FILING_PREPARED` | Shipments and milestones | Contributor | No |
+| `CUSTOMS_FILING_APPROVED` | Shipments and milestones | Contributor | No |
+| `CUSTOMS_FILING_SENT` | Shipments and milestones | Contributor | No |
+| `CUSTOMS_STATUS` | Shipments and milestones | Contributor | No |
 
 Viewers read every event of their team and write none. Personal data categories: staff and client user emails and names, driver phone numbers and (only when shared) location, receivers’ names and signatures, partner contact details. No health data is collected by design. A carrier’s PAN is held for tax deducted at source; for an individual transporter it is personal data. A document a customer uploads to intake can carry whatever it holds.
 

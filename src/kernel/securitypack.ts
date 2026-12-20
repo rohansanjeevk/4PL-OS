@@ -84,7 +84,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   PAY_TERMS_SET: 'billing', PAYRUN_DRAFTED: 'billing', PAYRUN_DECIDED: 'billing', RECEIPT_RECORDED: 'billing', CARRIER_TAX_SET: 'billing', TDS_RATES_SET: 'billing', TEAM_DETAILS_SET: 'billing',
   CLAIM_OPENED: 'claims', CLAIM_NOTICE_SENT: 'claims', CLAIM_FILED: 'claims', CLAIM_SETTLED: 'claims', CLAIM_CLOSED: 'claims',
   RFQ_COUNTER_LIMITS_SET: 'quotes', RFQ_OPENED: 'quotes', RFQ_BID: 'quotes', RFQ_BID_WITHDRAWN: 'quotes', RFQ_AWARDED: 'quotes', RFQ_CANCELLED: 'quotes', QUOTE_DRAFTED: 'quotes', QUOTE_SENT: 'quotes', QUOTE_OUTCOME: 'quotes', QUOTE_REQUESTED: 'quotes', QUOTE_ANSWERED: 'quotes', RATE_REQUEST_SET: 'quotes', RATE_QUOTE_RECEIVED: 'quotes',
-  SLA_SET: 'terms', LATENESS_SET: 'terms', CLIENT_CONTRACT_SET: 'terms', CLIENT_TARGET_SET: 'terms', MEASURE_TARGET_SET: 'terms', MEASURE_TARGET_REMOVED: 'terms', EMISSIONS_TARGET_SET: 'terms', ELECTRIC_PLAN_SET: 'terms', EMISSION_FACTOR_SET: 'terms', LANE_COST_ASSUMPTIONS_SET: 'terms', LANE_COST_ASSUMPTIONS_CLEARED: 'terms',
+  SLA_SET: 'terms', LATENESS_SET: 'terms', CLIENT_CONTRACT_SET: 'terms', CLIENT_TARGET_SET: 'terms', MEASURE_TARGET_SET: 'terms', MEASURE_TARGET_REMOVED: 'terms', EMISSIONS_TARGET_SET: 'terms', ELECTRIC_PLAN_SET: 'terms', EMISSION_FACTOR_SET: 'terms', LANE_COST_ASSUMPTIONS_SET: 'terms', LANE_COST_ASSUMPTIONS_CLEARED: 'terms', ROAD_TIMING_SET: 'reference', NO_ENTRY_SET: 'reference',
   MARKET_INDEX_ENTERED: 'terms', MARKET_INDEX_REMOVED: 'terms', MARKET_FIGURES_IMPORTED: 'terms', MARKET_SETTINGS_SET: 'terms', MONTH_FORECAST_KEPT: 'automation',
   REF_CLIENT_SET: 'reference', REF_PARTY_SET: 'reference', REF_LOCATION_SET: 'reference', REF_LANE_SET: 'reference', PRODUCT_SET: 'reference', PRODUCTS_IMPORTED: 'reference', PRODUCT_CATEGORY_SET: 'reference',
   PARTNER_DOC_SET: 'reference', PARTNER_DOC_REMOVED: 'reference', PARTNER_STEP_SET: 'reference', SUPPLIER_NAMED: 'reference', CARRIER_BLOCK_LIFTED: 'reference', SUPPLIER_NODE_SET: 'reference', SUPPLIER_LINK_SET: 'reference', SUPPLY_DISRUPTION_SET: 'reference', CARRIER_SCORECARD_IMPORTED: 'reference', COMPLIANCE_CLEARED: 'reference', TARIFF_IMPORTED: 'reference', TARIFF_EXEMPTION_SET: 'reference', DUTY_EXEMPTION_CLAIMED: 'reference',
@@ -97,6 +97,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   VIEW_SAVED: 'workspace', BOARD_PINNED: 'workspace', BOARD_UNPINNED: 'workspace', BOARD_ORDERED: 'workspace', BOARD_SHARED: 'workspace', SQL_QUERY_SAVED: 'workspace', SQL_QUERY_REMOVED: 'workspace', SHIFT_HANDOVER: 'workspace', HANDOVER_READ: 'workspace',
   LESSON_STARTED: 'workspace', LESSON_STEP_DONE: 'workspace', LESSON_COMPLETED: 'workspace', TOUR_ROLE_SET: 'workspace', PLAYBOOK_DRAFT_PUBLISHED: 'workspace', PLAYBOOK_DRAFT_SET_ASIDE: 'workspace', PLAYBOOK_WITHDRAWN: 'workspace', KNOWHOW_OPT_OUT: 'workspace',
   CHAIN_SEALED: 'integrity',
+  CUSTOMS_FILING_PREPARED: 'shipments', CUSTOMS_FILING_APPROVED: 'shipments', CUSTOMS_FILING_SENT: 'shipments', CUSTOMS_STATUS: 'shipments',
 };
 
 export const EVENT_TYPES = Object.keys(EVENT_FAMILY) as EventType[];
