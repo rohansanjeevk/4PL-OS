@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## A first look at each new exception, by the worker (#414, 2026-12-20, code)
+
+The scheduled worker writes a triage note on each new open exception on the live workspace, at the top of the exception: the likely cause with the facts behind it (the radar's incidents, the carrier's on-time record over 90 days, the milestone pattern), the next step from the closest precedents with how they turned out, and how sure it is. Where a delay notice to the client is due it drafts one; a person approves or skips it (nothing is sent from the worker). Rules write the note; Claude may reword the summary from the same facts within the team's budget, and a rewording with a number not in the facts is thrown away. A person accepts, changes or dismisses the note, and that is recorded. New events `TRIAGE_NOTE` and `TRIAGE_DECIDED`; no migration. Needs a worker redeploy.
+
 ## Worker reads events in smaller pages, with one retry (#573, 2026-12-20, code)
 
 The scheduled worker failed about one run in twenty with "events 500": it read the events collection in pages of 1,000 documents (about 6 MB), which could run past the database API's statement timeout. It now reads 200 at a time and tries a page once more after a server error; a client error, or a second failure, still stops the run and is recorded. Takes effect on the next worker deploy (`pnpm deploy:worker`).

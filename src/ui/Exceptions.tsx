@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { TriageCard } from './Triage';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, Sev, SlaClock } from './bits';
@@ -176,6 +177,7 @@ function ExcPanel({ id, resolveSig }: { id: string; resolveSig: number }) {
         <dt className="text-muted">Client tier</dt>
         <dd className="capitalize">{CLIENT[s.plan.clientId]?.sla}</dd>
       </dl>
+      <TriageCard x={x} />
       <ExcActions x={x} resolveSignal={resolveSig} />
       <ShipmentInstructions s={s} legSeq={x.legSeq} canWrite={k.canWrite} />
       <Playbook x={x} />
