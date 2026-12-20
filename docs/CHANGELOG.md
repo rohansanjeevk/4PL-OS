@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Carrier outreach agent (#561)
+
+Intake → Read email → Chase carriers. The agent drafts a message by rule when a shipment's status has gone quiet for longer than its mode allows, or when a proof of delivery is late. A person checks each draft, adds the carrier's address and approves it. It then goes out as a Gmail draft in the Claude version, or as copied text. Clients are never contacted from here. An admin can let a kind of message go alone; that starts at none and each change is an event. Nothing is sent alone from the live workspace, because sending mail from the server is not built yet. In the sandbox, carriers answer on the simulated network and their replies wait in intake for a person to post. Needs migration `20261220080000_outreach_admin_rule.sql`.
+
 ## Weekly rate requests to transporters by link (#406)
 
 An admin sets up a weekly rate request in Freight spend: road lanes, truck types, the transporters to ask, the day it goes out and how long it stays open. Each week a person makes one link per transporter and sends it themselves; the transporter quotes a rate per trip on `rates.html` with no login, and sees nothing about other transporters, contracts or margin. Answers land as dated market figures, one series per transporter ("Carrier rate request: …"), beside the contracted rates, with who answered and who did not. A link past its deadline is refused. The sandbox can add practice answers. Needs migration `20261220040000_rate_requests.sql`.
