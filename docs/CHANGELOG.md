@@ -5,6 +5,13 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## A first look at each new exception, by the worker (#414, 2026-12-20, code)
 
 The scheduled worker writes a triage note on each new open exception on the live workspace, at the top of the exception: the likely cause with the facts behind it (the radar's incidents, the carrier's on-time record over 90 days, the milestone pattern), the next step from the closest precedents with how they turned out, and how sure it is. Where a delay notice to the client is due it drafts one; a person approves or skips it (nothing is sent from the worker). Rules write the note; Claude may reword the summary from the same facts within the team's budget, and a rewording with a number not in the facts is thrown away. A person accepts, changes or dismisses the note, and that is recorded. New events `TRIAGE_NOTE` and `TRIAGE_DECIDED`; no migration. Needs a worker redeploy.
+## Cheaper model for simple AI jobs (#413, routing)
+
+- The Claude proxy and the scheduled worker pick a model by job tier: `AI_MODEL_SIMPLE` for simple jobs (reading a
+  tender reply, turning a description into scenario settings), `AI_MODEL_DEEP` for the hardest, each defaulting to
+  `AI_MODEL`. Nothing changes until one is set.
+- Costs in the call log are at each model's own list price; simple jobs run at low effort; the refusal fallback goes
+  only to models that support it.
 
 ## Marketplace walls: no-poaching guard before any marketplace screen (#504)
 
