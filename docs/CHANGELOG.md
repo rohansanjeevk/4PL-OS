@@ -2,9 +2,50 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
-## Golden cases and graders for the AI features (#413, part 1)
+## Warehouse pace from each site's own scans (#465)
 
-Each AI feature (escalations, tender replies, dispute letters, report summaries, briefings, client notice rewrites, Ask) has golden cases: the facts it is given, and what a good answer must and must not contain. Graders in code check any reply for valid JSON and keys, the right classification, references only from the facts, no money in client text, numbers only from the facts, length and required phrases. Each case carries a passing reply and failing ones, so the cases and graders test each other with no model. The CI job that runs them on the real model, and model routing by tier, are next (code session).
+The warehouse twin used typical handling pace unless a site's own figures were typed in. A site now records scans (`WH_SCAN`, one per unit done at a step, by the person who did it; buttons on the Warehouse screen, and the seam a scanner or warehouse system writes to later). The screen shows each step's measured pace beside the typical and the pace in use: the median time between one person's consecutive scans on that step, with its 10% to 90% range and case count, gaps over 30 minutes ignored as breaks, sample scans never counted. Under 20 gaps at a step it says so and the pace in use stays. An admin adopts the measured medians into the site setup (`WH_SETUP_SET`, the typed-in pace path) and only then does the twin use them; steps below the minimum keep the pace in use. Measured and typical are never added. Definition `sitePace` in `metrics.ts`; tests `tests/logic/whpacetest.ts`. No migration: a separate admin-only adoption event would need one (database `admin_event_types`), so adoption is admin-gated on the screen only for now.
+
+## Disruption delays learned from history (#464)
+
+Weather, strike and congestion scenarios no longer only add a fixed assumed delay (0.75 to 1.25 times a round figure). `kernel/learndisruption.ts` learns the delay per disruption kind, lane or place, and calendar month: completed legs that kind was recorded on against similar legs with no disruption recorded (same lane or place, same mode where named, same month), using the delay each leg added (`LEG_ADDED_DELAY` in `kernel/metrics.ts`, definition `disruptionDelay`). Below 8 legs on either side there is no learned figure: the assumption stays and the screen says so with the counts. Above it, the learned median difference sits beside the assumption with its range, called real only by `change()`, and changes nothing until an admin adopts it (`DISRUPTION_DELAY_ADOPTED`, admin-only in the page via `ADMIN_ONLY_AWAITING_DB`; `DISRUPTION_DELAY_RETIRED` returns to the assumption). The weather screen and the scenario room show the learned figure beside the assumption with the adopt/retire buttons; the stress test's library and weather scenarios state their delay basis and use an adopted learned delay (road legs as adopted hours over the lane's typical planned hours). Weather learns from legs with weather recorded on them, whatever a warning's kind and level, and a port strike from port congestion at that port, because neither is recorded on a leg; both are said on screen. Tests `learndisruptiontest.ts` (seeded history: enough, too little, no real difference, adoption and retiring, scenario basis). No migration in this slice: adding `DISRUPTION_DELAY_ADOPTED` to `admin_event_types` and moving it into `ADMIN_ONLY` is a follow-up for the code session, until which the database does not refuse it from a contributor.
+
+## Exceptions: one radar warning, one row (#510)
+
+One radar warning used to open a near-identical exception per shipment in the list — twelve rows for one carrier running behind its peers. The per-shipment exceptions are unchanged (own owner, SLA clock from `RADAR_RAISED`, playbook and client, and they still count one by one in every figure), but the Exceptions list now folds the ones a single incident raised into one group row: the warning, the shipment count, the worst severity and the nearest SLA clock, opening to the shipments. From the group a person can acknowledge all, assign all to themselves (the existing per-exception commands, once per shipment — no new event types) or open the incident on the Radar screen. The open-count badge in the navigation counts a warning once, matching the rows in the list; the tabs and filters still count and select individual exceptions. `radarHits` stamps the incident id on each hit it raises and it is carried onto the derived exception (`incidentId`, never stored); grouping is the pure `kernel/excgroups.ts`. Non-radar exceptions and single-shipment incidents render as before. Tests `tests/logic/excgroupstest.ts`.
+
+## Learned arrival times: one model per lead (#484, 2026-12-20, Muse)
+
+The learned ETA model now trains a separate correction (and penalty) for 3 days ahead and 1 day ahead, instead of one pooled model whose 3-day correction was pulled into the 1-day prediction and made it worse than the built-in prediction on every synthetic business. A live prediction uses the model for the lead nearest the planned hours left. "Planned hours left" is no longer a feature: in a replay it is the lead minus the outcome, so a per-lead model could read the answer off it. On the synthetic check (2 businesses) the 1-day typical miss goes from 3.7 h learned vs 2.8/3.1 h built-in (worse) to 3.0/2.8 h (unclear); the adoption rule is unchanged.
+
+## Documents: an unknown port or airport is flagged (#480, 2026-12-20, Muse)
+
+When a bill of lading or air waybill names a port or airport of loading or discharge that is not in the place list, it is now listed as a difference to settle ("not a place on record") against the booking, instead of the check being skipped. A known matching port still passes, a known different port is flagged as before, and an absent or blank field is not flagged.
+
+## Status import warns when a place is not recognised (#482, 2026-12-20, Muse)
+
+A status row naming a place the OS cannot place ("Plot 14, MIDC Phase 2, near Shiv Mandir") no longer posts silently at the milestone's planned place: the candidate carries a warning naming the unrecognised place and the planned place used, so the person checking the inbox can see the place was not read. The milestone still posts; teaching the alias from the warning is a follow-up.
+
+## Status emails: plain sentences read by rules (#530 item 4) (2026-12-20, Muse)
+
+The rule reader now reads a carrier status sentence — event word, reference, place, date/time — into an intake candidate with no AI: "Container CSQU3054383 available at Nhava Sheva 21-Dec 14:30" and "Delivered at Bhiwandi DC" both post. It is conservative: no candidate without an unambiguous event and a reference, none from a negated, attempted or expected event ("not delivered", "delivery attempted", "expected to arrive"), quoted older messages are cut, an unknown place leaves the candidate unticked with the reason, and a date with no year reads as its most recent occurrence. With items 1–3 already on main this completes #530. Tests in `docreadtest.ts`.
+
+## Freight audit: the fixed tolerance no longer swallows small lines (#483) (2026-12-20, Muse)
+
+Each charge's tolerance is still its percentage or fixed amount, whichever is larger, but the fixed amount is now capped at 5% of the line (`toleranceFor` in `kernel/audit.ts`). Base freight of ₹2,268 billed at ₹2,522 (11% over) and fuel of ₹43 billed at ₹170 used to pass on the ₹500/₹300 fixed amounts; both now flag. Large lines keep the full fixed amount, and small variances within 5% still pass. The prospect audit's wording says the same. Tests in `audittoltest.ts`.
+
+## Documents: a company sharing only a trade word is not the client (#479) (2026-12-20, Muse)
+
+`sameParty` in `kernel/docs.ts` no longer treats any shared word as the same party: generic trade words (pharma, textiles, logistics, exports, industries, trading, electronics, auto, components and the like) are ignored, and the distinctive part of the name must agree, allowing a small spelling slip in a long word. "Sarvottam Pharma Ltd" no longer passes for the client "Saraswati Pharma Ltd", while case and suffix variants ("SARASWATI PHARMA LIMITED") still match. Tests in `docstest.ts`.
+
+## Payables: a credit settled after approval no longer hides the run (#581) (2026-12-20, Muse)
+
+`projectPay` now checks a payment run's items against what was owed on each invoice when the run was drafted (from the approval and settlement events in the log), not the amount approved now. An approved run keeps the amounts it was approved with, its payables leave at those amounts, and a later credit shows up as the paid-over recovery finding instead of making the run vanish. A run drafted after the credit for the old amount is still refused. Tests in `paytest.ts`.
+
+## Sites import: coordinates outside the site's country (#481) (2026-12-20, Muse)
+
+The sites sheet now checks the point against a rough bounding box for the country given (`COUNTRY_BOX` in `kernel/refsheets.ts`, generous on purpose) and names the row when it falls outside, saying "are latitude and longitude swapped?" when the swapped point is inside. A country with no box on record is not checked. Tests in `refimporttest.ts`.
+
 ## Item custody record download in the client portal (#427, 2026-12-20, code)
 
 Portal users can download the client-safe item custody record (#422) for their own shipment's order lines. A new `custody` Edge Function checks the sign-in, the client and the shipment, builds the record from the sealed history with the service role, and returns only the record and its digest. Lines from other clients' orders on a shared shipment are left out, and a broken history is refused. No migration. Needs `pnpm deploy:worker`, which now includes `custody`.
@@ -1930,7 +1971,3 @@ Published artifact version at export: `1797325706-a4bc`.
 - Slice 5: Evolution engine – self-written modules, sandbox, frozen harness, rollback; simulated training worlds
 - Slices 0–4: event-sourced kernel and control tower, intake (documents, email, spreadsheets), orders and
   tendering, freight audit and pay, analytics and client report packs
-
-## Sites import: coordinates outside the site's country (#481) (2026-12-20, Muse)
-
-The sites sheet now checks the point against a rough bounding box for the country given (`COUNTRY_BOX` in `kernel/refsheets.ts`, generous on purpose) and names the row when it falls outside, saying "are latitude and longitude swapped?" when the swapped point is inside. A country with no box on record is not checked. Tests in `refimporttest.ts`.
