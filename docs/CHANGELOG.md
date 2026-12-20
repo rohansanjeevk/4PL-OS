@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+
+## Marketplace walls: no-poaching guard before any marketplace screen (#504)
+
+A company that is already a client of a 4PL on the platform cannot have its marketplace requests opened to other providers. The check matches it by PAN (taken from a GSTIN, or given directly) against every team's live client list, and by name against clients an admin has marked as protected in master data. It runs inside a database function that answers only "open" or "managed" and never says which provider manages the company. Each block is recorded twice: in the shipper's log without naming the provider, and in the managing 4PL's log against its own client, so the 4PL can see the rule hold. A backend test scans every table another team can read for a team's private rows. Needs migration `20261220110000_market_walls.sql`.
 ## Cargo sensor keys and tracker links in the standalone app (#239)
 
 Signed in to the team database, an admin makes a key for a tracker platform (shown once, with the address to post readings to), sees when each key was last used and revokes one. On a live shipment, a contributor links a tracker by its device id, moves one from another shipment (the page says so first) or stops one; readings from a tracker linked to nothing wait in Intake. The artifact shows neither.
