@@ -122,7 +122,7 @@ export type RecoveryEvent =
   | { type: 'RECOVERY_WRITTEN_OFF'; caseId: string; note: string }
   | { type: 'RECOVERY_CHASED'; caseId: string; note?: string }
   | { type: 'GAINSHARE_TERMS_SET'; clientId: string; terms: GainshareTerms | null; sample?: boolean };
-/** Event types that only an admin may write. Checked by the writer and the screen; the database rule is a code issue. */
+/** Event types that only an admin may write. Checked by the writer and the screen, and by the database (ADMIN_ONLY, #569). */
 export const GAINSHARE_ADMIN = 'GAINSHARE_TERMS_SET';
 
 export function caseErrors(c: Partial<RecoveryCase>): string[] {
