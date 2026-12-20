@@ -11,6 +11,13 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 - Excel (answers, by mode, by lane, data quality) and a printed page to save as PDF. The figures are the emissions
   report's own, so totals match the screen. No money and no carrier names. Placeholder factors are flagged as not
   fit to report.
+## Cheaper model for simple AI jobs (#413, routing)
+
+- The Claude proxy and the scheduled worker pick a model by job tier: `AI_MODEL_SIMPLE` for simple jobs (reading a
+  tender reply, turning a description into scenario settings), `AI_MODEL_DEEP` for the hardest, each defaulting to
+  `AI_MODEL`. Nothing changes until one is set.
+- Costs in the call log are at each model's own list price; simple jobs run at low effort; the refusal fallback goes
+  only to models that support it.
 
 ## Marketplace walls: no-poaching guard before any marketplace screen (#504)
 
