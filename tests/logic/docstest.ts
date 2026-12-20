@@ -29,6 +29,11 @@ const bad: Doc = { ...doc, id: 'D2', fields: { ...f, consignee: { value: 'Someon
 const mb = mismatches(s, [bad], new Map());
 ok('a wrong consignee, package count, bill number and port are all listed', ['consignee', 'pieces', 'MBL', 'pol'].every((k) => mb.some((m) => m.field === k)), mb.map((m) => m.field).join(', '));
 ok('names that share a meaningful word are the same party', sameParty('Kestrel Home Appliances Pvt Ltd', 'KESTREL HOME APPLIANCES') && !sameParty('Kestrel Home Appliances', 'Velo Auto Parts'));
+// #479: a different company that shares only a trade word is not the client
+ok('sharing only a trade word is a different party', !sameParty('Sarvottam Pharma Ltd', 'Saraswati Pharma Ltd') && !sameParty('Kestrel Textiles', 'Velo Textiles Exports') && !sameParty('Acme Logistics', 'Zenith Logistics India'));
+ok('case and company suffix variants are the same party', sameParty('Saraswati Pharma', 'SARASWATI PHARMA LIMITED') && sameParty('saraswati pharma pvt. ltd.', 'Saraswati Pharma Ltd'));
+ok('a small spelling slip in the distinctive name still matches', sameParty('Sarswati Pharma Ltd', 'Saraswati Pharma Ltd') && sameParty('Kestral Home Appliances', 'Kestrel Home Appliances'));
+ok('a name with no distinctive part matches only itself', sameParty('Pharma Ltd', 'PHARMA LIMITED') && !sameParty('Pharma Ltd', 'Saraswati Pharma Ltd'));
 // HS codes across documents
 const inv: Doc = { id: 'D3', name: 'Invoice', sha256: 'y', kind: 'INVOICE', by: 'rules', excerpt: '', fields: { hsCodes: { value: '841821', evidence: 'HS code: 8418.21' } } };
 ok('HS codes that differ between documents are listed', mismatches(s, [doc, inv], new Map()).some((m) => m.field === 'hsCodes' && m.against === doc.name));
@@ -51,4 +56,15 @@ const cl = fromClaudeDoc({ kind: 'BL', fields: { grossWeightKg: { value: 9999, e
 ok('a number not in its passage, or a passage not in the text, is dropped and listed', !cl.fields.grossWeightKg && !!cl.fields.pieces && !cl.fields.consignee && cl.unread!.length === 2, cl.unread!.join(' | '));
 ok('checkFields keeps a clean field', Object.keys(checkFields(sample.text, { pieces: f.pieces! }).fields).length === 1);
 ok('a document with nothing readable says what it could not find', readDocByRules('Hello, see attached.').unread!.length === 3);
+
+// #480: a port or airport the OS does not know is flagged, not passed over
+const unknown: Doc = { ...doc, id: 'D4', fields: { ...f, grossWeightKg: undefined, pol: { value: 'Bengaluru airport (BLR)', evidence: 'Port of loading: Bengaluru airport (BLR)' } } };
+const mu = mismatches(s, [unknown], new Map());
+ok('an unknown port of loading is listed as not a place on record', mu.some((m) => m.field === 'pol' && m.document.includes('not a place on record')), mu.map((m) => `${m.field}: ${m.document}`).join('; '));
+const unknownPod: Doc = { ...doc, id: 'D5', fields: { ...f, grossWeightKg: undefined, pod: { value: 'Port Klang Westports', evidence: 'Port of discharge: Port Klang Westports' } } };
+ok('an unknown port of discharge is listed too', mismatches(s, [unknownPod], new Map()).some((m) => m.field === 'pod' && m.document.includes('not a place on record')));
+ok('a known matching port still passes', !mismatches(s, [{ ...doc, fields: { ...f, grossWeightKg: undefined } }], new Map()).some((m) => m.field === 'pol' || m.field === 'pod'));
+ok('a known different port is still flagged as before', mb.some((m) => m.field === 'pol' && !m.document.includes('not a place on record')));
+const noPort: Doc = { ...doc, id: 'D6', fields: { ...f, grossWeightKg: undefined, pol: undefined, pod: { value: '  ', evidence: 'Port of discharge:' } } };
+ok('an absent or blank port field is not flagged', !mismatches(s, [noPort], new Map()).some((m) => m.field === 'pol' || m.field === 'pod'));
 done();
