@@ -2,6 +2,10 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Pooled data store for shared, anonymised data (#546)
+
+Signed in to the team database, the rows a team agreed to share (#545) can now leave the live workspace: Sim & data → Data sharing shows how the pooled store reads the team's agreement, how many rows it holds per use, when they were last sent and deleted, and a button to send the agreed rows. The store reads consent from the team's own log, never from the page, and checks every row again (only the values each use shares, lanes by region, ISO weeks, at least 3 records per row). A new send replaces what it held for that use, at most once an hour. Switching a use off stops sends at once and deletes what the store holds for it; figures skip the team even before the deletion runs. Pooled rate benchmarks (the middle of the teams' prices with the quarter points as a range) show only where at least 5 teams and 20 prices stand behind a figure. Training jobs read frozen data versions, and the store records which version trained which model. Every send and deletion is in its audit table. `DATA_SHARING_SET` is admin-only in the database now. Migration `20261220134100_pooled_store.sql` (not applied yet). In the artifact nothing changes: nothing is sent. Tests: `pooltest`, `tests/backend/pool.test.ts`.
+
 ## Item custody record download in the client portal (#427, 2026-12-20, code)
 
 Portal users can download the client-safe item custody record (#422) for their own shipment's order lines. A new `custody` Edge Function checks the sign-in, the client and the shipment, builds the record from the sealed history with the service role, and returns only the record and its digest. Lines from other clients' orders on a shared shipment are left out, and a broken history is refused. No migration. Needs `pnpm deploy:worker`, which now includes `custody`.
