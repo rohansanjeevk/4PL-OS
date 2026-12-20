@@ -50,7 +50,7 @@ begin
   limit 1;
   if p is null then raise exception 'There is no purchase order % in the live workspace.', po; end if;
   -- what the supplier sees: named fields only (kernel/inbound.ts supplierView); plant names are the location ids
-  v := jsonb_build_object('poId', po, 'po', p ->> 'ref', 'supplier', p ->> 'supplier',
+  v := jsonb_build_object('po', p ->> 'ref', 'supplier', p ->> 'supplier',
     'lines', (select coalesce(jsonb_agg(jsonb_build_object('line', l -> 'line', 'sku', l ->> 'sku', 'description', l ->> 'description',
                 'qty', l -> 'qty', 'dueAt', l -> 'dueAt', 'site', l ->> 'site') order by (l ->> 'line')::numeric), '[]'::jsonb)
               from jsonb_array_elements(case when jsonb_typeof(p -> 'lines') = 'array' then p -> 'lines' else '[]'::jsonb end) l),
