@@ -60,6 +60,7 @@ import { applyReference, type Client, type CustomRef, type Location, type Party 
 import { applyLanes, laneById, laneErrors, laneServes, type Lane } from './lanes';
 import { creditErrors, draftInvoice, projectBilling, revenueFor, type BillRow, type ClientInvoiceState, type ClientRate, type InvoiceLineOut } from './billing';
 import { cleanGstSettings, collected, creditSplit, projectGst, type GstSettings } from './gst';
+import { collectedTax, creditTax, entityForClient, projectTaxMarkets, type MarketContext } from './taxmarkets';
 import { invoiceLines as returnInvoiceLines, projectGoodsReturns } from './returns';
 import { conv } from './audit';
 import { inWorkspace, manualLegs, projectReference, projectWork, stampWorkspace, workspacePath, type Handover, type NewShipment, type Workspace } from './work';
@@ -803,6 +804,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const accrualRows = useMemo(() => accruals(shipments, audit.contractFor, audit.invoices), [shipments, audit]);
   const billing = useMemo(() => projectBilling(events), [events]);
   const gstSettings = useMemo(() => projectGst(events), [events]);
+  const taxMarkets = useMemo(() => projectTaxMarkets(events), [events]);
   const claimsP = useMemo(() => projectClaims(events, archived.size ? new Map([...archived, ...shipments]) : shipments), [events, shipments, archived]);
   const recovered = useMemo(() => recoveredByShipment(claimsP), [claimsP]);
   const billRow = useCallback(
@@ -1262,16 +1264,24 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const n = inv.credits.length + 1;
     // a credit note follows its invoice's split (#384); an invoice drafted before keeps its flat rate
     const gst = creditSplit(inv, amt);
-    const gstInr = gst ? collected(gst) : Math.round(amt * inv.gstPct) / 100;
+    // VAT or sales tax follows its invoice the same way (#559)
+    const tax = inv.tax ? creditTax(inv.tax, amt) : undefined;
+    const gstInr = tax ? collectedTax(tax) : gst ? collected(gst) : Math.round(amt * inv.gstPct) / 100;
     const id = `CN${hash(`${invoiceId}:${n}:${Date.now()}`).slice(0, 9).toUpperCase()}`;
-    await writeEvent({ ...billEvent(`credit:${id}`), type: 'CLIENT_CREDIT_DRAFTED', note: { id, number: `CN-${inv.number.replace(/^INV-/, '')}-${n}`, invoiceId, clientId: inv.clientId, amountInr: amt, gstInr, totalInr: Math.round((amt + gstInr) * 100) / 100, reason: reason.trim().slice(0, 300), ...(gst ? { gst } : {}) } });
+    await writeEvent({ ...billEvent(`credit:${id}`), type: 'CLIENT_CREDIT_DRAFTED', note: { id, number: `CN-${inv.number.replace(/^INV-/, '')}-${n}`, invoiceId, clientId: inv.clientId, amountInr: amt, gstInr, totalInr: Math.round((amt + gstInr) * 100) / 100, reason: reason.trim().slice(0, 300), ...(gst ? { gst } : {}), ...(tax ? { tax } : {}) } });
     return [];
+  };
+  // the entity outside India that bills a client, if any (#559); none means GST from the home entity, as before
+  const marketFor = (clientId: string): MarketContext | undefined => {
+    const c = CLIENT[clientId];
+    const entity = entityForClient(taxMarkets, clientId, c);
+    return entity ? { entity, recipient: { country: c?.country, taxId: c?.taxId, region: c?.region }, settings: taxMarkets, sampleOk: wsRef.current === 'sandbox' } : undefined;
   };
   const draftGainshareInvoice = async (clientId: string, month: string, lines: InvoiceLineOut[]) => {
     if (!lines.length || lines.some((l) => !l.shipmentId.startsWith(`gainshare:${clientId}:${month}:`) || billing.billed.has(l.shipmentId) || !(l.amountInr > 0))) return null;
     const b = billEvent(`gainshare:${clientId}:${month}`);
     const [y, m] = month.split('-').map(Number);
-    const inv = draftInvoice([], clientId, Date.UTC(y, m - 1, 1), Date.UTC(y, m, 1), gstSettings.sacRates['9967'] ?? 18, billing.invoices.filter((i) => i.clientId === clientId).length + 1, `CI${hash(b.id).slice(0, 9).toUpperCase()}`, lines, { supplier: gstSettings, recipient: CLIENT[clientId] ?? {}, settings: gstSettings });
+    const inv = draftInvoice([], clientId, Date.UTC(y, m - 1, 1), Date.UTC(y, m, 1), gstSettings.sacRates['9967'] ?? 18, billing.invoices.filter((i) => i.clientId === clientId).length + 1, `CI${hash(b.id).slice(0, 9).toUpperCase()}`, lines, { supplier: gstSettings, recipient: CLIENT[clientId] ?? {}, settings: gstSettings }, marketFor(clientId));
     if (!inv) return null;
     await writeEvent({ ...b, type: 'CLIENT_INVOICE_DRAFTED', invoice: inv });
     return inv.id;
@@ -1282,14 +1292,19 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const rows = [...shipments.values()].map(billRow);
     const rets = returnInvoiceLines(projectGoodsReturns(events, Date.now()), clientId, from, to, billing.billed, (sid) => (shipments.get(sid) ?? archived.get(sid))?.plan.ref ?? sid);
     const pass = passThroughLines(audit.invoices, clientId, new Set(clientContracts.get(clientId)?.terms.passThrough ?? []), to, (sid) => shipments.get(sid) ?? archived.get(sid), billing.billed);
-    const inv = draftInvoice(rows, clientId, from, to, gstPct, billing.invoices.filter((i) => i.clientId === clientId).length + 1, `CI${hash(b.id).slice(0, 9).toUpperCase()}`, [...rets, ...pass], { supplier: gstSettings, recipient: CLIENT[clientId] ?? {}, settings: gstSettings });
+    const inv = draftInvoice(rows, clientId, from, to, gstPct, billing.invoices.filter((i) => i.clientId === clientId).length + 1, `CI${hash(b.id).slice(0, 9).toUpperCase()}`, [...rets, ...pass], { supplier: gstSettings, recipient: CLIENT[clientId] ?? {}, settings: gstSettings }, marketFor(clientId));
     if (!inv) return null;
     await writeEvent({ ...b, type: 'CLIENT_INVOICE_DRAFTED', invoice: inv });
     return inv.id;
   };
   const saveGstSettings = (settings: GstSettings) => writeEvent({ ...billEvent('gst'), type: 'GST_SETTINGS_SET', settings: cleanGstSettings(settings) });
   // approving an invoice is a person's decision: it is what goes to the client
-  const decideClientInvoice = (invoiceId: string, decision: 'approved' | 'void') => writeEvent({ ...billEvent(`dec:${invoiceId}:${decision}`), type: 'CLIENT_INVOICE_DECIDED', invoiceId, decision });
+  const decideClientInvoice = async (invoiceId: string, decision: 'approved' | 'void') => {
+    // an invoice whose tax rate is not on record cannot be approved (#559)
+    if (decision === 'approved' && billing.invoices.find((i) => i.id === invoiceId)?.tax?.missingRate) throw new Error('A tax rate is missing on this invoice: set it under Tax by country, then draft it again.');
+    return writeDecision(invoiceId, decision);
+  };
+  const writeDecision = (invoiceId: string, decision: 'approved' | 'void') => writeEvent({ ...billEvent(`dec:${invoiceId}:${decision}`), type: 'CLIENT_INVOICE_DECIDED', invoiceId, decision });
   const createShipment = async (n: NewShipment) => {
     const t = Date.now();
     const sid = `S${hash(`manual:${me}:${t}:${n.clientId}`).slice(0, 9).toUpperCase()}`;

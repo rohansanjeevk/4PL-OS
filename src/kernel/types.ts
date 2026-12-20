@@ -149,6 +149,7 @@ export type KernelEvent =
   | (Base & import('./electric').ElectricEvent)
   | (Base & import('./payables').PayEvent)
   | (Base & import('./tds').TdsEvent)
+  | (Base & import('./taxmarkets').TaxMarketEvent) // billing entities and tax rates beyond India (#559), admin only
   | (Base & import('./docmake').DocMakeEvent)
   | (Base & import('./cartons').CartonEvent)
   | (Base & import('./compliance').ComplianceEvent)

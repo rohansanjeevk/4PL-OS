@@ -26,13 +26,14 @@ import type { Ccy } from './orders';
 import type { ClientInvoiceState, CreditNoteState } from './billing';
 import { gstSplit, inputTaxSplit, type GstParty, type GstSettings, type GstSplit } from './gst';
 import { hash } from './ids';
+import { entityForCarrier, regimeOf, type InvoiceTax, type MarketParty, type TaxMarketSettings } from './taxmarkets';
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const IST = 5.5 * 36e5;
 
 // ---------- settings ----------
-export type LedgerKey = 'sales' | 'purchase' | 'outCgst' | 'outSgst' | 'outIgst' | 'outGst' | 'inCgst' | 'inSgst' | 'inIgst' | 'inGst' | 'rcmInput' | 'rcmPayable' | 'tds' | 'bank' | 'roundOff';
-export const LEDGER_KEYS: LedgerKey[] = ['sales', 'purchase', 'outCgst', 'outSgst', 'outIgst', 'outGst', 'inCgst', 'inSgst', 'inIgst', 'inGst', 'rcmInput', 'rcmPayable', 'tds', 'bank', 'roundOff'];
+export type LedgerKey = 'sales' | 'purchase' | 'outCgst' | 'outSgst' | 'outIgst' | 'outGst' | 'inCgst' | 'inSgst' | 'inIgst' | 'inGst' | 'rcmInput' | 'rcmPayable' | 'tds' | 'bank' | 'roundOff' | 'outVat' | 'outSalesTax' | 'inVat' | 'receivable' | 'payable';
+export const LEDGER_KEYS: LedgerKey[] = ['sales', 'purchase', 'outCgst', 'outSgst', 'outIgst', 'outGst', 'inCgst', 'inSgst', 'inIgst', 'inGst', 'rcmInput', 'rcmPayable', 'tds', 'bank', 'roundOff', 'outVat', 'outSalesTax', 'inVat', 'receivable', 'payable'];
 export const LEDGER_LABEL: Record<LedgerKey, string> = {
   sales: 'Income from clients',
   purchase: 'Freight bought from carriers',
@@ -49,6 +50,11 @@ export const LEDGER_LABEL: Record<LedgerKey, string> = {
   tds: 'TDS payable on contractors (194C)',
   bank: 'Bank account',
   roundOff: 'Round off',
+  outVat: 'Output VAT (entities in the EU or UK)',
+  outSalesTax: 'Sales tax payable (US entity)',
+  inVat: 'Input VAT or tax billed by carriers abroad',
+  receivable: 'Accounts receivable (QuickBooks, Xero, SAP files)',
+  payable: 'Accounts payable (QuickBooks, Xero, SAP files)',
 };
 export const DEFAULT_LEDGERS: Record<LedgerKey, string> = {
   sales: 'Freight and Logistics Income',
@@ -66,6 +72,11 @@ export const DEFAULT_LEDGERS: Record<LedgerKey, string> = {
   tds: 'TDS Payable 194C',
   bank: 'Bank',
   roundOff: 'Round Off',
+  outVat: 'Output VAT',
+  outSalesTax: 'Sales Tax Payable',
+  inVat: 'Input VAT',
+  receivable: 'Accounts Receivable',
+  payable: 'Accounts Payable',
 };
 
 export type BankField = 'mode' | 'payeeName' | 'account' | 'ifsc' | 'amount' | 'debitAccount' | 'payDate' | 'reference' | 'narration' | 'email' | 'fixed';
@@ -146,9 +157,15 @@ export interface AcctSettings {
   payees: Record<string, Payee>;
   /** the team's own bank layouts, beside the built-in ones */
   presets: BankPreset[];
+  /** an account code per ledger name, for QuickBooks, Xero and SAP files (#559); the ledger name otherwise */
+  codes?: Record<string, string>;
+  /** the team's own journal layouts (#559), beside the built-in QuickBooks, Xero and SAP ones */
+  journalPresets?: JournalPreset[];
+  /** the SAP company code written in the SAP layout */
+  sapCompanyCode?: string;
 }
 export const DEFAULT_ACCT: AcctSettings = { ledgers: { ...DEFAULT_LEDGERS }, sacSales: {}, parties: {}, payees: {}, presets: [] };
-export type AcctFileKind = 'tally' | 'journal' | 'bank';
+export type AcctFileKind = 'tally' | 'journal' | 'bank' | 'quickbooks' | 'xero' | 'sap';
 export interface AcctExport {
   id: string;
   kind: AcctFileKind;
@@ -198,7 +215,20 @@ export function cleanAcctSettings(s: Partial<AcctSettings> | undefined): AcctSet
     payees[text(id, 60)] = { ...(text(p.name) ? { name: text(p.name) } : {}), account: p.account.replace(/\s+/g, ''), ifsc: p.ifsc.replace(/\s+/g, '').toUpperCase(), ...(text(p.email) ? { email: text(p.email) } : {}) };
   }
   const presets = (s?.presets ?? []).map(cleanPreset).filter((p): p is BankPreset => !!p && !BUILTIN_PRESETS.some((b) => b.id === p.id)).slice(0, 20);
-  return { ledgers, sacSales: map(s?.sacSales), parties: map(s?.parties), ...(text(s?.company) ? { company: text(s?.company) } : {}), ...(text(s?.bankAccount, 30) ? { bankAccount: text(s?.bankAccount, 30) } : {}), payees, presets };
+  const codes = map(s?.codes);
+  const journalPresets = (s?.journalPresets ?? []).map(cleanJournalPreset).filter((p): p is JournalPreset => !!p && !JOURNAL_PRESETS.some((b) => b.id === p.id)).slice(0, 20);
+  return {
+    ledgers,
+    sacSales: map(s?.sacSales),
+    parties: map(s?.parties),
+    ...(text(s?.company) ? { company: text(s?.company) } : {}),
+    ...(text(s?.bankAccount, 30) ? { bankAccount: text(s?.bankAccount, 30) } : {}),
+    payees,
+    presets,
+    ...(Object.keys(codes).length ? { codes } : {}),
+    ...(journalPresets.length ? { journalPresets } : {}),
+    ...(text(s?.sapCompanyCode, 10) ? { sapCompanyCode: text(s?.sapCompanyCode, 10) } : {}),
+  };
 }
 export interface AcctState {
   settings: AcctSettings;
@@ -222,7 +252,7 @@ export const carrierLedger = (s: AcctSettings, id: string, name?: string) => s.p
 // ---------- vouchers ----------
 export type VoucherKind = 'sales' | 'credit' | 'purchase' | 'payment';
 export const VOUCHER_TYPE: Record<VoucherKind, string> = { sales: 'Sales', credit: 'Credit Note', purchase: 'Purchase', payment: 'Payment' };
-export type TaxHead = 'CGST' | 'SGST' | 'UTGST' | 'IGST' | 'GST' | 'RCM' | 'TDS';
+export type TaxHead = 'CGST' | 'SGST' | 'UTGST' | 'IGST' | 'GST' | 'RCM' | 'TDS' | 'VAT' | 'Sales tax';
 export interface VoucherLine {
   ledger: string;
   debit: number;
@@ -283,14 +313,35 @@ const ddmmyyyy = (t: number) => {
 /** The date an approved client document counts from: its approval. */
 export const docDate = (d: { decidedAt?: number; draftedAt: number }) => d.decidedAt ?? d.draftedAt;
 
+/** VAT or sales tax lines of a document billed by an entity outside India (#559): income per code, tax per rate. */
+function marketTaxLines(t: InvoiceTax, s: AcctSettings, side: typeof dr): VoucherLine[] {
+  const out: VoucherLine[] = [];
+  const ledger = t.regime === 'VAT' ? s.ledgers.outVat : s.ledgers.outSalesTax;
+  const head: TaxHead = t.regime === 'VAT' ? 'VAT' : 'Sales tax';
+  for (const l of t.lines) {
+    out.push(side(s.sacSales[l.sac] ?? s.ledgers.sales, l.taxableInr, { sac: l.sac, ratePct: l.ratePct }));
+    if (l.taxInr) out.push(side(ledger, l.taxInr, { head, ratePct: l.ratePct, sac: l.sac }));
+  }
+  return out;
+}
+const marketNarr = (t: InvoiceTax) => ` Billed by ${t.entityName}. ${t.wording.join(' ')}`.trimEnd();
+
 /** A sales voucher for an approved client invoice: the client debited the total, income and output tax credited. */
 export function salesVoucher(inv: ClientInvoiceState, s: AcctSettings, clientName?: string): Voucher {
+  if (inv.tax) {
+    const party = clientLedger(s, inv.clientId, clientName);
+    return settle({ kind: 'sales', number: inv.number, date: docDate(inv), party, reference: inv.number, narration: `Client invoice for ${ddmmyyyy(inv.from)} to ${ddmmyyyy(inv.to - 1)}, ${inv.lines.length} line${inv.lines.length === 1 ? '' : 's'}.${marketNarr(inv.tax)}`, lines: [dr(party, inv.totalInr, { party: true }), ...marketTaxLines(inv.tax, s, cr)], sourceId: inv.id }, s);
+  }
   const g = gstSplit(inv);
   const party = clientLedger(s, inv.clientId, clientName);
   return settle({ kind: 'sales', number: inv.number, date: docDate(inv), party, reference: inv.number, narration: `Client invoice for ${ddmmyyyy(inv.from)} to ${ddmmyyyy(inv.to - 1)}, ${inv.lines.length} line${inv.lines.length === 1 ? '' : 's'}. ${g.note}${rcmNote(g)}`, lines: [dr(party, inv.totalInr, { party: true }), ...outputTaxLines(g, s, cr)], sourceId: inv.id }, s);
 }
 /** A credit note voucher: income and output tax debited, the client credited the note's total. */
 export function creditVoucher(note: CreditNoteState, invoiceNumber: string, s: AcctSettings, clientName?: string): Voucher {
+  if (note.tax) {
+    const party = clientLedger(s, note.clientId, clientName);
+    return settle({ kind: 'credit', number: note.number, date: docDate(note), party, reference: invoiceNumber, narration: `Credit against ${invoiceNumber}: ${note.reason}.${marketNarr(note.tax)}`, lines: [...marketTaxLines(note.tax, s, dr), cr(party, note.totalInr, { party: true })], sourceId: note.id }, s);
+  }
   const g = gstSplit(note);
   const party = clientLedger(s, note.clientId, clientName);
   return settle({ kind: 'credit', number: note.number, date: docDate(note), party, reference: invoiceNumber, narration: `Credit against ${invoiceNumber}: ${note.reason}${rcmNote(g)}`, lines: [...outputTaxLines(g, s, dr), cr(party, note.totalInr, { party: true })], sourceId: note.id }, s);
@@ -300,8 +351,21 @@ export function creditVoucher(note: CreditNoteState, invoiceNumber: string, s: A
  * to the approved amount (an invoice approved after a credit carries less tax), split by the carrier's state,
  * and debited as input tax; the rest is the freight. A reverse-charge carrier adds input tax against the liability.
  */
-export function purchaseVoucher(inv: InvoiceState, carrier: (GstParty & { kind?: string }) | undefined, team: GstSettings, s: AcctSettings, toInr: (v: number, ccy: Ccy) => number, carrierName?: string): Voucher {
+export function purchaseVoucher(inv: InvoiceState, carrier: (GstParty & { kind?: string }) | undefined, team: GstSettings, s: AcctSettings, toInr: (v: number, ccy: Ccy) => number, carrierName?: string, paidBy?: { name: string; country: string }): Voucher {
   const approved = r2(toInr(inv.approvedAmount ?? inv.total, inv.ccy));
+  if (paidBy) {
+    // paid by an entity outside India (#559): the tax the carrier billed is input VAT (or tax), no GST split or reverse charge
+    let billed = 0,
+      tax = 0;
+    for (const l of inv.lines) {
+      billed += l.amount;
+      if (l.code === 'TAX') tax += l.amount;
+    }
+    const taxInr = r2(billed > 0 ? (approved * tax) / billed : 0);
+    const party = carrierLedger(s, inv.partyId, carrierName);
+    const lines = [dr(s.ledgers.purchase, approved - taxInr, { sac: carrier?.kind === 'warehouse' ? '9967' : '9965' }), dr(s.ledgers.inVat, taxInr, { head: regimeOf(paidBy.country) === 'VAT' ? 'VAT' : 'Sales tax' }), cr(party, approved, { party: true })];
+    return settle({ kind: 'purchase', number: inv.number, date: inv.date, party, reference: inv.number, narration: `Carrier invoice ${inv.number}, paid by ${paidBy.name}${inv.ccy !== 'INR' ? `, in ${inv.ccy}, converted to rupees` : ''}.`, lines, sourceId: inv.id }, s);
+  }
   const it = inputTaxSplit(inv, carrier, team, toInr);
   const billed = it.taxableInr + it.billedTaxInr;
   const f = billed > 0 ? approved / billed : 1;
@@ -377,21 +441,32 @@ export interface ExportInput {
   carrierOf: (id: string) => (GstParty & { name?: string; kind?: string }) | undefined;
   clientName: (id: string) => string | undefined;
   toInr: (v: number, ccy: Ccy) => number;
+  /** billing entities outside India (#559): carriers paid by one are booked without GST */
+  markets?: TaxMarketSettings;
+  /** only the documents of one entity: 'home' (India) or an entity id; all when absent */
+  entity?: string;
 }
+/** The entity a document belongs to: an invoice by its frozen tax, a carrier by its country (#559). */
+export const invoiceEntity = (inv: { tax?: InvoiceTax }) => inv.tax?.entityId ?? 'home';
 /** Every voucher dated in [from, to): approved documents only, oldest first. */
 export function buildVouchers(x: ExportInput): Voucher[] {
   const inside = (t: number) => t >= x.from && t < x.to;
   const out: Voucher[] = [];
+  const payer = (partyId: string) => (x.markets ? entityForCarrier(x.markets, x.carrierOf(partyId) as MarketParty | undefined) : undefined);
+  const mine = (entityId: string) => !x.entity || x.entity === entityId;
   for (const inv of x.clientInvoices) {
+    if (!mine(invoiceEntity(inv))) continue;
     // an invoice approved and later voided is left out: reversing it in the books is a person's call
     if (inv.status === 'approved' && inside(docDate(inv))) out.push(salesVoucher(inv, x.settings, x.clientName(inv.clientId)));
     for (const c of inv.credits) if (c.status === 'approved' && inside(docDate(c))) out.push(creditVoucher(c, inv.number, x.settings, x.clientName(c.clientId)));
   }
   for (const inv of x.carrierInvoices) {
-    if ((inv.status === 'Approved' || inv.status === 'Exported') && inside(inv.date)) out.push(purchaseVoucher(inv, x.carrierOf(inv.partyId), x.team, x.settings, x.toInr, x.carrierOf(inv.partyId)?.name));
+    const by = payer(inv.partyId);
+    if (!mine(by?.id ?? 'home')) continue;
+    if ((inv.status === 'Approved' || inv.status === 'Exported') && inside(inv.date)) out.push(purchaseVoucher(inv, x.carrierOf(inv.partyId), x.team, x.settings, x.toInr, x.carrierOf(inv.partyId)?.name, by));
   }
   const byId = new Map(x.carrierInvoices.map((i) => [i.id, i]));
-  for (const r of x.runs) if (r.status === 'approved' && inside(r.payOn)) out.push(...paymentVouchers(r, (id) => byId.get(id), x.settings, (id) => x.carrierOf(id)?.name));
+  for (const r of x.runs) if (r.status === 'approved' && inside(r.payOn)) out.push(...paymentVouchers(r, (id) => byId.get(id), x.settings, (id) => x.carrierOf(id)?.name).filter((v) => mine(payer(v.sourceId.slice(r.id.length + 1))?.id ?? 'home')));
   const order: Record<VoucherKind, number> = { sales: 0, credit: 1, purchase: 2, payment: 3 };
   return out.sort((a, b) => a.date - b.date || order[a.kind] - order[b.kind] || a.number.localeCompare(b.number));
 }
@@ -518,10 +593,202 @@ export function bankCsv(run: RunForExport, invoiceOf: (id: string) => { partyId:
   return { csv: rows.join('\n') + '\n', rows: lines.length, totalInr: r2(lines.reduce((a, p) => a + p.netInr, 0)), missing, errors };
 }
 
+// ---------- QuickBooks Online, Xero and SAP journal files (#559) ----------
+//
+// The same balanced vouchers, one row per ledger line, in each system's journal import layout. QuickBooks Online's
+// journal entry import asks for Journal No., Journal Date, Account Name, Debits, Credits, a description and a Name
+// on receivable and payable lines (Intuit's help page "Import journal entries"). Xero's manual journal import
+// takes Narration, Date, Description, AccountCode, TaxRate and a signed Amount (a debit positive, a credit
+// negative), from its downloadable template. The SAP layout is generic: one row per line item with a posting key
+// (40 debit, 50 credit on G/L accounts; 01/11 customer, 21/31 vendor) for an upload program to read. Templates
+// change and every company's set-up differs, so each layout is editable here, like the bank layouts, and a team
+// can save its own. A party line goes to the receivable or payable account with the client or carrier as Name.
+export type JournalField = 'journalNo' | 'date' | 'account' | 'debit' | 'credit' | 'amount' | 'dc' | 'postingKey' | 'docType' | 'description' | 'narration' | 'name' | 'currency' | 'taxRate' | 'taxHead' | 'reference' | 'lineNo' | 'companyCode' | 'fixed';
+export const JOURNAL_FIELD_LABEL: Record<JournalField, string> = {
+  journalNo: 'Journal or voucher number',
+  date: 'Date',
+  account: 'Account (code where set, else ledger name)',
+  debit: 'Debit amount',
+  credit: 'Credit amount',
+  amount: 'Signed amount (debit +, credit −)',
+  dc: 'Debit or credit (S or H)',
+  postingKey: 'SAP posting key',
+  docType: 'SAP document type',
+  description: 'Line description',
+  narration: 'Voucher narration',
+  name: 'Customer or vendor name (party lines)',
+  currency: 'Currency (INR)',
+  taxRate: 'Tax rate %',
+  taxHead: 'Tax head (GST, VAT, sales tax)',
+  reference: 'Reference',
+  lineNo: 'Line number',
+  companyCode: 'Company code',
+  fixed: 'Fixed text',
+};
+export const JOURNAL_FIELDS = Object.keys(JOURNAL_FIELD_LABEL) as JournalField[];
+export type DateStyle = 'DD/MM/YYYY' | 'MM/DD/YYYY' | 'YYYY-MM-DD' | 'DD.MM.YYYY' | 'YYYYMMDD';
+export const DATE_STYLES: DateStyle[] = ['DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD', 'DD.MM.YYYY', 'YYYYMMDD'];
+export interface JournalColumn {
+  header: string;
+  field: JournalField;
+  value?: string;
+}
+export interface JournalPreset {
+  id: string;
+  name: string;
+  /** which system it is for: the file's name and record say so */
+  base: 'quickbooks' | 'xero' | 'sap';
+  dateStyle: DateStyle;
+  columns: JournalColumn[];
+}
+export const JOURNAL_PRESETS: JournalPreset[] = [
+  {
+    id: 'quickbooks',
+    name: 'QuickBooks Online: journal entries',
+    base: 'quickbooks',
+    dateStyle: 'MM/DD/YYYY',
+    columns: [
+      { header: 'Journal No', field: 'journalNo' },
+      { header: 'Journal Date', field: 'date' },
+      { header: 'Account Name', field: 'account' },
+      { header: 'Debits', field: 'debit' },
+      { header: 'Credits', field: 'credit' },
+      { header: 'Description', field: 'description' },
+      { header: 'Name', field: 'name' },
+      { header: 'Currency Code', field: 'currency' },
+    ],
+  },
+  {
+    id: 'xero',
+    name: 'Xero: manual journals',
+    base: 'xero',
+    dateStyle: 'DD/MM/YYYY',
+    columns: [
+      { header: '*Narration', field: 'narration' },
+      { header: '*Date', field: 'date' },
+      { header: 'Description', field: 'description' },
+      { header: '*AccountCode', field: 'account' },
+      { header: '*TaxRate', field: 'fixed', value: 'Tax Exempt' },
+      { header: '*Amount', field: 'amount' },
+    ],
+  },
+  {
+    id: 'sap',
+    name: 'SAP: generic journal upload',
+    base: 'sap',
+    dateStyle: 'DD.MM.YYYY',
+    columns: [
+      { header: 'Company Code', field: 'companyCode' },
+      { header: 'Document Date', field: 'date' },
+      { header: 'Posting Date', field: 'date' },
+      { header: 'Document Type', field: 'docType' },
+      { header: 'Reference', field: 'journalNo' },
+      { header: 'Header Text', field: 'narration' },
+      { header: 'Line Item', field: 'lineNo' },
+      { header: 'Posting Key', field: 'postingKey' },
+      { header: 'Account', field: 'account' },
+      { header: 'Debit/Credit', field: 'dc' },
+      { header: 'Amount', field: 'amount' },
+      { header: 'Currency', field: 'currency' },
+      { header: 'Tax Code', field: 'taxHead' },
+      { header: 'Item Text', field: 'description' },
+    ],
+  },
+];
+export const journalPresetsOf = (s: AcctSettings) => [...JOURNAL_PRESETS, ...(s.journalPresets ?? [])];
+function cleanJournalPreset(p: Partial<JournalPreset> | undefined): JournalPreset | null {
+  if (!p || !text(p.id, 40) || !text(p.name, 60) || !Array.isArray(p.columns) || !['quickbooks', 'xero', 'sap'].includes(p.base ?? '')) return null;
+  const columns = p.columns
+    .slice(0, 30)
+    .filter((c) => c && JOURNAL_FIELDS.includes(c.field) && text(c.header, 60))
+    .map((c) => ({ header: text(c.header, 60), field: c.field, ...(c.field === 'fixed' ? { value: text(c.value, 60) } : {}) }));
+  return columns.length ? { id: text(p.id, 40), name: text(p.name, 60), base: p.base!, dateStyle: DATE_STYLES.includes(p.dateStyle as DateStyle) ? (p.dateStyle as DateStyle) : 'DD/MM/YYYY', columns } : null;
+}
+const styled = (t: number, st: DateStyle) => {
+  const d = new Date(t + IST);
+  const y = String(d.getUTCFullYear()),
+    m = String(d.getUTCMonth() + 1).padStart(2, '0'),
+    dd = String(d.getUTCDate()).padStart(2, '0');
+  return st === 'DD/MM/YYYY' ? `${dd}/${m}/${y}` : st === 'MM/DD/YYYY' ? `${m}/${dd}/${y}` : st === 'YYYY-MM-DD' ? `${y}-${m}-${dd}` : st === 'DD.MM.YYYY' ? `${dd}.${m}.${y}` : `${y}${m}${dd}`;
+};
+const SAP_DOC: Record<VoucherKind, string> = { sales: 'DR', credit: 'DG', purchase: 'KR', payment: 'KZ' };
+export interface LayoutFile {
+  csv: string;
+  rows: number;
+  debitInr: number;
+  creditInr: number;
+  /** debits equal credits over the whole file, and in every voucher */
+  balanced: boolean;
+}
+/** A journal file in a layout: one row per ledger line. A simulated file starts with a line saying so, which an import refuses, as it should. */
+export function layoutCsv(vs: Voucher[], preset: JournalPreset, s: AcctSettings, m: FileMeta): LayoutFile {
+  const rows: string[] = m.simulated ? [`# SIMULATED ${preset.name}${period(m) ? `, ${period(m)}` : ''}: practice data, not real transactions. Do not import into real books.`] : [];
+  rows.push(preset.columns.map((c) => csvCell(c.header)).join(','));
+  let n = 0,
+    debit = 0,
+    credit = 0;
+  const receivable = (v: Voucher) => v.kind === 'sales' || v.kind === 'credit';
+  for (const v of vs) {
+    v.lines.forEach((l, i) => {
+      n++;
+      debit += l.debit;
+      credit += l.credit;
+      const ledger = l.party ? (receivable(v) ? s.ledgers.receivable : s.ledgers.payable) : l.ledger;
+      const isDebit = l.debit > 0;
+      const amt = isDebit ? l.debit : l.credit;
+      const val = (c: JournalColumn): string => {
+        switch (c.field) {
+          case 'journalNo':
+            return v.number;
+          case 'date':
+            return styled(v.date, preset.dateStyle);
+          case 'account':
+            return s.codes?.[ledger] ?? ledger;
+          case 'debit':
+            return isDebit ? amt.toFixed(2) : '';
+          case 'credit':
+            return isDebit ? '' : amt.toFixed(2);
+          case 'amount':
+            return preset.base === 'sap' ? amt.toFixed(2) : (isDebit ? amt : -amt).toFixed(2);
+          case 'dc':
+            return isDebit ? 'S' : 'H';
+          case 'postingKey':
+            return l.party ? (receivable(v) ? (isDebit ? '01' : '11') : isDebit ? '21' : '31') : isDebit ? '40' : '50';
+          case 'docType':
+            return SAP_DOC[v.kind];
+          case 'description':
+            return `${m.simulated ? 'SIMULATED. ' : ''}${l.party ? v.party : l.head ? `${l.head}${l.ratePct != null ? ` ${r2(l.ratePct)}%` : ''}` : l.ledger}${l.sac ? ` (code ${l.sac})` : ''}`.slice(0, 200);
+          case 'narration':
+            return `${m.simulated ? 'SIMULATED. ' : ''}${VOUCHER_TYPE[v.kind]} ${v.number}: ${v.narration}`.slice(0, 250);
+          case 'name':
+            return l.party ? v.party : '';
+          case 'currency':
+            return 'INR';
+          case 'taxRate':
+            return l.ratePct != null && l.head ? String(r2(l.ratePct)) : '';
+          case 'taxHead':
+            return l.head ?? '';
+          case 'reference':
+            return v.reference;
+          case 'lineNo':
+            return String(i + 1);
+          case 'companyCode':
+            return s.sapCompanyCode ?? '';
+          case 'fixed':
+            return c.value ?? '';
+        }
+      };
+      rows.push(preset.columns.map((c) => (['debit', 'credit', 'amount'].includes(c.field) ? val(c) : csvCell(val(c)))).join(','));
+    });
+  }
+  return { csv: rows.join('\n') + '\n', rows: n, debitInr: r2(debit), creditInr: r2(credit), balanced: Math.abs(debit - credit) < 0.005 && vs.every(balanced) };
+}
+
 /** File names say what the file is, and a simulated one says so. */
 export function fileName(kind: AcctFileKind, m: { from?: number; to?: number; run?: string; simulated: boolean }): string {
   const d = (t: number) => tallyDate(t);
-  const base = kind === 'bank' ? `bank-upload-${(m.run ?? 'run').replace(/[^A-Za-z0-9-]/g, '')}` : `${kind === 'tally' ? 'tally-vouchers' : 'journal'}-${m.from != null ? d(m.from) : ''}-${m.to != null ? d(m.to - 1) : ''}`;
+  const stem: Record<AcctFileKind, string> = { tally: 'tally-vouchers', journal: 'journal', bank: 'bank', quickbooks: 'quickbooks-journal', xero: 'xero-manual-journal', sap: 'sap-journal' };
+  const base = kind === 'bank' ? `bank-upload-${(m.run ?? 'run').replace(/[^A-Za-z0-9-]/g, '')}` : `${stem[kind]}-${m.from != null ? d(m.from) : ''}-${m.to != null ? d(m.to - 1) : ''}`;
   return `${base}${m.simulated ? '-SIMULATED' : ''}.${kind === 'tally' ? 'xml' : 'csv'}`;
 }
 /** The record of a download, for `ACCT_EXPORTED`. The id is the fingerprint, so logging the same file twice is harmless. */
