@@ -18,7 +18,11 @@ export function Radar() {
   const k = useKernel();
   const ui = useUi();
   const r = k.radar;
-  const [sel, setSel] = useState<string | null>(null);
+  const [sel, setSel] = useState<string | null>(ui.radarSel);
+  // arriving from a grouped exception row (#510) opens that incident
+  useEffect(() => {
+    if (ui.radarSel) setSel(ui.radarSel);
+  }, [ui.radarSel]);
   const incidents = r?.incidents ?? [];
   const inc = incidents.find((i) => i.id === sel) ?? incidents[0] ?? null;
   const exposed = new Set(incidents.flatMap((i) => i.affected.map((a) => a.sid)));
@@ -76,7 +80,7 @@ export function Radar() {
             </div>
           )}
           {incidents.map((i) => (
-            <button key={i.id} onClick={() => setSel(i.id)} className={cx('block w-full border-b border-line2 px-4 py-3 text-left', inc?.id === i.id ? 'bg-sel' : 'hover:bg-hover')}>
+            <button key={i.id} onClick={() => (setSel(i.id), ui.setRadarSel(i.id))} className={cx('block w-full border-b border-line2 px-4 py-3 text-left', inc?.id === i.id ? 'bg-sel' : 'hover:bg-hover')}>
               <div className="flex items-start gap-2.5">
                 <i className={cx('mt-[5px] inline-block h-2 w-2 shrink-0 rounded-full', sevDot(i.severity))} />
                 <div className="min-w-0 flex-1">
