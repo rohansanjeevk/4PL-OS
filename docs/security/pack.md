@@ -22,7 +22,7 @@ Generated from the code (`src/kernel/securitypack.ts`): the event list, the role
 
 ## 1. Data map
 
-Everything the product stores is an event in one append-only log. There are 222 event types in 17 families. "Writer" is the least role that may write the type; "Client portal" says whether a client’s users can read a copy (rebuilt from named fields, so costs, rates, margin, notes and people never reach it).
+Everything the product stores is an event in one append-only log. There are 232 event types in 17 families. "Writer" is the least role that may write the type; "Client portal" says whether a client’s users can read a copy (rebuilt from named fields, so costs, rates, margin, notes and people never reach it).
 
 | Family | What it holds | Personal data | Commercial (internal only) | Types | Admin-only types | Client portal reads |
 |---|---|---|---|---|---|---|
@@ -34,10 +34,10 @@ Everything the product stores is an event in one append-only log. There are 222 
 | Carrier invoices, audit and recovery | Rate cards, exchange rates, diesel prices, carrier invoices and their lines, approvals, disputes, recovery cases, gainshare terms and statements shared with a client, supplier GST statements | Carrier contact names on invoices | Yes | 19 | 7 | GAINSHARE_STATEMENT_SHARED |
 | Client billing and payments | Client rates, invoices and credit notes, GST settings, accounting exports, payment terms and runs, receipts, TDS, carrier tax details, the team’s printed details | Carrier PAN (a tax identifier) and bank account details for payment runs | Yes | 15 | 10 | None |
 | Claims | Cargo claims: opened, notice sent, filed, settled, closed | Contact names in claim notes | Yes | 5 | 1 | None |
-| Quotes and lane tenders | Lane tenders, bids and awards, weekly rate requests to transporters and their answers, quotes drafted and sent, a client’s quote requests and answers | Client user ids on portal requests | Yes | 13 | 4 | QUOTE_SENT, QUOTE_OUTCOME, QUOTE_REQUESTED, QUOTE_ANSWERED |
+| Quotes and lane tenders | Lane tenders, bids and awards, weekly rate requests to transporters and their answers, quotes drafted and sent, a client’s quote requests and answers | Client user ids on portal requests | Yes | 20 | 5 | QUOTE_SENT, QUOTE_OUTCOME, QUOTE_REQUESTED, QUOTE_ANSWERED |
 | Agreed terms and targets | SLA thresholds, lateness costs, client contracts, on-time and measure targets, emissions targets, electric plans, emission factors, lane cost assumptions, market figures | None by design | Yes | 15 | 10 | None |
+| Reference and partner data | Clients, carriers, places, lanes, products, partner documents and onboarding steps, suppliers beyond the first tier, carrier scorecards, compliance clearances, the customs tariff, exemptions and duty exemption claims | Partner contact names and emails in master data and documents | No | 23 | 12 | None |
 | AI, automation and planning | Ops plans and decisions, moves ordered alone, reviews, self-written code proposals and promotions, learned arrival models, scenarios, month-end forecasts, limits for acting alone | None by design | Yes | 24 | 5 | None |
-| Reference and partner data | Clients, carriers, places, lanes, products, partner documents and onboarding steps, suppliers beyond the first tier, carrier scorecards, compliance clearances, the customs tariff, exemptions and duty exemption claims | Partner contact names and emails in master data and documents | No | 20 | 9 | None |
 | Cargo sensors | Temperature, humidity and shock readings, and the limits they are judged against | None by design | No | 2 | 0 | None |
 | Radar, news and weather | World events the radar raised, news signals and reviews, weather warnings | None by design | No | 8 | 0 | None |
 | People, access and privacy settings | Team members and roles, client users, invitations, webhook pauses, the data-sharing agreement, AI switched off for a client | User ids; Invitee email addresses | No | 9 | 9 | None |
@@ -174,6 +174,13 @@ Everything the product stores is an event in one append-only log. There are 222 
 | `QUOTE_ANSWERED` | Quotes and lane tenders | Contributor | Yes (allowlisted copy) |
 | `RATE_REQUEST_SET` | Quotes and lane tenders | Admin | No |
 | `RATE_QUOTE_RECEIVED` | Quotes and lane tenders | Contributor | No |
+| `MARKET_BLOCKED` | Quotes and lane tenders | Contributor | No |
+| `MARKET_BLOCK_RECORDED` | Quotes and lane tenders | Contributor | No |
+| `MARKET_LISTING_SET` | Quotes and lane tenders | Admin | No |
+| `MARKET_REQUEST_POSTED` | Quotes and lane tenders | Contributor | No |
+| `MARKET_REQUEST_CLOSED` | Quotes and lane tenders | Contributor | No |
+| `MARKET_QUOTE_SENT` | Quotes and lane tenders | Contributor | No |
+| `MARKET_QUOTE_RECEIVED` | Quotes and lane tenders | Contributor | No |
 | `SLA_SET` | Agreed terms and targets | Admin | No |
 | `LATENESS_SET` | Agreed terms and targets | Admin | No |
 | `CLIENT_CONTRACT_SET` | Agreed terms and targets | Admin | No |
@@ -185,6 +192,8 @@ Everything the product stores is an event in one append-only log. There are 222 
 | `EMISSION_FACTOR_SET` | Agreed terms and targets | Admin | No |
 | `LANE_COST_ASSUMPTIONS_SET` | Agreed terms and targets | Contributor | No |
 | `LANE_COST_ASSUMPTIONS_CLEARED` | Agreed terms and targets | Contributor | No |
+| `ROAD_TIMING_SET` | Reference and partner data | Admin | No |
+| `NO_ENTRY_SET` | Reference and partner data | Admin | No |
 | `MARKET_INDEX_ENTERED` | Agreed terms and targets | Contributor | No |
 | `MARKET_INDEX_REMOVED` | Agreed terms and targets | Contributor | No |
 | `MARKET_FIGURES_IMPORTED` | Agreed terms and targets | Contributor | No |
@@ -210,6 +219,7 @@ Everything the product stores is an event in one append-only log. There are 222 
 | `TARIFF_IMPORTED` | Reference and partner data | Admin | No |
 | `TARIFF_EXEMPTION_SET` | Reference and partner data | Admin | No |
 | `DUTY_EXEMPTION_CLAIMED` | Reference and partner data | Contributor | No |
+| `CLIENT_PROTECTED` | Reference and partner data | Admin | No |
 | `SENSOR_READINGS` | Cargo sensors | Contributor | No |
 | `SENSOR_LIMITS_SET` | Cargo sensors | Contributor | No |
 | `MITIGATION` | AI, automation and planning | Contributor | No |
@@ -308,6 +318,9 @@ Standalone (the product a customer uses): Supabase, with row-level security on e
 | `public.pod_links` | Delivery links; token stored only as SHA-256 | Maker’s user id | Members of the team |
 | `public.tender_links` | Carrier tender links; token stored only as SHA-256 | Maker’s user id; driver phone and vehicle number in an answer | Members of the team |
 | `public.tracking_links` | Consignee tracking links; token stored only as SHA-256 | Maker’s user id | Members of the team; that client’s portal users |
+| `public.market_listings` | Marketplace listings: name, modes, regions, lanes served and figures a team chooses to publish | None | Members of any team |
+| `public.market_requests` | Marketplace lane requests: lanes, volumes, dates, service needs; no prices or invoices | Poster’s user id | The asking team; listed teams whose modes fit, while open |
+| `public.market_quotes` | Marketplace quotes: rates per lane, transit days, validity | Quoter’s user id | The quoting team and the asking team only |
 | `public.rate_request_links` | Weekly rate request links to transporters; token stored only as SHA-256 | Maker’s user id | Members of the team |
 | `public.feed_keys` | Power BI feed keys, hash only | Maker’s user id | Nobody signed in directly; admins list them through a function |
 | `public.sensor_keys` | Sensor ingest keys, hash only | Maker’s user id | Nobody signed in directly; admins through a function |
