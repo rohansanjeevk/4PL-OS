@@ -160,7 +160,7 @@ const costText = (v: number | null) => (v == null ? 'no rate' : v < 0 ? `saves $
 export function ClientEmissions({ f, ships }: { f: Filter; ships: Map<string, ShipmentState> }) {
   const k = useKernel();
   const clientId = f.client;
-  const list = useMemo(() => [...ships.values()], [ships]);
+  const list = useMemo(() => [...ships.values()], [ships, k.events]);
   const targets = useMemo(() => projectEmissionTargets(k.events), [k.events]);
   const [cut, setCut] = useState('20');
   const [by, setBy] = useState(() => isoDate(k.now + 365 * D));
@@ -205,7 +205,7 @@ export function ClientEmissions({ f, ships }: { f: Filter; ships: Map<string, Sh
           <Def name={defOf('emissionsReport').name} text={defOf('emissionsReport').definition} />
         </h2>
         <p className="mt-0.5 text-[12px] text-muted">
-          Delivered {day(f.from)} to {day(f.to)}. An estimate from indicative factors, with its range.
+          Delivered {day(f.from)} to {day(f.to)}. Estimated with an assumed range for transport factors. {r.methods.join(' · ')}
           {k.canSimulate && <span className="ml-1 rounded bg-panel px-1.5 py-[1px] text-ink">Simulated shipments in the sandbox, not real figures.</span>}
         </p>
       </div>
@@ -234,7 +234,7 @@ export function ClientEmissions({ f, ships }: { f: Filter; ships: Map<string, Sh
             <Table label="Emissions by lane" head={['Lane', 'Legs', 'Total', 'Likely range']} rows={r.byLane.slice(0, 8).map((l) => [`${MODE_LABEL[l.mode]}: ${place(l.from)} to ${place(l.to)}`, l.legs, fmtKg(l.total.kg), range(l.total)])} />
           </div>
           <div>
-            <Head title="By carrier" note="The carrier index is simulated, not carrier-reported" />
+            <Head title="By carrier" note="The simulated index applies only to placeholder estimates" />
             <Table label="Emissions by carrier" head={['Carrier', 'Total', 'g per tonne-km', 'Index']} rows={r.byCarrier.slice(0, 8).map((c) => [c.name, fmtKg(c.total.kg), c.intensity, c.index.toFixed(2)])} />
           </div>
         </div>

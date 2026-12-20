@@ -31,7 +31,7 @@ import type { Mode } from './types';
 
 const D = 24 * 3600_000;
 // clients, parties and sites are the team's reference data (#371); readers in refsheets.ts
-export type SheetKind = 'orders' | 'rates' | 'scores' | 'clients' | 'parties' | 'sites' | 'lanes' | 'diesel' | 'market' | 'weather' | 'tolls' | 'products';
+export type SheetKind = 'orders' | 'rates' | 'scores' | 'clients' | 'parties' | 'sites' | 'lanes' | 'diesel' | 'market' | 'weather' | 'tolls' | 'products' | 'tariff';
 export interface Field {
   key: string;
   label: string;
@@ -194,6 +194,19 @@ export const SHEET_KINDS: Record<SheetKind, { label: string; fields: Field[] }> 
       { key: 'maxStack', label: 'Stack height', aliases: ['stack height', 'max stack', 'layers', 'stack layers', 'how high'], hint: 'layers, counting the bottom one' },
       { key: 'up', label: 'This side up', aliases: ['this side up', 'side up', 'upright', 'orientation'], hint: 'yes or no' },
       { key: 'fragile', label: 'Fragile', aliases: ['fragile', 'handle with care'], hint: 'yes or no' },
+    ],
+  },
+  // the Indian customs tariff at eight digits (#460); reader in tariff.ts
+  tariff: {
+    label: 'Customs tariff',
+    fields: [
+      { key: 'code', label: 'Tariff item', required: true, aliases: ['tariff item', 'tariff code', 'cth', 'cti', 'hs code', 'hs', 'hsn', 'itc hs', 'ritc', 'code', 'heading'], hint: '8 digits; a 4 or 6 digit heading is kept only when it has its own rate' },
+      { key: 'description', label: 'Description', aliases: ['description', 'description of goods', 'goods'] },
+      { key: 'unit', label: 'Unit', aliases: ['unit', 'unit of quantity', 'uqc'] },
+      { key: 'bcd', label: 'Basic duty', required: true, aliases: ['basic duty', 'bcd', 'bcd %', 'basic customs duty', 'rate of duty', 'standard', 'standard rate', 'rate of duty standard', 'duty rate', 'rate'], hint: 'a percentage, or Free; a specific duty per unit is refused' },
+      { key: 'igst', label: 'IGST', required: true, aliases: ['igst', 'igst %', 'igst rate', 'gst', 'gst rate', 'integrated tax'], hint: 'a percentage' },
+      { key: 'swsApplies', label: 'SWS applies', aliases: ['sws applies', 'sws applicable', 'social welfare surcharge applies', 'sws'], hint: 'yes or no; yes when left out' },
+      { key: 'sws', label: 'SWS %', aliases: ['sws %', 'sws rate', 'sws pct', 'social welfare surcharge %'], hint: 'share of the basic duty; 10% when left out' },
     ],
   },
   // weather warnings on road and port lanes (#418); reader in weathersheet.ts

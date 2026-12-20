@@ -1,13 +1,14 @@
 // #422. Only the explicit fields below go into the client copy. No raw events,
 // document paths, actors, free-text notes, device identifiers or order descriptions.
 import { canon, logExport, sha256, verify } from './chain';
+import { legCo2 } from './carbon';
 import { legEstimate } from './carbonreport';
 import { LOC } from './ref';
 import { journeyOf, legAt, limitsOf, readingsOf } from './sensors';
 import type { PlanLine } from './stock';
 import type { ShipmentState } from './types';
 
-export const METHOD = 'ISO 14083 / GLEC structure. Whole shipment on each leg, not allocated to this item. Estimated from tonne-km, indicative transport factors, simulated carrier efficiency and hub handling. The range varies the transport factor only. Warehouse handling uses planned dwell.';
+export const METHOD = 'ISO 14083 / GLEC structure. Whole shipment on each leg, not allocated to this item. Estimated from tonne-km, the transport method on each leg and hub handling. The range varies the transport factor only. Warehouse handling uses planned dwell.';
 // Mapping boundary for future product-specific profiles. Never infer a product class from a live SKU.
 function mapping(sku: string, sandbox: boolean) {
   const scope = sandbox && ['NWA-DNM-32', 'NWA-TEE-M', 'NWA-JKT-L'].includes(sku)
@@ -84,6 +85,7 @@ export async function custodyOf(s: ShipmentState, lines: PlanLine[], index: numb
     return {
       sequence: l.seq, mode: l.mode, origin: identifier(l.from), destination: identifier(l.to), assignedCarrier: identifier(l.partyId),
       from, until, milestones, handovers, samples, co2eKg, gaps,
+      factorMethod: co2eKg ? legCo2(s, l).factor?.publicMethod ?? 'Warehouse dwell' : null,
     };
   });
   const sources = proof.events.flatMap((e, i) =>

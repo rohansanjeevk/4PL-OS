@@ -143,6 +143,7 @@ export type KernelEvent =
   | (Base & import('./webhooks').WebhookEvent) // a client webhook paused by the worker after repeated failures (#383)
   | (Base & import('./allocation').AllocationEvent)
   | (Base & import('./carbonreport').EmissionsTargetEvent)
+  | (Base & import('./carbonfactors').EmissionFactorEvent)
   | (Base & import('./datasharing').SharingEvent) // the data-sharing agreement (#545), admin only
   | (Base & import('./electric').ElectricEvent)
   | (Base & import('./payables').PayEvent)
@@ -154,6 +155,7 @@ export type KernelEvent =
   | (Base & import('./clientcontract').ClientContractEvent)
   | (Base & import('./inventory').InventoryEvent)
   | (Base & import('./transfercost').TransferCostEvent)
+  | (Base & import('./tariff').TariffEvent) // the customs tariff, exemptions and the shipments that claim them (#460)
   | (Base & import('./product').ProductEvent) // the product master and the guesses by type of goods (#462)
   | (Base & import('./docks').DockEvent)
   | (Base & import('./returns').ReturnEvent)
@@ -180,6 +182,7 @@ export type KernelEvent =
   | (Base & import('./knowhow').KnowHowEvent) // playbooks learned from how cases were handled, and the opt-out (#547)
   | (Base & import('./tourroles').TourRoleEvent) // the role chosen under "Start here", which orders tours and tracks (#544)
   | (Base & import('./recovery').RecoveryEvent) // recovery ledger and gainshare terms (#566)
+  | (Base & import('./raterequest').RateRequestEvent) // weekly rate requests to transporters by link (#406)
   | (Base & import('./findings').FindingEvent) // container releases and GST supplier statements for the recovery detectors (#567)
   | (Base & {
       type: 'EXC_RESOLVE';
