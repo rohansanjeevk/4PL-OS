@@ -67,6 +67,8 @@ export const ADMIN_ONLY = new Set<string>([
   'PRODUCT_CATEGORY_SET', // the guessed density and package for a type of goods (#462)
   'GAINSHARE_TERMS_SET', // a client's share of realised recoveries (#566, database rule #569)
   'GAINSHARE_STATEMENT_SHARED', // a month's statement shared with the client portal (#569)
+  'CLIENT_REPORT_SHARED', // a month's SLA scorecard and value report shared with the client portal (#489)
+  'REVIEW_PACK_SHARED', // a quarterly review pack shared with the client portal (#489)
   // the team's people (#377): written by the database when an admin changes them, never by the page
   'TEAM_MEMBER_SET',
   'TEAM_MEMBER_REMOVED',
