@@ -2,9 +2,9 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
-## Worker reads events in smaller pages, with one retry (#573, 2026-12-20, code)
+## Documents: a company sharing only a trade word is not the client (#479) (2026-12-20, Muse)
 
-The scheduled worker failed about one run in twenty with "events 500": it read the events collection in pages of 1,000 documents (about 6 MB), which could run past the database API's statement timeout. It now reads 200 at a time and tries a page once more after a server error; a client error, or a second failure, still stops the run and is recorded. Takes effect on the next worker deploy (`pnpm deploy:worker`).
+`sameParty` in `kernel/docs.ts` no longer treats any shared word as the same party: generic trade words (pharma, textiles, logistics, exports, industries, trading, electronics, auto, components and the like) are ignored, and the distinctive part of the name must agree, allowing a small spelling slip in a long word. "Sarvottam Pharma Ltd" no longer passes for the client "Saraswati Pharma Ltd", while case and suffix variants ("SARASWATI PHARMA LIMITED") still match. Tests in `docstest.ts`.
 
 ## Domestic Indian road claim reminders (#466)
 
