@@ -32,6 +32,8 @@ import { gdeltNote, runAll, type Ask, type RunRow, type WorkerOptions, type Work
 export interface WorkerEnv extends Env {
   WORKER_SECRET?: string;
   WORKER_DAILY_BUDGET_USD?: string;
+  /** `off` stops the scheduled purge of personal data (#392) */
+  PURGE?: string;
   /** the app's address, for the links in alerts (https://4pl-os.pages.dev); no alerts without it */
   APP_URL?: string;
   /** our EDI interchange id, agreed with the carriers; no booking messages without it */
@@ -105,6 +107,28 @@ export function restStore(env: Env): WorkerStore {
     },
     async recordRun(row: RunRow) {
       await ok(await supa(env, '/rest/v1/worker_runs', { method: 'POST', headers: { prefer: 'return=minimal' }, body: JSON.stringify(row) }), 'worker_runs insert');
+    },
+  };
+}
+
+/** What the purge of personal data needs beyond the worker's store (#392): documents rewritten in place and files
+ *  deleted from the private "pod" bucket, with the service role. `PURGE=off` turns the purge off. */
+export function restPurgeStore(env: Env): { updateDocs(teamId: string, collection: 'events' | 'archive', docs: RawDoc[]): Promise<void>; removeFiles(paths: string[]): Promise<void> } {
+  const ok = async (r: Response, what: string) => {
+    if (!r.ok) throw new Error(`${what} ${r.status}`);
+    return r;
+  };
+  return {
+    async updateDocs(teamId, collection, docs) {
+      for (const d of docs)
+        await ok(
+          await supa(env, `/rest/v1/docs?team_id=eq.${encodeURIComponent(teamId)}&collection=eq.${collection}&id=eq.${encodeURIComponent(d.id)}`, { method: 'PATCH', headers: { prefer: 'return=minimal' }, body: JSON.stringify({ data: d.data }) }),
+          'docs purge',
+        );
+    },
+    async removeFiles(paths) {
+      // Storage deletes up to 1,000 objects a call and answers 200 for those already gone
+      for (let i = 0; i < paths.length; i += 1000) await ok(await supa(env, '/storage/v1/object/pod', { method: 'DELETE', body: JSON.stringify({ prefixes: paths.slice(i, i + 1000) }) }), 'pod files delete');
     },
   };
 }
@@ -226,7 +250,7 @@ export async function handleWorker(request: Request, rawEnv: WorkerEnv, opts: Wo
     const sender = rawEnv.EDI_SENDER_ID?.trim();
     const outbox = sender && /^[A-Za-z0-9 ._-]{1,35}$/.test(sender) ? { store: edi, sender } : undefined;
     const hooks = { store: restHookStore(env), post: fetchHookPoster };
-    const rows = await runAll(restStore(env), (team) => unattendedAsk(env, team), { carriers: carrierClients(rawEnv as CarrierEnv), edi, outbox, notify, hooks, gdelt: gdeltFrom(rawEnv), ...opts });
+    const rows = await runAll(restStore(env), (team) => unattendedAsk(env, team), { carriers: carrierClients(rawEnv as CarrierEnv), edi, outbox, notify, hooks, gdelt: gdeltFrom(rawEnv), purge: rawEnv.PURGE === 'off' ? undefined : restPurgeStore(env), ...opts });
     return reply(200, {
       ok: rows.every((r) => r.status === 'ok'),
       teams: rows.length,

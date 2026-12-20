@@ -30,6 +30,7 @@ import { queueTeam, sendDue, type HookPoster, type HookStore, type Webhook } fro
 import { isBuiltin, LOC, LOCATIONS, PARTIES, PARTY } from '../../src/kernel/ref';
 import { projectNews, watchFor, type NewsScan, type Watch } from '../../src/kernel/worldnews';
 import { SANDBOX, scanGdelt, type GdeltOptions } from '../gdelt/scan';
+import { purgePass, type PurgeStore } from '../privacy/purge';
 
 export type Ask = (prompt: string, signal?: AbortSignal) => Promise<unknown>;
 
@@ -92,6 +93,9 @@ export interface WorkerOptions {
   notify?: { store: NotifyStore; appUrl: string; sender: Sender | null; channels?: { store: ChannelStore; post: Poster } };
   /** webhooks to clients' systems (server/hooks): none means nothing is queued or sent */
   hooks?: { store: HookStore; post: HookPoster };
+  /** the scheduled purge of personal data (server/privacy, #392): the store that rewrites documents and deletes
+   *  files; none means nothing is purged */
+  purge?: Omit<PurgeStore, 'insertEvents'>;
   /** world news from GDELT (server/gdelt, #440): one BigQuery scan per run for every team; a null client (no key)
    *  means no scan, and the reason is kept for the run's reply */
   gdelt?: GdeltOptions;
@@ -126,7 +130,7 @@ export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | nul
   const now = opts.now ?? t0;
   const row: RunRow = { run_id: opts.runId ?? '', team_id: teamId, started_at: new Date(t0).toISOString(), finished_at: '', status: 'ok', live_shipments: 0, incidents: 0, raised: 0, plans: 0, ai: 'none', ms: 0 };
   try {
-    const [docs, archive] = await Promise.all([store.docs(teamId, 'events'), store.docs(teamId, 'archive')]);
+    let [docs, archive] = await Promise.all([store.docs(teamId, 'events'), store.docs(teamId, 'archive')]);
     const drafted: Plan[] = [];
     let hooks: Webhook[] = [];
     if (opts.hooks) {
@@ -134,6 +138,18 @@ export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | nul
         hooks = await opts.hooks.store.webhooks(teamId);
       } catch (e) {
         row.detail = `${row.detail ? `${row.detail} ` : ''}Webhooks: ${scrub(e)}`.slice(0, 500);
+      }
+    }
+    // personal data past the team's retention periods, before anything reads the history (#392)
+    if (opts.purge) {
+      try {
+        const p = await purgePass({ ...opts.purge, insertEvents: (t, e) => store.insertEvents(t, e) }, teamId, { events: docs, archive }, now);
+        if (p.events) {
+          row.detail = `${row.detail ? `${row.detail} ` : ''}Purged personal data from ${p.events} events${p.files ? ` and ${p.files} files` : ''}${p.broken ? `; ${p.broken} histories were already broken` : ''}.`.slice(0, 500);
+          [docs, archive] = await Promise.all([store.docs(teamId, 'events'), store.docs(teamId, 'archive')]);
+        }
+      } catch (e) {
+        row.detail = `${row.detail ? `${row.detail} ` : ''}Purge: ${scrub(e)}`.slice(0, 500);
       }
     }
     await exclusive(async () => {

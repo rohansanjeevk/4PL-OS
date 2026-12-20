@@ -79,6 +79,8 @@ export type KernelEvent =
    *  time and the server's receipt time, and the phone's location only if the driver allowed it; actor is the link */
   | (Base & {
       type: 'POD_CAPTURED';
+      /** random, salts the commitments left when personal data is purged (#392) */
+      nonce?: string;
       legSeq: number;
       captureId: string;
       signedBy: string;
@@ -111,6 +113,7 @@ export type KernelEvent =
       promptVersion: string;
     })
   | (Base & import('./orders').OrderEvent)
+  | (Base & import('./privacy').PrivacyEvent)
   | (Base & import('./audit').AuditEvent)
   | (Base & import('./surcharges').SurchargeEvent)
   | (Base & import('./weather').WeatherEvent)

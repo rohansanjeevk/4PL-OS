@@ -6,7 +6,11 @@
 //   2. each shipment's events are in chain order (time recorded, then id) and seals (CHAIN_SEALED) are not
 //      part of the chain;
 //   3. each link is SHA-256 (hex) of the previous link followed by the event's canonical JSON; the first
-//      "previous link" is SHA-256 of the text "genesis";
+//      "previous link" is SHA-256 of the text "genesis". In chain version 2 (a proof's "chain" is 2; absent means
+//      1) each personal field below stands in that JSON as {"$purged": H}, where H is SHA-256 of the event's
+//      "nonce" (its "id" when it has no nonce), a colon, and the field's canonical JSON. A purged field already
+//      holds {"$purged": H} and is used as it is, so a purge leaves every link unchanged. Personal fields:
+//      TENDER_RESPONSE driverPhone; POD_CAPTURED signedBy, signature, photo, geo; SENSOR_READINGS readings;
 //   4. every link in the file must match its recomputed value, and the latest seal's links (first 16 hex
 //      characters each) must match the recomputed links for the events it covers; seals must chain, each
 //      naming the head of the one before;
@@ -27,12 +31,23 @@ function canon(v) {
   if (Array.isArray(v)) return `[${v.map(canon).join(',')}]`;
   return `{${Object.keys(v).filter((k) => v[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${canon(v[k])}`).join(',')}}`;
 }
+const PERSONAL = { TENDER_RESPONSE: ['driverPhone'], POD_CAPTURED: ['signedBy', 'signature', 'photo', 'geo'], SENSOR_READINGS: ['readings'] };
+const isPurged = (v) => v !== null && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 1 && typeof v.$purged === 'string';
+function linkText(e, chain) {
+  const fields = chain >= 2 ? PERSONAL[e.type] : undefined;
+  if (!fields) return canon(e);
+  const o = { ...e };
+  for (const f of fields)
+    if (o[f] !== undefined) o[f] = { $purged: isPurged(o[f]) ? o[f].$purged : sha(`${typeof e.nonce === 'string' && e.nonce ? e.nonce : e.id}:${canon(o[f])}`) };
+  return canon(o);
+}
 const order = (events) => events.filter((e) => e.type !== 'CHAIN_SEALED').sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
 function checkShipment(p) {
   const events = order(p.events ?? []);
   let prev = sha('genesis');
-  const links = events.map((e) => (prev = sha(prev + canon(e))));
+  const chain = p.chain ?? 1;
+  const links = events.map((e) => (prev = sha(prev + linkText(e, chain))));
   for (let i = 0; i < Math.max(links.length, (p.links ?? []).length); i++)
     if (links[i] !== p.links[i]) return `link ${i + 1} (${events[i]?.id ?? 'missing event'}) does not match its event`;
   const seals = [...(p.seals ?? [])].sort((a, b) => a.at - b.at || a.count - b.count);
@@ -42,8 +57,10 @@ function checkShipment(p) {
     if (last.count > links.length) return `the latest seal covers ${last.count} events; the file has ${links.length}`;
     for (let i = 0; i < last.count; i++) if (links[i].slice(0, 16) !== last.links[i]) return `event ${i + 1} (${events[i].id}) does not match the seal of ${new Date(last.at).toISOString()}`;
     if (links[last.count - 1] !== last.head) return 'the latest seal\'s head does not match';
+    if ((last.v ?? 1) !== chain) return `the latest seal is chain version ${last.v ?? 1}; the file's links are version ${chain}`;
   }
-  return { events: links.length, sealed: last?.count ?? 0 };
+  const purged = events.filter((e) => (PERSONAL[e.type] ?? []).some((f) => isPurged(e[f]))).length;
+  return { events: links.length, sealed: last?.count ?? 0, purged };
 }
 
 const file = process.argv[2];
@@ -56,7 +73,7 @@ if (x.kind !== '4pl-os/log-export' || !Array.isArray(x.shipments)) {
   console.error('Not a 4PL OS log export.');
   process.exit(1);
 }
-let bad = 0, events = 0, sealed = 0, unsealed = 0;
+let bad = 0, events = 0, sealed = 0, unsealed = 0, purged = 0;
 for (const p of x.shipments) {
   const r = checkShipment(p);
   if (typeof r === 'string') {
@@ -65,6 +82,7 @@ for (const p of x.shipments) {
   } else {
     events += r.events;
     sealed += r.sealed;
+    purged += r.purged;
     if (r.sealed < r.events) unsealed++;
   }
 }
@@ -97,6 +115,7 @@ if (clientFile || x.shipments.some(p => p.custody)) {
 const digest = sha(canon(x.shipments));
 const fileDigest = x.digest === digest ? 'matches the file' : 'DOES NOT match the file';
 console.log(`${x.shipments.length} shipments, ${events} events checked; ${sealed} covered by seals; ${unsealed} shipments have events recorded after their latest seal.`);
+if (purged) console.log(`${purged} events had personal data purged on schedule; their links still cover what was there, and the purged values cannot be read back.`);
 console.log(`Digest ${digest} (${fileDigest}). Compare it with the digest you were sent separately.`);
 if (bad || x.digest !== digest) {
   console.log(`FAILED: ${bad} shipment${bad === 1 ? '' : 's'} broken${x.digest !== digest ? ', digest mismatch' : ''}.`);

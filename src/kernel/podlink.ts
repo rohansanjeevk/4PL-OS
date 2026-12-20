@@ -3,6 +3,8 @@
 // only in the standalone app with Supabase; the artifact build and practice shipments get none. What the driver
 // sent arrives as POD_CAPTURED (server/pod, #135): the receiver's name, the phone's capture time, the server's
 // receipt time, the phone's location if shared, and the photo and signature in the private "pod" bucket.
+import { purgedFields } from './chain';
+import { kept, shownText } from './privacy';
 import type { KernelEvent, ShipmentState } from './types';
 
 export const LINK_HOURS = { min: 1, max: 168, default: 72 } as const;
@@ -30,7 +32,14 @@ export function hoursError(h: number): string | null {
 export const podUrl = (origin: string, token: string) => `${origin.replace(/\/+$/, '')}/pod.html#t=${token}`;
 
 /** What the driver sent, newest first. */
-export const podCaptures = (s: ShipmentState): PodCapture[] => s.events.filter((e): e is PodCapture => e.type === 'POD_CAPTURED').sort((a, b) => b.receivedAt - a.receivedAt);
+/** The delivery captures, newest first; personal data purged after its retention period (#392) reads as removed. */
+export const podCaptures = (s: ShipmentState): PodCapture[] =>
+  s.events
+    .filter((e): e is PodCapture => e.type === 'POD_CAPTURED')
+    .map((c) => (purgedFields(c).length ? ({ ...c, signedBy: shownText(c.signedBy), geo: kept(c.geo), photo: kept(c.photo) ?? REMOVED_FILE, signature: kept(c.signature) ?? REMOVED_FILE } as PodCapture) : c))
+    .sort((a, b) => b.receivedAt - a.receivedAt);
+/** what a removed photo or signature reads as: no path to open */
+export const REMOVED_FILE = { path: '', sha256: '' };
 
 export const MILESTONE_NOTE: Record<PodCapture['milestone'], string> = {
   recorded: 'The delivery time was recorded from this.',

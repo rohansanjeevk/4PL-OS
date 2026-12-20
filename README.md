@@ -763,6 +763,19 @@ and reports events recorded after their shipment's latest seal. What the seals p
 a change made there after sealing shows. They travel in the same file, so whoever changes the file after export
 can rewrite them too; that, and a removed shipment, show only as a digest different from the one you were sent.
 
+### Personal data kept only as long as needed
+
+Driver phone numbers, the receiver's name and signature, the phone's location at delivery, delivery photos and cargo
+sensor readings are kept for a period per kind that an admin sets on the history-integrity screen (`RETENTION_SET`;
+starting values 90 days for phones and locations, 365 for the rest: this product's defaults, not legal advice). On
+each run the scheduled worker (`server/privacy`, issue #392) removes what is older, in the event documents and in the
+archive: photos and signatures are deleted from the private bucket, and each field is replaced by a salted SHA-256
+commitment, so the tamper-evident history still verifies, with `tools/verify-log.mjs` too, and the export lists
+which events were purged. A seal made before this change is renewed first; a history already broken is purged but
+never sealed over. Each run that removes anything records the kinds and how many (`PERSONAL_DATA_PURGED`), never the
+data. `PURGE=off` as an Edge Function secret stops it. It needs the `…_personal_data_retention.sql` migration and
+`pnpm deploy:worker` (and the pod function, whose captures now carry a random nonce).
+
 ### Backups and restore
 
 The free plan has no downloadable backups or point-in-time recovery, and the project stays on the free plan, so

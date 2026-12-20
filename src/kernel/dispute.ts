@@ -249,8 +249,9 @@ export function buildPack(inv: InvoiceState, ctx: PackContext): DisputePack {
     if (!l.pod || seenPod.has(l.pod.captureId)) continue;
     seenPod.add(l.pod.captureId);
     attached.push({ line: l.n, kind: 'pod-record', label: `Proof of delivery for ${l.shipmentRef}: signed by ${l.pod.signedBy}, ${when(l.pod.capturedAt)}` });
-    attached.push({ line: l.n, kind: 'pod-photo', label: `Proof of delivery photo for ${l.shipmentRef}`, path: l.pod.photo.path, sha256: l.pod.photo.sha256 });
-    attached.push({ line: l.n, kind: 'pod-signature', label: `Receiver’s signature for ${l.shipmentRef}`, path: l.pod.signature.path, sha256: l.pod.signature.sha256 });
+    // a photo or signature purged after its retention period (#392) has no file left to attach
+    if (l.pod.photo.path) attached.push({ line: l.n, kind: 'pod-photo', label: `Proof of delivery photo for ${l.shipmentRef}`, path: l.pod.photo.path, sha256: l.pod.photo.sha256 });
+    if (l.pod.signature.path) attached.push({ line: l.n, kind: 'pod-signature', label: `Receiver’s signature for ${l.shipmentRef}`, path: l.pod.signature.path, sha256: l.pod.signature.sha256 });
   }
   return {
     invoiceId: inv.id,

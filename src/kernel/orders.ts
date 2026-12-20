@@ -72,7 +72,7 @@ export type OrderEvent =
   | { type: 'SECURING_TICKED'; loadId: string; item: string; done: boolean }
   | { type: 'TENDER_SENT'; tender: Tender }
   // via 'link': the carrier answered from their tender link (#381), with the vehicle and driver's phone on an acceptance
-  | { type: 'TENDER_RESPONSE'; tenderId: string; loadId: string; response: 'accepted' | 'rejected'; reason?: string; via: 'manual' | 'email' | 'sim' | 'link'; vehicle?: string; driverPhone?: string }
+  | { type: 'TENDER_RESPONSE'; tenderId: string; loadId: string; response: 'accepted' | 'rejected'; reason?: string; via: 'manual' | 'email' | 'sim' | 'link'; vehicle?: string; driverPhone?: string; nonce?: string }
   | { type: 'TENDER_WITHDRAWN'; tenderId: string; loadId: string }
   | { type: 'LOAD_BOOKED'; loadId: string; bookedShipmentId: string }
   // a booking message written to the team's EDI outbox by the scheduled worker; never sent by the OS (#105)
@@ -435,7 +435,7 @@ export function projectOrders(events: KernelEvent[], shipments: Map<string, Ship
           t.reason = r.reason;
           t.via = r.via;
           if (r.vehicle) t.vehicle = r.vehicle;
-          if (r.driverPhone) t.driverPhone = r.driverPhone;
+          if (typeof r.driverPhone === 'string' && r.driverPhone) t.driverPhone = r.driverPhone; // not once purged (#392)
         }
         break;
       }
