@@ -39,6 +39,7 @@ supabase/functions/pod/pod.mjs
 supabase/functions/sensors/sensors.mjs
 supabase/functions/feed/feed.mjs
 supabase/functions/team/team.mjs
+supabase/functions/custody/custody.mjs
 
 # the Claude artifact build (pnpm build:artifact)
 /artifact/

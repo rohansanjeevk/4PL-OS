@@ -471,6 +471,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next.
 
 - **2026-12-20 · agent team** – #560 customs filing through a broker: declaration from the documents, approval before sending, simulated broker in the sandbox (download for a broker in live), statuses as events, clearance staged as a milestone. No migration.
+- **2026-12-20 · code** – #427: item custody download in the client portal (`server/custody`, `supabase/functions/custody`, `ui/PortalCustody.tsx`). Needs `pnpm deploy:worker` (now deploys `custody` too). Backend test passes locally.
 - **2026-12-20 · agent team** – #239 cargo sensor screens in the standalone app (keys for admins, linking trackers on live shipments). No migration.
 - **2026-12-20 · agent team** – #569 part 2: gainshare statement shared with the client portal (new event, migration `20261220030000_gainshare_portal.sql`, not applied). See the contract note above.
 - **2026-12-20 · agent team** – #569 part 1: gainshare terms admin-only in the database (migration `20261220020000_gainshare_admin_rule.sql`, not applied). Part 2 (statement in the client portal) follows.
