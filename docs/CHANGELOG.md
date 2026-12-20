@@ -19,9 +19,15 @@ A client's gainshare terms were checked as admin-only by the page only. `GAINSHA
 ## Weekly rate requests to transporters by link (#406)
 
 An admin sets up a weekly rate request in Freight spend: road lanes, truck types, the transporters to ask, the day it goes out and how long it stays open. Each week a person makes one link per transporter and sends it themselves; the transporter quotes a rate per trip on `rates.html` with no login, and sees nothing about other transporters, contracts or margin. Answers land as dated market figures, one series per transporter ("Carrier rate request: …"), beside the contracted rates, with who answered and who did not. A link past its deadline is refused. The sandbox can add practice answers. Needs migration `20261220040000_rate_requests.sql`.
+
 ## Playbook decisions admin-only in the database (#555)
 
 Publishing, setting aside and withdrawing a playbook drawn from experience was checked as admin-only by the page only. The three types now sit in `ADMIN_ONLY`, and migration `20261220010000_playbook_admin_rule.sql` adds them to the database's own list, so a contributor's write is refused there too once it is applied.
+
+## Road transit times: speed by road, rest stops and city no-entry hours for trucks (#459, 2026-12-20, artifact)
+
+Orders → Trips. Arrival times now come from the km on each class of road on the routed route (motorway, trunk, primary, secondary, and off the main roads) at truck speeds an admin sets (`ROAD_TIMING_SET`; until then defaults stated as assumptions), a rest stop every few hours of driving, and an optional night rest. City no-entry hours are place master data (`NO_ENTRY_SET`): a city, the places it covers or a centre and radius, weekdays, hours (a window may run past midnight), the truck sizes it applies to, and its source and the day it was checked, never presented as current law; sample windows for Mumbai, Delhi, Bengaluru, Chennai and Hyderabad in the sandbox only, labelled sample. A truck reaching a city during a window for its size waits at the edge, and the stop shows the wait and the later delivery, which counts for lateness. Each stop shows its time in parts (driving, rest stops, night rest, waiting) and the plan states its assumptions. The road matrix now carries km by class (`roadMatrixByClass`). Promise dates still come from the twin's learned step times and do not use this yet.
+
 ## Worker reads events in smaller pages, with one retry (#573, 2026-12-20, code)
 
 The scheduled worker failed about one run in twenty with "events 500": it read the events collection in pages of 1,000 documents (about 6 MB), which could run past the database API's statement timeout. It now reads 200 at a time and tries a page once more after a server error; a client error, or a second failure, still stops the run and is recorded. Takes effect on the next worker deploy (`pnpm deploy:worker`).
@@ -49,6 +55,7 @@ Published artifact version: `1797712104-a8bf`. Closes #567. Freight audit → Re
 ## Narrated tours for every app, by role (#544) (2026-12-20, artifact)
 
 Published artifact version: `1797709583-ce48` (with #545, #566 and #543 part B). One short tour per app (17, in `ui/apptours.ts`), each opening the app, ringing the controls it talks about and saying what they are for in plain words, with glossary links. Eleven tours end by offering the matching Academy lesson (Tower, Shipments, Exceptions, Client updates, Twin, Ops room, Network, Sim & data, Orders, Audit, Analytics); the rest offer the Academy. "Start here" (in the guided demo and at the top of the Academy) asks the person's role, operations, finance, management or admin, and orders the app tours, the tours by area and the Academy's tracks for it (`kernel/tourroles.ts`). The choice is a new event, `TOUR_ROLE_SET`, with a copy in this browser for viewers. The Academy lists the app tours and opens the guide at any of them. Tests: `tests/logic/apptourstest.ts` (every screen in `screens.tsx` has a tour, every target and tab is in that app's code, glossary links, role order) and `tests/browser/apptours.spec.ts` (walks every app tour).
+
 ## Emission factors by equipment and carrier (#463, Codex)
 
 Analytics → Emissions accepts authorized well-to-wheel factors. Each moving leg shows the source, version, month and assumptions or identifies a simulated fallback. Carrier figures take priority. The GLEC Framework v3.3 (October 2026, p. 6) requires permission for commercial reproduction, so no default values are bundled.
@@ -60,6 +67,7 @@ The OpenRouter key has bought credit, so free models allow it 1,000 requests a d
 ## Licence: Apache 2.0 (2026-12-19, code)
 
 The repository is licensed under the Apache License 2.0, copyright 2026 Rohan Kamalia: `LICENSE` (the standard text), `NOTICE`, and `"license": "Apache-2.0"` in `package.json`.
+
 ## Academy lessons: control tower, road operations, ocean and air (#543, part A) (2026-12-20, artifact session)
 
 Published artifact version: `1797710995-224c`. Part of #543. Three new Academy tracks, each lesson opening with why it matters, then short steps that tick only on
@@ -85,6 +93,7 @@ first), Globe and Radar (weather warned on a lane), Intake (read an air waybill)
 (approve an ops room plan) and Orders (client orders); Evolution has no matching lesson yet. In "Start here", the three tracks come first for operations, and "Control tower" no longer counts
 as an admin track (`TRACK_HINTS` in `kernel/tourroles.ts`). Tests: `tests/logic/academyopstest.ts`; `tests/browser/academyops.spec.ts` completes every
 lesson of the three tracks by following its steps.
+
 ## Recovery ledger and gainshare (#566) (2026-12-20, artifact session)
 
 Closes #566. Freight audit gains a **Recoveries** tab (`ui/Recoveries.tsx`, lazy) over a pure kernel module, `kernel/recovery.ts`. Every amount asked back from a carrier is a recovery case, opened from an invoice's flagged lines (one case per client and type: overcharge, duplicate, charge with no evidence; the dispute pack's letter and attachments become its evidence), from a claim, or by hand. Steps are events: `RECOVERY_RAISED`, `_ACKNOWLEDGED`, `_AGREED`, `_REALISED` (credit note, deduction from a payment run, or refund, with its reference), `_REJECTED`, `_WRITTEN_OFF`, and `_CHASED` when a person has sent a chase. Only realised money counts. Types are an open list (`registerRecoveryType`) so #567 can add detectors without changing the ledger. Ageing of open cases by carrier, the next chase date, and a chase draft by rules for a person to copy and send (practice cases say they must not be sent). Gainshare terms per client (`GAINSHARE_TERMS_SET`, admin only in the writer and the screen): share, share per type, cap, minimum, period (month, quarter or year), and prevention hidden, reported or charged. The monthly statement lists each realised recovery with its evidence and share, prevention on its own line (overbilling stopped before payment, never added to recoveries and never counted for an invoice a case covers), the cap and the minimum over the period; the client's copy shows recoveries and the fee only. The share invoice is drafted into client billing (SAC 9967, GST as billing applies it) for a person to approve; client billing now shows its invoices even when the client has no rates. The value view: recovered against freight spend with a bootstrap range, cases realised (Wilson range), asked against realised, time to realise (median with range), by carrier, type and month; definitions in `metrics.ts`. Sandbox: "Add practice recoveries" writes cases across every type and outcome and sample terms, as simulated. Tests: `tests/logic/recoverytest.ts`, `tests/browser/recoveries.spec.ts`.
