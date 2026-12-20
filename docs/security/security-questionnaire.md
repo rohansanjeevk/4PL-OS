@@ -53,8 +53,10 @@ Answer key: **Yes**, **Partly**, **No**, **Planned**.
     control; we do not manage our own encryption keys.
 19. **Where is data stored?** Supabase, Mumbai region (to confirm). See `data-map.md`.
 20. **Does any data leave India?** Yes. AI features send prompts (shipment facts and document text, which can contain
-    names and phone numbers) to the Claude API (location to confirm, expected United States). AI can be switched off,
-    and every feature then uses rules. A news scan sends only rounded positions and carrier names to Google BigQuery.
+    names and phone numbers) to the Claude API (location to confirm, expected United States). An admin can switch AI
+    off for one client or for every client (Sim & data → Security and privacy, `CLIENT_AI_SET`); the browser app then
+    holds back every call carrying that client's data and uses the rules (`src/kernel/ai.ts`,
+    `tests/logic/aiofftest.ts`). The same rule in the Claude proxy and the scheduled worker is still to come (#487). A news scan sends only rounded positions and carrier names to Google BigQuery.
 21. **Do you use customer data to train AI models?** No. We do not train models. Confirm the Claude API account's terms
     on training and retention before quoting.
 22. **Do you log AI prompts?** No. Only size, tokens, cost and outcome are logged.

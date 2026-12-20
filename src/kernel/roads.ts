@@ -303,22 +303,29 @@ class MinHeap {
 /** Road km between every pair of points, one search per point, choosing routes as roadRoute does. A pair that cannot
  * be routed (off the network, or networks that do not join) is null, for the caller to estimate. */
 export function roadMatrix(g: RoadGraph, points: { lat: number; lon: number }[]): (number | null)[][] {
+  return roadMatrixByClass(g, points).map((r) => r.map((x) => (x ? x.km : null)));
+}
+/** As roadMatrix, with the km on each class of road for every pair (#459: driving time by class); the snapped ends
+ * are in "estimated". */
+export function roadMatrixByClass(g: RoadGraph, points: { lat: number; lon: number }[]): ({ km: number; byClass: RoadRoute['byClass'] } | null)[][] {
   const snaps = points.map((p) => nearestJunction(g, p));
   const n = g.lat.length;
-  const out = points.map(() => points.map(() => null as number | null));
+  const out = points.map(() => points.map(() => null as { km: number; byClass: RoadRoute['byClass'] } | null));
   const targetsAt = new Map<number, number[]>();
   snaps.forEach((s, i) => s && targetsAt.set(s.n, [...(targetsAt.get(s.n) ?? []), i]));
   const cost = new Float64Array(n),
     metres = new Float64Array(n),
     seen = new Uint8Array(n);
+  const byCls = CLASS_NAMES.map(() => new Float64Array(n));
   for (let i = 0; i < points.length; i++) {
-    out[i][i] = 0;
+    out[i][i] = { km: 0, byClass: {} };
     const si = snaps[i];
     if (!si) continue;
     cost.fill(Infinity);
     seen.fill(0);
     cost[si.n] = 0;
     metres[si.n] = 0;
+    for (const a of byCls) a[si.n] = 0;
     let left = targetsAt.size;
     const heap = new MinHeap();
     heap.push(0, si.n);
@@ -329,7 +336,14 @@ export function roadMatrix(g: RoadGraph, points: { lat: number; lon: number }[])
       const here = targetsAt.get(k);
       if (here) {
         left--;
-        for (const j of here) if (j !== i) out[i][j] = metres[k] / 1000 + (si.km + snaps[j]!.km) * ROAD_FACTOR;
+        for (const j of here)
+          if (j !== i) {
+            const ends = (si.km + snaps[j]!.km) * ROAD_FACTOR;
+            const byClass: RoadRoute['byClass'] = {};
+            CLASS_NAMES.forEach((c, x) => byCls[x][k] > 0 && (byClass[c] = byCls[x][k] / 1000));
+            if (ends > 0) byClass.estimated = ends;
+            out[i][j] = { km: metres[k] / 1000 + ends, byClass };
+          }
       }
       for (let p = g.off[k]; p < g.off[k + 1]; p++) {
         const m = g.nbr[p];
@@ -337,6 +351,8 @@ export function roadMatrix(g: RoadGraph, points: { lat: number; lon: number }[])
         if (c < cost[m]) {
           cost[m] = c;
           metres[m] = metres[k] + g.metres[p];
+          const cl = Math.min(g.cls[p], CLASS_NAMES.length - 1);
+          for (let x = 0; x < byCls.length; x++) byCls[x][m] = byCls[x][k] + (x === cl ? g.metres[p] : 0);
           heap.push(c, m);
         }
       }

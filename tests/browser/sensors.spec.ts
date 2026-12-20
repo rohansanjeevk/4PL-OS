@@ -57,6 +57,9 @@ test('cargo sensors: sample readings, client limits, a shipment charted and its 
   await sec.getByRole('button', { name: "Clear this shipment's limits" }).click();
   await expect(sec.getByRole('status')).toContainText("follows Aurum Pharma's limits again");
   await expect(sec.getByTestId('sensor-limits-source')).toContainText("Aurum Pharma's limits", { timeout: 15_000 });
+  // linking trackers and ingest keys need the team database (#239): the artifact shows neither
+  await expect(sec.getByTestId('sensor-trackers')).toHaveCount(0);
+  await expect(page.getByTestId('sensor-keys')).toHaveCount(0);
   expect(app.errors).toEqual([]);
 });
 
