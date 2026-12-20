@@ -174,8 +174,6 @@ Everything the product stores is an event in one append-only log. There are 232 
 | `QUOTE_ANSWERED` | Quotes and lane tenders | Contributor | Yes (allowlisted copy) |
 | `RATE_REQUEST_SET` | Quotes and lane tenders | Admin | No |
 | `RATE_QUOTE_RECEIVED` | Quotes and lane tenders | Contributor | No |
-| `MARKET_BLOCKED` | Quotes and lane tenders | Contributor | No |
-| `MARKET_BLOCK_RECORDED` | Quotes and lane tenders | Contributor | No |
 | `MARKET_LISTING_SET` | Quotes and lane tenders | Admin | No |
 | `MARKET_REQUEST_POSTED` | Quotes and lane tenders | Contributor | No |
 | `MARKET_REQUEST_CLOSED` | Quotes and lane tenders | Contributor | No |
@@ -219,7 +217,6 @@ Everything the product stores is an event in one append-only log. There are 232 
 | `TARIFF_IMPORTED` | Reference and partner data | Admin | No |
 | `TARIFF_EXEMPTION_SET` | Reference and partner data | Admin | No |
 | `DUTY_EXEMPTION_CLAIMED` | Reference and partner data | Contributor | No |
-| `CLIENT_PROTECTED` | Reference and partner data | Admin | No |
 | `SENSOR_READINGS` | Cargo sensors | Contributor | No |
 | `SENSOR_LIMITS_SET` | Cargo sensors | Contributor | No |
 | `MITIGATION` | AI, automation and planning | Contributor | No |
@@ -280,6 +277,9 @@ Everything the product stores is an event in one append-only log. There are 232 
 | `PLAYBOOK_WITHDRAWN` | Personal workspace and learning | Admin | No |
 | `KNOWHOW_OPT_OUT` | Personal workspace and learning | Contributor | No |
 | `CHAIN_SEALED` | Log integrity | Contributor | No |
+| `CLIENT_PROTECTED` | Reference and partner data | Admin | No |
+| `MARKET_BLOCKED` | Quotes and lane tenders | Contributor | No |
+| `MARKET_BLOCK_RECORDED` | Quotes and lane tenders | Contributor | No |
 
 Viewers read every event of their team and write none. Personal data categories: staff and client user emails and names, driver phone numbers and (only when shared) location, receivers’ names and signatures, partner contact details. No health data is collected by design. A carrier’s PAN is held for tax deducted at source; for an individual transporter it is personal data. A document a customer uploads to intake can carry whatever it holds.
 
