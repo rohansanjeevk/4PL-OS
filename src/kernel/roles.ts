@@ -65,6 +65,7 @@ export const ADMIN_ONLY = new Set<string>([
   'STRATEGY_ADOPTED',
   'STOCK_PLAN_SET', // how stock moves are weighed, the cover settings and cross-border transfers (#421)
   'PRODUCT_CATEGORY_SET', // the guessed density and package for a type of goods (#462)
+  'RATE_REQUEST_SET', // a weekly rate request to transporters: lanes, trucks, who is asked (#406)
   // a reviewer publishes, sets aside or withdraws a playbook drawn from experience (#547, database rule #555)
   'PLAYBOOK_DRAFT_PUBLISHED',
   'PLAYBOOK_DRAFT_SET_ASIDE',
@@ -84,9 +85,9 @@ export const ADMIN_ONLY = new Set<string>([
  * kernel but not yet by the database. Keep this list short and name the issue that carries the migration.
  */
 export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
+  'DISRUPTION_DELAY_ADOPTED', // a learned disruption delay replaces the fixed assumption (#464); the migration adding it to admin_event_types is a follow-up for the code session
   'EMISSION_FACTOR_SET', // standalone only; shared backend enforcement remains with code session (#463)
   'DATA_SHARING_SET', // the data-sharing agreement (#545); the migration comes with the pooled data store (#546)
-  'DISRUPTION_DELAY_ADOPTED', // a learned disruption delay replaces the fixed assumption (#464); the migration adding it to admin_event_types is a follow-up for the code session
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) || ADMIN_ONLY_AWAITING_DB.has(type) ? 'admin' : 'contributor');
 export const allows = (role: Role, type: string) => RANK[role] >= RANK[roleFor(type)];
