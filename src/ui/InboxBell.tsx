@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { fromWebhookPauses } from '@/kernel/webhooks';
 import { CLIENT } from '@/kernel/ref';
-import { bellText, fromAlerts, fromMentions, inboxItems, INBOX_LIMIT, INBOX_POLL_MS, loadRead, markRead, saveRead, splitRead, unreadCount, type InboxItem } from '@/kernel/inbox';
+import { bellText, fromAlerts, fromMentions, fromPortalQuestions, inboxItems, INBOX_LIMIT, INBOX_POLL_MS, loadRead, markRead, saveRead, splitRead, unreadCount, type InboxItem } from '@/kernel/inbox';
 import { cx } from './bits';
 import { Inbox, Later } from './screens';
 import { useUi } from './Shell';
@@ -50,7 +50,9 @@ export function InboxBell({ onOpenPlan }: { onOpenPlan: (planId: string) => void
   const mentions = useMemo(() => fromMentions(k.myMentions, k.nameOf, (n) => noteOn(k, n)), [k.myMentions, k.nameOf, k.shipments, k.archived, k.exceptions, k.claims]); // eslint-disable-line react-hooks/exhaustive-deps
   // a webhook the worker paused (#383), for admins: it is read like an alert
   const pauses = useMemo(() => (k.isAdmin && k.workspace === 'live' ? fromWebhookPauses(k.events, (id) => CLIENT[id]?.name ?? id) : []), [k.isAdmin, k.workspace, k.events]);
-  const items = useMemo(() => inboxItems(alertItems ?? (err ? [] : null), [...mentions, ...pauses]), [alertItems, err, mentions, pauses]);
+  // questions client users passed on from the portal assistant (#417), for contributors and admins
+  const questions = useMemo(() => (k.workspace === 'live' ? fromPortalQuestions(k.events, (id) => CLIENT[id]?.name ?? id) : []), [k.workspace, k.events]);
+  const items = useMemo(() => inboxItems(alertItems ?? (err ? [] : null), [...mentions, ...pauses, ...questions]), [alertItems, err, mentions, pauses, questions]);
 
   if (!shown) return null;
   const n = items ? unreadCount(items, read) : 0;
@@ -90,7 +92,7 @@ export function InboxBell({ onOpenPlan }: { onOpenPlan: (planId: string) => void
               if (x.kind === 'plan') {
                 mark([x.key]);
                 onOpenPlan(x.ref);
-              } else if (x.kind === 'webhook') {
+              } else if (x.kind === 'webhook' || x.kind === 'question') {
                 mark([x.key]);
               } else {
                 const note = k.notes.get(x.ref);

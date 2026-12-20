@@ -115,6 +115,21 @@ export async function createTrackingLink(sb: SupabaseClient, teamId: string, shi
   if (typeof data !== 'string' || !data) throw new Error('No link came back.');
   return data;
 }
+/** The portal assistant (#417): a question answered on the server from the client's own copy, or passed to the account
+ *  manager. Sent with the client user's own sign-in; the server builds the facts. */
+export async function portalAskRequest(sb: SupabaseClient, teamId: string, clientId: string, question: string, op: 'ask' | 'note' = 'ask', url = '/api/portal-ask'): Promise<Record<string, unknown>> {
+  const token = (await sb.auth.getSession()).data.session?.access_token;
+  if (!token) throw new Error('Your sign-in has expired. Sign in again.');
+  let r: Response;
+  try {
+    r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ op, teamId, clientId, question }) });
+  } catch {
+    throw new Error('The assistant could not be reached. Check your connection.');
+  }
+  const body = (await r.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!r.ok) throw new Error(typeof body.message === 'string' ? body.message : r.status === 404 ? 'The assistant is not set up on this server yet.' : `The assistant answered ${r.status}.`);
+  return body;
+}
 /** The tracking links of one shipment, newest first, without their tokens. */
 export async function listTrackingLinks(sb: SupabaseClient, teamId: string, shipmentId: string): Promise<TrackingLinkRow[]> {
   const { data, error } = await sb.from('tracking_links').select('id, created_at, expires_at, revoked_at').eq('team_id', teamId).eq('shipment_id', shipmentId).order('created_at', { ascending: false });

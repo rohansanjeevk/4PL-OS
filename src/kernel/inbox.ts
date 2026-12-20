@@ -8,8 +8,8 @@
 import { ALERT_STATUS, type MyAlert } from './alertsettings';
 import type { Note } from './notes';
 
-export type InboxKind = 'plan' | 'mention' | 'webhook';
-export const INBOX_KIND_LABEL: Record<InboxKind, string> = { plan: 'Ops plan', mention: 'Mention', webhook: 'Webhook' };
+export type InboxKind = 'plan' | 'mention' | 'webhook' | 'question';
+export const INBOX_KIND_LABEL: Record<InboxKind, string> = { plan: 'Ops plan', mention: 'Mention', webhook: 'Webhook', question: 'Client question' };
 
 export interface InboxItem {
   /** unique across kinds: `${kind}:${id}` */
@@ -155,4 +155,15 @@ export function onPlanRequest(f: (id: string) => void): () => void {
     f(id);
   }
   return () => void listeners.delete(f);
+}
+
+/** Questions a client user passed on from the portal assistant (#417), for the team: read like an alert. */
+export function fromPortalQuestions(events: Iterable<{ type: string; id: string; recordedAt: number }>, clientName: (id: string) => string): InboxItem[] {
+  const out: InboxItem[] = [];
+  for (const e of events) {
+    if (e.type !== 'PORTAL_QUESTION') continue;
+    const q = e as unknown as { clientId: string; question: string };
+    out.push({ key: `question:${e.id}`, kind: 'question', subject: `${clientName(q.clientId)} asked: ${String(q.question).slice(0, 160)}`, at: e.recordedAt, status: null, ref: q.clientId });
+  }
+  return newestFirst(out);
 }

@@ -21,6 +21,9 @@ export interface Env {
   SUPABASE_SERVICE_ROLE_KEY?: string;
   AI_DAILY_BUDGET_USD?: string;
   AI_MODEL?: string;
+  /** the client portal assistant's daily budgets, per client user and per client (#417) */
+  AI_PORTAL_USER_DAILY_USD?: string;
+  AI_PORTAL_CLIENT_DAILY_USD?: string;
 }
 
 export const MODEL = 'claude-opus-5-5';
@@ -160,7 +163,7 @@ export async function supa(env: Env, path: string, init: RequestInit & { asUser?
   });
 }
 
-async function signedInUser(env: Env, token: string): Promise<string | null> {
+export async function signedInUser(env: Env, token: string): Promise<string | null> {
   const r = await supa(env, '/auth/v1/user', { asUser: token });
   if (!r.ok) return null;
   const u = (await r.json()) as { id?: string };
@@ -175,7 +178,7 @@ async function teamOf(env: Env, userId: string, wanted?: string): Promise<string
   return rows[0]?.team_id ?? null;
 }
 
-async function spentToday(env: Env, userId: string, now: Date): Promise<number> {
+export async function spentToday(env: Env, userId: string, now: Date): Promise<number> {
   const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
   const r = await supa(env, `/rest/v1/ai_calls?select=cost_micro_usd&user_id=eq.${encodeURIComponent(userId)}&at=gte.${encodeURIComponent(day)}`);
   if (!r.ok) throw new Error(`ai_calls ${r.status}`);
