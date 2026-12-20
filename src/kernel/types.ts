@@ -177,6 +177,7 @@ export type KernelEvent =
   | (Base & import('./overrides').OverrideEvent)
   | (Base & import('./autonomy').AutonomyEvent)
   | (Base & import('./learneta').LearnedEtaEvent)
+  | (Base & import('./learndisruption').DisruptionDelayEvent) // a learned disruption delay adopted by an admin (#464)
   | (Base & import('./notes').NoteEvent)
   | (Base & import('./suppliers').SupplierEvent)
   | (Base & import('./academy').LessonEvent) // Academy progress (#542)

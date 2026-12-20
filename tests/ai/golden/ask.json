@@ -1,0 +1,25 @@
+[
+  {
+    "feature": "ask",
+    "id": "ask-late-carrier",
+    "shape": "text",
+    "facts": "Question: which carrier was late most often last month? Facts: TCI Freight 12 late of 140 (8.6%); VRL Logistics 7 late of 120 (5.8%); Delhivery 4 late of 95 (4.2%). Simulated data.",
+    "mustInclude": [
+      "TCI Freight",
+      "simulated"
+    ],
+    "numbersFromFacts": true,
+    "maxWords": 80,
+    "good": "TCI Freight was late most often last month: 12 of 140 (8.6%), ahead of VRL Logistics (7 of 120) and Delhivery (4 of 95). These figures are simulated.",
+    "bad": [
+      {
+        "reply": "TCI Freight was late most often: 15 of 140. These figures are simulated.",
+        "breaks": "numbers"
+      },
+      {
+        "reply": "TCI Freight was late most often: 12 of 140 (8.6%).",
+        "breaks": "include"
+      }
+    ]
+  }
+]
