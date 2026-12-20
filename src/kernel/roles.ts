@@ -28,6 +28,8 @@ export const ADMIN_ONLY = new Set<string>([
   'ELECTRIC_PLAN_SET',
   'RETURN_DECIDED',
   'RETURN_RATE_SET',
+  'TARIFF_IMPORTED', // #460
+  'TARIFF_EXEMPTION_SET', // #460
   'RATECARD_PUBLISHED',
   'FX_RATE_SET',
   'DIESEL_PRICE_SET', // weekly diesel prices behind the fuel clauses (#387)
