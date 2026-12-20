@@ -2,6 +2,34 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Carrier review pack for a quarterly carrier review (#498)
+
+- Analytics → Carriers: one carrier and one quarter of the financial year (Q1 April to June, as TDS counts them).
+  On time, honest estimates, invoice accuracy and tender acceptance are the scorecard's own parts with their ranges;
+  transit spread by lane (median, 10th to 90th percentile); exceptions and claims; emissions intensity with its range;
+  the carrier's own rates against market figures and the should-cost estimate.
+- Actions agreed at a review are events (`CARRIER_ACTION_SET`, `CARRIER_ACTION_DONE`), carried into each later review
+  until ticked.
+- Prints on A4 (save as PDF) or downloads as Excel addressed to the carrier: nothing about any other carrier, and
+  nothing the team charges its clients. Leg transit is now defined once in `metrics.ts` and network change uses it.
+## A first look at each new exception, by the worker (#414, 2026-12-20, code)
+
+The scheduled worker writes a triage note on each new open exception on the live workspace, at the top of the exception: the likely cause with the facts behind it (the radar's incidents, the carrier's on-time record over 90 days, the milestone pattern), the next step from the closest precedents with how they turned out, and how sure it is. Where a delay notice to the client is due it drafts one; a person approves or skips it (nothing is sent from the worker). Rules write the note; Claude may reword the summary from the same facts within the team's budget, and a rewording with a number not in the facts is thrown away. A person accepts, changes or dismisses the note, and that is recorded. New events `TRIAGE_NOTE` and `TRIAGE_DECIDED`; no migration. Needs a worker redeploy.
+## Ops room plans around a weather warning (#456, 2026-12-20, code)
+
+The ops room can price its moves around a weather warning still to come or under way that touches our lanes or shipments: pick it above the incidents. The warning's assumed delay (the twin scenario's road, port and airport effects, `weatherDelay` in metrics.ts) is applied in the twin's baseline and in every move's future alike, so a move is priced against the same assumption. The twin says in the room that the weather delay is an estimate, the plan records the warning and its assumptions and shows them beside the forecast, and the trade-off view reprices with the same weather. The radar's measured figures are unchanged (rule 10). The scheduled worker's plan drafts still use measured incidents only.
+## Cheaper model for simple AI jobs (#413, routing)
+
+- The Claude proxy and the scheduled worker pick a model by job tier: `AI_MODEL_SIMPLE` for simple jobs (reading a
+  tender reply, turning a description into scenario settings), `AI_MODEL_DEEP` for the hardest, each defaulting to
+  `AI_MODEL`. Nothing changes until one is set.
+- Costs in the call log are at each model's own list price; simple jobs run at low effort; the refusal fallback goes
+  only to models that support it.
+
+## Marketplace walls: no-poaching guard before any marketplace screen (#504)
+
+A company that is already a client of a 4PL on the platform cannot have its marketplace requests opened to other providers. The check matches it by PAN (taken from a GSTIN, or given directly) against every team's live client list, and by name against clients an admin has marked as protected in master data. It runs inside a database function that answers only "open" or "managed" and never says which provider manages the company. Each block is recorded twice: in the shipper's log without naming the provider, and in the managing 4PL's log against its own client, so the 4PL can see the rule hold. A backend test scans every table another team can read for a team's private rows. Needs migration `20261220133500_market_walls.sql`.
+
 ## Connector framework for ERP, TMS and WMS (#550)
 
 Settings → Connectors: an admin connects a system's orders or items, checks the field mapping the OS guessed, tries it on sample records and saves it. A sync reads records with the same checks as a spreadsheet import. A record that does not fit is refused with its reason, a repeat sync adds nothing twice, a failed call is retried up to three times, and a connection can be paused. Every sync, test runs included, is logged. The only connector so far is a simulated ERP in the sandbox. Real connectors, with credentials kept on the server, follow in #551 and #552. Needs migration `20261220100000_connections_admin_rule.sql`.
@@ -9,6 +37,7 @@ Settings → Connectors: an admin connects a system's orders or items, checks th
 ## Golden cases and graders for the AI features (#413, part 1)
 
 Each AI feature (escalations, tender replies, dispute letters, report summaries, briefings, client notice rewrites, Ask) has golden cases: the facts it is given, and what a good answer must and must not contain. Graders in code check any reply for valid JSON and keys, the right classification, references only from the facts, no money in client text, numbers only from the facts, length and required phrases. Each case carries a passing reply and failing ones, so the cases and graders test each other with no model. The CI job that runs them on the real model, and model routing by tier, are next (code session).
+
 ## Security pack maps the warehouse-scan and learned-disruption-delay events (#464, #465, #487, 2026-12-20, code)
 
 Merge fix: `WH_SCAN` (#465) and `DISRUPTION_DELAY_ADOPTED` / `DISRUPTION_DELAY_RETIRED` (#464) joined the event union without a family in `EVENT_FAMILY` (`kernel/securitypack.ts`), so `pnpm typecheck` failed on main. `WH_SCAN` is now in the warehouse family (the pack notes the scanning person's user id and scan time as personal data, since a site's pace is measured from one person's consecutive scans) and the disruption-delay pair in automation, beside the learned-ETA events; `docs/security/pack.md` regenerated (228 event types). Also `ROAD_TIMING_SET` / `NO_ENTRY_SET` (#459) and `TARIFF_IMPORTED` / `TARIFF_EXEMPTION_SET` (#460) left `ADMIN_ONLY_AWAITING_DB` in `kernel/roles.ts`: both pairs are already in `ADMIN_ONLY` and their migrations (`20261220090000_road_timing_admin_rule.sql`, `20261220070000_tariff_admin_rule.sql`) are on main. No new event, no `KernelApi` change, no migration.

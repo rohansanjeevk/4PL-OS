@@ -127,6 +127,7 @@ otherwise.
 | Accounting export | Approved invoices, credit notes, carrier invoices and payment runs as Tally Prime vouchers, a journal file for any ERP, or QuickBooks Online, Xero and SAP journal layouts you can edit (each balanced, per entity's books), and a payment run as a bank upload file in your bank's column layout; ledger names set once by an admin; nothing is sent, and every file says whether it is simulated |
 | Month-end forecast and accruals | What the month will close at, and freight delivered but not yet invoiced |
 | Claims desk | Loss and damage claims against carriers, with Indian and international number grouping for amounts, evidence and separate notice and filing warnings sorted by the earliest outstanding deadline, including Indian road notice rules and clearly marked filing reminders |
+| Marketplace walls | A company that is already a 4PL's client on the platform is never offered to other providers: matched on the server by PAN or by a protected name, without saying which provider manages it, and each block is recorded for both sides |
 | Landed cost and duties | Freight, insurance, duty and tax per shipment and per unit; duty from the Indian customs tariff the team imports (Master data → Customs tariff), looked up at eight digits with the level used and the tariff's date shown, and exemption notifications applied only when the shipment claims them |
 | Cost to serve | What each client, lane, mode and carrier really earns |
 | Trip planning | Orders → Trips: a client's road orders from one site on a day put on as few trucks as make sense, in stop order and on the right truck type, against one truck per order; a person approves each trip as a load, its 3D plan loads the last stop first, and the trip sheet prints; arrival times are estimates from the km on each class of road at admin-set truck speeds, rest stops, an optional night rest and city no-entry hours for the truck's size, each stop showing driving, stops and the wait apart |
@@ -154,7 +155,7 @@ otherwise.
 | Explain a change, explore, process map | Where a change came from; any measure by any dimension; the paths shipments actually took |
 | What explains it | Which of carrier, lane, ports, pick-up weekday, mode, order size and booking lead time explain on-time, transit or cost once the others are held fixed, each effect with its range, and a plain summary ("late more because of the port than the carrier") |
 | Prediction quality | How good the arrival estimates and the twin's ranges have been; every shipment in transit gets an 80% arrival range from adaptive conformal prediction, with its record shown. A learned arrival-time model is trained on the page from the log and shown beside the built-in one with its coverage, checked once on the newest deliveries; it replaces the built-in prediction only when the gain is real |
-| Opportunity finder and carrier scorecards | Where money or time is being lost, and how each carrier performs |
+| Opportunity finder and carrier scorecards | Where money or time is being lost, and how each carrier performs. A quarterly review pack for one carrier, to hand to them: on time with its range, transit spread by lane, exceptions, claims, invoice accuracy, tender acceptance, emissions intensity, their own rates against market and should-cost, and the actions agreed at earlier reviews carried forward until ticked. Prints on A4 or downloads as Excel, and never shows another carrier |
 | Emissions | Estimated CO2e per shipment and leg with the selected factor, version and assumptions. Admins can enter authorized GLEC defaults and carrier figures in Analytics → Emissions. Reporting on the ISO 14083 and GLEC structure, for clients and in tenders; a report per client with its range, intensity targets, what moving freight to another mode would save, a pathway to a client's target and an electric truck planner comparing charging stops, time, costs and carbon per road leg |
 | Client report packs | A client's period on one page, created as a document a person shares |
 | What changed this week | Every measure checked across every client, lane, carrier and port each week; only changes too large to be chance are listed, ranked, with the shipments behind them |
@@ -419,6 +420,11 @@ uses (`getSample()` and `sampleJson()` in `src/kernel/ai.ts`).
   prompt itself. People read their own calls, and admins read the team's.
 - Model `claude-opus-5-5` with server-side fallbacks on a refusal. The effort is medium, or high for
   Evolution's harder tasks.
+- Routing by tier (#413): each job is simple (classify, extract), default, or complex (ops plans, Evolution).
+  `AI_MODEL_SIMPLE` and `AI_MODEL_DEEP` pick the model for simple and complex jobs, each falling back to
+  `AI_MODEL`, so with neither set nothing changes. Simple jobs run at low effort. Each call is logged with its tier
+  and model and counted at that model's list price (a model the proxy does not know is counted at the dearest
+  price). The refusal fallback is sent only to models that have it, not Haiku. `GET /api/ai` lists the model per tier.
 - With the proxy off (any setting missing), `GET /api/ai` says so, and every feature uses its
   rule-based fallback.
 
@@ -433,6 +439,7 @@ request previews must stay off), add:
 | `SUPABASE_URL` | text | the project URL |
 | `SUPABASE_PUBLISHABLE_KEY` | text | the publishable (anon) key |
 | `AI_DAILY_BUDGET_USD` | text | optional, default `5` |
+| `AI_MODEL_SIMPLE`, `AI_MODEL_DEEP` | text | optional, for example `claude-haiku-5-5`; default `AI_MODEL` |
 
 The next deploy of `main` picks them up. The tests run the proxy against a stub of the Claude API
 (`pnpm test:backend`), so they spend nothing.
@@ -449,6 +456,12 @@ Function (`supabase/functions/worker`; the logic is in `server/worker`, issue #1
 - looks for disruptions in the team's own tracked shipments (the simulated network is never used);
 - records the first warning about each shipment (`RADAR_RAISED`), so its SLA clock starts even if nobody is
   looking (at most 40 per run);
+- takes a first look at each new open exception (`TRIAGE_NOTE`, at most 12 per run, issue #414): the likely cause
+  with the facts behind it (the radar's incidents, the carrier's record over 90 days, the milestone pattern), the
+  next step from how similar exceptions were closed and how those deliveries turned out, how sure it is, and where a
+  delay notice to the client is due, a **drafted** notice. Rules write it; Claude may reword the summary from the
+  same facts (at most 4 per run), and a rewording with a number not in the facts is dropped. A person approves or
+  skips the notice and accepts, changes or dismisses the note on the exception (`TRIAGE_DECIDED`);
 - convenes the ops room for an incident that puts shipments at risk of going late and has had no plan in three
   days, and saves the plan (`OPS_PLAN`, at most one per run). **It never approves a plan or orders a move**:
   plans wait in the ops room for a person, whatever the autonomy setting in their browser.

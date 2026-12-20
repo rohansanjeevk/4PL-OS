@@ -10,6 +10,7 @@ import { Btn, cx, Empty, ModeIcon } from './bits';
 import { day } from './format';
 import { projectReported, reportedRange, type ReportedScore, type SheetSpec } from '@/kernel/sheets';
 import { ExportXlsx } from './xlsx';
+import { CarrierReviewPanel } from './CarrierReview';
 
 const n0 = (v: number | null | undefined) => (v == null ? '—' : String(Math.round(v)));
 const pct = (v: number | null) => (v == null ? '—' : `${Math.round(v * 100)}%`);
@@ -142,6 +143,7 @@ export function CarriersView({ f }: { f: Filter }) {
           </table>
         </section>
       ))}
+      <CarrierReviewPanel ships={ships} carriers={scores.filter((s) => s.score != null).map((s) => s.partyId)} initial={open && scores.some((s) => s.partyId === open) ? open : (scores.find((s) => s.score != null)?.partyId ?? '')} />
       <section className="bg-bg px-5 py-3">
         <h3 className="text-[13px] font-semibold">Suggested split by lane</h3>
         <p className="mb-2 mt-0.5 text-[12px] text-muted">Advice for a person: shares lean towards higher scores (in proportion to the square of the score) among carriers with a rate card on the lane. Cost is the period&apos;s legs priced at each card; on time is each carrier&apos;s overall rate. Both are estimates. Nothing is booked from here.</p>

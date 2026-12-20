@@ -114,6 +114,7 @@ export type KernelEvent =
   | (Base & import('./audit').AuditEvent)
   | (Base & import('./surcharges').SurchargeEvent)
   | (Base & import('./weather').WeatherEvent)
+  | (Base & import('./triage').TriageEvent)
   | (Base & import('./evolve').EvolveEvent)
   | (Base & import('./world').WorldEvent)
   | (Base & import('./worldnews').NewsEvent)
@@ -125,6 +126,7 @@ export type KernelEvent =
   | (Base & import('./dnd').DndEvent)
   | (Base & import('./stock').StockEvent)
   | (Base & import('./claims').ClaimEvent)
+  | (Base & import('./marketwall').MarketWallEvent)
   | (Base & import('./chain').ChainEvent)
   | (Base & import('./docs').DocEvent)
   | (Base & import('./client').NoticeEvent)
@@ -148,6 +150,7 @@ export type KernelEvent =
   | (Base & import('./electric').ElectricEvent)
   | (Base & import('./payables').PayEvent)
   | (Base & import('./tds').TdsEvent)
+  | (Base & import('./carrierreview').CarrierActionEvent)
   | (Base & import('./taxmarkets').TaxMarketEvent) // billing entities and tax rates beyond India (#559), admin only
   | (Base & import('./docmake').DocMakeEvent)
   | (Base & import('./cartons').CartonEvent)
