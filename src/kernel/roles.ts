@@ -22,6 +22,7 @@ export const ADMIN_ONLY = new Set<string>([
   'ROAD_TIMING_SET', // #459
   'NO_ENTRY_SET', // #459
   'GST_SETTINGS_SET', // the team's GSTIN, state and rates per SAC code (#384)
+  'TAX_MARKETS_SET', // #559
   'ACCT_SETTINGS_SET', // ledger names, bank details and bank layouts for the accounting export (#386)
   'CLIENT_INVOICE_DECIDED',
   'CLIENT_CREDIT_DECIDED',
@@ -91,8 +92,11 @@ export const ADMIN_ONLY = new Set<string>([
  * kernel but not yet by the database. Keep this list short and name the issue that carries the migration.
  */
 export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
+  'ROAD_TIMING_SET', // truck speeds by class of road, rest stops and night rest (#459); migration #608
+  'NO_ENTRY_SET', // city no-entry hours for trucks (#459); migration #608
   'EMISSION_FACTOR_SET', // standalone only; shared backend enforcement remains with code session (#463)
   'DATA_SHARING_SET', // the data-sharing agreement (#545); the migration comes with the pooled data store (#546)
+  'CLIENT_AI_SET', // AI off for a client or every client (#487); the migration is listed for the code session on #487
   'TARIFF_IMPORTED', // the customs tariff from the official schedule (#460); migration #596
   'TARIFF_EXEMPTION_SET', // an exemption notification the team adds (#460); migration #596
 ]);
