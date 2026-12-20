@@ -4,6 +4,7 @@ import { ok, done } from './_ok';
 import { projectPay, duePayables, ageing, cashByWeek, openPayables, openReceivables, DEFAULT_TERMS } from '../../src/kernel/payables';
 import { weekStart, WEEK } from '../../src/kernel/allocation';
 import { allows } from '../../src/kernel/roles';
+import { overpayments } from '../../src/kernel/findings';
 
 const D = 864e5;
 const now = weekStart(Date.UTC(2026, 11, 16)) + 2 * D;
@@ -52,4 +53,18 @@ ok('overdue money lands in the first week; an approved run moves to its pay date
 const wb = Math.floor((weekStart(now + 20 * D) - weekStart(now)) / WEEK);
 ok('each payable and receivable falls in the week it is due', cw[wb].outInr === 2000 && cw.reduce((a, w) => a + w.inInr, 0) === 10620 + 5000);
 ok('the running net adds up', Math.abs(cw[7].cumulativeInr - (15620 - 3200)) < 1e-6);
+// a credit settled after the run was approved (#581): the run keeps its amounts, and the overpayment shows as a finding
+{
+  const f = inv('f', 'Approved', 1000, 20, { approvedAmount: 800, credit: 200, matches: [] }); // after the settlement
+  const runF = { id: 'rf', number: 'PAY-F', payOn: now - D, items: [{ invoiceId: 'f', amountInr: 1000 }] };
+  const evs = [E({ type: 'INVOICE_APPROVED', invoiceId: 'f', amount: 1000 }), E({ type: 'PAYRUN_DRAFTED', run: runF }), E({ type: 'PAYRUN_DECIDED', runId: 'rf', decision: 'approved' }), E({ type: 'DISPUTE_SETTLED', invoiceId: 'f', credit: 200 })];
+  const sf = projectPay(evs, [f], [], now);
+  ok('a run stays listed after a later credit, with its original total', sf.runs.length === 1 && sf.runs[0].status === 'approved' && sf.runs[0].totalInr === 1000);
+  ok('the payable carries what the run pays', sf.payables[0].amountInr === 1000 && sf.payables[0].runId === 'rf');
+  const found = overpayments({ invoices: [f], runs: sf.runs, now, sandbox: true });
+  ok('the difference is a paid-over finding', found.length === 1 && found[0].rule === 'paid-over' && found[0].amountInr === 200, JSON.stringify(found.map((x) => [x.rule, x.amountInr])));
+  // the check still holds at drafting: a run drafted after the credit, for the old amount, is refused
+  const late = projectPay([evs[0], evs[3], E({ type: 'PAYRUN_DRAFTED', run: { ...runF, id: 'rl' } })], [f], [], now);
+  ok('a run drafted after the credit cannot pay the old amount', late.runs.length === 0);
+}
 done();

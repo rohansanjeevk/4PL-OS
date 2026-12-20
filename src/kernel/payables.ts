@@ -125,12 +125,28 @@ export function projectPay(events: KernelEvent[], invoices: InvoiceState[], clie
   const runs = new Map<string, PayRunState>();
   const receipts = new Map<string, number>();
   const inRun = new Map<string, string>(); // invoice → live run
+  // the amount approved on each invoice so far, in its currency: a run is checked against what was approved when it
+  // was drafted, so a credit settled later does not make the run vanish (#581); the overpayment finding shows it
+  const invById = new Map(invoices.map((i) => [i.id, i]));
+  const approvedSoFar = new Map<string, number>();
   for (const e of events) {
-    if (e.type === 'PAYRUN_DRAFTED') {
+    if (e.type === 'INVOICE_APPROVED') {
+      const x = e as unknown as { invoiceId: string; amount: number };
+      approvedSoFar.set(x.invoiceId, x.amount);
+    } else if (e.type === 'DISPUTE_SETTLED') {
+      const x = e as unknown as { invoiceId: string; credit: number };
+      const i = invById.get(x.invoiceId);
+      if (i) approvedSoFar.set(x.invoiceId, i.total - x.credit);
+    } else if (e.type === 'PAYRUN_DRAFTED') {
       const r = (e as Ev<'PAYRUN_DRAFTED'>).run;
       if (runs.has(r.id) || !r.items.length) continue;
+      const owedWhenDrafted = (id: string) => {
+        const a = approvedSoFar.get(id);
+        const i = invById.get(id);
+        return a != null && i ? Math.round(conv(a, i.ccy, 'INR') * 100) / 100 : payables.get(id)!.amountInr;
+      };
       // every item must be a payable not already in a live run, for no more than is owed: checked here, whoever wrote it
-      const ok = r.items.every((x) => payables.has(x.invoiceId) && !inRun.has(x.invoiceId) && x.amountInr > 0 && x.amountInr <= payables.get(x.invoiceId)!.amountInr + 0.005 && (x.tdsInr == null || (x.tdsInr >= 0 && x.tdsInr <= x.amountInr))) && new Set(r.items.map((x) => x.invoiceId)).size === r.items.length;
+      const ok = r.items.every((x) => payables.has(x.invoiceId) && !inRun.has(x.invoiceId) && x.amountInr > 0 && x.amountInr <= owedWhenDrafted(x.invoiceId) + 0.005 && (x.tdsInr == null || (x.tdsInr >= 0 && x.tdsInr <= x.amountInr))) && new Set(r.items.map((x) => x.invoiceId)).size === r.items.length;
       if (!ok) continue;
       const totalInr = r.items.reduce((a, x) => a + x.amountInr, 0);
       const tdsInr = r.items.reduce((a, x) => a + (x.tdsInr ?? 0), 0);
@@ -154,6 +170,8 @@ export function projectPay(events: KernelEvent[], invoices: InvoiceState[], clie
     Object.assign(p, { runId: rid, runStatus: r.status as 'draft' | 'approved', payOn: r.payOn, paid: r.status === 'approved' && r.payOn <= now });
     // the TDS the run fixed, not today's estimate
     const it = r.items.find((x) => x.invoiceId === inv)!;
+    // a credit settled after the run was drafted: the run still pays what it was approved with (#581)
+    if (it.amountInr > p.amountInr) Object.assign(p, { amountInr: it.amountInr, netInr: Math.round((it.amountInr - p.tdsInr) * 100) / 100 });
     if (it.tdsInr != null) Object.assign(p, { tdsInr: it.tdsInr, tdsPct: it.tdsPct ?? p.tdsPct, netInr: Math.round((it.amountInr - it.tdsInr) * 100) / 100 });
   }
   const receivables: Receivable[] = [];

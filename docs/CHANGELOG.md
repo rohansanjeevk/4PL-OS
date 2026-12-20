@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## A payment run stays listed after a later credit (#581, 2026-12-20, code)
+
+A payment run was checked against each invoice's approved amount as it stands now, so settling a credit on an invoice after its run was approved made the whole run disappear from Payables, and the "paid more than approved" recovery finding could never fire. A run is now checked against the amount approved when it was drafted; it keeps its total, the invoice's payable carries what the run pays, and once the pay date passes the difference shows as a paid-over finding. A run drafted after the credit still cannot pay the old amount.
+
 ## Domestic Indian road claim reminders (#466)
 
 Claims use written notice at handover as the conservative default under rule 12(6) of the Carriage by Road Rules 2011, and show the six-day hidden-damage provision. Section 16 of the Carriage by Road Act 2007 uses the actual booking date for its 180-day notice condition. The Limitation Act 1963 Schedule articles 10 and 11 generally provide three years for suits, but the legally relevant dates may not be known. The existing filing reminder is explicitly assumed and contract reminders still override. Pure-delay notice remains an assumed reminder. Sources are linked in the claims screens.
