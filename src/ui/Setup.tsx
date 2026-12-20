@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { blocksRecorded, panOf, protectEvent, protectedClients } from '@/kernel/marketwall';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, CLIENTS, LOC, LOCATIONS, PARTIES, PARTY, isBuiltin, type Client, type Location, type Party } from '@/kernel/ref';
 import { refId } from '@/kernel/work';
@@ -146,6 +147,8 @@ export function MasterData() {
   const [importing, setImporting] = useState(false);
   const [gstFor, setGstFor] = useState<string | null>(null); // the client or carrier whose GST details are open (#384)
   const live = k.workspace === 'live';
+  const prot = useMemo(() => protectedClients(k.events), [k.events]);
+  const blocks = useMemo(() => blocksRecorded(k.events), [k.events]);
   const [p, setP] = useState({ name: '', kind: 'road' as Party['kind'], code: '' });
   const [l, setL] = useState({ name: '', code: '', kind: 'dc' as Location['kind'], country: '', lat: '', lon: '', tz: '' });
   const lat = Number(l.lat),
@@ -239,6 +242,7 @@ export function MasterData() {
                   <th className={head}>Short name</th>
                   <th className={head}>Service level</th>
                   <th className={head}>GST</th>
+                  <th className={head} title="A protected client's requests on the marketplace go only to you">Marketplace</th>
                   <th className={head}>Source</th>
                   <th className={head} />
                 </tr>
@@ -252,6 +256,19 @@ export function MasterData() {
                     <td className={cell}>{c.short}</td>
                     <td className={cell}>{c.sla === 'premium' ? 'Premium' : 'Standard'}</td>
                     <td className={cx(cell, 'text-[12px]')}>{gstSummary(c) || <span className="text-faint">Not set</span>}</td>
+                    <td className={cx(cell, 'text-[12px]')}>
+                      <label className="flex items-center gap-1.5" title={k.role === 'admin' ? 'Keep this client from other providers on the marketplace, matched by PAN or by name' : 'Needs an admin'}>
+                        <input
+                          type="checkbox"
+                          aria-label={`Protect ${c.name} from the marketplace`}
+                          checked={!!prot.get(c.id)?.protected}
+                          disabled={k.role !== 'admin' || !k.canWrite}
+                          onChange={(e) => void k.record(protectEvent(c.id, e.target.checked, panOf(c.gstin) ?? '', k.role === 'admin'), 'market', `protect:${c.id}:${Date.now()}`)}
+                          className="h-3.5 w-3.5 accent-[var(--ink)]"
+                        />
+                        Protected
+                      </label>
+                    </td>
                     <td className={cell}>
                       <Tag builtin={isBuiltin.client(c.id)} />
                     </td>
@@ -268,7 +285,7 @@ export function MasterData() {
                   </tr>,
                   gstFor === `c:${c.id}` && (
                     <tr key={`${c.id}:gst`}>
-                      <td colSpan={6} className="border-b border-line p-0">
+                      <td colSpan={7} className="border-b border-line p-0">
                         <GstEdit value={c} rcLabel="Pays the GST on road freight itself (reverse charge)" disabled={!k.can('REF_CLIENT_SET')} onSave={(g) => k.saveClient({ ...c, ...g })} onClose={() => setGstFor(null)} />
                       </td>
                     </tr>
@@ -277,6 +294,10 @@ export function MasterData() {
               </tbody>
             </table>
           )}
+          <p className="mt-2 max-w-[90ch] text-[12px] text-muted" data-testid="market-walls">
+            In the live workspace, a client with a GSTIN, or one marked protected, is never offered to other providers on the marketplace: its requests are pointed to your client portal. The check runs on the server and never tells anyone which provider manages a client.
+            {blocks.length > 0 && ` It has held ${blocks.length} time${blocks.length === 1 ? '' : 's'}, most recently for ${CLIENTS.find((x) => x.id === blocks[0].clientId)?.name ?? blocks[0].clientId} on ${new Date(blocks[0].recordedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}.`}
+          </p>
         </div>
       )}
 
