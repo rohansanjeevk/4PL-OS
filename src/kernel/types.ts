@@ -153,6 +153,7 @@ export type KernelEvent =
   | (Base & import('./clientcontract').ClientContractEvent)
   | (Base & import('./inventory').InventoryEvent)
   | (Base & import('./transfercost').TransferCostEvent)
+  | (Base & import('./tariff').TariffEvent) // the customs tariff, exemptions and the shipments that claim them (#460)
   | (Base & import('./product').ProductEvent) // the product master and the guesses by type of goods (#462)
   | (Base & import('./docks').DockEvent)
   | (Base & import('./returns').ReturnEvent)

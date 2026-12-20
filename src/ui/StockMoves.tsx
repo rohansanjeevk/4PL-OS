@@ -5,7 +5,7 @@ import { useKernel } from '@/kernel/kernel';
 import { CLIENT, LOC } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { conv, legContract } from '@/kernel/audit';
-import { sources } from '@/kernel/sources';
+import { dutyTable } from '@/kernel/sources';
 import { assumptionsFor, projectAssumptions } from '@/kernel/lanecost';
 import { laneBook } from '@/kernel/lanes';
 import { suggest, type Inventory, type StockAction } from '@/kernel/inventory';
@@ -50,12 +50,14 @@ export function useStockMoves(inv: Inventory, now: number) {
       clientOf: (sku) => owner.get(sku),
       unitValueInr: (client, sku) => (client ? assumptionsFor(values, client, sku).a.unitValueInr : null),
       dutyRate: (hs, into) => {
-        if (live && sources.duty.simulated) return 'no duty table is connected for live stock';
-        return sources.duty.rate(hs, into) ?? `the duty table has no rate for HS ${hs} into ${into}`;
+        const table = dutyTable({ events: k.events, live });
+        if (live && table.simulated) return 'no duty table is connected for live stock';
+        const r = table.rate(hs, into);
+        return r ?? `the duty table has no rate for HS ${hs} into ${into}`;
       },
       laneLabel: (from, to) => laneBook.between(from, to)[0]?.label,
     });
-  }, [inv, now, setup, routes, owner, values, live]);
+  }, [inv, now, setup, routes, owner, values, live, k.events]);
   const ideas: StockAction[] = useMemo(() => (setup.plan.method === 'cost' ? plans.flatMap((p) => (p.action ? [p.action] : [])) : suggest(inv, now, setup.plan)), [setup.plan, plans, inv, now]);
   return { setup, plans, ideas, owner };
 }

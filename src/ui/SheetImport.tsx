@@ -21,6 +21,7 @@ import { readWarnings, sampleWeatherRows } from '@/kernel/weathersheet';
 import { windowText, WEATHER_KIND_LABEL } from '@/kernel/weather';
 import { importBatches, productMaster, readProducts, sampleProductRows } from '@/kernel/product';
 import { HANDLING } from '@/kernel/pack3d';
+import { readTariff, sampleTariffRows, scheduleDate, tariffBatches, tariffCode } from '@/kernel/tariff';
 
 const KINDS: SheetKind[] = ['orders', 'rates', 'scores'];
 const sel = 'h-7 w-full rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]';
@@ -42,6 +43,8 @@ export function SheetImport({ kinds = KINDS, initial, workbook }: { kinds?: Shee
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [tariffDate, setTariffDate] = useState(''); // the schedule's own date, typed in (#460)
+  const [tariffSource, setTariffSource] = useState('');
 
   const headers = useMemo(() => (file ? toRecords(file.rows).headers.filter(Boolean) : []), [file]);
   const choose = (k2: SheetKind, f = file) => {
@@ -75,6 +78,12 @@ export function SheetImport({ kinds = KINDS, initial, workbook }: { kinds?: Shee
     }
     if (kind === 'tolls') return open(await rowsToFile(sampleTollRows(allLanes().flatMap((l) => l.legs.filter((g) => g.mode === 'road')), now, seed), 'sample-tolls.xlsx'));
     if (kind === 'products') return open(await rowsToFile(sampleProductRows(HANDLING), 'sample-items.xlsx'));
+    if (kind === 'tariff') {
+      await open(await rowsToFile(sampleTariffRows(), 'sample-customs-tariff.xlsx'));
+      setTariffDate(new Date(now).toISOString().slice(0, 10));
+      setTariffSource('Sample schedule, made up for practice');
+      return setPractice(true);
+    }
     if (kind === 'weather') return open(await rowsToFile(sampleWeatherRows(now), 'sample-weather-warnings.xlsx'));
     if (kind === 'rates') {
       const lanes = PROFILES.flatMap((p) => p.legs).map((l, i) => {
@@ -113,6 +122,8 @@ export function SheetImport({ kinds = KINDS, initial, workbook }: { kinds?: Shee
         return { kind, ...readTolls(file.rows, map) } as const;
       case 'products':
         return { kind, ...readProducts(file.rows, map, productMaster(k.events, k.canSimulate)) } as const;
+      case 'tariff':
+        return { kind, ...readTariff(file.rows, map) } as const;
       case 'weather':
         return { kind, ...readWarnings(file.rows, map, Date.now()) } as const;
       case 'clients':
@@ -127,11 +138,11 @@ export function SheetImport({ kinds = KINDS, initial, workbook }: { kinds?: Shee
   }, [file, kind, map, k.orders, k.rateCards, known, k.events, k.canSimulate]);
   const refR = result && 'ref' in result ? result.ref : null;
   const check = !result ? null : refR ? { errors: refR.errors, rows: refR.rows } : 'errors' in result ? { errors: result.errors, rows: result.rows } : null;
-  const ready = !result ? 0 : refR ? refR.write.length : result.kind === 'orders' ? result.orders.length : result.kind === 'rates' ? result.cards.length : result.kind === 'scores' ? result.scores.length : result.kind === 'diesel' ? result.prices.length : result.kind === 'market' ? result.entries.length : result.kind === 'weather' ? result.warnings.length : result.kind === 'tolls' ? result.tolls.length : result.kind === 'products' ? result.products.length : 0;
+  const ready = !result ? 0 : refR ? refR.write.length : result.kind === 'orders' ? result.orders.length : result.kind === 'rates' ? result.cards.length : result.kind === 'scores' ? result.scores.length : result.kind === 'diesel' ? result.prices.length : result.kind === 'market' ? result.entries.length : result.kind === 'weather' ? result.warnings.length : result.kind === 'tolls' ? result.tolls.length : result.kind === 'products' ? result.products.length : result.kind === 'tariff' ? result.lines.length : 0;
   const missing = missingFields(map, kind);
-  const allowed = isRef(kind) ? k.can(REF_EVENT[kind]) : kind === 'rates' ? k.can('RATECARD_PUBLISHED') : kind === 'orders' ? k.can('ORDER_CREATED') : kind === 'diesel' ? k.can('DIESEL_PRICE_SET') : kind === 'market' ? k.can('MARKET_FIGURES_IMPORTED') : kind === 'weather' ? k.can('WEATHER_WARNING_SET') : kind === 'tolls' ? k.can('TOLLS_SET') : kind === 'products' ? k.can('PRODUCTS_IMPORTED') : k.can('CARRIER_SCORECARD_IMPORTED');
-  const noun = isRef(kind) ? REF_NOUN[kind] : kind === 'orders' ? 'orders' : kind === 'rates' ? 'rate cards' : kind === 'diesel' ? 'diesel prices' : kind === 'market' ? 'market figures' : kind === 'weather' ? 'weather warnings' : kind === 'tolls' ? 'tolls' : kind === 'products' ? 'items' : 'scorecards';
-  const action = isRef(kind) ? `Write ${ready} ${REF_NOUN[kind]}` : kind === 'orders' ? `Create ${ready} orders` : kind === 'rates' ? `Publish ${ready} rate cards` : kind === 'diesel' ? `Save ${ready} weekly diesel prices` : kind === 'market' ? `Save ${ready} market figures` : kind === 'weather' ? `Save ${ready} weather warnings` : kind === 'tolls' ? `Save ${ready} tolls` : kind === 'products' ? `Save ${ready} items` : `Record ${ready} scorecards`;
+  const allowed = isRef(kind) ? k.can(REF_EVENT[kind]) : kind === 'rates' ? k.can('RATECARD_PUBLISHED') : kind === 'orders' ? k.can('ORDER_CREATED') : kind === 'diesel' ? k.can('DIESEL_PRICE_SET') : kind === 'market' ? k.can('MARKET_FIGURES_IMPORTED') : kind === 'weather' ? k.can('WEATHER_WARNING_SET') : kind === 'tolls' ? k.can('TOLLS_SET') : kind === 'products' ? k.can('PRODUCTS_IMPORTED') : kind === 'tariff' ? k.can('TARIFF_IMPORTED') : k.can('CARRIER_SCORECARD_IMPORTED');
+  const noun = isRef(kind) ? REF_NOUN[kind] : kind === 'orders' ? 'orders' : kind === 'rates' ? 'rate cards' : kind === 'diesel' ? 'diesel prices' : kind === 'market' ? 'market figures' : kind === 'weather' ? 'weather warnings' : kind === 'tolls' ? 'tolls' : kind === 'products' ? 'items' : kind === 'tariff' ? 'tariff lines' : 'scorecards';
+  const action = isRef(kind) ? `Write ${ready} ${REF_NOUN[kind]}` : kind === 'orders' ? `Create ${ready} orders` : kind === 'rates' ? `Publish ${ready} rate cards` : kind === 'diesel' ? `Save ${ready} weekly diesel prices` : kind === 'market' ? `Save ${ready} market figures` : kind === 'weather' ? `Save ${ready} weather warnings` : kind === 'tolls' ? `Save ${ready} tolls` : kind === 'products' ? `Save ${ready} items` : kind === 'tariff' ? `Save ${ready} tariff lines` : `Record ${ready} scorecards`;
 
   const write = async () => {
     if (!result || !file) return;
@@ -171,6 +182,12 @@ export function SheetImport({ kinds = KINDS, initial, workbook }: { kinds?: Shee
         for (const b of importBatches(result.products, `Spreadsheet: ${file.name}`)) await k.record(b.event, 'products', `${b.key}:${Date.now()}`);
         const c = result.counts;
         setMsg(`From ${file.name}: ${c.added} items added, ${c.changed} changed, ${c.unchanged} left alone. Load plans now pack them at their own size.`);
+      } else if (result.kind === 'tariff') {
+        const asOf = scheduleDate(tariffDate);
+        if (asOf == null || !tariffSource.trim()) throw new Error('Give the date of the schedule and where it came from first.');
+        const sample = practice && k.canSimulate;
+        for (const b of tariffBatches(result.lines, { asOf, source: tariffSource.trim(), via: `Spreadsheet: ${file.name}`, sample })) await k.record(b.event, 'tariff', b.key);
+        setMsg(`${result.lines.length} tariff lines saved from ${file.name}${sample ? ' as a sample schedule' : ''}. Landed cost now looks codes up at eight digits.`);
       } else if (result.kind === 'scores') {
         for (const s of result.scores) await k.record({ type: 'CARRIER_SCORECARD_IMPORTED', score: s }, 'scorecard', `${s.id}:${hash(JSON.stringify(s))}`);
         setMsg(`${result.scores.length} carrier scorecards recorded from ${file.name}. Carriers shows them beside the OS’s own scores.`);
@@ -211,6 +228,7 @@ export function SheetImport({ kinds = KINDS, initial, workbook }: { kinds?: Shee
           {kind === 'diesel' && 'One row per week: a date in the week and the diesel price in ₹ per litre. A week starts on Monday; a price for a week already entered replaces it. The fuel clauses on rate cards use these. A row with a place is that place’s own price, used only by the should-cost estimate. Saving needs an admin.'}
           {kind === 'tolls' && 'One row per lane and truck: where it starts and ends, the truck, the total toll for one trip in ₹, the number of plazas and the day the fees were checked. A toll already entered for the lane and truck is replaced. The should-cost estimate uses these. Saving needs an admin.'}
           {kind === 'products' && 'One row per item: its SKU, package type, length, width and height (metres, or the unit in the column name), gross weight of one package, units per package, whether it stacks and how high, this side up and fragile. An item with no size yet can name its type of goods, and load plans use that type\'s guess, marked as an assumption. A row for an item already here replaces what it gives and keeps the rest; a row that says the same is left alone. Saving needs a contributor or an admin.'}
+          {kind === 'tariff' && 'One row per tariff item from the schedule you downloaded (the OS never fetches it): the eight-digit code, the basic duty as a percentage or Free, the IGST, and whether the social welfare surcharge applies (yes, at 10% of the basic duty, unless the row says otherwise). Heading rows with no rate are skipped. A specific duty (an amount per unit) is refused. Give the date of the schedule and where it came from: rates change with every budget, and the date is shown wherever a rate is used. Saving needs an admin.'}
           {kind === 'scores' && 'The carrier’s own figures for a period. They are kept beside the scores the OS works out from delivered legs, invoices and tenders, and never mixed into them.'}
           {isRef(kind) && `${REF_HELP[kind]} ${kind === 'lanes' ? 'A lane with the id of one already here replaces it' : 'A row with the Id, code or name of a record already here updates it'}; rows that match exactly are left alone. Writing needs an admin.`}
         </p>
@@ -232,7 +250,20 @@ export function SheetImport({ kinds = KINDS, initial, workbook }: { kinds?: Shee
           )}
           {file && <span className="text-[12.5px] text-muted">{file.name} · {toRecords(file.rows).records.length} rows</span>}
         </div>
-        {k.canSimulate && <p className="text-[12px] text-amber">Practice workspace: sample files hold made-up {isRef(kind) ? 'records' : kind === 'diesel' ? 'diesel prices' : kind === 'market' ? 'market figures, marked as practice' : kind === 'weather' ? 'weather warnings' : kind === 'tolls' ? 'tolls' : kind === 'products' ? 'items with sample sizes' : 'orders, rates and scores'}.</p>}
+        {kind === 'tariff' && (
+          <div className="flex flex-wrap items-end gap-2 text-[12px]">
+            <label className="flex flex-col">
+              Date of the schedule
+              <input type="date" className="h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]" aria-label="Date of the schedule" value={tariffDate} onChange={(e) => setTariffDate(e.target.value)} />
+            </label>
+            <label className="flex flex-col">
+              Where it came from
+              <input className="h-7 w-80 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]" aria-label="Where the schedule came from" placeholder="e.g. CBIC customs tariff, as amended by the Finance Act" value={tariffSource} onChange={(e) => setTariffSource(e.target.value)} />
+            </label>
+            {(!tariffDate || !tariffSource.trim()) && <span className="text-muted">Both are needed before saving.</span>}
+          </div>
+        )}
+        {k.canSimulate && <p className="text-[12px] text-amber">Practice workspace: sample files hold made-up {isRef(kind) ? 'records' : kind === 'diesel' ? 'diesel prices' : kind === 'market' ? 'market figures, marked as practice' : kind === 'weather' ? 'weather warnings' : kind === 'tolls' ? 'tolls' : kind === 'products' ? 'items with sample sizes' : kind === 'tariff' ? 'tariff rates, saved as a sample schedule' : 'orders, rates and scores'}.</p>}
         {err && <p className="text-[12.5px] text-red">{err}</p>}
         {msg && <p className="text-[12.5px] text-ok" role="status">{msg}</p>}
       </section>
@@ -269,7 +300,7 @@ export function SheetImport({ kinds = KINDS, initial, workbook }: { kinds?: Shee
                 {refR ? `${refR.counts.added} to add, ${refR.counts.changed} to change, ${refR.counts.unchanged} left alone, from ${check.rows} rows` : `${ready} ${noun} ready from ${check.rows} rows`}
               </span>
               <span className={cx('text-[12.5px]', check.errors.length ? 'text-red' : 'text-muted')}>{check.errors.length ? `${check.errors.length} problems; those rows are left out` : 'no problems found'}</span>
-              <Btn kind="solid" disabled={!ready || busy || !allowed || !k.canWrite} onClick={write} title={allowed ? undefined : 'Your role cannot write these'}>
+              <Btn kind="solid" disabled={!ready || busy || !allowed || !k.canWrite || (kind === 'tariff' && (scheduleDate(tariffDate) == null || !tariffSource.trim()))} onClick={write} title={allowed ? undefined : 'Your role cannot write these'}>
                 {action}
               </Btn>
               {!allowed && <span className="text-[12px] text-muted">{kind === 'weather' || kind === 'products' ? 'Needs a contributor or an admin.' : 'Needs an admin.'}</span>}
@@ -362,6 +393,17 @@ export function SheetImport({ kinds = KINDS, initial, workbook }: { kinds?: Shee
                         <td>{p.grossKg != null ? `${p.grossKg} kg` : ''}</td>
                         <td>{p.unitsPer != null ? `${p.unitsPer} a package` : ''}</td>
                         <td>{p.maxStack != null ? (p.maxStack > 1 ? `${p.maxStack} high` : 'no stacking') : ''}</td>
+                      </tr>
+                    ))}
+                  {result.kind === 'tariff' &&
+                    result.lines.slice(0, 60).map((l) => (
+                      <tr key={l.code} className="tnum border-b border-line2">
+                        <td className="mono py-1">{tariffCode(l.code)}</td>
+                        <td>{l.description ?? ''}</td>
+                        <td>basic duty {Math.round(l.bcd * 10000) / 100}%</td>
+                        <td>IGST {Math.round(l.igst * 10000) / 100}%</td>
+                        <td>{l.sws ? `surcharge ${Math.round(l.sws * 10000) / 100}% of the basic duty` : 'no surcharge'}</td>
+                        <td>{l.unit ?? ''}</td>
                       </tr>
                     ))}
                   {result.kind === 'tolls' &&
