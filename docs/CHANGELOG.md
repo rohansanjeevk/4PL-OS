@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Sites import: coordinates outside the site's country (#481) (2026-12-20, Muse)
+
+The sites sheet now checks the point against a rough bounding box for the country given (`COUNTRY_BOX` in `kernel/refsheets.ts`, generous on purpose) and names the row when it falls outside, saying "are latitude and longitude swapped?" when the swapped point is inside. A country with no box on record is not checked. Tests in `refimporttest.ts`.
+
 ## Domestic Indian road claim reminders (#466)
 
 Claims use written notice at handover as the conservative default under rule 12(6) of the Carriage by Road Rules 2011, and show the six-day hidden-damage provision. Section 16 of the Carriage by Road Act 2007 uses the actual booking date for its 180-day notice condition. The Limitation Act 1963 Schedule articles 10 and 11 generally provide three years for suits, but the legally relevant dates may not be known. The existing filing reminder is explicitly assumed and contract reminders still override. Pure-delay notice remains an assumed reminder. Sources are linked in the claims screens.
