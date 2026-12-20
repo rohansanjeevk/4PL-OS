@@ -16,8 +16,8 @@ import { project } from './projector';
 
 const D = 864e5;
 
-/** The event types the client-safe copy holds (supabase/migrations/…_client_portal.sql and …_portal_quotes.sql, `client_safe`). */
-export const PORTAL_EVENT_TYPES = ['SHIPMENT_CREATED', 'MILESTONE', 'POD_UPLOADED', 'CLIENT_NOTICE_APPROVED', 'QUOTE_REQUESTED', 'QUOTE_SENT', 'QUOTE_OUTCOME', 'QUOTE_ANSWERED'] as const;
+/** The event types the client-safe copy holds (supabase/migrations/…_client_portal.sql, …_portal_quotes.sql and …_gainshare_portal.sql, `client_safe`). */
+export const PORTAL_EVENT_TYPES = ['SHIPMENT_CREATED', 'MILESTONE', 'POD_UPLOADED', 'CLIENT_NOTICE_APPROVED', 'QUOTE_REQUESTED', 'QUOTE_SENT', 'QUOTE_OUTCOME', 'QUOTE_ANSWERED', 'GAINSHARE_STATEMENT_SHARED'] as const;
 const PROJECTED = new Set<string>(['SHIPMENT_CREATED', 'MILESTONE', 'POD_UPLOADED']);
 
 export interface PortalUpdate {

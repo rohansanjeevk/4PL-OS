@@ -11,6 +11,7 @@ import { bandsFor } from '@/kernel/tracklink';
 import type { Calibration } from '@/kernel/conformal';
 import { applyPortalReference, portalQuotes, readPortalReference, type PortalQuote } from '@/kernel/portalquote';
 import { laneName } from '@/kernel/quote';
+import { sharedStatements } from '@/kernel/recovery';
 import { QuoteRequestForm } from './QuoteRequestForm';
 import { portalCalibration, portalCsv, portalSheet, portalView, withRange, type PortalView } from '@/kernel/portal';
 import { ExportXlsx } from './xlsx';
@@ -24,7 +25,7 @@ import { abs, day, signedH } from './format';
 const PICK_KEY = 'fourpl.portal';
 const DAYS = 90;
 type Show = 'open' | 'delivered' | 'all';
-type Tab = 'shipments' | 'updates' | 'quotes';
+type Tab = 'shipments' | 'updates' | 'quotes' | 'statements';
 type Load = { s: 'loading' } | { s: 'error'; message: string } | { s: 'ready'; events: KernelEvent[]; at: number; lanesError?: string };
 
 const keyOf = (m: ClientMembership) => `${m.teamId}|${m.clientId}`;
@@ -159,6 +160,7 @@ function Portal({ view, events, now, loadedAt, lanesError, tracking, onRequest, 
   const [tab, setTab] = useState<Tab>('shipments');
   const quotes = useMemo(() => portalQuotes(events, view.clientId, now), [events, view.clientId, now]);
   const waiting = quotes.filter((q) => q.status === 'offered').length;
+  const statements = useMemo(() => sharedStatements(events, view.clientId), [events, view.clientId]);
   const download = () => {
     const blob = new Blob([portalCsv(events, view.clientId, now, DAYS)], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
@@ -183,6 +185,7 @@ function Portal({ view, events, now, loadedAt, lanesError, tracking, onRequest, 
               ['shipments', `Shipments (${view.rows.length})`],
               ['updates', `Updates from your team (${view.updates.length})`],
               ['quotes', waiting ? `Quotes (${waiting} to answer)` : `Quotes (${quotes.length})`],
+              ...(statements.length ? ([['statements', `Recovery statements (${statements.length})`]] as [Tab, string][]) : []),
             ] as [Tab, string][]
           ).map(([t, label]) => (
             <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', tab === t ? 'bg-sel font-medium' : 'text-muted hover:bg-hover')}>
@@ -196,7 +199,7 @@ function Portal({ view, events, now, loadedAt, lanesError, tracking, onRequest, 
         </Btn>
         {(view.delivered.value || view.open) ? <ExportXlsx label="Download shipments (Excel)" spec={() => portalSheet(events, view.clientId, Date.now(), DAYS)} /> : null}
       </div>
-      {tab === 'shipments' ? <Shipments view={view} now={now} tracking={tracking} /> : tab === 'updates' ? <Updates view={view} /> : <Quotes clientId={view.clientId} quotes={quotes} now={now} lanesError={lanesError} onRequest={onRequest} onAnswer={onAnswer} />}
+      {tab === 'shipments' ? <Shipments view={view} now={now} tracking={tracking} /> : tab === 'updates' ? <Updates view={view} /> : tab === 'statements' ? <Statements statements={statements} /> : <Quotes clientId={view.clientId} quotes={quotes} now={now} lanesError={lanesError} onRequest={onRequest} onAnswer={onAnswer} />}
       <p className="px-4 pb-6 pt-2 text-[11.5px] text-muted">
         Live shipments only. Times are in your time zone; expected times of shipments in transit are forecasts. On time means within the mode&apos;s grace of the planned delivery, and the ranges say how sure each figure is with this many shipments.
         Emissions are estimates from indicative factors per mode, on the structure of ISO 14083, not figures reported by carriers.
@@ -312,6 +315,97 @@ function Updates({ view }: { view: PortalView }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Gainshare statements the team shared (#569): recoveries from carriers and the fee, as the team approved them. */
+function Statements({ statements }: { statements: ReturnType<typeof sharedStatements> }) {
+  if (!statements.length) return <Empty title="No statements yet">Monthly statements of money recovered from carriers appear here when your logistics team shares them.</Empty>;
+  return (
+    <div className="space-y-4 px-4 py-3" aria-label="Recovery statements">
+      {statements.map(({ month, at, statement: s }) => (
+        <section key={month} className="rounded-[6px] border border-line bg-raise p-3" data-testid="portal-statement">
+          <div className="mb-2 flex flex-wrap items-baseline gap-2">
+            <span className="text-[13px] font-semibold">Recoveries for {month}</span>
+            <span className="text-[11.5px] text-muted">Shared {day(at)}</span>
+          </div>
+          <table className="w-full text-[12.5px]">
+            <thead>
+              <tr className="text-left text-muted">
+                <th className="py-1">Recovery</th>
+                <th>Carrier</th>
+                <th>Came back</th>
+                <th className="text-right">Recovered</th>
+                <th className="text-right">Share</th>
+                <th className="text-right">Fee</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(s.lines ?? []).map((l, i) => (
+                <tr key={i} className="border-t border-line2 align-top">
+                  <td className="py-1">
+                    {l.type}
+                    {l.ref ? ` · ${l.ref}` : ''}
+                    {l.evidence?.length ? <div className="text-[11.5px] text-muted">{l.evidence.slice(0, 2).join(' · ')}</div> : null}
+                  </td>
+                  <td>{l.carrier}</td>
+                  <td>{[l.how, l.reference, l.realisedOn].filter(Boolean).join(', ')}</td>
+                  <td className="tnum text-right">{rupees(l.recoveredInr)}</td>
+                  <td className="tnum text-right">{l.sharePct}%</td>
+                  <td className="tnum text-right">{rupees(l.feeInr)}</td>
+                </tr>
+              ))}
+              {!s.lines?.length && (
+                <tr>
+                  <td colSpan={6} className="py-2 text-muted">
+                    Nothing was recovered this month.
+                  </td>
+                </tr>
+              )}
+              <tr className="border-t border-line font-medium">
+                <td className="py-1" colSpan={3}>
+                  Recovered from carriers
+                </td>
+                <td className="tnum text-right">{rupees(s.recoveredInr)}</td>
+                <td colSpan={2} />
+              </tr>
+              {s.prevention && (
+                <tr className="border-t border-line2">
+                  <td className="py-1" colSpan={3}>
+                    Overbilling stopped before payment (not a recovery, not added to it)
+                  </td>
+                  <td className="tnum text-right">{rupees(s.prevention.inr)}</td>
+                  <td className="tnum text-right">{s.prevention.charged ? `${s.prevention.sharePct}%` : 'reported'}</td>
+                  <td className="tnum text-right">{s.prevention.charged ? rupees(s.prevention.feeInr) : '–'}</td>
+                </tr>
+              )}
+              {s.capCutInr > 0 && (
+                <tr className="border-t border-line2">
+                  <td className="py-1" colSpan={5}>
+                    Cap
+                  </td>
+                  <td className="tnum text-right">−{rupees(s.capCutInr)}</td>
+                </tr>
+              )}
+              {s.minimumTopUpInr > 0 && (
+                <tr className="border-t border-line2">
+                  <td className="py-1" colSpan={5}>
+                    Top-up to the minimum
+                  </td>
+                  <td className="tnum text-right">{rupees(s.minimumTopUpInr)}</td>
+                </tr>
+              )}
+              <tr className="border-t border-line text-[13px] font-semibold">
+                <td className="py-1" colSpan={5}>
+                  Fee for {month}, before GST
+                </td>
+                <td className="tnum text-right">{rupees(s.feeInr)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+      ))}
+    </div>
   );
 }
 
