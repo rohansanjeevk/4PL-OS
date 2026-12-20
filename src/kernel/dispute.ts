@@ -1,3 +1,4 @@
+import { parseSchedule, describe } from './freetime';
 // Freight audit dispute packs (#415): the proof behind each flagged line of a carrier invoice.
 //
 // For every flagged line the pack holds what the OS has on record, and only that:
@@ -117,7 +118,7 @@ const act = (leg: Leg | undefined, code: string) => leg?.milestones.find((m) => 
 const endsInDelivery = (leg: Leg | undefined) => leg?.milestones[leg.milestones.length - 1]?.code === 'DELIVERED';
 
 /** The actual times that decide a charge, and what is missing for it. */
-function timesFor(code: LineMatch['code'], s: ShipmentState, leg: Leg, gates: Map<string, Gate> | undefined): { times: PackTime[]; missing: string[] } {
+function timesFor(code: LineMatch['code'], s: ShipmentState, leg: Leg, gates: Map<string, Gate> | undefined, terms?: LegContract['container']): { times: PackTime[]; missing: string[] } {
   const times: PackTime[] = [];
   const missing: string[] = [];
   const name = (id: string) => LOC[id]?.name ?? id;
@@ -129,8 +130,29 @@ function timesFor(code: LineMatch['code'], s: ShipmentState, leg: Leg, gates: Ma
       if (g.releasedAt != null) times.push({ label: `Gate release at ${name(g.site)}`, at: g.releasedAt, loc: g.site, source: 'the dock’s gate times' });
       else missing.push(`the gate release time at ${name(leg.to)}`);
     } else missing.push(`the gate arrival and release times at ${name(leg.to)} (no dock appointment there)`);
+  } else if (terms && (code === 'DETENTION' || code === 'DEMURRAGE')) {
+    const record = (label: string, at: number | undefined, loc: string) => {
+      if (at != null) times.push({ label: label + ' at ' + name(loc), at, loc, source: 'the shipment’s events' });
+      else missing.push(label + ' at ' + name(loc));
+    };
+    if (code === 'DETENTION' && terms.detention) {
+      record('Gate-out', terms.gate, leg.to);
+      record('Empty return', terms.returned, leg.to);
+    }
+    if (code === 'DEMURRAGE' && terms.demurrage) {
+      record('Discharge', act(leg, 'DISCHARGED'), leg.to);
+      record('Gate-out', terms.gate, leg.to);
+    }
+    if (code === 'DETENTION' && terms.origin?.detention) {
+      record('Empty release', terms.origin.release, leg.from);
+      record('Receipt', act(leg, 'RECEIVED'), leg.from);
+    }
+    if (code === 'DEMURRAGE' && terms.origin?.demurrage) {
+      record('Receipt', act(leg, 'RECEIVED'), leg.from);
+      record('Loading', act(leg, 'LOADED'), leg.from);
+    }
   } else if (code === 'DETENTION') {
-    // container detention runs from gate-out to the empty container's return, which the OS does not record
+
     const out = gateOut(s, leg.seq);
     if (out != null) times.push({ label: `Gate-out at ${name(leg.to)}`, at: out, loc: leg.to, source: 'the shipment’s milestones' });
     else missing.push(`the actual gate-out time at ${name(leg.to)}`);
@@ -178,18 +200,30 @@ export function buildPack(inv: InvoiceState, ctx: PackContext): DisputePack {
     // a line billed twice needs the earlier invoice, not the contract: its reason says which
     if (m.status === 'duplicate') continue;
     const c = ctx.contractFor(s.id, leg.seq);
-    const card = c.card ? ctx.cards.get(c.card.id) : undefined;
+    const latest = c.card ? ctx.cards.get(c.card.id) : undefined;
+    const card = latest?.versions?.find(v => v.version === c.card?.version) ?? latest;
     if (c.source === 'tender') line.basis = { kind: 'tender', text: c.expected.find((x) => x.code === 'BASE')?.why ?? 'Accepted tender, all-in' };
     else if (c.card && card) line.basis = { kind: 'ratecard', id: c.card.id, version: c.card.version, publishedBy: c.card.publishedBy, publishedAt: c.card.publishedAt, validFrom: card.validFrom, validTo: card.validTo, doc: card.source };
     else line.missing.push('a rate card or accepted tender for this carrier and lane');
     // the contract's own words for this charge; for a charge outside the contract, the passage is what it does allow
-    const p = card?.passages?.find((x) => x.code === m.code && x.text.trim());
+    const p = card?.passages?.find(x => {
+      if (x.code !== m.code || !x.text.trim()) return false;
+      const term = parseSchedule(x.text);
+      const kind = m.code === 'DEMURRAGE' ? 'demurrage' : m.code === 'DETENTION' ? 'detention' : undefined;
+      if (!term) {
+        if (!kind || !c.container) return true;
+        const flat = c.container[kind];
+        return flat && !('slabs' in flat);
+      }
+      const selected = (term.direction === 'import' ? c.container : c.container?.origin)?.[term.kind];
+      return selected && describe(selected) === describe(term);
+    });
     if (p && card) line.passage = { text: p.text, doc: card.source ?? 'the contract' };
     else if (c.source === 'tender' || m.status === 'unexpected') {
       /* an all-in tender has no clause per charge; a charge outside the contract has none by definition, and its reason says what the card allows */
     } else if (card && !card.passages?.length) line.missing.push(`the contract passage for ${CHARGE_LABEL[m.code].toLowerCase()}: rate card v${card.version} was not read from a contract`);
     else if (card) line.missing.push(`the contract passage for ${CHARGE_LABEL[m.code].toLowerCase()}: the contract reader found none on rate card v${card.version}`);
-    const t = timesFor(m.code, s, leg, ctx.gates);
+    const t = timesFor(m.code, s, leg, ctx.gates, c.container);
     line.times = t.times;
     line.missing.push(...t.missing);
     if (endsInDelivery(leg)) {

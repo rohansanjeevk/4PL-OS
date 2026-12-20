@@ -1,3 +1,4 @@
+import { describe, parseSchedule, scheduleErrors, type Schedule } from './freetime';
 // Contract reader: a carrier contract turned into the terms freight audit enforces.
 //
 // A contract is read into terms (base rates, surcharges, free time and daily charges for demurrage and
@@ -14,6 +15,7 @@ import { LOC, LOCATIONS, PARTIES, PARTY } from './ref';
 
 export type TermKind = 'base' | 'charge' | 'demurrage' | 'detention' | 'storage' | 'validity' | 'carrier' | 'lane' | 'pol' | 'pod';
 export interface Term {
+  schedule?: Schedule;
   id: string;
   kind: TermKind;
   label: string; // in words, for the screen
@@ -154,6 +156,15 @@ export function readByRules(text: string): Reading {
   const add = (t: Omit<Term, 'id'>) => terms.push({ ...t, id: `t${++n}` });
   for (const { s, at } of passages(text)) {
     const money = [...s.matchAll(MONEY)];
+    const schedule = parseSchedule(s);
+    if (schedule) {
+      add({ kind: schedule.kind, schedule, label: describe(schedule), evidence: s, at });
+      continue;
+    }
+    if (/\b(demurrage|detention)\b/i.test(s) && (money.length > 1 || /\b(import|export|working|business|weekends?|holidays?|20GP|40GP|40HC|slabs?)\b/i.test(s))) {
+      unclear.push({ passage: s, at, why: 'Check the port, equipment, day ranges and calendar. Enter these terms in the free time format.' });
+      continue;
+    }
     const lower = s.toLowerCase();
     // carrier and lane, wherever they are stated
     const party = carrierIn(s);
@@ -251,11 +262,26 @@ export function readByRules(text: string): Reading {
 export function verify(text: string, r: Reading): Reading {
   const terms: Term[] = [];
   const unclear = [...r.unclear.map((u) => ({ ...u, at: u.at >= 0 ? u.at : locate(text, u.passage) }))];
-  for (const t of r.terms) {
+  // A model may quote just the first band. Re-read scoped clauses from the full text.
+  const scoped = r.by === 'claude' ? readByRules(text).terms.filter(t => t.schedule) : [];
+  for (const t of [...r.terms, ...scoped]) {
     const at = locate(text, t.evidence);
     if (at < 0) {
       unclear.push({ passage: t.evidence, at: -1, why: `Read as "${t.label}", but the quoted passage is not in the document.` });
       continue;
+    }
+    if (t.kind === 'demurrage' || t.kind === 'detention') {
+      const clause = passages(text).find(p => p.at <= at && at < p.at + p.s.length)?.s ?? t.evidence;
+      if (t.schedule) {
+        const parsed = parseSchedule(clause);
+        if (parsed) terms.push({ ...t, schedule: parsed, label: describe(parsed), kind: parsed.kind, at });
+        continue;
+      }
+      if (parseSchedule(clause)) continue;
+      if (/\b(import|export|working|business|weekends?|holidays?|20GP|40GP|40HC|slabs?)\b/i.test(clause) || [...clause.matchAll(MONEY)].length > 1) {
+        unclear.push({ passage: clause, at, why: 'Confirm the day bands and calendar by hand.' });
+        continue;
+      }
     }
     const nums = [t.amount, t.perDay, t.freeDays, t.freeHours].filter((x): x is number => x != null);
     const flat = norm(t.evidence).replace(/,/g, '');
@@ -338,10 +364,10 @@ export function fromClaude(j: any): Reading {
 }
 
 // ---------- from approved terms to rate cards ----------
-/** One passage per charge, the first found; none at all leaves the field off. */
+/** Keep each scoped calendar alongside the first general passage per charge. */
 function passagesOf(ps: { code: ChargeCode; text: string }[]): { passages?: { code: ChargeCode; text: string }[] } {
   const seen = new Set<string>();
-  const out = ps.filter((p) => !seen.has(p.code) && (seen.add(p.code), true));
+  const out = ps.filter(p => parseSchedule(p.text) || (!seen.has(p.code) && (seen.add(p.code), true)));
   return out.length ? { passages: out } : {};
 }
 export interface Draft {
@@ -371,8 +397,8 @@ export function draftCards(terms: Term[], choose: { partyId?: string; from?: str
     byLane.set(k, [...(byLane.get(k) ?? []), t]);
   }
   const charges: RateCharge[] = terms.filter((t) => t.kind === 'charge' && t.code && t.amount != null && t.ccy && t.per).map((t) => ({ code: t.code!, amount: t.amount!, ccy: t.ccy!, per: t.per! }));
-  const dem = terms.find((t) => t.kind === 'demurrage');
-  const det = terms.find((t) => t.kind === 'detention');
+  const dem = terms.find((t) => !t.schedule && t.kind === 'demurrage');
+  const det = terms.find((t) => !t.schedule && t.kind === 'detention');
   const sto = terms.find((t) => t.kind === 'storage');
   // the exact words behind each charge, for dispute packs (#415): only passages found in the document
   const said = (t: Term | undefined, code: ChargeCode) => (t && t.at >= 0 && t.evidence.trim() ? [{ code, text: t.evidence.trim().slice(0, 1000) }] : []);
@@ -394,7 +420,11 @@ export function draftCards(terms: Term[], choose: { partyId?: string; from?: str
       continue;
     }
     const id = `rc:${partyId}:${from}:${to}`;
+    const scoped = terms.filter(t => mode === 'ocean' && t.schedule && t.schedule.port === (t.schedule.direction === 'import' ? to : from));
+    const containerTerms = scoped.map(t => t.schedule!);
+    missing.push(...scheduleErrors({ from, to, containerTerms }));
     cards.push({
+      ...(containerTerms.length ? { containerTerms } : {}),
       id,
       version: (existing.get(id)?.version ?? 0) + 1,
       partyId: partyId!,
@@ -410,9 +440,11 @@ export function draftCards(terms: Term[], choose: { partyId?: string; from?: str
       storage: mode === 'air' && sto?.ccy ? { freeHours: sto.freeHours!, perKgDay: sto.perDay!, ccy: sto.ccy } : undefined,
       validFrom: validFrom!,
       validTo: validTo!,
-      ...passagesOf(passagesFor(mode, ts)),
+      ...passagesOf([...passagesFor(mode, ts), ...scoped.flatMap(t => said(t, t.kind === 'demurrage' ? 'DEMURRAGE' : 'DETENTION'))]),
     });
   }
+  for (const t of terms) if (t.schedule && !cards.some(c => c.containerTerms?.includes(t.schedule!)))
+    missing.push('an ocean lane matching ' + t.schedule.direction + ' at ' + t.schedule.port);
   return { cards, missing };
 }
 
