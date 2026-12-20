@@ -1,0 +1,67 @@
+[
+  {
+    "feature": "escalation",
+    "id": "esc-road-late-pod",
+    "shape": "json",
+    "keys": [
+      "subject",
+      "body"
+    ],
+    "facts": "Exception: Delivery overdue. Leg 2 road DELIVERED at Bhiwandi DC planned 2026-12-14T06:30Z, not reported. Shipment SHP-2041 for Kestrel Apparel. References: PO: PO-88231, LR: LR-55120. Leg details: vehicle MH04AB1234. Transporter TCI Freight. Our SLA requires resolution by 2026-12-14T12:00Z. Tone: firm.",
+    "mustInclude": [
+      "SHP-2041",
+      "LR-55120"
+    ],
+    "mustNotInclude": [
+      "URGENT",
+      "[Transporter name]"
+    ],
+    "refsFromFacts": true,
+    "maxWords": 180,
+    "good": "{\"subject\": \"SHP-2041: delivery at Bhiwandi DC not confirmed\", \"body\": \"Dear TCI Freight team,\\n\\nShipment SHP-2041 (LR-55120, PO-88231, vehicle MH04AB1234) was due at Bhiwandi DC at 12:00 IST on 14 December and no delivery has been reported.\\n\\nPlease confirm by 16:00 IST today the new delivery time, the cause of the delay and your recovery plan.\\n\\nRegards,\\n[Your name]\"}",
+    "bad": [
+      {
+        "reply": "Delivery late, please call.",
+        "breaks": "json"
+      },
+      {
+        "reply": "{\"subject\": \"SHP-2041 late\", \"body\": \"Shipment SHP-2041 (LR-55120) under container MSCU1234567 is late. Please confirm a new time.\"}",
+        "breaks": "refs"
+      },
+      {
+        "reply": "{\"subject\": \"Delivery late\", \"body\": \"Your delivery is late. Please confirm a new time.\"}",
+        "breaks": "include"
+      }
+    ]
+  },
+  {
+    "feature": "escalation",
+    "id": "esc-ocean-eta-slip",
+    "shape": "json",
+    "keys": [
+      "subject",
+      "body"
+    ],
+    "facts": "Exception: ETA slipped 3 days. Leg 1 ocean ARRIVED at Rotterdam planned 2026-12-10T08:00Z, estimated 2026-12-13T08:00Z. Shipment SHP-1187 for Northwind Auto. References: MBL: MAEU2398811, Container: MSKU7781230. Carrier Maersk. Tone: polite.",
+    "mustInclude": [
+      "MAEU2398811"
+    ],
+    "mustNotInclude": [
+      "URGENT",
+      "e-way bill"
+    ],
+    "refsFromFacts": true,
+    "maxWords": 180,
+    "good": "{\"subject\": \"SHP-1187 / MAEU2398811: revised arrival at Rotterdam\", \"body\": \"Hello Maersk team,\\n\\nFor MBL MAEU2398811, container MSKU7781230, arrival at Rotterdam was planned for 09:00 CET on 10 December and is now estimated for 13 December at 09:00 CET.\\n\\nCould you confirm the new arrival time, the cause and any recovery options by end of day tomorrow?\\n\\nThank you,\\n[Your name]\"}",
+    "bad": [
+      {
+        "reply": "{\"subject\": \"URGENT: SHP-1187\", \"body\": \"MAEU2398811 is late. Confirm the new arrival time.\"}",
+        "breaks": "exclude"
+      },
+      {
+        "reply": "{\"subject\": \"SHP-1187\", \"body\": \"MAEU2398811 is late, also check the Indian e-way bill. Confirm the new time.\"}",
+        "breaks": "exclude"
+      }
+    ]
+  }
+]

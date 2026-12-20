@@ -29,6 +29,8 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #413 part 1 (agent team): **golden cases and graders** for AI features. `kernel/aibench.ts` (`gradeReply`, `featureScore`, `caseProblems`, `AI_TIER`, `AI_BAR`, `AI_FEATURES`); cases in `tests/ai/golden/<feature>.json`, each with a passing reply and failing replies. **For the code session:** the CI job can read the cases, send each case's facts through the feature's prompt via the proxy, and call `featureScore(feature, cases, replies)` against `AI_BAR`; `AI_TIER` is the tier each feature declares for model routing. A new AI feature should add a golden file (the test requires every feature in `AI_FEATURES` to have cases).
+
 - #466 (Codex) adds optional `Limits.indianRoad`, `Limits.bookingNoticeDays` and derived `ClaimState.bookingNoticeDue`; `limitsForLeg` selects known Indian domestic legs. Rule 12(6) and section 16 reminders use actual handover and actual booking only. No event or KernelApi change.
 
 - #548 (artifact session): road files per region (`scripts/road-regions.json`, `kernel/roadregions.ts` `regionOf`, `roads.ts` `loadRoads(regionId)` and `roadsFor(place)`); new regions are placeholders until built with `scripts/gen-roads.sh <id>`. `planTrips` gained an optional `estimatedNote` argument after `routedNote`.
@@ -456,6 +458,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-20 · agent team** – #413 part 1: golden cases per AI feature and graders in code (no CI job, secret or routing; code session). No migration.
 - **2026-12-20 · code** – #573: the worker's "events 500" failures (5 of 99 runs in a day) came from 1,000-document pages of events hitting the database API's statement timeout. Pages are now 200 documents with one retry after a server error (`server/worker/edge.ts`, `tests/logic/workerpagestest.ts`). **Needs a worker redeploy** (`pnpm deploy:worker`) by whoever deploys; until then the hosted worker keeps the old reads.
 - **2026-12-20 · code** – Two more free-model testing jobs: weekly format mining (`format-mining.yml`, Sundays 02:17 UTC, 200 requests; files headers and fields the importers miss as an `enhancement` issue) and after-merge checks (`after-merge.yml`, each push to `main`, 50 requests; only the AI suites for the readers a merge touched, compared with the scorecard history; a `bug` issue when something must-hold fails or drops well below recent nights). All jobs, the nightly one included, read OpenRouter's count of today's free requests and stay under 500 together (`tests/program/budget.ts`), skipping rather than failing past that. **Builders:** a new AI suite in `tests/program/aisuites.ts` needs a line in the reader map in `tests/program/merge.ts` (`freejobstest` fails until it has one).
 - **2026-12-20 · artifact** – #567 recovery detectors and the Findings tab. See the contract note above.
