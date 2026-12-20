@@ -51,6 +51,7 @@ import { CostServeView } from './CostServe';
 import { SpendView } from './Spend';
 import { OwnIndexView } from './OwnIndex';
 import { BoardView } from './Board';
+import { CarbonFactors } from './CarbonFactors';
 import { ClientEmissions } from './EmissionsClient';
 import { ProcessMapView } from './ProcessMap';
 import { gapText } from './Stock';
@@ -69,7 +70,7 @@ import { sources } from '@/kernel/sources';
 import { DEFAULT_PATH_SETTINGS, PATH_ASSUMPTIONS, clientPathway, pathway } from '@/kernel/carbonpath';
 
 function EmissionsView({ em, extra }: { em: Emissions; extra?: React.ReactNode }) {
-  if (!em.shipments) return <Empty title="No deliveries in this period">Emissions are counted for shipments delivered in the selected range. Widen the range, or backfill history in Sim &amp; data.</Empty>;
+  if (!em.shipments) return <div className="scroll-y h-full"><CarbonFactors /><Empty title="No deliveries in this period">Emissions are counted for shipments delivered in the selected range. Widen the range, or backfill history in Sim &amp; data.</Empty></div>;
   const air = em.byMode.find((m) => m.mode === 'air');
   const Bars = ({ rows, unit }: { rows: { label: string; value: number; note?: string }[]; unit: string }) => {
     const max = Math.max(1, ...rows.map((r) => r.value));
@@ -92,8 +93,9 @@ function EmissionsView({ em, extra }: { em: Emissions; extra?: React.ReactNode }
   };
   return (
     <div className="scroll-y h-full">
+      <CarbonFactors />
       <div className="grid grid-cols-2 border-b border-line bg-panel md:grid-cols-4">
-        <Tile label="Emissions, delivered freight" value={`${fmtKg(em.kg)} CO2e`} sub={`${em.shipments} shipments, well-to-wheel`} />
+        <Tile label="Estimated emissions, delivered freight" value={`${fmtKg(em.kg)} CO2e`} sub={`${em.shipments} shipments, well-to-wheel`} />
         <Tile label="Intensity" value={`${em.intensity} g`} sub="CO2e per tonne-km, whole chain" />
         <Tile label="Per shipment" value={fmtKg(em.kg / em.shipments)} sub={`${Math.round(em.tkm / 1000).toLocaleString('en-IN')} thousand tonne-km moved`} />
         <Tile label="Air freight share" value={air ? `${Math.round((air.kg / em.kg) * 100)}%` : '0%'} sub={air ? `from ${Math.round((air.tkm / em.tkm) * 100)}% of the tonne-km` : 'no air legs in this period'} />
@@ -119,9 +121,9 @@ function EmissionsView({ em, extra }: { em: Emissions; extra?: React.ReactNode }
       {extra}
       <div className="border-t border-line bg-panel px-4 py-3 text-[12.5px] text-muted">
         <span className="font-medium text-ink">Method. </span>
-        Follows the structure of ISO 14083 and the GLEC Framework: each leg is tonne-km × a well-to-wheel intensity for its mode ({INTENSITY.ocean} g ocean, {INTENSITY.air} g air, {INTENSITY.road} g road per tonne-km), adjusted by a carrier efficiency index, plus {HUB_KG_PER_T} kg per tonne for each port or airport
-        handling. Sea legs use the actual sailing route, air legs the great-circle distance plus 95 km, road legs the road km routed on main roads from OpenStreetMap where the road network covers both places, otherwise the straight line × 1.3. The intensities and the carrier index are indicative placeholders, not official defaults or carrier-reported figures: replace them with current GLEC default values or carriers’ primary data
-        before reporting.
+        Estimated from tonne-km and well-to-wheel factors, plus {HUB_KG_PER_T} kg per tonne at each port or airport handling. Where no row matches, the simulated carrier index adjusts a placeholder of {INTENSITY.ocean} g ocean, {INTENSITY.air} g air or {INTENSITY.road} g road per tonne-km.
+        Sea legs use the sailing route, air legs the great-circle distance plus 95 km, road legs the routed road distance where available, otherwise the straight line × 1.3.
+        <p>{em.methods.join(' · ')}</p>
       </div>
     </div>
   );
@@ -145,7 +147,7 @@ export function Analytics() {
     setExplainM(id);
     setTab('explain');
   };
-  const em = useMemo(() => emissions(allShips.values(), f), [allShips, f]);
+  const em = useMemo(() => emissions(allShips.values(), f), [allShips, f, k.events]);
 
   useDemoCmd<'co2' | 'dash' | 'report' | 'gen'>('analytics-tab', (t) => {
     setTab(t);
@@ -770,11 +772,11 @@ function buildReport(clientId: string, a: A, f: Filter, k: ReturnType<typeof use
     lines.push('| --- | --- | --- | --- |');
     for (const m of em.byMode.filter((x) => x.kg > 0)) lines.push(`| ${MODE_LABEL[m.mode]} | ${fmtKg(m.kg)} | ${Math.round((m.kg / em.kg) * 100)}% | ${m.tkm.toLocaleString('en-IN')} |`);
     lines.push('');
-    lines.push('Calculated per leg as tonne-km × a well-to-wheel intensity for the mode, plus hub handling, following the structure of ISO 14083 and the GLEC Framework. Intensities are indicative, not carrier-reported.');
+    lines.push('Estimated from tonne-km and well-to-wheel factors, plus hub handling. ' + em.methods.join(' · '));
     const shipsAll = k.archived.size ? [...k.archived.values(), ...k.shipments.values()] : [...k.shipments.values()];
     const cr = clientReport(shipsAll, clientId, f.from, f.to);
     lines.push('');
-    lines.push(`Because the factors are indicative, the total is likely between ${fmtKg(cr.total.lo)} and ${fmtKg(cr.total.hi)} CO2e, and the intensity between ${cr.intensity.lo} and ${cr.intensity.hi} g per tonne-km.`);
+    lines.push(`With an assumed range for transport factors, the total is between ${fmtKg(cr.total.lo)} and ${fmtKg(cr.total.hi)} CO2e, and the intensity between ${cr.intensity.lo} and ${cr.intensity.hi} g per tonne-km.`);
     const tgt = projectEmissionTargets(k.events).get(clientId);
     if (tgt) {
       const st = targetStatus(trend(shipsAll, clientId, k.now, tgt), tgt);

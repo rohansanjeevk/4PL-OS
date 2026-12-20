@@ -52,6 +52,7 @@ import { runModule } from './sandbox';
 import { predict as predictLearned, projectLearned } from './learneta';
 import type { RuleHit } from './rules';
 import { sources } from './sources';
+import { applyFactors } from './carbonfactors';
 import { applyReference, type Client, type CustomRef, type Location, type Party } from './ref';
 import { applyLanes, laneById, laneErrors, laneServes, type Lane } from './lanes';
 import { creditErrors, draftInvoice, projectBilling, revenueFor, type BillRow, type ClientInvoiceState, type ClientRate, type InvoiceLineOut } from './billing';
@@ -529,10 +530,11 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   // team master data is folded into the reference lists before anything is projected from them
   const [customRef, slaLog] = useMemo(() => {
     const c = projectReference(events);
+    applyFactors(events, backend?.mode ?? null);
     applyReference(c, workspace === 'sandbox');
     applyLanes(c.lanes, workspace === 'sandbox'); // the lane book: sample lanes in the sandbox, only the team's in live (#370)
     return [c, applySla(events)] as const; // team SLA changes too, before anything reads the thresholds
-  }, [events, workspace]);
+  }, [events, workspace, backend?.mode]);
   const docIndex = useMemo(() => {
     const m = new Map<string, Set<string>>();
     for (const d of docs) {
@@ -864,12 +866,17 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const can = useCallback((t: string) => allows(role, t), [role]);
   const put = useCallback(async (path: string, data: Record<string, unknown>) => {
     if (!queue.current) throw new Error('not connected');
+    // Shared stores cannot enforce this event yet; neither direct nor batch writes may submit it.
+    const document = data as { kind?: string; event?: { type?: string }; events?: { type?: string }[] };
+    const pending = document.kind === 'event' ? [document.event] : document.kind === 'batch' ? document.events ?? [] : [];
+    if (backend?.mode !== 'local' && pending.some(e => e?.type === 'EMISSION_FACTOR_SET'))
+      throw new Error('Emission factors are available only in local storage until shared permissions are enforced.');
     // role permissions, action by action: the kernel refuses what the role may not write, whatever the screen did
     const no = refused(roleRef.current, data as Parameters<typeof refused>[1]);
     if (no) throw new RoleError(no.type, roleRef.current, roleForEvent(no));
     // a live event document has its own path, so the sandbox and live copies of one event never share one (#303)
     await queue.current.put(workspacePath(path, wsRef.current), stampWorkspace(path, data, wsRef.current));
-  }, []);
+  }, [backend]);
 
   const writeEvent = useCallback(
     async (e: KernelEvent) => {
