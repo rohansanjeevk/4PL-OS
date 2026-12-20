@@ -12,6 +12,7 @@ import { scenarioPrompt, settingsFromJson, type Reading as ScenarioReading } fro
 import { codeFromText, parseWhen, resolveLocation } from './intake';
 import type { ExceptionState, ShipmentState } from './types';
 import { CLIENT, LOC, MILESTONE_LABEL, PARTY } from './ref';
+import { ALL_CLIENTS, heldBack, NO_BLOCK, type AiBlock } from './aipolicy';
 
 export const PROMPT_VERSION = { extract: 'extract-v1', escalation: 'escalation-v1' };
 
@@ -24,12 +25,44 @@ export const setSampleProvider = (p: (() => Promise<any>) | null) => {
   sampleProvider = p;
   samplePromise = null;
 };
+// AI off for a client (#487, kernel/aipolicy.ts): the kernel sets what is held back, and every call to Claude, from
+// any screen or engine, passes this guard first. A held-back call fails with the code "client_ai_off", which the
+// screens treat like any other AI failure: they fall back on the rules (rule 3). Nothing is sent.
+let aiBlockNow: AiBlock = NO_BLOCK;
+export const setAiBlock = (b: AiBlock) => {
+  aiBlockNow = b;
+};
+export const currentAiBlock = () => aiBlockNow;
+const promptText = (input: unknown) => (typeof input === 'string' ? input : JSON.stringify(input ?? ''));
+function guardCall(input: unknown, opts: any) {
+  const why = heldBack(aiBlockNow, promptText(input), Array.isArray(opts?.images) && opts.images.length > 0);
+  if (why) throw new AiError('client_ai_off', why.clientId === ALL_CLIENTS ? aiMessage('ai_off_all') : `AI is switched off for ${why.name}, so the rule-based answer is used. Nothing was sent to Claude.`);
+}
+function guarded(raw: any): any {
+  if (!raw) return raw;
+  const g: any = async (input: unknown, opts?: any) => {
+    guardCall(input, opts);
+    return raw(input, opts);
+  };
+  g.json = async (input: unknown, opts?: any) => {
+    guardCall(input, opts);
+    return raw.json(input, opts);
+  };
+  g.limits = async () => {
+    const l = typeof raw.limits === 'function' ? await raw.limits() : {};
+    // images cannot be checked for a client's name, so none are offered while any client has AI off
+    return aiBlockNow.all || aiBlockNow.clients.length ? { ...l, images: false } : l;
+  };
+  return g;
+}
 export const getSample = () =>
-  (samplePromise ??= window.claude?.use
-    ? window.claude.use('sample').catch(() => null)
-    : sampleProvider
-      ? sampleProvider().catch(() => null)
-      : Promise.resolve(null));
+  (samplePromise ??= (
+    window.claude?.use
+      ? window.claude.use('sample').catch(() => null)
+      : sampleProvider
+        ? sampleProvider().catch(() => null)
+        : Promise.resolve(null)
+  ).then(guarded));
 /** Whether Gmail and the other connectors can be reached: only inside the Claude artifact, never on the standalone site (#364). */
 export const connectorsHere = () => typeof window !== 'undefined' && !!window.claude?.use;
 export const GMAIL_ONLY_IN_CLAUDE = 'Gmail works in the Claude version of the OS. Here, copy the text instead.';
@@ -69,6 +102,10 @@ export function aiMessage(code: string): string {
       return 'Today’s Claude budget for your account is used up. It resets at midnight UTC; the rule-based answers still work.';
     case 'cancelled':
       return 'Stopped.';
+    case 'client_ai_off':
+      return 'AI is switched off for this client, so the rule-based answer is used. Nothing was sent to Claude.';
+    case 'ai_off_all':
+      return 'AI is switched off for every client, so the rule-based answer is used. Nothing was sent to Claude.';
     default:
       return 'Something went wrong talking to Claude. Try again.';
   }
@@ -108,6 +145,7 @@ export async function sampleJson(input: string, opts: Record<string, unknown> = 
   try {
     return await sample.json(input, { modelTier: 'default', ...opts });
   } catch (e: any) {
+    if (e instanceof AiError) throw e;
     throw new AiError(e?.code ?? 'upstream_error', aiMessage(e?.code ?? 'upstream_error'));
   }
 }
@@ -428,6 +466,7 @@ ${facts.slice(0, 12000)}`,
     );
     return String(r.text).trim().slice(0, 1500);
   } catch (e: any) {
+    if (e instanceof AiError) throw e;
     throw new AiError(e?.code ?? 'upstream_error', aiMessage(e?.code ?? 'upstream_error'));
   }
 }
@@ -453,6 +492,7 @@ ${facts.slice(0, 6000)}`,
     );
     return String(r.text).trim().slice(0, 1200);
   } catch (e: any) {
+    if (e instanceof AiError) throw e;
     throw new AiError(e?.code ?? 'upstream_error', aiMessage(e?.code ?? 'upstream_error'));
   }
 }
@@ -471,6 +511,7 @@ ${facts.slice(0, 8000)}`,
     );
     return String(r.text).trim().slice(0, 1500);
   } catch (e: any) {
+    if (e instanceof AiError) throw e;
     throw new AiError(e?.code ?? 'upstream_error', aiMessage(e?.code ?? 'upstream_error'));
   }
 }
@@ -490,6 +531,7 @@ ${facts.slice(0, 7000)}`,
     );
     return String(r.text).trim().slice(0, 2400);
   } catch (e: any) {
+    if (e instanceof AiError) throw e;
     throw new AiError(e?.code ?? 'upstream_error', aiMessage(e?.code ?? 'upstream_error'));
   }
 }
@@ -508,6 +550,7 @@ ${facts.slice(0, 8000)}`,
     );
     return String(r.text).trim().slice(0, 2200);
   } catch (e: any) {
+    if (e instanceof AiError) throw e;
     throw new AiError(e?.code ?? 'upstream_error', aiMessage(e?.code ?? 'upstream_error'));
   }
 }
@@ -530,6 +573,7 @@ ${lines.join('\n')}`,
 }
 
 export async function createClaudeDoc(name: string, markdown: string): Promise<{ url?: string }> {
+  guardCall(`${name}\n${markdown}`, {}); // a Claude Doc is stored by Anthropic: the same rule as a model call (#487)
   const mcp = await getMcp();
   if (!mcp) throw new AiError('unavailable', 'Docs aren’t available in this view. Copy the report instead.');
   try {
