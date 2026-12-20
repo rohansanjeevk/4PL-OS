@@ -2,9 +2,9 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
-## Sites import: coordinates outside the site's country (#481) (2026-12-20, Muse)
+## Item custody record download in the client portal (#427, 2026-12-20, code)
 
-The sites sheet now checks the point against a rough bounding box for the country given (`COUNTRY_BOX` in `kernel/refsheets.ts`, generous on purpose) and names the row when it falls outside, saying "are latitude and longitude swapped?" when the swapped point is inside. A country with no box on record is not checked. Tests in `refimporttest.ts`.
+Portal users can download the client-safe item custody record (#422) for their own shipment's order lines. A new `custody` Edge Function checks the sign-in, the client and the shipment, builds the record from the sealed history with the service role, and returns only the record and its digest. Lines from other clients' orders on a shared shipment are left out, and a broken history is refused. No migration. Needs `pnpm deploy:worker`, which now includes `custody`.
 ## Cargo sensor keys and tracker links in the standalone app (#239)
 
 Signed in to the team database, an admin makes a key for a tracker platform (shown once, with the address to post readings to), sees when each key was last used and revokes one. On a live shipment, a contributor links a tracker by its device id, moves one from another shipment (the page says so first) or stops one; readings from a tracker linked to nothing wait in Intake. The artifact shows neither.
@@ -1924,3 +1924,7 @@ Published artifact version at export: `1797325706-a4bc`.
 - Slice 5: Evolution engine – self-written modules, sandbox, frozen harness, rollback; simulated training worlds
 - Slices 0–4: event-sourced kernel and control tower, intake (documents, email, spreadsheets), orders and
   tendering, freight audit and pay, analytics and client report packs
+
+## Sites import: coordinates outside the site's country (#481) (2026-12-20, Muse)
+
+The sites sheet now checks the point against a rough bounding box for the country given (`COUNTRY_BOX` in `kernel/refsheets.ts`, generous on purpose) and names the row when it falls outside, saying "are latitude and longitude swapped?" when the swapped point is inside. A country with no box on record is not checked. Tests in `refimporttest.ts`.
