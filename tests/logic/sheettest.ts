@@ -3,6 +3,7 @@
 // an exported workbook reopens with the same figures, says whether it is simulated, and a client's never carries
 // margin, revenue or cost; a workbook this OS exported imports again as it is.
 import * as XLSX from 'xlsx';
+import { readFileSync } from 'node:fs';
 import { ok, done } from './_ok';
 import { SHEET_KINDS, exportColumns, guessMapping, normHeader, orderSheet, projectReported, rateCardSheet, readBack, readOrders, readRateCards, readScorecards, reportedRange, sheetRows, sampleOrderRows, sampleRateRows, sampleScoreRows, sheetDate, tableSheet, toRecords, toWorkbook, type SheetSpec } from '../../src/kernel/sheets';
 import { sampleOrders } from '../../src/kernel/orders';
@@ -155,4 +156,8 @@ const clashes = Object.entries(SHEET_KINDS).flatMap(([kind, spec]) => {
   }));
 });
 ok('no header name means two fields within one sheet kind', clashes.length === 0, clashes.join('; '));
+// the nightly run job's limit (#530 item 3): a slow free model at the default budget needs the hour
+const wf = readFileSync('.github/workflows/test-program.yml', 'utf8');
+const runJob = wf.slice(wf.indexOf('\n  run:'), wf.indexOf('\n  scorecard:'));
+ok('the nightly test program run job allows 60 minutes', /timeout-minutes:\s*60\b/.test(runJob), runJob.slice(0, 200));
 done();
