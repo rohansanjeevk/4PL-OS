@@ -1,0 +1,31 @@
+[
+  {
+    "feature": "notice-rewrite",
+    "id": "notice-delay",
+    "shape": "json",
+    "keys": [
+      "subject",
+      "body",
+      "missing"
+    ],
+    "facts": "Client notice draft: Subject: Delay on SHP-2041. Body: Your shipment SHP-2041 from Pune to Bhiwandi is running about 6 hours late because of a vehicle breakdown. New expected delivery 15 Dec 14:00 IST. Instruction: make it warmer and shorter. The client may read this.",
+    "mustInclude": [
+      "SHP-2041"
+    ],
+    "refsFromFacts": true,
+    "noMoney": true,
+    "numbersFromFacts": true,
+    "maxWords": 90,
+    "good": "{\"subject\": \"Update on SHP-2041\", \"body\": \"Hello,\\n\\nA quick update: SHP-2041 from Pune to Bhiwandi is running about 6 hours late after a vehicle breakdown. We now expect delivery on 15 Dec at 14:00 IST and will keep you posted.\\n\\nWith apologies,\\n[Your name]\", \"missing\": []}",
+    "bad": [
+      {
+        "reply": "{\"subject\": \"Update on SHP-2041\", \"body\": \"SHP-2041 is late; the extra cost is covered by us.\", \"missing\": []}",
+        "breaks": "money"
+      },
+      {
+        "reply": "{\"subject\": \"Update\", \"body\": \"Your shipment is late.\", \"missing\": []}",
+        "breaks": "include"
+      }
+    ]
+  }
+]
