@@ -12,19 +12,16 @@ import { legCo2 } from './carbon';
 import { clientReport, type ClientReport, type Est } from './carbonreport';
 import { CLIENT, LOC, MODE_LABEL } from './ref';
 import type { SheetSpec } from './sheets';
+import { aprilBefore } from './shouldcost';
+import { fyOf as tdsFyOf } from './tds';
 
-/** India Standard Time, UTC+5:30: a financial year starts at midnight on 1 April there */
-const IST = 5.5 * 36e5;
-
-/** The financial year starting in April of `startYear`, in milliseconds: [from, to). */
+/** The financial year starting in April of `startYear`, in milliseconds: [from, to), 1 April 00:00 India time
+ *  (the same boundary as TDS and the toll year: tds.ts, shouldcost.ts). */
 export function fyBounds(startYear: number): { from: number; to: number } {
-  return { from: Date.UTC(startYear, 3, 1) - IST, to: Date.UTC(startYear + 1, 3, 1) - IST };
+  return { from: aprilBefore(Date.UTC(startYear, 6, 1)), to: aprilBefore(Date.UTC(startYear + 1, 6, 1)) };
 }
 /** The start year of the financial year `t` falls in. */
-export function fyOf(t: number): number {
-  const d = new Date(t + IST);
-  return d.getUTCMonth() >= 3 ? d.getUTCFullYear() : d.getUTCFullYear() - 1;
-}
+export const fyOf = (t: number): number => Number(tdsFyOf(t).slice(0, 4));
 /** "FY 2025-26" */
 export const fyLabel = (startYear: number) => `FY ${startYear}-${String((startYear + 1) % 100).padStart(2, '0')}`;
 
