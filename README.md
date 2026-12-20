@@ -144,6 +144,7 @@ otherwise.
 | Trade compliance | Denied-party screening with a hold a person clears, duty under trade agreements, Indian road papers |
 | Roles | Viewer, contributor and admin, with the actions only an admin may take |
 | Data sharing | Sim & data → Data sharing: an admin switches on, one by one, sharing anonymised data for pooled rate benchmarks, marketplace matching, training models and lessons, after reading what each shares and what never leaves (names, places, contacts, documents, margins) and seeing a preview of the exact rows; every change is in the log, others read it. Nothing is sent yet: the pooled store comes later. The discount for sharing applies once paid plans start (free for now) |
+| Security and privacy | Sim & data → Security and privacy: the pack a client's security review asks for, generated from the code (what is stored where and who can read it, sub-processors, retention, AI and data residency, draft DPDP terms for a lawyer, and the plan to SOC 2 and ISO 27001 with the control mapping), downloadable as one document. No certification is held, and the pack says so. An admin can switch AI off for one client or every client: the app then sends nothing carrying that client's data to Claude and uses the rule-based answers (the server side of this is still to come) |
 
 ### Analytics
 
