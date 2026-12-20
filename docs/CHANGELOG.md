@@ -2,6 +2,10 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Connector framework for ERP, TMS and WMS (#550)
+
+Settings → Connectors: an admin connects a system's orders or items, checks the field mapping the OS guessed, tries it on sample records and saves it. A sync reads records with the same checks as a spreadsheet import. A record that does not fit is refused with its reason, a repeat sync adds nothing twice, a failed call is retried up to three times, and a connection can be paused. Every sync, test runs included, is logged. The only connector so far is a simulated ERP in the sandbox. Real connectors, with credentials kept on the server, follow in #551 and #552. Needs migration `20261220060000_connections_admin_rule.sql`.
+
 ## Playbook decisions admin-only in the database (#555)
 
 Publishing, setting aside and withdrawing a playbook drawn from experience was checked as admin-only by the page only. The three types now sit in `ADMIN_ONLY`, and migration `20261220010000_playbook_admin_rule.sql` adds them to the database's own list, so a contributor's write is refused there too once it is applied.

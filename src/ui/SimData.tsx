@@ -1,6 +1,7 @@
 import { RolePanel } from './RolePanel';
 import { AlertSettings } from './AlertSettings';
 import { FeedKeys } from './FeedKeys';
+import { Connectors } from './Connectors';
 import { TeamPeople } from './TeamPeople';
 import { ClientWebhooks } from './ClientWebhooks';
 import { useState } from 'react';
@@ -191,6 +192,7 @@ export function SimData() {
           <ClientWebhooks />
           <AlertSettings />
           <FeedKeys />
+          <Connectors />
         </section>
         <section className="bg-bg p-5">
           <h2 className={h2}>Carriers and their data feeds</h2>
