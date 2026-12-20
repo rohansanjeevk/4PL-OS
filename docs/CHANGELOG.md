@@ -2,10 +2,6 @@
 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
-## Status emails: plain sentences read by rules (#530 item 4) (2026-12-20, Muse)
-
-The rule reader now reads a carrier status sentence — event word, reference, place, date/time — into an intake candidate with no AI: "Container CSQU3054383 available at Nhava Sheva 21-Dec 14:30" and "Delivered at Bhiwandi DC" both post. It is conservative: no candidate without an unambiguous event and a reference, none from a negated, attempted or expected event ("not delivered", "delivery attempted", "expected to arrive"), quoted older messages are cut, an unknown place leaves the candidate unticked with the reason, and a date with no year reads as its most recent occurrence. With items 1–3 already on main this completes #530. Tests in `docreadtest.ts`.
-
 ## Domestic Indian road claim reminders (#466)
 
 Claims use written notice at handover as the conservative default under rule 12(6) of the Carriage by Road Rules 2011, and show the six-day hidden-damage provision. Section 16 of the Carriage by Road Act 2007 uses the actual booking date for its 180-day notice condition. The Limitation Act 1963 Schedule articles 10 and 11 generally provide three years for suits, but the legally relevant dates may not be known. The existing filing reminder is explicitly assumed and contract reminders still override. Pure-delay notice remains an assumed reminder. Sources are linked in the claims screens.
