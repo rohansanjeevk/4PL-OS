@@ -75,6 +75,14 @@ export interface Backend {
     list: (requestId: string) => Promise<import('./raterequest').RateLinkRow[]>;
     url: (token: string) => string;
   };
+  /** Optional: supplier update links (#497), for the Supabase provider only (contributors and admins make and revoke
+   * them). `create` returns the token once; `list` gives each link's state, never its token. */
+  supplierLinks?: {
+    create: (poId: string, days?: number) => Promise<string>;
+    revoke: (poId: string) => Promise<void>;
+    list: (poId?: string) => Promise<import('./inbound').SupplierLinkRow[]>;
+    url: (token: string) => string;
+  };
   /** Optional: consignee tracking links (#382), for the Supabase provider only (contributors and admins, or the
    * shipment's own client in the portal). `create` returns the token once; `list` never gives a token back. */
   trackingLinks?: {
