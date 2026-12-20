@@ -22,6 +22,7 @@ reviewed by a lawyer.
 | `control-matrix.md` | SOC 2 criteria and ISO/IEC 27001:2022 Annex A mapped to what exists in the repo, with status and gaps |
 | `security-questionnaire.md` | Ready answers to about 40 common customer security questions |
 | `certification-roadmap.md` | SOC 2 Type I, then Type II, then ISO 27001: sequence, gap list, and who must do what |
+| `pack.md` | **Generated** (`npx tsx scripts/gen-security-pack.ts`, from `src/kernel/securitypack.ts`): the one-document pack for a client's reviewer, with every event type, table and bucket, sub-processors, retention, AI and residency, draft DPDP terms and the certification plan with the control mapping. The admin screen (Sim & data → Security and privacy) downloads the same text |
 | `testing-2026-12.md` | What was tested in December 2026, what was fixed and what is still open |
 | `policies/` | Draft policies: access control, incident response, vulnerability management, change management, secure development, backup and recovery, vendor management, data retention, acceptable use |
 | `dpdp/` | Draft data processing agreement and privacy notice under India's Digital Personal Data Protection Act 2023 |
@@ -39,6 +40,8 @@ reviewed by a lawyer.
 
 The pack is only evidence if it matches the code. Update it in the same pull request as the change when you:
 
+1. add an event type, table or bucket: map it in `src/kernel/securitypack.ts` and regenerate `pack.md`
+   (`npx tsx scripts/gen-security-pack.ts`); the type check and `tests/logic/securitypacktest.ts` fail until you do;
 1. add a table, bucket, Edge Function or anon-callable database function (`data-map.md`, `overview.md`);
 2. add or change an outside service, or start sending it new data (`subprocessors.md`, `data-map.md`);
 3. change who may read, write or delete something (a new migration under `supabase/migrations`) (`overview.md`,
@@ -48,9 +51,13 @@ The pack is only evidence if it matches the code. Update it in the same pull req
 5. close a gap listed in `control-matrix.md` or `certification-roadmap.md` (move it to "in place" and cite the file);
 6. adopt a policy (replace "DRAFT – not adopted" with the date, version and owner's name).
 
+A summary of the automated checks for the pack: `node scripts/security-summary.mjs` (also at the end of the Security
+workflow's build job, in its job summary).
+
 Review the whole pack at least once a quarter, and before answering any customer questionnaire. Record each review
 in the table below.
 
 | Date | Reviewed by | What changed |
 |---|---|---|
 | 2026-12-19 | Claude (code session), for the owner | First version, written for issue #487 |
+| 2026-12-20 | Claude (artifact session), for the owner | Generated `pack.md`, AI off per client, the security check summary (`scripts/security-summary.mjs`), stale lines on headers and scans corrected |
