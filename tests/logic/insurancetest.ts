@@ -82,6 +82,9 @@ const thr = (f: () => unknown) => {
     return (e as Error).message;
   }
 };
+// k.record refuses a payload field that every event already carries (#514: shipmentId was refused in the browser)
+const RESERVED = ['id', 'aggregateId', 'shipmentId', 'occurredAt', 'recordedAt', 'source', 'actor', 'ws'];
+ok('no insurance event carries a field the kernel reserves', [q, b, c].every((e) => !RESERVED.some((f) => f in e)), JSON.stringify(Object.keys(q)));
 ok('a delay claim is not cargo insurance', /not delay/.test(thr(() => claimEvent(true, st, { ...claim, kind: 'delay' }, [], now))));
 ok('no policy, no claim', /no policy/.test(thr(() => claimEvent(true, undefined, claim, [], now))));
 const st2 = projectInsurance([ev(q), ev(b), ev(c)]).byShipment.get('open');

@@ -56,9 +56,9 @@ export interface Policy {
   simulated: boolean;
 }
 export type InsuranceEvent =
-  | { type: 'INSURANCE_QUOTED'; shipmentId: string; quote: InsuranceQuote }
-  | { type: 'INSURANCE_BOUND'; shipmentId: string; policy: Policy }
-  | { type: 'INSURANCE_CLAIM_SENT'; shipmentId: string; claimId: string; policyNumber: string; amountInr: number; evidence: Evidence[]; ackRef: string; partner: string; simulated: boolean }
+  | { type: 'INSURANCE_QUOTED'; forShipment: string; quote: InsuranceQuote }
+  | { type: 'INSURANCE_BOUND'; forShipment: string; policy: Policy }
+  | { type: 'INSURANCE_CLAIM_SENT'; forShipment: string; claimId: string; policyNumber: string; amountInr: number; evidence: Evidence[]; ackRef: string; partner: string; simulated: boolean }
   | { type: 'INSURANCE_COMMISSION_RECORDED'; statementRef: string; partner: string; lines: { policyNumber: string; commissionInr: number }[]; simulated: boolean };
 
 /** A licensed partner behind a seam: a real one replaces the simulated one when the owner has one and the go-ahead. */
@@ -163,13 +163,13 @@ export function projectInsurance(events: readonly Ev[]): { byShipment: Map<strin
   const get = (id: string) => byShipment.get(id) ?? (byShipment.set(id, { quotes: [], claims: [] }), byShipment.get(id)!);
   const seen = new Set<string>();
   for (const e0 of events) {
-    const e = e0 as Ev & Partial<InsuranceEvent & { shipmentId: string; quote: InsuranceQuote; policy: Policy; claimId: string; ackRef: string; amountInr: number; policyNumber: string; statementRef: string; partner: string; lines: { policyNumber: string; commissionInr: number }[]; simulated: boolean }>;
-    if (e.type === 'INSURANCE_QUOTED' && e.shipmentId && e.quote) get(e.shipmentId).quotes.push(e.quote);
-    else if (e.type === 'INSURANCE_BOUND' && e.shipmentId && e.policy) {
-      const x = get(e.shipmentId);
+    const e = e0 as Ev & Partial<InsuranceEvent & { forShipment: string; quote: InsuranceQuote; policy: Policy; claimId: string; ackRef: string; amountInr: number; policyNumber: string; statementRef: string; partner: string; lines: { policyNumber: string; commissionInr: number }[]; simulated: boolean }>;
+    if (e.type === 'INSURANCE_QUOTED' && e.forShipment && e.quote) get(e.forShipment).quotes.push(e.quote);
+    else if (e.type === 'INSURANCE_BOUND' && e.forShipment && e.policy) {
+      const x = get(e.forShipment);
       if (!x.policy && x.quotes.some((q) => q.id === e.policy!.quoteId)) x.policy = e.policy;
-    } else if (e.type === 'INSURANCE_CLAIM_SENT' && e.shipmentId && e.claimId) {
-      const x = get(e.shipmentId);
+    } else if (e.type === 'INSURANCE_CLAIM_SENT' && e.forShipment && e.claimId) {
+      const x = get(e.forShipment);
       if (x.policy?.number === e.policyNumber && !x.claims.some((c) => c.claimId === e.claimId)) x.claims.push({ claimId: e.claimId, ackRef: e.ackRef ?? '', amountInr: e.amountInr ?? 0, at: e.recordedAt });
     } else if (e.type === 'INSURANCE_COMMISSION_RECORDED' && e.statementRef && Array.isArray(e.lines) && !seen.has(e.statementRef)) {
       seen.add(e.statementRef);
@@ -187,7 +187,7 @@ export function quoteEvent(canSimulate: boolean, r: QuoteRequest, lane: LaneReco
   live(canSimulate);
   const e = requestErrors(r);
   if (e.length) throw new Error(e.join(' '));
-  return { type: 'INSURANCE_QUOTED', shipmentId: r.shipmentId, quote: SIM_PARTNER.quote(r, lane, now) };
+  return { type: 'INSURANCE_QUOTED', forShipment: r.shipmentId, quote: SIM_PARTNER.quote(r, lane, now) };
 }
 /** The shipper accepted on the partner's page: the policy the partner issued. */
 export function bindEvent(canSimulate: boolean, st: ShipmentInsurance | undefined, quoteId: string, now: number): Extract<InsuranceEvent, { type: 'INSURANCE_BOUND' }> {
@@ -196,7 +196,7 @@ export function bindEvent(canSimulate: boolean, st: ShipmentInsurance | undefine
   const q = st?.quotes.find((x) => x.id === quoteId);
   if (!q) throw new Error('There is no such quote for this shipment.');
   if (now > q.validTo) throw new Error('The quote has expired. Ask for a new one.');
-  return { type: 'INSURANCE_BOUND', shipmentId: q.shipmentId, policy: SIM_PARTNER.bind(q, now) };
+  return { type: 'INSURANCE_BOUND', forShipment: q.shipmentId, policy: SIM_PARTNER.bind(q, now) };
 }
 export function claimEvent(canSimulate: boolean, st: ShipmentInsurance | undefined, claim: Pick<ClaimState, 'id' | 'shipmentId' | 'kind' | 'amountInr'>, evidence: Evidence[], now: number): Extract<InsuranceEvent, { type: 'INSURANCE_CLAIM_SENT' }> {
   live(canSimulate);
@@ -205,7 +205,7 @@ export function claimEvent(canSimulate: boolean, st: ShipmentInsurance | undefin
   if (claim.kind === 'delay') throw new Error('Cargo insurance covers loss and damage, not delay.');
   if (st!.claims.some((c) => c.claimId === claim.id)) throw new Error('This claim has already been sent to the insurer.');
   if (!(claim.amountInr > 0)) throw new Error('The claim has no amount.');
-  return { type: 'INSURANCE_CLAIM_SENT', shipmentId: claim.shipmentId, claimId: claim.id, policyNumber: p.number, amountInr: Math.min(claim.amountInr, p.coverInr), evidence: evidence.slice(0, 60), ackRef: SIM_PARTNER.fileClaim(p, claim.id, now).ackRef, partner: p.partner, simulated: p.simulated };
+  return { type: 'INSURANCE_CLAIM_SENT', forShipment: claim.shipmentId, claimId: claim.id, policyNumber: p.number, amountInr: Math.min(claim.amountInr, p.coverInr), evidence: evidence.slice(0, 60), ackRef: SIM_PARTNER.fileClaim(p, claim.id, now).ackRef, partner: p.partner, simulated: p.simulated };
 }
 export function commissionEvent(canSimulate: boolean, policies: Policy[], now: number): Extract<InsuranceEvent, { type: 'INSURANCE_COMMISSION_RECORDED' }> {
   live(canSimulate);
