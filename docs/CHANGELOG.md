@@ -10,6 +10,9 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 - Per-person and per-client daily budgets; each call logged against the client. A question the data cannot
   answer can be passed to the account manager and shows in the team's bell as a client question.
 - Needs the migration `20261220110000_portal_ask.sql` (adds `ai_calls.client_id`) on the hosted database.
+## Cargo sensor keys and tracker links in the standalone app (#239)
+
+Signed in to the team database, an admin makes a key for a tracker platform (shown once, with the address to post readings to), sees when each key was last used and revokes one. On a live shipment, a contributor links a tracker by its device id, moves one from another shipment (the page says so first) or stops one; readings from a tracker linked to nothing wait in Intake. The artifact shows neither.
 
 ## Gainshare statement in the client portal (#569, part 2)
 
