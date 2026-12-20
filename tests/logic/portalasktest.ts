@@ -101,6 +101,11 @@ spent = 300_000;
 const r5 = await ask('tok-kes', { question: 'Which shipments are running late?' });
 ok('past the budget the reservation is dropped and the rules answer', released === 1 && /budget/.test((r5.body as { answer: { held: string } }).answer.held));
 spent = 0;
+const broken = deps();
+broken.claude!.log = async () => {
+  throw new Error('ai_calls 400');
+};
+ok('when the call cannot be logged the rules answer', ((await ask('tok-kes', { question: 'Which shipments are running late?' }, broken)).body as { answer: { by: string } }).answer.by === 'rules');
 ok('an overlong question is refused', (await ask('tok-kes', { question: 'x'.repeat(600) })).status === 413);
 
 // passing a question on

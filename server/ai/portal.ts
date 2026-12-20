@@ -73,7 +73,12 @@ async function withClaude(deps: PortalDeps, limits: PortalLimits, c: { teamId: s
   const prompt = portalPrompt(c.question, facts, r.parsed, ships.length);
   const matches = r.matches.length ? r.matches : ships.slice(0, 20).map((s) => ({ s, score: 0, why: [] }));
   // reserve first, then count, so two questions at once cannot both slip past the budget (as the team proxy does)
-  const id = await ai.log({ team_id: c.teamId, user_id: c.user, client_id: c.clientId, kind: 'json', tier: 'portal', model: 'portal', prompt_chars: prompt.length, images: 0, status: 'reserved', cost_micro_usd: maxCost({ prompt, maxTokens: MAX_TOKENS }) });
+  let id: string;
+  try {
+    id = await ai.log({ team_id: c.teamId, user_id: c.user, client_id: c.clientId, kind: 'json', tier: 'portal', model: 'portal', prompt_chars: prompt.length, images: 0, status: 'reserved', cost_micro_usd: maxCost({ prompt, maxTokens: MAX_TOKENS }) });
+  } catch {
+    return { ...r.answer, held: 'The assistant could not be used just now, so this answer is from the rules.' };
+  }
   if ((await ai.spentByUser(c.user, c.now)) > limits.userMicroUsd || (await ai.spentByClient(c.teamId, c.clientId, c.now)) > limits.clientMicroUsd) {
     await ai.release(id);
     return { ...r.answer, held: "Today's assistant budget is used up, so this answer is from the rules." };
