@@ -378,6 +378,16 @@ tender in Orders, a contributor makes a link (`create_tender_link`) and sends it
   milestones.
 - All of it is database functions the anonymous role may call with the token, so no Edge Function is involved.
 
+### Item custody records in the portal
+
+A client portal user can download the item custody record (#422) for an order line of their own client's shipment:
+each leg, handover, sensor reading and emissions estimate, checked against the sealed history. The portal's own feed
+does not hold readings, order lines or seals, so the record is built by the `custody` Edge Function (`server/custody`,
+#427). The function checks the user's sign-in, their client and that the shipment is that client's, then reads with
+the service role and returns only the client-safe record and its digest: no money, notes, people, device ids or file
+paths, and on a shared shipment only that client's own lines. Another client's shipment reads as not found, and a
+history that no longer matches its seals is refused. `pnpm deploy:worker` deploys it with the other functions.
+
 ### Tracking links for a consignee
 
 A live shipment can be followed by its consignee without an account (#382, migration `…_tracking_links`). In the
