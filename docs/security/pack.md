@@ -22,7 +22,7 @@ Generated from the code (`src/kernel/securitypack.ts`): the event list, the role
 
 ## 1. Data map
 
-Everything the product stores is an event in one append-only log. There are 222 event types in 17 families. "Writer" is the least role that may write the type; "Client portal" says whether a client’s users can read a copy (rebuilt from named fields, so costs, rates, margin, notes and people never reach it).
+Everything the product stores is an event in one append-only log. There are 224 event types in 17 families. "Writer" is the least role that may write the type; "Client portal" says whether a client’s users can read a copy (rebuilt from named fields, so costs, rates, margin, notes and people never reach it).
 
 | Family | What it holds | Personal data | Commercial (internal only) | Types | Admin-only types | Client portal reads |
 |---|---|---|---|---|---|---|
@@ -36,8 +36,8 @@ Everything the product stores is an event in one append-only log. There are 222 
 | Claims | Cargo claims: opened, notice sent, filed, settled, closed | Contact names in claim notes | Yes | 5 | 1 | None |
 | Quotes and lane tenders | Lane tenders, bids and awards, weekly rate requests to transporters and their answers, quotes drafted and sent, a client’s quote requests and answers | Client user ids on portal requests | Yes | 13 | 4 | QUOTE_SENT, QUOTE_OUTCOME, QUOTE_REQUESTED, QUOTE_ANSWERED |
 | Agreed terms and targets | SLA thresholds, lateness costs, client contracts, on-time and measure targets, emissions targets, electric plans, emission factors, lane cost assumptions, market figures | None by design | Yes | 15 | 10 | None |
+| Reference and partner data | Clients, carriers, places, lanes, products, partner documents and onboarding steps, suppliers beyond the first tier, carrier scorecards, compliance clearances, the customs tariff, exemptions and duty exemption claims | Partner contact names and emails in master data and documents | No | 22 | 11 | None |
 | AI, automation and planning | Ops plans and decisions, moves ordered alone, reviews, self-written code proposals and promotions, learned arrival models, scenarios, month-end forecasts, limits for acting alone | None by design | Yes | 24 | 5 | None |
-| Reference and partner data | Clients, carriers, places, lanes, products, partner documents and onboarding steps, suppliers beyond the first tier, carrier scorecards, compliance clearances, the customs tariff, exemptions and duty exemption claims | Partner contact names and emails in master data and documents | No | 20 | 9 | None |
 | Cargo sensors | Temperature, humidity and shock readings, and the limits they are judged against | None by design | No | 2 | 0 | None |
 | Radar, news and weather | World events the radar raised, news signals and reviews, weather warnings | None by design | No | 8 | 0 | None |
 | People, access and privacy settings | Team members and roles, client users, invitations, webhook pauses, the data-sharing agreement, AI switched off for a client | User ids; Invitee email addresses | No | 9 | 9 | None |
@@ -185,6 +185,8 @@ Everything the product stores is an event in one append-only log. There are 222 
 | `EMISSION_FACTOR_SET` | Agreed terms and targets | Admin | No |
 | `LANE_COST_ASSUMPTIONS_SET` | Agreed terms and targets | Contributor | No |
 | `LANE_COST_ASSUMPTIONS_CLEARED` | Agreed terms and targets | Contributor | No |
+| `ROAD_TIMING_SET` | Reference and partner data | Admin | No |
+| `NO_ENTRY_SET` | Reference and partner data | Admin | No |
 | `MARKET_INDEX_ENTERED` | Agreed terms and targets | Contributor | No |
 | `MARKET_INDEX_REMOVED` | Agreed terms and targets | Contributor | No |
 | `MARKET_FIGURES_IMPORTED` | Agreed terms and targets | Contributor | No |
