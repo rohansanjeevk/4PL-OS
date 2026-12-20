@@ -48,6 +48,8 @@ export const Recoveries = on(() => import('./Recoveries'), 'Recoveries');
 export const SupplierRisk = on(() => import('./SupplierRisk'), 'SupplierRisk');
 // Sim & data → Data sharing (#545): consent per use and the preview of what would be shared
 export const DataSharing = on(() => import('./DataSharing'), 'DataSharing');
+// Sim & data → Security and privacy (#487): the security pack and AI off per client
+export const SecurityPrivacy = on(() => import('./SecurityPrivacy'), 'SecurityPrivacy');
 // The alerts inbox (#378): opened from the bell in the header of the standalone app
 export const Inbox = on(() => import('./Inbox'), 'Inbox');
 /**
