@@ -19,6 +19,8 @@ export const ADMIN_ONLY = new Set<string>([
   'SLA_SET',
   'LATENESS_SET',
   'CLIENT_RATE_SET',
+  'ROAD_TIMING_SET', // #459
+  'NO_ENTRY_SET', // #459
   'GST_SETTINGS_SET', // the team's GSTIN, state and rates per SAC code (#384)
   'ACCT_SETTINGS_SET', // ledger names, bank details and bank layouts for the accounting export (#386)
   'CLIENT_INVOICE_DECIDED',
