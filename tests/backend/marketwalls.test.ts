@@ -1,4 +1,4 @@
-// The marketplace's walls (issue #504) against the local Supabase, with 20261220110000_market_walls.sql applied.
+// The marketplace's walls (issue #504) against the local Supabase, with 20261220133500_market_walls.sql applied.
 // A shipper whose PAN is on a 4PL's live client list is blocked, told only that it is managed, and a block is written
 // to both logs; a client a 4PL protected by name is blocked too; anyone else is open. Every table another team can
 // read is scanned for team A's private rows (its id and a marker in its client list): none may hold them.

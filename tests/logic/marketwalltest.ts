@@ -39,7 +39,7 @@ ok('the shipper is told where its requests go, with no provider named', /client 
 ok('benchmarks will need at least 5 teams per figure', MIN_BENCHMARK_TEAMS === 5);
 ok('no wall event reaches the client portal', !(PORTAL_EVENT_TYPES as readonly string[]).some((t) => t.startsWith('MARKET_') || t === 'CLIENT_PROTECTED'));
 
-const sql = readFileSync(new URL('../../supabase/migrations/20261220110000_market_walls.sql', import.meta.url), 'utf8');
+const sql = readFileSync(new URL('../../supabase/migrations/20261220133500_market_walls.sql', import.meta.url), 'utf8');
 ok('the migration adds no table', !/create table/i.test(sql));
 ok('the matching function is granted to nobody', /revoke all on function public\.market_managers\(uuid, text, text\) from public, anon, authenticated;/.test(sql) && !/grant execute on function public\.market_managers/.test(sql));
 ok('the gate answers only open or blocked', /jsonb_build_object\('open', false, 'reason', 'managed'\)/.test(sql) && /jsonb_build_object\('open', true\)/.test(sql));
