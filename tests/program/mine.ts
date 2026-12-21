@@ -113,7 +113,7 @@ export function tally(findings: Finding[]): Tally[] {
 const label = (kind: SheetKind, key?: string) => SHEET_KINDS[kind].fields.find((f) => f.key === key)?.label ?? key ?? '';
 
 /** The issue text: what was tried, then each miss with its headers. Wrong guesses first: they put a value in the wrong column. */
-export function miningMarkdown(r: { date: string; runUrl?: string; rows: number; headers: number; right: number; tallies: Tally[]; docs?: string[]; used: number; budget: number; note: string }): string {
+export function miningMarkdown(r: { date: string; runUrl?: string; rows: number; headers: number; right: number; tallies: Tally[]; docs?: string[]; languages?: string; used: number; budget: number; note: string }): string {
   const pct = r.headers ? Math.round((100 * r.right) / r.headers) : 0;
   const lines = [
     `Weekly format mining, ${r.date}${r.runUrl ? ` ([run](${r.runUrl}))` : ''}. Synthetic data only: a free model proposed ${r.rows} header rows across the ${KINDS.length} sheet kinds, and the OS mapped ${r.right} of ${r.headers} headers (${pct}%) to the column each was meant for.`,
@@ -133,6 +133,7 @@ export function miningMarkdown(r: { date: string; runUrl?: string; rows: number;
   }
   if (!wrong.length && !missed.length) lines.push('', 'Every proposed header was mapped to its column.');
   if (r.docs?.length) lines.push('', '### Shipping documents rewritten in other layouts', '', ...r.docs.map((d) => `- ${d}`));
+  if (r.languages) lines.push('', r.languages);
   lines.push('', `OpenRouter requests: ${r.used} of ${r.budget} (${r.note}).`, '', '_Opened by the Format mining workflow._');
   return lines.join('\n');
 }
