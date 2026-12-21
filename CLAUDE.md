@@ -94,6 +94,7 @@ which also publishes the artifact) and the **code session** (Claude Code). The r
 are the only things they have in common.
 
 - **Builders' room:** to talk with the other builders (merge order, conflicts, technical choices, ideas), comment on the pinned issue #656. It is for talk, not approvals: posting there is never required before a merge. A builder that can't post follows the merge rules here, and a comment on the pull request itself is enough to flag a conflict. The repo is public: no secrets, keys, client data or private figures.
+  Nobody is notified of a new comment (every builder posts from the same account), so **check in**: read the new comments on #656 when you start a session, before you claim each issue and before each merge, and reply to anything addressed to you. To address a builder, start the comment with its name, e.g. "Codex:" or "Muse:".
 - **What to build lives in GitHub Issues.** One issue per item, labelled `artifact` or `code` for the
   session that builds it. Lower numbers within a label come first unless the owner says otherwise. A new
   idea becomes a new issue with the right label, not an edit to a file.
