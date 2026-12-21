@@ -131,6 +131,8 @@ otherwise.
 | Tax beyond India | Billing entities in the EU, the UK and the US beside the Indian one: VAT at the entity's rate, reverse charge with the required wording for a business client in another country, zero rating for international transport, US freight recorded as not taxed with the reason unless an admin sets a state to tax it, and no withholding on carriers paid abroad; rates are admin-set with their source and date, and the sandbox's sample rates and practice clients are labelled as such. India's GST and TDS are unchanged |
 | Accounting export | Approved invoices, credit notes, carrier invoices and payment runs as Tally Prime vouchers, a journal file for any ERP, or QuickBooks Online, Xero and SAP journal layouts you can edit (each balanced, per entity's books), and a payment run as a bank upload file in your bank's column layout; ledger names set once by an admin; nothing is sent, and every file says whether it is simulated |
 | Month-end forecast and accruals | What the month will close at, and freight delivered but not yet invoiced |
+| Claims desk | Loss and damage claims against carriers, with Indian and international number grouping for amounts, evidence and separate notice and filing warnings sorted by the earliest outstanding deadline, including Indian road notice rules and clearly marked filing reminders |
+| Cargo insurance | Practice only: a quote per shipment from a simulated partner, priced on the lane's measured claim record, a policy kept on the shipment, and a damage or shortage claim sent to the insurer with its evidence. No live sale until an IRDAI-licensed partner and the owner's go-ahead |
 | Claims desk | Loss and damage claims against carriers, with Indian and international number grouping for amounts, evidence and separate notice and filing warnings sorted by the earliest outstanding deadline, including Indian road notice rules and clearly marked filing reminders; filing and notice are recorded separately |
 | Marketplace walls | A company that is already a 4PL's client on the platform is never offered to other providers: matched on the server by PAN or by a protected name, without saying which provider manages it, and each block is recorded for both sides |
 | Landed cost and duties | Freight, insurance, duty and tax per shipment and per unit; duty from the Indian customs tariff the team imports (Master data → Customs tariff), looked up at eight digits with the level used and the tariff's date shown, and exemption notifications applied only when the shipment claims them |
@@ -435,6 +437,13 @@ uses (`getSample()` and `sampleJson()` in `src/kernel/ai.ts`).
   price). The refusal fallback is sent only to models that have it, not Haiku. `GET /api/ai` lists the model per tier.
 - With the proxy off (any setting missing), `GET /api/ai` says so, and every feature uses its
   rule-based fallback.
+- Client portal users ask about their own shipments at `/api/portal-ask` (#417). The server builds the facts from
+  the client's own copy of the log, read with their sign-in, so no carrier, note or money reaches the prompt. A
+  question about prices or another client is refused, and an answer that names money, another client or a
+  shipment outside the facts is replaced by the rule-based answer. Budgets are per client user
+  (`AI_PORTAL_USER_DAILY_USD`, default $0.50) and per client (`AI_PORTAL_CLIENT_DAILY_USD`, default $2); calls
+  are logged in `ai_calls` with the client. Without the Claude key the rules answer. A question the data cannot
+  answer can be passed to the account manager: at most ten a day per person, shown in the team's bell.
 
 Switching it on (owner, after #8's hosted project exists): in Cloudflare, open Workers & Pages, then
 `4pl-os`, then Settings, then Variables and secrets. For the **Production** environment only (pull
@@ -448,6 +457,7 @@ request previews must stay off), add:
 | `SUPABASE_PUBLISHABLE_KEY` | text | the publishable (anon) key |
 | `AI_DAILY_BUDGET_USD` | text | optional, default `5` |
 | `AI_MODEL_SIMPLE`, `AI_MODEL_DEEP` | text | optional, for example `claude-haiku-5-5`; default `AI_MODEL` |
+| `AI_PORTAL_USER_DAILY_USD`, `AI_PORTAL_CLIENT_DAILY_USD` | text | optional, defaults `0.5` and `2` |
 
 The next deploy of `main` picks them up. The tests run the proxy against a stub of the Claude API
 (`pnpm test:backend`), so they spend nothing.
