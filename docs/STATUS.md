@@ -29,6 +29,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- **`AGENT_CALL`** (#412): `{ tool, args, ok, result }`, shipmentId `_team`, actor `agent:<user id>`, written by the MCP connector for each acting call. The actions themselves are ordinary events (EXC_ACK, EXC_ASSIGN, EXC_COMMENT, OPS_PLAN, and the auto decision events) with the person as actor.
 - #676 (Codex): the synthetic status-email evaluation selects a completed milestone on the same mode and skips empty samples. No event, provider seam or KernelApi change.
 
 - #666 (Codex): `readDocument` records `statusBlocked` even when a status was also parsed; `candidatesOf` no longer proposes a POD delivery when that guard is set. No new event, provider or KernelApi change. This is a conservative rule and conflicting text needs human review.
@@ -511,6 +512,8 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-20 · code session** – #412: acting MCP tools (acknowledge, assign, comment on an exception; propose an ops plan by the rules, ordering alone only within limits). Left for later: drafting tenders, disputes and client notices, and staging intake through the connector, and Claude in the plan tool (it runs by rules so no budget is spent).
+- **2026-12-20 · code session** – #23 MCP connector: `/api/mcp` (Pages function, `server/mcp`), four read-only tools, scoped by the caller's own token. **Owner:** to let Claude connect, enable Supabase's OAuth 2.1 server with dynamic registration and authorization path `/oauth-consent.html` (README "Ask the OS from an AI assistant"). No migration. #412 (acting tools) builds on this.
 - **2026-12-20 · code** – #488: uptime record (Monitor every 10 min, results on the `status-data` branch), status page (`scripts/status-page.mjs`, GitHub Pages job) and page errors (`server/errors`, `kernel/errorreport.ts`, `page_errors`). **Owner/database steps:** apply `20261220120000_page_errors.sql`; `pnpm deploy:worker` (now includes `errors`); set repo variable `PAGE_ERRORS=true`; turn on GitHub Pages with GitHub Actions as source, then set `STATUS_PAGE=true`. Run Monitor by hand with "force failure" once to see the incident path.
 - **2026-12-21 · Muse** – #649: unambiguous headers from the 2026-12-20 format-mining run added as aliases in `SHEET_KINDS` (`src/kernel/sheets.ts`), with mapping checks in `sheettest`; ambiguous words ("RC", "Y/N", "Lane", "Truck", "Code") left unmapped. No new event type or contract change.
 - **2026-12-21 · code** – Supabase egress: the worker reads live documents only (was about 29 MB of sandbox batches a run, 96 runs a day), prunes sandbox GDELT documents after 14 days, and the inbox bell pauses while hidden. Not done: the 29 MB of sandbox data itself is still stored (deleting it was not asked); the shared feed key's `feed_key_docs` function still reads everything, and narrowing it needs a migration.

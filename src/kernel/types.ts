@@ -117,7 +117,8 @@ export type CoreEvent =
       exceptionId: string;
       reason: ResolutionCode;
       text?: string;
-    });
+    })
+  | (Base & { type: 'AGENT_CALL'; tool: string; args: Record<string, unknown>; ok: boolean; result: string });
 
 export type KernelEvent =
   | CoreEvent
@@ -207,6 +208,7 @@ export type KernelEvent =
 /** Security-pack family of each CoreEvent event (#487): a new type above does not type-check until it is mapped
  *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
 export const CORE_EVENT_FAMILY: Record<CoreEvent['type'], FamilyId> = {
+  AGENT_CALL: 'exceptions',
   SHIPMENT_CREATED: 'shipments',
   MILESTONE: 'shipments',
   POD_UPLOADED: 'pod',
