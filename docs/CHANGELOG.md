@@ -12,6 +12,22 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
   report's own, so totals match the screen. No money and no carrier names. Placeholder factors are flagged as not
   fit to report.
 
+## Parcel carriers: rate shopping, labels, manifests and parcel invoice audit (#698)
+
+- Orders → Parcels: parcel services read from one flat rate sheet (a row per carrier, service, zone and weight
+  slab, with the zone's pincode prefixes and promised days, the volumetric divisor, weight rounding, fuel and COD
+  charges) and published by an admin as the next version, like a rate card. The sandbox has a sample sheet of
+  three made-up services, marked sample; the live workspace ignores sample services.
+- Rate shopping for an open order (pieces from the product master's packages, else each line's weight and volume)
+  or a small shipment typed in: every service priced on chargeable weight (actual or volumetric per piece, rounded
+  up), slab, fuel and COD, with promised days and its on-time record from our delivered parcels with a range.
+  Cheapest first; a person chooses and the reason is recorded.
+- 100 × 150 mm (4 × 6 inch) labels with a QR code of our reference and a field for the carrier's tracking number,
+  empty until a person enters it; a daily manifest per carrier. No tracking number is ever made up.
+- Parcel invoices imported from the carrier's sheet are checked against the sheet version each parcel was booked
+  on: a wrong zone, a billed weight above ours, or a price above the slab becomes a recovery finding (new type
+  `parcel-zone`; `reweigh`; `overcharge`). Booking in carriers' own systems stays with the connector framework (#550).
+
 ## Keep unsupported HS codes out of duty estimates (#668)
 
 The rule reader no longer shortens a ten-digit or longer code into an eight-digit one. An unsupported code or ambiguous continuation leaves the document's HS list unread with a review note, and landed-cost and exporter estimates wait rather than use a partial list. A person can record a reviewed replacement document on the same shipment; the original remains in the log but is excluded from landed-cost inputs, including goods value. Six- and eight-digit codes remain available. Previously recorded document events are not automatically re-read.

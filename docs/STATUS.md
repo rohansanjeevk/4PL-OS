@@ -30,6 +30,14 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 ## What the other session must know
 
 - **`AGENT_CALL`** (#412): `{ tool, args, ok, result }`, shipmentId `_team`, actor `agent:<user id>`, written by the MCP connector for each acting call. The actions themselves are ordinary events (EXC_ACK, EXC_ASSIGN, EXC_COMMENT, OPS_PLAN, and the auto decision events) with the person as actor.
+- #698 (artifact session): parcel carriers, `kernel/parcel.ts`, screen Orders → Parcels (`ui/Parcels.tsx`, lazy). New
+  events on area `_parcel`, family map `PARCEL_EVENT_FAMILY`: `PARCEL_SERVICE_PUBLISHED {service}` (admin, in
+  `ADMIN_ONLY_AWAITING_DB`; migration for the code session is #701), and contributor `PARCEL_BOOKED {parcel}` (no
+  tracking number ever), `PARCEL_TRACKING_SET {parcelId, tracking, via}`, `PARCEL_DELIVERED {parcelId, at, via}`,
+  `PARCEL_INVOICE_IMPORTED {invoice}` and the sandbox-only `PARCEL_PRACTICE_SET {parcels, sample}`. `findAll` takes
+  `extra?: Finding[]` (the parcel audit's findings); new recovery type `parcel-zone`; metrics `parcelOnTime` and
+  definitions `parcelChargeable`, `parcelPrice`, `parcelOnTime`, `parcelOverbilled`. `printEl` is exported from
+  `ui/Pieces.tsx`. No KernelApi change. Carrier booking APIs and real labels belong to the connector framework (#550).
 - #676 (Codex): the synthetic status-email evaluation selects a completed milestone on the same mode and skips empty samples. No event, provider seam or KernelApi change.
 
 - #668 (Codex): `readHsCodes` refuses unsupported or ambiguous HS lists instead of truncating them. `hasUnresolvedHs` blocks landed-cost and exporter estimates until a person reviews each unread HS document against a supported replacement attached to the same shipment. New contributor event `DOC_HS_REVIEWED {docId, replacementId, reason: 'corrected-document'|'wrong-document'}` on the shipment; `KernelApi.reviewDocHs(shipmentId, docId, replacementId, reason)` validates it. Projection rechecks the replacement, records reviewer/time, retains the original and excludes it from landed-cost inputs, including goods value. No provider change or migration. Previously stored documents are not automatically re-read.
@@ -549,6 +557,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-22 · artifact session** – #698 parcel carriers: services from a rate sheet, rate shopping, 4 × 6 labels and manifests, parcel invoice audit into recovery findings. Left: the database rule for `PARCEL_SERVICE_PUBLISHED` (#701, code session); carrier booking and tracking feeds (#550); tracking numbers and deliveries imported from a carrier's sheet (today typed one by one).
 - **2026-12-20 · code session** – #412: acting MCP tools (acknowledge, assign, comment on an exception; propose an ops plan by the rules, ordering alone only within limits). Left for later: drafting tenders, disputes and client notices, and staging intake through the connector, and Claude in the plan tool (it runs by rules so no budget is spent).
 - **2026-12-20 · code session** – #23 MCP connector: `/api/mcp` (Pages function, `server/mcp`), four read-only tools, scoped by the caller's own token. **Owner:** to let Claude connect, enable Supabase's OAuth 2.1 server with dynamic registration and authorization path `/oauth-consent.html` (README "Ask the OS from an AI assistant"). No migration. #412 (acting tools) builds on this.
 - **2026-12-20 · code session** – #502: BRSR transport emissions export (kernel/brsr.ts, ui/BrsrExport.tsx on Analytics → Emissions). `clientReport(ships, '', from, to)` now means the whole book. Not done: a client portal copy, and the customer's own questionnaire import.
