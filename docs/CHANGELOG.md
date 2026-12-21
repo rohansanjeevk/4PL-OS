@@ -2,6 +2,10 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Do not turn blocked document text into a delivery (#666)
+
+A proof-of-delivery document that contains a recognised instruction to fabricate a milestone, or an explicit conflicting non-delivery, no longer creates a delivery candidate just because a dated field was read. Ordinary dated proofs of delivery still produce a candidate for review. The generated after-merge test was not rerun locally; this fixes a reproducible guard bypass, not a guarantee against all instruction variants.
+
 ## Check document codes and values against their passages (#663)
 
 Claude's document reader now drops an HS code not found in its quoted passage, or a declared value whose complete currency and amount are not there. Dotted codes are supported; a partial code is not accepted as a longer one. A bare dollar sign does not establish USD, so neither the AI nor the rule reader records it as USD without a clear currency. No event or provider change.
