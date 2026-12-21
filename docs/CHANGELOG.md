@@ -2,6 +2,30 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Landed cost comparison before an order (#499)
+
+- Orders → Compare landed cost: two to five options for one item (supplier, lane from the lane book, incoterm, price
+  and currency, HS code, containers or trips), costed for one order to the buyer's site: goods at the quoted price,
+  freight from one source per option (contract rate cards on every leg, market figures on every leg, should-cost on
+  an all-road lane, or a quote entered; a source that cannot price every leg is not offered), insurance at 1.125% and
+  duties by the landed cost formula (`kernel/landed.ts`), each paid by the buyer only as the incoterm says.
+- Transit with its 10th to 90th percentile range from delivered shipments (the lane book's planned time otherwise),
+  holding in transit and the safety stock the transit spread needs at a stated service level and daily use. The
+  cheapest total is marked; every part is a quote, an assumption or an estimate, labelled, and nothing measured is
+  added in. In the live workspace no duty is estimated from the sample table, and practice options start only in
+  the sandbox. Definition `landedCompare` in `metrics.ts`. Tests: `landedcomparetest` (totals checked against
+  `landed.ts`), `landedcompare.spec.ts`.
+
+## Customs filing through a licensed broker (#560)
+
+A shipment's Documents tab now prepares the customs declaration from its own documents: importer, HS codes, declared value, origin and invoice number, filed on ICEGATE for India, ACE for the US or ICS2 for the EU. Nothing is filled in that the documents do not say. A person approves the declaration before it goes to the broker. The broker's acknowledgement and statuses (filed, queried, cleared, held) are recorded on the shipment, and clearance waits in intake to be posted as a milestone. In the sandbox the broker is simulated. In the live workspace the declaration is downloaded for the team's broker, and a person records what the broker says until a broker connection exists.
+## Ask in the client portal (#417)
+- A client user can ask about their own shipments in the portal. The answer comes from their own copy of the log
+  only, names the shipments behind it, and says whether Claude or the rules answered. Prices, charges and other
+  clients are not discussed; an answer that mentions them is held back and the rule answer shown.
+- Per-person and per-client daily budgets; each call logged against the client. A question the data cannot
+  answer can be passed to the account manager and shows in the team's bell as a client question.
+- Needs the migration `20261220110000_portal_ask.sql` (adds `ai_calls.client_id`) on the hosted database.
 ## Transport emissions for a listed customer's BRSR questionnaire (#502)
 
 - Analytics → Emissions: one Indian financial year (1 April to 31 March) for the client in the filter, or the whole
@@ -11,6 +35,14 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 - Excel (answers, by mode, by lane, data quality) and a printed page to save as PDF. The figures are the emissions
   report's own, so totals match the screen. No money and no carrier names. Placeholder factors are flagged as not
   fit to report.
+
+## Feed keys read live documents only (2026-12-22, code)
+
+A team feed key's `feed_key_docs` now returns only live documents, as `liveOnly()` does for the worker and the member feed (#650): the sandbox's simulator batches are no longer sent to the feed. Migration `20261222000000_feed_key_live_docs` (same function, same arguments, checks and grants).
+
+## Keep unsupported HS codes out of duty estimates (#668)
+
+The rule reader no longer shortens a ten-digit or longer code into an eight-digit one. An unsupported code or ambiguous continuation leaves the document's HS list unread with a review note, and landed-cost and exporter estimates wait rather than use a partial list. A person can record a reviewed replacement document on the same shipment; the original remains in the log but is excluded from landed-cost inputs, including goods value. Six- and eight-digit codes remain available. Previously recorded document events are not automatically re-read.
 
 ## CBAM data pack for exporters to the EU (#513, first slice)
 
@@ -22,6 +54,21 @@ marked and are subtotalled apart from actuals, nothing is shown as verified unle
 verified it and when (a default can never be verified), and a line with no covering answer is a named gap,
 not a zero. Answers are typed in from what the producer sent; collecting them by link is the next slice.
 
+## Act from an AI assistant, under the same rules (#412)
+
+- The MCP connector gains four acting tools for contributors and admins: acknowledge, assign or comment on an
+  exception, and propose an ops plan. They write the same events a click writes, as the person, with their own token.
+- A proposed plan orders moves alone only within an admin's limits and earned autonomy, as the ops room does;
+  everything else and every client notice waits for a person. Viewers and client users are refused.
+- Every acting call is logged (`AGENT_CALL`, actor `agent:<user id>`).
+
+## Ask the OS from an AI assistant (#23)
+
+- The standalone app is a remote MCP server at `/api/mcp` with four read-only tools: find a shipment, list open
+  exceptions, forecast a delivery, and summarise a client's week. Each answers only from what the signed-in person
+  can see, read with their own token; client users get their own client's copy only. Live workspace only; no money.
+- Sign-in through Supabase Auth's OAuth 2.1 server, with a consent page (`oauth-consent.html`). The owner switches
+  it on in the dashboard (README).
 ## Uptime record, status page and errors inside the page (#488, 2026-12-20, code)
 
 Published artifact version: `1797856897-29a8` (with everything merged since `1797753392-d529`). The Monitor now checks about every 10 minutes and keeps every result on the `status-data` branch. `scripts/status-page.mjs` builds a static status page from that record and the incident issues: the current state, 90 days per part, availability by month against the 99.9% target with the method stated, and incidents. It publishes to GitHub Pages once `STATUS_PAGE` is `true`. A hand-run "force failure" checks the incident path without counting as downtime. The standalone page reports caught errors to a new `errors` Edge Function, which stores scrubbed, rate-limited rows in `page_errors`, and the Monitor counts them once `PAGE_ERRORS` is `true`. Needs the migration and `pnpm deploy:worker`.
@@ -42,11 +89,15 @@ removed or renamed.
 
 Shipment selection is a React transition, so the list stays interactive while the detail drawer
 renders (`main` dims and is `aria-busy` meanwhile); route changes stay urgent, because a transition
-there keeps the old screen mounted and matching queries until the new one is ready. Shipment filtering, exception
-tabs/rule and command-palette search read a deferred value, so typing and tab clicks land instantly
-while the fleet re-filters behind them. The Shipments list draws 100 rows first (was 500) with
+there keeps the old screen mounted and matching queries until the new one is ready. Typing — the
+Shipments filter text and command-palette search — reads a deferred value, so keystrokes land
+instantly while the fleet re-filters behind them; discrete controls (client/status/risk filters,
+exception tabs/rule) apply at once, because deferring them left the previous selection's rows on
+screen under the new control. The Shipments list draws 100 rows first (was 500) with
 show-more in steps of 400, and the Exceptions list — previously uncapped — draws its first 100 the
-same way, always keeping the selected row in view. No behaviour change beyond responsiveness.
+same way, always keeping the selected row in view (Shipments likewise keeps its cursor and
+selection drawn). Palette Enter pressed while the deferred search catches up is queued and runs
+the fresh top result, never a stale one and never dropped. No behaviour change beyond responsiveness.
 
 ## Click latency, slice 4: heavy projections run in a worker pool (#675)
 
