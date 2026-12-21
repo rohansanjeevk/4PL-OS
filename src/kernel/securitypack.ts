@@ -106,6 +106,7 @@ import { SPOT_EVENT_FAMILY } from './spot';
 import { BRAND_RETURN_EVENT_FAMILY } from './brandreturns';
 import { CBAM_EVENT_FAMILY } from './cbam';
 import { INSURANCE_EVENT_FAMILY } from './insurance';
+import { CUSTOMS_FILING_EVENT_FAMILY } from './customsfiling';
 
 export type { FamilyId } from './eventfamily';
 export type EventType = KernelEvent['type'];
@@ -228,6 +229,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...BRAND_RETURN_EVENT_FAMILY,
   ...CBAM_EVENT_FAMILY,
   ...INSURANCE_EVENT_FAMILY,
+  ...CUSTOMS_FILING_EVENT_FAMILY,
 };
 
 export const EVENT_TYPES = Object.keys(EVENT_FAMILY) as EventType[];
