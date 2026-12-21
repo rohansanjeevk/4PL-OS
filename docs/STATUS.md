@@ -555,6 +555,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-22 · code** – #735: Indian-language carrier messages in the weekly mining run (`tests/program/languages.ts`), leads only. Next: when the first Sunday run lists misses, teach the rule reader Devanagari digits and common Hindi/Hinglish status words.
 - **2026-12-20 · agent team** – #514 cargo insurance, practice only: quote from the lane record, policy, claim pack to the insurer, commission from the statement (shipment drawer; claims desk). No live partner until one is licensed and approved by the owner.
 - **2026-12-22 · agent team** – #499 landed cost comparison (Orders → Compare landed cost, `kernel/landedcompare.ts`): no new events, no migration. Brought my open pull requests up to date with main under proposal A; the ones with a migration are held for the database session (listed in #656).
 - **2026-12-22 · code (Mac database session)** – feed keys read live documents only (`20261222000000_feed_key_live_docs`). Applied to hosted after the twelve migrations from `20261220010000` to `20261221170000`; feed, pod and act redeployed for `liveOnly`.

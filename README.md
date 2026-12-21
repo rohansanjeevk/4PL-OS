@@ -226,7 +226,8 @@ pnpm test:browser                    # Browser tests: tests/browser/*.spec.ts ag
   hidden instructions, the contract reader and Ask the OS. Results on the `scorecard` branch
   ([SCORECARD.md](https://github.com/rohansanjeevk/4PL-OS/blob/scorecard/SCORECARD.md)); anything worse opens an
   issue. `TP_AI=off pnpm test:program` runs it locally; details in `docs/TEST_PROGRAM.md`. Two more jobs use the
-  same free model: a weekly format mining run (`format-mining.yml`) that files headers and fields the importers miss,
+  same free model: a weekly format mining run (`format-mining.yml`) that files headers and fields the importers miss
+  and how the rule reader does on invented carrier messages in Hindi, Marathi and Hinglish,
   and after-merge checks (`after-merge.yml`) that rerun only the AI suites for the readers a merge touched. All of
   them together stay under 500 of the key's 1,000 free requests a day, and skip rather than fail past that.
 - `ARTIFACT=path/to/folder pnpm test:browser` tests another copy of the artifact folder; `pnpm serve:artifact`
