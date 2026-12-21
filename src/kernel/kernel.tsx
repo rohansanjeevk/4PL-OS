@@ -74,7 +74,8 @@ import { LIVE_WORLD, type Overlay, type Shock } from './world';
 import { boxes, dndHits, projectReturns, type Box } from './dnd';
 import { unitsFor } from './audit';
 import { mentionable, mentionsFor, noteAggregate, noteErrors, NOTE_SHIPMENT, peopleFromLog, projectNotes, type Note, type NoteTarget, type Person } from './notes';
-import { accruals, matchInvoices, projectAudit, type AccrualRow, type CardState, type Invoice, type InvoiceState, type LegContract, type RateCard } from './audit';
+import { accruals, makeContractFor, matchInvoices, projectAudit, type AccrualRow, type CardState, type Invoice, type InvoiceState, type LegContract, type RateCard } from './audit';
+import { projectionWorkersAvailable, runProjectionTask } from './projectionworkers';
 import { sampleSeed } from './samplecards';
 import { nextAttempt, planLessonStart, projectLessons, type Lesson, type LessonProgress } from './academy';
 
@@ -398,6 +399,44 @@ function useProjection<T>(key: string, fn: () => T): T {
   const slot = useRef<{ key: string; value: T } | null>(null);
   if (!slot.current || slot.current.key !== key) slot.current = { key, value: fn() };
   return slot.current.value;
+}
+
+// A heavy projection, stale-while-revalidate (#675 slice 4): the first value and every value on a small
+// fleet (or with no Worker: tests, artifact fallback) is computed synchronously, exactly as before.
+// Once the fleet is large, a key change keeps serving the previous value and recomputes in the
+// projection worker pool; the fresh value lands a beat later and re-renders. A click therefore never
+// waits for deriveExceptions / matchInvoices / scorecards, at the price of those figures lagging one
+// append behind for a moment. A worker failure falls back to computing here.
+const WORKER_MIN_SHIPMENTS = 400;
+function useWorkerProjection<T>(key: string, sync: () => T, dispatch: (() => Promise<T>) | null): T {
+  const slot = useRef<{ key: string; value: T } | null>(null);
+  const pending = useRef<string | null>(null);
+  const latest = useRef({ sync, dispatch });
+  latest.current = { sync, dispatch };
+  const [, setLanded] = useState(0);
+  useEffect(() => {
+    const d = latest.current.dispatch;
+    if (!d || slot.current?.key === key || pending.current === key) return;
+    pending.current = key;
+    d()
+      .then((value) => {
+        if (pending.current !== key) return;
+        pending.current = null;
+        slot.current = { key, value };
+        setLanded((n) => n + 1);
+      })
+      .catch(() => {
+        if (pending.current !== key) return;
+        pending.current = null;
+        slot.current = { key, value: latest.current.sync() };
+        setLanded((n) => n + 1);
+      });
+  }, [key]);
+  if (!dispatch || !slot.current || slot.current.key === key) {
+    if (!slot.current || slot.current.key !== key) slot.current = { key, value: sync() };
+    return slot.current.value;
+  }
+  return slot.current.value; // stale, while the worker recomputes
 }
 
 const ls = {
@@ -843,8 +882,24 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   // dock gate times prove road detention (#387)
   const dockGates = useProjection(vk(['DOCK_BOOKED','DOCK_CANCELLED','DOCK_GATE','DOCK_MOVED','DOCK_SETUP_SET'], shipments, archived), () => gatesFrom(projectDocks(events, shipments, 0, archived)));
-  const auditP = useProjection(vk(['CONTAINER_EMPTY_RELEASED','CONTAINER_RETURNED','DISPUTE_SETTLED','DIESEL_PRICE_SET','FX_RATE_SET','INVOICE_APPROVED','INVOICE_DISPUTED','INVOICE_EXPORTED','INVOICE_LINE_OVERRIDE','INVOICE_RECEIVED','RATECARD_PUBLISHED'], shipments, ord.loads, dockGates, workspace), () => projectAudit(events, shipments, ord.loads, dockGates, workspace === 'sandbox'));
-  const audit = useMemo(() => matchInvoices(auditP), [auditP]);
+  const AUDIT_TYPES = ['CONTAINER_EMPTY_RELEASED','CONTAINER_RETURNED','DISPUTE_SETTLED','DIESEL_PRICE_SET','FX_RATE_SET','INVOICE_APPROVED','INVOICE_DISPUTED','INVOICE_EXPORTED','INVOICE_LINE_OVERRIDE','INVOICE_RECEIVED','RATECARD_PUBLISHED'] as const;
+  const offload = shipments.size >= WORKER_MIN_SHIPMENTS && projectionWorkersAvailable();
+  const { auditP, audit, accrualRows } = useWorkerProjection(
+    vk(AUDIT_TYPES, shipments, ord.loads, dockGates, workspace),
+    () => {
+      const auditP = projectAudit(events, shipments, ord.loads, dockGates, workspace === 'sandbox');
+      const audit = matchInvoices(auditP);
+      return { auditP, audit, accrualRows: accruals(shipments, audit.contractFor, audit.invoices) };
+    },
+    offload
+      ? () =>
+          runProjectionTask('audit', events.filter((e) => (AUDIT_TYPES as readonly string[]).includes(e.type)), shipments, ord.loads, dockGates, workspace === 'sandbox').then((r) => {
+            const auditP = { cards: r.cards, fx: r.fx, invoices: r.invoices, flow: r.flow, shipments, loads: ord.loads, evidence: r.evidence };
+            const audit = { ...r.matched, contractFor: makeContractFor(shipments, r.cards, r.matched.loadByShipment, r.evidence, r.matched.contracts) };
+            return { auditP, audit, accrualRows: r.accrualRows };
+          })
+      : null,
+  );
   // demurrage and detention clocks, on the carrier terms of each ocean leg
   const dndBoxes = useMemo(() => {
     const loadBy = new Map<string, (typeof ord.loads extends Map<string, infer L> ? L : never)>();
@@ -882,12 +937,14 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const boards = useProjection(vk(['BOARD_*']), () => projectBoards(events));
   const lateness = useProjection(vk(['LATENESS_SET'], clientContracts), () => withContractPenalties(projectLateness(events), clientContracts));
   const rfqs = useProjection(vk(['RFQ_AWARDED','RFQ_BID','RFQ_BID_WITHDRAWN','RFQ_CANCELLED','RFQ_COUNTER_LIMITS_SET','RFQ_OPENED']), () => projectRfqs(events));
-  const exceptions = useMemo(
-    () => deriveExceptions(shipments, events, now, Infinity, [...(ruleMod && evoOut.ruleId === ruleMod.id ? evoOut.rules : []), ...radarHits, ...dndHits(dndBoxes, now), ...docHits(shipments, docsP), ...cartonHits(shipments, pieceCounts), ...supplyHits]),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [shipments, vk(['AI_DRAFT','EXC_ACK','EXC_ASSIGN','EXC_COMMENT','EXC_RESOLVE']), coarseSlot, evoOut, ruleMod, radarHits, dndBoxes, docsP, pieceCounts, supplyHits],
+  const excExtra = () => [...(ruleMod && evoOut.ruleId === ruleMod.id ? evoOut.rules : []), ...radarHits, ...dndHits(dndBoxes, now), ...docHits(shipments, docsP), ...cartonHits(shipments, pieceCounts), ...supplyHits];
+  const exceptions = useWorkerProjection(
+    vk(['AI_DRAFT','EXC_ACK','EXC_ASSIGN','EXC_COMMENT','EXC_RESOLVE'], shipments, coarseSlot, evoOut, ruleMod, radarHits, dndBoxes, docsP, pieceCounts, supplyHits),
+    () => deriveExceptions(shipments, events, now, Infinity, excExtra()),
+    offload
+      ? () => runProjectionTask('exceptions', shipments, events.filter((e) => e.type === 'EXC_ACK' || e.type === 'EXC_ASSIGN' || e.type === 'EXC_COMMENT' || e.type === 'EXC_RESOLVE' || e.type === 'AI_DRAFT'), now, excExtra())
+      : null,
   );
-  const accrualRows = useMemo(() => accruals(shipments, audit.contractFor, audit.invoices), [shipments, audit]);
   const billing = useProjection(vk(['CLIENT_CREDIT_DECIDED','CLIENT_CREDIT_DRAFTED','CLIENT_INVOICE_DECIDED','CLIENT_INVOICE_DRAFTED','CLIENT_RATE_SET']), () => projectBilling(events));
   const gstSettings = useProjection(vk(['GST_SETTINGS_SET']), () => projectGst(events));
   const taxMarkets = useProjection(vk(['TAX_MARKETS_SET']), () => projectTaxMarkets(events));
@@ -911,7 +968,11 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     },
     [audit, billing, recovered, clientContracts],
   );
-  const cards = useMemo(() => scorecards(shipments.values(), ord.tenders), [shipments, ord.tenders]);
+  const cards = useWorkerProjection(
+    identityKey(shipments, ord.tenders),
+    () => scorecards(shipments.values(), ord.tenders),
+    offload ? () => runProjectionTask('scorecards', [...shipments.values()], ord.tenders) : null,
+  );
 
   // notes with @mentions (#379)
   const notes = useProjection(vk(['NOTE_ADDED','NOTE_EDITED','NOTE_OPENED']), () => projectNotes(events));
