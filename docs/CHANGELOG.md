@@ -2,6 +2,9 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Customs filing through a licensed broker (#560)
+
+A shipment's Documents tab now prepares the customs declaration from its own documents: importer, HS codes, declared value, origin and invoice number, filed on ICEGATE for India, ACE for the US or ICS2 for the EU. Nothing is filled in that the documents do not say. A person approves the declaration before it goes to the broker. The broker's acknowledgement and statuses (filed, queried, cleared, held) are recorded on the shipment, and clearance waits in intake to be posted as a milestone. In the sandbox the broker is simulated. In the live workspace the declaration is downloaded for the team's broker, and a person records what the broker says until a broker connection exists.
 ## Transport emissions for a listed customer's BRSR questionnaire (#502)
 
 - Analytics → Emissions: one Indian financial year (1 April to 31 March) for the client in the filter, or the whole
@@ -25,6 +28,9 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
   ends are given apart. A leg that cannot be routed is dashed and says why.
 - Labels for our sites, Natural Earth's 7,300 populated places and, close up, seaports and airports from the place
   list, as page elements that never overlap, more of them as you zoom in.
+## Feed keys read live documents only (2026-12-22, code)
+
+A team feed key's `feed_key_docs` now returns only live documents, as `liveOnly()` does for the worker and the member feed (#650): the sandbox's simulator batches are no longer sent to the feed. Migration `20261222000000_feed_key_live_docs` (same function, same arguments, checks and grants).
 
 ## Keep unsupported HS codes out of duty estimates (#668)
 
