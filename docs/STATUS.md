@@ -549,7 +549,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
-- **2026-12-22 · code (Mac database session)** – feed keys read live documents only (`20261222000000_feed_key_live_docs`). Applied to hosted together with the eleven migrations from `20261220010000` to `20261221170000`; feed, pod and act redeployed for `liveOnly`.
+- **2026-12-22 · code (Mac database session)** – feed keys read live documents only (`20261222000000_feed_key_live_docs`). Applied to hosted after the twelve migrations from `20261220010000` to `20261221170000`; feed, pod and act redeployed for `liveOnly`.
 - **2026-12-20 · code session** – #412: acting MCP tools (acknowledge, assign, comment on an exception; propose an ops plan by the rules, ordering alone only within limits). Left for later: drafting tenders, disputes and client notices, and staging intake through the connector, and Claude in the plan tool (it runs by rules so no budget is spent).
 - **2026-12-20 · code session** – #23 MCP connector: `/api/mcp` (Pages function, `server/mcp`), four read-only tools, scoped by the caller's own token. **Owner:** to let Claude connect, enable Supabase's OAuth 2.1 server with dynamic registration and authorization path `/oauth-consent.html` (README "Ask the OS from an AI assistant"). No migration. #412 (acting tools) builds on this.
 - **2026-12-20 · code session** – #502: BRSR transport emissions export (kernel/brsr.ts, ui/BrsrExport.tsx on Analytics → Emissions). `clientReport(ships, '', from, to)` now means the whole book. Not done: a client portal copy, and the customer's own questionnaire import.
