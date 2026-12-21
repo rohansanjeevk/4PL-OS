@@ -2,6 +2,14 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Ask in the client portal (#417)
+
+- A client user can ask about their own shipments in the portal. The answer comes from their own copy of the log
+  only, names the shipments behind it, and says whether Claude or the rules answered. Prices, charges and other
+  clients are not discussed; an answer that mentions them is held back and the rule answer shown.
+- Per-person and per-client daily budgets; each call logged against the client. A question the data cannot
+  answer can be passed to the account manager and shows in the team's bell as a client question.
+- Needs the migration `20261220110000_portal_ask.sql` (adds `ai_calls.client_id`) on the hosted database.
 ## Transport emissions for a listed customer's BRSR questionnaire (#502)
 
 - Analytics → Emissions: one Indian financial year (1 April to 31 March) for the client in the filter, or the whole
