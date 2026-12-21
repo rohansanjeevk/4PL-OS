@@ -9,6 +9,7 @@ import { trackingView } from './client';
 import { project } from './projector';
 import { CLIENTS, MILESTONE_LABEL } from './ref';
 import type { KernelEvent, ShipmentState } from './types';
+import type { FamilyId } from './eventfamily';
 
 export const QUESTION_MAX = 500;
 const H = 36e5;
@@ -120,3 +121,9 @@ export const QUESTIONS_PER_DAY = 10;
 const H24 = 24 * H;
 /** How many questions this client user passed on in the last day (their own rate limit). */
 export const questionsToday = (events: { type: string; actor: string; recordedAt: number }[], actor: string, now: number) => events.filter((e) => e.type === 'PORTAL_QUESTION' && e.actor === actor && now - e.recordedAt < H24).length;
+
+/** Security-pack family of each PortalQuestionEvent event (#487): a new type does not type-check until it is mapped here. Feature
+ *  pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const PORTAL_QUESTION_EVENT_FAMILY: Record<PortalQuestionEvent['type'], FamilyId> = {
+  PORTAL_QUESTION: 'exceptions',
+};
