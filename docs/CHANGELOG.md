@@ -10,6 +10,10 @@ Settings → Connectors: an admin connects a system's orders or items, checks th
 
 Each AI feature (escalations, tender replies, dispute letters, report summaries, briefings, client notice rewrites, Ask) has golden cases: the facts it is given, and what a good answer must and must not contain. Graders in code check any reply for valid JSON and keys, the right classification, references only from the facts, no money in client text, numbers only from the facts, length and required phrases. Each case carries a passing reply and failing ones, so the cases and graders test each other with no model. The CI job that runs them on the real model, and model routing by tier, are next (code session).
 
+## Keep claim notice evidence separate (#623)
+
+Filing a claim no longer invents carrier notice. A person can record notice after filing, and the notice reminder stays visible until recorded.
+
 ## Worker reads only live documents; sandbox news pruned after 14 days (2026-12-21, code)
 
 The hosted project went over the free plan's 5.5 GB monthly egress. Each run of the scheduled worker downloaded
