@@ -413,6 +413,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797856897-29a8` | `0cde0e0` | 2026-12-21 | Catch-up: everything merged since `1797753392-d529` (connectors #550, uptime page #488, exporter pack #512, spot pool #189, alerts #104, warehouse pace #465, learned delays #464, carrier review #498, tenders from history #501 and fixes) |
 | `1797753392-d529` | `0e74b45` | 2026-12-20 | Security and privacy pack, AI off per client (#487); tax and accounting beyond India (#559) |
 | `1797751718-002b` | `dec68d2` | 2026-12-20 | Eight-digit duty from the imported tariff (#460), road transit times with no-entry windows (#459) |
 | `1797712104-a8bf` | `09fdeb5` | 2026-12-20 | Recovery findings from eight detectors (#567) |
