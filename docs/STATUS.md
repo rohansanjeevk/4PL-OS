@@ -44,6 +44,16 @@ Code session: #7 first, then #42 (preview deployments), then number order.
   Shell rail/header/palette and shipment/exception rows are memoised. No new event type, seam or
   migration. Slices 3-6 of #675 follow in sequence.
 
+- **#675 slice 3 (Muse): per-projection event-type versions.** Kernel projections declare the event
+  types they read at the `useProjection(vk([...types], ...identityDeps), fn)` call site in
+  `kernel.tsx`; `kernel/projectionmemo.ts` fingerprints each type (count + integer mix of recordedAt/id
+  shape). **A projection that starts reading a new event type must add it to its declared list or it
+  goes stale.** The projector (`snapshot.ts`) now caches every shipment and reuses it at the same
+  coarse clock when its events are unchanged (delivered: any clock); shipments/archived maps keep
+  identity via `stableMap` when values are unchanged. Telemetry position is cloned onto the state,
+  never mutated into the cached object. Orders fold on the coarse slot clock. No new event, seam,
+  `KernelApi` change or migration. Slices 4-6 follow.
+
 - **Security-pack families are per-module now (proposal A, #656; Muse).** Each kernel module exports a
   `…_FAMILY` map beside its event union, typed `Record<ItsEvent['type'], FamilyId>` (`FamilyId` in the leaf
   `kernel/eventfamily.ts`, re-exported from `securitypack.ts`); the inline events are `CoreEvent` in `types.ts`

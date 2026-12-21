@@ -27,6 +27,17 @@ projections (live shipments, orders, exceptions) re-fold on a five-minute slot i
 countdowns and relative times still tick every 20 seconds. The app rail, top bar and command palette
 are memoised, as are shipment and exception list rows. No new event type and no `KernelApi` member
 removed or renamed.
+## Click latency, slice 3: projections re-run only for the event types they read (#675)
+
+Internal performance work, no behaviour change intended. Each kernel projection now declares the event
+types it reads and is memoised on a per-type version fingerprint (`kernel/projectionmemo.ts`), so
+writing one event re-runs only the projections that read its type instead of ~36 full-log scans. The
+shipment projector reuses every shipment whose events did not change at the same five-minute clock
+slot, and the shipments/archived maps keep their identity when nothing in them changed, so downstream
+projections hold too. `tests/logic/scalediag.ts` gains a click-path column: at 2,000 shipments /
+21,053 events an unrelated append costs ~23 ms of versioning + reuse + the one affected projection,
+against ~119 ms for the old full reproject subset it measures. No new event type, seam or migration.
+
 ## Keep status-email evaluations running on mixed-mode samples (#676)
 
 The synthetic status-email test now selects a completed milestone from the chosen mode. If no suitable sample exists, it records a skip without calling the model or reporting a score.
