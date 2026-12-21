@@ -25,6 +25,7 @@ import { ORDER_EVENT_FAMILY } from './orders';
 import { AUDIT_EVENT_FAMILY } from './audit';
 import { SURCHARGE_EVENT_FAMILY } from './surcharges';
 import { WEATHER_EVENT_FAMILY } from './weather';
+import { OPENMETEO_EVENT_FAMILY } from './openmeteo';
 import { TRIAGE_EVENT_FAMILY } from './triage';
 import { EVOLVE_EVENT_FAMILY } from './evolve';
 import { WORLD_EVENT_FAMILY } from './world';
@@ -148,6 +149,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...AUDIT_EVENT_FAMILY,
   ...SURCHARGE_EVENT_FAMILY,
   ...WEATHER_EVENT_FAMILY,
+  ...OPENMETEO_EVENT_FAMILY,
   ...TRIAGE_EVENT_FAMILY,
   ...EVOLVE_EVENT_FAMILY,
   ...WORLD_EVENT_FAMILY,

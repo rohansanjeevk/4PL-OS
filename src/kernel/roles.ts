@@ -87,6 +87,8 @@ export const ADMIN_ONLY = new Set<string>([
   'TEAM_INVITED',
   'TEAM_INVITE_CANCELLED',
   'WEBHOOK_PAUSED', // written by the worker (#383); admins see it in the bell
+  'WEATHER_FEED_SET', // the forecast source's switches and thresholds (#425)
+  'WEATHER_FEED_RUN', // written by the worker when it fetches forecasts (#425); it paces the free plan's calls
 ]);
 /**
  * Admin-only types the page enforces before the database knows them. A type moves into ADMIN_ONLY in the pull request
