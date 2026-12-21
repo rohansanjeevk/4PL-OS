@@ -108,11 +108,11 @@ export function restStore(env: Env): WorkerStore {
       // stories people reviewed keep their signals; reviews are a handful of small documents
       const r = await ok(await supa(env, `/rest/v1/docs?select=data&collection=eq.events&data->event->>type=eq.NEWS_STORY_REVIEWED`), 'reviews');
       const ids = keep(((await r.json()) as { data: { event?: { review?: { storyId?: string } } } }[]).map((d) => d.data.event?.review?.storyId ?? '').filter(Boolean));
-      // sandbox only (live ids start live_); recordedAt is milliseconds, 13 digits until the year 2286, so comparing
+      // sandbox only (live ids start live_, and a live event carries ws); recordedAt is milliseconds, 13 digits until the year 2286, so comparing
       // the text compares the numbers
       const not = ids.length ? `&id=not.in.(${ids.map((x) => `"${x}"`).join(',')})` : '';
       const del = await ok(
-        await supa(env, `/rest/v1/docs?collection=eq.events&id=not.like.live_*&data->event->>type=in.(NEWS_SIGNAL,NEWS_ATTENTION)&data->event->>recordedAt=lt.${Math.floor(cutoff)}${not}`, { method: 'DELETE', headers: { prefer: 'return=minimal,count=exact' } }),
+        await supa(env, `/rest/v1/docs?collection=eq.events&id=not.like.live_*&data->event->>ws=is.null&data->event->>type=in.(NEWS_SIGNAL,NEWS_ATTENTION)&data->event->>recordedAt=lt.${Math.floor(cutoff)}${not}`, { method: 'DELETE', headers: { prefer: 'return=minimal,count=exact' } }),
         'news prune',
       );
       return Number((del.headers.get('content-range') ?? '').split('/')[1]) || 0;

@@ -82,11 +82,13 @@ export interface SupabaseRead {
 
 /** The part of a docs query that keeps only live documents, so a server that uses live events alone does not
  *  download the sandbox (simulator batches run to tens of MB; the worker read them every 15 minutes and threw them
- *  away). A live event document's id starts with `live_` (`eventDocId`, `workspacePath`); an archive is one
- *  shipment, and a live shipment's events all carry `ws: 'live'`. Callers still filter with `inWorkspace`, so this
- *  only narrows the download: `_` in LIKE matches any one character, a superset of the prefix. */
+ *  away). A live document is one whose id starts `live_` (`eventDocId`, `workspacePath`), or whose event, or first
+ *  event of a batch, carries `ws: 'live'`: some database functions (the portal's quote requests and answers) write
+ *  live events under other ids, and a batch is written from one workspace. An archive is one shipment, and a live
+ *  shipment's events all carry `ws: 'live'`. Callers still filter with `inWorkspace`, so this only narrows the
+ *  download. */
 export function liveOnly(collection: 'events' | 'archive'): string {
-  return collection === 'events' ? `&id=like.${LIVE_DOC}*` : '&data->events->0->>ws=eq.live';
+  return collection === 'events' ? `&or=(id.like.${LIVE_DOC}*,data->event->>ws.eq.live,data->events->0->>ws.eq.live)` : '&data->events->0->>ws=eq.live';
 }
 
 /** A team's event documents, read with the caller's own sign-in, so row-level security decides what they
