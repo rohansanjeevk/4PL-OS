@@ -13,6 +13,7 @@ import { distanceKm } from './sim';
 import { CLIENT, LOC, MODE_LABEL } from './ref';
 import { collectedTax, effectiveTaxPct, marketTax, type InvoiceTax, type MarketContext } from './taxmarkets';
 import { canSplit, collected, effectivePct, splitLines, type GstContext, type InvoiceGst } from './gst';
+import type { FamilyId } from './eventfamily';
 
 export type RateBasis = 'markup' | 'perShipment' | 'perKg' | 'perTeu' | 'perKm';
 export const BASIS_LABEL: Record<RateBasis, string> = {
@@ -92,6 +93,16 @@ export type BillingEvent =
   | { type: 'CLIENT_RATE_SET'; rate: ClientRate; removed?: boolean }
   | { type: 'CLIENT_INVOICE_DRAFTED'; invoice: ClientInvoice }
   | { type: 'CLIENT_INVOICE_DECIDED'; invoiceId: string; decision: 'approved' | 'void' };
+
+/** Security-pack family of each BillingEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const BILLING_EVENT_FAMILY: Record<BillingEvent['type'], FamilyId> = {
+  CLIENT_CREDIT_DRAFTED: 'billing',
+  CLIENT_CREDIT_DECIDED: 'billing',
+  CLIENT_RATE_SET: 'billing',
+  CLIENT_INVOICE_DRAFTED: 'billing',
+  CLIENT_INVOICE_DECIDED: 'billing',
+};
 
 export interface ClientInvoiceState extends ClientInvoice {
   status: 'draft' | 'approved' | 'void';

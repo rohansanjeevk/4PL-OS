@@ -19,6 +19,7 @@
 import type { KernelEvent, ShipmentState } from './types';
 import { STEPS, distances, pickDistance, type Day, type Step, type WhSetup } from './whtwin';
 import { forecastLane, weekStart, weeklyVolumes, WEEK, HISTORY_WEEKS } from './allocation';
+import type { FamilyId } from './eventfamily';
 
 const D = 864e5;
 export const ON_TASK = 0.85;
@@ -28,6 +29,14 @@ export const TYPICAL_RATES = { overtime: 260, agency: 340 }; // INR per person-h
 export type LabourEvent =
   | { type: 'LABOUR_PLANNED'; site: string; day: string; shift: string; people: Record<Step, number> }
   | { type: 'LABOUR_RATES_SET'; site: string; overtime: number; agency: number };
+
+/** Security-pack family of each LabourEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const LABOUR_EVENT_FAMILY: Record<LabourEvent['type'], FamilyId> = {
+  LABOUR_PLANNED: 'warehouse',
+  LABOUR_RATES_SET: 'warehouse',
+};
+
 export interface LabourState {
   planned: Map<string, Record<Step, number>>; // `${site}|${day}|${shift}`
   rates: Map<string, { overtime: number; agency: number }>;

@@ -4,6 +4,7 @@
 // WEBHOOK_PAUSED, written by the worker when a webhook keeps failing so the team's admins are told.
 import type { KernelEvent } from './types';
 import type { InboxItem } from './inbox';
+import type { FamilyId } from './eventfamily';
 
 export type HookKind = 'milestone' | 'eta' | 'exception' | 'pod';
 export const HOOK_KINDS: HookKind[] = ['milestone', 'eta', 'exception', 'pod'];
@@ -15,6 +16,12 @@ export const HOOK_KIND_WORDS: Record<HookKind, string> = {
 };
 
 export type WebhookEvent = { type: 'WEBHOOK_PAUSED'; webhookId: string; clientId: string; failures: number; reason: string };
+
+/** Security-pack family of each WebhookEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const WEBHOOK_EVENT_FAMILY: Record<WebhookEvent['type'], FamilyId> = {
+  WEBHOOK_PAUSED: 'people',
+};
 
 /** The same rule as public.valid_webhook_url: https, a host name (no address literal, local or internal name), port 443. */
 export function validWebhookUrl(url: string): boolean {

@@ -5,8 +5,9 @@ What 4PL OS stores, where, who processes it, how long it is kept, and what leave
 checked in each vendor's dashboard before this map is given to a customer.
 
 Every event type in the log, by family, with its writer role and whether the client portal reads it, is listed in
-`pack.md`, generated from the code (`src/kernel/securitypack.ts`); a unit test fails if a new event type, table or
-bucket is not mapped.
+`pack.md`, generated from the code (`src/kernel/securitypack.ts` composing each kernel module's `…_FAMILY` map;
+the committed copy is refreshed in docs/publish commits, not feature pull requests). The type check fails if a
+new event type has no family in its module, and a unit test fails if a new table or bucket is not mapped.
 
 ## Where the data lives
 

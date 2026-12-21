@@ -7,6 +7,7 @@
 // what makes the data learnable: a smart module can read today's network and predict tomorrow's delays.
 import { D, H } from './ids';
 import { LOC, PARTIES } from './ref';
+import type { FamilyId } from './eventfamily';
 
 export interface WorldOpts {
   seed: number;
@@ -44,6 +45,14 @@ export type WorldEvent =
   | { type: 'WORLD_EVENT'; overlay: Overlay }
   | { type: 'WORLD_EVENT_ENDED'; overlayId: string; endedAt: number }
   | { type: 'RADAR_RAISED'; exceptionId: string }; // the moment the radar first warned about a shipment: starts its SLA clock
+
+/** Security-pack family of each WorldEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const WORLD_EVENT_FAMILY: Record<WorldEvent['type'], FamilyId> = {
+  WORLD_EVENT: 'radar',
+  WORLD_EVENT_ENDED: 'radar',
+  RADAR_RAISED: 'radar',
+};
 
 const strInt = new Map<string, number>();
 const sid = (s: string) => {
