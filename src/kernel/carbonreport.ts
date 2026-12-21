@@ -81,10 +81,11 @@ export interface ClientReport {
   byLane: LaneRow[];
   byCarrier: CarrierRow[];
 }
-const delivered = (s: ShipmentState, clientId: string, from: number, to: number) => s.plan.clientId === clientId && !!s.actualDelivery && s.actualDelivery >= from && s.actualDelivery < to;
+/** `clientId` '' is the whole book: every client's shipments, or a shipper team's own freight (#502) */
+const delivered = (s: ShipmentState, clientId: string, from: number, to: number) => (!clientId || s.plan.clientId === clientId) && !!s.actualDelivery && s.actualDelivery >= from && s.actualDelivery < to;
 const perTkm = (e: Est, tkm: number): Est => (tkm ? { kg: +((e.kg * 1000) / tkm).toFixed(1), lo: +((e.lo * 1000) / tkm).toFixed(1), hi: +((e.hi * 1000) / tkm).toFixed(1) } : { kg: 0, lo: 0, hi: 0 });
 
-/** A client's emissions for the shipments delivered in [from, to), by mode, lane and carrier. */
+/** A client's emissions for the shipments delivered in [from, to), by mode, lane and carrier; '' for the whole book. */
 export function clientReport(ships: Iterable<ShipmentState>, clientId: string, from: number, to: number): ClientReport {
   const total = est();
   const methods = new Set<string>();

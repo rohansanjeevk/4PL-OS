@@ -62,6 +62,30 @@ const supported = fromClaudeDoc({ kind: 'INVOICE', fields: { hsCodes: { value: '
 ok('Claude can attach codes and values actually supported by their passages', !!supported.fields.hsCodes && !!supported.fields.value);
 ok('the rule reader does not turn an ambiguous dollar sign into USD', !readDocByRules('Invoice value: $100').fields.value && readDocByRules('Invoice value: US$100').fields.value?.value === 'USD 100.00');
 ok('the rule reader does not silently truncate an unsupported decimal', !readDocByRules('Invoice value: USD 100.123').fields.value);
+const longHs = readDocByRules('Commercial invoice\nHS codes: 84713010, 8471301010');
+ok('an unsupported longer HS code is not truncated or replaced by a partial list', !longHs.fields.hsCodes && !!longHs.unread?.some((x) => /HS codes.*unsupported/.test(x)));
+const oldDoc: Doc = { id: 'old-hs', name: 'old', sha256: 'old', ...longHs };
+const newDoc: Doc = { id: 'new-hs', name: 'new', sha256: 'new', ...readDocByRules('Commercial invoice\nHS code: 84713010') };
+const docEvents: any[] = [
+  { id: 'a', type: 'DOC_ATTACHED', shipmentId: 'S1', doc: oldDoc, actor: 'person', recordedAt: 1 },
+  { id: 'b', type: 'DOC_ATTACHED', shipmentId: 'S1', doc: newDoc, actor: 'person', recordedAt: 2 },
+  { id: 'c', type: 'DOC_HS_REVIEWED', shipmentId: 'S1', docId: oldDoc.id, replacementId: newDoc.id, reason: 'corrected-document', actor: 'person', source: 'manual', recordedAt: 3 },
+];
+const reviewedDocs = projectDocs([...docEvents].reverse()).docs.get('S1')!;
+ok('a valid human review projects after both attachments even if events arrive out of order', reviewedDocs.find((d) => d.id === oldDoc.id)?.hsReview?.replacementId === newDoc.id);
+const foreign = docEvents.map((e) => e.id === 'b' ? { ...e, shipmentId: 'S2' } : e);
+ok('a replacement from another shipment is ignored', !projectDocs(foreign).docs.get('S1')?.find((d) => d.id === oldDoc.id)?.hsReview);
+const forged = [{ ...docEvents[0], doc: { ...oldDoc, hsReview: { replacementId: newDoc.id, reason: 'corrected-document', by: 'fake', at: 1 } } }, docEvents[1]];
+ok('a review embedded in an attachment is not trusted', !projectDocs(forged).docs.get('S1')?.find((d) => d.id === oldDoc.id)?.hsReview);
+const automatic = docEvents.map((e) => e.id === 'c' ? { ...e, actor: 'system' } : e);
+ok('a system actor cannot make a human HS review', !projectDocs(automatic).docs.get('S1')?.find((d) => d.id === oldDoc.id)?.hsReview);
+const generated = docEvents.map((e) => e.id === 'c' ? { ...e, source: 'sim' } : e);
+ok('a generated event cannot stand in for a manual HS review', !projectDocs(generated).docs.get('S1')?.find((d) => d.id === oldDoc.id)?.hsReview);
+const tooEarly = docEvents.map((e) => e.id === 'c' ? { ...e, recordedAt: 0 } : e);
+ok('a review cannot predate either document', !projectDocs(tooEarly).docs.get('S1')?.find((d) => d.id === oldDoc.id)?.hsReview);
+const secondDoc: Doc = { ...newDoc, id: 'second-hs', name: 'second' };
+const laterReview = [{ id: 'd', type: 'DOC_ATTACHED', shipmentId: 'S1', doc: secondDoc, actor: 'person', recordedAt: 4 }, { id: 'e', type: 'DOC_HS_REVIEWED', shipmentId: 'S1', docId: oldDoc.id, replacementId: secondDoc.id, reason: 'wrong-document', actor: 'person', source: 'manual', recordedAt: 5 }];
+ok('the latest valid review wins', projectDocs([...laterReview, ...docEvents]).docs.get('S1')?.find((d) => d.id === oldDoc.id)?.hsReview?.replacementId === secondDoc.id);
 ok('a document with nothing readable says what it could not find', readDocByRules('Hello, see attached.').unread!.length === 3);
 
 // #480: a port or airport the OS does not know is flagged, not passed over

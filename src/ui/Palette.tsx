@@ -83,6 +83,16 @@ export const Palette = memo(function Palette({ onClose, onAsk, onMeaning }: { on
     it.run();
     onClose();
   };
+  // Enter pressed while the deferred search is still catching up is queued, not dropped:
+  // it runs the fresh top result once the search lands (dropping it read as a dead key,
+  // and flaked ask.spec under CI load when fill+Enter raced the deferred update)
+  const [pendingEnter, setPendingEnter] = useState(false);
+  useEffect(() => {
+    if (!pendingEnter || q !== deferredQ) return;
+    setPendingEnter(false);
+    go(items[i]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingEnter, q, deferredQ, items, i]);
 
   let lastGroup = '';
   return (
@@ -99,14 +109,14 @@ export const Palette = memo(function Palette({ onClose, onAsk, onMeaning }: { on
             } else if (e.key === 'ArrowUp') {
               e.preventDefault();
               setI((x) => Math.max(0, x - 1));
-            } else if (e.key === 'Enter') go(items[i]);
+            } else if (e.key === 'Enter') { if (q === deferredQ) go(items[i]); else setPendingEnter(true); } // never run a stale result; queue until fresh
             else if (e.key === 'Escape') onClose();
           }}
           placeholder="Shipment ref, container, AWB, PO, carrier, a command… or a question"
           className="h-11 w-full border-b border-line bg-transparent px-4 text-[16px] outline-none sm:text-[14px]"
           aria-label="Search"
         />
-        <ul className="scroll-y max-h-[52vh] py-1">
+        <ul className={cx("scroll-y max-h-[52vh] py-1", q !== deferredQ && "pointer-events-none opacity-70")} aria-busy={q !== deferredQ}>
           {items.map((it, idx) => {
             const head = it.group !== lastGroup ? it.group : null;
             lastGroup = it.group;

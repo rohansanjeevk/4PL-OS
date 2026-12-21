@@ -53,7 +53,7 @@ otherwise.
 | Lanes map | Network → Lanes map: a flat, zoomable map of every site in the catalogue and every lane shipments travel (ocean, air, road), sized by shipments, with the wider network optional in the sandbox. Pick a site to see it close up: its lanes in and out, its road legs and the shipments there now. The low-detail basemap (Natural Earth) ships with the app, so the map contacts no map service. A hexagon layer (H3) shows shipments now or open exceptions per area, loaded only when switched on |
 | Cargo sensors | Temperature, humidity, shock and door readings from trackers charted on the shipment against the allowed band, with excursions marked and raised as exceptions; limits set per client by admins or per shipment, and the readings beside a damage or shortage claim. Linking devices and ingest keys on screen are not built yet. In the sandbox, practice readings are marked as such |
 | Carton labels and piece counts | A QR label for every carton and pallet (A4 sheets or 100 x 150 mm), scanned at pickup and delivery by camera, photo or hand scanner; a short count raises an exception and goes into a claim's evidence |
-| Documents on the shipment | Bills of lading, invoices, packing lists and customs papers read by Claude or by rules, each field tied to its passage; exporter pack compares passages and suggests codes from the imported tariff for a person to check |
+| Documents on the shipment | Bills of lading, invoices, packing lists and customs papers read by Claude or by rules, each field tied to its passage; exporter pack compares passages and suggests codes from the imported tariff for a person to check; a reviewed replacement document can resolve an unread HS list without deleting the original |
 | Documents made from a shipment | A lorry receipt, delivery challan, shipping instructions and packing list printed on A4 from what the OS holds, with your company details; fields it does not hold are left blank and listed |
 | Daily briefing | At the top of the Tower: what changed since you last read it, what waits on your decision today and what the OS did on its own, for operations, account managers or admins, each figure opening its screen; worded by rules or by Claude, never with a figure that is not in the list |
 | Ask the OS | Questions in plain words answered from the log, with the shipments behind each answer |
@@ -109,6 +109,7 @@ otherwise.
 | Supplier risk | Each client's suppliers behind its tier 1 sites, entered by hand or pasted from a sheet, with the items that depend on each; a strike, fire, closure, flood or sanctions recorded at a supplier or a region lists the order lines and shipments at risk with days of cover from stock and raises an exception; items that depend on one supplier or one country. Loops in the map are refused |
 | Client handling instructions | Written once per client, site, lane or item and shown at the step they apply to; a person ticks each one, and missed instructions are counted |
 | Returns | Reverse flows with their own steps and SLAs, from request and authorisation to inspection and disposal; cost kept internal and the client's return charge billed once |
+| Brand returns | Returns for e-commerce brands, routed by the brand's own rules to a warehouse, repair or liquidation; carrier pickup booked by a person, check-in with photo references and a grade, and the refund or replacement message to the brand's own system held in an outbox (not sent); a lost or damaged return opens as a carrier claim |
 | Warehouse twin | A day at a site simulated minute by minute from receiving to loading: which step runs out first and when, with ranges, and what another shift, more people, fast movers near the dock or a peak day would change; and the site as an automated goods-to-person layout, drawn live in 3D with seeded hours: lines per hour, how busy each machine is, where the flow is held up and what is left waiting, each with its range, beside the staffed site (simulated, by openflow3d) |
 | Warehouse pace from scans | A site records a scan for each unit done at a warehouse step; the measured pace for each step (the median time between one person's consecutive scans, with its range and case count) sits beside the typical pace, and the warehouse twin uses it only once an admin adopts it. With too few scans the pace in use stays |
 | Slotting | Where each item should sit in a site's racks, from how often it is picked and what it is ordered with, with the walking saved; a person approves the re-slot |
@@ -133,6 +134,7 @@ otherwise.
 | Claims desk | Loss and damage claims against carriers, with Indian and international number grouping for amounts, evidence and separate notice and filing warnings sorted by the earliest outstanding deadline, including Indian road notice rules and clearly marked filing reminders; filing and notice are recorded separately |
 | Marketplace walls | A company that is already a 4PL's client on the platform is never offered to other providers: matched on the server by PAN or by a protected name, without saying which provider manages it, and each block is recorded for both sides |
 | Landed cost and duties | Freight, insurance, duty and tax per shipment and per unit; duty from the Indian customs tariff the team imports (Master data → Customs tariff), looked up at eight digits with the level used and the tariff's date shown, and exemption notifications applied only when the shipment claims them |
+| Landed cost comparison | Before an order: two to five ways of buying one item (supplier, origin, incoterm, lane) costed to your site: price, freight from contract rates, market rates, should-cost or a quote you enter, insurance and duty at stated rates, transit with its spread and the stock it ties up, with the cheapest landed option marked and every estimate labelled (Orders → Compare landed cost) |
 | Cost to serve | What each client, lane, mode and carrier really earns |
 | Trip planning | Orders → Trips: a client's road orders from one site on a day put on as few trucks as make sense, in stop order and on the right truck type, against one truck per order; a person approves each trip as a load, its 3D plan loads the last stop first, and the trip sheet prints; arrival times are estimates from the km on each class of road at admin-set truck speeds, rest stops, an optional night rest and city no-entry hours for the truck's size, each stop showing driving, stops and the wait apart |
 | Road network | Road km for trip planning, emissions, costs and the simulator from main roads (OpenStreetMap, shipped with the app and working offline): India now, with the US, Europe, China, Japan, Southeast Asia, the Gulf, Brazil, Canada, Mexico and Australia ready to build, choosing the route a driver would take; places off the network fall back to the straight line × 1.3, and the plan says which |
@@ -160,7 +162,8 @@ otherwise.
 | What explains it | Which of carrier, lane, ports, pick-up weekday, mode, order size and booking lead time explain on-time, transit or cost once the others are held fixed, each effect with its range, and a plain summary ("late more because of the port than the carrier") |
 | Prediction quality | How good the arrival estimates and the twin's ranges have been; every shipment in transit gets an 80% arrival range from adaptive conformal prediction, with its record shown. A learned arrival-time model is trained on the page from the log and shown beside the built-in one with its coverage, checked once on the newest deliveries; it replaces the built-in prediction only when the gain is real |
 | Opportunity finder and carrier scorecards | Where money or time is being lost, and how each carrier performs. A quarterly review pack for one carrier, to hand to them: on time with its range, transit spread by lane, exceptions, claims, invoice accuracy, tender acceptance, emissions intensity, their own rates against market and should-cost, and the actions agreed at earlier reviews carried forward until ticked. Prints on A4 or downloads as Excel, and never shows another carrier |
-| Emissions | Estimated CO2e per shipment and leg with the selected factor, version and assumptions. Admins can enter authorized GLEC defaults and carrier figures in Analytics → Emissions. Reporting on the ISO 14083 and GLEC structure, for clients and in tenders; a report per client with its range, intensity targets, what moving freight to another mode would save, a pathway to a client's target and an electric truck planner comparing charging stops, time, costs and carbon per road leg |
+| Emissions | Estimated CO2e per shipment and leg with the selected factor, version and assumptions. Admins can enter authorized GLEC defaults and carrier figures in Analytics → Emissions. Reporting on the ISO 14083 and GLEC structure, for clients and in tenders; a report per client with its range, intensity targets, what moving freight to another mode would save, a pathway to a client's target and an electric truck planner comparing charging stops, time, costs and carbon per road leg. A financial year's transport emissions for a listed customer's value chain questionnaire (BRSR), per client or for the whole book, as Excel or PDF, each figure with its range, method and data quality |
+| CBAM pack | For exporters to the EU: a goods line per export shipment (CN code, quantity, origin, producing installation) and the installation's emissions answer with method, period and source, assembled into a pack per importer for a quarter or year. Production emissions only, never transport; defaults marked and kept apart from actuals; nothing shown as verified unless the answer records who verified it and when |
 | Client report packs | A client's period on one page, created as a document a person shares |
 | What changed this week | Every measure checked across every client, lane, carrier and port each week; only changes too large to be chance are listed, ranked, with the shipments behind them |
 | Data quality | How far the figures can be trusted, per carrier, source and client: steps never reported, late messages, times out of order, shipments gone quiet; findings resting on poor data say so |
@@ -431,6 +434,13 @@ uses (`getSample()` and `sampleJson()` in `src/kernel/ai.ts`).
   price). The refusal fallback is sent only to models that have it, not Haiku. `GET /api/ai` lists the model per tier.
 - With the proxy off (any setting missing), `GET /api/ai` says so, and every feature uses its
   rule-based fallback.
+- Client portal users ask about their own shipments at `/api/portal-ask` (#417). The server builds the facts from
+  the client's own copy of the log, read with their sign-in, so no carrier, note or money reaches the prompt. A
+  question about prices or another client is refused, and an answer that names money, another client or a
+  shipment outside the facts is replaced by the rule-based answer. Budgets are per client user
+  (`AI_PORTAL_USER_DAILY_USD`, default $0.50) and per client (`AI_PORTAL_CLIENT_DAILY_USD`, default $2); calls
+  are logged in `ai_calls` with the client. Without the Claude key the rules answer. A question the data cannot
+  answer can be passed to the account manager: at most ten a day per person, shown in the team's bell.
 
 Switching it on (owner, after #8's hosted project exists): in Cloudflare, open Workers & Pages, then
 `4pl-os`, then Settings, then Variables and secrets. For the **Production** environment only (pull
@@ -444,6 +454,7 @@ request previews must stay off), add:
 | `SUPABASE_PUBLISHABLE_KEY` | text | the publishable (anon) key |
 | `AI_DAILY_BUDGET_USD` | text | optional, default `5` |
 | `AI_MODEL_SIMPLE`, `AI_MODEL_DEEP` | text | optional, for example `claude-haiku-5-5`; default `AI_MODEL` |
+| `AI_PORTAL_USER_DAILY_USD`, `AI_PORTAL_CLIENT_DAILY_USD` | text | optional, defaults `0.5` and `2` |
 
 The next deploy of `main` picks them up. The tests run the proxy against a stub of the Claude API
 (`pnpm test:backend`), so they spend nothing.
@@ -671,6 +682,44 @@ portal, tracking links or anything else a client sees (the portal reads an allow
   never above 900). Without the key the scan is off and the run's reply says so. Then `pnpm deploy:worker`.
 - **Trying it locally** with your own Google sign-in (writes nothing):
   `GDELT_TOKEN="$(gcloud auth print-access-token)" GDELT_PROJECT="$(gcloud config get-value project)" pnpm check gdeltlive`.
+
+## Ask the OS from an AI assistant (MCP connector)
+
+The standalone app is also a remote MCP server at `/api/mcp` (#23; `server/mcp`, a Cloudflare Pages function), so a
+signed-in person can ask Claude or another assistant about shipments without opening the app. Read-only tools:
+
+- `find_shipment`: by reference, id, purchase order, place or client name.
+- `list_exceptions`: open and acknowledged exceptions, most severe first (team members only).
+- `forecast_delivery`: expected against planned delivery for one shipment, stated as a forecast.
+- `client_week`: a client's last seven days by the app's own measures, with their ranges, and what is in transit.
+
+Each call is read with the person's own Supabase access token, so row-level security applies. A client portal user
+gets their own client's copy only, with no exceptions. Only the live workspace is read, and no answer includes prices,
+costs or margin. A person on more than one team passes `team`.
+
+Contributors and admins can also act (#412), through the same events a click writes, saved with their own token so
+the database's rules apply too:
+
+- `acknowledge_exception`, `assign_exception` (to "me" or a team member), `comment_on_exception`.
+- `propose_ops_plan`: the ops room, by its rules and without Claude, for the disruption behind a shipment. Moves are
+  ordered without a person only where an admin's limits and earned autonomy allow, exactly as in the app; every other
+  move, and every client notice, waits for a person.
+
+Viewers and client users are refused. Every acting call is logged as `AGENT_CALL`, with actor `agent:<user id>`, the
+tool, its arguments and what came of it.
+
+Sign-in uses Supabase Auth's OAuth 2.1 server (in beta, on every plan). An unsigned request gets `401` pointing to
+`/.well-known/oauth-protected-resource`, which names the project's `/auth/v1` as where to sign in. Switching it on is
+the owner's, in the Supabase dashboard:
+
+1. Authentication → OAuth Server: enable the OAuth 2.1 server, turn on dynamic client registration, and set the
+   authorization path to `/oauth-consent.html`. The Site URL (Authentication → URL Configuration) must be the app's
+   address.
+2. In the assistant, add a custom connector with the address `https://<the app>/api/mcp`.
+
+The consent page (`oauth-consent.html`) shows which assistant is asking and sends the person back after they approve
+or deny. They must be signed in to the app in the same browser. Until the OAuth server is on, a client that can
+send a header (Claude Code, for example) can use a person's own access token.
 
 ## Analytics feed for BI tools
 
