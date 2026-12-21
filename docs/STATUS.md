@@ -29,6 +29,8 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #623 (Codex): claim filing and carrier notice now project separately; notice may be recorded after filing and does not change Filed status. No new event or KernelApi change.
+
 - **Worker egress (2026-12-21)**: servers that use only live events read docs through `liveOnly(collection)` (`server/read/live.ts`). Keep live event documents under ids starting `live_` (`eventDocId`, `workspacePath`), or the worker will not see them. Sandbox `NEWS_SIGNAL` and `NEWS_ATTENTION` documents older than 14 days are deleted by the worker (`NEWS_KEEP_DAYS`), except those behind a reviewed story.
 
 - #501 (Codex): `metrics.tenderHistory` gives per-lane completed leg counts over 12 full UTC months; `rfq.tenderCalendar` selects recorded rate cards ending in 90 days. No events or KernelApi changes.

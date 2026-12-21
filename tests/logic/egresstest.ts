@@ -21,13 +21,13 @@ const stub = (answer: (url: string, method: string) => Response) => {
 };
 
 // the reads
-ok('events: live documents only', liveOnly('events') === '&id=like.live_*', liveOnly('events'));
+ok('events: live documents only, by id or by the events in them', liveOnly('events') === '&or=(id.like.live_*,data->event->>ws.eq.live,data->events->0->>ws.eq.live)', liveOnly('events'));
 ok('archive: live shipments only', liveOnly('archive') === '&data->events->0->>ws=eq.live', liveOnly('archive'));
 stub(() => new Response('[]', { status: 200 }));
 await restStore(env).docs('team', 'events');
 await restStore(env).docs('team', 'archive');
 globalThis.fetch = real;
-ok('the worker asks for live event documents', /collection=eq\.events&id=like\.live_\*/.test(calls[0].url), calls[0].url);
+ok('the worker asks for live event documents', calls[0].url.includes(`collection=eq.events${liveOnly('events')}`), calls[0].url);
 ok('and only their id and data', /select=id,data&/.test(calls[0].url));
 ok('the worker asks for live archives', /collection=eq\.archive&data->events->0->>ws=eq\.live/.test(calls[1].url), calls[1].url);
 
@@ -49,7 +49,7 @@ const n = await restStore(env).pruneNews!(cutoff, newsKept);
 globalThis.fetch = real;
 const del = calls.find((c) => c.method === 'DELETE');
 ok('the prune reports how many went', n === 31, String(n));
-ok('it deletes from the sandbox only', !!del && /id=not\.like\.live_\*/.test(del.url), del?.url);
+ok('it deletes from the sandbox only', !!del && /id=not\.like\.live_\*&data->event->>ws=is\.null/.test(del.url), del?.url);
 ok('only GDELT signals and attention', !!del && /data->event->>type=in\.\(NEWS_SIGNAL,NEWS_ATTENTION\)/.test(del.url));
 ok('only before the cutoff', !!del && del.url.includes(`recordedAt=lt.${cutoff}`));
 ok('a reviewed story is kept', !!del && del.url.includes(`id=not.in.("${evtId('gdelt', 'article', '9')}")`), del?.url);
