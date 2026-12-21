@@ -2,12 +2,19 @@ import { RolePreviewChip } from "./RolePanel";
 import { ActingAloneBanner, ActingAloneChip } from "./ActingAlone";
 import React, {
   createContext,
+  memo,
+  useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
-import { useKernel } from "@/kernel/kernel";
+import {
+  useKernelActions,
+  useKernelClock,
+  useKernelData,
+} from "@/kernel/kernel";
 import { getSample } from "@/kernel/ai";
 import { useEvolution } from "@/kernel/evolution";
 import { cx, Kbd, useDialog } from "./bits";
@@ -43,7 +50,7 @@ import { Palette } from "./Palette";
 import { InboxBell } from "./InboxBell";
 import { requestPlan } from "@/kernel/inbox";
 import { isBreached } from "@/kernel/rules";
-import { shown } from "@/kernel/teamkind";
+import { shown, type TeamKind } from "@/kernel/teamkind";
 import { groupedCount } from "@/kernel/excgroups";
 
 export type Route =
@@ -272,10 +279,16 @@ const fromHash = (): Route => {
 };
 
 export function Shell() {
-  const k = useKernel();
+  // data, commands and clock separately (#675): the rail and header below are memoised on the
+  // counts and flags they actually show, so a clock tick or a selection click does not redraw them
+  const k = useKernelData();
+  const actions = useKernelActions();
+  const now = useKernelClock();
   const [asked, setRoute] = useState<Route>(fromHash);
   // a screen this kind of team does not have (#494) opens the tower instead, whichever way it was asked for
   const route: Route = shown(k.teamKind, asked) ? asked : "tower";
+  const kindRef = useRef(k.teamKind);
+  kindRef.current = k.teamKind;
   const [selected, setSelected] = useState<string | null>(null);
   const [palette, setPalette] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);
@@ -289,7 +302,7 @@ export function Shell() {
       return null;
     }
   });
-  const openLesson = (id: string | null) => {
+  const openLesson = useCallback((id: string | null) => {
     setLesson(id);
     if (id) setDemo(false);
     try {
@@ -298,7 +311,7 @@ export function Shell() {
     } catch {
       /* storage unavailable */
     }
-  };
+  }, []);
   const [creating, setCreating] = useState(false);
   const [help, setHelp] = useState(false);
   const [shipFilter, setShipFilter] = useState<UiApi["shipFilter"]>({});
@@ -306,15 +319,15 @@ export function Shell() {
   const [radarSel, setRadarSel] = useState<string | null>(null);
   const gPending = useRef(0);
 
-  const go = (r: Route) => {
-    if (!shown(k.teamKind, r)) r = "tower";
+  const go = useCallback((r: Route) => {
+    if (!shown(kindRef.current, r)) r = "tower";
     setRoute(r);
     try {
       history.replaceState(null, "", `#${r}`);
     } catch {
       location.hash = r;
     }
-  };
+  }, []);
 
   useEffect(() => {
     const onHash = () => setRoute(fromHash());
@@ -355,7 +368,7 @@ export function Shell() {
         return;
       }
       if (Date.now() - gPending.current < 900) {
-        const n = NAV.find((x) => x.key === e.key && shown(k.teamKind, x.r));
+        const n = NAV.find((x) => x.key === e.key && shown(kindRef.current, x.r));
         if (n) {
           go(n.r);
           gPending.current = 0;
@@ -364,7 +377,7 @@ export function Shell() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [help, k.teamKind]);
+  }, [help, go]);
 
   // the badge counts rows in the Exceptions list: one radar warning counts once (#510)
   const openCount = groupedCount(
@@ -372,7 +385,7 @@ export function Shell() {
       (x) => x.state === "open" || x.state === "acknowledged",
     ),
   );
-  const breached = k.exceptions.filter((x) => isBreached(x, k.now)).length;
+  const breached = k.exceptions.filter((x) => isBreached(x, now)).length;
   const ev = useEvolution();
   const evoPending = [...k.evo.modules.values()].filter(
     (m) => m.status === "proposed" && m.passed,
@@ -395,269 +408,102 @@ export function Shell() {
   ).length;
   const stagePending = k.staging.filter((x) => x.status === "pending").length;
 
-  const ui: UiApi = {
-    route,
-    go,
-    selected,
-    select: setSelected,
-    openPalette: () => setPalette(true),
-    shipFilter,
-    setShipFilter,
-    excSel,
-    setExcSel,
-    radarSel,
-    setRadarSel,
-    newShipment: () => setCreating(true),
-    lesson,
-    openLesson,
-    openTour: (id: string) => {
+  const openPalette = useCallback(() => setPalette(true), []);
+  const closePalette = useCallback(() => setPalette(false), []);
+  const onAsk = useCallback((q: string) => setAsking(q), []);
+  const onMeaning = useCallback((q: string) => setSeeking(q), []);
+  const closeHelp = useCallback(() => setHelp(false), []);
+  const showHelp = useCallback(() => setHelp(true), []);
+  const newShipment = useCallback(() => setCreating(true), []);
+  const openTour = useCallback(
+    (id: string) => {
       setDemoTour(`${id}@${Date.now()}`);
       setDemo(true);
       openLesson(null);
     },
-  };
+    [openLesson],
+  );
+  const onWorkspace = useCallback(
+    (w: "live" | "sandbox") => {
+      if (w === k.workspace) return;
+      setDemo(false);
+      setSelected(null);
+      actions.setWorkspace(w);
+    },
+    [k.workspace, actions],
+  );
+  const onDemo = useCallback(() => {
+    setDemoTour(undefined);
+    setDemo(true);
+  }, []);
+  const onOpenPlan = useCallback(
+    (id: string) => {
+      if (k.workspace !== "live") actions.setWorkspace("live");
+      requestPlan(id);
+      go("ops");
+    },
+    [k.workspace, actions, go],
+  );
+  // one identity until a field actually changes, so screens keyed on `ui` do not re-subscribe
+  // their keyboard handlers on every Shell render (#675)
+  const ui = useMemo<UiApi>(
+    () => ({
+      route,
+      go,
+      selected,
+      select: setSelected,
+      openPalette,
+      shipFilter,
+      setShipFilter,
+      excSel,
+      setExcSel,
+      radarSel,
+      setRadarSel,
+      newShipment,
+      lesson,
+      openLesson,
+      openTour,
+    }),
+    [route, go, selected, openPalette, shipFilter, excSel, radarSel, newShipment, lesson, openLesson, openTour],
+  );
 
   return (
     <UiCtx.Provider value={ui}>
       <div className="flex h-full">
-        {/* app rail */}
-        <nav
-          className="flex w-[64px] shrink-0 flex-col items-stretch overflow-y-auto bg-rail py-2 text-railink sm:w-[76px]"
-          style={{ scrollbarWidth: "none" }}
-          aria-label="Apps"
-        >
-          <div className="mb-3 px-2 pt-1 text-center">
-            <div className="mono text-[13px] font-semibold tracking-tight text-white">
-              4PL
-            </div>
-            <div className="text-[10px] text-[#8b8a85]">OS</div>
-          </div>
-          {NAV.filter((n) => shown(k.teamKind, n.r)).map((n) => (
-            <button
-              key={n.r}
-              onClick={() => go(n.r)}
-              title={
-                n.slice
-                  ? `${n.label} — arrives in slice ${n.slice}`
-                  : `${n.label} (g ${n.key})`
-              }
-              className={cx(
-                "relative mx-1.5 mb-0.5 flex flex-col items-center gap-1 rounded-[5px] shrink-0 py-1.5 text-[10.5px]",
-                route === n.r
-                  ? "bg-[#2a2d32] text-white"
-                  : "hover:bg-[#202327]",
-                !!n.slice && "opacity-45",
-              )}
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.3"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden
-              >
-                {n.icon}
-              </svg>
-              {n.label}
-              {n.r === "mywork" && myOpen + handoversNew > 0 && (
-                <span
-                  className={cx(
-                    "tnum absolute right-1.5 top-1 rounded-[3px] px-1 text-[10px] font-semibold text-white",
-                    handoversNew ? "bg-amber" : "bg-[#3a3d42]",
-                  )}
-                  title={
-                    handoversNew ? "A handover is waiting for you" : undefined
-                  }
-                >
-                  {myOpen || handoversNew}
-                </span>
-              )}
-              {n.r === "radar" && radarN > 0 && (
-                <span
-                  className={cx(
-                    "tnum absolute right-1.5 top-1 rounded-[3px] px-1 text-[10px] font-semibold text-white",
-                    radarCrit ? "bg-red" : "bg-[#3a3d42]",
-                  )}
-                >
-                  {radarN}
-                </span>
-              )}
-              {n.r === "ops" && plansWaiting > 0 && (
-                <span className="tnum absolute right-1.5 top-1 rounded-[3px] bg-ai px-1 text-[10px] font-semibold text-white">
-                  {plansWaiting}
-                </span>
-              )}
-              {n.r === "evolution" && evoPending > 0 && (
-                <span className="tnum absolute right-1.5 top-1 rounded-[3px] bg-ai px-1 text-[10px] font-semibold text-white">
-                  {evoPending}
-                </span>
-              )}
-              {n.r === "evolution" && ev.autonomous && (
-                <span
-                  className="absolute left-2 top-1.5 h-1.5 w-1.5 animate-pulse rounded-full bg-ai"
-                  title="Autonomous evolution is on"
-                />
-              )}
-              {n.r === "intake" && stagePending > 0 && (
-                <span className="tnum absolute right-1.5 top-1 rounded-[3px] bg-ai px-1 text-[10px] font-semibold text-white">
-                  {stagePending}
-                </span>
-              )}
-              {n.r === "exceptions" && openCount > 0 && (
-                <span
-                  className={cx(
-                    "tnum absolute right-1.5 top-1 rounded-[3px] px-1 text-[10px] font-semibold",
-                    breached ? "bg-red text-white" : "bg-[#3a3d42] text-white",
-                  )}
-                >
-                  {openCount}
-                </span>
-              )}
-            </button>
-          ))}
-          <div className="mt-auto px-2 pb-1 text-center">
-            <button
-              onClick={() => setHelp(true)}
-              className="text-[10.5px] text-[#8b8a85] hover:text-white"
-              title="Keyboard shortcuts (?)"
-            >
-              Keys ?
-            </button>
-          </div>
-        </nav>
+        <NavRail
+          teamKind={k.teamKind}
+          route={route}
+          go={go}
+          onHelp={showHelp}
+          myOpen={myOpen}
+          handoversNew={handoversNew}
+          radarN={radarN}
+          radarCrit={radarCrit}
+          plansWaiting={plansWaiting}
+          evoPending={evoPending}
+          evoAutonomous={ev.autonomous}
+          stagePending={stagePending}
+          openCount={openCount}
+          breached={breached}
+        />
 
         <div className="flex min-w-0 flex-1 flex-col">
-          {/* top bar */}
-          <header className="flex h-11 shrink-0 items-center gap-3 border-b border-line bg-panel px-3">
-            <button
-              onClick={() => setPalette(true)}
-              className="flex h-7 w-full max-w-[460px] items-center gap-2 rounded-[4px] border border-line bg-raise px-2.5 text-left text-muted hover:border-faint"
-            >
-              <svg
-                width="13"
-                height="13"
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                aria-hidden
-              >
-                <circle cx="7" cy="7" r="4.5" />
-                <path d="m10.5 10.5 3 3" />
-              </svg>
-              <span className="flex-1 truncate">
-                Find a shipment, run a command, or ask a question
-              </span>
-              <Kbd>⌘K</Kbd>
-            </button>
-            <div className="ml-auto flex items-center gap-3 whitespace-nowrap text-[12px]">
-              <div
-                className="flex h-7 items-center overflow-hidden rounded-[4px] border border-line text-[12.5px]"
-                role="group"
-                aria-label="Workspace"
-              >
-                {(["live", "sandbox"] as const).map((w) => (
-                  <button
-                    key={w}
-                    onClick={() => {
-                      if (w === k.workspace) return;
-                      setDemo(false);
-                      setSelected(null);
-                      k.setWorkspace(w);
-                    }}
-                    aria-pressed={k.workspace === w}
-                    title={
-                      w === "live"
-                        ? "Live: your real shipments. The simulator is off and nothing simulated is shown."
-                        : "Sandbox: simulated shipments for practice and demos. Kept apart from live work."
-                    }
-                    className={cx(
-                      "flex h-full items-center gap-1.5 px-2.5",
-                      k.workspace === w
-                        ? w === "live"
-                          ? "bg-okbg font-semibold text-ok"
-                          : "bg-amberbg font-semibold text-amber"
-                        : "text-muted hover:bg-hover",
-                    )}
-                  >
-                    {k.workspace === w && (
-                      <span
-                        className={cx(
-                          "h-1.5 w-1.5 rounded-full",
-                          w === "live" ? "bg-ok" : "bg-amber",
-                        )}
-                      />
-                    )}
-                    {w === "live" ? "Live" : "Sandbox"}
-                  </button>
-                ))}
-              </div>
-              {k.workspace === "sandbox" && (
-                <select
-                  aria-label="Practise as"
-                  value={k.teamKind}
-                  onChange={(e) => k.setPracticeKind(e.target.value === "shipper" ? "shipper" : "4pl")}
-                  className="h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]"
-                  title="Practise the sandbox as a 4PL running freight for clients, or as a shipper buying freight for itself (#494). Simulated either way."
-                >
-                  <option value="4pl">Practise as a 4PL</option>
-                  <option value="shipper">Practise as a shipper</option>
-                </select>
-              )}
-              {!demo && k.status === "ready" && k.workspace === "sandbox" && (
-                <button
-                  onClick={() => (setDemoTour(undefined), setDemo(true))}
-                  className="h-7 rounded-[4px] bg-aibg px-2.5 text-[12.5px] font-medium text-ai hover:opacity-90"
-                  title="Tours through every part of the OS, starting with a ten-step story"
-                >
-                  Guided demo
-                </button>
-              )}
-              {k.status === "ready" && (
-                <button
-                  onClick={() => go("academy")}
-                  aria-pressed={route === "academy"}
-                  className={cx(
-                    "h-7 rounded-[4px] border px-2.5 text-[12.5px] font-medium",
-                    route === "academy"
-                      ? "border-transparent bg-aibg text-ai"
-                      : "border-line hover:bg-hover",
-                  )}
-                  title="Hands-on lessons on simulated data, with progress and badges"
-                >
-                  Academy
-                </button>
-              )}
-              {k.status === "ready" && <ActingAloneChip go={go} />}
-              <RolePreviewChip />
-              {k.pendingWrites > 0 && (
-                <span className="tnum text-muted">
-                  Saving {k.pendingWrites}…
-                </span>
-              )}
-              <SyncBadge />
-              <InboxBell
-                onOpenPlan={(id) => {
-                  if (k.workspace !== "live") k.setWorkspace("live");
-                  requestPlan(id);
-                  go("ops");
-                }}
-              />
-              {k.signOut && (
-                <button
-                  onClick={() => void k.signOut!()}
-                  className="text-muted hover:text-ink"
-                  title={`Signed in as ${k.nameOf(k.me)}`}
-                >
-                  Sign out
-                </button>
-              )}
-            </div>
-          </header>
+          <TopBar
+            teamKind={k.teamKind}
+            onPracticeKind={actions.setPracticeKind}
+            route={route}
+            go={go}
+            demo={demo}
+            workspace={k.workspace}
+            status={k.status}
+            pendingWrites={k.pendingWrites}
+            signOut={k.signOut}
+            signOutTitle={`Signed in as ${k.nameOf(k.me)}`}
+            onPalette={openPalette}
+            onWorkspace={onWorkspace}
+            onDemo={onDemo}
+            onOpenPlan={onOpenPlan}
+          />
           <PreviewBanner />
           {k.status === "ready" && <ActingAloneBanner go={go} />}
           {demo && (
@@ -751,11 +597,7 @@ export function Shell() {
         </div>
       </div>
       {palette && (
-        <Palette
-          onClose={() => setPalette(false)}
-          onAsk={(q) => setAsking(q)}
-          onMeaning={(q) => setSeeking(q)}
-        />
+        <Palette onClose={closePalette} onAsk={onAsk} onMeaning={onMeaning} />
       )}
       {asking != null && (
         <Later>
@@ -779,16 +621,315 @@ export function Shell() {
           />
         </Later>
       )}
-      {help && <Help onClose={() => setHelp(false)} />}
+      {help && <Help onClose={closeHelp} />}
     </UiCtx.Provider>
   );
 }
 
+
+/** The app rail. Memoised on the route and the badge counts, so it redraws only when one of
+ *  those changes, not on every clock tick or selection click (#675). */
+const NavRail = memo(function NavRail({
+  teamKind,
+  route,
+  go,
+  onHelp,
+  myOpen,
+  handoversNew,
+  radarN,
+  radarCrit,
+  plansWaiting,
+  evoPending,
+  evoAutonomous,
+  stagePending,
+  openCount,
+  breached,
+}: {
+  teamKind: TeamKind;
+  route: Route;
+  go: (r: Route) => void;
+  onHelp: () => void;
+  myOpen: number;
+  handoversNew: number;
+  radarN: number;
+  radarCrit: boolean;
+  plansWaiting: number;
+  evoPending: number;
+  evoAutonomous: boolean;
+  stagePending: number;
+  openCount: number;
+  breached: number;
+}) {
+  return (
+    <nav
+      className="flex w-[64px] shrink-0 flex-col items-stretch overflow-y-auto bg-rail py-2 text-railink sm:w-[76px]"
+      style={{ scrollbarWidth: "none" }}
+      aria-label="Apps"
+    >
+      <div className="mb-3 px-2 pt-1 text-center">
+        <div className="mono text-[13px] font-semibold tracking-tight text-white">
+          4PL
+        </div>
+        <div className="text-[10px] text-[#8b8a85]">OS</div>
+      </div>
+      {NAV.filter((n) => shown(teamKind, n.r)).map((n) => (
+        <button
+          key={n.r}
+          onClick={() => go(n.r)}
+          title={
+            n.slice
+              ? `${n.label} — arrives in slice ${n.slice}`
+              : `${n.label} (g ${n.key})`
+          }
+          className={cx(
+            "relative mx-1.5 mb-0.5 flex flex-col items-center gap-1 rounded-[5px] shrink-0 py-1.5 text-[10.5px]",
+            route === n.r
+              ? "bg-[#2a2d32] text-white"
+              : "hover:bg-[#202327]",
+            !!n.slice && "opacity-45",
+          )}
+        >
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+          >
+            {n.icon}
+          </svg>
+          {n.label}
+          {n.r === "mywork" && myOpen + handoversNew > 0 && (
+            <span
+              className={cx(
+                "tnum absolute right-1.5 top-1 rounded-[3px] px-1 text-[10px] font-semibold text-white",
+                handoversNew ? "bg-amber" : "bg-[#3a3d42]",
+              )}
+              title={
+                handoversNew ? "A handover is waiting for you" : undefined
+              }
+            >
+              {myOpen || handoversNew}
+            </span>
+          )}
+          {n.r === "radar" && radarN > 0 && (
+            <span
+              className={cx(
+                "tnum absolute right-1.5 top-1 rounded-[3px] px-1 text-[10px] font-semibold text-white",
+                radarCrit ? "bg-red" : "bg-[#3a3d42]",
+              )}
+            >
+              {radarN}
+            </span>
+          )}
+          {n.r === "ops" && plansWaiting > 0 && (
+            <span className="tnum absolute right-1.5 top-1 rounded-[3px] bg-ai px-1 text-[10px] font-semibold text-white">
+              {plansWaiting}
+            </span>
+          )}
+          {n.r === "evolution" && evoPending > 0 && (
+            <span className="tnum absolute right-1.5 top-1 rounded-[3px] bg-ai px-1 text-[10px] font-semibold text-white">
+              {evoPending}
+            </span>
+          )}
+          {n.r === "evolution" && evoAutonomous && (
+            <span
+              className="absolute left-2 top-1.5 h-1.5 w-1.5 animate-pulse rounded-full bg-ai"
+              title="Autonomous evolution is on"
+            />
+          )}
+          {n.r === "intake" && stagePending > 0 && (
+            <span className="tnum absolute right-1.5 top-1 rounded-[3px] bg-ai px-1 text-[10px] font-semibold text-white">
+              {stagePending}
+            </span>
+          )}
+          {n.r === "exceptions" && openCount > 0 && (
+            <span
+              className={cx(
+                "tnum absolute right-1.5 top-1 rounded-[3px] px-1 text-[10px] font-semibold",
+                breached ? "bg-red text-white" : "bg-[#3a3d42] text-white",
+              )}
+            >
+              {openCount}
+            </span>
+          )}
+        </button>
+      ))}
+      <div className="mt-auto px-2 pb-1 text-center">
+        <button
+          onClick={onHelp}
+          className="text-[10.5px] text-[#8b8a85] hover:text-white"
+          title="Keyboard shortcuts (?)"
+        >
+          Keys ?
+        </button>
+      </div>
+    </nav>
+  );
+});
+
+
+/** The top bar: search, workspace switch and status. Memoised like the rail; the chips inside
+ *  it read the kernel themselves and still update when their own data does (#675). */
+const TopBar = memo(function TopBar({
+  teamKind,
+  onPracticeKind,
+  route,
+  go,
+  demo,
+  workspace,
+  status,
+  pendingWrites,
+  signOut,
+  signOutTitle,
+  onPalette,
+  onWorkspace,
+  onDemo,
+  onOpenPlan,
+}: {
+  teamKind: TeamKind;
+  onPracticeKind: (k: TeamKind) => void;
+  route: Route;
+  go: (r: Route) => void;
+  demo: boolean;
+  workspace: "live" | "sandbox";
+  status: "connecting" | "ready" | "error";
+  pendingWrites: number;
+  signOut?: () => Promise<void>;
+  signOutTitle: string;
+  onPalette: () => void;
+  onWorkspace: (w: "live" | "sandbox") => void;
+  onDemo: () => void;
+  onOpenPlan: (id: string) => void;
+}) {
+  return (
+    <header className="flex h-11 shrink-0 items-center gap-3 border-b border-line bg-panel px-3">
+      <button
+        onClick={onPalette}
+        className="flex h-7 w-full max-w-[460px] items-center gap-2 rounded-[4px] border border-line bg-raise px-2.5 text-left text-muted hover:border-faint"
+      >
+        <svg
+          width="13"
+          height="13"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          aria-hidden
+        >
+          <circle cx="7" cy="7" r="4.5" />
+          <path d="m10.5 10.5 3 3" />
+        </svg>
+        <span className="flex-1 truncate">
+          Find a shipment, run a command, or ask a question
+        </span>
+        <Kbd>⌘K</Kbd>
+      </button>
+      <div className="ml-auto flex items-center gap-3 whitespace-nowrap text-[12px]">
+        <div
+          className="flex h-7 items-center overflow-hidden rounded-[4px] border border-line text-[12.5px]"
+          role="group"
+          aria-label="Workspace"
+        >
+          {(["live", "sandbox"] as const).map((w) => (
+            <button
+              key={w}
+              onClick={() => onWorkspace(w)}
+              aria-pressed={workspace === w}
+              title={
+                w === "live"
+                  ? "Live: your real shipments. The simulator is off and nothing simulated is shown."
+                  : "Sandbox: simulated shipments for practice and demos. Kept apart from live work."
+              }
+              className={cx(
+                "flex h-full items-center gap-1.5 px-2.5",
+                workspace === w
+                  ? w === "live"
+                    ? "bg-okbg font-semibold text-ok"
+                    : "bg-amberbg font-semibold text-amber"
+                  : "text-muted hover:bg-hover",
+              )}
+            >
+              {workspace === w && (
+                <span
+                  className={cx(
+                    "h-1.5 w-1.5 rounded-full",
+                    w === "live" ? "bg-ok" : "bg-amber",
+                  )}
+                />
+              )}
+              {w === "live" ? "Live" : "Sandbox"}
+            </button>
+          ))}
+        </div>
+        {workspace === "sandbox" && (
+          <select
+            aria-label="Practise as"
+            value={teamKind}
+            onChange={(e) => onPracticeKind(e.target.value === "shipper" ? "shipper" : "4pl")}
+            className="h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]"
+            title="Practise the sandbox as a 4PL running freight for clients, or as a shipper buying freight for itself (#494). Simulated either way."
+          >
+            <option value="4pl">Practise as a 4PL</option>
+            <option value="shipper">Practise as a shipper</option>
+          </select>
+        )}
+        {!demo && status === "ready" && workspace === "sandbox" && (
+          <button
+            onClick={onDemo}
+            className="h-7 rounded-[4px] bg-aibg px-2.5 text-[12.5px] font-medium text-ai hover:opacity-90"
+            title="Tours through every part of the OS, starting with a ten-step story"
+          >
+            Guided demo
+          </button>
+        )}
+        {status === "ready" && (
+          <button
+            onClick={() => go("academy")}
+            aria-pressed={route === "academy"}
+            className={cx(
+              "h-7 rounded-[4px] border px-2.5 text-[12.5px] font-medium",
+              route === "academy"
+                ? "border-transparent bg-aibg text-ai"
+                : "border-line hover:bg-hover",
+            )}
+            title="Hands-on lessons on simulated data, with progress and badges"
+          >
+            Academy
+          </button>
+        )}
+        {status === "ready" && <ActingAloneChip go={go} />}
+        <RolePreviewChip />
+        {pendingWrites > 0 && (
+          <span className="tnum text-muted">
+            Saving {pendingWrites}…
+          </span>
+        )}
+        <SyncBadge />
+        <InboxBell onOpenPlan={onOpenPlan} />
+        {signOut && (
+          <button
+            onClick={() => void signOut()}
+            className="text-muted hover:text-ink"
+            title={signOutTitle}
+          >
+            Sign out
+          </button>
+        )}
+      </div>
+    </header>
+  );
+});
+
 // A preview deployment (scripts/mark-preview.mjs) says so on every screen: it is not the published artifact.
 /** Shown on builds deployed from the repository (scripts/mark-preview.mjs), never in the artifact. It says
  *  what this build actually does: where data is kept and whether Claude is connected. */
-function PreviewBanner() {
-  const k = useKernel();
+const PreviewBanner = memo(function PreviewBanner() {
+  const k = useKernelData();
   const [ai, setAi] = useState<boolean | null>(null);
   const d = (window as { __DEPLOY?: { label?: string; commit?: string } })
     .__DEPLOY;
@@ -827,10 +968,10 @@ function PreviewBanner() {
       {claude ? `, ${claude}` : ""}, and the sandbox is simulated.
     </div>
   );
-}
+});
 
-function SyncBadge() {
-  const k = useKernel();
+const SyncBadge = memo(function SyncBadge() {
+  const k = useKernelData();
   if (k.status === "connecting")
     return <span className="text-muted">Connecting…</span>;
   if (k.mode === "local")
@@ -857,9 +998,9 @@ function SyncBadge() {
       {k.canWrite ? "Shared · live" : "Shared · view only"}
     </span>
   );
-}
+});
 
-function Help({ onClose }: { onClose: () => void }) {
+const Help = memo(function Help({ onClose }: { onClose: () => void }) {
   const dialog = useDialog(onClose); // focus stays inside, Escape closes, focus returns (#347)
   const rows: [string, string][] = [
     ["⌘K or /", "Find anything, run a command"],
@@ -903,4 +1044,4 @@ function Help({ onClose }: { onClose: () => void }) {
       </div>
     </div>
   );
-}
+});

@@ -19,6 +19,7 @@
 import type { ShipmentState } from './types';
 import type { Doc } from './docs';
 import { parseValue } from './docs';
+import { hasUnresolvedHs } from './docEvidence';
 import { conv } from './audit';
 import { LOC } from './ref';
 
@@ -116,7 +117,10 @@ export function landedCost(s: ShipmentState, docs: Doc[], legCostInr: (seq: numb
   const notes: string[] = [];
   const into = country(s.plan.destination);
   const importInto = into && country(s.plan.origin) !== into ? into : null;
-  const valued = docs.find((d) => d.kind === 'INVOICE' && d.fields.value) ?? docs.find((d) => d.kind === 'BOE' && d.fields.value) ?? docs.find((d) => d.fields.value);
+  // A person who chose a replacement excluded the original document from duty inputs, including its value.
+  const dutyDocs = docs.filter((d) => !d.hsReview);
+  if (dutyDocs.length !== docs.length) notes.push('A reviewed document is excluded from landed-cost inputs; the original remains on record.');
+  const valued = dutyDocs.find((d) => d.kind === 'INVOICE' && d.fields.value) ?? dutyDocs.find((d) => d.kind === 'BOE' && d.fields.value) ?? dutyDocs.find((d) => d.fields.value);
   const pv = valued?.fields.value ? parseValue(valued.fields.value.value) : null;
   const goods = pv && valued ? { ccy: pv.ccy, amount: pv.amount, inr: conv(pv.amount, pv.ccy, 'INR'), doc: valued.name } : null;
   if (!goods) notes.push('No declared value has been read from the documents: attach the commercial invoice.');
@@ -135,10 +139,11 @@ export function landedCost(s: ShipmentState, docs: Doc[], legCostInr: (seq: numb
   const freightIntlInr = priced ? intl : null;
   const freightDomesticInr = priced ? dom : null;
   const insuranceInr = goods ? goods.inr * INSURANCE_SHARE : null;
-  const hs = [...new Set(docs.flatMap((d) => (d.fields.hsCodes?.value ?? '').split(/[,\s]+/).filter(Boolean)))].sort();
+  const hs = [...new Set(dutyDocs.flatMap((d) => (d.fields.hsCodes?.value ?? '').split(/[,\s]+/).filter(Boolean)))].sort();
   let rate: Landed['rate'] = null;
   if (importInto) {
     if (opts.live && table.simulated) notes.push('No duty table is connected for live shipments, so duties are not estimated.');
+    else if (hasUnresolvedHs(docs)) notes.push('A document has HS codes that need review, so duties are not estimated from a partial list.');
     else if (!hs.length) notes.push('No HS code has been read from the documents, so duties are not estimated.');
     else {
       const claim = opts.claims?.length ? { ids: opts.claims, at: opts.at ?? Date.now() } : undefined;
@@ -180,3 +185,4 @@ export function landedCost(s: ShipmentState, docs: Doc[], legCostInr: (seq: numb
     notes,
   };
 }
+

@@ -16,6 +16,7 @@
 //   suggested split  the coming week's unbooked volume shared out: minimums first, dearest penalty first, then
 //                    the rest wherever space is held. A person agrees it; nothing is booked by the page.
 import type { KernelEvent, Mode, ShipmentState } from './types';
+import type { FamilyId } from './eventfamily';
 
 const D = 864e5;
 export const WEEK = 7 * D;
@@ -43,6 +44,15 @@ export type AllocationEvent =
   | { type: 'ALLOCATION_SET'; allocation: Allocation }
   | { type: 'ALLOCATION_REMOVED'; allocationId: string }
   | { type: 'ALLOCATION_SPLIT_AGREED'; laneKey: string; week: number; split: { partyId: string; shipments: number }[] };
+
+/** Security-pack family of each AllocationEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const ALLOCATION_EVENT_FAMILY: Record<AllocationEvent['type'], FamilyId> = {
+  ALLOCATION_SET: 'orders',
+  ALLOCATION_REMOVED: 'orders',
+  ALLOCATION_SPLIT_AGREED: 'orders',
+};
+
 type Ev<T extends AllocationEvent['type']> = Extract<KernelEvent, { type: T }>;
 export interface AllocationState extends Allocation {
   by: string;

@@ -32,6 +32,7 @@ import { MEASURE, change, VERDICT_TEXT, type Row } from './metrics';
 import type { ClientInvoiceState } from './billing';
 import type { ChargeCode } from './audit';
 import { PASS_CODES } from './surcharges';
+import type { FamilyId } from './eventfamily';
 
 const D = 864e5;
 const H = 36e5;
@@ -55,6 +56,13 @@ export interface ClientTerms extends ClockTerms {
 }
 /** `evidence` ties a term (keyed as in TERM_KEYS) to the passage of the contract it was read from. */
 export type ClientContractEvent = { type: 'CLIENT_CONTRACT_SET'; clientId: string; terms: ClientTerms | null; evidence?: Record<string, string> };
+
+/** Security-pack family of each ClientContractEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const CLIENT_CONTRACT_EVENT_FAMILY: Record<ClientContractEvent['type'], FamilyId> = {
+  CLIENT_CONTRACT_SET: 'terms',
+};
+
 export interface ContractState {
   clientId: string;
   terms: ClientTerms;

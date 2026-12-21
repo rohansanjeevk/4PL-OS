@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { useKernelActions, useKernelData } from '@/kernel/kernel';
 import { shown } from '@/kernel/teamkind';
-import { useKernel } from '@/kernel/kernel';
 import { useUi, type Route } from './Shell';
 import { CLIENT, LOC, PARTY } from '@/kernel/ref';
 import { cx, Kbd, Status, useDialog } from './bits';
@@ -14,9 +14,12 @@ interface Item {
   run: () => void;
 }
 
-export function Palette({ onClose, onAsk, onMeaning }: { onClose: () => void; onAsk?: (q: string) => void; onMeaning?: (q: string) => void }) {
+/** Memoised, and on data+commands rather than the whole kernel, so the 20-second clock does not
+ *  rebuild its items while it is open (#675). Shell hands it stable callbacks. */
+export const Palette = memo(function Palette({ onClose, onAsk, onMeaning }: { onClose: () => void; onAsk?: (q: string) => void; onMeaning?: (q: string) => void }) {
   const dialog = useDialog(onClose); // focus stays inside, Escape closes, focus returns (#347)
-  const k = useKernel();
+  const k = useKernelData();
+  const actions = useKernelActions();
   const ui = useUi();
   const [q, setQ] = useState('');
   const [i, setI] = useState(0);
@@ -42,8 +45,8 @@ export function Palette({ onClose, onAsk, onMeaning }: { onClose: () => void; on
       { id: 'customs', group: 'Views', label: 'Show shipments in customs', run: () => (ui.setShipFilter({ status: 'In customs' }), ui.go('shipments')) },
       ...(k.canWrite
         ? [
-            { id: 'tick', group: 'Simulator', label: 'Advance the simulator now', run: () => void k.simTick() },
-            { id: 'auto', group: 'Simulator', label: k.autoSim ? 'Pause automatic simulator' : 'Resume automatic simulator', run: () => k.setAutoSim(!k.autoSim) },
+            { id: 'tick', group: 'Simulator', label: 'Advance the simulator now', run: () => void actions.simTick() },
+            { id: 'auto', group: 'Simulator', label: k.autoSim ? 'Pause automatic simulator' : 'Resume automatic simulator', run: () => actions.setAutoSim(!k.autoSim) },
           ]
         : []),
     ];
@@ -72,7 +75,7 @@ export function Palette({ onClose, onAsk, onMeaning }: { onClose: () => void; on
     // search by meaning (#315): shipments, exceptions and past cases, by what the words mean
     const seek: Item[] = onMeaning ? [{ id: 'meaning', group: 'Search by meaning', label: t ? `Search by meaning: “${q.trim()}”` : 'Search shipments, exceptions and past cases by meaning', run: () => onMeaning(q.trim()) }] : [];
     return question ? [...ask, ...seek, ...ships, ...c] : [...ships, ...c, ...ask, ...seek];
-  }, [q, k, ui, onAsk, onMeaning]);
+  }, [q, k.list, k.canWrite, k.autoSim, k.teamKind, actions, ui, onAsk, onMeaning]);
 
   useEffect(() => setI(0), [q]);
   const go = (it?: Item) => {
@@ -138,4 +141,4 @@ export function Palette({ onClose, onAsk, onMeaning }: { onClose: () => void; on
       </div>
     </div>
   );
-}
+});

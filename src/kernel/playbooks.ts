@@ -1,7 +1,14 @@
+import type { FamilyId } from './eventfamily';
 // Playbooks: a short checklist per kind of exception, shown beside it. Ticking a step is an event, so the
 // team sees who did what. The steps are a starting point, written for this prototype; they are not a
 // company procedure until a team edits them (later: per client, as reference data).
 export type PlaybookEvent = { type: 'PLAYBOOK_STEP'; exceptionId: string; step: number; done: boolean };
+
+/** Security-pack family of each PlaybookEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const PLAYBOOK_EVENT_FAMILY: Record<PlaybookEvent['type'], FamilyId> = {
+  PLAYBOOK_STEP: 'exceptions',
+};
 
 export const PLAYBOOKS: Record<string, string[]> = {
   ETA_DRIFT: ['Confirm the new ETA with the carrier in writing', 'Check whether a connection or delivery slot is now missed', 'Look at what worked last time and the faster options', 'Tell the client if it passes their notice threshold (Client updates)', 'Record the cause when resolving'],

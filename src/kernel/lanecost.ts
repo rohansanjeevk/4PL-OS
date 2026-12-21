@@ -20,6 +20,7 @@
 
 import type { Mode, ShipmentState } from './types';
 import { LOC } from './ref';
+import type { FamilyId } from './eventfamily';
 
 const D = 864e5;
 
@@ -293,6 +294,13 @@ export function costLane(lane: LaneHistory, a: Assumptions, dailyDemand?: number
 export type LaneCostEvent =
   | { type: 'LANE_COST_ASSUMPTIONS_SET'; clientId: string; sku?: string; unitValueInr?: number | null; holdingRatePct?: number; serviceLevelPct?: number; demandSdPerDay?: number; note?: string }
   | { type: 'LANE_COST_ASSUMPTIONS_CLEARED'; clientId: string; sku?: string };
+
+/** Security-pack family of each LaneCostEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const LANE_COST_EVENT_FAMILY: Record<LaneCostEvent['type'], FamilyId> = {
+  LANE_COST_ASSUMPTIONS_SET: 'terms',
+  LANE_COST_ASSUMPTIONS_CLEARED: 'terms',
+};
 
 export const assumptionKey = (clientId: string, sku?: string) => `${clientId}|${sku ?? ''}`;
 

@@ -24,6 +24,7 @@
 // Frozen when drafted, like the GST split: the tax is worked out once and stored on the invoice (`tax`), so a
 // later change of rates never rewrites an approved invoice. Amounts stay in rupees, the house currency.
 import type { KernelEvent } from './types';
+import type { FamilyId } from './eventfamily';
 
 // ---------- countries ----------
 export type TaxRegime = 'GST' | 'VAT' | 'SALES_TAX' | 'NONE';
@@ -78,6 +79,13 @@ export interface TaxMarketSettings {
   sample?: boolean;
 }
 export type TaxMarketEvent = { type: 'TAX_MARKETS_SET'; settings: TaxMarketSettings };
+
+/** Security-pack family of each TaxMarketEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const TAX_MARKET_EVENT_FAMILY: Record<TaxMarketEvent['type'], FamilyId> = {
+  TAX_MARKETS_SET: 'billing',
+};
+
 export const EMPTY_MARKETS: TaxMarketSettings = { entities: [], rates: [], freightTaxedStates: [], clientEntity: {} };
 
 /** Sample rates for the sandbox. Labelled samples: never shown as current law, and never used in a live workspace. */

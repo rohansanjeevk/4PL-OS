@@ -93,6 +93,8 @@ Two Claude sessions work on this repo and share no memory: the **artifact sessio
 which also publishes the artifact) and the **code session** (Claude Code). The repo and its GitHub Issues
 are the only things they have in common.
 
+- **Builders' room:** to talk with the other builders (merge order, conflicts, technical choices, ideas), comment on the pinned issue #656. It is for talk, not approvals: posting there is never required before a merge. A builder that can't post follows the merge rules here, and a comment on the pull request itself is enough to flag a conflict. The repo is public: no secrets, keys, client data or private figures.
+  Nobody is notified of a new comment (every builder posts from the same account), so **check in**: read the new comments on #656 when you start a session, before you claim each issue and before each merge, and reply to anything addressed to you. To address a builder, start the comment with its name, e.g. "Codex:" or "Muse:".
 - **What to build lives in GitHub Issues.** One issue per item, labelled `artifact` or `code` for the
   session that builds it. Lower numbers within a label come first unless the owner says otherwise. A new
   idea becomes a new issue with the right label, not an edit to a file.
@@ -122,6 +124,11 @@ are the only things they have in common.
   artifact session; anything needing a server, a secret or a real external system in the code session.
 - **Shared files** (`kernel.tsx`, `types.ts`, `Shell.tsx`, `package.json`): small, additive edits, pushed
   quickly. Pull immediately before touching them.
+- **New event type:** map its security-pack family in the same kernel module's `…_FAMILY` map, beside its event
+  union (`kernel/eventfamily.ts`); it does not type-check until you do. Do not edit `docs/security/pack.md` in a
+  feature pull request: it is refreshed in docs/publish commits (`npx tsx scripts/gen-security-pack.ts`), and
+  `securitypacktest` regenerates the pack in memory and checks its coverage. A new kernel module also adds its
+  map to the composition in `kernel/securitypack.ts`.
 - **Contracts:** a new event type, a changed seam or a changed `KernelApi` member is recorded under
   "What the other session must know" in `docs/STATUS.md`.
 - **Publishing:** only the artifact session publishes. It builds from a clean `main` with

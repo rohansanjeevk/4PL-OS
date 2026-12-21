@@ -90,17 +90,26 @@ describe.skipIf(!(URL && ANON && SERVICE))('alerts with approve and reject links
   let first = { id: '', ref: '' };
   test('a drafted plan reaches the contributor and the admin by email, each with their own link; the viewer gets nothing', async () => {
     const [row] = await runAll(only(), () => null, { now, notify: notify() });
-    expect(row).toMatchObject({ status: 'ok', plans: 1, notified: 2 });
+    // notified counts both alert kinds (#104): the plan alert and the radar-warning digest, each to the
+    // contributor and the admin; the viewer gets neither
+    expect(row).toMatchObject({ status: 'ok', plans: 1, notified: 4 });
     const plan = projectPlans(await eventsOf())[0];
     first = { id: plan.id, ref: plan.ref };
-    expect(sent.map((m) => m.to).sort()).toEqual([people.admin.email, people.contributor.email].sort());
-    expect(sent[0].subject).toBe(`Ops plan waiting: ${plan.incidentTitle}`);
+    const planMail = sent.filter((m) => m.subject.startsWith('Ops plan waiting:'));
+    const radarMail = sent.filter((m) => m.subject.startsWith('Radar warning'));
+    expect(planMail.map((m) => m.to).sort()).toEqual([people.admin.email, people.contributor.email].sort());
+    expect(radarMail.map((m) => m.to).sort()).toEqual([people.admin.email, people.contributor.email].sort());
+    expect(sent).toHaveLength(4);
+    expect(planMail[0].subject).toBe(`Ops plan waiting: ${plan.incidentTitle}`);
+    // a warning approves nothing, so the digest carries no action link
+    expect(radarMail.every((m) => !m.text.includes('#t='))).toBe(true);
     const [a, b] = [tokenFor(people.contributor.email, plan.ref), tokenFor(people.admin.email, plan.ref)];
     expect(a).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(a).not.toBe(b);
     // what is stored can not be used: the body has no link, and links are kept only as hashes
-    const { data: notes } = await admin.from('notifications').select('status, body, user_id').eq('team_id', team);
-    expect(notes!.map((n) => n.status)).toEqual(['sent', 'sent']);
+    const { data: notes } = await admin.from('notifications').select('status, body, user_id, kind').eq('team_id', team);
+    expect(notes!.map((n) => n.kind).sort()).toEqual(['plan', 'plan', 'radar', 'radar']);
+    expect(notes!.map((n) => n.status)).toEqual(['sent', 'sent', 'sent', 'sent']);
     expect(notes!.some((n) => n.body.includes(a) || n.body.includes('#t='))).toBe(false);
     const { data: links } = await admin.from('action_links').select('token_hash').eq('team_id', team);
     expect(links).toHaveLength(2);
@@ -147,9 +156,10 @@ describe.skipIf(!(URL && ANON && SERVICE))('alerts with approve and reject links
   });
 
   test('rejecting orders nothing and takes nothing over; the ops room shows it as rejected', async () => {
-    // the next run drafts the plan for the second incident
+    // the next run drafts the plan for the second incident and raises the next batch of fresh warnings
+    // (a run raises at most MAX_RAISED), so again two plan alerts plus two radar digests
     const [row] = await runAll(only(), () => null, { now, notify: notify() });
-    expect(row).toMatchObject({ status: 'ok', plans: 1, notified: 2 });
+    expect(row).toMatchObject({ status: 'ok', plans: 1, notified: 4 });
     const second = projectPlans(await eventsOf()).find((p) => p.id !== first.id)!;
     const before = (await eventsOf()).length;
     const r = await post({ t: tokenFor(people.contributor.email, second.ref), op: 'reject' });

@@ -26,6 +26,7 @@ import type { ClientInvoiceState } from './billing';
 import { weekStart, WEEK } from './allocation';
 import { cleanTerms } from './clientcontract';
 import { projectTds, taxableInr, tdsAmount, withholdingRule, fyOf, fyQuarter, type TdsBasis, type TdsState } from './tds';
+import type { FamilyId } from './eventfamily';
 
 const D = 864e5;
 export const DEFAULT_TERMS = { carrier: 30, client: 45 };
@@ -42,6 +43,16 @@ export type PayEvent =
   | { type: 'PAYRUN_DRAFTED'; run: PayRun }
   | { type: 'PAYRUN_DECIDED'; runId: string; decision: 'approved' | 'void' }
   | { type: 'RECEIPT_RECORDED'; invoiceId: string; amountInr: number; note?: string };
+
+/** Security-pack family of each PayEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const PAY_EVENT_FAMILY: Record<PayEvent['type'], FamilyId> = {
+  PAY_TERMS_SET: 'billing',
+  PAYRUN_DRAFTED: 'billing',
+  PAYRUN_DECIDED: 'billing',
+  RECEIPT_RECORDED: 'billing',
+};
+
 type Ev<T extends PayEvent['type']> = Extract<KernelEvent, { type: T }>;
 
 export interface PayRunState extends PayRun {

@@ -23,6 +23,7 @@ import type { KernelEvent, ShipmentState } from './types';
 import { LOC } from './ref';
 import { wilson } from './metrics';
 import { unconfirmed } from './stock';
+import type { FamilyId } from './eventfamily';
 
 const H = 36e5;
 const MIN = 6e4;
@@ -51,6 +52,16 @@ export type DockEvent =
   | { type: 'DOCK_MOVED'; apptId: string; dock: number; start: number; reason: string }
   | { type: 'DOCK_CANCELLED'; apptId: string; reason: string }
   | { type: 'DOCK_GATE'; rows: { apptId: string; arrivedAt?: number; startedAt?: number; releasedAt?: number }[]; sample?: boolean };
+
+/** Security-pack family of each DockEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const DOCK_EVENT_FAMILY: Record<DockEvent['type'], FamilyId> = {
+  DOCK_SETUP_SET: 'orders',
+  DOCK_BOOKED: 'orders',
+  DOCK_MOVED: 'orders',
+  DOCK_CANCELLED: 'orders',
+  DOCK_GATE: 'orders',
+};
 
 export type ApptStatus = 'booked' | 'arrived' | 'on dock' | 'done' | 'missed' | 'cancelled';
 export interface ApptState extends Appt {

@@ -4,7 +4,7 @@ import { ok, done } from './_ok';
 import { makePlan, creationEvent, script } from '../../src/kernel/sim';
 import { World, DEFAULT_WORLD } from '../../src/kernel/world';
 import { project } from '../../src/kernel/projector';
-import { snapshot, projectWith, projectFrom } from '../../src/kernel/snapshot';
+import { makeProjector, snapshot, projectWith, projectFrom } from '../../src/kernel/snapshot';
 import { active } from '../../src/kernel/config';
 import type { KernelEvent } from '../../src/kernel/types';
 
@@ -32,7 +32,20 @@ const [sid, x] = [...full.folded.entries()][0];
 const extra = { ...all.find((e) => e.shipmentId === sid && e.type === 'MILESTONE')!, id: 'late-correction', recordedAt: now + 1 } as KernelEvent;
 const withExtra = [...all, extra];
 const r2 = projectWith(full, withExtra, now);
-ok('a new event on a delivered shipment refolds it', r2.reused === full.folded.size - 1 && same(r2.ships, project(withExtra, now)), `${r2.reused} vs ${full.folded.size}`);
+ok('a new event on a delivered shipment refolds it', r2.ships.get(sid) !== x.state && same(r2.ships, project(withExtra, now)), `${r2.reused} reused`);
+// #675: at a fixed clock an append refolds only its own shipment; the rest keep their identity, so a
+// downstream memo keyed on the shipments map (or a shipment object) holds
+const projector = makeProjector();
+const first = projector(all, now);
+const note = { ...all[0], id: 'a-note', type: 'NOTE_ADDED', shipmentId: '_notes', recordedAt: now + 2 } as KernelEvent;
+const second = projector([...all, note], now);
+ok('an unrelated append reuses every shipment object', second.reused === first.ships.size && [...second.ships].every(([id, s]) => first.ships.get(id) === s), `${second.reused}/${first.ships.size}`);
+const touched = [...first.ships.values()][0];
+const milestone = { ...all.find((e) => e.shipmentId === touched.id && e.type === 'MILESTONE')!, id: 'late-milestone', recordedAt: now + 3 } as KernelEvent;
+const third = projector([...all, note, milestone], now);
+ok('an append about one shipment refolds only it', third.ships.get(touched.id) !== touched && [...third.ships].filter(([id, s]) => id !== touched.id && second.ships.get(id) !== s).length === 0);
+const later = projector([...all, note, milestone], now + 300_000);
+ok('a new clock slot still reuses the delivered shipments', [...later.ships.values()].filter((s) => s.actualDelivery).every((s) => third.ships.get(s.id) === s));
 ok('the reused state is the very object from the snapshot', projectWith(full, all, now).ships.get(sid) === x.state);
 const cfg2 = { ...active() };
 ok('a different configuration reuses nothing', projectWith(full, all, now, cfg2).reused === 0);

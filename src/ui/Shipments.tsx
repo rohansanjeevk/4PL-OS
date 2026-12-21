@@ -1,7 +1,7 @@
 import { SavedViews } from './SavedViews';
-import { clientWord } from '@/kernel/teamkind';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
+import { clientWord } from '@/kernel/teamkind';
 import { useUi } from './Shell';
 import { Btn, cx, ModeIcon, Sev, Status } from './bits';
 import { CLIENTS, CLIENT, LOC, PARTY } from '@/kernel/ref';
@@ -79,6 +79,14 @@ export function Shipments() {
     return r;
   }, [k.list, f, sort, excBy]);
 
+  const select = ui.select;
+  const onRow = useCallback(
+    (id: string, i: number) => {
+      setCursor(i);
+      select(id);
+    },
+    [select],
+  );
   useEffect(() => setCursor((c) => Math.min(c, Math.max(0, rows.length - 1))), [rows.length]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -86,13 +94,13 @@ export function Shipments() {
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey) return;
       if (e.key === 'j') setCursor((c) => Math.min(rows.length - 1, c + 1));
       else if (e.key === 'k') setCursor((c) => Math.max(0, c - 1));
-      else if (e.key === 'Enter' && rows[cursor]) ui.select(rows[cursor].id);
+      else if (e.key === 'Enter' && rows[cursor]) select(rows[cursor].id);
       else return;
       e.preventDefault();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [rows, cursor, ui]);
+  }, [rows, cursor, select]);
   useEffect(() => {
     bodyRef.current?.children[cursor]?.scrollIntoView({ block: 'nearest' });
   }, [cursor]);
@@ -187,41 +195,9 @@ export function Shipments() {
             </tr>
           </thead>
           <tbody ref={bodyRef}>
-            {rows.slice(0, limit).map((s, i) => {
-              const leg = s.legs.find((l) => l.seq === s.currentLeg)!;
-              const sev = excBy.get(s.id);
-              return (
-                <tr
-                  key={s.id}
-                  onClick={() => {
-                    setCursor(i);
-                    ui.select(s.id);
-                  }}
-                  className={cx('h-7 cursor-pointer border-b border-line2', ui.selected === s.id ? 'bg-sel' : i === cursor ? 'bg-hover' : 'hover:bg-hover')}
-                >
-                  <td className="mono whitespace-nowrap px-2 pl-3">{s.plan.ref}</td>
-                  <td className="whitespace-nowrap px-2">{CLIENT[s.plan.clientId]?.short}</td>
-                  <td className="whitespace-nowrap px-2">
-                    <span className="inline-flex items-center gap-1">
-                      <span className="max-w-[110px] truncate">{LOC[s.plan.origin]?.name}</span>
-                      {s.legs.map((l) => (
-                        <ModeIcon key={l.seq} m={l.mode} className={l.seq === s.currentLeg && !s.actualDelivery ? 'text-ink' : 'text-faint'} />
-                      ))}
-                      <span className="max-w-[110px] truncate">{LOC[s.plan.destination]?.name}</span>
-                    </span>
-                  </td>
-                  <td className="px-2">
-                    <Status s={s.status} />
-                  </td>
-                  <td className="whitespace-nowrap px-2 text-muted">{PARTY[leg.partyId]?.name}</td>
-                  <td className="tnum whitespace-nowrap px-2 text-muted">{abs(s.plannedEta)}</td>
-                  <td className="tnum whitespace-nowrap px-2">{abs(s.predictedEta)}</td>
-                  <td className={cx('tnum whitespace-nowrap px-2 text-right font-medium', isLate(s) ? 'text-amber' : s.driftH < -1 ? 'text-ok' : 'text-muted')}>{signedH(s.driftH)}</td>
-                  <td className="px-2">{sev ? <Sev s={sev} /> : null}</td>
-                  <td className="tnum whitespace-nowrap px-2 pr-3 text-muted">{rel(s.lastEventAt, k.now)}</td>
-                </tr>
-              );
-            })}
+            {rows.slice(0, limit).map((s, i) => (
+              <ShipmentRow key={s.id} s={s} i={i} sev={excBy.get(s.id)} selected={ui.selected === s.id} cursor={i === cursor} now={k.now} onRow={onRow} />
+            ))}
           </tbody>
           {rows.length > limit && (
             <tfoot>
@@ -242,3 +218,53 @@ export function Shipments() {
     </div>
   );
 }
+
+/** One shipment row. Memoised on the shipment object itself (stable between projection folds,
+ *  #675) and the few primitives it shows, so moving the cursor or selecting a shipment redraws
+ *  the rows that changed, not all 500. The clock still reaches it: "last update" keeps ticking. */
+const ShipmentRow = memo(function ShipmentRow({
+  s,
+  i,
+  sev,
+  selected,
+  cursor,
+  now,
+  onRow,
+}: {
+  s: ShipmentState;
+  i: number;
+  sev?: Severity;
+  selected: boolean;
+  cursor: boolean;
+  now: number;
+  onRow: (id: string, i: number) => void;
+}) {
+  const leg = s.legs.find((l) => l.seq === s.currentLeg)!;
+  return (
+    <tr
+      onClick={() => onRow(s.id, i)}
+      className={cx('h-7 cursor-pointer border-b border-line2', selected ? 'bg-sel' : cursor ? 'bg-hover' : 'hover:bg-hover')}
+    >
+      <td className="mono whitespace-nowrap px-2 pl-3">{s.plan.ref}</td>
+      <td className="whitespace-nowrap px-2">{CLIENT[s.plan.clientId]?.short}</td>
+      <td className="whitespace-nowrap px-2">
+        <span className="inline-flex items-center gap-1">
+          <span className="max-w-[110px] truncate">{LOC[s.plan.origin]?.name}</span>
+          {s.legs.map((l) => (
+            <ModeIcon key={l.seq} m={l.mode} className={l.seq === s.currentLeg && !s.actualDelivery ? 'text-ink' : 'text-faint'} />
+          ))}
+          <span className="max-w-[110px] truncate">{LOC[s.plan.destination]?.name}</span>
+        </span>
+      </td>
+      <td className="px-2">
+        <Status s={s.status} />
+      </td>
+      <td className="whitespace-nowrap px-2 text-muted">{PARTY[leg.partyId]?.name}</td>
+      <td className="tnum whitespace-nowrap px-2 text-muted">{abs(s.plannedEta)}</td>
+      <td className="tnum whitespace-nowrap px-2">{abs(s.predictedEta)}</td>
+      <td className={cx('tnum whitespace-nowrap px-2 text-right font-medium', isLate(s) ? 'text-amber' : s.driftH < -1 ? 'text-ok' : 'text-muted')}>{signedH(s.driftH)}</td>
+      <td className="px-2">{sev ? <Sev s={sev} /> : null}</td>
+      <td className="tnum whitespace-nowrap px-2 pr-3 text-muted">{rel(s.lastEventAt, now)}</td>
+    </tr>
+  );
+});
