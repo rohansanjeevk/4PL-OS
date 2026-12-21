@@ -548,6 +548,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-22 · code (Mac database session)** – feed keys read live documents only (`20261222000000_feed_key_live_docs`). Applied to hosted together with the eleven migrations from `20261220010000` to `20261221170000`; feed, pod and act redeployed for `liveOnly`.
 - **2026-12-20 · code session** – #502: BRSR transport emissions export (kernel/brsr.ts, ui/BrsrExport.tsx on Analytics → Emissions). `clientReport(ships, '', from, to)` now means the whole book. Not done: a client portal copy, and the customer's own questionnaire import.
 - **2026-12-20 · code** – #488: uptime record (Monitor every 10 min, results on the `status-data` branch), status page (`scripts/status-page.mjs`, GitHub Pages job) and page errors (`server/errors`, `kernel/errorreport.ts`, `page_errors`). **Owner/database steps:** apply `20261220120000_page_errors.sql`; `pnpm deploy:worker` (now includes `errors`); set repo variable `PAGE_ERRORS=true`; turn on GitHub Pages with GitHub Actions as source, then set `STATUS_PAGE=true`. Run Monitor by hand with "force failure" once to see the incident path.
 - **2026-12-21 · Muse** – #649: unambiguous headers from the 2026-12-20 format-mining run added as aliases in `SHEET_KINDS` (`src/kernel/sheets.ts`), with mapping checks in `sheettest`; ambiguous words ("RC", "Y/N", "Lane", "Truck", "Code") left unmapped. No new event type or contract change.
