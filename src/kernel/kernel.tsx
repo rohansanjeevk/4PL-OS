@@ -27,6 +27,7 @@ import { recoveryTermsErrors } from './recoveryterms';
 import { projectPay } from './payables';
 import { makeSeal } from './chain';
 import { docHits, projectDocs, type Doc, type Mismatch } from './docs';
+import { hsReviewProblem, type HsReviewReason } from './docEvidence';
 import { cartonHits, projectCounts } from './cartons';
 import { projectNotices, type NoticeRecord } from './client';
 import { applySla, type SlaChange, shipSla } from './sla';
@@ -332,6 +333,8 @@ export interface KernelApi {
   docs: Map<string, Doc[]>;
   docDecisions: Map<string, Mismatch['decided']>;
   attachDoc: (shipmentId: string, doc: Doc) => Promise<void>;
+  /** Record a person's choice of an attached replacement for a document whose HS codes could not be read. */
+  reviewDocHs: (shipmentId: string, docId: string, replacementId: string, reason: HsReviewReason) => Promise<void>;
   /** settle a difference between a document and the booking; when the document is right about a reference, the reference is corrected too */
   decideMismatch: (shipmentId: string, m: Mismatch, right: 'document' | 'booking', note?: string) => Promise<void>;
   /** Academy progress (#542): learner → lesson → latest attempt and first completion (kernel/academy.ts) */
@@ -360,7 +363,7 @@ const ACTION_KEYS = [
   'addPracticeHistory', 'addPracticeHandling', 'addPracticeRecoveries', 'addPracticeFindings',
   'draftGainshareInvoice', 'sealHistories', 'saveView', 'setLateness', 'record', 'rfqWrite', 'awardRfq',
   'boardPin', 'boardUnpin', 'boardOrder', 'boardShare', 'setTarget', 'keepForecast', 'tickStep', 'setSla',
-  'approveNotice', 'skipNotice', 'attachDoc', 'decideMismatch', 'startLesson',
+  'approveNotice', 'skipNotice', 'attachDoc', 'decideMismatch', 'reviewDocHs', 'startLesson',
 ] as const;
 export type KernelActions = Pick<KernelApi, (typeof ACTION_KEYS)[number]>;
 export type KernelData = Omit<KernelApi, (typeof ACTION_KEYS)[number] | 'now'>;
@@ -908,7 +911,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     return boxes(shipments.values(), termsFor, (s) => unitsFor(s, loadBy.get(s.id)), projectReturns(events), minuteSlot * 60_000, workspace === 'sandbox');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shipments, vk(['CONTAINER_RETURNED']), minuteSlot, audit, auditP, ord.loads, workspace]);
-  const docsP = useProjection(vk(['DOC_ATTACHED','DOC_MISMATCH_DECIDED']), () => projectDocs(events));
+  const docsP = useProjection(vk(['DOC_ATTACHED','DOC_HS_REVIEWED','DOC_MISMATCH_DECIDED']), () => projectDocs(events));
   const pieceCounts = useProjection(vk(['PIECES_COUNTED']), () => projectCounts(events));
   const notices = useProjection(vk(['CLIENT_NOTICE_APPROVED','CLIENT_NOTICE_SKIPPED']), () => projectNotices(events));
   const views = useProjection(vk(['VIEW_SAVED'], me), () => projectViews(events, me));
@@ -1875,6 +1878,15 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     },
     [writeEvent, me],
   );
+  const reviewDocHs = useCallback(
+    async (shipmentId: string, docId: string, replacementId: string, reason: HsReviewReason) => {
+      const problem = hsReviewProblem(docsP.docs.get(shipmentId) ?? [], docId, replacementId, reason);
+      if (problem) throw new Error(problem);
+      const t = Date.now();
+      await writeEvent({ id: evtId('manual', 'doc-hs-review', shipmentId, docId, replacementId, t), aggregateId: shipmentId, shipmentId, type: 'DOC_HS_REVIEWED', docId, replacementId, reason, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
+    },
+    [docsP.docs, writeEvent, me],
+  );
   const decideMismatch = useCallback(
     async (shipmentId: string, m: Mismatch, right: 'document' | 'booking', note?: string) => {
       const t = Date.now();
@@ -2242,6 +2254,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     approveNotice,
     skipNotice,
     attachDoc,
+    reviewDocHs,
     decideMismatch,
     startLesson,
     recordEmptyRelease,
@@ -2273,3 +2286,4 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     </DataCtx.Provider>
   );
 }
+
