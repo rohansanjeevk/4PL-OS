@@ -11,6 +11,24 @@ The Security workflow gains a "Content-Security-Policy" job: it serves the stand
 
 A shipment can get a cargo insurance quote from a partner, priced on the goods, the mode and the lane's measured record: the share of delivered shipments on the lane with a damage or shortage claim, taken at the top of its range and stated with the price. The shipper accepts on the partner's page, and the policy number, cover and premium are kept on the shipment. A damage or shortage claim from the claims desk is sent to the insurer with the evidence the log holds. Commission is recorded from the partner's statement only and is internal. Selling insurance needs an IRDAI-licensed partner and the owner's go-ahead, so only a simulated partner exists, in the sandbox. The live workspace says there is no partner and refuses every insurance step.
 
+## Contract lifecycle management (#722)
+
+Analytics → Contracts: one register across client, carrier and warehouse contracts — parties, terms, rates,
+SLAs, indexation, renewal and notice dates, versions and change history. Client contracts (#126) and carrier
+rate cards reach the register by themselves; warehouse agreements and indexation are recorded once
+(`CONTRACT_RECORD_SET`, admins) and fold over them. A renewal calendar counts notice deadlines with the same
+arithmetic as client contracts (`renewalOf`, one definition), obligations on both sides are tracked as events
+(`CONTRACT_OBLIGATION_SET`) and flag themselves overdue, and missed value is flagged automatically: volume
+tiers not applied and fuel/FX indexation billed above the clause come from the recovery detectors
+(`findings.ts`), read as-is and de-duplicated by finding and invoice line so the same rupee never counts
+twice; expired rates still billed and annual indexation not passed into client rates are flagged with their
+evidence and no invented figure. Missed value feeds recovery findings (#567); a flag is not a claim and
+nothing is raised from here. Sandbox: a practice contract shows its renewal date, an obligation overdue and
+a missed-indexation flag. Academy: two Admin-track lessons. Processes hub (#728): the contract-lifecycle
+card renders on Analytics → Process map until the hub screen lands; the tour step is a linked follow-up
+while #685/#631 touch tours. New events family `terms` via `CONTRACT_LIFE_EVENT_FAMILY`;
+`CONTRACT_RECORD_SET` is admin-only in the page, database enforcement is a follow-up migration for the
+code session. No migration in this slice.
 ## Landed cost comparison before an order (#499)
 
 - Orders → Compare landed cost: two to five options for one item (supplier, lane from the lane book, incoterm, price
