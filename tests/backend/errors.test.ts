@@ -11,7 +11,8 @@ const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 describe.skipIf(!(URL && ANON && SERVICE))('page errors counted for the uptime record', () => {
   const env: Env = { SUPABASE_URL: URL, SUPABASE_SERVICE_ROLE_KEY: SERVICE };
-  const tag = Math.random().toString(36).slice(2, 8);
+  // a digit in the tag makes the scrubber replace it with '#' every run (a tag of letters only was kept, about 1 run in 7)
+  const tag = `7${Math.random().toString(36).slice(2, 7)}`;
 
   test('a page error is kept scrubbed and counted', async () => {
     const before = (await (await handleErrors(new Request('http://fn.test/errors'), env)).json()).lastHour as number;
