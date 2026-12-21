@@ -30,9 +30,10 @@ test('a claim opened from an exception, worked through to settlement', async ({ 
   await expect(main).toContainText('Evidence from the event log');
   await expect(main).toContainText('Deadlines');
   await main.getByRole('button', { name: 'Record claim filed' }).click();
-  await expect(main).toContainText('notice not recorded');
-  await main.getByRole('button', { name: 'Record notice given' }).click();
-  await expect(main).not.toContainText('notice not recorded');
+  const recordNotice = main.getByRole('button', { name: 'Record notice given' });
+  await expect(recordNotice).toBeVisible();
+  await recordNotice.click();
+  await expect(recordNotice).toBeHidden();
   await expect(main.getByText('Filed', { exact: true }).first()).toBeVisible();
   await main.getByLabel('Recovered (INR)').fill('1,23');
   await expect(main.getByRole('button', { name: 'Record settlement' })).toBeDisabled();
