@@ -103,6 +103,7 @@ import { RATE_REQUEST_EVENT_FAMILY } from './raterequest';
 import { FINDING_EVENT_FAMILY } from './findings';
 import { CONNECTOR_EVENT_FAMILY } from './connectors';
 import { SPOT_EVENT_FAMILY } from './spot';
+import { BRAND_RETURN_EVENT_FAMILY } from './brandreturns';
 
 export type { FamilyId } from './eventfamily';
 export type EventType = KernelEvent['type'];
@@ -222,6 +223,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...FINDING_EVENT_FAMILY,
   ...CONNECTOR_EVENT_FAMILY,
   ...SPOT_EVENT_FAMILY,
+  ...BRAND_RETURN_EVENT_FAMILY,
 };
 
 export const EVENT_TYPES = Object.keys(EVENT_FAMILY) as EventType[];
