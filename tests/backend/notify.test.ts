@@ -156,10 +156,10 @@ describe.skipIf(!(URL && ANON && SERVICE))('alerts with approve and reject links
   });
 
   test('rejecting orders nothing and takes nothing over; the ops room shows it as rejected', async () => {
-    // the next run drafts the plan for the second incident; the warnings were already raised by the first
-    // run, so there is no fresh radar digest and only the two plan alerts count
+    // the next run drafts the plan for the second incident and raises the next batch of fresh warnings
+    // (a run raises at most MAX_RAISED), so again two plan alerts plus two radar digests
     const [row] = await runAll(only(), () => null, { now, notify: notify() });
-    expect(row).toMatchObject({ status: 'ok', plans: 1, notified: 2 });
+    expect(row).toMatchObject({ status: 'ok', plans: 1, notified: 4 });
     const second = projectPlans(await eventsOf()).find((p) => p.id !== first.id)!;
     const before = (await eventsOf()).length;
     const r = await post({ t: tokenFor(people.contributor.email, second.ref), op: 'reject' });
