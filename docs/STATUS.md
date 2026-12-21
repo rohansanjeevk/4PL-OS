@@ -44,6 +44,15 @@ Code session: #7 first, then #42 (preview deployments), then number order.
   Shell rail/header/palette and shipment/exception rows are memoised. No new event type, seam or
   migration. Slices 3-6 of #675 follow in sequence.
 
+- **#675 slice 4 (Muse): heavy projections in a worker pool.** `useWorkerProjection` in `kernel.tsx`
+  wraps exceptions, audit+accruals and scorecards: synchronous seed, and synchronous always below 400
+  shipments or with no Worker (tests/artifact fallback); above that, stale-while-revalidate through
+  `kernel/projectionworkers.ts` (own pool/worker entry, `kernel/work/projectiontasks.ts`, shared pool
+  code in `kernel/work/pool.ts` — `workers.ts` #311 API unchanged). Workers receive only the declared
+  event types (slice 3). `makeContractFor` (audit.ts) rebuilds `contractFor` around worker-priced
+  contracts. Figures can lag one append behind for a beat on a large fleet. No new event, seam,
+  `KernelApi` change or migration. Slices 5-6 follow.
+
 - **#675 slice 3 (Muse): per-projection event-type versions.** Kernel projections declare the event
   types they read at the `useProjection(vk([...types], ...identityDeps), fn)` call site in
   `kernel.tsx`; `kernel/projectionmemo.ts` fingerprints each type (count + integer mix of recordedAt/id
