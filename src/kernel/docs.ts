@@ -11,6 +11,8 @@ import { CLIENT, LOC, LOCATIONS } from './ref';
 import { locate } from './contract';
 import { excId, type RuleHit } from './rules';
 import { containerValid } from './docread';
+import { hsSupported, normValue, parseValue, valueSupported } from './docEvidence';
+export { normValue, parseValue } from './docEvidence';
 
 export type DocKind = 'BL' | 'AWB' | 'INVOICE' | 'PACKING_LIST' | 'BOE' | 'COO' | 'SHIPPING_BILL' | 'OTHER';
 export const DOC_LABEL: Record<DocKind, string> = { BL: 'Bill of lading', AWB: 'Air waybill', INVOICE: 'Commercial invoice', PACKING_LIST: 'Packing list', BOE: 'Bill of entry', COO: 'Certificate of origin', SHIPPING_BILL: 'Shipping bill', OTHER: 'Other document' };
@@ -81,17 +83,6 @@ export function kindOf(text: string): DocKind {
   if (/\b(?:commercial invoice|invoice no)\b/i.test(text)) return 'INVOICE';
   return 'OTHER';
 }
-/** A declared value as "CCY amount", e.g. "USD 48200.00". */
-export function normValue(v: string): string {
-  const m = /(USD|EUR|INR|US\$|\$|€|₹)\s?(\d[\d,]*(?:\.\d{1,2})?)/i.exec(v);
-  if (!m) return v.trim();
-  const ccy = /€|EUR/i.test(m[1]) ? 'EUR' : /₹|INR/i.test(m[1]) ? 'INR' : 'USD';
-  return `${ccy} ${Number(m[2].replace(/,/g, '')).toFixed(2)}`;
-}
-export const parseValue = (v: string): { ccy: 'USD' | 'EUR' | 'INR'; amount: number } | null => {
-  const m = /^(USD|EUR|INR) (\d+(?:\.\d+)?)$/.exec(normValue(v));
-  return m ? { ccy: m[1] as 'USD' | 'EUR' | 'INR', amount: Number(m[2]) } : null;
-};
 export function readDocByRules(text: string, kind?: DocKind): Omit<Doc, 'id' | 'name' | 'sha256'> {
   const f: Partial<Record<FieldKey, Field>> = {};
   const w = grab(text, /gross\s*weight[^\d\n]{0,30}([\d,]+(?:\.\d+)?)\s*(?:kgs?|kilograms?)\b/i) ?? grab(text, /([\d,]+(?:\.\d+)?)\s*(?:kgs?|kilograms?)\s*gross/i);
@@ -119,7 +110,8 @@ export function readDocByRules(text: string, kind?: DocKind): Omit<Doc, 'id' | '
     ['invoiceNo', /\binvoice\s*(?:no\.?|number)\s*:?\s*([A-Z0-9][A-Z0-9/-]{2,25})/i],
   ];
   // declared value: a currency and an amount after a value or total label (#103)
-  const val = grab(text, /\b(?:total\s+(?:invoice\s+)?value|invoice\s+value|declared\s+value|assessable\s+value|total\s+amount|grand\s+total)\b[^A-Z0-9\n]{0,12}((?:USD|EUR|INR|US\$|\$|€|₹)\s?\d[\d,]*(?:\.\d{1,2})?)/i);
+  // A bare dollar sign does not identify the currency (it can mean USD, CAD, AUD and others).
+  const val = grab(text, /\b(?:total\s+(?:invoice\s+)?value|invoice\s+value|declared\s+value|assessable\s+value|total\s+amount|grand\s+total)\b[^A-Z0-9\n$]{0,12}((?:USD|EUR|INR|US\$|€|₹)\s?\d[\d,]*(?:\.\d{1,2})?)(?![A-Za-z0-9_,]|\.\d)/i);
   if (val) f.value = { ...val, value: normValue(val.value) };
   // country of origin and the Indian e-invoice reference (#125)
   const org = grab(text, /\bcountry of origin\b[^A-Za-z\n]{0,6}([A-Za-z][A-Za-z .]{1,40})/i);
@@ -159,9 +151,12 @@ export function checkFields(text: string, fields: Partial<Record<FieldKey, Field
       dropped.push(`${FIELD_LABEL[k]}: ${v.value} does not appear in its passage`);
       continue;
     }
+    if (k === 'hsCodes' && !hsSupported(v.value, v.evidence)) {
+      dropped.push(`${FIELD_LABEL[k]}: each code must appear in its passage`);
+      continue;
+    }
     if (k === 'value') {
-      const pv = parseValue(v.value);
-      if (!pv || !v.evidence.replace(/,/g, '').includes(String(Math.trunc(pv.amount)))) {
+      if (!valueSupported(v.value, v.evidence)) {
         dropped.push(`${FIELD_LABEL[k]}: ${v.value} does not appear in its passage`);
         continue;
       }

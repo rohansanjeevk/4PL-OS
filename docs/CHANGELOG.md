@@ -5,6 +5,10 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## Uptime record, status page and errors inside the page (#488, 2026-12-20, code)
 
 The Monitor now checks about every 10 minutes and keeps every result on the `status-data` branch. `scripts/status-page.mjs` builds a static status page from that record and the incident issues: the current state, 90 days per part, availability by month against the 99.9% target with the method stated, and incidents. It publishes to GitHub Pages once `STATUS_PAGE` is `true`. A hand-run "force failure" checks the incident path without counting as downtime. The standalone page reports caught errors to a new `errors` Edge Function, which stores scrubbed, rate-limited rows in `page_errors`, and the Monitor counts them once `PAGE_ERRORS` is `true`. Needs the migration and `pnpm deploy:worker`.
+## Check document codes and values against their passages (#663)
+
+Claude's document reader now drops an HS code not found in its quoted passage, or a declared value whose complete currency and amount are not there. Dotted codes are supported; a partial code is not accepted as a longer one. A bare dollar sign does not establish USD, so neither the AI nor the rule reader records it as USD without a clear currency. No event or provider change.
+
 ## Exporter document pack (#512)
 
 Shipment documents compare packages, gross weight, value, parties, HS codes and Incoterms with both passages. Shipping bills can be attached. A person can review keyword matches from the imported Indian tariff and try an estimate for a selected code where a duty table covers the destination; source, date, assumptions and sample rates are shown. No code is saved, no foreign rate is invented and no customs filing is sent. Compliance screening remains on the same page.

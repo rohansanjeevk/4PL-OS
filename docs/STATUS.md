@@ -29,6 +29,8 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #663 (Codex): `docs.checkFields` now validates HS codes and complete currency/amount pairs against their evidence; unsupported fields are dropped. The rule reader also leaves a bare dollar amount unread. `normValue` and `parseValue` still export from `docs.ts`, with their implementations in `docEvidence.ts`. No new event, seam or KernelApi change.
+
 - #512 (Codex): `DocKind` gains `SHIPPING_BILL` on existing `DOC_ATTACHED` events. The exporter pack compares read document fields with both passages and suggests classifications from the imported Indian tariff; a chosen code stays on screen and does not write an event. `exporter.compareDocumentSet` and `suggestHs` are read-only. No new event type, provider seam or KernelApi member. Foreign duty rates are not supplied by the Indian tariff.
 
 - #623 (Codex): claim filing and carrier notice now project separately; notice may be recorded after filing and does not change Filed status. No new event or KernelApi change.
