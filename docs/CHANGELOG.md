@@ -5,10 +5,30 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## The Content-Security-Policy is enforced; small security hardening (#487) (2026-12-22, cloud)
 
 The Security workflow gains a "Content-Security-Policy" job: it serves the standalone build with its `_headers`, the policy enforced, and walks every app with 100 simulated shipments plus the four link pages in Chromium (`tests/browser/csp.spec.ts`); a control test checks that a blocked inline script is noticed. Nothing was blocked, so the policy is now enforced (`ENFORCE_CSP` in `scripts/security-headers.mjs`). Client webhooks resolve the host and send nothing when any address is private, loopback, link-local or reserved; Slack and Teams posts no longer follow redirects; the worker's secret check is constant-time; the carrier invoice export quotes every cell and never lets a spreadsheet run one as a formula (`csvCell` in `src/kernel/feed.ts`). The webhook and worker changes take effect at the next worker deploy.
+## Landed cost comparison before an order (#499)
+
+- Orders → Compare landed cost: two to five options for one item (supplier, lane from the lane book, incoterm, price
+  and currency, HS code, containers or trips), costed for one order to the buyer's site: goods at the quoted price,
+  freight from one source per option (contract rate cards on every leg, market figures on every leg, should-cost on
+  an all-road lane, or a quote entered; a source that cannot price every leg is not offered), insurance at 1.125% and
+  duties by the landed cost formula (`kernel/landed.ts`), each paid by the buyer only as the incoterm says.
+- Transit with its 10th to 90th percentile range from delivered shipments (the lane book's planned time otherwise),
+  holding in transit and the safety stock the transit spread needs at a stated service level and daily use. The
+  cheapest total is marked; every part is a quote, an assumption or an estimate, labelled, and nothing measured is
+  added in. In the live workspace no duty is estimated from the sample table, and practice options start only in
+  the sandbox. Definition `landedCompare` in `metrics.ts`. Tests: `landedcomparetest` (totals checked against
+  `landed.ts`), `landedcompare.spec.ts`.
 
 ## Customs filing through a licensed broker (#560)
 
 A shipment's Documents tab now prepares the customs declaration from its own documents: importer, HS codes, declared value, origin and invoice number, filed on ICEGATE for India, ACE for the US or ICS2 for the EU. Nothing is filled in that the documents do not say. A person approves the declaration before it goes to the broker. The broker's acknowledgement and statuses (filed, queried, cleared, held) are recorded on the shipment, and clearance waits in intake to be posted as a milestone. In the sandbox the broker is simulated. In the live workspace the declaration is downloaded for the team's broker, and a person records what the broker says until a broker connection exists.
+## Ask in the client portal (#417)
+- A client user can ask about their own shipments in the portal. The answer comes from their own copy of the log
+  only, names the shipments behind it, and says whether Claude or the rules answered. Prices, charges and other
+  clients are not discussed; an answer that mentions them is held back and the rule answer shown.
+- Per-person and per-client daily budgets; each call logged against the client. A question the data cannot
+  answer can be passed to the account manager and shows in the team's bell as a client question.
+- Needs the migration `20261220110000_portal_ask.sql` (adds `ai_calls.client_id`) on the hosted database.
 ## Transport emissions for a listed customer's BRSR questionnaire (#502)
 
 - Analytics → Emissions: one Indian financial year (1 April to 31 March) for the client in the filter, or the whole
