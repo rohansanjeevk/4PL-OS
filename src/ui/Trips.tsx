@@ -61,7 +61,7 @@ function TripCard({ t, n, plan, orders, clientId, onApproved }: { t: Trip; n: nu
       const loadId = await k.planLoad(orderIds, lane.id, { simulated: k.workspace === 'sandbox', autopilot: false });
       const equipment = { mode: 'road' as const, type: t.truck.type, count: 1, utilVol: t.fillCbm, utilWt: t.fillKg, label: `1 × ${t.truck.type}` };
       await k.record({ type: 'LOAD_EQUIPMENT_SET', loadId, equipment, was: 'trip plan' }, 'orders', `${loadId}:trip-eq`);
-      await k.record({ type: 'TRIP_APPROVED', loadId, origin: plan.origin, stops: t.stops.map((s) => ({ destination: s.destination, orderIds: s.orderIds })), truck: t.truck.type, km: t.km }, 'orders', `${loadId}:trip`);
+      await k.record({ type: 'TRIP_APPROVED', loadId, origin: plan.origin, stops: t.stops.map((s) => ({ destination: s.destination, orderIds: s.orderIds })), truck: t.truck.type, km: t.km, departAt: plan.settings.departAt, serviceMin: plan.settings.serviceMin }, 'orders', `${loadId}:trip`);
       setDone(loadId);
       onApproved(loadId);
     } catch (e) {

@@ -59,7 +59,9 @@ import type { RuleHit } from './rules';
 import { sources } from './sources';
 import { applyFactors } from './carbonfactors';
 import { applyReference, type Client, type CustomRef, type Location, type Party } from './ref';
-import { applyLanes, laneById, laneErrors, laneServes, type Lane } from './lanes';
+import { applyLanes, laneById, laneErrors, lanesFor, laneServes, type Lane } from './lanes';
+import { checkGroup, planGroups, projectReplan, REPLAN_EVENT_TYPES, replanKey, toCheck } from './replan';
+import { projectRoadTime } from './roadtime';
 import { creditErrors, draftInvoice, projectBilling, revenueFor, type BillRow, type ClientInvoiceState, type ClientRate, type InvoiceLineOut } from './billing';
 import { cleanGstSettings, collected, creditSplit, projectGst, type GstSettings } from './gst';
 import { collectedTax, creditTax, entityForClient, projectTaxMarkets, type MarketContext } from './taxmarkets';
@@ -880,7 +882,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vk(['FX_RATE_SET'])]);
   const ord = useProjection(
-    vk(['BOOKING_MESSAGE_WRITTEN','LOAD_BOOKED','LOAD_CANCELLED','LOAD_EQUIPMENT_SET','LOAD_PLANNED','ORDER_CANCELLED','ORDER_CREATED','SECURING_TICKED','SHARED_LOAD_APPROVED','SHARED_LOAD_CANCELLED','TENDER_RESPONSE','TENDER_SENT','TENDER_WITHDRAWN','TRIP_APPROVED'], shipments, coarseSlot, fxLatest),
+    vk(['BOOKING_MESSAGE_WRITTEN','LOAD_BOOKED','LOAD_CANCELLED','LOAD_EQUIPMENT_SET','LOAD_PLANNED','ORDER_CANCELLED','ORDER_CREATED','ORDER_PICKUP_MOVED','SECURING_TICKED','SHARED_LOAD_APPROVED','SHARED_LOAD_CANCELLED','TENDER_RESPONSE','TENDER_SENT','TENDER_WITHDRAWN','TRIP_APPROVED'], shipments, coarseSlot, fxLatest),
     () => projectOrders(events, shipments, coarseSlot * 300_000),
   );
   // dock gate times prove road detention (#387)
@@ -980,6 +982,36 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   // notes with @mentions (#379)
   const notes = useProjection(vk(['NOTE_ADDED','NOTE_EDITED','NOTE_OPENED']), () => projectNotes(events));
   const weatherWarnings = useProjection(vk(['WEATHER_WARNING_SET']), () => [...projectWeather(events).values()]);
+
+  // continuous re-planning (#696): when the facts behind an approved trip change (a fingerprint not seen before), the
+  // trip planner runs again in a background worker and a proposal is recorded if it clears the admin's thresholds.
+  // Never an approval: a person approves in Orders → Re-planning. A deterministic id makes a second viewer harmless
+  const replan = useProjection(vk(REPLAN_EVENT_TYPES), () => projectReplan(events));
+  const roadSet = useProjection(vk(['ROAD_TIMING_SET', 'NO_ENTRY_SET'], workspace), () => projectRoadTime(events, { live: workspace === 'live' }));
+  const replanChecked = useRef(new Set<string>());
+  useEffect(() => {
+    if (!canWrite || status !== 'ready') return;
+    const roadOk = (o: OrderState) => lanesFor(o.origin, o.destination, o.clientId).some((l) => l.legs.every((g) => g.mode === 'road'));
+    // checked once per page for each set of facts and thresholds: a check that found nothing is not run again until either changes
+    const th = JSON.stringify(replan.thresholds);
+    const todo = toCheck(planGroups({ loads: ord.loads, orders: ord.orders, road: roadSet, warnings: weatherWarnings, now: Date.now(), roadOk }), replan)
+      .filter((g) => !replanChecked.current.has(`${replanKey(g.key, g.fingerprint)}|${th}`))
+      .slice(0, 4);
+    if (!todo.length) return;
+    // wait until the facts have held for a few seconds: an approval writes several events, and the plan between them is
+    // not one to check
+    const timer = setTimeout(() => void (async () => {
+      for (const g of todo) replanChecked.current.add(`${replanKey(g.key, g.fingerprint)}|${th}`);
+      for (const g of todo) {
+        const p = await checkGroup(g, replan.thresholds, ord.orders).catch(() => null);
+        if (!p) continue;
+        const t = Date.now();
+        await writeEvent({ id: evtId('system', 'replan', p.id), aggregateId: `_replan:${p.groupKey}`, shipmentId: '_replan', type: 'REPLAN_RAISED', proposal: p, occurredAt: t, recordedAt: t, source: 'system', actor: 'system' } as KernelEvent).catch(() => {});
+      }
+    })(), 6000);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ord, replan, roadSet, weatherWarnings, canWrite, status]);
 
   // names for actors / assignees
   useEffect(() => {

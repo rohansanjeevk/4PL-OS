@@ -1,5 +1,6 @@
 // Academy track: road operations (#543, part A). Client orders, trip planning, loading and the 3D view, carton labels
-// and piece counts, documents made from a shipment, and proof of delivery from the driver. Practice cases are in
+// and piece counts, documents made from a shipment, proof of delivery from the driver, and re-planning when the facts
+// change (#696). Practice cases are in
 // opscases.ts.
 import type { LessonCtx, Track } from '../academy';
 import type { KernelEvent } from '../types';
@@ -195,6 +196,32 @@ export const ROAD: Track = {
         },
       ],
       wrap: 'A proof of delivery from the link carries the phone’s time and the time it arrived, so a late upload is easy to see.',
+    },
+    {
+      id: 'rd-replan',
+      title: 'When the facts change: re-planning',
+      why: 'A trip is planned on the facts of the moment. Then a pickup slips, an order is cancelled or a city closes its roads, and the plan you approved is no longer the best one. The OS checks again whenever the facts behind an approved trip change, and proposes a better plan when the gain clears the thresholds. Nothing changes until you approve. In your practice case, one of two orders on a trip has just been cancelled.',
+      minutes: 3,
+      situation: 'road-replan',
+      steps: [
+        openScreen('open-orders', 'orders', 'Orders'),
+        {
+          id: 'approve',
+          do: (f) => `Approve the proposal for your trip ${f.loadRef}.`,
+          hint: (f) => `Open the Re-planning tab. Under “Proposals waiting” find the trip from ${f.from} for ${f.clientShort} (it may take a few seconds to appear). Read why it was raised and the differences, then press “Approve the new plan”.`,
+          show: { route: 'orders', click: ['Re-planning'] },
+          check: (c) => did(c, 'REPLAN_APPROVED', (e) => Array.isArray(e.loadIds) && (e.loadIds as string[]).includes(String(c.facts.loadId))),
+          done: (f) => `Approved: ${f.loadRef} now has the smaller truck and only the orders still to go.`,
+        },
+        {
+          id: 'down',
+          do: 'If you turn a proposal down, when is it raised again?',
+          hint: 'Read the line at the top of the Re-planning tab.',
+          ask: { choices: () => ['Only when the facts behind the trip change', 'Every hour', 'Never for that trip', 'When the client asks'], answer: () => 'Only when the facts behind the trip change' },
+          done: 'Right. A proposal turned down stays down until something it depends on changes.',
+        },
+      ],
+      wrap: 'Re-planning proposes, people decide. Trips already out to tender are left alone, because changing them means talking to the carrier.',
     },
   ],
 };
