@@ -2,6 +2,13 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Damage on the driver's photos (#187, part 1)
+
+- Under each photo the driver sends through the delivery link, a person records "Damage seen" (with an optional
+  note) or "No damage". The latest decision counts.
+- Confirmed damage opens a high-severity damage exception on the shipment, with a playbook. A claim opened from it
+  defaults to a damage claim, and the claim's evidence lists each driver photo on the leg with its decision.
+- Nothing is judged by code. Part 2 adds Claude's suggestion, which will only wait for a person, and photos at pickup.
 ## The Content-Security-Policy is enforced; small security hardening (#487) (2026-12-22, cloud)
 
 The Security workflow gains a "Content-Security-Policy" job: it serves the standalone build with its `_headers`, the policy enforced, and walks every app with 100 simulated shipments plus the four link pages in Chromium (`tests/browser/csp.spec.ts`); a control test checks that a blocked inline script is noticed. Nothing was blocked, so the policy is now enforced (`ENFORCE_CSP` in `scripts/security-headers.mjs`). Client webhooks resolve the host and send nothing when any address is private, loopback, link-local or reserved; Slack and Teams posts no longer follow redirects; the worker's secret check is constant-time; the carrier invoice export quotes every cell and never lets a spreadsheet run one as a formula (`csvCell` in `src/kernel/feed.ts`). The webhook and worker changes take effect at the next worker deploy.
@@ -46,6 +53,10 @@ A shipment's Documents tab now prepares the customs declaration from its own doc
 - Sandbox: "Add practice sales history" (two years of seasonal, trending and patchy series, simulated) and "Close a
   practice month". Academy lesson "Plan demand and agree it" and a step in the Analytics tour.
 
+## The worker can sort GDELT news with a free model, off until a key is set (#736, 2026-12-22, code)
+
+With `OPENROUTER_API_KEY` set as an Edge Function secret, the scheduled worker sorts the GDELT matches recorded in the last 7 days: likely to affect freight, or set aside, with one plain line. It uses up to two requests of ten matches each, at the end of a run, and pauses past 900 free requests on the key that day. Only each article's public fields go out (headline words, source site, GDELT event code, tone), never the team's places, carriers or clients. Radar → News to check shows the line on a kept story and lists the stories set aside apart, so none is dropped; nothing is confirmed without a person. With no key, a spent day or a late reply, nothing is written and the rules apply as before. New event `NEWS_TRIAGED`; no migration.
+
 ## Carrier messages in Indian languages, weekly (#735, 2026-12-22, code)
 
 The weekly format-mining run now also has the free model write invented carrier status messages in Hindi and Marathi (Devanagari, with Devanagari digits), Hinglish and WhatsApp shorthand. The rule reader is scored on each, and each miss says what was lost (nothing read, event, time, place, reference). The results go into the mining issue as leads for reading plain status messages without AI, not as regressions; they never run in the nightly or after-merge jobs. Up to 12 requests a week (`TP_LANG`).
@@ -68,6 +79,18 @@ The weekly format-mining run now also has the free model write invented carrier 
   report's own, so totals match the screen. No money and no carrier names. Placeholder factors are flagged as not
   fit to report.
 
+## Continuous re-planning: better trip plans proposed when the facts change (#696)
+
+- Orders → Re-planning: when the facts behind an approved truck trip change (a pickup moves, an order is cancelled or
+  added for the same site, client and day, road speeds or a city's no-entry hours change, or a weather warning covers
+  one of its places), the trip planner runs again in a background worker and proposes a better plan beside the plan as
+  approved, with the differences in late stops, trucks, km and cost (estimates, internal) and why it was raised.
+- A change is proposed only above admin-set thresholds (fewer late stops first; then trucks, km or cost with no more
+  late stops and no higher cost). A person approves or turns it down; turned down, it is not raised again until the
+  facts change. Approving records the new trips through the existing commands (the trip and truck on the same load, or
+  a new load, and loads left over cancelled); trips already out to tender are left alone.
+- A moved pickup can be recorded on any watched trip. New Academy lesson in Road operations: "When the facts change:
+  re-planning".
 ## Academy and tours for the features merged since 20 December (#699)
 
 - Thirteen lessons added to the existing tracks, each with a practice case in the sandbox where there is something to
@@ -105,6 +128,10 @@ A team feed key's `feed_key_docs` now returns only live documents, as `liveOnly(
 
 The rule reader no longer shortens a ten-digit or longer code into an eight-digit one. An unsupported code or ambiguous continuation leaves the document's HS list unread with a review note, and landed-cost and exporter estimates wait rather than use a partial list. A person can record a reviewed replacement document on the same shipment; the original remains in the log but is excluded from landed-cost inputs, including goods value. Six- and eight-digit codes remain available. Previously recorded document events are not automatically re-read.
 
+## Make synthetic reader failures reproducible (#708)
+
+The synthetic injection evaluation retains up to two complete failed model-written documents in its machine-readable artifact, labelled untrusted, and counts oversized failures it leaves out. It never captures customer documents or adds model text to issue summaries.
+
 ## CBAM data pack for exporters to the EU (#513, first slice)
 
 Analytics → CBAM pack: a goods line per export shipment (CN code, quantity, country of origin, producing
@@ -131,6 +158,10 @@ not a zero. Answers are typed in from what the producer sent; collecting them by
 - Sign-in through Supabase Auth's OAuth 2.1 server, with a consent page (`oauth-consent.html`). The owner switches
   it on in the dashboard (README).
 
+## Compare providers side by side (#500)
+
+Analytics → Compare providers. A team's own providers on the same lane and mode, side by side: on-time rate, delay against plan, exceptions per shipment, cost per kg (internal) and emissions intensity (an estimate), each the measure from `metrics.ts` with its range and the shipments behind it, and each with its rank among the providers on the lane (the peers percentile, with its range). A provider with fewer than 5 delivered shipments on a lane is shown, marked and left out of the ranking; a lane needs 3 ranked providers before any is ranked. Figures a provider reports itself (imported scorecards) sit in their own column and are never mixed into the measured ones. No margin or revenue. For the team only: nothing here reaches the client portal. Tests: `providercomparetest`, `providercompare.spec.ts`.
+
 ## Uptime record, status page and errors inside the page (#488, 2026-12-20, code)
 
 Published artifact version: `1797856897-29a8` (with everything merged since `1797753392-d529`). The Monitor now checks about every 10 minutes and keeps every result on the `status-data` branch. `scripts/status-page.mjs` builds a static status page from that record and the incident issues: the current state, 90 days per part, availability by month against the 99.9% target with the method stated, and incidents. It publishes to GitHub Pages once `STATUS_PAGE` is `true`. A hand-run "force failure" checks the incident path without counting as downtime. The standalone page reports caught errors to a new `errors` Edge Function, which stores scrubbed, rate-limited rows in `page_errors`, and the Monitor counts them once `PAGE_ERRORS` is `true`. Needs the migration and `pnpm deploy:worker`.
@@ -147,6 +178,29 @@ projections (live shipments, orders, exceptions) re-fold on a five-minute slot i
 countdowns and relative times still tick every 20 seconds. The app rail, top bar and command palette
 are memoised, as are shipment and exception list rows. No new event type and no `KernelApi` member
 removed or renamed.
+## Click latency, slice 5: transitions, deferred filters, shorter first lists (#675)
+
+Shipment selection is a React transition, so the list stays interactive while the detail drawer
+renders (`main` dims and is `aria-busy` meanwhile); route changes stay urgent, because a transition
+there keeps the old screen mounted and matching queries until the new one is ready. Typing — the
+Shipments filter text and command-palette search — reads a deferred value, so keystrokes land
+instantly while the fleet re-filters behind them; discrete controls (client/status/risk filters,
+exception tabs/rule) apply at once, because deferring them left the previous selection's rows on
+screen under the new control. The Shipments list draws 100 rows first (was 500) with
+show-more in steps of 400, and the Exceptions list — previously uncapped — draws its first 100 the
+same way, always keeping the selected row in view (Shipments likewise keeps its cursor and
+selection drawn). Palette Enter pressed while the deferred search catches up is queued and runs
+the fresh top result, never a stale one and never dropped. No behaviour change beyond responsiveness.
+
+## Click latency, slice 6: palette and Overview extras load on demand (#675)
+
+The command palette and the Overview's setup, briefing, stock-at-risk and SLA-budget panels are lazy
+chunks now (`ui/screens.tsx`), arriving on first open / after the landing screen paints instead of in
+the first file. `isLate` moved from `ui/Overview` to `kernel/sla.ts` (one definition), so lazy screens
+no longer pull the Overview in to ask whether a shipment is late. Main chunk: 1.28 MB → 1.16 MB
+(gzip 412 kB → 379 kB, Vite build). What remains in main is the kernel itself — `kernel.tsx` plus the
+projection and command modules behind `KernelApi` — plus Shell, Overview, Shipments and reference
+data; splitting that further means decomposing `KernelApi`, which is its own issue, not a slice here.
 
 ## Click latency, slice 4: heavy projections run in a worker pool (#675)
 

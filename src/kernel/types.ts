@@ -123,6 +123,7 @@ export type CoreEvent =
 export type KernelEvent =
   | CoreEvent
   | (Base & import('./orders').OrderEvent)
+  | (Base & import('./damage').DamageEvent)
   | (Base & import('./portalask').PortalQuestionEvent)
   | (Base & import('./audit').AuditEvent)
   | (Base & import('./surcharges').SurchargeEvent)
@@ -209,6 +210,7 @@ export type KernelEvent =
   | (Base & import('./brandreturns').BrandReturnEvent) // returns for e-commerce brands: routing, check-in, held webhook (#518)
   | (Base & import('./cbam').CbamEvent) // CBAM goods lines and producer emissions answers (#513)
   | (Base & import('./demand').DemandEvent) // demand planning: sales history, statistical runs, overrides, final plans (#712)
+  | (Base & import('./replan').ReplanEvent) // re-planning proposals and their thresholds (#696)
   | (Base & import('./spot').SpotEvent); // spot capacity pool: offers, bids, awards and limits (#189)
 
 /** Security-pack family of each CoreEvent event (#487): a new type above does not type-check until it is mapped
