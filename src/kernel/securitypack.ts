@@ -105,6 +105,7 @@ import { CONNECTOR_EVENT_FAMILY } from './connectors';
 import { SPOT_EVENT_FAMILY } from './spot';
 import { BRAND_RETURN_EVENT_FAMILY } from './brandreturns';
 import { CBAM_EVENT_FAMILY } from './cbam';
+import { INSURANCE_EVENT_FAMILY } from './insurance';
 import { CUSTOMS_FILING_EVENT_FAMILY } from './customsfiling';
 import { PORTAL_QUESTION_EVENT_FAMILY } from './portalask';
 
@@ -229,6 +230,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...SPOT_EVENT_FAMILY,
   ...BRAND_RETURN_EVENT_FAMILY,
   ...CBAM_EVENT_FAMILY,
+  ...INSURANCE_EVENT_FAMILY,
   ...CUSTOMS_FILING_EVENT_FAMILY,
 };
 
