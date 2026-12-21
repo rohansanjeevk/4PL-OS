@@ -318,8 +318,11 @@ export function Shell() {
   // route changes are transitions (#675 slice 5): the current screen stays interactive while the next
   // one renders (a heavy screen no longer freezes the click that opened it), and `main` dims briefly
   const [routePending, startRoute] = useTransition();
+  // Route changes are urgent: a transition would keep the old screen mounted
+  // (and clickable, and matching queries) until the new one is ready, which
+  // reads as the click not having worked. Selection stays a transition.
   const go = useCallback((r: Route) => {
-    startRoute(() => setRoute(r));
+    setRoute(r);
     try {
       history.replaceState(null, "", `#${r}`);
     } catch {
@@ -328,7 +331,7 @@ export function Shell() {
   }, []);
 
   useEffect(() => {
-    const onHash = () => startRoute(() => setRoute(fromHash()));
+    const onHash = () => setRoute(fromHash());
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
