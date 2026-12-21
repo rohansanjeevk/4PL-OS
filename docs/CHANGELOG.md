@@ -2,6 +2,20 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Landed cost comparison before an order (#499)
+
+- Orders → Compare landed cost: two to five options for one item (supplier, lane from the lane book, incoterm, price
+  and currency, HS code, containers or trips), costed for one order to the buyer's site: goods at the quoted price,
+  freight from one source per option (contract rate cards on every leg, market figures on every leg, should-cost on
+  an all-road lane, or a quote entered; a source that cannot price every leg is not offered), insurance at 1.125% and
+  duties by the landed cost formula (`kernel/landed.ts`), each paid by the buyer only as the incoterm says.
+- Transit with its 10th to 90th percentile range from delivered shipments (the lane book's planned time otherwise),
+  holding in transit and the safety stock the transit spread needs at a stated service level and daily use. The
+  cheapest total is marked; every part is a quote, an assumption or an estimate, labelled, and nothing measured is
+  added in. In the live workspace no duty is estimated from the sample table, and practice options start only in
+  the sandbox. Definition `landedCompare` in `metrics.ts`. Tests: `landedcomparetest` (totals checked against
+  `landed.ts`), `landedcompare.spec.ts`.
+
 ## Transport emissions for a listed customer's BRSR questionnaire (#502)
 
 - Analytics → Emissions: one Indian financial year (1 April to 31 March) for the client in the filter, or the whole
