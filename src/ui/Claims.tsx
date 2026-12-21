@@ -37,9 +37,15 @@ export function Claims() {
   const settledClaimed = k.claims.filter((x) => x.status === 'Settled').reduce((a, x) => a + x.amountInr, 0);
   if (!k.claims.length)
     return (
-      <Empty title="No claims yet">
-        <p>Claims against carriers for damage, shortage or delay are opened from an exception (the button under it in Exceptions) or from a delivery whose count came up short (on the shipment, under its order lines). Each claim gathers its evidence from the event log and tracks notice and filing deadlines. For Indian domestic road claims, check the booking date and the applicable legal limits.</p>
-      </Empty>
+      <div className="scroll-y h-full">
+        <Empty title="No claims yet">
+          <p>Claims against carriers for damage, shortage or delay are opened from an exception (the button under it in Exceptions) or from a delivery whose count came up short (on the shipment, under its order lines). Each claim gathers its evidence from the event log and tracks notice and filing deadlines. For Indian domestic road claims, check the booking date and the applicable legal limits.</p>
+        </Empty>
+        {/* cargo insurance policies are listed even before any carrier claim exists (#514) */}
+        <div className="px-4 pb-4">
+          <InsuranceLedger />
+        </div>
+      </div>
     );
   return (
     <div className="flex h-full flex-col">
