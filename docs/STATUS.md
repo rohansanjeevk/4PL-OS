@@ -30,6 +30,8 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 ## What the other session must know
 
 - **`AGENT_CALL`** (#412): `{ tool, args, ok, result }`, shipmentId `_team`, actor `agent:<user id>`, written by the MCP connector for each acting call. The actions themselves are ordinary events (EXC_ACK, EXC_ASSIGN, EXC_COMMENT, OPS_PLAN, and the auto decision events) with the person as actor.
+- #708 (Codex): the synthetic intake test includes bounded failed model-written inputs in machine-readable evaluation artifacts, explicitly labelled untrusted; live data and successful examples are not captured. No event, provider seam or KernelApi change.
+
 - #676 (Codex): the synthetic status-email evaluation selects a completed milestone on the same mode and skips empty samples. No event, provider seam or KernelApi change.
 
 - #668 (Codex): `readHsCodes` refuses unsupported or ambiguous HS lists instead of truncating them. `hasUnresolvedHs` blocks landed-cost and exporter estimates until a person reviews each unread HS document against a supported replacement attached to the same shipment. New contributor event `DOC_HS_REVIEWED {docId, replacementId, reason: 'corrected-document'|'wrong-document'}` on the shipment; `KernelApi.reviewDocHs(shipmentId, docId, replacementId, reason)` validates it. Projection rechecks the replacement, records reviewer/time, retains the original and excludes it from landed-cost inputs, including goods value. No provider change or migration. Previously stored documents are not automatically re-read.
