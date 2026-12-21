@@ -1,4 +1,5 @@
 import { TenderAnalysis, TenderLimits } from './TenderAnalysis';
+import { SpotPool } from './SpotPool';
 import { tenderHistory } from '@/kernel/metrics';
 import { useMemo, useState } from 'react';
 import { ShouldCostLane } from './ShouldCost';
@@ -64,6 +65,7 @@ export function TendersView() {
           Each bid is ranked on its price per shipment plus the lateness it is expected to cost: the carrier’s share of late legs on the lane (or in the mode, when the lane has too few) × the days late when late × the cost of a day late set on the tender. The lateness figure is an estimate. Approving an award publishes the winning bids as the lanes’ rate cards.
         </p>
       </div>
+      <SpotPool />
       <TenderCalendar />
       {creating || !cur ? creating ? <NewTender onDone={(id) => (setCreating(false), setSel(id))} /> : <Empty title="No tenders yet">Start one with “New tender”: pick the lanes and the volume on offer.</Empty> : <TenderDetail r={cur} />}
     </div>

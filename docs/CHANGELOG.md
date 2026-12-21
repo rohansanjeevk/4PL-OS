@@ -2,6 +2,10 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Spot loads offered to a carrier pool (#189)
+
+Analytics → Tenders → Spot loads: one uncovered load leg is offered to a pool of carriers at once, with a closing time and an optional ceiling, instead of tendered one carrier at a time. Bids are recorded from the carrier's reply (practice bids in the sandbox say they are simulated) and ranked on cost, the carrier's on-time record and the leg's estimated emissions. A carrier blocked for a lapsed document is kept out of the pool and cannot bid or be awarded. Counter-offers are drafts within admin limits for a person to send. The admin's award limit starts at zero: an award at or under it (and the offer's ceiling) is within limits, otherwise an admin awards. Awarding covers the leg through the usual tender at the bid rate. Carriers bidding for themselves from the portal or a link, and the worker awarding alone within the limit, are not built yet.
+
 ## Connector framework for ERP, TMS and WMS (#550)
 
 Settings → Connectors: an admin connects a system's orders or items, checks the field mapping the OS guessed, tries it on sample records and saves it. A sync reads records with the same checks as a spreadsheet import. A record that does not fit is refused with its reason, a repeat sync adds nothing twice, a failed call is retried up to three times, and a connection can be paused. Every sync, test runs included, is logged. The only connector so far is a simulated ERP in the sandbox. Real connectors, with credentials kept on the server, follow in #551 and #552. Needs migration `20261220100000_connections_admin_rule.sql`.
