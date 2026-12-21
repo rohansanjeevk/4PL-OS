@@ -32,6 +32,11 @@ test('a document attached, read by rules, and its difference settled', async ({ 
   await expect(landed).toContainText('Goods, declared');
   await expect(landed).toContainText('USD 48,200');
   await expect(landed).toContainText('not added into one total');
+  // customs filing through a broker (#560): the sample document does not state the origin, so nothing is filed or guessed
+  const customs = aside.getByTestId('customs-filing');
+  await expect(customs).toContainText('never files directly');
+  await expect(customs).toContainText('Not ready to file');
+  await expect(customs).toContainText('the country of origin');
   await expect(aside.getByRole('button', { name: /^Documents \(1\)/ })).toBeVisible();
   await aside.getByLabel('Note on Gross weight').fill('Weighbridge ticket checked');
   await aside.getByRole('button', { name: 'Booking is right' }).click();

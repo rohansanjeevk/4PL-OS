@@ -5,6 +5,9 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## Personal data purged on a schedule, and the history still verifies (#392, 2026-12-20, code)
 
 An admin sets how long each kind of personal data is kept: driver's phone, receiver's signature and name, phone's location, delivery photo, sensor readings. The defaults are 90 or 365 days. The scheduled worker removes what is older from event and archive documents and deletes the photo and signature files. Each removed field is replaced by a salted commitment, so the chain links are unchanged: from chain version 2 a link covers personal fields only through their commitment. Seals made before this change are renewed first. `tools/verify-log.mjs` implements the same rule, and the auditor export lists the purged events. Every run that removes anything records the kinds and how many, never the data. New events `RETENTION_SET` and `PERSONAL_DATA_PURGED`, both admin-only. The migration also adds a nonce to carrier tender answers. It needs the migration, `pnpm deploy:worker` and a redeploy of the pod function.
+## Customs filing through a licensed broker (#560)
+
+A shipment's Documents tab now prepares the customs declaration from its own documents: importer, HS codes, declared value, origin and invoice number, filed on ICEGATE for India, ACE for the US or ICS2 for the EU. Nothing is filled in that the documents do not say. A person approves the declaration before it goes to the broker. The broker's acknowledgement and statuses (filed, queried, cleared, held) are recorded on the shipment, and clearance waits in intake to be posted as a milestone. In the sandbox the broker is simulated. In the live workspace the declaration is downloaded for the team's broker, and a person records what the broker says until a broker connection exists.
 ## Transport emissions for a listed customer's BRSR questionnaire (#502)
 
 - Analytics → Emissions: one Indian financial year (1 April to 31 March) for the client in the filter, or the whole
@@ -29,6 +32,21 @@ marked and are subtotalled apart from actuals, nothing is shown as verified unle
 verified it and when (a default can never be verified), and a line with no covering answer is a named gap,
 not a zero. Answers are typed in from what the producer sent; collecting them by link is the next slice.
 
+## Act from an AI assistant, under the same rules (#412)
+
+- The MCP connector gains four acting tools for contributors and admins: acknowledge, assign or comment on an
+  exception, and propose an ops plan. They write the same events a click writes, as the person, with their own token.
+- A proposed plan orders moves alone only within an admin's limits and earned autonomy, as the ops room does;
+  everything else and every client notice waits for a person. Viewers and client users are refused.
+- Every acting call is logged (`AGENT_CALL`, actor `agent:<user id>`).
+
+## Ask the OS from an AI assistant (#23)
+
+- The standalone app is a remote MCP server at `/api/mcp` with four read-only tools: find a shipment, list open
+  exceptions, forecast a delivery, and summarise a client's week. Each answers only from what the signed-in person
+  can see, read with their own token; client users get their own client's copy only. Live workspace only; no money.
+- Sign-in through Supabase Auth's OAuth 2.1 server, with a consent page (`oauth-consent.html`). The owner switches
+  it on in the dashboard (README).
 ## Uptime record, status page and errors inside the page (#488, 2026-12-20, code)
 
 Published artifact version: `1797856897-29a8` (with everything merged since `1797753392-d529`). The Monitor now checks about every 10 minutes and keeps every result on the `status-data` branch. `scripts/status-page.mjs` builds a static status page from that record and the incident issues: the current state, 90 days per part, availability by month against the 99.9% target with the method stated, and incidents. It publishes to GitHub Pages once `STATUS_PAGE` is `true`. A hand-run "force failure" checks the incident path without counting as downtime. The standalone page reports caught errors to a new `errors` Edge Function, which stores scrubbed, rate-limited rows in `page_errors`, and the Monitor counts them once `PAGE_ERRORS` is `true`. Needs the migration and `pnpm deploy:worker`.
