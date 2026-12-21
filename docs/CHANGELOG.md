@@ -2,6 +2,16 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Radar warning alerts, and held alerts that flush (#104)
+
+The scheduled worker now tells contributors and admins about the radar warnings it raises, not only the ops
+plans it drafts: one digest per person per run (and one post per team Slack or Teams channel), with its own
+per-person switch beside plan alerts and quiet hours, logged in `notifications` and shown in the header bell.
+A warning carries no approve link. Alerts recorded as held while no email provider is chosen are sent once a
+sender exists if they are under 72 hours old, and closed in the log if older; `ALERT_SENDER=simulated` runs
+the whole path on staging without emailing. Real email sending still waits for the owner to choose a provider.
+Needs migration `20261221160000_radar_alerts.sql` and a worker redeploy.
+
 ## Connector framework for ERP, TMS and WMS (#550)
 
 Settings → Connectors: an admin connects a system's orders or items, checks the field mapping the OS guessed, tries it on sample records and saves it. A sync reads records with the same checks as a spreadsheet import. A record that does not fit is refused with its reason, a repeat sync adds nothing twice, a failed call is retried up to three times, and a connection can be paused. Every sync, test runs included, is logged. The only connector so far is a simulated ERP in the sandbox. Real connectors, with credentials kept on the server, follow in #551 and #552. Needs migration `20261220100000_connections_admin_rule.sql`.
