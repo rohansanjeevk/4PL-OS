@@ -25,13 +25,13 @@ A shipment can get a cargo insurance quote from a partner, priced on the goods, 
   the sandbox. Definition `landedCompare` in `metrics.ts`. Tests: `landedcomparetest` (totals checked against
   `landed.ts`), `landedcompare.spec.ts`.
 
-## The worker can sort GDELT news with a free model, off until a key is set (#736, 2026-12-22, code)
-
-With `OPENROUTER_API_KEY` set as an Edge Function secret, the scheduled worker sorts the GDELT matches recorded in the last 7 days: likely to affect freight, or set aside, with one plain line. It uses up to two requests of ten matches each, at the end of a run, and pauses past 900 free requests on the key that day. Only each article's public fields go out (headline words, source site, GDELT event code, tone), never the team's places, carriers or clients. Radar → News to check shows the line on a kept story and lists the stories set aside apart, so none is dropped; nothing is confirmed without a person. With no key, a spent day or a late reply, nothing is written and the rules apply as before. New event `NEWS_TRIAGED`; no migration.
-
 ## Customs filing through a licensed broker (#560)
 
 A shipment's Documents tab now prepares the customs declaration from its own documents: importer, HS codes, declared value, origin and invoice number, filed on ICEGATE for India, ACE for the US or ICS2 for the EU. Nothing is filled in that the documents do not say. A person approves the declaration before it goes to the broker. The broker's acknowledgement and statuses (filed, queried, cleared, held) are recorded on the shipment, and clearance waits in intake to be posted as a milestone. In the sandbox the broker is simulated. In the live workspace the declaration is downloaded for the team's broker, and a person records what the broker says until a broker connection exists.
+
+## The worker can sort GDELT news with a free model, off until a key is set (#736, 2026-12-22, code)
+
+With `OPENROUTER_API_KEY` set as an Edge Function secret, the scheduled worker sorts the GDELT matches recorded in the last 7 days: likely to affect freight, or set aside, with one plain line. It uses up to two requests of ten matches each, at the end of a run, and pauses past 900 free requests on the key that day. Only each article's public fields go out (headline words, source site, GDELT event code, tone), never the team's places, carriers or clients. Radar → News to check shows the line on a kept story and lists the stories set aside apart, so none is dropped; nothing is confirmed without a person. With no key, a spent day or a late reply, nothing is written and the rules apply as before. New event `NEWS_TRIAGED`; no migration.
 
 ## Carrier messages in Indian languages, weekly (#735, 2026-12-22, code)
 
