@@ -5,6 +5,19 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## Uptime record, status page and errors inside the page (#488, 2026-12-20, code)
 
 Published artifact version: `1797856897-29a8` (with everything merged since `1797753392-d529`). The Monitor now checks about every 10 minutes and keeps every result on the `status-data` branch. `scripts/status-page.mjs` builds a static status page from that record and the incident issues: the current state, 90 days per part, availability by month against the 99.9% target with the method stated, and incidents. It publishes to GitHub Pages once `STATUS_PAGE` is `true`. A hand-run "force failure" checks the incident path without counting as downtime. The standalone page reports caught errors to a new `errors` Edge Function, which stores scrubbed, rate-limited rows in `page_errors`, and the Monitor counts them once `PAGE_ERRORS` is `true`. Needs the migration and `pnpm deploy:worker`.
+
+## Click latency, slices 1+2: split kernel contexts and a coarse projection clock (#675)
+
+Internal performance work, no behaviour change intended. The kernel is now three contexts — projected
+data, commands and the 20-second clock — instead of one object rebuilt on every provider render:
+`useKernel` merges them and is unchanged for existing screens, while `useKernelData`,
+`useKernelActions` and `useKernelClock` let a screen subscribe only to what it reads. The commands
+keep one identity for the provider's life and call through to the latest render. The heavy
+projections (live shipments, orders, exceptions) re-fold on a five-minute slot instead of every
+20-second tick, so a threshold crossed between slots is picked up at most five minutes later; SLA
+countdowns and relative times still tick every 20 seconds. The app rail, top bar and command palette
+are memoised, as are shipment and exception list rows. No new event type and no `KernelApi` member
+removed or renamed.
 ## Keep status-email evaluations running on mixed-mode samples (#676)
 
 The synthetic status-email test now selects a completed milestone from the chosen mode. If no suitable sample exists, it records a skip without calling the model or reporting a score.
