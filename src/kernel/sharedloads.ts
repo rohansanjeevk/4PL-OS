@@ -36,6 +36,7 @@ import { draftLoad, unitTripsKg, WINDOW_D } from './consolidate';
 import { lanesFor, laneServes, type Lane } from './lanes';
 import { CLIENT, LOC } from './ref';
 import { hash } from './ids';
+import type { FamilyId } from './eventfamily';
 
 const H = 36e5,
   D = 864e5;
@@ -321,6 +322,15 @@ export type SharedLoadEvent =
   | { type: 'SHARED_LOAD_RULE_SET'; rule: SplitRule }
   | { type: 'SHARED_LOAD_APPROVED'; pool: SharedPool }
   | { type: 'SHARED_LOAD_CANCELLED'; poolId: string; reason: string };
+
+/** Security-pack family of each SharedLoadEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const SHARED_LOAD_EVENT_FAMILY: Record<SharedLoadEvent['type'], FamilyId> = {
+  SHARED_LOAD_RULE_SET: 'orders',
+  SHARED_LOAD_APPROVED: 'orders',
+  SHARED_LOAD_CANCELLED: 'orders',
+};
+
 export interface PoolState extends SharedPool {
   status: 'approved' | 'cancelled';
   approvedBy: string;

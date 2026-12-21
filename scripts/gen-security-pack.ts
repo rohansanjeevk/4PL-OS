@@ -1,5 +1,7 @@
-// Writes docs/security/pack.md from src/kernel/securitypack.ts (#487). Run after adding an event type, a table or a
-// control: `npx tsx scripts/gen-security-pack.ts`. tests/logic/securitypacktest.ts fails while the file is stale.
+// Writes docs/security/pack.md from src/kernel/securitypack.ts (#487): `npx tsx scripts/gen-security-pack.ts`.
+// Run it in a docs/publish commit, not in a feature pull request: adding an event type only needs its family in
+// its own kernel module's `…_FAMILY` map, and tests/logic/securitypacktest.ts regenerates the pack in memory and
+// checks its coverage, so the committed file may lag between refreshes.
 import { writeFileSync } from 'node:fs';
 import { packMarkdown } from '../src/kernel/securitypack';
 

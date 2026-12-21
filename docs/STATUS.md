@@ -31,6 +31,18 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 - #666 (Codex): `readDocument` records `statusBlocked` even when a status was also parsed; `candidatesOf` no longer proposes a POD delivery when that guard is set. No new event, provider or KernelApi change. This is a conservative rule and conflicting text needs human review.
 
+- **Security-pack families are per-module now (proposal A, #656; Muse).** Each kernel module exports a
+  `…_FAMILY` map beside its event union, typed `Record<ItsEvent['type'], FamilyId>` (`FamilyId` in the leaf
+  `kernel/eventfamily.ts`, re-exported from `securitypack.ts`); the inline events are `CoreEvent` in `types.ts`
+  with `CORE_EVENT_FAMILY`. `kernel/securitypack.ts` composes all 83 maps into the same exhaustive
+  `EVENT_FAMILY: Record<EventType, FamilyId>` (243 types, every mapping unchanged; `EVENT_TYPES` now follows
+  `KernelEvent` union order, so the regenerated `docs/security/pack.md` differs only in row order). **New event
+  type: add its family in its own module only — do not edit `docs/security/pack.md` in a feature pull request.**
+  `securitypacktest` regenerates the pack in memory and checks coverage/families; the committed `pack.md` is
+  refreshed in docs/publish commits (`npx tsx scripts/gen-security-pack.ts`). A new kernel module also adds its
+  map to the composition in `securitypack.ts` (the composed Record fails type-check until it does). No new
+  event, seam, `KernelApi` change or migration; no workflow change (none referenced `pack.md`).
+
 - #663 (Codex): `docs.checkFields` now validates HS codes and complete currency/amount pairs against their evidence; unsupported fields are dropped. The rule reader also leaves a bare dollar amount unread. `normValue` and `parseValue` still export from `docs.ts`, with their implementations in `docEvidence.ts`. No new event, seam or KernelApi change.
 
 - #512 (Codex): `DocKind` gains `SHIPPING_BILL` on existing `DOC_ATTACHED` events. The exporter pack compares read document fields with both passages and suggests classifications from the imported Indian tariff; a chosen code stays on screen and does not write an event. `exporter.compareDocumentSet` and `suggestHs` are read-only. No new event type, provider seam or KernelApi member. Foreign duty rates are not supplied by the Indian tariff.

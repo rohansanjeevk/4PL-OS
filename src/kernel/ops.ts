@@ -12,6 +12,7 @@ import { H, evtId, hash } from './ids';
 import type { Incident } from './radar';
 import { runTwin, type CostModel, type Effect, type Mods, type StepModel } from './twin';
 import { candidatesFor, defaultCapacity, LEVER, resourceLabel, type Candidate, type LeverKind } from './mitigate';
+import type { FamilyId } from './eventfamily';
 
 export type AgentId = 'twin' | 'lead' | 'carrier' | 'customs' | 'finance' | 'comms';
 export const AGENT: Record<AgentId, { name: string; role: string }> = {
@@ -106,6 +107,16 @@ export type OpsEvent =
   | { type: 'OPS_LIMITS_SET'; level: 0 | 1 | 2; perActionInr: number; perIncidentInr: number }
   /** moves the room ordered with no person approving them, and the limit that let it (#247) */
   | { type: 'OPS_ACTED_ALONE'; planId: string; approved: string[]; costInr: number; limits: Limits; limitsSetBy?: string; limitsSetAt?: number };
+
+/** Security-pack family of each OpsEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const OPS_EVENT_FAMILY: Record<OpsEvent['type'], FamilyId> = {
+  MITIGATION: 'automation',
+  OPS_PLAN: 'automation',
+  OPS_PLAN_DECIDED: 'automation',
+  OPS_LIMITS_SET: 'automation',
+  OPS_ACTED_ALONE: 'automation',
+};
 
 export interface PlanState extends Plan {
   /** rejected: a person turned the whole plan down (from an alert link, #104); a later approval clears it */

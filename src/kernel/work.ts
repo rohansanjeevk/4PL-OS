@@ -9,6 +9,7 @@ import type { Client, CustomRef, Location, Party } from './ref';
 import type { Lane } from './lanes';
 import type { ExceptionState, LegPlan, Mode, PlannedMilestone, ShipmentState } from './types';
 import { H } from './ids';
+import type { FamilyId } from './eventfamily';
 
 export type Workspace = 'sandbox' | 'live';
 
@@ -21,6 +22,19 @@ export type WorkEvent =
   | { type: 'HANDOVER_READ'; handoverId: string }
   | { type: 'SHIPMENT_WATCH'; watchId: string; on: boolean }
   | { type: 'SHIPMENT_REF_SET'; key: string; value: string }; // a reference added or corrected after the shipment was created
+
+/** Security-pack family of each WorkEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const WORK_EVENT_FAMILY: Record<WorkEvent['type'], FamilyId> = {
+  REF_CLIENT_SET: 'reference',
+  REF_PARTY_SET: 'reference',
+  REF_LOCATION_SET: 'reference',
+  REF_LANE_SET: 'reference',
+  SHIFT_HANDOVER: 'workspace',
+  HANDOVER_READ: 'workspace',
+  SHIPMENT_WATCH: 'shipments',
+  SHIPMENT_REF_SET: 'shipments',
+};
 
 const SHARED = new Set(['MODULE_PROPOSED', 'MODULE_EVALUATED', 'MODULE_PROMOTED', 'MODULE_REJECTED', 'MODULE_ROLLED_BACK', 'WATCH_CLOSED', 'STRATEGY_PROPOSED', 'STRATEGY_ADOPTED']);
 export const inWorkspace = (e: KernelEvent, ws: Workspace) => SHARED.has(e.type) || (e.ws === 'live') === (ws === 'live');

@@ -8,6 +8,7 @@ import { features, HistCache, NetIndex, FEATURE_DOC, type Features } from './fea
 import { runModule } from './sandbox';
 import { H } from './ids';
 import { hash } from './ids';
+import type { FamilyId } from './eventfamily';
 
 export type ModuleKind = 'eta' | 'rule' | 'mapper' | 'view';
 export interface ModuleDef {
@@ -51,6 +52,21 @@ export type EvolveEvent =
   | { type: 'FINAL_SET_CHOSEN'; key: string; kind: 'eta' | 'rule'; bench: string; after: number; until: number; n: number }
   /** the one check of a held-out winner on the final set */
   | { type: 'FINAL_CHECKED'; key: string; moduleId: string; metrics: Metrics; baseline: Metrics; conf: number; margin: number; passed: boolean };
+
+/** Security-pack family of each EvolveEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const EVOLVE_EVENT_FAMILY: Record<EvolveEvent['type'], FamilyId> = {
+  MODULE_PROPOSED: 'automation',
+  MODULE_EVALUATED: 'automation',
+  MODULE_PROMOTED: 'automation',
+  MODULE_REJECTED: 'automation',
+  MODULE_ROLLED_BACK: 'automation',
+  WATCH_CLOSED: 'automation',
+  STRATEGY_PROPOSED: 'automation',
+  STRATEGY_ADOPTED: 'automation',
+  FINAL_SET_CHOSEN: 'automation',
+  FINAL_CHECKED: 'automation',
+};
 
 type Ev<T extends EvolveEvent['type']> = Extract<KernelEvent, { type: T }>;
 

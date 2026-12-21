@@ -12,6 +12,7 @@ import { locate } from './contract';
 import { excId, type RuleHit } from './rules';
 import { containerValid } from './docread';
 import { hsSupported, normValue, parseValue, valueSupported } from './docEvidence';
+import type { FamilyId } from './eventfamily';
 export { normValue, parseValue } from './docEvidence';
 
 export type DocKind = 'BL' | 'AWB' | 'INVOICE' | 'PACKING_LIST' | 'BOE' | 'COO' | 'SHIPPING_BILL' | 'OTHER';
@@ -54,6 +55,13 @@ export interface Doc {
 export type DocEvent =
   | { type: 'DOC_ATTACHED'; doc: Doc }
   | { type: 'DOC_MISMATCH_DECIDED'; docId: string; field: FieldKey; right: 'document' | 'booking'; note?: string };
+
+/** Security-pack family of each DocEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const DOC_EVENT_FAMILY: Record<DocEvent['type'], FamilyId> = {
+  DOC_ATTACHED: 'shipments',
+  DOC_MISMATCH_DECIDED: 'shipments',
+};
 
 // ---------- the rule-based reader ----------
 const num = (s: string) => Number(s.replace(/,/g, ''));

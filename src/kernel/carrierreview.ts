@@ -24,6 +24,7 @@ import { cardMarket, type MarketSeries, type MarketSettings } from './market';
 import { gapToRate, shouldCost, type CostInputState } from './shouldcost';
 import { fyOf as fyText, QUARTER_LABEL } from './tds';
 import { LOC, PARTY } from './ref';
+import type { FamilyId } from './eventfamily';
 
 // ---------- quarters of the financial year (Q1 April to June, India time, as TDS counts them) ----------
 export interface Quarter {
@@ -63,6 +64,14 @@ export const ACTION_TEXT_MAX = 300;
 export type CarrierActionEvent =
   | { type: 'CARRIER_ACTION_SET'; actionId: string; partyId: string; text: string; owner: 'us' | 'carrier'; dueAt?: number | null; quarter: string }
   | { type: 'CARRIER_ACTION_DONE'; actionId: string; partyId: string; done: boolean };
+
+/** Security-pack family of each CarrierActionEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const CARRIER_ACTION_EVENT_FAMILY: Record<CarrierActionEvent['type'], FamilyId> = {
+  CARRIER_ACTION_SET: 'reference',
+  CARRIER_ACTION_DONE: 'reference',
+};
+
 export interface CarrierAction {
   id: string;
   partyId: string;

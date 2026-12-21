@@ -13,6 +13,7 @@ import { conv } from './audit';
 import { receivedOf, linesOf } from './stock';
 import type { Ccy } from './orders';
 import { sensorEvidence } from './sensors';
+import type { FamilyId } from './eventfamily';
 
 const H = 36e5,
   D = 864e5;
@@ -39,6 +40,16 @@ export type ClaimEvent =
   | { type: 'CLAIM_FILED'; claimId: string; ref?: string; amount?: number }
   | { type: 'CLAIM_SETTLED'; claimId: string; recovered: number; ccy: Ccy; note?: string }
   | { type: 'CLAIM_CLOSED'; claimId: string; outcome: 'rejected' | 'withdrawn'; note?: string };
+
+/** Security-pack family of each ClaimEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const CLAIM_EVENT_FAMILY: Record<ClaimEvent['type'], FamilyId> = {
+  CLAIM_OPENED: 'claims',
+  CLAIM_NOTICE_SENT: 'claims',
+  CLAIM_FILED: 'claims',
+  CLAIM_SETTLED: 'claims',
+  CLAIM_CLOSED: 'claims',
+};
 
 // ---------- limits ----------
 export const ROAD_ACT = "https://www.indiacode.nic.in/handle/123456789/2043?locale=en";

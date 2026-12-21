@@ -15,6 +15,7 @@ import type { KernelEvent, ShipmentState } from './types';
 import type { CardState, ChargeCode, InvoiceState } from './audit';
 import { conv } from './audit';
 import type { Ccy } from './orders';
+import type { FamilyId } from './eventfamily';
 
 export type SpendDim = 'carrier' | 'lane' | 'mode' | 'charge' | 'month';
 export interface SpendLine {
@@ -127,6 +128,16 @@ export type SpendEvent =
   | { type: 'MARKET_FIGURES_IMPORTED'; entries: IndexEntry[]; label: string }
   /** admin: how far above the market a contract may sit before it is flagged, and when a figure is out of date (#398) */
   | { type: 'MARKET_SETTINGS_SET'; settings: { marginPct: number; staleDays: number } };
+
+/** Security-pack family of each SpendEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const SPEND_EVENT_FAMILY: Record<SpendEvent['type'], FamilyId> = {
+  MARKET_INDEX_ENTERED: 'terms',
+  MARKET_INDEX_REMOVED: 'terms',
+  MARKET_FIGURES_IMPORTED: 'terms',
+  MARKET_SETTINGS_SET: 'terms',
+};
+
 type Ev<T extends SpendEvent['type']> = Extract<KernelEvent, { type: T }>;
 export const UNITS: MarketUnit[] = ['40ft container', '20ft container', 'kg', 'trip', 'tonne', 'index'];
 export const modeOfUnit = (e: Pick<IndexEntry, 'unit' | 'mode'>): 'ocean' | 'air' | 'road' | undefined =>
