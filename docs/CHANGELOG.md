@@ -2,6 +2,10 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Exporter document pack (#512)
+
+Shipment documents compare packages, gross weight, value, parties, HS codes and Incoterms with both passages. Shipping bills can be attached. A person can review keyword matches from the imported Indian tariff and try an estimate for a selected code where a duty table covers the destination; source, date, assumptions and sample rates are shown. No code is saved, no foreign rate is invented and no customs filing is sent. Compliance screening remains on the same page.
+
 ## Spreadsheet headers the importers missed (#649)
 
 The 2026-12-20 format-mining run found the importers mapped only 1,139 of 3,551 synthetic headers (32%) to the
@@ -10,10 +14,6 @@ on lanes, "SWS Y/N" on the tariff, "OT%", "InvAcc %", "Tender %" and "Total Ship
 "Reverse Charge (Y/N)" on clients and carriers, "Facility Type" and "Ctry" on sites, and their kin across the
 market, diesel and weather sheets. Words that can mean more than one column ("RC", "Y/N", "Lane", "Truck",
 "Code") were left alone, and no header name means two fields within one sheet kind (`sheettest`).
-
-## Exporter document pack (#512)
-
-Shipment documents compare packages, gross weight, value, parties, HS codes and Incoterms with both passages. Shipping bills can be attached. A person can review keyword matches from the imported Indian tariff and try an estimate for a selected code where a duty table covers the destination; source, date, assumptions and sample rates are shown. No code is saved, no foreign rate is invented and no customs filing is sent. Compliance screening remains on the same page.
 
 ## Connector framework for ERP, TMS and WMS (#550)
 
