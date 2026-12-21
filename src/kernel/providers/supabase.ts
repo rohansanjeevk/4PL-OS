@@ -585,17 +585,23 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
       async myPrefs() {
         const { data: u } = await sb.auth.getUser();
         if (!u.user) return null;
-        const { data, error } = await sb.from('notify_prefs').select('plans, quiet_from, quiet_to, tz').eq('team_id', team).eq('user_id', u.user.id).maybeSingle();
+        // select * so this still reads before the radar column's migration is applied; absent means on
+        const { data, error } = await sb.from('notify_prefs').select('*').eq('team_id', team).eq('user_id', u.user.id).maybeSingle();
         if (error) throw new Error(error.message);
         if (!data) return null;
-        return { plans: data.plans, quietFrom: data.quiet_from, quietTo: data.quiet_to, tz: data.tz };
+        return { plans: data.plans, radar: data.radar ?? true, quietFrom: data.quiet_from, quietTo: data.quiet_to, tz: data.tz };
       },
       async savePrefs(p) {
         const { data: u } = await sb.auth.getUser();
         if (!u.user) throw new Error('Sign in to change your alerts.');
-        const row = { team_id: team, user_id: u.user.id, plans: p.plans, quiet_from: p.quietFrom, quiet_to: p.quietTo, tz: p.tz, updated_at: new Date().toISOString() };
+        const row = { team_id: team, user_id: u.user.id, plans: p.plans, radar: p.radar, quiet_from: p.quietFrom, quiet_to: p.quietTo, tz: p.tz, updated_at: new Date().toISOString() };
         const { error } = await sb.from('notify_prefs').upsert(row, { onConflict: 'team_id,user_id' });
-        if (error) throw new Error(error.message);
+        if (error && /radar/.test(error.message)) {
+          // the radar column's migration is not applied yet: save the rest rather than refuse the change
+          const { radar: _radar, ...rest } = row;
+          const retry = await sb.from('notify_prefs').upsert(rest, { onConflict: 'team_id,user_id' });
+          if (retry.error) throw new Error(retry.error.message);
+        } else if (error) throw new Error(error.message);
       },
       async myAlerts(limit) {
         const { data: u } = await sb.auth.getUser();

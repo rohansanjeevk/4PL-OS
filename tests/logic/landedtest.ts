@@ -4,7 +4,7 @@
 // and bill of entry flagged.
 import { ok, done } from './_ok';
 import { landedCost, sampleDutyTable, INSURANCE_SHARE } from '../../src/kernel/landed';
-import { readDocByRules, checkFields, mismatches, normValue, type Doc } from '../../src/kernel/docs';
+import { readDocByRules, checkFields, mismatches, normValue, projectDocs, type Doc } from '../../src/kernel/docs';
 import { sources } from '../../src/kernel/sources';
 
 const inv = readDocByRules('COMMERCIAL INVOICE\nInvoice No: INV-7781\nHS Code: 8481.80\nTotal invoice value: USD 40,000.00\nIncoterm FOB');
@@ -31,6 +31,19 @@ const bcd = av * 0.075,
 ok('duties follow the formula: basic duty, 10% surcharge on it, IGST on all three', Math.abs(l.bcdInr! - bcd) < 1e-6 && Math.abs(l.swsInr! - sws) < 1e-6 && Math.abs(l.igstInr! - igst) < 1e-6 && Math.abs(l.dutiesInr! - (bcd + sws + igst)) < 1e-6);
 const live = landedCost(s, docs, cost, sampleDutyTable, { live: true });
 ok('no duty from the sample table on a live shipment', live.dutiesInr === null && live.notes.some((n) => /No duty table is connected/.test(n)));
+const unreadDoc: Doc = { id: 'unread', name: 'unread', sha256: '', ...readDocByRules('Commercial invoice\nHS codes: 848180, 8481801234') };
+const incompleteCodes = landedCost(s, [...docs, unreadDoc], cost, sampleDutyTable, { live: false });
+ok('an unsupported HS code in another document prevents an estimate from only the known codes', incompleteCodes.dutiesInr === null && incompleteCodes.rate === null && incompleteCodes.notes.some((n) => /partial list/.test(n)));
+const obsolete: Doc = { ...unreadDoc, fields: { ...unreadDoc.fields, value: { value: 'INR 9000', evidence: 'INR 9000' } } };
+const corrected: Doc = { id: 'corrected', name: 'corrected', sha256: '', ...readDocByRules('COMMERCIAL INVOICE\nHS code: 848180\nTotal invoice value: INR 1000') };
+const reviewEvents: any[] = [
+  { id: 'a', type: 'DOC_ATTACHED', shipmentId: 'S1', doc: obsolete, actor: 'person', recordedAt: 1 },
+  { id: 'b', type: 'DOC_ATTACHED', shipmentId: 'S1', doc: corrected, actor: 'person', recordedAt: 2 },
+  { id: 'c', type: 'DOC_HS_REVIEWED', shipmentId: 'S1', docId: obsolete.id, replacementId: corrected.id, reason: 'corrected-document', actor: 'person', source: 'manual', recordedAt: 3 },
+];
+const reviewedList = projectDocs(reviewEvents).docs.get('S1')!;
+const reviewedCost = landedCost(s, reviewedList, cost, sampleDutyTable, { live: false });
+ok('a human-reviewed replacement restores the estimate without using the original goods value', reviewedCost.goods?.amount === 1000 && reviewedCost.dutiesInr != null && reviewedCost.notes.some((n) => /excluded from landed-cost/.test(n)));
 const two = landedCost(s, [doc('inv', 'INVOICE', { value: { value: 'INR 100.00', evidence: '' }, hsCodes: { value: '848180, 870899', evidence: '' } })], cost, sampleDutyTable, { live: false });
 ok('several codes without a split use the highest rate and say so', two.rate?.hs === '870899' && two.notes.some((n) => /highest rate/.test(n)));
 const unpriced = landedCost(s, docs, () => null, sampleDutyTable, { live: false });
@@ -47,3 +60,4 @@ const mm = mismatches(ship, [doc('inv', 'INVOICE', { value: { value: 'USD 40000.
 ok('a different value on the bill of entry is flagged against the invoice', mm.some((m) => m.field === 'value' && m.against === 'inv'));
 ok('the same value is not flagged', !mismatches(ship, [doc('a', 'INVOICE', { value: { value: 'USD 40000.00', evidence: '' } }), doc('b', 'BOE', { value: { value: 'USD 40000.40', evidence: '' } })], new Map()).length);
 done();
+

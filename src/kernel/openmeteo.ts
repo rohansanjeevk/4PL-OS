@@ -17,6 +17,7 @@
 import { hash } from './ids';
 import { LOC } from './ref';
 import type { WarningEntry, WeatherLevel, WeatherWarning } from './weather';
+import type { FamilyId } from './eventfamily';
 
 const H = 36e5,
   D = 864e5;
@@ -202,3 +203,10 @@ export function withdrawn(existing: Iterable<WarningEntry>, fetched: Set<string>
 
 /** Whether a warning came from this feed, so a screen shows the credit beside it. */
 export const fromFeed = (w: { via?: string } | null | undefined) => w?.via === FEED_ID;
+
+/** Security-pack family of each FeedEvent event (#487): a new type does not type-check until it is mapped here. Feature
+ *  pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const WEATHER_FEED_EVENT_FAMILY: Record<FeedEvent['type'], FamilyId> = {
+  WEATHER_FEED_RUN: 'radar',
+  WEATHER_FEED_SET: 'radar',
+};

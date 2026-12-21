@@ -76,10 +76,10 @@ describe.skipIf(!(URL && ANON && SERVICE))('alert settings through the seam', ()
 
   test('my own settings and alerts are mine', async () => {
     expect(await alerts('contributor').myPrefs()).toBeNull();
-    await alerts('contributor').savePrefs({ plans: false, quietFrom: 22, quietTo: 7, tz: 'Europe/London' });
-    expect(await alerts('contributor').myPrefs()).toEqual({ plans: false, quietFrom: 22, quietTo: 7, tz: 'Europe/London' });
-    await alerts('contributor').savePrefs({ plans: true, quietFrom: null, quietTo: null, tz: 'Asia/Kolkata' });
-    expect(await alerts('contributor').myPrefs()).toEqual({ plans: true, quietFrom: null, quietTo: null, tz: 'Asia/Kolkata' });
+    await alerts('contributor').savePrefs({ plans: false, radar: false, quietFrom: 22, quietTo: 7, tz: 'Europe/London' });
+    expect(await alerts('contributor').myPrefs()).toEqual({ plans: false, radar: false, quietFrom: 22, quietTo: 7, tz: 'Europe/London' });
+    await alerts('contributor').savePrefs({ plans: true, radar: true, quietFrom: null, quietTo: null, tz: 'Asia/Kolkata' });
+    expect(await alerts('contributor').myPrefs()).toEqual({ plans: true, radar: true, quietFrom: null, quietTo: null, tz: 'Asia/Kolkata' });
     // another person's settings are not visible
     expect(await alerts('admin').myPrefs()).toBeNull();
     const w = await admin.from('notifications').insert({ team_id: team, user_id: uid.contributor, kind: 'plan', ref: `plan2-${tag}`, channel: 'email', subject: 'Ops plan waiting: port strike', body: 'x', status: 'held' });

@@ -15,9 +15,10 @@
 // GDELT_SANDBOX=off stops the scan also watching each team's sandbox (the simulator's sample places, #532).
 // Weather forecasts from Open-Meteo (server/weather, #425) need no key: on unless OPEN_METEO=off. Free plan, for
 // non-commercial use only; it must move to a paid plan or another source before any commercial use.
-import { callClaude, clean, failedUsage, logCall, maxCost, MODEL, parseJson, release, settle, supa, type AiRequest, type Env } from '../ai/handler';
+import { callClaude, clean, failedUsage, logCall, maxCost, modelFor, parseJson, release, settle, supa, type AiRequest, type Env } from '../ai/handler';
 import type { KernelEvent } from '../../src/kernel/types';
 import { eventDocId } from '../../src/kernel/work';
+import { liveOnly } from '../read/live';
 import type { RawDoc } from '../../src/kernel/store';
 import { carrierClients, type CarrierEnv } from '../carriers/carriers';
 import { restChannelStore, restNotifyStore, senderFrom } from '../notify/edge';
@@ -97,7 +98,7 @@ export function restStore(env: Env): WorkerStore {
       // timeout and come back as a 500 (#573): read smaller pages, and try a page once more after a server error
       const page = DOCS_PAGE;
       for (let from = 0; ; from += page) {
-        const get = () => supa(env, `/rest/v1/docs?select=id,data&collection=eq.${collection}&team_id=eq.${encodeURIComponent(teamId)}&order=id`, { headers: { range: `${from}-${from + page - 1}`, 'range-unit': 'items' } });
+        const get = () => supa(env, `/rest/v1/docs?select=id,data&collection=eq.${collection}${liveOnly(collection)}&team_id=eq.${encodeURIComponent(teamId)}&order=id`, { headers: { range: `${from}-${from + page - 1}`, 'range-unit': 'items' } });
         let res = await get();
         if (res.status >= 500) {
           await new Promise((done) => setTimeout(done, RETRY_MS));
@@ -113,6 +114,19 @@ export function restStore(env: Env): WorkerStore {
       // the same document id the browser uses for a live event (#303), so one written by both is stored once
       const rows = events.map((e) => ({ team_id: teamId, collection: 'events', id: eventDocId(e), data: { kind: 'event', event: e } }));
       await ok(await supa(env, '/rest/v1/docs?on_conflict=team_id,collection,id', { method: 'POST', headers: { prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify(rows) }), 'docs insert');
+    },
+    async pruneNews(cutoff, keep) {
+      // stories people reviewed keep their signals; reviews are a handful of small documents
+      const r = await ok(await supa(env, `/rest/v1/docs?select=data&collection=eq.events&data->event->>type=eq.NEWS_STORY_REVIEWED`), 'reviews');
+      const ids = keep(((await r.json()) as { data: { event?: { review?: { storyId?: string } } } }[]).map((d) => d.data.event?.review?.storyId ?? '').filter(Boolean));
+      // sandbox only (live ids start live_, and a live event carries ws); recordedAt is milliseconds, 13 digits until the year 2286, so comparing
+      // the text compares the numbers
+      const not = ids.length ? `&id=not.in.(${ids.map((x) => `"${x}"`).join(',')})` : '';
+      const del = await ok(
+        await supa(env, `/rest/v1/docs?collection=eq.events&id=not.like.live_*&data->event->>ws=is.null&data->event->>type=in.(NEWS_SIGNAL,NEWS_ATTENTION)&data->event->>recordedAt=lt.${Math.floor(cutoff)}${not}`, { method: 'DELETE', headers: { prefer: 'return=minimal,count=exact' } }),
+        'news prune',
+      );
+      return Number((del.headers.get('content-range') ?? '').split('/')[1]) || 0;
     },
     async recordRun(row: RunRow) {
       await ok(await supa(env, '/rest/v1/worker_runs', { method: 'POST', headers: { prefer: 'return=minimal' }, body: JSON.stringify(row) }), 'worker_runs insert');
@@ -171,10 +185,10 @@ async function unattendedSpentToday(env: Env, teamId: string, now: Date): Promis
 export function unattendedAsk(env: WorkerEnv, teamId: string): Ask | null {
   if (!env.ANTHROPIC_API_KEY) return null;
   const limit = Math.round(Number(env.WORKER_DAILY_BUDGET_USD ?? '5') * 1e6);
-  const model = env.AI_MODEL ?? MODEL;
+  const model = modelFor(env, 'default');
   return async (prompt, signal) => {
     const req: AiRequest = { kind: 'json', prompt, tier: 'default', maxTokens: 8000, images: [] };
-    const id = await logCall(env, { team_id: teamId, user_id: null, unattended: true, kind: 'json', tier: 'default', model, prompt_chars: prompt.length, images: 0, status: 'reserved', cost_micro_usd: maxCost(req) });
+    const id = await logCall(env, { team_id: teamId, user_id: null, unattended: true, kind: 'json', tier: 'default', model, prompt_chars: prompt.length, images: 0, status: 'reserved', cost_micro_usd: maxCost(req, model) });
     if ((await unattendedSpentToday(env, teamId, new Date())) > limit) {
       await release(env, id);
       throw new Error('budget_exceeded');
@@ -251,6 +265,7 @@ export async function handleWorker(request: Request, rawEnv: WorkerEnv, opts: Wo
       booking_messages: rows.reduce((s, r) => s + (r.booking_messages ?? 0), 0),
       gdelt: gdeltNote(rows) ?? null,
       weather: weatherNote(rows) ?? null,
+      pruned: (rows as RunRow[] & { pruned?: string }).pruned ?? null,
     });
   } catch (e) {
     return reply(500, { ok: false, reason: String((e as Error)?.message ?? e).replace(/(sb_[a-z]+_|eyJ)[A-Za-z0-9._-]+/g, '[key]').slice(0, 200) });

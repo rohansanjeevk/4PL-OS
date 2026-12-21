@@ -24,6 +24,7 @@ import { chooseFinal, partition } from './evolve';
 import { ETA_MISS, change, predictionRows, type Cell, type Change } from './metrics';
 import { primaryMode } from './analytics';
 import { evtId } from './ids';
+import type { FamilyId } from './eventfamily';
 
 const H = 3600_000;
 export const LEADS_H = [72, 24] as const;
@@ -278,6 +279,14 @@ export type LearnedEtaEvent =
   | { type: 'LEARNED_ETA_ADOPTED'; key: string }
   /** back to the built-in prediction */
   | { type: 'LEARNED_ETA_RETIRED'; key: string; reason: string };
+
+/** Security-pack family of each LearnedEtaEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const LEARNED_ETA_EVENT_FAMILY: Record<LearnedEtaEvent['type'], FamilyId> = {
+  LEARNED_ETA_CHECKED: 'automation',
+  LEARNED_ETA_ADOPTED: 'automation',
+  LEARNED_ETA_RETIRED: 'automation',
+};
 
 export interface LearnedState {
   checks: (Check & { at: number; by: string })[];

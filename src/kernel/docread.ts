@@ -431,12 +431,11 @@ export function readDocument(text: string, opts: { via?: ReadVia; words?: OcrWor
   // a plain status sentence carries its milestone in words, not labelled fields (#530)
   if (k.kind !== 'INVOICE') {
     reading.status = parseStatus(clean, referencesOf(reading), opts.now);
-    if (!reading.status)
-      reading.statusBlocked =
-        STATUS_INSTRUCTION.test(clean) ||
-        clean
-          .split(/\n|(?<=[.!?])\s+/)
-          .some((seg) => STATUS_GUARD.test(seg) && STATUS_EVENTS.some(([re]) => re.test(seg)));
+    reading.statusBlocked =
+      STATUS_INSTRUCTION.test(clean) ||
+      clean
+        .split(/\n|(?<=[.!?])\s+/)
+        .some((seg) => STATUS_GUARD.test(seg) && STATUS_EVENTS.some(([re]) => re.test(seg)));
   }
   return reading;
 }
@@ -620,6 +619,9 @@ export function candidatesOf(r: Reading): Candidate[] {
     ];
   };
   if (!m) return statusCandidate();
+  // A dated POD field must not bypass the same instruction/negation guard as a plain status sentence.
+  // A blocked message must not propose a delivery without separate human review.
+  if (m.code === 'DELIVERED' && r.statusBlocked) return [];
   const f = fieldOf(r, m.key);
   const refs = referencesOf(r);
   const placeRaw = m.at.map((k) => fieldOf(r, k)?.value).find(Boolean);
@@ -862,3 +864,4 @@ export function pdfFromLines(lines: string[]): Uint8Array {
   out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return new TextEncoder().encode(out);
 }
+

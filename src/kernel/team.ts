@@ -9,6 +9,7 @@
 // to send its own invitation email. The artifact shows none of this: identity comes from Claude there.
 import type { KernelEvent } from './types';
 import type { Role } from './roles';
+import type { FamilyId } from './eventfamily';
 
 export type TeamEvent =
   | { type: 'TEAM_MEMBER_SET'; userId: string; role: Role; previous?: Role }
@@ -17,6 +18,18 @@ export type TeamEvent =
   | { type: 'CLIENT_USER_REMOVED'; userId: string; clientId: string }
   | { type: 'TEAM_INVITED'; email: string; role?: Role; clientId?: string }
   | { type: 'TEAM_INVITE_CANCELLED'; email: string };
+
+/** Security-pack family of each TeamEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const TEAM_EVENT_FAMILY: Record<TeamEvent['type'], FamilyId> = {
+  TEAM_MEMBER_SET: 'people',
+  TEAM_MEMBER_REMOVED: 'people',
+  CLIENT_USER_SET: 'people',
+  CLIENT_USER_REMOVED: 'people',
+  TEAM_INVITED: 'people',
+  TEAM_INVITE_CANCELLED: 'people',
+};
+
 export const TEAM_EVENT_TYPES = ['TEAM_MEMBER_SET', 'TEAM_MEMBER_REMOVED', 'CLIENT_USER_SET', 'CLIENT_USER_REMOVED', 'TEAM_INVITED', 'TEAM_INVITE_CANCELLED'] as const;
 
 /** What `team_people(team)` gives an admin. Times are epoch milliseconds. */

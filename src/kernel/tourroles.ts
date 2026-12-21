@@ -1,3 +1,4 @@
+import type { FamilyId } from './eventfamily';
 // "Start here" (#544): the role a person says they work in, and the order the guide's tours and the Academy's
 // tracks are offered in for that role. Pure: no React, no storage.
 //
@@ -8,6 +9,12 @@
 export type TourRole = 'operations' | 'finance' | 'management' | 'admin';
 
 export type TourRoleEvent = { type: 'TOUR_ROLE_SET'; role: TourRole };
+
+/** Security-pack family of each TourRoleEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const TOUR_ROLE_EVENT_FAMILY: Record<TourRoleEvent['type'], FamilyId> = {
+  TOUR_ROLE_SET: 'workspace',
+};
 
 export const TOUR_ROLES: { id: TourRole; label: string; blurb: string }[] = [
   { id: 'operations', label: 'Operations', blurb: 'You run shipments day to day: problems, carriers and keeping clients informed.' },

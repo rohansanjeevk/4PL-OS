@@ -3,6 +3,7 @@
 import type { KernelEvent, ShipmentState } from './types';
 import { laneServes, type Lane } from './lanes';
 import { dieselForTrip, legKm, isTruck, type Truck, type CostInputState, type CostLeg } from './shouldcost';
+import type { FamilyId } from './eventfamily';
 
 export interface Charger extends CostLeg {
   name: string;
@@ -24,6 +25,13 @@ export interface ElectricPlan {
 }
 
 export type ElectricEvent = { type: 'ELECTRIC_PLAN_SET'; clientId: string; plan: ElectricPlan };
+
+/** Security-pack family of each ElectricEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const ELECTRIC_EVENT_FAMILY: Record<ElectricEvent['type'], FamilyId> = {
+  ELECTRIC_PLAN_SET: 'terms',
+};
+
 export const PAYLOAD: Record<Truck, number> = { 'Tata 407 (2.5 t)': 2500, '20 ft SXL (7 t)': 7000, '32 ft MXL (15 t)': 15000 };
 export function electricDefaults(truck: Truck): ElectricPlan {
   const [rangeKm, kwhKm, electricInr, dieselInr, runningKm] = ({
