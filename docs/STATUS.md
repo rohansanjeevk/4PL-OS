@@ -33,6 +33,8 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 - #676 (Codex): the synthetic status-email evaluation selects a completed milestone on the same mode and skips empty samples. No event, provider seam or KernelApi change.
 
+- #668 (Codex): `readHsCodes` refuses unsupported or ambiguous HS lists instead of truncating them. `hasUnresolvedHs` blocks landed-cost and exporter estimates until a person reviews each unread HS document against a supported replacement attached to the same shipment. New contributor event `DOC_HS_REVIEWED {docId, replacementId, reason: 'corrected-document'|'wrong-document'}` on the shipment; `KernelApi.reviewDocHs(shipmentId, docId, replacementId, reason)` validates it. Projection rechecks the replacement, records reviewer/time, retains the original and excludes it from landed-cost inputs, including goods value. No provider change or migration. Previously stored documents are not automatically re-read.
+
 - #513 (Muse, first slice): new events `CBAM_LINE_SET {lineId, line|null}` and `CBAM_ANSWER_SET {answerId, answer|null}` (contributor-written, area `_cbam`, family `reference` via `CBAM_EVENT_FAMILY` in `cbam.ts`, composed in `securitypack.ts`; `pack.md` untouched). `kernel/cbam.ts` projects them and assembles a per-importer calendar quarter/year pack (`buildCbamPack`, CSV and Markdown exports); Analytics → CBAM pack is the screen. Embedded production emissions only, never transport; defaults marked and subtotalled apart from actuals; verified only with verifier and date, never for a default; uncovered lines are gaps, not zeros. Still open on #513: collecting producer answers by link (needs a database function and public page, code session) and reading CN codes off shipment documents. No migration, no KernelApi change.
 
 - #666 (Codex): `readDocument` records `statusBlocked` even when a status was also parsed; `candidatesOf` no longer proposes a POD delivery when that guard is set. No new event, provider or KernelApi change. This is a conservative rule and conflicting text needs human review.
@@ -463,6 +465,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797888124-1f59` | `6ef2c63d` | 2026-12-22 | Catch-up: click latency work (#675 slices), CBAM pack (#513), HS review (#668), MCP connector (#23), connector migrations and fixes merged since `1797856897-29a8` |
 | `1797856897-29a8` | `0cde0e0` | 2026-12-21 | Catch-up: everything merged since `1797753392-d529` (connectors #550, uptime page #488, exporter pack #512, spot pool #189, alerts #104, warehouse pace #465, learned delays #464, carrier review #498, tenders from history #501 and fixes) |
 | `1797753392-d529` | `0e74b45` | 2026-12-20 | Security and privacy pack, AI off per client (#487); tax and accounting beyond India (#559) |
 | `1797751718-002b` | `dec68d2` | 2026-12-20 | Eight-digit duty from the imported tariff (#460), road transit times with no-entry windows (#459) |
