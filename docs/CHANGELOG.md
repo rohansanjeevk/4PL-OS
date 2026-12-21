@@ -137,6 +137,16 @@ projections (live shipments, orders, exceptions) re-fold on a five-minute slot i
 countdowns and relative times still tick every 20 seconds. The app rail, top bar and command palette
 are memoised, as are shipment and exception list rows. No new event type and no `KernelApi` member
 removed or renamed.
+## Click latency, slice 6: palette and Overview extras load on demand (#675)
+
+The command palette and the Overview's setup, briefing, stock-at-risk and SLA-budget panels are lazy
+chunks now (`ui/screens.tsx`), arriving on first open / after the landing screen paints instead of in
+the first file. `isLate` moved from `ui/Overview` to `kernel/sla.ts` (one definition), so lazy screens
+no longer pull the Overview in to ask whether a shipment is late. Main chunk: 1.28 MB → 1.16 MB
+(gzip 412 kB → 379 kB, Vite build). What remains in main is the kernel itself — `kernel.tsx` plus the
+projection and command modules behind `KernelApi` — plus Shell, Overview, Shipments and reference
+data; splitting that further means decomposing `KernelApi`, which is its own issue, not a slice here.
+
 ## Click latency, slice 5: transitions, deferred filters, shorter first lists (#675)
 
 Shipment selection is a React transition, so the list stays interactive while the detail drawer
@@ -150,6 +160,11 @@ show-more in steps of 400, and the Exceptions list — previously uncapped — d
 same way, always keeping the selected row in view (Shipments likewise keeps its cursor and
 selection drawn). Palette Enter pressed while the deferred search catches up is queued and runs
 the fresh top result, never a stale one and never dropped. No behaviour change beyond responsiveness.
+there keeps the old screen mounted and matching queries until the new one is ready. Shipment filtering, exception
+tabs/rule and command-palette search read a deferred value, so typing and tab clicks land instantly
+while the fleet re-filters behind them. The Shipments list draws 100 rows first (was 500) with
+show-more in steps of 400, and the Exceptions list — previously uncapped — draws its first 100 the
+same way, always keeping the selected row in view. No behaviour change beyond responsiveness.
 
 ## Click latency, slice 4: heavy projections run in a worker pool (#675)
 

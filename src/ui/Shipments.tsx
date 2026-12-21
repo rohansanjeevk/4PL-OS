@@ -6,7 +6,7 @@ import { Btn, cx, ModeIcon, Sev, Status } from './bits';
 import { CLIENTS, CLIENT, LOC, PARTY } from '@/kernel/ref';
 import type { Mode, Severity, ShipmentState, ShipmentStatus } from '@/kernel/types';
 import { abs, rel, signedH } from './format';
-import { isLate } from './Overview';
+import { isLate } from '@/kernel/sla';
 
 type SortKey = 'ref' | 'client' | 'status' | 'planned' | 'predicted' | 'drift' | 'updated';
 const STATUSES: ShipmentStatus[] = ['Planned', 'At origin', 'In transit', 'At port', 'In customs', 'In warehouse', 'Out for delivery', 'Delivered'];
