@@ -10,7 +10,7 @@
 //     server worker serves many teams from one module, and anything awaited in between could let one
 //     team's settings leak into another's answer. `withLiveTeam` takes care of this and refuses an async reader.
 import { flatten, project } from '../../src/kernel/projector';
-import { inWorkspace, projectReference } from '../../src/kernel/work';
+import { inWorkspace, LIVE_DOC, projectReference } from '../../src/kernel/work';
 import { applyReference } from '../../src/kernel/ref';
 import { applyLanes } from '../../src/kernel/lanes';
 import { applySla } from '../../src/kernel/sla';
@@ -80,12 +80,23 @@ export interface SupabaseRead {
   publishableKey: string;
 }
 
+/** The part of a docs query that keeps only live documents, so a server that uses live events alone does not
+ *  download the sandbox (simulator batches run to tens of MB; the worker read them every 15 minutes and threw them
+ *  away). A live document is one whose id starts `live_` (`eventDocId`, `workspacePath`), or whose event, or first
+ *  event of a batch, carries `ws: 'live'`: some database functions (the portal's quote requests and answers) write
+ *  live events under other ids, and a batch is written from one workspace. An archive is one shipment, and a live
+ *  shipment's events all carry `ws: 'live'`. Callers still filter with `inWorkspace`, so this only narrows the
+ *  download. */
+export function liveOnly(collection: 'events' | 'archive'): string {
+  return collection === 'events' ? `&or=(id.like.${LIVE_DOC}*,data->event->>ws.eq.live,data->events->0->>ws.eq.live)` : '&data->events->0->>ws=eq.live';
+}
+
 /** A team's event documents, read with the caller's own sign-in, so row-level security decides what they
  *  may see. Pages through PostgREST's row limit (1,000 by default on hosted projects). */
 export async function loadTeamDocs(sb: SupabaseRead, token: string, teamId: string, page = 1000, collection: 'events' | 'archive' = 'events'): Promise<RawDoc[]> {
   const out: RawDoc[] = [];
   for (let from = 0; ; from += page) {
-    const r = await fetch(`${sb.url}/rest/v1/docs?select=id,data&collection=eq.${collection}&team_id=eq.${encodeURIComponent(teamId)}&order=id`, {
+    const r = await fetch(`${sb.url}/rest/v1/docs?select=id,data&collection=eq.${collection}${liveOnly(collection)}&team_id=eq.${encodeURIComponent(teamId)}&order=id`, {
       headers: { apikey: sb.publishableKey, authorization: `Bearer ${token}`, range: `${from}-${from + page - 1}`, 'range-unit': 'items' },
     });
     if (!r.ok && r.status !== 206) throw new Error(`docs ${r.status}`);

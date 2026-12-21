@@ -14,6 +14,7 @@ import { MODE_WORD } from './clientcontract';
 import type { ValueLine } from './value';
 import type { Target } from './slabudget';
 import type { Mode } from './types';
+import type { FamilyId } from './eventfamily';
 
 const MODES: Mode[] = ['ocean', 'air', 'road', 'warehouse'];
 
@@ -165,3 +166,9 @@ export function scorecardLines(s: Scorecard): { label: string; value: string }[]
     { label: 'Proof of delivery', value: `${s.pod.overdue} of ${s.pod.of} later than ${hrs(s.pod.limitH)}${s.pod.source === 'contract' ? ' (contract)' : ' (standard)'}` },
   ];
 }
+
+/** Security-pack family of each ClientReportEvent (#487, per-module maps). */
+export const CLIENT_REPORT_EVENT_FAMILY: Record<ClientReportEvent['type'], FamilyId> = {
+  CLIENT_REPORT_SHARED: 'exceptions',
+  REVIEW_PACK_SHARED: 'exceptions',
+};

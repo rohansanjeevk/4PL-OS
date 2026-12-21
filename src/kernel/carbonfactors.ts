@@ -1,6 +1,7 @@
 // #463. Smart Freight Centre, GLEC Framework v3.3 (October 2026), p. 6.
 // No commercial redistribution permission assumed. Only team-entered rows.
 import type { KernelEvent, LegPlan, Mode } from './types';
+import type { FamilyId } from './eventfamily';
 
 export interface Factor {
   mode: Exclude<Mode, 'warehouse'>;
@@ -17,6 +18,12 @@ export interface Factor {
   aircraft?: 'freighter' | 'belly';
 }
 export type EmissionFactorEvent = { type: 'EMISSION_FACTOR_SET'; row: Factor; removed?: boolean };
+
+/** Security-pack family of each EmissionFactorEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const EMISSION_FACTOR_EVENT_FAMILY: Record<EmissionFactorEvent['type'], FamilyId> = {
+  EMISSION_FACTOR_SET: 'terms',
+};
 
 const norm = (s: unknown) => typeof s === 'string' ? s.trim().toUpperCase() : '';
 const positive = (n: number) => Number.isFinite(n) && n > 0;

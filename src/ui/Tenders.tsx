@@ -1,4 +1,6 @@
 import { TenderAnalysis, TenderLimits } from './TenderAnalysis';
+import { SpotPool } from './SpotPool';
+import { tenderHistory } from '@/kernel/metrics';
 import { useMemo, useState } from 'react';
 import { ShouldCostLane } from './ShouldCost';
 import { useKernel } from '@/kernel/kernel';
@@ -12,6 +14,7 @@ import {
   DEFAULT_MAX_SHARE,
   laneLabel,
   laneVolumes,
+  tenderCalendar,
   parseBidSheet,
   rankLane,
   sampleBids,
@@ -62,9 +65,21 @@ export function TendersView() {
           Each bid is ranked on its price per shipment plus the lateness it is expected to cost: the carrier’s share of late legs on the lane (or in the mode, when the lane has too few) × the days late when late × the cost of a day late set on the tender. The lateness figure is an estimate. Approving an award publishes the winning bids as the lanes’ rate cards.
         </p>
       </div>
+      <SpotPool />
+      <TenderCalendar />
       {creating || !cur ? creating ? <NewTender onDone={(id) => (setCreating(false), setSel(id))} /> : <Empty title="No tenders yet">Start one with “New tender”: pick the lanes and the volume on offer.</Empty> : <TenderDetail r={cur} />}
     </div>
   );
+}
+
+function TenderCalendar() {
+  const k = useKernel();
+  const cards = tenderCalendar(k.rateCards.values(), k.now);
+  return <details className="border-b border-line px-5 py-3">
+    <summary className="cursor-pointer text-[12.5px] font-medium">Contracts ending in the next 90 days ({cards.length})</summary>
+    <p className="mt-1 text-[11.5px] text-muted">Plan a tender before the card ends. Recorded rate cards with an end date in that window are listed.</p>
+    {!cards.length ? <p className="text-[12px] text-muted">No recorded cards end in the next 90 days.</p> : <ul className="mt-1 text-[12px]">{cards.map(c => <li key={c.id}>{PARTY[c.partyId]?.name ?? c.partyId}: {place(c.from)} → {place(c.to)} · {c.mode} · ends {day(c.validTo)}</li>)}</ul>}
+  </details>;
 }
 
 function NewTender({ onDone }: { onDone: (id: string) => void }) {
@@ -75,20 +90,25 @@ function NewTender({ onDone }: { onDone: (id: string) => void }) {
     return laneVolumes(all, now - 90 * D, now).slice(0, 15);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [k.archived, k.shipments]);
+  const history = useMemo(() => tenderHistory(k.archived.size ? [...k.archived.values(), ...k.shipments.values()] : k.shipments.values(), now).slice(0, 15), [k.archived, k.shipments]);
+  const [historyMode, setHistoryMode] = useState(false);
+  const shown = historyMode ? history : lanes;
+  const [laneTerms, setLaneTerms] = useState<Record<string, { basis: RfqLane['basis']; equipment: string; units: number }>>({});
+  const [requirements, setRequirements] = useState('');
   const [title, setTitle] = useState(`Tender ${new Date().toISOString().slice(0, 7)}`);
   const [picked, setPicked] = useState<Record<string, number>>({});
   const [days, setDays] = useState(14);
   const [lateDay, setLateDay] = useState(FALLBACK.standard);
   const [maxShare, setMaxShare] = useState(Math.round(DEFAULT_MAX_SHARE * 100));
-  const chosen = lanes.filter((l) => picked[l.key] != null);
+  const chosen = shown.filter((l) => picked[l.key] != null);
   const open = async () => {
     const id = `rfq_${Date.now().toString(36)}`;
-    const rl: RfqLane[] = chosen.map((l) => ({ key: l.key, mode: l.mode, from: l.from, to: l.to, volume: Math.max(1, picked[l.key]), ...DEFAULT_BASIS[l.mode], weightKg: l.avgWeightKg || undefined }));
-    const rfq: Rfq = { id, title: title.trim() || 'Tender', lanes: rl, dueAt: Date.now() + days * D, lateCostPerDayInr: Math.max(0, lateDay), maxShare: Math.min(1, Math.max(0.1, maxShare / 100)), note: lateDay === FALLBACK.standard ? 'standard fallback, an assumption' : undefined };
+    const rl: RfqLane[] = chosen.map((l) => ({ key: l.key, mode: l.mode, from: l.from, to: l.to, volume: Math.max(1, picked[l.key]), ...(laneTerms[l.key] ?? DEFAULT_BASIS[l.mode]), weightKg: l.avgWeightKg || undefined }));
+    const rfq: Rfq = { id, title: title.trim() || 'Tender', lanes: rl, dueAt: Date.now() + days * D, lateCostPerDayInr: Math.max(0, lateDay), maxShare: Math.min(1, Math.max(0.1, maxShare / 100)), note: [lateDay === FALLBACK.standard ? 'standard fallback, an assumption' : '', requirements.trim()].filter(Boolean).join('; ') || undefined };
     await k.rfqWrite({ type: 'RFQ_OPENED', rfq });
     onDone(id);
   };
-  if (!lanes.length) return <Empty title="No lanes with recent legs">Tenders start from lanes with delivered or planned legs in the last 90 days.</Empty>;
+  if (!lanes.length && !history.length) return <Empty title="No lanes with recent legs">Tenders start from lanes with delivered or planned legs in the last 90 days.</Empty>;
   return (
     <section className="space-y-3 px-5 py-4" aria-label="New tender">
       <div className="flex flex-wrap items-center gap-3 text-[12.5px]">
@@ -106,18 +126,25 @@ function NewTender({ onDone }: { onDone: (id: string) => void }) {
           Most any one carrier may win <input type="number" min={10} max={100} step={5} aria-label="Most any one carrier may win" className={cx(input, 'w-[64px]')} value={maxShare} onChange={(e) => setMaxShare(Number(e.target.value) || 100)} />%
         </label>
       </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Btn disabled={!history.length} onClick={() => { setHistoryMode(true); setPicked(Object.fromEntries(history.map(l => [l.key, Math.max(1, Math.round(l.perMonth))]))); }}>Draft from last 12 full months</Btn>
+        {historyMode && <span className="text-[12px] text-muted">Completed legs only; UTC calendar months. Review the volume, unit and requirements before opening.</span>}
+      </div>
+      {historyMode && <label className="block text-[12px] text-muted">Special handling and service measures to judge bids <textarea className="mt-1 block w-full max-w-[860px] rounded border border-line bg-raise p-1" value={requirements} onChange={e => setRequirements(e.target.value)} placeholder="Enter from the shipment records or contract" /></label>}
+      {historyMode && <div className="text-[12px] text-muted">Equipment and units are assumptions. Monthly history is legs, not a forecast.</div>}
       <table className="w-full max-w-[860px] text-[12.5px]" aria-label="Lanes to tender">
         <thead className="text-left text-[11.5px] text-muted">
           <tr className="border-b border-line">
             <th className="w-8 py-1 font-normal" />
             <th className="font-normal">Lane</th>
-            <th className="text-right font-normal">Legs a month, last 90 days</th>
+            <th className="text-right font-normal">Legs a month</th>
             <th className="text-right font-normal">Carriers now</th>
             <th className="text-right font-normal">Volume on offer, shipments a month</th>
+            {historyMode && <th className="text-left font-normal">Unit, equipment and units per shipment</th>}
           </tr>
         </thead>
         <tbody>
-          {lanes.map((l) => (
+          {shown.map((l) => (
             <tr key={l.key} className="tnum border-b border-line2">
               <td className="py-1">
                 <input type="checkbox" aria-label={`Tender ${laneLabel(l)}`} checked={picked[l.key] != null} onChange={(e) => setPicked((p) => { const n = { ...p }; if (e.target.checked) n[l.key] = Math.max(1, Math.round(l.perMonth)); else delete n[l.key]; return n; })} />
@@ -128,10 +155,12 @@ function NewTender({ onDone }: { onDone: (id: string) => void }) {
               <td className="text-right">{l.perMonth}</td>
               <td className="text-right">{l.carriers.length}</td>
               <td className="text-right">{picked[l.key] != null ? <input type="number" min={1} aria-label={`Volume on ${laneLabel(l)}`} className={cx(input, 'w-[72px] text-right')} value={picked[l.key]} onChange={(e) => setPicked((p) => ({ ...p, [l.key]: Math.max(1, Number(e.target.value) || 1) }))} /> : '—'}</td>
+              {historyMode && <td><select aria-label={`Unit on ${laneLabel(l)}`} value={(laneTerms[l.key] ?? DEFAULT_BASIS[l.mode]).basis} onChange={e => setLaneTerms(p => ({ ...p, [l.key]: { ...(p[l.key] ?? DEFAULT_BASIS[l.mode]), basis: e.target.value as RfqLane['basis'] } }))} className={input}>{(['container', 'kg', 'trip', 'pallet-day'] as const).map(x => <option key={x}>{x}</option>)}</select> <input aria-label={`Equipment on ${laneLabel(l)}`} className={cx(input, 'w-16')} value={(laneTerms[l.key] ?? DEFAULT_BASIS[l.mode]).equipment} onChange={e => setLaneTerms(p => ({ ...p, [l.key]: { ...(p[l.key] ?? DEFAULT_BASIS[l.mode]), equipment: e.target.value } }))} /> <input type="number" min="0.01" step="0.01" aria-label={`Units per shipment on ${laneLabel(l)}`} className={cx(input, 'w-16')} value={(laneTerms[l.key] ?? DEFAULT_BASIS[l.mode]).units} onChange={e => setLaneTerms(p => ({ ...p, [l.key]: { ...(p[l.key] ?? DEFAULT_BASIS[l.mode]), units: Math.max(0.01, Number(e.target.value) || 0.01) } }))} /></td>}
             </tr>
           ))}
         </tbody>
       </table>
+      {historyMode && history.map(l => <p key={l.key} className="text-[11.5px] text-muted">{laneLabel(l)}: {l.months.map(m => `${m.month}: ${m.legs}`).join(' · ')}</p>)}
       <Btn kind="solid" disabled={!chosen.length || !k.canWrite} onClick={open}>
         Open the tender{chosen.length ? ` on ${chosen.length} lane${chosen.length > 1 ? 's' : ''}` : ''}
       </Btn>

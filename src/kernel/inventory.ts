@@ -24,6 +24,7 @@ import type { KernelEvent, ShipmentState } from './types';
 import type { OrderState } from './orders';
 import { arrivalOf, lineKey, linesOf, receivedOf, unconfirmed, type Forecast } from './stock';
 import { LOC } from './ref';
+import type { FamilyId } from './eventfamily';
 
 const D = 864e5;
 const H = 36e5;
@@ -48,6 +49,16 @@ export type InventoryEvent =
   | { type: 'SITE_CAPACITY_SET'; caps: { site: string; units: number | null }[]; sample?: boolean }
   | { type: 'STOCK_ACTION_APPROVED'; action: StockAction }
   | { type: 'STOCK_ACTION_CLOSED'; actionId: string; outcome: 'moved' | 'cancelled' };
+
+/** Security-pack family of each InventoryEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const INVENTORY_EVENT_FAMILY: Record<InventoryEvent['type'], FamilyId> = {
+  STOCK_COUNTED: 'warehouse',
+  STOCK_MOVED: 'warehouse',
+  SITE_CAPACITY_SET: 'warehouse',
+  STOCK_ACTION_APPROVED: 'warehouse',
+  STOCK_ACTION_CLOSED: 'warehouse',
+};
 
 export interface Inbound {
   po?: string;

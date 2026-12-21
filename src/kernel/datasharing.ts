@@ -26,6 +26,7 @@ import type { InvoiceState } from './audit';
 import type { LoadState } from './orders';
 import type { Workspace } from './work';
 import { collectPrices, isoWeek, unitText } from './ownindex';
+import type { FamilyId } from './eventfamily';
 
 export type SharingUse = 'benchmarks' | 'marketplace' | 'models' | 'lessons';
 export const USES: SharingUse[] = ['benchmarks', 'marketplace', 'models', 'lessons'];
@@ -97,6 +98,12 @@ export const DISCOUNT = {
 
 // ---------- consent ----------
 export type SharingEvent = { type: 'DATA_SHARING_SET'; uses: UseSwitches; termsVersion: string };
+
+/** Security-pack family of each SharingEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const SHARING_EVENT_FAMILY: Record<SharingEvent['type'], FamilyId> = {
+  DATA_SHARING_SET: 'people',
+};
 
 export interface ConsentEntry {
   at: number; // takes effect from this moment

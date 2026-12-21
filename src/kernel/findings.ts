@@ -67,8 +67,16 @@ export type FindingEvent =
       sample?: boolean;
     };
 
+/** Security-pack family of each FindingEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const FINDING_EVENT_FAMILY: Record<FindingEvent['type'], FamilyId> = {
+  CONTAINER_RELEASED: 'shipments',
+  GST_STATEMENT_IMPORTED: 'audit',
+};
+
 export { recoveryTermsErrors, type ServiceCredit, type VolumeTiers } from './recoveryterms';
 import { recoveryTermsErrors, type VolumeTiers } from './recoveryterms';
+import type { FamilyId } from './eventfamily';
 
 // ---------- findings ----------
 export interface FindingLine {
