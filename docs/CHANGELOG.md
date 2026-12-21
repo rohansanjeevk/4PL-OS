@@ -40,6 +40,19 @@ A shipment's Documents tab now prepares the customs declaration from its own doc
   report's own, so totals match the screen. No money and no carrier names. Placeholder factors are flagged as not
   fit to report.
 
+## Sharper maps: 1:10m coast, main roads, routes along roads and place labels, with no tile server (#705)
+
+- The lanes map, the place finder's map and a new trip map draw Natural Earth at three scales by zoom: 1:110m for
+  the world view (bundled), 1:50m from zoom 2 and 1:10m from zoom 4.5 with state and province lines for India and
+  the US, each fetched from the app's folder only when the view needs it (about 0.1 MB and 0.9 MB).
+- Main roads of the markets in view from zoom 5 (motorway and trunk from 5, primary from 6, secondary from 7),
+  coloured by class, from the road networks shipped with the app; markets whose network is not built yet are named
+  as such. The map says the roads are simplified: junctions snapped about 220 m apart and drawn as straight links.
+- Road lanes on the lanes map, a planned trip (Orders → Trips → Show on a map) and the place finder's leg to the
+  nearest site are drawn along the roads, routed in a background worker, with km by class of road; the estimated
+  ends are given apart. A leg that cannot be routed is dashed and says why.
+- Labels for our sites, Natural Earth's 7,300 populated places and, close up, seaports and airports from the place
+  list, as page elements that never overlap, more of them as you zoom in.
 ## Keep the custody privacy test stable (#693)
 
 The backend test checks nested financial fields and the planted price without mistaking digits within timestamps or hashes for a leaked price. The privacy check still fails on a financial field or the planted amount.
