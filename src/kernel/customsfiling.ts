@@ -17,6 +17,7 @@ import type { Doc, FieldKey } from './docs';
 import type { Candidate } from './intake';
 import { LOC } from './ref';
 import { hash } from './ids';
+import type { FamilyId } from './eventfamily';
 
 const H = 3600_000;
 export type CustomsSystem = 'ICEGATE' | 'ACE' | 'ICS2';
@@ -191,3 +192,11 @@ export const brokersFor = (canSimulate: boolean): Broker[] => (canSimulate ? [SI
 export const customsKey = (filingId: string, step: string) => `${filingId}:${step}`;
 /** The declaration as a file for the broker, when no broker is connected: what was read, and from which documents. */
 export const declarationFile = (d: Declaration) => JSON.stringify({ format: 'declaration-for-broker', version: 1, ...d }, null, 2);
+
+/** Security-pack family of each CustomsFilingEvent (#487, per-module maps). */
+export const CUSTOMS_FILING_EVENT_FAMILY: Record<CustomsFilingEvent['type'], FamilyId> = {
+  CUSTOMS_FILING_PREPARED: 'shipments',
+  CUSTOMS_FILING_APPROVED: 'shipments',
+  CUSTOMS_FILING_SENT: 'shipments',
+  CUSTOMS_STATUS: 'shipments',
+};

@@ -18,6 +18,7 @@ import type { InvoiceState } from './audit';
 import { conv } from './audit';
 import { PARTY } from './ref';
 import { entityForCarrier, projectTaxMarkets, type TaxMarketSettings } from './taxmarkets';
+import type { FamilyId } from './eventfamily';
 
 export interface TdsRates {
   /** percent, individual or HUF with PAN */
@@ -41,6 +42,13 @@ export interface CarrierTax {
 export type TdsEvent =
   | { type: 'CARRIER_TAX_SET'; partyId: string; entity: 'individual' | 'other'; panHeld: boolean; declarationFy?: string | null }
   | { type: 'TDS_RATES_SET'; rates: TdsRates };
+
+/** Security-pack family of each TdsEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const TDS_EVENT_FAMILY: Record<TdsEvent['type'], FamilyId> = {
+  CARRIER_TAX_SET: 'billing',
+  TDS_RATES_SET: 'billing',
+};
 
 export type TdsBasis = 'declaration' | 'no PAN' | 'individual' | 'other' | 'not recorded' | 'none in market';
 export interface TdsRule {

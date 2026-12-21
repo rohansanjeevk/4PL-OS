@@ -6,6 +6,7 @@ import { QuotesView } from './Quotes';
 import { InventoryView } from './Inventory';
 import { LaneCostView } from './LaneCost';
 import { ReturnsView } from './Returns';
+import { BrandReturnsView } from './BrandReturns';
 import { InstructionsView } from './Instructions';
 import { AllocationsView } from './Allocations';
 import { LoadingView } from './Loading';
@@ -27,7 +28,7 @@ import { hash } from '@/kernel/ids';
 import { REFERENCE_FILL, WINDOW_D, findConsolidations, type Candidate } from '@/kernel/consolidate';
 import { combineFit } from '@/kernel/loading';
 
-type Tab = 'orders' | 'loads' | 'shared' | 'trips' | 'carriers' | 'quotes' | 'space' | 'loading' | 'stock' | 'lanecost' | 'returns' | 'instructions';
+type Tab = 'orders' | 'loads' | 'shared' | 'trips' | 'carriers' | 'quotes' | 'space' | 'loading' | 'stock' | 'lanecost' | 'returns' | 'brandreturns' | 'instructions';
 const inr = (v: number) => fmtMoney(Math.round(v), 'INR');
 
 export function Orders() {
@@ -48,6 +49,7 @@ export function Orders() {
     ['stock', 'Stock by site'],
     ['lanecost', 'Stock and transport cost'],
     ['returns', 'Returns'],
+    ['brandreturns', 'Brand returns'],
     ['instructions', 'Handling instructions'],
   ];
   return (
@@ -79,6 +81,7 @@ export function Orders() {
         {tab === 'stock' && <InventoryView />}
         {tab === 'lanecost' && <LaneCostView />}
         {tab === 'returns' && <ReturnsView />}
+        {tab === 'brandreturns' && <BrandReturnsView />}
         {tab === 'instructions' && <InstructionsView />}
       </div>
     </div>

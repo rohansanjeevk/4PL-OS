@@ -12,6 +12,7 @@
 // client-safe copy of the log (client_safe() is an allowlist and does not name them).
 import type { ShipmentState } from './types';
 import { evtId, rng } from './ids';
+import type { FamilyId } from './eventfamily';
 
 const MIN = 60_000,
   H = 36e5;
@@ -56,6 +57,13 @@ export interface SensorLimits {
 export type SensorEvent =
   | { type: 'SENSOR_READINGS'; deviceId: string; provider: string; readings: ReadingColumns }
   | { type: 'SENSOR_LIMITS_SET'; scope: 'shipment' | 'client'; key: string; limits: SensorLimits | null };
+
+/** Security-pack family of each SensorEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const SENSOR_EVENT_FAMILY: Record<SensorEvent['type'], FamilyId> = {
+  SENSOR_READINGS: 'sensors',
+  SENSOR_LIMITS_SET: 'sensors',
+};
 
 /** At most this many readings in one event, so one document stays far below the store's limits. */
 export const MAX_READINGS = 2000;

@@ -14,6 +14,7 @@ import type { OrderState } from './orders';
 import { primaryMode, type Filter } from './analytics';
 import { delayLimitH } from './process';
 import { wilson } from './metrics';
+import type { FamilyId } from './eventfamily';
 
 const H = 36e5;
 
@@ -27,6 +28,12 @@ export interface PlanLine {
 }
 /** Quantities received against a shipment's lines, as counted at the site. A later record replaces an earlier one. */
 export type StockEvent = { type: 'LINES_RECEIVED'; lines: { sku: string; po?: string; qty: number }[]; note?: string };
+
+/** Security-pack family of each StockEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const STOCK_EVENT_FAMILY: Record<StockEvent['type'], FamilyId> = {
+  LINES_RECEIVED: 'warehouse',
+};
 
 export const lineKey = (l: { sku: string; po?: string }) => `${l.po ?? ''}|${l.sku}`;
 

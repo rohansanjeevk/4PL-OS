@@ -13,6 +13,7 @@ import { conv } from './audit';
 import { receivedOf, linesOf } from './stock';
 import type { Ccy } from './orders';
 import { sensorEvidence } from './sensors';
+import type { FamilyId } from './eventfamily';
 
 const H = 36e5,
   D = 864e5;
@@ -39,6 +40,16 @@ export type ClaimEvent =
   | { type: 'CLAIM_FILED'; claimId: string; ref?: string; amount?: number }
   | { type: 'CLAIM_SETTLED'; claimId: string; recovered: number; ccy: Ccy; note?: string }
   | { type: 'CLAIM_CLOSED'; claimId: string; outcome: 'rejected' | 'withdrawn'; note?: string };
+
+/** Security-pack family of each ClaimEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const CLAIM_EVENT_FAMILY: Record<ClaimEvent['type'], FamilyId> = {
+  CLAIM_OPENED: 'claims',
+  CLAIM_NOTICE_SENT: 'claims',
+  CLAIM_FILED: 'claims',
+  CLAIM_SETTLED: 'claims',
+  CLAIM_CLOSED: 'claims',
+};
 
 // ---------- limits ----------
 export const ROAD_ACT = "https://www.indiacode.nic.in/handle/123456789/2043?locale=en";
@@ -154,15 +165,14 @@ export function projectClaims(events: { type: string }[], ships: Map<string, Shi
     }
     const c = out.get(e.claimId as string);
     if (!c) continue;
-    if (e.type === 'CLAIM_NOTICE_SENT' && c.status === 'Open') {
-      c.status = 'Notice given';
+    if (e.type === 'CLAIM_NOTICE_SENT' && (c.status === 'Open' || c.status === 'Filed') && c.noticeAt == null) {
+      if (c.status === 'Open') c.status = 'Notice given';
       c.noticeAt = e.recordedAt;
       c.noticeRef = e.ref as string | undefined;
     } else if (e.type === 'CLAIM_FILED' && (c.status === 'Open' || c.status === 'Notice given')) {
       c.status = 'Filed';
       c.filedAt = e.recordedAt;
       c.filedRef = e.ref as string | undefined;
-      c.noticeAt ??= e.recordedAt; // filing a claim gives notice too
       if (typeof e.amount === 'number') {
         c.amount = e.amount;
         c.amountInr = conv(e.amount, c.ccy, 'INR');
@@ -192,7 +202,7 @@ export type Clock = { which: 'notice' | 'bar'; due: number; leftH: number; misse
 /** Keep both deadlines visible until the corresponding step is recorded. */
 export function pendingClocks(c: ClaimState, now: number): NonNullable<Clock>[] {
   const clocks: NonNullable<Clock>[] = [];
-  if (c.status === 'Open' && c.noticeDue != null)
+  if ((c.status === 'Open' || c.status === 'Filed') && c.noticeAt == null && c.noticeDue != null)
     clocks.push({ which: 'notice', due: c.noticeDue, leftH: (c.noticeDue - now) / H, missed: now > c.noticeDue });
   if ((c.status === 'Open' || c.status === 'Notice given') && c.barDue != null)
     clocks.push({ which: 'bar', due: c.barDue, leftH: (c.barDue - now) / H, missed: now > c.barDue });

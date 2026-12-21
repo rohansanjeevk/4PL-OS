@@ -38,6 +38,7 @@ import { dutyOn } from './landed';
 import { doorToDoorD } from './lanecost';
 import { LOC } from './ref';
 import { MIN_COVER_D, TARGET_COVER_D, HORIZON_D, shortBy, type Inventory, type Position, type StockAction } from './inventory';
+import type { FamilyId } from './eventfamily';
 
 const D = 864e5;
 export const ROUTE_WINDOW_D = 180;
@@ -67,6 +68,13 @@ const COST_KEYS = Object.keys(DEFAULT_COSTS) as (keyof StockCostAssumptions)[];
 export type TransferCostEvent =
   | { type: 'STOCK_PLAN_SET'; method?: 'cost' | 'rule'; minCoverD?: number; targetCoverD?: number; crossBorder?: boolean }
   | ({ type: 'STOCK_COST_SET'; clientId: string; sku?: string } & { [K in keyof StockCostAssumptions]?: StockCostAssumptions[K] | null });
+
+/** Security-pack family of each TransferCostEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const TRANSFER_COST_EVENT_FAMILY: Record<TransferCostEvent['type'], FamilyId> = {
+  STOCK_PLAN_SET: 'warehouse',
+  STOCK_COST_SET: 'warehouse',
+};
 
 export function planErrors(s: Partial<StockPlanSettings>): string[] {
   const e: string[] = [];

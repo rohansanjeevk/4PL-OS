@@ -11,6 +11,7 @@ import type { KernelEvent } from './types';
 import type { PlanState } from './ops';
 import type { LeverKind } from './mitigate';
 import { wilson } from './metrics';
+import type { FamilyId } from './eventfamily';
 
 export const MIN_DECIDED = 8;
 export const LOOKBACK = 60;
@@ -25,6 +26,12 @@ export interface Decided {
   reason?: string;
 }
 export type OverrideEvent = { type: 'MOVE_DECLINED'; planId: string; moveId: string; reason: string };
+
+/** Security-pack family of each OverrideEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const OVERRIDE_EVENT_FAMILY: Record<OverrideEvent['type'], FamilyId> = {
+  MOVE_DECLINED: 'automation',
+};
 
 export function decidedMoves(plans: PlanState[], events: KernelEvent[]): Decided[] {
   const why = new Map<string, string>();

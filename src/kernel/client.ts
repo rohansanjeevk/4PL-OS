@@ -7,6 +7,7 @@ import type { DisruptionKind, Mode, ShipmentState } from './types';
 import { CLIENT, LOC, MILESTONE_LABEL, MODE_LABEL } from './ref';
 import { MODE_SLA } from './sla';
 import { primaryMode } from './analytics';
+import type { FamilyId } from './eventfamily';
 
 const H = 3600_000;
 const D = 24 * H;
@@ -70,6 +71,14 @@ export const noticeAfterH = (m: Mode) => 2 * MODE_SLA[m].etaDriftH;
 export type NoticeEvent =
   | { type: 'CLIENT_NOTICE_APPROVED'; clientId: string; kind: 'delay' | 'weekly'; subject: string; body: string; driftH?: number; periodFrom?: number; periodTo?: number; by: 'claude' | 'rules' }
   | { type: 'CLIENT_NOTICE_SKIPPED'; clientId: string; driftH: number; note?: string };
+
+/** Security-pack family of each NoticeEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const NOTICE_EVENT_FAMILY: Record<NoticeEvent['type'], FamilyId> = {
+  CLIENT_NOTICE_APPROVED: 'exceptions',
+  CLIENT_NOTICE_SKIPPED: 'exceptions',
+};
+
 export interface NoticeRecord {
   shipmentId: string;
   clientId: string;
