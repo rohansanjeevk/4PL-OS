@@ -57,9 +57,9 @@ export function contentSecurityPolicy(supabaseUrl) {
 const PERMISSIONS = 'camera=(self), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), browsing-topics=()';
 const PERMISSIONS_POD = 'camera=(self), microphone=(), geolocation=(self), payment=(), usb=(), serial=(), bluetooth=(), browsing-topics=()';
 
-/** The CSP ships report-only first: browsers log what it would block without blocking it. Once a check of the
- *  preview shows no reports, set this to true so the policy is enforced. */
-export const ENFORCE_CSP = false;
+/** The policy is enforced. tests/browser/csp.spec.ts walks the build with it in CI (the Security workflow's
+ *  "Content-Security-Policy" job); set this to false only to fall back to report-only while a breakage is fixed. */
+export const ENFORCE_CSP = true;
 
 /** The full _headers file. */
 export function headersFile(supabaseUrl) {
