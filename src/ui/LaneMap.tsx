@@ -1,63 +1,45 @@
 // Network → Lanes map (#316): a flat MapLibre map of the network's sites and lanes, beside the globe. The basemap
-// is Natural Earth 1:110m land and borders shipped inside this file's bundle (src/assets/basemap.ts), so the map
-// draws with no tile server and no outside request: the style has no glyphs, no sprite and no text layers, and
+// is Natural Earth at three scales (1:110m in this file's bundle, 1:50m and 1:10m files fetched from the app's folder
+// as the view comes closer, #705), with the main roads of the markets in view and city labels (ui/mapkit.ts), so the
+// map draws with no tile server and no outside request: the style has no glyphs, no sprite and no text layers, and
 // labels are ordinary page elements. MapLibre's worker is a file in the same folder. This screen loads on demand.
+// Road lanes are drawn along the road network where one is built (#705), with their km by class of road.
 // Picking a site (on the map or in the list) shows it close up (#333): its lanes in and out, framed with its road
-// legs, and the tracked shipments there now. At 1:110m a site is a point: no berth, terminal or yard is drawn.
+// legs, and the tracked shipments there now. A site is a point: no berth, terminal or yard is drawn.
 // The hexagon layer (#445) counts shipments or open exceptions per H3 hexagon; H3 and Turf (kernel/spatial.ts) are
 // fetched only when the layer is switched on, so opening the map costs no more than before.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import type { GeoJSONSource, StyleSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { runTask } from '@/kernel/workers';
+import type { RoadRoute } from '@/kernel/roads';
+import { ROADS_NOTE, ROAD_COLOURS, byClassText, routeLonLat, type LabelCandidate } from '@/kernel/maplabels';
 import { useKernel } from '@/kernel/kernel';
 import { sources } from '@/kernel/sources';
 import { LOC, MODE_LABEL } from '@/kernel/ref';
 import { lanesGeoJSON, mapBounds, networkMap, siteCloseUp, sitesGeoJSON, type MapLane, type MapSite } from '@/kernel/netmap';
-import { BASEMAP } from '@/assets/basemap';
 import type { HexMeasure } from '@/kernel/spatial';
 import { HEAT_RAMP } from '@/kernel/laneheat';
 import { cx } from './bits';
 import { useUi } from './Shell';
-
-// MapLibre would look for its worker beside its own file, which bundling moves; point it at the copy the build
-// emits into the folder (both Parcel and Vite turn this into a relative file of their own).
-maplibregl.setWorkerUrl(new URL('../../node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).href);
+import { MAP_MAX_ZOOM, baseStyle, cssColour, roadsLine, useMapExtras } from './mapkit';
 
 const SERIES = { ocean: '#257de0', air: '#f47230' } as const;
 const KIND_LABEL: Record<MapSite['kind'], string> = { port: 'Port', airport: 'Airport', dc: 'Distribution centre', plant: 'Plant', customer: 'Customer site' };
 
-/** A theme colour from the page's CSS variables, resolved to rgb() for the map. */
-function cssColour(name: string, fallback: string): string {
-  if (typeof document === 'undefined') return fallback;
-  const probe = document.createElement('span');
-  probe.style.color = `var(${name})`;
-  probe.style.display = 'none';
-  document.body.appendChild(probe);
-  const c = getComputedStyle(probe).color;
-  probe.remove();
-  return c || fallback;
-}
-
 function style(): StyleSpecification {
   const ink = cssColour('--ink', '#17191c');
-  return {
-    version: 8,
-    // no glyphs and no sprite: nothing on the map needs a font or an icon file
+  // no glyphs and no sprite: nothing on the map needs a font or an icon file
+  return baseStyle({
     sources: {
-      land: { type: 'geojson', data: BASEMAP.land as never, attribution: 'Natural Earth (public domain)' },
-      borders: { type: 'geojson', data: BASEMAP.borders as never },
       lanes: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, promoteId: 'key' },
       sites: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, promoteId: 'id' },
       hex: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, promoteId: 'cell' },
     },
+    // the hexagon heatmap sits under the roads, lanes and sites, so all stay readable over it
+    under: [{ id: 'hex', type: 'fill', source: 'hex', paint: { 'fill-color': ['get', 'colour'], 'fill-opacity': 0.6, 'fill-outline-color': cssColour('--panel', '#fbfaf6') } }],
     layers: [
-      { id: 'sea', type: 'background', paint: { 'background-color': cssColour('--bg', '#f2f1ec') } },
-      { id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': cssColour('--line2', '#ebe8e1') } },
-      { id: 'coast', type: 'line', source: 'land', paint: { 'line-color': cssColour('--line', '#dedbd3'), 'line-width': 0.8 } },
-      { id: 'borders', type: 'line', source: 'borders', paint: { 'line-color': cssColour('--line', '#dedbd3'), 'line-width': 0.6, 'line-dasharray': [2, 2] } },
-      // the hexagon heatmap sits under the lanes and sites, so both stay readable over it
-      { id: 'hex', type: 'fill', source: 'hex', paint: { 'fill-color': ['get', 'colour'], 'fill-opacity': 0.6, 'fill-outline-color': cssColour('--panel', '#fbfaf6') } },
       {
         id: 'lanes',
         type: 'line',
@@ -82,7 +64,7 @@ function style(): StyleSpecification {
         },
       },
     ],
-  };
+  });
 }
 
 const HEX_LABEL: Record<HexMeasure, { label: string; unit: string }> = {
@@ -102,8 +84,8 @@ interface HexLayer {
 
 const plural = (n: number, w: string) => `${n.toLocaleString('en')} ${w}${n === 1 ? '' : 's'}`;
 const laneName = (l: MapLane) => `${LOC[l.from]?.name ?? l.from} → ${LOC[l.to]?.name ?? l.to}`;
-/** Close-ups stop at this zoom: past it the 1:110m coastline is visibly coarse. */
-const CLOSE_MAX_ZOOM = 7;
+/** Close-ups stop at this zoom: close enough for the main roads around the site, far enough to show its road legs. */
+const CLOSE_MAX_ZOOM = 8;
 /** Shipment ids listed per group in a close-up before "and n more". */
 const SHOW_IDS = 24;
 
@@ -111,7 +93,6 @@ export function LaneMap() {
   const k = useKernel();
   const host = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
-  const markers = useRef<maplibregl.Marker[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [styled, setStyled] = useState(false);
   const [wide, setWide] = useState(true);
@@ -163,7 +144,7 @@ export function LaneMap() {
         dragRotate: false,
         pitchWithRotate: false,
         renderWorldCopies: true,
-        maxZoom: 9,
+        maxZoom: MAP_MAX_ZOOM,
       });
     } catch {
       setState('failed');
@@ -207,34 +188,49 @@ export function LaneMap() {
       if (id) setSite(String(id));
     });
     return () => {
-      for (const mk of markers.current) mk.remove();
-      markers.current = [];
       m.remove();
       map.current = null;
     };
   }, []);
 
-  // --- data: lanes, sites and the labels of busy sites
+  // --- road lanes along the roads (#705): routed in a background worker on the network that covers the start
+  const [routes, setRoutes] = useState<Record<string, RoadRoute>>({});
+  const roadLanes = useMemo(() => net.lanes.filter((l) => l.mode === 'road').slice(0, 300), [net]);
+  const roadKey = roadLanes.map((l) => l.key).join(',');
+  useEffect(() => {
+    const want = roadLanes.filter((l) => !routes[l.key]);
+    if (!want.length) return;
+    let live = true;
+    const at = (id: string) => ({ lat: LOC[id].lat, lon: LOC[id].lon, country: LOC[id].country });
+    runTask('roadPaths', want.map((l) => ({ a: at(l.from), b: at(l.to) })))
+      .then((rs) => live && setRoutes((old) => ({ ...old, ...Object.fromEntries(want.map((l, i) => [l.key, rs[i]])) })))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roadKey]);
+  const drawnNet = useMemo(() => ({ ...net, lanes: net.lanes.map((l) => (l.mode === 'road' && routes[l.key]?.routed ? { ...l, path: routeLonLat(routes[l.key]) } : l)) }), [net, routes]);
+
+  // --- labels: the sites in use, always; cities, ports and airports by zoom (mapkit)
+  const siteLabels = useMemo<LabelCandidate[]>(
+    () => net.sites.filter((s) => s.tracked + s.wider > 0).map((s, i) => ({ id: `site:${s.id}`, text: s.name, lon: s.lon, lat: s.lat, kind: 'site', priority: i, minZoom: 0 })),
+    [net],
+  );
+  const extras = useMapExtras(styled ? map.current : null, styled, siteLabels);
+
+  // --- data: lanes and sites
   const fitted = useRef(false);
   useEffect(() => {
     const m = map.current;
     if (!m || !styled) return;
-    (m.getSource('lanes') as GeoJSONSource | undefined)?.setData(lanesGeoJSON(net));
+    (m.getSource('lanes') as GeoJSONSource | undefined)?.setData(lanesGeoJSON(drawnNet));
     (m.getSource('sites') as GeoJSONSource | undefined)?.setData(sitesGeoJSON(net));
-    for (const mk of markers.current) mk.remove();
-    markers.current = net.sites
-      .filter((s) => s.tracked + s.wider > 0)
-      .map((s) => {
-        const el = document.createElement('div');
-        el.textContent = s.name;
-        Object.assign(el.style, { font: '11px system-ui, sans-serif', color: 'var(--ink)', textShadow: '0 0 3px var(--bg), 0 0 3px var(--bg)', whiteSpace: 'nowrap', pointerEvents: 'none' });
-        return new maplibregl.Marker({ element: el, anchor: 'left', offset: [7, 0] }).setLngLat([s.lon, s.lat]).addTo(m);
-      });
     if (!fitted.current && net.lanes.length) {
       fitted.current = true;
       m.fitBounds(mapBounds(net), { padding: 30, duration: 0 });
     }
-  }, [net, styled]);
+  }, [net, drawnNet, styled]);
 
   useEffect(() => {
     const m = map.current;
@@ -297,6 +293,7 @@ export function LaneMap() {
   };
 
   const hl = hover?.kind === 'lane' ? net.lanes.find((l) => l.key === hover.id) : null;
+  const hr = hl && hl.mode === 'road' ? routes[hl.key] : null;
   const hs = hover?.kind === 'site' ? net.sites.find((s) => s.id === hover.id) : null;
   const used = net.sites.filter((s) => s.tracked + s.wider > 0).length;
 
@@ -327,15 +324,24 @@ export function LaneMap() {
             Include the wider network ({sources.network.label.toLowerCase()})
           </label>
         )}
+        <span className="flex items-center gap-1.5 text-muted" title={ROADS_NOTE}>
+          {ROAD_COLOURS.slice(0, 3).map((c) => (
+            <i key={c} className="inline-block h-[3px] w-2.5 rounded" style={{ background: c }} />
+          ))}
+          Main roads (motorway, trunk, primary)
+        </span>
         <span className="ml-auto text-muted" data-testid="lanemap-note">
           {simulated ? 'Simulated: practice shipments' + (net.widerIncluded && sources.network.simulated ? ' and a simulated network panel' : '') + '. ' : ''}
-          Basemap: Natural Earth 1:110m, drawn from files in the app; no map service is contacted.
+          Basemap: Natural Earth 1:{extras.scale.replace('m', '')} million, drawn from files in the app; no map service is contacted.
+        </span>
+        <span className="basis-full text-[11.5px] text-muted" data-testid="lanemap-roads">
+          {roadsLine(extras.roads)} {extras.roads.state === 'drawn' ? ROADS_NOTE : ''}
         </span>
       </div>
       <div className="flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1">
           {/* inline, because MapLibre's stylesheet sets .maplibregl-map to position: relative, which left the box 0 px tall (#366) */}
-          <div ref={host} style={{ position: 'absolute', inset: 0 }} data-testid="lane-map" data-state={state} />
+          <div ref={host} style={{ position: 'absolute', inset: 0 }} data-testid="lane-map" data-state={state} data-zoom={extras.zoom} data-scale={extras.scale} data-roads={extras.roads.state} data-labels={extras.labelCount} />
           {state === 'failed' && (
             <div className="absolute inset-0 grid place-items-center bg-panel p-8 text-center text-muted">
               This browser could not start map graphics (WebGL). The lanes and sites are listed on the right; the Map tab shows a schematic.
@@ -349,6 +355,11 @@ export function LaneMap() {
                 <>
                   <div className="font-semibold">{laneName(hl)}</div>
                   <div className="text-muted">{MODE_LABEL[hl.mode]}</div>
+                  {hr && (
+                    <div className="max-w-[340px]" data-testid="lanemap-hover-road">
+                      {hr.routed ? `Along roads ${Math.round(hr.km).toLocaleString('en')} km: ${byClassText(hr.byClass)}` : hr.note}
+                    </div>
+                  )}
                   <div>
                     {plural(hl.tracked, 'tracked shipment')}, {hl.inFlight.toLocaleString('en')} not yet delivered
                   </div>

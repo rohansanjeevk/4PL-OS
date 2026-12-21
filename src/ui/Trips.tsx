@@ -2,7 +2,7 @@
 // runs in a background worker (kernel/trips.ts); a person approves each trip, which becomes a load (LOAD_PLANNED,
 // the truck as its equipment, and TRIP_APPROVED with the stop order), and its 3D loading plan puts the last stop's
 // goods in first. Each trip prints as a trip sheet for the driver.
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, LOC } from '@/kernel/ref';
 import { lanesFor } from '@/kernel/lanes';
@@ -13,6 +13,9 @@ import { Btn, cx } from './bits';
 import { abs } from './format';
 import { DEFAULT_ROAD_TIMING, noEntryErrors, partsText, roadTimeSettings, sampleNoEntry, SIZE_LABEL, timingErrors, timingNote, type NoEntry, type RoadTiming, type TruckSize } from '@/kernel/roadtime';
 import { CLASS_NAMES } from '@/kernel/roads';
+
+// the trip's route on a map (#705): MapLibre and the basemap load only when it is opened
+const TripMap = lazy(() => import('./TripMap'));
 
 const IST = 5.5 * 36e5;
 const D = 864e5;
@@ -47,6 +50,7 @@ function TripCard({ t, n, plan, orders, clientId, onApproved }: { t: Trip; n: nu
   const [busy, setBusy] = useState('');
   const [done, setDone] = useState('');
   const [el, setEl] = useState<HTMLElement | null>(null);
+  const [showMap, setShowMap] = useState(false);
   const last = t.stops[t.stops.length - 1].destination;
   const lane = roadLane(plan.origin, last, clientId);
   const orderIds = t.stops.flatMap((s) => s.orderIds);
@@ -78,6 +82,9 @@ function TripCard({ t, n, plan, orders, clientId, onApproved }: { t: Trip; n: nu
         {t.parts && <span className="text-muted">{partsText(t.parts)}</span>}
         {t.lateStops > 0 && <span className="text-red">{t.lateStops} late stop{t.lateStops === 1 ? '' : 's'}</span>}
         <span className="ml-auto flex gap-2 print:hidden">
+          <Btn kind="line" onClick={() => setShowMap((v) => !v)}>
+            {showMap ? 'Hide the map' : 'Show on a map'}
+          </Btn>
           <Btn kind="line" onClick={() => print(el)}>
             Print trip sheet
           </Btn>
@@ -126,6 +133,13 @@ function TripCard({ t, n, plan, orders, clientId, onApproved }: { t: Trip; n: nu
           ))}
         </tbody>
       </table>
+      {showMap && (
+        <div className="px-3 pt-2 print:hidden">
+          <Suspense fallback={<div className="text-[12px] text-muted">Loading the map…</div>}>
+            <TripMap stops={[plan.origin, ...t.stops.map((s) => s.destination)]} />
+          </Suspense>
+        </div>
+      )}
       <div className="px-3 py-1.5 text-[12px] text-muted print:hidden">
         Load last stop first: {[...t.stops].reverse().map((s) => LOC[s.destination]?.name ?? s.destination).join(', then ')}.{busy && <span className={busy.endsWith('…') ? '' : ' text-red'}> {busy}</span>}
       </div>
