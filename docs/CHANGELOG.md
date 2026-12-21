@@ -6,6 +6,10 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 The Security workflow gains a "Content-Security-Policy" job: it serves the standalone build with its `_headers`, the policy enforced, and walks every app with 100 simulated shipments plus the four link pages in Chromium (`tests/browser/csp.spec.ts`); a control test checks that a blocked inline script is noticed. Nothing was blocked, so the policy is now enforced (`ENFORCE_CSP` in `scripts/security-headers.mjs`). Client webhooks resolve the host and send nothing when any address is private, loopback, link-local or reserved; Slack and Teams posts no longer follow redirects; the worker's secret check is constant-time; the carrier invoice export quotes every cell and never lets a spreadsheet run one as a formula (`csvCell` in `src/kernel/feed.ts`). The webhook and worker changes take effect at the next worker deploy.
 
+
+## Cargo insurance per shipment, practice only (#514)
+
+A shipment can get a cargo insurance quote from a partner, priced on the goods, the mode and the lane's measured record: the share of delivered shipments on the lane with a damage or shortage claim, taken at the top of its range and stated with the price. The shipper accepts on the partner's page, and the policy number, cover and premium are kept on the shipment. A damage or shortage claim from the claims desk is sent to the insurer with the evidence the log holds. Commission is recorded from the partner's statement only and is internal. Selling insurance needs an IRDAI-licensed partner and the owner's go-ahead, so only a simulated partner exists, in the sandbox. The live workspace says there is no partner and refuses every insurance step.
 ## Landed cost comparison before an order (#499)
 
 - Orders → Compare landed cost: two to five options for one item (supplier, lane from the lane book, incoterm, price
@@ -42,6 +46,9 @@ A shipment's Documents tab now prepares the customs declaration from its own doc
   report's own, so totals match the screen. No money and no carrier names. Placeholder factors are flagged as not
   fit to report.
 
+## Keep the custody privacy test stable (#693)
+
+The backend test checks nested financial fields and the planted price without mistaking digits within timestamps or hashes for a leaked price. The privacy check still fails on a financial field or the planted amount.
 ## Feed keys read live documents only (2026-12-22, code)
 
 A team feed key's `feed_key_docs` now returns only live documents, as `liveOnly()` does for the worker and the member feed (#650): the sandbox's simulator batches are no longer sent to the feed. Migration `20261222000000_feed_key_live_docs` (same function, same arguments, checks and grants).
