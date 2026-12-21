@@ -29,7 +29,7 @@ const MINE: Track[] = [TOWER, ROAD, OCEAN_AIR];
 
 // definitions
 ok('every track is sound, the new ones included', lessonErrors(TRACKS).length === 0, lessonErrors(TRACKS).join('; '));
-ok('the three tracks are in the Academy', MINE.every((t) => TRACKS.includes(t)));
+ok('the three tracks are in the Academy', MINE.every((t) => TRACKS.some((x) => x.id === t.id))); // by id: withNewLessons (#699) adds lessons to copies
 ok('each track has 4 to 8 lessons', MINE.every((t) => t.lessons.length >= 4 && t.lessons.length <= 8), MINE.map((t) => `${t.id} ${t.lessons.length}`).join(', '));
 ok('the practice cases are registered', Object.keys(OPS_CASES).every((n) => SITUATIONS[n] === OPS_CASES[n]));
 ok('every lesson opens with why it matters and ends with a wrap', MINE.every((t) => t.lessons.every((l) => l.why.length > 80 && !!l.wrap)));
