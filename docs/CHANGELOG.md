@@ -12,6 +12,18 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
   report's own, so totals match the screen. No money and no carrier names. Placeholder factors are flagged as not
   fit to report.
 
+## Academy and tours for the features merged since 20 December (#699)
+
+- Thirteen lessons added to the existing tracks, each with a practice case in the sandbox where there is something to
+  do: Money (recovery findings, VAT and US sales tax, the customs tariff, a CBAM pack, the carrier review pack, a
+  tender drafted from history), Road operations (truck trip times with no-entry hours, a spot load offered to a pool),
+  Control tower (delays learned from history), Ocean and air (an exporter's documents and the HS review), Analytics
+  and planning (warehouse pace from scans), Admin (connecting the simulated ERP, the security pack and AI off for a
+  client). Five new practice cases (`lessons/newcases.ts`), nineteen glossary terms (`lessons/newterms.ts`).
+- App tours: new steps for the customs tariff, warehouse pace, connectors, truck trip times, the carrier review pack,
+  tenders and spot loads and the CBAM pack; findings, tax abroad, learned delays and the exporter pack added to the
+  steps that show them. A tour step can now offer its own "Practise it" lesson.
+
 ## Keep unsupported HS codes out of duty estimates (#668)
 
 The rule reader no longer shortens a ten-digit or longer code into an eight-digit one. An unsupported code or ambiguous continuation leaves the document's HS list unread with a review note, and landed-cost and exporter estimates wait rather than use a partial list. A person can record a reviewed replacement document on the same shipment; the original remains in the log but is excluded from landed-cost inputs, including goods value. Six- and eight-digit codes remain available. Previously recorded document events are not automatically re-read.
