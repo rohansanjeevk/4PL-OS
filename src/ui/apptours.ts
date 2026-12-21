@@ -179,6 +179,7 @@ export const APP_TOURS: AppTour[] = [
     blurb: 'Orders into loads, tenders to carriers, quotes for clients, stock by site and handling instructions.',
     steps: [
       { title: 'Loads and tenders', body: 'Orders become loads; a load is offered to carriers as a [[tender]] and covered by the one that accepts.', route: 'orders', click: ['Loads & tenders'], target: 'Loads & tenders' },
+      { title: 'Re-planning', body: 'When a pickup moves, an order is cancelled or a road closes, approved trips are planned again and a better plan is proposed beside the old one. A person approves or turns it down.', route: 'orders', click: ['Re-planning'], target: 'Proposals waiting' },
       { title: 'Quotes', body: 'Price a client’s request for new lanes from the [[rate cards|Rate card]]. A person approves each version before the client sees it.', route: 'orders', click: ['Quotes'], target: 'New quote' },
       { title: 'Stock by site', body: 'What each site holds, how fast it is used and the days of cover left, with suggested moves a person approves.', route: 'orders', click: ['Stock by site'], target: 'Stock by site' },
       { title: 'Handling instructions', body: 'Written once per client, site, lane or item and shown at the step they apply to; a person ticks each one.', route: 'orders', click: ['Handling instructions'], target: 'Handling instructions desk' },
