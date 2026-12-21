@@ -91,6 +91,9 @@ export function InboxBell({ onOpenPlan }: { onOpenPlan: (planId: string) => void
               if (x.kind === 'plan') {
                 mark([x.key]);
                 onOpenPlan(x.ref);
+              } else if (x.kind === 'radar') {
+                mark([x.key]);
+                ui.go('radar');
               } else if (x.kind === 'webhook') {
                 mark([x.key]);
               } else {
