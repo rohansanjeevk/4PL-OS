@@ -27,6 +27,19 @@ projections (live shipments, orders, exceptions) re-fold on a five-minute slot i
 countdowns and relative times still tick every 20 seconds. The app rail, top bar and command palette
 are memoised, as are shipment and exception list rows. No new event type and no `KernelApi` member
 removed or renamed.
+## Click latency, slice 4: heavy projections run in a worker pool (#675)
+
+Internal performance work. Once the fleet reaches 400 shipments, exception derivation, the freight
+audit (project + invoice matching + accruals in one trip) and carrier scorecards recompute in a
+dedicated projection worker pool (`kernel/projectionworkers.ts`, tasks in `kernel/work/projectiontasks.ts`)
+instead of during render: a click keeps serving the previous figures for a beat
+(stale-while-revalidate) and the fresh ones land when the worker replies. The first value, a small
+fleet, tests and any environment without a Worker compute synchronously exactly as before, and a
+worker failure falls back to computing on the main thread. The pool is separate from the #311
+twin/optimiser pool so neither pulls the other's tasks into its bundle. No new event type, seam or
+migration; `contractFor` is rebuilt on the main thread around the contracts the worker priced
+(`makeContractFor` in `kernel/audit.ts`).
+
 ## Click latency, slice 3: projections re-run only for the event types they read (#675)
 
 Internal performance work, no behaviour change intended. Each kernel projection now declares the event
