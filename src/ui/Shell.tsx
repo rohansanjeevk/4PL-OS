@@ -46,8 +46,8 @@ import {
   NewShipment,
   Loading,
   Later,
+  Palette,
 } from "./screens";
-import { Palette } from "./Palette";
 import { InboxBell } from "./InboxBell";
 import { requestPlan } from "@/kernel/inbox";
 import { isBreached } from "@/kernel/rules";
@@ -587,7 +587,9 @@ export function Shell() {
         </div>
       </div>
       {palette && (
-        <Palette onClose={closePalette} onAsk={onAsk} onMeaning={onMeaning} />
+        <Later>
+          <Palette onClose={closePalette} onAsk={onAsk} onMeaning={onMeaning} />
+        </Later>
       )}
       {asking != null && (
         <Later>

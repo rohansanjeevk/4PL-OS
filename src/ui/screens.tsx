@@ -29,7 +29,15 @@ export const LaneMap = on(() => import('./LaneMap'), 'LaneMap');
 // Search by meaning (#315): opened from the command palette; the sentence model loads only when asked for
 export const MeaningSearch = on(() => import('./MeaningSearch'), 'MeaningSearch');
 // Opened by a click, never on landing (#332): the shipment drawer (and the panels inside it), the guided demo
-// and its tours, Ask the OS and the new-shipment form. The command palette stays in the first file.
+// and its tours, Ask the OS and the new-shipment form. The command palette too (#675 slice 6): it opens
+// on a keypress, so its file can arrive then instead of with the first screen.
+export const Palette = on(() => import('./Palette'), 'Palette');
+// Overview extras (#675 slice 6): setup, briefing, stock-at-risk and the SLA budget panel load after
+// the Overview itself, so the landing screen paints without them.
+export const LiveSetup = on(() => import('./Setup'), 'LiveSetup');
+export const Briefing = on(() => import('./Briefing'), 'Briefing');
+export const StockPanel = on(() => import('./Stock'), 'StockPanel');
+export const SlaBudgetPanel = on(() => import('./SlaBudget'), 'SlaBudgetPanel');
 export const Detail = on(() => import('./Detail'), 'Detail');
 export const Demo = on(() => import('./Demo'), 'Demo');
 // The Academy (#542): its screen, and the lesson bar shown across screens while a lesson is open
