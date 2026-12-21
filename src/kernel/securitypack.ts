@@ -69,7 +69,7 @@ export const FAMILIES: Record<FamilyId, Family> = {
 
 /** Every event type in the log, by family. A Record over the union: a new event type does not type-check until it is here. */
 export const EVENT_FAMILY: Record<EventType, FamilyId> = {
-  SHIPMENT_CREATED: 'shipments', MILESTONE: 'shipments', DISRUPTION: 'shipments', SHIPMENT_WATCH: 'shipments', SHIPMENT_REF_SET: 'shipments', CONTAINER_RETURNED: 'shipments', CONTAINER_EMPTY_RELEASED: 'shipments', CONTAINER_RELEASED: 'shipments', PIECES_COUNTED: 'shipments', DOC_ATTACHED: 'shipments', DOC_MISMATCH_DECIDED: 'shipments', DOCUMENT_GENERATED: 'shipments', BOOKING_MESSAGE_WRITTEN: 'shipments',
+  SHIPMENT_CREATED: 'shipments', MILESTONE: 'shipments', DISRUPTION: 'shipments', SHIPMENT_WATCH: 'shipments', SHIPMENT_REF_SET: 'shipments', CONTAINER_RETURNED: 'shipments', CONTAINER_EMPTY_RELEASED: 'shipments', CONTAINER_RELEASED: 'shipments', PIECES_COUNTED: 'shipments', DOC_ATTACHED: 'shipments', DOC_MISMATCH_DECIDED: 'shipments', DOC_HS_REVIEWED: 'shipments', DOCUMENT_GENERATED: 'shipments', BOOKING_MESSAGE_WRITTEN: 'shipments',
   POD_UPLOADED: 'pod', POD_CAPTURED: 'pod',
   EXC_ACK: 'exceptions', EXC_ASSIGN: 'exceptions', EXC_COMMENT: 'exceptions', EXC_RESOLVE: 'exceptions', AI_DRAFT: 'exceptions', PLAYBOOK_STEP: 'exceptions', NOTE_ADDED: 'exceptions', NOTE_EDITED: 'exceptions', NOTE_OPENED: 'exceptions', CLIENT_NOTICE_APPROVED: 'exceptions', CLIENT_NOTICE_SKIPPED: 'exceptions', TARGET_AT_RISK: 'exceptions',
   ORDER_CREATED: 'orders', ORDER_CANCELLED: 'orders', LOAD_PLANNED: 'orders', LOAD_CANCELLED: 'orders', LOAD_EQUIPMENT_SET: 'orders', SECURING_TICKED: 'orders', TENDER_SENT: 'orders', TENDER_RESPONSE: 'orders', TENDER_WITHDRAWN: 'orders', LOAD_BOOKED: 'orders', TRIP_APPROVED: 'orders',
@@ -349,3 +349,4 @@ export function packMarkdown(opts: PackOptions = {}): string {
   out.push('');
   return out.join('\n');
 }
+

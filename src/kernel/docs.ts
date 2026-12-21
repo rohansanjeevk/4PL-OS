@@ -11,7 +11,7 @@ import { CLIENT, LOC, LOCATIONS } from './ref';
 import { locate } from './contract';
 import { excId, type RuleHit } from './rules';
 import { containerValid } from './docread';
-import { HS_UNREAD_WARNING, hsSupported, normValue, parseValue, readHsCodes, valueSupported } from './docEvidence';
+import { HS_UNREAD_WARNING, hsReviewProblem, hsSupported, normValue, parseValue, readHsCodes, valueSupported, type HsReviewReason } from './docEvidence';
 export { normValue, parseValue } from './docEvidence';
 
 export type DocKind = 'BL' | 'AWB' | 'INVOICE' | 'PACKING_LIST' | 'BOE' | 'COO' | 'SHIPPING_BILL' | 'OTHER';
@@ -50,10 +50,13 @@ export interface Doc {
   fields: Partial<Record<FieldKey, Field>>;
   excerpt: string; // the first part of the text, for showing passages in context
   unread?: string[]; // what the reader could not make out
+  /** Projected human review; never trusted directly from an attachment. */
+  hsReview?: { replacementId: string; reason: HsReviewReason; by: string; at: number };
 }
 export type DocEvent =
   | { type: 'DOC_ATTACHED'; doc: Doc }
-  | { type: 'DOC_MISMATCH_DECIDED'; docId: string; field: FieldKey; right: 'document' | 'booking'; note?: string };
+  | { type: 'DOC_MISMATCH_DECIDED'; docId: string; field: FieldKey; right: 'document' | 'booking'; note?: string }
+  | { type: 'DOC_HS_REVIEWED'; docId: string; replacementId: string; reason: HsReviewReason };
 
 // ---------- the rule-based reader ----------
 const num = (s: string) => Number(s.replace(/,/g, ''));
@@ -320,18 +323,37 @@ export function mismatches(s: ShipmentState, docs: Doc[], decisions: Map<string,
 export function projectDocs(events: { type: string; recordedAt: number; actor: string }[]): { docs: Map<string, Doc[]>; decisions: Map<string, Mismatch['decided']>; attachedAt: Map<string, number> } {
   const docs = new Map<string, Doc[]>();
   const attachedAt = new Map<string, number>();
+  const attachedOnShipment = new Map<string, Map<string, number>>();
   const decisions = new Map<string, Mismatch['decided']>();
+  const reviews: { shipmentId: string; docId: string; replacementId: string; reason: HsReviewReason; actor: string; recordedAt: number; id: string }[] = [];
   for (const e0 of events) {
     const e = e0 as typeof e0 & Record<string, any>;
     if (e.type === 'DOC_ATTACHED') {
       const sid = e.shipmentId as string;
       const list = docs.get(sid) ?? [];
       if (!list.some((d) => d.id === e.doc.id)) {
-        list.push(e.doc as Doc);
+        const attached = { ...e.doc } as Doc;
+        delete attached.hsReview; // a review is accepted only from its own event
+        list.push(attached);
         attachedAt.set(e.doc.id, e.recordedAt);
+        const dates = attachedOnShipment.get(sid) ?? new Map<string, number>();
+        dates.set(e.doc.id, e.recordedAt);
+        attachedOnShipment.set(sid, dates);
       }
       docs.set(sid, list);
     } else if (e.type === 'DOC_MISMATCH_DECIDED') decisions.set(`${e.docId}|${e.field}`, { right: e.right, by: e.actor, at: e.recordedAt, note: e.note });
+    else if (e.type === 'DOC_HS_REVIEWED' && e.source === 'manual' && typeof e.shipmentId === 'string' && typeof e.docId === 'string' && typeof e.replacementId === 'string' && typeof e.actor === 'string' && !!e.actor.trim() && e.actor.trim().toLowerCase() !== 'system' && Number.isFinite(e.recordedAt))
+      reviews.push({ shipmentId: e.shipmentId, docId: e.docId, replacementId: e.replacementId, reason: e.reason, actor: e.actor, recordedAt: e.recordedAt, id: String(e.id ?? '') });
+  }
+  reviews.sort((a, b) => a.recordedAt - b.recordedAt || a.id.localeCompare(b.id));
+  for (const e of reviews) {
+    const list = docs.get(e.shipmentId);
+    if (!list || hsReviewProblem(list, e.docId, e.replacementId, e.reason)) continue;
+    const dates = attachedOnShipment.get(e.shipmentId);
+    const originalAt = dates?.get(e.docId), replacementAt = dates?.get(e.replacementId);
+    if (!Number.isFinite(originalAt) || !Number.isFinite(replacementAt) || e.recordedAt < originalAt! || e.recordedAt < replacementAt!) continue;
+    const index = list.findIndex((d) => d.id === e.docId);
+    list[index] = { ...list[index], hsReview: { replacementId: e.replacementId, reason: e.reason, by: e.actor, at: e.recordedAt } };
   }
   return { docs, decisions, attachedAt };
 }

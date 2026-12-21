@@ -11,9 +11,29 @@ export const parseValue = (v: string): { ccy: 'USD' | 'EUR' | 'INR'; amount: num
 };
 
 export const HS_UNREAD_WARNING = 'HS codes: unsupported length or ambiguous continuation; check the original document before estimating duty';
-/** A refused HS field makes another document's code an incomplete basis for a shipment-wide estimate. */
-export function hasUnresolvedHs(docs: readonly { unread?: readonly string[] }[]): boolean {
-  return docs.some((d) => d.unread?.some((message) => message.startsWith('HS codes:')));
+export type HsReviewReason = 'corrected-document' | 'wrong-document';
+export interface HsReviewDocument {
+  id?: string;
+  unread?: readonly string[];
+  fields?: { hsCodes?: { value: string; evidence: string } };
+  hsReview?: { replacementId: string; reason: HsReviewReason };
+}
+const unreadHs = (d: HsReviewDocument) => !!d.unread?.some((message) => message.startsWith('HS codes:'));
+
+/** The replacement is another attached document on the same shipment; a person chooses it explicitly. */
+export function hsReviewProblem(docs: readonly HsReviewDocument[], docId: string, replacementId: string, reason: string): string | null {
+  const original = docs.find((d) => d.id === docId), replacement = docs.find((d) => d.id === replacementId);
+  if (!original || !unreadHs(original)) return 'The original document has no unresolved HS field.';
+  if (!replacement || replacementId === docId) return 'Choose a different document attached to this shipment.';
+  if (reason !== 'corrected-document' && reason !== 'wrong-document') return 'Choose why the document is being replaced.';
+  const field = replacement.fields?.hsCodes;
+  if (unreadHs(replacement) || !field || !hsSupported(field.value, field.evidence)) return 'The replacement needs a supported HS list and its evidence.';
+  return null;
+}
+
+/** A refused HS field blocks shipment-wide estimates until a valid human review is projected. */
+export function hasUnresolvedHs(docs: readonly HsReviewDocument[]): boolean {
+  return docs.some((d) => unreadHs(d) && (!d.id || !d.hsReview || !!hsReviewProblem(docs, d.id, d.hsReview.replacementId, d.hsReview.reason)));
 }
 
 /** Read a labelled HS list without shortening a code or keeping a partial list. */

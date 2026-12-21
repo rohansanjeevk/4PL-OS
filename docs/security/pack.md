@@ -22,11 +22,11 @@ Generated from the code (`src/kernel/securitypack.ts`): the event list, the role
 
 ## 1. Data map
 
-Everything the product stores is an event in one append-only log. There are 237 event types in 17 families. "Writer" is the least role that may write the type; "Client portal" says whether a client’s users can read a copy (rebuilt from named fields, so costs, rates, margin, notes and people never reach it).
+Everything the product stores is an event in one append-only log. There are 238 event types in 17 families. "Writer" is the least role that may write the type; "Client portal" says whether a client’s users can read a copy (rebuilt from named fields, so costs, rates, margin, notes and people never reach it).
 
 | Family | What it holds | Personal data | Commercial (internal only) | Types | Admin-only types | Client portal reads |
 |---|---|---|---|---|---|---|
-| Shipments and milestones | Shipment plans, legs, places, references, planned, estimated and actual times, delays, watches, container returns and releases, piece counts | Consignee and contact names where a plan or reference carries them | No | 13 | 0 | SHIPMENT_CREATED, MILESTONE |
+| Shipments and milestones | Shipment plans, legs, places, references, planned, estimated and actual times, delays, watches, container returns and releases, piece counts | Consignee and contact names where a plan or reference carries them | No | 14 | 0 | SHIPMENT_CREATED, MILESTONE |
 | Proof of delivery | The delivery flag, and what a driver sent from a delivery link: file paths of the photo and signature with their SHA-256, the receiver’s name, capture times, the phone’s location only if the driver allowed it | Receiver’s name and signature (file path only; the file is in the private pod bucket); Driver phone location, only when shared | No | 2 | 0 | POD_UPLOADED |
 | Exceptions, notes and client updates | Exception acknowledgements, assignments, comments and resolutions, checklist ticks, notes, escalation drafts, client updates approved or skipped | Free text that may name people; User ids of assignees and authors | No | 14 | 0 | CLIENT_NOTICE_APPROVED |
 | Orders, loads, tenders and trips | Orders, loads, equipment, load tenders and replies, bookings, trips, dock bookings, returns, handling instructions, shared loads, carrier allocations | Driver phone number and vehicle number in a tender reply | Yes | 33 | 5 | None |
@@ -59,6 +59,7 @@ Everything the product stores is an event in one append-only log. There are 237 
 | `PIECES_COUNTED` | Shipments and milestones | Contributor | No |
 | `DOC_ATTACHED` | Shipments and milestones | Contributor | No |
 | `DOC_MISMATCH_DECIDED` | Shipments and milestones | Contributor | No |
+| `DOC_HS_REVIEWED` | Shipments and milestones | Contributor | No |
 | `DOCUMENT_GENERATED` | Shipments and milestones | Contributor | No |
 | `BOOKING_MESSAGE_WRITTEN` | Shipments and milestones | Contributor | No |
 | `POD_UPLOADED` | Proof of delivery | Contributor | Yes (allowlisted copy) |

@@ -1,5 +1,5 @@
 import { ok, done } from './_ok';
-import { hasUnresolvedHs, hsSupported, readHsCodes, valueSupported } from '../../src/kernel/docEvidence';
+import { hasUnresolvedHs, hsReviewProblem, hsSupported, readHsCodes, valueSupported } from '../../src/kernel/docEvidence';
 
 ok('a compact HS code must appear in the quoted passage', hsSupported('84713010', 'HS code 84713010') && !hsSupported('84713010', 'HS code 62010000'));
 ok('dotted and space-separated HS formats match the same code', hsSupported('84713010', 'HS 8471.30.10') && hsSupported('84713010', 'HS 8471 30 10'));
@@ -20,4 +20,11 @@ ok('an ambiguous multiline or space-separated continuation cannot produce a part
 ok('a malformed labelled field or a code on the next line is not silently skipped', readHsCodes('HS 847130\nHS 8471.30.1').unsupported && readHsCodes('HS code:\n84713010').unsupported);
 ok('an adjacent number that might continue the code needs review', readHsCodes('HS 847130\n10 packages').unsupported && !readHsCodes('HS 847130 10 packages').field);
 ok('unresolved HS fields block partial estimates but unrelated unread fields do not', hasUnresolvedHs([{ unread: ['HS codes: each code must appear in its passage'] }]) && !hasUnresolvedHs([{ unread: ['Gross weight'] }]));
+const original = { id: 'old', unread: ['HS codes: unsupported length'] };
+const replacement = { id: 'new', fields: { hsCodes: { value: '84713010', evidence: 'HS 8471.30.10' } } };
+ok('a human can replace an unread HS list with a supported attached document', hsReviewProblem([original, replacement], 'old', 'new', 'corrected-document') === null);
+ok('self replacement, unknown documents and unsupported reasons are refused', !!hsReviewProblem([original, replacement], 'old', 'old', 'corrected-document') && !!hsReviewProblem([original, replacement], 'old', 'missing', 'corrected-document') && !!hsReviewProblem([original, replacement], 'old', 'new', 'unknown'));
+ok('a replacement needs its own valid evidence and no unresolved HS warning', !!hsReviewProblem([original, { ...replacement, fields: { hsCodes: { value: '84713010', evidence: 'HS 62010000' } } }], 'old', 'new', 'corrected-document') && !!hsReviewProblem([original, { ...replacement, unread: ['HS codes: unsupported'] }], 'old', 'new', 'corrected-document'));
+const reviewed = { ...original, hsReview: { replacementId: 'new', reason: 'corrected-document' as const } };
+ok('a valid projected review unblocks HS while a missing replacement remains blocked', !hasUnresolvedHs([reviewed, replacement]) && hasUnresolvedHs([reviewed]));
 done();

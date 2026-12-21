@@ -26,6 +26,7 @@ import { recoveryTermsErrors } from './recoveryterms';
 import { projectPay } from './payables';
 import { makeSeal } from './chain';
 import { docHits, projectDocs, type Doc, type Mismatch } from './docs';
+import { hsReviewProblem, type HsReviewReason } from './docEvidence';
 import { cartonHits, projectCounts } from './cartons';
 import { projectNotices, type NoticeRecord } from './client';
 import { applySla, type SlaChange, shipSla } from './sla';
@@ -330,6 +331,8 @@ export interface KernelApi {
   docs: Map<string, Doc[]>;
   docDecisions: Map<string, Mismatch['decided']>;
   attachDoc: (shipmentId: string, doc: Doc) => Promise<void>;
+  /** Record a person's choice of an attached replacement for a document whose HS codes could not be read. */
+  reviewDocHs: (shipmentId: string, docId: string, replacementId: string, reason: HsReviewReason) => Promise<void>;
   /** settle a difference between a document and the booking; when the document is right about a reference, the reference is corrected too */
   decideMismatch: (shipmentId: string, m: Mismatch, right: 'document' | 'booking', note?: string) => Promise<void>;
   /** Academy progress (#542): learner → lesson → latest attempt and first completion (kernel/academy.ts) */
@@ -1729,6 +1732,15 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     },
     [writeEvent, me],
   );
+  const reviewDocHs = useCallback(
+    async (shipmentId: string, docId: string, replacementId: string, reason: HsReviewReason) => {
+      const problem = hsReviewProblem(docsP.docs.get(shipmentId) ?? [], docId, replacementId, reason);
+      if (problem) throw new Error(problem);
+      const t = Date.now();
+      await writeEvent({ id: evtId('manual', 'doc-hs-review', shipmentId, docId, replacementId, t), aggregateId: shipmentId, shipmentId, type: 'DOC_HS_REVIEWED', docId, replacementId, reason, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
+    },
+    [docsP.docs, writeEvent, me],
+  );
   const decideMismatch = useCallback(
     async (shipmentId: string, m: Mismatch, right: 'document' | 'booking', note?: string) => {
       const t = Date.now();
@@ -2071,6 +2083,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     docs: docsP.docs,
     docDecisions: docsP.decisions,
     attachDoc,
+    reviewDocHs,
     decideMismatch,
     lessons,
     startLesson,
@@ -2096,3 +2109,4 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   };
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }
+
