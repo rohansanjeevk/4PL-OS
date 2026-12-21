@@ -40,8 +40,9 @@ are memoised, as are shipment and exception list rows. No new event type and no 
 removed or renamed.
 ## Click latency, slice 5: transitions, deferred filters, shorter first lists (#675)
 
-Route changes and shipment selection are React transitions, so the current screen stays interactive
-while the next renders (`main` dims and is `aria-busy` meanwhile). Shipment filtering, exception
+Shipment selection is a React transition, so the list stays interactive while the detail drawer
+renders (`main` dims and is `aria-busy` meanwhile); route changes stay urgent, because a transition
+there keeps the old screen mounted and matching queries until the new one is ready. Shipment filtering, exception
 tabs/rule and command-palette search read a deferred value, so typing and tab clicks land instantly
 while the fleet re-filters behind them. The Shipments list draws 100 rows first (was 500) with
 show-more in steps of 400, and the Exceptions list — previously uncapped — draws its first 100 the

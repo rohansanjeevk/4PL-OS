@@ -46,8 +46,9 @@ Code session: #7 first, then #42 (preview deployments), then number order.
   Shell rail/header/palette and shipment/exception rows are memoised. No new event type, seam or
   migration. Slices 3-6 of #675 follow in sequence.
 
-- **#675 slice 5 (Muse): transitions + deferred filters + list caps.** Shell `go`/hash/selection run
-  in `useTransition` (main dims, `aria-busy`); Shipments filter, Exceptions view/rule and Palette
+- **#675 slice 5 (Muse): transitions + deferred filters + list caps.** Shell selection runs in
+  `useTransition` (main dims, `aria-busy`); route changes urgent (a transition keeps the old screen
+  mounted — broke gaps.spec); Shipments filter, Exceptions view/rule and Palette
   search use `useDeferredValue`; Shipments first draw 100 rows (was 500, +400 per show-more),
   Exceptions capped at 100 + show-more with the selection always shown. Slice 6 (bundle) follows.
 
