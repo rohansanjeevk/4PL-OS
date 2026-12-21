@@ -1,4 +1,5 @@
 import { claimAmount } from '@/kernel/claimamount';
+import { InsuranceLedger } from './CargoInsurance';
 import { projectCounts } from '@/kernel/cartons';
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
@@ -36,9 +37,15 @@ export function Claims() {
   const settledClaimed = k.claims.filter((x) => x.status === 'Settled').reduce((a, x) => a + x.amountInr, 0);
   if (!k.claims.length)
     return (
-      <Empty title="No claims yet">
-        <p>Claims against carriers for damage, shortage or delay are opened from an exception (the button under it in Exceptions) or from a delivery whose count came up short (on the shipment, under its order lines). Each claim gathers its evidence from the event log and tracks notice and filing deadlines. For Indian domestic road claims, check the booking date and the applicable legal limits.</p>
-      </Empty>
+      <div className="scroll-y h-full">
+        <Empty title="No claims yet">
+          <p>Claims against carriers for damage, shortage or delay are opened from an exception (the button under it in Exceptions) or from a delivery whose count came up short (on the shipment, under its order lines). Each claim gathers its evidence from the event log and tracks notice and filing deadlines. For Indian domestic road claims, check the booking date and the applicable legal limits.</p>
+        </Empty>
+        {/* cargo insurance policies are listed even before any carrier claim exists (#514) */}
+        <div className="px-4 pb-4">
+          <InsuranceLedger />
+        </div>
+      </div>
     );
   return (
     <div className="flex h-full flex-col">
@@ -88,7 +95,12 @@ export function Claims() {
             {!list.length && <li className="px-3 py-6 text-muted">{show === 'urgent' ? 'No missed deadlines or deadlines due in the next 3 days.' : 'No open claims.'}</li>}
           </ul>
         </div>
-        <div className="scroll-y">{c && <ClaimPanel key={c.id} c={c} onClosed={() => { setSel(c.id); setShow('all'); }} onShip={(id) => ui.select(id)} />}</div>
+        <div className="scroll-y">
+          {c && <ClaimPanel key={c.id} c={c} onClosed={() => { setSel(c.id); setShow('all'); }} onShip={(id) => ui.select(id)} />}
+          <div className="px-4 pb-4">
+            <InsuranceLedger />
+          </div>
+        </div>
       </div>
     </div>
   );

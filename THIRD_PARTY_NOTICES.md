@@ -250,11 +250,15 @@ repository or the app: only the distances and paths computed from it, straighten
 (public domain). The README of searoute-js says its routes are for realistic-looking maps, "not for routing purposes";
 here they give planning distances for emissions and the globe, never navigation.
 
-## Natural Earth (via world-atlas 2.0.2)
+## Natural Earth (via world-atlas 2.0.2 and natural-earth-vector 5.2.0)
 
-The lanes map basemap (src/assets/basemap.ts, made by scripts/gen-basemap.mjs) is Natural Earth 1:110m land and
-country borders, which are in the public domain (https://www.naturalearthdata.com). The TopoJSON it is converted from
-comes from the world-atlas package, ISC License, Copyright 2013-2019 Michael Bostock.
+The maps' basemaps (src/assets/basemap.ts, basemap-50m.gz.wasm and basemap-10m.gz.wasm, made by
+scripts/gen-basemap.mjs, #316 and #705) are Natural Earth 1:110m, 1:50m and 1:10m land and country borders, simplified,
+and the 1:10m state and province lines of India and the United States. The map labels (src/assets/ne-places.gz.wasm)
+are Natural Earth 1:10m populated places. Natural Earth is in the public domain (https://www.naturalearthdata.com).
+The land and border TopoJSON comes from the world-atlas package, ISC License, Copyright 2013-2019 Michael Bostock;
+the populated places and state lines from the natural-earth-vector repository's GeoJSON
+(https://github.com/nvkelso/natural-earth-vector, version 5.2.0-pre, public domain).
 
 ## Place list (`src/assets/places.gz.wasm`, made by `scripts/gen-places.mjs`, #375)
 
