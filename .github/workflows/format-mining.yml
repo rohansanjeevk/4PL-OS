@@ -1,5 +1,6 @@
 # Weekly format mining. A free OpenRouter model proposes the column headers real teams put on each kind of sheet the
-# OS imports, in the voices of different senders, and rewrites shipping documents in other layouts; the OS's own
+# OS imports, in the voices of different senders, writes carrier status messages in Indian languages (#735), and
+# rewrites shipping documents in other layouts; the OS's own
 # readers are scored against what each header or field was meant to be (tests/program/mining.ts). Headers and fields
 # it missed go to one open issue, for a person to judge which become aliases. At most 200 requests a run, cut to
 # what is left of the testing jobs' 500 a day (tests/program/budget.ts); with nothing left it skips, it does not fail.
