@@ -7,10 +7,27 @@ import { runAutomated } from '../flowsim';
 import { compareAutomated, outageBase, outageOne } from '../flowwhatif';
 import { optimiseNetwork } from '../optimise';
 import { planTrips, type TripOrder, type TripPoint, type TripSettings } from '../trips';
-import { roadMatrixByClass, roadsFor } from '../roads';
+import { roadMatrixByClass, roadRoute, roadsFor, type RoadRoute } from '../roads';
 import type { ByClass } from '../roadtime';
 
+/** road routes for map lines (#705): each pair routed on the network that covers its start, path thinned to at most
+ * 400 points; null network → the straight line × 1.3, said so in the note */
+export async function roadPaths(pairs: { a: { lat: number; lon: number; country?: string }; b: { lat: number; lon: number; country?: string } }[]): Promise<(RoadRoute & { region: string | null })[]> {
+  const out: (RoadRoute & { region: string | null })[] = [];
+  for (const { a, b } of pairs) {
+    const { graph, region } = await roadsFor(a);
+    const r = roadRoute(graph, a, b);
+    if (!graph) r.note = region ? `Estimated: the ${region.name} road network is not built yet, straight line × 1.3` : 'Estimated: no road network covers this place yet, straight line × 1.3';
+    const step = Math.max(1, Math.ceil(r.path.length / 400));
+    const path = step > 1 ? r.path.filter((_, i) => i % step === 0 || i === r.path.length - 1) : r.path;
+    out.push({ ...r, path, region: region?.name ?? null });
+  }
+  return out;
+}
+
 export const TASKS = {
+  /** road routes drawn on the maps (#705) */
+  roadPaths,
   /** the staffed warehouse twin: a day, RUNS seeds */
   twin: simulate,
   /** the automated warehouse: seeded hours */
