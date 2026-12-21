@@ -24,8 +24,8 @@ import type { CarrierClient } from '../carriers/carriers';
 import { trackShipments } from '../carriers/track';
 import { processDrop, type EdiStore } from '../edi/drop';
 import { writeBookings, type OutboxStore } from '../edi/booking';
-import { flushWaiting, notifyPlan, type NotifyStore, type Sender } from '../notify/notify';
-import { postPlan, type ChannelStore, type Poster } from '../notify/channels';
+import { flushWaiting, notifyPlan, notifyRadar, type NotifyStore, type RadarWarning, type Sender } from '../notify/notify';
+import { postPlan, postRadar, type ChannelStore, type Poster } from '../notify/channels';
 import { queueTeam, sendDue, type HookPoster, type HookStore, type Webhook } from '../hooks/hooks';
 import { isBuiltin, LOC, LOCATIONS, PARTIES, PARTY } from '../../src/kernel/ref';
 import { projectNews, watchFor, type NewsScan, type Watch } from '../../src/kernel/worldnews';
@@ -85,7 +85,7 @@ export interface RunRow {
   edi_files?: number;
   /** booking messages (IFTMIN) written to the team's EDI outbox in this run; never sent */
   booking_messages?: number;
-  /** people told about the plans drafted in this run (recorded as held while there is no email provider) */
+  /** people told about the plans drafted and warnings raised in this run (recorded as held while there is no email provider) */
   notified?: number;
   /** messages posted to the team's Slack or Teams channels */
   channel_posts?: number;
@@ -154,6 +154,7 @@ export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | nul
   try {
     const [docs, archive] = await Promise.all([store.docs(teamId, 'events'), store.docs(teamId, 'archive')]);
     const drafted: Plan[] = [];
+    const warnings: RadarWarning[] = [];
     let hooks: Webhook[] = [];
     if (opts.hooks) {
       try {
@@ -237,6 +238,8 @@ export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | nul
             }),
           );
           row.raised = fresh.length;
+          for (const h of fresh)
+            warnings.push({ exceptionId: `exc:${h.shipmentId}:RADAR:${h.hit.legSeq}`, shipmentRef: shipments.get(h.shipmentId)?.plan.ref ?? h.shipmentId, title: h.hit.title, detail: h.hit.detail });
         }
 
         // 2b. arrival changes and lateness for clients' webhooks, queued; sent below once the team is released
@@ -299,11 +302,13 @@ export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | nul
         row.detail = `${row.detail ? `${row.detail} ` : ''}Webhooks: ${scrub(e)}`.slice(0, 500);
       }
     }
-    // alerts go out once the team's settings are released; a failure to notify does not fail the run
-    if (opts.notify && drafted.length) {
+    // alerts go out once the team's settings are released; a failure to notify does not fail the run.
+    // Radar warnings are told even when no plan was drafted for them (#104).
+    if (opts.notify && (drafted.length || warnings.length)) {
       try {
         row.notified = 0;
         for (const plan of drafted) row.notified += await notifyPlan(opts.notify.store, teamId, plan, { now, appUrl: opts.notify.appUrl, sender: opts.notify.sender });
+        row.notified += await notifyRadar(opts.notify.store, teamId, warnings, { now, appUrl: opts.notify.appUrl, sender: opts.notify.sender });
       } catch (e) {
         row.detail = `${row.detail ? `${row.detail} ` : ''}Alerts: ${scrub(e)}`.slice(0, 500);
       }
@@ -312,6 +317,7 @@ export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | nul
         try {
           row.channel_posts = 0;
           for (const plan of drafted) row.channel_posts += await postPlan(ch.store, ch.post, teamId, plan, opts.notify.appUrl);
+          row.channel_posts += await postRadar(ch.store, ch.post, teamId, warnings, opts.notify.appUrl);
         } catch (e) {
           row.detail = `${row.detail ? `${row.detail} ` : ''}Channels: ${scrub(e)}`.slice(0, 500);
         }

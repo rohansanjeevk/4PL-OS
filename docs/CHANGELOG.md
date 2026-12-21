@@ -127,7 +127,10 @@ Merge fix: `WH_SCAN` (#465) and `DISRUPTION_DELAY_ADOPTED` / `DISRUPTION_DELAY_R
 Triage rewording calls in the scheduled worker are now capped to what is left of the first third of the
 run's time budget, so a slow model cannot starve plan drafting. The run row reports how many exceptions
 were triaged (`triaged`), and the backend worker test waits for the triage backlog (12 notes a run) to
-drain before asserting a later run adds nothing. Needs a worker redeploy; no migration.
+drain before asserting a later run adds nothing. Migration `20261221170000_worker_runs_triaged.sql` adds
+the `triaged` counter column to `worker_runs` (the whole run row is posted, so without it the insert
+fails and no run is recorded); apply it before/with the worker redeploy. The backend notify test now
+counts the #104 radar digests in `notified` alongside the plan alerts.
 
 ## Item custody record download in the client portal (#427, 2026-12-20, code)
 
@@ -146,6 +149,16 @@ A client's gainshare terms were checked as admin-only by the page only. `GAINSHA
 ## Weekly rate requests to transporters by link (#406)
 
 An admin sets up a weekly rate request in Freight spend: road lanes, truck types, the transporters to ask, the day it goes out and how long it stays open. Each week a person makes one link per transporter and sends it themselves; the transporter quotes a rate per trip on `rates.html` with no login, and sees nothing about other transporters, contracts or margin. Answers land as dated market figures, one series per transporter ("Carrier rate request: …"), beside the contracted rates, with who answered and who did not. A link past its deadline is refused. The sandbox can add practice answers. Needs migration `20261220040000_rate_requests.sql`.
+
+## Radar warning alerts, and held alerts that flush (#104)
+
+The scheduled worker now tells contributors and admins about the radar warnings it raises, not only the ops
+plans it drafts: one digest per person per run (and one post per team Slack or Teams channel), with its own
+per-person switch beside plan alerts and quiet hours, logged in `notifications` and shown in the header bell.
+A warning carries no approve link. Alerts recorded as held while no email provider is chosen are sent once a
+sender exists if they are under 72 hours old, and closed in the log if older; `ALERT_SENDER=simulated` runs
+the whole path on staging without emailing. Real email sending still waits for the owner to choose a provider.
+Needs migration `20261221160000_radar_alerts.sql` and a worker redeploy.
 
 ## Playbook decisions admin-only in the database (#555)
 
@@ -315,6 +328,10 @@ the length of that route. Places off the network fall back to the straight line 
 Mumbai–Pune 143 km, Delhi–Jaipur 277 km, Chennai–Bengaluru 330 km, each within 5% of published road distances. The
 generator's length fixes and the data are by the owner's Claude Code session. Road carbon and the simulator still use
 the straight line × 1.3. Tests `roadstest.ts`, `trips.spec.ts`.
+
+## Spot loads offered to a carrier pool (#189)
+
+Analytics → Tenders → Spot loads: one uncovered load leg is offered to a pool of carriers at once, with a closing time and an optional ceiling, instead of tendered one carrier at a time. Bids are recorded from the carrier's reply (practice bids in the sandbox say they are simulated) and ranked on cost, the carrier's on-time record and the leg's estimated emissions. A carrier blocked for a lapsed document is kept out of the pool and cannot bid or be awarded. Counter-offers are drafts within admin limits for a person to send. The admin's award limit starts at zero: an award at or under it (and the offer's ceiling) is within limits, otherwise an admin awards. Awarding covers the leg through the usual tender at the bid rate. Carriers bidding for themselves from the portal or a link, and the worker awarding alone within the limit, are not built yet.
 
 ## Accounting export: Tally vouchers, a journal file and a bank upload file (#386) (2026-12-19, artifact)
 
