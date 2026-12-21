@@ -82,6 +82,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `yard.ts` | Yard and gate twin: a peak day of trucks through the gate, yard spots, yard moves and doors from the dock setup, arrival spread and door times from gate records, 30 runs with ranges, what-ifs, the twin replayed on recorded days against the gate |
 | `changes.ts` | What changed this week: every testable measure over every slice, last 7 days against 28, Benjamini-Hochberg control, impact ranking, wider findings folded under the narrower one that explains them |
 | `dataquality.ts` | Data quality: steps never reported, late messages, times out of order, silent shipments and conflicting times per carrier, source and client, scored against their chances; the trust note |
+| `demand.ts`, `demandfc.ts` | Demand planning (#712, IBP part 1): sales history events, series by SKU, customer and site at week or month grain, the forecast methods and their choice by holdout with ranges (`demandfc.ts`, run in the worker as `demandForecast`), overrides, the consensus plan (`planFor`, `planLines`) and its final record, accuracy pairs, the site index the labour plan reads, practice history for the sandbox |
 | `mforecast.ts` | Forecasts for every measure: weekly values from the catalogue, the level of the last 6 weeks, ranges from the method's past errors at each horizon, coverage |
 | `kernel/mtargets.ts` | Targets on any measure and their standing from `mforecast.forecast` |
 | `kernel/spend.ts` | Freight spend from approved carrier invoices, leakage, and the typed-in market benchmark |

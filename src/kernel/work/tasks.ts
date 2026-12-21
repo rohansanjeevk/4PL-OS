@@ -9,8 +9,11 @@ import { optimiseNetwork } from '../optimise';
 import { planTrips, type TripOrder, type TripPoint, type TripSettings } from '../trips';
 import { roadMatrixByClass, roadsFor } from '../roads';
 import type { ByClass } from '../roadtime';
+import { forecastAll } from '../demandfc';
 
 export const TASKS = {
+  /** statistical demand forecasts for every series (#712) */
+  demandForecast: forecastAll,
   /** the staffed warehouse twin: a day, RUNS seeds */
   twin: simulate,
   /** the automated warehouse: seeded hours */

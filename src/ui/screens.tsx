@@ -41,6 +41,8 @@ export const NewShipment = on(() => import('./NewShipment'), 'NewShipment');
 export const SheetImport = on(() => import('./SheetImport'), 'SheetImport');
 // Freight audit → Prospect audit (#486): a prospect's invoices audited in the page, nothing stored
 export const ProspectAudit = on(() => import('./ProspectAudit'), 'ProspectAudit');
+// Analytics → Demand planning (#712): sales history, the statistical forecast, overrides and the consensus plan
+export const DemandPlanning = on(() => import('./DemandPlanning'), 'DemandPlanning');
 // Freight audit → Recoveries (#566): the recovery ledger, chases, the gainshare statement and the value view
 export const Recoveries = on(() => import('./Recoveries'), 'Recoveries');
 

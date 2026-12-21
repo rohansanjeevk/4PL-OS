@@ -218,7 +218,7 @@ export const APP_TOURS: AppTour[] = [
     id: 'app-analytics',
     app: 'analytics',
     lesson: 'an-ranges',
-    screens: ['Analytics'],
+    screens: ['Analytics', 'DemandPlanning'],
     title: 'Analytics',
     blurb: 'Every measure from one definition, with its range, and only real changes called out.',
     steps: [
@@ -226,6 +226,7 @@ export const APP_TOURS: AppTour[] = [
       { title: 'KPI tree', body: 'The top measures broken down by mode, carrier, [[lane]] and stage. Every line opens the shipments behind it.', route: 'analytics', click: ['KPI tree'], target: 'KPI tree' },
       { title: 'What changed', body: 'Only changes too large to be chance, with what each means in shipments or money.', route: 'analytics', click: ['What changed'], target: 'What changed' },
       { title: 'Workbench', body: 'Ask the data directly in SQL, read only. Save a query and pin it to your board.', route: 'analytics', click: ['Workbench'], target: 'Workbench' },
+      { title: 'Demand planning', body: 'Sales by SKU, customer and site, a statistical forecast for each with its range, changes from sales with a reason, and the consensus plan the labour plan reads. Accuracy shows once a month with a final plan closes.', route: 'analytics', click: ['Demand planning'], target: 'Sales history' },
     ],
   },
   {

@@ -4,6 +4,7 @@ import { LOC, MODE_LABEL, PARTIES, PARTY } from '@/kernel/ref';
 import type { Mode } from '@/kernel/types';
 import { backtest, laneWeek, penaltiesIncurred, projectAllocations, sampleAllocations, weeklyVolumes, weekStart, WEEK, type Allocation } from '@/kernel/allocation';
 import { Btn, cx, Empty } from './bits';
+import { planSource, projectDemand, siteIndex } from '@/kernel/demand';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
@@ -33,6 +34,8 @@ export function AllocationsView() {
   const lane = lanes.some((l) => l.key === sel) ? sel : lanes.find((l) => allocations.some((a) => a.laneKey === l.key))?.key ?? lanes[0]?.key ?? '';
   const weeks = useMemo(() => Array.from({ length: 9 }, (_, i) => laneWeek(lane, thisWeek + (i - 4) * WEEK, vols, allocations, thisWeek)), [lane, vols, allocations, thisWeek]);
   const bt = useMemo(() => backtest(vols.get(lane), thisWeek), [vols, lane, thisWeek]);
+  // the consensus demand plan at the lane's origin (#712): shown beside the lane forecast, never added to it
+  const demand = useMemo(() => (lane ? siteIndex(projectDemand(k.events), lane.split('|')[1], thisWeek, now) : null), [k.events, lane, thisWeek]); // eslint-disable-line react-hooks/exhaustive-deps
   const pen = useMemo(() => penaltiesIncurred(vols, allocations, thisWeek - 8 * WEEK, thisWeek), [vols, allocations, thisWeek]);
   const mine = allocations.filter((a) => a.laneKey === lane);
   const [f, setF] = useState({ partyId: '', perWeek: '', min: '', penalty: '' });
@@ -71,6 +74,11 @@ export function AllocationsView() {
           {bt.weeks ? `Checked against the last ${bt.weeks} weeks on this lane, the forecast’s range held ${bt.inside} times, missing by ${bt.meanMiss.toFixed(1)} shipments on average.` : 'Too little history on this lane to check the forecast yet.'}{' '}
           {allocations.some((a) => a.minPerWeek) && <>Penalties incurred over the last 8 weeks, all lanes: <span className={pen.inr > 0 ? 'text-red' : 'text-ok'}>{inr(pen.inr)}</span> for {pen.shipments} shipments short (measured).</>}
         </p>
+        {demand && (
+          <p className="mt-1 text-[12.5px]" data-testid="alloc-demand">
+            Demand at {LOC[lane.split('|')[1]]?.name ?? lane.split('|')[1]} this week, from {planSource(demand)}: {Math.round(demand.mid * 100)}% of its average week over the last 8 ({Math.round(demand.lo * 100)}% to {Math.round(demand.hi * 100)}%), over {demand.series} series. An estimate, shown beside the lane forecast and not added to it.
+          </p>
+        )}
       </div>
       <table className="w-full text-[12.5px]" aria-label="Weeks on the lane">
         <thead className="text-left text-[11.5px] text-muted">
