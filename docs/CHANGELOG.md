@@ -44,6 +44,19 @@ Claude's document reader now drops an HS code not found in its quoted passage, o
 
 Shipment documents compare packages, gross weight, value, parties, HS codes and Incoterms with both passages. Shipping bills can be attached. A person can review keyword matches from the imported Indian tariff and try an estimate for a selected code where a duty table covers the destination; source, date, assumptions and sample rates are shown. No code is saved, no foreign rate is invented and no customs filing is sent. Compliance screening remains on the same page.
 
+## Returns for e-commerce brands (#518, part 1)
+
+Orders → Brand returns: a brand's routing rules (admin only; first match by reason, category or value, else the
+brand's default site, else the request is refused rather than guessed) send a customer's return to a warehouse,
+repair or liquidation, with the decision kept on the request. A carrier pickup is booked by a person with its
+tracking reference; no carrier is called. Check-in records photo references and a grade (A restock, B repair,
+C liquidation, scrap disposal). Telling the brand's system to refund or replace is a held webhook outbox entry
+with the payload that would be sent; nothing is sent and no refund is made here. A lost or damaged return is
+recorded with its evidence and opens as a carrier claim on the claims desk for the item's value. Still to come:
+the customer's request link, live carrier booking and tracking, photo upload, and a real webhook sender behind
+the worker. `BRAND_RETURN_RULE_SET` is admin-only in the page; database enforcement is a follow-up migration for
+the code session. Tests `brandreturnstest.ts`.
+
 ## Connector framework for ERP, TMS and WMS (#550)
 
 Settings → Connectors: an admin connects a system's orders or items, checks the field mapping the OS guessed, tries it on sample records and saves it. A sync reads records with the same checks as a spreadsheet import. A record that does not fit is refused with its reason, a repeat sync adds nothing twice, a failed call is retried up to three times, and a connection can be paused. Every sync, test runs included, is logged. The only connector so far is a simulated ERP in the sandbox. Real connectors, with credentials kept on the server, follow in #551 and #552. Needs migration `20261220100000_connections_admin_rule.sql`.
