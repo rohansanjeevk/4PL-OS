@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { DOC_LABEL, FIELD_LABEL, type Doc } from '@/kernel/docs';
+import { hasUnresolvedHs } from '@/kernel/docEvidence';
 import { compareDocumentSet, suggestHs } from '@/kernel/exporter';
 import { dutyOn } from '@/kernel/landed';
 import { LOC } from '@/kernel/ref';
@@ -24,7 +25,8 @@ export function ExporterPack({ s, docs }: { s: ShipmentState; docs: Doc[] }) {
   const origin = LOC[s.plan.origin]?.country;
   const destination = LOC[s.plan.destination]?.country;
   const into = origin && destination && origin !== destination ? destination : null;
-  const rate = selected && into && (!live || !table.simulated) ? table.rate(selected, into) : null;
+  const needsHsReview = hasUnresolvedHs(docs);
+  const rate = selected && into && !needsHsReview && (!live || !table.simulated) ? table.rate(selected, into) : null;
   const amount = Number(assessable);
   const estimated = rate && assessable.trim() && Number.isFinite(amount) && amount > 0 ? dutyOn(amount, rate) : null;
   const money = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
@@ -45,7 +47,7 @@ export function ExporterPack({ s, docs }: { s: ShipmentState; docs: Doc[] }) {
       {suggestions.length > 0 && <ul className="space-y-1">{suggestions.map((x) => <li key={x.code}><button type="button" className="underline" onClick={() => setSelected(x.code)} aria-pressed={selected === x.code}>{x.code}</button> — {x.description} ({x.confidence} keyword match: {x.terms.join(', ')})</li>)}</ul>}
       {description.trim() && book.current && !suggestions.length && <p className="text-muted">No description in the imported tariff matched those words.</p>}
       {selected && <div className="space-y-1"><p>Selected for this estimate: {selected}. This does not save a code to the shipment.</p>
-        {!into ? <p className="text-muted">Origin or destination is unknown, or both are in the same country. No import duty is estimated.</p> : !rate ? <p className="text-muted">No connected duty rate for this code into {destination}. The imported Indian tariff is not a foreign duty schedule.</p> : <>
+        {needsHsReview ? <p className="text-muted">A document has HS codes that need review. No duty is estimated from a partial list.</p> : !into ? <p className="text-muted">Origin or destination is unknown, or both are in the same country. No import duty is estimated.</p> : !rate ? <p className="text-muted">No connected duty rate for this code into {destination}. The imported Indian tariff is not a foreign duty schedule.</p> : <>
           <p>Estimated rate for {destination}: basic duty {pct(rate.bcd)}, surcharge {pct(rate.sws)} of basic duty, IGST {pct(rate.igst)}. {table.label}. {rate.note ?? ''}</p>
           <label>Assessable value in INR, entered for this estimate <input className="ml-2 w-36 rounded border border-line bg-bg p-1" inputMode="decimal" value={assessable} onChange={(e) => setAssessable(e.target.value)} /></label>
           {estimated && <p>Estimated basic duty {money(estimated.bcdInr)}, surcharge {money(estimated.swsInr)}, IGST {money(estimated.igstInr)}. Other duties, reliefs and specific rates may not be covered; check the tariff and obtain professional advice.</p>}
@@ -55,3 +57,4 @@ export function ExporterPack({ s, docs }: { s: ShipmentState; docs: Doc[] }) {
     </section>
   );
 }
+

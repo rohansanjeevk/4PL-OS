@@ -29,6 +29,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #668 (Codex): `readHsCodes` refuses unsupported or ambiguous HS lists instead of truncating them. `hasUnresolvedHs` blocks landed-cost and exporter estimates until a person reviews each unread HS document against a supported replacement attached to the same shipment. New contributor event `DOC_HS_REVIEWED {docId, replacementId, reason: 'corrected-document'|'wrong-document'}` on the shipment; `KernelApi.reviewDocHs(shipmentId, docId, replacementId, reason)` validates it. Projection rechecks the replacement, records reviewer/time, retains the original and excludes it from landed-cost inputs, including goods value. No provider change or migration. Previously stored documents are not automatically re-read.
 - #676 (Codex): the synthetic status-email evaluation selects a completed milestone on the same mode and skips empty samples. No event, provider seam or KernelApi change.
 
 - #666 (Codex): `readDocument` records `statusBlocked` even when a status was also parsed; `candidatesOf` no longer proposes a POD delivery when that guard is set. No new event, provider or KernelApi change. This is a conservative rule and conflicting text needs human review.
