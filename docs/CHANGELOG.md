@@ -5,6 +5,7 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## The Content-Security-Policy is enforced; small security hardening (#487) (2026-12-22, cloud)
 
 The Security workflow gains a "Content-Security-Policy" job: it serves the standalone build with its `_headers`, the policy enforced, and walks every app with 100 simulated shipments plus the four link pages in Chromium (`tests/browser/csp.spec.ts`); a control test checks that a blocked inline script is noticed. Nothing was blocked, so the policy is now enforced (`ENFORCE_CSP` in `scripts/security-headers.mjs`). Client webhooks resolve the host and send nothing when any address is private, loopback, link-local or reserved; Slack and Teams posts no longer follow redirects; the worker's secret check is constant-time; the carrier invoice export quotes every cell and never lets a spreadsheet run one as a formula (`csvCell` in `src/kernel/feed.ts`). The webhook and worker changes take effect at the next worker deploy.
+
 ## Landed cost comparison before an order (#499)
 
 - Orders → Compare landed cost: two to five options for one item (supplier, lane from the lane book, incoterm, price
@@ -22,6 +23,7 @@ The Security workflow gains a "Content-Security-Policy" job: it serves the stand
 ## Customs filing through a licensed broker (#560)
 
 A shipment's Documents tab now prepares the customs declaration from its own documents: importer, HS codes, declared value, origin and invoice number, filed on ICEGATE for India, ACE for the US or ICS2 for the EU. Nothing is filled in that the documents do not say. A person approves the declaration before it goes to the broker. The broker's acknowledgement and statuses (filed, queried, cleared, held) are recorded on the shipment, and clearance waits in intake to be posted as a milestone. In the sandbox the broker is simulated. In the live workspace the declaration is downloaded for the team's broker, and a person records what the broker says until a broker connection exists.
+
 ## Ask in the client portal (#417)
 - A client user can ask about their own shipments in the portal. The answer comes from their own copy of the log
   only, names the shipments behind it, and says whether Claude or the rules answered. Prices, charges and other
@@ -29,6 +31,7 @@ A shipment's Documents tab now prepares the customs declaration from its own doc
 - Per-person and per-client daily budgets; each call logged against the client. A question the data cannot
   answer can be passed to the account manager and shows in the team's bell as a client question.
 - Needs the migration `20261220110000_portal_ask.sql` (adds `ai_calls.client_id`) on the hosted database.
+
 ## Transport emissions for a listed customer's BRSR questionnaire (#502)
 
 - Analytics → Emissions: one Indian financial year (1 April to 31 March) for the client in the filter, or the whole
@@ -72,6 +75,7 @@ not a zero. Answers are typed in from what the producer sent; collecting them by
   can see, read with their own token; client users get their own client's copy only. Live workspace only; no money.
 - Sign-in through Supabase Auth's OAuth 2.1 server, with a consent page (`oauth-consent.html`). The owner switches
   it on in the dashboard (README).
+
 ## Uptime record, status page and errors inside the page (#488, 2026-12-20, code)
 
 Published artifact version: `1797856897-29a8` (with everything merged since `1797753392-d529`). The Monitor now checks about every 10 minutes and keeps every result on the `status-data` branch. `scripts/status-page.mjs` builds a static status page from that record and the incident issues: the current state, 90 days per part, availability by month against the 99.9% target with the method stated, and incidents. It publishes to GitHub Pages once `STATUS_PAGE` is `true`. A hand-run "force failure" checks the incident path without counting as downtime. The standalone page reports caught errors to a new `errors` Edge Function, which stores scrubbed, rate-limited rows in `page_errors`, and the Monitor counts them once `PAGE_ERRORS` is `true`. Needs the migration and `pnpm deploy:worker`.
@@ -88,6 +92,7 @@ projections (live shipments, orders, exceptions) re-fold on a five-minute slot i
 countdowns and relative times still tick every 20 seconds. The app rail, top bar and command palette
 are memoised, as are shipment and exception list rows. No new event type and no `KernelApi` member
 removed or renamed.
+
 ## Click latency, slice 4: heavy projections run in a worker pool (#675)
 
 Internal performance work. Once the fleet reaches 400 shipments, exception derivation, the freight
@@ -195,6 +200,7 @@ A draft can select lanes from the previous 12 full UTC months of completed legs,
   until ticked.
 - Prints on A4 (save as PDF) or downloads as Excel addressed to the carrier: nothing about any other carrier, and
   nothing the team charges its clients. Leg transit is now defined once in `metrics.ts` and network change uses it.
+
 ## Worker triage stays inside its time slice (2026-12-21, Muse)
 
 Triage rewording calls in the scheduled worker are now capped to what is left of the first third of the
@@ -204,12 +210,15 @@ drain before asserting a later run adds nothing. Migration `20261221170000_worke
 the `triaged` counter column to `worker_runs` (the whole run row is posted, so without it the insert
 fails and no run is recorded); apply it before/with the worker redeploy. The backend notify test now
 counts the #104 radar digests in `notified` alongside the plan alerts.
+
 ## A first look at each new exception, by the worker (#414, 2026-12-20, code)
 
 The scheduled worker writes a triage note on each new open exception on the live workspace, at the top of the exception: the likely cause with the facts behind it (the radar's incidents, the carrier's on-time record over 90 days, the milestone pattern), the next step from the closest precedents with how they turned out, and how sure it is. Where a delay notice to the client is due it drafts one; a person approves or skips it (nothing is sent from the worker). Rules write the note; Claude may reword the summary from the same facts within the team's budget, and a rewording with a number not in the facts is thrown away. A person accepts, changes or dismisses the note, and that is recorded. New events `TRIAGE_NOTE` and `TRIAGE_DECIDED`; no migration. Needs a worker redeploy.
+
 ## Ops room plans around a weather warning (#456, 2026-12-20, code)
 
 The ops room can price its moves around a weather warning still to come or under way that touches our lanes or shipments: pick it above the incidents. The warning's assumed delay (the twin scenario's road, port and airport effects, `weatherDelay` in metrics.ts) is applied in the twin's baseline and in every move's future alike, so a move is priced against the same assumption. The twin says in the room that the weather delay is an estimate, the plan records the warning and its assumptions and shows them beside the forecast, and the trade-off view reprices with the same weather. The radar's measured figures are unchanged (rule 10). The scheduled worker's plan drafts still use measured incidents only.
+
 ## Cheaper model for simple AI jobs (#413, routing)
 
 - The Claude proxy and the scheduled worker pick a model by job tier: `AI_MODEL_SIMPLE` for simple jobs (reading a
@@ -221,6 +230,7 @@ The ops room can price its moves around a weather warning still to come or under
 ## Marketplace walls: no-poaching guard before any marketplace screen (#504)
 
 A company that is already a client of a 4PL on the platform cannot have its marketplace requests opened to other providers. The check matches it by PAN (taken from a GSTIN, or given directly) against every team's live client list, and by name against clients an admin has marked as protected in master data. It runs inside a database function that answers only "open" or "managed" and never says which provider manages the company. Each block is recorded twice: in the shipper's log without naming the provider, and in the managing 4PL's log against its own client, so the 4PL can see the rule hold. A backend test scans every table another team can read for a team's private rows. Needs migration `20261220133500_market_walls.sql`.
+
 ## Warehouse pace from each site's own scans (#465)
 
 The warehouse twin used typical handling pace unless a site's own figures were typed in. A site now records scans (`WH_SCAN`, one per unit done at a step, by the person who did it; buttons on the Warehouse screen, and the seam a scanner or warehouse system writes to later). The screen shows each step's measured pace beside the typical and the pace in use: the median time between one person's consecutive scans on that step, with its 10% to 90% range and case count, gaps over 30 minutes ignored as breaks, sample scans never counted. Under 20 gaps at a step it says so and the pace in use stays. An admin adopts the measured medians into the site setup (`WH_SETUP_SET`, the typed-in pace path) and only then does the twin use them; steps below the minimum keep the pace in use. Measured and typical are never added. Definition `sitePace` in `metrics.ts`; tests `tests/logic/whpacetest.ts`. No migration: a separate admin-only adoption event would need one (database `admin_event_types`), so adoption is admin-gated on the screen only for now.
@@ -264,6 +274,7 @@ Each charge's tolerance is still its percentage or fixed amount, whichever is la
 ## Sites import: coordinates outside the site's country (#481) (2026-12-20, Muse)
 
 The sites sheet now checks the point against a rough bounding box for the country given (`COUNTRY_BOX` in `kernel/refsheets.ts`, generous on purpose) and names the row when it falls outside, saying "are latitude and longitude swapped?" when the swapped point is inside. A country with no box on record is not checked. Tests in `refimporttest.ts`.
+
 ## Security pack maps the warehouse-scan and learned-disruption-delay events (#464, #465, #487, 2026-12-20, code)
 
 Merge fix: `WH_SCAN` (#465) and `DISRUPTION_DELAY_ADOPTED` / `DISRUPTION_DELAY_RETIRED` (#464) joined the event union without a family in `EVENT_FAMILY` (`kernel/securitypack.ts`), so `pnpm typecheck` failed on main. `WH_SCAN` is now in the warehouse family (the pack notes the scanning person's user id and scan time as personal data, since a site's pace is measured from one person's consecutive scans) and the disruption-delay pair in automation, beside the learned-ETA events; `docs/security/pack.md` regenerated (228 event types). Also `ROAD_TIMING_SET` / `NO_ENTRY_SET` (#459) and `TARIFF_IMPORTED` / `TARIFF_EXEMPTION_SET` (#460) left `ADMIN_ONLY_AWAITING_DB` in `kernel/roles.ts`: both pairs are already in `ADMIN_ONLY` and their migrations (`20261220090000_road_timing_admin_rule.sql`, `20261220070000_tariff_admin_rule.sql`) are on main. No new event, no `KernelApi` change, no migration.
@@ -271,6 +282,7 @@ Merge fix: `WH_SCAN` (#465) and `DISRUPTION_DELAY_ADOPTED` / `DISRUPTION_DELAY_R
 ## Item custody record download in the client portal (#427, 2026-12-20, code)
 
 Portal users can download the client-safe item custody record (#422) for their own shipment's order lines. A new `custody` Edge Function checks the sign-in, the client and the shipment, builds the record from the sealed history with the service role, and returns only the record and its digest. Lines from other clients' orders on a shared shipment are left out, and a broken history is refused. No migration. Needs `pnpm deploy:worker`, which now includes `custody`.
+
 ## Cargo sensor keys and tracker links in the standalone app (#239)
 
 Signed in to the team database, an admin makes a key for a tracker platform (shown once, with the address to post readings to), sees when each key was last used and revokes one. On a live shipment, a contributor links a tracker by its device id, moves one from another shipment (the page says so first) or stops one; readings from a tracker linked to nothing wait in Intake. The artifact shows neither.
@@ -282,6 +294,7 @@ An admin can share a month's gainshare statement with the client from Recoveries
 ## Gainshare terms admin-only in the database (#569, part 1)
 
 A client's gainshare terms were checked as admin-only by the page only. `GAINSHARE_TERMS_SET` is now in `ADMIN_ONLY`, and migration `20261220020000_gainshare_admin_rule.sql` adds it to the database's list.
+
 ## Weekly rate requests to transporters by link (#406)
 
 An admin sets up a weekly rate request in Freight spend: road lanes, truck types, the transporters to ask, the day it goes out and how long it stays open. Each week a person makes one link per transporter and sends it themselves; the transporter quotes a rate per trip on `rates.html` with no login, and sees nothing about other transporters, contracts or margin. Answers land as dated market figures, one series per transporter ("Carrier rate request: …"), beside the contracted rates, with who answered and who did not. A link past its deadline is refused. The sandbox can add practice answers. Needs migration `20261220040000_rate_requests.sql`.
@@ -311,9 +324,11 @@ The scheduled worker failed about one run in twenty with "events 500": it read t
 ## Tax and accounting beyond India: VAT, US sales tax, QuickBooks, Xero and SAP (#559, 2026-12-20, artifact)
 
 Published artifact version: `1797753392-d529` (with #487). New `kernel/taxmarkets.ts`. An admin adds billing entities in the EU, the UK or the US (event `TAX_MARKETS_SET`, with VAT and sales tax rates, each carrying its source and the date checked, the US states set to tax freight, and which entity bills a client). A client is billed by the entity assigned to it, else the entity in its country, else the home entity under GST, so with no entity nothing changes. VAT: domestic rate, reverse charge for a business client in another country (EU Article 196 wording; UK "customer accounts for the VAT, outside the scope of UK VAT"), outside the scope from the EU to a business outside it, zero rating for international transport. US: freight and storage recorded as not taxed with the reason, unless a state is set to tax freight. The tax is frozen on the invoice (`tax`), credit notes follow it, a missing rate blocks approval, and the share invoice and the workbook show the right labels. Carriers paid by an entity outside India have no withholding (`withholdingRule` in tds.ts). The accounting export gains per-entity books and QuickBooks Online, Xero and SAP journal layouts, editable and savable for the team, each balanced and marked simulated in the sandbox. The sandbox's "Add practice markets" writes a German and a US entity with sample rates, two practice clients and a draft invoice each. Unit tests `taxmarketstest`; browser test `taxmarkets.spec`.
+
 ## Security and privacy pack, AI off per client (#487, 2026-12-20, artifact)
 
 Part of #487 (first-sale item 2). Sim & data → **Security and privacy** (lazy screen): the pack a client's security reviewer asks for, shown in short and downloadable as one Markdown document, and an admin's switch that turns AI off for one client or every client. The pack is generated from the code (`kernel/securitypack.ts`, committed as `docs/security/pack.md` by `scripts/gen-security-pack.ts`): all 222 event types in 17 families with the role that may write each and whether the client portal reads it, the store collections, 31 database tables and 2 buckets with who can read them, sub-processors, retention, AI and residency, access control, encryption, backups, incident response, DPDP terms marked as a draft for a lawyer, and the certification plan with 21 controls mapped to SOC 2 and ISO 27001 Annex A. `EVENT_FAMILY` is a Record over the event union, so a new event type does not type-check until it is mapped; `securitypacktest` also checks every collection the code uses, every table and bucket the migrations create, that `pack.md` is current, and that neither the pack nor anything in `docs/security` claims a certification, audit or penetration test. **AI off:** new admin-only event `CLIENT_AI_SET` (`kernel/aipolicy.ts`); every call to Claude from the browser (`getSample`, so every screen and engine, and Claude Docs) passes a guard in `kernel/ai.ts` that holds back a prompt carrying that client's id, name, short name, GSTIN or shipment references, and image reading while any client has AI off; the screen gets the code `client_ai_off` and uses its rules. Switching AI back on is honoured only from an admin on record where the log names the team. `scripts/security-summary.mjs` prints a table of the automated checks (dependency audit, build secrets, the pack's tests, row-level security with `--backend`), also at the end of the Security workflow's build job. Tests `securitypacktest.ts`, `aiofftest.ts`, `security.spec.ts`. Left for the code session: the proxy and worker honouring the setting, and the migration adding `CLIENT_AI_SET` to `admin_event_types`.
+
 ## Duty at eight digits from the Indian customs tariff, with exemptions (#460, 2026-12-20, artifact)
 
 Network → Master data → Customs tariff. An admin imports the schedule the team downloads as a spreadsheet (the page never fetches it), giving its date and source; each line is the tariff item, basic duty, IGST and whether the social welfare surcharge applies (10% of the basic duty unless the row says otherwise). Heading rows with no rate are skipped and a specific duty (an amount per unit) is refused with that reason. Stored as `TARIFF_IMPORTED` events, 800 lines to a document; the newest complete schedule by its own date is used. Landed cost, trade compliance and stock moves look a code up at eight digits, then six, four and the chapter, and say the level used; where the lines under a heading differ the highest is used and the screen says so. Every rate shown carries the tariff's date. Exemption notifications (`TARIFF_EXEMPTION_SET`, admin) apply to a shipment only when it claims them on its Documents tab (`DUTY_EXEMPTION_CLAIMED`), and the landed cost then shows the rate without it beside. The screen shows the duty formula with a worked example. Documents read by rules now keep HS codes at eight digits; codes at six and eight digits on two documents count as the same. A short sample schedule, marked sample, in the sandbox only. Not covered: specific duties, the agriculture cess, anti-dumping and safeguard duties, trade-agreement rates.
