@@ -30,7 +30,7 @@ is where the data lives, how Claude is reached, and what can run with no browser
 | Mail intake | Gmail, through the artifact's connector | Not yet |
 | Files from partners | Paste or upload on the intake screen | EDI and file drops: IFTSTA and X12 214 status, INVOIC, X12 210 and CSV invoices in; IFTMIN booking requests written to an outbox (nothing is sent) |
 | Carrier tracking | Simulated | Connectors to ocean carriers' DCSA Track & Trace APIs, switched on per carrier by its key |
-| Alerts | On screen | Approve and reject links per person (held until an email provider is chosen); a team Slack or Teams channel and each person's own alert settings; a bell in the header with each contributor's and admin's own alerts, unread count and a button that opens the plan (#378), and notes that mention them until they open the note (#408) |
+| Alerts | On screen | Approve and reject links per person and radar-warning digests (held until an email provider is chosen); a team Slack or Teams channel and each person's own alert settings; a bell in the header with each contributor's and admin's own alerts, unread count and a button that opens the plan or the radar (#378), and notes that mention them until they open the note (#408) |
 | Clients | Client updates shows what a client would see | A client user who signs in gets the client portal: their own live shipments, figures and approved updates, from an allowlisted copy of their events. Carrier pages are still to come (#12) |
 | Built by | The artifact session (Claude in the browser), which also publishes | The code session (Claude Code), behind the same seams |
 
@@ -96,6 +96,7 @@ otherwise.
 | Product master | Each item's real package (size, gross weight, units per package, stacking, this side up, fragile), typed in or imported from Excel with every row checked; where an item has no size, a guess by its type of goods that an admin sets, and every load plan lists the items packed on a guess |
 | Container choice | For sea orders: what 20 ft, 40 ft, high cube and LCL cost from the contract rates, the space left over, the cheapest that fits, and a button that sets a load's container before it is tendered |
 | Lane tenders | Draft lanes from 12 full months of completed legs, edit volumes and units, enter handling and service requirements, and see contracts ending in 90 days; a request for quotes per lane, bids compared on cost, service and emissions, comparisons with active contracts in the same mode and unit, verified highlights, counter-offer drafts within admin limits and an award a person approves |
+| Spot loads | Analytics → Tenders → Spot loads: one uncovered load leg offered to a pool of carriers at once with a closing time and optional ceiling, bids recorded from carrier replies (practice bids in the sandbox are marked simulated) and ranked on cost, on-time record and estimated emissions, blocked carriers kept out, counter-offer drafts within admin limits, and an award within the admin's limit (which starts at zero) or by an admin, covering the leg through the usual tender |
 | Quotes and pipeline | A client's request priced from contract costs and a target margin, through to won or lost |
 | Self-service quotes | A client asks for a price in the portal (or the team records a request from an email or call); a person prices and approves it, the client sees the price only and accepts, and the order is created |
 | Forecast and space | Volume per lane week by week with its range, space held with carriers and minimum commitments |
@@ -524,7 +525,9 @@ the Supabase dashboard. An SFTP bridge comes later.
 ### Alerts with approve and reject links
 
 When the worker drafts an ops plan, each contributor and admin in the team gets an alert with their own link
-to approve or reject it (`server/notify`, issue #104). Viewers get nothing.
+to approve or reject it (`server/notify`, issue #104). When it raises radar warnings, each of them gets one
+digest of that run's warnings (no link that decides anything; a plan drafted for a warning comes as its own
+alert). Viewers get nothing, and each person can switch plan alerts and warning digests off separately.
 
 - **The link** opens `act.html` on the app. The token is after the `#`, so it never reaches a server log.
   Opening the page only shows the plan, because mail scanners open links on their own; a decision needs a
@@ -538,8 +541,11 @@ to approve or reject it (`server/notify`, issue #104). Viewers get nothing.
   without the link.
 - **No email provider yet** (owner's decision pending). Until there is one, each alert is recorded in
   `notifications` as `held`, with no link made. Choosing a provider means implementing `senderFrom` in
-  `server/notify/edge.ts`. Quiet hours (`notify_prefs`) hold an alert until they end.
-- **Slack and Teams:** besides the per-person alerts, each drafted plan is posted once to each channel the team
+  `server/notify/edge.ts`; held alerts younger than 72 hours are then sent, older ones closed in the log.
+  Quiet hours (`notify_prefs`) hold an alert until they end, and turning alerts off while one waits stops it.
+  `ALERT_SENDER=simulated` switches on a staging sender that records instead of emailing (the log row says
+  so); it never logs the approve link.
+- **Slack and Teams:** besides the per-person alerts, each drafted plan and each run's warning digest is posted once to each channel the team
   has added, through the channel's incoming webhook (`server/notify/channels.ts`). A channel can hold people
   from outside the team, so the message carries no costs and no approve link: it names the plan, the number of
   moves and the late forecast, and links to the ops room. An admin adds a channel with
@@ -755,8 +761,8 @@ Authorization: Bearer sk_…
 
 ### Monitoring
 
-The **Monitor** workflow (`.github/workflows/monitor.yml`, issue #108) checks every 30 minutes, through open
-endpoints that carry no team data:
+The **Monitor** workflow (`.github/workflows/monitor.yml`, issues #108 and #488) checks about every 10 minutes
+(when GitHub starts the scheduled run on time), through open endpoints that carry no team data:
 
 - the page answers;
 - the Claude proxy is on and had at most 5 failed calls in the last hour (`GET /api/ai?health=1`);
@@ -764,8 +770,30 @@ endpoints that carry no team data:
 - the worker ran in the last 45 minutes, its last run was fine, and it failed at most twice in 24 hours
   (once the repository variable `WORKER_SCHEDULED` is `true`).
 
+- errors inside the page: at most 20 in the last hour (once the repository variable `PAGE_ERRORS` is `true`).
+
 A failure fails the run, which GitHub emails to the owner, and opens an issue labelled `incident` (or comments
-on the open one), so every session sees it. Errors inside the page itself are not reported yet.
+on the open one), so every session sees it. Running the workflow by hand with **force failure** checks that path;
+that run is recorded as a test, not as downtime.
+
+### Uptime record and status page
+
+Every check is kept: one line per run, each part `up`, `down` or not checked, in `checks/<YYYY-MM>.jsonl` on the
+`status-data` branch (never `main`). `scripts/status-page.mjs` turns that record and the `incident` issues into a
+static page: the current state, the last 90 days per part (the app, the Claude proxy, approve and reject links, the
+scheduled worker), availability by month, and incidents, showing only the lines the Monitor wrote. A part's
+availability is the share of its checks that passed; a check GitHub did not run counts neither way. **The target is
+99.9% a month, about 43 minutes down.** Announced maintenance and problems in a customer's own network are not
+counted. The page is published to GitHub Pages from the same workflow once the repository variable `STATUS_PAGE` is
+`true`; the owner turns on Pages first, with GitHub Actions as its source.
+
+**Errors inside the page.** The standalone build with a backend sends each caught error (uncaught errors, rejected
+promises, a screen that stops) to the `errors` Edge Function (`server/errors`, `src/kernel/errorreport.ts`): at most
+five a page load, each message once. The function keeps the kind, a message with links, addresses, ids, numbers and
+keys removed, the build and the screen, in `page_errors`, which nobody but the function reads. It keeps no person or
+team, and a sender's address is kept only as a hash for the rate limit (five a minute each, 500 an hour in all),
+blanked after an hour. Rows go after 90 days. `GET` on it gives the Monitor the counts. The Claude artifact sends
+nothing. It needs the `…_page_errors.sql` migration and `pnpm deploy:worker`, then `PAGE_ERRORS=true`.
 
 ### Item custody records
 

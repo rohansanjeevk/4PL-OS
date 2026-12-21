@@ -21,6 +21,7 @@
 // page, like the rate-request links in raterequest.ts; code session), and reading CN codes off shipment
 // documents automatically. Answers are typed in by a person from what the producer sent, with its source.
 import type { KernelEvent } from './types';
+import type { FamilyId } from './eventfamily';
 
 export const CBAM_UNITS = ['tonnes', 'kg', 'MWh'] as const;
 export type CbamUnit = (typeof CBAM_UNITS)[number];
@@ -78,6 +79,10 @@ export interface CbamAnswer {
 export type CbamEvent =
   | { type: 'CBAM_LINE_SET'; lineId: string; line: CbamLine | null }
   | { type: 'CBAM_ANSWER_SET'; answerId: string; answer: CbamAnswer | null };
+
+export const CBAM_EVENT_FAMILY: Record<CbamEvent['type'], FamilyId> = {
+  CBAM_LINE_SET: 'reference', CBAM_ANSWER_SET: 'reference',
+};
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const isDate = (s: string) => DATE.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
