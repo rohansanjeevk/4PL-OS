@@ -3,15 +3,27 @@
 # using only their open endpoints, which carry no team data. A failure fails the run (GitHub emails the owner
 # about a failed scheduled workflow) and opens an issue labelled "incident", or comments on the open one, so
 # every session sees it too. The worker check runs once the repository variable WORKER_SCHEDULED is "true".
+#
+# The uptime record (#488): every run appends one line, each part up, down or not checked, to checks/<YYYY-MM>.jsonl
+# on the `status-data` branch (never main). Errors inside the page are counted once PAGE_ERRORS is "true" (the
+# errors function is deployed). The status page is built from that record and the incident issues
+# (scripts/status-page.mjs) and published to GitHub Pages once STATUS_PAGE is "true" (the owner turns Pages on, with
+# GitHub Actions as its source). Running it by hand with "force failure" checks that a failure becomes an incident;
+# that run is marked as a test and not counted as downtime.
 name: Monitor
 
 on:
   schedule:
-    - cron: '7,37 * * * *'
+    - cron: '*/10 * * * *'
   workflow_dispatch:
+    inputs:
+      force_failure:
+        description: 'Fail on purpose, to check that a failure becomes an incident (recorded as a test, not downtime)'
+        type: boolean
+        default: false
 
 permissions:
-  contents: read
+  contents: write # the status-data branch only
   issues: write
 
 concurrency:
@@ -27,15 +39,21 @@ jobs:
       APP: https://4pl-os.pages.dev
       SUPABASE_URL: ${{ vars.SUPABASE_URL }}
       WORKER_SCHEDULED: ${{ vars.WORKER_SCHEDULED }}
+      PAGE_ERRORS: ${{ vars.PAGE_ERRORS }}
+      FORCE: ${{ inputs.force_failure && 'true' || '' }}
     steps:
       - name: Check each part
         id: checks
         run: |
           problems=()
           get() { curl -sS --max-time 30 -o body.txt -w '%{http_code}' "$@" || echo 000; }
+          # each part's state for the uptime record: up, down, or skip when it is not checked
+          page=down proxy=down act=skip worker=skip errors=null
+          n=${#problems[@]}
 
           code=$(get "$APP/")
           { [ "$code" = 200 ] && grep -q '<title>' body.txt; } || problems+=("The page answered $code.")
+          [ ${#problems[@]} = $n ] && page=up; n=${#problems[@]}
 
           code=$(get "$APP/api/ai?health=1")
           if [ "$code" != 200 ]; then problems+=("The Claude proxy answered $code.")
@@ -46,10 +64,12 @@ jobs:
             errs=$(jq -r '.errorsLastHour // 0' body.txt)
             [ "$errs" -le 5 ] || problems+=("The Claude proxy had $errs failed calls in the last hour (ai_calls).")
           fi
+          [ ${#problems[@]} = $n ] && proxy=up; n=${#problems[@]}
 
           if [ -n "$SUPABASE_URL" ]; then
             code=$(get -X POST -H 'content-type: application/json' --data '{"t":"monitor-check-not-a-real-link-0000000000000","op":"view"}' "$SUPABASE_URL/functions/v1/act")
             [ "$code" = 404 ] || problems+=("The approve/reject function answered $code to an unknown link (expected 404).")
+            if [ ${#problems[@]} = $n ]; then act=up; else act=down; fi; n=${#problems[@]}
             if [ "$WORKER_SCHEDULED" = true ]; then
               code=$(get "$SUPABASE_URL/functions/v1/worker")
               cat body.txt; echo
@@ -61,8 +81,23 @@ jobs:
                 fails=$(jq -r '.failuresIn24h // 0' body.txt)
                 [ "$fails" -le 2 ] || problems+=("The worker failed $fails times in 24 hours (worker_runs).")
               fi
+              if [ ${#problems[@]} = $n ]; then worker=up; else worker=down; fi; n=${#problems[@]}
+            fi
+            # errors inside the page (#488): counted, and an incident only when there are many
+            if [ "$PAGE_ERRORS" = true ]; then
+              code=$(get "$SUPABASE_URL/functions/v1/errors")
+              if [ "$code" = 200 ] && jq -e . body.txt >/dev/null 2>&1; then
+                errors=$(jq -r '.lastHour // 0' body.txt)
+                [ "$errors" -le 20 ] || problems+=("The page reported $errors errors in the last hour (page_errors).")
+              else problems+=("The page error counter answered $code."); fi
             fi
           fi
+          [ -n "$FORCE" ] && problems+=("Forced failure: a test of the monitor, run by hand. Not an outage.")
+
+          jq -cn --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg page $page --arg proxy $proxy --arg act $act --arg worker $worker \
+            --argjson errors "$errors" --argjson test "$([ -n "$FORCE" ] && echo true || echo false)" \
+            '{t:$t, page:$page, proxy:$proxy, act:$act, worker:$worker, pageErrorsLastHour:$errors} + (if $test then {test:true} else {} end)' > check.json
+          cat check.json
 
           if [ ${#problems[@]} -gt 0 ]; then
             printf '%s\n' "${problems[@]}" > problems.txt
@@ -71,6 +106,26 @@ jobs:
           else
             echo "All parts are up."
           fi
+
+      - name: Keep the check in the uptime record
+        if: always() && hashFiles('check.json') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          month=$(date -u +%Y-%m)
+          git init -q rec && cd rec
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GH_REPO}.git"
+          for try in 1 2 3; do
+            if git fetch -q --depth=1 origin status-data 2>/dev/null; then git checkout -q -B status-data FETCH_HEAD; else git checkout -q --orphan status-data; git rm -rqf . 2>/dev/null || true; fi
+            mkdir -p checks && cat ../check.json >> "checks/$month.jsonl"
+            git add checks && git commit -qm "Check $(jq -r .t ../check.json)"
+            git push -q origin status-data && exit 0
+            git reset -q --hard; sleep $((try * 5))
+          done
+          echo "::warning::The check could not be added to the uptime record."
 
       - name: Open or update the incident issue
         if: steps.checks.outputs.failed == 'true'
@@ -84,3 +139,33 @@ jobs:
           if [ -n "$open" ]; then gh issue comment "$open" --body "$body"
           else gh issue create --title "Monitor: a part of the hosted build is down" --label incident --body "$body"; fi
           exit 1
+
+  status-page:
+    name: Publish the status page
+    needs: check
+    if: always() && vars.STATUS_PAGE == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - name: Build the page from the uptime record and the incidents
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          git fetch -q --depth=1 origin status-data && git archive FETCH_HEAD checks | tar -x || mkdir -p checks
+          gh issue list --label incident --state all --limit 200 --json number,createdAt,closedAt,author,body,comments > incidents.json || echo '[]' > incidents.json
+          node scripts/status-page.mjs checks incidents.json site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - uses: actions/deploy-pages@v4
