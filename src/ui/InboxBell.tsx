@@ -33,11 +33,12 @@ export function InboxBell({ onOpenPlan }: { onOpenPlan: (planId: string) => void
     }
   }, [alerts]);
 
-  // the notifications table is not in the realtime feed, so ask every minute and when the tab comes back
+  // the notifications table is not in the realtime feed, so ask every minute while the tab is in view, and when it
+  // comes back: a hidden tab asks nothing (each ask is a database read on the free plan's egress)
   useEffect(() => {
     if (!shown) return;
     void fetch();
-    const t = setInterval(() => void fetch(), INBOX_POLL_MS);
+    const t = setInterval(() => document.visibilityState === 'visible' && void fetch(), INBOX_POLL_MS);
     const onFocus = () => document.visibilityState === 'visible' && void fetch();
     document.addEventListener('visibilitychange', onFocus);
     return () => {
@@ -90,6 +91,9 @@ export function InboxBell({ onOpenPlan }: { onOpenPlan: (planId: string) => void
               if (x.kind === 'plan') {
                 mark([x.key]);
                 onOpenPlan(x.ref);
+              } else if (x.kind === 'radar') {
+                mark([x.key]);
+                ui.go('radar');
               } else if (x.kind === 'webhook') {
                 mark([x.key]);
               } else {

@@ -10,12 +10,21 @@ import { measure, describe, type Rate, type Terms } from './freetime';
 export type { Terms } from './freetime';
 import { conv, DEFAULT_DEMURRAGE, gateOut } from './audit';
 import { LOC } from './ref';
+import type { FamilyId } from './eventfamily';
 
 const D = 864e5,
   H = 36e5;
 
 export type DndEvent = { type: 'CONTAINER_RETURNED'; legSeq: number; at: number }
   | { type: 'CONTAINER_EMPTY_RELEASED'; legSeq: number; at: number };
+
+/** Security-pack family of each DndEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const DND_EVENT_FAMILY: Record<DndEvent['type'], FamilyId> = {
+  CONTAINER_RETURNED: 'shipments',
+  CONTAINER_EMPTY_RELEASED: 'shipments',
+};
+
 export const DEFAULT_TERMS: Terms & { demurrage: typeof DEFAULT_DEMURRAGE } = { demurrage: DEFAULT_DEMURRAGE, source: 'default' };
 
 /** Empty returns people have recorded, by shipment and leg. */

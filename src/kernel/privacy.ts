@@ -9,6 +9,7 @@
 // window. They are not legal advice and not a statement of what any law requires: the admin sets the team's own.
 import { PERSONAL_FIELDS, commitment, isPurged } from './chain';
 import type { KernelEvent } from './types';
+import type { FamilyId } from './eventfamily';
 
 const D = 864e5;
 
@@ -69,3 +70,10 @@ export const kept = <T,>(v: T | { $purged: string } | undefined): T | undefined 
 export const REMOVED = 'removed after its retention period';
 /** A name or number to show, or the words saying it was removed. */
 export const shownText = (v: unknown): string => (typeof v === 'string' ? v : isPurged(v) ? `(${REMOVED})` : '');
+
+/** Security-pack family of each PrivacyEvent event (#487): a new type does not type-check until it is mapped here. Feature
+ *  pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const PRIVACY_EVENT_FAMILY: Record<PrivacyEvent['type'], FamilyId> = {
+  RETENTION_SET: 'people',
+  PERSONAL_DATA_PURGED: 'people',
+};
