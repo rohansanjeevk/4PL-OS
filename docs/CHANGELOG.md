@@ -2,6 +2,15 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## CBAM data pack for exporters to the EU (#513, first slice)
+
+Analytics → CBAM pack: a goods line per export shipment (CN code, quantity, country of origin, producing
+installation, source), the installation's emissions answer kept as an event with its method, period and
+source, and a pack per EU importer for a calendar quarter or year, downloadable as CSV or Markdown.
+Embedded emissions are production emissions only; no transport figure is included. Default values stay
+marked and are subtotalled apart from actuals, nothing is shown as verified unless the answer records who
+verified it and when (a default can never be verified), and a line with no covering answer is a named gap,
+not a zero. Answers are typed in from what the producer sent; collecting them by link is the next slice.
 ## Uptime record, status page and errors inside the page (#488, 2026-12-20, code)
 
 Published artifact version: `1797856897-29a8` (with everything merged since `1797753392-d529`). The Monitor now checks about every 10 minutes and keeps every result on the `status-data` branch. `scripts/status-page.mjs` builds a static status page from that record and the incident issues: the current state, 90 days per part, availability by month against the 99.9% target with the method stated, and incidents. It publishes to GitHub Pages once `STATUS_PAGE` is `true`. A hand-run "force failure" checks the incident path without counting as downtime. The standalone page reports caught errors to a new `errors` Edge Function, which stores scrubbed, rate-limited rows in `page_errors`, and the Monitor counts them once `PAGE_ERRORS` is `true`. Needs the migration and `pnpm deploy:worker`.
