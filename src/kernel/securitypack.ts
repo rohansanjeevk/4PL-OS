@@ -108,6 +108,7 @@ import { CBAM_EVENT_FAMILY } from './cbam';
 import { INSURANCE_EVENT_FAMILY } from './insurance';
 import { CUSTOMS_FILING_EVENT_FAMILY } from './customsfiling';
 import { PORTAL_QUESTION_EVENT_FAMILY } from './portalask';
+import { REPLAN_EVENT_FAMILY } from './replan';
 import { PARCEL_EVENT_FAMILY } from './parcel';
 
 export type { FamilyId } from './eventfamily';
@@ -233,6 +234,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...CBAM_EVENT_FAMILY,
   ...INSURANCE_EVENT_FAMILY,
   ...CUSTOMS_FILING_EVENT_FAMILY,
+  ...REPLAN_EVENT_FAMILY,
   ...PARCEL_EVENT_FAMILY,
 };
 

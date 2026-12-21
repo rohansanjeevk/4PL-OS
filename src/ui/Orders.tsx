@@ -13,6 +13,8 @@ import { AllocationsView } from './Allocations';
 import { LoadingView } from './Loading';
 import { SharedLoadsView } from './SharedLoads';
 import { TripsView } from './Trips';
+// Re-planning (#696) loads when its tab is opened
+const ReplanView = lazy(async () => ({ default: (await import('./Replan')).ReplanView }));
 import { Btn, cx, Empty, ModeIcon, useDialog } from './bits';
 import { CLIENTS, CLIENT, LOC, LOCATIONS, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
 import { CARBON_PRICE_DEFAULT, fmtKg } from '@/kernel/carbon';
@@ -32,7 +34,7 @@ import { combineFit } from '@/kernel/loading';
 // Parcels (#698) load when the tab is opened
 const ParcelsView = lazy(async () => ({ default: (await import('./Parcels')).ParcelsView }));
 
-type Tab = 'orders' | 'loads' | 'shared' | 'trips' | 'parcels' | 'carriers' | 'quotes' | 'space' | 'loading' | 'stock' | 'lanecost' | 'landed' | 'returns' | 'brandreturns' | 'instructions';
+type Tab = 'orders' | 'loads' | 'shared' | 'trips' | 'replan' | 'parcels' | 'carriers' | 'quotes' | 'space' | 'loading' | 'stock' | 'lanecost' | 'landed' | 'returns' | 'brandreturns' | 'instructions';
 const inr = (v: number) => fmtMoney(Math.round(v), 'INR');
 
 export function Orders() {
@@ -46,6 +48,7 @@ export function Orders() {
     ['loads', `Loads & tenders${active ? ` (${active})` : ''}`],
     ['shared', 'Shared loads'],
     ['trips', 'Trips'],
+    ['replan', 'Re-planning'],
     ['parcels', 'Parcels'],
     ['carriers', 'Carrier scorecards'],
     ['quotes', 'Quotes'],
@@ -80,6 +83,11 @@ export function Orders() {
         {tab === 'loads' && <Loads open={openLoad} setOpen={setOpenLoad} />}
         {tab === 'shared' && <SharedLoadsView />}
         {tab === 'trips' && <TripsView />}
+        {tab === 'replan' && (
+          <Suspense fallback={<p className="px-4 py-3 text-muted">Loading…</p>}>
+            <ReplanView />
+          </Suspense>
+        )}
         {tab === 'parcels' && (
           <Suspense fallback={<div className="p-6 text-muted">Loading…</div>}>
             <ParcelsView />
