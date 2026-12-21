@@ -20,6 +20,7 @@ import { newLane, laneName } from './quote';
 import { LOC, applyReference, type Location } from './ref';
 import { inWorkspace } from './work';
 import { allLanes, applyLanes, laneFrom, laneServes, laneTo, LANE_MODES, type Lane } from './lanes';
+import type { FamilyId } from './eventfamily';
 
 const D = 864e5;
 export const REQUEST_MODES: Mode[] = ['ocean', 'air', 'road'];
@@ -57,6 +58,13 @@ export interface QuoteOffer {
 export type PortalQuoteEvent =
   | { type: 'QUOTE_REQUESTED'; request: QuoteRequest; via: Via }
   | { type: 'QUOTE_ANSWERED'; quoteId: string; requestId: string; clientId: string; version: number; answer: 'accepted' | 'declined'; via: Via; reason?: string };
+
+/** Security-pack family of each PortalQuoteEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const PORTAL_QUOTE_EVENT_FAMILY: Record<PortalQuoteEvent['type'], FamilyId> = {
+  QUOTE_REQUESTED: 'quotes',
+  QUOTE_ANSWERED: 'quotes',
+};
 
 /** The routes a client can ask for: the lanes in the lane book (the same list Orders plans on), each with its main
  *  mode, so an accepted quote gives an order that can be planned. Only lanes open to the client when one is given.

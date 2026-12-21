@@ -33,7 +33,7 @@ ok('a quote for an unknown request, or for a lane not on it, is ignored', !st.re
 ok('the listing is admin only; requests and quotes are for contributors', ADMIN_ONLY.has('MARKET_LISTING_SET') && allows('contributor', 'MARKET_REQUEST_POSTED') && allows('contributor', 'MARKET_QUOTE_SENT'));
 ok('no marketplace event reaches the client portal', !(PORTAL_EVENT_TYPES as readonly string[]).some((t) => t.startsWith('MARKET_')));
 
-const sql = readFileSync(new URL('../../supabase/migrations/20261220120000_marketplace.sql', import.meta.url), 'utf8');
+const sql = readFileSync(new URL('../../supabase/migrations/20261220133600_marketplace.sql', import.meta.url), 'utf8');
 ok('every marketplace table has row-level security', ['market_listings', 'market_requests', 'market_quotes'].every((t) => sql.includes(`alter table public.${t} enable row level security;`)));
 ok('no table has a write policy: functions write', !/for (insert|update|delete|all)/.test(sql));
 ok('a quote is read only by the quoting team and the asking team', /a quote is read by the quoting team and the asking team/.test(sql) && /public\.role_in\(team_id\) is not null\s+or exists \(select 1 from public\.market_requests r where r\.id = request_id and public\.role_in\(r\.team_id\) is not null\)/.test(sql));

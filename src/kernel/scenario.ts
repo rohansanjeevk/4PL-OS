@@ -16,6 +16,7 @@ import type { Incident } from './radar';
 import { candidatesFor, defaultCapacity, LEVER, type LeverKind } from './mitigate';
 import { DEFAULT_LIMITS, worthByRule } from './ops';
 import { exact, type Item } from './select';
+import type { FamilyId } from './eventfamily';
 
 // ---------- settings ----------
 export type ScenarioKind = 'port' | 'customs' | 'aircap' | 'road' | 'carrier' | 'canal';
@@ -576,6 +577,14 @@ export function runScenario(model: StepModel, own: ShipmentState[], now: number,
 export type ScenarioEvent =
   | { type: 'SCENARIO_SAVED'; scenarioId: string; name: string; text: string; settings: ScenarioSettings; summary: ScenarioSummary }
   | { type: 'SCENARIO_REMOVED'; scenarioId: string };
+
+/** Security-pack family of each ScenarioEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const SCENARIO_EVENT_FAMILY: Record<ScenarioEvent['type'], FamilyId> = {
+  SCENARIO_SAVED: 'automation',
+  SCENARIO_REMOVED: 'automation',
+};
+
 export interface SavedScenario {
   scenarioId: string;
   name: string;

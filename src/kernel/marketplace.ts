@@ -12,6 +12,7 @@
 // Not built yet: tender links for carriers without accounts (#381), spot loads (#189), awards and the referral fee
 // (#505), verified listings (#506).
 import { hash, rng } from './ids';
+import type { FamilyId } from './eventfamily';
 
 const D = 864e5;
 export type MarketMode = 'road' | 'rail' | 'ocean' | 'air';
@@ -179,3 +180,12 @@ export function practiceQuotes(r: MarketRequest, now: number): Extract<Marketpla
     };
   });
 }
+
+/** Security-pack family of each MarketplaceEvent (#487, per-module maps). */
+export const MARKETPLACE_EVENT_FAMILY: Record<MarketplaceEvent['type'], FamilyId> = {
+  MARKET_LISTING_SET: 'quotes',
+  MARKET_REQUEST_POSTED: 'quotes',
+  MARKET_REQUEST_CLOSED: 'quotes',
+  MARKET_QUOTE_SENT: 'quotes',
+  MARKET_QUOTE_RECEIVED: 'quotes',
+};

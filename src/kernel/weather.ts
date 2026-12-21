@@ -22,6 +22,7 @@ import type { Effect } from './twin';
 import type { StressDef } from './stress';
 import { LOC, type Location } from './ref';
 import { hash } from './ids';
+import type { FamilyId } from './eventfamily';
 
 const H = 36e5,
   D = 864e5;
@@ -55,6 +56,13 @@ export interface WeatherWarning {
   issuedAt: number;
 }
 export type WeatherEvent = { type: 'WEATHER_WARNING_SET'; warning: WeatherWarning; removed?: boolean; via?: string };
+
+/** Security-pack family of each WeatherEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const WEATHER_EVENT_FAMILY: Record<WeatherEvent['type'], FamilyId> = {
+  WEATHER_WARNING_SET: 'radar',
+};
+
 export interface WarningEntry extends WeatherWarning {
   by: string;
   at: number;

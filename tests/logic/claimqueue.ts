@@ -19,7 +19,9 @@ const ids = urgentClaims(claims, now).map((c) => c.id);
 ok('missed first, then the next outstanding deadline', ids.join() === 'late,due,file,soon');
 ok('the projection keeps its original order', claims[0].id === 'later');
 ok('the 72-hour boundary moves with the clock', urgentClaims(claims, now + 1).length === 5);
-for (const status of ['Filed', 'Settled', 'Rejected', 'Withdrawn'] as const) {
+ok('filed claim without notice keeps the notice warning', clockOf(claim('filed', 'Filed', now, now), now)?.which === 'notice');
+ok('filed claim with notice recorded has no warning', urgentClaims([{ ...claim('done', 'Filed', now, now), noticeAt: now }], now).length === 0);
+for (const status of ['Settled', 'Rejected', 'Withdrawn'] as const) {
   ok(status + ' has no pending deadline', urgentClaims([claim('done', status, now, now)], now).length === 0);
 }
 ok('an empty desk has no urgent claims', urgentClaims([], now).length === 0);

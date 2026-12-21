@@ -22,6 +22,7 @@
 import type { KernelEvent } from './types';
 import type { InvoiceLine } from './audit';
 import type { Ccy } from './orders';
+import type { FamilyId } from './eventfamily';
 
 // ---------- states and GSTINs ----------
 /** GST state codes, the first two digits of a GSTIN. */
@@ -131,6 +132,12 @@ export interface GstSettings extends GstParty {
 /** Starting rates, shown on the screen. A team sets the rates its tax adviser confirms. */
 export const DEFAULT_GST: GstSettings = { sacRates: { '9965': 18, '9967': 18, '9968': 18 }, rcmPct: 5 };
 export type GstEvent = { type: 'GST_SETTINGS_SET'; settings: GstSettings };
+
+/** Security-pack family of each GstEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const GST_EVENT_FAMILY: Record<GstEvent['type'], FamilyId> = {
+  GST_SETTINGS_SET: 'billing',
+};
 
 const pctOk = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 40;
 /** Settings with anything unusable dropped: rates from 0 to 40%, SAC codes of 4 to 6 digits, a valid GSTIN. */

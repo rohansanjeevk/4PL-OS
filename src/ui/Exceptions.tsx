@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useKernel } from '@/kernel/kernel';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { TriageCard } from './Triage';
+import { useKernel, useKernelActions, useKernelData } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, Sev, SlaClock } from './bits';
 import { CLIENT, LOC } from '@/kernel/ref';
@@ -48,7 +49,11 @@ export function Exceptions() {
         if (view === 'unacked') return x.state === 'open';
         return !live;
       }),
-    [k.exceptions, view, rule, k.me, k.now],
+    // the clock only changes this list in the breached view; elsewhere the rows keep their
+    // identity across ticks so the memoised rows below can bail out (#675). The SLA countdown
+    // on each row still reads the ticking clock.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [k.exceptions, view, rule, k.me, view === 'breached' ? k.now : 0],
   );
   // one radar warning, one row (#510): the exceptions it raised fold into a group the person can open;
   // filters and tabs above still count and select the per-shipment exceptions themselves
@@ -56,13 +61,16 @@ export function Exceptions() {
   const selIdx = Math.max(0, rows.findIndex((x) => x.id === ui.excSel));
   const sel = rows[selIdx];
 
-  const toggleGroup = (incidentId: string) =>
+  const toggleGroup = useCallback((incidentId: string) => {
     setExpanded((cur) => {
       const next = new Set(cur);
       if (next.has(incidentId)) next.delete(incidentId);
       else next.add(incidentId);
       return next;
     });
+  }, []);
+  const setExcSel = ui.setExcSel;
+  const selectShip = ui.select;
 
   // moving the selection into a group with j/k opens it, so the selected row is visible; the first
   // selection on arrival does not (the group starts folded), and collapsing by hand sticks until
@@ -75,17 +83,17 @@ export function Exceptions() {
   }, [sel]);
 
   useEffect(() => {
-    if (rows.length && (!ui.excSel || !rows.some((x) => x.id === ui.excSel))) ui.setExcSel(rows[0].id);
-  }, [rows, ui]);
+    if (rows.length && (!ui.excSel || !rows.some((x) => x.id === ui.excSel))) setExcSel(rows[0].id);
+  }, [rows, ui.excSel, setExcSel]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey) return;
       if (!rows.length) return;
-      if (e.key === 'j') ui.setExcSel(rows[Math.min(rows.length - 1, selIdx + 1)].id);
-      else if (e.key === 'k') ui.setExcSel(rows[Math.max(0, selIdx - 1)].id);
-      else if (e.key === 'Enter' && sel) ui.select(sel.shipmentId);
+      if (e.key === 'j') setExcSel(rows[Math.min(rows.length - 1, selIdx + 1)].id);
+      else if (e.key === 'k') setExcSel(rows[Math.max(0, selIdx - 1)].id);
+      else if (e.key === 'Enter' && sel) selectShip(sel.shipmentId);
       else if (e.key === 'e' && sel?.state === 'open' && k.canWrite) k.ack(sel.id, sel.shipmentId);
       else if (e.key === 'm' && sel && k.canWrite && sel.state !== 'resolved' && sel.state !== 'cleared') k.assign(sel.id, sel.shipmentId, k.me);
       else if (e.key === 'r' && sel) setResolveSig((n) => n + 1);
@@ -94,7 +102,8 @@ export function Exceptions() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [rows, selIdx, sel, k, ui]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, selIdx, sel, k.canWrite, k.ack, k.assign, k.me, setExcSel, selectShip]);
 
   useEffect(() => {
     listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
@@ -135,9 +144,29 @@ export function Exceptions() {
           <ul ref={listRef} className="scroll-y min-h-0 border-r border-line" role="listbox" aria-label="Exceptions">
             {display.map((row) =>
               row.kind === 'single' ? (
-                <ExcRow key={row.x.id} x={row.x} selected={row.x.id === sel?.id} />
+                <ExcRow
+                  key={row.x.id}
+                  x={row.x}
+                  s={k.shipments.get(row.x.shipmentId)!}
+                  selected={row.x.id === sel?.id}
+                  assigneeName={row.x.assignee ? k.nameOf(row.x.assignee) : undefined}
+                  now={k.now}
+                  onSelect={setExcSel}
+                  onOpen={selectShip}
+                />
               ) : (
-                <GroupRow key={row.group.incidentId} group={row.group} open={expanded.has(row.group.incidentId)} onToggle={() => toggleGroup(row.group.incidentId)} selId={sel?.id} />
+                <GroupRow
+                  key={row.group.incidentId}
+                  group={row.group}
+                  open={expanded.has(row.group.incidentId)}
+                  onToggle={toggleGroup}
+                  selId={row.group.members.some((m) => m.id === sel?.id) ? sel?.id : undefined}
+                  shipments={k.shipments}
+                  nameOf={k.nameOf}
+                  now={k.now}
+                  onSelect={setExcSel}
+                  onOpen={selectShip}
+                />
               ),
             )}
           </ul>
@@ -153,11 +182,27 @@ export function Exceptions() {
 }
 
 /** One exception in the list. Inside a radar group the warning title is already on the group row,
- *  so the shipment leads instead. */
-function ExcRow({ x, selected, inGroup = false }: { x: XS; selected: boolean; inGroup?: boolean }) {
-  const k = useKernel();
-  const ui = useUi();
-  const s = k.shipments.get(x.shipmentId)!;
+ *  so the shipment leads instead. Memoised on its props (no kernel subscription, #675), so moving
+ *  the selection redraws the two rows that changed; the SLA clock still gets the ticking `now`. */
+const ExcRow = memo(function ExcRow({
+  x,
+  s,
+  selected,
+  inGroup = false,
+  assigneeName,
+  now,
+  onSelect,
+  onOpen,
+}: {
+  x: XS;
+  s: SS;
+  selected: boolean;
+  inGroup?: boolean;
+  assigneeName?: string;
+  now: number;
+  onSelect: (id: string) => void;
+  onOpen: (shipmentId: string) => void;
+}) {
   const ship = (
     <>
       <span className="mono">{s.plan.ref}</span> · {CLIENT[s.plan.clientId]?.short}
@@ -166,12 +211,12 @@ function ExcRow({ x, selected, inGroup = false }: { x: XS; selected: boolean; in
   const route = (
     <>
       {LOC[s.plan.origin]?.name} → {LOC[s.plan.destination]?.name}
-      {x.assignee ? ` · ${k.nameOf(x.assignee)}` : ''}
+      {assigneeName ? ` · ${assigneeName}` : ''}
     </>
   );
   return (
     <li role="option" aria-selected={selected}>
-      <button onClick={() => ui.setExcSel(x.id)} onDoubleClick={() => ui.select(x.shipmentId)} className={cx('grid w-full grid-cols-[62px_minmax(0,1fr)_auto] items-start gap-3 border-b border-line2 py-2 pr-3 text-left', inGroup ? 'pl-9' : 'pl-3', selected ? 'bg-sel' : 'hover:bg-hover')}>
+      <button onClick={() => onSelect(x.id)} onDoubleClick={() => onOpen(x.shipmentId)} className={cx('grid w-full grid-cols-[62px_minmax(0,1fr)_auto] items-start gap-3 border-b border-line2 py-2 pr-3 text-left', inGroup ? 'pl-9' : 'pl-3', selected ? 'bg-sel' : 'hover:bg-hover')}>
         <Sev s={x.severity} />
         <span className="min-w-0">
           <span className="block truncate font-medium">{inGroup ? ship : x.title}</span>
@@ -180,27 +225,45 @@ function ExcRow({ x, selected, inGroup = false }: { x: XS; selected: boolean; in
           </span>
         </span>
         <span className="whitespace-nowrap text-right text-[12px]">
-          <SlaClock x={x} now={k.now} />
-          <span className="block text-faint">opened {rel(x.openedAt, k.now)}</span>
+          <SlaClock x={x} now={now} />
+          <span className="block text-faint">opened {rel(x.openedAt, now)}</span>
         </span>
       </button>
     </li>
   );
-}
+});
 
 /** The exceptions one radar warning raised, as one row (#510): the warning, how many shipments it
  *  touches, the worst severity and the nearest SLA clock, opening to the shipments themselves. */
-function GroupRow({ group, open, onToggle, selId }: { group: ExceptionGroup; open: boolean; onToggle: () => void; selId?: string }) {
-  const k = useKernel();
-  const ui = useUi();
-  const holdsSel = group.members.some((m) => m.id === selId);
+const GroupRow = memo(function GroupRow({
+  group,
+  open,
+  onToggle,
+  selId,
+  shipments,
+  nameOf,
+  now,
+  onSelect,
+  onOpen,
+}: {
+  group: ExceptionGroup;
+  open: boolean;
+  onToggle: (incidentId: string) => void;
+  selId?: string;
+  shipments: Map<string, SS>;
+  nameOf: (id?: string) => string;
+  now: number;
+  onSelect: (id: string) => void;
+  onOpen: (shipmentId: string) => void;
+}) {
+  const holdsSel = selId != null;
   return (
     <li>
       <button
         aria-expanded={open}
         onClick={() => {
-          onToggle();
-          if (!open && !holdsSel) ui.setExcSel(group.nearest.id);
+          onToggle(group.incidentId);
+          if (!open && !holdsSel) onSelect(group.nearest.id);
         }}
         className={cx('grid w-full grid-cols-[62px_minmax(0,1fr)_auto] items-start gap-3 border-b border-line2 px-3 py-2 text-left', holdsSel && !open ? 'bg-sel' : 'hover:bg-hover')}
       >
@@ -216,8 +279,8 @@ function GroupRow({ group, open, onToggle, selId }: { group: ExceptionGroup; ope
           </span>
         </span>
         <span className="whitespace-nowrap text-right text-[12px]">
-          <SlaClock x={group.nearest} now={k.now} />
-          <span className="block text-faint">opened {rel(group.openedAt, k.now)}</span>
+          <SlaClock x={group.nearest} now={now} />
+          <span className="block text-faint">opened {rel(group.openedAt, now)}</span>
         </span>
       </button>
       {open && (
@@ -225,19 +288,30 @@ function GroupRow({ group, open, onToggle, selId }: { group: ExceptionGroup; ope
           <GroupActions group={group} />
           <ul>
             {group.members.map((x) => (
-              <ExcRow key={x.id} x={x} selected={x.id === selId} inGroup />
+              <ExcRow
+                key={x.id}
+                x={x}
+                s={shipments.get(x.shipmentId)!}
+                selected={x.id === selId}
+                inGroup
+                assigneeName={x.assignee ? nameOf(x.assignee) : undefined}
+                now={now}
+                onSelect={onSelect}
+                onOpen={onOpen}
+              />
             ))}
           </ul>
         </>
       )}
     </li>
   );
-}
+});
 
 /** Working a whole warning at once. Each action is the existing per-exception command, once per
  *  shipment, so every exception keeps its own owner, clock and history. */
 function GroupActions({ group }: { group: ExceptionGroup }) {
-  const k = useKernel();
+  const k = useKernelData();
+  const actions = useKernelActions();
   const ui = useUi();
   const unacked = group.members.filter((x) => x.state === 'open');
   const assignable = group.members.filter((x) => (x.state === 'open' || x.state === 'acknowledged') && x.assignee !== k.me);
@@ -246,12 +320,12 @@ function GroupActions({ group }: { group: ExceptionGroup }) {
   return (
     <div className="flex flex-wrap items-center gap-1.5 border-b border-line2 bg-panel py-1.5 pl-9 pr-3">
       {unacked.length > 0 && (
-        <Btn kind="line" disabled={!k.canWrite} onClick={() => unacked.forEach((x) => void k.ack(x.id, x.shipmentId))}>
+        <Btn kind="line" disabled={!k.canWrite} onClick={() => unacked.forEach((x) => void actions.ack(x.id, x.shipmentId))}>
           Acknowledge all {unacked.length}
         </Btn>
       )}
       {assignable.length > 0 && (
-        <Btn kind="line" disabled={!k.canWrite} onClick={() => assignable.forEach((x) => void k.assign(x.id, x.shipmentId, k.me))}>
+        <Btn kind="line" disabled={!k.canWrite} onClick={() => assignable.forEach((x) => void actions.assign(x.id, x.shipmentId, k.me))}>
           Assign all {assignable.length} to me
         </Btn>
       )}
@@ -303,6 +377,7 @@ function ExcPanel({ id, resolveSig }: { id: string; resolveSig: number }) {
         <dt className="text-muted">Client tier</dt>
         <dd className="capitalize">{CLIENT[s.plan.clientId]?.sla}</dd>
       </dl>
+      <TriageCard x={x} />
       <ExcActions x={x} resolveSignal={resolveSig} />
       <ShipmentInstructions s={s} legSeq={x.legSeq} canWrite={k.canWrite} />
       <Playbook x={x} />
