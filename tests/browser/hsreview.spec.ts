@@ -22,7 +22,7 @@ test('a person records a replacement for an unread HS document', async ({ app })
   }
   await aside.getByRole('button', { name: /Commercial invoice.*Pasted document/ }).first().click();
   await aside.getByLabel('Replacement document').selectOption({ label: 'Pasted document — 848180' });
-  await aside.getByLabel('Reason', { exact: true }).selectOption('corrected-document');
+  await aside.getByRole('combobox', { name: /^Reason/ }).selectOption('corrected-document');
   await aside.getByLabel('I checked that the replacement covers this document’s whole HS list.').check();
   await aside.getByRole('button', { name: 'Record HS review' }).click();
   await expect(aside).toContainText('HS list reviewed by');
