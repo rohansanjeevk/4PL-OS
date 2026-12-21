@@ -19,11 +19,14 @@ export function hasUnresolvedHs(docs: readonly { unread?: readonly string[] }[])
 /** Read a labelled HS list without shortening a code or keeping a partial list. */
 export function readHsCodes(text: string): { field?: { value: string; evidence: string }; unsupported: boolean } {
   const part = String.raw`(?:\d{4,}(?:\.\d{2})+|\d{4}(?:[ \t]+\d{2})+|\d{6,})`;
-  const re = new RegExp(String.raw`\b(?:HS|H\.S\.|HSN|tariff)[ \t]*(?:codes?)?[ \t]*(?:no\.?)?[ \t]*:?[ \t]*(${part}(?:[ \t]*[,;][ \t]*${part})*)\b(?!\.\d)`, 'gi');
+  const label = String.raw`\b(?:HS|H\.S\.|HSN|tariff)[ \t]*(?:codes?)?[ \t]*(?:no\.?)?[ \t]*:?[ \t]*`;
+  const re = new RegExp(String.raw`${label}(${part}(?:[ \t]*[,;][ \t]*${part})*)\b(?!\.\d)`, 'gi');
   const codes: string[] = [];
   const passages: string[] = [];
+  const starts = new Set<number>();
   let unsupported = false;
   for (const m of text.matchAll(re)) {
+    starts.add(m.index ?? 0);
     const values = m[1].split(/[,;]/).map((v) => v.replace(/[.\s]/g, ''));
     if (values.some((v) => !/^(?:\d{6}|\d{8})$/.test(v))) unsupported = true;
     // A numeric continuation that was not part of the list is ambiguous: do not keep only the first code.
@@ -32,6 +35,9 @@ export function readHsCodes(text: string): { field?: { value: string; evidence: 
     codes.push(...values);
     passages.push(m[0]);
   }
+  // A labelled numeric field the parser could not consume must not disappear from an otherwise valid list.
+  for (const m of text.matchAll(new RegExp(`${label}(?=\\d)`, 'gi'))) if (!starts.has(m.index ?? 0)) unsupported = true;
+  if (new RegExp(`${label}\\r?\\n[ \\t]*\\d`, 'i').test(text)) unsupported = true;
   if (unsupported || !codes.length) return { unsupported };
   return { field: { value: [...new Set(codes)].sort().join(', '), evidence: passages.join('; ').slice(0, 200) }, unsupported: false };
 }

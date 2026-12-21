@@ -17,6 +17,7 @@ ok('a dotted ten digit code is left unread', readHsCodes('HS 8471.30.10.10').uns
 ok('a mixed supported and unsupported list cannot yield a partial field', readHsCodes('HS codes: 84713010, 8471301010').unsupported && !readHsCodes('HS codes: 84713010, 8471301010').field && readHsCodes('HS 847130; HS 8471301010').unsupported);
 ok('an unsupported numeric list continuation is not discarded', readHsCodes('HS codes: 847130, 12345').unsupported && !readHsCodes('HS codes: 847130, 12345').field);
 ok('an ambiguous multiline or space-separated continuation cannot produce a partial list', readHsCodes('HS codes: 847130,\n 8471301010').unsupported && readHsCodes('HS codes: 847130 8471301010').unsupported);
+ok('a malformed labelled field or a code on the next line is not silently skipped', readHsCodes('HS 847130\nHS 8471.30.1').unsupported && readHsCodes('HS code:\n84713010').unsupported);
 ok('an adjacent number that might continue the code needs review', readHsCodes('HS 847130\n10 packages').unsupported && !readHsCodes('HS 847130 10 packages').field);
 ok('unresolved HS fields block partial estimates but unrelated unread fields do not', hasUnresolvedHs([{ unread: ['HS codes: each code must appear in its passage'] }]) && !hasUnresolvedHs([{ unread: ['Gross weight'] }]));
 done();
