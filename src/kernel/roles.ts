@@ -101,6 +101,8 @@ export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
   'CLIENT_AI_SET', // AI off for a client or every client (#487); the migration is listed for the code session on #487
   'SPOT_AWARDED', // awarding a spot leg spends money (#189); a migration adding it to admin_event_types is a follow-up for the code session
   'SPOT_LIMITS_SET', // the spot award and counter-offer limits an admin sets (#189); same follow-up migration
+  'MASTER_OWNER_SET', // who owns a master domain (#727); database enforcement is a follow-up migration for the code session
+  'MASTER_CHANGE_DECIDED', // approving or rejecting a master-data change (#727); same follow-up migration
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) || ADMIN_ONLY_AWAITING_DB.has(type) ? 'admin' : 'contributor');
 export const allows = (role: Role, type: string) => RANK[role] >= RANK[roleFor(type)];

@@ -10,6 +10,23 @@ The Security workflow gains a "Content-Security-Policy" job: it serves the stand
 ## Cargo insurance per shipment, practice only (#514)
 
 A shipment can get a cargo insurance quote from a partner, priced on the goods, the mode and the lane's measured record: the share of delivered shipments on the lane with a damage or shortage claim, taken at the top of its range and stated with the price. The shipper accepts on the partner's page, and the policy number, cover and premium are kept on the shipment. A damage or shortage claim from the claims desk is sent to the insurer with the evidence the log holds. Commission is recorded from the partner's statement only and is internal. Selling insurance needs an IRDAI-licensed partner and the owner's go-ahead, so only a simulated partner exists, in the sandbox. The live workspace says there is no partner and refuses every insurance step.
+## Master data governance (#727)
+
+Network → Master data → Governance: an owner per master domain (places, parties, items, rates, contracts),
+validation rules and a quality score per domain and per client with the failing rules named and the records
+that fail them; an empty domain shows no score, never a fake 100. Likely duplicates are detected (same code
+or tax id is certain; a name-only match is a candidate a person confirms) and merged through a proposed →
+approved workflow as events, with separation of duties: the proposer cannot decide their own proposal.
+An approved merge records a canonical id: the duplicate leaves the offered lists, its id still resolves to
+the survivor, historical shipments, invoices and scorecards keep the id they were written with and count
+under the canonical record in data quality, metrics, analytics and carrier scorecards. Direct master-data
+writes stay admin-only and are listed on the Governance tab for review, so the queue is not bypassed
+silently. Academy: two Admin-track lessons (merge a duplicate, read a quality score). Processes hub (#728):
+the master-data card (stages, framework, live health, Academy link) renders on Analytics → Process map
+until the hub screen lands; the tour step is a linked follow-up while #685/#631 touch tours. New events
+`MASTER_OWNER_SET`, `MASTER_CHANGE_PROPOSED`, `MASTER_CHANGE_DECIDED` (family `reference` via
+`MASTER_DATA_EVENT_FAMILY`); owner and decision are admin-only in the page, database enforcement is a
+follow-up migration for the code session. No migration in this slice.
 
 ## Landed cost comparison before an order (#499)
 

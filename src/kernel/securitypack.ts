@@ -108,6 +108,7 @@ import { CBAM_EVENT_FAMILY } from './cbam';
 import { INSURANCE_EVENT_FAMILY } from './insurance';
 import { CUSTOMS_FILING_EVENT_FAMILY } from './customsfiling';
 import { PORTAL_QUESTION_EVENT_FAMILY } from './portalask';
+import { MASTER_DATA_EVENT_FAMILY } from './masterdata';
 
 export type { FamilyId } from './eventfamily';
 export type EventType = KernelEvent['type'];
@@ -131,7 +132,7 @@ export const FAMILIES: Record<FamilyId, Family> = {
   claims: { label: 'Claims', holds: 'Cargo claims: opened, notice sent, filed, settled, closed', personal: ['Contact names in claim notes'], commercial: true },
   quotes: { label: 'Quotes and lane tenders', holds: 'Lane tenders, bids and awards, weekly rate requests to transporters and their answers, quotes drafted and sent, a client’s quote requests and answers', personal: ['Client user ids on portal requests'], commercial: true },
   terms: { label: 'Agreed terms and targets', holds: 'SLA thresholds, lateness costs, client contracts, on-time and measure targets, emissions targets, electric plans, emission factors, lane cost assumptions, market figures', personal: [], commercial: true },
-  reference: { label: 'Reference and partner data', holds: 'Clients, carriers, places, lanes, products, partner documents and onboarding steps, suppliers beyond the first tier, carrier scorecards, compliance clearances, the customs tariff, exemptions and duty exemption claims, CBAM goods lines and producer emissions answers', personal: ['Partner contact names and emails in master data and documents'], commercial: false },
+  reference: { label: 'Reference and partner data', holds: 'Clients, carriers, places, lanes, products, partner documents and onboarding steps, suppliers beyond the first tier, carrier scorecards, compliance clearances, the customs tariff, exemptions and duty exemption claims, CBAM goods lines and producer emissions answers, master-data governance owners and change proposals and decisions', personal: ['Partner contact names and emails in master data and documents'], commercial: false },
   sensors: { label: 'Cargo sensors', holds: 'Temperature, humidity and shock readings, and the limits they are judged against', personal: [], commercial: false },
   automation: { label: 'AI, automation and planning', holds: 'Ops plans and decisions, moves ordered alone, reviews, self-written code proposals and promotions, learned arrival models, learned disruption delays adopted or retired, scenarios, month-end forecasts, limits for acting alone', personal: [], commercial: true },
   radar: { label: 'Radar, news and weather', holds: 'World events the radar raised, news signals and reviews, weather warnings', personal: [], commercial: false },
@@ -232,6 +233,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...CBAM_EVENT_FAMILY,
   ...INSURANCE_EVENT_FAMILY,
   ...CUSTOMS_FILING_EVENT_FAMILY,
+  ...MASTER_DATA_EVENT_FAMILY,
 };
 
 export const EVENT_TYPES = Object.keys(EVENT_FAMILY) as EventType[];
