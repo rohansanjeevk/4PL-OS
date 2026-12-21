@@ -28,6 +28,7 @@ A shipment can get a cargo insurance quote from a partner, priced on the goods, 
 ## Customs filing through a licensed broker (#560)
 
 A shipment's Documents tab now prepares the customs declaration from its own documents: importer, HS codes, declared value, origin and invoice number, filed on ICEGATE for India, ACE for the US or ICS2 for the EU. Nothing is filled in that the documents do not say. A person approves the declaration before it goes to the broker. The broker's acknowledgement and statuses (filed, queried, cleared, held) are recorded on the shipment, and clearance waits in intake to be posted as a milestone. In the sandbox the broker is simulated. In the live workspace the declaration is downloaded for the team's broker, and a person records what the broker says until a broker connection exists.
+
 ## Carrier messages in Indian languages, weekly (#735, 2026-12-22, code)
 
 The weekly format-mining run now also has the free model write invented carrier status messages in Hindi and Marathi (Devanagari, with Devanagari digits), Hinglish and WhatsApp shorthand. The rule reader is scored on each, and each miss says what was lost (nothing read, event, time, place, reference). The results go into the mining issue as leads for reading plain status messages without AI, not as regressions; they never run in the nightly or after-merge jobs. Up to 12 requests a week (`TP_LANG`).
@@ -63,6 +64,7 @@ The weekly format-mining run now also has the free model write invented carrier 
   ends are given apart. A leg that cannot be routed is dashed and says why.
 - Labels for our sites, Natural Earth's 7,300 populated places and, close up, seaports and airports from the place
   list, as page elements that never overlap, more of them as you zoom in.
+
 ## Keep the custody privacy test stable (#693)
 
 The backend test checks nested financial fields and the planted price without mistaking digits within timestamps or hashes for a leaked price. The privacy check still fails on a financial field or the planted amount.
