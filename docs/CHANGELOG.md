@@ -2,6 +2,10 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Keep claim notice evidence separate (#623)
+
+Filing a claim no longer invents carrier notice. A person can record notice after filing, and the notice reminder stays visible until recorded.
+
 ## Worker reads only live documents; sandbox news pruned after 14 days (2026-12-21, code)
 
 The hosted project went over the free plan's 5.5 GB monthly egress. Each run of the scheduled worker downloaded

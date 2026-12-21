@@ -154,15 +154,14 @@ export function projectClaims(events: { type: string }[], ships: Map<string, Shi
     }
     const c = out.get(e.claimId as string);
     if (!c) continue;
-    if (e.type === 'CLAIM_NOTICE_SENT' && c.status === 'Open') {
-      c.status = 'Notice given';
+    if (e.type === 'CLAIM_NOTICE_SENT' && (c.status === 'Open' || c.status === 'Filed') && c.noticeAt == null) {
+      if (c.status === 'Open') c.status = 'Notice given';
       c.noticeAt = e.recordedAt;
       c.noticeRef = e.ref as string | undefined;
     } else if (e.type === 'CLAIM_FILED' && (c.status === 'Open' || c.status === 'Notice given')) {
       c.status = 'Filed';
       c.filedAt = e.recordedAt;
       c.filedRef = e.ref as string | undefined;
-      c.noticeAt ??= e.recordedAt; // filing a claim gives notice too
       if (typeof e.amount === 'number') {
         c.amount = e.amount;
         c.amountInr = conv(e.amount, c.ccy, 'INR');
@@ -192,7 +191,7 @@ export type Clock = { which: 'notice' | 'bar'; due: number; leftH: number; misse
 /** Keep both deadlines visible until the corresponding step is recorded. */
 export function pendingClocks(c: ClaimState, now: number): NonNullable<Clock>[] {
   const clocks: NonNullable<Clock>[] = [];
-  if (c.status === 'Open' && c.noticeDue != null)
+  if ((c.status === 'Open' || c.status === 'Filed') && c.noticeAt == null && c.noticeDue != null)
     clocks.push({ which: 'notice', due: c.noticeDue, leftH: (c.noticeDue - now) / H, missed: now > c.noticeDue });
   if ((c.status === 'Open' || c.status === 'Notice given') && c.barDue != null)
     clocks.push({ which: 'bar', due: c.barDue, leftH: (c.barDue - now) / H, missed: now > c.barDue });
