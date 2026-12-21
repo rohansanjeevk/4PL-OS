@@ -675,6 +675,44 @@ portal, tracking links or anything else a client sees (the portal reads an allow
 - **Trying it locally** with your own Google sign-in (writes nothing):
   `GDELT_TOKEN="$(gcloud auth print-access-token)" GDELT_PROJECT="$(gcloud config get-value project)" pnpm check gdeltlive`.
 
+## Ask the OS from an AI assistant (MCP connector)
+
+The standalone app is also a remote MCP server at `/api/mcp` (#23; `server/mcp`, a Cloudflare Pages function), so a
+signed-in person can ask Claude or another assistant about shipments without opening the app. Read-only tools:
+
+- `find_shipment`: by reference, id, purchase order, place or client name.
+- `list_exceptions`: open and acknowledged exceptions, most severe first (team members only).
+- `forecast_delivery`: expected against planned delivery for one shipment, stated as a forecast.
+- `client_week`: a client's last seven days by the app's own measures, with their ranges, and what is in transit.
+
+Each call is read with the person's own Supabase access token, so row-level security applies. A client portal user
+gets their own client's copy only, with no exceptions. Only the live workspace is read, and no answer includes prices,
+costs or margin. A person on more than one team passes `team`.
+
+Contributors and admins can also act (#412), through the same events a click writes, saved with their own token so
+the database's rules apply too:
+
+- `acknowledge_exception`, `assign_exception` (to "me" or a team member), `comment_on_exception`.
+- `propose_ops_plan`: the ops room, by its rules and without Claude, for the disruption behind a shipment. Moves are
+  ordered without a person only where an admin's limits and earned autonomy allow, exactly as in the app; every other
+  move, and every client notice, waits for a person.
+
+Viewers and client users are refused. Every acting call is logged as `AGENT_CALL`, with actor `agent:<user id>`, the
+tool, its arguments and what came of it.
+
+Sign-in uses Supabase Auth's OAuth 2.1 server (in beta, on every plan). An unsigned request gets `401` pointing to
+`/.well-known/oauth-protected-resource`, which names the project's `/auth/v1` as where to sign in. Switching it on is
+the owner's, in the Supabase dashboard:
+
+1. Authentication → OAuth Server: enable the OAuth 2.1 server, turn on dynamic client registration, and set the
+   authorization path to `/oauth-consent.html`. The Site URL (Authentication → URL Configuration) must be the app's
+   address.
+2. In the assistant, add a custom connector with the address `https://<the app>/api/mcp`.
+
+The consent page (`oauth-consent.html`) shows which assistant is asking and sends the person back after they approve
+or deny. They must be signed in to the app in the same browser. Until the OAuth server is on, a client that can
+send a header (Claude Code, for example) can use a person's own access token.
+
 ## Analytics feed for BI tools
 
 Power BI, Excel or a client's data warehouse can read a team's live figures as flat tables, with the same

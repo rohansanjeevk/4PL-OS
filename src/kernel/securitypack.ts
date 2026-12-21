@@ -105,6 +105,7 @@ import { CONNECTOR_EVENT_FAMILY } from './connectors';
 import { SPOT_EVENT_FAMILY } from './spot';
 import { BRAND_RETURN_EVENT_FAMILY } from './brandreturns';
 import { CBAM_EVENT_FAMILY } from './cbam';
+import { CUSTOMS_FILING_EVENT_FAMILY } from './customsfiling';
 import { REPLAN_EVENT_FAMILY } from './replan';
 
 export type { FamilyId } from './eventfamily';
@@ -227,6 +228,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...SPOT_EVENT_FAMILY,
   ...BRAND_RETURN_EVENT_FAMILY,
   ...CBAM_EVENT_FAMILY,
+  ...CUSTOMS_FILING_EVENT_FAMILY,
   ...REPLAN_EVENT_FAMILY,
 };
 
