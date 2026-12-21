@@ -1,5 +1,5 @@
 import { ok, done } from './_ok';
-import { hsSupported, valueSupported } from '../../src/kernel/docEvidence';
+import { hasUnresolvedHs, hsSupported, readHsCodes, valueSupported } from '../../src/kernel/docEvidence';
 
 ok('a compact HS code must appear in the quoted passage', hsSupported('84713010', 'HS code 84713010') && !hsSupported('84713010', 'HS code 62010000'));
 ok('dotted and space-separated HS formats match the same code', hsSupported('84713010', 'HS 8471.30.10') && hsSupported('84713010', 'HS 8471 30 10'));
@@ -10,4 +10,13 @@ ok('changing the currency or decimal is refused', !valueSupported('USD 100.10', 
 ok('an unqualified dollar sign does not establish USD', !valueSupported('USD 100', 'Total $100') && !valueSupported('USD 100', 'Total AUD $100') && !valueSupported('USD 100', 'Total AUS$100') && valueSupported('USD 100', 'Total US$100'));
 ok('an amount cannot be taken from part of a larger number', !valueSupported('USD 100', 'Total USD 100,000') && !valueSupported('USD 100.12', 'Total USD 100.123') && !valueSupported('USD 1', 'Total USD 1e3'));
 ok('a malformed or missing amount is refused', !valueSupported('USD 100.123', 'Total USD 100.12') && !valueSupported('USD 100', 'Total not stated'));
+ok('a six or eight digit code is read without changing it', readHsCodes('HS 847130').field?.value === '847130' && readHsCodes('HS 84713010').field?.value === '84713010');
+ok('dotted and grouped eight digit codes are read in full', readHsCodes('HS 8471.30.10').field?.value === '84713010' && readHsCodes('HS 8471 30 10').field?.value === '84713010');
+ok('ten and twelve digit codes are never shortened', readHsCodes('HS 8471301010').unsupported && !readHsCodes('HS 8471301010').field && readHsCodes('HS 847130101012').unsupported && !readHsCodes('HS 847130101012').field);
+ok('a dotted ten digit code is left unread', readHsCodes('HS 8471.30.10.10').unsupported && !readHsCodes('HS 8471.30.10.10').field);
+ok('a mixed supported and unsupported list cannot yield a partial field', readHsCodes('HS codes: 84713010, 8471301010').unsupported && !readHsCodes('HS codes: 84713010, 8471301010').field && readHsCodes('HS 847130; HS 8471301010').unsupported);
+ok('an unsupported numeric list continuation is not discarded', readHsCodes('HS codes: 847130, 12345').unsupported && !readHsCodes('HS codes: 847130, 12345').field);
+ok('an ambiguous multiline or space-separated continuation cannot produce a partial list', readHsCodes('HS codes: 847130,\n 8471301010').unsupported && readHsCodes('HS codes: 847130 8471301010').unsupported);
+ok('an adjacent number that might continue the code needs review', readHsCodes('HS 847130\n10 packages').unsupported && !readHsCodes('HS 847130 10 packages').field);
+ok('unresolved HS fields block partial estimates but unrelated unread fields do not', hasUnresolvedHs([{ unread: ['HS codes: each code must appear in its passage'] }]) && !hasUnresolvedHs([{ unread: ['Gross weight'] }]));
 done();

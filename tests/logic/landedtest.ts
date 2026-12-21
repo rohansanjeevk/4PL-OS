@@ -31,6 +31,9 @@ const bcd = av * 0.075,
 ok('duties follow the formula: basic duty, 10% surcharge on it, IGST on all three', Math.abs(l.bcdInr! - bcd) < 1e-6 && Math.abs(l.swsInr! - sws) < 1e-6 && Math.abs(l.igstInr! - igst) < 1e-6 && Math.abs(l.dutiesInr! - (bcd + sws + igst)) < 1e-6);
 const live = landedCost(s, docs, cost, sampleDutyTable, { live: true });
 ok('no duty from the sample table on a live shipment', live.dutiesInr === null && live.notes.some((n) => /No duty table is connected/.test(n)));
+const unreadDoc: Doc = { id: 'unread', name: 'unread', sha256: '', ...readDocByRules('Commercial invoice\nHS codes: 848180, 8481801234') };
+const incompleteCodes = landedCost(s, [...docs, unreadDoc], cost, sampleDutyTable, { live: false });
+ok('an unsupported HS code in another document prevents an estimate from only the known codes', incompleteCodes.dutiesInr === null && incompleteCodes.rate === null && incompleteCodes.notes.some((n) => /partial list/.test(n)));
 const two = landedCost(s, [doc('inv', 'INVOICE', { value: { value: 'INR 100.00', evidence: '' }, hsCodes: { value: '848180, 870899', evidence: '' } })], cost, sampleDutyTable, { live: false });
 ok('several codes without a split use the highest rate and say so', two.rate?.hs === '870899' && two.notes.some((n) => /highest rate/.test(n)));
 const unpriced = landedCost(s, docs, () => null, sampleDutyTable, { live: false });
@@ -47,3 +50,4 @@ const mm = mismatches(ship, [doc('inv', 'INVOICE', { value: { value: 'USD 40000.
 ok('a different value on the bill of entry is flagged against the invoice', mm.some((m) => m.field === 'value' && m.against === 'inv'));
 ok('the same value is not flagged', !mismatches(ship, [doc('a', 'INVOICE', { value: { value: 'USD 40000.00', evidence: '' } }), doc('b', 'BOE', { value: { value: 'USD 40000.40', evidence: '' } })], new Map()).length);
 done();
+

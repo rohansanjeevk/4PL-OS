@@ -11,7 +11,7 @@ import { CLIENT, LOC, LOCATIONS } from './ref';
 import { locate } from './contract';
 import { excId, type RuleHit } from './rules';
 import { containerValid } from './docread';
-import { hsSupported, normValue, parseValue, valueSupported } from './docEvidence';
+import { HS_UNREAD_WARNING, hsSupported, normValue, parseValue, readHsCodes, valueSupported } from './docEvidence';
 export { normValue, parseValue } from './docEvidence';
 
 export type DocKind = 'BL' | 'AWB' | 'INVOICE' | 'PACKING_LIST' | 'BOE' | 'COO' | 'SHIPPING_BILL' | 'OTHER';
@@ -95,8 +95,8 @@ export function readDocByRules(text: string, kind?: DocKind): Omit<Doc, 'id' | '
   if (cn) f.consignee = cn;
   const inc = grab(text, /\b(?:incoterms?(?:\s*20\d\d)?|terms of delivery|delivery terms)\b[^A-Z\n]{0,12}\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/i);
   if (inc) f.incoterm = { ...inc, value: inc.value.toUpperCase() };
-  const hs = [...text.matchAll(/\b(?:HS|H\.S\.|HSN|tariff)\s*(?:code)?\s*(?:no\.?)?\s*:?\s*(\d{4}(?:[.\s]?\d{2}){1,3})\b/gi)];
-  if (hs.length) f.hsCodes = { value: [...new Set(hs.map((m) => m[1].replace(/[.\s]/g, '').slice(0, 8)))].sort().join(', '), evidence: hs.map((m) => m[0]).join('; ').slice(0, 200) };
+  const hs = readHsCodes(text);
+  if (hs.field) f.hsCodes = hs.field;
   const pol = grab(text, /\b(?:port of loading|POL|airport of departure|place of receipt)\b\s*:?\s*([^\n]+)/i);
   if (pol) f.pol = pol;
   const pod = grab(text, /\b(?:port of discharge|POD|airport of destination|place of delivery)\b\s*:?\s*([^\n]+)/i);
@@ -134,7 +134,9 @@ export function readDocByRules(text: string, kind?: DocKind): Omit<Doc, 'id' | '
       }
   if (!f.MBL && /\bB\/?L\s*(?:no\.?|number)\s*:?\s*([A-Z0-9-]{6,20})/i.test(text)) f.MBL = grab(text, /\bB\/?L\s*(?:no\.?|number)\s*:?\s*([A-Z0-9-]{6,20})/i);
   const want: FieldKey[] = ['grossWeightKg', 'pieces', 'consignee'];
-  return { kind: kind ?? kindOf(text), by: 'rules', fields: f, excerpt: text.slice(0, 6000), unread: want.filter((k) => !f[k]).map((k) => FIELD_LABEL[k]) };
+  const unread = want.filter((k) => !f[k]).map((k) => FIELD_LABEL[k]);
+  if (hs.unsupported) unread.push(HS_UNREAD_WARNING);
+  return { kind: kind ?? kindOf(text), by: 'rules', fields: f, excerpt: text.slice(0, 6000), unread };
 }
 
 /** Every passage must be in the text, and a number must appear in its passage; otherwise the field is dropped and listed. */

@@ -62,6 +62,8 @@ const supported = fromClaudeDoc({ kind: 'INVOICE', fields: { hsCodes: { value: '
 ok('Claude can attach codes and values actually supported by their passages', !!supported.fields.hsCodes && !!supported.fields.value);
 ok('the rule reader does not turn an ambiguous dollar sign into USD', !readDocByRules('Invoice value: $100').fields.value && readDocByRules('Invoice value: US$100').fields.value?.value === 'USD 100.00');
 ok('the rule reader does not silently truncate an unsupported decimal', !readDocByRules('Invoice value: USD 100.123').fields.value);
+const longHs = readDocByRules('Commercial invoice\nHS codes: 84713010, 8471301010');
+ok('an unsupported longer HS code is not truncated or replaced by a partial list', !longHs.fields.hsCodes && !!longHs.unread?.some((x) => /HS codes.*unsupported/.test(x)));
 ok('a document with nothing readable says what it could not find', readDocByRules('Hello, see attached.').unread!.length === 3);
 
 // #480: a port or airport the OS does not know is flagged, not passed over

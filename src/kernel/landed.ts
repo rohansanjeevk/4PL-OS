@@ -19,6 +19,7 @@
 import type { ShipmentState } from './types';
 import type { Doc } from './docs';
 import { parseValue } from './docs';
+import { hasUnresolvedHs } from './docEvidence';
 import { conv } from './audit';
 import { LOC } from './ref';
 
@@ -139,6 +140,7 @@ export function landedCost(s: ShipmentState, docs: Doc[], legCostInr: (seq: numb
   let rate: Landed['rate'] = null;
   if (importInto) {
     if (opts.live && table.simulated) notes.push('No duty table is connected for live shipments, so duties are not estimated.');
+    else if (hasUnresolvedHs(docs)) notes.push('A document has HS codes that need review, so duties are not estimated from a partial list.');
     else if (!hs.length) notes.push('No HS code has been read from the documents, so duties are not estimated.');
     else {
       const claim = opts.claims?.length ? { ids: opts.claims, at: opts.at ?? Date.now() } : undefined;
@@ -180,3 +182,4 @@ export function landedCost(s: ShipmentState, docs: Doc[], legCostInr: (seq: numb
     notes,
   };
 }
+

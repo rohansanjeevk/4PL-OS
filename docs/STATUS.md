@@ -29,6 +29,8 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #668 (Codex): `readHsCodes` refuses unsupported or ambiguous HS lists instead of truncating them. `hasUnresolvedHs` recognises refused HS fields in `Doc.unread`; landed cost and the exporter estimate now refuse a partial code set across documents. No new event, provider seam or KernelApi change; historical document events are not re-read.
+
 - #666 (Codex): `readDocument` records `statusBlocked` even when a status was also parsed; `candidatesOf` no longer proposes a POD delivery when that guard is set. No new event, provider or KernelApi change. This is a conservative rule and conflicting text needs human review.
 
 - #663 (Codex): `docs.checkFields` now validates HS codes and complete currency/amount pairs against their evidence; unsupported fields are dropped. The rule reader also leaves a bare dollar amount unread. `normValue` and `parseValue` still export from `docs.ts`, with their implementations in `docEvidence.ts`. No new event, seam or KernelApi change.

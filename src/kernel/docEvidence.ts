@@ -10,6 +10,32 @@ export const parseValue = (v: string): { ccy: 'USD' | 'EUR' | 'INR'; amount: num
   return m ? { ccy: m[1] as 'USD' | 'EUR' | 'INR', amount: Number(m[2]) } : null;
 };
 
+export const HS_UNREAD_WARNING = 'HS codes: unsupported length or ambiguous continuation; check the original document before estimating duty';
+/** A refused HS field makes another document's code an incomplete basis for a shipment-wide estimate. */
+export function hasUnresolvedHs(docs: readonly { unread?: readonly string[] }[]): boolean {
+  return docs.some((d) => d.unread?.some((message) => message.startsWith('HS codes:')));
+}
+
+/** Read a labelled HS list without shortening a code or keeping a partial list. */
+export function readHsCodes(text: string): { field?: { value: string; evidence: string }; unsupported: boolean } {
+  const part = String.raw`(?:\d{4,}(?:\.\d{2})+|\d{4}(?:[ \t]+\d{2})+|\d{6,})`;
+  const re = new RegExp(String.raw`\b(?:HS|H\.S\.|HSN|tariff)[ \t]*(?:codes?)?[ \t]*(?:no\.?)?[ \t]*:?[ \t]*(${part}(?:[ \t]*[,;][ \t]*${part})*)\b(?!\.\d)`, 'gi');
+  const codes: string[] = [];
+  const passages: string[] = [];
+  let unsupported = false;
+  for (const m of text.matchAll(re)) {
+    const values = m[1].split(/[,;]/).map((v) => v.replace(/[.\s]/g, ''));
+    if (values.some((v) => !/^(?:\d{6}|\d{8})$/.test(v))) unsupported = true;
+    // A numeric continuation that was not part of the list is ambiguous: do not keep only the first code.
+    const tail = text.slice((m.index ?? 0) + m[0].length);
+    if (/^[ \t]*[,;][ \t]*(?:\r?\n[ \t]*)?\d/.test(tail) || /^(?:[ \t]+|\r?\n[ \t]*)\d{2,}\b/.test(tail)) unsupported = true;
+    codes.push(...values);
+    passages.push(m[0]);
+  }
+  if (unsupported || !codes.length) return { unsupported };
+  return { field: { value: [...new Set(codes)].sort().join(', '), evidence: passages.join('; ').slice(0, 200) }, unsupported: false };
+}
+
 /** Every code must occur in the quoted passage, not just be a prefix of a longer code. */
 export function hsSupported(value: string, evidence: string): boolean {
   const parts = value.split(/[,;]+/).map((x) => x.trim());
