@@ -22,14 +22,14 @@ Generated from the code (`src/kernel/securitypack.ts`): the event list, the role
 
 ## 1. Data map
 
-Everything the product stores is an event in one append-only log. There are 235 event types in 17 families. "Writer" is the least role that may write the type; "Client portal" says whether a client’s users can read a copy (rebuilt from named fields, so costs, rates, margin, notes and people never reach it).
+Everything the product stores is an event in one append-only log. There are 237 event types in 17 families. "Writer" is the least role that may write the type; "Client portal" says whether a client’s users can read a copy (rebuilt from named fields, so costs, rates, margin, notes and people never reach it).
 
 | Family | What it holds | Personal data | Commercial (internal only) | Types | Admin-only types | Client portal reads |
 |---|---|---|---|---|---|---|
 | Shipments and milestones | Shipment plans, legs, places, references, planned, estimated and actual times, delays, watches, container returns and releases, piece counts | Consignee and contact names where a plan or reference carries them | No | 13 | 0 | SHIPMENT_CREATED, MILESTONE |
 | Proof of delivery | The delivery flag, and what a driver sent from a delivery link: file paths of the photo and signature with their SHA-256, the receiver’s name, capture times, the phone’s location only if the driver allowed it | Receiver’s name and signature (file path only; the file is in the private pod bucket); Driver phone location, only when shared | No | 2 | 0 | POD_UPLOADED |
 | Exceptions, notes and client updates | Exception acknowledgements, assignments, comments and resolutions, checklist ticks, notes, escalation drafts, client updates approved or skipped | Free text that may name people; User ids of assignees and authors | No | 14 | 0 | CLIENT_NOTICE_APPROVED |
-| Orders, loads, tenders and trips | Orders, loads, equipment, load tenders and replies, bookings, trips, dock bookings, returns, handling instructions, shared loads, carrier allocations | Driver phone number and vehicle number in a tender reply | Yes | 32 | 5 | None |
+| Orders, loads, tenders and trips | Orders, loads, equipment, load tenders and replies, bookings, trips, dock bookings, returns, handling instructions, shared loads, carrier allocations | Driver phone number and vehicle number in a tender reply | Yes | 33 | 5 | None |
 | Stock and warehouse | Stock counts, receipts and moves, site capacity, warehouse and yard setups, slotting, labour plans, stock cost settings, one scan per unit done at a warehouse step | User id of the person who scanned each unit, with the scan time (a site’s pace is measured from one person’s consecutive scans) | Yes | 16 | 2 | None |
 | Carrier invoices, audit and recovery | Rate cards, exchange rates, diesel prices, carrier invoices and their lines, approvals, disputes, recovery cases, gainshare terms and statements shared with a client, supplier GST statements | Carrier contact names on invoices | Yes | 19 | 7 | GAINSHARE_STATEMENT_SHARED |
 | Client billing and payments | Client rates, invoices and credit notes, GST settings, accounting exports, payment terms and runs, receipts, TDS, carrier tax details, the team’s printed details | Carrier PAN (a tax identifier) and bank account details for payment runs | Yes | 16 | 11 | None |
@@ -40,7 +40,7 @@ Everything the product stores is an event in one append-only log. There are 235 
 | AI, automation and planning | Ops plans and decisions, moves ordered alone, reviews, self-written code proposals and promotions, learned arrival models, learned disruption delays adopted or retired, scenarios, month-end forecasts, limits for acting alone | None by design | Yes | 26 | 6 | None |
 | Cargo sensors | Temperature, humidity and shock readings, and the limits they are judged against | None by design | No | 2 | 0 | None |
 | Radar, news and weather | World events the radar raised, news signals and reviews, weather warnings | None by design | No | 8 | 0 | None |
-| People, access and privacy settings | Team members and roles, client users, invitations, webhook pauses, the data-sharing agreement, AI switched off for a client | User ids; Invitee email addresses | No | 9 | 9 | None |
+| People, access and privacy settings | Team members and roles, client users, invitations, webhook pauses, the data-sharing agreement, AI switched off for a client | User ids; Invitee email addresses | No | 10 | 10 | None |
 | Personal workspace and learning | Saved views, boards, saved queries, shift handovers, Academy progress, the chosen role for tours, playbooks learned from handled cases and the opt-out | User ids; Names of colleagues credited on a playbook unless they opted out | No | 17 | 3 | None |
 | Log integrity | Hash-chain seals over each shipment’s events | None by design | No | 1 | 0 | None |
 
@@ -279,6 +279,8 @@ Everything the product stores is an event in one append-only log. There are 235 
 | `TRIAGE_NOTE` | Exceptions, notes and client updates | Contributor | No |
 | `CARRIER_ACTION_SET` | Reference and partner data | Contributor | No |
 | `CARRIER_ACTION_DONE` | Reference and partner data | Contributor | No |
+| `CONNECTION_SET` | People, access and privacy settings | Admin | No |
+| `CONNECTOR_SYNCED` | Orders, loads, tenders and trips | Contributor | No |
 | `CHAIN_SEALED` | Log integrity | Contributor | No |
 | `CLIENT_PROTECTED` | Reference and partner data | Admin | No |
 | `MARKET_BLOCKED` | Quotes and lane tenders | Contributor | No |
