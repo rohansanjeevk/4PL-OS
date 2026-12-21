@@ -72,6 +72,8 @@ export interface RunRow {
   incidents: number;
   raised: number;
   plans: number;
+  /** exceptions given a first triage note in this run (#414); a later run adds none once the backlog is noted */
+  triaged?: number;
   ai: 'none' | 'claude' | 'rules';
   ms: number;
   /** milestones recorded with no person in the loop (carrier APIs and EDI files), the carrier API calls made,
@@ -248,7 +250,7 @@ export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | nul
 
         // 2c. a first look at each new exception (#414): the cause, the next step and a drafted client notice, by
         //     rules, worded by Claude within the team's budget; nothing is approved and nothing goes to a client
-        await triage(store, teamId, ask, { events, shipments, archived, hits, incidents: radar.incidents, now, t0, budgetMs: opts.budgetMs ?? 90_000, askTimeoutMs: opts.askTimeoutMs });
+        row.triaged = await triage(store, teamId, ask, { events, shipments, archived, hits, incidents: radar.incidents, now, t0, budgetMs: opts.budgetMs ?? 90_000, askTimeoutMs: opts.askTimeoutMs });
 
         // 3. a plan for each incident that needs one, most severe first
         const plans = projectPlans(events);
@@ -440,11 +442,13 @@ async function triage(
     const s = c.shipments.get(x.shipmentId);
     if (!s) continue;
     let note = triageByRules(x, s, { incidents: c.incidents, cases, notices, ships: ships.values(), now: c.now });
-    // Claude rewords the summary from the same facts, while a third of the run's time is left for the plans
-    if (ask && worded < MAX_TRIAGE_AI && Date.now() - c.t0 < c.budgetMs / 3) {
+    // Claude rewords the summary from the same facts, within the first third of the run's time: each call is
+    // capped to what is left of that slice, so slow rewording cannot starve plan drafting
+    const sliceLeft = c.budgetMs / 3 - (Date.now() - c.t0);
+    if (ask && worded < MAX_TRIAGE_AI && sliceLeft > 0) {
       worded++;
       try {
-        const text = checkedSummary(await timed(ask, Math.min(c.askTimeoutMs ?? 40_000, 20_000))(triagePrompt(x, s, note)), x, note);
+        const text = checkedSummary(await timed(ask, Math.min(c.askTimeoutMs ?? 40_000, 20_000, sliceLeft))(triagePrompt(x, s, note)), x, note);
         if (text) note = { ...note, summary: text, by: 'claude' };
       } catch {
         // out of budget or time: the rule wording stands

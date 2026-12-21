@@ -2,6 +2,13 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Worker triage stays inside its time slice (2026-12-21, Muse)
+
+Triage rewording calls in the scheduled worker are now capped to what is left of the first third of the
+run's time budget, so a slow model cannot starve plan drafting. The run row reports how many exceptions
+were triaged (`triaged`), and the backend worker test waits for the triage backlog (12 notes a run) to
+drain before asserting a later run adds nothing. Needs a worker redeploy; no migration.
+
 ## Exporter document pack (#512)
 
 Shipment documents compare packages, gross weight, value, parties, HS codes and Incoterms with both passages. Shipping bills can be attached. A person can review keyword matches from the imported Indian tariff and try an estimate for a selected code where a duty table covers the destination; source, date, assumptions and sample rates are shown. No code is saved, no foreign rate is invented and no customs filing is sent. Compliance screening remains on the same page.
