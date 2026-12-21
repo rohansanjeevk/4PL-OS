@@ -29,6 +29,8 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- **`NEWS_TRIAGED`** (#736): `{ triage: { signal: 'kind:key', freight, impact, line, model } }`, written only by the worker, id = the match's event id + `_t` (doc id = the match's doc id + `_t`). `projectNews` gains `triage`; `newsLeads(places, reviews, triage?)` skips stories whose every match is set aside, and `setAsideStories` lists them. Sandbox ones are pruned with the other sandbox news after 14 days.
+
 - #560 (agent team): **customs filing through a broker** `kernel/customsfiling.ts`. **New events** (contributor; written with `k.record(…, 'customs', key)`) `CUSTOMS_FILING_PREPARED {filing: {id, brokerId, declaration}}`, `CUSTOMS_FILING_APPROVED {filingId}`, `CUSTOMS_FILING_SENT {filingId, via: 'simulated'|'download', brokerRef?, simulated}` and `CUSTOMS_STATUS {filingId, status: acknowledged|filed|queried|cleared|held, at, message, brokerRef?, simulated}`. `projectFilings` ignores a send before the approval and a status before the send. `prepareDeclaration(ship, docs)` reads consignee, HS codes, value, origin and invoice number from the shipment's documents and refuses when any is missing; system by country (ICEGATE, ACE, ICS2). The `Broker` seam has only `SIM_BROKER` (sandbox). Clearance is staged with `k.stage` as a CUSTOMS_CLEARED candidate for a person to post. Panel: a shipment's Documents tab. No migration.
 - **`AGENT_CALL`** (#412): `{ tool, args, ok, result }`, shipmentId `_team`, actor `agent:<user id>`, written by the MCP connector for each acting call. The actions themselves are ordinary events (EXC_ACK, EXC_ASSIGN, EXC_COMMENT, OPS_PLAN, and the auto decision events) with the person as actor.
 - #676 (Codex): the synthetic status-email evaluation selects a completed milestone on the same mode and skips empty samples. No event, provider seam or KernelApi change.
@@ -550,6 +552,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-22 · code** – #736: GDELT news sorting with the free model (`server/gdelt/triage.ts`), off until the owner sets `OPENROUTER_API_KEY` as an Edge Function secret and approves a worker redeploy.
 - **2026-12-22 · agent team** – #499 landed cost comparison (Orders → Compare landed cost, `kernel/landedcompare.ts`): no new events, no migration. Brought my open pull requests up to date with main under proposal A; the ones with a migration are held for the database session (listed in #656).
 - **2026-12-22 · code (Mac database session)** – feed keys read live documents only (`20261222000000_feed_key_live_docs`). Applied to hosted after the twelve migrations from `20261220010000` to `20261221170000`; feed, pod and act redeployed for `liveOnly`.
 - **2026-12-20 · agent team** – #560 customs filing through a broker: declaration from the documents, approval before sending, simulated broker in the sandbox (download for a broker in live), statuses as events, clearance staged as a milestone. No migration.
