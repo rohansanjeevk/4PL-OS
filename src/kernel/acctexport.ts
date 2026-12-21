@@ -27,6 +27,7 @@ import type { ClientInvoiceState, CreditNoteState } from './billing';
 import { gstSplit, inputTaxSplit, type GstParty, type GstSettings, type GstSplit } from './gst';
 import { hash } from './ids';
 import { entityForCarrier, regimeOf, type InvoiceTax, type MarketParty, type TaxMarketSettings } from './taxmarkets';
+import type { FamilyId } from './eventfamily';
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const IST = 5.5 * 36e5;
@@ -182,6 +183,13 @@ export interface AcctExport {
   digest: string;
 }
 export type AcctEvent = { type: 'ACCT_SETTINGS_SET'; settings: AcctSettings } | { type: 'ACCT_EXPORTED'; file: AcctExport };
+
+/** Security-pack family of each AcctEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const ACCT_EVENT_FAMILY: Record<AcctEvent['type'], FamilyId> = {
+  ACCT_SETTINGS_SET: 'billing',
+  ACCT_EXPORTED: 'billing',
+};
 
 const text = (v: unknown, max = 120) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max) : '');
 export const IFSC_RE = /^[A-Z]{4}0[A-Z0-9]{6}$/;

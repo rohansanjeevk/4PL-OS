@@ -3,41 +3,112 @@
 //
 //   data map     every event type in the log, by family, with the role that may write it (roles.ts), whether the
 //                client portal can read it (portal.ts `PORTAL_EVENT_TYPES`) and the personal data it can carry.
-//                `EVENT_FAMILY` is a Record over every `KernelEvent['type']`, so a new event type does not type-check
-//                until it is mapped; `securitypacktest` also checks every store collection, database table and
-//                storage bucket against the code and the migrations
+//                `EVENT_FAMILY` is composed here from each kernel module's own `…_FAMILY` map (beside its event
+//                union, typed over that union), so a new event type does not type-check until it is mapped in its
+//                module, and two feature pull requests never edit the same lines; `securitypacktest` also checks
+//                every store collection, database table and storage bucket against the code and the migrations
 //   facts        sub-processors, retention, encryption, backups, access control and incident response as built,
 //                taken from docs/security (the long-form evidence pack) and the code; anything planned says so and
 //                names the issue that tracks it
 //   certification  the plan to SOC 2 Type I and ISO/IEC 27001 with the control mapping. Nothing here claims a
 //                certification, an audit or a penetration test: none has happened (`certificationClaims` finds such
 //                a claim, and the test runs it over the pack and docs/security)
-//   export       `packMarkdown()` is the whole pack as one Markdown document: docs/security/pack.md is this output
-//                (`npx tsx scripts/gen-security-pack.ts`), and the admin screen downloads the same text
-import type { KernelEvent } from './types';
+//   export       `packMarkdown()` is the whole pack as one Markdown document, and the admin screen downloads it.
+//                docs/security/pack.md is a committed copy of this output, refreshed in docs/publish commits
+//                (`npx tsx scripts/gen-security-pack.ts`), not in feature pull requests: the test regenerates the
+//                pack in memory and checks its coverage, so a stale committed copy fails nothing
+import { CORE_EVENT_FAMILY, type KernelEvent } from './types';
+import type { FamilyId } from './eventfamily';
 import { roleFor, type Role } from './roles';
 import { PORTAL_EVENT_TYPES } from './portal';
+import { ORDER_EVENT_FAMILY } from './orders';
+import { AUDIT_EVENT_FAMILY } from './audit';
+import { SURCHARGE_EVENT_FAMILY } from './surcharges';
+import { WEATHER_EVENT_FAMILY } from './weather';
+import { TRIAGE_EVENT_FAMILY } from './triage';
+import { EVOLVE_EVENT_FAMILY } from './evolve';
+import { WORLD_EVENT_FAMILY } from './world';
+import { NEWS_EVENT_FAMILY } from './worldnews';
+import { OPS_EVENT_FAMILY } from './ops';
+import { WORK_EVENT_FAMILY } from './work';
+import { BILLING_EVENT_FAMILY } from './billing';
+import { GST_EVENT_FAMILY } from './gst';
+import { ACCT_EVENT_FAMILY } from './acctexport';
+import { DND_EVENT_FAMILY } from './dnd';
+import { STOCK_EVENT_FAMILY } from './stock';
+import { CLAIM_EVENT_FAMILY } from './claims';
+import { MARKET_WALL_EVENT_FAMILY } from './marketwall';
+import { CHAIN_EVENT_FAMILY } from './chain';
+import { DOC_EVENT_FAMILY } from './docs';
+import { NOTICE_EVENT_FAMILY } from './client';
+import { SLA_EVENT_FAMILY } from './sla';
+import { VIEW_EVENT_FAMILY } from './views';
+import { PLAYBOOK_EVENT_FAMILY } from './playbooks';
+import { FORECAST_EVENT_FAMILY } from './monthend';
+import { TARGET_EVENT_FAMILY } from './slabudget';
+import { BOARD_EVENT_FAMILY } from './boards';
+import { LATENESS_EVENT_FAMILY } from './lateness';
+import { RFQ_EVENT_FAMILY } from './rfq';
+import { REVIEW_EVENT_FAMILY } from './review';
+import { QUOTE_EVENT_FAMILY } from './quote';
+import { PORTAL_QUOTE_EVENT_FAMILY } from './portalquote';
+import { TEAM_EVENT_FAMILY } from './team';
+import { WEBHOOK_EVENT_FAMILY } from './webhooks';
+import { ALLOCATION_EVENT_FAMILY } from './allocation';
+import { EMISSIONS_TARGET_EVENT_FAMILY } from './carbonreport';
+import { EMISSION_FACTOR_EVENT_FAMILY } from './carbonfactors';
+import { SHARING_EVENT_FAMILY } from './datasharing';
+import { ELECTRIC_EVENT_FAMILY } from './electric';
+import { PAY_EVENT_FAMILY } from './payables';
+import { TDS_EVENT_FAMILY } from './tds';
+import { CARRIER_ACTION_EVENT_FAMILY } from './carrierreview';
+import { TAX_MARKET_EVENT_FAMILY } from './taxmarkets';
+import { DOC_MAKE_EVENT_FAMILY } from './docmake';
+import { CARTON_EVENT_FAMILY } from './cartons';
+import { COMPLIANCE_EVENT_FAMILY } from './compliance';
+import { CLIENT_CONTRACT_EVENT_FAMILY } from './clientcontract';
+import { INVENTORY_EVENT_FAMILY } from './inventory';
+import { TRANSFER_COST_EVENT_FAMILY } from './transfercost';
+import { ROAD_TIME_EVENT_FAMILY } from './roadtime';
+import { TARIFF_EVENT_FAMILY } from './tariff';
+import { PRODUCT_EVENT_FAMILY } from './product';
+import { DOCK_EVENT_FAMILY } from './docks';
+import { RETURN_EVENT_FAMILY } from './returns';
+import { ONBOARDING_EVENT_FAMILY } from './onboarding';
+import { WH_EVENT_FAMILY } from './whtwin';
+import { SLOT_EVENT_FAMILY } from './slotting';
+import { LABOUR_EVENT_FAMILY } from './labour';
+import { YARD_EVENT_FAMILY } from './yard';
+import { LANE_COST_EVENT_FAMILY } from './lanecost';
+import { SCORECARD_EVENT_FAMILY } from './sheets';
+import { M_TARGET_EVENT_FAMILY } from './mtargets';
+import { SPEND_EVENT_FAMILY } from './spend';
+import { QUERY_EVENT_FAMILY } from './sqltables';
+import { INSTRUCTION_EVENT_FAMILY } from './instructions';
+import { SHARED_LOAD_EVENT_FAMILY } from './sharedloads';
+import { SCENARIO_EVENT_FAMILY } from './scenario';
+import { SENSOR_EVENT_FAMILY } from './sensors';
+import { OVERRIDE_EVENT_FAMILY } from './overrides';
+import { AUTONOMY_EVENT_FAMILY } from './autonomy';
+import { LEARNED_ETA_EVENT_FAMILY } from './learneta';
+import { DISRUPTION_DELAY_EVENT_FAMILY } from './learndisruption';
+import { NOTE_EVENT_FAMILY } from './notes';
+import { SUPPLIER_EVENT_FAMILY } from './suppliers';
+import { LESSON_EVENT_FAMILY } from './academy';
+import { KNOW_HOW_EVENT_FAMILY } from './knowhow';
+import { TOUR_ROLE_EVENT_FAMILY } from './tourroles';
+import { RECOVERY_EVENT_FAMILY } from './recovery';
+import { CLIENT_AI_EVENT_FAMILY } from './aipolicy';
+import { RATE_REQUEST_EVENT_FAMILY } from './raterequest';
+import { FINDING_EVENT_FAMILY } from './findings';
+import { CONNECTOR_EVENT_FAMILY } from './connectors';
+import { SPOT_EVENT_FAMILY } from './spot';
+import { BRAND_RETURN_EVENT_FAMILY } from './brandreturns';
+import { CBAM_EVENT_FAMILY } from './cbam';
+import { OUTREACH_EVENT_FAMILY } from './outreach';
 
+export type { FamilyId } from './eventfamily';
 export type EventType = KernelEvent['type'];
-export type FamilyId =
-  | 'shipments'
-  | 'pod'
-  | 'exceptions'
-  | 'orders'
-  | 'warehouse'
-  | 'audit'
-  | 'billing'
-  | 'claims'
-  | 'quotes'
-  | 'terms'
-  | 'reference'
-  | 'sensors'
-  | 'automation'
-  | 'radar'
-  | 'people'
-  | 'workspace'
-  | 'integrity';
-
 export interface Family {
   label: string;
   holds: string;
@@ -51,14 +122,14 @@ export const FAMILIES: Record<FamilyId, Family> = {
   shipments: { label: 'Shipments and milestones', holds: 'Shipment plans, legs, places, references, planned, estimated and actual times, delays, watches, container returns and releases, piece counts', personal: ['Consignee and contact names where a plan or reference carries them'], commercial: false },
   pod: { label: 'Proof of delivery', holds: 'The delivery flag, and what a driver sent from a delivery link: file paths of the photo and signature with their SHA-256, the receiver’s name, capture times, the phone’s location only if the driver allowed it', personal: ['Receiver’s name and signature (file path only; the file is in the private pod bucket)', 'Driver phone location, only when shared'], commercial: false },
   exceptions: { label: 'Exceptions, notes and client updates', holds: 'Exception acknowledgements, assignments, comments and resolutions, checklist ticks, notes, escalation drafts, client updates approved or skipped', personal: ['Free text that may name people', 'User ids of assignees and authors'], commercial: false },
-  orders: { label: 'Orders, loads, tenders and trips', holds: 'Orders, loads, equipment, load tenders and replies, bookings, trips, dock bookings, returns, handling instructions, shared loads, carrier allocations', personal: ['Driver phone number and vehicle number in a tender reply'], commercial: true },
+  orders: { label: 'Orders, loads, tenders and trips', holds: 'Orders, loads, equipment, load tenders and replies, spot offers, bids, awards and limits, bookings, trips, dock bookings, returns, handling instructions, shared loads, carrier allocations', personal: ['Driver phone number and vehicle number in a tender reply'], commercial: true },
   warehouse: { label: 'Stock and warehouse', holds: 'Stock counts, receipts and moves, site capacity, warehouse and yard setups, slotting, labour plans, stock cost settings, one scan per unit done at a warehouse step', personal: ['User id of the person who scanned each unit, with the scan time (a site’s pace is measured from one person’s consecutive scans)'], commercial: true },
   audit: { label: 'Carrier invoices, audit and recovery', holds: 'Rate cards, exchange rates, diesel prices, carrier invoices and their lines, approvals, disputes, recovery cases, gainshare terms and statements shared with a client, supplier GST statements', personal: ['Carrier contact names on invoices'], commercial: true },
   billing: { label: 'Client billing and payments', holds: 'Client rates, invoices and credit notes, GST settings, accounting exports, payment terms and runs, receipts, TDS, carrier tax details, the team’s printed details', personal: ['Carrier PAN (a tax identifier) and bank account details for payment runs'], commercial: true },
   claims: { label: 'Claims', holds: 'Cargo claims: opened, notice sent, filed, settled, closed', personal: ['Contact names in claim notes'], commercial: true },
   quotes: { label: 'Quotes and lane tenders', holds: 'Lane tenders, bids and awards, weekly rate requests to transporters and their answers, quotes drafted and sent, a client’s quote requests and answers', personal: ['Client user ids on portal requests'], commercial: true },
   terms: { label: 'Agreed terms and targets', holds: 'SLA thresholds, lateness costs, client contracts, on-time and measure targets, emissions targets, electric plans, emission factors, lane cost assumptions, market figures', personal: [], commercial: true },
-  reference: { label: 'Reference and partner data', holds: 'Clients, carriers, places, lanes, products, partner documents and onboarding steps, suppliers beyond the first tier, carrier scorecards, compliance clearances, the customs tariff, exemptions and duty exemption claims', personal: ['Partner contact names and emails in master data and documents'], commercial: false },
+  reference: { label: 'Reference and partner data', holds: 'Clients, carriers, places, lanes, products, partner documents and onboarding steps, suppliers beyond the first tier, carrier scorecards, compliance clearances, the customs tariff, exemptions and duty exemption claims, CBAM goods lines and producer emissions answers', personal: ['Partner contact names and emails in master data and documents'], commercial: false },
   sensors: { label: 'Cargo sensors', holds: 'Temperature, humidity and shock readings, and the limits they are judged against', personal: [], commercial: false },
   automation: { label: 'AI, automation and planning', holds: 'Ops plans and decisions, moves ordered alone, reviews, self-written code proposals and promotions, learned arrival models, learned disruption delays adopted or retired, scenarios, month-end forecasts, limits for acting alone', personal: [], commercial: true },
   radar: { label: 'Radar, news and weather', holds: 'World events the radar raised, news signals and reviews, weather warnings', personal: [], commercial: false },
@@ -67,38 +138,96 @@ export const FAMILIES: Record<FamilyId, Family> = {
   integrity: { label: 'Log integrity', holds: 'Hash-chain seals over each shipment’s events', personal: [], commercial: false },
 };
 
-/** Every event type in the log, by family. A Record over the union: a new event type does not type-check until it is here. */
+/** Every event type in the log, by family, composed from each kernel module's own `…_FAMILY` map (in
+ *  `KernelEvent` union order). The Record over the whole union is the backstop: a module whose map is not
+ *  composed here, or a type mapped nowhere, does not type-check. Add a type's family in its own module. */
 export const EVENT_FAMILY: Record<EventType, FamilyId> = {
-  SHIPMENT_CREATED: 'shipments', MILESTONE: 'shipments', DISRUPTION: 'shipments', SHIPMENT_WATCH: 'shipments', SHIPMENT_REF_SET: 'shipments', CONTAINER_RETURNED: 'shipments', CONTAINER_EMPTY_RELEASED: 'shipments', CONTAINER_RELEASED: 'shipments', PIECES_COUNTED: 'shipments', DOC_ATTACHED: 'shipments', DOC_MISMATCH_DECIDED: 'shipments', DOCUMENT_GENERATED: 'shipments', BOOKING_MESSAGE_WRITTEN: 'shipments',
-  POD_UPLOADED: 'pod', POD_CAPTURED: 'pod',
-  EXC_ACK: 'exceptions', EXC_ASSIGN: 'exceptions', EXC_COMMENT: 'exceptions', EXC_RESOLVE: 'exceptions', AI_DRAFT: 'exceptions', PLAYBOOK_STEP: 'exceptions', NOTE_ADDED: 'exceptions', NOTE_EDITED: 'exceptions', NOTE_OPENED: 'exceptions', CLIENT_NOTICE_APPROVED: 'exceptions', CLIENT_NOTICE_SKIPPED: 'exceptions', TARGET_AT_RISK: 'exceptions',
-  ORDER_CREATED: 'orders', ORDER_CANCELLED: 'orders', LOAD_PLANNED: 'orders', LOAD_CANCELLED: 'orders', LOAD_EQUIPMENT_SET: 'orders', SECURING_TICKED: 'orders', TENDER_SENT: 'orders', TENDER_RESPONSE: 'orders', TENDER_WITHDRAWN: 'orders', LOAD_BOOKED: 'orders', TRIP_APPROVED: 'orders',
-  DOCK_SETUP_SET: 'orders', DOCK_BOOKED: 'orders', DOCK_MOVED: 'orders', DOCK_CANCELLED: 'orders', DOCK_GATE: 'orders',
-  RETURN_REQUESTED: 'orders', RETURN_DECIDED: 'orders', RETURN_PICKED_UP: 'orders', RETURN_RECEIVED: 'orders', RETURN_INSPECTED: 'orders', RETURN_DISPOSED: 'orders', RETURN_RATE_SET: 'orders',
-  INSTRUCTION_SET: 'orders', INSTRUCTION_REMOVED: 'orders', INSTRUCTION_DONE: 'orders', SHARED_LOAD_RULE_SET: 'orders', SHARED_LOAD_APPROVED: 'orders', SHARED_LOAD_CANCELLED: 'orders', ALLOCATION_SET: 'orders', ALLOCATION_REMOVED: 'orders', ALLOCATION_SPLIT_AGREED: 'orders',
-  LINES_RECEIVED: 'warehouse', STOCK_COUNTED: 'warehouse', STOCK_MOVED: 'warehouse', SITE_CAPACITY_SET: 'warehouse', STOCK_ACTION_APPROVED: 'warehouse', STOCK_ACTION_CLOSED: 'warehouse', STOCK_PLAN_SET: 'warehouse', STOCK_COST_SET: 'warehouse',
-  WH_SETUP_SET: 'warehouse', WH_SCAN: 'warehouse', SLOTS_RECORDED: 'warehouse', SLOTTING_APPROVED: 'warehouse', SLOTTING_CLOSED: 'warehouse', LABOUR_PLANNED: 'warehouse', LABOUR_RATES_SET: 'warehouse', YARD_SETUP_SET: 'warehouse',
-  RATECARD_PUBLISHED: 'audit', FX_RATE_SET: 'audit', INVOICE_RECEIVED: 'audit', INVOICE_LINE_OVERRIDE: 'audit', INVOICE_APPROVED: 'audit', INVOICE_DISPUTED: 'audit', DISPUTE_SETTLED: 'audit', INVOICE_EXPORTED: 'audit', DIESEL_PRICE_SET: 'audit', GST_STATEMENT_IMPORTED: 'audit',
-  RECOVERY_RAISED: 'audit', RECOVERY_ACKNOWLEDGED: 'audit', RECOVERY_AGREED: 'audit', RECOVERY_REALISED: 'audit', RECOVERY_REJECTED: 'audit', RECOVERY_WRITTEN_OFF: 'audit', RECOVERY_CHASED: 'audit', GAINSHARE_TERMS_SET: 'audit', GAINSHARE_STATEMENT_SHARED: 'audit',
-  CLIENT_CREDIT_DRAFTED: 'billing', CLIENT_CREDIT_DECIDED: 'billing', CLIENT_RATE_SET: 'billing', CLIENT_INVOICE_DRAFTED: 'billing', CLIENT_INVOICE_DECIDED: 'billing', GST_SETTINGS_SET: 'billing', ACCT_SETTINGS_SET: 'billing', ACCT_EXPORTED: 'billing',
-  PAY_TERMS_SET: 'billing', PAYRUN_DRAFTED: 'billing', PAYRUN_DECIDED: 'billing', RECEIPT_RECORDED: 'billing', CARRIER_TAX_SET: 'billing', TDS_RATES_SET: 'billing', TEAM_DETAILS_SET: 'billing', TAX_MARKETS_SET: 'billing',
-  ROAD_TIMING_SET: 'reference', NO_ENTRY_SET: 'reference',
-  CLAIM_OPENED: 'claims', CLAIM_NOTICE_SENT: 'claims', CLAIM_FILED: 'claims', CLAIM_SETTLED: 'claims', CLAIM_CLOSED: 'claims',
-  RFQ_COUNTER_LIMITS_SET: 'quotes', RFQ_OPENED: 'quotes', RFQ_BID: 'quotes', RFQ_BID_WITHDRAWN: 'quotes', RFQ_AWARDED: 'quotes', RFQ_CANCELLED: 'quotes', QUOTE_DRAFTED: 'quotes', QUOTE_SENT: 'quotes', QUOTE_OUTCOME: 'quotes', QUOTE_REQUESTED: 'quotes', QUOTE_ANSWERED: 'quotes', RATE_REQUEST_SET: 'quotes', RATE_QUOTE_RECEIVED: 'quotes',
-  SLA_SET: 'terms', LATENESS_SET: 'terms', CLIENT_CONTRACT_SET: 'terms', CLIENT_TARGET_SET: 'terms', MEASURE_TARGET_SET: 'terms', MEASURE_TARGET_REMOVED: 'terms', EMISSIONS_TARGET_SET: 'terms', ELECTRIC_PLAN_SET: 'terms', EMISSION_FACTOR_SET: 'terms', LANE_COST_ASSUMPTIONS_SET: 'terms', LANE_COST_ASSUMPTIONS_CLEARED: 'terms',
-  MARKET_INDEX_ENTERED: 'terms', MARKET_INDEX_REMOVED: 'terms', MARKET_FIGURES_IMPORTED: 'terms', MARKET_SETTINGS_SET: 'terms', MONTH_FORECAST_KEPT: 'automation',
-  REF_CLIENT_SET: 'reference', REF_PARTY_SET: 'reference', REF_LOCATION_SET: 'reference', REF_LANE_SET: 'reference', PRODUCT_SET: 'reference', PRODUCTS_IMPORTED: 'reference', PRODUCT_CATEGORY_SET: 'reference',
-  PARTNER_DOC_SET: 'reference', PARTNER_DOC_REMOVED: 'reference', PARTNER_STEP_SET: 'reference', SUPPLIER_NAMED: 'reference', CARRIER_BLOCK_LIFTED: 'reference', SUPPLIER_NODE_SET: 'reference', SUPPLIER_LINK_SET: 'reference', SUPPLY_DISRUPTION_SET: 'reference', CARRIER_SCORECARD_IMPORTED: 'reference', COMPLIANCE_CLEARED: 'reference', TARIFF_IMPORTED: 'reference', TARIFF_EXEMPTION_SET: 'reference', DUTY_EXEMPTION_CLAIMED: 'reference',
-  SENSOR_READINGS: 'sensors', SENSOR_LIMITS_SET: 'sensors',
-  MITIGATION: 'automation', OPS_PLAN: 'automation', OPS_PLAN_DECIDED: 'automation', OPS_LIMITS_SET: 'automation', OPS_ACTED_ALONE: 'automation', OPS_REVIEWED: 'automation', MOVE_DECLINED: 'automation', AUTONOMY_BARS_SET: 'automation',
-  MODULE_PROPOSED: 'automation', MODULE_EVALUATED: 'automation', MODULE_PROMOTED: 'automation', MODULE_REJECTED: 'automation', MODULE_ROLLED_BACK: 'automation', WATCH_CLOSED: 'automation', STRATEGY_PROPOSED: 'automation', STRATEGY_ADOPTED: 'automation', FINAL_SET_CHOSEN: 'automation', FINAL_CHECKED: 'automation',
-  LEARNED_ETA_CHECKED: 'automation', LEARNED_ETA_ADOPTED: 'automation', LEARNED_ETA_RETIRED: 'automation', DISRUPTION_DELAY_ADOPTED: 'automation', DISRUPTION_DELAY_RETIRED: 'automation', SCENARIO_SAVED: 'automation', SCENARIO_REMOVED: 'automation',
-  WORLD_EVENT: 'radar', WORLD_EVENT_ENDED: 'radar', RADAR_RAISED: 'radar', NEWS_SCAN: 'radar', NEWS_SIGNAL: 'radar', NEWS_ATTENTION: 'radar', NEWS_STORY_REVIEWED: 'radar', WEATHER_WARNING_SET: 'radar',
-  TEAM_MEMBER_SET: 'people', TEAM_MEMBER_REMOVED: 'people', CLIENT_USER_SET: 'people', CLIENT_USER_REMOVED: 'people', TEAM_INVITED: 'people', TEAM_INVITE_CANCELLED: 'people', WEBHOOK_PAUSED: 'people', DATA_SHARING_SET: 'people', CLIENT_AI_SET: 'people',
-  VIEW_SAVED: 'workspace', BOARD_PINNED: 'workspace', BOARD_UNPINNED: 'workspace', BOARD_ORDERED: 'workspace', BOARD_SHARED: 'workspace', SQL_QUERY_SAVED: 'workspace', SQL_QUERY_REMOVED: 'workspace', SHIFT_HANDOVER: 'workspace', HANDOVER_READ: 'workspace',
-  LESSON_STARTED: 'workspace', LESSON_STEP_DONE: 'workspace', LESSON_COMPLETED: 'workspace', TOUR_ROLE_SET: 'workspace', PLAYBOOK_DRAFT_PUBLISHED: 'workspace', PLAYBOOK_DRAFT_SET_ASIDE: 'workspace', PLAYBOOK_WITHDRAWN: 'workspace', KNOWHOW_OPT_OUT: 'workspace',
-  CHAIN_SEALED: 'integrity',
-  OUTREACH_DRAFTED: 'exceptions', OUTREACH_DECIDED: 'exceptions', OUTREACH_SENT: 'exceptions', OUTREACH_ALONE_SET: 'automation',
+  ...CORE_EVENT_FAMILY,
+  ...ORDER_EVENT_FAMILY,
+  ...AUDIT_EVENT_FAMILY,
+  ...SURCHARGE_EVENT_FAMILY,
+  ...WEATHER_EVENT_FAMILY,
+  ...TRIAGE_EVENT_FAMILY,
+  ...EVOLVE_EVENT_FAMILY,
+  ...WORLD_EVENT_FAMILY,
+  ...NEWS_EVENT_FAMILY,
+  ...OPS_EVENT_FAMILY,
+  ...WORK_EVENT_FAMILY,
+  ...BILLING_EVENT_FAMILY,
+  ...GST_EVENT_FAMILY,
+  ...ACCT_EVENT_FAMILY,
+  ...DND_EVENT_FAMILY,
+  ...STOCK_EVENT_FAMILY,
+  ...CLAIM_EVENT_FAMILY,
+  ...MARKET_WALL_EVENT_FAMILY,
+  ...CHAIN_EVENT_FAMILY,
+  ...DOC_EVENT_FAMILY,
+  ...NOTICE_EVENT_FAMILY,
+  ...SLA_EVENT_FAMILY,
+  ...VIEW_EVENT_FAMILY,
+  ...PLAYBOOK_EVENT_FAMILY,
+  ...FORECAST_EVENT_FAMILY,
+  ...TARGET_EVENT_FAMILY,
+  ...BOARD_EVENT_FAMILY,
+  ...LATENESS_EVENT_FAMILY,
+  ...RFQ_EVENT_FAMILY,
+  ...REVIEW_EVENT_FAMILY,
+  ...QUOTE_EVENT_FAMILY,
+  ...PORTAL_QUOTE_EVENT_FAMILY,
+  ...TEAM_EVENT_FAMILY,
+  ...WEBHOOK_EVENT_FAMILY,
+  ...ALLOCATION_EVENT_FAMILY,
+  ...EMISSIONS_TARGET_EVENT_FAMILY,
+  ...EMISSION_FACTOR_EVENT_FAMILY,
+  ...SHARING_EVENT_FAMILY,
+  ...ELECTRIC_EVENT_FAMILY,
+  ...PAY_EVENT_FAMILY,
+  ...TDS_EVENT_FAMILY,
+  ...CARRIER_ACTION_EVENT_FAMILY,
+  ...TAX_MARKET_EVENT_FAMILY,
+  ...DOC_MAKE_EVENT_FAMILY,
+  ...CARTON_EVENT_FAMILY,
+  ...COMPLIANCE_EVENT_FAMILY,
+  ...CLIENT_CONTRACT_EVENT_FAMILY,
+  ...INVENTORY_EVENT_FAMILY,
+  ...TRANSFER_COST_EVENT_FAMILY,
+  ...ROAD_TIME_EVENT_FAMILY,
+  ...TARIFF_EVENT_FAMILY,
+  ...PRODUCT_EVENT_FAMILY,
+  ...DOCK_EVENT_FAMILY,
+  ...RETURN_EVENT_FAMILY,
+  ...ONBOARDING_EVENT_FAMILY,
+  ...WH_EVENT_FAMILY,
+  ...SLOT_EVENT_FAMILY,
+  ...LABOUR_EVENT_FAMILY,
+  ...YARD_EVENT_FAMILY,
+  ...LANE_COST_EVENT_FAMILY,
+  ...SCORECARD_EVENT_FAMILY,
+  ...M_TARGET_EVENT_FAMILY,
+  ...SPEND_EVENT_FAMILY,
+  ...QUERY_EVENT_FAMILY,
+  ...INSTRUCTION_EVENT_FAMILY,
+  ...SHARED_LOAD_EVENT_FAMILY,
+  ...SCENARIO_EVENT_FAMILY,
+  ...SENSOR_EVENT_FAMILY,
+  ...OVERRIDE_EVENT_FAMILY,
+  ...AUTONOMY_EVENT_FAMILY,
+  ...LEARNED_ETA_EVENT_FAMILY,
+  ...DISRUPTION_DELAY_EVENT_FAMILY,
+  ...NOTE_EVENT_FAMILY,
+  ...SUPPLIER_EVENT_FAMILY,
+  ...LESSON_EVENT_FAMILY,
+  ...KNOW_HOW_EVENT_FAMILY,
+  ...TOUR_ROLE_EVENT_FAMILY,
+  ...RECOVERY_EVENT_FAMILY,
+  ...CLIENT_AI_EVENT_FAMILY,
+  ...RATE_REQUEST_EVENT_FAMILY,
+  ...FINDING_EVENT_FAMILY,
+  ...CONNECTOR_EVENT_FAMILY,
+  ...SPOT_EVENT_FAMILY,
+  ...BRAND_RETURN_EVENT_FAMILY,
+  ...CBAM_EVENT_FAMILY,
+  ...OUTREACH_EVENT_FAMILY,
 };
 
 export const EVENT_TYPES = Object.keys(EVENT_FAMILY) as EventType[];
@@ -158,6 +287,7 @@ export const TABLES: Record<string, TableRow> = {
   'public.webhook_deliveries': { holds: 'Webhook deliveries queued and sent', personal: 'References in the payload', read: 'Admins' },
   'public.webhook_attempts': { holds: 'Each delivery attempt and its answer', personal: '–', read: 'Admins' },
   'public.webhook_state': { holds: 'Failure counts per webhook', personal: '–', read: 'Nobody signed in (server only)' },
+  'public.page_errors': { holds: 'Scrubbed page errors: kind, short message with no numbers or addresses, build and screen; never who or which team', personal: 'Sender address hash, blanked after an hour, for the rate limit only', read: 'Nobody signed in (server only)' },
   'backup.history': { holds: 'Every prior version of docs, memberships and client_members rows', personal: 'Everything in those rows', read: 'Nobody signed in (schema not served)' },
   'backup.kept_since': { holds: 'The earliest moment a restore can go back to', personal: '–', read: 'Nobody signed in (schema not served)' },
 };

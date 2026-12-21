@@ -20,6 +20,7 @@ import { CLIENT, LOC, PARTY, MILESTONE_LABEL } from './ref';
 import { podHours } from './sla';
 import { hash } from './ids';
 import type { Candidate } from './intake';
+import type { FamilyId } from './eventfamily';
 
 const H = 3600_000;
 export type OutreachKind = 'status' | 'pod';
@@ -184,3 +185,11 @@ export function simulatedReply(c: Chase, s: ShipmentState, now: number): { label
     candidates: [{ row: 1, code: next.code, classifier: 'EST', at, location: next.locationId, shipmentId: s.id, legSeq: l.seq, include: true, errors: [], warnings: [], evidence: 'now expected' }],
   };
 }
+
+/** Security-pack family of each OutreachEvent (#487, per-module maps). */
+export const OUTREACH_EVENT_FAMILY: Record<OutreachEvent['type'], FamilyId> = {
+  OUTREACH_DRAFTED: 'exceptions',
+  OUTREACH_DECIDED: 'exceptions',
+  OUTREACH_SENT: 'exceptions',
+  OUTREACH_ALONE_SET: 'automation',
+};

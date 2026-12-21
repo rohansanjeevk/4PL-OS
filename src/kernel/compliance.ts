@@ -19,6 +19,7 @@ import type { Doc } from './docs';
 import type { DutyTable, Landed } from './landed';
 import { dutyOn } from './landed';
 import { CLIENT, LOC, PARTY } from './ref';
+import type { FamilyId } from './eventfamily';
 
 export interface DeniedEntry {
   id: string;
@@ -72,6 +73,13 @@ export interface Hit {
   cleared?: { by: string; at: number; reason: string };
 }
 export type ComplianceEvent = { type: 'COMPLIANCE_CLEARED'; sid: string; key: string; reason: string };
+
+/** Security-pack family of each ComplianceEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const COMPLIANCE_EVENT_FAMILY: Record<ComplianceEvent['type'], FamilyId> = {
+  COMPLIANCE_CLEARED: 'reference',
+};
+
 type Ev<T extends ComplianceEvent['type']> = Extract<KernelEvent, { type: T }>;
 export type Clearances = Map<string, { by: string; at: number; reason: string }>;
 export function projectClearances(events: KernelEvent[]): Clearances {

@@ -10,6 +10,7 @@ import type { ProductMaster } from './product';
 import type { Order } from './orders';
 import type { RuleHit } from './rules';
 import type { KernelEvent, ShipmentState } from './types';
+import type { FamilyId } from './eventfamily';
 
 export type Handover = 'pickup' | 'delivery';
 export const HANDOVER_LABEL: Record<Handover, string> = { pickup: 'Pickup', delivery: 'Delivery' };
@@ -40,6 +41,12 @@ export type CartonEvent = {
   /** codes scanned that are not this shipment's pieces */
   extra: string[];
   note?: string;
+};
+
+/** Security-pack family of each CartonEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const CARTON_EVENT_FAMILY: Record<CartonEvent['type'], FamilyId> = {
+  PIECES_COUNTED: 'shipments',
 };
 
 const MAX_LABELS = 2000;
