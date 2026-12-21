@@ -123,6 +123,7 @@ export type CoreEvent =
 export type KernelEvent =
   | CoreEvent
   | (Base & import('./orders').OrderEvent)
+  | (Base & import('./portalask').PortalQuestionEvent)
   | (Base & import('./audit').AuditEvent)
   | (Base & import('./surcharges').SurchargeEvent)
   | (Base & import('./weather').WeatherEvent)
@@ -138,6 +139,7 @@ export type KernelEvent =
   | (Base & import('./dnd').DndEvent)
   | (Base & import('./stock').StockEvent)
   | (Base & import('./claims').ClaimEvent)
+  | (Base & import('./insurance').InsuranceEvent)
   | (Base & import('./marketwall').MarketWallEvent)
   | (Base & import('./chain').ChainEvent)
   | (Base & import('./docs').DocEvent)
