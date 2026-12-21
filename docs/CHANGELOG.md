@@ -2,6 +2,15 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Worker reads only live documents; sandbox news pruned after 14 days (2026-12-21, code)
+
+The hosted project went over the free plan's 5.5 GB monthly egress. Each run of the scheduled worker downloaded
+the whole events collection, about 29 MB of JSON, almost all of it sandbox simulator batches it then threw away. It
+now asks only for live event documents (`id` starting `live_`) and live archives (`liveOnly` in `server/read/live.ts`),
+a few KB a run today. The feed's member read uses the same filter. Each run also deletes the sandbox's GDELT signal and
+attention documents older than 14 days, keeping any whose story a person reviewed, and says how many went (`pruned` in
+the worker's reply). The inbox bell no longer polls while its tab is hidden. No migration; needs a worker redeploy.
+
 ## Tender from completed history (#501)
 
 A draft can select lanes from the previous 12 full UTC months of completed legs, with month-by-month counts and editable volumes and units. A person enters special handling and service requirements. The calendar lists recorded rate cards ending within 90 days. Historical averages are a planning aid, not a forecast; sample cards and shipments remain simulated.
