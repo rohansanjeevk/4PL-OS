@@ -9,6 +9,7 @@ import React, {
   useMemo,
   useRef,
   useState,
+  useTransition,
 } from "react";
 import {
   useKernelActions,
@@ -314,8 +315,11 @@ export function Shell() {
   const [radarSel, setRadarSel] = useState<string | null>(null);
   const gPending = useRef(0);
 
+  // route changes are transitions (#675 slice 5): the current screen stays interactive while the next
+  // one renders (a heavy screen no longer freezes the click that opened it), and `main` dims briefly
+  const [routePending, startRoute] = useTransition();
   const go = useCallback((r: Route) => {
-    setRoute(r);
+    startRoute(() => setRoute(r));
     try {
       history.replaceState(null, "", `#${r}`);
     } catch {
@@ -324,7 +328,7 @@ export function Shell() {
   }, []);
 
   useEffect(() => {
-    const onHash = () => setRoute(fromHash());
+    const onHash = () => startRoute(() => setRoute(fromHash()));
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -445,7 +449,7 @@ export function Shell() {
       route,
       go,
       selected,
-      select: setSelected,
+      select: (id: string | null) => startRoute(() => setSelected(id)),
       openPalette,
       shipFilter,
       setShipFilter,
@@ -529,7 +533,7 @@ export function Shell() {
           )}
 
           <div className="flex min-h-0 flex-1">
-            <main className="min-w-0 flex-1">
+            <main className={cx("min-w-0 flex-1", routePending && "opacity-70 transition-opacity")} aria-busy={routePending}>
               <Loading>
                 {k.status === "connecting" ? (
                   <div className="p-6 text-muted">

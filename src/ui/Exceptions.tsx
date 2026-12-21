@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { TriageCard } from './Triage';
 import { useKernel, useKernelActions, useKernelData } from '@/kernel/kernel';
 import { useUi } from './Shell';
@@ -25,6 +25,11 @@ export function Exceptions() {
   const [rule, setRule] = useState('');
   const [resolveSig, setResolveSig] = useState(0);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  // tabs highlight at once; the list re-filters behind them (#675 slice 5), and only the first
+  // 100 rows draw until asked for more (the selection is always kept in view below)
+  const deferredView = useDeferredValue(view);
+  const deferredRule = useDeferredValue(rule);
+  const [limit, setLimit] = useState(100);
   const listRef = useRef<HTMLUListElement>(null);
 
   const counts = useMemo(() => {
@@ -42,22 +47,24 @@ export function Exceptions() {
     () =>
       k.exceptions.filter((x) => {
         const live = x.state === 'open' || x.state === 'acknowledged';
-        if (rule && x.rule !== rule) return false;
-        if (view === 'live') return live;
-        if (view === 'mine') return live && x.assignee === k.me;
-        if (view === 'breached') return isBreached(x, k.now);
-        if (view === 'unacked') return x.state === 'open';
+        if (deferredRule && x.rule !== deferredRule) return false;
+        if (deferredView === 'live') return live;
+        if (deferredView === 'mine') return live && x.assignee === k.me;
+        if (deferredView === 'breached') return isBreached(x, k.now);
+        if (deferredView === 'unacked') return x.state === 'open';
         return !live;
       }),
     // the clock only changes this list in the breached view; elsewhere the rows keep their
     // identity across ticks so the memoised rows below can bail out (#675). The SLA countdown
     // on each row still reads the ticking clock.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [k.exceptions, view, rule, k.me, view === 'breached' ? k.now : 0],
+    [k.exceptions, deferredView, deferredRule, k.me, deferredView === 'breached' ? k.now : 0],
   );
   // one radar warning, one row (#510): the exceptions it raised fold into a group the person can open;
   // filters and tabs above still count and select the per-shipment exceptions themselves
   const display = useMemo(() => groupExceptions(rows), [rows]);
+  const selDisplayIdx = display.findIndex((row) => (row.kind === 'single' ? row.x.id === ui.excSel : row.group.members.some((m) => m.id === ui.excSel)));
+  const shown = Math.max(limit, selDisplayIdx + 1);
   const selIdx = Math.max(0, rows.findIndex((x) => x.id === ui.excSel));
   const sel = rows[selIdx];
 
@@ -142,7 +149,7 @@ export function Exceptions() {
       ) : (
         <div className={cx('grid min-h-0 flex-1', !ui.selected && 'lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)]')}>
           <ul ref={listRef} className="scroll-y min-h-0 border-r border-line" role="listbox" aria-label="Exceptions">
-            {display.map((row) =>
+            {display.slice(0, shown).map((row) =>
               row.kind === 'single' ? (
                 <ExcRow
                   key={row.x.id}
@@ -169,6 +176,15 @@ export function Exceptions() {
                 />
               ),
             )}
+              {display.length > shown && (
+                <li className="px-3 py-2 text-[12.5px] text-muted">
+                  Showing {shown.toLocaleString('en-IN')} of {display.length.toLocaleString('en-IN')}.{' '}
+                  <button className="text-ink underline" onClick={() => startTransition(() => setLimit((l) => l + 400))}>
+                    Show {Math.min(400, display.length - shown).toLocaleString('en-IN')} more
+                  </button>{' '}
+                  or narrow the filters.
+                </li>
+              )}
           </ul>
           {sel && !ui.selected && (
             <div className="scroll-y hidden min-h-0 bg-panel lg:block">

@@ -38,6 +38,15 @@ projections (live shipments, orders, exceptions) re-fold on a five-minute slot i
 countdowns and relative times still tick every 20 seconds. The app rail, top bar and command palette
 are memoised, as are shipment and exception list rows. No new event type and no `KernelApi` member
 removed or renamed.
+## Click latency, slice 5: transitions, deferred filters, shorter first lists (#675)
+
+Route changes and shipment selection are React transitions, so the current screen stays interactive
+while the next renders (`main` dims and is `aria-busy` meanwhile). Shipment filtering, exception
+tabs/rule and command-palette search read a deferred value, so typing and tab clicks land instantly
+while the fleet re-filters behind them. The Shipments list draws 100 rows first (was 500) with
+show-more in steps of 400, and the Exceptions list — previously uncapped — draws its first 100 the
+same way, always keeping the selected row in view. No behaviour change beyond responsiveness.
+
 ## Click latency, slice 4: heavy projections run in a worker pool (#675)
 
 Internal performance work. Once the fleet reaches 400 shipments, exception derivation, the freight
