@@ -18,6 +18,7 @@
 //              into a claim trigger for the claims desk (claimForReturn), opened by a person as CLAIM_OPENED
 //              against the pickup carrier for the item's value. One claim per return, however often recorded
 import type { KernelEvent } from './types';
+import type { FamilyId } from './eventfamily';
 import type { Claim } from './claims';
 
 export type BrandReturnReason = 'damaged' | 'wrong item' | 'faulty' | 'changed mind' | 'size or fit' | 'other';
@@ -80,6 +81,11 @@ export type BrandReturnEvent =
   | { type: 'BRAND_RETURN_CHECKED_IN'; returnId: string; at: number; site: string; photos: string[]; grade: Grade; note?: string }
   | { type: 'BRAND_RETURN_WEBHOOK_QUEUED'; returnId: string; action: 'refund' | 'replacement'; payload: Record<string, string | number> }
   | { type: 'BRAND_RETURN_EXCEPTION'; returnId: string; kind: 'lost' | 'damaged'; at: number; note: string; evidence: string[] };
+
+export const BRAND_RETURN_EVENT_FAMILY: Record<BrandReturnEvent['type'], FamilyId> = {
+  BRAND_RETURN_RULE_SET: 'orders', BRAND_RETURN_REQUESTED: 'orders', BRAND_RETURN_PICKUP_BOOKED: 'orders',
+  BRAND_RETURN_CHECKED_IN: 'orders', BRAND_RETURN_WEBHOOK_QUEUED: 'orders', BRAND_RETURN_EXCEPTION: 'orders',
+};
 
 export type BrandReturnStatus = 'requested' | 'pickup booked' | 'checked in' | 'lost' | 'damaged';
 export interface BrandReturnState extends BrandReturnRequest {

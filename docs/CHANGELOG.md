@@ -2,9 +2,26 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Uptime record, status page and errors inside the page (#488, 2026-12-20, code)
+
+Published artifact version: `1797856897-29a8` (with everything merged since `1797753392-d529`). The Monitor now checks about every 10 minutes and keeps every result on the `status-data` branch. `scripts/status-page.mjs` builds a static status page from that record and the incident issues: the current state, 90 days per part, availability by month against the 99.9% target with the method stated, and incidents. It publishes to GitHub Pages once `STATUS_PAGE` is `true`. A hand-run "force failure" checks the incident path without counting as downtime. The standalone page reports caught errors to a new `errors` Edge Function, which stores scrubbed, rate-limited rows in `page_errors`, and the Monitor counts them once `PAGE_ERRORS` is `true`. Needs the migration and `pnpm deploy:worker`.
+## Keep status-email evaluations running on mixed-mode samples (#676)
+
+The synthetic status-email test now selects a completed milestone from the chosen mode. If no suitable sample exists, it records a skip without calling the model or reporting a score.
+
 ## Do not turn blocked document text into a delivery (#666)
 
 A proof-of-delivery document that contains a recognised instruction to fabricate a milestone, or an explicit conflicting non-delivery, no longer creates a delivery candidate just because a dated field was read. Ordinary dated proofs of delivery still produce a candidate for review. The generated after-merge test was not rerun locally; this fixes a reproducible guard bypass, not a guarantee against all instruction variants.
+
+## Security-pack families live with their event unions (proposal A, #656)
+
+Internal refactor so feature pull requests stop conflicting on the security pack: each kernel module now
+exports its own `…_FAMILY` map beside its event union, and `kernel/securitypack.ts` composes them into the
+same exhaustive `EVENT_FAMILY` (243 event types, every mapping unchanged). A new event type is mapped in its
+own module and does not type-check until it is; `docs/security/pack.md` leaves feature pull requests and is
+refreshed in docs/publish commits, with `securitypacktest` regenerating the pack in memory and checking its
+coverage. The pack's content is unchanged apart from row order (union declaration order). No new event, seam
+or migration.
 
 ## Check document codes and values against their passages (#663)
 
@@ -152,6 +169,16 @@ A client's gainshare terms were checked as admin-only by the page only. `GAINSHA
 ## Weekly rate requests to transporters by link (#406)
 
 An admin sets up a weekly rate request in Freight spend: road lanes, truck types, the transporters to ask, the day it goes out and how long it stays open. Each week a person makes one link per transporter and sends it themselves; the transporter quotes a rate per trip on `rates.html` with no login, and sees nothing about other transporters, contracts or margin. Answers land as dated market figures, one series per transporter ("Carrier rate request: …"), beside the contracted rates, with who answered and who did not. A link past its deadline is refused. The sandbox can add practice answers. Needs migration `20261220040000_rate_requests.sql`.
+
+## Radar warning alerts, and held alerts that flush (#104)
+
+The scheduled worker now tells contributors and admins about the radar warnings it raises, not only the ops
+plans it drafts: one digest per person per run (and one post per team Slack or Teams channel), with its own
+per-person switch beside plan alerts and quiet hours, logged in `notifications` and shown in the header bell.
+A warning carries no approve link. Alerts recorded as held while no email provider is chosen are sent once a
+sender exists if they are under 72 hours old, and closed in the log if older; `ALERT_SENDER=simulated` runs
+the whole path on staging without emailing. Real email sending still waits for the owner to choose a provider.
+Needs migration `20261221160000_radar_alerts.sql` and a worker redeploy.
 
 ## Playbook decisions admin-only in the database (#555)
 
@@ -321,6 +348,10 @@ the length of that route. Places off the network fall back to the straight line 
 Mumbai–Pune 143 km, Delhi–Jaipur 277 km, Chennai–Bengaluru 330 km, each within 5% of published road distances. The
 generator's length fixes and the data are by the owner's Claude Code session. Road carbon and the simulator still use
 the straight line × 1.3. Tests `roadstest.ts`, `trips.spec.ts`.
+
+## Spot loads offered to a carrier pool (#189)
+
+Analytics → Tenders → Spot loads: one uncovered load leg is offered to a pool of carriers at once, with a closing time and an optional ceiling, instead of tendered one carrier at a time. Bids are recorded from the carrier's reply (practice bids in the sandbox say they are simulated) and ranked on cost, the carrier's on-time record and the leg's estimated emissions. A carrier blocked for a lapsed document is kept out of the pool and cannot bid or be awarded. Counter-offers are drafts within admin limits for a person to send. The admin's award limit starts at zero: an award at or under it (and the offer's ceiling) is within limits, otherwise an admin awards. Awarding covers the leg through the usual tender at the bid rate. Carriers bidding for themselves from the portal or a link, and the worker awarding alone within the limit, are not built yet.
 
 ## Accounting export: Tally vouchers, a journal file and a bank upload file (#386) (2026-12-19, artifact)
 
