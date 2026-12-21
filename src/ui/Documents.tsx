@@ -1,5 +1,6 @@
 import { landedCost } from '@/kernel/landed';
 import { CompliancePanel } from './Compliance';
+import { ExporterPack } from './ExporterPack';
 import { MadeDocs } from './MadeDocs';
 import { dutyTable } from '@/kernel/sources';
 import { tariffBook } from '@/kernel/tariff';
@@ -47,6 +48,7 @@ export function Documents({ s, canWrite }: { s: ShipmentState; canWrite: boolean
         </section>
       )}
       <CompliancePanel s={s} />
+      <ExporterPack s={s} docs={docs} />
       {docs.length > 0 && <LandedPanel s={s} />}
       {docs.map((d) => (
         <DocCard key={d.id} d={d} />
@@ -302,3 +304,4 @@ function Attach({ s, onDone }: { s: ShipmentState; onDone: () => void }) {
     </section>
   );
 }
+
