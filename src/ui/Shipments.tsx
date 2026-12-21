@@ -75,6 +75,13 @@ export function Shipments() {
       }
     };
     r = [...r].sort((a, b) => {
+      // soonest-first ETA sorts: delivered shipments sink below active ones,
+      // or the first drawn rows are all history (their ETAs are in the past)
+      if (sort.dir === 1 && (sort.key === 'predicted' || sort.key === 'planned')) {
+        const da = a.actualDelivery ? 1 : 0,
+          db = b.actualDelivery ? 1 : 0;
+        if (da !== db) return da - db;
+      }
       const A = val(a),
         B = val(b);
       return (A < B ? -1 : A > B ? 1 : 0) * sort.dir;
