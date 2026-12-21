@@ -106,7 +106,9 @@ import { SPOT_EVENT_FAMILY } from './spot';
 import { BRAND_RETURN_EVENT_FAMILY } from './brandreturns';
 import { CBAM_EVENT_FAMILY } from './cbam';
 import { DAMAGE_EVENT_FAMILY } from './damage';
+import { INSURANCE_EVENT_FAMILY } from './insurance';
 import { CUSTOMS_FILING_EVENT_FAMILY } from './customsfiling';
+import { PORTAL_QUESTION_EVENT_FAMILY } from './portalask';
 
 export type { FamilyId } from './eventfamily';
 export type EventType = KernelEvent['type'];
@@ -180,6 +182,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...ALLOCATION_EVENT_FAMILY,
   ...EMISSIONS_TARGET_EVENT_FAMILY,
   ...DAMAGE_EVENT_FAMILY,
+  ...PORTAL_QUESTION_EVENT_FAMILY,
   ...EMISSION_FACTOR_EVENT_FAMILY,
   ...SHARING_EVENT_FAMILY,
   ...ELECTRIC_EVENT_FAMILY,
@@ -229,6 +232,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...SPOT_EVENT_FAMILY,
   ...BRAND_RETURN_EVENT_FAMILY,
   ...CBAM_EVENT_FAMILY,
+  ...INSURANCE_EVENT_FAMILY,
   ...CUSTOMS_FILING_EVENT_FAMILY,
 };
 

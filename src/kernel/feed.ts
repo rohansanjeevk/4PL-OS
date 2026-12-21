@@ -457,12 +457,13 @@ export function buildFeed(book: Book, o: FeedOptions): Feed {
 }
 
 /** One table as CSV (RFC 4180), for tools that read files. Times stay ISO 8601 in UTC. */
+/** One CSV cell: quoted when needed, and text a spreadsheet would run as a formula kept as text (#487). */
+export function csvCell(v: Value): string {
+  if (v == null) return '';
+  const s = typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? `'${v}` : String(v);
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
 export function toCsv(t: Table): string {
-  const cell = (v: Value) => {
-    if (v == null) return '';
-    // text that a spreadsheet would run as a formula is kept as text
-    const s = typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? `'${v}` : String(v);
-    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  return [t.columns.map((c) => c.name).join(','), ...t.rows.map((r) => t.columns.map((c) => cell(r[c.name])).join(','))].join('\r\n') + '\r\n';
+  return [t.columns.map((c) => c.name).join(','), ...t.rows.map((r) => t.columns.map((c) => csvCell(r[c.name])).join(','))].join('\r\n') + '\r\n';
 }
