@@ -1,5 +1,5 @@
 -- The marketplace (issue #503): lane requests, listings and quotes across teams, in a small shared space under
--- row-level security. Builds on the walls (20261220110000_market_walls.sql, #504): posting runs market_gate, and a
+-- row-level security. Builds on the walls (20261220133500_market_walls.sql, #504): posting runs market_gate, and a
 -- shipper that is already a 4PL's client is refused and pointed to its own 4PL.
 --
 --   market_listings   one per team that opts in: name, modes, regions, lanes, and figures it chooses to publish.
