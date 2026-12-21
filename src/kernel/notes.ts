@@ -1,3 +1,4 @@
+import type { FamilyId } from './eventfamily';
 // Notes with @mentions (#379): the team discusses a shipment, an exception or a claim in plain text and pulls a
 // colleague in. Three events, all written by a contributor or above (the default in roles.ts):
 //
@@ -29,6 +30,15 @@ export type NoteEvent =
   | { type: 'NOTE_ADDED'; noteId: string; target: NoteTarget; text: string; mentions: string[] }
   | { type: 'NOTE_EDITED'; noteId: string; text: string; mentions: string[] }
   | { type: 'NOTE_OPENED'; noteId: string };
+
+/** Security-pack family of each NoteEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const NOTE_EVENT_FAMILY: Record<NoteEvent['type'], FamilyId> = {
+  NOTE_ADDED: 'exceptions',
+  NOTE_EDITED: 'exceptions',
+  NOTE_OPENED: 'exceptions',
+};
+
 export const NOTE_TYPES = ['NOTE_ADDED', 'NOTE_EDITED', 'NOTE_OPENED'] as const;
 /** The aggregate a note's events are written against: never a shipment's own id. */
 export const NOTE_SHIPMENT = '_note';

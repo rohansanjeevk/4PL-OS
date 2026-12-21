@@ -1,6 +1,7 @@
 import { RolePanel } from './RolePanel';
 import { AlertSettings } from './AlertSettings';
 import { FeedKeys } from './FeedKeys';
+import { Connectors } from './Connectors';
 import { SensorKeys } from './SensorKeys';
 import { TeamPeople } from './TeamPeople';
 import { ClientWebhooks } from './ClientWebhooks';
@@ -192,6 +193,7 @@ export function SimData() {
           <ClientWebhooks />
           <AlertSettings />
           <FeedKeys />
+          <Connectors />
           <SensorKeys />
         </section>
         <section className="bg-bg p-5">

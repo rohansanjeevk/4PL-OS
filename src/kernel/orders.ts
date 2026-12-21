@@ -7,6 +7,7 @@ import { D, H, evtId, hash, rng } from './ids';
 import { active } from './config';
 import { distanceKm, eligibleParties, PROFILES } from './sim';
 import { laneById, laneDuration, laneLegTemplates } from './lanes';
+import type { FamilyId } from './eventfamily';
 
 // ---------- types ----------
 export interface OrderLine {
@@ -79,6 +80,23 @@ export type OrderEvent =
   | { type: 'BOOKING_MESSAGE_WRITTEN'; loadId: string; legSeq: number; partyId: string; format: 'IFTMIN'; path: string; controlRef: string }
   // a person approved a planned trip as this load (#388): its stops in delivery order, the truck and the road km
   | { type: 'TRIP_APPROVED'; loadId: string; origin: string; stops: { destination: string; orderIds: string[] }[]; truck: string; km: number };
+
+/** Security-pack family of each OrderEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const ORDER_EVENT_FAMILY: Record<OrderEvent['type'], FamilyId> = {
+  ORDER_CREATED: 'orders',
+  ORDER_CANCELLED: 'orders',
+  LOAD_PLANNED: 'orders',
+  LOAD_CANCELLED: 'orders',
+  LOAD_EQUIPMENT_SET: 'orders',
+  SECURING_TICKED: 'orders',
+  TENDER_SENT: 'orders',
+  TENDER_RESPONSE: 'orders',
+  TENDER_WITHDRAWN: 'orders',
+  LOAD_BOOKED: 'orders',
+  BOOKING_MESSAGE_WRITTEN: 'shipments',
+  TRIP_APPROVED: 'orders',
+};
 
 // ---------- money (sample rates; finance enters real ones in slice 3) ----------
 export const FX_SAMPLE: Record<Ccy, number> = { INR: 1, USD: 84.5, EUR: 91.2 };

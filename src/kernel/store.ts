@@ -89,6 +89,9 @@ export interface Backend {
     list: (requestId: string) => Promise<import('./raterequest').RateLinkRow[]>;
     url: (token: string) => string;
   };
+  /** Optional: the marketplace gate (#504), for the Supabase provider only: whether a company may open requests to
+   * other providers. The answer never says which team manages it; a block is written to both logs by the database. */
+  marketGate?: (gstinOrPan: string, company: string) => Promise<{ open: boolean; reason?: 'managed' }>;
   /** Optional: consignee tracking links (#382), for the Supabase provider only (contributors and admins, or the
    * shipment's own client in the portal). `create` returns the token once; `list` never gives a token back. */
   trackingLinks?: {

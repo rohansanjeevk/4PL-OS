@@ -20,7 +20,7 @@ import type { CardState, LegContract } from './audit';
 import { conv, legContract } from './audit';
 import type { LoadState } from './orders';
 import { legSla } from './sla';
-import { wilson } from './metrics';
+import { legTransitDays, quantile as q, wilson } from './metrics';
 import { quoteCo2 } from './carbon';
 
 const H = 3600_000;
@@ -44,13 +44,6 @@ export interface OptionStats {
   priced: number;
   co2Kg: number | null;
 }
-const q = (xs: number[], p: number) => {
-  if (!xs.length) return null;
-  const s = [...xs].sort((a, b) => a - b);
-  const i = (s.length - 1) * p;
-  const lo = Math.floor(i);
-  return s[lo] + (s[Math.min(lo + 1, s.length - 1)] - s[lo]) * (i - lo);
-};
 const legInr = (e: LegContract) => e.expected.reduce((a, x) => a + conv(x.amount, x.ccy, 'INR'), 0);
 export const sameOption = (a: Option, b: Option) => a.mode === b.mode && a.from === b.from && a.to === b.to && (a.partyId ?? '') === (b.partyId ?? '');
 
@@ -64,11 +57,11 @@ export function optionStats(ships: Iterable<ShipmentState>, o: Option, since: nu
   for (const s of ships)
     for (const l of s.legs) {
       if (l.mode !== o.mode || l.from !== o.from || l.to !== o.to || (o.partyId && l.partyId !== o.partyId)) continue;
-      const first = l.milestones[0];
       const end = l.milestones[l.milestones.length - 1];
-      if (end.act == null || end.act < since) continue;
+      const legDays = legTransitDays(l);
+      if (end.act == null || legDays == null || end.act < since) continue;
       carrier ??= l.partyId;
-      transit.push((end.act - (first.act ?? first.plannedAt)) / (24 * H));
+      transit.push(legDays);
       const lateH = (end.act - end.plannedAt) / H;
       if (lateH > legSla(l).etaDriftH) (late++, (days += lateH / 24));
       const lc = legContract(s, l.seq, cards, loads);

@@ -11,6 +11,7 @@ import { LOC, PARTY } from './ref';
 import { optionStats, type Option, type OptionStats } from './netchange';
 import type { CardState } from './audit';
 import type { LoadState } from './orders';
+import type { FamilyId } from './eventfamily';
 
 const D = 864e5;
 type Moving = Exclude<Mode, 'warehouse'>;
@@ -80,10 +81,11 @@ export interface ClientReport {
   byLane: LaneRow[];
   byCarrier: CarrierRow[];
 }
-const delivered = (s: ShipmentState, clientId: string, from: number, to: number) => s.plan.clientId === clientId && !!s.actualDelivery && s.actualDelivery >= from && s.actualDelivery < to;
+/** `clientId` '' is the whole book: every client's shipments, or a shipper team's own freight (#502) */
+const delivered = (s: ShipmentState, clientId: string, from: number, to: number) => (!clientId || s.plan.clientId === clientId) && !!s.actualDelivery && s.actualDelivery >= from && s.actualDelivery < to;
 const perTkm = (e: Est, tkm: number): Est => (tkm ? { kg: +((e.kg * 1000) / tkm).toFixed(1), lo: +((e.lo * 1000) / tkm).toFixed(1), hi: +((e.hi * 1000) / tkm).toFixed(1) } : { kg: 0, lo: 0, hi: 0 });
 
-/** A client's emissions for the shipments delivered in [from, to), by mode, lane and carrier. */
+/** A client's emissions for the shipments delivered in [from, to), by mode, lane and carrier; '' for the whole book. */
 export function clientReport(ships: Iterable<ShipmentState>, clientId: string, from: number, to: number): ClientReport {
   const total = est();
   const methods = new Set<string>();
@@ -146,6 +148,13 @@ export interface EmissionsTarget {
   byDate: number;
 }
 export type EmissionsTargetEvent = { type: 'EMISSIONS_TARGET_SET'; clientId: string; target: EmissionsTarget | null };
+
+/** Security-pack family of each EmissionsTargetEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const EMISSIONS_TARGET_EVENT_FAMILY: Record<EmissionsTargetEvent['type'], FamilyId> = {
+  EMISSIONS_TARGET_SET: 'terms',
+};
+
 export interface TargetState extends EmissionsTarget {
   clientId: string;
   by: string;

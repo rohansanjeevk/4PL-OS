@@ -23,6 +23,7 @@ import type { OrderState } from './orders';
 import type { Position } from './inventory';
 import type { WhLayout } from './whtwin';
 import { UNITS_PER_LINE } from './whtwin';
+import type { FamilyId } from './eventfamily';
 
 const D = 864e5;
 export const UPPER_MAX_KG = 20;
@@ -165,6 +166,15 @@ export type SlotEvent =
   | { type: 'SLOTS_RECORDED'; site: string; slots: Record<string, string>; sample?: boolean }
   | { type: 'SLOTTING_APPROVED'; site: string; ref: string; moves: Move[] }
   | { type: 'SLOTTING_CLOSED'; site: string; ref: string; outcome: 'done' | 'cancelled' };
+
+/** Security-pack family of each SlotEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const SLOT_EVENT_FAMILY: Record<SlotEvent['type'], FamilyId> = {
+  SLOTS_RECORDED: 'warehouse',
+  SLOTTING_APPROVED: 'warehouse',
+  SLOTTING_CLOSED: 'warehouse',
+};
+
 export interface SlotState {
   current: Map<string, Slotting>; // site -> recorded slotting
   pending: Map<string, { ref: string; moves: Move[]; by: string; at: number }>; // site -> approved, not yet done

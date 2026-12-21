@@ -6,6 +6,7 @@
 // the OS's own (kind, shipment reference, version). Making one records DOCUMENT_GENERATED on the shipment.
 import type { KernelEvent, LegPlan, ShipmentState } from './types';
 import type { OrderLine } from './orders';
+import type { FamilyId } from './eventfamily';
 
 export type MadeKind = 'LR' | 'CHALLAN' | 'SI' | 'PACKING';
 export const MADE_LABEL: Record<MadeKind, string> = { LR: 'Lorry receipt', CHALLAN: 'Delivery challan', SI: 'Shipping instructions', PACKING: 'Packing list' };
@@ -24,6 +25,13 @@ export type DocMakeEvent =
   | { type: 'TEAM_DETAILS_SET'; details: TeamDetails }
   // forShipment: the shipment it was made from (a module event's own shipmentId names its area)
   | { type: 'DOCUMENT_GENERATED'; forShipment: string; kind: MadeKind; version: number; number: string; missing: string[] };
+
+/** Security-pack family of each DocMakeEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const DOC_MAKE_EVENT_FAMILY: Record<DocMakeEvent['type'], FamilyId> = {
+  TEAM_DETAILS_SET: 'billing',
+  DOCUMENT_GENERATED: 'shipments',
+};
 
 export interface MadeDoc {
   kind: MadeKind;

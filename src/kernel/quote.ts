@@ -15,6 +15,7 @@ import { CLIENT, LOC } from './ref';
 import { carrierPerf, modeAverage, DEFAULT_BASIS } from './rfq';
 import { wilson } from './metrics';
 import type { ClientRate } from './billing';
+import type { FamilyId } from './eventfamily';
 
 const D = 864e5;
 export interface QuoteLane {
@@ -57,6 +58,15 @@ export type QuoteEvent =
   | { type: 'QUOTE_SENT'; quoteId: string; version: number; lines: PricedLine[]; margin: number; validTo: number; offer?: import('./portalquote').QuoteOffer }
   // clientId: set for a quote priced from a client's request, so the client's copy learns it was withdrawn
   | { type: 'QUOTE_OUTCOME'; quoteId: string; outcome: 'won' | 'lost' | 'withdrawn'; reason: string; clientId?: string };
+
+/** Security-pack family of each QuoteEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const QUOTE_EVENT_FAMILY: Record<QuoteEvent['type'], FamilyId> = {
+  QUOTE_DRAFTED: 'quotes',
+  QUOTE_SENT: 'quotes',
+  QUOTE_OUTCOME: 'quotes',
+};
+
 type Ev<T extends QuoteEvent['type']> = Extract<KernelEvent, { type: T }>;
 
 export interface QuoteState extends Quote {
