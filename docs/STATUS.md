@@ -29,6 +29,8 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- **Worker egress (2026-12-21)**: servers that use only live events read docs through `liveOnly(collection)` (`server/read/live.ts`). Keep live event documents under ids starting `live_` (`eventDocId`, `workspacePath`), or the worker will not see them. Sandbox `NEWS_SIGNAL` and `NEWS_ATTENTION` documents older than 14 days are deleted by the worker (`NEWS_KEEP_DAYS`), except those behind a reviewed story.
+
 - #501 (Codex): `metrics.tenderHistory` gives per-lane completed leg counts over 12 full UTC months; `rfq.tenderCalendar` selects recorded rate cards ending in 90 days. No events or KernelApi changes.
 
 - **`CARRIER_ACTION_SET` / `CARRIER_ACTION_DONE`** (#498): actions agreed with a carrier at a review, `{ actionId, partyId, text, owner: 'us'|'carrier', dueAt?, quarter: '2026-27 Q3' }` and `{ actionId, partyId, done }`; contributors write them. **`SheetSpec.audience`** gains `'carrier'`: drops `internal` columns but keeps rate columns, and is not stamped for internal use. **`metrics.legTransitDays`** and **`metrics.quantile`** are the one definition of a leg's transit and of a quantile.
@@ -481,6 +483,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next.
 
 - **2026-12-20 · code** – #488: uptime record (Monitor every 10 min, results on the `status-data` branch), status page (`scripts/status-page.mjs`, GitHub Pages job) and page errors (`server/errors`, `kernel/errorreport.ts`, `page_errors`). **Owner/database steps:** apply `20261220120000_page_errors.sql`; `pnpm deploy:worker` (now includes `errors`); set repo variable `PAGE_ERRORS=true`; turn on GitHub Pages with GitHub Actions as source, then set `STATUS_PAGE=true`. Run Monitor by hand with "force failure" once to see the incident path.
+- **2026-12-21 · code** – Supabase egress: the worker reads live documents only (was about 29 MB of sandbox batches a run, 96 runs a day), prunes sandbox GDELT documents after 14 days, and the inbox bell pauses while hidden. Not done: the 29 MB of sandbox data itself is still stored (deleting it was not asked); the shared feed key's `feed_key_docs` function still reads everything, and narrowing it needs a migration.
 - **2026-12-20 · code session** – #498: carrier review pack (kernel/carrierreview.ts, ui/CarrierReview.tsx under the scorecards). Not done: invoice accuracy beyond the scorecard's "no line over contract" (e.g. the share of lines disputed), and sending the pack anywhere (a person hands it over).
 - **2026-12-20 · code** – #414: worker triage notes on new exceptions (`kernel/triage.ts`, `server/worker/run.ts` step 2c, `ui/Triage.tsx` on the exception). Needs `pnpm deploy:worker`. Not done: proposing a step as ready to apply under earned autonomy. Triage steps are resolutions, not paid moves, so nothing is applied; the overrides are recorded for later learning.
 - **2026-12-20 · code** – #456: the ops room plans around a weather warning. Contract: `runTwin` takes an optional last argument `world?: Effect[]`, effects assumed in both futures; `RoomCtx.weather` and `Plan.weather` (`{ id, name, assumes, effects }`) are new optional fields. The worker's plan drafts do not use it yet.

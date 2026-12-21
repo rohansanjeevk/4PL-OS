@@ -473,6 +473,9 @@ daily budget for unattended calls (`WORKER_DAILY_BUDGET_USD`, default $5). Each 
 against the team, with no person (`unattended`). Without a key, or past the budget, the room drafts by its
 rules. Evolution does not run here: a run takes minutes, and an Edge Function stops at 150 seconds.
 
+It downloads only live documents, never the sandbox's simulator data, and deletes the sandbox's GDELT
+matches after 14 days (keeping any a person reviewed), so it stays within the free plan's egress.
+
 Every run writes one row per team to `worker_runs` (admins read their team's). `GET` on the function is an
 open health check (when the last run was, and whether it failed, with no team data), watched by the
 **Monitor** workflow (below).

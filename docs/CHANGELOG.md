@@ -5,6 +5,15 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## Uptime record, status page and errors inside the page (#488, 2026-12-20, code)
 
 The Monitor now checks about every 10 minutes and keeps every result on the `status-data` branch. `scripts/status-page.mjs` builds a static status page from that record and the incident issues: the current state, 90 days per part, availability by month against the 99.9% target with the method stated, and incidents. It publishes to GitHub Pages once `STATUS_PAGE` is `true`. A hand-run "force failure" checks the incident path without counting as downtime. The standalone page reports caught errors to a new `errors` Edge Function, which stores scrubbed, rate-limited rows in `page_errors`, and the Monitor counts them once `PAGE_ERRORS` is `true`. Needs the migration and `pnpm deploy:worker`.
+## Worker reads only live documents; sandbox news pruned after 14 days (2026-12-21, code)
+
+The hosted project went over the free plan's 5.5 GB monthly egress. Each run of the scheduled worker downloaded
+the whole events collection, about 29 MB of JSON, almost all of it sandbox simulator batches it then threw away. It
+now asks only for live event documents (`id` starting `live_`) and live archives (`liveOnly` in `server/read/live.ts`),
+a few KB a run today. The feed's member read uses the same filter. Each run also deletes the sandbox's GDELT signal and
+attention documents older than 14 days, keeping any whose story a person reviewed, and says how many went (`pruned` in
+the worker's reply). The inbox bell no longer polls while its tab is hidden. No migration; needs a worker redeploy.
+
 ## Tender from completed history (#501)
 
 A draft can select lanes from the previous 12 full UTC months of completed legs, with month-by-month counts and editable volumes and units. A person enters special handling and service requirements. The calendar lists recorded rate cards ending within 90 days. Historical averages are a planning aid, not a forecast; sample cards and shipments remain simulated.
