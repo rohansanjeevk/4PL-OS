@@ -1,9 +1,10 @@
 // On the shipment (#152): a delivery link for the driver, made through the Supabase seam for a live shipment's
 // delivery leg, and what the driver sent back (POD_CAPTURED) with the photo and signature from private storage.
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LINK_HOURS, MILESTONE_NOTE, deliveryLegs, driverOf, hoursError, linkBlocked, podCaptures, podUrl, type PodCapture } from '@/kernel/podlink';
 import type { ShipmentState } from '@/kernel/types';
+import { DAMAGE_NOTE_MAX, projectDamage } from '@/kernel/damage';
 import { Btn, cx } from './bits';
 import { abs } from './format';
 
@@ -34,7 +35,51 @@ export function Picture({ path, label }: { path: string; label: string }) {
   );
 }
 
-function Capture({ c }: { c: PodCapture }) {
+/** A person's decision on whether the photo shows damage (#187). Confirmed damage raises a damage exception. */
+function DamageCheck({ s, c }: { s: ShipmentState; c: PodCapture }) {
+  const k = useKernel();
+  const d = useMemo(() => projectDamage(s.events).get(c.captureId), [s.events, c.captureId]);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const decide = async (damaged: boolean) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await k.decideDamage(s.id, c.captureId, damaged, note.trim() || (damaged && d?.damaged ? d.note : ''));
+      setNote('');
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="space-y-1 text-[12px]" data-testid="damage-check">
+      <p className={cx(d?.damaged ? 'text-red' : 'text-muted')}>
+        {!d ? 'Nobody has looked at this photo for damage yet.' : d.damaged ? `Damage confirmed by ${k.nameOf(d.by)} on ${abs(d.at)}${d.note ? `: ${d.note}` : ''}. A damage exception is open.` : `No damage seen, said ${k.nameOf(d.by)} on ${abs(d.at)}.`}
+      </p>
+      {k.canWrite && (
+        <div className="flex flex-wrap items-center gap-2">
+          <input aria-label="What the damage is" className={cx(input, 'min-w-0 flex-1')} maxLength={DAMAGE_NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What you see, if anything (optional)" />
+          <Btn kind={d?.damaged ? 'line' : 'solid'} disabled={busy} onClick={() => void decide(true)}>
+            {d?.damaged ? 'Damage, update the note' : 'Damage seen'}
+          </Btn>
+          <Btn kind="line" disabled={busy || d?.damaged === false} onClick={() => void decide(false)}>
+            No damage
+          </Btn>
+        </div>
+      )}
+      {err && (
+        <p className="text-red" role="alert">
+          {err}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Capture({ c, s }: { c: PodCapture; s: ShipmentState }) {
   return (
     <li className="space-y-1.5" data-testid="pod-capture">
       <div className="text-[12.5px]">
@@ -55,6 +100,7 @@ function Capture({ c }: { c: PodCapture }) {
         <Picture path={c.photo.path} label="Delivery photo" />
         <Picture path={c.signature.path} label="Signature" />
       </div>
+      <DamageCheck s={s} c={c} />
     </li>
   );
 }
@@ -143,7 +189,7 @@ export function DriverPod({ s, live }: { s: ShipmentState; live: boolean }) {
       {caps.length > 0 ? (
         <ul className="mt-2 space-y-3">
           {caps.map((c) => (
-            <Capture key={c.id} c={c} />
+            <Capture key={c.id} c={c} s={s} />
           ))}
         </ul>
       ) : (

@@ -131,6 +131,7 @@ otherwise.
 | Tax beyond India | Billing entities in the EU, the UK and the US beside the Indian one: VAT at the entity's rate, reverse charge with the required wording for a business client in another country, zero rating for international transport, US freight recorded as not taxed with the reason unless an admin sets a state to tax it, and no withholding on carriers paid abroad; rates are admin-set with their source and date, and the sandbox's sample rates and practice clients are labelled as such. India's GST and TDS are unchanged |
 | Accounting export | Approved invoices, credit notes, carrier invoices and payment runs as Tally Prime vouchers, a journal file for any ERP, or QuickBooks Online, Xero and SAP journal layouts you can edit (each balanced, per entity's books), and a payment run as a bank upload file in your bank's column layout; ledger names set once by an admin; nothing is sent, and every file says whether it is simulated |
 | Month-end forecast and accruals | What the month will close at, and freight delivered but not yet invoiced |
+| Claims desk | Loss and damage claims against carriers, with Indian and international number grouping for amounts, evidence and separate notice and filing warnings sorted by the earliest outstanding deadline, including Indian road notice rules and clearly marked filing reminders; filing and notice are recorded separately; damage a person confirms on the driver's photo opens an exception and is listed in the claim's evidence |
 | Claims desk | Loss and damage claims against carriers, with Indian and international number grouping for amounts, evidence and separate notice and filing warnings sorted by the earliest outstanding deadline, including Indian road notice rules and clearly marked filing reminders |
 | Cargo insurance | Practice only: a quote per shipment from a simulated partner, priced on the lane's measured claim record, a policy kept on the shipment, and a damage or shortage claim sent to the insurer with its evidence. No live sale until an IRDAI-licensed partner and the owner's go-ahead |
 | Claims desk | Loss and damage claims against carriers, with Indian and international number grouping for amounts, evidence and separate notice and filing warnings sorted by the earliest outstanding deadline, including Indian road notice rules and clearly marked filing reminders; filing and notice are recorded separately |
@@ -592,6 +593,9 @@ with nothing to install (`pod.html`, the `pod` Edge Function, `server/pod`, issu
   `pod: true`, only through the same rule as carrier tracking. An actual already known is never overwritten,
   and a time in the future or from before the link was made goes to the intake queue for a person. The client
   copy shows the delivery and the proof flag, never the photo, name or location.
+- **Damage** (#187): under each photo, a contributor records "Damage seen" (with a note) or "No damage"
+  (`DAMAGE_DECIDED`, the latest counts). Confirmed damage opens a `DAMAGE` exception, and a damage claim's
+  evidence lists the photos with their decisions. Nothing is judged automatically yet.
 - **One capture per link.** A retry of the same capture returns the stored record and writes nothing; a
   different capture is refused. Uploads never overwrite, and no upload URL is issued once the link is used.
 - **Weak signal:** a capture is kept on the phone until the server has it and sent again when the phone is

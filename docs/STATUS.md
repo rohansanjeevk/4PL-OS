@@ -29,6 +29,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- **`DAMAGE_DECIDED`** (#187): `{ captureId, legSeq, damaged, note? }` on a shipment, written by a contributor through `KernelApi.decideDamage(shipmentId, captureId, damaged, note?)`. The latest decision per capture counts (`kernel/damage.ts`). A new derived rule `DAMAGE` is in `DERIVED_RULES`.
 - #693 (Codex): the custody portal backend test checks nested financial fields and the planted value without matching digits inside timestamps or hashes. No event, provider seam or KernelApi change.
 
 - #560 (agent team): **customs filing through a broker** `kernel/customsfiling.ts`. **New events** (contributor; written with `k.record(…, 'customs', key)`) `CUSTOMS_FILING_PREPARED {filing: {id, brokerId, declaration}}`, `CUSTOMS_FILING_APPROVED {filingId}`, `CUSTOMS_FILING_SENT {filingId, via: 'simulated'|'download', brokerRef?, simulated}` and `CUSTOMS_STATUS {filingId, status: acknowledged|filed|queried|cleared|held, at, message, brokerRef?, simulated}`. `projectFilings` ignores a send before the approval and a status before the send. `prepareDeclaration(ship, docs)` reads consignee, HS codes, value, origin and invoice number from the shipment's documents and refuses when any is missing; system by country (ICEGATE, ACE, ICS2). The `Broker` seam has only `SIM_BROKER` (sandbox). Clearance is staged with `k.stage` as a CUSTOMS_CLEARED candidate for a person to post. Panel: a shipment's Documents tab. No migration.
@@ -578,6 +579,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-20 · code session** – #187 part 1: a person marks damage on a driver photo (`DAMAGE_DECIDED`), which raises a `DAMAGE` exception, and the photos are part of a damage claim's evidence. Still to do (part 2): Claude's damage suggestion (needs images in the worker's `unattendedAsk`, or through `kernel/ai.ts`) and pickup photos (needs a `stage` on `pod_links`/`create_pod_link`, a migration). #187 stays claimed by the code session.
 - **2026-12-22 · artifact** – #699 Academy refresh: 13 lessons for the features merged since 20 Dec, 5 practice cases, 19 glossary terms, tour steps with per-step "Practise it" links, `academynewtest` and `academynew.spec`. Left: continuous re-planning (#696) was not merged when this started, so it has no lesson yet; learned delays and the tariff are taught with questions only (adopting a learned delay needs history the sandbox does not hold).
 - **2026-12-22 · code** – #735: Indian-language carrier messages in the weekly mining run (`tests/program/languages.ts`), leads only. Next: when the first Sunday run lists misses, teach the rule reader Devanagari digits and common Hindi/Hinglish status words.
 - **2026-12-20 · agent team** – #514 cargo insurance, practice only: quote from the lane record, policy, claim pack to the insurer, commission from the statement (shipment drawer; claims desk). No live partner until one is licensed and approved by the owner.
