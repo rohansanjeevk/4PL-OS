@@ -52,6 +52,10 @@ const bookedClaim = projectClaims([opened], new Map([['X', withBooking]])).get('
 ok('section 16 uses actual booking, even if already overdue at handover', bookedClaim.bookingNoticeDue === delivered - 10 * D && bookedClaim.noticeDue === bookedClaim.bookingNoticeDue);
 const contractClaim = projectClaims([{ ...opened, claim: { ...claim, noticeDays: 2, barDays: 30 } } as KernelEvent], new Map([['X', withBooking]])).get('CL1')!;
 ok('contract reminders override while separate booking deadline remains visible', contractClaim.noticeDue === delivered + 2 * D && contractClaim.bookingNoticeDue === bookedClaim.bookingNoticeDue);
+const filedFirst = projectClaims([...evs, opened, step('f-first', delivered + 3 * D, { type: 'CLAIM_FILED', ref: 'F1' })], ships).get('CL1')!;
+ok('filing alone does not invent a carrier notice', filedFirst.status === 'Filed' && filedFirst.noticeAt == null && clockOf(filedFirst, now)?.which === 'notice');
+const noticedAfter = projectClaims([...evs, opened, step('f-first', delivered + 3 * D, { type: 'CLAIM_FILED', ref: 'F1' }), step('n-after', delivered + 4 * D, { type: 'CLAIM_NOTICE_SENT', ref: 'N2' })], ships).get('CL1')!;
+ok('explicit notice after filing is recorded without changing filed status', noticedAfter.status === 'Filed' && noticedAfter.noticeAt === delivered + 4 * D && noticedAfter.noticeRef === 'N2' && clockOf(noticedAfter, now) === null);
 const settled = [...evs, opened, step('n', delivered + 2 * D, { type: 'CLAIM_NOTICE_SENT' }), step('f', delivered + 3 * D, { type: 'CLAIM_FILED', ref: 'C-7' }), step('s', delivered + 6 * D, { type: 'CLAIM_SETTLED', recovered: 36000, ccy: 'INR', note: 'paid' }), step('z', delivered + 7 * D, { type: 'CLAIM_CLOSED', outcome: 'rejected' })];
 const cs = projectClaims(settled, ships);
 c = cs.get('CL1')!;

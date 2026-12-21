@@ -1,5 +1,6 @@
 // Canonical model for the 4PL OS kernel.
 // Everything that happens is an Event. State is a projection of events.
+import type { FamilyId } from './eventfamily';
 
 export type Mode = 'ocean' | 'air' | 'road' | 'warehouse';
 export type Classifier = 'PLN' | 'EST' | 'ACT';
@@ -62,7 +63,8 @@ interface Base {
   ws?: 'live'; // written in the live workspace; absent = sandbox (see work.ts)
 }
 
-export type KernelEvent =
+/** The events defined here rather than in a kernel module; the rest of the log is the per-module unions below. */
+export type CoreEvent =
   | (Base & { type: 'SHIPMENT_CREATED'; plan: ShipmentPlan })
   | (Base & {
       type: 'MILESTONE';
@@ -110,10 +112,20 @@ export type KernelEvent =
       gmailDraftId?: string;
       promptVersion: string;
     })
+  | (Base & {
+      type: 'EXC_RESOLVE';
+      exceptionId: string;
+      reason: ResolutionCode;
+      text?: string;
+    });
+
+export type KernelEvent =
+  | CoreEvent
   | (Base & import('./orders').OrderEvent)
   | (Base & import('./audit').AuditEvent)
   | (Base & import('./surcharges').SurchargeEvent)
   | (Base & import('./weather').WeatherEvent)
+  | (Base & import('./triage').TriageEvent)
   | (Base & import('./evolve').EvolveEvent)
   | (Base & import('./world').WorldEvent)
   | (Base & import('./worldnews').NewsEvent)
@@ -125,6 +137,7 @@ export type KernelEvent =
   | (Base & import('./dnd').DndEvent)
   | (Base & import('./stock').StockEvent)
   | (Base & import('./claims').ClaimEvent)
+  | (Base & import('./marketwall').MarketWallEvent)
   | (Base & import('./chain').ChainEvent)
   | (Base & import('./docs').DocEvent)
   | (Base & import('./client').NoticeEvent)
@@ -148,6 +161,7 @@ export type KernelEvent =
   | (Base & import('./electric').ElectricEvent)
   | (Base & import('./payables').PayEvent)
   | (Base & import('./tds').TdsEvent)
+  | (Base & import('./carrierreview').CarrierActionEvent)
   | (Base & import('./taxmarkets').TaxMarketEvent) // billing entities and tax rates beyond India (#559), admin only
   | (Base & import('./docmake').DocMakeEvent)
   | (Base & import('./cartons').CartonEvent)
@@ -188,12 +202,25 @@ export type KernelEvent =
   | (Base & import('./aipolicy').ClientAiEvent) // AI switched off for a client or every client (#487), admin only
   | (Base & import('./raterequest').RateRequestEvent) // weekly rate requests to transporters by link (#406)
   | (Base & import('./findings').FindingEvent) // container releases and GST supplier statements for the recovery detectors (#567)
-  | (Base & {
-      type: 'EXC_RESOLVE';
-      exceptionId: string;
-      reason: ResolutionCode;
-      text?: string;
-    });
+  | (Base & import('./connectors').ConnectorEvent) // ERP/TMS/WMS connections and their sync log (#550)
+  | (Base & import('./brandreturns').BrandReturnEvent) // returns for e-commerce brands: routing, check-in, held webhook (#518)
+  | (Base & import('./cbam').CbamEvent) // CBAM goods lines and producer emissions answers (#513)
+  | (Base & import('./spot').SpotEvent); // spot capacity pool: offers, bids, awards and limits (#189)
+
+/** Security-pack family of each CoreEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const CORE_EVENT_FAMILY: Record<CoreEvent['type'], FamilyId> = {
+  SHIPMENT_CREATED: 'shipments',
+  MILESTONE: 'shipments',
+  POD_UPLOADED: 'pod',
+  POD_CAPTURED: 'pod',
+  DISRUPTION: 'shipments',
+  EXC_ACK: 'exceptions',
+  EXC_ASSIGN: 'exceptions',
+  EXC_COMMENT: 'exceptions',
+  AI_DRAFT: 'exceptions',
+  EXC_RESOLVE: 'exceptions',
+};
 
 export type DisruptionKind =
   | 'PORT_CONGESTION'

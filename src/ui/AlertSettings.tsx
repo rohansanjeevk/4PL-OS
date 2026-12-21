@@ -137,6 +137,10 @@ function MyAlerts() {
           <input type="checkbox" checked={prefs.plans} onChange={(e) => set({ plans: e.target.checked })} />
           Tell me when the ops room drafts a plan
         </label>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={prefs.radar} onChange={(e) => set({ radar: e.target.checked })} />
+          Tell me when the radar raises warnings (one message per run)
+        </label>
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-muted">Quiet from</span>
           {hourSelect('Quiet from', prefs.quietFrom, (h) => set({ quietFrom: h }))}
@@ -147,7 +151,7 @@ function MyAlerts() {
             <input aria-label="Time zone" className={cx(field, 'w-[160px]')} value={prefs.tz} onChange={(e) => set({ tz: e.target.value })} />
           </label>
         </div>
-        <p className="text-[12px] text-muted">{prefs.plans ? quietText(prefs) : 'No plan alerts for you. The team channel, if set, still gets each plan.'}</p>
+        <p className="text-[12px] text-muted">{prefs.plans || prefs.radar ? quietText(prefs) : 'No alerts for you. The team channel, if set, still gets each plan and warning.'}</p>
         {errors.map((t) => (
           <p key={t} className="text-[12px] text-red">
             {t}

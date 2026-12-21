@@ -24,6 +24,7 @@ import type { StressDef } from './stress';
 import { LEG_ADDED_DELAY, change, legDelayRows, type Cell, type Change } from './metrics';
 import { LOC } from './ref';
 import { evtId } from './ids';
+import type { FamilyId } from './eventfamily';
 
 const H = 36e5;
 /** Legs needed on each side before a learned figure is shown: the same minimum change() needs to call a change real. */
@@ -222,6 +223,14 @@ export type DisruptionDelayEvent =
       verdict: string;
     }
   | { type: 'DISRUPTION_DELAY_RETIRED'; key: string; reason: string };
+
+/** Security-pack family of each DisruptionDelayEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const DISRUPTION_DELAY_EVENT_FAMILY: Record<DisruptionDelayEvent['type'], FamilyId> = {
+  DISRUPTION_DELAY_ADOPTED: 'automation',
+  DISRUPTION_DELAY_RETIRED: 'automation',
+};
+
 export interface AdoptedDelay {
   key: string;
   kind: DisruptionKind;

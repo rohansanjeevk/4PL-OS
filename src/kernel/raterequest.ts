@@ -16,6 +16,7 @@ import type { KernelEvent } from './types';
 import type { MarketFigure, MarketProvider } from './market';
 import { marketRef } from './market';
 import { LOC, PARTY } from './ref';
+import type { FamilyId } from './eventfamily';
 
 const D = 864e5;
 
@@ -50,6 +51,13 @@ export type RateRequestEvent =
   | { type: 'RATE_REQUEST_SET'; request: RateRequest }
   // written by the database from a transporter's link (rate_request_link_answer), or by practice data in the sandbox
   | { type: 'RATE_QUOTE_RECEIVED'; requestId: string; week: string; partyId: string; rates: RateQuoteLine[]; validTo: number; note?: string; via: 'link' | 'sample' };
+
+/** Security-pack family of each RateRequestEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const RATE_REQUEST_EVENT_FAMILY: Record<RateRequestEvent['type'], FamilyId> = {
+  RATE_REQUEST_SET: 'quotes',
+  RATE_QUOTE_RECEIVED: 'quotes',
+};
 
 export const RATE_MIN_INR = 500;
 export const RATE_MAX_INR = 2_000_000;

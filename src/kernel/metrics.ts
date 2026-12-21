@@ -59,6 +59,23 @@ export function transitH(s: ShipmentState): number | null {
   return (s.actualDelivery - Math.min(...acts)) / H;
 }
 
+/** Transit of one delivered leg in days: its first step (actual, or planned when not recorded) to its last actual step.
+ *  Null while the last step has no actual time. The one definition of a leg's transit (#498; network change uses it). */
+export function legTransitDays(l: ShipmentState['legs'][number]): number | null {
+  const first = l.milestones[0];
+  const end = l.milestones[l.milestones.length - 1];
+  if (!first || end?.act == null) return null;
+  return (end.act - (first.act ?? first.plannedAt)) / (24 * H);
+}
+/** The p-th quantile of `xs` by linear interpolation; null when empty. */
+export function quantile(xs: number[], p: number): number | null {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  const i = (s.length - 1) * p;
+  const lo = Math.floor(i);
+  return s[lo] + (s[Math.min(lo + 1, s.length - 1)] - s[lo]) * (i - lo);
+}
+
 export function buildRows(
   f: Filter,
   shipments: Iterable<ShipmentState>,
@@ -500,6 +517,8 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   teamResponse: { name: 'Time to acknowledge and resolve, by person and shift', definition: 'For exceptions that opened in the last 28 days: the hours from opening to being acknowledged, and from opening to being marked resolved, as medians with the 95% range of the median from the order statistics (no range under 6). By person: the person who acknowledged or resolved it. By shift: the shift in which the exception opened. People are listed by shift and name, never ranked, and the figures are for team leads; they are never shown to a client.' },
   teamStaffing: { name: 'People needed on a shift', definition: 'Expected new exceptions a day in the shift divided by the pace: the median number one person resolved in a shift they worked, over the last 28 days, or 12 when fewer than 6 such shifts are on record (an assumption, labelled). An estimate with the same range as the expected volume. The pace is what people did, not what they could do, so a shift that kept up with little work reads as needing fewer people than one that was stretched.' },
   teamRebalance: { name: 'Suggested rebalance', definition: 'For the shift now on: each exception in the team queue, most urgent first, goes to whoever on the shift has the fewest open; then, while one person has 3 or more open than another, the least urgent of theirs moves to the one with fewest. Only a suggestion: nothing is assigned until a team lead presses Assign.' },
+  emissionsDataQuality: { name: 'Emissions data quality', definition: 'For the shipments in an emissions report, the tonne-km of each leg grouped by the kind of factor its estimate used: a carrier-specific figure (primary data), a GLEC default entered by the team (secondary data), or the indicative placeholder with a simulated carrier index. Each kind is shown as its share of all tonne-km. Warehouse legs have no tonne-km and are left out. A count of records, not a rate: no range is shown.' },
+  legTransit: { name: 'Leg transit time', definition: "For one carrier's legs delivered in the period: days from each leg's first step (the actual time, or the planned time when none was recorded) to its last actual step. Shown per lane as the median with the 10th to 90th percentile, the spread a carrier is asked about in a review. Legs still moving are left out." },
   emissionsReport: { name: 'Client emissions report', definition: 'For one client, the shipments delivered in the period, on the structure of ISO 14083: each leg is tonne-km times a well-to-wheel intensity for its mode, plus a handling amount at each port, airport or warehouse. Shown by mode (transport and hub handling apart), by lane and by carrier, with the intensity in g CO2e per tonne-km over the whole chain. Estimates use the current matching carrier figure, then a team-entered GLEC default, then a placeholder mode factor with a simulated carrier index. The sensitivity range scales transport by an assumed spread relative to the mode factor (ocean 8 to 20 over 13, air 500 to 800 over 640, road 62 to 120 over 92). Handling is fixed.' },
   emissionsTarget: { name: 'Emissions target and trend', definition: 'A target cuts a client\'s intensity (g CO2e per tonne-km) by a share of a baseline by a date. The baseline is the client\'s shipments delivered in the 90 days before the target was set (at least 5), worked out then and kept. The path runs in a straight line from the baseline at the end of that period to the goal on the target date. Each month\'s intensity is the month\'s delivered shipments, with its range; a month is on the path when its central estimate is at or under where the path stands at the month\'s end. The factor range moves the month and the baseline together, so it does not decide the comparison. Intensity also moves with the mix of modes and lanes, so one month above or below the path is not by itself a real change.' },
   modalShift: { name: 'What moving to another mode would save', definition: 'For each lane the client used in the period, the other modes running between the same two regions in the network (a country, except that Europe and North America each count as one). Legs before and after are assumed unchanged. A typical shipment is the client\'s median weight on the lane; its CO2e on each option uses the same factors as the report, for the carrier that ran most of the client\'s shipments (or the first carrier on the alternative). Moving a share of the client\'s monthly shipments (the period\'s count scaled to 30 days) saves that many times the difference, with the range from the low end of one option against the high end of the other. Transit time and contract cost are the network-change tool\'s figures from delivered legs in the last 180 days. Emissions are estimated and cost is measured; they are never added together, and cost is internal.' },
@@ -766,4 +785,32 @@ export function recoveryTime(cases: readonly RecoveryLike[], from: number, to: n
   const d = cases.filter((c) => c.status === 'realised' && inWin(c.realisedAt, from, to)).map((c) => (c.realisedAt! - c.raisedAt) / D).sort((a, b) => a - b);
   const med = d.length ? (d.length % 2 ? d[(d.length - 1) / 2] : (d[d.length / 2 - 1] + d[d.length / 2]) / 2) : null;
   return { n: d.length, median: med, range: medianRange(d) };
+}
+
+/** Completed leg counts in the 12 full UTC months before now, for tender planning. */
+export function tenderHistory(ships: Iterable<ShipmentState>, now: number): { key: string; mode: Mode; from: string; to: string; perMonth: number; carriers: string[]; avgWeightKg: number; months: { month: string; legs: number }[] }[] {
+  const date = new Date(now);
+  const end = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1);
+  const start = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - 12, 1);
+  const months = Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - 12 + i, 1)).toISOString().slice(0, 7));
+  const groups = new Map<string, { key: string; mode: Mode; from: string; to: string; n: number; totalWeight: number; weightCount: number; carriers: string[]; counts: number[] }>();
+  const seen = new Set<string>();
+  for (const s of ships) {
+    if (seen.has(s.id)) continue;
+    seen.add(s.id);
+    for (const l of s.legs) {
+      const last = l.milestones[l.milestones.length - 1];
+      const at = last?.act;
+      if (l.mode === 'warehouse' || at == null || !Number.isFinite(at) || at < start || at >= end) continue;
+      const key = `${l.mode}|${l.from}|${l.to}`;
+      const g = groups.get(key) ?? { key, mode: l.mode, from: l.from, to: l.to, n: 0, totalWeight: 0, weightCount: 0, carriers: [] as string[], counts: Array(12).fill(0) };
+      const index = months.indexOf(new Date(at).toISOString().slice(0, 7));
+      if (index < 0) continue;
+      g.counts[index]++; g.n++;
+      if (Number.isFinite(s.plan.weightKg) && s.plan.weightKg > 0) { g.totalWeight += s.plan.weightKg; g.weightCount++; }
+      if (l.partyId && !g.carriers.includes(l.partyId)) g.carriers.push(l.partyId);
+      groups.set(key, g);
+    }
+  }
+  return [...groups.values()].map(g => ({ key: g.key, mode: g.mode, from: g.from, to: g.to, perMonth: Math.round(g.n / 12 * 10) / 10, carriers: g.carriers, avgWeightKg: g.weightCount ? Math.round(g.totalWeight / g.weightCount) : 0, months: months.map((month, i) => ({ month, legs: g.counts[i] })) })).sort((a, b) => b.perMonth - a.perMonth || a.key.localeCompare(b.key));
 }

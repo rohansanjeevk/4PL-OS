@@ -14,6 +14,7 @@ import type { PlanState } from './ops';
 import { LEVER, type LeverKind } from './mitigate';
 import { evtId } from './ids';
 import { wilson } from './metrics';
+import type { FamilyId } from './eventfamily';
 
 const H = 3600_000;
 const D = 864e5;
@@ -66,6 +67,13 @@ export interface PlanReview {
 }
 
 export type ReviewEvent = { type: 'OPS_REVIEWED'; planId: string; review: Pick<PlanReview, 'ref' | 'incidentTitle' | 'decidedAt' | 'delivered' | 'total' | 'expectedLate' | 'actualLate' | 'promisedInr' | 'spentInr' | 'etaErrMedianH'> & { moves: { id: string; sid: string; ref: string; lever: string; verdict: Verdict }[] } };
+
+/** Security-pack family of each ReviewEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const REVIEW_EVENT_FAMILY: Record<ReviewEvent['type'], FamilyId> = {
+  OPS_REVIEWED: 'automation',
+};
+
 type Ev<T extends ReviewEvent['type']> = Extract<KernelEvent, { type: T }>;
 export interface RecordedReview {
   planId: string;

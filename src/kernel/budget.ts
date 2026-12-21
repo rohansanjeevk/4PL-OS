@@ -19,6 +19,7 @@
 import type { AccrualRow } from './audit';
 import type { ShipmentState } from './types';
 import { toRecords } from './sheets';
+import type { FamilyId } from './eventfamily';
 
 export type BudgetScope = 'book' | 'client' | 'lane' | 'mode';
 export const SCOPES: BudgetScope[] = ['book', 'client', 'lane', 'mode'];
@@ -225,3 +226,8 @@ export function forecastRest(figs: Map<string, MonthFigures>, current: string): 
   const level = vals.slice(-3).reduce((a, b) => a + b, 0) / 3;
   return { months: rest, inr: level * rest.length, lo: q(vals, 0.1) * rest.length, hi: q(vals, 0.9) * rest.length, basis: past };
 }
+
+/** Security-pack family of each BudgetEvent (#487, per-module maps). */
+export const BUDGET_EVENT_FAMILY: Record<BudgetEvent['type'], FamilyId> = {
+  FREIGHT_BUDGET_SET: 'terms',
+};

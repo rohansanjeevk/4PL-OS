@@ -235,10 +235,10 @@ interface Fact {
   carrier: string;
   mode: string;
 }
-function statusFacts(x: Ctx, n: number, night: number): Fact[] {
+export function statusFacts(x: Ctx, n: number, night: number): Fact[] {
   const out: Fact[] = [];
   const recent = [...x.ships.values()].filter((s) => s.legs.some((l) => l.milestones.some((mm) => mm.act && x.now - mm.act < 4 * D)));
-  const byMode = (mode: string) => recent.filter((s) => s.legs.some((l) => l.mode === mode));
+  const byMode = (mode: string) => recent.filter((s) => s.legs.some((l) => l.mode === mode && l.milestones.some((mm) => mm.act)));
   const pools = [byMode('ocean'), byMode('road'), byMode('air'), byMode('road')];
   for (let i = 0; i < pools.length && out.length < n; i++) {
     const pool = pools[i];
@@ -261,6 +261,7 @@ const statusSuite: Suite = {
   calls: 3,
   async run(c, x, night) {
     const facts = statusFacts(x, 4, night);
+    if (!facts.length) return { metrics: [], notes: [], skipped: 'no status events in the sample' };
     const reply = await c.text(
       `You help test a logistics control tower with invented data. Write one short status email from a carrier's operations desk for each event below, each in a different real-world style: a terse one-liner, a formal email with a signature, an email with an older message quoted below it, and a message in Indian English shorthand. Each must state the reference number, what happened, where, and the local date and time exactly as given (you may write the date and time in another common format, day first). Do not add other events. Start each with a line "=== EMAIL n ===", no commentary.\n\n` +
         facts.map((f, i) => `${i + 1}. Carrier ${f.carrier}, ${f.mode}, reference ${f.ref}: ${f.label} at ${f.place}, ${local(f.at, LOC[f.locationId]?.tz)} local time`).join('\n'),

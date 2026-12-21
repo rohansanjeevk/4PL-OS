@@ -18,6 +18,7 @@ import { ElectricPlanner } from './ElectricPlanner';
 import { sources } from '@/kernel/sources';
 import { electricDefaults, electricModel, savedElectric, type ElectricPlan } from '@/kernel/electric';
 import { DEFAULT_TRUCK } from '@/kernel/shouldcost';
+import { BrsrExport } from './BrsrExport';
 
 const D = 864e5;
 const range = (e: Est, unit = '') => `${fmtKg(e.lo)} to ${fmtKg(e.hi)}${unit}`;
@@ -183,9 +184,12 @@ export function ClientEmissions({ f, ships }: { f: Filter; ships: Map<string, Sh
 
   if (!clientId || !r)
     return (
-      <div className="border-t border-line bg-bg px-4 py-4 text-[12.5px] text-muted" data-testid="client-emissions">
-        Choose a client in the filter above for their emissions report, a reduction target and what moving freight to another mode would save.
-      </div>
+      <>
+        <div className="border-t border-line bg-bg px-4 py-4 text-[12.5px] text-muted" data-testid="client-emissions">
+          Choose a client in the filter above for their emissions report, a reduction target and what moving freight to another mode would save.
+        </div>
+        <BrsrExport clientId="" ships={list} />
+      </>
     );
   const name = CLIENT[clientId]?.name ?? clientId;
   const status = target ? targetStatus(months, target) : null;
@@ -199,6 +203,7 @@ export function ClientEmissions({ f, ships }: { f: Filter; ships: Map<string, Sh
 
   return (
     <div className="border-t border-line bg-bg" data-testid="client-emissions">
+      <BrsrExport clientId={clientId} ships={list} />
       <div className="px-4 pt-4">
         <h2 className="text-[14px] font-semibold">
           Emissions report for {name}

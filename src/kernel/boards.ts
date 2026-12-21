@@ -7,6 +7,7 @@ import type { ViewSpec } from './evolution';
 import { parseQuestion, retrieve } from './ask';
 import { CLIENT, LOC, PARTY } from './ref';
 import { primaryMode } from './analytics';
+import type { FamilyId } from './eventfamily';
 
 export type PinSource = { kind: 'question'; q: string } | { kind: 'module'; moduleId: string } | { kind: 'query'; ref: string }; // a saved workbench query (#209)
 export type BoardEvent =
@@ -14,6 +15,16 @@ export type BoardEvent =
   | { type: 'BOARD_UNPINNED'; owner: string; pinId: string }
   | { type: 'BOARD_ORDERED'; owner: string; order: string[] }
   | { type: 'BOARD_SHARED'; owner: string; shared: boolean };
+
+/** Security-pack family of each BoardEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const BOARD_EVENT_FAMILY: Record<BoardEvent['type'], FamilyId> = {
+  BOARD_PINNED: 'workspace',
+  BOARD_UNPINNED: 'workspace',
+  BOARD_ORDERED: 'workspace',
+  BOARD_SHARED: 'workspace',
+};
+
 export interface Pin {
   id: string;
   title: string;

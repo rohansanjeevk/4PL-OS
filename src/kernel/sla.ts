@@ -1,5 +1,6 @@
 import { applySensorLimits } from './sensors';
 import type { Mode, Severity } from './types';
+import type { FamilyId } from './eventfamily';
 
 // SLA profiles. Benchmarked/assumed defaults (not contract values) — replace per client.
 // All durations in hours.
@@ -113,6 +114,13 @@ export type SlaEvent =
   | { type: 'SLA_SET'; scope: 'mode'; key: Mode; values: Partial<ModeThresholds> | null }
   | { type: 'SLA_SET'; scope: 'lane'; key: string; values: Partial<ModeThresholds> | null }
   | { type: 'SLA_SET'; scope: 'tier'; key: string; values: Partial<ClientProfile> | null };
+
+/** Security-pack family of each SlaEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const SLA_EVENT_FAMILY: Record<SlaEvent['type'], FamilyId> = {
+  SLA_SET: 'terms',
+};
+
 export interface SlaChange {
   scope: 'mode' | 'tier' | 'lane';
   key: string;
