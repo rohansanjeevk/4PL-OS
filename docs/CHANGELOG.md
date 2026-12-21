@@ -17,6 +17,15 @@ Shipment documents compare packages, gross weight, value, parties, HS codes and 
 
 Settings → Connectors: an admin connects a system's orders or items, checks the field mapping the OS guessed, tries it on sample records and saves it. A sync reads records with the same checks as a spreadsheet import. A record that does not fit is refused with its reason, a repeat sync adds nothing twice, a failed call is retried up to three times, and a connection can be paused. Every sync, test runs included, is logged. The only connector so far is a simulated ERP in the sandbox. Real connectors, with credentials kept on the server, follow in #551 and #552. Needs migration `20261220100000_connections_admin_rule.sql`.
 
+## Spreadsheet headers the importers missed (#649)
+
+The 2026-12-20 format-mining run found the importers mapped only 1,139 of 3,551 synthetic headers (32%) to the
+column each was meant for. The unambiguous misses are now aliases in `SHEET_KINDS`: "Transit Hrs" and "Dwell Hrs"
+on lanes, "SWS Y/N" on the tariff, "OT%", "InvAcc %", "Tender %" and "Total Shipments" on scorecards,
+"Reverse Charge (Y/N)" on clients and carriers, "Facility Type" and "Ctry" on sites, and their kin across the
+market, diesel and weather sheets. Words that can mean more than one column ("RC", "Y/N", "Lane", "Truck",
+"Code") were left alone, and no header name means two fields within one sheet kind (`sheettest`).
+
 ## Golden cases and graders for the AI features (#413, part 1)
 
 Each AI feature (escalations, tender replies, dispute letters, report summaries, briefings, client notice rewrites, Ask) has golden cases: the facts it is given, and what a good answer must and must not contain. Graders in code check any reply for valid JSON and keys, the right classification, references only from the facts, no money in client text, numbers only from the facts, length and required phrases. Each case carries a passing reply and failing ones, so the cases and graders test each other with no model. The CI job that runs them on the real model, and model routing by tier, are next (code session).
