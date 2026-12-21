@@ -334,6 +334,7 @@ Standalone (the product a customer uses): Supabase, with row-level security on e
 | `public.webhook_deliveries` | Webhook deliveries queued and sent | References in the payload | Admins |
 | `public.webhook_attempts` | Each delivery attempt and its answer | – | Admins |
 | `public.webhook_state` | Failure counts per webhook | – | Nobody signed in (server only) |
+| `public.page_errors` | Scrubbed page errors: kind, short message with no numbers or addresses, build and screen; never who or which team | Sender address hash, blanked after an hour, for the rate limit only | Nobody signed in (server only) |
 | `backup.history` | Every prior version of docs, memberships and client_members rows | Everything in those rows | Nobody signed in (schema not served) |
 | `backup.kept_since` | The earliest moment a restore can go back to | – | Nobody signed in (schema not served) |
 

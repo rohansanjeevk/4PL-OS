@@ -161,6 +161,7 @@ export const TABLES: Record<string, TableRow> = {
   'public.webhook_deliveries': { holds: 'Webhook deliveries queued and sent', personal: 'References in the payload', read: 'Admins' },
   'public.webhook_attempts': { holds: 'Each delivery attempt and its answer', personal: '–', read: 'Admins' },
   'public.webhook_state': { holds: 'Failure counts per webhook', personal: '–', read: 'Nobody signed in (server only)' },
+  'public.page_errors': { holds: 'Scrubbed page errors: kind, short message with no numbers or addresses, build and screen; never who or which team', personal: 'Sender address hash, blanked after an hour, for the rate limit only', read: 'Nobody signed in (server only)' },
   'backup.history': { holds: 'Every prior version of docs, memberships and client_members rows', personal: 'Everything in those rows', read: 'Nobody signed in (schema not served)' },
   'backup.kept_since': { holds: 'The earliest moment a restore can go back to', personal: '–', read: 'Nobody signed in (schema not served)' },
 };
