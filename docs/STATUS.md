@@ -550,6 +550,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-22 · code** – #735: Indian-language carrier messages in the weekly mining run (`tests/program/languages.ts`), leads only. Next: when the first Sunday run lists misses, teach the rule reader Devanagari digits and common Hindi/Hinglish status words.
 - **2026-12-22 · code (Mac database session)** – feed keys read live documents only (`20261222000000_feed_key_live_docs`). Applied to hosted after the twelve migrations from `20261220010000` to `20261221170000`; feed, pod and act redeployed for `liveOnly`.
 - **2026-12-20 · agent team** – #560 customs filing through a broker: declaration from the documents, approval before sending, simulated broker in the sandbox (download for a broker in live), statuses as events, clearance staged as a milestone. No migration.
 - **2026-12-20 · code session** – #412: acting MCP tools (acknowledge, assign, comment on an exception; propose an ops plan by the rules, ordering alone only within limits). Left for later: drafting tenders, disputes and client notices, and staging intake through the connector, and Claude in the plan tool (it runs by rules so no budget is spent).
