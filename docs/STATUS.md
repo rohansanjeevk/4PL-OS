@@ -29,6 +29,8 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #513 (Muse, first slice): new events `CBAM_LINE_SET {lineId, line|null}` and `CBAM_ANSWER_SET {answerId, answer|null}` (contributor-written, area `_cbam`, family `reference`; security pack regenerated). `kernel/cbam.ts` projects them and assembles a per-importer calendar quarter/year pack (`buildCbamPack`, CSV and Markdown exports); Analytics → CBAM pack is the screen. Embedded production emissions only, never transport; defaults marked and subtotalled apart from actuals; verified only with verifier and date, never for a default; uncovered lines are gaps, not zeros. Still open on #513: collecting producer answers by link (needs a database function and public page, code session) and reading CN codes off shipment documents. No migration, no KernelApi change.
+
 - #666 (Codex): `readDocument` records `statusBlocked` even when a status was also parsed; `candidatesOf` no longer proposes a POD delivery when that guard is set. No new event, provider or KernelApi change. This is a conservative rule and conflicting text needs human review.
 
 - #663 (Codex): `docs.checkFields` now validates HS codes and complete currency/amount pairs against their evidence; unsupported fields are dropped. The rule reader also leaves a bare dollar amount unread. `normValue` and `parseValue` still export from `docs.ts`, with their implementations in `docEvidence.ts`. No new event, seam or KernelApi change.

@@ -2,6 +2,16 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## CBAM data pack for exporters to the EU (#513, first slice)
+
+Analytics → CBAM pack: a goods line per export shipment (CN code, quantity, country of origin, producing
+installation, source), the installation's emissions answer kept as an event with its method, period and
+source, and a pack per EU importer for a calendar quarter or year, downloadable as CSV or Markdown.
+Embedded emissions are production emissions only; no transport figure is included. Default values stay
+marked and are subtotalled apart from actuals, nothing is shown as verified unless the answer records who
+verified it and when (a default can never be verified), and a line with no covering answer is a named gap,
+not a zero. Answers are typed in from what the producer sent; collecting them by link is the next slice.
+
 ## Do not turn blocked document text into a delivery (#666)
 
 A proof-of-delivery document that contains a recognised instruction to fabricate a milestone, or an explicit conflicting non-delivery, no longer creates a delivery candidate just because a dated field was read. Ordinary dated proofs of delivery still produce a candidate for review. The generated after-merge test was not rerun locally; this fixes a reproducible guard bypass, not a guarantee against all instruction variants.
