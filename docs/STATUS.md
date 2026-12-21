@@ -56,6 +56,13 @@ Code session: #7 first, then #42 (preview deployments), then number order.
   Shell rail/header/palette and shipment/exception rows are memoised. No new event type, seam or
   migration. Slices 3-6 of #675 follow in sequence.
 
+- **#675 slice 5 (Muse): transitions + deferred filters + list caps.** Shell selection runs in
+  `useTransition` (main dims, `aria-busy`); route changes urgent (a transition keeps the old screen
+  mounted — broke gaps.spec); typing (Shipments filter text, Palette search) uses
+  `useDeferredValue`, discrete filters/tabs apply at once (deferred tabs left stale rows); Shipments first draw 100 rows (was 500, +400 per show-more),
+  Exceptions capped at 100 + show-more with the selection always shown (Shipments cursor/selection
+  likewise); Palette Enter during deferred lag queues instead of dropping. Slice 6 (bundle) follows.
+
 - **#675 slice 4 (Muse): heavy projections in a worker pool.** `useWorkerProjection` in `kernel.tsx`
   wraps exceptions, audit+accruals and scorecards: synchronous seed, and synchronous always below 400
   shipments or with no Worker (tests/artifact fallback); above that, stale-while-revalidate through
