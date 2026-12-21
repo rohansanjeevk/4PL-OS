@@ -43,7 +43,7 @@ test('lanes map: lanes and sites on a bundled basemap, with no outside request',
   await expect(page.getByTestId('lanemap-note')).toContainText('Simulated');
   await expect(page.getByTestId('lanemap-note')).toContainText('no map service is contacted');
   // the site labels are page elements, not map text (which would need a font file)
-  await expect(map.locator('.maplibregl-marker').first()).toBeVisible();
+  await expect(map.locator('[data-testid="map-labels"] [data-kind="site"]').first()).toBeVisible();
 
   // pick a lane: the map moves to it and settles again
   await page.getByRole('table', { name: 'Lanes' }).locator('tbody tr').first().click();
