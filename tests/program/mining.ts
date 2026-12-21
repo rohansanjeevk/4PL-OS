@@ -4,9 +4,12 @@
 //    (mine.ts), and the OS's header guess is scored against what each header was meant to be.
 // 2. With what is left, the existing "messier shipping documents" suite runs again on other documents, so fields the
 //    document reader loses in other layouts are listed too.
-// 3. Writes tests/program/out/mining.json and issue.md; the workflow files issue.md when anything was missed.
+// 3. Carrier status messages in Indian languages (languages.ts, #735): up to TP_LANG requests, scored on the rule
+//    reader as leads.
+// 4. Writes tests/program/out/mining.json and issue.md; the workflow files issue.md when anything was missed.
 //
 //   TP_BUDGET=200   most OpenRouter requests this run (300 at most; cut to the testing jobs' daily share, budget.ts)
+//   TP_LANG=12      of those, most for the Indian-language messages (40 at most)
 //   TP_MODEL=<id>   model to ask first          TP_MINUTES=240   stop starting requests after this long
 //
 // Everything sent is invented: sheet field names, and documents from the synthetic business (Meridian Chain Partners).
@@ -15,6 +18,7 @@ import { buildSynth4pl } from '../synth/synth4pl';
 import { context, runSuites } from './aisuites';
 import { openRouter, modelsUsed } from './openrouter';
 import { shareFor } from './budget';
+import { languagesMarkdown, runLanguages, type LanguageResult } from './languages';
 import { KINDS, STYLES, headerPrompt, miningMarkdown, parseVariants, scoreVariant, tally, type Finding } from './mine';
 
 const env = (k: string, d: string) => (process.env[k] ?? '').trim() || d;
@@ -77,10 +81,18 @@ outer: for (let r = 0; r < rounds; r++) {
   }
 }
 
-// 2. documents in other layouts, with what is left (at most 20 more requests)
-const docs: string[] = [];
 const synth = buildSynth4pl({ seed: 100_000 + (week % 50_000) * 10, now: Math.floor(Date.now() / 3600_000) * 3600_000, scale: 0.5 });
 const ctx = context(synth);
+
+// 2. carrier status messages in Indian languages, before the documents so they always get their share
+let languages: LanguageResult[] = [];
+const langBudget = int('TP_LANG', 12, 0, 40);
+if (langBudget > 0 && client.left() >= 1 && !client.stopped() && Date.now() < deadline) languages = await runLanguages(client, ctx, week * 11, langBudget, deadline);
+const langMd = languagesMarkdown(languages);
+const langMissed = languages.some((l) => l.misses.length);
+
+// 3. documents in other layouts, with what is left (at most 20 more requests)
+const docs: string[] = [];
 const lost: Record<string, number> = {};
 let docRuns = 0;
 for (let i = 0; i < 20 && client.left() >= 1 && !client.stopped() && Date.now() < deadline; i++) {
@@ -98,7 +110,7 @@ for (let i = 0; i < 20 && client.left() >= 1 && !client.stopped() && Date.now() 
 if (docRuns) docs.push(Object.keys(lost).length ? `In ${docRuns} rewrites of three documents each, the reader lost: ${Object.entries(lost).sort((a, b) => b[1] - a[1]).map(([f, c]) => `${f} ${c}×`).join(', ')}.` : `In ${docRuns} rewrites of three documents each, no field was lost.`);
 
 const tallies = tally(findings);
-const md = miningMarkdown({ date, runUrl, rows, headers, right, tallies, docs, used: client.used(), budget: share.budget, note: share.note });
+const md = miningMarkdown({ date, runUrl, rows, headers, right, tallies, docs, languages: langMd, used: client.used(), budget: share.budget, note: share.note });
 summary(`### Format mining\n\n${md}`);
 console.log(`\n${rows} header rows, ${right} of ${headers} headers mapped right, ${findings.length} findings; ${client.used()} requests${client.stopped() ? ` (stopped: ${client.stopped()})` : ''}.`);
 finish(
@@ -115,6 +127,7 @@ finish(
     right,
     findings,
     docs,
+    languages,
   },
-  findings.length || Object.keys(lost).length ? md : undefined,
+  findings.length || Object.keys(lost).length || langMissed ? md : undefined,
 );
