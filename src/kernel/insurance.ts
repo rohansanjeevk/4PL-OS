@@ -17,6 +17,7 @@ import type { ClaimState, Evidence } from './claims';
 import { wilson } from './metrics';
 import { hash } from './ids';
 import { LOC } from './ref';
+import type { FamilyId } from './eventfamily';
 
 const D = 864e5;
 export type GoodsType = 'general' | 'electronics' | 'pharma' | 'perishable' | 'machinery' | 'fragile';
@@ -214,3 +215,11 @@ export function commissionEvent(canSimulate: boolean, policies: Policy[], now: n
   return { type: 'INSURANCE_COMMISSION_RECORDED', statementRef: st.ref, partner: SIM_PARTNER.name, lines: st.lines, simulated: true };
 }
 export const laneText = (r: Pick<QuoteRequest, 'from' | 'to' | 'mode'>) => `${LOC[r.from]?.name ?? r.from} → ${LOC[r.to]?.name ?? r.to} by ${r.mode}`;
+
+/** Security-pack family of each InsuranceEvent (#487, per-module maps). */
+export const INSURANCE_EVENT_FAMILY: Record<InsuranceEvent['type'], FamilyId> = {
+  INSURANCE_QUOTED: 'claims',
+  INSURANCE_BOUND: 'claims',
+  INSURANCE_CLAIM_SENT: 'claims',
+  INSURANCE_COMMISSION_RECORDED: 'claims',
+};

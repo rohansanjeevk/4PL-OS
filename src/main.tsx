@@ -6,5 +6,8 @@ document.head.appendChild(font)
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
+import { installErrorReport } from './kernel/errorreport'
+
+installErrorReport() // standalone with a backend only: counts errors inside the page for the uptime record (#488)
 
 createRoot(document.getElementById('root')!).render(<App />)

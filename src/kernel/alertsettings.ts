@@ -17,17 +17,19 @@ export interface ChannelStatus {
 export interface NotifyPrefs {
   /** tell me when the ops room drafts a plan */
   plans: boolean;
+  /** tell me when the worker raises radar warnings (one digest per run) */
+  radar: boolean;
   /** quiet hours in the person's own time zone, whole hours 0 to 23; both null for none */
   quietFrom: number | null;
   quietTo: number | null;
   tz: string;
 }
-export const DEFAULT_PREFS: NotifyPrefs = { plans: true, quietFrom: null, quietTo: null, tz: 'Asia/Kolkata' };
+export const DEFAULT_PREFS: NotifyPrefs = { plans: true, radar: true, quietFrom: null, quietTo: null, tz: 'Asia/Kolkata' };
 
 export interface MyAlert {
   /** the notification row's id (#378) */
   id: string;
-  /** what it is about; 'plan' is an ops plan drafted by the worker, and `ref` is the plan id */
+  /** what it is about; 'plan' is an ops plan drafted by the worker (`ref` the plan id), 'radar' a warning digest */
   kind: string;
   ref: string;
   subject: string;

@@ -8,6 +8,7 @@
 // after the last seal are reported as not yet covered. When a backend can anchor seals (#8), the latest
 // seal stops being the weak point: on the shared store, removing the newest seal cannot be detected.
 import type { KernelEvent } from './types';
+import type { FamilyId } from './eventfamily';
 
 /** The same JSON for the same event, whatever order its keys were written in. */
 export function canon(v: unknown): string {
@@ -56,6 +57,13 @@ export interface Seal {
   prevSeal: string | null; // the head of the seal before this one
 }
 export type ChainEvent = { type: 'CHAIN_SEALED'; seal: Seal };
+
+/** Security-pack family of each ChainEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const CHAIN_EVENT_FAMILY: Record<ChainEvent['type'], FamilyId> = {
+  CHAIN_SEALED: 'integrity',
+};
+
 /**
  * Events recorded in the last few minutes are left for the next seal: a feed or the simulator can deliver
  * an event a little after the time it carries, and sealing it too early would later read as back-dating.
