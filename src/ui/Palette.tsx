@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useKernelActions, useKernelData } from '@/kernel/kernel';
 import { useUi, type Route } from './Shell';
 import { CLIENT, LOC, PARTY } from '@/kernel/ref';
@@ -21,12 +21,13 @@ export const Palette = memo(function Palette({ onClose, onAsk, onMeaning }: { on
   const actions = useKernelActions();
   const ui = useUi();
   const [q, setQ] = useState('');
+  const deferredQ = useDeferredValue(q); // typing stays instant; the fleet search follows (#675 slice 5)
   const [i, setI] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.focus(), []);
 
   const items = useMemo(() => {
-    const t = q.trim().toLowerCase();
+    const t = deferredQ.trim().toLowerCase();
     const nav: [Route, string][] = [
       ['tower', 'Go to Tower'],
       ['shipments', 'Go to Shipments'],
@@ -69,12 +70,12 @@ export const Palette = memo(function Palette({ onClose, onAsk, onMeaning }: { on
       }
     }
     const c = t ? cmds.filter((x) => x.label.toLowerCase().includes(t)) : cmds;
-    const question = q.trim().endsWith('?') || q.trim().split(/\s+/).length >= 3;
-    const ask: Item[] = onAsk ? [{ id: 'ask', group: 'Ask the OS', label: t ? `Ask: “${q.trim()}”` : 'Ask a question about your shipments', run: () => onAsk(q.trim()) }] : [];
+    const question = deferredQ.trim().endsWith('?') || deferredQ.trim().split(/\s+/).length >= 3;
+    const ask: Item[] = onAsk ? [{ id: 'ask', group: 'Ask the OS', label: t ? `Ask: “${deferredQ.trim()}”` : 'Ask a question about your shipments', run: () => onAsk(deferredQ.trim()) }] : [];
     // search by meaning (#315): shipments, exceptions and past cases, by what the words mean
-    const seek: Item[] = onMeaning ? [{ id: 'meaning', group: 'Search by meaning', label: t ? `Search by meaning: “${q.trim()}”` : 'Search shipments, exceptions and past cases by meaning', run: () => onMeaning(q.trim()) }] : [];
+    const seek: Item[] = onMeaning ? [{ id: 'meaning', group: 'Search by meaning', label: t ? `Search by meaning: “${deferredQ.trim()}”` : 'Search shipments, exceptions and past cases by meaning', run: () => onMeaning(deferredQ.trim()) }] : [];
     return question ? [...ask, ...seek, ...ships, ...c] : [...ships, ...c, ...ask, ...seek];
-  }, [q, k.list, k.canWrite, k.autoSim, actions, ui, onAsk, onMeaning]);
+  }, [deferredQ, k.list, k.canWrite, k.autoSim, actions, ui, onAsk, onMeaning]);
 
   useEffect(() => setI(0), [q]);
   const go = (it?: Item) => {

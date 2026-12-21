@@ -1,5 +1,5 @@
 import { SavedViews } from './SavedViews';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, ModeIcon, Sev, Status } from './bits';
@@ -17,8 +17,11 @@ export function Shipments() {
   const ui = useUi();
   const f = ui.shipFilter;
   const set = (patch: Partial<typeof f>) => ui.setShipFilter({ ...f, ...patch });
-  // rendering thousands of rows at once is what made this screen slow at scale (#100): draw 500, then more on request
-  const [limit, setLimit] = useState(500);
+  // rendering thousands of rows at once is what made this screen slow at scale (#100, #675 slice 5):
+  // draw 100, then more on request. The filter the rows use is deferred, so typing stays instant
+  // while the fleet re-filters behind it.
+  const [limit, setLimit] = useState(100);
+  const deferredF = useDeferredValue(f);
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'predicted', dir: 1 });
   const [cursor, setCursor] = useState(0);
   const bodyRef = useRef<HTMLTableSectionElement>(null);
@@ -34,6 +37,7 @@ export function Shipments() {
   }, [k.exceptions]);
 
   const rows = useMemo(() => {
+    const f = deferredF;
     const q = (f.q ?? '').trim().toLowerCase();
     const only = f.ids ? new Set(f.ids.split(',')) : null; // a set handed over from Analytics
     let r = k.list.filter((s) => {
@@ -76,7 +80,7 @@ export function Shipments() {
       return (A < B ? -1 : A > B ? 1 : 0) * sort.dir;
     });
     return r;
-  }, [k.list, f, sort, excBy]);
+  }, [k.list, deferredF, sort, excBy]);
 
   const select = ui.select;
   const onRow = useCallback(
@@ -105,7 +109,7 @@ export function Shipments() {
   }, [cursor]);
 
   const th = (key: SortKey, label: string, cls = '') => (
-    <th className={cx('sticky top-0 z-10 cursor-pointer select-none whitespace-nowrap border-b border-line bg-panel px-2 py-1.5 text-left text-[11.5px] font-medium text-muted hover:text-ink', cls)} onClick={() => setSort((s) => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : 1 }))} aria-sort={sort.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
+    <th className={cx('sticky top-0 z-10 cursor-pointer select-none whitespace-nowrap border-b border-line bg-panel px-2 py-1.5 text-left text-[11.5px] font-medium text-muted hover:text-ink', cls)} onClick={() => startTransition(() => setSort((s) => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : 1 })))} aria-sort={sort.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
       {label}
       {sort.key === key ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''}
     </th>
@@ -203,8 +207,8 @@ export function Shipments() {
               <tr>
                 <td colSpan={20} className="px-3 py-2 text-[12.5px] text-muted">
                   Showing {limit.toLocaleString('en-IN')} of {rows.length.toLocaleString('en-IN')}.{' '}
-                  <button className="text-ink underline" onClick={() => setLimit((l) => l + 1000)}>
-                    Show {Math.min(1000, rows.length - limit).toLocaleString('en-IN')} more
+                  <button className="text-ink underline" onClick={() => startTransition(() => setLimit((l) => l + 400))}>
+                    Show {Math.min(400, rows.length - limit).toLocaleString('en-IN')} more
                   </button>{' '}
                   or narrow the filters.
                 </td>
@@ -220,7 +224,7 @@ export function Shipments() {
 
 /** One shipment row. Memoised on the shipment object itself (stable between projection folds,
  *  #675) and the few primitives it shows, so moving the cursor or selecting a shipment redraws
- *  the rows that changed, not all 500. The clock still reaches it: "last update" keeps ticking. */
+ *  the rows that changed, not all of them. The clock still reaches it: "last update" keeps ticking. */
 const ShipmentRow = memo(function ShipmentRow({
   s,
   i,
