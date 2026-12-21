@@ -54,6 +54,8 @@ export const Recoveries = on(() => import('./Recoveries'), 'Recoveries');
 
 // Network → Supplier risk (#419): the supplier map beyond tier 1 and what a disruption puts at risk
 export const SupplierRisk = on(() => import('./SupplierRisk'), 'SupplierRisk');
+// Network → Risk & resilience (#723): register, playbooks, TTR/TTS stress tests
+export const RiskResilience = on(() => import('./RiskResilience'), 'RiskResilience');
 // Sim & data → Data sharing (#545): consent per use and the preview of what would be shared
 export const DataSharing = on(() => import('./DataSharing'), 'DataSharing');
 // Sim & data → Security and privacy (#487): the security pack and AI off per client

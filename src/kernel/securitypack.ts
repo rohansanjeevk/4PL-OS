@@ -110,6 +110,7 @@ import { INSURANCE_EVENT_FAMILY } from './insurance';
 import { CUSTOMS_FILING_EVENT_FAMILY } from './customsfiling';
 import { PORTAL_QUESTION_EVENT_FAMILY } from './portalask';
 import { REPLAN_EVENT_FAMILY } from './replan';
+import { RISK_EVENT_FAMILY } from './risk';
 
 export type { FamilyId } from './eventfamily';
 export type EventType = KernelEvent['type'];
@@ -236,6 +237,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...INSURANCE_EVENT_FAMILY,
   ...CUSTOMS_FILING_EVENT_FAMILY,
   ...REPLAN_EVENT_FAMILY,
+  ...RISK_EVENT_FAMILY,
 };
 
 export const EVENT_TYPES = Object.keys(EVENT_FAMILY) as EventType[];
