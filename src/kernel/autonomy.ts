@@ -14,12 +14,20 @@ import type { RecordedReview } from './review';
 import type { Acceptance } from './overrides';
 import { LEVER, type LeverKind } from './mitigate';
 import { wilson } from './metrics';
+import type { FamilyId } from './eventfamily';
 
 export const MIN_APPROVALS = 8;
 export const MIN_OUTCOMES = 5;
 export const DEFAULT_BARS = { approve: 0.7, outcome: 0.6 };
 export type Bars = typeof DEFAULT_BARS;
 export type AutonomyEvent = { type: 'AUTONOMY_BARS_SET'; approve: number; outcome: number };
+
+/** Security-pack family of each AutonomyEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const AUTONOMY_EVENT_FAMILY: Record<AutonomyEvent['type'], FamilyId> = {
+  AUTONOMY_BARS_SET: 'automation',
+};
+
 export function projectBars(events: KernelEvent[]): Bars & { by?: string; at?: number } {
   let b: Bars & { by?: string; at?: number } = { ...DEFAULT_BARS };
   for (const e of events)

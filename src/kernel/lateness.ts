@@ -14,9 +14,17 @@
 import type { ShipmentState } from './types';
 import { CLIENT, LOC } from './ref';
 import { linesOf } from './stock';
+import type { FamilyId } from './eventfamily';
 
 const D = 864e5;
 export type LatenessEvent = { type: 'LATENESS_SET'; scope: 'client' | 'site'; key: string; values: LatenessValues | null };
+
+/** Security-pack family of each LatenessEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const LATENESS_EVENT_FAMILY: Record<LatenessEvent['type'], FamilyId> = {
+  LATENESS_SET: 'terms',
+};
+
 export interface LatenessValues {
   perDay?: number; // client: INR per day late
   perLate?: number; // client: INR once per late shipment

@@ -14,6 +14,7 @@ import type { KernelEvent } from './types';
 import type { Row } from './metrics';
 import { DIMENSION, MEASURE } from './metrics';
 import { forecast, weekOf, type Forecast } from './mforecast';
+import type { FamilyId } from './eventfamily';
 
 export const HORIZON_W = 4;
 export type TargetDim = 'all' | 'client' | 'lane' | 'carrier';
@@ -27,6 +28,15 @@ export type MTargetEvent =
   | { type: 'MEASURE_TARGET_SET'; target: MTarget }
   | { type: 'MEASURE_TARGET_REMOVED'; measure: string; dim: TargetDim; key: string }
   | { type: 'TARGET_AT_RISK'; measure: string; dim: TargetDim; key: string; week: number; target: number; mid: number; lo: number; hi: number };
+
+/** Security-pack family of each MTargetEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const M_TARGET_EVENT_FAMILY: Record<MTargetEvent['type'], FamilyId> = {
+  MEASURE_TARGET_SET: 'terms',
+  MEASURE_TARGET_REMOVED: 'terms',
+  TARGET_AT_RISK: 'exceptions',
+};
+
 export const tKey = (t: { measure: string; dim: TargetDim; key: string }) => `${t.measure}|${t.dim}|${t.key}`;
 
 type Ev<T extends MTargetEvent['type']> = Extract<KernelEvent, { type: T }>;

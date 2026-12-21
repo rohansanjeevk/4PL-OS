@@ -15,6 +15,7 @@ import type { Effect } from './twin';
 import type { Location, Party } from './ref';
 import type { Lane } from './lanes';
 import { wilson } from './metrics';
+import type { FamilyId } from './eventfamily';
 
 const H = 36e5;
 const DAY = 24 * H;
@@ -100,6 +101,15 @@ export type NewsEvent =
   | { type: 'NEWS_ATTENTION'; scanTo: number; days: AttentionDay[] }
   /** a person's decision on a story (#538): confirmed (and so a twin scenario, with its delay assumption) or dismissed */
   | { type: 'NEWS_STORY_REVIEWED'; review: NewsReview };
+
+/** Security-pack family of each NewsEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const NEWS_EVENT_FAMILY: Record<NewsEvent['type'], FamilyId> = {
+  NEWS_SCAN: 'radar',
+  NEWS_SIGNAL: 'radar',
+  NEWS_ATTENTION: 'radar',
+  NEWS_STORY_REVIEWED: 'radar',
+};
 
 export const NEWS_AGG = '_news';
 

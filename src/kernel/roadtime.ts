@@ -17,6 +17,7 @@
 //
 // Pure and plain-data, so it runs in the trip planner's background worker.
 import { CLASS_NAMES } from './roads';
+import type { FamilyId } from './eventfamily';
 
 export type RoadClass = (typeof CLASS_NAMES)[number];
 export type ByClass = Partial<Record<RoadClass | 'estimated', number>>;
@@ -58,6 +59,13 @@ export interface NoEntry {
   sample?: boolean;
 }
 export type RoadTimeEvent = { type: 'ROAD_TIMING_SET'; timing: RoadTiming } | { type: 'NO_ENTRY_SET'; window: NoEntry; removed?: boolean };
+
+/** Security-pack family of each RoadTimeEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const ROAD_TIME_EVENT_FAMILY: Record<RoadTimeEvent['type'], FamilyId> = {
+  ROAD_TIMING_SET: 'reference',
+  NO_ENTRY_SET: 'reference',
+};
 
 const num = (x: unknown, lo: number, hi: number) => typeof x === 'number' && Number.isFinite(x) && x >= lo && x <= hi;
 const hhmm = (s: unknown) => typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);

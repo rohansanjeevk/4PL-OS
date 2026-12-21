@@ -26,6 +26,7 @@ import type { DutyRate, DutyTable } from './landed';
 import type { RowError, SheetMapping } from './sheets';
 import { missingFields, sheetDate, toRecords } from './sheets';
 import { hash } from './ids';
+import type { FamilyId } from './eventfamily';
 
 export interface TariffLine {
   code: string; // digits only: 8, or a 4 or 6 digit heading with its own rate
@@ -51,6 +52,14 @@ export type TariffEvent =
   | { type: 'TARIFF_IMPORTED'; tariffId: string; asOf: number; provenance: string; part: number; parts: number; lines: TariffLine[]; via: string; sample?: boolean }
   | { type: 'TARIFF_EXEMPTION_SET'; exemption: Exemption; removed?: boolean }
   | { type: 'DUTY_EXEMPTION_CLAIMED'; shipment: string; exemptionId: string; claimed: boolean; note?: string };
+
+/** Security-pack family of each TariffEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const TARIFF_EVENT_FAMILY: Record<TariffEvent['type'], FamilyId> = {
+  TARIFF_IMPORTED: 'reference',
+  TARIFF_EXEMPTION_SET: 'reference',
+  DUTY_EXEMPTION_CLAIMED: 'reference',
+};
 
 export interface TariffSchedule {
   id: string;

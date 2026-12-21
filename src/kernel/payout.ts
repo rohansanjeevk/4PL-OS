@@ -11,6 +11,7 @@
 import type { AcctSettings, PayeeLine, RunForExport, Voucher } from './acctexport';
 import { credits, debits, IFSC_RE, ACCOUNT_RE } from './acctexport';
 import { hash } from './ids';
+import type { FamilyId } from './eventfamily';
 
 export const PAIN_FORMAT = 'pain.001.001.03';
 export type PayoutEvent =
@@ -149,3 +150,10 @@ export const SIM_LEDGER = 'Simulated accounting system';
 export const simPostReference = (runId: string, vouchers: Voucher[]) => `SIM-JV-${hash(`${runId}:${vouchers.map((v) => v.number).join(',')}`).slice(0, 8).toUpperCase()}`;
 export const simBankReference = (msgId: string) => `SIMBANK-${hash(`bank:${msgId}`).slice(0, 10).toUpperCase()}`;
 export const payoutKey = (runId: string, step: 'posted' | 'instructed' | 'confirmed') => `${runId}:${step}`;
+
+/** Security-pack family of each PayoutEvent (#487, per-module maps). */
+export const PAYOUT_EVENT_FAMILY: Record<PayoutEvent['type'], FamilyId> = {
+  PAYOUT_CONFIRMED: 'billing',
+  PAYOUT_INSTRUCTED: 'billing',
+  RUN_POSTED: 'billing',
+};

@@ -26,6 +26,7 @@
 //               in the nearest fifth of locations), and a change in volume
 import type { KernelEvent } from './types';
 import type { Position } from './inventory';
+import type { FamilyId } from './eventfamily';
 
 const H = 60; // minutes in an hour
 export const RUNS = 30;
@@ -71,6 +72,13 @@ export type WhEvent =
   | { type: 'WH_SETUP_SET'; setup: WhSetup; sample?: boolean }
   /** one unit done at a step at a site, scanned by the event's actor at `at` (epoch ms); one scan, one unit */
   | { type: 'WH_SCAN'; site: string; step: Step; at: number; sample?: boolean };
+
+/** Security-pack family of each WhEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const WH_EVENT_FAMILY: Record<WhEvent['type'], FamilyId> = {
+  WH_SETUP_SET: 'warehouse',
+  WH_SCAN: 'warehouse',
+};
 
 export const TYPICAL_PACE: WhPace = { receive: 3, putaway: 2, pick: 0.6, pack: 2.5, load: 2.5, driveMpm: 120, walkMpm: 60, linesPerTrip: 8 };
 /** A gap between one person's scans longer than this many minutes is a break, not handling time, and is ignored. */
