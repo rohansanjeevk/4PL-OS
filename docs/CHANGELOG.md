@@ -2,6 +2,10 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+
+## Cargo insurance per shipment, practice only (#514)
+
+A shipment can get a cargo insurance quote from a partner, priced on the goods, the mode and the lane's measured record: the share of delivered shipments on the lane with a damage or shortage claim, taken at the top of its range and stated with the price. The shipper accepts on the partner's page, and the policy number, cover and premium are kept on the shipment. A damage or shortage claim from the claims desk is sent to the insurer with the evidence the log holds. Commission is recorded from the partner's statement only and is internal. Selling insurance needs an IRDAI-licensed partner and the owner's go-ahead, so only a simulated partner exists, in the sandbox. The live workspace says there is no partner and refuses every insurance step.
 ## Landed cost comparison before an order (#499)
 
 - Orders → Compare landed cost: two to five options for one item (supplier, lane from the lane book, incoterm, price
@@ -19,6 +23,10 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## Customs filing through a licensed broker (#560)
 
 A shipment's Documents tab now prepares the customs declaration from its own documents: importer, HS codes, declared value, origin and invoice number, filed on ICEGATE for India, ACE for the US or ICS2 for the EU. Nothing is filled in that the documents do not say. A person approves the declaration before it goes to the broker. The broker's acknowledgement and statuses (filed, queried, cleared, held) are recorded on the shipment, and clearance waits in intake to be posted as a milestone. In the sandbox the broker is simulated. In the live workspace the declaration is downloaded for the team's broker, and a person records what the broker says until a broker connection exists.
+## Carrier messages in Indian languages, weekly (#735, 2026-12-22, code)
+
+The weekly format-mining run now also has the free model write invented carrier status messages in Hindi and Marathi (Devanagari, with Devanagari digits), Hinglish and WhatsApp shorthand. The rule reader is scored on each, and each miss says what was lost (nothing read, event, time, place, reference). The results go into the mining issue as leads for reading plain status messages without AI, not as regressions; they never run in the nightly or after-merge jobs. Up to 12 requests a week (`TP_LANG`).
+
 ## Ask in the client portal (#417)
 - A client user can ask about their own shipments in the portal. The answer comes from their own copy of the log
   only, names the shipments behind it, and says whether Claude or the rules answered. Prices, charges and other
@@ -36,6 +44,22 @@ A shipment's Documents tab now prepares the customs declaration from its own doc
   report's own, so totals match the screen. No money and no carrier names. Placeholder factors are flagged as not
   fit to report.
 
+## Sharper maps: 1:10m coast, main roads, routes along roads and place labels, with no tile server (#705)
+
+- The lanes map, the place finder's map and a new trip map draw Natural Earth at three scales by zoom: 1:110m for
+  the world view (bundled), 1:50m from zoom 2 and 1:10m from zoom 4.5 with state and province lines for India and
+  the US, each fetched from the app's folder only when the view needs it (about 0.1 MB and 0.9 MB).
+- Main roads of the markets in view from zoom 5 (motorway and trunk from 5, primary from 6, secondary from 7),
+  coloured by class, from the road networks shipped with the app; markets whose network is not built yet are named
+  as such. The map says the roads are simplified: junctions snapped about 220 m apart and drawn as straight links.
+- Road lanes on the lanes map, a planned trip (Orders → Trips → Show on a map) and the place finder's leg to the
+  nearest site are drawn along the roads, routed in a background worker, with km by class of road; the estimated
+  ends are given apart. A leg that cannot be routed is dashed and says why.
+- Labels for our sites, Natural Earth's 7,300 populated places and, close up, seaports and airports from the place
+  list, as page elements that never overlap, more of them as you zoom in.
+## Keep the custody privacy test stable (#693)
+
+The backend test checks nested financial fields and the planted price without mistaking digits within timestamps or hashes for a leaked price. The privacy check still fails on a financial field or the planted amount.
 ## Feed keys read live documents only (2026-12-22, code)
 
 A team feed key's `feed_key_docs` now returns only live documents, as `liveOnly()` does for the worker and the member feed (#650): the sandbox's simulator batches are no longer sent to the feed. Migration `20261222000000_feed_key_live_docs` (same function, same arguments, checks and grants).
