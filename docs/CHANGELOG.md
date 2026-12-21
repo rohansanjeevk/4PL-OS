@@ -51,6 +51,17 @@ The weekly format-mining run now also has the free model write invented carrier 
   report's own, so totals match the screen. No money and no carrier names. Placeholder factors are flagged as not
   fit to report.
 
+## Academy and tours for the features merged since 20 December (#699)
+
+- Thirteen lessons added to the existing tracks, each with a practice case in the sandbox where there is something to
+  do: Money (recovery findings, VAT and US sales tax, the customs tariff, a CBAM pack, the carrier review pack, a
+  tender drafted from history), Road operations (truck trip times with no-entry hours, a spot load offered to a pool),
+  Control tower (delays learned from history), Ocean and air (an exporter's documents and the HS review), Analytics
+  and planning (warehouse pace from scans), Admin (connecting the simulated ERP, the security pack and AI off for a
+  client). Five new practice cases (`lessons/newcases.ts`), nineteen glossary terms (`lessons/newterms.ts`).
+- App tours: new steps for the customs tariff, warehouse pace, connectors, truck trip times, the carrier review pack,
+  tenders and spot loads and the CBAM pack; findings, tax abroad, learned delays and the exporter pack added to the
+  steps that show them. A tour step can now offer its own "Practise it" lesson.
 ## Sharper maps: 1:10m coast, main roads, routes along roads and place labels, with no tile server (#705)
 
 - The lanes map, the place finder's map and a new trip map draw Natural Earth at three scales by zoom: 1:110m for

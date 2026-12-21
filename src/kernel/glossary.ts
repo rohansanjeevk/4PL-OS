@@ -3,6 +3,7 @@
 // plain parts and term parts for a screen to draw; `glossaryErrors` (and the lesson checks in academy.ts) refuse a
 // link to a term that is not here.
 import { OPS_TERMS } from './lessons/opsterms';
+import { NEW_TERMS } from './lessons/newterms';
 
 export interface Term {
   term: string;
@@ -67,6 +68,7 @@ export const GLOSSARY: Term[] = [
   { term: 'Voucher', aka: ['vouchers'], plain: 'One entry in the accounts, such as a sale, a purchase or a payment, as accounting software like Tally expects it.' },
   { term: 'Warehouse twin', plain: 'A model of a warehouse that plays a day minute by minute, many times over, to show where people, docks or space run out.' },
   ...OPS_TERMS,
+  ...NEW_TERMS,
 ].sort((a, b) => a.term.localeCompare(b.term, 'en', { sensitivity: 'base' }));
 
 const norm = (s: string) => s.trim().toLowerCase();
