@@ -781,3 +781,31 @@ export function recoveryTime(cases: readonly RecoveryLike[], from: number, to: n
   const med = d.length ? (d.length % 2 ? d[(d.length - 1) / 2] : (d[d.length / 2 - 1] + d[d.length / 2]) / 2) : null;
   return { n: d.length, median: med, range: medianRange(d) };
 }
+
+/** Completed leg counts in the 12 full UTC months before now, for tender planning. */
+export function tenderHistory(ships: Iterable<ShipmentState>, now: number): { key: string; mode: Mode; from: string; to: string; perMonth: number; carriers: string[]; avgWeightKg: number; months: { month: string; legs: number }[] }[] {
+  const date = new Date(now);
+  const end = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1);
+  const start = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - 12, 1);
+  const months = Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - 12 + i, 1)).toISOString().slice(0, 7));
+  const groups = new Map<string, { key: string; mode: Mode; from: string; to: string; n: number; totalWeight: number; weightCount: number; carriers: string[]; counts: number[] }>();
+  const seen = new Set<string>();
+  for (const s of ships) {
+    if (seen.has(s.id)) continue;
+    seen.add(s.id);
+    for (const l of s.legs) {
+      const last = l.milestones[l.milestones.length - 1];
+      const at = last?.act;
+      if (l.mode === 'warehouse' || at == null || !Number.isFinite(at) || at < start || at >= end) continue;
+      const key = `${l.mode}|${l.from}|${l.to}`;
+      const g = groups.get(key) ?? { key, mode: l.mode, from: l.from, to: l.to, n: 0, totalWeight: 0, weightCount: 0, carriers: [] as string[], counts: Array(12).fill(0) };
+      const index = months.indexOf(new Date(at).toISOString().slice(0, 7));
+      if (index < 0) continue;
+      g.counts[index]++; g.n++;
+      if (Number.isFinite(s.plan.weightKg) && s.plan.weightKg > 0) { g.totalWeight += s.plan.weightKg; g.weightCount++; }
+      if (l.partyId && !g.carriers.includes(l.partyId)) g.carriers.push(l.partyId);
+      groups.set(key, g);
+    }
+  }
+  return [...groups.values()].map(g => ({ key: g.key, mode: g.mode, from: g.from, to: g.to, perMonth: Math.round(g.n / 12 * 10) / 10, carriers: g.carriers, avgWeightKg: g.weightCount ? Math.round(g.totalWeight / g.weightCount) : 0, months: months.map((month, i) => ({ month, legs: g.counts[i] })) })).sort((a, b) => b.perMonth - a.perMonth || a.key.localeCompare(b.key));
+}

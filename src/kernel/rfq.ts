@@ -438,3 +438,8 @@ export function parseBidSheet(text: string, r: Rfq, at: number): { bids: Bid[]; 
   });
   return { bids, errors };
 }
+
+/** Recorded contracts ending in the next 90 days. */
+export function tenderCalendar(cards: Iterable<CardState>, now: number): CardState[] {
+  return [...cards].filter(c => Number.isFinite(c.validTo) && c.validTo >= now && c.validTo <= now + 90 * D).sort((a, b) => a.validTo - b.validTo || a.id.localeCompare(b.id));
+}

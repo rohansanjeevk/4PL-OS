@@ -42,6 +42,24 @@ export interface WorkerStore {
   /** insert, ignoring an id that is already there (event ids are deterministic) */
   insertEvents(teamId: string, events: KernelEvent[]): Promise<void>;
   recordRun(row: RunRow): Promise<void>;
+  /** delete the sandbox's GDELT signal and attention documents recorded before `cutoff`, except the ids in `keep`;
+   *  returns how many went. Optional: a store without it prunes nothing */
+  pruneNews?(cutoff: number, keep: (storyIds: string[]) => string[]): Promise<number>;
+}
+
+/** How long the sandbox keeps GDELT matches (real news written into the sample network, #532). They are a feed, not
+ *  a record anyone decided on, and at up to 40 signals a team a scan they were the fastest-growing documents. */
+export const NEWS_KEEP_DAYS = 14;
+
+/** The signal documents a reviewed story still needs: a story's id is `story:<kind>:<key>` of its first signal, and
+ *  that signal's event id is fixed by its kind and key, so a confirmed or dismissed story keeps its evidence. */
+export function newsKept(storyIds: string[]): string[] {
+  const out = new Set<string>();
+  for (const id of storyIds) {
+    const m = /^story:([^:]+):(.+)$/.exec(id);
+    if (m) out.add(evtId('gdelt', m[1], m[2]));
+  }
+  return [...out].sort();
 }
 
 export interface RunRow {
@@ -350,6 +368,15 @@ export async function runAll(store: WorkerStore, askFor: (teamId: string) => Ask
       await store.recordRun(row).catch(() => {});
     }
     if (opts.gdelt) await worldNews(store, opts.gdelt, watches, [...scans.values()], { runId, now: opts.now ?? Date.now(), left: (opts.budgetMs ?? 90_000) - (Date.now() - t0) }, rows);
+    if (store.pruneNews) {
+      const tagged = rows as RunRow[] & { pruned?: string };
+      try {
+        const n = await store.pruneNews((opts.now ?? Date.now()) - NEWS_KEEP_DAYS * D, newsKept);
+        tagged.pruned = `Pruned ${n} GDELT documents older than ${NEWS_KEEP_DAYS} days from the sandbox`;
+      } catch (e) {
+        tagged.pruned = `GDELT prune failed: ${scrub(e)}`.slice(0, 300);
+      }
+    }
   } catch (e) {
     const row: RunRow = { run_id: runId, team_id: null, started_at: new Date(t0).toISOString(), finished_at: new Date().toISOString(), status: 'error', live_shipments: 0, incidents: 0, raised: 0, plans: 0, ai: 'none', ms: Date.now() - t0, detail: scrub(e) };
     rows.push(row);
