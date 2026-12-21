@@ -27,6 +27,9 @@ A shipment's Documents tab now prepares the customs declaration from its own doc
   a new load, and loads left over cancelled); trips already out to tender are left alone.
 - A moved pickup can be recorded on any watched trip. New Academy lesson in Road operations: "When the facts change:
   re-planning".
+## Feed keys read live documents only (2026-12-22, code)
+
+A team feed key's `feed_key_docs` now returns only live documents, as `liveOnly()` does for the worker and the member feed (#650): the sandbox's simulator batches are no longer sent to the feed. Migration `20261222000000_feed_key_live_docs` (same function, same arguments, checks and grants).
 
 ## Keep unsupported HS codes out of duty estimates (#668)
 
