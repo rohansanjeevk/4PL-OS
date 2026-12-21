@@ -18,6 +18,7 @@ import type { RowError, SheetMapping, Field } from './sheets';
 import { guessMapping, sheetDate, toRecords } from './sheets';
 import { CLIENT, CLIENTS, LOC, LOCATIONS } from './ref';
 import { hash, rng } from './ids';
+import type { FamilyId } from './eventfamily';
 
 const D = 864e5;
 export const TRANSIT_DAYS = 7;
@@ -241,3 +242,9 @@ export function practiceUpdates(pos: PoState[], now: number): { poId: string; up
       updates: p.lines.map((l) => ({ line: l.line, readyAt: Math.max(now + D, l.dueAt - (i % 4 === 2 ? 2 : TRANSIT_DAYS + 3) * D), ...(i % 4 === 0 ? { qtyShipped: Math.floor(l.qty / 2), carrier: 'Practice Roadways', reference: `LR-${hash(p.id + l.line).slice(0, 6).toUpperCase()}` } : {}) })),
     }));
 }
+
+/** Security-pack family of each InboundEvent (#487, per-module maps). */
+export const INBOUND_EVENT_FAMILY: Record<InboundEvent['type'], FamilyId> = {
+  INBOUND_PO_IMPORTED: 'orders',
+  SUPPLIER_UPDATE: 'orders',
+};

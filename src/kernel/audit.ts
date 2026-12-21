@@ -8,6 +8,7 @@ import { fxRate, quote, type Ccy, type Equipment, type LoadState } from './order
 import { PROFILES, distanceKm, eligibleParties } from './sim';
 import { buildIndex } from './intake';
 import { allowedText, extrasFor, fuelLine, projectDiesel, type DieselPrice, type ExtraCharge, type FuelClause, type Gate } from './surcharges';
+import type { FamilyId } from './eventfamily';
 
 // ---------- types ----------
 export type ChargeCode = 'BASE' | 'FUEL' | 'THC' | 'DO' | 'DOC' | 'DEMURRAGE' | 'STORAGE' | 'DETENTION' | 'TAX' | 'OTHER' | 'LOADING' | 'UNLOADING' | 'STOP' | 'TOLL';
@@ -93,6 +94,19 @@ export type AuditEvent =
   | ({ type: 'INVOICE_DISPUTED'; invoiceId: string; lines: number[]; amount: number; note: string } & Partial<import('./dispute').DisputeRecord>)
   | { type: 'DISPUTE_SETTLED'; invoiceId: string; credit: number; note?: string }
   | { type: 'INVOICE_EXPORTED'; invoiceIds: string[]; batch: string };
+
+/** Security-pack family of each AuditEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const AUDIT_EVENT_FAMILY: Record<AuditEvent['type'], FamilyId> = {
+  RATECARD_PUBLISHED: 'audit',
+  FX_RATE_SET: 'audit',
+  INVOICE_RECEIVED: 'audit',
+  INVOICE_LINE_OVERRIDE: 'audit',
+  INVOICE_APPROVED: 'audit',
+  INVOICE_DISPUTED: 'audit',
+  DISPUTE_SETTLED: 'audit',
+  INVOICE_EXPORTED: 'audit',
+};
 
 type Ev<T extends AuditEvent['type']> = Extract<KernelEvent, { type: T }>;
 
@@ -515,6 +529,31 @@ export type PartyLookup = (id: string) => { name: string; reverseCharge?: boolea
  * Run the match. Separate from projectAudit so FX can be applied first. `opts.party` names the carriers when they are
  * not the team's own (the prospect audit, #486, works on a prospect's carriers and never on the reference data).
  */
+/**
+ * The per-leg contract lookup, with its cache. Extracted (#675 slice 4) so a worker-run audit can hand
+ * back the contracts it worked out and the main thread rebuilds the same lookup around them; a leg the
+ * worker never priced is priced here on first ask, from the same cards and evidence.
+ */
+export function makeContractFor(
+  shipments: Map<string, ShipmentState>,
+  cards: Map<string, CardState>,
+  loadByShipment: Map<string, LoadState>,
+  evidence: ChargeEvidence,
+  contracts: Map<string, LegContract> = new Map(),
+) {
+  return (sid: string, seq: number) => {
+    const key = `${sid}|${seq}`;
+    let c = contracts.get(key);
+    if (!c) {
+      const s = shipments.get(sid);
+      // an archived shipment is out of this map: no contract is worked out for it (it used to throw)
+      c = s ? legContract(s, seq, cards, loadByShipment, evidence) : { shipmentId: sid, legSeq: seq, partyId: '', source: 'none', allIn: false, expected: [], evidenceMissing: [], delivered: false };
+      contracts.set(key, c);
+    }
+    return c;
+  };
+}
+
 export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?: PartyLookup } = {}) {
   const { cards, invoices, flow, shipments, loads, evidence } = p;
   const partyOf: PartyLookup = opts.party ?? ((id) => PARTY[id]);
@@ -542,17 +581,7 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
   const seenNumber = new Map<string, string>(); // party|number -> invoice id
   const billed = new Map<string, string>(); // shipment|leg|code -> invoice id (first)
   const contracts = new Map<string, LegContract>();
-  const contractFor = (sid: string, seq: number) => {
-    const key = `${sid}|${seq}`;
-    let c = contracts.get(key);
-    if (!c) {
-      const s = shipments.get(sid);
-      // an archived shipment is out of this map: no contract is worked out for it (it used to throw)
-      c = s ? legContract(s, seq, cards, loadByShipment, evidence) : { shipmentId: sid, legSeq: seq, partyId: '', source: 'none', allIn: false, expected: [], evidenceMissing: [], delivered: false };
-      contracts.set(key, c);
-    }
-    return c;
-  };
+  const contractFor = makeContractFor(shipments, cards, loadByShipment, evidence, contracts);
 
   for (const inv of list) {
     const ov = overrides.get(inv.id);

@@ -20,6 +20,7 @@ import { LOC } from './ref';
 import { distanceKm } from './sim';
 import { medianRange, wilson } from './metrics';
 import type { InvoiceLineOut } from './billing';
+import type { FamilyId } from './eventfamily';
 
 const D = 864e5;
 
@@ -62,6 +63,18 @@ export type ReturnEvent =
   | { type: 'RETURN_INSPECTED'; returnId: string; at: number; results: { sku: string; qty: number; condition: Condition }[]; sample?: boolean }
   | { type: 'RETURN_DISPOSED'; returnId: string; at: number; lines: { sku: string; qty: number; disposition: Disposition }[]; sample?: boolean }
   | { type: 'RETURN_RATE_SET'; rate: ReturnRate; sample?: boolean };
+
+/** Security-pack family of each ReturnEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const RETURN_EVENT_FAMILY: Record<ReturnEvent['type'], FamilyId> = {
+  RETURN_REQUESTED: 'orders',
+  RETURN_DECIDED: 'orders',
+  RETURN_PICKED_UP: 'orders',
+  RETURN_RECEIVED: 'orders',
+  RETURN_INSPECTED: 'orders',
+  RETURN_DISPOSED: 'orders',
+  RETURN_RATE_SET: 'orders',
+};
 
 export type Step = 'authorise' | 'pick up' | 'receive' | 'inspect' | 'dispose';
 export const STEPS: Step[] = ['authorise', 'pick up', 'receive', 'inspect', 'dispose'];

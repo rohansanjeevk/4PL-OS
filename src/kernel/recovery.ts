@@ -28,6 +28,7 @@ import type { Ccy } from './orders';
 import type { InvoiceLineOut } from './billing';
 import { CLIENT, PARTY } from './ref';
 import { evtId, hash, rng } from './ids';
+import type { FamilyId } from './eventfamily';
 
 const D = 864e5;
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -124,6 +125,21 @@ export type RecoveryEvent =
   | { type: 'GAINSHARE_TERMS_SET'; clientId: string; terms: GainshareTerms | null; sample?: boolean }
   // an admin shares a month's statement with the client (#569): the client's copy only, as clientStatement returns it
   | { type: 'GAINSHARE_STATEMENT_SHARED'; clientId: string; month: string; statement: ClientStatement };
+
+/** Security-pack family of each RecoveryEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const RECOVERY_EVENT_FAMILY: Record<RecoveryEvent['type'], FamilyId> = {
+  RECOVERY_RAISED: 'audit',
+  RECOVERY_ACKNOWLEDGED: 'audit',
+  RECOVERY_AGREED: 'audit',
+  RECOVERY_REALISED: 'audit',
+  RECOVERY_REJECTED: 'audit',
+  RECOVERY_WRITTEN_OFF: 'audit',
+  RECOVERY_CHASED: 'audit',
+  GAINSHARE_TERMS_SET: 'audit',
+  GAINSHARE_STATEMENT_SHARED: 'audit',
+};
+
 /** Event types that only an admin may write. Checked by the writer and the screen, and by the database (ADMIN_ONLY, #569). */
 export const GAINSHARE_ADMIN = 'GAINSHARE_TERMS_SET';
 

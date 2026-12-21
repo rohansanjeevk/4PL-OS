@@ -22,27 +22,27 @@ Generated from the code (`src/kernel/securitypack.ts`): the event list, the role
 
 ## 1. Data map
 
-Everything the product stores is an event in one append-only log. There are 230 event types in 17 families. "Writer" is the least role that may write the type; "Client portal" says whether a client’s users can read a copy (rebuilt from named fields, so costs, rates, margin, notes and people never reach it).
+Everything the product stores is an event in one append-only log. There are 243 event types in 17 families. "Writer" is the least role that may write the type; "Client portal" says whether a client’s users can read a copy (rebuilt from named fields, so costs, rates, margin, notes and people never reach it).
 
 | Family | What it holds | Personal data | Commercial (internal only) | Types | Admin-only types | Client portal reads |
 |---|---|---|---|---|---|---|
 | Shipments and milestones | Shipment plans, legs, places, references, planned, estimated and actual times, delays, watches, container returns and releases, piece counts | Consignee and contact names where a plan or reference carries them | No | 13 | 0 | SHIPMENT_CREATED, MILESTONE |
 | Proof of delivery | The delivery flag, and what a driver sent from a delivery link: file paths of the photo and signature with their SHA-256, the receiver’s name, capture times, the phone’s location only if the driver allowed it | Receiver’s name and signature (file path only; the file is in the private pod bucket); Driver phone location, only when shared | No | 2 | 0 | POD_UPLOADED |
-| Exceptions, notes and client updates | Exception acknowledgements, assignments, comments and resolutions, checklist ticks, notes, escalation drafts, client updates approved or skipped | Free text that may name people; User ids of assignees and authors | No | 12 | 0 | CLIENT_NOTICE_APPROVED |
-| Orders, loads, tenders and trips | Orders, loads, equipment, load tenders and replies, bookings, trips, dock bookings, returns, handling instructions, shared loads, carrier allocations | Driver phone number and vehicle number in a tender reply | Yes | 34 | 5 | None |
-| Stock and warehouse | Stock counts, receipts and moves, site capacity, warehouse and yard setups, slotting, labour plans, stock cost settings, one scan per unit done at a warehouse step | User id of the person who scanned each unit, with the scan time (a site’s pace is measured from one person’s consecutive scans) | Yes | 16 | 2 | None |
+| Exceptions, notes and client updates | Exception acknowledgements, assignments, comments and resolutions, checklist ticks, notes, escalation drafts, client updates approved or skipped | Free text that may name people; User ids of assignees and authors | No | 14 | 0 | CLIENT_NOTICE_APPROVED |
+| Orders, loads, tenders and trips | Orders, loads, equipment, load tenders and replies, spot offers, bids, awards and limits, bookings, trips, dock bookings, returns, handling instructions, shared loads, carrier allocations | Driver phone number and vehicle number in a tender reply | Yes | 39 | 7 | None |
 | Carrier invoices, audit and recovery | Rate cards, exchange rates, diesel prices, carrier invoices and their lines, approvals, disputes, recovery cases, gainshare terms and statements shared with a client, supplier GST statements | Carrier contact names on invoices | Yes | 19 | 7 | GAINSHARE_STATEMENT_SHARED |
-| Client billing and payments | Client rates, invoices and credit notes, GST settings, accounting exports, payment terms and runs, receipts, TDS, carrier tax details, the team’s printed details | Carrier PAN (a tax identifier) and bank account details for payment runs | Yes | 16 | 11 | None |
-| Reference and partner data | Clients, carriers, places, lanes, products, partner documents and onboarding steps, suppliers beyond the first tier, carrier scorecards, compliance clearances, the customs tariff, exemptions and duty exemption claims | Partner contact names and emails in master data and documents | No | 22 | 11 | None |
-| Claims | Cargo claims: opened, notice sent, filed, settled, closed | Contact names in claim notes | Yes | 5 | 1 | None |
-| Quotes and lane tenders | Lane tenders, bids and awards, weekly rate requests to transporters and their answers, quotes drafted and sent, a client’s quote requests and answers | Client user ids on portal requests | Yes | 13 | 4 | QUOTE_SENT, QUOTE_OUTCOME, QUOTE_REQUESTED, QUOTE_ANSWERED |
-| Agreed terms and targets | SLA thresholds, lateness costs, client contracts, on-time and measure targets, emissions targets, electric plans, emission factors, lane cost assumptions, market figures | None by design | Yes | 15 | 10 | None |
-| AI, automation and planning | Ops plans and decisions, moves ordered alone, reviews, self-written code proposals and promotions, learned arrival models, learned disruption delays adopted or retired, scenarios, month-end forecasts, limits for acting alone | None by design | Yes | 26 | 6 | None |
-| Cargo sensors | Temperature, humidity and shock readings, and the limits they are judged against | None by design | No | 2 | 0 | None |
 | Radar, news and weather | World events the radar raised, news signals and reviews, weather warnings | None by design | No | 8 | 0 | None |
-| People, access and privacy settings | Team members and roles, client users, invitations, webhook pauses, the data-sharing agreement, AI switched off for a client | User ids; Invitee email addresses | No | 9 | 9 | None |
+| AI, automation and planning | Ops plans and decisions, moves ordered alone, reviews, self-written code proposals and promotions, learned arrival models, learned disruption delays adopted or retired, scenarios, month-end forecasts, limits for acting alone | None by design | Yes | 26 | 6 | None |
+| Reference and partner data | Clients, carriers, places, lanes, products, partner documents and onboarding steps, suppliers beyond the first tier, carrier scorecards, compliance clearances, the customs tariff, exemptions and duty exemption claims | Partner contact names and emails in master data and documents | No | 25 | 12 | None |
 | Personal workspace and learning | Saved views, boards, saved queries, shift handovers, Academy progress, the chosen role for tours, playbooks learned from handled cases and the opt-out | User ids; Names of colleagues credited on a playbook unless they opted out | No | 17 | 3 | None |
+| Client billing and payments | Client rates, invoices and credit notes, GST settings, accounting exports, payment terms and runs, receipts, TDS, carrier tax details, the team’s printed details | Carrier PAN (a tax identifier) and bank account details for payment runs | Yes | 16 | 11 | None |
+| Stock and warehouse | Stock counts, receipts and moves, site capacity, warehouse and yard setups, slotting, labour plans, stock cost settings, one scan per unit done at a warehouse step | User id of the person who scanned each unit, with the scan time (a site’s pace is measured from one person’s consecutive scans) | Yes | 16 | 2 | None |
+| Claims | Cargo claims: opened, notice sent, filed, settled, closed | Contact names in claim notes | Yes | 5 | 1 | None |
+| Quotes and lane tenders | Lane tenders, bids and awards, weekly rate requests to transporters and their answers, quotes drafted and sent, a client’s quote requests and answers | Client user ids on portal requests | Yes | 15 | 4 | QUOTE_SENT, QUOTE_OUTCOME, QUOTE_REQUESTED, QUOTE_ANSWERED |
 | Log integrity | Hash-chain seals over each shipment’s events | None by design | No | 1 | 0 | None |
+| Agreed terms and targets | SLA thresholds, lateness costs, client contracts, on-time and measure targets, emissions targets, electric plans, emission factors, lane cost assumptions, market figures | None by design | Yes | 15 | 10 | None |
+| People, access and privacy settings | Team members and roles, client users, invitations, webhook pauses, the data-sharing agreement, AI switched off for a client | User ids; Invitee email addresses | No | 10 | 10 | None |
+| Cargo sensors | Temperature, humidity and shock readings, and the limits they are judged against | None by design | No | 2 | 0 | None |
 
 ### Every event type
 
@@ -50,31 +50,14 @@ Everything the product stores is an event in one append-only log. There are 230 
 |---|---|---|---|
 | `SHIPMENT_CREATED` | Shipments and milestones | Contributor | Yes (allowlisted copy) |
 | `MILESTONE` | Shipments and milestones | Contributor | Yes (allowlisted copy) |
-| `DISRUPTION` | Shipments and milestones | Contributor | No |
-| `SHIPMENT_WATCH` | Shipments and milestones | Contributor | No |
-| `SHIPMENT_REF_SET` | Shipments and milestones | Contributor | No |
-| `CONTAINER_RETURNED` | Shipments and milestones | Contributor | No |
-| `CONTAINER_EMPTY_RELEASED` | Shipments and milestones | Contributor | No |
-| `CONTAINER_RELEASED` | Shipments and milestones | Contributor | No |
-| `PIECES_COUNTED` | Shipments and milestones | Contributor | No |
-| `DOC_ATTACHED` | Shipments and milestones | Contributor | No |
-| `DOC_MISMATCH_DECIDED` | Shipments and milestones | Contributor | No |
-| `DOCUMENT_GENERATED` | Shipments and milestones | Contributor | No |
-| `BOOKING_MESSAGE_WRITTEN` | Shipments and milestones | Contributor | No |
 | `POD_UPLOADED` | Proof of delivery | Contributor | Yes (allowlisted copy) |
 | `POD_CAPTURED` | Proof of delivery | Contributor | No |
+| `DISRUPTION` | Shipments and milestones | Contributor | No |
 | `EXC_ACK` | Exceptions, notes and client updates | Contributor | No |
 | `EXC_ASSIGN` | Exceptions, notes and client updates | Contributor | No |
 | `EXC_COMMENT` | Exceptions, notes and client updates | Contributor | No |
-| `EXC_RESOLVE` | Exceptions, notes and client updates | Contributor | No |
 | `AI_DRAFT` | Exceptions, notes and client updates | Contributor | No |
-| `PLAYBOOK_STEP` | Exceptions, notes and client updates | Contributor | No |
-| `NOTE_ADDED` | Exceptions, notes and client updates | Contributor | No |
-| `NOTE_EDITED` | Exceptions, notes and client updates | Contributor | No |
-| `NOTE_OPENED` | Exceptions, notes and client updates | Contributor | No |
-| `CLIENT_NOTICE_APPROVED` | Exceptions, notes and client updates | Contributor | Yes (allowlisted copy) |
-| `CLIENT_NOTICE_SKIPPED` | Exceptions, notes and client updates | Contributor | No |
-| `TARGET_AT_RISK` | Exceptions, notes and client updates | Contributor | No |
+| `EXC_RESOLVE` | Exceptions, notes and client updates | Contributor | No |
 | `ORDER_CREATED` | Orders, loads, tenders and trips | Contributor | No |
 | `ORDER_CANCELLED` | Orders, loads, tenders and trips | Contributor | No |
 | `LOAD_PLANNED` | Orders, loads, tenders and trips | Contributor | No |
@@ -85,7 +68,139 @@ Everything the product stores is an event in one append-only log. There are 230 
 | `TENDER_RESPONSE` | Orders, loads, tenders and trips | Contributor | No |
 | `TENDER_WITHDRAWN` | Orders, loads, tenders and trips | Contributor | No |
 | `LOAD_BOOKED` | Orders, loads, tenders and trips | Contributor | No |
+| `BOOKING_MESSAGE_WRITTEN` | Shipments and milestones | Contributor | No |
 | `TRIP_APPROVED` | Orders, loads, tenders and trips | Contributor | No |
+| `RATECARD_PUBLISHED` | Carrier invoices, audit and recovery | Admin | No |
+| `FX_RATE_SET` | Carrier invoices, audit and recovery | Admin | No |
+| `INVOICE_RECEIVED` | Carrier invoices, audit and recovery | Contributor | No |
+| `INVOICE_LINE_OVERRIDE` | Carrier invoices, audit and recovery | Contributor | No |
+| `INVOICE_APPROVED` | Carrier invoices, audit and recovery | Admin | No |
+| `INVOICE_DISPUTED` | Carrier invoices, audit and recovery | Contributor | No |
+| `DISPUTE_SETTLED` | Carrier invoices, audit and recovery | Admin | No |
+| `INVOICE_EXPORTED` | Carrier invoices, audit and recovery | Contributor | No |
+| `DIESEL_PRICE_SET` | Carrier invoices, audit and recovery | Admin | No |
+| `WEATHER_WARNING_SET` | Radar, news and weather | Contributor | No |
+| `TRIAGE_NOTE` | Exceptions, notes and client updates | Contributor | No |
+| `TRIAGE_DECIDED` | Exceptions, notes and client updates | Contributor | No |
+| `MODULE_PROPOSED` | AI, automation and planning | Contributor | No |
+| `MODULE_EVALUATED` | AI, automation and planning | Contributor | No |
+| `MODULE_PROMOTED` | AI, automation and planning | Admin | No |
+| `MODULE_REJECTED` | AI, automation and planning | Contributor | No |
+| `MODULE_ROLLED_BACK` | AI, automation and planning | Contributor | No |
+| `WATCH_CLOSED` | AI, automation and planning | Contributor | No |
+| `STRATEGY_PROPOSED` | AI, automation and planning | Contributor | No |
+| `STRATEGY_ADOPTED` | AI, automation and planning | Admin | No |
+| `FINAL_SET_CHOSEN` | AI, automation and planning | Contributor | No |
+| `FINAL_CHECKED` | AI, automation and planning | Contributor | No |
+| `WORLD_EVENT` | Radar, news and weather | Contributor | No |
+| `WORLD_EVENT_ENDED` | Radar, news and weather | Contributor | No |
+| `RADAR_RAISED` | Radar, news and weather | Contributor | No |
+| `NEWS_SCAN` | Radar, news and weather | Contributor | No |
+| `NEWS_SIGNAL` | Radar, news and weather | Contributor | No |
+| `NEWS_ATTENTION` | Radar, news and weather | Contributor | No |
+| `NEWS_STORY_REVIEWED` | Radar, news and weather | Contributor | No |
+| `MITIGATION` | AI, automation and planning | Contributor | No |
+| `OPS_PLAN` | AI, automation and planning | Contributor | No |
+| `OPS_PLAN_DECIDED` | AI, automation and planning | Contributor | No |
+| `OPS_LIMITS_SET` | AI, automation and planning | Admin | No |
+| `OPS_ACTED_ALONE` | AI, automation and planning | Contributor | No |
+| `REF_CLIENT_SET` | Reference and partner data | Admin | No |
+| `REF_PARTY_SET` | Reference and partner data | Admin | No |
+| `REF_LOCATION_SET` | Reference and partner data | Admin | No |
+| `REF_LANE_SET` | Reference and partner data | Admin | No |
+| `SHIFT_HANDOVER` | Personal workspace and learning | Contributor | No |
+| `HANDOVER_READ` | Personal workspace and learning | Contributor | No |
+| `SHIPMENT_WATCH` | Shipments and milestones | Contributor | No |
+| `SHIPMENT_REF_SET` | Shipments and milestones | Contributor | No |
+| `CLIENT_CREDIT_DRAFTED` | Client billing and payments | Contributor | No |
+| `CLIENT_CREDIT_DECIDED` | Client billing and payments | Admin | No |
+| `CLIENT_RATE_SET` | Client billing and payments | Admin | No |
+| `CLIENT_INVOICE_DRAFTED` | Client billing and payments | Contributor | No |
+| `CLIENT_INVOICE_DECIDED` | Client billing and payments | Admin | No |
+| `GST_SETTINGS_SET` | Client billing and payments | Admin | No |
+| `ACCT_SETTINGS_SET` | Client billing and payments | Admin | No |
+| `ACCT_EXPORTED` | Client billing and payments | Contributor | No |
+| `CONTAINER_RETURNED` | Shipments and milestones | Contributor | No |
+| `CONTAINER_EMPTY_RELEASED` | Shipments and milestones | Contributor | No |
+| `LINES_RECEIVED` | Stock and warehouse | Contributor | No |
+| `CLAIM_OPENED` | Claims | Contributor | No |
+| `CLAIM_NOTICE_SENT` | Claims | Contributor | No |
+| `CLAIM_FILED` | Claims | Contributor | No |
+| `CLAIM_SETTLED` | Claims | Admin | No |
+| `CLAIM_CLOSED` | Claims | Contributor | No |
+| `CLIENT_PROTECTED` | Reference and partner data | Admin | No |
+| `MARKET_BLOCKED` | Quotes and lane tenders | Contributor | No |
+| `MARKET_BLOCK_RECORDED` | Quotes and lane tenders | Contributor | No |
+| `CHAIN_SEALED` | Log integrity | Contributor | No |
+| `DOC_ATTACHED` | Shipments and milestones | Contributor | No |
+| `DOC_MISMATCH_DECIDED` | Shipments and milestones | Contributor | No |
+| `CLIENT_NOTICE_APPROVED` | Exceptions, notes and client updates | Contributor | Yes (allowlisted copy) |
+| `CLIENT_NOTICE_SKIPPED` | Exceptions, notes and client updates | Contributor | No |
+| `SLA_SET` | Agreed terms and targets | Admin | No |
+| `VIEW_SAVED` | Personal workspace and learning | Contributor | No |
+| `PLAYBOOK_STEP` | Exceptions, notes and client updates | Contributor | No |
+| `MONTH_FORECAST_KEPT` | AI, automation and planning | Contributor | No |
+| `CLIENT_TARGET_SET` | Agreed terms and targets | Admin | No |
+| `BOARD_PINNED` | Personal workspace and learning | Contributor | No |
+| `BOARD_UNPINNED` | Personal workspace and learning | Contributor | No |
+| `BOARD_ORDERED` | Personal workspace and learning | Contributor | No |
+| `BOARD_SHARED` | Personal workspace and learning | Contributor | No |
+| `LATENESS_SET` | Agreed terms and targets | Admin | No |
+| `RFQ_COUNTER_LIMITS_SET` | Quotes and lane tenders | Admin | No |
+| `RFQ_OPENED` | Quotes and lane tenders | Contributor | No |
+| `RFQ_BID` | Quotes and lane tenders | Contributor | No |
+| `RFQ_BID_WITHDRAWN` | Quotes and lane tenders | Contributor | No |
+| `RFQ_AWARDED` | Quotes and lane tenders | Admin | No |
+| `RFQ_CANCELLED` | Quotes and lane tenders | Admin | No |
+| `OPS_REVIEWED` | AI, automation and planning | Contributor | No |
+| `QUOTE_DRAFTED` | Quotes and lane tenders | Contributor | No |
+| `QUOTE_SENT` | Quotes and lane tenders | Contributor | Yes (allowlisted copy) |
+| `QUOTE_OUTCOME` | Quotes and lane tenders | Contributor | Yes (allowlisted copy) |
+| `QUOTE_REQUESTED` | Quotes and lane tenders | Contributor | Yes (allowlisted copy) |
+| `QUOTE_ANSWERED` | Quotes and lane tenders | Contributor | Yes (allowlisted copy) |
+| `TEAM_MEMBER_SET` | People, access and privacy settings | Admin | No |
+| `TEAM_MEMBER_REMOVED` | People, access and privacy settings | Admin | No |
+| `CLIENT_USER_SET` | People, access and privacy settings | Admin | No |
+| `CLIENT_USER_REMOVED` | People, access and privacy settings | Admin | No |
+| `TEAM_INVITED` | People, access and privacy settings | Admin | No |
+| `TEAM_INVITE_CANCELLED` | People, access and privacy settings | Admin | No |
+| `WEBHOOK_PAUSED` | People, access and privacy settings | Admin | No |
+| `ALLOCATION_SET` | Orders, loads, tenders and trips | Admin | No |
+| `ALLOCATION_REMOVED` | Orders, loads, tenders and trips | Admin | No |
+| `ALLOCATION_SPLIT_AGREED` | Orders, loads, tenders and trips | Contributor | No |
+| `EMISSIONS_TARGET_SET` | Agreed terms and targets | Admin | No |
+| `EMISSION_FACTOR_SET` | Agreed terms and targets | Admin | No |
+| `DATA_SHARING_SET` | People, access and privacy settings | Admin | No |
+| `ELECTRIC_PLAN_SET` | Agreed terms and targets | Admin | No |
+| `PAY_TERMS_SET` | Client billing and payments | Admin | No |
+| `PAYRUN_DRAFTED` | Client billing and payments | Contributor | No |
+| `PAYRUN_DECIDED` | Client billing and payments | Admin | No |
+| `RECEIPT_RECORDED` | Client billing and payments | Contributor | No |
+| `CARRIER_TAX_SET` | Client billing and payments | Admin | No |
+| `TDS_RATES_SET` | Client billing and payments | Admin | No |
+| `CARRIER_ACTION_SET` | Reference and partner data | Contributor | No |
+| `CARRIER_ACTION_DONE` | Reference and partner data | Contributor | No |
+| `TAX_MARKETS_SET` | Client billing and payments | Admin | No |
+| `TEAM_DETAILS_SET` | Client billing and payments | Admin | No |
+| `DOCUMENT_GENERATED` | Shipments and milestones | Contributor | No |
+| `PIECES_COUNTED` | Shipments and milestones | Contributor | No |
+| `COMPLIANCE_CLEARED` | Reference and partner data | Admin | No |
+| `CLIENT_CONTRACT_SET` | Agreed terms and targets | Admin | No |
+| `STOCK_COUNTED` | Stock and warehouse | Contributor | No |
+| `STOCK_MOVED` | Stock and warehouse | Contributor | No |
+| `SITE_CAPACITY_SET` | Stock and warehouse | Contributor | No |
+| `STOCK_ACTION_APPROVED` | Stock and warehouse | Contributor | No |
+| `STOCK_ACTION_CLOSED` | Stock and warehouse | Contributor | No |
+| `STOCK_PLAN_SET` | Stock and warehouse | Admin | No |
+| `STOCK_COST_SET` | Stock and warehouse | Contributor | No |
+| `ROAD_TIMING_SET` | Reference and partner data | Admin | No |
+| `NO_ENTRY_SET` | Reference and partner data | Admin | No |
+| `TARIFF_IMPORTED` | Reference and partner data | Admin | No |
+| `TARIFF_EXEMPTION_SET` | Reference and partner data | Admin | No |
+| `DUTY_EXEMPTION_CLAIMED` | Reference and partner data | Contributor | No |
+| `PRODUCT_SET` | Reference and partner data | Contributor | No |
+| `PRODUCTS_IMPORTED` | Reference and partner data | Contributor | No |
+| `PRODUCT_CATEGORY_SET` | Reference and partner data | Admin | No |
 | `DOCK_SETUP_SET` | Orders, loads, tenders and trips | Contributor | No |
 | `DOCK_BOOKED` | Orders, loads, tenders and trips | Contributor | No |
 | `DOCK_MOVED` | Orders, loads, tenders and trips | Contributor | No |
@@ -98,23 +213,11 @@ Everything the product stores is an event in one append-only log. There are 230 
 | `RETURN_INSPECTED` | Orders, loads, tenders and trips | Contributor | No |
 | `RETURN_DISPOSED` | Orders, loads, tenders and trips | Contributor | No |
 | `RETURN_RATE_SET` | Orders, loads, tenders and trips | Admin | No |
-| `INSTRUCTION_SET` | Orders, loads, tenders and trips | Contributor | No |
-| `INSTRUCTION_REMOVED` | Orders, loads, tenders and trips | Contributor | No |
-| `INSTRUCTION_DONE` | Orders, loads, tenders and trips | Contributor | No |
-| `SHARED_LOAD_RULE_SET` | Orders, loads, tenders and trips | Admin | No |
-| `SHARED_LOAD_APPROVED` | Orders, loads, tenders and trips | Contributor | No |
-| `SHARED_LOAD_CANCELLED` | Orders, loads, tenders and trips | Contributor | No |
-| `ALLOCATION_SET` | Orders, loads, tenders and trips | Admin | No |
-| `ALLOCATION_REMOVED` | Orders, loads, tenders and trips | Admin | No |
-| `ALLOCATION_SPLIT_AGREED` | Orders, loads, tenders and trips | Contributor | No |
-| `LINES_RECEIVED` | Stock and warehouse | Contributor | No |
-| `STOCK_COUNTED` | Stock and warehouse | Contributor | No |
-| `STOCK_MOVED` | Stock and warehouse | Contributor | No |
-| `SITE_CAPACITY_SET` | Stock and warehouse | Contributor | No |
-| `STOCK_ACTION_APPROVED` | Stock and warehouse | Contributor | No |
-| `STOCK_ACTION_CLOSED` | Stock and warehouse | Contributor | No |
-| `STOCK_PLAN_SET` | Stock and warehouse | Admin | No |
-| `STOCK_COST_SET` | Stock and warehouse | Contributor | No |
+| `PARTNER_DOC_SET` | Reference and partner data | Contributor | No |
+| `PARTNER_DOC_REMOVED` | Reference and partner data | Contributor | No |
+| `PARTNER_STEP_SET` | Reference and partner data | Contributor | No |
+| `SUPPLIER_NAMED` | Reference and partner data | Contributor | No |
+| `CARRIER_BLOCK_LIFTED` | Reference and partner data | Admin | No |
 | `WH_SETUP_SET` | Stock and warehouse | Contributor | No |
 | `WH_SCAN` | Stock and warehouse | Contributor | No |
 | `SLOTS_RECORDED` | Stock and warehouse | Contributor | No |
@@ -123,16 +226,49 @@ Everything the product stores is an event in one append-only log. There are 230 
 | `LABOUR_PLANNED` | Stock and warehouse | Contributor | No |
 | `LABOUR_RATES_SET` | Stock and warehouse | Admin | No |
 | `YARD_SETUP_SET` | Stock and warehouse | Contributor | No |
-| `RATECARD_PUBLISHED` | Carrier invoices, audit and recovery | Admin | No |
-| `FX_RATE_SET` | Carrier invoices, audit and recovery | Admin | No |
-| `INVOICE_RECEIVED` | Carrier invoices, audit and recovery | Contributor | No |
-| `INVOICE_LINE_OVERRIDE` | Carrier invoices, audit and recovery | Contributor | No |
-| `INVOICE_APPROVED` | Carrier invoices, audit and recovery | Admin | No |
-| `INVOICE_DISPUTED` | Carrier invoices, audit and recovery | Contributor | No |
-| `DISPUTE_SETTLED` | Carrier invoices, audit and recovery | Admin | No |
-| `INVOICE_EXPORTED` | Carrier invoices, audit and recovery | Contributor | No |
-| `DIESEL_PRICE_SET` | Carrier invoices, audit and recovery | Admin | No |
-| `GST_STATEMENT_IMPORTED` | Carrier invoices, audit and recovery | Contributor | No |
+| `LANE_COST_ASSUMPTIONS_SET` | Agreed terms and targets | Contributor | No |
+| `LANE_COST_ASSUMPTIONS_CLEARED` | Agreed terms and targets | Contributor | No |
+| `CARRIER_SCORECARD_IMPORTED` | Reference and partner data | Contributor | No |
+| `MEASURE_TARGET_SET` | Agreed terms and targets | Admin | No |
+| `MEASURE_TARGET_REMOVED` | Agreed terms and targets | Admin | No |
+| `TARGET_AT_RISK` | Exceptions, notes and client updates | Contributor | No |
+| `MARKET_INDEX_ENTERED` | Agreed terms and targets | Contributor | No |
+| `MARKET_INDEX_REMOVED` | Agreed terms and targets | Contributor | No |
+| `MARKET_FIGURES_IMPORTED` | Agreed terms and targets | Contributor | No |
+| `MARKET_SETTINGS_SET` | Agreed terms and targets | Admin | No |
+| `SQL_QUERY_SAVED` | Personal workspace and learning | Contributor | No |
+| `SQL_QUERY_REMOVED` | Personal workspace and learning | Contributor | No |
+| `INSTRUCTION_SET` | Orders, loads, tenders and trips | Contributor | No |
+| `INSTRUCTION_REMOVED` | Orders, loads, tenders and trips | Contributor | No |
+| `INSTRUCTION_DONE` | Orders, loads, tenders and trips | Contributor | No |
+| `SHARED_LOAD_RULE_SET` | Orders, loads, tenders and trips | Admin | No |
+| `SHARED_LOAD_APPROVED` | Orders, loads, tenders and trips | Contributor | No |
+| `SHARED_LOAD_CANCELLED` | Orders, loads, tenders and trips | Contributor | No |
+| `SCENARIO_SAVED` | AI, automation and planning | Contributor | No |
+| `SCENARIO_REMOVED` | AI, automation and planning | Contributor | No |
+| `SENSOR_READINGS` | Cargo sensors | Contributor | No |
+| `SENSOR_LIMITS_SET` | Cargo sensors | Contributor | No |
+| `MOVE_DECLINED` | AI, automation and planning | Contributor | No |
+| `AUTONOMY_BARS_SET` | AI, automation and planning | Admin | No |
+| `LEARNED_ETA_CHECKED` | AI, automation and planning | Contributor | No |
+| `LEARNED_ETA_ADOPTED` | AI, automation and planning | Admin | No |
+| `LEARNED_ETA_RETIRED` | AI, automation and planning | Contributor | No |
+| `DISRUPTION_DELAY_ADOPTED` | AI, automation and planning | Admin | No |
+| `DISRUPTION_DELAY_RETIRED` | AI, automation and planning | Contributor | No |
+| `NOTE_ADDED` | Exceptions, notes and client updates | Contributor | No |
+| `NOTE_EDITED` | Exceptions, notes and client updates | Contributor | No |
+| `NOTE_OPENED` | Exceptions, notes and client updates | Contributor | No |
+| `SUPPLIER_NODE_SET` | Reference and partner data | Contributor | No |
+| `SUPPLIER_LINK_SET` | Reference and partner data | Contributor | No |
+| `SUPPLY_DISRUPTION_SET` | Reference and partner data | Contributor | No |
+| `LESSON_STARTED` | Personal workspace and learning | Contributor | No |
+| `LESSON_STEP_DONE` | Personal workspace and learning | Contributor | No |
+| `LESSON_COMPLETED` | Personal workspace and learning | Contributor | No |
+| `PLAYBOOK_DRAFT_PUBLISHED` | Personal workspace and learning | Admin | No |
+| `PLAYBOOK_DRAFT_SET_ASIDE` | Personal workspace and learning | Admin | No |
+| `PLAYBOOK_WITHDRAWN` | Personal workspace and learning | Admin | No |
+| `KNOWHOW_OPT_OUT` | Personal workspace and learning | Contributor | No |
+| `TOUR_ROLE_SET` | Personal workspace and learning | Contributor | No |
 | `RECOVERY_RAISED` | Carrier invoices, audit and recovery | Contributor | No |
 | `RECOVERY_ACKNOWLEDGED` | Carrier invoices, audit and recovery | Contributor | No |
 | `RECOVERY_AGREED` | Carrier invoices, audit and recovery | Contributor | No |
@@ -142,142 +278,19 @@ Everything the product stores is an event in one append-only log. There are 230 
 | `RECOVERY_CHASED` | Carrier invoices, audit and recovery | Contributor | No |
 | `GAINSHARE_TERMS_SET` | Carrier invoices, audit and recovery | Admin | No |
 | `GAINSHARE_STATEMENT_SHARED` | Carrier invoices, audit and recovery | Admin | Yes (allowlisted copy) |
-| `CLIENT_CREDIT_DRAFTED` | Client billing and payments | Contributor | No |
-| `CLIENT_CREDIT_DECIDED` | Client billing and payments | Admin | No |
-| `CLIENT_RATE_SET` | Client billing and payments | Admin | No |
-| `CLIENT_INVOICE_DRAFTED` | Client billing and payments | Contributor | No |
-| `CLIENT_INVOICE_DECIDED` | Client billing and payments | Admin | No |
-| `GST_SETTINGS_SET` | Client billing and payments | Admin | No |
-| `ACCT_SETTINGS_SET` | Client billing and payments | Admin | No |
-| `ACCT_EXPORTED` | Client billing and payments | Contributor | No |
-| `PAY_TERMS_SET` | Client billing and payments | Admin | No |
-| `PAYRUN_DRAFTED` | Client billing and payments | Contributor | No |
-| `PAYRUN_DECIDED` | Client billing and payments | Admin | No |
-| `RECEIPT_RECORDED` | Client billing and payments | Contributor | No |
-| `CARRIER_TAX_SET` | Client billing and payments | Admin | No |
-| `TDS_RATES_SET` | Client billing and payments | Admin | No |
-| `TEAM_DETAILS_SET` | Client billing and payments | Admin | No |
-| `TAX_MARKETS_SET` | Client billing and payments | Admin | No |
-| `ROAD_TIMING_SET` | Reference and partner data | Admin | No |
-| `NO_ENTRY_SET` | Reference and partner data | Admin | No |
-| `CLAIM_OPENED` | Claims | Contributor | No |
-| `CLAIM_NOTICE_SENT` | Claims | Contributor | No |
-| `CLAIM_FILED` | Claims | Contributor | No |
-| `CLAIM_SETTLED` | Claims | Admin | No |
-| `CLAIM_CLOSED` | Claims | Contributor | No |
-| `RFQ_COUNTER_LIMITS_SET` | Quotes and lane tenders | Admin | No |
-| `RFQ_OPENED` | Quotes and lane tenders | Contributor | No |
-| `RFQ_BID` | Quotes and lane tenders | Contributor | No |
-| `RFQ_BID_WITHDRAWN` | Quotes and lane tenders | Contributor | No |
-| `RFQ_AWARDED` | Quotes and lane tenders | Admin | No |
-| `RFQ_CANCELLED` | Quotes and lane tenders | Admin | No |
-| `QUOTE_DRAFTED` | Quotes and lane tenders | Contributor | No |
-| `QUOTE_SENT` | Quotes and lane tenders | Contributor | Yes (allowlisted copy) |
-| `QUOTE_OUTCOME` | Quotes and lane tenders | Contributor | Yes (allowlisted copy) |
-| `QUOTE_REQUESTED` | Quotes and lane tenders | Contributor | Yes (allowlisted copy) |
-| `QUOTE_ANSWERED` | Quotes and lane tenders | Contributor | Yes (allowlisted copy) |
+| `CLIENT_AI_SET` | People, access and privacy settings | Admin | No |
 | `RATE_REQUEST_SET` | Quotes and lane tenders | Admin | No |
 | `RATE_QUOTE_RECEIVED` | Quotes and lane tenders | Contributor | No |
-| `SLA_SET` | Agreed terms and targets | Admin | No |
-| `LATENESS_SET` | Agreed terms and targets | Admin | No |
-| `CLIENT_CONTRACT_SET` | Agreed terms and targets | Admin | No |
-| `CLIENT_TARGET_SET` | Agreed terms and targets | Admin | No |
-| `MEASURE_TARGET_SET` | Agreed terms and targets | Admin | No |
-| `MEASURE_TARGET_REMOVED` | Agreed terms and targets | Admin | No |
-| `EMISSIONS_TARGET_SET` | Agreed terms and targets | Admin | No |
-| `ELECTRIC_PLAN_SET` | Agreed terms and targets | Admin | No |
-| `EMISSION_FACTOR_SET` | Agreed terms and targets | Admin | No |
-| `LANE_COST_ASSUMPTIONS_SET` | Agreed terms and targets | Contributor | No |
-| `LANE_COST_ASSUMPTIONS_CLEARED` | Agreed terms and targets | Contributor | No |
-| `MARKET_INDEX_ENTERED` | Agreed terms and targets | Contributor | No |
-| `MARKET_INDEX_REMOVED` | Agreed terms and targets | Contributor | No |
-| `MARKET_FIGURES_IMPORTED` | Agreed terms and targets | Contributor | No |
-| `MARKET_SETTINGS_SET` | Agreed terms and targets | Admin | No |
-| `MONTH_FORECAST_KEPT` | AI, automation and planning | Contributor | No |
-| `REF_CLIENT_SET` | Reference and partner data | Admin | No |
-| `REF_PARTY_SET` | Reference and partner data | Admin | No |
-| `REF_LOCATION_SET` | Reference and partner data | Admin | No |
-| `REF_LANE_SET` | Reference and partner data | Admin | No |
-| `PRODUCT_SET` | Reference and partner data | Contributor | No |
-| `PRODUCTS_IMPORTED` | Reference and partner data | Contributor | No |
-| `PRODUCT_CATEGORY_SET` | Reference and partner data | Admin | No |
-| `PARTNER_DOC_SET` | Reference and partner data | Contributor | No |
-| `PARTNER_DOC_REMOVED` | Reference and partner data | Contributor | No |
-| `PARTNER_STEP_SET` | Reference and partner data | Contributor | No |
-| `SUPPLIER_NAMED` | Reference and partner data | Contributor | No |
-| `CARRIER_BLOCK_LIFTED` | Reference and partner data | Admin | No |
-| `SUPPLIER_NODE_SET` | Reference and partner data | Contributor | No |
-| `SUPPLIER_LINK_SET` | Reference and partner data | Contributor | No |
-| `SUPPLY_DISRUPTION_SET` | Reference and partner data | Contributor | No |
-| `CARRIER_SCORECARD_IMPORTED` | Reference and partner data | Contributor | No |
-| `COMPLIANCE_CLEARED` | Reference and partner data | Admin | No |
-| `TARIFF_IMPORTED` | Reference and partner data | Admin | No |
-| `TARIFF_EXEMPTION_SET` | Reference and partner data | Admin | No |
-| `DUTY_EXEMPTION_CLAIMED` | Reference and partner data | Contributor | No |
-| `SENSOR_READINGS` | Cargo sensors | Contributor | No |
-| `SENSOR_LIMITS_SET` | Cargo sensors | Contributor | No |
-| `MITIGATION` | AI, automation and planning | Contributor | No |
-| `OPS_PLAN` | AI, automation and planning | Contributor | No |
-| `OPS_PLAN_DECIDED` | AI, automation and planning | Contributor | No |
-| `OPS_LIMITS_SET` | AI, automation and planning | Admin | No |
-| `OPS_ACTED_ALONE` | AI, automation and planning | Contributor | No |
-| `OPS_REVIEWED` | AI, automation and planning | Contributor | No |
-| `MOVE_DECLINED` | AI, automation and planning | Contributor | No |
-| `AUTONOMY_BARS_SET` | AI, automation and planning | Admin | No |
-| `MODULE_PROPOSED` | AI, automation and planning | Contributor | No |
-| `MODULE_EVALUATED` | AI, automation and planning | Contributor | No |
-| `MODULE_PROMOTED` | AI, automation and planning | Admin | No |
-| `MODULE_REJECTED` | AI, automation and planning | Contributor | No |
-| `MODULE_ROLLED_BACK` | AI, automation and planning | Contributor | No |
-| `WATCH_CLOSED` | AI, automation and planning | Contributor | No |
-| `STRATEGY_PROPOSED` | AI, automation and planning | Contributor | No |
-| `STRATEGY_ADOPTED` | AI, automation and planning | Admin | No |
-| `FINAL_SET_CHOSEN` | AI, automation and planning | Contributor | No |
-| `FINAL_CHECKED` | AI, automation and planning | Contributor | No |
-| `LEARNED_ETA_CHECKED` | AI, automation and planning | Contributor | No |
-| `LEARNED_ETA_ADOPTED` | AI, automation and planning | Admin | No |
-| `LEARNED_ETA_RETIRED` | AI, automation and planning | Contributor | No |
-| `DISRUPTION_DELAY_ADOPTED` | AI, automation and planning | Admin | No |
-| `DISRUPTION_DELAY_RETIRED` | AI, automation and planning | Contributor | No |
-| `SCENARIO_SAVED` | AI, automation and planning | Contributor | No |
-| `SCENARIO_REMOVED` | AI, automation and planning | Contributor | No |
-| `WORLD_EVENT` | Radar, news and weather | Contributor | No |
-| `WORLD_EVENT_ENDED` | Radar, news and weather | Contributor | No |
-| `RADAR_RAISED` | Radar, news and weather | Contributor | No |
-| `NEWS_SCAN` | Radar, news and weather | Contributor | No |
-| `NEWS_SIGNAL` | Radar, news and weather | Contributor | No |
-| `NEWS_ATTENTION` | Radar, news and weather | Contributor | No |
-| `NEWS_STORY_REVIEWED` | Radar, news and weather | Contributor | No |
-| `WEATHER_WARNING_SET` | Radar, news and weather | Contributor | No |
-| `TEAM_MEMBER_SET` | People, access and privacy settings | Admin | No |
-| `TEAM_MEMBER_REMOVED` | People, access and privacy settings | Admin | No |
-| `CLIENT_USER_SET` | People, access and privacy settings | Admin | No |
-| `CLIENT_USER_REMOVED` | People, access and privacy settings | Admin | No |
-| `TEAM_INVITED` | People, access and privacy settings | Admin | No |
-| `TEAM_INVITE_CANCELLED` | People, access and privacy settings | Admin | No |
-| `WEBHOOK_PAUSED` | People, access and privacy settings | Admin | No |
-| `DATA_SHARING_SET` | People, access and privacy settings | Admin | No |
-| `CLIENT_AI_SET` | People, access and privacy settings | Admin | No |
-| `VIEW_SAVED` | Personal workspace and learning | Contributor | No |
-| `BOARD_PINNED` | Personal workspace and learning | Contributor | No |
-| `BOARD_UNPINNED` | Personal workspace and learning | Contributor | No |
-| `BOARD_ORDERED` | Personal workspace and learning | Contributor | No |
-| `BOARD_SHARED` | Personal workspace and learning | Contributor | No |
-| `SQL_QUERY_SAVED` | Personal workspace and learning | Contributor | No |
-| `SQL_QUERY_REMOVED` | Personal workspace and learning | Contributor | No |
-| `SHIFT_HANDOVER` | Personal workspace and learning | Contributor | No |
-| `HANDOVER_READ` | Personal workspace and learning | Contributor | No |
-| `LESSON_STARTED` | Personal workspace and learning | Contributor | No |
-| `LESSON_STEP_DONE` | Personal workspace and learning | Contributor | No |
-| `LESSON_COMPLETED` | Personal workspace and learning | Contributor | No |
-| `TOUR_ROLE_SET` | Personal workspace and learning | Contributor | No |
-| `PLAYBOOK_DRAFT_PUBLISHED` | Personal workspace and learning | Admin | No |
-| `PLAYBOOK_DRAFT_SET_ASIDE` | Personal workspace and learning | Admin | No |
-| `PLAYBOOK_WITHDRAWN` | Personal workspace and learning | Admin | No |
-| `KNOWHOW_OPT_OUT` | Personal workspace and learning | Contributor | No |
-| `CHAIN_SEALED` | Log integrity | Contributor | No |
-| `INBOUND_PO_IMPORTED` | Orders, loads, tenders and trips | Contributor | No |
-| `SUPPLIER_UPDATE` | Orders, loads, tenders and trips | Contributor | No |
+| `CONTAINER_RELEASED` | Shipments and milestones | Contributor | No |
+| `GST_STATEMENT_IMPORTED` | Carrier invoices, audit and recovery | Contributor | No |
+| `CONNECTION_SET` | People, access and privacy settings | Admin | No |
+| `CONNECTOR_SYNCED` | Orders, loads, tenders and trips | Contributor | No |
+| `SPOT_OFFERED` | Orders, loads, tenders and trips | Contributor | No |
+| `SPOT_BID` | Orders, loads, tenders and trips | Contributor | No |
+| `SPOT_BID_WITHDRAWN` | Orders, loads, tenders and trips | Contributor | No |
+| `SPOT_AWARDED` | Orders, loads, tenders and trips | Admin | No |
+| `SPOT_CANCELLED` | Orders, loads, tenders and trips | Contributor | No |
+| `SPOT_LIMITS_SET` | Orders, loads, tenders and trips | Admin | No |
 
 Viewers read every event of their team and write none. Personal data categories: staff and client user emails and names, driver phone numbers and (only when shared) location, receivers’ names and signatures, partner contact details. No health data is collected by design. A carrier’s PAN is held for tax deducted at source; for an individual transporter it is personal data. A document a customer uploads to intake can carry whatever it holds.
 
@@ -316,7 +329,6 @@ Standalone (the product a customer uses): Supabase, with row-level security on e
 | `public.pod_links` | Delivery links; token stored only as SHA-256 | Maker’s user id | Members of the team |
 | `public.tender_links` | Carrier tender links; token stored only as SHA-256 | Maker’s user id; driver phone and vehicle number in an answer | Members of the team |
 | `public.tracking_links` | Consignee tracking links; token stored only as SHA-256 | Maker’s user id | Members of the team; that client’s portal users |
-| `public.supplier_links` | Supplier update links for inbound purchase orders; token stored only as SHA-256 | Maker’s user id | Members of the team |
 | `public.rate_request_links` | Weekly rate request links to transporters; token stored only as SHA-256 | Maker’s user id | Members of the team |
 | `public.feed_keys` | Power BI feed keys, hash only | Maker’s user id | Nobody signed in directly; admins list them through a function |
 | `public.sensor_keys` | Sensor ingest keys, hash only | Maker’s user id | Nobody signed in directly; admins through a function |
@@ -328,6 +340,7 @@ Standalone (the product a customer uses): Supabase, with row-level security on e
 | `public.webhook_deliveries` | Webhook deliveries queued and sent | References in the payload | Admins |
 | `public.webhook_attempts` | Each delivery attempt and its answer | – | Admins |
 | `public.webhook_state` | Failure counts per webhook | – | Nobody signed in (server only) |
+| `public.page_errors` | Scrubbed page errors: kind, short message with no numbers or addresses, build and screen; never who or which team | Sender address hash, blanked after an hour, for the rate limit only | Nobody signed in (server only) |
 | `backup.history` | Every prior version of docs, memberships and client_members rows | Everything in those rows | Nobody signed in (schema not served) |
 | `backup.kept_since` | The earliest moment a restore can go back to | – | Nobody signed in (schema not served) |
 

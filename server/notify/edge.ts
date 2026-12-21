@@ -11,7 +11,7 @@ import type { KernelEvent } from '../../src/kernel/types';
 import { eventDocId } from '../../src/kernel/work';
 import type { RawDoc } from '../../src/kernel/store';
 import { act, type ActStore, type LinkRow } from './act';
-import type { Member, NotificationRow, NotifyStore, Sender } from './notify';
+import { simulatedSender, type Member, type NotificationRow, type NotifyStore, type Sender } from './notify';
 
 const ok = async (r: Response, what: string) => {
   if (!r.ok && r.status !== 206) throw new Error(`${what} ${r.status}`);
@@ -105,7 +105,9 @@ export function restNotifyStore(env: Env): NotifyStore {
       return ((await r.json()) as { id: string }[])[0]?.id ?? null;
     },
     async dueNotifications(now) {
-      const r = await ok(await supa(env, `/rest/v1/notifications?select=*&status=eq.waiting&send_after=lte.${q(now)}&order=send_after&limit=200`), 'due');
+      // personal email alerts only: channel posts share the table with no person and are never emailed.
+      // Held rows are due too, so switching a sender on sends the recent ones (flushWaiting closes old ones).
+      const r = await ok(await supa(env, `/rest/v1/notifications?select=*&status=in.(waiting,held)&channel=eq.email&user_id=not.is.null&send_after=lte.${q(now)}&order=send_after&limit=200`), 'due');
       return (await r.json()) as (NotificationRow & { id: string })[];
     },
     async updateNotification(id, patch) {
@@ -114,8 +116,11 @@ export function restNotifyStore(env: Env): NotifyStore {
   };
 }
 
-/** The email provider. None is chosen yet (owner, 2026-12-16): notifications are recorded as 'held'. */
-export function senderFrom(_env: Record<string, string | undefined>): Sender | null {
+/** The email provider. None is chosen yet (owner, 2026-12-16): notifications are recorded as 'held', unless
+ *  ALERT_SENDER=simulated switches on the staging sender that records instead of emailing. */
+export function senderFrom(env: Record<string, string | undefined>): Sender | null {
+  // staging only: proves the whole path (links, quiet hours, the log) with nothing leaving the server
+  if (env.ALERT_SENDER?.trim().toLowerCase() === 'simulated') return simulatedSender();
   return null;
 }
 

@@ -31,6 +31,7 @@ import type { Position } from './inventory';
 import type { RuleHit } from './rules';
 import { linesOf, type PlanLine } from './stock';
 import { LOC } from './ref';
+import type { FamilyId } from './eventfamily';
 
 const D = 864e5;
 export const RECOVERY_D = 14;
@@ -71,6 +72,14 @@ export type SupplierEvent =
   | { type: 'SUPPLIER_NODE_SET'; node: SubSupplier; removed?: boolean; sample?: boolean }
   | { type: 'SUPPLIER_LINK_SET'; link: SupplyLink; removed?: boolean; sample?: boolean }
   | { type: 'SUPPLY_DISRUPTION_SET'; disruption: SupplyDisruption; removed?: boolean; sample?: boolean };
+
+/** Security-pack family of each SupplierEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const SUPPLIER_EVENT_FAMILY: Record<SupplierEvent['type'], FamilyId> = {
+  SUPPLIER_NODE_SET: 'reference',
+  SUPPLIER_LINK_SET: 'reference',
+  SUPPLY_DISRUPTION_SET: 'reference',
+};
 
 /** A weather warning for an area (#418), passed in by whoever holds them. */
 export interface AreaWarning {

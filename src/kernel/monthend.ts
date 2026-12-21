@@ -12,6 +12,7 @@ import { shipSla } from './sla';
 import { type Filter } from './analytics';
 import { wilson } from './metrics';
 import { rng } from './ids';
+import type { FamilyId } from './eventfamily';
 
 const H = 3600_000;
 const D = 24 * H;
@@ -161,6 +162,13 @@ export function monthEnd(inp: MonthEndInput): MonthEnd {
 
 // ---------- kept forecasts ----------
 export type ForecastEvent = { type: 'MONTH_FORECAST_KEPT'; month: string; scope: { client?: string; mode?: string }; madeAt: number; onTime: Band; delivered: Band; exceptions: Band };
+
+/** Security-pack family of each ForecastEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const FORECAST_EVENT_FAMILY: Record<ForecastEvent['type'], FamilyId> = {
+  MONTH_FORECAST_KEPT: 'automation',
+};
+
 export interface KeptForecast {
   month: string;
   scope: { client?: string; mode?: string };

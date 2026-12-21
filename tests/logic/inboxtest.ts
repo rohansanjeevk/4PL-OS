@@ -24,6 +24,8 @@ ok('only plan alerts with a plan id become items', items.length === 3, items.map
 ok('newest first', items.map((x) => x.key).join(',') === 'plan:c,plan:b,plan:a');
 ok('an item opens its plan', items[0].ref === 'plan-c' && items[0].kind === 'plan');
 ok('the status is said in words', items[0].status === 'Sent' && /not sent/i.test(items[1].status ?? ''));
+const radar = fromAlerts([alert('r', 50, { kind: 'radar', ref: 'radar:exc:s1', subject: 'Radar warnings: 2 shipments heading late', status: 'sent', detail: 'Simulated sender: recorded, not emailed.' })]);
+ok('a radar digest is an inbox item, and a simulated send is not called sent', radar.length === 1 && radar[0].kind === 'radar' && radar[0].key === 'radar:r' && /simulated/.test(radar[0].status ?? ''));
 
 // the unread count
 ok('with nothing read, every item is unread', unreadCount(items, new Set()) === 3);
