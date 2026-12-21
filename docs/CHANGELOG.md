@@ -2,17 +2,6 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
-## Uptime record, status page and errors inside the page (#488, 2026-12-20, code)
-
-The Monitor now checks about every 10 minutes and keeps every result on the `status-data` branch. `scripts/status-page.mjs` builds a static status page from that record and the incident issues: the current state, 90 days per part, availability by month against the 99.9% target with the method stated, and incidents. It publishes to GitHub Pages once `STATUS_PAGE` is `true`. A hand-run "force failure" checks the incident path without counting as downtime. The standalone page reports caught errors to a new `errors` Edge Function, which stores scrubbed, rate-limited rows in `page_errors`, and the Monitor counts them once `PAGE_ERRORS` is `true`. Needs the migration and `pnpm deploy:worker`.
-## Do not turn blocked document text into a delivery (#666)
-
-A proof-of-delivery document that contains a recognised instruction to fabricate a milestone, or an explicit conflicting non-delivery, no longer creates a delivery candidate just because a dated field was read. Ordinary dated proofs of delivery still produce a candidate for review. The generated after-merge test was not rerun locally; this fixes a reproducible guard bypass, not a guarantee against all instruction variants.
-
-## Check document codes and values against their passages (#663)
-
-Claude's document reader now drops an HS code not found in its quoted passage, or a declared value whose complete currency and amount are not there. Dotted codes are supported; a partial code is not accepted as a longer one. A bare dollar sign does not establish USD, so neither the AI nor the rule reader records it as USD without a clear currency. No event or provider change.
-
 ## Exporter document pack (#512)
 
 Shipment documents compare packages, gross weight, value, parties, HS codes and Incoterms with both passages. Shipping bills can be attached. A person can review keyword matches from the imported Indian tariff and try an estimate for a selected code where a duty table covers the destination; source, date, assumptions and sample rates are shown. No code is saved, no foreign rate is invented and no customs filing is sent. Compliance screening remains on the same page.
@@ -20,15 +9,6 @@ Shipment documents compare packages, gross weight, value, parties, HS codes and 
 ## Connector framework for ERP, TMS and WMS (#550)
 
 Settings → Connectors: an admin connects a system's orders or items, checks the field mapping the OS guessed, tries it on sample records and saves it. A sync reads records with the same checks as a spreadsheet import. A record that does not fit is refused with its reason, a repeat sync adds nothing twice, a failed call is retried up to three times, and a connection can be paused. Every sync, test runs included, is logged. The only connector so far is a simulated ERP in the sandbox. Real connectors, with credentials kept on the server, follow in #551 and #552. Needs migration `20261220100000_connections_admin_rule.sql`.
-
-## Spreadsheet headers the importers missed (#649)
-
-The 2026-12-20 format-mining run found the importers mapped only 1,139 of 3,551 synthetic headers (32%) to the
-column each was meant for. The unambiguous misses are now aliases in `SHEET_KINDS`: "Transit Hrs" and "Dwell Hrs"
-on lanes, "SWS Y/N" on the tariff, "OT%", "InvAcc %", "Tender %" and "Total Shipments" on scorecards,
-"Reverse Charge (Y/N)" on clients and carriers, "Facility Type" and "Ctry" on sites, and their kin across the
-market, diesel and weather sheets. Words that can mean more than one column ("RC", "Y/N", "Lane", "Truck",
-"Code") were left alone, and no header name means two fields within one sheet kind (`sheettest`).
 
 ## Golden cases and graders for the AI features (#413, part 1)
 
@@ -61,6 +41,15 @@ A draft can select lanes from the previous 12 full UTC months of completed legs,
   until ticked.
 - Prints on A4 (save as PDF) or downloads as Excel addressed to the carrier: nothing about any other carrier, and
   nothing the team charges its clients. Leg transit is now defined once in `metrics.ts` and network change uses it.
+## Worker triage stays inside its time slice (2026-12-21, Muse)
+
+Triage rewording calls in the scheduled worker are now capped to what is left of the first third of the
+run's time budget, so a slow model cannot starve plan drafting. The run row reports how many exceptions
+were triaged (`triaged`), and the backend worker test waits for the triage backlog (12 notes a run) to
+drain before asserting a later run adds nothing. Migration `20261221170000_worker_runs_triaged.sql` adds
+the `triaged` counter column to `worker_runs` (the whole run row is posted, so without it the insert
+fails and no run is recorded); apply it before/with the worker redeploy. The backend notify test now
+counts the #104 radar digests in `notified` alongside the plan alerts.
 ## A first look at each new exception, by the worker (#414, 2026-12-20, code)
 
 The scheduled worker writes a triage note on each new open exception on the live workspace, at the top of the exception: the likely cause with the facts behind it (the radar's incidents, the carrier's on-time record over 90 days, the milestone pattern), the next step from the closest precedents with how they turned out, and how sure it is. Where a delay notice to the client is due it drafts one; a person approves or skips it (nothing is sent from the worker). Rules write the note; Claude may reword the summary from the same facts within the team's budget, and a rewording with a number not in the facts is thrown away. A person accepts, changes or dismisses the note, and that is recorded. New events `TRIAGE_NOTE` and `TRIAGE_DECIDED`; no migration. Needs a worker redeploy.
@@ -125,16 +114,6 @@ The sites sheet now checks the point against a rough bounding box for the countr
 
 Merge fix: `WH_SCAN` (#465) and `DISRUPTION_DELAY_ADOPTED` / `DISRUPTION_DELAY_RETIRED` (#464) joined the event union without a family in `EVENT_FAMILY` (`kernel/securitypack.ts`), so `pnpm typecheck` failed on main. `WH_SCAN` is now in the warehouse family (the pack notes the scanning person's user id and scan time as personal data, since a site's pace is measured from one person's consecutive scans) and the disruption-delay pair in automation, beside the learned-ETA events; `docs/security/pack.md` regenerated (228 event types). Also `ROAD_TIMING_SET` / `NO_ENTRY_SET` (#459) and `TARIFF_IMPORTED` / `TARIFF_EXEMPTION_SET` (#460) left `ADMIN_ONLY_AWAITING_DB` in `kernel/roles.ts`: both pairs are already in `ADMIN_ONLY` and their migrations (`20261220090000_road_timing_admin_rule.sql`, `20261220070000_tariff_admin_rule.sql`) are on main. No new event, no `KernelApi` change, no migration.
 
-## Worker triage stays inside its time slice (2026-12-21, Muse)
-
-Triage rewording calls in the scheduled worker are now capped to what is left of the first third of the
-run's time budget, so a slow model cannot starve plan drafting. The run row reports how many exceptions
-were triaged (`triaged`), and the backend worker test waits for the triage backlog (12 notes a run) to
-drain before asserting a later run adds nothing. Migration `20261221170000_worker_runs_triaged.sql` adds
-the `triaged` counter column to `worker_runs` (the whole run row is posted, so without it the insert
-fails and no run is recorded); apply it before/with the worker redeploy. The backend notify test now
-counts the #104 radar digests in `notified` alongside the plan alerts.
-
 ## Item custody record download in the client portal (#427, 2026-12-20, code)
 
 Portal users can download the client-safe item custody record (#422) for their own shipment's order lines. A new `custody` Edge Function checks the sign-in, the client and the shipment, builds the record from the sealed history with the service role, and returns only the record and its digest. Lines from other clients' orders on a shared shipment are left out, and a broken history is refused. No migration. Needs `pnpm deploy:worker`, which now includes `custody`.
@@ -152,16 +131,6 @@ A client's gainshare terms were checked as admin-only by the page only. `GAINSHA
 ## Weekly rate requests to transporters by link (#406)
 
 An admin sets up a weekly rate request in Freight spend: road lanes, truck types, the transporters to ask, the day it goes out and how long it stays open. Each week a person makes one link per transporter and sends it themselves; the transporter quotes a rate per trip on `rates.html` with no login, and sees nothing about other transporters, contracts or margin. Answers land as dated market figures, one series per transporter ("Carrier rate request: …"), beside the contracted rates, with who answered and who did not. A link past its deadline is refused. The sandbox can add practice answers. Needs migration `20261220040000_rate_requests.sql`.
-
-## Radar warning alerts, and held alerts that flush (#104)
-
-The scheduled worker now tells contributors and admins about the radar warnings it raises, not only the ops
-plans it drafts: one digest per person per run (and one post per team Slack or Teams channel), with its own
-per-person switch beside plan alerts and quiet hours, logged in `notifications` and shown in the header bell.
-A warning carries no approve link. Alerts recorded as held while no email provider is chosen are sent once a
-sender exists if they are under 72 hours old, and closed in the log if older; `ALERT_SENDER=simulated` runs
-the whole path on staging without emailing. Real email sending still waits for the owner to choose a provider.
-Needs migration `20261221160000_radar_alerts.sql` and a worker redeploy.
 
 ## Playbook decisions admin-only in the database (#555)
 
@@ -331,10 +300,6 @@ the length of that route. Places off the network fall back to the straight line 
 Mumbai–Pune 143 km, Delhi–Jaipur 277 km, Chennai–Bengaluru 330 km, each within 5% of published road distances. The
 generator's length fixes and the data are by the owner's Claude Code session. Road carbon and the simulator still use
 the straight line × 1.3. Tests `roadstest.ts`, `trips.spec.ts`.
-
-## Spot loads offered to a carrier pool (#189)
-
-Analytics → Tenders → Spot loads: one uncovered load leg is offered to a pool of carriers at once, with a closing time and an optional ceiling, instead of tendered one carrier at a time. Bids are recorded from the carrier's reply (practice bids in the sandbox say they are simulated) and ranked on cost, the carrier's on-time record and the leg's estimated emissions. A carrier blocked for a lapsed document is kept out of the pool and cannot bid or be awarded. Counter-offers are drafts within admin limits for a person to send. The admin's award limit starts at zero: an award at or under it (and the offer's ceiling) is within limits, otherwise an admin awards. Awarding covers the leg through the usual tender at the bid rate. Carriers bidding for themselves from the portal or a link, and the worker awarding alone within the limit, are not built yet.
 
 ## Accounting export: Tally vouchers, a journal file and a bank upload file (#386) (2026-12-19, artifact)
 
