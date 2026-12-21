@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useProductMaster } from './usePacks';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
@@ -12,6 +12,8 @@ import { AllocationsView } from './Allocations';
 import { LoadingView } from './Loading';
 import { SharedLoadsView } from './SharedLoads';
 import { TripsView } from './Trips';
+// Re-planning (#696) loads when its tab is opened
+const ReplanView = lazy(async () => ({ default: (await import('./Replan')).ReplanView }));
 import { Btn, cx, Empty, ModeIcon, useDialog } from './bits';
 import { CLIENTS, CLIENT, LOC, LOCATIONS, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
 import { CARBON_PRICE_DEFAULT, fmtKg } from '@/kernel/carbon';
@@ -28,7 +30,7 @@ import { hash } from '@/kernel/ids';
 import { REFERENCE_FILL, WINDOW_D, findConsolidations, type Candidate } from '@/kernel/consolidate';
 import { combineFit } from '@/kernel/loading';
 
-type Tab = 'orders' | 'loads' | 'shared' | 'trips' | 'carriers' | 'quotes' | 'space' | 'loading' | 'stock' | 'lanecost' | 'returns' | 'brandreturns' | 'instructions';
+type Tab = 'orders' | 'loads' | 'shared' | 'trips' | 'replan' | 'carriers' | 'quotes' | 'space' | 'loading' | 'stock' | 'lanecost' | 'returns' | 'brandreturns' | 'instructions';
 const inr = (v: number) => fmtMoney(Math.round(v), 'INR');
 
 export function Orders() {
@@ -42,6 +44,7 @@ export function Orders() {
     ['loads', `Loads & tenders${active ? ` (${active})` : ''}`],
     ['shared', 'Shared loads'],
     ['trips', 'Trips'],
+    ['replan', 'Re-planning'],
     ['carriers', 'Carrier scorecards'],
     ['quotes', 'Quotes'],
     ['space', 'Forecast & space'],
@@ -74,6 +77,11 @@ export function Orders() {
         {tab === 'loads' && <Loads open={openLoad} setOpen={setOpenLoad} />}
         {tab === 'shared' && <SharedLoadsView />}
         {tab === 'trips' && <TripsView />}
+        {tab === 'replan' && (
+          <Suspense fallback={<p className="px-4 py-3 text-muted">Loading…</p>}>
+            <ReplanView />
+          </Suspense>
+        )}
         {tab === 'carriers' && <Carriers />}
         {tab === 'quotes' && <QuotesView />}
         {tab === 'space' && <AllocationsView />}

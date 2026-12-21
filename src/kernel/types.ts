@@ -204,6 +204,7 @@ export type KernelEvent =
   | (Base & import('./connectors').ConnectorEvent) // ERP/TMS/WMS connections and their sync log (#550)
   | (Base & import('./brandreturns').BrandReturnEvent) // returns for e-commerce brands: routing, check-in, held webhook (#518)
   | (Base & import('./cbam').CbamEvent) // CBAM goods lines and producer emissions answers (#513)
+  | (Base & import('./replan').ReplanEvent) // re-planning proposals and their thresholds (#696)
   | (Base & import('./spot').SpotEvent); // spot capacity pool: offers, bids, awards and limits (#189)
 
 /** Security-pack family of each CoreEvent event (#487): a new type above does not type-check until it is mapped
