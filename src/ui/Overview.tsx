@@ -3,12 +3,9 @@ import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, ModeIcon, Sev, SlaClock, Stat } from './bits';
 import { CLIENTS, CLIENT, LOC } from '@/kernel/ref';
-import { LiveSetup } from './Setup';
-import { StockPanel } from './Stock';
-import { SlaBudgetPanel } from './SlaBudget';
-import { Briefing } from './Briefing';
+import { Briefing, Later, LiveSetup, Loading, SlaBudgetPanel, StockPanel } from './screens';
 import { isBreached } from '@/kernel/rules';
-import { shipSla } from '@/kernel/sla';
+import { isLate } from '@/kernel/sla';
 import type { Mode, ShipmentState } from '@/kernel/types';
 import { day, rel, signedH } from './format';
 
@@ -30,8 +27,6 @@ try {
 } catch {
   /* storage unavailable */
 }
-
-export const isLate = (s: ShipmentState) => s.driftH > shipSla(s).etaDriftH;
 
 export function Overview() {
   const k = useKernel();
@@ -56,7 +51,7 @@ export function Overview() {
     };
   }, [live, breached, k.list, k.events]);
 
-  if (k.workspace === 'live' && !k.list.length) return <LiveSetup />;
+  if (k.workspace === 'live' && !k.list.length) return (<Loading><LiveSetup /></Loading>);
   if (!k.list.length)
     return (
       <Empty title="No shipments in the network yet">
@@ -117,7 +112,7 @@ export function Overview() {
           {active.length} active shipment{active.length === 1 ? '' : 's'} across {CLIENTS.length} client{CLIENTS.length === 1 ? '' : 's'} · updated {rel(Math.max(...k.list.map((s) => s.lastEventAt)), k.now)}
         </div>
       </div>
-      <Briefing />
+      <Later><Briefing /></Later>
       <div className="grid grid-cols-2 border-b border-line bg-panel md:grid-cols-5">
         <Stat label="Active shipments" value={active.length} sub={`${k.list.length - active.length} delivered in view`} />
         <Stat label="Running late" value={late.length} tone={late.length ? 'amber' : undefined} sub={`${Math.round((1 - late.length / Math.max(1, active.length)) * 100)}% predicted on time`} />
@@ -136,8 +131,8 @@ export function Overview() {
         </div>
       ) : null}
 
-      <StockPanel />
-      <SlaBudgetPanel />
+      <Later><StockPanel /></Later>
+      <Later><SlaBudgetPanel /></Later>
 
       <div className="grid gap-px bg-line xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <section className="bg-bg">

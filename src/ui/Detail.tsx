@@ -23,7 +23,7 @@ import { abs, absAt, dur, rel, signedH } from './format';
 import { ExcActions } from './ExcActions';
 import { profileLabel } from '@/kernel/lanes';
 import { zonedToUtc } from '@/kernel/intake';
-import { isLate } from './Overview';
+import { isLate } from '@/kernel/sla';
 import { fmtKg, shipmentCo2 } from '@/kernel/carbon';
 import { SEA_SOURCE_LABEL } from '@/kernel/searoutes';
 import { NotesPanel } from './Notes';

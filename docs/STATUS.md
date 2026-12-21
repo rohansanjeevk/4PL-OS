@@ -71,6 +71,12 @@ Code session: #7 first, then #42 (preview deployments), then number order.
   Shell rail/header/palette and shipment/exception rows are memoised. No new event type, seam or
   migration. Slices 3-6 of #675 follow in sequence.
 
+- **#675 slice 6 (Muse): bundle.** Palette + Overview extras (LiveSetup/Briefing/StockPanel/
+  SlaBudgetPanel) are lazy via `ui/screens.tsx`; `isLate` now lives in `kernel/sla.ts` (import it from
+  there, not `ui/Overview`). Main chunk 1.28 MB → 1.16 MB (gzip 412 → 379 kB). Remaining main weight
+  is kernel.tsx + KernelApi's modules + Shell/Overview/Shipments/ref — further splitting needs a
+  KernelApi decomposition issue. This completes the six #675 slices.
+
 - **#675 slice 5 (Muse): transitions + deferred filters + list caps.** Shell selection runs in
   `useTransition` (main dims, `aria-busy`); route changes urgent (a transition keeps the old screen
   mounted — broke gaps.spec); typing (Shipments filter text, Palette search) uses
