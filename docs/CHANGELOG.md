@@ -32,6 +32,9 @@ A shipment's Documents tab now prepares the customs declaration from its own doc
 ## Compare providers side by side (#500)
 
 Analytics → Compare providers. A team's own providers on the same lane and mode, side by side: on-time rate, delay against plan, exceptions per shipment, cost per kg (internal) and emissions intensity (an estimate), each the measure from `metrics.ts` with its range and the shipments behind it, and each with its rank among the providers on the lane (the peers percentile, with its range). A provider with fewer than 5 delivered shipments on a lane is shown, marked and left out of the ranking; a lane needs 3 ranked providers before any is ranked. Figures a provider reports itself (imported scorecards) sit in their own column and are never mixed into the measured ones. No margin or revenue. For the team only: nothing here reaches the client portal. Tests: `providercomparetest`, `providercompare.spec.ts`.
+## The worker can sort GDELT news with a free model, off until a key is set (#736, 2026-12-22, code)
+
+With `OPENROUTER_API_KEY` set as an Edge Function secret, the scheduled worker sorts the GDELT matches recorded in the last 7 days: likely to affect freight, or set aside, with one plain line. It uses up to two requests of ten matches each, at the end of a run, and pauses past 900 free requests on the key that day. Only each article's public fields go out (headline words, source site, GDELT event code, tone), never the team's places, carriers or clients. Radar → News to check shows the line on a kept story and lists the stories set aside apart, so none is dropped; nothing is confirmed without a person. With no key, a spent day or a late reply, nothing is written and the rules apply as before. New event `NEWS_TRIAGED`; no migration.
 
 ## Carrier messages in Indian languages, weekly (#735, 2026-12-22, code)
 
@@ -55,6 +58,18 @@ The weekly format-mining run now also has the free model write invented carrier 
   report's own, so totals match the screen. No money and no carrier names. Placeholder factors are flagged as not
   fit to report.
 
+## Continuous re-planning: better trip plans proposed when the facts change (#696)
+
+- Orders → Re-planning: when the facts behind an approved truck trip change (a pickup moves, an order is cancelled or
+  added for the same site, client and day, road speeds or a city's no-entry hours change, or a weather warning covers
+  one of its places), the trip planner runs again in a background worker and proposes a better plan beside the plan as
+  approved, with the differences in late stops, trucks, km and cost (estimates, internal) and why it was raised.
+- A change is proposed only above admin-set thresholds (fewer late stops first; then trucks, km or cost with no more
+  late stops and no higher cost). A person approves or turns it down; turned down, it is not raised again until the
+  facts change. Approving records the new trips through the existing commands (the trip and truck on the same load, or
+  a new load, and loads left over cancelled); trips already out to tender are left alone.
+- A moved pickup can be recorded on any watched trip. New Academy lesson in Road operations: "When the facts change:
+  re-planning".
 ## Academy and tours for the features merged since 20 December (#699)
 
 - Thirteen lessons added to the existing tracks, each with a practice case in the sandbox where there is something to
@@ -84,6 +99,9 @@ The weekly format-mining run now also has the free model write invented carrier 
 
 The backend test checks nested financial fields and the planted price without mistaking digits within timestamps or hashes for a leaked price. The privacy check still fails on a financial field or the planted amount.
 
+## Keep the custody privacy test stable (#693)
+
+The backend test checks nested financial fields and the planted price without mistaking digits within timestamps or hashes for a leaked price. The privacy check still fails on a financial field or the planted amount.
 ## Feed keys read live documents only (2026-12-22, code)
 
 A team feed key's `feed_key_docs` now returns only live documents, as `liveOnly()` does for the worker and the member feed (#650): the sandbox's simulator batches are no longer sent to the feed. Migration `20261222000000_feed_key_live_docs` (same function, same arguments, checks and grants).
@@ -134,6 +152,19 @@ projections (live shipments, orders, exceptions) re-fold on a five-minute slot i
 countdowns and relative times still tick every 20 seconds. The app rail, top bar and command palette
 are memoised, as are shipment and exception list rows. No new event type and no `KernelApi` member
 removed or renamed.
+## Click latency, slice 5: transitions, deferred filters, shorter first lists (#675)
+
+Shipment selection is a React transition, so the list stays interactive while the detail drawer
+renders (`main` dims and is `aria-busy` meanwhile); route changes stay urgent, because a transition
+there keeps the old screen mounted and matching queries until the new one is ready. Typing — the
+Shipments filter text and command-palette search — reads a deferred value, so keystrokes land
+instantly while the fleet re-filters behind them; discrete controls (client/status/risk filters,
+exception tabs/rule) apply at once, because deferring them left the previous selection's rows on
+screen under the new control. The Shipments list draws 100 rows first (was 500) with
+show-more in steps of 400, and the Exceptions list — previously uncapped — draws its first 100 the
+same way, always keeping the selected row in view (Shipments likewise keeps its cursor and
+selection drawn). Palette Enter pressed while the deferred search catches up is queued and runs
+the fresh top result, never a stale one and never dropped. No behaviour change beyond responsiveness.
 
 ## Click latency, slice 4: heavy projections run in a worker pool (#675)
 

@@ -30,6 +30,7 @@ import { queueTeam, sendDue, type HookPoster, type HookStore, type Webhook } fro
 import { isBuiltin, LOC, LOCATIONS, PARTIES, PARTY } from '../../src/kernel/ref';
 import { projectNews, watchFor, type NewsScan, type Watch } from '../../src/kernel/worldnews';
 import { SANDBOX, scanGdelt, type GdeltOptions } from '../gdelt/scan';
+import { triageNews, type TriageOptions, type TriageStore } from '../gdelt/triage';
 import { checkedSummary, projectTriage, triageByRules, triagePrompt, untriaged } from '../../src/kernel/triage';
 import { casesFrom } from '../../src/kernel/precedent';
 import { projectNotices } from '../../src/kernel/client';
@@ -45,6 +46,9 @@ export interface WorkerStore {
   /** delete the sandbox's GDELT signal and attention documents recorded before `cutoff`, except the ids in `keep`;
    *  returns how many went. Optional: a store without it prunes nothing */
   pruneNews?(cutoff: number, keep: (storyIds: string[]) => string[]): Promise<number>;
+  /** for sorting the news with a free model (#736); optional, a store without them sorts nothing */
+  newsIds?: TriageStore['newsIds'];
+  signalDocs?: TriageStore['signalDocs'];
 }
 
 /** How long the sandbox keeps GDELT matches (real news written into the sample network, #532). They are a feed, not
@@ -118,6 +122,8 @@ export interface WorkerOptions {
   /** world news from GDELT (server/gdelt, #440): one BigQuery scan per run for every team; a null client (no key)
    *  means no scan, and the reason is kept for the run's reply */
   gdelt?: GdeltOptions;
+  /** sorting the GDELT matches with a free model (server/gdelt/triage.ts, #736); off without it */
+  newsTriage?: TriageOptions;
   /** set by runAll: receives each team's watch list and the scans already in its log */
   onWatch?: (teamId: string, watch: Watch, scans: NewsScan[], sandbox: Watch) => void;
 }
@@ -384,6 +390,11 @@ export async function runAll(store: WorkerStore, askFor: (teamId: string) => Ask
       } catch (e) {
         tagged.pruned = `GDELT prune failed: ${scrub(e)}`.slice(0, 300);
       }
+    }
+    // last, with what is left of the run: a free model can be slow, and everything above matters more
+    if (opts.newsTriage && store.newsIds && store.signalDocs) {
+      const r = await triageNews(store as WorkerStore & TriageStore, opts.newsTriage, opts.now ?? Date.now(), (opts.budgetMs ?? 90_000) - (Date.now() - t0));
+      (rows as RunRow[] & { newsSorting?: string }).newsSorting = r.note;
     }
   } catch (e) {
     const row: RunRow = { run_id: runId, team_id: null, started_at: new Date(t0).toISOString(), finished_at: new Date().toISOString(), status: 'error', live_shipments: 0, incidents: 0, raised: 0, plans: 0, ai: 'none', ms: Date.now() - t0, detail: scrub(e) };
