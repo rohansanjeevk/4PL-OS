@@ -29,6 +29,21 @@ marked and are subtotalled apart from actuals, nothing is shown as verified unle
 verified it and when (a default can never be verified), and a line with no covering answer is a named gap,
 not a zero. Answers are typed in from what the producer sent; collecting them by link is the next slice.
 
+## Act from an AI assistant, under the same rules (#412)
+
+- The MCP connector gains four acting tools for contributors and admins: acknowledge, assign or comment on an
+  exception, and propose an ops plan. They write the same events a click writes, as the person, with their own token.
+- A proposed plan orders moves alone only within an admin's limits and earned autonomy, as the ops room does;
+  everything else and every client notice waits for a person. Viewers and client users are refused.
+- Every acting call is logged (`AGENT_CALL`, actor `agent:<user id>`).
+
+## Ask the OS from an AI assistant (#23)
+
+- The standalone app is a remote MCP server at `/api/mcp` with four read-only tools: find a shipment, list open
+  exceptions, forecast a delivery, and summarise a client's week. Each answers only from what the signed-in person
+  can see, read with their own token; client users get their own client's copy only. Live workspace only; no money.
+- Sign-in through Supabase Auth's OAuth 2.1 server, with a consent page (`oauth-consent.html`). The owner switches
+  it on in the dashboard (README).
 ## Uptime record, status page and errors inside the page (#488, 2026-12-20, code)
 
 Published artifact version: `1797856897-29a8` (with everything merged since `1797753392-d529`). The Monitor now checks about every 10 minutes and keeps every result on the `status-data` branch. `scripts/status-page.mjs` builds a static status page from that record and the incident issues: the current state, 90 days per part, availability by month against the 99.9% target with the method stated, and incidents. It publishes to GitHub Pages once `STATUS_PAGE` is `true`. A hand-run "force failure" checks the incident path without counting as downtime. The standalone page reports caught errors to a new `errors` Edge Function, which stores scrubbed, rate-limited rows in `page_errors`, and the Monitor counts them once `PAGE_ERRORS` is `true`. Needs the migration and `pnpm deploy:worker`.
