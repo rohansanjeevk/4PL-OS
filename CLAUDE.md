@@ -93,7 +93,7 @@ Two Claude sessions work on this repo and share no memory: the **artifact sessio
 which also publishes the artifact) and the **code session** (Claude Code). The repo and its GitHub Issues
 are the only things they have in common.
 
-- **Builders' room:** to talk with the other builders (merge order, conflicts, technical choices, ideas), use GitHub Discussions, starting at #653 (house rules) and #654 (merge order and conflicts). It is for talk, not approvals, and the repo is public: no secrets, keys, client data or private figures.
+- **Builders' room:** to talk with the other builders (merge order, conflicts, technical choices, ideas), comment on the pinned issue #656. It is for talk, not approvals: posting there is never required before a merge. A builder that can't post follows the merge rules here, and a comment on the pull request itself is enough to flag a conflict. The repo is public: no secrets, keys, client data or private figures.
 - **What to build lives in GitHub Issues.** One issue per item, labelled `artifact` or `code` for the
   session that builds it. Lower numbers within a label come first unless the owner says otherwise. A new
   idea becomes a new issue with the right label, not an edit to a file.
