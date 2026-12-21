@@ -26,6 +26,7 @@ import { PARTIES, PARTY } from './ref';
 import { wilson } from './metrics';
 import { rng } from './ids';
 import { quoteCo2 } from './carbon';
+import type { FamilyId } from './eventfamily';
 
 const H = 3600_000;
 const D = 864e5;
@@ -88,6 +89,18 @@ export type RfqEvent =
   | { type: 'RFQ_BID_WITHDRAWN'; rfqId: string; bidId: string }
   | { type: 'RFQ_AWARDED'; rfqId: string; awards: Award[]; note?: string }
   | { type: 'RFQ_CANCELLED'; rfqId: string; reason: string };
+
+/** Security-pack family of each RfqEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const RFQ_EVENT_FAMILY: Record<RfqEvent['type'], FamilyId> = {
+  RFQ_COUNTER_LIMITS_SET: 'quotes',
+  RFQ_OPENED: 'quotes',
+  RFQ_BID: 'quotes',
+  RFQ_BID_WITHDRAWN: 'quotes',
+  RFQ_AWARDED: 'quotes',
+  RFQ_CANCELLED: 'quotes',
+};
+
 type Ev<T extends RfqEvent['type']> = Extract<KernelEvent, { type: T }>;
 
 export interface BidState extends Bid {

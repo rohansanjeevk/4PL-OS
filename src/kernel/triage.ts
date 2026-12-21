@@ -14,6 +14,7 @@ import { noticesDue, delayNoticeByRules, type NoticeRecord } from './client';
 import { onTime } from './analytics';
 import { LOC, PARTY, MILESTONE_LABEL } from './ref';
 import { RULES } from './rules';
+import type { FamilyId } from './eventfamily';
 
 const H = 36e5,
   D = 864e5;
@@ -35,6 +36,13 @@ export interface TriageNote {
 export type TriageEvent =
   | { type: 'TRIAGE_NOTE'; exceptionId: string; note: TriageNote }
   | { type: 'TRIAGE_DECIDED'; exceptionId: string; decision: 'accepted' | 'changed' | 'dismissed'; step?: string; note?: string };
+
+/** Security-pack family of each TriageEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const TRIAGE_EVENT_FAMILY: Record<TriageEvent['type'], FamilyId> = {
+  TRIAGE_NOTE: 'exceptions',
+  TRIAGE_DECIDED: 'exceptions',
+};
 
 export interface TriageEntry {
   note: TriageNote;

@@ -17,6 +17,7 @@ import type { RowError, SheetKind, SheetMapping } from './sheets';
 import { guessMapping, readOrders, SHEET_KINDS } from './sheets';
 import { CLIENT, LOC } from './ref';
 import { hash } from './ids';
+import type { FamilyId } from './eventfamily';
 
 export type ConnectorEntity = 'orders' | 'items';
 export const ENTITY_SHEET: Record<ConnectorEntity, SheetKind> = { orders: 'orders', items: 'products' };
@@ -55,6 +56,13 @@ export interface SyncRun {
   error?: string;
 }
 export type ConnectorEvent = { type: 'CONNECTION_SET'; connection: Connection } | ({ type: 'CONNECTOR_SYNCED' } & SyncRun);
+
+/** Security-pack family of each ConnectorEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const CONNECTOR_EVENT_FAMILY: Record<ConnectorEvent['type'], FamilyId> = {
+  CONNECTION_SET: 'people',
+  CONNECTOR_SYNCED: 'orders',
+};
 
 export const MAX_ATTEMPTS = 3;
 export const MAX_REFUSED_LOGGED = 50;

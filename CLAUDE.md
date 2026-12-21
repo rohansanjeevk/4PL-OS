@@ -124,6 +124,11 @@ are the only things they have in common.
   artifact session; anything needing a server, a secret or a real external system in the code session.
 - **Shared files** (`kernel.tsx`, `types.ts`, `Shell.tsx`, `package.json`): small, additive edits, pushed
   quickly. Pull immediately before touching them.
+- **New event type:** map its security-pack family in the same kernel module's `…_FAMILY` map, beside its event
+  union (`kernel/eventfamily.ts`); it does not type-check until you do. Do not edit `docs/security/pack.md` in a
+  feature pull request: it is refreshed in docs/publish commits (`npx tsx scripts/gen-security-pack.ts`), and
+  `securitypacktest` regenerates the pack in memory and checks its coverage. A new kernel module also adds its
+  map to the composition in `kernel/securitypack.ts`.
 - **Contracts:** a new event type, a changed seam or a changed `KernelApi` member is recorded under
   "What the other session must know" in `docs/STATUS.md`.
 - **Publishing:** only the artifact session publishes. It builds from a clean `main` with

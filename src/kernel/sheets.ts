@@ -28,6 +28,7 @@ import { gstSplit, SAC_LABEL, stateName } from './gst';
 import { marketNote, type InvoiceTax } from './taxmarkets';
 import type { ClientInvoice, CreditNote } from './billing';
 import type { Mode } from './types';
+import type { FamilyId } from './eventfamily';
 
 const D = 24 * 3600_000;
 // clients, parties and sites are the team's reference data (#371); readers in refsheets.ts
@@ -494,6 +495,12 @@ export interface ReportedScore {
   source: string;
 }
 export type ScorecardEvent = { type: 'CARRIER_SCORECARD_IMPORTED'; score: ReportedScore };
+
+/** Security-pack family of each ScorecardEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const SCORECARD_EVENT_FAMILY: Record<ScorecardEvent['type'], FamilyId> = {
+  CARRIER_SCORECARD_IMPORTED: 'reference',
+};
 
 /** A share as a percentage: "93%", "93" and, in a column where every value is 1 or less, 0.93. */
 function pcts(values: string[]): (number | null | undefined)[] {

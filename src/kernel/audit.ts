@@ -8,6 +8,7 @@ import { fxRate, quote, type Ccy, type Equipment, type LoadState } from './order
 import { PROFILES, distanceKm, eligibleParties } from './sim';
 import { buildIndex } from './intake';
 import { allowedText, extrasFor, fuelLine, projectDiesel, type DieselPrice, type ExtraCharge, type FuelClause, type Gate } from './surcharges';
+import type { FamilyId } from './eventfamily';
 
 // ---------- types ----------
 export type ChargeCode = 'BASE' | 'FUEL' | 'THC' | 'DO' | 'DOC' | 'DEMURRAGE' | 'STORAGE' | 'DETENTION' | 'TAX' | 'OTHER' | 'LOADING' | 'UNLOADING' | 'STOP' | 'TOLL';
@@ -93,6 +94,19 @@ export type AuditEvent =
   | ({ type: 'INVOICE_DISPUTED'; invoiceId: string; lines: number[]; amount: number; note: string } & Partial<import('./dispute').DisputeRecord>)
   | { type: 'DISPUTE_SETTLED'; invoiceId: string; credit: number; note?: string }
   | { type: 'INVOICE_EXPORTED'; invoiceIds: string[]; batch: string };
+
+/** Security-pack family of each AuditEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const AUDIT_EVENT_FAMILY: Record<AuditEvent['type'], FamilyId> = {
+  RATECARD_PUBLISHED: 'audit',
+  FX_RATE_SET: 'audit',
+  INVOICE_RECEIVED: 'audit',
+  INVOICE_LINE_OVERRIDE: 'audit',
+  INVOICE_APPROVED: 'audit',
+  INVOICE_DISPUTED: 'audit',
+  DISPUTE_SETTLED: 'audit',
+  INVOICE_EXPORTED: 'audit',
+};
 
 type Ev<T extends AuditEvent['type']> = Extract<KernelEvent, { type: T }>;
 

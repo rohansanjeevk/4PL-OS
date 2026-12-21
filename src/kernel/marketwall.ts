@@ -1,3 +1,4 @@
+import type { FamilyId } from './eventfamily';
 // The marketplace's walls (#504), before any marketplace screen. If 4PLs think the platform will sell to their
 // clients, they leave, so the rule is enforced on the server and every block is an event.
 //
@@ -18,6 +19,14 @@ export type MarketWallEvent =
   | { type: 'CLIENT_PROTECTED'; clientId: string; protected: boolean; pan?: string }
   | { type: 'MARKET_BLOCKED'; reason: 'managed'; note: string }
   | { type: 'MARKET_BLOCK_RECORDED'; clientId: string; match: 'pan' | 'name' };
+
+/** Security-pack family of each MarketWallEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const MARKET_WALL_EVENT_FAMILY: Record<MarketWallEvent['type'], FamilyId> = {
+  CLIENT_PROTECTED: 'reference',
+  MARKET_BLOCKED: 'quotes',
+  MARKET_BLOCK_RECORDED: 'quotes',
+};
 
 const GSTIN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 const PAN = /^[A-Z]{5}\d{4}[A-Z]$/;

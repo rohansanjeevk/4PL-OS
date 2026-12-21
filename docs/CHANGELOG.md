@@ -9,6 +9,16 @@ Published artifact version: `1797856897-29a8` (with everything merged since `179
 
 A proof-of-delivery document that contains a recognised instruction to fabricate a milestone, or an explicit conflicting non-delivery, no longer creates a delivery candidate just because a dated field was read. Ordinary dated proofs of delivery still produce a candidate for review. The generated after-merge test was not rerun locally; this fixes a reproducible guard bypass, not a guarantee against all instruction variants.
 
+## Security-pack families live with their event unions (proposal A, #656)
+
+Internal refactor so feature pull requests stop conflicting on the security pack: each kernel module now
+exports its own `…_FAMILY` map beside its event union, and `kernel/securitypack.ts` composes them into the
+same exhaustive `EVENT_FAMILY` (243 event types, every mapping unchanged). A new event type is mapped in its
+own module and does not type-check until it is; `docs/security/pack.md` leaves feature pull requests and is
+refreshed in docs/publish commits, with `securitypacktest` regenerating the pack in memory and checking its
+coverage. The pack's content is unchanged apart from row order (union declaration order). No new event, seam
+or migration.
+
 ## Check document codes and values against their passages (#663)
 
 Claude's document reader now drops an HS code not found in its quoted passage, or a declared value whose complete currency and amount are not there. Dotted codes are supported; a partial code is not accepted as a longer one. A bare dollar sign does not establish USD, so neither the AI nor the rule reader records it as USD without a clear currency. No event or provider change.

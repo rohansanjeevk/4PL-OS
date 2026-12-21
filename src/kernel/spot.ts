@@ -22,6 +22,7 @@ import { DEFAULT_COUNTER, validCounter, type CounterLimits } from './rfq';
 import { counterRate } from './tenderanalysis';
 import { LOC, PARTY } from './ref';
 import { hash, rng } from './ids';
+import type { FamilyId } from './eventfamily';
 
 export interface SpotOffer {
   id: string;
@@ -63,6 +64,18 @@ export type SpotEvent =
   | { type: 'SPOT_AWARDED'; offerId: string; bidId: string; partyId: string; rateInr: number }
   | { type: 'SPOT_CANCELLED'; offerId: string; reason: string }
   | { type: 'SPOT_LIMITS_SET'; limits: SpotLimits };
+
+/** Security-pack family of each SpotEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const SPOT_EVENT_FAMILY: Record<SpotEvent['type'], FamilyId> = {
+  SPOT_OFFERED: 'orders',
+  SPOT_BID: 'orders',
+  SPOT_BID_WITHDRAWN: 'orders',
+  SPOT_AWARDED: 'orders',
+  SPOT_CANCELLED: 'orders',
+  SPOT_LIMITS_SET: 'orders',
+};
+
 type Ev<T extends SpotEvent['type']> = Extract<KernelEvent, { type: T }>;
 
 export interface SpotBidState extends SpotBid {
