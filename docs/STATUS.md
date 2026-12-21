@@ -490,6 +490,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-21 · Muse** – #649: unambiguous headers from the 2026-12-20 format-mining run added as aliases in `SHEET_KINDS` (`src/kernel/sheets.ts`), with mapping checks in `sheettest`; ambiguous words ("RC", "Y/N", "Lane", "Truck", "Code") left unmapped. No new event type or contract change.
 - **2026-12-21 · code** – Supabase egress: the worker reads live documents only (was about 29 MB of sandbox batches a run, 96 runs a day), prunes sandbox GDELT documents after 14 days, and the inbox bell pauses while hidden. Not done: the 29 MB of sandbox data itself is still stored (deleting it was not asked); the shared feed key's `feed_key_docs` function still reads everything, and narrowing it needs a migration.
 - **2026-12-20 · code session** – #498: carrier review pack (kernel/carrierreview.ts, ui/CarrierReview.tsx under the scorecards). Not done: invoice accuracy beyond the scorecard's "no line over contract" (e.g. the share of lines disputed), and sending the pack anywhere (a person hands it over).
 - **2026-12-20 · code** – #414: worker triage notes on new exceptions (`kernel/triage.ts`, `server/worker/run.ts` step 2c, `ui/Triage.tsx` on the exception). Needs `pnpm deploy:worker`. Not done: proposing a step as ready to apply under earned autonomy. Triage steps are resolutions, not paid moves, so nothing is applied; the overrides are recorded for later learning.
