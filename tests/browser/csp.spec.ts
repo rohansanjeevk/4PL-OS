@@ -135,3 +135,19 @@ test('the link pages work with the policy enforced', async ({ page }) => {
   expect(seen, 'nothing the policy blocks').toEqual([]);
   await site.close();
 });
+
+test('the walk notices what the policy blocks', async ({ page }) => {
+  const site = await serveDist();
+  const seen = await watch(page, site.url);
+  await page.goto(site.url);
+  await expect(page.locator('main')).toBeVisible();
+  // an inline script, as an injected one would be
+  await page.evaluate(() => {
+    const s = document.createElement('script');
+    s.textContent = 'window.__ran = true';
+    document.head.appendChild(s);
+  });
+  await expect.poll(() => seen.length, { message: 'the blocked inline script is reported' }).toBeGreaterThan(0);
+  expect(await page.evaluate(() => (window as unknown as { __ran?: boolean }).__ran)).toBeUndefined();
+  await site.close();
+});
