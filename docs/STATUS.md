@@ -29,6 +29,8 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #693 (Codex): the custody portal backend test checks nested financial fields and the planted value without matching digits inside timestamps or hashes. No event, provider seam or KernelApi change.
+
 - #676 (Codex): the synthetic status-email evaluation selects a completed milestone on the same mode and skips empty samples. No event, provider seam or KernelApi change.
 
 - #513 (Muse, first slice): new events `CBAM_LINE_SET {lineId, line|null}` and `CBAM_ANSWER_SET {answerId, answer|null}` (contributor-written, area `_cbam`, family `reference` via `CBAM_EVENT_FAMILY` in `cbam.ts`, composed in `securitypack.ts`; `pack.md` untouched). `kernel/cbam.ts` projects them and assembles a per-importer calendar quarter/year pack (`buildCbamPack`, CSV and Markdown exports); Analytics → CBAM pack is the screen. Embedded production emissions only, never transport; defaults marked and subtotalled apart from actuals; verified only with verifier and date, never for a default; uncovered lines are gaps, not zeros. Still open on #513: collecting producer answers by link (needs a database function and public page, code session) and reading CN codes off shipment documents. No migration, no KernelApi change.

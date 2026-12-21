@@ -12,6 +12,10 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
   report's own, so totals match the screen. No money and no carrier names. Placeholder factors are flagged as not
   fit to report.
 
+## Keep the custody privacy test stable (#693)
+
+The backend test checks nested financial fields and the planted price without mistaking digits within timestamps or hashes for a leaked price. The privacy check still fails on a financial field or the planted amount.
+
 ## CBAM data pack for exporters to the EU (#513, first slice)
 
 Analytics → CBAM pack: a goods line per export shipment (CN code, quantity, country of origin, producing
