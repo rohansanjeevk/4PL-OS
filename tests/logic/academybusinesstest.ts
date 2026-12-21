@@ -23,7 +23,7 @@ const PART_B: Track[] = [MONEY, CLIENTS_CARRIERS, ANALYTICS_PLANNING, ADMIN];
 
 // ---------- the tracks ----------
 ok('every track is sound', lessonErrors(TRACKS).length === 0, lessonErrors(TRACKS).join('; '));
-ok('the four part B tracks are listed', PART_B.every((t) => TRACKS.includes(t)));
+ok('the four part B tracks are listed', PART_B.every((t) => TRACKS.some((x) => x.id === t.id))); // by id: withNewLessons (#699) adds lessons to copies
 ok('each part B track has 4 to 8 lessons', PART_B.every((t) => t.lessons.length >= 4 && t.lessons.length <= 8), PART_B.map((t) => `${t.id} ${t.lessons.length}`).join(', '));
 const lessons = PART_B.flatMap((t) => t.lessons.map((l) => ({ t, l })));
 ok('every lesson says why it matters before any step', lessons.every(({ l }) => l.why.length > 80));

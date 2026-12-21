@@ -80,7 +80,7 @@ Found by an outside code review in December 2026. One line each, no detail:
 
 - Some role and audit-trail checks need to be enforced in the database as well as in the app.
 - Team creation and the event log's compaction need tighter server-side rules.
-- Security headers and a report-only content security policy on the hosted site: added in #522.
+- Security headers and a content security policy on the hosted site: added in #522, enforced since #737 after a browser check in CI.
 - Security scans in CI (gitleaks, dependency audit, CodeQL, Dependabot): added in #522 (`.github/workflows/security.yml`).
 
 Details stay out of this public document until the fixes have shipped.

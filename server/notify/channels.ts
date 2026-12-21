@@ -20,7 +20,8 @@ export interface ChannelStore {
 export type Poster = (url: string, body: unknown) => Promise<number>;
 
 export const fetchPoster: Poster = async (url, body) => {
-  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
+  // redirects are not followed: a webhook that answers with one could point the request at an inside address (#487)
+  const r = await fetch(url, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
   await r.body?.cancel();
   return r.status;
 };
