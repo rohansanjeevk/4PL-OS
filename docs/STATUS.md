@@ -29,6 +29,8 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #676 (Codex): the synthetic status-email evaluation selects a completed milestone on the same mode and skips empty samples. No event, provider seam or KernelApi change.
+
 - #666 (Codex): `readDocument` records `statusBlocked` even when a status was also parsed; `candidatesOf` no longer proposes a POD delivery when that guard is set. No new event, provider or KernelApi change. This is a conservative rule and conflicting text needs human review.
 
 - **Security-pack families are per-module now (proposal A, #656; Muse).** Each kernel module exports a
