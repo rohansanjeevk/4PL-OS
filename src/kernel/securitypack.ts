@@ -102,6 +102,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   CONNECTION_SET: 'people', CONNECTOR_SYNCED: 'orders',
   CHAIN_SEALED: 'integrity',
   CLIENT_PROTECTED: 'reference', MARKET_BLOCKED: 'quotes', MARKET_BLOCK_RECORDED: 'quotes',
+  BRAND_RETURN_RULE_SET: 'orders', BRAND_RETURN_REQUESTED: 'orders', BRAND_RETURN_PICKUP_BOOKED: 'orders', BRAND_RETURN_CHECKED_IN: 'orders', BRAND_RETURN_WEBHOOK_QUEUED: 'orders', BRAND_RETURN_EXCEPTION: 'orders',
 };
 
 export const EVENT_TYPES = Object.keys(EVENT_FAMILY) as EventType[];
