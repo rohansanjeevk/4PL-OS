@@ -12,6 +12,10 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
   report's own, so totals match the screen. No money and no carrier names. Placeholder factors are flagged as not
   fit to report.
 
+## Keep unsupported HS codes out of duty estimates (#668)
+
+The rule reader no longer shortens a ten-digit or longer code into an eight-digit one. An unsupported code or ambiguous continuation leaves the document's HS list unread with a review note, and landed-cost and exporter estimates wait rather than use a partial list. A person can record a reviewed replacement document on the same shipment; the original remains in the log but is excluded from landed-cost inputs, including goods value. Six- and eight-digit codes remain available. Previously recorded document events are not automatically re-read.
+
 ## CBAM data pack for exporters to the EU (#513, first slice)
 
 Analytics → CBAM pack: a goods line per export shipment (CN code, quantity, country of origin, producing
