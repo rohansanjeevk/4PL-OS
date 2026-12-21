@@ -106,7 +106,7 @@ export const Palette = memo(function Palette({ onClose, onAsk, onMeaning }: { on
           className="h-11 w-full border-b border-line bg-transparent px-4 text-[16px] outline-none sm:text-[14px]"
           aria-label="Search"
         />
-        <ul className="scroll-y max-h-[52vh] py-1">
+        <ul className={cx("scroll-y max-h-[52vh] py-1", q !== deferredQ && "pointer-events-none opacity-70")} aria-busy={q !== deferredQ}>
           {items.map((it, idx) => {
             const head = it.group !== lastGroup ? it.group : null;
             lastGroup = it.group;

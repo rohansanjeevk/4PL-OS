@@ -181,7 +181,7 @@ export function Shipments() {
           New shipment
         </Btn>
       </div>
-      <div className="scroll-y scroll-x min-h-0 flex-1">
+      <div className={cx("scroll-y scroll-x min-h-0 flex-1", f !== deferredF && "pointer-events-none opacity-70")} aria-busy={f !== deferredF}>
         <table className="w-full min-w-[980px] border-collapse">
           <thead>
             <tr>

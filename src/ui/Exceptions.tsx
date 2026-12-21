@@ -148,7 +148,7 @@ export function Exceptions() {
         <Empty title={view === 'live' ? 'No open exceptions' : 'Nothing here'}>Exceptions are raised by rules as soon as a shipment's data crosses a threshold: late milestones, ETA drift, silent trucks, customs dwell, expiring e-way bills and missing PODs.</Empty>
       ) : (
         <div className={cx('grid min-h-0 flex-1', !ui.selected && 'lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)]')}>
-          <ul ref={listRef} className="scroll-y min-h-0 border-r border-line" role="listbox" aria-label="Exceptions">
+          <ul ref={listRef} className={cx("scroll-y min-h-0 border-r border-line", (view !== deferredView || rule !== deferredRule) && "pointer-events-none opacity-70")} role="listbox" aria-label="Exceptions" aria-busy={view !== deferredView || rule !== deferredRule}>
             {display.slice(0, shown).map((row) =>
               row.kind === 'single' ? (
                 <ExcRow
