@@ -201,10 +201,11 @@ export async function releaseStale(env: Env, now = Date.now()) {
   await supa(env, `/rest/v1/ai_calls?unattended=is.true&status=eq.reserved&at=lt.${encodeURIComponent(before)}`, { method: 'PATCH', body: JSON.stringify({ status: 'error', cost_micro_usd: 0 }) });
 }
 
-function sameSecret(a: string, b: string) {
-  if (a.length !== b.length) return false;
-  let d = 0;
-  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+/** Constant-time comparison: the time taken says nothing about the secret, its length included (#487). */
+export function sameSecret(a: string, b: string) {
+  const n = Math.max(a.length, b.length);
+  let d = a.length ^ b.length;
+  for (let i = 0; i < n; i++) d |= (a.charCodeAt(i) | 0) ^ (b.charCodeAt(i) | 0);
   return d === 0;
 }
 
