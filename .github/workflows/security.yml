@@ -4,6 +4,7 @@
 #   Secrets       gitleaks over the commits of the pull request (the whole history on the weekly run)
 #   Dependencies  pnpm audit of every installed package, high and critical advisories fail
 #   Build         no secret in the standalone build (scripts/check-build-secrets.mjs), and the security headers file
+#   CSP           the standalone build walked in Chromium with its Content-Security-Policy enforced (tests/browser/csp.spec.ts)
 #   CodeQL        static analysis of the TypeScript and JavaScript, results in the repository's Security tab
 #   Summary       scripts/security-summary.mjs at the end of the build job: a table for the security pack (#487)
 name: Security
@@ -74,6 +75,29 @@ jobs:
         if: always()
         # a report, not a gate: each check it summarises fails its own job
         run: node scripts/security-summary.mjs || echo "::warning::a security check failed; see the job summary"
+
+  csp:
+    name: Content-Security-Policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      # "This browser only" mode, so the walk needs no sign-in; the Supabase sources are covered by
+      # tests/logic/securityheaderstest.ts
+      - name: Standalone build
+        run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Walk the app and the link pages with the policy enforced
+        env:
+          CSP_DIST: dist
+        run: pnpm exec playwright test tests/browser/csp.spec.ts --retries=0
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: csp-report
+          path: test-results
+          retention-days: 14
 
   codeql:
     name: CodeQL

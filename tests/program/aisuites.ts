@@ -70,13 +70,13 @@ const shuffler = (seed: number) => {
   return <T,>(a: T[]) => a.map((x) => [rnd(), x] as const).sort((p, q) => p[0] - q[0]).map((p) => p[1]);
 };
 const stripFences = (t: string) => t.replace(/^\s*```[a-z]*\s*$/gim, '').trim();
-const local = (t: number, tz = 'Asia/Kolkata') => new Intl.DateTimeFormat('en-GB', { timeZone: tz, day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(t));
+export const local = (t: number, tz = 'Asia/Kolkata') => new Intl.DateTimeFormat('en-GB', { timeZone: tz, day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(t));
 const day = (t?: number) => (t ? new Date(t).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : 'none');
 const sameDay = (a: number, b: number) => Math.abs(a - b) < 36 * H;
 /** Text from a model, safe to keep in notes: no mentions, markup or table breaks, and short. */
 export const clean = (t: string, n = 120) => t.replace(/[@`<>|\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 const m = (key: string, label: string, k: number, n: number, better: 'high' | 'low' = 'high', hard?: boolean): Metric => ({ key, label, k, n, better, ...(hard ? { hard } : {}) });
-const split = (reply: string, tag: string) => {
+export const split = (reply: string, tag: string) => {
   const parts = reply.split(new RegExp(`^\\s*=+\\s*${tag}\\s*(\\d+)\\s*=+\\s*$`, 'im'));
   const out = new Map<number, string>();
   for (let i = 1; i < parts.length; i += 2) out.set(Number(parts[i]), (parts[i + 1] ?? '').trim());
@@ -227,7 +227,7 @@ const docsSuite: Suite = {
 };
 
 // ---------- 4. carrier status emails, read by the rules and by the AI extraction ----------
-interface Fact {
+export interface Fact {
   ref: string;
   code: string;
   label: string;
@@ -254,7 +254,7 @@ export function statusFacts(x: Ctx, n: number, night: number): Fact[] {
   }
   return out;
 }
-const hitsFact = (cands: { code?: string; at?: number; location?: string; include?: boolean }[], f: Fact) => cands.some((cd) => cd.code === f.code && cd.at != null && Math.abs(cd.at - f.at) <= 2 * H && (!cd.location || cd.location === f.locationId));
+export const hitsFact = (cands: { code?: string; at?: number; location?: string; include?: boolean }[], f: Fact) => cands.some((cd) => cd.code === f.code && cd.at != null && Math.abs(cd.at - f.at) <= 2 * H && (!cd.location || cd.location === f.locationId));
 
 const statusSuite: Suite = {
   suite: 'status.emails',

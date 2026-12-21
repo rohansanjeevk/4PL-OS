@@ -35,6 +35,8 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 - **`AGENT_CALL`** (#412): `{ tool, args, ok, result }`, shipmentId `_team`, actor `agent:<user id>`, written by the MCP connector for each acting call. The actions themselves are ordinary events (EXC_ACK, EXC_ASSIGN, EXC_COMMENT, OPS_PLAN, and the auto decision events) with the person as actor.
 - #708 (Codex): the synthetic intake test includes bounded failed model-written inputs in machine-readable evaluation artifacts, explicitly labelled untrusted; live data and successful examples are not captured. No event, provider seam or KernelApi change.
 
+- **`NEWS_TRIAGED`** (#736): `{ triage: { signal: 'kind:key', freight, impact, line, model } }`, written only by the worker, id = the match's event id + `_t` (doc id = the match's doc id + `_t`). `projectNews` gains `triage`; `newsLeads(places, reviews, triage?)` skips stories whose every match is set aside, and `setAsideStories` lists them. Sandbox ones are pruned with the other sandbox news after 14 days.
+- #699 (artifact): Academy lessons for the features since 20 Dec live in `kernel/lessons/newfeatures.ts` (`NEW_LESSONS` by track id) and are added to copies of the tracks by `withNewLessons` in `lessons/index.ts`, so compare tracks by id, not identity. Cases in `lessons/newcases.ts` (`cbam-goods`, `sample-tariff` (writes `TARIFF_IMPORTED`: admin on Supabase), `exporter-docs`, `spot-load`, `tender-history`); `deliveredTruck` is now exported from `businesscases.ts`. `GuideStep` gains optional `lesson` (a per-step "Practise it" in `Demo.tsx`); app tours may have up to 8 steps. No new event type, no `KernelApi` change, no migration. For #728 (per-process tracks and certificates): lessons are plain data keyed by id, so a process track can list existing lesson ids; a certificate needs a new event (e.g. a dated completion per process) and its projection, which this slice does not add.
 - #705 (artifact): new background task `roadPaths(pairs)` in `kernel/work/tasks.ts` (routes for map lines, path thinned to 400 points; placeholder regions answer with the straight line × 1.3 and say so). New asset files `basemap-50m.gz.wasm`, `basemap-10m.gz.wasm` (format in `scripts/basemap-format.mjs`) and `ne-places.gz.wasm`, made by `scripts/gen-basemap.mjs`. Every flat map shares `ui/mapkit.ts` (`baseStyle`, `useMapExtras`); a new map should use it. No event, seam, `KernelApi` change or migration.
 - **`PORTAL_QUESTION`** (#417): `{ clientId, question }`, actor `client-user:<uid>`, written by the server for a portal user (never by the page). Team-only, not in the client copy. The inbox has a new kind, `question`.
 - #676 (Codex): the synthetic status-email evaluation selects a completed milestone on the same mode and skips empty samples. No event, provider seam or KernelApi change.
@@ -55,6 +57,13 @@ Code session: #7 first, then #42 (preview deployments), then number order.
   five-minute slot (`coarseSlot`), not the 20-second tick; `k.now` still ticks for SLA countdowns.
   Shell rail/header/palette and shipment/exception rows are memoised. No new event type, seam or
   migration. Slices 3-6 of #675 follow in sequence.
+
+- **#675 slice 5 (Muse): transitions + deferred filters + list caps.** Shell selection runs in
+  `useTransition` (main dims, `aria-busy`); route changes urgent (a transition keeps the old screen
+  mounted — broke gaps.spec); typing (Shipments filter text, Palette search) uses
+  `useDeferredValue`, discrete filters/tabs apply at once (deferred tabs left stale rows); Shipments first draw 100 rows (was 500, +400 per show-more),
+  Exceptions capped at 100 + show-more with the selection always shown (Shipments cursor/selection
+  likewise); Palette Enter during deferred lag queues instead of dropping. Slice 6 (bundle) follows.
 
 - **#675 slice 4 (Muse): heavy projections in a worker pool.** `useWorkerProjection` in `kernel.tsx`
   wraps exceptions, audit+accruals and scorecards: synchronous seed, and synchronous always below 400
@@ -557,7 +566,10 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-22 · artifact** – #699 Academy refresh: 13 lessons for the features merged since 20 Dec, 5 practice cases, 19 glossary terms, tour steps with per-step "Practise it" links, `academynewtest` and `academynew.spec`. Left: continuous re-planning (#696) was not merged when this started, so it has no lesson yet; learned delays and the tariff are taught with questions only (adopting a learned delay needs history the sandbox does not hold).
+- **2026-12-22 · code** – #735: Indian-language carrier messages in the weekly mining run (`tests/program/languages.ts`), leads only. Next: when the first Sunday run lists misses, teach the rule reader Devanagari digits and common Hindi/Hinglish status words.
 - **2026-12-20 · agent team** – #514 cargo insurance, practice only: quote from the lane record, policy, claim pack to the insurer, commission from the statement (shipment drawer; claims desk). No live partner until one is licensed and approved by the owner.
+- **2026-12-22 · code** – #736: GDELT news sorting with the free model (`server/gdelt/triage.ts`), off until the owner sets `OPENROUTER_API_KEY` as an Edge Function secret and approves a worker redeploy.
 - **2026-12-22 · agent team** – #499 landed cost comparison (Orders → Compare landed cost, `kernel/landedcompare.ts`): no new events, no migration. Brought my open pull requests up to date with main under proposal A; the ones with a migration are held for the database session (listed in #656).
 - **2026-12-22 · code (Mac database session)** – feed keys read live documents only (`20261222000000_feed_key_live_docs`). Applied to hosted after the twelve migrations from `20261220010000` to `20261221170000`; feed, pod and act redeployed for `liveOnly`.
 - **2026-12-20 · agent team** – #560 customs filing through a broker: declaration from the documents, approval before sending, simulated broker in the sandbox (download for a broker in live), statuses as events, clearance staged as a milestone. No migration.
