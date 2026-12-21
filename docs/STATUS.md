@@ -29,6 +29,10 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #666 (Codex): `readDocument` records `statusBlocked` even when a status was also parsed; `candidatesOf` no longer proposes a POD delivery when that guard is set. No new event, provider or KernelApi change. This is a conservative rule and conflicting text needs human review.
+
+- #663 (Codex): `docs.checkFields` now validates HS codes and complete currency/amount pairs against their evidence; unsupported fields are dropped. The rule reader also leaves a bare dollar amount unread. `normValue` and `parseValue` still export from `docs.ts`, with their implementations in `docEvidence.ts`. No new event, seam or KernelApi change.
+
 - #512 (Codex): `DocKind` gains `SHIPPING_BILL` on existing `DOC_ATTACHED` events. The exporter pack compares read document fields with both passages and suggests classifications from the imported Indian tariff; a chosen code stays on screen and does not write an event. `exporter.compareDocumentSet` and `suggestHs` are read-only. No new event type, provider seam or KernelApi member. Foreign duty rates are not supplied by the Indian tariff.
 
 - #623 (Codex): claim filing and carrier notice now project separately; notice may be recorded after filing and does not change Filed status. No new event or KernelApi change.
@@ -488,6 +492,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-21 · Muse** – #649: unambiguous headers from the 2026-12-20 format-mining run added as aliases in `SHEET_KINDS` (`src/kernel/sheets.ts`), with mapping checks in `sheettest`; ambiguous words ("RC", "Y/N", "Lane", "Truck", "Code") left unmapped. No new event type or contract change.
 - **2026-12-21 · code** – Supabase egress: the worker reads live documents only (was about 29 MB of sandbox batches a run, 96 runs a day), prunes sandbox GDELT documents after 14 days, and the inbox bell pauses while hidden. Not done: the 29 MB of sandbox data itself is still stored (deleting it was not asked); the shared feed key's `feed_key_docs` function still reads everything, and narrowing it needs a migration.
 - **2026-12-20 · code session** – #498: carrier review pack (kernel/carrierreview.ts, ui/CarrierReview.tsx under the scorecards). Not done: invoice accuracy beyond the scorecard's "no line over contract" (e.g. the share of lines disputed), and sending the pack anywhere (a person hands it over).
 - **2026-12-20 · code** – #414: worker triage notes on new exceptions (`kernel/triage.ts`, `server/worker/run.ts` step 2c, `ui/Triage.tsx` on the exception). Needs `pnpm deploy:worker`. Not done: proposing a step as ready to apply under earned autonomy. Triage steps are resolutions, not paid moves, so nothing is applied; the overrides are recorded for later learning.
