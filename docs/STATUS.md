@@ -33,6 +33,17 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 - #666 (Codex): `readDocument` records `statusBlocked` even when a status was also parsed; `candidatesOf` no longer proposes a POD delivery when that guard is set. No new event, provider or KernelApi change. This is a conservative rule and conflicting text needs human review.
 
+- **#675 slices 1+2 (Muse): kernel contexts split, coarse projection clock.** `kernel.tsx` now
+  provides data, commands and clock as three contexts; `useKernel` merges them (same `KernelApi`),
+  and new `useKernelData` / `useKernelActions` / `useKernelClock` subscribe narrowly. Commands are
+  identity-stable and delegate to the latest render (`actionsRef`, like `tickRef`); derived lookups
+  (`nameOf`, `can`, `contractFor`, `billRow`) and backend capability objects stay in data. **A new
+  `KernelApi` command must be added to `ACTION_KEYS` in `kernel.tsx`** or it lands in data and
+  type-check fails on the excess key. Live shipments, orders and exceptions re-fold on the
+  five-minute slot (`coarseSlot`), not the 20-second tick; `k.now` still ticks for SLA countdowns.
+  Shell rail/header/palette and shipment/exception rows are memoised. No new event type, seam or
+  migration. Slices 3-6 of #675 follow in sequence.
+
 - **Security-pack families are per-module now (proposal A, #656; Muse).** Each kernel module exports a
   `…_FAMILY` map beside its event union, typed `Record<ItsEvent['type'], FamilyId>` (`FamilyId` in the leaf
   `kernel/eventfamily.ts`, re-exported from `securitypack.ts`); the inline events are `CoreEvent` in `types.ts`

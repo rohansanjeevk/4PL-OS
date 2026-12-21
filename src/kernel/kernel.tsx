@@ -338,11 +338,55 @@ export interface KernelApi {
   startLesson: (lesson: Lesson, trackId: string) => Promise<void>;
 }
 
-const Ctx = createContext<KernelApi | null>(null);
-export const useKernel = () => {
-  const k = useContext(Ctx);
+// The kernel is three contexts, not one (#675): the projected data, the commands, and the 20-second
+// clock. A screen that only runs commands, or only reads data, no longer re-renders because the clock
+// ticked or a projection changed; `useKernel` merges the three and is unchanged for existing screens.
+// Derived lookups (`nameOf`, `can`, `contractFor`, `billRow`) and the backend's own capability objects
+// stay with the data: their identity follows the data or the backend, not the command set.
+const ACTION_KEYS = [
+  'setAutoSim', 'ack', 'assign', 'comment', 'resolve', 'simGenerate', 'simScale', 'simTick', 'simInject',
+  'compact', 'stage', 'saveStaging', 'postStaging', 'rejectStaging', 'recordMilestone', 'logAiDraft',
+  'createOrders', 'cancelOrder', 'planLoad', 'cancelLoad', 'setLoadEquipment', 'sendTender', 'respondTender',
+  'withdrawTender', 'bookLoad', 'setPreviewRole', 'setDieselPrices', 'setWeatherWarnings',
+  'withdrawWeatherWarning', 'publishCards', 'setFxRate', 'addInvoices', 'overrideLine', 'approveInvoice',
+  'disputeInvoice', 'settleDispute', 'exportInvoices', 'setRadarSource', 'triggerWorldEvent', 'endWorldEvent',
+  'savePlan', 'decidePlan', 'writeRaw', 'setWorkspace', 'saveClient', 'saveParty', 'saveLocation', 'saveLane',
+  'importReference', 'handOver', 'markHandoverRead', 'setWatch', 'addNote', 'editNote', 'openNote',
+  'recordEmptyRelease', 'recordReturn', 'recordRelease', 'setSensorLimits', 'simSensors', 'openClaim',
+  'claimStep', 'saveClientRate', 'draftClientInvoice', 'saveGstSettings', 'raiseCreditNote',
+  'decideCreditNote', 'decideClientInvoice', 'createShipment', 'setShipmentRef', 'recordReceipt',
+  'addPracticeHistory', 'addPracticeHandling', 'addPracticeRecoveries', 'addPracticeFindings',
+  'draftGainshareInvoice', 'sealHistories', 'saveView', 'setLateness', 'record', 'rfqWrite', 'awardRfq',
+  'boardPin', 'boardUnpin', 'boardOrder', 'boardShare', 'setTarget', 'keepForecast', 'tickStep', 'setSla',
+  'approveNotice', 'skipNotice', 'attachDoc', 'decideMismatch', 'startLesson',
+] as const;
+export type KernelActions = Pick<KernelApi, (typeof ACTION_KEYS)[number]>;
+export type KernelData = Omit<KernelApi, (typeof ACTION_KEYS)[number] | 'now'>;
+
+const DataCtx = createContext<KernelData | null>(null);
+const ActionsCtx = createContext<KernelActions | null>(null);
+const ClockCtx = createContext<number | null>(null);
+export const useKernelData = () => {
+  const k = useContext(DataCtx);
   if (!k) throw new Error('kernel missing');
   return k;
+};
+export const useKernelActions = () => {
+  const k = useContext(ActionsCtx);
+  if (!k) throw new Error('kernel missing');
+  return k;
+};
+/** The 20-second clock behind SLA countdowns and relative times; projections run on a coarser one. */
+export const useKernelClock = () => {
+  const now = useContext(ClockCtx);
+  if (now == null) throw new Error('kernel missing');
+  return now;
+};
+export const useKernel = (): KernelApi => {
+  const data = useKernelData();
+  const actions = useKernelActions();
+  const now = useKernelClock();
+  return useMemo(() => ({ ...data, ...actions, now }), [data, actions, now]);
 };
 
 const ls = {
@@ -527,11 +571,17 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     };
   }, [backend]);
 
-  // clock: SLA clocks are evaluated against this
+  // clock: SLA countdowns and relative times are evaluated against this, so it ticks every 20 seconds.
+  // The heavy projections below do not: they re-fold on the five-minute slot (the pattern the evolved
+  // modules already used), so a tick no longer re-folds every live shipment or re-derives every
+  // exception. A threshold crossed between slots is picked up at the next slot, at most five minutes
+  // later; the countdown to it keeps ticking on `now` itself (#675).
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 20_000);
     return () => clearInterval(t);
   }, []);
+  const coarseSlot = Math.floor(now / 300_000);
+  const minuteSlot = Math.floor(now / 60_000);
 
   // one store, two books: a screen only sees the events of the workspace it is in
   const allEvents = useMemo(() => flatten(docs), [docs]);
@@ -593,8 +643,10 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       }
     }
     return m;
+    // re-fold when the events change, or on the five-minute slot: the fold reads `now` for the delay
+    // carried past an overdue milestone and for Planned/At origin, and both can wait for the slot
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [events, now, telemetry, customRef]);
+  }, [events, coarseSlot, telemetry, customRef]);
 
   // ---- evolved modules run live: sandboxed, off the main thread ----
   const evo = useMemo(() => projectEvolve(events), [events]);
@@ -759,7 +811,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const ord = useMemo(() => {
     void fxLatest;
     return projectOrders(events, shipments, now);
-  }, [events, shipments, now, fxLatest]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [events, shipments, coarseSlot, fxLatest]);
   // dock gate times prove road detention (#387)
   const dockGates = useMemo(() => gatesFrom(projectDocks(events, shipments, 0, archived)), [events, shipments, archived]);
   const auditP = useMemo(() => projectAudit(events, shipments, ord.loads, dockGates, workspace === 'sandbox'), [events, shipments, ord.loads, dockGates, workspace]);
@@ -769,8 +822,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const loadBy = new Map<string, (typeof ord.loads extends Map<string, infer L> ? L : never)>();
     for (const l of ord.loads.values()) if (l.shipmentId) loadBy.set(l.shipmentId, l);
     const termsFor = (s: ShipmentState, seq: number) => audit.contractFor(s.id, seq).container;
-    return boxes(shipments.values(), termsFor, (s) => unitsFor(s, loadBy.get(s.id)), projectReturns(events), Math.floor(now / 60_000) * 60_000, workspace === 'sandbox');
-  }, [shipments, events, now, audit, auditP, ord.loads, workspace]);
+    return boxes(shipments.values(), termsFor, (s) => unitsFor(s, loadBy.get(s.id)), projectReturns(events), minuteSlot * 60_000, workspace === 'sandbox');
+  }, [shipments, events, minuteSlot, audit, auditP, ord.loads, workspace]);
   const docsP = useMemo(() => projectDocs(events), [events]);
   const pieceCounts = useMemo(() => projectCounts(events), [events]);
   const notices = useMemo(() => projectNotices(events), [events]);
@@ -779,7 +832,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const lessons = useMemo(() => projectLessons(events), [events]);
   const keptForecasts = useMemo(() => projectForecasts(events), [events]);
   // partner documents and the carriers a lapsed one blocks from new bookings (#130), rechecked each minute
-  const onboardSlot = Math.floor(now / 60_000);
+  const onboardSlot = minuteSlot;
   const onboarding = useMemo(() => projectOnboarding(events, onboardSlot * 60_000), [events, onboardSlot]);
   const blocked = useMemo(() => blockedCarriers(onboarding, onboardSlot * 60_000), [onboarding, onboardSlot]);
   // supplier risk beyond tier 1 (#419): stock positions are worked out only while a disruption is running
@@ -801,7 +854,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const rfqs = useMemo(() => projectRfqs(events), [events]);
   const exceptions = useMemo(
     () => deriveExceptions(shipments, events, now, Infinity, [...(ruleMod && evoOut.ruleId === ruleMod.id ? evoOut.rules : []), ...radarHits, ...dndHits(dndBoxes, now), ...docHits(shipments, docsP), ...cartonHits(shipments, pieceCounts), ...supplyHits]),
-    [shipments, events, now, evoOut, ruleMod, radarHits, dndBoxes, docsP, pieceCounts, supplyHits],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [shipments, events, coarseSlot, evoOut, ruleMod, radarHits, dndBoxes, docsP, pieceCounts, supplyHits],
   );
   const accrualRows = useMemo(() => accruals(shipments, audit.contractFor, audit.invoices), [shipments, audit]);
   const billing = useMemo(() => projectBilling(events), [events]);
@@ -809,6 +863,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const taxMarkets = useMemo(() => projectTaxMarkets(events), [events]);
   const claimsP = useMemo(() => projectClaims(events, archived.size ? new Map([...archived, ...shipments]) : shipments), [events, shipments, archived]);
   const recovered = useMemo(() => recoveredByShipment(claimsP), [claimsP]);
+  const claims = useMemo(() => [...claimsP.values()].sort((a, b) => b.openedAt - a.openedAt), [claimsP]);
   const billRow = useCallback(
     (s: ShipmentState): BillRow => {
       // a charge the client's contract passes through is billed on its own line (#387), so it is left out here
@@ -1909,33 +1964,113 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     return () => clearTimeout(t);
   }, [workspace, confirmed, canWrite, hasSim]);
 
-  const api: KernelApi = {
-    status,
-    loadNote,
-    mode: backend?.mode ?? null,
-    signOut: backend?.signOut,
-    pod: backend?.pod,
-    alerts: backend?.alerts,
-    feedKeys: backend?.feedKeys,
-    team: backend?.team,
-    webhooks: backend?.webhooks,
-    tenderLinks: backend?.tenderLinks,
-    sensors: backend?.sensors,
-    rateLinks: backend?.rateLinks,
-    marketGate: backend?.marketGate,
-    trackingLinks: backend?.trackingLinks,
-    canWrite: role !== 'viewer',
-    now,
-    events,
-    shipments,
-    list,
-    exceptions,
-    docIndex,
-    pendingWrites: pending,
-    fatal,
-    me,
-    nameOf,
-    autoSim,
+  // Memoised, so a provider render that changed no projection (above all a clock tick) hands
+  // screens the very object they already have (#675).
+  const data = useMemo<KernelData>(
+    () => ({
+      status,
+      loadNote,
+      mode: backend?.mode ?? null,
+      signOut: backend?.signOut,
+      pod: backend?.pod,
+      alerts: backend?.alerts,
+      feedKeys: backend?.feedKeys,
+      team: backend?.team,
+      webhooks: backend?.webhooks,
+      tenderLinks: backend?.tenderLinks,
+      sensors: backend?.sensors,
+      rateLinks: backend?.rateLinks,
+      marketGate: backend?.marketGate,
+      trackingLinks: backend?.trackingLinks,
+      canWrite: role !== 'viewer',
+      events,
+      shipments,
+      list,
+      exceptions,
+      docIndex,
+      pendingWrites: pending,
+      fatal,
+      me,
+      nameOf,
+      autoSim,
+      perf: perfRef.current,
+      lastTick,
+      staging,
+      orders: ord.orders,
+      loads: ord.loads,
+      tenders: ord.tenders,
+      cards,
+      isAdmin: role === 'admin',
+      role,
+      actualRole,
+      can,
+      archived,
+      rateCards: auditP.cards,
+      fxEntries: auditP.fx,
+      diesel: auditP.evidence.diesel as Map<number, DieselEntry>,
+      weatherWarnings,
+      invoices: audit.invoices,
+      accrualRows,
+      contractFor: audit.contractFor,
+      dockGates,
+      panel,
+      radar,
+      radarIndex: sensed?.ix ?? null,
+      radarSource: effSource,
+      overlays,
+      plans,
+      reviews,
+      evo,
+      evoRuntime: evoOut.rt,
+      workspace,
+      canSimulate: workspace === 'sandbox',
+      customRef,
+      handovers: work.handovers,
+      watching: work.watching,
+      notes,
+      mentionCandidates,
+      peopleFrom: members ? 'team' : 'log',
+      myMentions,
+      slaLog,
+      views,
+      playbooks,
+      keptForecasts,
+      targets,
+      clientContracts,
+      onboarding,
+      blockedCarriers: blocked,
+      supply,
+      supplyRisk: supplyRiskNow,
+      lateness,
+      rfqs,
+      lateCost,
+      boards,
+      notices,
+      docs: docsP.docs,
+      docDecisions: docsP.decisions,
+      lessons,
+      dnd: dndBoxes,
+      clientRates: billing.rates,
+      claims,
+      clientInvoices: billing.invoices,
+      billRow,
+      gst: gstSettings,
+    }),
+    [
+      status, loadNote, backend, role, events, shipments, list, exceptions, docIndex, pending, fatal, me,
+      nameOf, autoSim, archived, lastTick, staging, ord, cards, actualRole, can, auditP,
+      weatherWarnings, audit, accrualRows, dockGates, panel, radar, sensed, effSource, overlays, plans,
+      reviews, evo, evoOut.rt, workspace, customRef, work, notes, mentionCandidates, members, myMentions,
+      dndBoxes, billing, billRow, claims, gstSettings, slaLog, views, playbooks, keptForecasts, onboarding,
+      blocked, supply, supplyRiskNow, targets, clientContracts, lateness, lateCost, rfqs, boards, notices,
+      docsP, lessons,
+    ],
+  );
+  // The commands keep one identity for the provider's life and call through to the latest render's
+  // closures, as `tickRef` already does for the simulator: a screen holding only commands never
+  // re-renders for new data, and a command always sees the current shipments, role and workspace.
+  const actionsRef = useRef<KernelActions>(null as unknown as KernelActions);
+  actionsRef.current = {
     setAutoSim,
     ack,
     assign,
@@ -1943,22 +2078,15 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     resolve,
     simGenerate,
     simScale,
-    perf: perfRef.current,
     simTick,
     simInject,
     compact,
-    lastTick,
-    staging,
     stage,
     saveStaging,
     postStaging,
     rejectStaging,
     recordMilestone,
     logAiDraft,
-    orders: ord.orders,
-    loads: ord.loads,
-    tenders: ord.tenders,
-    cards,
     createOrders,
     cancelOrder,
     planLoad,
@@ -1968,23 +2096,10 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     respondTender,
     withdrawTender,
     bookLoad,
-    isAdmin: role === 'admin',
-    role,
-    actualRole,
     setPreviewRole,
-    can,
-    archived,
-    rateCards: auditP.cards,
-    fxEntries: auditP.fx,
-    diesel: auditP.evidence.diesel as Map<number, DieselEntry>,
     setDieselPrices,
-    weatherWarnings,
     setWeatherWarnings,
     withdrawWeatherWarning,
-    invoices: audit.invoices,
-    accrualRows,
-    contractFor: audit.contractFor,
-    dockGates,
     publishCards,
     setFxRate,
     addInvoices,
@@ -1993,39 +2108,21 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     disputeInvoice,
     settleDispute,
     exportInvoices,
-    panel,
-    radar,
-    radarIndex: sensed?.ix ?? null,
-    radarSource: effSource,
     setRadarSource,
-    overlays,
     triggerWorldEvent,
     endWorldEvent,
-    plans,
-    reviews,
     savePlan,
     decidePlan,
-    evo,
-    evoRuntime: evoOut.rt,
     writeRaw: writeEvent,
-    workspace,
-    canSimulate: workspace === 'sandbox',
     setWorkspace,
-    customRef,
     saveClient,
     saveParty,
     saveLocation,
     saveLane,
     importReference,
-    handovers: work.handovers,
     handOver,
     markHandoverRead,
-    watching: work.watching,
     setWatch,
-    notes,
-    mentionCandidates,
-    peopleFrom: members ? 'team' : 'log',
-    myMentions,
     addNote,
     editNote,
     openNote,
@@ -2038,61 +2135,50 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     addPracticeFindings,
     draftGainshareInvoice,
     sealHistories,
-    slaLog,
     setSla,
-    views,
     saveView,
-    playbooks,
     tickStep,
-    keptForecasts,
     keepForecast,
-    targets,
-    clientContracts,
-    onboarding,
-    blockedCarriers: blocked,
-    supply,
-    supplyRisk: supplyRiskNow,
     setTarget,
-    lateness,
-    rfqs,
     rfqWrite,
     record,
     awardRfq,
-    lateCost,
     setLateness,
-    boards,
     boardPin,
     boardUnpin,
     boardOrder,
     boardShare,
-    notices,
     approveNotice,
     skipNotice,
-    docs: docsP.docs,
-    docDecisions: docsP.decisions,
     attachDoc,
     decideMismatch,
-    lessons,
     startLesson,
-    dnd: dndBoxes,
     recordEmptyRelease,
     recordReturn,
     recordRelease,
     setSensorLimits,
     simSensors,
-    clientRates: billing.rates,
-    claims: [...claimsP.values()].sort((a, b) => b.openedAt - a.openedAt),
     openClaim,
     claimStep,
-    clientInvoices: billing.invoices,
-    billRow,
     saveClientRate,
     raiseCreditNote,
     decideCreditNote,
     draftClientInvoice,
     decideClientInvoice,
-    gst: gstSettings,
     saveGstSettings,
   };
-  return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
+  const actions = useMemo<KernelActions>(
+    () =>
+      Object.fromEntries(
+        ACTION_KEYS.map((key) => [key, (...args: unknown[]) => (actionsRef.current[key] as (...a: unknown[]) => unknown)(...args)]),
+      ) as KernelActions,
+    [],
+  );
+  return (
+    <DataCtx.Provider value={data}>
+      <ActionsCtx.Provider value={actions}>
+        <ClockCtx.Provider value={now}>{children}</ClockCtx.Provider>
+      </ActionsCtx.Provider>
+    </DataCtx.Provider>
+  );
 }
