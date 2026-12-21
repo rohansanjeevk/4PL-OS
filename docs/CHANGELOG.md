@@ -2,6 +2,15 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Transport emissions for a listed customer's BRSR questionnaire (#502)
+
+- Analytics → Emissions: one Indian financial year (1 April to 31 March) for the client in the filter, or the whole
+  book, laid out as a listed customer's value chain questionnaire asks: period, scope, Scope 3 category, total and
+  intensity with ranges, each mode, method (ISO 14083, GLEC), factors used, data quality by share of tonne-km,
+  gases and assurance.
+- Excel (answers, by mode, by lane, data quality) and a printed page to save as PDF. The figures are the emissions
+  report's own, so totals match the screen. No money and no carrier names. Placeholder factors are flagged as not
+  fit to report.
 ## Uptime record, status page and errors inside the page (#488, 2026-12-20, code)
 
 Published artifact version: `1797856897-29a8` (with everything merged since `1797753392-d529`). The Monitor now checks about every 10 minutes and keeps every result on the `status-data` branch. `scripts/status-page.mjs` builds a static status page from that record and the incident issues: the current state, 90 days per part, availability by month against the 99.9% target with the method stated, and incidents. It publishes to GitHub Pages once `STATUS_PAGE` is `true`. A hand-run "force failure" checks the incident path without counting as downtime. The standalone page reports caught errors to a new `errors` Edge Function, which stores scrubbed, rate-limited rows in `page_errors`, and the Monitor counts them once `PAGE_ERRORS` is `true`. Needs the migration and `pnpm deploy:worker`.
