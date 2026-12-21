@@ -21,6 +21,7 @@ import type { OrderState } from './orders';
 import { wilson } from './metrics';
 import { legSla } from './sla';
 import { lineKey, linesOf, receivedOf } from './stock';
+import type { FamilyId } from './eventfamily';
 
 const D = 864e5;
 const H = 36e5;
@@ -42,6 +43,16 @@ export type OnboardingEvent =
   | { type: 'PARTNER_STEP_SET'; subject: string; step: string; done: boolean }
   | { type: 'SUPPLIER_NAMED'; key: string; name: string }
   | { type: 'CARRIER_BLOCK_LIFTED'; partyId: string; reason: string; until: number };
+
+/** Security-pack family of each OnboardingEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const ONBOARDING_EVENT_FAMILY: Record<OnboardingEvent['type'], FamilyId> = {
+  PARTNER_DOC_SET: 'reference',
+  PARTNER_DOC_REMOVED: 'reference',
+  PARTNER_STEP_SET: 'reference',
+  SUPPLIER_NAMED: 'reference',
+  CARRIER_BLOCK_LIFTED: 'reference',
+};
 
 export type DocState = 'valid' | 'expiring' | 'expired';
 export interface DocView extends PartnerDoc {

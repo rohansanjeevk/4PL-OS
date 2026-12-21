@@ -53,6 +53,7 @@ import { SpendView } from './Spend';
 import { OwnIndexView } from './OwnIndex';
 import { BoardView } from './Board';
 import { CarbonFactors } from './CarbonFactors';
+import { CbamPack } from './CbamPack';
 import { ClientEmissions } from './EmissionsClient';
 import { ProcessMapView } from './ProcessMap';
 import { gapText } from './Stock';
@@ -142,7 +143,7 @@ export function Analytics() {
   }, [range, client, mode, k.now]);
   const allShips = useMemo(() => (k.archived.size ? new Map([...k.archived, ...k.shipments]) : k.shipments), [k.archived, k.shipments]);
   const a = useMemo(() => compute(f, allShips, k.exceptions, k.invoices, k.contractFor, k.orders, k.loads), [f, allShips, k.exceptions, k.invoices, k.contractFor, k.orders, k.loads]);
-  const [tab, setTab] = useState<'dash' | 'changes' | 'dq' | 'fc' | 'targets' | 'peers' | 'providers' | 'tree' | 'digest' | 'sql' | 'explore' | 'explain' | 'factors' | 'process' | 'value' | 'report' | 'gen' | 'co2' | 'month' | 'quality' | 'opps' | 'carriers' | 'tenders' | 'serve' | 'spend' | 'ownindex' | 'board'>('dash');
+  const [tab, setTab] = useState<'dash' | 'changes' | 'dq' | 'fc' | 'targets' | 'peers' | 'providers' | 'tree' | 'digest' | 'sql' | 'explore' | 'explain' | 'factors' | 'process' | 'value' | 'report' | 'gen' | 'co2' | 'month' | 'quality' | 'opps' | 'carriers' | 'tenders' | 'serve' | 'spend' | 'ownindex' | 'board' | 'cbam'>('dash');
   const [explainM, setExplainM] = useState('onTime');
   const openExplain = (id: string) => {
     setExplainM(id);
@@ -218,6 +219,7 @@ export function Analytics() {
               ['process', 'Process map'],
               ['value', 'Value delivered'],
               ['co2', 'Emissions'],
+              ['cbam', 'CBAM pack'],
               ['report', 'Client report pack'],
               ['gen', 'Generated views'],
             ] as const
@@ -228,7 +230,7 @@ export function Analytics() {
           ))}
         </div>
       </div>
-      <div className="min-h-0 flex-1">{tab === 'dash' ? <Dashboard a={a} f={f} onExplain={openExplain} /> : tab === 'changes' ? <ChangesView f={f} ships={allShips} onExplain={openExplain} /> : tab === 'dq' ? <DataQualityView ships={allShips} /> : tab === 'fc' ? <ForecastsView f={f} ships={allShips} /> : tab === 'targets' ? <TargetsView f={f} ships={allShips} /> : tab === 'sql' ? <WorkbenchView /> : tab === 'digest' ? <DigestsView ships={allShips} onOpen={(t) => setTab(t === 'dq' ? 'dq' : t === 'tree' ? 'tree' : t === 'targets' ? 'targets' : 'changes')} /> : tab === 'tree' ? <KpiTreeView f={f} ships={allShips} /> : tab === 'peers' ? <PeersView f={f} ships={allShips} /> : tab === 'providers' ? <ProviderCompareView f={f} ships={allShips} /> : tab === 'value' ? <Value f={f} /> : tab === 'process' ? <ProcessMapView f={f} ships={allShips} /> : tab === 'explain' ? <Explain f={f} ships={allShips} measureId={explainM} setMeasureId={setExplainM} /> : tab === 'explore' ? <Explore f={f} ships={allShips} /> : tab === 'factors' ? <FactorsView f={f} ships={allShips} /> : tab === 'month' ? <MonthEndView f={f} /> : tab === 'quality' ? <QualityView f={f} /> : tab === 'opps' ? <OpportunitiesView f={f} /> : tab === 'carriers' ? <CarriersView f={f} /> : tab === 'tenders' ? <TendersView /> : tab === 'serve' ? <CostServeView f={f} /> : tab === 'spend' ? <SpendView /> : tab === 'ownindex' ? <OwnIndexView /> : tab === 'board' ? <BoardView /> : tab === 'gen' ? <GeneratedViews /> : tab === 'co2' ? <EmissionsView em={em} extra={<ClientEmissions f={f} ships={allShips} />} /> : <Report a={a} f={f} />}</div>
+      <div className="min-h-0 flex-1">{tab === 'dash' ? <Dashboard a={a} f={f} onExplain={openExplain} /> : tab === 'changes' ? <ChangesView f={f} ships={allShips} onExplain={openExplain} /> : tab === 'dq' ? <DataQualityView ships={allShips} /> : tab === 'fc' ? <ForecastsView f={f} ships={allShips} /> : tab === 'targets' ? <TargetsView f={f} ships={allShips} /> : tab === 'sql' ? <WorkbenchView /> : tab === 'digest' ? <DigestsView ships={allShips} onOpen={(t) => setTab(t === 'dq' ? 'dq' : t === 'tree' ? 'tree' : t === 'targets' ? 'targets' : 'changes')} /> : tab === 'tree' ? <KpiTreeView f={f} ships={allShips} /> : tab === 'peers' ? <PeersView f={f} ships={allShips} /> : tab === 'providers' ? <ProviderCompareView f={f} ships={allShips} /> : tab === 'value' ? <Value f={f} /> : tab === 'process' ? <ProcessMapView f={f} ships={allShips} /> : tab === 'explain' ? <Explain f={f} ships={allShips} measureId={explainM} setMeasureId={setExplainM} /> : tab === 'explore' ? <Explore f={f} ships={allShips} /> : tab === 'factors' ? <FactorsView f={f} ships={allShips} /> : tab === 'month' ? <MonthEndView f={f} /> : tab === 'quality' ? <QualityView f={f} /> : tab === 'opps' ? <OpportunitiesView f={f} /> : tab === 'carriers' ? <CarriersView f={f} /> : tab === 'tenders' ? <TendersView /> : tab === 'serve' ? <CostServeView f={f} /> : tab === 'spend' ? <SpendView /> : tab === 'ownindex' ? <OwnIndexView /> : tab === 'board' ? <BoardView /> : tab === 'gen' ? <GeneratedViews /> : tab === 'cbam' ? <CbamPack /> : tab === 'co2' ? <EmissionsView em={em} extra={<ClientEmissions f={f} ships={allShips} />} /> : <Report a={a} f={f} />}</div>
     </div>
   );
 }

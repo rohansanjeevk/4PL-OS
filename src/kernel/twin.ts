@@ -290,7 +290,11 @@ const quant = (a: Float32Array, thr: number): Quant => {
   return { pLate: late / s.length, p50: s[Math.floor(s.length * 0.5)], p90: s[Math.floor(s.length * 0.9)], grid };
 };
 
-export function runTwin(M: StepModel, own: ShipmentState[], t: number, sc: Scenario | null, incidents: Incident[] = [], n = 400, cost: CostModel = DEFAULT_COST, mods?: Mods): TwinResult {
+/**
+ * `world`: effects assumed to happen in both futures, with and without the scenario or the levers (a weather warning
+ * the ops room plans around, #456). They move the baseline too, so a move is priced against the same assumption.
+ */
+export function runTwin(M: StepModel, own: ShipmentState[], t: number, sc: Scenario | null, incidents: Incident[] = [], n = 400, cost: CostModel = DEFAULT_COST, mods?: Mods, world?: Effect[]): TwinResult {
   const t0 = performance.now();
   const hot = new Map<string, number>();
   // an incident the radar has just found is not in the learned levels yet; one that has run for days already is
@@ -407,6 +411,12 @@ export function runTwin(M: StepModel, own: ShipmentState[], t: number, sc: Scena
           const bump = overdue + -6 * Math.log(1 - u2 * 0.999) - nb;
           nb += bump;
           nc += bump;
+        }
+        if (world?.length) {
+          // the assumed weather, in both futures, each at its own time of the step
+          const at = (x: number) => (st.planned + x * H);
+          nb += world.reduce((a, e) => a + effectHours(e, st, e.kind === 'canal' ? st.departAt : at(b), u2), 0);
+          nc += world.reduce((a, e) => a + effectHours(e, st, e.kind === 'canal' ? st.departAt : at(c), u2), 0);
         }
         if (mine) {
           // levers pulled on this shipment, with the same strengths the operation would get

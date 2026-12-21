@@ -28,6 +28,7 @@ import { CHARGE_LABEL, conv, money, type ChargeCode, type InvoiceState, type Rat
 import { missingFields, sheetDate, toRecords, type RowError, type SheetMapping } from './sheets';
 import { LOC } from './ref';
 import { resolveLocation } from './intake';
+import type { FamilyId } from './eventfamily';
 
 const H = 36e5;
 const D = 864e5;
@@ -103,6 +104,12 @@ export interface DieselEntry extends DieselPrice {
   source: string;
 }
 export type SurchargeEvent = { type: 'DIESEL_PRICE_SET'; prices: DieselPrice[]; source: string };
+
+/** Security-pack family of each SurchargeEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const SURCHARGE_EVENT_FAMILY: Record<SurchargeEvent['type'], FamilyId> = {
+  DIESEL_PRICE_SET: 'audit',
+};
 
 /** The Monday 00:00 India time of the week holding `t`. */
 export function weekStart(t: number): number {

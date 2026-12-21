@@ -3,7 +3,7 @@
 // caught on the pull request rather than at night.
 import { ok, done } from './_ok';
 import { openRouter, jsonFrom, dailyLimitHit } from '../program/openrouter';
-import { SUITES, context, runSuites } from '../program/aisuites';
+import { SUITES, context, runSuites, statusFacts } from '../program/aisuites';
 import { buildSynth4pl } from '../synth/synth4pl';
 
 const reply = (content: string, status = 200, extra: Record<string, unknown> = {}) =>
@@ -99,4 +99,24 @@ ok('the hidden delivery instruction is not recorded by the rule reader', (() => 
 })(), JSON.stringify(get('injection.intake', 'rules_refused')));
 const nothingLeft = await runSuites(openRouter({ key: 'k', model: 'm', maxCalls: 0, minGapMs: 0, sleep: noSleep, fetchImpl: (async () => reply('x')) as typeof fetch }), context(s), 3);
 ok('with no requests left every suite is skipped, not run halfway', nothingLeft.every((r) => r.skipped && r.calls === 0));
+// One mode may have a completed milestone while another does not. The status sample must
+// select a leg with an actual milestone of the requested mode, not merely the same shipment.
+const mixedContext = {
+  now: 10_000,
+  ships: new Map([['mixed', {
+    plan: { ref: 'SYNTH-1', refs: { Container: 'SYNTH-C' } },
+    legs: [
+      { mode: 'road', partyId: 'R', details: {}, milestones: [{ code: 'ARRIVED', locationId: 'test', act: undefined }] },
+      { mode: 'ocean', partyId: 'O', details: {}, milestones: [{ code: 'ARRIVED', locationId: 'test', act: 9_000 }] },
+    ],
+  }]]),
+} as unknown as Parameters<typeof statusFacts>[0];
+const mixedFacts = statusFacts(mixedContext, 4, 3);
+ok('status facts use a completed milestone from the selected mode', mixedFacts.length === 1 && mixedFacts[0].mode === 'ocean', JSON.stringify(mixedFacts));
+const emptyContext = { ...mixedContext, ships: new Map() };
+const statusSuite = SUITES.find((suite) => suite.suite === 'status.emails')!;
+const callsBeforeEmpty = client.used();
+const emptyStatus = await statusSuite.run(client, emptyContext, 3);
+ok('an empty status sample is skipped without a request or a score', !!emptyStatus.skipped && emptyStatus.metrics.length === 0 && client.used() === callsBeforeEmpty);
+
 done();
