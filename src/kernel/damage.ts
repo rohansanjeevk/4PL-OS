@@ -5,6 +5,7 @@
 // by the code: no decision, no exception. Part 2 adds Claude's suggestion, which only ever waits for a person.
 import type { KernelEvent, ShipmentState } from './types';
 import type { RuleHit } from './rules';
+import type { FamilyId } from './eventfamily';
 
 export type DamageEvent = { type: 'DAMAGE_DECIDED'; captureId: string; legSeq: number; damaged: boolean; note?: string };
 export const DAMAGE_NOTE_MAX = 300;
@@ -74,3 +75,9 @@ export function photoEvidence(s: ShipmentState, legSeq: number): { at: number; w
   }
   return out;
 }
+
+/** Security-pack family of each DamageEvent event (#487): a new type does not type-check until it is mapped here. Feature
+ *  pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const DAMAGE_EVENT_FAMILY: Record<DamageEvent['type'], FamilyId> = {
+  DAMAGE_DECIDED: 'pod',
+};

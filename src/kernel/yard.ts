@@ -26,6 +26,7 @@ import type { KernelEvent } from './types';
 import { type DockSetup, type DockState, slotsOf, dayStart } from './docks';
 import { band, type Band } from './whtwin';
 import { wilson } from './metrics';
+import type { FamilyId } from './eventfamily';
 
 const MIN = 6e4;
 const D = 864e5;
@@ -49,6 +50,13 @@ export interface YardSetup {
   moveMin: number; // minutes per move
 }
 export type YardEvent = { type: 'YARD_SETUP_SET'; setup: YardSetup };
+
+/** Security-pack family of each YardEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const YARD_EVENT_FAMILY: Record<YardEvent['type'], FamilyId> = {
+  YARD_SETUP_SET: 'warehouse',
+};
+
 export const typicalYard = (site: string, doors: number): YardSetup => ({
   site,
   spots: 2 * doors,

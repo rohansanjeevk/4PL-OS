@@ -1,8 +1,16 @@
+import type { FamilyId } from './eventfamily';
 // Saved views: a person's named filters on Shipments and Exceptions. Each one is an event, owned by the
 // person who saved it and shown only to them; saving the same name again replaces it, and removing it is
 // another event.
 export type ViewPage = 'shipments' | 'exceptions';
 export type ViewEvent = { type: 'VIEW_SAVED'; owner: string; page: ViewPage; name: string; filter: Record<string, string>; removed?: boolean };
+
+/** Security-pack family of each ViewEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const VIEW_EVENT_FAMILY: Record<ViewEvent['type'], FamilyId> = {
+  VIEW_SAVED: 'workspace',
+};
+
 export interface SavedView {
   page: ViewPage;
   name: string;

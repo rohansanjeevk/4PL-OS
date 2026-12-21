@@ -26,6 +26,7 @@ import { creditTo, isPractice, practiceName, PRACTICE_TEAM } from './workload';
 import { evtId, hash } from './ids';
 import { REASON_LABEL } from './precedent';
 import { consented, projectSharing } from './datasharing';
+import type { FamilyId } from './eventfamily';
 
 const H = 36e5;
 
@@ -69,6 +70,15 @@ export type KnowHowEvent =
   | { type: 'PLAYBOOK_WITHDRAWN'; draftId: string; topic: string }
   /** the writer's own choice: true leaves their cases out of drafts and comparisons */
   | { type: 'KNOWHOW_OPT_OUT'; optOut: boolean };
+
+/** Security-pack family of each KnowHowEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const KNOW_HOW_EVENT_FAMILY: Record<KnowHowEvent['type'], FamilyId> = {
+  PLAYBOOK_DRAFT_PUBLISHED: 'workspace',
+  PLAYBOOK_DRAFT_SET_ASIDE: 'workspace',
+  PLAYBOOK_WITHDRAWN: 'workspace',
+  KNOWHOW_OPT_OUT: 'workspace',
+};
 
 export const MAX_STEPS = 10;
 export const MAX_STEP_CHARS = 200;

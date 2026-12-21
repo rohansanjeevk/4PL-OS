@@ -134,22 +134,23 @@ describe.skipIf(!(URL && ANON && SERVICE))('scheduled worker against Supabase', 
     expect(evs.some((e) => e.type === 'OPS_PLAN_DECIDED' || e.type === 'MITIGATION')).toBe(false);
   }, 120_000);
 
-  test('later runs pick up what one run left (40 warnings and one plan at most), then add nothing', async () => {
-    const counts: { raised: number; plans: number }[] = [];
+  test('later runs pick up what one run left (40 warnings, 12 triage notes and one plan at most), then add nothing', async () => {
+    const counts: { raised: number; plans: number; triaged: number }[] = [];
     // the same moment each time: as time moves on, the radar may rightly find more
     const at = now + 60_000;
-    for (let i = 1; i <= 5; i++) {
+    for (let i = 1; i <= 20; i++) {
       const [row] = await runAll(only(teams.live), () => null, { now: at });
       expect(row.status).toBe('ok');
       expect(row.raised).toBeLessThanOrEqual(40);
       expect(row.plans).toBeLessThanOrEqual(1);
-      counts.push({ raised: row.raised, plans: row.plans });
-      if (!row.raised && !row.plans) break;
+      expect(row.triaged ?? 0).toBeLessThanOrEqual(12);
+      counts.push({ raised: row.raised, plans: row.plans, triaged: row.triaged ?? 0 });
+      if (!row.raised && !row.plans && !row.triaged) break;
     }
-    expect(counts.at(-1)).toEqual({ raised: 0, plans: 0 });
+    expect(counts.at(-1)).toEqual({ raised: 0, plans: 0, triaged: 0 });
     const before = (await eventsOf(teams.live)).length;
     const [row] = await runAll(only(teams.live), () => null, { now: at });
-    expect(row).toMatchObject({ status: 'ok', raised: 0, plans: 0 });
+    expect(row).toMatchObject({ status: 'ok', raised: 0, plans: 0, triaged: 0 });
     expect((await eventsOf(teams.live)).length).toBe(before);
     // one plan per incident, each still waiting for a person
     const plans = (await eventsOf(teams.live)).filter((e) => e.type === 'OPS_PLAN') as Extract<KernelEvent, { type: 'OPS_PLAN' }>[];

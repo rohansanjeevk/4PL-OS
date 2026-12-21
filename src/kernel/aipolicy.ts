@@ -17,6 +17,7 @@
 //   workspaces  a setting holds in the workspace it was written in (rule 6): the live workspace's settings guard the
 //               live workspace's data
 import type { KernelEvent, ShipmentState } from './types';
+import type { FamilyId } from './eventfamily';
 
 export const ALL_CLIENTS = '*';
 export type ClientAiEvent = {
@@ -24,6 +25,12 @@ export type ClientAiEvent = {
   clientId: string;
   ai: boolean;
   note?: string;
+};
+
+/** Security-pack family of each ClientAiEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const CLIENT_AI_EVENT_FAMILY: Record<ClientAiEvent['type'], FamilyId> = {
+  CLIENT_AI_SET: 'people',
 };
 
 export interface AiSwitch {
