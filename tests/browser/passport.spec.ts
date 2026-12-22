@@ -17,6 +17,9 @@ test('a practice battery shipment gets a passport preparation file that its refe
   await expect(search.getByText(ref).first()).toBeVisible();
   await page.keyboard.press('Enter');
   const aside = page.locator('aside');
+  await expect(aside).toContainText(ref);
+  // Enter in the search box must not also press the button that gets the focus back
+  await expect(page.getByRole('region', { name: 'Lesson' })).toContainText(`practice case ${ref}`);
   await aside.getByRole('button', { name: /^Documents/ }).click();
   const box = aside.getByRole('region', { name: 'Battery passport' });
   await box.getByRole('button', { name: 'Prepare passport file' }).click();

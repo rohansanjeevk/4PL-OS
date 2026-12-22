@@ -132,7 +132,7 @@ export const Palette = memo(function Palette({ onClose, onAsk, onMeaning }: { on
             } else if (e.key === 'ArrowUp') {
               e.preventDefault();
               setI((x) => Math.max(0, x - 1));
-            } else if (e.key === 'Enter') { if (q === deferredQ) go(items[i]); else setPendingEnter(true); } // never run a stale result; queue until fresh
+            } else if (e.key === 'Enter') { e.preventDefault(); /* closing hands focus back, and the same key press would click that button */ if (q === deferredQ) go(items[i]); else setPendingEnter(true); } // never run a stale result; queue until fresh
             else if (e.key === 'Escape') onClose();
           }}
           placeholder="Shipment ref, container, AWB, PO, carrier, a command… or a question"

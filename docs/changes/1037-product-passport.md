@@ -8,4 +8,7 @@ reopens the record. It is labelled a preparation file, not a registered passport
 
 The rules come from Regulation (EU) 2023/1542 (consolidated 13 August 2026) and Commission pages, read on 22 December 2026.
 The Commission lists a newer edition of the data point document, of 18 December 2026, which was not read; the file says so.
+Also fixed: Enter in the search box could also press the button that had the focus before it opened, such as a lesson’s
+“Start again”.
+
 A new Academy lesson, “A battery passport preparation file”, sets up the practice shipment.
