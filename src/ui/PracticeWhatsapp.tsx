@@ -20,5 +20,16 @@ export function PracticeWhatsapp({ onStaged }: { onStaged: (id: string) => void 
       onStaged(last);
     } catch (e) { setMessage(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   };
-  return <section className="border-b border-line p-4" aria-label="Practice WhatsApp intake"><h2 className="font-semibold">Practice WhatsApp intake</h2><p>Built-in simulated text only. No WhatsApp connection, credentials or webhook. Images and voice notes are not read. Every candidate is unchecked for a person to review.</p><label><input type="checkbox" checked={ai} onChange={e => setAi(e.target.checked)} /> Also ask AI to suggest events from the simulated text; rules are used if unavailable</label> <Btn kind="line" disabled={!k.canWrite || busy} onClick={() => void run()}>Stage practice WhatsApp messages</Btn>{message && <p role="status">{message}</p>}</section>;
+  return (
+    <section className="space-y-3 border-t border-line p-5" aria-label="Practice WhatsApp intake">
+      <h2 className="text-section font-semibold">Practice WhatsApp intake</h2>
+      <p className="max-w-[90ch] text-muted">Built-in simulated text only. No WhatsApp connection, credentials or webhook. Images and voice notes are not read. Every candidate is unchecked for a person to review.</p>
+      <label className="flex items-start gap-2">
+        <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--ink)]" checked={ai} onChange={(e) => setAi(e.target.checked)} />
+        Also ask AI to suggest events from the simulated text; rules are used if unavailable
+      </label>
+      <Btn kind="line" disabled={!k.canWrite || busy} onClick={() => void run()}>Stage practice WhatsApp messages</Btn>
+      {message && <p role="status">{message}</p>}
+    </section>
+  );
 }

@@ -1,7 +1,7 @@
 // Orders, rate cards and carrier scorecards from a spreadsheet (#317), and clients, carriers, sites and lanes
 // (#371, opened from Master data, one sheet at a time or a whole workbook): choose what the file holds, check the column mapping, see every row's problems,
 // then write the rows that pass through the paths that already exist.
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { practiceShipperPlanning } from '@/kernel/practiceshipper';
 import { guessMapping, missingFields, readOrders, readRateCards, readScorecards, sampleOrderRows, sampleRateRows, sampleScoreRows, SHEET_KINDS, toRecords, type SheetKind, type SheetMapping } from '@/kernel/sheets';
@@ -34,7 +34,7 @@ const recName = (r: AnyRef) => ('name' in r ? r.name : r.label);
 
 /** `kinds` limits what the file may hold: Intake offers orders, rates and scores; Master data the reference sheets,
  *  and with `workbook` a whole workbook of them at once. */
-export function SheetImport({ kinds = KINDS, initial, workbook }: { kinds?: SheetKind[]; initial?: SheetKind; workbook?: boolean } = {}) {
+export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?: SheetKind[]; initial?: SheetKind; workbook?: boolean; head?: ReactNode } = {}) {
   const k = useKernel();
   const [kind, setKind] = useState<SheetKind>(initial ?? kinds[0]);
   const [whole, setWhole] = useState(false);
@@ -219,6 +219,7 @@ export function SheetImport({ kinds = KINDS, initial, workbook }: { kinds?: Shee
 
   return (
     <div className="scroll-y h-full">
+      {head}
       <section className="space-y-3 border-b border-line bg-bg p-5" aria-label="Spreadsheet import">
         {kindPicker}
         <p className="max-w-3xl text-[12.5px] text-muted">
@@ -272,7 +273,7 @@ export function SheetImport({ kinds = KINDS, initial, workbook }: { kinds?: Shee
       {file && result && check && (
         <>
           <section className="border-b border-line bg-bg p-5" aria-label="Column mapping">
-            <h3 className="mb-2 text-[13px] font-semibold">Columns</h3>
+            <h2 className="mb-2 text-section font-semibold">Columns</h2>
             <div className="grid max-w-4xl gap-x-4 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
               {SHEET_KINDS[kind].fields.map((f) => (
                 <label key={f.key} className="text-[12px]">
@@ -328,7 +329,7 @@ export function SheetImport({ kinds = KINDS, initial, workbook }: { kinds?: Shee
 
           {ready > 0 && (
             <section className="bg-bg p-5" aria-label="To be written">
-              <h3 className="mb-2 text-[13px] font-semibold">What will be written</h3>
+              <h2 className="mb-2 text-section font-semibold">What will be written</h2>
               <table className="w-full max-w-5xl text-[12.5px]">
                 <tbody>
                   {refR &&
