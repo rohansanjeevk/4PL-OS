@@ -14,6 +14,9 @@ importers:
       '@anthropic-ai/sdk':
         specifier: ~1.20.0
         version: 1.20.0(zod@4.6.7)
+      '@bsull/augurs':
+        specifier: 0.11.1
+        version: 0.11.1
       '@clay-design-system/embeddings':
         specifier: 0.24.1
         version: 0.24.1
@@ -331,6 +334,9 @@ packages:
   '@babel/runtime@7.29.19':
     resolution: {integrity: sha512-+JezpAGYSxs8/Yd+4fNxF/LkLzqd/YXn6RGpTsU4peX1EhXkUUYJ/A4fgEDh74BRCaznV/1jaN7ovUS+xN/Hbg==}
     engines: {node: '>=6.9.0'}
+
+  '@bsull/augurs@0.11.1':
+    resolution: {integrity: sha512-s8Y+D3bUAGXPzJRIFLyheZ0YNXjLUcK04INn2S3Jy9R+Hpb1SdGuCe7S4kTx9D1sHQmR9IMgyc/ACKKypci7dQ==}
 
   '@clay-design-system/embeddings@0.24.1':
     resolution: {integrity: sha512-iY/eyyS1RvQTg+KbaFSvn+seMpJMhzjFpTkwbgKpfvn2oiANtobfXj3drxM2QxpLpcuDUwPXZWHVOzQoEw8OGA==}
@@ -3818,6 +3824,8 @@ snapshots:
       zod: 4.6.7
 
   '@babel/runtime@7.29.19': {}
+
+  '@bsull/augurs@0.11.1': {}
 
   '@clay-design-system/embeddings@0.24.1': {}
 

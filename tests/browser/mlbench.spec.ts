@@ -30,3 +30,38 @@ test('ML bench: a person trains a late-risk prediction and checks it against the
   await expect(bench.getByRole('button', { name: /4\. Result/ })).toBeDisabled();
   expect(app.errors).toEqual([]);
 });
+
+test('ML bench: a person forecasts the volume of a site and checks it against the past', async ({ app }) => {
+  const { page } = app;
+  test.setTimeout(240_000);
+  await loadDemo(app);
+  await app.open('analytics');
+  await page.getByRole('navigation', { name: 'Analytics views' }).getByRole('button', { name: 'ML bench', exact: true }).click();
+  const bench = page.getByTestId('ml-bench');
+  await bench.getByRole('radio', { name: /Shipment volume/ }).check();
+  await expect(bench.getByRole('radio', { name: /Shipment volume/ })).toBeFocused();
+  await bench.getByLabel('Volume for').selectOption('site');
+  await bench.getByRole('button', { name: 'Look at the data' }).click();
+  await bench.getByRole('button', { name: /^Add 400 practice shipments/ }).click();
+  await expect(bench.getByRole('status')).toContainText('400 practice shipments added', { timeout: 60_000 });
+  await bench.getByRole('button', { name: 'Look at the data again' }).click();
+  await expect(bench).toContainText('There is enough to forecast from');
+  await bench.getByRole('button', { name: 'Use this data' }).click();
+  await bench.getByRole('button', { name: 'Make the forecast' }).click();
+  await expect(bench.getByRole('heading', { level: 1 })).toHaveText(/Expect about \d+ shipments? a week/, { timeout: 60_000 });
+  await expect(bench.getByRole('table', { name: 'Forecast by week' }).getByRole('row')).toHaveCount(5);
+  await expect(bench.getByRole('img', { name: /past weeks and the forecast/ })).toBeVisible();
+  // on a phone the chart opens at its newest end, where the forecast is
+  await page.setViewportSize({ width: 390, height: 844 });
+  await bench.getByRole('button', { name: /2\. Your data/ }).click();
+  await bench.getByRole('button', { name: /4\. Result/ }).click();
+  await expect(bench.getByRole('img', { name: /past weeks and the forecast/ }).locator('circle').last()).toBeInViewport();
+  await bench.getByRole('button', { name: 'See the past check' }).click();
+  // both ways were compared, so the trained model's engine loaded and ran
+  await expect(bench.getByRole('list', { name: 'Average miss of each way of forecasting' }).getByRole('listitem')).toHaveCount(2);
+  await expect(bench.getByTestId('ml-verdict')).toContainText('the average of the last 8 weeks');
+  await bench.getByRole('button', { name: /1\. Question/ }).click();
+  await bench.getByRole('radio', { name: /Late shipments/ }).check();
+  await expect(bench.getByLabel('How far ahead')).toBeVisible();
+  expect(app.errors).toEqual([]);
+});
