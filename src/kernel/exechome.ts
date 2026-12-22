@@ -36,7 +36,9 @@ export interface HeadlineFigure {
   /** what the figure rests on */
   basis: string;
   /** the change against the period before, worded by change(); absent where no change is tested */
-  change?: { verdict: Change['verdict']; text: string };
+  change?: { verdict: Change['verdict']; text: string; delta?: number | null };
+  /** the same cells as numbers, for the pulse (#835): this window and the one before, each from the measure's calc */
+  num?: { now: Cell; before?: Cell; better?: 'high' | 'low' };
   internal: boolean;
   estimate: boolean;
 }
@@ -63,6 +65,7 @@ export function headlineMeasures(now: Row[], before: Row[], o: { role: Role; tea
     if (!m || (m.internal && !seesInternal(o.role)) || !measureShown(o.teamKind, id)) continue;
     const c = m.calc(now);
     const ch = change(m, now, before);
+    const b = m.calc(before);
     out.push({
       id,
       name: m.name,
@@ -70,7 +73,8 @@ export function headlineMeasures(now: Row[], before: Row[], o: { role: Role; tea
       value: c.value == null ? '—' : m.format(c.value),
       range: rangeOf(m, c),
       basis: `${c.n.toLocaleString('en-IN')} ${m.internal && id !== 'marginPct' ? 'priced ' : ''}shipments delivered in the last ${EXEC_WINDOW_D} days`,
-      change: { verdict: ch.verdict, text: changeText(m, ch) },
+      change: { verdict: ch.verdict, text: changeText(m, ch), delta: ch.delta },
+      num: { now: c, before: b, ...(m.better ? { better: m.better } : {}) },
       internal: !!m.internal,
       estimate: !!m.estimate,
     });
@@ -91,6 +95,7 @@ export function recoveredFigure(cases: Parameters<typeof recoveryRate>[0], invoi
     definition: 'Recoveries realised as a share of approved carrier spend in the same period (definition recoveryRate). Prevention is never added.',
     value: r.value == null ? '—' : pct(r.value),
     range: r.value == null ? 'no approved spend in the period' : r.lo != null && r.hi != null ? `likely range ${pct(r.lo)} to ${pct(r.hi)}` : 'too few recoveries for a range',
+    num: { now: { value: r.value, n: r.n, ...(r.lo != null && r.hi != null ? { lo: r.lo, hi: r.hi } : {}) }, better: 'high' },
     basis: `${r.n} recoveries realised in the last ${RECOVERY_WINDOW_D} days, ₹${Math.round(r.recoveredInr).toLocaleString('en-IN')} of ₹${Math.round(r.spendInr).toLocaleString('en-IN')} approved spend`,
     internal: true,
     estimate: false,
@@ -107,6 +112,7 @@ export function demandFigure(pairs: readonly DemandPair[]): HeadlineFigure {
     definition: 'For each closed period, the final plan against what sold: the sum of absolute differences over the sum sold. Lower is better (definition demandWmape).',
     value: w?.value == null ? '—' : pct(w.value),
     range: w?.value == null ? 'no closed period has a final plan yet' : w.lo != null && w.hi != null ? `likely range ${pct(w.lo)} to ${pct(w.hi)}` : 'too few periods for a range',
+    num: { now: { value: w?.value ?? null, n: a?.n ?? 0, ...(w?.lo != null && w?.hi != null ? { lo: w.lo, hi: w.hi } : {}) }, better: 'low' },
     basis: a ? `${a.n} series-periods closed with a final plan` : 'no closed period with a final plan',
     internal: false,
     estimate: false,

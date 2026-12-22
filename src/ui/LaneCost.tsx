@@ -5,7 +5,7 @@ import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { conv, legContract } from '@/kernel/audit';
 import { DEFAULT_ASSUMPTIONS, assumptionErrors, assumptionsFor, costLane, laneHistory, projectAssumptions, type Assumptions, type LaneCost } from '@/kernel/lanecost';
 import type { ShipmentState } from '@/kernel/types';
-import { Btn, cx, Empty } from './bits';
+import { Btn, cx, Empty, PageHead } from './bits';
 import { day } from './format';
 import { Def } from './Explore';
 
@@ -106,11 +106,15 @@ export function LaneCostView() {
     </label>
   );
   return (
-    <div className="space-y-3 px-4 py-3 text-[12.5px]" data-testid="lane-cost">
-      {k.workspace === 'sandbox' && <div className="text-amber">Practice data: the deliveries behind these figures are simulated.</div>}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">Stock and transport cost per lane</span>
-        <Def name={def.name} text={def.definition} />
+    <div className="text-body" data-testid="lane-cost">
+      <PageHead
+        title={
+          <>
+            Stock and transport cost per lane <Def name={def.name} text={def.definition} />
+          </>
+        }
+        sub={k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: the deliveries behind these figures are simulated.</div>}
+      >
         <select className={sel} aria-label="Client" value={client} onChange={(e) => (setClientId(e.target.value), setSku(''), setMsg(null))}>
           {clients.map((c) => (
             <option key={c.id} value={c.id}>
@@ -133,8 +137,8 @@ export function LaneCostView() {
             </option>
           ))}
         </select>
-      </div>
-
+      </PageHead>
+      <div className="space-y-3 px-5 pb-6 pt-4">
       <section className="space-y-2 rounded-[6px] border border-line bg-panel px-3 py-2" aria-label="Assumptions">
         <div className="text-[12px] text-muted">
           Assumptions, entered and not measured, for {CLIENT[client]?.name ?? client}
@@ -259,6 +263,7 @@ export function LaneCostView() {
           Safety stock is for a {a.serviceLevelPct}% service level (z = {costed[0].lc.z.toFixed(2)}). Holding is safety stock plus stock in transit at {a.holdingRatePct}% a year. Totals add estimated transport to estimated holding on the assumptions above; the contract cost of a shipment is measured and shown apart.
         </div>
       )}
+      </div>
     </div>
   );
 }

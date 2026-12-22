@@ -8,6 +8,7 @@ import { sources } from '@/kernel/sources';
 import { CLIENT, LOC } from '@/kernel/ref';
 import type { Shock } from '@/kernel/world';
 import { Btn, cx } from './bits';
+import { TabRow } from './paths';
 import { day } from './format';
 import { useDemoCmd } from './demoBus';
 import { StressTest } from './StressTest';
@@ -115,21 +116,19 @@ export function Twin() {
   const sel = 'h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px] text-ink';
 
   const tabs = (
-    <div className="flex flex-wrap gap-1 border-b border-line bg-panel px-3 pt-1.5" role="tablist">
-      {(
-        [
-          ['whatif', 'What if'],
-          ['stress', 'Stress test'],
-          ['scenario', 'Scenario room'],
-          ['network', 'Network change'],
-          ['design', 'Network design'],
-        ] as const
-      ).map(([v, l]) => (
-        <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)} className={cx('-mb-px whitespace-nowrap border-b-2 px-2 pb-1.5 text-[12.5px]', view === v ? 'border-ink font-medium' : 'border-transparent text-muted hover:text-ink')}>
-          {l}
-        </button>
-      ))}
-    </div>
+    <TabRow
+      name="Twin views"
+      tablist
+      open={view}
+      onTab={setView}
+      tabs={[
+        ['whatif', 'What if'],
+        ['stress', 'Stress test'],
+        ['scenario', 'Scenario room'],
+        ['network', 'Network change'],
+        ['design', 'Network design'],
+      ]}
+    />
   );
   if (view === 'design')
     return (

@@ -18,6 +18,7 @@ import {
 } from '@/kernel/marketplace';
 import { practiceAwardValue, projectPracticeMarket } from '@/kernel/marketpractice';
 import { Btn, cx } from './bits';
+import { PracticeMarketTrust } from './PracticeMarketTrust';
 
 const D = 864e5;
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -53,6 +54,7 @@ export function Marketplace() {
         )}
       </section>
       {k.canSimulate && k.teamKind === '4pl' && <PracticeStatements />}
+      {k.canSimulate && <PracticeMarketTrust />}
       {api && <ForUs />}
     </div>
   );

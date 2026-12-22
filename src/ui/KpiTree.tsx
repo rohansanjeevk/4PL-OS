@@ -8,7 +8,7 @@ import { CHARGE_LABEL, money, type ChargeCode } from '@/kernel/audit';
 import { MEASURE, OTHER_DEFINITIONS, VERDICT_TEXT, buildRows, previous } from '@/kernel/metrics';
 import { kpiTree, type KpiNode, type TreeVersion } from '@/kernel/kpitree';
 import { spendLines } from '@/kernel/spend';
-import { cx } from './bits';
+import { Chevron, cx } from './bits';
 import { Def } from './Explore';
 import { useUi } from './Shell';
 
@@ -50,7 +50,7 @@ export function KpiTreeView({ f, ships }: { f: Filter; ships: Map<string, Shipme
           <div className="flex items-center" style={{ paddingLeft: depth * 18 }}>
             {n.children.length ? (
               <button className="mr-1 w-4 text-muted hover:text-ink" aria-label={`${isOpen ? 'Close' : 'Open'} ${label}`} aria-expanded={isOpen} onClick={() => toggle(n.id)}>
-                {isOpen ? '▾' : '▸'}
+                <Chevron open={isOpen} />
               </button>
             ) : (
               <span className="mr-1 w-4" />

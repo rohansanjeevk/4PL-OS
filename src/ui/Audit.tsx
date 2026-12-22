@@ -19,8 +19,8 @@ import { peekFocus } from './noteopen';
 import { Loading, ProspectAudit, Recoveries } from './screens';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
-import { Btn, cx, Empty, ModeIcon, Stat } from './bits';
-import { MoreTabs, TabSelect, usePathTabs } from './paths';
+import { Btn, cx, Empty, Intro, ModeIcon, PageHead, SectionHead, Stat } from './bits';
+import { TabNav, usePathTabs } from './paths';
 import { CHARGE_LABEL, chargeFromText, conv, marketCards, money, simInvoices, type CardState, type ChargeCode, type Invoice, type InvoiceLine, type InvoiceState, type LineStatus, type RateCard } from '@/kernel/audit';
 import { FX_SAMPLE, fxRate, type Ccy } from '@/kernel/orders';
 import { CLIENT, LOC, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
@@ -77,20 +77,9 @@ export function Audit() {
   // the path in view keeps its tabs in front and the rest behind "More" (#729)
   const split = usePathTabs('audit', tabs.map(([t]) => t), tab, setTab);
   return (
-    <div className="flex h-full flex-col">
-      <div className="border-b border-line bg-panel px-3 py-2 md:hidden">
-        <TabSelect front={split.front} more={split.more} open={tab} label={(t) => tabs.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} />
-      </div>
-      <div className="flex flex-wrap items-center gap-1 border-b border-line bg-panel px-3 py-2 max-md:hidden">
-        {tabs.filter(([t]) => split.front.includes(t)).map(([t, l]) => (
-          <button key={t} onClick={() => setTab(t)} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', tab === t ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-            {l}
-          </button>
-        ))}
-        <MoreTabs more={split.more} label={(t) => tabs.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} />
-        <span className="ml-auto hidden text-[12px] text-muted md:block">Every invoice line is checked against the contract (tender or rate card) and against our own milestone events.</span>
-      </div>
-      <div className="scroll-y min-h-0 flex-1">
+    <div className="flex h-full flex-col xl:flex-row">
+      <TabNav app="audit" name="Audit views" front={split.front} more={split.more} open={tab} label={(t) => tabs.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} note="Every invoice line is checked against the contract (tender or rate card) and against our own milestone events." />
+      <div className="scroll-y min-h-0 min-w-0 flex-1">
         {tab === 'invoices' && (k.rateCards.size ? <Invoices /> : <Setup />)}
         {tab === 'accruals' && <Accruals />}
         {tab === 'cards' && <CardsTab />}
@@ -132,12 +121,11 @@ function CardsTab() {
           <ContractReader onClose={() => setReading(false)} />
         </div>
       ) : (
-        <div className="flex items-center gap-2 border-b border-line bg-panel px-3 py-2">
+        <PageHead title={k.rateCards.size ? `${k.rateCards.size} rate card${k.rateCards.size === 1 ? '' : 's'}` : 'Rate cards'} sub="What each carrier has agreed to charge. Reading a contract turns it into rate cards and free-time terms, checked against its text and approved by you.">
           <Btn kind="line" disabled={!k.canWrite} onClick={() => setReading(true)}>
             Read a contract
           </Btn>
-          <span className="text-[12px] text-muted">Turn a carrier contract into rate cards and free-time terms, checked against its text and approved by you.</span>
-        </div>
+        </PageHead>
       )}
       <div className="min-h-0 flex-1">{k.rateCards.size ? <Cards /> : <Setup />}</div>
     </div>
@@ -157,7 +145,7 @@ function Setup() {
       ) : (
         <p>Only an admin can publish rate cards. Ask an admin.</p>
       )}
-      <p className="mt-2 text-[12px]">Sample rates for every carrier on every simulated lane, valid for a year. You can edit any card afterwards; each edit is a new version.</p>
+      <p className="mt-2 text-small">Sample rates for every carrier on every simulated lane, valid for a year. You can edit any card afterwards; each edit is a new version.</p>
     </Empty>
   );
 }
@@ -177,6 +165,7 @@ function Invoices() {
   }, [list, sel]);
   const inv = list.find((i) => i.id === sel);
   const clean = k.invoices.filter((i) => i.status === 'Clean');
+  const toReview = k.invoices.filter((i) => i.status === 'Review').length;
   const approvedNotExported = k.invoices.filter((i) => i.status === 'Approved');
   const caught = k.invoices.reduce((a, i) => a + i.overbilledInr, 0);
   const recovered = k.invoices.reduce((a, i) => a + (i.credit ? conv(i.credit, i.ccy, 'INR') : 0), 0);
@@ -187,29 +176,7 @@ function Invoices() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="stat-row border-b border-line bg-panel">
-        <Stat label="To review" value={k.invoices.filter((i) => i.status === 'Review').length} tone="amber" sub={`${clean.length} clean, ready to approve`} />
-        <Stat label="Disputed" value={k.invoices.filter((i) => i.status === 'Disputed').length} />
-        <Stat label="Overbilling caught" value={inr(caught)} tone={caught ? 'red' : undefined} sub="against contract and events" />
-        <Stat label="Credits recovered" value={inr(recovered)} tone={recovered ? 'ok' : undefined} />
-        <Stat label="Matched first time" value={matched.value == null ? '—' : `${Math.round(matched.value * 100)}%`} sub={matched.n ? `${matched.k} of ${matched.n} invoices · likely range ${Math.round(matched.lo * 100)} to ${Math.round(matched.hi * 100)}% · ${decided.length} approved` : 'no invoices yet'} />
-      </div>
-      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
-        <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line">
-          {(
-            [
-              ['open', 'Open'],
-              ['Review', 'To review'],
-              ['Clean', 'Clean'],
-              ['Disputed', 'Disputed'],
-              ['done', 'Approved'],
-            ] as const
-          ).map(([v, l]) => (
-            <button key={v} onClick={() => setShow(v)} className={cx('h-[26px] px-2.5 text-[12px]', show === v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
-              {l}
-            </button>
-          ))}
-        </div>
+      <PageHead title={!k.invoices.length ? 'Carrier invoices' : toReview ? `${toReview} invoice${toReview === 1 ? '' : 's'} to review` : 'No invoice needs review'} sub="Every line is checked against the contract and our own milestone events.">
         <Btn
           kind="line"
           disabled={!!busy || !k.canWrite || !k.canSimulate}
@@ -233,6 +200,30 @@ function Invoices() {
         <Btn kind="line" disabled={!docItems.length || !k.canWrite} onClick={() => setFromDocs(true)} title="Invoices read in Intake → Read a document">
           From documents{docItems.length ? ` (${docItems.length})` : ''}
         </Btn>
+      </PageHead>
+      <div className="stat-row border-b border-line bg-panel">
+        <Stat label="To review" value={toReview} tone={toReview ? 'amber' : undefined} sub={`${clean.length} clean, ready to approve`} />
+        <Stat label="Disputed" value={k.invoices.filter((i) => i.status === 'Disputed').length} />
+        <Stat label="Overbilling caught" value={inr(caught)} tone={caught ? 'red' : undefined} sub="against contract and events" />
+        <Stat label="Credits recovered" value={inr(recovered)} tone={recovered ? 'ok' : undefined} />
+        <Stat label="Matched first time" value={matched.value == null ? '—' : `${Math.round(matched.value * 100)}%`} sub={matched.n ? `${matched.k} of ${matched.n} invoices · likely range ${Math.round(matched.lo * 100)} to ${Math.round(matched.hi * 100)}% · ${decided.length} approved` : 'no invoices yet'} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-2">
+        <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line">
+          {(
+            [
+              ['open', 'Open'],
+              ['Review', 'To review'],
+              ['Clean', 'Clean'],
+              ['Disputed', 'Disputed'],
+              ['done', 'Approved'],
+            ] as const
+          ).map(([v, l]) => (
+            <button key={v} onClick={() => setShow(v)} className={cx('h-[26px] px-2.5 text-[12px]', show === v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
+              {l}
+            </button>
+          ))}
+        </div>
         <div className="ml-auto flex flex-wrap gap-2">
           <Btn
             kind="solid"
@@ -264,7 +255,7 @@ function Invoices() {
           </Btn>
         </div>
       </div>
-      {busy && <div className="border-b border-line bg-panel px-3 py-1.5 text-[12.5px] text-muted">{busy}</div>}
+      {busy && <div className="border-b border-line bg-panel px-5 py-1.5 text-body text-muted">{busy}</div>}
       {!k.invoices.length ? (
         <Empty title="No carrier invoices yet">Simulate a batch of carrier invoices for delivered shipments (about a third come with the kinds of errors audit exists to catch), enter one by hand, or send an invoice Claude read from a PDF in Intake.</Empty>
       ) : (
@@ -272,7 +263,7 @@ function Invoices() {
           <ul className="scroll-y min-h-0 border-line max-lg:max-h-[40dvh] lg:border-r">
             {list.map((i) => (
               <li key={i.id}>
-                <button onClick={() => setSel(i.id)} className={cx('w-full border-b border-line2 px-3 py-2 text-left', sel === i.id ? 'bg-sel' : 'hover:bg-hover')}>
+                <button onClick={() => setSel(i.id)} className={cx('w-full border-b border-line2 px-5 py-2 text-left', sel === i.id ? 'bg-sel' : 'hover:bg-hover')}>
                   <div className="flex items-center gap-2">
                     <span className="truncate font-medium">{PARTY[i.partyId]?.name}</span>
                     <span className={cx('ml-auto whitespace-nowrap text-[12px]', INV_TONE[i.status])}>{i.status}</span>
@@ -285,7 +276,7 @@ function Invoices() {
                 </button>
               </li>
             ))}
-            {!list.length && <li className="px-3 py-6 text-muted">Nothing here.</li>}
+            {!list.length && <li className="px-5 py-6 text-muted">Nothing here.</li>}
           </ul>
           <div className="min-h-0 max-lg:border-t max-lg:border-line">{inv ? <InvoicePanel key={inv.id + inv.status} inv={inv} sodBlocked={sodBlocked(inv)} /> : null}</div>
         </div>
@@ -819,13 +810,17 @@ function Accruals() {
   const total = byMonth.reduce((a, b) => a + b.accrue, 0);
   return (
     <div className="scroll-y h-full">
-      <div className="border-b border-line bg-panel px-5 py-4">
-        <h2 className="text-[20px] font-semibold">{inr(total)} of freight cost incurred but not yet invoiced</h2>
-        <p className="text-muted">Accrued at the contracted rate (tender or rate card, plus demurrage and storage worked out from events) for every leg that has started and has no approved invoice. Converted at the current exchange rates.</p>
-      </div>
+      <PageHead
+        title={`${inr(total)} of freight cost incurred but not yet invoiced`}
+        sub={
+          <Intro className="" more="The contracted rate is the tender or rate card, plus demurrage and storage worked out from events. Other currencies are converted at the current exchange rates.">
+            An estimate at contracted rates, for every leg that has started and has no approved invoice.
+          </Intro>
+        }
+      />
       <div className="grid gap-px bg-line xl:grid-cols-2">
-        <section className="bg-bg p-5">
-          <h3 className="mb-2 text-[13px] font-semibold">By month of delivery</h3>
+        <section className="bg-bg px-5 pb-5 pt-4">
+          <h2 className="mb-2 text-section font-semibold">By month of delivery</h2>
           <div className="space-y-1.5">
             {byMonth.length === 0 && <div className="text-[12.5px] text-muted">No leg has started yet, so there is nothing to accrue.</div>}
             {byMonth.map((b) => (
@@ -843,8 +838,8 @@ function Accruals() {
           </div>
           <p className="mt-2 text-[12px] text-muted">Green is invoiced and approved; amber is still to accrue.</p>
         </section>
-        <section className="bg-bg p-5">
-          <h3 className="mb-2 text-[13px] font-semibold">By carrier</h3>
+        <section className="bg-bg px-5 pb-5 pt-4">
+          <h2 className="mb-2 text-section font-semibold">By carrier</h2>
           {byCarrier.length === 0 && <div className="text-[12.5px] text-muted">{rows.length ? 'Nothing left to accrue: every started leg has an approved invoice.' : 'No leg has started yet, so no carrier has cost to accrue.'}</div>}
           <table className="w-full text-[12.5px]">
             <tbody>
@@ -865,10 +860,10 @@ function Accruals() {
         </section>
       </div>
       {stale.length > 0 && (
-        <section className="border-t border-line p-5">
-          <h3 className="text-[13px] font-semibold">Delivered over 10 days ago, still no invoice</h3>
-          <p className="mb-2 text-[12px] text-muted">Late invoices hide cost and often arrive with surprises. Worth chasing.</p>
-          <table className="w-full text-[12.5px]">
+        <section className="border-t border-line pb-5">
+          <SectionHead title="Delivered over 10 days ago, still no invoice" note="Late invoices hide cost and often arrive with surprises. Worth chasing." />
+          <div className="px-5">
+          <table className="w-full text-body">
             <tbody>
               {stale.map(({ r, s }) => (
                 <tr key={`${r.shipmentId}${r.legSeq}`} className="border-t border-line2">
@@ -884,6 +879,7 @@ function Accruals() {
               ))}
             </tbody>
           </table>
+          </div>
         </section>
       )}
     </div>
@@ -904,7 +900,7 @@ function Cards() {
   );
   return (
     <div className="flex h-full flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-2">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by carrier or place" className="h-7 w-[280px] rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]" aria-label="Filter rate cards" />
         <span className="text-[12px] text-muted">{k.isAdmin ? 'Editing publishes a new version; old versions stay in the history.' : 'Read-only: only an admin can change rate cards.'}</span>
         <span className="ml-auto">
@@ -916,7 +912,7 @@ function Cards() {
           <thead>
             <tr className="text-left text-[11.5px] text-muted">
               {['Carrier', 'Lane', 'Base rate', 'Surcharges', 'Free time', 'Version', ''].map((h) => (
-                <th key={h} className="sticky top-0 border-b border-line bg-panel px-2 py-1.5 font-medium">
+                <th key={h} className="sticky top-0 border-b border-line bg-panel px-2 py-1.5 font-medium first:pl-5 last:pr-5">
                   {h}
                 </th>
               ))}
@@ -928,7 +924,7 @@ function Cards() {
             ))}
             {list.length === 0 && q.trim() !== '' && (
               <tr>
-                <td colSpan={7} className="px-2 py-3 text-muted">
+                <td colSpan={7} className="px-5 py-3 text-muted">
                   No rate cards match “{q}”.
                 </td>
               </tr>
@@ -962,17 +958,17 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
   return (
     <>
       <tr className="border-b border-line2 align-top">
-        <td className="px-2 py-1.5">
+        <td className="px-2 py-1.5 first:pl-5 last:pr-5">
           <span className="inline-flex items-center gap-1.5">
             <ModeIcon m={c.mode} className="text-muted" />
             {PARTY[c.partyId]?.name}
           </span>
         </td>
-        <td className="px-2 py-1.5">
+        <td className="px-2 py-1.5 first:pl-5 last:pr-5">
           {c.mode === 'warehouse' ? LOC[c.from]?.name : `${LOC[c.from]?.name} → ${LOC[c.to]?.name}`}
           <div className="text-[11px] text-faint">{MODE_LABEL[c.mode]}</div>
         </td>
-        <td className="tnum px-2 py-1.5">
+        <td className="tnum px-2 py-1.5 first:pl-5 last:pr-5">
           {Object.entries(c.base).map(([t, v]) => (
             <div key={t}>
               {money(v, c.ccy)} <span className="text-muted">{t === '*' ? `per ${c.basis}` : `per ${t}`}</span>
@@ -981,7 +977,7 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
           <CardMarketLine c={c} />
           <ShouldCostCard c={c} />
         </td>
-        <td className="tnum px-2 py-1.5 text-muted">
+        <td className="tnum px-2 py-1.5 first:pl-5 last:pr-5 text-muted">
           {c.charges.map((x) => (
             <div key={x.code}>
               {CHARGE_LABEL[x.code].split(' (')[0]} {money(x.amount, x.ccy)}/{x.per}
@@ -990,18 +986,18 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
           <CardTermsText c={c} />
           {!c.charges.length && !c.fuel && !c.extras?.length && '—'}
         </td>
-        <td className="px-2 py-1.5 text-muted">
+        <td className="px-2 py-1.5 first:pl-5 last:pr-5 text-muted">
           {c.containerTerms?.map(t => <div key={describe(t)}>{describe(t)}</div>)}
           {c.demurrage ? `${c.demurrage.freeDays} d free, then ${money(c.demurrage.perDay, c.demurrage.ccy)}/day/ctr` : c.storage ? `${c.storage.freeHours} h free, then ${money(c.storage.perKgDay, c.storage.ccy)}/kg/day` : c.containerTerms?.length ? '' : '—'}
         </td>
-        <td className="px-2 py-1.5">
+        <td className="px-2 py-1.5 first:pl-5 last:pr-5">
           v{c.version}
           <div className="text-[11px] text-faint">
             {k.nameOf(c.publishedBy)} · {rel(c.publishedAt, k.now)}
             {c.source && <div title="Read from this document and approved before publishing">from {c.source}</div>}
           </div>
         </td>
-        <td className="px-2 py-1.5">
+        <td className="px-2 py-1.5 first:pl-5 last:pr-5">
           {k.isAdmin && k.canWrite && (
             <button className="text-[12px] text-ai hover:underline" onClick={onEdit}>
               {editing ? 'Close' : 'Edit'}
@@ -1011,7 +1007,7 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
       </tr>
       {editing && (
         <tr className="border-b border-line bg-aibg/40">
-          <td colSpan={7} className="px-4 py-3">
+          <td colSpan={7} className="px-5 py-3">
             <div className="flex flex-wrap gap-6 text-[12.5px]">
               <div>
                 <div className="mb-1 font-medium">Base ({draft.ccy})</div>
@@ -1103,12 +1099,9 @@ function Fx() {
   const [busy, setBusy] = useState(false);
   const latest = (c: Ccy) => [...k.fxEntries].reverse().find((f) => f.ccy === c);
   return (
-    <div className="scroll-y h-full p-5">
-      <div className="max-w-[720px] space-y-4">
-        <div>
-          <h2 className="text-[15px] font-semibold">Exchange rates to INR</h2>
-          <p className="text-muted">Every conversion in the OS (tender rankings, invoice checks, accruals) uses the latest rate finance entered here. Until one is entered, a sample rate is used.</p>
-        </div>
+    <div className="scroll-y h-full">
+      <PageHead title="Exchange rates to INR" sub="Tender rankings, invoice checks and accruals use the latest rate entered here. Until one is entered, a sample rate is used." />
+      <div className="max-w-[760px] space-y-4 px-5 py-4">
         <table className="w-full text-[12.5px]">
           <thead>
             <tr className="text-left text-[11.5px] text-muted">
@@ -1166,7 +1159,7 @@ function Fx() {
         )}
         {k.fxEntries.length > 0 && (
           <div>
-            <h3 className="mb-1 text-[13px] font-semibold">History</h3>
+            <h2 className="mb-1 text-section font-semibold">History</h2>
             <ul className="text-[12.5px]">
               {[...k.fxEntries].reverse().map((f, i) => (
                 <li key={i} className="border-t border-line2 py-1">

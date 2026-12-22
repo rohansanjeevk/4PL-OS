@@ -11,8 +11,8 @@
 //
 // Golden cases are built from sandbox-shaped data, never live client data (tests/ai/golden/*.json).
 
-export type AiFeature = 'escalation' | 'tender-reply' | 'dispute' | 'report-summary' | 'briefing' | 'notice-rewrite' | 'ask';
-export const AI_FEATURES: AiFeature[] = ['escalation', 'tender-reply', 'dispute', 'report-summary', 'briefing', 'notice-rewrite', 'ask'];
+export type AiFeature = 'escalation' | 'tender-reply' | 'dispute' | 'report-summary' | 'briefing' | 'notice-rewrite' | 'ask' | 'weekly-digest' | 'incident-brief';
+export const AI_FEATURES: AiFeature[] = ['escalation', 'tender-reply', 'dispute', 'report-summary', 'briefing', 'notice-rewrite', 'ask', 'weekly-digest', 'incident-brief'];
 
 /** The model tier each feature needs: simple (classify, extract, short rewrite), standard (drafts, summaries), deep (plans). */
 export const AI_TIER: Record<AiFeature, 'simple' | 'standard' | 'deep'> = {
@@ -23,6 +23,8 @@ export const AI_TIER: Record<AiFeature, 'simple' | 'standard' | 'deep'> = {
   briefing: 'standard',
   'notice-rewrite': 'simple',
   ask: 'standard',
+  'weekly-digest': 'standard',
+  'incident-brief': 'standard',
 };
 /** The share of a feature's golden cases a model's replies must pass. */
 export const AI_BAR: Record<AiFeature, number> = {
@@ -33,6 +35,8 @@ export const AI_BAR: Record<AiFeature, number> = {
   briefing: 0.9,
   'notice-rewrite': 0.9,
   ask: 0.9,
+  'weekly-digest': 0.9,
+  'incident-brief': 0.9,
 };
 
 export interface GoldenCase {
@@ -145,3 +149,4 @@ export function caseProblems(c: GoldenCase): string[] {
   }
   return p;
 }
+

@@ -7,7 +7,7 @@ import { currentStep, eventsSince, findLesson, lessonCompleted, openAttempt, ste
 import { useTracks } from './useTracks';
 import { useUi, type Route } from './Shell';
 import { Btn, cx } from './bits';
-import { findTarget } from './guideTarget';
+import { findTarget, press } from './guideTarget';
 import { Spotlight } from './Spotlight';
 import { Terms } from './Terms';
 
@@ -105,7 +105,7 @@ export function LessonBar({ id, go, onExit }: { id: string; go: (r: Route) => vo
     if (sh.open === 'shipment') ui.select(String(facts.shipmentId));
     await new Promise((r) => setTimeout(r, 80));
     for (const c of sh.click ?? []) {
-      (await waitFor(c))?.click();
+      press(await waitFor(c), c);
       await new Promise((r) => setTimeout(r, 120));
     }
     const target = txt(sh.target, facts);

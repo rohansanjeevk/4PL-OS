@@ -23,7 +23,7 @@ import {
   type TaxMarketSettings,
   type TaxRate,
 } from '@/kernel/taxmarkets';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro } from './bits';
 import { day } from './format';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
@@ -76,17 +76,16 @@ export function TaxMarkets() {
   };
 
   return (
-    <section className="border-b border-line px-4 pb-3" aria-label="Tax by country">
-      <h2 className="flex items-center gap-2 pb-1 pt-3 text-[14px] font-semibold">
+    <section className="border-b border-line px-5 pb-3" aria-label="Tax by country">
+      <h2 className="flex items-center gap-2 pb-1 pt-3 text-section font-semibold">
         Tax by country
         <button className="text-[12px] font-normal text-ai hover:underline" onClick={() => setOpen(!open)}>
           {open ? 'Hide' : 'Show'}
         </button>
       </h2>
-      <p className="max-w-[960px] text-[12.5px] text-muted">
-        Clients billed by an entity outside India get VAT (EU and UK) or US sales tax in place of GST: domestic VAT at the entity’s rate, reverse charge for a business client in another country, zero rating for international transport, and freight recorded as not taxed in US states unless you set a state to tax it. Carriers paid by such an entity have no withholding. With no entity here, billing is India only, as before. {admin ? 'Only admins change these.' : 'Only an admin can change these.'}{' '}
-        {st.setBy ? `Last set by ${k.nameOf(st.setBy)}, ${day(st.setAt ?? 0)}.` : ''} Rates are not tax advice: record the source your adviser confirms.
-      </p>
+      <Intro className="max-w-[960px] text-[12.5px] text-muted" more={<>Clients billed by an entity outside India get VAT (EU and UK) or US sales tax in place of GST: domestic VAT at the entity’s rate, reverse charge for a business client in another country, zero rating for international transport, and freight recorded as not taxed in US states unless you set a state to tax it. Carriers paid by such an entity have no withholding. With no entity here, billing is India only, as before.</>}>
+        Clients billed by an entity outside India get VAT or US sales tax in place of GST. {admin ? 'Only admins change these.' : 'Only an admin can change these.'}{' '} {st.setBy ? `Last set by ${k.nameOf(st.setBy)}, ${day(st.setAt ?? 0)}.` : ''} Rates are not tax advice: record the source your adviser confirms.
+      </Intro>
       {k.canSimulate && (
         <div className="mt-1 flex items-center gap-2 text-[12.5px]">
           <Btn kind="line" disabled={!admin} title={admin ? undefined : 'Needs admin access'} onClick={practice}>

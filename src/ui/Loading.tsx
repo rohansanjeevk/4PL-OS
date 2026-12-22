@@ -15,7 +15,7 @@ import { laneModes, planSecuring, TRANSPORT_LABEL, type SecuringPlan } from '@/k
 import { Def } from './Explore';
 import { Load3DPanel } from './Load3D';
 import { useProductMaster } from './usePacks';
-import { cx, Empty } from './bits';
+import { cx, Empty, PageHead } from './bits';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -43,19 +43,20 @@ export function LoadingView() {
     );
 
   return (
-    <div className="flex h-full min-h-0 flex-col md:flex-row">
+    <div className="flex h-full min-h-0 flex-col">
+      <PageHead title="How the goods fit" sub={<div className="text-small text-amber">{banner}</div>} />
+    <div className="flex min-h-0 flex-1 flex-col md:flex-row">
       <aside className="scroll-y shrink-0 border-b border-line bg-panel md:w-[300px] md:border-b-0 md:border-r" aria-label="Loads to pack">
-        {groups.length > 0 && <h3 className="px-3 pb-1 pt-3 text-[11.5px] font-medium text-muted">Could travel together</h3>}
+        {groups.length > 0 && <h3 className="px-5 pb-1 pt-3 text-[11.5px] font-medium text-muted">Could travel together</h3>}
         {groups.map((g) => (
           <PickRow key={g.key} active={chosen?.kind === 'group' && chosen.key === g.key} onClick={() => setPick({ kind: 'group', key: g.key })} title={`${CLIENT[g.clientId]?.short ?? g.clientId} · ${g.members.length} orders`} sub={`${LOC[g.origin]?.name} → ${LOC[g.destination]?.name} · ${g.together.label}`} />
         ))}
-        {loads.length > 0 && <h3 className="px-3 pb-1 pt-3 text-[11.5px] font-medium text-muted">Loads being planned</h3>}
+        {loads.length > 0 && <h3 className="px-5 pb-1 pt-3 text-[11.5px] font-medium text-muted">Loads being planned</h3>}
         {loads.map((l) => (
           <PickRow key={l.id} active={chosen?.kind === 'load' && chosen.id === l.id} onClick={() => setPick({ kind: 'load', id: l.id })} title={`${l.ref} · ${l.status}`} sub={`${CLIENT[l.clientId]?.short ?? l.clientId} · ${l.equipment.label}`} />
         ))}
       </aside>
-      <div className="scroll-y min-h-0 flex-1 p-3">
-        <p className="mb-3 max-w-[120ch] rounded-[4px] border border-line bg-amberbg px-2.5 py-1.5 text-[12px]">{banner}</p>
+      <div className="scroll-y min-h-0 flex-1 px-5 py-4">
         {chosen?.kind === 'group' && (() => {
           const g = groups.find((x) => x.key === chosen.key);
           return g ? <GroupPlan g={g} /> : null;
@@ -66,12 +67,13 @@ export function LoadingView() {
         })()}
       </div>
     </div>
+    </div>
   );
 }
 
 function PickRow({ active, onClick, title, sub }: { active: boolean; onClick: () => void; title: string; sub: string }) {
   return (
-    <button onClick={onClick} aria-pressed={active} className={cx('block w-full border-b border-line2 px-3 py-2 text-left', active ? 'bg-sel' : 'hover:bg-hover')}>
+    <button onClick={onClick} aria-pressed={active} className={cx('block w-full border-b border-line2 px-5 py-2 text-left', active ? 'bg-sel' : 'hover:bg-hover')}>
       <div className="text-[12.5px] font-medium">{title}</div>
       <div className="text-[12px] text-muted">{sub}</div>
     </button>
@@ -85,7 +87,7 @@ function GroupPlan({ g }: { g: Candidate }) {
   const p = fit.together;
   return (
     <section aria-label="Packing plan" data-testid="loading-plan">
-      <h2 className="text-[14px] font-semibold">
+      <h2 className="text-section font-semibold">
         {CLIENT[g.clientId]?.short ?? g.clientId}: {g.members.length} orders together, {LOC[g.origin]?.name} → {LOC[g.destination]?.name}
       </h2>
       <p className="mt-0.5 text-[12.5px] text-muted">
@@ -106,7 +108,7 @@ function LoadPlanView({ l, orders }: { l: LoadState; orders: OrderState[] }) {
   const stopOrder = useMemo(() => l.trip?.stops.map((s) => s.destination), [l.trip]);
   return (
     <section aria-label="Packing plan" data-testid="loading-plan">
-      <h2 className="text-[14px] font-semibold">
+      <h2 className="text-section font-semibold">
         {l.ref}: {l.equipment.label}
       </h2>
       <p className="mt-0.5 text-[12.5px] text-muted">

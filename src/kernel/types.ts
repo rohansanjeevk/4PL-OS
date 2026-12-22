@@ -77,7 +77,7 @@ export type CoreEvent =
       note?: string;
     })
   | (Base & { type: 'POD_UPLOADED'; legSeq: number })
-  /** what came from a driver's delivery link (#135): photo and signature, the receiver's name, the phone's capture
+  /** what came from a driver's link (#135; pickup links #827): photo and signature, the receiver's (or at pickup the sender's) name, the phone's capture
    *  time and the server's receipt time, and the phone's location only if the driver allowed it; actor is the link */
   | (Base & {
       type: 'POD_CAPTURED';
@@ -90,8 +90,10 @@ export type CoreEvent =
       photo: { path: string; sha256: string };
       signature: { path: string; sha256: string };
       geo?: { lat: number; lon: number; accuracyM: number };
-      /** how the delivery milestone was handled: recorded, already known, or sent to the intake queue */
+      /** how the stage's milestone (the pickup or the delivery) was handled: recorded, already known, or sent to the intake queue */
       milestone: 'recorded' | 'known' | 'queued';
+      /** which end of the leg the link was for (#827): 'pickup' from a pickup link; absent means the delivery */
+      stage?: 'pickup' | 'delivery';
     })
   | (Base & {
       type: 'DISRUPTION';
@@ -178,6 +180,7 @@ export type KernelEvent =
   | (Base & import('./longplan').LongPlanEvent)
   | (Base & import('./marketplace').MarketplaceEvent)
   | (Base & import('./marketpractice').PracticeMarketEvent)
+  | (Base & import('./markettrust').PracticeTrustEvent)
   | (Base & import('./marketwall').MarketWallEvent)
   | (Base & import('./masterdata').MasterDataEvent) // master data governance: owners, proposed and decided changes (#727)
   | (Base & import('./monthend').ForecastEvent)
@@ -193,6 +196,7 @@ export type KernelEvent =
   | (Base & import('./paths').PathEvent) // paths: a person's chosen paths and an admin's defaults (#729)
   | (Base & import('./payables').PayEvent)
   | (Base & import('./payout').PayoutEvent) // an approved payment run posted to accounting and its payout instruction (#562)
+  | (Base & import('./plans').PlanEvent) // the team's plan: Free, Starter or Growth (#495), admin only
   | (Base & import('./playbooks').PlaybookEvent)
   | (Base & import('./portalask').PortalQuestionEvent)
   | (Base & import('./portalquote').PortalQuoteEvent)

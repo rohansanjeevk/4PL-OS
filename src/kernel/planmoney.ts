@@ -106,6 +106,8 @@ export interface MoneyScenario {
   label: string;
   /** volume change in percent, applied to every unit before pricing (−50 to +100) */
   volumePct: number;
+  /** When present, scale this client only; omitted means the whole plan. */
+  clientId?: string;
   /** where the scenario comes from: a what-if typed here, or a scenario saved by the monthly cycle (#715) */
   source: string;
 }
@@ -195,6 +197,7 @@ const periodsPerYear = (g: Grain) => (g === 'week' ? 52 : 12);
 export function planMoney(inp: MoneyInput): MoneyPlan {
   const { plan } = inp;
   const f = 1 + (inp.scenario?.volumePct ?? 0) / 100;
+  const factor = (client: string) => !inp.scenario?.clientId || inp.scenario.clientId === client ? f : 1;
   const periods = [...new Set(plan.lines.map((l) => l.period))].sort();
   const unowned = new Set<string>();
   const own = (sku: string) => {
@@ -205,11 +208,16 @@ export function planMoney(inp: MoneyInput): MoneyPlan {
   // outbound demand per site, period, client
   const out = new Map<string, Range3>(); // site|period|client
   const siteOut = new Map<string, number>(); // site|period
+  const baseSiteOut = new Map<string, number>();
   for (const l of plan.lines) {
-    const k = `${l.site}|${l.period}|${own(l.sku)}`;
-    out.set(k, add(out.get(k) ?? R0, { mid: l.final * f, lo: l.finalLo * f, hi: l.finalHi * f }));
-    siteOut.set(`${l.site}|${l.period}`, (siteOut.get(`${l.site}|${l.period}`) ?? 0) + l.final * f);
+    const client = own(l.sku), multiplier = factor(client);
+    const k = `${l.site}|${l.period}|${client}`, sitePeriod = `${l.site}|${l.period}`;
+    out.set(k, add(out.get(k) ?? R0, { mid: l.final * multiplier, lo: l.finalLo * multiplier, hi: l.finalHi * multiplier }));
+    siteOut.set(sitePeriod, (siteOut.get(sitePeriod) ?? 0) + l.final * multiplier);
+    baseSiteOut.set(sitePeriod, (baseSiteOut.get(sitePeriod) ?? 0) + l.final);
   }
+  // Shared inbound and unmet volumes follow the site/period's demand mix; zero baseline stays unchanged.
+  const siteFactor = (site: string, period: string) => { const k = `${site}|${period}`, baseline = baseSiteOut.get(k) ?? 0; return baseline > 0 ? (siteOut.get(k) ?? 0) / baseline : inp.scenario?.clientId ? 1 : f; };
   const share = (site: string, period: string, client: string) => {
     const tot = siteOut.get(`${site}|${period}`) ?? 0;
     return tot > 0 ? (out.get(`${site}|${period}|${client}`)?.mid ?? 0) / tot : 0;
@@ -220,10 +228,10 @@ export function planMoney(inp: MoneyInput): MoneyPlan {
   if (sp) {
     const covered = new Map<string, number>();
     for (const g of sp.gaps) if (g.chosen) covered.set(`${g.site}|${g.period}`, (covered.get(`${g.site}|${g.period}`) ?? 0) + g.chosen.covers);
-    for (const u of sp.unmet) unmet.set(`${u.site}|${u.period}`, Math.max(0, u.units * f - (covered.get(`${u.site}|${u.period}`) ?? 0) * f));
+    for (const u of sp.unmet) unmet.set(`${u.site}|${u.period}`, Math.max(0, u.units - (covered.get(`${u.site}|${u.period}`) ?? 0)) * siteFactor(u.site, u.period));
   }
   const inbound = new Map<string, Range3>(); // site|period
-  if (sp) for (const fl of sp.lines) if (fl.family === 'inbound') inbound.set(`${fl.site}|${fl.period}`, { mid: fl.required * f, lo: fl.requiredLo * f, hi: fl.requiredHi * f });
+  if (sp) for (const fl of sp.lines) if (fl.family === 'inbound') inbound.set(`${fl.site}|${fl.period}`, { mid: fl.required * siteFactor(fl.site, fl.period), lo: fl.requiredLo * siteFactor(fl.site, fl.period), hi: fl.requiredHi * siteFactor(fl.site, fl.period) });
 
   const rows: MoneyRow[] = [];
   const unpriced = new Set<string>();
@@ -269,7 +277,7 @@ export function planMoney(inp: MoneyInput): MoneyPlan {
       if (!g.chosen) continue;
       const o = g.options.find((x) => x.kind === g.chosen!.kind);
       const cost = o && Math.round(o.costInr) === Math.round(g.chosen.costInr) ? { mid: o.costInr, lo: o.costLo, hi: o.costHi } : { mid: g.chosen.costInr, lo: g.chosen.costInr, hi: g.chosen.costInr };
-      options.push({ period: g.period, clientId: g.sku ? own(g.sku) : UNASSIGNED, site: g.site, gapId: g.id, label: o?.label ?? g.chosen.kind, cost: scale(cost, f) });
+      options.push({ period: g.period, clientId: g.sku ? own(g.sku) : UNASSIGNED, site: g.site, gapId: g.id, label: o?.label ?? g.chosen.kind, cost: scale(cost, g.sku ? factor(own(g.sku)) : siteFactor(g.site, g.period)) });
     }
 
   // target stock: holding cost for the period and the stock's value

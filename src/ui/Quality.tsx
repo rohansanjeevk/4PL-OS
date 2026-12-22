@@ -7,7 +7,7 @@ import type { Filter } from '@/kernel/analytics';
 import { carrierErrors, carrierLabel, group, LEAD_MIN_H, MIN_N, osErrors, WITHIN_H, type Row } from '@/kernel/quality';
 import type { PromiseCheck } from '@/kernel/promise';
 import { lastPromiseCheck, runPromiseCheck, DAYS_BACK } from './twinModel';
-import { Btn, cx, Empty } from './bits';
+import { Btn, cx, Empty, Intro } from './bits';
 import { LearnedEta } from './LearnedEta';
 
 const sh = (h: number) => (!Number.isFinite(h) ? '—' : Math.abs(h) >= 48 ? `${h > 0 ? '+' : '−'}${(Math.abs(h) / 24).toFixed(1)} d` : Math.round(Math.abs(h)) === 0 ? '0 h' : `${h > 0 ? '+' : '−'}${Math.round(Math.abs(h))} h`);
@@ -261,9 +261,9 @@ function ArrivalRanges() {
   return (
     <section className="border-b border-line bg-bg p-5" aria-label="Arrival ranges">
       <h3 className="text-[13px] font-semibold">Arrival ranges with a stated coverage</h3>
-      <p className="mt-0.5 max-w-[900px] text-[12px] text-muted">
-        Each shipment in transit gets an {c}% range around its predicted delivery, built by adaptive conformal prediction from this OS&apos;s own recent errors for the same mode and about as far ahead ({errs.length} replayed predictions). Walking the deliveries in time order, each prediction got a range from earlier errors only, and the level was nudged after every outcome, so the share inside stays near {c}% even when the network drifts. A fixed range built once is shown for comparison.{k.workspace === 'sandbox' ? ' Practice data.' : ''}
-      </p>
+      <Intro className="mt-0.5 max-w-[900px] text-[12px] text-muted" more={<>Each shipment in transit gets an {c}% range around its predicted delivery, built by adaptive conformal prediction from this OS&apos;s own recent errors for the same mode and about as far ahead ({errs.length} replayed predictions). Walking the deliveries in time order, each prediction got a range from earlier errors only, and the level was nudged after every outcome, so the share inside stays near {c}% even when the network drifts.</>}>
+        Each shipment in transit gets an {c}% range around its predicted delivery, from this OS&apos;s own recent errors. A fixed range built once is shown for comparison.{k.workspace === 'sandbox' ? ' Practice data.' : ''}
+      </Intro>
       <div className="tnum mt-2 flex flex-wrap gap-x-8 gap-y-2 text-[12.5px]" data-testid="coverage">
         <div>
           <div className="text-[11.5px] text-muted">Arrivals inside their range</div>

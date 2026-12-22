@@ -1,6 +1,7 @@
 // A path's home (#729): what needs the person now for their job, the path's apps, the Academy tracks that teach
 // it and the process pages it leans on; choosing one's paths; and, for an admin, the default path per role or
 // person. The paths themselves are kernel/paths.ts.
+import { awaiting } from '@/kernel/evooverview';
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { APP_LABEL, NEEDS, defaultError, pathById, SOURCE_TEXT, type AppId, type NeedId, type PathId } from '@/kernel/paths';
@@ -40,7 +41,7 @@ function useNeedCounts(): Record<NeedId, number> {
       claims: k.claims.filter((c) => c.status === 'Open' || c.status === 'Notice given' || c.status === 'Filed').length,
       dnd: k.dnd.filter((b) => b.daysToCharge != null && b.daysToCharge <= 2).length,
       renewals: clientsDue.size,
-      evolution: [...k.evo.modules.values()].filter((m) => m.status === 'proposed' && m.passed).length,
+      evolution: awaiting(k.evo).length,
       blocked: k.blockedCarriers.size,
     };
   }, [k.exceptions, k.now, k.me, k.handovers, k.staging, k.plans, k.radar, k.loads, k.invoices, k.clientInvoices, k.claims, k.dnd, k.clientContracts, k.evo, k.blockedCarriers]);

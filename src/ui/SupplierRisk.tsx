@@ -24,7 +24,7 @@ import {
   type SupplyKind,
   type SupplyLink,
 } from '@/kernel/suppliers';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro, PageHead } from './bits';
 import { Def } from './Explore';
 import { useUi } from './Shell';
 import { Inbound } from './Inbound';
@@ -118,14 +118,19 @@ export function SupplierRisk() {
   const where = (d: SupplyDisruption) => (d.supplier ? name(d.supplier) : `${d.region ? `${d.region}, ` : ''}${d.country}`);
 
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="Supplier risk">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-[14px] font-semibold">Supplier risk beyond tier 1</h2>
-        {sim && <span className="text-[12px] text-amber">Practice data: shipments are simulated{map.hasSample ? ', and the sample suppliers and closure are made up' : ''}.</span>}
-      </div>
-      <p className="mt-1 max-w-[980px] text-muted">
-        A client’s tier 1 supplier is the site its orders ship from. Add the suppliers behind it, say which items depend on each, and record a strike, fire, closure, flood or sanctions at a supplier or across a region. The order lines not yet handed over that depend on it are listed with the days of cover from stock at the receiving site, and each shipment at risk gets an exception. The map is internal: clients never see it.
-      </p>
+    <div className="scroll-y h-full text-body" aria-label="Supplier risk">
+      <PageHead
+        title={risk.risks.length ? `${risk.risks.length} supplier disruption${risk.risks.length === 1 ? '' : 's'} running` : 'No supplier disruption is running'}
+        sub={
+          <>
+            <Intro className="" more={<>A client’s tier 1 supplier is the site its orders ship from. Add the suppliers behind it, say which items depend on each, and record a strike, fire, closure, flood or sanctions at a supplier or across a region. The order lines not yet handed over that depend on it are listed with the days of cover from stock at the receiving site, and each shipment at risk gets an exception.</>}>
+              The suppliers behind each client’s orders, and which orders and stock are at risk when something happens to one. The map is internal: clients never see it.
+            </Intro>
+            {sim && <div className="text-small text-amber">Practice data: shipments are simulated{map.hasSample ? ', and the sample suppliers and closure are made up' : ''}.</div>}
+          </>
+        }
+      />
+      <div className="px-5 pb-6 pt-1">
       {msg && (
         <div className={cx('mt-2', msg.ok ? 'text-ok' : 'text-red')} role="status">
           {msg.t}
@@ -141,7 +146,7 @@ export function SupplierRisk() {
 
       {/* ---------- at risk ---------- */}
       <div className="mt-4 flex items-baseline gap-2">
-        <h3 className="font-semibold">At risk now</h3>
+        <h2 className="text-section font-semibold">At risk now</h2>
         <Def name={OTHER_DEFINITIONS.supplyAtRisk.name} text={OTHER_DEFINITIONS.supplyAtRisk.definition} />
       </div>
       {risk.risks.length === 0 ? (
@@ -228,7 +233,7 @@ export function SupplierRisk() {
       </p>
 
       {/* ---------- record a disruption ---------- */}
-      <h3 className="mt-5 font-semibold">Disruptions</h3>
+      <h2 className="mt-6 text-section font-semibold">Disruptions</h2>
       {disruptions.length > 0 && (
         <ul className="mt-1 space-y-1" aria-label="Disruptions recorded">
           {disruptions.map((d) => (
@@ -288,7 +293,7 @@ export function SupplierRisk() {
 
       {/* ---------- the map ---------- */}
       <div className="mt-5 flex flex-wrap items-center gap-2">
-        <h3 className="font-semibold">Supplier map</h3>
+        <h2 className="text-section font-semibold">Supplier map</h2>
         <select className={input} value={cl} onChange={(e) => setClient(e.target.value)} aria-label="Client">
           {clients.map((c) => (
             <option key={c} value={c}>
@@ -420,7 +425,7 @@ export function SupplierRisk() {
 
       {/* ---------- concentration ---------- */}
       <div className="mt-5 flex items-baseline gap-2">
-        <h3 className="font-semibold">Items that depend on one supplier or one country</h3>
+        <h2 className="text-section font-semibold">Items that depend on one supplier or one country</h2>
         <Def name={OTHER_DEFINITIONS.supplyConcentration.name} text={OTHER_DEFINITIONS.supplyConcentration.definition} />
       </div>
       {conc.filter((c) => !cl || c.clientId === cl).length === 0 ? (
@@ -453,6 +458,7 @@ export function SupplierRisk() {
         </table>
       )}
       <Inbound />
+      </div>
     </div>
   );
 }

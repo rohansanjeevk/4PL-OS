@@ -1,0 +1,3 @@
+## A check that a pull request carries both note files (#914)
+
+`scripts/check-note-files.mjs` takes a pull request's changed paths (as arguments or on stdin, with an optional `--issue <n>`) and fails when the matched `docs/changes/<issue>-<slug>.md` and `docs/status.d/<issue>-<slug>.md` pair from #829 is missing or mismatched, or when `docs/CHANGELOG.md` or `docs/STATUS.md` is edited directly. `tests/logic/notefilestest.ts` covers the rules and the command line. Script and unit test only: wiring it into CI is left for the code session / owner, as #830 left the optional warning out and Muse cannot push workflow files.

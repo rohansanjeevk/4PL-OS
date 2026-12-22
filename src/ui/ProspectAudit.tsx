@@ -11,7 +11,7 @@ import { auditProspect, FINDING_LABEL, headline, PROSPECT_FIELDS, readProspectIn
 import { SAMPLE_PROSPECT, sampleProspect } from '@/kernel/prospectsample';
 import { guessMapping, missingFields, toRecords, toWorkbook, type RowError, type SheetMapping } from '@/kernel/sheets';
 import { money } from '@/kernel/audit';
-import { Btn, cx, Stat } from './bits';
+import { Btn, cx, Intro, PageHead, Stat } from './bits';
 import { loadXlsx, readFileRows, saveFile } from './xlsx';
 import { day } from './format';
 
@@ -89,13 +89,15 @@ export function ProspectAudit() {
 
   return (
     <div className="scroll-y h-full">
-      <section className="space-y-3 border-b border-line bg-bg p-5" aria-label="Prospect audit">
-        <div>
-          <h2 className="text-[15px] font-semibold">Free invoice audit for a prospect</h2>
-          <p className="mt-1 max-w-3xl text-[12.5px] text-muted">
-            Load about six months of a prospect’s carrier invoices and their rate cards, and get a recovery report: what was billed above the contract, billed twice, billed with no contract basis or taxed wrongly, with the evidence for each line, what could not be checked and why. Their files stay in this browser: nothing is saved to your workspace or sent anywhere, and reloading or closing the page clears them.
-          </p>
-        </div>
+      <PageHead
+        title="Free invoice audit for a prospect"
+        sub={
+          <Intro className="" more="The report lists what was billed above the contract, billed twice, billed with no contract basis or taxed wrongly, with the evidence for each line, and what could not be checked and why. Reloading or closing the page clears the files.">
+            Load about six months of a prospect’s carrier invoices and rate cards to get a recovery report. Their files stay in this browser: nothing is saved to your workspace or sent anywhere.
+          </Intro>
+        }
+      />
+      <section className="space-y-3 border-b border-line bg-bg px-5 py-4" aria-label="Prospect audit">
         <div className="flex flex-wrap items-center gap-2">
           <label className="text-[12.5px]">
             <span className="mr-2 text-muted">Prospect</span>
@@ -136,7 +138,7 @@ function FileSlot({ f, slot, result, onOpen, onMap, onRemove }: { f: ProspectFil
   const missing = slot ? missingFields(slot.map, spec.fields) : [];
   return (
     <section className="space-y-2 bg-bg p-5" aria-label={spec.label}>
-      <h3 className="text-[13px] font-semibold">{spec.label}</h3>
+      <h2 className="text-section font-semibold">{spec.label}</h2>
       <p className="text-[12px] text-muted">{spec.help}</p>
       <div className="flex flex-wrap items-center gap-2">
         <label className="inline-flex h-7 cursor-pointer items-center rounded-[4px] border border-line bg-raise px-2.5 text-[12.5px] font-medium hover:bg-hover">

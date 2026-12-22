@@ -4,7 +4,7 @@ import { useKernel } from '@/kernel/kernel';
 import { CLIENT, CLIENTS, LOC, LOCATIONS, PARTIES, PARTY, isBuiltin, type Client, type Location, type Party } from '@/kernel/ref';
 import { refId } from '@/kernel/work';
 import { useUi } from './Shell';
-import { Btn, cx } from './bits';
+import { Btn, cx, PageHead } from './bits';
 import { allLanes } from '@/kernel/lanes';
 import { LaneBook } from './LaneSetup';
 import { GstEdit, gstSummary } from './GstEdit';
@@ -183,17 +183,18 @@ export function MasterData() {
     setFound(nearOk ? `Position set on the map, ${Math.round(near.km)} km from ${near.p.name}, ${near.p.country}. Time zone ${near.p.tz}, from that place.` : 'Position set on the map. No listed place is within 150 km, so the time zone is this browser\'s.');
   };
   const placeOk = l.name.trim().length >= 2 && /^[A-Za-z]{2}$/.test(l.country.trim()) && l.lat !== '' && l.lon !== '' && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
-  const head = 'border-b border-line px-3 py-1.5 text-left text-[11.5px] font-medium text-muted';
-  const cell = 'border-b border-line px-3 py-1.5';
+  const head = 'border-b border-line px-3 py-1.5 first:pl-5 last:pr-5 text-left text-[11.5px] font-medium text-muted';
+  const cell = 'border-b border-line2 px-3 py-1.5 first:pl-5 last:pr-5';
   const Tag = ({ builtin }: { builtin: boolean }) => <span className={cx('rounded-[3px] px-1.5 py-0.5 text-[11px]', builtin ? 'bg-hover text-muted' : 'bg-okbg text-ok')}>{builtin ? (live ? 'Built in' : 'Sample') : 'Added by the team'}</span>;
   return (
     <div className="h-full overflow-y-auto">
-      <div className="border-b border-line bg-raise px-4 py-3">
-        <h1 className="text-[16px] font-semibold">Master data · {live ? 'Live' : 'Sandbox'}</h1>
-        <p className="mt-0.5 max-w-[95ch] text-[12.5px] text-muted">
-          The clients, carriers and places this workspace works with. What you add here appears in every list and filter, and is kept as events like everything else. {live ? 'The sample shippers are not offered in Live.' : 'The sample shippers and carriers stay available in the sandbox.'}
-        </p>
-        <div className="mt-2 flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line text-[12.5px]" style={{ width: 'fit-content' }}>
+      <PageHead title={`Master data · ${live ? 'Live' : 'Sandbox'}`} sub={<div className="max-w-[90ch]">The clients, carriers and places every list and filter uses. {live ? 'The sample shippers are not offered in Live.' : 'The sample shippers and carriers stay available in the sandbox.'}</div>}>
+          <Btn kind={importing ? 'solid' : 'line'} disabled={!k.can('REF_CLIENT_SET')} title={k.can('REF_CLIENT_SET') ? 'Clients, carriers, sites and lanes from Excel or CSV, checked row by row first' : 'Needs an admin'} onClick={() => setImporting(!importing)}>
+            {importing ? 'Close the import' : 'Import from Excel'}
+          </Btn>
+      </PageHead>
+      <div className="border-b border-line px-5 py-2">
+        <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line text-[12.5px]" style={{ width: 'fit-content' }}>
           {(
             [
               ['clients', `Clients (${CLIENTS.length})`],
@@ -210,11 +211,6 @@ export function MasterData() {
             </button>
           ))}
         </div>
-        <div className="mt-2">
-          <Btn kind={importing ? 'solid' : 'line'} disabled={!k.can('REF_CLIENT_SET')} title={k.can('REF_CLIENT_SET') ? 'Clients, carriers, sites and lanes from Excel or CSV, checked row by row first' : 'Needs an admin'} onClick={() => setImporting(!importing)}>
-            {importing ? 'Close the import' : 'Import from Excel'}
-          </Btn>
-        </div>
       </div>
       {importing && (
         <div className="border-b border-line" aria-label="Import from Excel" role="region">
@@ -226,28 +222,28 @@ export function MasterData() {
 
       {tab === 'lanes' && <LaneBook />}
       {tab === 'governance' && (
-        <Suspense fallback={<p className="px-4 py-3 text-[12.5px] text-muted">Loading governance…</p>}>
+        <Suspense fallback={<p className="px-5 py-3 text-[12.5px] text-muted">Loading governance…</p>}>
           <MasterGovernanceView />
         </Suspense>
       )}
       {tab === 'tariff' && (
-        <Suspense fallback={<p className="px-4 py-3 text-[12.5px] text-muted">Loading the tariff…</p>}>
+        <Suspense fallback={<p className="px-5 py-3 text-[12.5px] text-muted">Loading the tariff…</p>}>
           <TariffMasterView />
         </Suspense>
       )}
       {tab === 'items' && (
-        <Suspense fallback={<p className="px-4 py-3 text-[12.5px] text-muted">Loading items…</p>}>
+        <Suspense fallback={<p className="px-5 py-3 text-[12.5px] text-muted">Loading items…</p>}>
           <ProductMasterView />
         </Suspense>
       )}
 
       {tab === 'clients' && (
         <div>
-          <div className="border-b border-line px-4 py-3">
+          <div className="border-b border-line px-5 py-3">
             <AddClient compact />
           </div>
           {CLIENTS.length === 0 ? (
-            <p className="px-4 py-4 text-[12.5px] text-muted">No clients yet. Add the first one above.</p>
+            <p className="px-5 py-4 text-[12.5px] text-muted">No clients yet. Add the first one above.</p>
           ) : (
             <table className="w-full text-[13px]">
               <thead>
@@ -308,7 +304,7 @@ export function MasterData() {
               </tbody>
             </table>
           )}
-          <p className="max-w-[90ch] px-4 py-2 text-[12px] text-muted" data-testid="market-walls">
+          <p className="max-w-[90ch] px-5 py-2 text-[12px] text-muted" data-testid="market-walls">
             In the live workspace, a client with a GSTIN, or one marked protected, is never offered to other providers on the marketplace: its requests are pointed to your client portal. The check runs on the server and never tells anyone which provider manages a client.
             {blocks.length > 0 && ` It has held ${blocks.length} time${blocks.length === 1 ? '' : 's'}, most recently for ${CLIENTS.find((x) => x.id === blocks[0].clientId)?.name ?? blocks[0].clientId} on ${new Date(blocks[0].recordedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}.`}
           </p>
@@ -318,7 +314,7 @@ export function MasterData() {
       {tab === 'parties' && (
         <div>
           <form
-            className="flex flex-wrap items-end gap-2 border-b border-line px-4 py-3"
+            className="flex flex-wrap items-end gap-2 border-b border-line px-5 py-3"
             onSubmit={async (e) => {
               e.preventDefault();
               const n = p.name.trim();
@@ -402,7 +398,7 @@ export function MasterData() {
       {tab === 'places' && (
         <div>
           <form
-            className="flex flex-wrap items-end gap-2 border-b border-line px-4 py-3"
+            className="flex flex-wrap items-end gap-2 border-b border-line px-5 py-3"
             onSubmit={async (e) => {
               e.preventDefault();
               if (!placeOk) return;
