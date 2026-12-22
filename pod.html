@@ -30,7 +30,7 @@
     </style>
   </head>
   <body>
-    <main id="app"><p class="muted">Loading the delivery…</p></main>
+    <main id="app"><p class="muted">Loading…</p></main>
     <script type="module">
       // Proof of delivery from the driver's phone (issue #135). The link's token is after the #, so it reaches no
       // server log. The photo is redrawn through a canvas (at most 1600 px), which also drops the photo's own
@@ -39,6 +39,7 @@
       // online or the link is opened again; a refused one is never deleted. A service worker (/pod-sw.js, #391) keeps a
       // copy of this page, and the delivery details are kept with the link, so a link opened once with signal opens
       // again without it. The page can be added to the home screen; opened from there, it uses the last link.
+      // A link is for the pickup or the delivery (#827): the server says which (delivery.stage), and the words follow it.
       const app = document.getElementById('app');
       const hashToken = new URLSearchParams(location.hash.slice(1)).get('t') ?? '';
       const lastToken = (() => { try { return localStorage.getItem('pod-last-token') ?? ''; } catch { return ''; } })();
@@ -48,6 +49,13 @@
       const base = window.__BACKEND?.supabaseUrl;
       const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
       const show = (html) => (app.innerHTML = html);
+      // the words for each stage; a server from before #827 sends no stage, which is a delivery
+      const WORDS = {
+        delivery: { title: 'Proof of delivery', what: 'delivery', photo: 'Photo of the delivered goods', person: 'Name of the person receiving', send: 'Send proof of delivery', sending: 'Sending the proof of delivery…', got: 'Proof of delivery received.', sent: 'Proof of delivery has already been sent from this link.' },
+        pickup: { title: 'Pickup photo', what: 'pickup', photo: 'Photo of the goods as collected', person: 'Name of the person handing over', send: 'Send pickup photo', sending: 'Sending the pickup photo…', got: 'Pickup photo received.', sent: 'A pickup photo has already been sent from this link.' },
+      };
+      const words = (d) => WORDS[d?.stage === 'pickup' ? 'pickup' : 'delivery'];
+      let W = WORDS.delivery;
       const when = (ms) => (ms ? new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'not planned');
       const call = async (op, extra = {}) => {
         const r = await fetch(`${base}/functions/v1/pod`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t: token, op, ...extra }) });
@@ -86,10 +94,10 @@
         flushing = true;
         try { await flushOne(item); } finally { flushing = false; }
       }
-      const waiting = (item, why) => show(`<h1>Proof of delivery</h1><p class="note wait"><b>Saved on this phone, sending when online.</b></p><p class="muted">Taken ${esc(when(item.capturedAt))}, from ${esc(item.name)}. That time is sent, not the time it reaches the office.${why ? ` (${esc(why)})` : ''} You can close this page; open the link again later.</p>`);
+      const waiting = (item, why) => show(`<h1>${esc(W.title)}</h1><p class="note wait"><b>Saved on this phone, sending when online.</b></p><p class="muted">Taken ${esc(when(item.capturedAt))}, from ${esc(item.name)}. That time is sent, not the time it reaches the office.${why ? ` (${esc(why)})` : ''} You can close this page; open the link again later.</p>`);
       async function flushOne(item) {
         if (!navigator.onLine) return waiting(item);
-        show('<p class="muted">Sending the proof of delivery…</p>');
+        show(`<p class="muted">${esc(W.sending)}</p>`);
         let r;
         try { r = await send(item); } catch { r = { ok: false, retry: true, reason: 'No connection.' }; }
         if (r.ok) { await forget(); return done(r.milestone); }
@@ -97,7 +105,7 @@
         // refused (an expired link, for one): the photo and signature stay on this phone as evidence
         show(`<p class="note bad">${esc(r.reason)}</p><p class="note">The photo and signature are kept on this phone. Call the office.</p>`);
       }
-      const done = (milestone) => show(`<h1>Thank you</h1><p class="note good">Proof of delivery received.${milestone === 'queued' ? ' The office will check the delivery time.' : ''}</p>`);
+      const done = (milestone) => show(`<h1>Thank you</h1><p class="note good">${esc(W.got)}${milestone === 'queued' ? ` The office will check the ${W.what} time.` : ''}</p>`);
       addEventListener('online', flush);
       // the online event is not reliable on every phone: try again every 30 s while something waits
       setInterval(() => { if (navigator.onLine) flush(); }, 30_000);
@@ -118,19 +126,20 @@
       });
 
       function form(d) {
-        show(`<p id="net" ${navigator.onLine ? 'hidden' : ''}>No signal. You can still record the delivery: it is saved on this phone and sent when online.</p>
-          <h1>Proof of delivery</h1>
-          <p class="muted">Shipment ${esc(d.ref)} · delivery at ${esc(d.place)} · planned ${esc(when(d.plannedAt))}</p>
-          <label for="photo">Photo of the delivered goods</label>
+        W = words(d);
+        show(`<p id="net" ${navigator.onLine ? 'hidden' : ''}>No signal. You can still record the ${W.what}: it is saved on this phone and sent when online.</p>
+          <h1>${esc(W.title)}</h1>
+          <p class="muted">Shipment ${esc(d.ref)} · ${W.what} at ${esc(d.place)} · planned ${esc(when(d.plannedAt))}</p>
+          <label for="photo">${esc(W.photo)}</label>
           <input id="photo" type="file" accept="image/*" capture="environment" />
           <img id="preview" class="preview" alt="" hidden />
-          <label for="name">Name of the person receiving</label>
+          <label for="name">${esc(W.person)}</label>
           <input id="name" type="text" autocomplete="name" maxlength="80" />
           <label>Their signature</label>
           <canvas id="sig"></canvas>
           <div class="row"><button id="clear" type="button">Clear signature</button></div>
           <div class="row"><button id="geo" type="button">Add my location</button><span id="geoNote" class="muted">Optional</span></div>
-          <button id="go" class="go" type="button" disabled>Send proof of delivery</button>
+          <button id="go" class="go" type="button" disabled>${esc(W.send)}</button>
           <p id="msg"></p>`);
         let photo = null, signed = false, geo = null;
         const $ = (id) => document.getElementById(id);
@@ -159,7 +168,7 @@
         $('go').onclick = async () => {
           $('go').disabled = true;
           const signature = await new Promise((res) => sig.toBlob(res, 'image/png'));
-          await keep({ token, captureId: crypto.randomUUID(), name: $('name').value.trim(), capturedAt: Date.now(), geo, photo, signature });
+          await keep({ token, stage: d.stage === 'pickup' ? 'pickup' : 'delivery', captureId: crypto.randomUUID(), name: $('name').value.trim(), capturedAt: Date.now(), geo, photo, signature });
           flush();
         };
       }
@@ -167,7 +176,11 @@
       async function start() {
         if (!base) return show('<p class="note bad">This copy of the app is not connected to a team, so it cannot open delivery links.</p>');
         if (!token) return show('<p class="note bad">This link is incomplete. Open it again from the message you were sent.</p>');
-        if (await saved().catch(() => null)) return flush();
+        const waitingItem = await saved().catch(() => null);
+        if (waitingItem) {
+          W = WORDS[waitingItem.stage === 'pickup' ? 'pickup' : 'delivery'];
+          return flush();
+        }
         let r;
         try { r = await call('view'); } catch {
           // no signal: the details from when the link was last opened, if it was opened on this phone
@@ -176,8 +189,9 @@
           return show('<p class="note">No connection, and this link has not been opened on this phone before. Open it again when you have signal.</p>');
         }
         if (!r.ok) return show(`<p class="note bad">${esc(r.reason)}</p>`);
+        W = words(r.delivery);
         if (r.state !== 'done') await keepView(r.delivery);
-        if (r.state === 'done') return show(`<h1>Proof of delivery</h1><p class="muted">Shipment ${esc(r.delivery.ref)}</p><p class="note good">Proof of delivery has already been sent from this link.</p>`);
+        if (r.state === 'done') return show(`<h1>${esc(W.title)}</h1><p class="muted">Shipment ${esc(r.delivery.ref)}</p><p class="note good">${esc(W.sent)}</p>`);
         form(r.delivery);
       }
       start();

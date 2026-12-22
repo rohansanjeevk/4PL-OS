@@ -3,7 +3,9 @@
 // the record; the delivery becomes a live milestone only by the shared matching rule, the evidence is kept as
 // POD_CAPTURED (out of the client copy), a retry makes no duplicates, a second capture and an expired link are
 // refused, recorded evidence cannot be replaced, and a viewer cannot make links, nor anyone for a practice
-// shipment; a link to a leg that does not end in delivery is refused.
+// shipment; a link to a leg that does not end in delivery is refused. A pickup link (#827) records the pickup
+// actual by the same rule and a POD_CAPTURED with stage 'pickup', never proof of delivery; a pickup link on a leg
+// that does not start with the pickup, and a stage that is neither, are refused.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { makePlan, creationEvent } from '../../src/kernel/sim';
@@ -179,6 +181,34 @@ describe.skipIf(!(URL && ANON && SERVICE))('proof of delivery from the driver', 
     const t = (await mint(lastLeg - 1)).data as string;
     expect((await call({ t, op: 'view' })).status).toBe(400);
     expect((await call({ t, op: 'upload', captureId: `cap-${tag}-0006` })).status).toBe(400);
+  }, 60_000);
+
+  test('a pickup link records the pickup photo, never proof of delivery (#827)', async () => {
+    expect((await contributor.rpc('create_pod_link', { team, shipment: sid, leg: lastLeg, hours: 72, stage: 'loading' })).error).not.toBeNull();
+    expect((await viewer.rpc('create_pod_link', { team, shipment: sid, leg: lastLeg, hours: 72, stage: 'pickup' })).error).not.toBeNull();
+    const pick = await contributor.rpc('create_pod_link', { team, shipment: sid, leg: lastLeg, hours: 72, stage: 'pickup' });
+    expect(pick.error).toBeNull();
+    const t = pick.data as string;
+    const { data: rows } = await admin.from('pod_links').select('stage').eq('team_id', team);
+    expect(rows!.filter((r) => r.stage === 'pickup')).toHaveLength(1);
+    expect(rows!.filter((r) => r.stage === 'delivery').length).toBeGreaterThan(0); // links made without a stage
+    const v = await call({ t, op: 'view' });
+    expect(v.body).toMatchObject({ ok: true, state: 'open', delivery: { ref: `4PL-POD-${tag}`, leg: lastLeg, stage: 'pickup' } });
+    const before = (await events()).filter((e) => e.type === 'POD_UPLOADED').length;
+    const r = await deliver(t, `cap-${tag}-pick1`, now - 20 * 60_000);
+    expect(r.body).toMatchObject({ ok: true, state: 'recorded', milestone: 'recorded' });
+    const evs = await events();
+    const cap = evs.find((e) => e.type === 'POD_CAPTURED' && e.captureId === `cap-${tag}-pick1`) as Extract<KernelEvent, { type: 'POD_CAPTURED' }>;
+    expect(cap).toMatchObject({ stage: 'pickup', signedBy: 'R. Mehta', milestone: 'recorded', ws: 'live' });
+    expect(cap.photo.path).toBe(`${team}/${sid}/${lastLeg}/cap-${tag}-pick1-pickup-photo.jpg`);
+    expect((await contributor.storage.from('pod').download(cap.photo.path)).error).toBeNull();
+    const ms = evs.find((e) => e.type === 'MILESTONE' && e.source === 'driver' && e.code === 'PICKED_UP') as Extract<KernelEvent, { type: 'MILESTONE' }>;
+    expect(ms).toMatchObject({ classifier: 'ACT', legSeq: lastLeg, at: now - 20 * 60_000, ws: 'live' });
+    expect(ms.pod).toBeUndefined();
+    expect(evs.filter((e) => e.type === 'POD_UPLOADED').length).toBe(before);
+    // a pickup link on a leg that does not start with the pickup is refused
+    const wrong = (await contributor.rpc('create_pod_link', { team, shipment: sid, leg: lastLeg - 1, hours: 72, stage: 'pickup' })).data as string;
+    expect((await call({ t: wrong, op: 'view' })).status).toBe(400);
   }, 60_000);
 
   test('an expired link is refused', async () => {

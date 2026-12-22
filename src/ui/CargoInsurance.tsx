@@ -46,7 +46,7 @@ export default function CargoInsurance({ s }: { s: ShipmentState }) {
   if (!partner)
     return (
       <section className="border-t border-line px-4 py-3 text-[12.5px]" aria-label="Cargo insurance">
-        <h3 className="font-semibold">Cargo insurance</h3>
+        <h2 className="text-section font-semibold">Cargo insurance</h2>
         <p className="text-muted">{NO_LIVE_PARTNER}</p>
       </section>
     );

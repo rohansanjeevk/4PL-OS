@@ -23,7 +23,8 @@ ok('in the sandbox it is refused', /live shipments only/.test(linkBlocked(s, { .
 ok('a simulated shipment is refused', /live shipments only/.test(linkBlocked(ship([leg(1, ['DELIVERED'])], { sim: true }), here) ?? ''));
 ok('a shipment created in the sandbox is refused even when viewed live', /live shipments only/.test(linkBlocked(ship([leg(1, ['DELIVERED'])], { ws: 'sandbox' }), here) ?? ''));
 ok('a viewer is refused', /contributor or admin/.test(linkBlocked(s, { ...here, canWrite: false }) ?? ''));
-ok('a shipment with no delivery leg is refused', /No leg/.test(linkBlocked(ship([leg(1, ['PICKED_UP'])]), here) ?? ''));
+ok('a shipment with no pickup or delivery leg is refused', /No leg/.test(linkBlocked(ship([leg(1, ['LOADED', 'ARRIVED'])]), here) ?? ''));
+ok('a shipment whose only leg starts with a pickup can have a pickup link (#827)', linkBlocked(ship([leg(1, ['PICKED_UP', 'ARRIVED'])]), here) === null);
 ok('every refusal is a plain sentence', [linkBlocked(s, { ...here, hasPod: false }), linkBlocked(s, { ...here, canWrite: false })].every((t) => !!t && /^[A-Z].*\.$/.test(t)));
 
 // 3. lifetime and address

@@ -1,6 +1,7 @@
 import { scheduleErrors } from './freetime';
 import { PRACTICE_KIND_KEY, effectiveKind, type TeamKind } from './teamkind';
-import { practiceShipperPlanning } from './practiceshipper';
+import { planRefusal, planUsage, projectPlan, type PlanAction } from './plans';
+import { practiceScope, practiceShipperPlanning } from './practiceshipper';
 import { validClaimAmount } from './claimamount';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { DisruptionKind, ExceptionState, KernelEvent, ResolutionCode, ShipmentState, StoredDoc, Telemetry } from './types';
@@ -15,7 +16,8 @@ import { CLIENT_SENSOR_LIMITS, SAMPLE_LIMITS, cleanLimits, readingsId, sampleRea
 import { CLIENT, CLIENTS, LOC, PARTIES, PARTY } from './ref';
 import { aiBlock, projectAiSettings } from './aipolicy';
 import { AiError, setAiBlock, suggestDamage as claudeDamage } from './ai';
-import { toEvents, type Candidate, type StagingItem } from './intake';
+import { compactionPlan, fitDoc, removable } from './compaction';
+import { postingDocs, toEvents, type Candidate, type StagingItem } from './intake';
 import type { MilestoneCode } from './types';
 import { buildEquipment, oneClient, nextToTender, projectOrders, scorecards, simResponse, tenderEvent, type Equipment, type LoadState, type Order, type OrderState, type Ranked, type Scorecard, type TenderState } from './orders';
 import { bookLegs } from './sim';
@@ -112,6 +114,8 @@ export interface KernelApi {
   pool?: Backend['pool'];
   /** supplier update links for inbound purchase orders (#497): Supabase only */
   supplierLinks?: Backend['supplierLinks'];
+  /** supplier commitment links (#760), Supabase only */
+  supplyCommitLinks?: Backend['supplyCommitLinks'];
   /** the marketplace gate (#504), Supabase only */
   marketGate?: Backend['marketGate'];
   /** the marketplace (#503), Supabase only */
@@ -667,7 +671,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
 
   // one store, two books: a screen only sees the events of the workspace it is in
   const allEvents = useMemo(() => flatten(docs), [docs]);
-  const events = useMemo(() => allEvents.filter((e) => inWorkspace(e, workspace)), [allEvents, workspace]);
+  // practising as a shipper, the sandbox shows only the practice company's records: a view, nothing is deleted (#494)
+  const events = useMemo(() => practiceScope(allEvents.filter((e) => inWorkspace(e, workspace)), { canSimulate: workspace === 'sandbox', kind: practiceKind }), [allEvents, workspace, practiceKind]);
   // one fingerprint per event type (#675 slice 3): projections below key on the types they read
   const versions = useMemo(() => eventVersions(events), [events]);
   const vk = (types: readonly string[], ...deps: unknown[]) => typesKey(versions, types) + '|' + identityKey(...deps);
@@ -713,13 +718,14 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       if (Array.isArray(a?.events)) evs.push(...a.events.filter((e) => inWorkspace(e, workspace)));
     }
     evs.sort((x, y) => x.recordedAt - y.recordedAt);
+    const scoped = practiceScope(evs, { canSimulate: workspace === 'sandbox', kind: practiceKind }); // as for the log above (#494)
     // the projector reuses unchanged (delivered) states, and stableMap keeps the map's identity when
     // nothing in it changed, so archive readers do not re-run on an unrelated archive write (#675)
-    const m = stableMap(archivedPrev.current, archivedProjector.current(evs, coarseSlot * 300_000).ships);
+    const m = stableMap(archivedPrev.current, archivedProjector.current(scoped, coarseSlot * 300_000).ships);
     archivedPrev.current = m;
     return m;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [archiveDocs, workspace, customRef, coarseSlot]);
+  }, [archiveDocs, workspace, practiceKind, customRef, coarseSlot]);
   const projector = useRef(makeProjector());
   const perfRef = useRef<KernelApi['perf']>({ projectMs: 0, shipments: 0, events: 0, reused: 0 });
   const basePrev = useRef<Map<string, ShipmentState> | null>(null);
@@ -747,7 +753,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   }, [events, coarseSlot, telemetry, customRef]);
 
   // ---- evolved modules run live: sandboxed, off the main thread ----
-  const evo = useProjection(vk(['FINAL_CHECKED','FINAL_SET_CHOSEN','MODULE_EVALUATED','MODULE_PROMOTED','MODULE_PROPOSED','MODULE_REJECTED','MODULE_ROLLED_BACK','STRATEGY_ADOPTED','STRATEGY_PROPOSED','WATCH_CLOSED']), () => projectEvolve(events));
+  const evo = useProjection(vk(['FINAL_CHECKED','FINAL_SET_CHOSEN','LIVE_CHECKED','SHADOW_PREDICTED','MODULE_EVALUATED','MODULE_PROMOTED','MODULE_PROPOSED','MODULE_REJECTED','MODULE_ROLLED_BACK','STRATEGY_ADOPTED','STRATEGY_PROPOSED','WATCH_CLOSED'], workspace), () => projectEvolve(events, workspace));
   const [evoOut, setEvoOut] = useState<{ etaId?: string; eta: Map<string, number>; ruleId?: string; rules: { shipmentId: string; rule: string; hit: RuleHit }[]; rt: KernelApi['evoRuntime'] }>({ eta: new Map(), rules: [], rt: { etaN: 0, ruleN: 0 } });
   const etaMod = evo.active.eta && evo.active.eta.id !== SEED.eta.id ? evo.active.eta : undefined;
   const ruleMod = evo.active.rule && evo.active.rule.id !== SEED.rule.id ? evo.active.rule : undefined;
@@ -833,6 +839,14 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     }
     return m;
   }, [baseShipments, evoOut, etaMod, learnedActive, learnedEta]);
+  // plan limits (#495): the commands that create live shipments or import carrier invoices ask this first. Only the live
+  // workspace, and only once a plan is set: no plan means no limits, as before (kernel/plans.ts)
+  const planGate = useRef<(a: PlanAction, adding?: number) => void>(() => {});
+  planGate.current = (a, adding) => {
+    if (wsRef.current !== 'live') return;
+    const why = planRefusal(projectPlan(events), planUsage(events, [...shipments.values(), ...archived.values()], Date.now()), a, { adding });
+    if (why) throw new Error(why);
+  };
   // AI off for a client (#487): every call to Claude passes the guard in ai.ts, which holds back a prompt carrying
   // the data of a client whose AI an admin switched off (kernel/aipolicy.ts)
   const aiSettings = useProjection(vk(['CLIENT_AI_SET']), () => projectAiSettings(events));
@@ -1097,7 +1111,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const no = refused(roleRef.current, data as Parameters<typeof refused>[1]);
     if (no) throw new RoleError(no.type, roleRef.current, roleForEvent(no));
     // a live event document has its own path, so the sandbox and live copies of one event never share one (#303)
-    await queue.current.put(workspacePath(path, wsRef.current), stampWorkspace(path, data, wsRef.current));
+    // a batch too big for one shared-store document goes as parts that each fit (#918)
+    const q = queue.current;
+    await Promise.all(fitDoc(workspacePath(path, wsRef.current), stampWorkspace(path, data, wsRef.current)).map((d) => q.put(d.path, d.data)));
   }, [backend]);
 
   const writeEvent = useCallback(
@@ -1201,6 +1217,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const bookLoadWith = useCallback(
     async (load: LoadState, orders: Map<string, OrderState>, shipCount: number, actor: string, source: KernelEvent['source']) => {
+      planGate.current('shipment');
       const t = Date.now();
       const sid = `S${hash(`load:${load.id}`).slice(0, 9).toUpperCase()}`;
       const seed = Number.parseInt(hash(`seed:${load.id}`).slice(0, 8), 36) >>> 0;
@@ -1549,6 +1566,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   };
   const writeDecision = (invoiceId: string, decision: 'approved' | 'void') => writeEvent({ ...billEvent(`dec:${invoiceId}:${decision}`), type: 'CLIENT_INVOICE_DECIDED', invoiceId, decision });
   const createShipment = async (n: NewShipment) => {
+    planGate.current('shipment');
     const t = Date.now();
     const sid = `S${hash(`manual:${me}:${t}:${n.clientId}`).slice(0, 9).toUpperCase()}`;
     const legs = manualLegs(n.legs);
@@ -1649,28 +1667,30 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     [writeEvent, me],
   );
 
-  // Compaction: fold a finished shipment's event docs into one archive doc.
+  // Compaction: fold a finished shipment's event docs into one archive doc, adding to what the archive already
+  // holds and never removing another shipment's events or one written after this snapshot (#918, compaction.ts).
   const compact = useCallback(async () => {
     // the event history is append-only for everyone but admins; the shared store refuses it too
     if (!queue.current || !isAdmin) return 0;
-    const t = Date.now();
-    const openFor = new Set(exceptions.filter((x) => x.state === 'open' || x.state === 'acknowledged').map((x) => x.shipmentId));
+    const q = queue.current;
+    const open = new Set(exceptions.filter((x) => x.state === 'open' || x.state === 'acknowledged').map((x) => x.shipmentId));
+    const plan = compactionPlan({ shipments, docs, archiveDocs, open, ws: wsRef.current, now: Date.now(), afterMs: 3 * D });
+    const written = new Set<string>();
     let n = 0;
-    for (const s of shipments.values()) {
-      if (!s.actualDelivery || !s.podUploaded || t - s.actualDelivery < 3 * D || openFor.has(s.id)) continue;
-      const ids = docIndex.get(s.id);
-      if (!ids) continue;
+    for (const step of plan.steps) {
       try {
-        await put(`archive/${s.id}`, { shipmentId: s.id, ref: s.plan.ref, archivedAt: t, events: s.events } as unknown as Record<string, unknown>);
+        await put(step.archive.path, step.archive.data);
       } catch {
         continue; // its events stay where they are; one shipment the store refuses must not stop the rest
       }
-      for (const d of ids) await queue.current.remove(`events/${d}`);
-      await queue.current.remove(`telemetry/${s.id}`);
+      written.add(step.shipmentId);
       n++;
+      // a document goes once every shipment in it is archived; one the store will not remove stays, nothing is lost
+      for (const p of removable(plan, step, written)) await q.remove(p).catch(() => {});
+      if (step.live) await q.remove(`telemetry/${step.shipmentId}`).catch(() => {});
     }
     return n;
-  }, [shipments, docIndex, exceptions, put, isAdmin]);
+  }, [shipments, docs, archiveDocs, exceptions, put, isAdmin]);
 
   // ---- intake ----
   const staging = useMemo(
@@ -1695,17 +1715,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const postStaging = useCallback(
     async (item: StagingItem, cands: Candidate[]) => {
       const evs = toEvents(item, cands, me);
-      // one document per shipment touched, so a big file never makes one oversized doc
-      const by = new Map<string, KernelEvent[]>();
-      for (const e of evs) {
-        const a = by.get(e.shipmentId) ?? [];
-        a.push(e);
-        by.set(e.shipmentId, a);
-      }
-      for (const [sid, list] of by) {
-        const doc: StoredDoc = list.length === 1 ? { kind: 'event', event: list[0] } : { kind: 'batch', source: item.source, label: item.label, events: list };
-        await put(list.length === 1 ? `events/${list[0].id}` : `events/bat_${hash(item.id + ':' + sid)}`, doc as unknown as Record<string, unknown>);
-      }
+      // one document per shipment touched, keyed by its own event ids so two people posting at once both keep theirs (#906)
+      for (const { path, doc } of postingDocs(item, evs)) await put(path, doc as unknown as Record<string, unknown>);
       const rest = cands.map((c) => ({ ...c }));
       await saveStaging({ ...item, candidates: rest, status: 'posted', postedAt: Date.now(), postedBy: me, postedEventIds: evs.map((e) => e.id) });
       return evs.length;
@@ -2092,6 +2103,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const addInvoices = useCallback(
     async (invs: Invoice[], source: 'manual' | 'document' | 'sim' | 'csv') => {
+      if (source !== 'sim' && invs.length) planGate.current('auditImport');
       const evs = invs.map((inv) => ({ ...ev0(inv.id, source), id: evtId(source, 'inv', inv.id), type: 'INVOICE_RECEIVED', invoice: inv }) as KernelEvent);
       await putBatch(evs, source, `${evs.length} invoices`);
     },
@@ -2179,6 +2191,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       marketplace: backend?.marketplace,
       pool: backend?.pool,
       supplierLinks: backend?.supplierLinks,
+      supplyCommitLinks: backend?.supplyCommitLinks,
       trackingLinks: backend?.trackingLinks,
       canWrite: role !== 'viewer',
       events,

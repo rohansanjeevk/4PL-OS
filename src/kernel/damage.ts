@@ -2,7 +2,7 @@
 // (POD_CAPTURED) and says whether it shows damage: DAMAGE_DECIDED, the latest decision on a capture winning, so a
 // mistake is put right by deciding again. Confirmed damage raises a DAMAGE exception on the shipment, which opens a
 // damage claim, and the photos with their decisions are part of the claim's evidence (claims.ts). Nothing is judged
-// by the code: no decision, no exception. Part 2 adds Claude's suggestion (DAMAGE_SUGGESTED), which only pre-fills
+// by the code: no decision, no exception. Pickup photos (#827) are judged the same way. Part 2 adds Claude's suggestion (DAMAGE_SUGGESTED), which only pre-fills
 // a person's decision: it never raises an exception and never counts as a decision.
 import type { KernelEvent, ShipmentState } from './types';
 import type { RuleHit } from './rules';
@@ -128,15 +128,20 @@ export function damageHits(ships: Map<string, ShipmentState>, decided: Map<strin
   return out;
 }
 
-/** The driver photos on one leg with what a person decided, for a claim's evidence. */
-export function photoEvidence(s: ShipmentState, legSeq: number): { at: number; what: string; photo?: string }[] {
+/** The driver photos for a claim on one leg, with what a person decided: the delivery photos on that leg, and the
+ *  pickup photos (#827) on that leg and the legs before it, which show the goods before the leg went wrong. */
+export function photoEvidence(s: ShipmentState, legSeq: number): { at: number; what: string; photo?: string; stage: 'pickup' | 'delivery' }[] {
   const decided = projectDamage(s.events);
-  const out: { at: number; what: string; photo?: string }[] = [];
+  const out: { at: number; what: string; photo?: string; stage: 'pickup' | 'delivery' }[] = [];
   for (const e of s.events) {
-    if (e.type !== 'POD_CAPTURED' || e.legSeq !== legSeq) continue;
+    if (e.type !== 'POD_CAPTURED') continue;
+    const pickup = e.stage === 'pickup';
+    if (pickup ? e.legSeq > legSeq : e.legSeq !== legSeq) continue;
     const d = decided.get(e.captureId);
     const verdict = !d ? 'not yet looked at for damage' : d.damaged ? `damage confirmed${d.note ? `: ${d.note}` : ''}` : 'no damage seen';
-    out.push({ at: e.capturedAt, what: `Driver photo, signed by ${typeof e.signedBy === 'string' ? e.signedBy : 'the receiver'}: ${verdict}`, photo: typeof e.photo === 'object' && e.photo && 'path' in e.photo ? String(e.photo.path) : undefined });
+    const who = typeof e.signedBy === 'string' ? e.signedBy : pickup ? 'the sender' : 'the receiver';
+    const what = pickup ? `Driver photo at pickup on leg ${e.legSeq}, handed over by ${who}: ${verdict}` : `Driver photo, signed by ${who}: ${verdict}`;
+    out.push({ at: e.capturedAt, what, photo: typeof e.photo === 'object' && e.photo && 'path' in e.photo ? String(e.photo.path) : undefined, stage: pickup ? 'pickup' : 'delivery' });
   }
   return out;
 }

@@ -13,6 +13,11 @@
 // so an offline phone sending the same capture again is harmless, while a second, different capture is refused.
 // Recorded evidence cannot be replaced: upload URLs never overwrite, none are issued once the link is used, and
 // the record carries the SHA-256 of both files. Only a leg that ends in delivery takes a link.
+//
+// A link may instead be for the pickup (#827, `pod_links.stage`): the leg's first milestone must be the pickup, the
+// place is the leg's pickup place, the person who hands the goods over signs, and the pickup actual goes through the
+// same matching rule. A pickup capture is not proof of delivery: it writes no POD_UPLOADED and no POD flag, only
+// POD_CAPTURED with `stage: 'pickup'`. A link row without a stage (before the migration) is a delivery link.
 import { evtId, hash } from '../../src/kernel/ids';
 import { LOC } from '../../src/kernel/ref';
 import { buildIndex, resolve, type StagingItem } from '../../src/kernel/intake';
@@ -31,6 +36,8 @@ export interface PodLink {
   expires_at: string;
   capture_id: string | null;
   used_at: string | null;
+  /** absent on a database without the #827 migration: a delivery link */
+  stage?: 'pickup' | 'delivery' | null;
 }
 
 export interface PodStore {
@@ -46,12 +53,16 @@ export interface PodStore {
   insertStaging(teamId: string, item: StagingItem & { ws: 'live' }): Promise<void>;
 }
 
+/** What the driver is shown: the shipment, leg, place and planned time of the link's stage. */
 export interface Delivery {
   ref: string;
   leg: number;
   place: string;
   plannedAt: number | null;
+  stage: Stage;
 }
+export type Stage = 'pickup' | 'delivery';
+export const stageOfLink = (l: Pick<PodLink, 'stage'>): Stage => (l.stage === 'pickup' ? 'pickup' : 'delivery');
 
 export interface Capture {
   captureId: string;
@@ -69,9 +80,11 @@ export type PodResult =
 
 const HOUR = 3600_000;
 const no = (status: number, reason: string): PodResult => ({ ok: false, status, reason });
-export const filesOf = (l: Pick<PodLink, 'team_id' | 'shipment_id' | 'leg_seq'>, captureId: string) => {
+export const filesOf = (l: Pick<PodLink, 'team_id' | 'shipment_id' | 'leg_seq' | 'stage'>, captureId: string) => {
   const dir = `${l.team_id}/${l.shipment_id.replace(/[^A-Za-z0-9_-]/g, '_')}/${l.leg_seq}`;
-  return { photo: `${dir}/${captureId}-photo.jpg`, signature: `${dir}/${captureId}-signature.png` };
+  // the stage is in the file name (#827); delivery files keep the names they always had
+  const p = stageOfLink(l) === 'pickup' ? `${captureId}-pickup` : captureId;
+  return { photo: `${dir}/${p}-photo.jpg`, signature: `${dir}/${p}-signature.png` };
 };
 const validCapture = (c: unknown): c is Capture => {
   const x = c as Capture;
@@ -85,9 +98,13 @@ const validCapture = (c: unknown): c is Capture => {
   return true;
 };
 
-function delivery(s: ShipmentState, leg: LegState): Delivery {
-  const last = leg.milestones[leg.milestones.length - 1];
-  return { ref: s.plan.ref || s.id, leg: leg.seq, place: LOC[leg.to]?.name ?? leg.to, plannedAt: last?.plannedAt ?? null };
+/** The milestone a link's stage stands for: the leg's first (pickup) or last (delivery). */
+const stageMilestone = (leg: LegState, stage: Stage) => (stage === 'pickup' ? leg.milestones[0] : leg.milestones[leg.milestones.length - 1]);
+
+function delivery(s: ShipmentState, leg: LegState, stage: Stage): Delivery {
+  const m = stageMilestone(leg, stage);
+  const at = stage === 'pickup' ? leg.from : leg.to;
+  return { ref: s.plan.ref || s.id, leg: leg.seq, place: LOC[at]?.name ?? at, plannedAt: m?.plannedAt ?? null, stage };
 }
 
 /** The link, checked: it exists and has not expired. */
@@ -95,7 +112,7 @@ async function openLink(store: PodStore, token: string, now: number): Promise<Po
   if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) return no(404, 'This link is not valid.');
   const l = await store.link(await tokenHash(token));
   if (!l) return no(404, 'This link is not valid.');
-  if (Date.parse(l.expires_at) <= now) return no(410, 'This delivery link has expired. Ask the office for a new one.');
+  if (Date.parse(l.expires_at) <= now) return no(410, `This ${stageOfLink(l)} link has expired. Ask the office for a new one.`);
   return l;
 }
 
@@ -121,22 +138,26 @@ export async function pod(store: PodStore, token: string, op: 'view' | 'upload' 
   const found = await find(store, l, now);
   if (!found) return no(404, 'This shipment is no longer in the live workspace.');
   const { s, leg } = found;
-  const last = leg.milestones[leg.milestones.length - 1];
-  if (last?.code !== 'DELIVERED') return no(400, 'This link is not for a delivery. Ask the office for the link to the delivery leg.');
-  const d = delivery(s, leg);
+  const stage = stageOfLink(l);
+  const pickup = stage === 'pickup';
+  const last = stageMilestone(leg, stage);
+  if (pickup && last?.code !== 'PICKED_UP') return no(400, 'This link is not for a pickup. Ask the office for the link to the pickup leg.');
+  if (!pickup && last?.code !== 'DELIVERED') return no(400, 'This link is not for a delivery. Ask the office for the link to the delivery leg.');
+  const d = delivery(s, leg, stage);
+  const sent = pickup ? 'A pickup photo has already been sent from this link.' : 'Proof of delivery has already been sent from this link.';
 
   if (op === 'view') return l.used_at ? { ok: true, state: 'done', delivery: d } : { ok: true, state: 'open', delivery: d };
 
   const captureId = (body as { captureId?: unknown })?.captureId;
   if (typeof captureId !== 'string' || !/^[A-Za-z0-9-]{8,64}$/.test(captureId)) return no(400, 'bad request');
-  if (l.used_at && l.capture_id !== captureId) return no(409, 'Proof of delivery has already been sent from this link.');
+  if (l.used_at && l.capture_id !== captureId) return no(409, sent);
   const id = evtId('driver', s.id, leg.seq, captureId);
   const before = recorded(found.events, id);
   if (before) return { ok: true, state: 'recorded', delivery: d, milestone: before };
   const files = filesOf(l, captureId);
 
   if (op === 'upload') {
-    if (l.used_at) return no(409, 'Proof of delivery has already been sent from this link.');
+    if (l.used_at) return no(409, sent);
     return { ok: true, state: 'upload', photo: await store.signUpload(files.photo), signature: await store.signUpload(files.signature) };
   }
 
@@ -144,9 +165,9 @@ export async function pod(store: PodStore, token: string, op: 'view' | 'upload' 
   const c = body;
   const [photoSha, signatureSha] = await Promise.all([store.sha256(files.photo), store.sha256(files.signature)]);
   if (!photoSha || !signatureSha) return no(400, 'The photo or signature did not arrive. Try sending again.');
-  if (!(await store.claim(l.token_hash, captureId, new Date(now).toISOString()))) return no(409, 'Proof of delivery has already been sent from this link.');
+  if (!(await store.claim(l.token_hash, captureId, new Date(now).toISOString()))) return no(409, sent);
 
-  // the delivery milestone at its own place, by the shared rule
+  // the stage's milestone (pickup or delivery) at its own place, by the shared rule
   const tooEarly = c.capturedAt < Date.parse(l.created_at) - HOUR;
   const m = tooEarly ? ({ kind: 'unmatched', why: "the phone's time is before the link was made" } as const) : matchMilestone(leg, { code: last.code, classifier: 'ACT', at: c.capturedAt, place: last.locationId }, now);
   const milestone = m.kind === 'new' ? 'recorded' : m.kind === 'known' ? 'known' : 'queued';
@@ -154,15 +175,16 @@ export async function pod(store: PodStore, token: string, op: 'view' | 'upload' 
   // the actor is the link, not a person's name: the name typed on the phone is the receiver's, kept as signedBy
   const base = { aggregateId: s.id, shipmentId: s.id, occurredAt: c.capturedAt, recordedAt: now, source: 'driver', actor: `driver:link-${l.token_hash.slice(0, 8)}`, ws: 'live' };
   const events: KernelEvent[] = [];
-  if (m.kind === 'new') events.push({ ...base, id: evtId('driver', s.id, leg.seq, captureId, 'MS'), type: 'MILESTONE', classifier: 'ACT', code: last.code, legSeq: leg.seq, at: c.capturedAt, locationId: m.locationId, pod: true } as KernelEvent);
-  events.push({ ...base, id: evtId('driver', s.id, leg.seq, captureId, 'POD'), type: 'POD_UPLOADED', legSeq: leg.seq } as KernelEvent);
-  events.push({ ...base, id, type: 'POD_CAPTURED', legSeq: leg.seq, captureId, signedBy: name, capturedAt: c.capturedAt, receivedAt: now, photo: { path: files.photo, sha256: photoSha }, signature: { path: files.signature, sha256: signatureSha }, ...(c.geo ? { geo: c.geo } : {}), milestone } as KernelEvent);
+  // a pickup is not proof of delivery: no POD flag on the milestone and no POD_UPLOADED
+  if (m.kind === 'new') events.push({ ...base, id: evtId('driver', s.id, leg.seq, captureId, 'MS'), type: 'MILESTONE', classifier: 'ACT', code: last.code, legSeq: leg.seq, at: c.capturedAt, locationId: m.locationId, ...(pickup ? {} : { pod: true }) } as KernelEvent);
+  if (!pickup) events.push({ ...base, id: evtId('driver', s.id, leg.seq, captureId, 'POD'), type: 'POD_UPLOADED', legSeq: leg.seq } as KernelEvent);
+  events.push({ ...base, id, type: 'POD_CAPTURED', legSeq: leg.seq, captureId, signedBy: name, capturedAt: c.capturedAt, receivedAt: now, photo: { path: files.photo, sha256: photoSha }, signature: { path: files.signature, sha256: signatureSha }, ...(c.geo ? { geo: c.geo } : {}), milestone, ...(pickup ? { stage: 'pickup' } : {}) } as KernelEvent);
   await store.insertEvents(l.team_id, events);
 
   if (m.kind === 'unmatched') {
-    const cand = resolve({ row: 1, refType: 'shipment', ref: s.plan.ref || s.id, code: last.code, classifier: 'ACT', at: c.capturedAt, location: last.locationId, pod: true, include: true, errors: [], warnings: [] }, buildIndex([...found.shipments.values()]), found.shipments);
+    const cand = resolve({ row: 1, refType: 'shipment', ref: s.plan.ref || s.id, code: last.code, classifier: 'ACT', at: c.capturedAt, location: last.locationId, pod: !pickup, include: true, errors: [], warnings: [] }, buildIndex([...found.shipments.values()]), found.shipments);
     cand.warnings.unshift(`Not recorded automatically: ${m.why}.`);
-    await store.insertStaging(l.team_id, { id: `stg_pod_${hash(captureId)}`, source: 'driver', label: `Proof of delivery from ${name}`, createdAt: now, createdBy: 'system', status: 'pending', candidates: [cand], raw: { summary: `The driver's photo and signature are on the shipment; the delivery time needs a person.` }, ws: 'live' });
+    await store.insertStaging(l.team_id, { id: `stg_pod_${hash(captureId)}`, source: 'driver', label: pickup ? `Pickup photo from ${name}` : `Proof of delivery from ${name}`, createdAt: now, createdBy: 'system', status: 'pending', candidates: [cand], raw: { summary: `The driver's photo and signature are on the shipment; the ${stage} time needs a person.` }, ws: 'live' });
   }
   return { ok: true, state: 'recorded', delivery: d, milestone };
 }

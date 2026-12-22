@@ -1,12 +1,12 @@
 // Analytics → Supply planning (#713, IBP part 2): the consensus demand plan turned into what must arrive at and leave
 // each site, unconstrained and within supplier, dock and carrier capacity; the gaps with their ranges and costed
 // options for a person to choose; and the commitments asked of each supplier, with their replies recorded by the team.
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { planFor, projectDemand, PERIOD_LABEL, type Grain } from '@/kernel/demand';
 import {
-  commitmentErrors, openAfterChoice, practiceSources, projectSupplyPlan, sourceErrors, sourceKey, supplyPlan, ASSUME_TEXT, COMMIT_VIA,
-  type CapacityInputs, type Commit, type CommitReply, type FlowLine, type Gap, type GapOption, type SupplySource,
+  commitLinkState, commitmentErrors, openAfterChoice, portalAsks, practiceSources, projectSupplyPlan, sourceErrors, sourceKey, supplyPlan, ASSUME_TEXT, TEAM_VIA,
+  type CapacityInputs, type Commit, type CommitReply, type FlowLine, type Gap, type GapOption, type SupplyCommitLinkRow, type SupplySource,
 } from '@/kernel/supplyplan';
 import { projectDocks } from '@/kernel/docks';
 import { projectAllocations } from '@/kernel/allocation';
@@ -18,6 +18,7 @@ import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { LOC } from '@/kernel/ref';
 import { Btn, cx, Empty } from './bits';
 import { Def } from './Explore';
+import { SupplyGapSurface } from './SupplyGapSurface';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[16px] sm:text-[12.5px]';
 const n0 = (v: number) => Math.round(v).toLocaleString('en-IN');
@@ -140,6 +141,7 @@ export function SupplyPlanning() {
                 {cap.disruptions.length > 0 && <p className="mt-1 text-muted">{cap.disruptions.length} disruption{cap.disruptions.length === 1 ? '' : 's'} on the supplier map running or to come: a supplier named in one, or in its country, loses those days to 14 days after it ends.</p>}
               </section>
               <PlanGrid lines={sp.lines} periods={sp.periods} sites={sp.sites} P={P} />
+              <SupplyGapSurface sp={sp} P={P} simulated={simulated} />
               <Gaps gaps={sp.gaps} cycle={sp.cycle} grain={grain} canWrite={canWrite} record={record} P={P} simulated={simulated} nameOf={k.nameOf} unmet={sp.unmet.reduce((a, u) => a + u.units, 0)} />
               <Commitments commits={sp.commitments} cycle={sp.cycle} grain={grain} canWrite={canWrite} record={record} P={P} simulated={simulated} nameOf={k.nameOf} />
               <section className="mt-4 max-w-[980px] text-muted" aria-label="Assumptions">
@@ -432,7 +434,7 @@ function Commitments({ commits, cycle, grain, canWrite, record, P, simulated, na
       <h3 className="text-[13px] font-semibold">Supplier commitments</h3>
       <p className="mt-1 max-w-[980px] text-muted" data-testid="supply-commit-summary">
         What the constrained plan asks of each supplier, by SKU, site and period: {commits.length} commitment{commits.length === 1 ? '' : 's'}, {replied} with a reply, {proposed} with a change proposed. A
-        supplier confirms or proposes another quantity; the team records the reply on the supplier’s behalf, with how it came. A proposal limits that supplier in that period, so the plan and
+        supplier confirms or proposes another quantity; the team records the reply on the supplier’s behalf, with how it came, or, with a team database, sends the supplier a link to reply itself. A proposal limits that supplier in that period, so the plan and
         its gaps move with it.
       </p>
       {commits.length > 0 && (
@@ -446,6 +448,7 @@ function Commitments({ commits, cycle, grain, canWrite, record, P, simulated, na
               ))}
             </select>
           </label>
+          {who && <PortalLink key={`${who}|${cycle}|${grain}`} commits={commits} supplier={who} cycle={cycle} grain={grain} simulated={simulated} />}
           <div className="mt-1 max-h-[420px] overflow-auto">
             <table className="tnum w-full text-left" aria-label="Commitments">
               <thead>
@@ -474,7 +477,7 @@ function Commitments({ commits, cycle, grain, canWrite, record, P, simulated, na
                             {c.reply.reply === 'confirmed' ? `Confirmed ${n0(c.reply.qty)}` : `Proposed ${n0(c.reply.qty)}: ${c.reply.note}`}
                             <span className="text-muted">
                               {' '}
-                              ({c.reply.via}, recorded by {nameOf(c.reply.by)})
+                              ({c.reply.via === 'portal' ? `from ${c.supplier} through the supplier link` : `${c.reply.via}, recorded by ${nameOf(c.reply.by)}`})
                             </span>
                             {c.askAgain && <span className="block">The plan now asks {n0(c.asked)}: ask again.</span>}
                           </span>
@@ -504,10 +507,85 @@ function Commitments({ commits, cycle, grain, canWrite, record, P, simulated, na
   );
 }
 
+const day = (t?: number) => (t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '–');
+
+/** A link for one supplier to confirm or propose the quantities asked of it itself (#760). Standalone with a team
+ *  database only; the supplier sees its asks by SKU, site and period, and no customer, demand or cost. */
+function PortalLink({ commits, supplier, cycle, grain, simulated }: { commits: Commit[]; supplier: string; cycle: string; grain: Grain; simulated: boolean }) {
+  const k = useKernel();
+  const live = k.workspace === 'live';
+  const api = live && !simulated ? k.supplyCommitLinks : undefined;
+  const [links, setLinks] = useState<SupplyCommitLinkRow[]>([]);
+  const [made, setMade] = useState('');
+  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    api?.list().then((x) => alive && setLinks(x), () => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [api, tick]);
+  if (!live) return <p className="mt-1 text-muted">Supplier links are made in the live workspace, with a team database.</p>;
+  if (!k.supplyCommitLinks) return <p className="mt-1 text-muted">A link for the supplier to reply itself needs the team database (standalone, signed in). Record its replies below.</p>;
+  if (simulated) return <p className="mt-1 text-muted">This plan uses simulated figures, so no supplier link is made for it.</p>;
+  const link = links.filter((l) => l.supplier === supplier && l.cycle === cycle && l.grain === grain).sort((a, b) => b.createdAt - a.createdAt)[0];
+  const state = link ? commitLinkState(link, k.now) : undefined;
+  const asks = portalAsks(commits, supplier);
+  const make = async () => {
+    if (!api) return;
+    try {
+      const url = api.url(await api.create({ supplier, cycle, grain, asks }));
+      setMade(url);
+      setTick((t) => t + 1);
+      navigator.clipboard?.writeText(url).then(
+        () => setMsg({ ok: true, t: `Link for ${supplier} copied. Send it yourself; it is shown once.` }),
+        () => setMsg({ ok: true, t: 'Copy the link below and send it yourself; it is shown once.' }),
+      );
+    } catch (x) {
+      setMsg({ ok: false, t: (x as Error).message });
+    }
+  };
+  const revoke = async () => {
+    if (!api) return;
+    try {
+      await api.revoke({ supplier, cycle, grain });
+      setMade('');
+      setTick((t) => t + 1);
+      setMsg({ ok: true, t: `The link for ${supplier} no longer opens.` });
+    } catch (x) {
+      setMsg({ ok: false, t: (x as Error).message });
+    }
+  };
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-2" data-testid="supply-portal-link">
+      <span className="text-muted">
+        {state === 'answered' ? `Supplier link answered ${link!.answers} time${link!.answers === 1 ? '' : 's'}, open until ${day(link!.expiresAt)}` : state === 'open' ? `Supplier link open until ${day(link!.expiresAt)}, no answer yet` : state === 'expired' ? 'Supplier link closed' : state === 'revoked' ? 'Supplier link withdrawn' : `${supplier} can reply itself through a link: ${asks.length} quantit${asks.length === 1 ? 'y' : 'ies'} asked, no customer, demand or cost shown.`}
+      </span>
+      {k.canWrite && asks.length > 0 && (
+        <Btn kind="line" onClick={() => void make()}>
+          {link ? 'Make a new supplier link' : 'Make supplier link'}
+        </Btn>
+      )}
+      {k.canWrite && (state === 'open' || state === 'answered') && (
+        <Btn kind="line" onClick={() => void revoke()}>
+          Withdraw link
+        </Btn>
+      )}
+      {made && <input readOnly className={cx(field, 'w-full max-w-[640px] font-mono')} value={made} aria-label="Supplier link" onFocus={(e) => e.target.select()} />}
+      {msg && (
+        <span className={cx('w-full', msg.ok ? 'text-green' : 'text-red')} role="status">
+          {msg.t}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function ReplyForm({ c, cycle, grain, record, simulated, done }: { c: Commit; cycle: string; grain: Grain; record: (e: Rec[]) => Promise<void>; simulated: boolean; done: () => void }) {
   const [reply, setReply] = useState<CommitReply>('confirmed');
   const [qty, setQty] = useState(String(c.asked));
-  const [via, setVia] = useState<string>(COMMIT_VIA[0]);
+  const [via, setVia] = useState<string>(TEAM_VIA[0]);
   const [note, setNote] = useState('');
   const [err, setErr] = useState('');
   const save = async () => {
@@ -535,7 +613,7 @@ function ReplyForm({ c, cycle, grain, record, simulated, done }: { c: Commit; cy
       <label className="flex flex-col gap-0.5">
         <span className="text-muted">How it came</span>
         <select className={field} value={via} onChange={(e) => setVia(e.target.value)} aria-label="How it came">
-          {COMMIT_VIA.map((v) => (
+          {TEAM_VIA.map((v) => (
             <option key={v}>{v}</option>
           ))}
         </select>

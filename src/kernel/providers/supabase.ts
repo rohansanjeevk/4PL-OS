@@ -17,6 +17,7 @@ import { tenderLinkUrl, type TenderLinkRow } from '../tenderlink';
 import { sensorIngestUrl, type LinkedDevice, type SensorKey } from '../sensorlinks';
 import { rateLinkUrl, type RateLinkRow } from '../raterequest';
 import { supplierLinkUrl, type SupplierLinkRow } from '../inbound';
+import { commitLinkUrl, type SupplyCommitLinkRow } from '../supplyplan';
 import type { HookAttempt, HookKind, WebhookRow } from '../webhooks';
 import { trackingLinkUrl, type LinkBands, type TrackingLinkRow } from '../tracklink';
 import type { PoolStatus, PooledBenchmark } from '../pool';
@@ -77,6 +78,31 @@ export async function teamKind(sb: SupabaseClient, teamId: string): Promise<impo
   } catch {
     return '4pl';
   }
+}
+
+/** Sign-up said no (#495): the sign-in service has sign-up off (the owner's setting), or the database has no
+ *  `start_shipper_team` yet. The page says sign-up is not open rather than showing the raw error. */
+export const SIGNUP_CLOSED = 'Sign-up is not open yet. Ask the 4PL OS team for an invitation.';
+const closed = (m: string) => /sign-up is not open|signup_closed|signups? (are )?not allowed|signup is disabled|signups? disabled|email signups|could not find the function|PGRST202|function [^ ]*start_shipper_team[^ ]* does not exist/i.test(m);
+
+/**
+ * Self-serve sign-up (#495), standalone only: email a link that creates the account if it is new. The account is
+ * only kept once the link is opened (a verified email); the team is made after that, by `startShipperTeam`.
+ */
+export async function signUpLink(sb: SupabaseClient, email: string, redirect: string): Promise<void> {
+  const { error } = await sb.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true, emailRedirectTo: redirect } });
+  if (error) throw new Error(closed(error.message) ? SIGNUP_CLOSED : error.message);
+}
+
+/**
+ * A new shipper team with the signed-in person as its admin, on the Free plan (`start_shipper_team`,
+ * …_shipper_signup_plans.sql). It never joins an existing team; the database refuses a person already on a team,
+ * an unverified email, and too many sign-ups from one address. Returns the team id.
+ */
+export async function startShipperTeam(sb: SupabaseClient, name: string): Promise<string> {
+  const { data, error } = await sb.rpc('start_shipper_team', { team_name: name.trim() });
+  if (error) throw new Error(closed(`${error.code ?? ''} ${error.message}`) ? SIGNUP_CLOSED : error.message);
+  return data as string;
 }
 
 /** A client portal user (#12): one client organisation of one team, from `client_members`, never `memberships`. */
@@ -416,8 +442,9 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
       });
     },
     pod: {
-      async link(shipmentId, legSeq, hours) {
-        const { data, error } = await sb.rpc('create_pod_link', { team, shipment: shipmentId, leg: legSeq, hours });
+      async link(shipmentId, legSeq, hours, stage) {
+        // the stage is sent only for a pickup link (#827), so a delivery link is made the same way as before it
+        const { data, error } = await sb.rpc('create_pod_link', { team, shipment: shipmentId, leg: legSeq, hours, ...(stage === 'pickup' ? { stage } : {}) });
         if (error) throw new Error(error.message);
         if (typeof data !== 'string' || !data) throw new Error('No link came back.');
         return data;
@@ -505,6 +532,35 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
         );
       },
       url: (token) => supplierLinkUrl(location.origin + location.pathname.replace(/[^/]*$/, ''), token),
+    },
+    supplyCommitLinks: {
+      async create({ supplier, cycle, grain, asks, days }) {
+        const { data, error } = await sb.rpc('create_supply_commit_link', { team, supplier, cycle, grain, asks, days: days ?? 14 });
+        if (error) throw new Error(error.message);
+        if (typeof data !== 'string' || !data) throw new Error('No link came back.');
+        return data;
+      },
+      async revoke({ supplier, cycle, grain }) {
+        const { error } = await sb.rpc('revoke_supply_commit_link', { team, supplier, cycle, grain });
+        if (error) throw new Error(error.message);
+      },
+      async list() {
+        const { data, error } = await sb.from('supply_commit_links').select('supplier, cycle, grain, created_at, expires_at, revoked_at, answers, last_answer_at').eq('team_id', team).order('created_at', { ascending: false });
+        if (error) throw new Error(error.message);
+        return (data ?? []).map(
+          (r): SupplyCommitLinkRow => ({
+            supplier: r.supplier as string,
+            cycle: r.cycle as string,
+            grain: r.grain === 'week' ? 'week' : 'month',
+            createdAt: Date.parse(r.created_at as string),
+            expiresAt: Date.parse(r.expires_at as string),
+            ...(r.revoked_at ? { revokedAt: Date.parse(r.revoked_at as string) } : {}),
+            answers: Number(r.answers ?? 0),
+            ...(r.last_answer_at ? { lastAnswerAt: Date.parse(r.last_answer_at as string) } : {}),
+          }),
+        );
+      },
+      url: (token) => commitLinkUrl(location.origin + location.pathname.replace(/[^/]*$/, ''), token),
     },
     sensors: {
       async listKeys() {

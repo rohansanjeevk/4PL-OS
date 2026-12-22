@@ -82,6 +82,13 @@ describe.skipIf(!(URL && ANON && SERVICE))('delivery links from the shipment scr
     expect(deliveryLegs({ legs: [{ seq: leg, milestones: [{ code: 'DELIVERED' }] }] } as never)).toEqual([leg]);
   });
 
+  test('a pickup link through the seam is stored as a pickup link (#827)', async () => {
+    const token = await backend(contributor, 'contributor').pod!.link(sid, leg, 72, 'pickup');
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const { data } = await admin.from('pod_links').select('stage, leg_seq').eq('team_id', team).eq('stage', 'pickup');
+    expect(data).toEqual([{ stage: 'pickup', leg_seq: leg }]);
+  });
+
   test('a viewer, a practice shipment and a lifetime past 7 days are refused', async () => {
     await expect(backend(viewer, 'viewer').pod!.link(sid, leg, 72)).rejects.toThrow();
     await expect(backend(contributor, 'contributor').pod!.link(practice, leg, 72)).rejects.toThrow();

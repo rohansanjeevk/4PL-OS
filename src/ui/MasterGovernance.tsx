@@ -7,7 +7,7 @@ import {
   projectMasterGovernance, proposalEvent, qualityScores,
   type DuplicatePair, type MasterDomain, type MasterProposal,
 } from '@/kernel/masterdata';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro } from './bits';
 
 // Master data governance (#727): owners, quality scores with the failing rules named, likely
 // duplicates, and the propose → approve queue. A merge approved here records a canonical id; the
@@ -73,14 +73,9 @@ export function MasterGovernance() {
   return (
     <div className="px-4 py-3 text-[12.5px]">
       <h2 className="text-[14px] font-semibold">Governance</h2>
-      <p className="mt-1 max-w-[95ch] text-muted">
-        Every planning module trusts this data, so each domain has a named owner, validation rules and a quality
-        score with its failing rules listed. Duplicates are merged through an approval — the proposer cannot
-        approve their own change — under one canonical id: the duplicate leaves the lists, history that named it
-        stays as written, and scorecards count it under the survivor. Direct edits elsewhere in master data stay
-        admin-only and are listed below for review, so the queue is not bypassed silently.
-        {k.workspace === 'sandbox' && ' You are in the sandbox: practice data only.'}
-      </p>
+      <Intro className="mt-1 max-w-[95ch] text-muted" more={<>Duplicates are merged through an approval — the proposer cannot approve their own change — under one canonical id: the duplicate leaves the lists, history that named it stays as written, and scorecards count it under the survivor. Direct edits elsewhere in master data stay admin-only and are listed below for review, so the queue is not bypassed silently.</>}>
+        Every planning module trusts this data, so each domain has a named owner, validation rules and a quality score with its failing rules listed. {k.workspace === 'sandbox' && ' You are in the sandbox: practice data only.'}
+      </Intro>
       {msg && <p role="status" className="mt-2 rounded-[4px] border border-line bg-raise px-2 py-1.5">{msg}</p>}
       {k.canSimulate && (
         <div className="mt-2">

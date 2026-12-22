@@ -1,10 +1,15 @@
 import { ok, done } from './_ok';
-import { IBP_STAGES, bandOk, consensusScenario, cycleProblem, decisionProblem, optionScenario, previousCycle, projectIbpCycles, scenarioProblem, stageProblem, type IbpCycleEvent } from '../../src/kernel/ibpcycle';
+import { IBP_STAGES, bandOk, cycleMoneyScenario, consensusScenario, cycleProblem, decisionProblem, optionScenario, previousCycle, projectIbpCycles, scenarioProblem, stageProblem, type IbpCycleEvent } from '../../src/kernel/ibpcycle';
 import type { Plan, PlanLine } from '../../src/kernel/demand';
 const event = (v: IbpCycleEvent, at: number, actor = 'owner') => ({ ...v, actor, recordedAt: at });
 const stages = IBP_STAGES.map((stage) => ({ stage, owner: 'owner', dueAt: 100 }));
 const opened: Extract<IbpCycleEvent, { type: 'IBP_CYCLE_OPENED' }> = { type: 'IBP_CYCLE_OPENED', cycleId: 'a', month: '2026-12', scope: 'team', approver: 'approver', stages, simulated: true };
 const scenario = { id: 'consensus', title: 'Consensus', kind: 'consensus' as const, sourceRef: 'run-1', assumptions: 'Assumed demand', figures: { service: { mid: 80, lo: 70, hi: 90, unit: '%', basis: 'twin' } } };
+const volume = { clientId: 'KES', percent: 10, assumption: 'Forecast increase' };
+ok('invalid client volume assumptions are refused', !!scenarioProblem({ ...scenario, volume: { ...volume, percent: 101 } }) && !!scenarioProblem({ ...scenario, volume: { ...volume, assumption: '' } }));
+const savedVolume = projectIbpCycles([event(opened, 1), event({ type: 'IBP_SCENARIO_SAVED', cycleId: 'a', scenario: { ...scenario, volume } }, 2)]).get('a')!;
+const converted = cycleMoneyScenario(savedVolume, savedVolume.scenarios[0]);
+ok('saved cycle volume projects to a scoped, sourced money scenario', converted?.clientId === 'KES' && converted.volumePct === 10 && converted.source.includes('Forecast increase'));
 const start = [event(opened, 1), event({ type: 'IBP_SCENARIO_SAVED', cycleId: 'a', scenario }, 2)];
 const c = projectIbpCycles(start).get('a')!;
 ok('valid cycle has five ordered named stages', !cycleProblem(opened) && c.stages.length === 5 && c.simulated);
