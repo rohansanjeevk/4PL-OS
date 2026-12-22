@@ -136,6 +136,7 @@
     "buffer": false,
     "buffer/": false,
     "node:module": "./src/kernel/work/nodestub.ts",
+    "crypto": "./src/kernel/work/nodestub.ts",
     "node:crypto": "./src/kernel/work/nodestub.ts",
     "node:fs": "./src/kernel/work/nodestub.ts",
     "node:path": "./src/kernel/work/nodestub.ts",
