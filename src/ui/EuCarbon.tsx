@@ -342,7 +342,7 @@ function Rules() {
   return (
     <section className="border-t border-line px-5 py-4" data-testid="carbon-rules">
       <h2 className="mb-1 text-[14px] font-semibold">The rules used</h2>
-      <p className="max-w-[760px] text-[12px] text-muted">Read from the EU’s own pages on the date shown. The Commission proposed changes to the shipping rules in July 2026; they are not law and are not used here. {ASSUMPTION_TEXT.ports}. An estimate, not legal advice.</p>
+      <p className="max-w-[760px] text-[12px] text-muted">Read from the EU’s own pages on the date shown. The Commission proposed changes to the shipping rules in July 2026; they are not law and are not used here. Legs are judged {ASSUMPTION_TEXT.ports.charAt(0).toLowerCase() + ASSUMPTION_TEXT.ports.slice(1)}. An estimate, not legal advice.</p>
       <details className="mt-2 text-[12.5px]">
         <summary className="cursor-pointer">Show {EU_CARBON_RULES.length} dated rules and their sources</summary>
         <div className="scroll-x">

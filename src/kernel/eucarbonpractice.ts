@@ -68,7 +68,7 @@ export function practiceCarbon(opts: { canSimulate: boolean; now: number; cards:
       agreed = Math.max(1, Math.round(c.kind === 'over' ? (ets.lowEur + ets.highEur) / 2 : ets.highEur * 1.8));
       const note = 'practice tariff, made up';
       const extras = [...(card.extras ?? []).filter((x) => x.code !== 'ETS' && x.code !== 'FUELEU'), { code: 'ETS' as const, unit: 'container' as const, rate: agreed, ccy: 'EUR' as const, note }, { code: 'FUELEU' as const, unit: 'container' as const, rate: Math.max(0.5, r2(fuelEu.highEur * 0.6)), ccy: 'EUR' as const, note }];
-      card = { ...card, version: (held?.version ?? 0) + 1, extras, validFrom: Math.min(card.validFrom, now - 180 * D), source: `${SAMPLE_CARD_SOURCE}; practice EU carbon terms` };
+      card = { ...card, version: (held?.version ?? 1) + 1 /* above the sandbox's own sample card, version 1, whichever is written first */, extras, validFrom: Math.min(card.validFrom, now - 180 * D), source: `${SAMPLE_CARD_SOURCE}; practice EU carbon terms` };
       sys(id, `card:${id}:${card.version}`, { type: 'RATECARD_PUBLISHED', card });
     } else {
       const extras = card.extras?.filter((x) => x.code !== 'ETS' && x.code !== 'FUELEU');

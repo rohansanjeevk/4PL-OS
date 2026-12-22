@@ -242,7 +242,7 @@ function judge(m: LineMatch, inv: InvoiceState, outsideEu: boolean, est: Estimat
   if (m.status === 'accepted') return { verdict: 'accepted', ask: 0, why: `Accepted: ${m.override}` };
   if (m.status === 'duplicate' || m.status === 'unmatched' || m.legSeq == null) return { verdict: 'audit', ask: 0, why: m.why };
   const outside = outsideEu ? 'Neither port is in the EU or EEA. ' : '';
-  if (m.status === 'over' || m.status === 'included' || m.status === 'unexpected') return { verdict: 'finding', ask: r2(Math.max(0, m.variance)), why: `${outside}${m.why}` };
+  if (m.status === 'over' || m.status === 'included' || m.status === 'unexpected') return { verdict: 'finding', ask: r2(Math.max(0, m.variance)), why: `${outside}${m.status === 'over' ? `Billed ${money(m.variance, inv.ccy)} above the contract` : m.status === 'included' ? 'The agreed all-in rate already includes it' : 'The contract does not allow this charge'}` };
   if (outsideEu) return { verdict: 'question', ask: 0, why: `${outside}${m.status === 'no-evidence' ? 'There is no contract on record either' : 'The contract allows the charge'}: ask the carrier which EU call it is for` };
   if (m.status === 'no-evidence') return { verdict: 'question', ask: 0, why: 'No contract on record for this carrier and lane: ask for the published tariff it was billed from' };
   if (est.ok) {
@@ -269,7 +269,7 @@ export function carbonLines(inp: CarbonInput): CarbonLine[] {
         ...(s ? { clientId: s.plan.clientId, shipmentId: s.id, ref: s.plan.ref } : {}),
         ...(l ? { lane: laneOf(l), departedAt: at } : {}),
         n: m.n, scheme: m.code, billed: m.amount, billedInr: conv(m.amount, inv.ccy, 'INR'),
-        ...(m.expected != null ? { contract: m.expected } : {}),
+        ...(m.expected != null && m.status !== 'unexpected' && m.status !== 'included' ? { contract: m.expected } : {}),
         outsideEu, estimate, contractWhy: c?.why ?? m.why, ...judge(m, inv, outsideEu, estimate),
       });
     }
