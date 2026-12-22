@@ -224,7 +224,7 @@ export const APP_TOURS: AppTour[] = [
     id: 'app-analytics',
     app: 'analytics',
     lesson: 'an-ranges',
-    screens: ['Analytics', 'DemandPlanning'],
+    screens: ['Analytics', 'DemandPlanning', 'SupplyPlanning'],
     title: 'Analytics',
     blurb: 'Every measure from one definition, with its range, and only real changes called out.',
     steps: [
@@ -235,7 +235,7 @@ export const APP_TOURS: AppTour[] = [
       { title: 'Tenders and spot loads', body: 'Draft a [[tender]] from the last twelve months of completed legs, or offer one uncovered load to a pool of carriers at once as a [[spot load]].', route: 'analytics', click: ['Tenders'], target: 'Spot loads', lesson: 'rd-spot' },
       { title: 'CBAM pack', body: 'For goods sold into the EU under [[CBAM]]: each export’s goods line and its plant’s emissions answer, packed per importer and quarter. Defaults stay marked; transport is not included.', route: 'analytics', click: ['CBAM pack'], target: 'CBAM data pack', lesson: 'money-cbam' },
       { title: 'Workbench', body: 'Ask the data directly in SQL, read only. Save a query and pin it to your board.', route: 'analytics', click: ['Workbench'], target: 'Workbench' },
-      { title: 'Demand planning', body: 'Sales by SKU, customer and site, a statistical forecast for each with its range, changes from sales with a reason, and the consensus plan the labour plan reads. Accuracy shows once a month with a final plan closes.', route: 'analytics', click: ['Demand planning'], target: 'Sales history' },
+      { title: 'Demand and supply planning', body: 'Demand planning: a forecast per SKU, customer and site with its range, changes from sales with a reason, and the consensus plan. Supply planning, beside it: what must arrive at and leave each site within supplier, dock and carrier capacity, each gap with its range, cause and costed options, and suppliers confirming or proposing changes.', route: 'analytics', click: ['Supply planning'], target: 'sel:[aria-label="Supply planning"]', lesson: 'an-supply' },
     ],
   },
   {
