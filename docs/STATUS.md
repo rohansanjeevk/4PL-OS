@@ -29,6 +29,8 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #670 (Codex): the document status reader rejects tested instructions to set, record, update, flag or mark a delivery as evidence of delivery. Four synthetic after-merge failures are regression cases. No event, seam or KernelApi change.
+
 - #715 (Codex): **IBP monthly cycle** in `kernel/ibpcycle.ts` and Analytics → IBP monthly cycle. New contributor events `IBP_CYCLE_OPENED {cycleId, month, scope, approver, stages, simulated}`, `IBP_ASSUMPTION_ADDED {cycleId, assumption}`, `IBP_SCENARIO_SAVED {cycleId, scenario}`, `IBP_STAGE_COMPLETED {cycleId, stage}`, `IBP_DECISION_RECORDED {cycleId, scenarioId, owner, action, dueAt, note}`, `IBP_SIGNED_OFF {cycleId}`, `IBP_OUTCOME_RECORDED {cycleId, metric, value, unit, sourceRef, note}`; family map belongs to the module. `projectIbpCycles(events)` checks ordered stage owners and the named approver, then exposes signed decisions and separately recorded actuals to the next cycle. Scenario figures are sourced estimates with ranges; supply option cost is incremental and never added to measured costs. No KernelApi, seam or migration change. Process card and Academy track included; tour follow-up #775 while #631 is open.
 - #724 (Codex): Quality and CAPA adds `CAPA_OPENED`, `CAPA_CAUSE_SET`, `CAPA_ACTION_ADDED`, `CAPA_ACTION_CLOSED`, `CAPA_A3_SET` and `CAPA_REVIEWED` (family `exceptions`, defined in `kernel/capa.ts`). Projection is from events, with person-entered evidence and counts, no KernelApi or seam change. The process card is in the module and rendered on the process map until #728 lands; the Academy has a quality track. Tour deferred while #631 is open.
 
