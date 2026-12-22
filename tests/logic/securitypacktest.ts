@@ -65,7 +65,7 @@ ok(
 // A client's own demand proposals and their decisions (#1043) carry units, not money, rebuilt from named fields
 const CLIENT_PRICED = /^(QUOTE_|GAINSHARE_STATEMENT_SHARED$|DEMAND_CLIENT_PROPOSAL_(SET|DECIDED)$)/;
 ok('the portal reads no commercial type except a client’s own quotes, gainshare statements and demand proposals', rows.filter((r) => r.portal).every((r) => !FAMILIES[r.family].commercial || CLIENT_PRICED.test(r.type)));
-ok('AI off for a client is admin only, awaiting its database rule', ADMIN_ONLY_AWAITING_DB.has('CLIENT_AI_SET') && rows.find((r) => r.type === 'CLIENT_AI_SET')?.writer === 'admin');
+ok('AI off for a client is admin only, in the database too (#1042)', ADMIN_ONLY.has('CLIENT_AI_SET') && !ADMIN_ONLY_AWAITING_DB.has('CLIENT_AI_SET') && rows.find((r) => r.type === 'CLIENT_AI_SET')?.writer === 'admin');
 
 // ---------- store collections used in the code ----------
 const src = walk('src').map(read).join('\n');

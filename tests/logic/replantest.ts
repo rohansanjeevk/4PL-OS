@@ -95,7 +95,7 @@ ok('a saving at the threshold is', judge(c, { ...c, costInr: 18000 }, th).propos
 ok('fewer km at a higher cost is not', !judge(c, { ...c, km: 100, costInr: 20500 }, th).propose);
 ok('no gain is never proposed', !judge(c, c, th).propose);
 ok('thresholds must be whole numbers of at least 1', thresholdErrors({ lateStops: 0, trucks: 1, km: 1.5, costInr: 1 }).length === 2 && thresholdErrors(th).length === 0);
-ok('the thresholds are admin only, awaiting their database rule', ADMIN_ONLY_AWAITING_DB.has('REPLAN_THRESHOLDS_SET') && !ADMIN_ONLY.has('REPLAN_THRESHOLDS_SET'));
+ok('the thresholds are admin only, in the database too (#1042)', ADMIN_ONLY.has('REPLAN_THRESHOLDS_SET') && !ADMIN_ONLY_AWAITING_DB.has('REPLAN_THRESHOLDS_SET'));
 ok('every re-planning event has its security-pack family', ['REPLAN_THRESHOLDS_SET', 'REPLAN_RAISED', 'REPLAN_APPROVED', 'REPLAN_TURNED_DOWN', 'ORDER_PICKUP_MOVED'].every((t) => !!(EVENT_FAMILY as Record<string, string>)[t]));
 
 // ---------- the no-repeat rule ----------
