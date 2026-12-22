@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { practiceWhatsappSample, preparePracticeWhatsapp } from '@/kernel/intake';
+import { practiceWhatsappSample, preparePracticeWhatsapp } from '@/kernel/whatsapp';
 import { Btn } from './bits';
 
 /** Only the built-in synthetic example is offered; no provider or webhook is connected. */

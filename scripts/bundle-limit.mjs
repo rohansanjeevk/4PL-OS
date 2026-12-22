@@ -10,6 +10,20 @@ export const PUBLISH_CALL_BYTES = 64 * MiB; // the service's limit for one call
 export const BATCH_BYTES = 60 * MiB; // what publishPlan puts in one call, leaving room
 export const BATCH_FILES = 256;
 export const FOLDER_BUDGET = 150 * MiB;
+// What the page downloads before its first screen: index.html and the scripts and stylesheets it names (#1044). It grew
+// by 90 KB in one day without anyone noticing, so check:bundle now fails a build over this budget. 1,795 KB when it was
+// set. Move what the first paint does not need behind a lazy import before you raise it, and say why in the pull request.
+export const FIRST_SCREEN_BUDGET = 1820 * 1024;
+/**
+ * Whether the files loaded before the first screen add up to more than the budget.
+ * @param {{ name: string, size: number }[]} files index.html and every file it names
+ * @param {number} [limit] bytes allowed
+ */
+export function firstScreenOverLimit(files, limit = FIRST_SCREEN_BUDGET) {
+  const total = files.reduce((a, f) => a + f.size, 0);
+  const largest = [...files].sort((a, b) => b.size - a.size || a.name.localeCompare(b.name)).slice(0, 3);
+  return { over: total > limit, total, limit, headroom: limit - total, largest };
+}
 /** @deprecated the old name: the folder limit is now FOLDER_BUDGET */
 export const MAX_FOLDER_BYTES = FOLDER_BUDGET;
 

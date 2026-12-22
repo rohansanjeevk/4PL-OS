@@ -1,5 +1,6 @@
 import { ok, done } from './_ok';
-import { parsePracticeWhatsapp, practiceWhatsappSample, preparePracticeWhatsapp, resolve, buildIndex, postable, toEvents } from '../../src/kernel/intake';
+import { resolve, buildIndex, postable, toEvents } from '../../src/kernel/intake';
+import { parsePracticeWhatsapp, practiceWhatsappSample, preparePracticeWhatsapp } from '../../src/kernel/whatsapp';
 import { setSampleProvider } from '../../src/kernel/ai';
 import { makePlan, creationEvent } from '../../src/kernel/sim';
 import { project } from '../../src/kernel/projector';

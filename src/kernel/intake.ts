@@ -567,5 +567,5 @@ Regards,
 Customer Service`;
 }
 
-// Offline sample WhatsApp input follows the same staging/review boundary as every other intake source (#22).
-export { parsePracticeWhatsapp, practiceWhatsappSample, preparePracticeWhatsapp } from './whatsapp';
+// Offline sample WhatsApp input (whatsapp.ts) follows the same staging/review boundary as every other intake source
+// (#22). Import it from './whatsapp' directly: a re-export here put it on the first screen (#1044).

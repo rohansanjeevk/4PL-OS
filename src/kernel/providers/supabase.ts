@@ -17,7 +17,7 @@ import { tenderLinkUrl, type TenderLinkRow } from '../tenderlink';
 import { sensorIngestUrl, type LinkedDevice, type SensorKey } from '../sensorlinks';
 import { rateLinkUrl, type RateLinkRow } from '../raterequest';
 import { supplierLinkUrl, type SupplierLinkRow } from '../inbound';
-import { commitLinkUrl, type SupplyCommitLinkRow } from '../supplyplan';
+import { commitLinkUrl, type SupplyCommitLinkRow } from '../supplylink';
 import type { HookAttempt, HookKind, WebhookRow } from '../webhooks';
 import { trackingLinkUrl, type LinkBands, type TrackingLinkRow } from '../tracklink';
 import type { PoolStatus, PooledBenchmark } from '../pool';

@@ -2,7 +2,7 @@
 // (publishPlan), and check:bundle fails a folder over our own folder budget, naming the largest files.
 import { ok, done } from './_ok';
 import { readFileSync } from 'node:fs';
-import { BATCH_BYTES, FOLDER_BUDGET, PUBLISH_CALL_BYTES, folderOverLimit, isHashed, publishPlan } from '../../scripts/bundle-limit.mjs';
+import { BATCH_BYTES, FIRST_SCREEN_BUDGET, FOLDER_BUDGET, PUBLISH_CALL_BYTES, firstScreenOverLimit, folderOverLimit, isHashed, publishPlan } from '../../scripts/bundle-limit.mjs';
 
 const MiB = 1024 * 1024;
 ok('one call takes 64 MiB; a planned call holds at most 60 MiB', PUBLISH_CALL_BYTES === 64 * MiB && BATCH_BYTES === 60 * MiB);
@@ -14,6 +14,14 @@ ok('exactly the budget is allowed, one byte more is over', !folderOverLimit([{ n
 const files8 = Array.from({ length: 8 }, (_, i) => ({ name: `f${i}.wasm`, size: (i + 5) * MiB }));
 ok('the largest files are named, biggest first, five by default', folderOverLimit(files8, 10 * MiB).largest.map((f) => f.name).join() === 'f7.wasm,f6.wasm,f5.wasm,f4.wasm,f3.wasm');
 ok('the input is not reordered', files8[0].name === 'f0.wasm');
+
+// the first screen's budget (#1044): what index.html loads before anything is drawn
+ok('the first-screen budget is 1,820 KB', FIRST_SCREEN_BUDGET === 1820 * 1024);
+const fs1 = firstScreenOverLimit([{ name: 'index.html', size: 2000 }, { name: 'main.1a2b3c4d.js', size: FIRST_SCREEN_BUDGET - 2000 }]);
+ok('exactly the first-screen budget passes', !fs1.over && fs1.headroom === 0 && fs1.largest[0].name === 'main.1a2b3c4d.js');
+const fs2 = firstScreenOverLimit([{ name: 'index.html', size: 2001 }, { name: 'main.1a2b3c4d.js', size: FIRST_SCREEN_BUDGET - 2000 }, { name: 'a.css', size: 10 }]);
+ok('one byte over the first-screen budget fails and names the largest files', fs2.over && fs2.headroom === -11 && fs2.largest.map((f) => f.name).join() === 'main.1a2b3c4d.js,index.html,a.css');
+ok('a smaller limit can be passed', firstScreenOverLimit([{ name: 'x', size: 11 }], 10).over);
 
 ok('hashed names are told apart', isHashed('Ask.dfe0d1a9.js') && isHashed('truck.drc.8f8cd346.wasm') && !isHashed('vendor/onnx/ort.wasm.min.js') && !isHashed('index.html'));
 

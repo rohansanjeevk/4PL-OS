@@ -240,7 +240,7 @@ The same checks run in GitHub Actions on every pull request and every push to `m
 pnpm typecheck                       # Type check
 pnpm test                            # Unit tests: the asserting checks in tests/logic, under Vitest
 pnpm build                           # Build
-pnpm build:artifact && pnpm check:bundle   # Artifact bundle: artifact/ must be ready to publish (150 MiB folder budget, published in parts)
+pnpm build:artifact && pnpm check:bundle   # Artifact bundle: artifact/ must be ready to publish (150 MiB folder budget, published in parts; 1,820 KB before the first screen)
 pnpm exec playwright install chromium      # once
 pnpm test:browser                    # Browser tests: tests/browser/*.spec.ts against artifact/, served
 ```

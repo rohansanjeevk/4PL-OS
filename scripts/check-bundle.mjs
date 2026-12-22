@@ -5,6 +5,7 @@
 // - every file ends in an extension the artifact service serves (#359: .drc and .ktx2 were refused);
 // - every file the page or its scripts refer to is in the folder, by a relative path (Claude serves the
 //   artifact under a sub-path, so "/x.js" would miss);
+// - what the page downloads before its first screen stays within FIRST_SCREEN_BUDGET (bundle-limit.mjs, #1044);
 // - the document readers' files (scripts/vendor.mjs, #314) are in the folder;
 // - no script or stylesheet from an outside address other than the few listed in bundle-hosts.mjs.
 //   node scripts/check-bundle.mjs [folder]
@@ -12,7 +13,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { ALLOWED_HOSTS, LINK_ONLY_HOSTS } from './bundle-hosts.mjs';
-import { folderOverLimit, publishPlan } from './bundle-limit.mjs';
+import { firstScreenOverLimit, folderOverLimit, publishPlan } from './bundle-limit.mjs';
 import { VENDOR } from './vendor.mjs';
 
 const dir = process.argv[2] ?? 'artifact';
@@ -88,12 +89,18 @@ for (const f of have) {
 }
 
 const total = folder.total;
-const start = first.reduce((a, f) => a + statSync(join(dir, f)).size, statSync(join(dir, 'index.html')).size);
+const startFiles = [{ name: 'index.html', size: statSync(join(dir, 'index.html')).size }, ...first.map((f) => ({ name: f, size: statSync(join(dir, f)).size }))];
+const firstScreen = firstScreenOverLimit(startFiles);
+const start = firstScreen.total;
+if (firstScreen.over)
+  problems.push(
+    `${kb(start)} before the first screen: the budget is ${kb(firstScreen.limit)} (FIRST_SCREEN_BUDGET in bundle-limit.mjs), ${kb(-firstScreen.headroom)} over. Largest: ${firstScreen.largest.map((f) => `${f.name} (${kb(f.size)})`).join(', ')}. Move what the first paint does not need behind a lazy import (#1044)`,
+  );
 if (problems.length) {
   console.error(`${dir}/ (${files.length} files, ${kb(total)}) is not ready to publish:`);
   for (const p of [...new Set(problems)]) console.error(`  - ${p}`);
   process.exit(1);
 }
 console.log(
-  `${dir}/ is ready to publish: ${files.length} files, ${kb(total)} in all (${kb(folder.headroom)} under the 150 MiB folder budget, ${publishPlan(files.map((f) => ({ name: f.split('\\').join('/'), size: statSync(join(dir, f)).size }))).batches.length} publish calls), ${kb(start)} before the first screen; outside hosts allowed: ${ALLOWED_HOSTS.join(', ')}`,
+  `${dir}/ is ready to publish: ${files.length} files, ${kb(total)} in all (${kb(folder.headroom)} under the 150 MiB folder budget, ${publishPlan(files.map((f) => ({ name: f.split('\\').join('/'), size: statSync(join(dir, f)).size }))).batches.length} publish calls), ${kb(start)} before the first screen (${kb(firstScreen.headroom)} under its ${kb(firstScreen.limit)} budget); outside hosts allowed: ${ALLOWED_HOSTS.join(', ')}`,
 );

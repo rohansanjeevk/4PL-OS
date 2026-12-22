@@ -662,19 +662,8 @@ export function portalAsks(commits: readonly Commit[], supplier: string): Portal
     .sort((a, b) => a.period.localeCompare(b.period) || a.sku.localeCompare(b.sku) || a.site.localeCompare(b.site))
     .slice(0, PORTAL_MAX_ASKS);
 }
-export interface SupplyCommitLinkRow {
-  supplier: string;
-  cycle: string;
-  grain: Grain;
-  createdAt: number;
-  expiresAt: number;
-  revokedAt?: number;
-  answers: number;
-  lastAnswerAt?: number;
-}
-export const commitLinkState = (r: SupplyCommitLinkRow, now: number) => (r.revokedAt ? 'revoked' : now > r.expiresAt ? 'expired' : r.answers ? 'answered' : 'open');
-/** The supplier's page; the token goes after the #, so it reaches no server log. */
-export const commitLinkUrl = (base: string, token: string) => `${base.replace(/\/?$/, '/')}supplier-plan.html#t=${encodeURIComponent(token)}`;
+// the link parts live in supplylink.ts so the first screen can use them without this module (#1044)
+export { commitLinkState, commitLinkUrl, type SupplyCommitLinkRow } from './supplylink';
 
 export const openAfterChoice = (g: Gap) => Math.max(0, g.size - (g.chosen?.covers ?? 0));
 
