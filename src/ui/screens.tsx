@@ -73,6 +73,8 @@ export const PlanMoney = on(() => import('./PlanMoney'), 'PlanMoney');
 // Analytics → ML bench (#935): guided predictions a person trains on the team's own history
 export const MlBench = on(() => import('./MlBench'), 'MlBench');
 // Freight audit → Recoveries (#566): the recovery ledger, chases, the gainshare statement and the value view
+// Freight audit → EU carbon (#1034): ETS and FuelEU surcharges against the contract and an estimate
+export const EuCarbon = on(() => import('./EuCarbon'), 'EuCarbon');
 export const Recoveries = on(() => import('./Recoveries'), 'Recoveries');
 
 // Network → Supplier risk (#419): the supplier map beyond tier 1 and what a disruption puts at risk

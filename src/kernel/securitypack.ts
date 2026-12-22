@@ -62,6 +62,7 @@ import { EARLYPAY_EVENT_FAMILY } from './earlypay';
 import { PRACTICE_EDI_EVENT_FAMILY } from './edi/practice';
 import { ELECTRIC_EVENT_FAMILY } from './electric';
 import { E_TRADE_EVENT_FAMILY } from './etrade';
+import { EU_CARBON_EVENT_FAMILY } from './eucarbon';
 import { EVOLVE_EVENT_FAMILY } from './evolve';
 import { FINDING_EVENT_FAMILY } from './findings';
 import { GST_EVENT_FAMILY } from './gst';
@@ -218,6 +219,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...ELECTRIC_EVENT_FAMILY,
   ...EMISSION_FACTOR_EVENT_FAMILY,
   ...EMISSIONS_TARGET_EVENT_FAMILY,
+  ...EU_CARBON_EVENT_FAMILY,
   ...EVOLVE_EVENT_FAMILY,
   ...FINDING_EVENT_FAMILY,
   ...FORECAST_EVENT_FAMILY,

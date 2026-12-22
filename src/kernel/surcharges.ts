@@ -43,8 +43,8 @@ export interface FuelClause {
   /** % of base freight for each whole step above the base */
   pctPerStep: number;
 }
-export type ExtraUnit = 'shipment' | 'hour' | 'stop' | 'tonne';
-export const EXTRA_UNIT_LABEL: Record<ExtraUnit, string> = { shipment: 'per shipment', hour: 'per hour past free time', stop: 'per extra stop', tonne: 'per tonne' };
+export type ExtraUnit = 'shipment' | 'container' | 'hour' | 'stop' | 'tonne';
+export const EXTRA_UNIT_LABEL: Record<ExtraUnit, string> = { shipment: 'per shipment', container: 'per container', hour: 'per hour past free time', stop: 'per extra stop', tonne: 'per tonne' };
 export interface ExtraCharge {
   code: ChargeCode;
   unit: ExtraUnit;
@@ -56,7 +56,7 @@ export interface ExtraCharge {
   note?: string;
 }
 /** The charges a catalogue may hold: not base freight, tax or the fuel clause's own line. */
-export const EXTRA_CODES: ChargeCode[] = ['DETENTION', 'LOADING', 'UNLOADING', 'STOP', 'TOLL', 'DOC', 'OTHER'];
+export const EXTRA_CODES: ChargeCode[] = ['DETENTION', 'LOADING', 'UNLOADING', 'STOP', 'TOLL', 'DOC', 'OTHER', 'ETS', 'FUELEU'];
 
 const fin = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
 
@@ -207,13 +207,16 @@ export function fuelLine(card: RateCard, leg: Leg, baseFreight: number, prices: 
 }
 
 /** The catalogue's charges for one leg, from our own events; a charge whose evidence is not in yet is listed as missing. */
-export function extrasFor(card: RateCard, s: ShipmentState, leg: Leg, gates: Map<string, Gate> | undefined): ExtrasOut {
+export function extrasFor(card: RateCard, s: ShipmentState, leg: Leg, gates: Map<string, Gate> | undefined, units = 1): ExtrasOut {
   const out: ExtrasOut = { expected: [], missing: [] };
   for (const x of card.extras ?? []) {
     const name = CHARGE_LABEL[x.code] ?? x.code;
     const head = `Contract extra v${card.version}: ${name} ${money(x.rate, x.ccy)} ${EXTRA_UNIT_LABEL[x.unit]}`;
     if (x.unit === 'shipment') out.expected.push({ code: x.code, amount: x.rate, ccy: x.ccy, why: head });
-    else if (x.unit === 'tonne') {
+    else if (x.unit === 'container') {
+      // less than a container load has no container of its own (`units` 0), so a per-container charge does not apply (#1034)
+      if (units > 0) out.expected.push({ code: x.code, amount: Math.round(x.rate * units * 100) / 100, ccy: x.ccy, why: `${head}${units > 1 ? ` × ${units}` : ''}${x.note ? ` (${x.note})` : ''}` });
+    } else if (x.unit === 'tonne') {
       const t = s.plan.weightKg / 1000;
       out.expected.push({ code: x.code, amount: Math.round(x.rate * t * 100) / 100, ccy: x.ccy, why: `${head} × ${t.toLocaleString('en-IN', { maximumFractionDigits: 3 })} t` });
     } else if (x.unit === 'stop') {

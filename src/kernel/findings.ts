@@ -120,6 +120,7 @@ export const RULE_LABEL: Record<string, string> = {
   'gst-missing': 'Missing from the GST statement',
   'gst-differs': 'Tax differs on the GST statement',
   'post-payment': 'Monthly post-payment audit',
+  'carbon-contract': 'EU carbon surcharge outside the contract',
   'parcel-zone': 'Parcel billed in the wrong zone',
   'parcel-weight': 'Parcel billed above our chargeable weight',
   'parcel-slab': 'Parcel price above the published slab',
@@ -1172,6 +1173,8 @@ export const DETECTORS: { type: string; label: string; rules: string[] }[] = [
     label: 'Monthly post-payment audit',
     rules: ['post-payment'],
   },
+  // EU ETS and FuelEU lines outside the contract (#1034, eucarbon.ts `carbonFindings`, passed in as `extra`)
+  { type: 'eu-carbon', label: 'EU carbon surcharges', rules: ['carbon-contract'] },
   // the parcel invoice audit (#698): a weight above ours goes under weight and size corrections
   { type: 'parcel-zone', label: 'Parcel zone errors', rules: ['parcel-zone'] },
   { type: 'overcharge', label: 'Parcel price above the slab', rules: ['parcel-slab'] },

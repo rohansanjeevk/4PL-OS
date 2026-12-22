@@ -117,6 +117,7 @@ function checks(lessonId: string, stepId: string, f: Record<string, string | num
   ok(`${lessonId}/${stepId}: passes on the real action`, stepPasses(s, ctxFor(f, good.map((g) => ev(g)))));
 }
 checks('money-findings', 'raise-case', facts('money-findings').facts, [{ type: 'RECOVERY_RAISED', case: { id: 'c', source: { kind: 'finding' } } }], [{ type: 'RECOVERY_RAISED', case: { id: 'c', source: { kind: 'audit' } } }]);
+checks('money-eu-carbon', 'raise-carbon', {}, [{ type: 'RECOVERY_RAISED', case: { id: 'c', type: 'eu-carbon' } }], [{ type: 'RECOVERY_RAISED', case: { id: 'c', type: 'overcharge' } }]);
 checks('money-tax-markets', 'approve', {}, [{ type: 'CLIENT_INVOICE_DECIDED', invoiceId: HANSE_INVOICE_ID, decision: 'approved' }], [{ type: 'CLIENT_INVOICE_DECIDED', invoiceId: 'CIOTHER', decision: 'approved' }, { type: 'CLIENT_INVOICE_DECIDED', invoiceId: HANSE_INVOICE_ID, decision: 'void' }]);
 const fc = facts('money-cbam').facts;
 checks('money-cbam', 'answer', fc, [{ type: 'CBAM_ANSWER_SET', answerId: 'a', answer: { installationId: fc.installationId } }], [{ type: 'CBAM_ANSWER_SET', answerId: 'a', answer: { installationId: 'plant-other' } }, { type: 'CBAM_LINE_SET', lineId: 'l' }]);
