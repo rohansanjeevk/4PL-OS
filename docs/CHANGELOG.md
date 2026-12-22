@@ -102,6 +102,25 @@ code session. No migration in this slice.
 ## Customs filing through a licensed broker (#560)
 
 A shipment's Documents tab now prepares the customs declaration from its own documents: importer, HS codes, declared value, origin and invoice number, filed on ICEGATE for India, ACE for the US or ICS2 for the EU. Nothing is filled in that the documents do not say. A person approves the declaration before it goes to the broker. The broker's acknowledgement and statuses (filed, queried, cleared, held) are recorded on the shipment, and clearance waits in intake to be posted as a milestone. In the sandbox the broker is simulated. In the live workspace the declaration is downloaded for the team's broker, and a person records what the broker says until a broker connection exists.
+## Supply planning with supplier collaboration (#713, IBP part 2)
+
+- Analytics → Supply planning: the consensus demand plan (by week or month) turned into what must arrive at and leave
+  each site, period by period: unconstrained (demand less stock, plus any target stock, rounded up to the minimum
+  order) and constrained within supplier capacity, inbound docks (from the dock setup) and carrier space held on
+  lanes from the site. Periods inside the shortest lead time are assumed already on order.
+- Supply sources per SKU and site with lead time, spread, minimum order and capacity a week (`SUPPLY_SOURCE_SET`).
+  A disruption on the supplier map takes its days, to 14 days after it ends, from a supplier named in it or in its
+  country.
+- Gaps by period with their size, the range from the low and high end of the demand range, the constraint and why.
+  Four options for each, with what they cover and an estimated cost from stated assumptions: spot capacity or
+  expediting, another site with spare capacity, building ahead, a later date. A person chooses one
+  (`SUPPLY_OPTION_CHOSEN`); it records the decision and spends nothing.
+- Supplier collaboration: the commitments the plan asks of each supplier; the team records a confirmation or a
+  proposed change on the supplier's behalf (`SUPPLY_COMMITMENT_SET`). A proposal limits that supplier in that
+  period, so the plan and its gaps move with it. A supplier portal is #760.
+- Sandbox: "Add practice supply sources" (one supplier short of the seasonal peak, simulated). Academy lesson
+  "Plan supply and close the gaps", the Analytics tour's planning step, and a card on the process map.
+
 ## Demand planning: forecast, consensus and accuracy (#712, IBP part 1)
 
 - Analytics → Demand planning: sales history by SKU, customer and site imported from a spreadsheet
