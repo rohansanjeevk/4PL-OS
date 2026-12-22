@@ -12,7 +12,7 @@ import { MapboxOverlay } from '@deck.gl/mapbox';
 import { PathLayer, ScatterplotLayer, SolidPolygonLayer } from '@deck.gl/layers';
 import type { Layer, PickingInfo } from '@deck.gl/core';
 import { webgpuAdapter } from '@luma.gl/webgpu';
-import { BASEMAP } from '@/assets/basemap';
+import { drawLand } from './viz/coast';
 import { LOC, MODE_LABEL } from '@/kernel/ref';
 import { FLOW_STATUS_LABEL, flowCount, headAt, trailAt, type FlowHead, type FlowMode, type FlowStatus, type FlowTrack } from '@/kernel/flows';
 import type { ExceptionState, ShipmentState } from '@/kernel/types';
@@ -485,20 +485,7 @@ export default function FlowLayer(p: FlowLayerProps) {
       g.fillStyle = pal.land;
       g.strokeStyle = pal.coast;
       g.lineWidth = 0.8;
-      for (const f of (BASEMAP.land as { features: { geometry: { type: string; coordinates: number[][][] | number[][][][] } }[] }).features) {
-        const polys = (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates) as number[][][][];
-        for (const poly of polys) {
-          g.beginPath();
-          for (const ring of poly)
-            ring.forEach(([x, y], i) => {
-              const [px, py] = project.current(x, y);
-              if (i) g.lineTo(px, py);
-              else g.moveTo(px, py);
-            });
-          g.fill();
-          g.stroke();
-        }
-      }
+      drawLand(g, project.current);
     }
     const P = project.current;
     // with no map underneath to show them, the hexagons are drawn flat here

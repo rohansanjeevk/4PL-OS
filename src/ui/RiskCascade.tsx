@@ -2,11 +2,15 @@
 // share its shipments in flight and the clients behind them turn amber as they draw on cover and red when their time
 // to survive runs out before the time to recover, day by day on a scrubber. The figures are the stress test's own
 // (TTR, TTS, counted cover or the assumed cover), so the picture and the table above always agree.
+// A supplier from the supplier map (Network → Supplier risk) can be the node lost too (#1033): its order lines, the sites
+// that receive them and the client, with survival from recorded stock cover only.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { NodeResult } from '@/kernel/risk';
 import { RISK_SCOPE_LABEL } from '@/kernel/risk';
 import type { ShipmentState } from '@/kernel/types';
-import { cascade, keyDays, outAt, statusAt, STATUS_LABEL, type Cascade, type NodeStatus } from '@/kernel/cascade';
+import { cascade, cascadeSuppliers, keyDays, outAt, statusAt, STATUS_LABEL, supplierCascade, supplierKey, type Cascade, type CascadeNode, type NodeStatus } from '@/kernel/cascade';
+import type { Position } from '@/kernel/inventory';
+import { supplierName, tierOf, type Stake, type SupplyMap } from '@/kernel/suppliers';
 import { CLIENT } from '@/kernel/ref';
 import { cx } from './bits';
 import { VizFrame, tokenColor, useReducedMotion } from './viz3d/VizFrame';
@@ -14,17 +18,41 @@ import type { CascadeData } from './viz3d/cascadeScene';
 import { placeName, type Box } from './viz3d/names';
 
 const loadCascade = () => import('./viz3d/cascadeScene').then((m) => m.mountCascade);
-const toneCls: Record<NodeStatus, string> = { lost: 'text-red', out: 'text-red', drawing: 'text-amber', recovering: 'text-amber', recovered: 'text-ok' };
-const toneVar = (s: NodeStatus) => (s === 'lost' || s === 'out' ? 'var(--red)' : s === 'recovered' ? 'var(--ok)' : 'var(--amber)');
+const toneCls: Record<NodeStatus, string> = { lost: 'text-red', out: 'text-red', drawing: 'text-amber', recovering: 'text-amber', recovered: 'text-ok', unknown: 'text-muted' };
+const toneVar = (s: NodeStatus) => (s === 'lost' || s === 'out' ? 'var(--red)' : s === 'recovered' ? 'var(--ok)' : s === 'unknown' ? 'var(--muted)' : 'var(--amber)');
+const d1 = (v: number) => v.toFixed(1);
 
-export function RiskCascade({ results, ships, shockDays, recoveryDays, nameOf }: { results: NodeResult[]; ships: () => Iterable<ShipmentState>; shockDays: number; recoveryDays: number; nameOf: (scope: NodeResult['node']['scope'], subject: string) => string }) {
+/** What the supplier map and the stock ledger say, for a supplier as the node lost. */
+export interface CascadeSupply {
+  map: SupplyMap;
+  held: Map<string, Stake[]>;
+  positions: readonly Position[];
+  named?: Map<string, string>;
+  now: number;
+}
+
+export function RiskCascade({ results, ships, shockDays, recoveryDays, nameOf, supply }: { supply: CascadeSupply; results: NodeResult[]; ships: () => Iterable<ShipmentState>; shockDays: number; recoveryDays: number; nameOf: (scope: NodeResult['node']['scope'], subject: string) => string }) {
   const ttr = shockDays + recoveryDays;
   const options = useMemo(() => results.filter((r) => r.node.shipments > 0).slice(0, 80), [results]);
-  const [failed, setFailed] = useState(() => options[0]?.node.key ?? '');
+  const suppliers = useMemo(
+    () => cascadeSuppliers(supply.map).map((ref) => {
+      const of = (id: string) => CLIENT[id]?.short ?? id;
+      const client = ref.includes('|') ? ref.slice(0, ref.indexOf('|')) : (supply.map.nodes.get(ref)?.clientId ?? '');
+      return { ref, key: supplierKey(ref), label: `${supplierName(supply.map, ref, supply.named)} (tier ${tierOf(supply.map, ref) ?? 1}, ${of(client)})` };
+    }),
+    [supply.map, supply.named],
+  );
+  const canPick = useMemo(() => new Set([...options.map((o) => o.node.key), ...suppliers.map((s) => s.key)]), [options, suppliers]);
+  const first = options[0]?.node.key ?? suppliers[0]?.key ?? '';
+  const [failed, setFailed] = useState(first);
   useEffect(() => {
-    if (!options.some((o) => o.node.key === failed)) setFailed(options[0]?.node.key ?? '');
-  }, [options, failed]);
-  const c: Cascade | null = useMemo(() => (failed ? cascade(failed, ships(), results, { shockDays, ttrDays: ttr }) : null), [failed, results, shockDays, ttr]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!canPick.has(failed)) setFailed(first);
+  }, [canPick, first, failed]);
+  const c: Cascade | null = useMemo(() => {
+    if (!failed) return null;
+    const sup = suppliers.find((s) => s.key === failed);
+    return sup ? supplierCascade(sup.ref, supply.map, supply.held, supply.positions, { shockDays, ttrDays: ttr, now: supply.now }) : cascade(failed, ships(), results, { shockDays, ttrDays: ttr });
+  }, [failed, results, shockDays, ttr, suppliers, supply]); // eslint-disable-line react-hooks/exhaustive-deps
   const [day, setDay] = useState(0);
   const [play, setPlay] = useState(false);
   const reduced = useReducedMotion();
@@ -49,14 +77,15 @@ export function RiskCascade({ results, ships, shockDays, recoveryDays, nameOf }:
 
   const names = useMemo(() => {
     const m: Record<string, string> = {};
-    for (const n of c?.nodes ?? []) m[n.key] = n.scope === 'client' ? `Client: ${CLIENT[n.subject]?.short ?? n.subject}` : `${RISK_SCOPE_LABEL[n.scope]}: ${nameOf(n.scope, n.subject)}`;
+    for (const n of c?.nodes ?? []) m[n.key] = n.scope === 'client' ? `Client: ${CLIENT[n.subject]?.short ?? n.subject}` : n.scope === 'supplier' ? `Supplier: ${supplierName(supply.map, n.subject, supply.named)}` : `${RISK_SCOPE_LABEL[n.scope]}: ${n.subject ? nameOf(n.scope, n.subject) : 'not recorded'}`;
     return m;
-  }, [c, nameOf]);
+  }, [c, nameOf, supply.map, supply.named]);
   const colors = useMemo(() => ({ red: tokenColor('--red', '#bf2f1c'), amber: tokenColor('--amber', '#a8660a'), ok: tokenColor('--ok', '#2b7a4b'), line: tokenColor('--line', '#dedbd3'), muted: tokenColor('--muted', '#60646b'), ink: tokenColor('--ink', '#17191c') }), []);
-  const data: CascadeData | null = useMemo(() => (c ? { c, day, names, colors } : null), [c, day, names, colors]);
-  if (!options.length) return null;
+  const data: CascadeData | null = useMemo(() => (c ? { c, day, names, colors, canPick } : null), [c, day, names, colors, canPick]);
+  if (!canPick.size) return null;
   const out = c ? outAt(c, day) : [];
   const stops = c ? keyDays(c) : [];
+  const unknown = c ? c.nodes.filter((n) => n.hop === 1 && !!n.unrecorded && n.runsOutDay == null) : [];
   const failedName = c ? names[c.failed.key] : '';
 
   return (
@@ -71,12 +100,30 @@ export function RiskCascade({ results, ships, shockDays, recoveryDays, nameOf }:
                 {RISK_SCOPE_LABEL[r.node.scope]}: {nameOf(r.node.scope, r.node.subject)} ({r.node.shipments} shipments)
               </option>
             ))}
+            {suppliers.length > 0 && (
+              <optgroup label="Suppliers on the supplier map">
+                {suppliers.map((s) => (
+                  <option key={s.key} value={s.key}>
+                    Supplier: {s.label}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
         </label>
       </div>
-      <p className="mt-1 max-w-[980px] text-muted">
-        The nodes that share shipments in flight with the lost one, and the clients of those shipments. Each draws on its own cover from day 0 (amber) and turns red when its time to survive runs out before the time to recover ({ttr} days); green once flow is back. The same arithmetic as the table above, on its assumptions: not a simulation.
-      </p>
+      {c?.lines ? (
+        <p className="mt-1 max-w-[980px] text-muted" data-testid="cascade-supplier-note">
+          The order lines due to be handed over at the sites this supplier supplies before day {ttr}, those already overdue included, the sites that receive them and their client. A site draws on its stock from day 0 (amber) and turns red when the lowest cover on record among the items it needs runs out; grey means cover is not recorded, and the assumed cover is not used here. Arithmetic, not a simulation.
+        </p>
+      ) : (
+        <>
+          <p className="mt-1 max-w-[980px] text-muted">
+            The nodes that share shipments in flight with the lost one, and the clients of those shipments. Each draws on its own cover from day 0 (amber) and turns red when its time to survive runs out before the time to recover ({ttr} days); green once flow is back. The same arithmetic as the table above, on its assumptions: not a simulation.
+          </p>
+          {!suppliers.length && <p className="mt-1 text-muted">No supplier can be lost here yet: none is linked to a site under Network → Supplier risk.</p>}
+        </>
+      )}
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
         {!reduced && (
           <button type="button" className="h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px] hover:bg-hover" onClick={() => { if (day >= maxDay) setDay(0); setPlay(!play); }}>
@@ -100,11 +147,12 @@ export function RiskCascade({ results, ships, shockDays, recoveryDays, nameOf }:
       </div>
       {c && data && (
         <div className="mt-2 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,320px)]">
-          <VizFrame label="Risk cascade" testId="risk-cascade" load={loadCascade} data={data} height={380} onPick={(k) => { setFailed(k); setDay(0); }} flat={<FlatCascade c={c} day={day} names={names} />} />
+          <VizFrame label="Risk cascade" testId="risk-cascade" load={loadCascade} data={data} height={380} onPick={(k) => { if (!canPick.has(k)) return; setFailed(k); setDay(0); }} flat={<FlatCascade c={c} day={day} names={names} />} />
           <div>
             <p data-testid="cascade-summary" role="status">
-              Day {day}: {failedName} {statusAt(c, c.failed, day) === 'lost' ? 'is lost' : statusAt(c, c.failed, day) === 'recovering' ? 'is recovering' : 'is back to normal'}; {c.shipments} shipments in flight pass through it.{' '}
-              {out.length ? `${out.length} of ${c.nodes.length - 1} exposed nodes and clients have run out.` : `None of the ${c.nodes.length - 1} exposed nodes and clients has run out.`}
+              Day {day}: {failedName} {statusAt(c, c.failed, day) === 'lost' ? 'is lost' : statusAt(c, c.failed, day) === 'recovering' ? 'is recovering' : 'is back to normal'}; {c.lines ? (c.lines.length ? `${c.lines.length} order line${c.lines.length === 1 ? '' : 's'} not yet handed over depend${c.lines.length === 1 ? 's' : ''} on it.` : 'no order line due before it is back depends on it.') : `${c.shipments} shipments in flight pass through it.`}{' '}
+              {c.nodes.length === 1 ? '' : out.length ? `${out.length} of ${c.nodes.length - 1} exposed nodes and clients have run out.` : `None of the ${c.nodes.length - 1} exposed nodes and clients ${unknown.length ? 'is known to have' : 'has'} run out.`}
+              {unknown.length > 0 && ` Stock cover is not recorded for some or all items at ${unknown.length} exposed node${unknown.length === 1 ? '' : 's'}, so when ${unknown.length === 1 ? 'it runs' : 'they run'} out is not known.`}
               {c.hidden > 0 && ` ${c.hidden} smaller nodes are left off the picture.`}
             </p>
             <h4 className="mt-2 text-[12px] font-semibold">Run out by day {day}</h4>
@@ -119,7 +167,7 @@ export function RiskCascade({ results, ships, shockDays, recoveryDays, nameOf }:
                 ))}
               </ul>
             ) : (
-              <p className="mt-1 text-muted">Nothing yet.</p>
+              <p className="mt-1 text-muted">{unknown.length ? 'None known yet.' : 'Nothing yet.'}</p>
             )}
           </div>
         </div>
@@ -131,7 +179,7 @@ export function RiskCascade({ results, ships, shockDays, recoveryDays, nameOf }:
             <thead className="text-[11.5px] text-muted">
               <tr className="border-b border-line">
                 <th className="py-1 font-normal">Node</th>
-                <th className="font-normal">Shipments shared</th>
+                <th className="font-normal">{c.lines ? 'Order lines' : 'Shipments shared'}</th>
                 <th className="font-normal">TTS (days)</th>
                 <th className="font-normal">Runs out</th>
                 <th className="font-normal">Day {day}</th>
@@ -144,8 +192,8 @@ export function RiskCascade({ results, ships, shockDays, recoveryDays, nameOf }:
                   <tr key={n.key} className="border-b border-line2">
                     <td className="py-0.5">{names[n.key]}{n.hop === 0 ? ' (lost)' : ''}</td>
                     <td>{n.shared}</td>
-                    <td>{n.ttsDays != null ? `${n.ttsDays.toFixed(1)} (${n.coverBasis})` : 'follows its nodes'}</td>
-                    <td>{n.hop === 0 ? `back on day ${c.ttrDays}` : n.runsOutDay != null ? `day ${n.runsOutDay.toFixed(1)}` : n.hop === 2 ? '' : 'lasts'}</td>
+                    <td>{ttsText(n)}</td>
+                    <td>{n.hop === 0 ? `back on day ${c.ttrDays}` : n.runsOutDay != null ? `day ${n.runsOutDay.toFixed(1)}` : n.hop === 2 || n.items === 0 ? '' : n.unrecorded ? 'not known' : 'lasts'}</td>
                     <td className={toneCls[s]}>{STATUS_LABEL[s]}</td>
                   </tr>
                 );
@@ -154,8 +202,49 @@ export function RiskCascade({ results, ships, shockDays, recoveryDays, nameOf }:
           </table>
         </details>
       )}
+      {c?.lines && c.lines.length > 0 && (
+        <details className="mt-2">
+          <summary className="cursor-pointer text-muted">
+            The {c.lines.length} order line{c.lines.length === 1 ? '' : 's'} behind this supplier
+          </summary>
+          <div className="overflow-x-auto">
+            <table className="tnum mt-1 w-full text-left" aria-label="Order lines behind the supplier">
+              <thead className="text-[11.5px] text-muted">
+                <tr className="border-b border-line">
+                  <th className="py-1 font-normal">Shipment or order</th>
+                  <th className="font-normal">Item</th>
+                  <th className="pr-3 text-right font-normal">Units</th>
+                  <th className="font-normal">From</th>
+                  <th className="font-normal">To</th>
+                  <th className="font-normal">Planned hand-over</th>
+                  <th className="font-normal">Stock cover at the receiving site</th>
+                </tr>
+              </thead>
+              <tbody>
+                {c.lines.slice(0, 100).map((l, i) => (
+                  <tr key={i} className="border-b border-line2">
+                    <td className="py-0.5">{l.ref}{l.kind === 'order' ? ' (order)' : ''}</td>
+                    <td>{l.sku}</td>
+                    <td className="pr-3 text-right">{l.qty.toLocaleString('en-IN')}</td>
+                    <td>{supplierName(supply.map, l.tier1.slice('supplier:'.length), supply.named)}</td>
+                    <td>{l.site === 'site:' ? 'not recorded' : nameOf('site', l.site.slice('site:'.length))}</td>
+                    <td>{new Date(l.handover).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}{l.handover < supply.now ? ' (overdue)' : ''}</td>
+                    <td className={l.coverD == null ? 'text-muted' : ''}>{l.coverD == null ? 'not recorded' : `${d1(l.coverD)} days${l.coverLoD != null && l.coverHiD != null ? ` (${d1(l.coverLoD)}–${d1(l.coverHiD)})` : ''}`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {c.lines.length > 100 && <p className="mt-1 text-muted">The first 100 are listed.</p>}
+        </details>
+      )}
     </section>
   );
+}
+
+function ttsText(n: CascadeNode): string {
+  if (n.ttsDays != null) return `${n.ttsDays.toFixed(1)} (${n.coverBasis}${n.unrecorded ? `; not recorded for ${n.unrecorded} of ${n.items} items` : ''})`;
+  return n.hop === 2 ? 'follows its nodes' : n.hop === 0 ? 'see its sites' : n.items ? 'not recorded' : 'no order line waiting';
 }
 
 /** The same rings drawn flat, seen from above. */

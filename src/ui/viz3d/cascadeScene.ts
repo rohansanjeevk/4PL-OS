@@ -11,10 +11,12 @@ export interface CascadeData {
   c: Cascade;
   day: number;
   names: Record<string, string>;
+  /** the nodes that can be made the one lost */
+  canPick: Set<string>;
   colors: { red: string; amber: string; ok: string; line: string; muted: string; ink: string };
 }
 
-const tone = (s: NodeStatus, col: CascadeData['colors']) => (s === 'lost' || s === 'out' ? col.red : s === 'recovered' ? col.ok : col.amber);
+const tone = (s: NodeStatus, col: CascadeData['colors']) => (s === 'lost' || s === 'out' ? col.red : s === 'recovered' ? col.ok : s === 'unknown' ? col.muted : col.amber);
 
 export function layout(c: Cascade): Map<string, [number, number, number]> {
   const pos = new Map<string, [number, number, number]>();
@@ -86,7 +88,7 @@ export const mountCascade: Mount3D<CascadeData> = async (el, data, o) => {
     layer.add(ring);
     const add = (n: CascadeNode) => {
       const r = n.hop === 0 ? 0.36 : 0.1 + 0.22 * Math.sqrt(n.shared / maxShared);
-      const m = new THREE.Mesh(n.scope === 'client' ? new THREE.OctahedronGeometry(r * 1.1) : n.scope === 'carrier' ? new THREE.BoxGeometry(r * 1.5, r * 1.5, r * 1.5) : n.scope === 'lane' ? new THREE.CylinderGeometry(r * 0.9, r * 0.9, r * 1.4, 16) : new THREE.SphereGeometry(r, 24, 16), new THREE.MeshStandardMaterial({ color: d.colors.amber, roughness: 0.35, metalness: 0.1, emissive: d.colors.amber, emissiveIntensity: 0.25 }));
+      const m = new THREE.Mesh(n.scope === 'client' ? new THREE.OctahedronGeometry(r * 1.1) : n.scope === 'carrier' ? new THREE.BoxGeometry(r * 1.5, r * 1.5, r * 1.5) : n.scope === 'lane' ? new THREE.CylinderGeometry(r * 0.9, r * 0.9, r * 1.4, 16) : n.scope === 'supplier' ? new THREE.ConeGeometry(r * 1.05, r * 1.9, 20) : new THREE.SphereGeometry(r, 24, 16), new THREE.MeshStandardMaterial({ color: d.colors.amber, roughness: 0.35, metalness: 0.1, emissive: d.colors.amber, emissiveIntensity: 0.25 }));
       m.position.copy(V(n.key));
       m.userData.key = n.key;
       layer.add(m);
@@ -164,12 +166,14 @@ export const mountCascade: Mount3D<CascadeData> = async (el, data, o) => {
     const s = statusAt(cur.c, n, cur.day);
     const r = st.canvas.getBoundingClientRect();
     const name = cur.names[key] ?? n.subject;
+    const what = cur.c.unit === 'shipments' ? 'shipments in flight' : 'order lines not yet handed over';
     const lines = [
       name,
-      n.hop === 0 ? `Lost for ${cur.c.shockDays} days, back to normal on day ${cur.c.ttrDays}; ${n.shared} shipments in flight through it` : `${n.shared} shipments in flight shared with the lost node`,
+      n.hop === 0 ? `Lost for ${cur.c.shockDays} days, back to normal on day ${cur.c.ttrDays}; ${n.shared} ${what} through it` : `${n.shared} ${what} shared with the lost node`,
       n.ttsDays != null && n.hop === 1 ? `Time to survive ${n.ttsDays.toFixed(1)} days (${n.coverBasis}); ${n.runsOutDay != null ? `runs out on day ${n.runsOutDay.toFixed(1)}` : 'lasts to recovery'}` : '',
+      n.unrecorded ? `Stock cover not recorded for ${n.unrecorded} of ${n.items} items` : '',
       `Day ${cur.day}: ${STATUS_LABEL[s]}`,
-      n.hop === 1 ? 'Click to make this the node lost' : '',
+      n.hop === 1 && cur.canPick.has(key) ? 'Click to make this the node lost' : '',
     ].filter(Boolean);
     o.onHover({ x: Math.min(e.clientX - r.left, r.width - 290), y: e.clientY - r.top, text: lines.join('\n') });
   };
@@ -177,7 +181,7 @@ export const mountCascade: Mount3D<CascadeData> = async (el, data, o) => {
     const hit = st.pick(e, pickables);
     const key = hit ? String(hit.object.userData.key) : '';
     const n = cur.c.nodes.find((x) => x.key === key);
-    if (n && n.hop === 1) o.onPick?.(key);
+    if (n && n.hop === 1 && cur.canPick.has(key)) o.onPick?.(key);
   };
   const leave = () => o.onHover(null);
   st.canvas.addEventListener('pointermove', hover);

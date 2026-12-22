@@ -17,12 +17,11 @@ import type { InvoiceState } from './audit';
 import { conv, legContract, type CardState, type LegContract } from './audit';
 import type { LoadState, TenderState } from './orders';
 import { PARTIES, PARTY, canonicalRef } from './ref';
-import { MODE_SLA, legSla } from './sla';
+import { MODE_SLA, legOnTime } from './sla';
 import { carrierIndex } from './carbon';
 import { carrierErrors, WITHIN_H } from './quality';
 import { wilson } from './metrics';
 
-const H = 3600_000;
 /** The span of fleet intensity against the mode average that maps to 100 (best) and 0 (worst). */
 const IDX_LO = 0.85,
   IDX_HI = 1.2;
@@ -63,7 +62,7 @@ export function scoreCarriers(inp: { ships: ShipmentState[]; invoices: InvoiceSt
       const cp = canonicalRef('party', l.partyId); // merged duplicates score under the canonical carrier (#727)
       const r = legs.get(cp) ?? { k: 0, n: 0, ids: new Set() };
       r.n++;
-      if ((end.act - end.plannedAt) / H <= legSla(l).etaDriftH) r.k++;
+      if (legOnTime(l)) r.k++;
       r.ids.add(s.id);
       legs.set(cp, r);
     }

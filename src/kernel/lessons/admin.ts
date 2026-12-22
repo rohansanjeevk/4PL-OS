@@ -438,6 +438,13 @@ export const ADMIN: Track = {
           'No stock is counted for it, so its survival time is the assumption you entered, not a measurement',
           ['The carrier guaranteed that cover', 'The figure is measured from past shocks', 'The node cannot be stress-tested'],
         ),
+        question(
+          'supplier',
+          'In the risk cascade you make a supplier the node lost, and a receiving site is grey. What does grey mean?',
+          'Suppliers linked to a site under \u201cSupplier risk\u201d appear in the cascade\u2019s \u201cNode lost\u201d list. Read the note under the cascade when one is chosen.',
+          'No stock cover is on record for the items it needs, so when it runs out is not known',
+          ['It lasts until the supplier is back', 'It runs out on the assumed cover of 10 days', 'It takes nothing from that supplier'],
+        ),
       ],
       wrap: 'The twin\u2019s stress test simulates the futures themselves; this screen compares recovery with survival per node and links each at-risk node to its playbook.',
     },

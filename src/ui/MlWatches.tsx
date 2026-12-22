@@ -3,9 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { mlEngine } from '@/kernel/mlengine';
-import { INVOICE_FOUND, RISK_FOUND, VOLUME_MISS } from '@/kernel/metrics';
+import { INVOICE_FOUND, RATE_MISS, RISK_FOUND, VOLUME_MISS } from '@/kernel/metrics';
 import { requiredDates } from '@/kernel/mlrisk';
 import { volumeSeries } from '@/kernel/mlvolume';
+import { rateSeries } from '@/kernel/mlrate';
+import { collectPrices } from '@/kernel/ownindex';
+import { money } from '@/kernel/audit';
 import { WEEK } from '@/kernel/allocation';
 import { MAX_WATCHES, projectWatches, runWatch, watchKey, watchNews, type Watch, type WatchNews, type WatchRecipe, type WatchRun } from '@/kernel/mlwatch';
 import { project } from '@/kernel/projector';
@@ -14,7 +17,7 @@ import type { Mode, ShipmentState } from '@/kernel/types';
 import { Btn } from './bits';
 import { day } from './format';
 import { useUi } from './Shell';
-import { ML_SEED, seriesName } from './mlbits';
+import { ML_SEED, rateName, seriesName } from './mlbits';
 
 type Kernel = ReturnType<typeof useKernel>;
 type Answer = { run: WatchRun; news: WatchNews } | { short: string } | { failed: string };
@@ -23,6 +26,7 @@ const NEW_SHOWN = 5;
 export function watchName(r: WatchRecipe): string {
   if (r.q === 'invoice') return 'Unusual carrier invoices';
   if (r.q === 'volume') return `Shipment volume: ${seriesName(r.kind, r.of)}`;
+  if (r.q === 'rate') return `Carrier rate: ${rateName(r.of)}`;
   const scope = [r.client && (CLIENT[r.client]?.short ?? r.client), r.mode && (MODE_LABEL[r.mode as Mode] ?? r.mode).toLowerCase()].filter(Boolean).join(', ');
   return `Late shipments due within ${r.lead === 7 ? 'a week' : r.lead === 1 ? '1 day' : `${r.lead} days`}${scope ? `: ${scope}` : ''}`;
 }
@@ -62,11 +66,16 @@ export function useWatches(ships: Map<string, ShipmentState>) {
         try {
           const now = kn.now;
           const required = requiredDates(kn.loads.values(), kn.orders);
-          const r = await runWatch(w.recipe, { ships: sh, invoices: [...kn.invoices], now, required: (id) => required.get(id), project: (evs, asOf) => [...project(evs, now, asOf).values()][0] }, mlEngine(), ML_SEED[w.recipe.q]);
+          const prices = () => collectPrices({ rfqs: kn.rfqs.values(), loads: kn.loads.values(), invoices: kn.invoices, shipments: sh });
+          const r = await runWatch(w.recipe, { ships: sh, prices, invoices: [...kn.invoices], now, required: (id) => required.get(id), project: (evs, asOf) => [...project(evs, now, asOf).values()][0] }, mlEngine(), ML_SEED[w.recipe.q]);
           if ('short' in r) a = r;
           else {
-            const s = w.recipe.q === 'volume' ? volumeSeries(sh.values(), w.recipe.kind, now).find((x) => w.recipe.q === 'volume' && x.key === w.recipe.of) : undefined;
-            a = { run: r.run, news: watchNews(w.seen, r.run, (week) => (s && week < s.thisWeek ? s.y[Math.round((week - s.from) / WEEK)] : undefined)) };
+            const rec = w.recipe;
+            const v = rec.q === 'volume' ? volumeSeries(sh.values(), rec.kind, now).find((x) => x.key === rec.of) : undefined;
+            const p = rec.q === 'rate' ? rateSeries(prices(), now).find((x) => x.key === rec.of) : undefined;
+            const s = v ? { from: v.from, thisWeek: v.thisWeek, y: v.y } : p && { from: p.start, thisWeek: p.thisWeek, y: p.y };
+            // a week without enough prices has no actual to check against
+            a = { run: r.run, news: watchNews(w.seen, r.run, (week) => (s && week < s.thisWeek ? (s.y[Math.round((week - s.from) / WEEK)] ?? undefined) : undefined)) };
           }
         } catch (e) {
           a = { failed: e instanceof Error ? e.message : 'unknown error' };
@@ -99,12 +108,14 @@ export function useWatches(ships: Map<string, ShipmentState>) {
 
 const n0 = (v: number) => Math.round(v).toLocaleString('en-IN');
 function now_(w: Watch, r: WatchRun): string {
+  if ('weeks' in r.seen && w.recipe.q === 'rate') return `About ${money(r.seen.weeks.reduce((a, x) => a + x.mid, 0) / Math.max(1, r.seen.weeks.length), 'INR')} over the 4 weeks after this one`;
   if ('weeks' in r.seen) return `About ${n0(r.seen.weeks.reduce((a, x) => a + x.mid, 0) / Math.max(1, r.seen.weeks.length))} shipments a week over the 4 weeks after this one`;
   const n = r.flagged.length;
   return w.recipe.q === 'risk' ? `${n || 'No'} shipment${n === 1 ? '' : 's'} at high risk` : `${n || 'No'} open invoice${n === 1 ? '' : 's'} standing out`;
 }
 function scoreText(w: Watch, r: WatchRun): string {
   if (w.recipe.q === 'volume') return `From ${r.way}. Past forecasts were off by ${VOLUME_MISS.format(r.score.value)} shipments a week on average.`;
+  if (w.recipe.q === 'rate') return `From ${r.way}. Past forecasts were off by ${RATE_MISS.format(r.score.value)} of the price on average.`;
   const share = (w.recipe.q === 'risk' ? RISK_FOUND : INVOICE_FOUND).format(r.score.value);
   return `Ranked by ${r.way}. In the past check, ${share} of the top fifth ${w.recipe.q === 'risk' ? 'were late' : 'had something found'}.`;
 }
@@ -173,7 +184,7 @@ export function Watches({ w: { list, answers, doneAt, refresh, seen, stop }, ope
                     )}
                     {v && Math.round(v.was) !== Math.round(v.now) && (
                       <div>
-                        <b>Changed</b> from about {n0(v.was)} a week on {day(w.at)}.
+                        <b>Changed</b> from about {w.recipe.q === 'rate' ? money(v.was, 'INR') : `${n0(v.was)} a week`} on {day(w.at)}.
                       </div>
                     )}
                     {v && v.finished > 0 && (
@@ -243,7 +254,7 @@ export function KeepWatch({ recipe, run }: { recipe: WatchRecipe; run: WatchRun 
       ) : (
         <>
           <p className="text-muted">
-            A watch asks this again each time you open the bench and says what is new. It {recipe.q === 'volume' ? 'forecasts from' : 'ranks by'} {run.way}
+            A watch asks this again each time you open the bench and says what is new. It {recipe.q === 'volume' || recipe.q === 'rate' ? 'forecasts from' : 'ranks by'} {run.way}
             {run.model ? '' : ', because the trained model was not clearly better'}.
           </p>
           <div className="mt-2">

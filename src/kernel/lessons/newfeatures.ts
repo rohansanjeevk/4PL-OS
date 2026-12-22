@@ -419,6 +419,46 @@ const ANALYTICS: Lesson[] = [
     ],
     wrap: 'Measured and typical figures sit side by side; the twin changes only when an admin says so.',
   },
+  {
+    id: 'an-ml-bench',
+    title: 'Ask the ML bench, and check its answer',
+    why: 'The [[ML bench]] trains a prediction on your team’s own history, one step at a time. A trained model can sound sure and still be no better than a simple rule, so the bench always makes the same prediction for weeks that have already happened, beside a [[simple rule]], and shows how far off each was. That [[past check]] is what to read before you lean on an answer. Your practice case is half a year of simulated bids on a road lane.',
+    minutes: 5,
+    situation: 'lane-prices',
+    steps: [
+      openScreen('analytics'),
+      {
+        id: 'keep',
+        do: (f) => `Forecast the rate from ${f.from} to ${f.to}, and keep it as a watch.`,
+        hint: (f) => `Open the “ML bench” tab, choose “Carrier rates” and pick ${f.from} → ${f.to}. Press “Look at the data”, “Use this data” and “Make the forecast”. Under the result, press “Keep as a watch”. If you already keep six watches, stop one first.`,
+        show: { route: 'analytics', click: ['ML bench'] },
+        check: (c) => did(c, 'ML_WATCH_KEPT', (e) => { const r = e.recipe as { q?: string; of?: string } | undefined; return r?.q === 'rate' && r.of === c.facts.rateKey; }),
+        done: 'Kept. The bench asks it again on that day’s data each time you open it.',
+      },
+      question(
+        'beside',
+        'Open the past check. What is the trained model compared with?',
+        'Press “See the past check”. The bars show each way’s average miss on past weeks: the trained model and the two simple ways.',
+        'The latest price and the average of the last 8 weeks',
+        ['A forecast bought from outside', 'The price in the client’s contract', 'Nothing: it is always right'],
+      ),
+      question(
+        'level',
+        'On another lane the model is no better than the latest price. What does the bench use?',
+        'Read step 3, Forecast: the model is used only if it was clearly closer on past weeks.',
+        'The simple way, and it says so',
+        ['The model, because it is newer', 'The average of the two', 'It hides the result'],
+      ),
+      question(
+        'use',
+        'This lane was made up to rise steadily, and the model followed it. What does that tell you about your real lanes?',
+        'Practice data shows how the bench works. How well it does on your lanes is what their own past check says.',
+        'Nothing yet: each lane has its own past check',
+        ['The model will win on every lane', 'Every rate will rise', 'The bench can sign the contract'],
+      ),
+    ],
+    wrap: 'Read the past check first, then the range, then the figure. The bench also asks about late shipments, volume, unusual invoices and each carrier’s on-time share. It only advises: it sends, books and changes nothing.',
+  },
 ];
 
 const ADMIN: Lesson[] = [

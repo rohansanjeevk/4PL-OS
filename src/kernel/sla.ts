@@ -26,6 +26,11 @@ export function legSla(l: { mode: Mode; from: string; to: string }): ModeThresho
   const o = LANE_SLA[laneSlaKey(l.mode, l.from, l.to)];
   return o ? { ...MODE_SLA[l.mode], ...o } : MODE_SLA[l.mode];
 }
+/** Whether a finished leg was on time: its last step came within the leg's own grace of plan. Null while it is under way. */
+export function legOnTime(l: { mode: Mode; from: string; to: string; milestones: { act?: number; plannedAt: number }[] }): boolean | null {
+  const end = l.milestones[l.milestones.length - 1];
+  return end?.act == null ? null : (end.act - end.plannedAt) / 3600_000 <= legSla(l).etaDriftH;
+}
 const mainMode = (modes: Mode[]): Mode => (modes.includes('ocean') ? 'ocean' : modes.includes('air') ? 'air' : modes.includes('road') ? 'road' : 'warehouse');
 /** A shipment's main-leg lane override, if the team set one (more specific than any mode-level tuning). */
 export function shipLaneOverride(s: { modes: Mode[]; legs: { mode: Mode; from: string; to: string }[] }): Partial<ModeThresholds> | undefined {
