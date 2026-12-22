@@ -276,7 +276,7 @@ const ROAD: Lesson[] = [
         ['The carrier', 'The OS, by itself', 'Nobody: it is cancelled'],
       ),
     ],
-    wrap: 'An award becomes an accepted tender on the load, so the leg is covered the usual way.',
+    wrap: 'An award becomes an accepted tender on the load, so the leg is covered the usual way. In the sandbox, the Marketplace also shows practice trust: simulated verification and on-time ratings from completed practice shipments, with counts and ranges, and an expired sample document check hides the practice listing. Those practice checks do not verify actual GSTINs or documents and use no live provider.',
   },
 ];
 
