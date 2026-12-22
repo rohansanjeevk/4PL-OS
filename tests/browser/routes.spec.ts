@@ -1,7 +1,7 @@
 // Every app opens without an error, first on an empty book and then with simulated shipments in it.
 import { test, expect } from './fixtures';
 
-const ROUTES = ['tower', 'mywork', 'globe', 'radar', 'twin', 'ops', 'shipments', 'exceptions', 'intake', 'network', 'data', 'orders', 'audit', 'analytics', 'evolution'];
+const ROUTES = ['tower', 'mywork', 'globe', 'radar', 'twin', 'ops', 'shipments', 'exceptions', 'intake', 'network', 'data', 'orders', 'audit', 'analytics', 'evolution', 'processes'];
 
 test('every app opens on an empty book', async ({ app }) => {
   await app.open();

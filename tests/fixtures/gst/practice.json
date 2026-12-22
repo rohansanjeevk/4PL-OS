@@ -1,0 +1,6 @@
+{
+  "notice": "SIMULATED: invented format examples, not registered GST identities or documents",
+  "seller": { "gstin": "27AAAAA0000A1Z2", "name": "Sample Seller", "address": "1 Practice Street", "place": "Mumbai", "pin": 400001, "state": "27" },
+  "buyer": { "gstin": "29BBBBB0000B1ZP", "name": "Sample Buyer", "address": "2 Practice Street", "place": "Bengaluru", "pin": 560001, "state": "29" },
+  "goods": [{ "name": "Sample parts", "hsn": "8708", "quantity": 2, "unit": "NOS", "taxable": 1000, "cgst": 0, "sgst": 0, "igst": 180 }]
+}

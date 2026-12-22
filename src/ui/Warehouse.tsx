@@ -27,7 +27,7 @@ import {
   type WhatIf,
   type WhSetup,
 } from '@/kernel/whtwin';
-import { Btn, cx, Empty } from './bits';
+import { Btn, cx, Empty, Intro, PageHead } from './bits';
 import { Def } from './Explore';
 import { SlottingView } from './Slotting';
 import { AutomatedView } from './Automated';
@@ -132,15 +132,24 @@ export function WarehouseView() {
     [x.extraShift && 'another shift', ...STEPS.filter((s) => x.more?.[s]).map((s) => `${x.more![s]! > 0 ? '+' : ''}${x.more![s]} on ${STEP_LABEL[s].toLowerCase()}`), x.nearDock && 'fast movers near the dock', x.volume && x.volume !== 1 && `volume ${pct(x.volume)}`].filter(Boolean).join(', ') || 'no change';
   const max = (r: TwinResult) => Math.max(1, ...STEPS.flatMap((s) => r.throughput[s]));
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="Warehouse twin">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-[14px] font-semibold">
-          Warehouse twin
-          <Def name={OTHER_DEFINITIONS.warehouseTwin.name} text={OTHER_DEFINITIONS.warehouseTwin.definition} />
-        </h2>
-        <span className="text-[12px] text-amber">Simulated: every figure here comes from a model of the site, not from what happened{wh.hasSample ? ', and the layouts and rosters are sample records' : ''}.</span>
-      </div>
-      <p className="mt-1 max-w-[980px] text-muted">One day at a site, minute by minute: trucks unloaded at docks, pallets put away, order lines picked, orders packed and loaded by their cut-off. It shows where people, docks or staging run out, and what a change would do. Each figure is the middle of {base?.runs ?? 30} runs with the range across them.</p>
+    <div className="scroll-y h-full text-body" aria-label="Warehouse twin">
+      <PageHead
+        title={
+          <>
+            Warehouse twin
+            <Def name={OTHER_DEFINITIONS.warehouseTwin.name} text={OTHER_DEFINITIONS.warehouseTwin.definition} />
+          </>
+        }
+        sub={
+          <>
+            <Intro className="" more={<>Trucks are unloaded at docks, pallets put away, order lines picked, and orders packed and loaded by their cut-off. Each figure is the middle of {base?.runs ?? 30} runs with the range across them.</>}>
+              One day at a site, minute by minute: where people, docks or staging run out, and what a change would do.
+            </Intro>
+            <div className="text-small text-amber">Simulated: every figure here comes from a model of the site, not from what happened{wh.hasSample ? ', and the layouts and rosters are sample records' : ''}.</div>
+          </>
+        }
+      />
+      <div className="px-5 pb-6 pt-1">
       {msg && <div className={cx('mt-2', msg.ok ? 'text-ok' : 'text-red')}>{msg.t}</div>}
       {sites.length === 0 && !edit ? (
         <div className="mt-3">
@@ -171,7 +180,7 @@ export function WarehouseView() {
               <span className="text-muted" data-testid="wh-day">
                 {day.orders.length} orders ({day.orders.reduce((a, o) => a + o.lines, 0).toLocaleString('en-IN')} lines) and {day.trucks.length} inbound trucks ({day.trucks.reduce((a, t) => a + t.pallets, 0)} pallets), from {day.basis === 'site records' ? `the site’s stock records at ${UNITS_PER_LINE} units a line and ${UNITS_PER_PALLET} a pallet` : 'typical volumes, as the site’s stock records are too few to size a working day'}
               </span>
-              <span className="ml-auto flex gap-2">
+              <span className="flex flex-wrap gap-2 sm:ml-auto">
                 <Btn kind="line" disabled={!k.canWrite} onClick={() => setEdit(JSON.parse(JSON.stringify(setup)))}>
                   Edit layout and roster
                 </Btn>
@@ -245,7 +254,7 @@ export function WarehouseView() {
               </div>
               {!k.isAdmin && STEPS.some((s) => pace[s].enough) && <p className="mt-1 text-[12px] text-muted">Only an admin can adopt the measured pace.</p>}
             </div>
-            <div className="mt-3 flex gap-1" role="tablist">
+            <div className="mt-3 flex flex-wrap gap-1" role="tablist">
               {(
                 [
                   ['day', 'A day'],
@@ -268,7 +277,7 @@ export function WarehouseView() {
             ) : (
               <>
 
-            <h3 className="mt-4 text-[13px] font-semibold">What if</h3>
+            <h2 className="mt-4 text-section font-semibold">What if</h2>
             <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2" aria-label="What if">
               <label className="flex items-center gap-1.5">
                 <input type="checkbox" checked={!!w.extraShift} onChange={(e) => setW({ ...w, extraShift: e.target.checked })} /> another shift after the last
@@ -441,6 +450,7 @@ export function WarehouseView() {
         </div>
       )}
       {!edit && sites.length > 0 && <p className="mt-3 text-[12px] text-muted">The day’s orders and trucks are drawn for the simulation at the volume stated above; they are not today’s shipments.</p>}
+      </div>
     </div>
   );
 }

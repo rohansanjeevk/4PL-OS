@@ -23,8 +23,9 @@ const PART_B: Track[] = [MONEY, CLIENTS_CARRIERS, ANALYTICS_PLANNING, ADMIN];
 
 // ---------- the tracks ----------
 ok('every track is sound', lessonErrors(TRACKS).length === 0, lessonErrors(TRACKS).join('; '));
-ok('the four part B tracks are listed', PART_B.every((t) => TRACKS.includes(t)));
-ok('each part B track has 4 to 8 lessons', PART_B.every((t) => t.lessons.length >= 4 && t.lessons.length <= 8), PART_B.map((t) => `${t.id} ${t.lessons.length}`).join(', '));
+ok('the four part B tracks are listed', PART_B.every((t) => TRACKS.some((x) => x.id === t.id))); // by id: withNewLessons (#699) adds lessons to copies
+// Admin and analytics-planning grow by two lessons per module under the owner's rule (22 Dec), so their caps are higher than the other tracks'.
+ok('each part B track has 4 to 8 lessons (admin and analytics-planning to 16 as modules add theirs)', PART_B.every((t) => t.lessons.length >= 4 && t.lessons.length <= (t.id === 'admin' || t.id === 'analytics-planning' ? 16 : 8)), PART_B.map((t) => `${t.id} ${t.lessons.length}`).join(', '));
 const lessons = PART_B.flatMap((t) => t.lessons.map((l) => ({ t, l })));
 ok('every lesson says why it matters before any step', lessons.every(({ l }) => l.why.length > 80));
 ok('every question offers its right answer once, among distinct choices', lessons.every(({ l }) => l.steps.every((s) => !s.ask || (() => { const c = s.ask!.choices({}); return new Set(c).size === c.length && c.filter((x) => x === s.ask!.answer({})).length === 1 && c.length >= 3; })())));
@@ -129,6 +130,13 @@ const fc = facts('cc-claims').facts;
 checks('cc-claims', 'notice', fc, [{ type: 'CLAIM_NOTICE_SENT', claimId: fc.claimId }], [{ type: 'CLAIM_NOTICE_SENT', claimId: 'CLOTHER' }]);
 checks('cc-claims', 'file', fc, [{ type: 'CLAIM_FILED', claimId: fc.claimId }], [{ type: 'CLAIM_NOTICE_SENT', claimId: fc.claimId }]);
 checks('an-warehouse', 'layout', {}, [{ type: 'WH_SETUP_SET', setup: {} }]);
+checks('an-demand', 'history', {}, [{ type: 'DEMAND_HISTORY_IMPORTED', rows: [] }]);
+checks('an-demand', 'change', {}, [{ type: 'DEMAND_OVERRIDE_SET', qty: 10 }], [{ type: 'DEMAND_OVERRIDE_SET', qty: null }]);
+checks('an-demand', 'proposal', {}, [{ type: 'DEMAND_CLIENT_PROPOSAL_DECIDED', decision: 'accepted' }], [{ type: 'DEMAND_CLIENT_PROPOSAL_DECIDED', decision: 'declined' }]);
+checks('an-demand', 'final', {}, [{ type: 'DEMAND_PLAN_FINALISED', lines: [] }]);
+checks('an-supply', 'sources', {}, [{ type: 'SUPPLY_SOURCE_SET', supplySource: {} }], [{ type: 'SUPPLY_SOURCE_SET', supplySource: {}, removed: true }]);
+checks('an-supply', 'option', {}, [{ type: 'SUPPLY_OPTION_CHOSEN', kind: 'spot' }], [{ type: 'SUPPLY_OPTION_CHOSEN', kind: null }]);
+checks('an-supply', 'reply', {}, [{ type: 'SUPPLY_COMMITMENT_SET', reply: 'confirmed' }]);
 const fpl = facts('ad-places').facts;
 checks('ad-places', 'add', fpl, [{ type: 'REF_LOCATION_SET', location: { id: 'CHAKAN', name: 'Chakan warehouse', kind: 'dc' } }], [{ type: 'REF_LOCATION_SET', location: { id: 'CHAKAN', name: 'Chakan warehouse', kind: 'port' } }, { type: 'REF_LOCATION_SET', location: { id: 'PUNE', name: 'Pune', kind: 'dc' } }]);
 const fi = facts('ad-products').facts;

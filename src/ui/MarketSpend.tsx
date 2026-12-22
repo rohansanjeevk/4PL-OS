@@ -9,6 +9,9 @@ import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { benchmark, UNITS, type IndexEntry, type MarketUnit } from '@/kernel/spend';
 import { aboveMarket, DEFAULT_MARKET, isStale, marketRef, marketSettingsErrors, type MarketSeries } from '@/kernel/market';
 import type { Ccy } from '@/kernel/orders';
+import { hash } from '@/kernel/ids';
+import { POOL_MIN_PRICES, POOL_MIN_TEAMS } from '@/kernel/pool';
+import { POOLED_SOURCE, pooledEntries } from '@/kernel/pooledindex';
 import { Btn, cx } from './bits';
 import { Def } from './Explore';
 import { Later, SheetImport } from './screens';
@@ -52,6 +55,29 @@ export function MarketSection() {
   const lanes = useMemo(() => [...new Set([...k.rateCards.values()].filter((c) => c.mode === 'ocean' || c.mode === 'air' || c.mode === 'road').map((c) => `${c.from}→${c.to}`))].sort(), [k.rateCards]);
   const [form, setForm] = useState<Form | null>(null);
   const [importing, setImporting] = useState(false);
+  const [pooling, setPooling] = useState(false);
+  const bringPooled = async () => {
+    if (!k.pool) return;
+    setPooling(true);
+    setMsg(null);
+    try {
+      const entries = pooledEntries(await k.pool.benchmarks(), [...k.rateCards.values()], (id) => LOC[id]);
+      // 200 figures to a document, each document one event (CLAUDE.md: batch events into documents)
+      for (let i = 0; i < entries.length; i += 200) {
+        const part = entries.slice(i, i + 200);
+        await k.record({ type: 'MARKET_FIGURES_IMPORTED', entries: part, label: POOLED_SOURCE }, 'market', `pool:${hash(part.map((e) => `${e.ref}:${e.value}`).join(','))}`);
+      }
+      setMsg(
+        entries.length
+          ? { ok: true, t: `${entries.length} pooled figure${entries.length === 1 ? '' : 's'} brought in for ${new Set(entries.map((e) => `${e.from}→${e.to}`)).size} of our lanes, as their own source.` }
+          : { ok: true, t: `No pooled figure covers our rate card lanes yet: a figure needs at least ${POOL_MIN_TEAMS} teams and ${POOL_MIN_PRICES} prices behind it.` },
+      );
+    } catch (x) {
+      setMsg({ ok: false, t: `The pooled store could not be read: ${(x as { message?: string })?.message ?? String(x)}` });
+    } finally {
+      setPooling(false);
+    }
+  };
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [edit, setEdit] = useState<{ margin: string; days: string } | null>(null);
   const save = async () => {
@@ -102,7 +128,7 @@ export function MarketSection() {
           Contract rates against the market
           <Def name={OTHER_DEFINITIONS.marketIndex.name} text={OTHER_DEFINITIONS.marketIndex.definition} />
         </h3>
-        <span className="text-muted">Figures are typed in or imported from a spreadsheet, each with its source and date; nothing is fetched.</span>
+        <span className="text-muted">{k.pool ? 'Figures are typed in, imported from a spreadsheet or brought in from the pooled index, each with its source and date.' : 'Figures are typed in or imported from a spreadsheet, each with its source and date; nothing is fetched.'}</span>
         {!form && (
           <Btn kind="line" disabled={!k.can('MARKET_INDEX_ENTERED')} onClick={() => setForm({ source: '', indexLane: '', lane: lanes[0] ?? '*', value: '', ccy: 'INR', unit: 'trip', truck: '', mode: 'road', basePeriod: '', asOf: new Date(k.now).toISOString().slice(0, 10) })}>
             Enter a market figure
@@ -111,6 +137,11 @@ export function MarketSection() {
         <Btn kind="line" disabled={!k.can('MARKET_FIGURES_IMPORTED')} onClick={() => setImporting(!importing)}>
           {importing ? 'Close the import' : 'Import from Excel or CSV'}
         </Btn>
+        {k.pool && (
+          <Btn kind="line" disabled={!k.can('MARKET_FIGURES_IMPORTED') || pooling} onClick={bringPooled} title={`The middle of the prices teams agreed to share, per region lane, unit and week, only where at least ${POOL_MIN_TEAMS} teams and ${POOL_MIN_PRICES} prices stand behind it`}>
+            {pooling ? 'Reading the pooled index…' : 'Bring in pooled benchmarks'}
+          </Btn>
+        )}
       </div>
       <p className="mt-1 text-[12px] text-muted" data-testid="market-settings">
         A carrier is flagged when its contract is more than {settings.marginPct}% above the market; a figure older than {settings.staleDays} days is out of date and not used for the flag.
@@ -249,7 +280,7 @@ export function MarketSection() {
             return (
               <div key={sr.key} className="max-w-[1000px] rounded-[4px] border border-line p-3" data-testid="market-series">
                 <div className="flex flex-wrap items-start gap-x-4 gap-y-1">
-                  <div className="min-w-[320px] flex-1">
+                  <div className="min-w-[min(320px,100%)] flex-1">
                     <div className="flex flex-wrap items-baseline gap-x-3">
                       <b>{sr.source}</b>
                       {sr.latest.indexLane && <span>{sr.latest.indexLane}</span>}

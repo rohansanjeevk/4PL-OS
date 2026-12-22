@@ -14,6 +14,7 @@ import type { Calibration } from '@/kernel/conformal';
 import { applyPortalReference, portalQuotes, readPortalReference, type PortalQuote } from '@/kernel/portalquote';
 import { laneName } from '@/kernel/quote';
 import { sharedStatements } from '@/kernel/recovery';
+import { scorecardLines, sharedPacks, sharedReports } from '@/kernel/clientreport';
 import { QuoteRequestForm } from './QuoteRequestForm';
 import { portalCalibration, portalCsv, portalSheet, portalView, withRange, type PortalView } from '@/kernel/portal';
 import { ExportXlsx } from './xlsx';
@@ -27,7 +28,7 @@ import { abs, day, signedH } from './format';
 const PICK_KEY = 'fourpl.portal';
 const DAYS = 90;
 type Show = 'open' | 'delivered' | 'all';
-type Tab = 'shipments' | 'updates' | 'quotes' | 'statements';
+type Tab = 'shipments' | 'updates' | 'quotes' | 'statements' | 'reports';
 type Load = { s: 'loading' } | { s: 'error'; message: string } | { s: 'ready'; events: KernelEvent[]; at: number; lanesError?: string };
 
 const keyOf = (m: ClientMembership) => `${m.teamId}|${m.clientId}`;
@@ -165,6 +166,8 @@ function Portal({ view, events, now, loadedAt, lanesError, tracking, custody, on
   const quotes = useMemo(() => portalQuotes(events, view.clientId, now), [events, view.clientId, now]);
   const waiting = quotes.filter((q) => q.status === 'offered').length;
   const statements = useMemo(() => sharedStatements(events, view.clientId), [events, view.clientId]);
+  const reports = useMemo(() => sharedReports(events, view.clientId), [events, view.clientId]);
+  const packs = useMemo(() => sharedPacks(events, view.clientId), [events, view.clientId]);
   const download = () => {
     const blob = new Blob([portalCsv(events, view.clientId, now, DAYS)], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
@@ -176,23 +179,24 @@ function Portal({ view, events, now, loadedAt, lanesError, tracking, custody, on
   const late = view.rows.filter((r) => !r.delivered && r.lateH >= 24).length;
   return (
     <>
-      <section aria-label="Summary" className="grid grid-cols-2 border-b border-line bg-raise md:grid-cols-4">
+      <section aria-label="Summary" className="stat-row border-b border-line bg-raise">
         <Stat label="In transit" value={view.open} sub={late ? `${late} expected a day or more after plan` : 'none expected a day or more late'} tone={late ? 'amber' : undefined} />
         <Stat label={`On time, last ${DAYS} days`} value={view.onTime.value == null ? '–' : MEASURE.onTime.format(view.onTime.value)} sub={view.onTime.value == null ? 'no deliveries yet' : `${withRange('onTime', view.onTime)}, ${view.delivered.value} delivered`} />
         <Stat label="Median delivery against plan" value={view.delay.value == null ? '–' : MEASURE.delay.format(view.delay.value)} sub={view.delay.value == null ? 'no deliveries yet' : withRange('delay', view.delay)} />
         <Stat label={`Emissions, last ${DAYS} days (estimate)`} value={view.co2.value == null ? '–' : MEASURE.co2.format(view.co2.value)} sub="from distance, weight and standard factors, not measured" />
       </section>
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">
-        <div className="flex gap-1" role="tablist">
+        <div className="flex flex-wrap gap-1" role="tablist">
           {(
             [
               ['shipments', `Shipments (${view.rows.length})`],
               ['updates', `Updates from your team (${view.updates.length})`],
               ['quotes', waiting ? `Quotes (${waiting} to answer)` : `Quotes (${quotes.length})`],
+              ...(reports.length || packs.length ? ([['reports', `Service reports (${reports.length + packs.length})`]] as [Tab, string][]) : []),
               ...(statements.length ? ([['statements', `Recovery statements (${statements.length})`]] as [Tab, string][]) : []),
             ] as [Tab, string][]
           ).map(([t, label]) => (
-            <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', tab === t ? 'bg-sel font-medium' : 'text-muted hover:bg-hover')}>
+            <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cx('h-7 rounded-control px-2.5 text-body', tab === t ? 'bg-ink text-bg' : 'hover:bg-hover')}>
               {label}
             </button>
           ))}
@@ -204,7 +208,7 @@ function Portal({ view, events, now, loadedAt, lanesError, tracking, custody, on
         {(view.delivered.value || view.open) ? <ExportXlsx label="Download shipments (Excel)" spec={() => portalSheet(events, view.clientId, Date.now(), DAYS)} /> : null}
       </div>
       {custody && tab === 'shipments' && <PortalAsk sb={custody.sb} teamId={custody.teamId} clientId={view.clientId} />}
-      {tab === 'shipments' ? <Shipments view={view} now={now} tracking={tracking} custody={custody} /> : tab === 'updates' ? <Updates view={view} /> : tab === 'statements' ? <Statements statements={statements} /> : <Quotes clientId={view.clientId} quotes={quotes} now={now} lanesError={lanesError} onRequest={onRequest} onAnswer={onAnswer} />}
+      {tab === 'shipments' ? <Shipments view={view} now={now} tracking={tracking} custody={custody} /> : tab === 'updates' ? <Updates view={view} /> : tab === 'statements' ? <Statements statements={statements} /> : tab === 'reports' ? <Reports reports={reports} packs={packs} /> : <Quotes clientId={view.clientId} quotes={quotes} now={now} lanesError={lanesError} onRequest={onRequest} onAnswer={onAnswer} />}
       <p className="px-4 pb-6 pt-2 text-[11.5px] text-muted">
         Live shipments only. Times are in your time zone; expected times of shipments in transit are forecasts. On time means within the mode&apos;s grace of the planned delivery, and the ranges say how sure each figure is with this many shipments.
         Emissions are estimates from indicative factors per mode, on the structure of ISO 14083, not figures reported by carriers.
@@ -321,6 +325,97 @@ function Updates({ view }: { view: PortalView }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** The service reports the team shared (#489): each month's scorecard against the client's own contract and the value
+ * report, measured and estimated lines kept apart; and the quarterly review packs, to download. */
+function Reports({ reports, packs }: { reports: ReturnType<typeof sharedReports>; packs: ReturnType<typeof sharedPacks> }) {
+  const save = (quarter: string, md: string) => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown;charset=utf-8' }));
+    a.download = `quarterly-review-${quarter}.md`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  const unit = (amount: number, u: string) => (u === 'INR' ? rupees(amount) : u === 'hours' ? `${amount.toFixed(1)} hours` : String(Math.round(amount)));
+  return (
+    <div className="space-y-4 px-4 py-3" aria-label="Service reports">
+      {packs.length > 0 && (
+        <section className="rounded-[6px] border border-line bg-raise p-3" data-testid="portal-packs">
+          <div className="mb-2 text-[13px] font-semibold">Quarterly reviews</div>
+          <ul className="space-y-1 text-[12.5px]">
+            {packs.map((p) => (
+              <li key={p.quarter} className="flex flex-wrap items-center gap-2">
+                <span>{p.quarter}</span>
+                <span className="text-[11.5px] text-muted">Shared {day(p.at)}</span>
+                <Btn kind="line" onClick={() => save(p.quarter, p.md)}>
+                  Download (Markdown)
+                </Btn>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {reports.map(({ month, at, report: r }) => {
+        const measured = r.value.filter((l) => l.basis === 'measured');
+        const estimated = r.value.filter((l) => l.basis === 'estimated');
+        return (
+          <section key={month} className="rounded-[6px] border border-line bg-raise p-3" data-testid="portal-scorecard">
+            <div className="mb-2 flex flex-wrap items-baseline gap-2">
+              <span className="text-[13px] font-semibold">Service for {month}{r.scorecard.partial ? ' (month to date when shared)' : ''}</span>
+              <span className="text-[11.5px] text-muted">Shared {day(at)}</span>
+            </div>
+            <table className="w-full text-[12.5px]">
+              <tbody>
+                {scorecardLines(r.scorecard).map((l) => (
+                  <tr key={l.label} className="border-t border-line2 align-top">
+                    <td className="w-[40%] py-1 text-muted">{l.label}</td>
+                    <td>{l.value}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="mt-1 text-[11.5px] text-muted">{r.scorecard.lateRule}</p>
+            {measured.length > 0 && (
+              <>
+                <div className="mt-3 text-[12.5px] font-medium">What your team delivered: measured</div>
+                <table className="w-full text-[12.5px]">
+                  <tbody>
+                    {measured.map((l) => (
+                      <tr key={l.id} className="border-t border-line2 align-top">
+                        <td className="w-[40%] py-1">{l.title}</td>
+                        <td className="tnum">{unit(l.amount, l.unit)}</td>
+                        <td className="text-muted">{l.headline}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            )}
+            {estimated.length > 0 && (
+              <>
+                <div className="mt-3 text-[12.5px] font-medium">Estimated, not added to the measured figures</div>
+                <table className="w-full text-[12.5px]">
+                  <tbody>
+                    {estimated.map((l) => (
+                      <tr key={l.id} className="border-t border-line2 align-top">
+                        <td className="w-[40%] py-1">{l.title}</td>
+                        <td className="tnum">{unit(l.amount, l.unit)}</td>
+                        <td className="text-muted">
+                          {l.headline}
+                          {l.assumption ? <div className="text-[11.5px]">Assumption: {l.assumption}</div> : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            )}
+          </section>
+        );
+      })}
+    </div>
   );
 }
 

@@ -4,12 +4,12 @@ import { useUi, type Route } from './Shell';
 import { Btn, cx } from './bits';
 import { demoClear } from './demoBus';
 import { tours, type GuideStep, type Tour } from './tours';
-import { findTarget } from './guideTarget';
+import { findTarget, press } from './guideTarget';
 import { Spotlight } from './Spotlight';
 import { findLesson } from '@/kernel/academy';
 import { TRACKS } from '@/kernel/lessons';
 import { orderApps, orderAreas, TOUR_ROLES } from '@/kernel/tourroles';
-import { APP_TOURS, type AppTour } from './apptours';
+import { APP_TOURS, toursFor, type AppTour } from './apptours';
 import { StartHere, useTourRole } from './StartHere';
 import { Terms } from './Terms';
 
@@ -49,8 +49,8 @@ export function Demo({ go, onExit, onLesson, initial }: { go: (r: Route) => void
   const k = useKernel();
   const ui = useUi();
   const [role, setRole] = useTourRole();
-  const areas = orderAreas(tours(k), role);
-  const apps: AppTour[] = orderApps(APP_TOURS, role);
+  const areas = toursFor(k.teamKind, orderAreas(tours(k), role));
+  const apps: AppTour[] = toursFor(k.teamKind, orderApps(APP_TOURS, role));
   const all: Tour[] = [...areas, ...apps];
   const [tourId, setTourId] = useState(() => (initial && all.some((t) => t.id === initial) ? initial : 'story'));
   const [i, setI] = useState(0);
@@ -78,7 +78,7 @@ export function Demo({ go, onExit, onLesson, initial }: { go: (r: Route) => void
       for (const c of s.click ?? []) {
         const el = await waitFor(c);
         if (stop) return;
-        el?.click();
+        press(el, c);
         await new Promise((r) => setTimeout(r, 120));
       }
       if (s.target) {
@@ -122,14 +122,15 @@ export function Demo({ go, onExit, onLesson, initial }: { go: (r: Route) => void
       </button>
     );
   };
-  // the tour's last step offers the Academy lesson that practises the same ground
-  const practise = i === tour.steps.length - 1 && tour.lesson && onLesson ? findLesson(TRACKS, tour.lesson) : undefined;
+  // a step may name its own lesson (#699); the tour's last step offers the lesson that practises the same ground
+  const stepLesson = s.lesson ?? (i === tour.steps.length - 1 ? tour.lesson : undefined);
+  const practise = stepLesson && onLesson ? findLesson(TRACKS, stepLesson) : undefined;
 
   return (
     <>
       <div className="border-b border-line bg-aibg px-3 py-2" role="region" aria-label="Guided demo">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <div className="min-w-0 flex-1 basis-[420px]">
+          <div className="min-w-0 flex-1 basis-[min(420px,100%)]">
             <div className="flex flex-wrap items-baseline gap-x-2">
               <span className="tnum shrink-0 text-[11.5px] font-medium text-ai">
                 {tour.title} · {i + 1} of {tour.steps.length}
@@ -148,7 +149,7 @@ export function Demo({ go, onExit, onLesson, initial }: { go: (r: Route) => void
             )}
             {s.target && found === false && <div className="mt-0.5 text-[12px] text-muted">The part this step describes is not on screen yet; it appears once there is data for it.</div>}
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             {s.action && !s.action.done && (
               <Btn
                 kind="solid"

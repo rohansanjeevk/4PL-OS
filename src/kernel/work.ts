@@ -10,6 +10,7 @@ import type { Lane } from './lanes';
 import type { ExceptionState, LegPlan, Mode, PlannedMilestone, ShipmentState } from './types';
 import { H } from './ids';
 import type { FamilyId } from './eventfamily';
+import { projectMasterGovernance } from './masterdata';
 
 export type Workspace = 'sandbox' | 'live';
 
@@ -85,7 +86,18 @@ export function projectReference(events: KernelEvent[]): CustomRef {
     else if (e.type === 'REF_LOCATION_SET') l.set(e.location.id, { ...e.location, removed: e.removed });
     else if (e.type === 'REF_LANE_SET' && e.lane && typeof e.lane.id === 'string' && Array.isArray(e.lane.legs)) lanes.set(e.lane.id, { ...e.lane, removed: e.removed });
   }
-  return { clients: [...c.values()], parties: [...p.values()], locations: [...l.values()], lanes: [...lanes.values()] };
+  // approved governance merges and retirements (#727) fold in here, so every reader of the reference
+  // lists sees the canonical record and not the duplicate
+  const gov = projectMasterGovernance(events);
+  const kindOf = (domain: string, recordKind?: string) =>
+    domain === 'places' ? ('location' as const) : domain === 'parties' ? (recordKind === 'client' ? ('client' as const) : ('party' as const)) : null;
+  const merges = gov.merges.flatMap((m) => { const kind = kindOf(m.domain, m.recordKind); return kind ? [{ kind, fromId: m.fromId, toId: m.toId }] : []; });
+  const retired = [...gov.retired].flatMap((key) => {
+    const [domain, a, b] = key.split(':');
+    const kind = kindOf(domain, domain === 'parties' ? a : undefined);
+    return kind ? [{ kind, id: domain === 'parties' ? b : a }] : [];
+  });
+  return { clients: [...c.values()], parties: [...p.values()], locations: [...l.values()], lanes: [...lanes.values()], merges, retired };
 }
 /** A short, stable id from a name: "Acme Foods Pvt Ltd" -> "ACME-FOODS". Never collides with `taken`. */
 export function refId(name: string, taken: (id: string) => boolean): string {

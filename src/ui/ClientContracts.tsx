@@ -33,7 +33,8 @@ import {
   type TermKey,
 } from '@/kernel/clientcontract';
 import type { Mode } from '@/kernel/types';
-import { Btn, cx, Empty } from './bits';
+import { Btn, cx, Empty, Intro } from './bits';
+import { ShareClientReport } from './ClientReportShare';
 import { day } from './format';
 
 /** A contract date, with its year. */
@@ -165,10 +166,10 @@ export function ContractTab({ clientId }: { clientId: string }) {
   const shown = editing ? fromForm(form!) : c?.terms;
   const invalidClock = (key: TermKey) => !!(form?.[key]?.trim() && clockParts(key) && shown && termValue(shown, key) == null);
   return (
-    <div className="px-4 py-3 text-[12.5px]" aria-label="Client contract">
-      <p className="max-w-[960px] text-muted">
-        What was agreed with {CLIENT[clientId]?.short ?? clientId}. A contract’s late allowances and proof-of-delivery hours replace the standard ones for this client’s shipments everywhere; its target, penalty and payment terms feed the SLA budget, the cost of lateness and receivables. Only an admin can save or remove a contract.
-      </p>
+    <div className="px-5 py-4 text-body" aria-label="Client contract">
+      <Intro className="text-muted" more="A contract’s late allowances and proof-of-delivery hours replace the standard ones for this client’s shipments everywhere. Its target, penalty and payment terms feed the SLA budget, the cost of lateness and receivables.">
+        What was agreed with {CLIENT[clientId]?.short ?? clientId}. Only an admin can save or remove a contract.
+      </Intro>
       {sim && <p className="mt-1 text-[12px] text-amber">Practice data: the shipments are simulated, and the sample agreement is made up.</p>}
       {due60.length > 0 && (
         <div className="mt-3 max-w-[960px] rounded-[4px] border border-amber/40 bg-amber/10 px-3 py-2" aria-label="Renewal reminders">
@@ -185,7 +186,7 @@ export function ContractTab({ clientId }: { clientId: string }) {
       {msg && <div className={cx('mt-2', msg.ok ? 'text-ok' : 'text-red')}>{msg.t}</div>}
 
       <div className="mt-4 flex flex-wrap items-baseline gap-3">
-        <h2 className="text-[13px] font-semibold">Terms {editing ? 'being edited' : 'in force'}</h2>
+        <h2 className="text-section font-semibold">Terms {editing ? 'being edited' : 'in force'}</h2>
         {c && !editing && (
           <span className="text-muted">
             Saved by {k.nameOf(c.by)} on {day(c.at)}
@@ -265,7 +266,7 @@ export function ContractTab({ clientId }: { clientId: string }) {
 
       {c && !editing && <PassThrough clientId={clientId} />}
 
-      <h2 className="mt-6 text-[13px] font-semibold">Read the agreement</h2>
+      <h2 className="mt-6 text-section font-semibold">Read the agreement</h2>
       <p className="mt-1 max-w-[960px] text-muted">Paste the text. Each term is shown with the passage it came from and is checked against the text; a clause that leaves an amount open is listed as unclear and never turned into a number. Nothing is in force until an admin saves it.</p>
       <textarea className="mt-2 h-[140px] w-full max-w-[960px] rounded-[4px] border border-line bg-raise p-2 font-mono text-[16px] sm:text-[12px]" value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste the agreement text here" aria-label="Agreement text" />
       <div className="mt-2 flex flex-wrap gap-2">
@@ -318,7 +319,7 @@ export function ContractTab({ clientId }: { clientId: string }) {
       )}
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
-        <h2 className="text-[13px] font-semibold">Late-delivery penalties</h2>
+        <h2 className="text-section font-semibold">Late-delivery penalties</h2>
         <select className="h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]" value={back} onChange={(e) => setBack(Number(e.target.value))} aria-label="Quarter">
           {[0, 1, 2].map((b) => (
             <option key={b} value={b}>
@@ -433,14 +434,14 @@ export function ReviewTab({ clientId }: { clientId: string }) {
     });
   }, [k.archived, k.shipments, k.exceptions, k.contractFor, k.orders, k.loads, k.targets, k.clientInvoices, k.workspace, c, clientId, q.from, q.to]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="grid h-full min-h-0 xl:grid-cols-[minmax(0,1fr)_320px]" aria-label="Quarterly review">
+    <div className="h-full min-h-0 max-xl:overflow-y-auto xl:grid xl:grid-cols-[minmax(0,1fr)_320px] xl:grid-rows-[minmax(0,1fr)]" aria-label="Quarterly review">
       <div className="scroll-y min-h-0 bg-raise">
         <article className="mx-auto max-w-[760px] px-6 py-6">
           <ReportPreview md={md} />
         </article>
       </div>
-      <aside className="space-y-3 border-l border-line bg-panel p-4 text-[12.5px]">
-        <h2 className="text-[14px] font-semibold">Quarterly review for {CLIENT[clientId]?.short ?? clientId}</h2>
+      <aside className="min-h-0 space-y-3 border-line bg-panel px-5 py-4 text-[12.5px] max-xl:border-t xl:overflow-y-auto xl:border-l">
+        <h2 className="text-section font-semibold">Quarterly review for {CLIENT[clientId]?.short ?? clientId}</h2>
         <select className="h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]" value={back} onChange={(e) => setBack(Number(e.target.value))} aria-label="Review quarter">
           {[0, 1, 2].map((b) => (
             <option key={b} value={b}>
@@ -449,7 +450,7 @@ export function ReviewTab({ clientId }: { clientId: string }) {
             </option>
           ))}
         </select>
-        <p className="text-muted">The client’s own results against its own contract, from the same measures as the dashboard. No cost, revenue or margin is in it. Nothing is sent from here: you share the pack yourself.</p>
+        <p className="text-muted">The client’s own results against its own contract, from the same measures as the dashboard. No cost, revenue or margin is in it. Copying or creating a doc sends nothing; an admin can share the pack with the client portal below.</p>
         <div className="flex flex-wrap gap-2">
           <Btn
             kind="solid"
@@ -483,6 +484,7 @@ export function ReviewTab({ clientId }: { clientId: string }) {
             )}
           </div>
         )}
+        <ShareClientReport clientId={clientId} pack={{ quarter: q.label, from: q.from, md }} />
       </aside>
     </div>
   );

@@ -19,6 +19,9 @@ test('network design: the cheapest layout proven with HiGHS', async ({ app }) =>
   const side = nd.getByRole('table', { name: 'Layouts side by side' });
   await expect(side).toContainText(/proven cheapest|Optimum \(HiGHS\)|Today/);
   await expect(page.getByRole('table', { name: 'What each limit costs' })).toContainText('Service limit 5 points lower');
+  // shipments keep moving in the background, and the proof stays, dated, until a setting changes
+  await page.waitForTimeout(12_000);
+  await expect(ex).toContainText(/Shipments as of \d\d:\d\d/, { timeout: 100 });
   // a new limit clears the proof
   await page.getByLabel('Service limit').selectOption('0.9');
   await expect(ex).toHaveCount(0);

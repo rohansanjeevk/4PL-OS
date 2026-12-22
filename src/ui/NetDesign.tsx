@@ -3,12 +3,12 @@
 // changes nothing in the live network. Cost is internal.
 import { useProductMaster } from './usePacks';
 import { densityOf } from '@/kernel/product';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { buildProblem, FIXED_INR, search, type Layout } from '@/kernel/netdesign';
 import { Def } from './Explore';
-import { Btn, cx, Empty } from './bits';
+import { Btn, cx, Empty, PageHead } from './bits';
 import { runTask } from '@/kernel/workers';
 import { SOLVER, type NetworkOptimum } from '@/kernel/optimise';
 
@@ -24,7 +24,7 @@ export function NetDesign() {
   const [allow, setAllow] = useState<number | null>(0.05);
   const master = useProductMaster();
   const ships = useMemo(() => (k.archived.size ? [...k.archived.values(), ...k.shipments.values()] : [...k.shipments.values()]), [k.archived, k.shipments]);
-  const built = useMemo(
+  const live = useMemo(
     () =>
       buildProblem(ships, Date.now(), {
         windowD,
@@ -34,23 +34,36 @@ export function NetDesign() {
       }),
     [ships, windowD, minOnTime, allow, master],
   );
-  const res = useMemo(() => search(built.problem, 3), [built]);
-  const [pick, setPick] = useState(0);
-  // the exact optimum (#313), solved with HiGHS in a background worker when asked for
-  const [exact, setExact] = useState<NetworkOptimum | null>(null);
-  const [solving, setSolving] = useState(false);
+  // The exact optimum (#313), solved with HiGHS in a background worker when asked for. A proof is about one problem, and
+  // `live` is rebuilt at every shipment event, so the problem is held from the click until a setting changes: the
+  // proof stays on screen, and the figures beside it are the ones it was proven for (#879).
+  const settings = `${k.workspace}|${windowD}|${minOnTime}|${allow}`;
+  const [held, setHeld] = useState<{ settings: string; built: typeof live; at: number; exact: NetworkOptimum | null } | null>(null);
   const [solveErr, setSolveErr] = useState<string | null>(null);
   useEffect(() => {
-    setExact(null);
+    setHeld(null);
     setSolveErr(null);
-  }, [built]);
+  }, [settings]);
+  const hold = held?.settings === settings ? held : null;
+  const built = hold?.built ?? live;
+  const exact = hold?.exact ?? null;
+  const solving = !!hold && !hold.exact;
+  const res = useMemo(() => search(built.problem, 3), [built]);
+  const [pick, setPick] = useState(0);
+  const current = useRef<typeof live | null>(null);
+  current.current = hold?.built ?? null;
   const prove = () => {
-    setSolving(true);
+    const best = (built === live ? res : search(live.problem, 3)).best[0]?.costInr ?? null;
     setSolveErr(null);
-    runTask('optimiseNetwork', built.problem, res.best[0]?.costInr ?? null)
-      .then(setExact)
-      .catch((e) => setSolveErr(`The solver could not run here (${(e as Error).message}); the search's options stand.`))
-      .finally(() => setSolving(false));
+    setHeld({ settings, built: live, at: Date.now(), exact: null });
+    // an answer for a problem no longer held (a setting changed meanwhile) is dropped
+    runTask('optimiseNetwork', live.problem, best)
+      .then((r) => setHeld((h) => (h?.built === live ? { ...h, exact: r } : h)))
+      .catch((e) => {
+        if (current.current !== live) return;
+        setHeld(null);
+        setSolveErr(`The solver could not run here (${(e as Error).message}); the search's options stand.`);
+      });
   };
   const p = built.problem;
   const dc = OTHER_DEFINITIONS.designCost;
@@ -68,12 +81,19 @@ export function NetDesign() {
   const closed = (l: Layout) => res.current.open.filter((x) => !l.open.includes(x));
   const opened = (l: Layout) => l.open.filter((x) => !res.current.open.includes(x));
   return (
-    <div className="space-y-3 px-4 py-3 text-[12.5px]" aria-label="Network design" data-testid="netdesign">
-      {k.workspace === 'sandbox' && <div className="text-amber">Practice data: the flows and transit times behind these figures are simulated.</div>}
-      <p className="max-w-[120ch] text-muted">
-        The layout of gateways and DCs, and the route each flow takes, with the lowest yearly cost within the service and carbon limits. Costs are estimates from the sample rate catalogue and sample fixed costs, for internal use only.
-        Nothing here changes the live network: a person compares and decides.
-      </p>
+    <div className="text-body" aria-label="Network design" data-testid="netdesign">
+      <PageHead
+        title="Network design"
+        sub={
+          <>
+            <div className="max-w-[90ch]">
+              The layout of gateways and DCs, and the route each flow takes, with the lowest yearly cost within the service and carbon limits. Costs are estimates from the sample rate catalogue and sample fixed costs, for internal use only. Nothing here changes the live network: a person compares and decides.
+            </div>
+            {k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: the flows and transit times behind these figures are simulated.</div>}
+          </>
+        }
+      />
+      <div className="space-y-3 px-5 py-4">
       <div className="flex flex-wrap items-center gap-3 text-muted">
         <label className="flex items-center gap-1.5">
           Flows from
@@ -138,7 +158,9 @@ export function NetDesign() {
                       ? `The cheapest layout is ${inr(exact.exact.layout!.costInr)} a year: the search's best was ${(exact.gap * 100).toFixed(1)}% above it.`
                       : `Proven: the search's best is the cheapest layout there is (${inr(exact.exact.layout!.costInr)} a year).`
                     : (exact.exact.note ?? 'The solver stopped without an answer.')}{' '}
-                <span className="text-muted">Solved in {exact.exact.seconds.toFixed(1)} s.</span>
+                <span className="text-muted">
+                  Solved in {exact.exact.seconds.toFixed(1)} s. Shipments as of {new Date(hold!.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}; prove again to use newer ones.
+                </span>
               </p>
               {exact.relaxations.length > 0 && exact.exact.layout && (
                 <table className="tnum" aria-label="What each limit costs">
@@ -243,7 +265,7 @@ export function NetDesign() {
                         </td>
                         <td className="tnum pr-4 text-right">{r ? inr(r.costInr) : '—'}</td>
                         <td className="tnum pr-4 text-right">{r ? `${r.p50.toFixed(1)} d (${r.p10.toFixed(1)}–${r.p90.toFixed(1)})` : '—'}</td>
-                        <td className="tnum pr-4 text-right">{f.targetDays.toFixed(1)} d</td>
+                        <td className="tnum whitespace-nowrap pr-4 text-right">{f.targetDays.toFixed(1)} d</td>
                       </tr>
                     );
                   })}
@@ -265,6 +287,7 @@ export function NetDesign() {
           </ul>
         </>
       )}
+      </div>
     </div>
   );
 }

@@ -50,21 +50,21 @@ export function TeamWorkload() {
   return (
     <div data-testid="team-workload">
       {w.notes.length > 0 && (
-        <div className="space-y-1 border-b border-line bg-amberbg px-4 py-2 text-[12px]">
+        <div className="space-y-1 border-b border-line bg-amberbg px-5 py-2 text-small">
           {w.notes.map((t) => (
             <p key={t}>{t}</p>
           ))}
         </div>
       )}
-      <div className="grid grid-cols-2 border-b border-line bg-raise md:grid-cols-4">
+      <div className="stat-row border-b border-line bg-raise">
         <Stat label="Shift now" value={SHIFT_LABEL[w.shift].split(',')[0]} sub={`${now.people} ${now.people === 1 ? 'person' : 'people'} on it`} />
         <Stat label="Team queue" value={w.queue.length} sub="open with no owner" />
         <Stat label="Past the clock" value={pastClock} tone={pastClock ? 'red' : undefined} sub="owned, acknowledge or resolve" />
         <Stat label="Expected new this shift" value={spread(now.expected)} sub={w.basis === 'forecast' ? 'from the volume forecast, an estimate' : `from the last ${w.windowDays} days, an estimate`} />
       </div>
 
-      <section className="border-b border-line bg-panel px-4 py-3">
-        <h2 className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold">
+      <section className="border-b border-line bg-panel px-5 py-4">
+        <h2 className="mb-2 flex items-center gap-1.5 text-section font-semibold">
           By shift <Def name={dStaff.name} text={dStaff.definition} />
         </h2>
         <div className="overflow-x-auto">
@@ -107,8 +107,8 @@ export function TeamWorkload() {
         </p>
       </section>
 
-      <section className="border-b border-line bg-panel px-4 py-3">
-        <h2 className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold">
+      <section className="border-b border-line bg-panel px-5 py-4">
+        <h2 className="mb-2 flex items-center gap-1.5 text-section font-semibold">
           By person <Def name={dOpen.name} text={dOpen.definition} /> <Def name={dResp.name} text={dResp.definition} />
         </h2>
         <p className="mb-2 text-[12px] text-muted">Listed by shift and name, not ranked. For team leads; not shown to clients.</p>
@@ -153,8 +153,8 @@ export function TeamWorkload() {
         </div>
       </section>
 
-      <section className="bg-panel px-4 py-3" aria-label="Suggested rebalance">
-        <h2 className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold">
+      <section className="bg-panel px-5 py-4" aria-label="Suggested rebalance">
+        <h2 className="mb-2 flex items-center gap-1.5 text-section font-semibold">
           Suggested rebalance for the {SHIFT_LABEL[w.shift].split(',')[0].toLowerCase()} shift <Def name={dMove.name} text={dMove.definition} />
         </h2>
         {w.moves.length ? (

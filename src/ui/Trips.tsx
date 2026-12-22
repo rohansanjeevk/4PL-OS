@@ -9,7 +9,7 @@ import { lanesFor } from '@/kernel/lanes';
 import { runTask } from '@/kernel/workers';
 import { DEFAULT_TRIP_SETTINGS, type Trip, type TripPlan } from '@/kernel/trips';
 import type { OrderState } from '@/kernel/orders';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro, PageHead } from './bits';
 import { abs } from './format';
 import { DEFAULT_ROAD_TIMING, noEntryErrors, partsText, roadTimeSettings, sampleNoEntry, SIZE_LABEL, timingErrors, timingNote, type NoEntry, type RoadTiming, type TruckSize } from '@/kernel/roadtime';
 import { CLASS_NAMES } from '@/kernel/roads';
@@ -61,7 +61,7 @@ function TripCard({ t, n, plan, orders, clientId, onApproved }: { t: Trip; n: nu
       const loadId = await k.planLoad(orderIds, lane.id, { simulated: k.workspace === 'sandbox', autopilot: false });
       const equipment = { mode: 'road' as const, type: t.truck.type, count: 1, utilVol: t.fillCbm, utilWt: t.fillKg, label: `1 × ${t.truck.type}` };
       await k.record({ type: 'LOAD_EQUIPMENT_SET', loadId, equipment, was: 'trip plan' }, 'orders', `${loadId}:trip-eq`);
-      await k.record({ type: 'TRIP_APPROVED', loadId, origin: plan.origin, stops: t.stops.map((s) => ({ destination: s.destination, orderIds: s.orderIds })), truck: t.truck.type, km: t.km }, 'orders', `${loadId}:trip`);
+      await k.record({ type: 'TRIP_APPROVED', loadId, origin: plan.origin, stops: t.stops.map((s) => ({ destination: s.destination, orderIds: s.orderIds })), truck: t.truck.type, km: t.km, departAt: plan.settings.departAt, serviceMin: plan.settings.serviceMin }, 'orders', `${loadId}:trip`);
       setDone(loadId);
       onApproved(loadId);
     } catch (e) {
@@ -136,7 +136,7 @@ function TripCard({ t, n, plan, orders, clientId, onApproved }: { t: Trip; n: nu
       {showMap && (
         <div className="px-3 pt-2 print:hidden">
           <Suspense fallback={<div className="text-[12px] text-muted">Loading the map…</div>}>
-            <TripMap stops={[plan.origin, ...t.stops.map((s) => s.destination)]} />
+            <TripMap stops={[plan.origin, ...t.stops.map((s) => s.destination)]} leaveAt={t.leaveAt} arrive={t.stops.map((s) => s.arriveAt)} serviceMin={plan.settings.serviceMin} />
           </Suspense>
         </div>
       )}
@@ -192,14 +192,26 @@ export function TripsView() {
     }
   };
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="Trip planning">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-[14px] font-semibold">Trips</h2>
-        {k.workspace === 'sandbox' && <span className="text-[12px] text-amber">Practice data: these orders are simulated.</span>}
-      </div>
-      <p className="mt-1 max-w-[980px] text-muted">
-        Which of a client’s open road orders leaving one site on a day share a truck, in what stop order, and on which truck. Trips are priced at the sample truck rates per km to the last stop (the empty run home is not priced), with {service} minutes at each stop. Arrival times are estimates from the km on each class of road, rest stops, the night rest if set, and the waits for city no-entry hours (below). A stop is late when the truck reaches it after its orders are needed. Nothing is booked until a person approves a trip, which makes it a load. Road km come from the road network shipped with the app (main roads from OpenStreetMap) where both ends are within 25 km of one; otherwise they are the straight line × 1.3, and the plan says which.
-      </p>
+    <div className="scroll-y h-full text-body" aria-label="Trip planning">
+      <PageHead
+        title="Plan truck trips"
+        sub={
+          <>
+            <Intro
+              className=""
+              more={
+                <>
+                  Trips are priced at the sample truck rates per km to the last stop (the empty run home is not priced), with {service} minutes at each stop. Arrival times come from the km on each class of road, rest stops, the night rest if set, and the waits for city no-entry hours (below). A stop is late when the truck reaches it after its orders are needed. Road km come from the road network shipped with the app (main roads from OpenStreetMap) where both ends are within 25 km of one; otherwise they are the straight line × 1.3, and the plan says which.
+                </>
+              }
+            >
+              Which of a client’s open road orders share a truck, in what stop order. Prices use sample rates and arrival times are estimates. Nothing is booked until a person approves a trip, which makes it a load.
+            </Intro>
+            {k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: these orders are simulated.</div>}
+          </>
+        }
+      />
+      <div className="px-5 pb-6 pt-1">
       {!sites.length ? (
         <p className="mt-3 text-muted">No open orders can go by road from their site. Orders on a lane with only road legs show here.</p>
       ) : (
@@ -276,6 +288,7 @@ export function TripsView() {
           ))}
         </div>
       )}
+      </div>
     </div>
   );
 }

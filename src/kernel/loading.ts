@@ -51,6 +51,16 @@ export const PACKAGING: Record<string, Pack> = {
   'VEL-BRK-01': { kind: 'crate', l: 1.2, w: 1.0, h: 0.8, maxStack: 3 },
   'VEL-ALT-12': { kind: 'pallet', l: 1.2, w: 1.0, h: 0.9, maxStack: 3 },
   'VEL-CLU-06': { kind: 'pallet', l: 1.2, w: 1.0, h: 0.7, maxStack: 3 },
+  // the practice shipper's plants (#494, practiceshipper.ts)
+  'HAL-CP-15': { kind: 'crate', l: 1.1, w: 0.6, h: 0.7, maxStack: 2 },
+  'HAL-CP-30': { kind: 'crate', l: 1.4, w: 0.8, h: 0.9, maxStack: 2 },
+  'HAL-SP-KIT': { kind: 'carton', l: 0.6, w: 0.4, h: 0.4, maxStack: 6 },
+  'HAL-MT-11': { kind: 'crate', l: 0.9, w: 0.6, h: 0.6, maxStack: 2 },
+  'HAL-MT-22': { kind: 'crate', l: 1.1, w: 0.7, h: 0.7, maxStack: 2 },
+  'HAL-VFD-22': { kind: 'carton', l: 0.7, w: 0.5, h: 0.9, maxStack: 3 },
+  'HAL-SUB-5': { kind: 'carton', l: 1.3, w: 0.25, h: 0.25, maxStack: 8 },
+  'HAL-SUB-7': { kind: 'carton', l: 1.5, w: 0.3, h: 0.3, maxStack: 8 },
+  'HAL-PNL-01': { kind: 'carton', l: 0.6, w: 0.3, h: 0.8, maxStack: 4 },
 };
 /** Taken for a SKU with no package on file: a standard pallet, double-stacked. */
 export const DEFAULT_PACK: Pack = { kind: 'pallet', l: 1.2, w: 0.8, h: 1.2, maxStack: 2 };

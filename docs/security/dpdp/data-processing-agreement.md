@@ -165,7 +165,8 @@ Summarised from `docs/security/overview.md`:
 5. Append-only event log with tamper evidence; a log of AI calls without prompt content.
 6. 30-day change history with tested restore.
 7. Monitoring of service health every 30 minutes.
-8. Changes through reviewed pull requests with automated tests; [security scans – being added].
+8. Changes through pull requests with automated tests, secret/dependency/CodeQL scans in CI, and an enforced
+   content security policy on the hosted site. [Scans are not required checks yet.]
 9. Incident response plan with notice to the Customer under clause 7.
 10. [Annual independent penetration test – to be arranged.]
 
@@ -175,6 +176,6 @@ Summarised from `docs/security/overview.md`:
 |---|---|---|
 | Supabase | Database, sign-in, file storage, server functions | [India, Mumbai – to confirm] |
 | Cloudflare | Hosting the application and the AI proxy | [Global edge – to confirm] |
-| Anthropic | AI features (Claude API) | [United States – to confirm] |
+| Anthropic | AI features (Claude API) | [Outside India: inference global by default, data at rest US only, per Anthropic's public pages read 2026-12-20 – lawyer/owner to confirm against the account's terms] |
 
 Full list and change log: `docs/security/subprocessors.md`.

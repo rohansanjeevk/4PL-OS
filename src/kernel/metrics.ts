@@ -6,7 +6,7 @@
 import type { ExceptionState, Mode, ShipmentState } from './types';
 import { conv, type InvoiceState, type LegContract } from './audit';
 import type { LoadState, OrderState } from './orders';
-import { CLIENT, LOC, MODE_LABEL, PARTY } from './ref';
+import { CLIENT, LOC, MODE_LABEL, PARTY, canonicalRef } from './ref';
 import { CHECK_DEFINITION } from './decisioncheck';
 import { WEATHER_KINDS, WEATHER_KIND_LABEL, WEATHER_LEVELS, WEATHER_PORT_H, WEATHER_ROAD_SHARE } from './weather';
 import { MODE_SLA } from './sla';
@@ -114,7 +114,7 @@ export function buildRows(
       tkm: co2.tkm,
       exceptions: exc.get(s.id) ?? 0,
       mode,
-      carrier: main?.partyId ?? '',
+      carrier: main ? canonicalRef('party', main.partyId) : '', // merged duplicates group under the canonical carrier (#727)
       deliveredAt: s.actualDelivery,
     });
   }
@@ -270,6 +270,22 @@ export const MEASURES: Measure[] = [
     format: (v) => `₹${v.toFixed(v < 10 ? 2 : v < 100 ? 1 : 0)}`,
   },
   {
+    id: 'costPerShipment',
+    internal: true,
+    name: 'Cost per shipment',
+    short: 'Cost / shipment',
+    unit: 'INR per shipment',
+    kind: 'ratio',
+    better: 'low',
+    definition: 'Freight cost divided by the number of delivered shipments with an applicable rate (#800). Shipments with no rate are left out of both, and the count shows how many were priced. It moves with the mix of modes and distances, so a change is tested shipment by shipment.',
+    calc: (r) => {
+      const p = r.filter((x) => x.costInr != null);
+      return { value: p.length ? p.reduce((a, x) => a + x.costInr!, 0) / p.length : null, n: p.length };
+    },
+    testOn: (r) => r.costInr,
+    format: inr,
+  },
+  {
     id: 'revenue',
     internal: true,
     name: 'Revenue',
@@ -384,7 +400,7 @@ export function predictionRows(items: { s: ShipmentState; missH: number }[]): Ro
     tkm: 0,
     exceptions: 0,
     mode: primaryMode(s),
-    carrier: s.legs[0]?.partyId ?? '',
+    carrier: s.legs[0] ? canonicalRef('party', s.legs[0].partyId) : '',
     deliveredAt: s.actualDelivery ?? 0,
     etaMissH: missH,
   }));
@@ -406,6 +422,54 @@ export const ETA_MISS: Measure = {
   format: (v) => `${v >= 48 ? `${(v / 24).toFixed(1)} d` : `${v.toFixed(v < 10 ? 1 : 0)} h`}`,
 };
 
+// ---------- the ML bench: how good a risk ranking was (#936) ----------
+/** Rows for scoring a way of ranking risk: the shipments it put at the top, each late or not by the on-time rule. Only RISK_FOUND reads them. */
+export const riskRows = (items: { s: ShipmentState; late: boolean }[]): Row[] => predictionRows(items.map(({ s }) => ({ s, missH: 0 }))).map((r, i) => ({ ...r, onTime: !items[i].late }));
+export const RISK_FOUND: Measure = {
+  id: 'riskFound',
+  name: 'Late among those ranked riskiest',
+  short: 'Late among riskiest',
+  unit: '%',
+  kind: 'rate',
+  better: 'high',
+  definition: 'Of the fifth of shipments a method ranked most likely to be late, the share that were late, on shipments it had not learned from. Late follows the on-time rule; a shipment past its limit and still not delivered counts as late. The range is a 95% Wilson interval. Two methods are compared on the same shipments, and one is called better only when chance alone would rarely produce the difference.',
+  calc: (r) => {
+    const k = r.filter((x) => !x.onTime).length;
+    const [lo, hi] = wilson(k, r.length);
+    return { value: r.length ? k / r.length : null, n: r.length, lo, hi };
+  },
+  format: (v) => `${Math.round(v * 100)}%`,
+};
+/** Rows for scoring a way of finding unusual invoices (#939): the ones it put at the top, each with whether something was found. Only INVOICE_FOUND reads them. */
+export const invoiceRows = (found: boolean[]): Row[] => found.map((f, i) => ({ id: `inv${i}`, onTime: !f }) as Row);
+export const INVOICE_FOUND: Measure = {
+  ...RISK_FOUND,
+  id: 'invoiceFound',
+  name: 'Invoices with something found, among the most unusual',
+  short: 'Found among most unusual',
+  definition: 'Of the fifth of carrier invoices a method ranked most unusual, the share where the freight audit found an overbilled, unexpected or duplicate line that nobody has accepted, or a person disputed the invoice. The method never sees what the audit found. The range is a 95% Wilson interval. Two methods are compared on the same invoices, and one is called better only when chance alone would rarely produce the difference.',
+};
+/** Rows for scoring a volume forecast (#938): one per past date it was made from, with its average miss in shipments a week. Only VOLUME_MISS reads them. */
+export const volumeRows = (misses: number[]): Row[] => misses.map((m, i) => ({ id: `made${i}`, etaMissH: m }) as Row);
+export const VOLUME_MISS: Measure = {
+  id: 'volumeMiss',
+  name: 'Average miss of a volume forecast',
+  short: 'Average miss',
+  unit: 'shipments a week',
+  kind: 'ratio',
+  better: 'low',
+  definition: 'The forecast is made again from each of up to 12 past dates, seeing only the weeks before it, for the same 4 weeks ahead as today’s. The miss is how far each week was from its forecast, either way, averaged over the 4 weeks and then over the dates. The range is a 95% interval over the dates. Two ways of forecasting are compared on the same dates by a rank test; the dates overlap, so a small difference should not be read into.',
+  testOn: (r) => r.etaMissH ?? null,
+  calc: (r) => {
+    const xs = r.map((x) => x.etaMissH).filter((v): v is number => v != null);
+    if (!xs.length) return { value: null, n: 0 };
+    const m = xs.reduce((a, b) => a + b, 0) / xs.length;
+    const half = xs.length > 1 ? 1.96 * Math.sqrt(xs.reduce((a, b) => a + (b - m) ** 2, 0) / (xs.length - 1) / xs.length) : 0;
+    return { value: m, n: xs.length, lo: Math.max(0, m - half), hi: m + half };
+  },
+  format: (v) => v.toFixed(1),
+};
+
 // ---------- delay one leg added, for learning a disruption kind's delay (#464) ----------
 // Not in the catalogue above either: it is a property of one completed leg, not of a delivered shipment. The
 // learned disruption delay (kernel/learndisruption.ts) compares legs a disruption was recorded on with similar
@@ -424,7 +488,7 @@ export function legDelayRows(items: { s: ShipmentState; addedH: number }[]): Row
     tkm: 0,
     exceptions: 0,
     mode: primaryMode(s),
-    carrier: s.legs[0]?.partyId ?? '',
+    carrier: s.legs[0] ? canonicalRef('party', s.legs[0].partyId) : '',
     deliveredAt: s.actualDelivery ?? 0,
     legAddedH: addedH,
   }));
@@ -448,6 +512,11 @@ export const LEG_ADDED_DELAY: Measure = {
 
 /** Figures shown on the dashboard that are not computed per group of shipments. Same rule: one definition. */
 export const OTHER_DEFINITIONS: Record<string, { name: string; definition: string }> = {
+  longBaseline: { name: 'Long-horizon baseline volume (estimate)', definition: 'Shipments a month per client and lane family (main mode, and domestic, import, export or cross-trade against India) carried 24 to 36 months forward (kernel/longplan.ts). The level is the mean of the last complete months with shipments, up to six, with an 80% range from their spread (this month to date scaled to a month when none is complete). The yearly trend comes from the demand plan against the same months a year before in its sales history (per day, the median over series-months of the client, or of all series), else a log-linear fit to at least six months of shipments, else 0% with the admin-set spread. Low, middle and high grow at the low, middle and high trend. An estimate: measured history is shown beside it and never added to it.' },
+  longNewBusiness: { name: 'New business, weighted (estimate)', definition: 'For each client in the lifecycle pipeline before run (design, proposal, contract, implementation), the shipments a month the team recorded for it, from its first month and ramping up evenly over its ramp-up months, times the admin-set chance of its stage. A pipeline client with no recorded volume adds nothing and is listed. The range is the recorded low and high times the same chance.' },
+  longLost: { name: 'Lost business at renewal (estimate)', definition: 'For each contracted client whose renewal falls inside the horizon and that is in renewal or whose lifecycle health is below the admin-set threshold: its baseline volume from the renewal month on, times the admin-set chance of losing it.' },
+  longCapacityGap: { name: 'Capacity gap (estimate)', definition: 'For sites, fleet and docks: the net plan (baseline plus weighted new business less lost business) times the share of shipments that use the resource, less the capacity held (docks: doors × slots a day × working days from each dock setup; sites and fleet: recorded shipments a month) plus planned investments from the month they come into service. Short when the middle need is above the middle held, at risk when the high need is above the low held. With nothing held on record the gap is not judged. Quarters show the busiest month.' },
+  longInvestment: { name: 'Capacity investment cost (estimate, internal)', definition: 'The recorded cost to put a site, fleet or automation investment into service, as low, middle and high in INR with its assumption, counted in the quarter it comes into service. A network design candidate carries the sample yearly fixed cost of the facility it opens. Internal: never shown to a client, never added to measured spend.' },
   recoveryRate: { name: 'Recovered against freight spend', definition: 'Recoveries realised in the period (a credit note received, a deduction from a later payment run, or a refund, with its reference; kernel/recovery.ts) in INR at the rate on the day each came back, as a share of approved carrier spend in the same period (invoices approved or exported, by approval date, at their approved amount). Asked, acknowledged and agreed amounts do not count. The range is a 95% bootstrap interval over the realised recoveries (2,000 resamples, spend held fixed). Prevention is never added.' },
   recoveryRealised: { name: 'Cases realised', definition: 'Of the recovery cases closed in the period (realised, rejected or written off), the share realised. The range is a 95% Wilson interval. Asked against realised compares the amounts asked on the realised cases with what came back; its range is a 95% bootstrap interval over those cases.' },
   recoveryTime: { name: 'Time to realise', definition: 'Days from raising a recovery case to the money coming back, for cases realised in the period: the median with its distribution-free range (none under 6 cases).' },
@@ -459,10 +528,15 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   knowHowExperienced: { name: 'Experienced colleague', definition: 'Someone with at least 10 resolved cases whose share of good outcomes has a 95% Wilson range starting at 70% or more, and who has not opted out of being used as an example. Comparisons by kind of case set experienced colleagues against everyone else, with case counts; under 5 cases a group is called too small to compare.' },
   knowHowDraft: { name: 'Playbook draft from experience', definition: 'For each kind of case, the steps taken before the first resolution (playbook ticks, notes, hand-offs, escalations, recovery moves, client notices; acknowledging is left out), in the order first taken, are grouped. The commonest group among experienced colleagues\u2019 good cases becomes a draft once at least 5 such cases share it, with each step\u2019s median time from opening and a closing step with their commonest resolution. The share of good outcomes among every case with the same steps is shown with its range. A draft is a suggestion: only a reviewer\u2019s PLAYBOOK_DRAFT_PUBLISHED puts it in the team\u2019s playbook. Built on simulated practice history in the sandbox.' },
   prospectRecoverable: { name: 'Recoverable on the contract (prospect audit)', definition: 'In the free invoice audit of a prospect\u2019s own files (kernel/prospect.ts), the sum over invoice lines of what was billed above what the contract supports: the amount over the rate card on a line billed above it (outside the freight audit\u2019s tolerance), the whole line where it was billed twice (an invoice number already received, the same line twice on one invoice, or a line already billed on an earlier invoice) or has no basis in the rate card, the GST billed above 5, 12 or 18% of the freight or by a carrier under reverse charge, and an invoice total above its lines. In INR at the app\u2019s exchange rates. The part that holds only if the rate sheet lists every charge the contract allows is shown on its own. Invoices that look like another under a new number are listed as worth asking about and never added. Lines the audit could not check are listed with the reason and not counted either way.' },
+  parcelChargeable: { name: 'Parcel chargeable weight', definition: 'For a parcel on a parcel service (kernel/parcel.ts): per piece the larger of its actual weight and its volumetric weight (length × width × height in cm ÷ the service\u2019s divisor in cm³ per kg), summed over the pieces and rounded up to the service\u2019s weight step. Sizes come from what was typed, the product master\u2019s package, or the order line\u2019s weight and volume, and each piece says which.' },
+  parcelPrice: { name: 'Parcel price', definition: 'The price on the published rate sheet version: the zone from the destination and origin pincode prefixes (the longest matching prefix), the first weight slab that holds the chargeable weight (beyond the last slab, its extra steps), fuel as a percentage of that freight, and COD as a percentage of the cash collected with a minimum. Excludes GST. A sample sheet is made up and says so.' },
+  parcelOnTime: { name: 'Parcel service on time', definition: 'Of a service\u2019s parcels with a delivery recorded (typed or imported), the share delivered by the end of the day, India time, the zone\u2019s promised days after booking. Calendar days; holidays are not taken out. The range is a 95% Wilson interval; none is shown with no delivered parcels.' },
+  parcelOverbilled: { name: 'Parcel invoice above the sheet', definition: 'For each parcel invoice line matched to a parcel of ours: billed freight, fuel and COD less what the sheet version the parcel was booked on gives for our zone and our chargeable weight, when above ₹1. Called a zone error when the billed zone differs from ours, else a weight error when the billed weight is above our chargeable weight, else a price above the slab.' },
   prospectLineFindings: { name: 'Lines with a finding (prospect audit)', definition: 'Invoice lines with at least one finding, as a share of the lines checked against the contract; lines that could not be checked are left out. The range is a 95% Wilson interval.' },
   sharedLoadSaving: { name: 'Shared load saving', definition: 'For open orders of two or more clients on one route, ready within 7 days of each other, on a lane that serves every one of them: the cost of moving them as one load (the load planner\u2019s best-ranked quote for each leg, internal) is split between the clients by the rule an admin chose, by weight, by volume or by pallet space (one pallet per 1.6 cbm, rounded up per order). A client\u2019s saving is the cost of its own orders as one load of their own, less its share. A pool is offered only when every client saves and nobody misses a required date. CO2e saved is an estimate: a truck or container emits about the same full or not, so a client saves its own units\u2019 trips less its share of the shared units\u2019 trips. A client is shown only its own share and its saving as a percentage and in CO2e, never a cost or another client. No range: these are quotes, not measurements.' },
   hexHeat: { name: 'Hexagon heatmap (Lanes map)', definition: 'Things counted per H3 hexagon at resolution 3 (about 140 km across). Shipments now: tracked shipments not yet delivered, each placed where it is at the workspace clock, from its milestone times as on the globe (actual, else the carrier’s estimate, else the plan shifted by the carried delay), or where it starts when it has not. Open exceptions: open and acknowledged exceptions, each placed where its shipment is. Colours are five even steps from the emptiest cell shown to the fullest. A count, not a rate: a busy port is bright because more passes through it. Road legs are drawn as straight lines between their ends, so a shipment on a road leg is placed on that line, not on the road.' },
   roadTransitTime: { name: 'Road transit time (estimate)', definition: 'For a truck leg (kernel/roadtime.ts): driving is the km on each class of road on the routed route (motorway, trunk, primary, secondary, and km off the main roads, including the stretch from each place to the nearest junction) divided by a truck speed for that class, set by an admin or, until then, the stated defaults (50, 42, 32 and 25 km/h, and 25 km/h off the main roads: assumptions). A rest stop (30 minutes unless set) follows every 4 hours of driving unless set; a delivery stop counts as a break. With the night rest on, no driving between its hours (India time). A truck reaching a city during a no-entry window for its size (from its payload: light up to 3.5 t, medium up to 10 t, heavy above) waits at the edge until the window ends; the windows are entered by the team with a source and the day checked, not presented as current law. Driving, stops and rest, and waiting are shown apart. An estimate, not a measured time.' },
+  replanGain: { name: 'Re-planning gain (estimate)', definition: 'For an approved truck trip still being planned (no tender out, departure to come), the trips as approved are timed and priced again on the facts as they stand (orders cancelled left out; orders for the same site, client and day added since the approval each on a truck of their own), and the trip planner plans the same orders afresh, both on the same road km, road speeds, rests, no-entry hours, minutes a stop and sample truck rates as Orders → Trips. The gain is the approved plan less the new one: late stops (a stop is late when the truck reaches it after the earliest time its orders are needed), trucks, road km and cost (the truck rate per km to the last stop, at least its minimum; the empty run home not priced). A weather warning on a place makes driving to or from it slower by the share assumed for its kind and level (the delay assumed from a weather warning). A change is proposed only when the late stops fall by at least the admin-set number, or, with no more late stops and no higher cost, trucks, km or cost fall by at least theirs (1 late stop, 1 truck, 25 km and ₹2,000 until an admin sets them: assumptions). Estimates from one plan against another, not measurements, so no range; internal.' },
   shouldCost: { name: 'Should-cost a trip (estimate)', definition: 'What one loaded truck trip on a lane ought to cost, from its inputs (kernel/shouldcost.ts): fuel (road km ÷ the truck’s km per litre × the diesel price, the same weekly price the fuel clauses use, or a place’s own price), tolls entered for the lane and truck, the driver’s wage and allowance for the days on the road, maintenance and tyres a km, a share of that running cost for the empty return, and the transporter’s margin. Road km is straight-line distance × a road factor. Every input is a stated default an admin can change. With any input missing there is no total. The gap is the contracted rate or bid less the estimate, as a share of the estimate, with the largest part of the estimate named. An estimate: shown beside contracted rates, never added to them, and internal.' },
   kpiTree: { name: 'KPI tree', definition: 'The on-time rate, exceptions per shipment, cost per kg (internal) and emission intensity (an estimate) for the period, each broken down by mode and then by carrier or lane; the on-time rate also by journey stage (median hours over plan), and cost per kg also by approved spend per charge type. Every value is the catalogue’s own and every verdict comes from the same test against the period before. The client-safe version leaves out cost and charges.' },
   containerFreeTime: { name: 'Demurrage and detention', definition: 'Started 24-hour periods from discharge to gate-out and gate-out to empty return on import, or receipt to loading and empty release to receipt on export. Skip excluded port dates, then deduct free days and price each band per box. The clocks, forecasts and invoice checks use the same card version and calculation in freetime.ts.' },
@@ -470,8 +544,20 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   yardTwin: { name: 'Yard and gate twin', definition: "A simulation of one day of trucks at a site's gate, yard and doors, minute by minute. Doors, slot length, receiving hours and free time are the site's dock setup; yard spots, gate lanes, check-in minutes, yard movers and minutes per move are the site's own where entered, typical figures otherwise (two spots a door, one lane at 5 minutes, one mover at 6 minutes). A peak day books the busiest of the last 30 days plus a quarter (9 in 10 slots where nothing is recorded), spread evenly over the slots, one truck per door and slot; trucks beyond the slots are counted as not booked. Each truck arrives at its slot plus an offset, and stays on the door for a time, drawn from the site's gate times of the last 90 days where there are at least 30, typical figures otherwise. A truck checks in only when a door or a yard spot is free, so a full yard queues trucks at the gate. Waiting is gate arrival to start on the door; detention is time on site beyond the free time, summed in hours; door use is the share of door time in receiving hours spent handling. Each figure is the middle of 30 runs with the 10% to 90% range across them. Simulated, never measured, and never added to the measured waiting and detention." },
   peerRank: { name: 'Percentile among peers', definition: 'Where a lane, carrier or client stands among like-for-like peers on a measure: the share of the others it does better than (ties count half), from 0, the worst, to 100, the best. Lanes are compared with lanes of the same mode and trade (with the lanes of the same mode when fewer than 3 share the trade), carriers with carriers in the same mode, a carrier on a lane with the other carriers on that lane, clients with all clients. A group needs 3 or more. The range is the 10th to 90th of the percentiles found over 200 sets of values each peer could plausibly have had: for a rate drawn from its successes and failures, so 2 of 2 on time is not a certain 100%; for a median or ratio by drawing its shipments again with replacement.' },
   freightSpend: { name: 'Freight spend', definition: 'What was approved on carrier invoices (approved or exported), in INR at the app’s exchange rates. Each invoice’s approved amount is split over its lines in proportion to what they billed, so the parts add up to the approved amounts. Lines go by carrier, charge type, month of the invoice date, and lane and mode from the shipment the line matched. Internal.' },
+  freightActual: { name: 'Freight actual', definition: 'Approved carrier invoices (approved or exported), as matched to the legs they bill, counted in the month the leg was delivered, in INR at the app\u2019s exchange rates. Measured. Never added to the accrued or forecast figures. Internal for a 4PL team.' },
+  freightAccrued: { name: 'Freight accrued', definition: 'The contract cost (the rate card in force) of legs delivered in the month that are not yet on an approved invoice. An estimate: the rate card\u2019s price, not a bill. Shown beside the actual, never added to it.' },
+  freightForecast: { name: 'Freight forecast to year end', definition: 'The months left in the financial year (April to March) at the run rate of the last three complete months\u2019 contract cost of delivered legs, with a range from the 10th to the 90th percentile of the last six months\u2019 cost times the months left. An estimate, assuming the coming months move like the last six; no forecast with fewer than three months of history.' },
+  budgetVariance: { name: 'Variance against budget', definition: 'For one month and scope: approved invoices on fully invoiced shipments less the budget. With budgeted shipments it splits into volume (actual less budget shipments, at the budget\u2019s average cost per shipment), mix (each lane\u2019s actual shipments at its budget cost per shipment, less the same shipments at the budget average) and rate (each lane\u2019s actual cost less its shipments at the budget cost per shipment), which add up to the total exactly. A lane with no budget is costed at the budget average. A month not yet invoiced has no variance; its accruals are shown beside it.' },
+  planRevenue: { name: 'Revenue in the plan', definition: 'For a period, client and lane family of the plan in money (#716): the plan\u2019s units (outbound: the consensus demand less what the supply plan cannot meet after the chosen options; inbound: the site\u2019s required inbound shared by outbound share) \u00f7 units per shipment \u00d7 the client\u2019s average revenue per shipment over its priced delivered shipments in the last 180 days. An estimate, with the plan\u2019s range. Internal only.' },
+  planCost: { name: 'Cost in the plan', definition: 'Freight (the same shipments \u00d7 the client\u2019s average contract cost per shipment), activity (\u00d7 its average cost-to-serve activity estimate per shipment), the estimated cost of each chosen supply gap option, and holding the adopted target stock (units \u00d7 unit value \u00d7 holding rate a year, for the period\u2019s share of the year). All estimates, so they are added together; never added to measured spend. Internal only.' },
+  planMargin: { name: 'Margin in the plan', definition: 'Revenue in the plan less cost in the plan, every part an estimate. Its range follows the plan\u2019s units at the margin per shipment, less the chosen options\u2019 range. Revenue, cost and margin never appear in anything a client sees.' },
+  planBudgetVariance: { name: 'Plan against freight budget', definition: 'For one month: freight in the plan less the freight budget (#496) \u2014 the book\u2019s line for the month, or failing that the sum of its client lines. With budget shipments it splits into volume (plan less budget shipments at the budget\u2019s average cost per shipment), mix (each client\u2019s plan shipments at its budget cost per shipment less the same at the budget average) and rate (each client\u2019s plan freight less its shipments at its budget cost per shipment), the arithmetic of the freight budget\u2019s variance, so the three add up to the total exactly. A client with no budget line is costed at the budget average. The plan is an estimate; last year\u2019s measured actual is shown beside it, never added.' },
   ownIndex: { name: 'Own market index', definition: 'Prices on our own lanes from three series kept apart and never added together: tender bids (each carrier\u2019s current bid on a lane tender, per unit), load tenders a carrier accepted (divided by the load\u2019s containers or trucks, or for air its chargeable weight) and invoices paid (the base freight line of approved carrier invoices, scaled as approved, divided by the leg\u2019s units or, for air, the shipment\u2019s weight; fuel and extras left out). Grouped by series, lane, unit (20ft container, 40ft container, kg, or a trip by truck type) and ISO week, in INR at the app\u2019s exchange rates. Each cell shows the median with its range (the median\u2019s range from 6 prices; below that the lowest to highest) and the count of prices and carriers. A cell with fewer than 3 prices or from fewer than 2 carriers is too few prices and is never used for a comparison. Compared with rate cards through the market benchmark, the newest usable week per lane and unit. Live prices only in the live workspace. Internal.' },
   spendLeakage: { name: 'Leakage', definition: 'The part of freight spend with no contract basis: approved lines for charges not on the rate card, and the amount above the contract on lines billed over it that a person accepted. It is part of spend, not added to it.' },
+  categorySpend: { name: 'Spend by category', definition: 'Approved carrier spend (the freight spend definition) grouped into sourcing categories: base freight and fuel by mode, port and terminal charges, demurrage and detention, road extras, warehousing, tax passed through, and other or not matched. The categories add up to approved spend exactly. Internal.' },
+  kraljicRisk: { name: 'Supply risk (Kraljic)', definition: 'A category’s supply risk from 0 to 1. Derived from the facts: half the weight on the largest carrier’s share of the category, three tenths on how few carriers serve it (five or more counts as plenty), two tenths on leakage (a third of the category leaking is the worst case). A person may override it with a reason; the override, author and reason stay on the record and the derived figure stays beside it. High spend is at or above the median category; high risk is 0.5 or more. The quadrant sets the strategy: strategic, leverage, bottleneck or routine.' },
+  negotiatedSaving: { name: 'Negotiated saving', definition: 'For an awarded tender lane: the baseline rate less the awarded rate, times units per shipment, the awarded share of the monthly volume and twelve months, in INR. The baseline is the winning carrier’s previous rate card on the lane where one exists; where none does, it is the average of the bids received and the row says so. A rate agreement, not money yet saved.' },
+  realisedSaving: { name: 'Realised saving', definition: 'From approved invoices: base-freight spend per shipment on an awarded lane before the award, less base-freight spend per shipment after it, times the shipments invoiced after the award. Shipment mix can move it, so it is read beside the negotiated saving, never instead of it. Recoveries (money asked back after overbilling) are a different figure and are never added to savings.' },
   marketIndex: { name: 'Market rate', definition: "A market figure with its source and the date it is for: road truckload per trip by truck type or per tonne, air per kg, ocean per 20ft or 40ft container, typed in or imported from a spreadsheet. Every dated figure is kept, per source and lane; the latest is current. A figure older than the admin's limit (30 days unless changed) is out of date: shown, marked, and not used for the flag. Nothing is fetched until a licensed feed exists. Internal: never shown to a client." },
   marketGap: { name: 'Gap to market', definition: "(contract rate − market figure) ÷ market figure, both in the figure's currency at finance's rates, like for like: the same lane, mode and basis, and the same box or truck type. A road card with one rate for any truck is compared with a figure for one truck type and says so. A figure per tonne set against a trip rate uses the trip rate over a full load of the truck, an estimate that states the load. In a tender the bid's rate is used; in freight audit the billed base freight against the figure on the invoice date times the units, noted only as context and never a dispute reason." },
   marketTrend: { name: 'Rate at today’s market (estimate)', definition: "A trend index (a number against a base period) applied to a contract rate: the rate × the index's latest figure ÷ its figure on or before the day the card started. An estimate that assumes the rate moves with the index; it is shown beside the contract, never added to it, and never used for the flag. No estimate when the index has no figure on or before the card started." },
@@ -481,6 +567,20 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   dataQuality: { name: 'Data quality score', definition: "How far figures can be trusted, per carrier, message source and client, over the last 28 days. Five checks, each counted against the chances it had to go wrong: a step never reported though a later step was; an actual time recorded more than 6 hours after it happened; a step's actual time earlier than the step before it; an open shipment's step more than 48 hours past plan with no actual time and no estimate in the last 24 hours; and two different actual times for one step. Score = 100 × (1 − problems ÷ chances); under 80 is poor. Each check is a share with a 95% Wilson range. A set of shipments warns when more than 30% of them have a main carrier scoring under 80." },
   whatChanged: { name: 'What changed this week', definition: "Each measure that can be tested (on time, median delivery against plan, exceptions per shipment, cost per kg, emission intensity) for the whole book, each client, lane, carrier, mode, origin, destination and each carrier on each lane, comparing shipments delivered in the last 7 days with the 28 days before. A finding needs 8 shipments on each side, a real change by the same test as everywhere else, and must also pass a false discovery control (Benjamini-Hochberg at 10%), since hundreds of slices are tested at once. Ranked by shipments in the slice times the size of the change. A wider finding whose change disappears once a narrower finding's shipments are taken out is shown as explained by it." },
   labourNeed: { name: 'People needed per shift', definition: "For each shift of the next 14 days at a site: the day's work at each step (receive, put away, pick, pack, load), as the warehouse twin counts it, scaled each week by the volume forecast for lanes ending at the site (with the forecast's 10% to 90% range) and each day by that weekday's share of recent arrivals at the site (even with under 50 arrivals), split over the site's shifts by their hours, divided by the shift's minutes at 85% of the time on task and rounded up. Planned is the site's roster or the people entered for that day and shift. Short means planned is below the middle; sure to be short means below the low end. With no forecast for the site's lanes there is no range. An estimate." },
+  demandForecast: { name: 'Statistical demand forecast', definition: 'Per SKU, customer and site, by week (Monday to Sunday, UTC) or calendar month, from imported sales rows (a row counts in the period of its date; order lines in the OS count only for a SKU, customer and site with no imported history, as the order\u2019s client, origin and required date). Four methods: the recent average (last 13 weeks or 3 months), seasonal naive (the same period a season before), exponential smoothing (level, trend damped or not and, given a season plus a quarter of one, an additive season; weights with the smallest one-step squared error over a fixed grid) and Croston with the Syntetos-Boylan correction for series with a quarter or more of periods without demand. The last 13 weeks or 6 months are held out, every method that can be fitted forecasts them, and the smallest mean absolute error wins, refitted on the whole series (the simpler method on a tie; under the holdout plus 8 periods the recent average, said so). The range is the 10th to 90th percentile of the chosen method\u2019s own errors at each horizon from every earlier point of the series (one-period errors widened by the square root of the horizon where under 5), so an 80% range, never below zero; the weights are fitted on the whole series, so it is a little narrow. Under 8 periods: no forecast. An estimate.' },
+  demandConsensus: { name: 'Consensus demand plan', definition: 'For a planning cycle (the calendar month of the forecast\u2019s first period) and grain: the statistical forecast of the latest recorded run, with any override a person recorded (a new figure, a reason, the team it came from, and who) in its place; an override moves the range with it. Draft until someone finalises it; the final plan is recorded as it stood and is not changed afterwards. Feeds the labour plan (next week at a site against its average week over the last 8, ranges added series by series) and is shown beside the lane volume forecast. An estimate.' },
+  evoGroupArrival: { name: 'Arrival error by group', definition: 'Mean difference in hours, either way, between predicted and actual delivery, for the same held-out deliveries with the live version and with the proposed one, by mode, lane and client tier. A group gains or loses only when the 99% bootstrap range of the paired difference (1,000 resamples) does not include zero; 99% because many groups are looked at together. Nothing is said about a group with fewer than 30 deliveries.' },
+  evoShadow: { name: 'Shadow run', definition: 'A version that passed the held-out test, and has not failed the final one, is asked once about each shipment under way, before its planned arrival, and so is the live version, at the same moment and with the same facts. Neither answer is used. The mean difference in hours, either way, is compared on the same deliveries. A shipment counts from a week after its planned arrival, not on delivery, so the early ones do not decide; a difference is called only from 30 deliveries, with 95% of those due delivered, when the 99% bootstrap range of the paired difference does not include zero. A new live version starts a new record, and a version is asked about 300 shipments at most. For a person to weigh: it does not replace the tests.' },
+  evoLiveCheck: { name: 'Live check', definition: 'The live version against the one it replaced, replayed on deliveries since it went live. The first look is at 6 deliveries; it is rolled back if more than 2% worse. After that it is looked at again from 30 deliveries and every 20 more, on the latest 200 at most, and rolled back when it is more than 2% worse and that is 99.9% sure. In the sandbox a decline is shown and nothing is rolled back at these later looks.' },
+  evoProgress: { name: 'Better or not', definition: 'Mean difference in hours, either way, between predicted and actual delivery, for the live arrival predictor and for the one the OS came with, on the same held-out deliveries. Real deliveries are used when 30 or more are held out, otherwise the simulated world. The gain is called only when the 99% bootstrap range of the paired difference does not include zero. Versions are ranked on these same deliveries, so the gain can be a little flattering; what a version delivered once live is in the line of descent.' },
+  evoWarned: { name: 'Late shipments warned about', definition: 'Of the held-out deliveries that came later than their late threshold, the share the live warning rule warned about at least once before planned delivery, with its 95% range (Wilson). Beside it, how many of all its warnings were for shipments that did come late.' },
+  evoWeakSpots: { name: 'Where it goes wrong', definition: 'For the live version on the learning share of past deliveries: arrival error in hours added up by mode, lane, carrier and stage of the journey, or, for warnings, late shipments missed plus false alarms. A group is listed only when the 99% range of its mean per delivery (normal approximation; 99% because many groups are looked at together) lies above the mean of all deliveries, and it has 30 deliveries or more; the biggest total comes first. Groups overlap (a lane has a mode and carriers), so shares do not add up to 100%.' },
+  evoGroupWarning: { name: 'Warnings judged right by group', definition: 'Of held-out deliveries, the share the warning rule judged right: late and warned before planned delivery, or on time and not warned. The live version and the proposed one are compared on the same deliveries, by mode, lane and client tier, with the same 99% range and minimum of 30 deliveries as arrival error by group.' },
+  demandWmape: { name: 'Forecast error (weighted MAPE)', definition: 'For each SKU, customer and site in each closed period, the plan finalised last before or at the start of that period against what sold: the sum of absolute differences over the sum sold. Lower is better; 0% is perfect. Shown for the final plan and for the statistical forecast alone. The range is a 95% bootstrap interval over the series-periods (2,000 resamples). None when nothing sold.' },
+  demandBias: { name: 'Forecast bias', definition: 'Over the same series-periods as the weighted MAPE: the sum of (final plan − sold) over the sum sold. Above zero the plan was too high, below zero too low. The range is a 95% bootstrap interval over the series-periods.' },
+  demandFva: { name: 'Forecast value added', definition: 'The statistical forecast\u2019s weighted MAPE less the final plan\u2019s, over the same series-periods: above zero, the overrides made the plan more accurate; below zero, they made it worse. By planner, only the periods that person overrode count. The range is a 95% bootstrap interval over the series-periods, paired so each period is compared with itself; a range that spans zero means the effect is not clear.' },
+  supplyConstrained: { name: 'Constrained supply plan', definition: 'For each site and period of the consensus demand plan (SKUs added over customers): what must arrive (demand less stock carried over, less stock counted at the start, plus any target stock, rounded up to the smallest minimum order) and what can ship, first without limits (unconstrained), then within supplier capacity a week (less the days a disruption on the supplier map touches the supplier, to 14 days after it ends, and no more than a supplier proposed), inbound dock capacity estimated from the dock setup and outbound carrier space held on lanes from the site (both at an assumed number of units a truck). A period that starts before today plus the shortest lead time and its spread is assumed already on order and not limited by suppliers. Demand not met in its period is not carried as a backlog. Run at the middle, low and high end of the demand range. An estimate.' },
+  supplyGap: { name: 'Supply gap', definition: 'Units a site cannot receive or ship in a period because of one constraint (a supplier for one SKU, the inbound docks, or the outbound carrier space), from the constrained supply plan at the middle of the demand range, with the range from the plan at the low and high end. A gap only at the high end is listed with zero in the middle. Options to close it carry an estimated cost from stated assumptions, never added to measured figures.' },
   slotting: { name: 'Slotting', definition: "Where each item sits in a site's racks: every bay at two levels, the floor and an upper level for items up to 20 kg a unit (an item whose weight is not known stays on the floor), one item per location. Picks a day are the item's recent dispatch rate at 12 units a line. The proposal puts the busiest items nearest, and an item's most frequent partner (when the two share at least a fifth of its orders) in the next location. Walking per order is out to its furthest item and back, over the site's own orders of the last 90 days: an estimate. Where no slotting is recorded, items are assumed in item-code order from the nearest location." },
   warehouseTwin: { name: 'Warehouse twin', definition: "A simulation of one day at a site, minute by minute: trucks unloaded at docks into staging, pallets put away, order lines picked, orders packed and loaded onto outbound trucks by their cut-off. People work a step only while rostered on it; a truck being unloaded or loaded holds a dock; staging holds received pallets until put away and packed orders until loaded, and when full it stops unloading and packing. Handling times are the site's own where entered or adopted by an admin from its measured scan pace, typical figures otherwise, and vary by up to a fifth either way. The day's volume comes from the site's stock records (12 units an order line, 48 units an inbound pallet), or typical volumes where the records give under 200 lines a day. Each figure is the middle of 30 runs with the 10% to 90% range across them. The bottleneck is the step where work piles up most, in hours of that step's work. Simulated, never measured." },
   sitePace: { name: 'Site pace from scans', definition: "Minutes per unit at each warehouse step (receive and put away and load per pallet, pick per line, pack per order), measured from the site's WH_SCAN events: one scan stands for one unit done, and the figure is the median time between consecutive scans by the same person on the same step, with its 10% to 90% range and the number of gaps it rests on. Gaps over 30 minutes are breaks and are ignored; sample scans never count. Under 20 gaps at a step there is no measured pace to adopt and the pace in use (typical, unless the site's own was entered) stays. Measured and typical are shown beside each other, never added; the twin uses the measured median only after an admin adopts it into the site setup." },
@@ -526,6 +626,7 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   shipmentImpact: { name: 'Inbound delay impact', definition: 'Simulated first stockout over 90 days and peak unit shortfall through the delayed arrival, capped at 90 days. Compare the central arrival estimates with only the selected shipment shifted. Use counted stock less reservations and the current daily rate of use. Candidate sites retain reservations and 30 days of cover. No transfer feasibility or financial loss is assumed.' },
   electricTruck: { name: 'Electric truck estimates', definition: 'Per directed road leg, use the should-cost road distance and diesel mileage. Depart full, stop at the furthest reachable charger, then top up to full or just enough to finish. Extra minutes are energy added divided by effective power × 60. Cost per km is vehicle cost divided by lifetime km plus running cost and energy per km at entered prices. CO2e saved per trip is distance × (diesel kg per litre divided by km per litre less grid kg per kWh × kWh per km). Rank reachable legs first, then by CO2e saved per trip. All figures are estimates.' },
   carbonPathway: { name: 'Pathway to the carbon target', definition: 'Starts from the client\'s shipments delivered in the last 90 days, worked out with the same factors as the emissions report; a month is that period divided by three, and volume, the mix of lanes and tonne-km are held at that level for every month ahead. Four levers apply in order, each on what the levers before it leave, so no tonne is counted twice: moving a share of each lane to the mode that saves the most between the same regions (the modal shift figure); fuller trucks on road lanes, where the same goods need fewer trucks and a fuller truck burns more per km, so half to all of the trucks saved are counted (fill today is the client\'s planned road loads, or 65% when there are none); electric trucks on reachable road legs within payload, applying the proportional cut in kg CO2e per km with grid intensity varied by 10% each way (only reductions count); and the carrier with the lowest emissions index that has delivered on the same lane (the index is simulated, so lanes with sourced factors are excluded from this switch). Each saving has a range from the factor spread and the lever\'s own range. From the month after now each chosen lever ramps in to full effect over its stated months (mode shift 3, fuller trucks 2, electric trucks 6, carriers 1), and the projected intensity is the starting point less the savings so far, over the same tonne-km. The pathway meets the target when its central estimate in the last month is at or under the goal. Electric charging time is a trip-weighted mean. Other transit changes are medians from delivered legs in the last 180 days, or not measured where the lever has no history.' },
+  decarbonProgramme: { name: 'Decarbonisation programme', definition: 'A science-based target in the SBTi style: an absolute cut in tonnes CO2e from a base year to a target year, per client or for the whole team, along a straight (linear absolute contraction) pathway; the pace is the cut divided by the years, set against the stated 4.2% of base-year emissions a year cross-sector rate for 1.5 \u00b0C, which is an assumption here and not an SBTi validation. Measured and estimated are kept apart and never added: a leg is measured only when its factor is a carrier figure or a team-entered GLEC default, while the indicative placeholder with a simulated carrier index and all hub handling are estimated, so the base year, the pathway and progress each carry two series and each series is judged against its own pathway. Progress is the trailing twelve months of delivered shipments, annualised, against where the pathway stands now; calendar years are shown too, the running year part-year. The levers are the carbon pathway\u2019s four (mode shift, fuller trucks, electric trucks, lower-carbon carriers, in that order, each on what the earlier ones leave) plus alternative fuels covering half of what remains at a 65% well-to-wheel cut and network changes cutting 5% of what then remains, both at stated assumed costs per tonne. Each lever shows estimated tonnes saved a year with its range and its internal cost per tonne; sorted cheapest first with cumulative tonnes, that is the marginal abatement cost curve. A lever with no rate on a lane is unpriced and sorts last. Chosen levers are a plan recorded by a person; their estimated saving is set only against the estimated series\u2019 gap to the target year, never against measured tonnes. Cost is internal and never appears in anything a client can see. In the sandbox, with no recorded target, an example target drawn from the last twelve months of simulated deliveries is shown and labelled simulated.' },
   scenarioImpact: { name: 'Scenario impact (simulated)', definition: 'For a scenario described in the scenario room and confirmed by a person, run through the digital twin against the shipments in flight: extra late deliveries, extra days late and the extra cost of lateness at the assumed rates, each against the same shipments as things stand on the same random draws, with the 10th to 90th percentile across the futures. The recovery moves are the ops room\'s levers priced under the scenario for the hardest-hit shipments (up to 16), kept by its rule (the cost of lateness avoided covers the move, or a premium client\'s late chance falls by 20 points) and chosen exactly within the incident budget and the capacity limits. The size and window of the scenario are what was entered, not a forecast; extra freight is an estimate shown apart and never added to the cost of lateness.' },
   instructionsMissed: { name: 'Handling instructions missed', definition: 'For steps that happened in the period (pickup, receipt at origin, loading, customs, warehouse in or out, delivery) where a client handling instruction was in force before the step: the share where no one ticked the instruction as followed by 2 hours after the step happened, with its 95% Wilson range. A site instruction counts only where the step happened at that site. An instruction set after the step does not count against it.' },
   instructionsAndSaved: { name: 'Saved with instructions followed or missed', definition: 'Among the past cases shown in What worked last time: the share delivered on time where every handling instruction on the shipment was followed, and where at least one was missed, each with its Wilson range. Cases on shipments with no instruction in force are left out. A difference between the two is a pattern to look at, not proof that the missed instruction caused the delay.' },
@@ -706,6 +807,24 @@ export const VERDICT_TEXT: Record<Verdict, string> = {
   few: 'too few shipments to say',
   untested: 'moves with volume and mix',
 };
+
+/** An effectiveness check compares the share of observed shipments affected before and after an action.
+ * The person supplies counts and evidence; these are not inferred from incomplete exception history. */
+export function capaEffectiveness(before: { total: number; affected: number }, after: { total: number; affected: number }) {
+  const valid = (x: { total: number; affected: number }) => Number.isInteger(x.total) && x.total > 0 && x.total <= 100000 && Number.isInteger(x.affected) && x.affected >= 0 && x.affected <= x.total;
+  if (!valid(before) || !valid(after)) return null;
+  // change() tests the boolean onTime field for a rate. Here it represents an affected observation,
+  // not an on-time shipment; no other Row field is read by this measure or by change().
+  const rows = (x: { total: number; affected: number }) => Array.from({ length: x.total }, (_, i) => ({ onTime: i < x.affected } as Row));
+  const m: Measure = {
+    id: 'capa-affected', name: 'Affected shipments', short: 'Affected', unit: '%', kind: 'rate', better: 'low',
+    definition: 'Shipments affected divided by shipments observed in the same scope.',
+    calc: (rs) => { const n = rs.length, k = rs.filter((r) => r.onTime).length; const [lo, hi] = wilson(k, n); return { value: n ? k / n : null, n, lo, hi }; },
+    format: (v) => `${Math.round(v * 100)}%`,
+  };
+  const a = rows(after), b = rows(before);
+  return { before: m.calc(b), after: m.calc(a), change: change(m, a, b) };
+}
 /** The period of the same length immediately before the one being looked at. */
 export const previous = (f: Filter): Filter => ({ ...f, from: f.from - (f.to - f.from), to: f.from });
 export const DAY = D;
@@ -738,6 +857,55 @@ function bootRatio(nums: number[], dens: number[] | number, seed: number, b = 20
   if (!out.length) return null;
   out.sort((p, q) => p - q);
   return [out[Math.floor(out.length * 0.025)], out[Math.min(out.length - 1, Math.floor(out.length * 0.975))]];
+}
+// ---------- demand plan accuracy (#712) ----------
+/** One series in one closed period: what was sold, the statistical forecast and the final consensus figure. */
+export interface DemandPair {
+  key: string;
+  sku: string;
+  period: string;
+  /** who overrode the figure, when someone did */
+  planner?: string;
+  actual: number;
+  stat: number;
+  final: number;
+}
+export interface DemandRatio {
+  value: number | null;
+  lo: number | null;
+  hi: number | null;
+}
+export interface DemandAccuracy {
+  /** series-periods counted, and units actually sold over them */
+  n: number;
+  actual: number;
+  /** weighted MAPE of the final plan: sum of |actual − final| over sum of actual */
+  wmape: DemandRatio;
+  /** the same for the statistical forecast alone */
+  statWmape: DemandRatio;
+  /** bias of the final plan: sum of (final − actual) over sum of actual; above zero is over-forecast */
+  bias: DemandRatio;
+  /** forecast value added: statistical weighted MAPE less the final's; above zero means the changes helped */
+  fva: DemandRatio;
+}
+/** Demand plan accuracy (definitions `demandWmape`, `demandBias`, `demandFva`): 95% bootstrap ranges over the series-periods. */
+export function demandAccuracy(pairs: readonly DemandPair[]): DemandAccuracy {
+  const a = pairs.map((p) => p.actual);
+  const sumA = a.reduce((x, y) => x + y, 0);
+  const seed = 712 + pairs.length;
+  const ratio = (nums: number[]): DemandRatio => {
+    if (sumA <= 0) return { value: null, lo: null, hi: null };
+    const r = bootRatio(nums, a, seed);
+    return { value: nums.reduce((x, y) => x + y, 0) / sumA, lo: r?.[0] ?? null, hi: r?.[1] ?? null };
+  };
+  return {
+    n: pairs.length,
+    actual: sumA,
+    wmape: ratio(pairs.map((p) => Math.abs(p.actual - p.final))),
+    statWmape: ratio(pairs.map((p) => Math.abs(p.actual - p.stat))),
+    bias: ratio(pairs.map((p) => p.final - p.actual)),
+    fva: ratio(pairs.map((p) => Math.abs(p.actual - p.stat) - Math.abs(p.actual - p.final))),
+  };
 }
 interface RecoveryLike {
   status: string;
@@ -777,6 +945,13 @@ export function recoveryFindings(findings: readonly { type: string; amountInr: n
   }
   return { n: findings.length, inr: findings.reduce((a, f) => a + f.amountInr, 0), byType: by };
 }
+/** A parcel service's on-time record (definition `parcelOnTime`): delivered by the due time, with the 95% Wilson range. */
+export function parcelOnTime(rows: readonly { dueBy: number; deliveredAt: number }[]) {
+  const n = rows.length;
+  const k = rows.filter((r) => r.deliveredAt <= r.dueBy).length;
+  const [lo, hi] = wilson(k, n);
+  return { k, n, value: n ? k / n : null, lo, hi };
+}
 /** Time to realise (definition `recoveryTime`): median days from raised to realised, with its range. */
 export function recoveryTime(cases: readonly RecoveryLike[], from: number, to: number) {
   const d = cases.filter((c) => c.status === 'realised' && inWin(c.realisedAt, from, to)).map((c) => (c.realisedAt! - c.raisedAt) / D).sort((a, b) => a - b);
@@ -805,7 +980,8 @@ export function tenderHistory(ships: Iterable<ShipmentState>, now: number): { ke
       if (index < 0) continue;
       g.counts[index]++; g.n++;
       if (Number.isFinite(s.plan.weightKg) && s.plan.weightKg > 0) { g.totalWeight += s.plan.weightKg; g.weightCount++; }
-      if (l.partyId && !g.carriers.includes(l.partyId)) g.carriers.push(l.partyId);
+      const cp = l.partyId ? canonicalRef('party', l.partyId) : '';
+      if (cp && !g.carriers.includes(cp)) g.carriers.push(cp);
       groups.set(key, g);
     }
   }

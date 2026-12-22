@@ -5,14 +5,918 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## Personal data purged on a schedule, and the history still verifies (#392, 2026-12-20, code)
 
 An admin sets how long each kind of personal data is kept: driver's phone, receiver's signature and name, phone's location, delivery photo, sensor readings. The defaults are 90 or 365 days. The scheduled worker removes what is older from event and archive documents and deletes the photo and signature files. Each removed field is replaced by a salted commitment, so the chain links are unchanged: from chain version 2 a link covers personal fields only through their commitment. Seals made before this change are renewed first. `tools/verify-log.mjs` implements the same rule, and the auditor export lists the purged events. Every run that removes anything records the kinds and how many, never the data. New events `RETENTION_SET` and `PERSONAL_DATA_PURGED`, both admin-only. The migration also adds a nonce to carrier tender answers. It needs the migration, `pnpm deploy:worker` and a redeploy of the pod function.
+## Test the Tally practice file refusals and writing (#1031)
+
+`src/kernel/tally.ts` had a browser spec for the read/write round trip but no direct test in
+`tests/logic`. The new `tallytest` covers both directions refusing live use, reading refusing a
+DTD, an entity declaration and an oversized file before parsing, writing escaping names and
+narration, the simulated-data warning and report names in the envelopes, deemed-positive
+following the amount sign, and writing refusing an invalid ledger, an impossible date, a
+malformed amount and a voucher with no lines. No behaviour change.
+
+## Twin and Evolution open the same way as every other screen (#1022)
+
+- Stress test, Scenario room, Network change, Network design and the four Evolution screens have the same head as the
+  rest of the app. What is simulated or assumed stays in view.
+- On a phone, the late-deliveries chart in What if fits its frame, and names on the futures picture are no longer cut off.
+
+## Test the sandbox dynamic-import refusal (#1028)
+
+`src/kernel/sandbox.ts` had no direct test in `tests/logic`. The new `sandboxtest` covers
+`usesDynamicImport` spotting `import(...)` however it is spaced, not flagging a static import
+or a longer name containing "import", and `runModule` refusing such code before any Worker is
+made. Running module code itself needs a browser Worker, so that stays with the browser tests.
+No behaviour change.
+
+## Practice EDI carrier invoices (#552)
+
+Intake can run synthetic X12 210 and EDIFACT INVOIC examples against a sandbox shipment. Matched invoices enter Freight audit for review; rejected examples keep a sandbox event with the reason. Nothing is sent to a partner.
+
+## Test the learned settings bounds (#1026)
+
+`src/kernel/config.ts` had no direct test in `tests/logic`. The new `configtest` covers the
+default config, `clampRules`/`clampEta`/`clampWeights` keeping every learned value inside its
+hard bounds, and `withConfig` restoring the previous config even when a backtest throws.
+No behaviour change.
+
+## Marketplace opens the same way as every other screen (#1014)
+
+- Marketplace has the same head as the rest of the app, with the longer explanation behind "How it works".
+- Practice referral statements are a table that names the request instead of showing its internal id, and the award and
+  provider trust controls line up.
+
+## Test the network panel simulation (#1021)
+
+`src/kernel/panel.ts` — the simulated wider book of business behind the radar — now has a direct logic test
+(`tests/logic/paneltest.ts`): the panel echoes its window and never returns more journeys than the window allows,
+journey identities are stable across rebuilds and after `resetPanel()`, nothing is reported from the future, and an
+empty window returns no ships. No behaviour change.
+
+## CLAUDE.md: which pull requests skip the browser tests (#879)
+
+The Commands section says when CI skips the browser tests and Backend.
+
+## Test the saved views projection (#1018)
+
+`src/kernel/views.ts` had no direct test in `tests/logic`. The new `viewstest` covers ownership,
+sorting and trimming, saving the same name again replacing it per page, removal, ignored events,
+and `cleanFilter`/`sameFilter` dropping hand-over ids and over-long values. No behaviour change.
+
+## CI: pull requests with only docs or unit tests skip the browser and Backend tests (#879)
+
+When a pull request changes nothing but documentation and `tests/logic`, the browser shards and the Backend job are
+skipped; type checks, unit tests and both builds still run, and `main` always runs everything. Test: `appaffectedtest`.
+
+## Test the Academy lesson step helpers (#1015)
+
+`tests/logic/opstepstest.ts` covers `src/kernel/lessons/opsteps.ts`, the shared step helpers behind the
+Control tower, Road operations and Ocean and air Academy tracks, which no test imported directly. It checks
+that opening a screen or the practice shipment passes only when the learner is really there, that `did`
+counts only the learner's own matching events (with its optional extra predicate), and that `pick` reads
+the choices a case stored in its facts. No behaviour change.
+
+## Test the page error reporter (#1012)
+
+`src/kernel/errorreport.ts` now has a logic test: nothing is sent before install or without a backend, install builds the errors endpoint and registers the listeners, a report posts only kind, message, build and a sanitised screen, duplicates and empty messages are dropped, messages are truncated, at most five reports go per page load, and a failing fetch never throws. No behaviour change.
+
+## Academy: connectors lesson mentions practice road tracking (#1010)
+
+The connectors lesson wrap now mentions the sandbox road-tracking practice from #864: simulated FASTag toll-crossing and SIM trip-status examples, a consented SIM departure or arrival becoming a simulated milestone only for a uniquely matched sandbox road leg, a toll crossing alone held for review and not evidence of arrival or delivery, and no live provider, key, transport or automatic posting.
+
+## README rows for merged sandbox practice slices (#1008)
+
+The README "What is in it" tables now list the three sandbox practice slices that merged without a row: WhatsApp intake practice (#967, part of #22), road tracking practice with invented FASTag and SIM samples (#864, part of #558), and marketplace trust and ratings practice (#889, part of #506). Each row says sandbox/simulated/practice, what a person still reviews, and what live work remains on the parent issue. No code or behaviour change.
+
+## Status-page script: --help is safe and a typo fails (#1006)
+
+`scripts/status-page.mjs` now checks its arguments before reading or writing: `--help`/`-h` prints the usage and
+exits 0, an unknown option or the wrong number of arguments exits 2 naming the problem, and the three positional
+arguments keep their meaning and output. `statuspagetest` covers help, a misspelt option and an extra argument.
+
+## Practice GST payload drafts (#490, part)
+
+The sources seam can build illustrative e-way bill and e-invoice JSON from simulated shipment and approved invoice data, with explicit party and goods details. The limited checks identify missing or inconsistent fields; they do not establish government or provider acceptance. No provider is connected and nothing is filed.
+
+## Practice marketplace awards and fee statements (#505, part)
+
+In the sandbox, a practice quote can be awarded and an estimated referral fee and GST statement can be approved by a person. The statement is visible only to a simulated 4PL team; no payment is collected or held. Real awards, platform fee controls and tax details remain unconnected.
+
+## ML bench: keep a question running as a watch (#937, part of #935)
+
+Published artifact version: `1797958786-02eb` (with everything on main at `b6433a88`). A result on the ML bench can be kept as a watch. Each time the bench opens, every watch is worked out again on that
+day's data and says what is new since it was last marked as seen: shipments newly at high risk, invoices newly standing
+out, or a changed forecast and how the finished weeks turned out. It uses the trained model only where the past check
+supports it, otherwise the simple rule, and is not offered when neither beats picking at random. Watches are personal,
+at most 6, and run only while the app is open; nobody is alerted. The log holds the question, its score and what it
+said, never the model. Tests: `mlwatchtest`, `mlbench.spec.ts`.
+
+## Offline photo suggestion goldens (#413)
+
+A synthetic stand-in reply exercises the photo suggestion gateway, its response grader and the no-suggestion rule fallback. This does not test image recognition or call a live model.
+
+## Security summary script: --help is safe and a typo fails (#997)
+
+`scripts/security-summary.mjs` now checks its arguments before any check runs: `--help` prints the usage and exits without starting an audit, and an unknown option such as a typo of `--backend` fails naming it instead of silently skipping the row-level security tests. A new logic test covers the refusals without running the real checks. No check, output or exit code for a valid run changes.
+
+## Offline draft and tender goldens (#413)
+
+Synthetic cases grade tender highlights against rule-ranked facts and playbook rewrites against rule wording, using stand-in replies and the existing fallbacks. No live model is called.
+
+## Publish-plan script: --help is safe and a typo fails (#1003)
+
+`scripts/publish-plan.mjs` now checks its arguments before reading the folder or the current-paths file: `--help`/`-h` prints the usage and exits 0, while an unknown option (including a `--currnet` typo), an extra positional argument, a repeated `--current`, or `--current` without its file fails with exit 2 naming the problem. Valid runs and the plan output are unchanged, and `publishplantest` covers the refusals.
+
+## Analytics: Clients, Carbon and Explore screens open the same way (#1000)
+
+- The last Analytics screens open with the same head as the rest of the app. Emissions says the estimated total, and Data
+  quality says how many carriers send poor data.
+- Emissions, Explore and Explain now say when their figures are practice data.
+
+## Offline news grouping goldens (#413)
+
+A synthetic news-grouping case exercises the AI gateway with a stand-in and the rule fallback. A code grader rejects invented report IDs; the checked result keeps only supplied reports. No live model is called.
+
+## Analytics: Planning and Cost screens open the same way (#992)
+
+- The fourteen Planning and Cost screens in Analytics open with the same head as the rest of the app. Longer
+  explanations are behind "How it works"; notes on estimates, practice data and what clients never see stay in view.
+- Supply planning no longer spills out of its frame on a phone: names on the gap picture stay inside it.
+
+## Status email instruction guard (#818)
+
+The rule reader accepts ordinary dated delivery reports headed “Status update” while continuing to refuse tested instructions to mark a delivery. A synthetic golden exercises both the rule reader and the AI gateway with a stand-in; no live model is called.
+
+## Academy: spot-load lesson mentions practice marketplace trust (#986)
+
+The spot-load lesson wrap now mentions the sandbox Marketplace practice trust view from #889: simulated verification and on-time ratings from completed practice shipments, with counts and ranges, an expired sample document check hiding the practice listing, and no verification of actual GSTINs or documents and no live provider.
+
+## Offline shipping document goldens (#413)
+
+Synthetic document cases grade the AI reader and the AI check beside rule-read fields, alongside rule fallbacks. Fabricated weights are dropped and unsupported corrections stay unsure. No live model is called.
+
+## Offline reader goldens (#413)
+
+The offline bench grades synthetic status extraction and scenario readings, including exact nested JSON fields, and checks both the stand-in gateway and rule fallbacks. No live model is called.
+
+## Academy: driver proof lesson mentions sample driver photos (#991)
+
+The “Proof of delivery from the driver” lesson wrap-up now explains the sandbox sample driver photos from #954: on a practice shipment with no driver capture, simulated drawn pickup and delivery pictures can be attached, labelled simulated and not from a real driver, so the side-by-side view and damage decision can be practised without recording a milestone. No new lesson or tour step.
+
+## Analytics: Overview and Performance screens open the same way (#983)
+
+- The fourteen Overview and Performance screens in Analytics open with the same head as the rest of the app. Where there
+  is a result, the heading says it: how many measures declined, how many targets are unlikely to be met, how many ways to save.
+- Process map shows the map first; the list of processes moved below it.
+- My board: the question box takes the full width on a phone.
+
+## Offline contract reader goldens (#413)
+
+Synthetic freight and client contract cases exercise both AI gateway readers, code graders and rule fallbacks; invented model values are set aside. No live model is called.
+
+## Intake: every screen opens the same way (#977)
+
+- The five Intake screens open with the same head as the rest of the app. The inbox says how many items wait for review.
+- The line saying that nothing reaches the event log until someone posts it (or, for spreadsheets, that nothing is
+  written until you confirm) now shows on phones too.
+- Read email starts with reading an email; the practice WhatsApp messages moved to the end of the screen.
+
+## Test the prepare-duckdb script (#980)
+
+`tests/logic/prepareduckdbtest.ts` runs a copy of `scripts/prepare-duckdb.mjs` in temporary folders: with no
+`@duckdb/duckdb-wasm` installed it skips and exits 0 writing nothing, and with a fake installed package it gzips
+the engine into `vendor/duckdb/` (round-tripping to the original bytes), copies the worker script, keeps a gzip
+newer than the engine, and re-gzips a newer engine. No script, workflow or package change.
+
+## ML bench: which carrier invoices look unusual (#939, part of #935)
+
+A third question on Analytics → ML bench: carrier invoices that do not look like others from the same carrier on the
+same lane, with what stands out in plain words and what the freight audit said. An isolation forest
+(`ml-isolation-forest`, MIT) is tried beside ranking by how far the bill is above its peers, and is used only
+when it puts clearly more invoices with something found at the top. The method never sees what the audit found; the past check uses it as
+the answer. On four practice books the simple way won: something was found on 155 of the 229 it ranked highest, against
+109 for the forest and 21% of all invoices. Unusual is not wrong: nothing is held, disputed or approved from the list.
+Tests: `mlinvoicetest`, `mlbench.spec.ts`.
+
+## Intake tour mentions practice WhatsApp intake (#978)
+
+The existing Intake tour step now says that “Practice WhatsApp intake” stages simulated text messages only, with no WhatsApp connection or webhook, that every candidate stays unchecked for a person to review, and that a delivery message is not proof of delivery. No new tour step or behaviour.
+
+## Network and Client updates: every screen opens the same way (#969)
+
+- The Network screens other than the two maps now open with the same head as the rest of the app: a heading that says
+  what is there, a short description with "How it works" behind it, and the practice-data note.
+- Client updates keep their client picker at the top, and now share the app's margins, heading sizes and practice note.
+- Risk & resilience: names on the risk cascade stay inside the picture on a phone, in the 3D and the flat view, and the
+  summary says "1 review" rather than "1 reviews".
+- Docks: the Book and Move buttons line up with their rows. Warehouse twin: the setup buttons stack cleanly on a phone.
+
+## Note-files check: command line refusals are tested (#974)
+
+`tests/logic/notefilestest.ts` now also covers the command line of `scripts/check-note-files.mjs` beyond the passing paths: `--help` prints the usage and passes, an unknown option fails naming it, and `--issue` without a positive number fails naming that. When the check is wired into CI, a typo in the workflow cannot look like a pass. No script or workflow change.
+
+## Test the check runner command line (#970)
+
+`tests/logic/checkscripttest.ts` covers `scripts/check.mjs` on the paths that run nothing: with no argument it
+lists the headless checks in `tests/logic` (names without the `.ts` ending) and exits 0, and an unknown name —
+including a real check named with its `.ts` ending — fails naming it. No script, workflow or package change.
+
+## More offline AI golden cases (#413)
+
+Extend the offline bench to weekly digests and incident briefs, with synthetic cases, code graders, a stand-in gateway and the digest rule fallback. No live model is called.
+
+## Practice marketplace trust (#506, part)
+
+The sandbox can simulate provider verification and link a completed practice shipment to a practice award. Current practice listings show the on-time count and range; lapsed checks hide them. No real provider, identity or document is verified.
+
+## Orders: every screen opens the same way (#959)
+
+- Sixteen of the seventeen Orders screens open with a headline that says where things stand, such as orders waiting for a load, loads clients could share or items running short of stock, with a line under it and its actions beside it. Marketplace follows once its open changes have landed.
+- Longer explanations are behind "How it works". Notes about simulated data, estimates and what a person approves stay in view.
+- Everything starts at the same distance from the edge, and sections use one heading size.
+
+## Road tracking practice samples (#558, part)
+
+The sources seam offers simulated FASTag toll-crossing and SIM trip-status examples. Explicit SIM departure or arrival reports can become sandbox milestones when consent and the planned leg match; toll crossings stay for review. No live feed or posting is added.
+
+## Test the check-bundle command line (#966)
+
+`tests/logic/checkbundletest.ts` runs `scripts/check-bundle.mjs` on temporary folders: a minimal publishable folder passes, and broken folders fail naming the problem — missing index, unserved extension, `_`/`.` names, missing vendored file, absolute or missing reference, missing hashed chunk, and a script from an outside host. No script, workflow or publishing change.
+
+## Test the security headers script (#962)
+
+A logic test now covers `scripts/security-headers.mjs`: which origins the Content-Security-Policy names, that the policy stays enforced, and the hardening, permissions and no-cache headers in the `_headers` file.
+
+## Practice WhatsApp intake (#22, part)
+
+A simulated WhatsApp Business text envelope can be read by rules, optionally checked with AI, and sent to the existing intake inbox with every candidate unchecked. Unsupported media and status receipts are not turned into milestones. No WhatsApp provider or webhook is connected.
+
+## Sample driver photos in the sandbox, and a browser test for them (#954)
+
+On a practice shipment in the sandbox, "Attach sample driver photos (simulated)" under "Proof of delivery from the driver" puts a drawn pickup and delivery photo on one leg, so a trainer can show the side-by-side photos, the damage suggestion and decision, and a claim's photo evidence without a driver link. The captures are ordinary `POD_CAPTURED` events from source `sim` with paths under `sample/`, signed by a sample sender and receiver named as simulated, and record no pickup or delivery time. The button and the command exist only in the sandbox and never for a live shipment; live photos work as before. With Claude, a sample photo is sent as a PNG for a suggestion; without it, the screen says no suggestion is made. Tests: `samplephotostest` and `tests/browser/driverphotos.spec.ts`.
+
+## Bundle host lists are tested (#921)
+
+A logic test now covers the two outside-host lists the artifact bundle check uses: the hosts the page may
+load from and the link-only hosts it skips. Both lists must stay plain lowercase hostnames with no
+duplicates and no overlap, so an entry written with a scheme or a capital letter cannot silently stop
+matching. The link-only list is also declared for TypeScript importers, which it was not before. No host
+was added or removed.
+
+## ML bench: how many shipments to expect (#938, part of #935)
+
+A second question on Analytics → ML bench: shipments a week for the 4 weeks after this one, on a lane, for a client or
+into a site, with a likely range and what is already booked. AutoETS (`@bsull/augurs`, MIT or Apache-2.0) is tried
+beside the average of the last 8 weeks and, with enough history, the same week last year; the one that was closest on
+past weeks is used, and the screen says when the trained model is no better. On three practice books it was not: an
+average miss of 1.75 shipments a week against 1.76 over 102 lanes, clients and sites. Weeks are counted as the lane
+forecast counts them. Tests: `mlvolumetest`, `mlbench.spec.ts`.
+
+## Test the status page command line (#957)
+
+- Test: `tests/logic/statuspagetest.ts` covers `scripts/status-page.mjs` — monthly check files only, incidents, `index.html` and `availability.json` output, missing inputs, and usage failure. No script change.
+
+## Audit: every screen opens the same way (#955)
+
+- Each of the fourteen Audit screens opens with a headline that says where things stand, such as invoices to review, the amount to pay carriers or the demurrage building up, with a line under it and its actions beside it.
+- Longer explanations are behind "How it works". Notes about simulated data and estimates stay in view.
+- Everything starts at the same distance from the edge, sections use one heading size, and large rupee figures fit their boxes on a phone.
+
+## Academy: driver proof lesson mentions pickup photos (#945)
+
+- Academy: the "Proof of delivery from the driver" lesson wrap-up now covers pickup photos through the driver link (#827, merged in #866) — a pickup link for a leg whose first milestone is the pickup, the photo of the goods as collected with the handing-over name and signature, and pickup and delivery photos side by side, either judged for damage. No new lesson or step (#945).
+
+## Academy: supply lesson mentions the supplier reply link (#949)
+
+- Academy: the supply planning lesson wrap-up now covers the supplier reply link (#760, merged in #805) — a link showing a supplier only what is asked of it, no customer, cost or margin, expiring or withdrawn, with the standalone practice app keeping team-recorded replies. No new lesson or step (#949).
+
+## Test the publish-plan command line (#951)
+
+- Test: the publish-plan command line (#951) — folder walk, `--current` stale-file list, batch sizes and the oversize-file refusal, run against a temporary folder. No script change.
+
+## Test the preview marker script (#943)
+
+- Tests: `tests/logic/markpreviewtest.ts` covers `scripts/mark-preview.mjs` — marker tag placement, label escaping, commit truncation, refusing an already-marked page, the no-head fallback and usage failure (#943). No script change.
+
+## Test the artifact server stays under its base path (#932)
+
+A logic test starts `scripts/serve-artifact.mjs` on a temporary folder and checks the index and nested files serve under `/app/` with the right content type and no-store header, while paths outside the base, traversal outside the folder, and missing files are refused. No server behaviour change.
+
+## Sim and data: find your way down the page (#946, part of #826)
+
+- A list of the page's sections goes to each one and marks where you are; on a phone it is a drop-down. It is still one page.
+- Settings that belong together sit together (rules and limits, team and connections, carriers and standards), and the empty grey block is gone.
+- The simulator, storage and role explanations show a line or two, with the rest behind "How it works".
+
+## Shipper sign-up and plans (#495, first slice)
+
+Standalone: "Start a free workspace" on the sign-in page emails a link; once the address is confirmed the person names the company and `start_shipper_team` makes a new shipper team with them as admin, on the Free plan. Plans are events (`TEAM_PLAN_SET`, admin-only) with limits defined once in `kernel/plans.ts` (Free 25 shipments a month, one invoice audit import, one person; Starter 150 and 3; Growth 1,000 and 10), checked when a live shipment is created, an audit import is made or a person is invited, with a plain message. Sim & data → Plan shows the plan and what is used. No plan means no limits (4PL teams unchanged); practice has none. Migration `20261222120000_shipper_signup_plans.sql` (not applied); sign-up stays closed until the owner turns on Supabase Auth sign-up and sets `signup_settings.open`. The 30-day purge of empty teams is a follow-up.
+
+## ML bench: predict which shipments will be late (#936, part of #935)
+
+Analytics → ML bench is a guided bench for people who are not data scientists: pick the question, look at the data,
+train, read the result in plain words with what drives it, and check it against the past. The first question is late
+shipment risk, up to 1, 3 or 7 days before delivery is due, for all shipments or one client or mode. It trains a random
+forest (`ml-random-forest`, MIT) in the background on this computer and tests it on the newest 30% of shipments, beside
+ranking them by the delay already showing; when the model is not clearly better the screen says so.
+On six practice books, up to a week ahead, it was level: 123 of the 141 ranked riskiest were late, against 122 by the simple rule. Practice data is
+labelled as simulated, with a button to add six months of it. Separate from Evolution: it changes no other figure.
+Tests: `mlrisktest`, `mlbench.spec.ts`.
+
+## Ops room and Radar open with their answer (#933, part of #826)
+
+- **Ops room:** the headline says what waits (a plan to decide, or an incident with no plan yet). The incidents take the width, with the autonomy level and its limits beside them; the three columns appear only while the room works or a plan is open, and "All incidents" goes back.
+- **Earned autonomy** shows its two bars, with the long explanation behind "How it works". No limit, approval or budget changed.
+- **Radar:** the headline says how many disruptions there are and how many of our shipments are heading in, with what it listens to beside it.
+
+## Database rule for parcel rate sheets (#701)
+
+Publishing a parcel rate sheet (`PARCEL_SERVICE_PUBLISHED`, #698) is now admin-only in the team database as well as on the page: the migration `20261222090000_parcel_admin_rule.sql` adds it to the admin event types, and it moves from the list awaiting a database rule to the admin-only list.
+
+## Vendored reader and model files are tested (#930)
+
+A logic test now covers the manifest that copies the document readers and search-by-meaning files into the
+artifact folder. Destinations must be unique and stay under `vendor/`, sources must be relative, pinned
+hashes must be full SHA-256 values, and each vendored group must ship its licence or notice. No vendored
+file was added or removed.
+
+## One style for tabs (#922, part of #826)
+
+- Twin, Intake, Network and Client updates show their tabs in the same row and the same look as the rest of the app. They were drawn four different ways.
+- On a phone the tabs are one drop-down, not several wrapped lines.
+- Client updates opens with a heading, with the client beside it.
+- On a phone, tours, lessons and the Processes tab open the right tab again: they looked for a button that had become a drop-down.
+
+## Badly formatted change notes fail their own pull request (#927)
+
+The unit tests now check every file in `docs/changes/` and `docs/status.d/`, so a note in the wrong format fails the pull request that adds it instead of stopping the next publish. `collect-changes.mjs --help` prints its usage, and an unknown option is refused; neither changes a file.
+
+## The Processes hub, easier to read (#893, part of #826)
+
+- **One row per process**, not a card full of text: its name, one short line, its health, and its stages drawn as a line with a mark for each (done, look here first, holds work, empty). The number in each stage leads its unit.
+- **Overdue and waiting are signs with a count**, with a key at the top; the words are read out and shown on hover.
+- **The reading is behind "How it works"**: what the process does, the framework it follows and why, and its terms. "Learn it" opens the lessons as before.
+- **"Needs a person"** shows only the processes with something overdue or waiting.
+- **"See it flow"** (#835) sits beside them and opens the live flow across the full width of the row.
+
+## Test for the status page figures (#925)
+
+`tests/logic/statuslibtest.ts` now covers `scripts/status-lib.mjs`, which turns the Monitor workflow's check lines and the incident issues into the public status page: malformed lines are skipped, a forced-failure test check does not count as an outage, a skipped check counts neither way, stale checks read as unknown rather than up, and incident notes come only from the Monitor bot with run links stripped and text escaped. The script itself is unchanged.
+
+## Pickup photos through the driver link (#827, #187 part 2b)
+
+A contributor can now make a pickup link as well as a delivery link for a live shipment, for a leg whose first milestone is the pickup. The driver's page (`pod.html`) asks for a photo of the goods as collected and the name and signature of the person handing over, and keeps the same offline queue. The `pod` function records the pickup actual only through the shared matching rule (rule 7), keeps the capture as `POD_CAPTURED` with `stage: 'pickup'`, and writes no `POD_UPLOADED` or proof flag, because a pickup photo is not proof of delivery. The shipment shows each leg's pickup and delivery photos side by side. Either photo can be judged for damage, with or without Claude's suggestion (#828). A damage claim's evidence lists the pickup photos from that leg and the legs before it, next to the delivery photos. A dispute pack's proof of delivery ignores pickup photos. The migration `20261222130000_pickup_photos.sql` adds `pod_links.stage` and remakes `create_pod_link` with a `stage` parameter. The Claude artifact still makes no driver links. Tests: `pickupphotostest`, `podlinktest`, the pickup page in `podoffline.spec.ts`, and `tests/backend/pod.test.ts` and `podlink.test.ts`.
+
+## Supplier commitment portal (#760, 2026-12-22, agent team)
+
+Standalone with a team database: in Analytics → Supply planning, pick a supplier under Supplier commitments and make a link for it (contributors and admins; it is shown once and sent by the team). The supplier opens `supplier-plan.html` with no account and sees only the quantities the plan asks of it, by SKU, site and period, with no customer, demand, cost or other supplier. It confirms each or proposes another quantity with a reason; the replies land as `SUPPLY_COMMITMENT_SET` with `via: 'portal'` and actor `supplier:<name>`, and move the plan like a reply the team records. A portal reply counts only when that supplier gave it. A new link for the same supplier and cycle withdraws the old one; links close after 14 days or 50 answers. Migration `20261222110000_supplier_commitment_portal.sql`, not applied yet; the artifact has no portal and the team keeps recording replies there.
+
+## A check that a pull request carries both note files (#914)
+
+`scripts/check-note-files.mjs` takes a pull request's changed paths (as arguments or on stdin, with an optional `--issue <n>`) and fails when the matched `docs/changes/<issue>-<slug>.md` and `docs/status.d/<issue>-<slug>.md` pair from #829 is missing or mismatched, or when `docs/CHANGELOG.md` or `docs/STATUS.md` is edited directly. `tests/logic/notefilestest.ts` covers the rules and the command line. Script and unit test only: wiring it into CI is left for the code session / owner, as #830 left the optional warning out and Muse cannot push workflow files.
+
+## The last print-only browser walk-throughs, ported or retired (#905)
+
+The sixteen `tests/browser/smoke*.py` scripts are gone. Four new Playwright specs assert what they walked through:
+`intake.spec.ts` (a sample carrier file posted, a carrier email read with its planted instruction, an unknown layout
+taught, and j/Enter opening a shipment), `twin.spec.ts` (a what-if preset and scoring the twin), `evolution.spec.ts`
+(the early-warning rule rewritten and waiting for approval, the autonomous switch, a written view pinned and
+unpinned) and `story.spec.ts` (the ten-step story with its actions: strike, radar finds it, plan approved, strike
+ended; then radar warnings in Exceptions, the radar's score and the globe replay). The rest were already covered:
+`routes`, `paths` (smoke, smoke2), `loading`, `consolidation`, `carriers` (smoke4), `disputepack`, `guide`
+(smoke5), `explore`, `emissions`, `carbonpath`, `billing` (smoke6, smoke13), `demo` and `fit` (smoke22). smoke14's
+carbon-price ranking and smoke10's frame-rate print were not ported.
+
+## Shared store: big batches split to fit, and compaction that keeps what others write (#918)
+
+A batch of events too big for one shared-store document (256 KB) used to be refused and lost; the kernel now writes it
+as parts that each fit (`fitDoc` in `kernel/compaction.ts`), the same parts on a repeat. Compaction no longer deletes
+a document that also holds another shipment's events: such a document waits until every shipment in it can be
+archived. It adds to an existing archive document instead of replacing it (and leaves one holding the other
+workspace's events alone), and at the next run folds in events written for an archived shipment while it was being
+compacted, which until then stayed in the log where no screen showed them. `tests/logic/sharedwriterstest.ts` shows
+each risk before the fix and the fix with two browsers. Still open: two admins compacting the same shipment at the same
+moment from different snapshots, and an archive document over 256 KB (that shipment stays in the log).
+
+## Live network flows on the maps (#833)
+
+Published artifact version: `1797946297-b6a3` (with #834, #835, #826 and the rest of main at `b26cfbaf`). Network → Lanes map has a **Live flows** switch: each tracked shipment is drawn as a moving trail along its real route (sea lanes through the straits, air arcs, road legs on the road network where routed), with a time slider that replays the last 7 days and plays on 3 days ahead. Positions come from the same milestone times as the globe (actual, else the carrier's estimate, else the plan moved by the predicted delay, at an even pace along a leg); after the workspace clock every position is expected, an estimate, drawn hollow and said in words. Colour by mode or by status (late by its SLA, touched by a radar incident, on time). Radar incidents pulse where they sit and the shipments they touch are ringed. A 3D switch tilts the map and raises hexagons (H3, about 365 km across, the --q single-hue ramp) by shipments at the chosen time or open exceptions now. Hover a trail for the shipment, click to open it; the side panel lists the same shipments and incidents in words (on a phone the controls move there too, clear of the map) and a summary line counts moving and waiting by mode, so the picture has a keyboard and screen-reader equivalent. A planned trip (Orders → Trips → Show on a map → Play the trip) plays the truck along its routed legs on the plan's times, called planned throughout.
+
+Drawn on the GPU with deck.gl 9.4 (9.4.2) over MapLibre (its own canvas, so it can use **WebGPU** where the browser offers an adapter, else WebGL2); with neither, or if the GPU drawing fails, the same trails, positions and incidents are drawn on a 2D canvas, over a bundled coastline when MapLibre itself cannot start. Reduced motion: no animation, a still frame the slider moves. deck.gl and the trails are one lazy file (about 980 KB) fetched only when the switch is turned on; nothing is fetched from outside the app. Data shaping in `kernel/flows.ts` (`flowstest`); browser checks in `mapflows.spec.ts` (GPU, 2D fallback, reduced motion, trip) and `mapflowsgpu.spec.ts` (WebGPU, with SwiftShader's Vulkan). The Network tour's lanes map step now introduces it.
+
+## Evolution: two limits on Live (#908)
+
+- A version proven only on simulated or practice deliveries no longer runs in Live. It must also pass the held-out test and the final check on the team's own deliveries, and "Test on real deliveries" does both. It needs about 60 real deliveries; with fewer, Live keeps the version it has.
+- A version already running in Live without that proof stops, and the last one with proof, or the built-in one, runs instead.
+- Practice shipments can no longer roll back a version running in Live. A person still can, from either workspace.
+- The live check and a rollback now go by the version that was replaced, not the one a version was built on: the two workspaces can run different versions.
+- A rollback in Live never brings in a version that was proven only on simulated data.
+- After a switch of workspace, the other one's deliveries are no longer used as this one's history.
+
+## Test for the build-secret scanner (#917)
+
+`tests/logic/buildsecretstest.ts` now covers `findSecrets` in `scripts/check-build-secrets.mjs`: clean text and the publishable anon key pass, a service-role JWT and each provider token pattern are flagged by label only, and short lookalikes are ignored. Every fake credential is assembled from parts at runtime, so no credential-shaped literal is written in the repo. The scanner itself is unchanged.
+
+## Street detail on the live map (#850, part of #845)
+
+Where the build carries `MAP_TILES_URL`, Network → Map zooms to street level, opens a picked site at its streets, and
+says whether the streets are drawn, loading or could not be read. Without it nothing changes and no map service is
+contacted. Test: `livemap.spec`.
+
+## Browser test checks the POD lesson wrap renders (#912)
+
+The road lesson "Proof of delivery from the driver" already had a browser test that completes it, but nothing
+checked its wrap text. The test now also checks the completion panel shows the damage-suggestion sentences added
+in #897: Claude's suggestion only pre-fills the note, and only a person pressing "Damage seen" or "No damage"
+decides. Test only; no lesson, tour or UI change.
+
+## Practice-shipper lesson: sample orders and hidden 4PL records (#899)
+
+The Academy lesson "The practice shipper: three plants and its own carriers"
+now says sample orders made while practising as a shipper are the plants'
+orders (Halden items, `PO-HAL-` references), and that 4PL sample records are
+hidden, not deleted, while practising as a shipper and come back on switching
+back (#831). No new lesson or step; counts unchanged.
+
+## Visuals: processes in motion, executive pulse and a control room (#835)
+
+- **Processes in motion.** Each live process card has “See it flow”: its stages as a live flow of dots, one dot per item the hub counts (or a stated number of items past 48 in a stage, the same scale in every stage), piled where work sits, overdue items glowing red and items waiting on a decision amber; dots on the joins show which way work goes, not how fast. Each stage is a button that opens where it is worked; “Show as a table” has the same facts. `kernel/processflow.ts` shapes the hub's own counts (nothing counted twice); `ui/viz/particles.ts` draws with WebGPU, else WebGL 2, else 2D canvas (no library), in the design tokens, one still frame with reduced motion, paused off screen. Loaded only when a flow is opened.
+- **Executive pulse.** The Executive home opens with a pulse: each headline measure as a band (the last 28 days and the 28 days before, each with its likely range, in the two series colours) with an arrow only where `change()` called the change real, and a radial view of process health (one wedge per live process, longer where more is overdue or waiting, an item that is both counted once; click to open Processes). `HeadlineFigure` gains `num` (the measure's own cells for both windows) and `change.delta`; `kernel/execpulse.ts` only places them. The home and the hub now read the same facts (`ui/useProcessFacts.ts`).
+- **Control room.** A full-screen wall display of the control tower, opened from the Tower (“Open the control room”) or the command palette: the Globe's own 3D scene (a flat 2D map where WebGL does not start, or with `?drawing=2d`), large counts (open exceptions, past the clock, high or critical, radar warnings, decisions waiting), radar warnings, the hub's decisions waiting and a ticker of open exceptions, worst first, that can be paused and stands still with reduced motion. Live: it follows the kernel as events arrive. Full screen button; Esc returns. `kernel/controlroom.ts` shapes it from `isBreached` and the hub's counts.
+- Tour steps on the Tower and Processes tours. Tests: `processvisualstest`, `processvisuals.spec`.
+
+## Lane measures and a look ahead on the live map (#849, part of #845)
+
+Network → Map can colour its lanes by the globe's measures (delay, on time, exceptions, cost, emissions) over the last 90
+days, with a worst-first list that opens each lane's shipments. Cost follows the globe's rule for who sees it. A slider
+moves the map up to seven days ahead: shipments are placed where their milestones and today's delay expect them, and
+every figure is marked as expected. Weather warnings are drawn only on the days they hold. On a phone the map keeps a useful height and the screen scrolls. Tests: `livemaptest`, `livemap.spec`.
+
+## Shorter introductions (#892, part of #826)
+
+The introductions on 27 screens and panels in Orders, Audit, Analytics, Network and Clients now show one to three lines, with the rest behind "How it works".
+Estimates, assumptions, sandbox notes, tax caveats and what a person has to approve stay in view. Nothing was removed.
+
+## Several people writing to the shared artifact store at once (#906)
+
+A new test (`tests/logic/sharedwriterstest.ts`) runs two browsers, each its own provider over a stand-in for the
+artifact's shared database (whole-document `set`, last writer wins), with interleaved writes: different documents,
+the same events written by both, one batch document raced in both orders, the live workspace, and batches just under
+and over 256 KB. No event is lost or doubled and both browsers project the same, with one exception it found:
+posting a staging item stored each shipment's rows under a key made from the item and shipment, so two people posting
+the same item with different rows ticked kept only the later one's rows. Posting now keys each batch by its own event
+ids (`postingDocs` in `kernel/intake.ts`), like every other batch, so both are kept and a repeat is still harmless.
+A batch over 256 KB is refused by the store and the write queue reports it; nothing stores part of one.
+
+## Evolution opens with its answer (#839)
+
+- The first thing on the screen is a sentence: how far off arrival predictions are, whether that is really closer than the version the OS came with, and what waits for a decision. It uses real deliveries when there are enough, and says so when it is a simulated world.
+- A list shows every version that went live: who approved it, what it replaced, what it promised in tests and what it delivered.
+- Four tabs, one list on a phone: Overview, Versions, Test data, Strategy.
+- The number on the Evolution icon no longer counts versions that failed the final check, which nobody can approve.
+
+## Academy wrap-ups for practice slices (#907)
+
+Lesson wrap-ups now cover the sandbox-only simulated Tally XML practice interchange (#852), the simulated EDI status examples (#821) and a saved IBP scenario’s volume carried into Plan in money as estimated ranges (#876, margin internal). Text only: no new lesson or step, and no tour change.
+
+## One arrow for what folds and what opens a menu (#903, part of #826)
+
+- Rows, sections and menus that open now show the same drawn arrow, in place of typed ones that changed size with the font.
+
+## Evolution: versions run in shadow, and the live check never closes (#843)
+
+- An arrival predictor that passed the held-out test now predicts the shipments under way without being used. Each prediction is recorded before the outcome is known, next to the live version's, and scored a week after the planned arrival, when nearly all are in, so the early ones do not decide. The approver sees the result beside the tests.
+- The live version used to be checked once, at 6 deliveries, and never again. It is now looked at again from 30 deliveries and every 20 more, on the latest 200, and rolled back when it is more than 2% worse than the version it was built on and that is 99.9% sure. In the sandbox a decline is shown but nothing is rolled back at these later looks, because Live uses the same version.
+- In a simulation of fifty looks in a row, a version exactly as good as its parent was rolled back 4% of the time, and one 10% worse always was, after about 80 deliveries.
+- Both run only while someone has the app open. The shadow run covers arrival predictors, not warning rules yet.
+
+## Disruptions and weather on the live map (#848, part of #845)
+
+Network → Map now rings the places where the radar flags a delay and draws the weather warnings that touch our lanes or
+shipments. Both are listed above the shipments, measured delay and forecast weather apart and never added; picking one
+shows the shipments heading in and when each is expected, with the way to the Radar. Warnings that touch nothing of ours
+are counted, not drawn. Tests: `livemaptest`, `livemap.spec`.
+
+## Network design: the proof stays on screen (#879)
+
+On Twin → Network design, "Prove the cheapest layout" showed its answer for a few seconds and then lost it, because every shipment
+event rebuilt the problem. The proof and the figures beside it now stay, with the time of the shipments they use,
+until a setting changes or it is proven again. This was also the cause of the flaky `optimise.spec`, which now
+checks it.
+
+## CI: the test browser comes from a cache (#879)
+
+The CI and Security jobs that need a browser no longer install system packages for it: a slow package mirror once held
+one job for 19 minutes. Playwright's Chromium is cached by version (`.github/actions/browser`).
+
+## Client forecast proposals (#733, planner slice)
+
+Analytics → Demand planning gains client forecast proposals: a client's comment on its own consensus forecast, with the figure it proposes, waits as a proposal that changes nothing until a planner accepts or declines it. Only an accepted proposal becomes a change to the draft consensus plan, with the client named as its source; a proposal naming another client's series is refused, and a final plan cannot be changed by an acceptance. Until the client portal write path lands, the team records a client's comment on its behalf, as it records a supplier's reply. The Academy demand lesson and the Analytics tour step cover it. Copying consensus lines into the client portal copy, the client-writable database rule and the portal panel remain with the code session on #733; no migration in this slice.
+
+## README rows for merged practice slices (#894)
+
+README 'What is in it' gains rows for the merged Codex slices that landed without them: Tally XML practice import and export (#852, simulated, sandbox only), IBP scenario volume carried into the plan in money (#876), and EDI practice status examples (#821, simulated, sandbox only). Rows for #864, #882, #889 and #885 were not added: those pull requests had not merged when this was pushed.
+
+## A site on the live map (#847, part of #845)
+
+Pressing a site on Network → Map opens what waits there and what arrives in the next 48 hours, from the carrier's
+estimate or the plan plus the delay known now. It also shows today's dock slots taken where docks are set up ("not
+known" where they are not), and at ports, airports and road ends the delay the radar measures against that place's own
+normal. Sites on a lane in use stay on the map with nothing waiting. On a phone, picking a group of
+sites now zooms to them, and a marker out of view can no longer be reached by keyboard and push the others off their
+places. Tests: `livemaptest`, `livemap.spec`.
+
+## Academy: proof-of-delivery lesson mentions Claude's damage suggestion (#897)
+
+The road lesson "Proof of delivery from the driver" now says what happens in live work under a driver photo: Claude can be asked for a damage suggestion (a likely yes or no, a confidence and a short reason), it only pre-fills the note, and only a person's "Damage seen" or "No damage" decides or raises the damage exception. With no Claude, or AI off for a client, there is no suggestion. This covers the merged #828 slice; no new lesson or step, so lesson and tour counts do not change.
+
+## Evolution shows where it goes wrong, and can be aimed there (#841)
+
+- A new panel names the groups the live version gets most wrong, by mode, lane, carrier and stage of the journey, for arrival times and for early warnings, with the biggest loss first.
+- "Work on this" asks Claude for versions aimed at that group. Or say in your own words what should get better.
+- The panel and the examples sent to Claude come from the learning share only. An aimed version is still tested on every shipment, by the same checks.
+- Each aimed version keeps what it was asked for. When Claude cannot be reached, the built-in search runs instead and says it cannot be aimed.
+
+## Views in groups: Analytics, Audit and Orders (#891, part of #826)
+
+- On a window 1280 px or wider, the views of Analytics (39), Audit and Orders are a list down the side, in named groups (Overview, Performance, Planning, Cost and so on), instead of up to three rows of tabs over the screen. Every view is still one click away.
+- Between 768 and 1280 px they stay a row, in the same order; on a phone the drop-down shows the same groups.
+- What a path keeps behind "More" is unchanged.
+
+## IBP monthly cycle tour step (#775)
+
+The Analytics tour gains an IBP cycle and sign-off step — five owned stages with due dates, demand and supply
+scenarios beside the consensus line, the named approver's sign-off, and last cycle's actuals beside the earlier
+estimate — offering the monthly-cycle Academy lesson and pointing to the Processes card; sandbox cycles are
+labelled simulated. Tenders, spend and cost to serve fold into one step, so the tour stays at eight steps. The
+Processes hub sign-off stage and IBP track lesson already landed with #716/#798 and are not duplicated; #770
+(Quality/CAPA tour and card) likewise landed earlier.
+
+## BACKLOG lanes table: note files, not CHANGELOG/STATUS edits (#887)
+
+`docs/BACKLOG.md`'s lanes table now says changelog and STATUS notes are one file per pull request in
+`docs/changes/` and `docs/status.d/` (#829), folded into `docs/CHANGELOG.md` and `docs/STATUS.md` at publish
+time and never edited in a pull request. Docs only.
+
+## Network → Map is a live map (#846, part of #845)
+
+The sketch on Network → Map is now a map: every open shipment on the shared basemap, moving ones as dots (a GPS ping up
+to 12 hours old on road legs, otherwise an estimate from milestones, on the line drawn), waiting ones counted at their
+site. The headline's figures add up to every open shipment, with those not started or not yet reported delivered named.
+Filters by state, client and mode narrow the map and the list together; a shipment opens beside the map with its journey
+drawn, and a site lists what waits there. `kernel/livemap.ts` places and counts, `ui/LiveMap.tsx` draws. Without map
+graphics (WebGL) the old sketch is shown. A Network tab whose file fails to load no longer blocks the next tab. Tests:
+`livemaptest`, `livemap.spec`.
+
+## Evolution works without Claude: a built-in search (#842)
+
+With no AI, "Rewrite" used to fail. Now a built-in search takes over, and can be asked for directly ("Tune the ETA predictor", "Tune the early-warning rule") at no Claude usage.
+
+- It tunes how much weight each mode gives to six plain signals, such as delay other shipments met lately on the steps ahead.
+- It works on the learning share only and walks forward through time, proposing a change only if it held up in later periods. One finalist goes through the same held-out and final checks as Claude's versions.
+- Asked again about the same live version and deliveries it gives the same answer, so pressing again cannot fish for a lucky pass.
+- On three simulated one-year worlds, held-out arrival error fell from 16.33 to 14.94 h and from 16.78 to 15.62 h on two, and did not change on the third, where the test refused it. On 90 days of deliveries it did not help.
+- Versions it writes are shown as "Built-in search", never as Claude's or a person's, and do not teach Claude's strategy.
+
+## Tower, Shipments, Exceptions and My work, redrawn (#826, part 2)
+
+- **Each screen opens with its answer.** Shipments and Exceptions now have a headline, as the Tower and My work do, and every heading, figure and table starts on the same left edge.
+- **The Tower puts what to do first.** The headline figures come straight after the headline, then the briefing, then what is due next; stock at risk and the SLA budget follow.
+- **Bars and tints that were blank now show.** A colour with an opacity (`bg-ink/70`) produced no style at all, so the bars on the Tower, Network, Orders and Sim & data, and tints in about 20 other places, had no colour. Fixed once, in `tailwind.config.js`.
+- Shipments has taller rows and shows more of each place name on a wide screen; on a phone an exception's title wraps instead of being cut.
+
+## Offline practice EDI status messages (#552, part)
+
+The source seam offers sandbox-only synthetic X12 214 and EDIFACT IFTSTA samples and a practice reader. It reuses the existing EDI parser and carrier matching, returns simulated milestone events and review candidates, and refuses live-workspace use. No connection or automatic posting is added.
+
+## IBP cycle scenarios in the plan in money (#825)
+
+A monthly cycle scenario can record a client volume change and its assumption. Plan in money compares that estimate and its ranges with the base, applying the change to the selected client and allocating shared supply by site demand mix. Actuals stay separate and margin remains internal.
+
+## Seeing uncertainty and risk: futures fan, risk cascade, supply gap surface (#834)
+
+Three visuals inside the screens they explain, each loaded only when its screen is open (the first screen is unchanged but for one tour step's text). They draw in 3D with three.js's WebGPU renderer where the browser has WebGPU, WebGL 2 otherwise, and fall back to a flat SVG with the same facts when neither starts; a 3D/Flat switch is always offered. Reduced motion gives a still frame. Each has a table, list or summary beside it for keyboard and screen readers, and every figure is the screen's own.
+
+- **Futures fan (Twin → What if):** one shipment's simulated futures, each line a twentieth of them from where it stands now to its delivery, the 80% band as a veil, the median brighter, the late allowance as a red plane, and the share delivered each day as bars. "Pull a lever" adds the levers still open on it (priority customs, priority discharge, express final leg; cheapest first, costs as the ops room assumes) and reruns its futures in a background worker on the same draws as the run on screen (`runTwin`'s new optional `seedAt`, task `twinShip`), so the change is the lever alone. Simulated, labelled.
+- **Risk cascade (Network → Risk & resilience):** choose a node to lose; the sites, carriers and lanes sharing its shipments in flight ring it and the clients of those shipments sit outside, amber while drawing on cover, red when their TTS runs out before TTR, green once recovered, on a day scrubber with play (not under reduced motion) and the nodes run out listed beside it. Same arithmetic as the stress table (`kernel/cascade.ts`), not a simulation; clicking a node in 3D makes it the one lost.
+- **Capacity against demand (Supply planning):** a tile per site and week or month, coloured by load against capacity on record (or by units required where none is on record, said so), each gap a red peak as tall as the units short with a faint peak to the top of its range; hover for the gap and its costed options (`kernel/gapsurface.ts`).
+- Twin tour step "Futures fan". Tests: `uncertaintyviztest` (shaping, and that the worker task reproduces the on-screen run and the wide run with a lever), `uncertaintyviz.spec` (3D or flat, controls, lever rerun, scrubber, reduced motion, surface).
+
+## Live site build reads the map tile address (#706, part)
+
+The deploy workflow passes the repository variable `MAP_TILES_URL` to the build on `main`, so the live site draws the OpenStreetMap tiles from the R2 bucket `4pl-os-tiles` (all 11 markets at the default zooms, 3.6 GB). Pull request previews keep the bundled basemap. `docs/MAP-TILES.md` said to set it in Cloudflare Pages, which never reaches a build made by GitHub Actions; corrected.
+
+## House rules for many builders (#867)
+
+CLAUDE.md lists the eight required checks, keeps one pull request per issue through conflicts, and says who wins a
+double claim, when a claim is stale and what merges first. Pull requests start from a template.
+
+## Evolution: see what a version would change before approving it (#840)
+
+A proposed arrival predictor or warning rule has a new panel, "What this version would change". It runs the version beside the live one in the sandbox and saves nothing.
+
+- **Freight in flight:** how many arrivals would move by 6 h or more, which turn late or on time, and the biggest moves; for a warning rule, the warnings added, dropped and kept.
+- **Who gains and who loses:** the same held-out deliveries by mode, lane and client tier. A group is called better or worse only when the 99% range of the difference is clear of zero, and nothing is said about a group under 30 deliveries. An overall win can hide a loss: the panel names the groups that would be worse off.
+
+It informs the approver; the checks a version must pass are unchanged. No AI needed.
+
+## Event registries in alphabetical order (#862)
+
+The event union in `types.ts` and the family lists in `securitypack.ts` are in alphabetical order of module, so two
+pull requests that each add an event module rarely edit the same lines. Test: `registryordertest`.
+
+## Shipper teams, part 3: sample orders and a scoped sandbox (#494)
+
+Practising as a shipper, sample orders (Orders, the order import sample, the spreadsheet sample and the simulated ERP) are Halden's: its plants, its items, references starting PO-HAL-; same lanes and times as the 4PL samples, sandbox only. Shipments, orders and loads made for the 4PL sample clients are hidden while practising as a shipper and come back on switching to a 4PL: the sandbox's events are scoped in one place before projection, nothing is deleted. Tests: `shipperpracticetest`, `shipperpractice.spec`.
+
+## One design system for every screen (#826, part 1)
+
+- **Type**: six sizes instead of nineteen, each with its line height. Older half-pixel sizes resolve to the nearest step in `index.css`, so every screen follows the scale now.
+- **Surfaces**: a clearer step between page, panel and card in light and dark; controls and cards have a consistent corner and a slight shadow.
+- **Contrast**: the lightest grey text was about 3:1 in light mode and under 4:1 in dark; it now reads at 4.5:1 or better, held by a test.
+- **Parts**: drop-downs drawn the same everywhere, a dot beside each shipment status, figures lined up with the headings, and empty screens centred with an icon.
+- `docs/DESIGN.md` sets out the scale, colours, shapes, parts and what every screen does.
+
+## CI: browser tests in four parallel parts (#858)
+
+The browser tests run as four shards; the required check `Browser tests` passes only when all four do. On `main` a
+newer merge no longer cancels the run in progress, so a red `main` shows up and can be traced.
+
+## The sea is sea on every flat map (#854)
+
+Land that crosses the date line (Russia, Fiji, Antarctica) was stored as rings that jump from 180° to −180°, which the
+map drew as edges right round the world: the North Atlantic was filled as land, with straight lines across the map.
+`closeDateLine` (`kernel/basemapdata.ts`) carries such a ring on past 180° and closes Antarctica along the pole, for all
+three basemap scales. Test: `maplabelstest`.
+
+## Tally XML practice interchange (#551, part)
+
+The sources seam reads and writes a limited set of synthetic Tally ledger and voucher records in the sandbox. Invalid records are refused; no live connection or posting is added.
+
+## Evolution: a test that cannot be read off its timing (#838)
+
+Evolution's arrival test took its snapshot halfway to the actual delivery, so the planned hours left gave the answer away: one line of arithmetic scored 0.05 h of error against the built-in predictor's 15.21 h (90-day simulated world, 900 held-out deliveries). Such a version would have passed every check and been wrong on live freight.
+
+- Snapshots are now timed from the plan: one arrival question per shipment, between 10% and 95% of the planned journey, and warning questions all before planned delivery, so a warning raised after a shipment was already late no longer counts as a catch. The same formula now scores 130 h against 17 h.
+- The test has a version. Scores, final sets and final checks from the earlier test stay in the history, marked "earlier test". They cannot allow a promotion or teach the strategy rewriter, and a live self-written version has its live check taken again.
+- `tests/logic/evoharnesstest.ts` fails if timing alone can explain the outcome again.
+
+## Street-level map tiles from OpenStreetMap, hosted on R2 (#706, part)
+
+The flat maps can now draw street-level OpenStreetMap detail in the standalone build, once the owner hosts the
+tile files: `scripts/gen-tiles.sh` cuts one PMTiles file per market (India, the Gulf states, Japan, Southeast
+Asia, China, western and central Europe, Mexico, the United States, Canada, Brazil, Australia) from a free
+Protomaps basemap build with `pmtiles extract --bbox --maxzoom`, copies the label fonts and icons beside them,
+and reports sizes per market and zoom (`--dry-run` reports without downloading) so the owner picks what ships.
+Uploaded to a public Cloudflare R2 bucket and named by `MAP_TILES_URL` in the standalone build's environment
+(`docs/MAP-TILES.md` has the exact dashboard steps: bucket, public access or custom domain, CORS, an
+object-read/write token for the upload), the lanes, place and trip maps open the market in view past country
+level, zoom to street level (15), and credit © OpenStreetMap contributors. With no `MAP_TILES_URL` — always the
+case in the Claude artifact — nothing changes: the bundled Natural Earth basemap draws and no map service is
+contacted, and if the bucket cannot be read the bundled basemap still draws underneath. New pure
+`kernel/maptiles.ts`; `pmtiles` 4.5.0 and `@protomaps/basemaps` 5.7.2 (BSD-3-Clause) load only when tiles are
+configured. Tests `tests/logic/maptilestest.ts`. No migration, no event, no secret: the bucket, its public
+access, CORS and the upload are the owner's steps, the owner picked the default zooms (roughly 100–650 MB per market; fuller street detail stays an opt-in `--maxzoom` flag) and set up the R2 bucket, so #706 stays open until the upload and seeing street detail in the standalone build.
+
+## Changelog and status notes as one file per pull request (#829)
+
+A pull request no longer edits `docs/CHANGELOG.md` or `docs/STATUS.md`. It writes its changelog entry to `docs/changes/<issue>-<slug>.md` and any STATUS note to `docs/status.d/<issue>-<slug>.md` (with a `section: must-know` or `section: session-log` line), so open pull requests stop conflicting whenever main changes those two files. `pnpm changes:collect` (`scripts/collect-changes.mjs`) folds them in, newest first and where new entries went before, and deletes them; the artifact session runs it in the docs commit that records a published version. It checks every file before changing anything, refuses an unknown section, never adds a note twice and does nothing when run again. CLAUDE.md, STATUS's own instructions and a README in each folder describe the format. Test: `collectchangestest`.
+
+## Claude's damage suggestion on driver photos (#187, part 2a)
+
+Under each photo the driver sent, "Ask Claude for a suggestion" sends the photo to Claude (the proxy in the standalone app) and records the answer as `DAMAGE_SUGGESTED`: likely damage or not, a confidence and a short reason, shown as an AI suggestion that is not a decision. It pre-fills the note; only a person's "Damage seen" or "No damage" decides, and only that raises the damage exception. Without Claude there is no suggestion, and the screen says rules cannot see a photo. Tests: `tests/logic/damagesuggesttest.ts`. Pickup photos are #827 (they need a migration).
+## Shipper teams, part 2: the practice shipper (#494)
+
+Practising as a shipper in the sandbox now simulates a practice shipper, Halden Pumps and Motors (fictional): its Pune, Sriperumbudur and Manesar plants are the business units, it books only its own carriers, and its references start HAL-. Gated like every sample generator: only where the workspace can simulate. Revenue, gross margin and the margin rate read as no data on every analytics view a shipper team opens (rows built through one helper), and Peers, Targets, Explain, Digests and the Workbench columns leave them out. The Academy gains a "Practising as a shipper" track, and a shipper team no longer gets lessons on screens it does not have. Tests: `shipperpracticetest`, `shipperpractice.spec`.
+
+## Offline AI bench and notice tier (#413, part)
+
+The offline bench runs selected synthetic golden cases through the real AI helpers with a stand-in and checks a rule-written practice briefing. Its grader checks nested JSON values for client financial terms and unsupported numbers. Client-notice rewrites request the existing quick tier; live-model evaluation remains for the code session.
+## Screens that hold data fit too (#807, part 3)
+
+Filled the screens that start empty with sample records (orders, loads, loading, invoices, client billing, recoveries, returns, stock, docks, partners, planning, contracts and the Intake inbox) and checked them from 1440 to 390 px, with the path homes. Claims, parcels and a planned trip were checked empty only:
+
+- On a phone or tablet an open invoice, or an item in the Intake inbox, reads to its last button; the approve buttons used to be out of reach.
+- An invoice's Check column, and the Shipment column in the Intake inbox, fit beside the list on a small laptop.
+- Tables in Freight spend, Docks, Client billing, Cost to serve and Loading scroll in their own strip on a tablet and a phone, and large rupee figures fit their cell.
+- On a tablet the globe's figures no longer run under the radar panel.
+- `tests/browser/fit.spec.ts` also opens an invoice and an inbox file and scrolls to the last button.
+
+## Every screen fits its window, from desktop to phone (#807, part 2)
+
+Walked all 110 screens and tabs of the sandbox at six widths (1440 to 390 px), plus dialogs, menus, the live workspace, shipper mode, the dark theme and the link pages' unconnected state, and fixed what ran over:
+
+- **Header**: the controls wrap instead of running off the right edge; the path menu wraps its descriptions and opens inside a phone's window; the demo and lesson bars wrap their buttons.
+- **Text in controls**: a button, tab or label is never narrower than its text (a global `min-width: 0` let it spill). Tab rows and segmented controls wrap; on a phone Analytics, Audit and Orders show their tabs as one list.
+- **Content that could not be reached**: Stock and transport cost, Compare landed cost and the Quarterly review now scroll.
+- **Tables** scroll sideways inside their own strip on a phone, and neighbouring columns no longer touch. Figure strips reflow by available width.
+- **Charts and maps**: bars in Emissions and Accruals stay visible on a phone, Forecasts keeps a readable size, the Lanes map sits above its list, and map labels stay inside the map.
+- `tests/browser/fit.spec.ts` checks every screen at 1024 and 390 px.
+
+## Document intake: delivery instructions (#670)
+
+The rule reader no longer treats an instruction to change a delivery status as proof that a shipment was delivered. Four retained synthetic evaluation failures are covered by regression tests; ordinary dated delivery evidence remains available for a person to review.
+
+## Secondary text is grey again (#807, part 1)
+
+The Tailwind config named the colour `muted` twice, and the second one wrapped a whole colour in `hsl()`. Browsers drop that, so every label, note and unit meant to be grey showed in full ink, in about 200 screen files. It now reads `--muted` as it is (at least 4.7:1 against every background, light and dark). `tests/logic/colourtokentest.ts` fails if a colour is wrapped that way again.
+
+## IBP monthly cycle (#715)
+
+Analytics → IBP monthly cycle records the five review stages with owners and dates, assumptions, a consensus line and up to three alternatives, a decision and the named approver’s sign-off. It reads the demand plan and supply gaps; twin figures may be entered from a run with their source and range. The next cycle shows the signed decision alongside separately sourced actuals. An internal executive pack includes the cycle, selected-line supply gaps and scoped radar and supplier risks. Sandbox cycles are labelled simulated. A process card and Academy lesson accompany it; the tour is #775.
+## Long horizon, IBP part 6 (#718)
+
+Published artifact version: `1797932363-6d1b` (with #716, #796, #800, #799, #808 and #807). Analytics → Long horizon plans 24 to 36 months by month and quarter (`kernel/longplan.ts`, `ui/LongHorizon.tsx`, lazy). Baseline shipments a month per client and lane family from the last complete months, carried forward with a yearly trend from the demand plan against the same months a year before (else a log-linear fit to the shipment history, else 0% with an admin-set spread), each month a range. New business: clients in the lifecycle pipeline (design to implementation) with their recorded volume, ramp-up and source, weighted by admin-set stage chances; a pipeline client with no volume adds nothing and is listed. Lost business: renewals inside the horizon in renewal or below the health threshold, times the admin-set loss chance. Capacity needed (net plan × share through each resource) against held (dock setups; recorded site and fleet capacity) plus investments from their month in service, with gaps short / at risk / enough / not judged. Investments (site, fleet, automation) carry cost and capacity ranges and their assumption; internal. Scenarios: base, no new business, no investments, network design (the site the best layout opens, as a candidate). Plan versions keep their quarters and assumptions and are signed only by the named approver. IBP's long-horizon stage is live on the Processes hub; Academy track "The long horizon" (its lesson ends the IBP certificate track, now "Integrated business planning practitioner"); the Analytics planning tour step mentions it. Practice figures in the sandbox, simulated. Definitions `longBaseline`, `longNewBusiness`, `longLost`, `longCapacityGap`, `longInvestment`.
+
+## Quality and continuous improvement (#724)
+
+Analytics → Quality improvement records a problem and source, five whys and fishbone, corrective or preventive actions with owners and due dates, a PDCA project and a later effectiveness check. Person-entered evidence and comparable before/after counts yield affected rates, ranges and the shared change verdict; simulated practice is labelled. A process card and Academy lesson show how to use it.
+
+## Executive home (#800)
+
+When the Executive path is open, its home shows the headline measures for the last 28 days (on time, median delivery against plan, exceptions per shipment, cost per shipment, gross margin rate, money recovered from carriers and demand plan error measured, emission intensity apart as an estimate), each with its likely range and, for shipment measures, its change against the 28 days before called only by `change()`; the decisions waiting across processes from the Processes hub's counts, each opening the stage where it is decided; and one line per live process with its health. Cost, margin and recoveries show only to internal roles (not viewers), a shipper team sees no margin, and the sandbox is labelled simulated. Every figure is read from `kernel/metrics.ts` through `kernel/exechome.ts`; `costPerShipment` is a new catalogue measure (internal). The view loads on demand inside the path home. Tests: `tests/logic/exechometest.ts`, `tests/browser/exechome.spec.ts`.
+
+## Tour steps, second batch (#730, #732, #744, #746, #749)
+
+The Orders tour gains a Parcel carriers step (rate shop, labels and manifest, tracking, invoice audit) and its Trips step now names “Show on a map”; the Network tour reaches eight steps with Master data governance, and its Lanes map step covers road-following lanes, km by class and what sharpens on zoom. The Analytics tour stays at eight steps: a new Cost to serve step, planning and the weekly bridge folded into one step, and contracts folded with client lifecycle. Tour parts only — the Academy lesson for parcels (#730), the Academy note for the maps (#732), database enforcement (#744, #746, #749) and canonical readers (#744) stay open for the code/artifact session. The client-lifecycle tour step (#766) already landed in #793; only its database part remains.
+
+## Flaky browser tests fixed (#799, with #810)
+
+Three causes behind the browser tests that stalled auto-merge, each reproduced locally. (1) The rate card editor in Freight audit dropped unsaved edits whenever the card list was rebuilt, which happens every time shipments move; `surcharges.spec` lost its fuel clause or toll this way. (2) The artifact test server's `close()` waited for the still-open page's connections, so `preview.spec` hung until the 2-minute timeout after every assertion had passed. #813 (#810) landed the fixes for both. (3) The Security workflow's CSP walk (`csp.spec`) has its own server with the same hang; it now ends open connections on close too. No test skipped, no assertion or timeout changed.
+
+## Plan in money against budget, IBP part 5 (#716, #779)
+
+Analytics → Plan in money prices the consensus demand plan, the supply plan's chosen gap options and the adopted target stock by period, client and lane family: revenue, freight and activity cost at each client's averages per shipment over its priced delivered shipments (180 days), option and holding costs, and the margin left, all estimates with the plan's range and stated assumptions; unmet demand as revenue not met; a volume what-if. The plan's freight is set against the freight budget (#496) by month, split into volume, mix (across clients) and rate with the budget's own arithmetic, last year's measured actual beside it. Four definitions in metrics.ts; internal only (hidden from shipper teams too). The IBP stage is live with a count of budgeted months; the Academy lesson "Put the plan in money and against budget" joins the IBP track (its certificate renamed "IBP practitioner (demand to the plan in money)"), and the Analytics tour's planning step now points at the plan in money (#779). The IBP sign-off stage (#715) is live too, its lesson on the IBP track. Sandbox practice budget, marked simulated.
+## Processes hub: the modules merged since the hub are live (#796)
+
+The Processes hub's cards for S&OE (#719), client lifecycle (#720), contract lifecycle (#722), risk and resilience (#723), quality and CAPA (#724), spend and category (#725), decarbonisation (#726) and master data governance (#727) no longer say "coming", and IBP's stock-targets stage (#714) is live; only IBP's sign-off and plan-in-money stages (#715, #716) stay coming. Each stage opens its real screen and tab (`StageDef.tab`, through `openTab`, so a tab kept behind "More" on the path in view still opens). Live counts in `kernel/processstatus.ts` come from each module's own projection (`projectSoe` + `bridge`, `clientLifeViews`, `contractRegister`, `projectRisk` + `registerFlags`, `projectCapa`, `categoryRows`/`sourcingCalendar`/`tenderSavings`, `projectDecarbon`, `projectMasterGovernance`, `projectStockPolicy` + `adoptedPolicies`): counts only, no money, and missed value, the stress test and pathway progress are left to their screens rather than worked out a second way; module flags for simulated data label the units. Each has an Academy track of its existing lessons with a dated certificate; IBP's track now covers supply and stock targets too (five lessons). Paths: the Quality improvement (`capa`) and Risk & resilience (`risk`) tabs are now in `APP_TABS` and in front on the Risk and quality path, with links. The hub hides the Live/Coming filter when nothing is coming, and says "1 lesson" in the singular.
+
+Tour step (#770): the Analytics tour gains a Quality improvement step (case, cause, owned actions, effectiveness check; sandbox practice labelled simulated; lesson `quality-capa-basics`, card on Processes). The tour stays at eight steps: Cost to serve folds into the spend step.
+
+## Security pack refreshed against the code (#487, documents part)
+
+`docs/security/` now matches what the code and migrations do on 22 Dec: the enforced CSP and CI scans (#522/#737) replace the old "being added" lines in the overview, control matrix, questionnaire and draft vulnerability policy; Anthropic's region and retention are stated as its public pages read on 2026-12-20 (inference global by default, data at rest US only, deletion within 30 days) with the account's terms still to confirm; the Open-Meteo weather flow is described as built (worker-side, coordinates rounded to two decimals, non-commercial terms); and the data map and overview list the newer tables and link pages, marking the 22 Dec migrations (supplier links, marketplace, pooled store, portal reports) as in the repo but not yet applied to the hosted project. No certification or penetration test is claimed, the DPDP documents stay drafts for a lawyer, and the owner-only items are listed on #487. Documents only: no settings, secrets or config changed.
+
+## Processes hub (#728)
+
+- Published artifact version: `1797921826-d30c` (with #729 and #713). A new top-level screen, Processes (lazy, `ui/Processes.tsx`), with one card per end-to-end process. Live: control
+  tower, order to delivery, freight audit and recoveries, procure to pay, order to cash, IBP (its four demand
+  planning stages from #712 and the supply plan from #713; stock targets, sign-off and the plan in money shown as
+  coming, #714 to #716),
+  continuous re-planning and cost-to-serve. Coming, with their issue and no status: S&OE, client lifecycle, contract
+  lifecycle, risk and resilience, quality, spend and category, decarbonisation, master data governance.
+- Each card: what it is, the framework and why, the stages as a flow with live counts from existing projections
+  (`kernel/processstatus.ts`: items in each stage, overdue, decisions waiting; for a cycle, the first stage not done),
+  a link to each stage's screen and tab, and its health. Counts only: nothing measured and estimated is mixed.
+- The list is data in `kernel/processes.ts`; a module registers its card there (and its figures in
+  `processstatus.ts`) in its own pull request.
+- Learning: a track per live process made of existing lesson ids, and a dated certificate (`PROCESS_CERTIFIED`) once
+  every lesson is complete, counted only when each was completed before it. Shown on the card, in the Academy
+  ("Process tracks and certificates") and in team progress for admins. 22 glossary terms for the frameworks, a tour
+  of the hub, and the hub in each role's tour order.
+## Client lifecycle and governance (#720)
+
+Analytics → Client lifecycle now runs each client through solution design (requirements, network and cost baseline recorded), proposal and tender, contract, implementation with a go-live checklist (data, connectors, rates, users, SLA targets, hypercare rota), hypercare with daily KPI reviews, run, quarterly business reviews, and renewal or exit with a handover pack. Stage gates refuse hypercare or run before the checklist is complete; a client with a contract on file shows in run from that contract. Governance cadences — steering quarterly, operational monthly, QBR quarterly, hypercare daily — flag overdue reviews with their decisions recorded; change requests carry impact and a priced cost where known and are approved or rejected once by an admin; continuous-improvement commitments are tracked to delivery. Client health is a score with named drivers (service against the contract target, overdue governance and commitments, waiting changes, the renewal clock). The QBR pack is assembled from the contract quarterly review (#489), the value report, carrier review packs and the security pack — measured and estimated kept apart, no margin in it — and a person shares it; nothing is sent. Academy: two Admin-track lessons. Processes hub (#728): the client-lifecycle card renders on Analytics → Process map until the hub screen lands; the tour step and database enforcement of the admin-only stage/decision events are linked follow-ups. No migration in this slice.
+
+
+## Tour steps for the new modules (#751, #763, #769, #773)
+
+The Network tour gains a Risk and resilience step. The Analytics tour stays at eight steps: Dashboard, KPI tree, What changed and Workbench fold into one step, freeing room for Spend and categories, the weekly bridge and Client lifecycle; the CBAM step now also points to the decarbonisation programme on the Emissions tab, and the planning step covers demand, supply and inventory policy. Tour parts of #751 and #763 only — their database-enforcement parts stay open for the code/database session.
+
+## Shipper teams, part 1 (#494)
+
+A team is now a 4PL (as before) or a shipper that buys its own freight. A shipper team does not see the 4PL layer: the client updates screen, client billing and prospect audit, cost to serve, value delivered and the client report pack, quotes and shared loads, or the revenue and margin measures. Those screens are left out of the rail, the address bar, the shortcuts, the command bar and the tours, and "client" reads as "business unit". In the sandbox, "Practise as a shipper" at the top switches the view and says the data is simulated. The kind is read from the team (migration `20261222040000_team_kind.sql`), and the team counts as a 4PL until the migration is applied. Part 2 will add a practice shipper data set and a sweep of the remaining analytics views for revenue and margin.
+## Pooled rate benchmarks in market rates (#507)
+
+Freight spend → Contract rates against the market: signed in to the team database, a person can bring in the pooled index (#546). Each pooled figure (the middle of the prices teams agreed to share per region lane, unit and week, at two significant figures, with the quarter points as its range, only where at least 5 teams and 20 prices stand behind it) lands on every rate card lane of ours whose ends fall in its regions, as the source "Pooled index (teams on 4PL OS)", with its teams, prices and range named. It is drawn, compared and flagged like any other source and never mixed with one; bringing it in twice changes nothing. Shipper teams see it in the same place. A figure is the same whichever team holds which price, and a team's price away from the middle and quarter points can change without the figure moving (`pooledindextest`). The middle and quarter points are themselves rounded prices of some team, not attributed. In the artifact nothing changes.
+
+
+## Shipper marketplace: lane requests, listings and quotes across teams (#503)
+
+Orders → Marketplace. An admin can list the team for marketplace work: a name, modes, regions, lanes served and only the figures it chooses to publish. A team posts a lane request (lanes with mode and volume, dates, contract or spot, service needs); before it opens, the server runs the #504 check, so a company another 4PL already manages is never offered. Listed teams whose modes fit see the request in their own workspace and quote per lane; the asker compares the quotes side by side, expired ones marked. A quote is seen only by the team that sent it and the asker, enforced by row-level security in migration `20261222050000_marketplace.sql` (not applied yet; it needs `20261220133500_market_walls.sql`). In the sandbox, practice quotes are labelled simulated. Not built yet: links for carriers without accounts and spot loads (#189). Tests: `marketplacetest`, `marketplace.spec.ts`, `tests/backend/marketplace.test.ts`.
+## Pooled data store for shared, anonymised data (#546)
+
+Signed in to the team database, the rows a team agreed to share (#545) can now leave the live workspace: Sim & data → Data sharing shows how the pooled store reads the team's agreement, how many rows it holds per use, when they were last sent and deleted, and a button to send the agreed rows. The store reads consent from the team's own log, never from the page, and checks every row again (only the values each use shares, lanes by region, ISO weeks, at least 3 records per row). A new send replaces what it held for that use, at most once an hour. Switching a use off stops sends at once and deletes what the store holds for it; figures skip the team even before the deletion runs. Pooled rate benchmarks (the middle of the teams' prices with the quarter points as a range, at two significant figures) show only where at least 5 teams and 20 prices stand behind a figure. Training jobs read frozen data versions, and the store records which version trained which model. Every send and deletion is in its audit table. `DATA_SHARING_SET` is admin-only in the database now. Migration `20261222070000_pooled_store.sql` (not applied yet). In the artifact nothing changes: nothing is sent. Tests: `pooltest`, `tests/backend/pool.test.ts`.
+## Carrier outreach agent (#561)
+
+Intake → Read email → Chase carriers. The agent drafts a message by rule when a shipment's status has gone quiet for longer than its mode allows, or when a proof of delivery is late. A person checks each draft, adds the carrier's address and approves it. It then goes out as a Gmail draft in the Claude version, or as copied text. Clients are never contacted from here. An admin can let a kind of message go alone; that starts at none and each change is an event. Nothing is sent alone from the live workspace, because sending mail from the server is not built yet. In the sandbox, carriers answer on the simulated network and their replies wait in intake for a person to post. Needs migration `20261222020000_outreach_admin_rule.sql`.
+## Freight budget against actual (#496)
+
+Analytics → Freight budget. An admin sets a budget per month for the whole book, a client (a shipper's plant), a lane or a mode, with the shipments it assumes, by hand or from an Excel or CSV sheet (Month, Scope, Key, Budget INR, Shipments); each line is an event and a later one replaces it. The financial year (April to March) shows the budget beside the actual (approved carrier invoices, measured) and the accrued (contract cost of delivered legs not yet invoiced, an estimate), never added together. A month's variance on fully invoiced shipments splits into volume, mix of lanes and rate, which add up to the total exactly, with the lanes behind most of it. The rest of the year is forecast at the last three months' run rate, with a range from the last six. Setting the budget is admin-only (migration `20261222080000_freight_budget_admin_rule.sql`, not applied yet). Internal in a 4PL team. Tests: `freightbudgettest` (the split adds up on 200 random budgets), `freightbudget.spec.ts`.
+## Inbound purchase orders and supplier links (#497)
+
+Network → Supplier risk gains inbound purchase orders: import a client's orders with its suppliers from a pasted or uploaded sheet (common ERP headers are recognised; an order with a bad line is refused whole, with every reason). Each line shows its due date, the supplier's ready date and quantity shipped, and a status: shipped, on track, late, or no word. Late means the ready date plus 7 days in transit, an assumption stated on screen, lands after the due date, or the due date has passed without the line shipping in full. A team member makes a link per order and sends it themselves; the supplier updates its lines on `supplier.html` with no account and sees no price and no other order. A new link withdraws the old one, and a link can be withdrawn at once. The team can also type in what a supplier said. Late lines show under stock at risk on the tower. The sandbox has sample orders and practice answers. Not built: uploading an invoice or packing list through the link, and exceptions for late lines that are not yet on a shipment. Needs migration `20261222030000_supplier_links.sql`.
+## Inventory optimisation across sites (#714, IBP part 3)
+
+Analytics → Inventory policy. For every SKU and site the OS computes target stock from demand
+variability (the demand plan's figures and range, and the sales history's spread) and supply
+variability (the supplier's lead-time spread plus transit spread measured on delivered legs), at a
+service level chosen per ABC/XYZ class — ABC by share of annual demand, XYZ by demand variability,
+levels set by an admin with stated defaults. Safety stock is z·√(L·σd² + d²·σL²); the screen shows
+safety stock, reorder point, the order-up-to target, days of cover against target, and excess or
+shortfall, with every input and its source (an assumed lead time says so). Central against regional
+is compared at the same service level: pooling demand at a centre against every site holding for
+the supplier, regional sites holding only for the transfer. A target is a proposal until a person
+adopts it; adopted targets feed the supply plan (#713), so adopting a policy changes what must
+arrive. Two Academy lessons in Analytics and planning, and a processes hub card on the process map
+until #728's hub lands. Practice inputs in the sandbox show the whole flow, marked simulated. No
+migration; service levels and policy decisions are admin-only in the page, with database
+enforcement a follow-up for the code session.
+
+## Paying and posting an approved payment run (#562)
+
+Once an admin approves a payment run in Payables & cash, they can post it to accounting, make the payout instruction and record the bank's reference, each as an event. The instruction is an ISO 20022 credit transfer file (pain.001), paying each carrier the net of TDS. A carrier without bank details stops it, since details are never made up. In the sandbox the accounting system and the bank are simulated, and the file says it is practice data. Posting straight to a real accounting system or bank API needs a server connection, which comes later. Needs migration `20261222010000_payout_admin_rule.sql`.
+## S&OE: the weekly bridge from the IBP plan to execution (#719)
+
+Analytics → S&OE weekly. An admin records the week's share of the monthly IBP plan per client, lane and
+site — shipments planned, service target, cost planned — with the week's gap thresholds. Actuals read from
+the shipments delivered in the week (the same on-time and contract-cost definitions as everywhere else), or
+recorded actuals replace them where the week's figures come from outside the OS; cost with no rate is said
+to be unpriced, never read as zero, and a cell planned under five shipments is shown but never judged.
+Plan against actual is laid out by client, lane and site for volume, service and cost; gaps past threshold
+are named with their figures, and each suggests a short-term action by rule (re-planning, ops room, spot
+capacity, expedite) that a person records with an owner and a due date — the suggestion books and spends
+nothing. The weekly review is recorded with its decisions log; decisions marked to carry into an IBP cycle,
+plus gaps no action answers, are listed as what goes back into the monthly cycle (#711). Two Academy
+lessons in Analytics and planning, and a processes hub card on the process map until #728's hub lands.
+The sandbox practice week shows the whole bridge with simulated figures, marked as such. No migration;
+`SOE_WEEK_PLAN_SET` is admin-only in the page, with database enforcement a follow-up for the code session.
+
+## Client portal: SLA scorecard and value report (#489)
+
+In Client updates → Quarterly review, an admin can share a month's scorecard and value report, and the quarter's review pack, with the client portal. The scorecard sets on time (with its range) against the contract's target, late deliveries against what the target allows, and proof of delivery against the contract's hours. The value report shows overbilling caught and early warnings (measured) apart from manual work replaced (an estimate, with its assumption). It never shows cost, revenue, margin, carrier rates or the delay cost avoided by plans. The client sees these under "Service reports" and can download the review pack. Nothing simulated can be shared. Needs migration `20261222060000_portal_reports.sql` (after `20261220030000_gainshare_portal.sql`).
+## Paths: views by job (#729)
+
+- One list of paths in the kernel (`kernel/paths.ts`): Operations, Planning, Finance, Commercial and client
+  management, Sustainability, Risk and quality, Administration, Executive and Everything. Each names its apps in
+  order, the tabs it keeps in front, what its home counts, its Academy tracks and its process pages.
+- The left rail shows only the path's apps, with Home first. Audit, Orders, Analytics, Network and Client updates
+  keep the path's tabs in front and the rest behind "More"; the open tab always stays in front.
+- Each path's home (`#home`, g h): what needs the person now, read with the same filters as the badges and tabs it
+  opens, the screens in the path, the Academy tracks and process links. Sandbox counts say they are simulated.
+- Choosing: tick several paths and switch in one click from the top bar (`PATHS_CHOSEN`). An admin sets the default
+  per "Start here" role or per person (`PATH_DEFAULT_SET`, admin only). Order: own choice, the default for the
+  person, for their role, the path matching the role picked under "Start here", then Everything.
+- Nothing becomes unreachable: the command palette now lists every screen and every path, g-key shortcuts still
+  work, Everything is one pick away, and tours and lessons show every app while they are open.
+- Shipper teams (#494) get paths without Client updates, client billing, cost to serve, quotes or Commercial.
+- Learning: a Home app tour (including choosing a path) and an Academy track, "Find your way".
+- Tests: `tests/logic/pathstest.ts` (every screen and tab is in some path, every path's links resolve, the order of
+  defaults); `tests/browser/paths.spec.ts` (Finance, switch to Operations, an admin default for a role).
+
+## Weather forecasts from Open-Meteo (#425, 2026-12-20, code)
+
+The scheduled worker fetches rain forecasts from Open-Meteo every 3 hours for each team's sites, ports and road legs in flight (one point per 0.2 degree cell, at most 250 a fetch and 2,000 a day for all teams together) and turns days of heavy rain into weather warnings: 64.5, 115.6 and 204.5 mm a day give yellow, orange and red, thresholds an admin can change. They are marked as forecasts, not official warnings, and credited "Weather data by Open-Meteo.com" with a link on the Radar, the lanes and the stress test. A later forecast updates the same warning and withdraws it if the rain drops below the threshold. An admin can switch the source off or record commercial use, which stops it: the free plan is for non-commercial use only. A limit answer or the cap stops the pass with a note, never the run. New admin-only events `WEATHER_FEED_SET` and `WEATHER_FEED_RUN`, with a migration. Needs the migration applied and a worker redeploy.
+
+## Decarbonisation programme (#726)
+
+Analytics → Emissions gains a decarbonisation programme on top of the carbon tools (GLEC factors, ISO 14083 reports, BRSR, CBAM, the electric truck planner): a science-based target in the SBTi style per client or for the whole team — an absolute cut from a base year to a target year along a straight pathway, its pace set against the stated 4.2% of the base year a year for 1.5 °C, never claimed as an SBTi validation — the levers that could meet it on a marginal abatement cost curve (mode shift, load factor, electric trucks, lower-carbon carriers, alternative fuels and network changes, each with estimated tonnes saved a year, its range and its internal cost per tonne, cheapest first with cumulative tonnes), and progress against the pathway. Measured tonnes (a carrier figure or a team-entered GLEC default) and estimated tonnes (the indicative placeholder and hub handling) are kept apart everywhere and never added: the base year, pathway and progress each carry two series, and chosen levers are set only against the estimated series' gap. Choosing a lever records a plan and spends nothing. In the sandbox, with no recorded target, a simulated example target drawn from the last twelve months shows the pathway, the curve and progress, labelled simulated. Academy: two Analytics and planning lessons. Processes hub (#728): the decarbonisation card renders on Analytics → Process map until the hub screen lands; the tour step (while #631 is open) and database enforcement of the admin-only target event are linked follow-ups. No migration in this slice.
+
+## Golden cases and graders for the AI features (#413, part 1)
+## Damage on the driver's photos (#187, part 1)
+
+- Under each photo the driver sends through the delivery link, a person records "Damage seen" (with an optional
+  note) or "No damage". The latest decision counts.
+- Confirmed damage opens a high-severity damage exception on the shipment, with a playbook. A claim opened from it
+  defaults to a damage claim, and the claim's evidence lists each driver photo on the leg with its decision.
+- Nothing is judged by code. Part 2 adds Claude's suggestion, which will only wait for a person, and photos at pickup.
+
+## Risk and resilience: register, playbooks, TTR/TTS stress tests (#723)
+
+Network → Risk & resilience: an ISO 31000-style risk register across suppliers, lanes, carriers, sites and IT — likelihood and impact on 1–5 scales, score and band, owner, mitigation, review date, with overdue reviews and high risks lacking a playbook flagged (`RISK_ENTRY_SET`, admins) — and ISO 22301-style continuity playbooks per scenario with trigger, steps in order and owner (`RISK_PLAYBOOK_SET`), linked to register entries and stress-test nodes. The stress test loses each node in turn (ports and sites shipments pass through, carriers, lanes, stocked sites) and compares time to recover (shock plus ramp back) with time to survive (counted stock cover where a site holds stock, an entered assumption otherwise, labelled): nodes where TTR exceeds TTS are flagged with their shortfall, shipments exposed and linked playbooks. The sandbox practice set is the issue's example — lose a port for two weeks — marked simulated. Bounded honestly: TTR/TTS is arithmetic on stated assumptions plus counted exposure, not a twin simulation (Twin → Stress test remains that), and register entries are written by people, not auto-derived from the radar. Academy: two Admin-track lessons. Processes hub (#728): the risk card renders on Analytics → Process map until the hub screen lands; the Network tour step is a linked follow-up after #631 (which touches `ui/apptours.ts`) merges — the tab lazy-loads locally in `Network.tsx`, not via `screens.tsx`, until then, as #727's governance tab does — and database enforcement is a linked follow-up. No migration in this slice.
+## Spend and category management (#725)
+
+Analytics → Freight spend gains category management: the same approved spend grouped into sourcing categories (base freight and fuel by mode, port and terminal charges, demurrage and detention, road extras, warehousing, tax passed through, other) and by client, beside the existing carrier and lane breakdowns — every grouping adds up to approved spend. Each category sits on a Kraljic matrix, spend against supply risk derived from carrier concentration, how few carriers serve it and leakage; a person may override the risk with a reason (`CATEGORY_RISK_SET`, contributor-written, latest wins, derived figure kept beside it), and the quadrant names the strategy. A sourcing calendar lists which lanes to tender when: card ends less a lead time by mode (stated assumptions), open tenders by due date, and lanes spending with no card in force. Negotiated savings per awarded tender lane (baseline: the previous rate card, else the average of bids, labelled) sit against realised savings from invoices (base freight per shipment before against after the award); recoveries are shown apart and never added. Internal only. Academy: two Money-track lessons. Processes hub (#728): the category card renders on Analytics → Process map until the hub screen lands; the tour step is a linked follow-up (the analytics tour is at its 8-step cap). No migration in this slice.
+
 ## The Content-Security-Policy is enforced; small security hardening (#487) (2026-12-22, cloud)
 
 The Security workflow gains a "Content-Security-Policy" job: it serves the standalone build with its `_headers`, the policy enforced, and walks every app with 100 simulated shipments plus the four link pages in Chromium (`tests/browser/csp.spec.ts`); a control test checks that a blocked inline script is noticed. Nothing was blocked, so the policy is now enforced (`ENFORCE_CSP` in `scripts/security-headers.mjs`). Client webhooks resolve the host and send nothing when any address is private, loopback, link-local or reserved; Slack and Teams posts no longer follow redirects; the worker's secret check is constant-time; the carrier invoice export quotes every cell and never lets a spreadsheet run one as a formula (`csvCell` in `src/kernel/feed.ts`). The webhook and worker changes take effect at the next worker deploy.
 
 
+## Cost-to-serve by time-driven activity-based costing (#721)
+
+Analytics → Cost to serve now costs each order profile (mode, size band, service level) by TDABC on top of the measured contribution from #123: handling, storage, picking, exceptions, claims and admin time each have a time equation (base minutes plus minutes per piece, warehouse day, order line, exception or claim) and a cost per hour. Times, rates and their sources are admin-set master data (`TDABC_RATES_SET`); until an admin sets them they are stated assumptions, and the exceptions line matches the older handling assumption. Estimated activity cost is shown apart and never added to measured revenue, freight or contribution. A whale curve lines clients up best measured contribution first and shows what the tail gives back; what-ifs test a minimum order (below-minimum measured contribution and estimated activity cost apart), delivering less often, and a lean/standard/premium service level. Repricing to a target margin was already on the screen and stays measured-only. Internal only. Academy: two Admin-track lessons. Processes hub (#728): the cost-to-serve card renders on Analytics → Process map until the hub screen lands; the tour step and database enforcement of the admin-only rates event are linked follow-ups. No migration in this slice.
+
 ## Cargo insurance per shipment, practice only (#514)
 
 A shipment can get a cargo insurance quote from a partner, priced on the goods, the mode and the lane's measured record: the share of delivered shipments on the lane with a damage or shortage claim, taken at the top of its range and stated with the price. The shipper accepts on the partner's page, and the policy number, cover and premium are kept on the shipment. A damage or shortage claim from the claims desk is sent to the insurer with the evidence the log holds. Commission is recorded from the partner's statement only and is internal. Selling insurance needs an IRDAI-licensed partner and the owner's go-ahead, so only a simulated partner exists, in the sandbox. The live workspace says there is no partner and refuses every insurance step.
+
+## Master data governance (#727)
+
+Network → Master data → Governance: an owner per master domain (places, parties, items, rates, contracts),
+validation rules and a quality score per domain and per client with the failing rules named and the records
+that fail them; an empty domain shows no score, never a fake 100. Likely duplicates are detected (same code
+or tax id is certain; a name-only match is a candidate a person confirms) and merged through a proposed →
+approved workflow as events, with separation of duties: the proposer cannot decide their own proposal.
+An approved merge records a canonical id: the duplicate leaves the offered lists, its id still resolves to
+the survivor, historical shipments, invoices and scorecards keep the id they were written with and count
+under the canonical record in data quality, metrics, analytics and carrier scorecards. Direct master-data
+writes stay admin-only and are listed on the Governance tab for review, so the queue is not bypassed
+silently. Academy: two Admin-track lessons (merge a duplicate, read a quality score). Processes hub (#728):
+the master-data card (stages, framework, live health, Academy link) renders on Analytics → Process map
+until the hub screen lands; the tour step is a linked follow-up while #685/#631 touch tours. New events
+`MASTER_OWNER_SET`, `MASTER_CHANGE_PROPOSED`, `MASTER_CHANGE_DECIDED` (family `reference` via
+`MASTER_DATA_EVENT_FAMILY`); owner and decision are admin-only in the page, database enforcement is a
+follow-up migration for the code session. No migration in this slice.
 
 ## Landed cost comparison before an order (#499)
 
@@ -28,9 +932,68 @@ A shipment can get a cargo insurance quote from a partner, priced on the goods, 
   the sandbox. Definition `landedCompare` in `metrics.ts`. Tests: `landedcomparetest` (totals checked against
   `landed.ts`), `landedcompare.spec.ts`.
 
+## Contract lifecycle management (#722)
+
+Analytics → Contracts: one register across client, carrier and warehouse contracts — parties, terms, rates,
+SLAs, indexation, renewal and notice dates, versions and change history. Client contracts (#126) and carrier
+rate cards reach the register by themselves; warehouse agreements and indexation are recorded once
+(`CONTRACT_RECORD_SET`, admins) and fold over them. A renewal calendar counts notice deadlines with the same
+arithmetic as client contracts (`renewalOf`, one definition), obligations on both sides are tracked as events
+(`CONTRACT_OBLIGATION_SET`) and flag themselves overdue, and missed value is flagged automatically: volume
+tiers not applied and fuel/FX indexation billed above the clause come from the recovery detectors
+(`findings.ts`), read as-is and de-duplicated by finding and invoice line so the same rupee never counts
+twice; expired rates still billed and annual indexation not passed into client rates are flagged with their
+evidence and no invented figure. Missed value feeds recovery findings (#567); a flag is not a claim and
+nothing is raised from here. Sandbox: a practice contract shows its renewal date, an obligation overdue and
+a missed-indexation flag. Academy: two Admin-track lessons. Processes hub (#728): the contract-lifecycle
+card renders on Analytics → Process map until the hub screen lands; the tour step is a linked follow-up
+while #685/#631 touch tours. New events family `terms` via `CONTRACT_LIFE_EVENT_FAMILY`;
+`CONTRACT_RECORD_SET` is admin-only in the page, database enforcement is a follow-up migration for the
+code session. No migration in this slice.
+
 ## Customs filing through a licensed broker (#560)
 
 A shipment's Documents tab now prepares the customs declaration from its own documents: importer, HS codes, declared value, origin and invoice number, filed on ICEGATE for India, ACE for the US or ICS2 for the EU. Nothing is filled in that the documents do not say. A person approves the declaration before it goes to the broker. The broker's acknowledgement and statuses (filed, queried, cleared, held) are recorded on the shipment, and clearance waits in intake to be posted as a milestone. In the sandbox the broker is simulated. In the live workspace the declaration is downloaded for the team's broker, and a person records what the broker says until a broker connection exists.
+## Supply planning with supplier collaboration (#713, IBP part 2)
+
+- Analytics → Supply planning: the consensus demand plan (by week or month) turned into what must arrive at and leave
+  each site, period by period: unconstrained (demand less stock, plus any target stock, rounded up to the minimum
+  order) and constrained within supplier capacity, inbound docks (from the dock setup) and carrier space held on
+  lanes from the site. Periods inside the shortest lead time are assumed already on order.
+- Supply sources per SKU and site with lead time, spread, minimum order and capacity a week (`SUPPLY_SOURCE_SET`).
+  A disruption on the supplier map takes its days, to 14 days after it ends, from a supplier named in it or in its
+  country.
+- Gaps by period with their size, the range from the low and high end of the demand range, the constraint and why.
+  Four options for each, with what they cover and an estimated cost from stated assumptions: spot capacity or
+  expediting, another site with spare capacity, building ahead, a later date. A person chooses one
+  (`SUPPLY_OPTION_CHOSEN`); it records the decision and spends nothing.
+- Supplier collaboration: the commitments the plan asks of each supplier; the team records a confirmation or a
+  proposed change on the supplier's behalf (`SUPPLY_COMMITMENT_SET`). A proposal limits that supplier in that
+  period, so the plan and its gaps move with it. A supplier portal is #760.
+- Sandbox: "Add practice supply sources" (one supplier short of the seasonal peak, simulated). Academy lesson
+  "Plan supply and close the gaps", the Analytics tour's planning step, and a card on the process map.
+
+## Demand planning: forecast, consensus and accuracy (#712, IBP part 1)
+
+- Analytics → Demand planning: sales history by SKU, customer and site imported from a spreadsheet
+  (`DEMAND_HISTORY_IMPORTED`, 500 rows an event; a later row for the same series and date replaces), or order lines in
+  the OS for a series with no imported history.
+- Statistical forecast per series by week or month in the background worker (`kernel/demandfc.ts`): recent average,
+  seasonal naive, exponential smoothing (level, damped trend, additive season) and Croston with the Syntetos-Boylan
+  correction, chosen by mean absolute error on the latest 13 weeks or 6 months held out, each with an 80% range from
+  the method's own past errors. Recorded as `DEMAND_FORECAST_RUN`.
+- Changes with a reason, team and who (`DEMAND_OVERRIDE_SET`); the consensus plan, draft until `DEMAND_PLAN_FINALISED`
+  records statistical, change and final.
+- Weighted MAPE, bias and forecast value added in `metrics.ts` (`demandAccuracy`) with 95% bootstrap ranges, by SKU
+  and by planner, once a period with a final plan closes.
+- The labour plan uses the consensus plan for a site where it covers this week, and says so; Orders → Allocations
+  shows it beside a lane from a planned site.
+- Sandbox: "Add practice sales history" (two years of seasonal, trending and patchy series, simulated) and "Close a
+  practice month". Academy lesson "Plan demand and agree it" and a step in the Analytics tour.
+
+## The worker can sort GDELT news with a free model, off until a key is set (#736, 2026-12-22, code)
+
+With `OPENROUTER_API_KEY` set as an Edge Function secret, the scheduled worker sorts the GDELT matches recorded in the last 7 days: likely to affect freight, or set aside, with one plain line. It uses up to two requests of ten matches each, at the end of a run, and pauses past 900 free requests on the key that day. Only each article's public fields go out (headline words, source site, GDELT event code, tone), never the team's places, carriers or clients. Radar → News to check shows the line on a kept story and lists the stories set aside apart, so none is dropped; nothing is confirmed without a person. With no key, a spent day or a late reply, nothing is written and the rules apply as before. New event `NEWS_TRIAGED`; no migration.
 
 ## Carrier messages in Indian languages, weekly (#735, 2026-12-22, code)
 
@@ -54,6 +1017,44 @@ The weekly format-mining run now also has the free model write invented carrier 
   report's own, so totals match the screen. No money and no carrier names. Placeholder factors are flagged as not
   fit to report.
 
+## Parcel carriers: rate shopping, labels, manifests and parcel invoice audit (#698)
+
+- Published artifact version: `1797899143-4ed7` (with #705, #699, #696 and #712). Orders → Parcels: parcel services read from one flat rate sheet (a row per carrier, service, zone and weight
+  slab, with the zone's pincode prefixes and promised days, the volumetric divisor, weight rounding, fuel and COD
+  charges) and published by an admin as the next version, like a rate card. The sandbox has a sample sheet of
+  three made-up services, marked sample; the live workspace ignores sample services.
+- Rate shopping for an open order (pieces from the product master's packages, else each line's weight and volume)
+  or a small shipment typed in: every service priced on chargeable weight (actual or volumetric per piece, rounded
+  up), slab, fuel and COD, with promised days and its on-time record from our delivered parcels with a range.
+  Cheapest first; a person chooses and the reason is recorded.
+- 100 × 150 mm (4 × 6 inch) labels with a QR code of our reference and a field for the carrier's tracking number,
+  empty until a person enters it; a daily manifest per carrier. No tracking number is ever made up.
+- Parcel invoices imported from the carrier's sheet are checked against the sheet version each parcel was booked
+  on: a wrong zone, a billed weight above ours, or a price above the slab becomes a recovery finding (new type
+  `parcel-zone`; `reweigh`; `overcharge`). Booking in carriers' own systems stays with the connector framework (#550).
+## Continuous re-planning: better trip plans proposed when the facts change (#696)
+
+- Orders → Re-planning: when the facts behind an approved truck trip change (a pickup moves, an order is cancelled or
+  added for the same site, client and day, road speeds or a city's no-entry hours change, or a weather warning covers
+  one of its places), the trip planner runs again in a background worker and proposes a better plan beside the plan as
+  approved, with the differences in late stops, trucks, km and cost (estimates, internal) and why it was raised.
+- A change is proposed only above admin-set thresholds (fewer late stops first; then trucks, km or cost with no more
+  late stops and no higher cost). A person approves or turns it down; turned down, it is not raised again until the
+  facts change. Approving records the new trips through the existing commands (the trip and truck on the same load, or
+  a new load, and loads left over cancelled); trips already out to tender are left alone.
+- A moved pickup can be recorded on any watched trip. New Academy lesson in Road operations: "When the facts change:
+  re-planning".
+## Academy and tours for the features merged since 20 December (#699)
+
+- Thirteen lessons added to the existing tracks, each with a practice case in the sandbox where there is something to
+  do: Money (recovery findings, VAT and US sales tax, the customs tariff, a CBAM pack, the carrier review pack, a
+  tender drafted from history), Road operations (truck trip times with no-entry hours, a spot load offered to a pool),
+  Control tower (delays learned from history), Ocean and air (an exporter's documents and the HS review), Analytics
+  and planning (warehouse pace from scans), Admin (connecting the simulated ERP, the security pack and AI off for a
+  client). Five new practice cases (`lessons/newcases.ts`), nineteen glossary terms (`lessons/newterms.ts`).
+- App tours: new steps for the customs tariff, warehouse pace, connectors, truck trip times, the carrier review pack,
+  tenders and spot loads and the CBAM pack; findings, tax abroad, learned delays and the exporter pack added to the
+  steps that show them. A tour step can now offer its own "Practise it" lesson.
 ## Sharper maps: 1:10m coast, main roads, routes along roads and place labels, with no tile server (#705)
 
 - The lanes map, the place finder's map and a new trip map draw Natural Earth at three scales by zoom: 1:110m for
@@ -79,6 +1080,10 @@ A team feed key's `feed_key_docs` now returns only live documents, as `liveOnly(
 ## Keep unsupported HS codes out of duty estimates (#668)
 
 The rule reader no longer shortens a ten-digit or longer code into an eight-digit one. An unsupported code or ambiguous continuation leaves the document's HS list unread with a review note, and landed-cost and exporter estimates wait rather than use a partial list. A person can record a reviewed replacement document on the same shipment; the original remains in the log but is excluded from landed-cost inputs, including goods value. Six- and eight-digit codes remain available. Previously recorded document events are not automatically re-read.
+
+## Make synthetic reader failures reproducible (#708)
+
+The synthetic injection evaluation retains up to two complete failed model-written documents in its machine-readable artifact, labelled untrusted, and counts oversized failures it leaves out. It never captures customer documents or adds model text to issue summaries.
 
 ## CBAM data pack for exporters to the EU (#513, first slice)
 
@@ -106,6 +1111,10 @@ not a zero. Answers are typed in from what the producer sent; collecting them by
 - Sign-in through Supabase Auth's OAuth 2.1 server, with a consent page (`oauth-consent.html`). The owner switches
   it on in the dashboard (README).
 
+## Compare providers side by side (#500)
+
+Analytics → Compare providers. A team's own providers on the same lane and mode, side by side: on-time rate, delay against plan, exceptions per shipment, cost per kg (internal) and emissions intensity (an estimate), each the measure from `metrics.ts` with its range and the shipments behind it, and each with its rank among the providers on the lane (the peers percentile, with its range). A provider with fewer than 5 delivered shipments on a lane is shown, marked and left out of the ranking; a lane needs 3 ranked providers before any is ranked. Figures a provider reports itself (imported scorecards) sit in their own column and are never mixed into the measured ones. No margin or revenue. For the team only: nothing here reaches the client portal. Tests: `providercomparetest`, `providercompare.spec.ts`.
+
 ## Uptime record, status page and errors inside the page (#488, 2026-12-20, code)
 
 Published artifact version: `1797856897-29a8` (with everything merged since `1797753392-d529`). The Monitor now checks about every 10 minutes and keeps every result on the `status-data` branch. `scripts/status-page.mjs` builds a static status page from that record and the incident issues: the current state, 90 days per part, availability by month against the 99.9% target with the method stated, and incidents. It publishes to GitHub Pages once `STATUS_PAGE` is `true`. A hand-run "force failure" checks the incident path without counting as downtime. The standalone page reports caught errors to a new `errors` Edge Function, which stores scrubbed, rate-limited rows in `page_errors`, and the Monitor counts them once `PAGE_ERRORS` is `true`. Needs the migration and `pnpm deploy:worker`.
@@ -122,6 +1131,29 @@ projections (live shipments, orders, exceptions) re-fold on a five-minute slot i
 countdowns and relative times still tick every 20 seconds. The app rail, top bar and command palette
 are memoised, as are shipment and exception list rows. No new event type and no `KernelApi` member
 removed or renamed.
+## Click latency, slice 5: transitions, deferred filters, shorter first lists (#675)
+
+Shipment selection is a React transition, so the list stays interactive while the detail drawer
+renders (`main` dims and is `aria-busy` meanwhile); route changes stay urgent, because a transition
+there keeps the old screen mounted and matching queries until the new one is ready. Typing — the
+Shipments filter text and command-palette search — reads a deferred value, so keystrokes land
+instantly while the fleet re-filters behind them; discrete controls (client/status/risk filters,
+exception tabs/rule) apply at once, because deferring them left the previous selection's rows on
+screen under the new control. The Shipments list draws 100 rows first (was 500) with
+show-more in steps of 400, and the Exceptions list — previously uncapped — draws its first 100 the
+same way, always keeping the selected row in view (Shipments likewise keeps its cursor and
+selection drawn). Palette Enter pressed while the deferred search catches up is queued and runs
+the fresh top result, never a stale one and never dropped. No behaviour change beyond responsiveness.
+
+## Click latency, slice 6: palette and Overview extras load on demand (#675)
+
+The command palette and the Overview's setup, briefing, stock-at-risk and SLA-budget panels are lazy
+chunks now (`ui/screens.tsx`), arriving on first open / after the landing screen paints instead of in
+the first file. `isLate` moved from `ui/Overview` to `kernel/sla.ts` (one definition), so lazy screens
+no longer pull the Overview in to ask whether a shipment is late. Main chunk: 1.28 MB → 1.16 MB
+(gzip 412 kB → 379 kB, Vite build). What remains in main is the kernel itself — `kernel.tsx` plus the
+projection and command modules behind `KernelApi` — plus Shell, Overview, Shipments and reference
+data; splitting that further means decomposing `KernelApi`, which is its own issue, not a slice here.
 
 ## Click latency, slice 4: heavy projections run in a worker pool (#675)
 

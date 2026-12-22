@@ -5,7 +5,7 @@ import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { ordersByShipment, type Forecast } from '@/kernel/stock';
 import { fitSteps, runTwin } from '@/kernel/twin';
 import { CAPACITY_WINDOW_D, HORIZON_D, MIN_COVER_D, actionErrors, shipmentImpact, projectInventory, sampleStock, type Position, type StockAction } from '@/kernel/inventory';
-import { Btn, cx, Empty } from './bits';
+import { Btn, cx, Empty, Intro, PageHead } from './bits';
 import { day } from './format';
 import { Def } from './Explore';
 import { useUi } from './Shell';
@@ -87,14 +87,19 @@ export function InventoryView() {
   const low = inv.positions.filter((p) => p.state === 'low' || p.state === 'out').length;
   const siteIds = [...new Set(inv.positions.map((p) => p.site))].sort();
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="Stock by site">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-[14px] font-semibold">Stock by site</h2>
-        {sim && <span className="text-[12px] text-amber">Practice data: shipments are simulated{inv.hasSample ? ', and the counts, dispatches and capacities are sample records' : ''}.</span>}
-      </div>
-      <p className="mt-1 max-w-[980px] text-muted">
-        What is held at each site, how long it lasts at the recent rate of use, and what is on its way. A position is the latest count plus receipts and less dispatches since. Suggestions are approved by a person; approving records the instruction and nothing is ordered or moved from here.
-      </p>
+    <div className="scroll-y h-full text-body" aria-label="Stock by site">
+      <PageHead
+        title={!inv.positions.length ? 'Stock by site' : low ? `${low} item${low === 1 ? '' : 's'} under ${MIN_COVER_D} days of cover` : `Every item has ${MIN_COVER_D} days of cover or more`}
+        sub={
+          <>
+            <Intro className="" more="A position is the latest count plus receipts and less dispatches since. How long it lasts is worked out at the recent rate of use.">
+              What each site holds, how long it lasts and what is on its way. A person approves each suggestion; nothing is ordered or moved from here.
+            </Intro>
+            {sim && <div className="text-small text-amber">Practice data: shipments are simulated{inv.hasSample ? ', and the counts, dispatches and capacities are sample records' : ''}.</div>}
+          </>
+        }
+      />
+      <div className="px-5 pb-6 pt-1">
       {msg && <div className={cx('mt-2', msg.ok ? 'text-ok' : 'text-red')}>{msg.t}</div>}
       {inv.positions.length === 0 ? (
         <div className="mt-3">
@@ -145,7 +150,7 @@ export function InventoryView() {
 
           <ShipmentImpact positions={inv.positions} now={now} onShip={(id) => ui.select(id)} />
 
-          <h3 className="mt-5 text-[13px] font-semibold">What to move or order</h3>
+          <h2 className="mt-6 text-section font-semibold">What to move or order</h2>
           {ideas.length === 0 && inv.actions.length === 0 ? (
             <p className="mt-1 text-muted">
               {moves.setup.plan.method === 'cost'
@@ -159,10 +164,10 @@ export function InventoryView() {
               <tbody>
                 {ideas.map((a) => (
                   <tr key={a.id} className="border-b border-line2 align-top">
-                    <td className="w-[110px] py-1.5 font-medium">{a.kind === 'transfer' ? 'Transfer' : 'Replenish'}</td>
-                    <td className="mono w-[120px] py-1.5">{a.sku}</td>
-                    <td className="tnum w-[90px] py-1.5 text-right">{n0(a.qty)} units</td>
-                    <td className="py-1.5 pl-4">
+                    <td className="py-1.5 font-medium sm:w-[110px]">{a.kind === 'transfer' ? 'Transfer' : 'Replenish'}</td>
+                    <td className="mono whitespace-nowrap py-1.5 sm:w-[120px]">{a.sku}</td>
+                    <td className="tnum py-1.5 sm:w-[90px] text-right">{n0(a.qty)} units</td>
+                    <td className="py-1.5 pl-4 max-sm:min-w-[200px]">
                       {a.kind === 'transfer' ? `${place(a.from)} → ${place(a.to)}` : `to ${place(a.to)}`}
                       <div className="text-[12px] text-muted">
                         {a.why}.
@@ -180,7 +185,7 @@ export function InventoryView() {
                     <td className="py-1.5 text-ok">{a.kind === 'transfer' ? 'Transfer' : 'Replenishment'} approved</td>
                     <td className="mono py-1.5">{a.sku}</td>
                     <td className="tnum py-1.5 text-right">{n0(a.qty)} units</td>
-                    <td className="py-1.5 pl-4">
+                    <td className="py-1.5 pl-4 max-sm:min-w-[200px]">
                       {a.kind === 'transfer' ? `${place(a.from)} → ${place(a.to)}` : `to ${place(a.to)}`}
                       <div className="text-[12px] text-muted">
                         Approved by {k.nameOf(a.by)} on {day(a.at)}. On order until it is recorded as moved.
@@ -205,10 +210,10 @@ export function InventoryView() {
           <StockMoveSettings setup={moves.setup} owner={moves.owner} />
 
           <div className="mt-5 flex flex-wrap items-center gap-3">
-            <h3 className="text-[13px] font-semibold">
+            <h2 className="text-section font-semibold">
               Positions
               <Def name={OTHER_DEFINITIONS.stockOnHand.name} text={OTHER_DEFINITIONS.stockOnHand.definition} />
-            </h3>
+            </h2>
             <select className={input} value={site} onChange={(e) => setSite(e.target.value)} aria-label="Site">
               <option value="">All sites</option>
               {siteIds.map((s) => (
@@ -218,6 +223,7 @@ export function InventoryView() {
               ))}
             </select>
           </div>
+          <div className="max-lg:overflow-x-auto">
           <table className="mt-1 w-full" aria-label="Stock positions">
             <thead>
               <tr className="border-b border-line text-left text-muted">
@@ -290,13 +296,14 @@ export function InventoryView() {
               })}
             </tbody>
           </table>
+          </div>
           {shown.length > 120 && <p className="mt-1 text-muted">Showing the 120 most pressing of {shown.length}. Choose a site to narrow the list.</p>}
           <p className="mt-1 text-[12px] text-muted">Cover with inbound is an estimate: it assumes dispatches continue at the recent rate and each arrival lands at the middle of its range.</p>
 
-          <h3 className="mt-5 text-[13px] font-semibold">
+          <h2 className="mt-6 text-section font-semibold">
             Site capacity
             <Def name={OTHER_DEFINITIONS.siteCapacity.name} text={OTHER_DEFINITIONS.siteCapacity.definition} />
-          </h3>
+          </h2>
           <table className="mt-1 w-full max-w-[1100px]" aria-label="Site capacity">
             <thead>
               <tr className="border-b border-line text-left text-muted">
@@ -346,7 +353,7 @@ export function InventoryView() {
         </>
       )}
 
-      <h3 className="mt-5 text-[13px] font-semibold">Record a count or a movement</h3>
+      <h2 className="mt-6 text-section font-semibold">Record a count or a movement</h2>
       <div className="mt-1 flex flex-wrap items-center gap-2">
         <select className={input} value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })} aria-label="What to record">
           <option value="count">Count</option>
@@ -367,6 +374,7 @@ export function InventoryView() {
           Record
         </Btn>
         <span className="text-muted">A count replaces the position from now; receipts and dispatches adjust it.</span>
+      </div>
       </div>
     </div>
   );

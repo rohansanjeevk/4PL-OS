@@ -1,0 +1,8 @@
+{
+  "signals": [
+    {"key":"sample-a","kind":"article","at":1797678000000,"url":"https://news.example/a","domain":"news.example","title":"truckers strike blocks JNPT port road","places":["INNSA"],"parties":[],"tone":-4},
+    {"key":"sample-b","kind":"article","at":1797681600000,"url":"https://news.example/b","domain":"news.example","title":"JNPT truckers strike blocks port road","places":["INNSA"],"parties":[],"tone":-4}
+  ],
+  "good": {"stories":[{"ids":["article:sample-a","article:sample-b"],"title":"truckers strike blocks JNPT port road","relevant":true}]},
+  "bad": {"stories":[{"ids":["article:sample-a","article:invented"],"title":"truckers strike blocks JNPT port road","relevant":true}]}
+}

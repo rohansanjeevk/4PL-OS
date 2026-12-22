@@ -36,7 +36,7 @@ for (const name of covered) ok(`tour screen ${name} exists`, LAZY.has(name) || n
 // the app's code: the route's screen file and every file in src/ui it imports, following screens.tsx by name
 const ROUTE_FILE: Record<string, string> = {
   tower: 'Overview', shipments: 'Shipments', exceptions: 'Exceptions', globe: 'Globe', radar: 'Radar', twin: 'Twin', mywork: 'MyWork', ops: 'Ops',
-  evolution: 'Evolution', clients: 'ClientView', analytics: 'Analytics', audit: 'Audit', orders: 'Orders', intake: 'Intake', network: 'Network', data: 'SimData', academy: 'Academy',
+  evolution: 'Evolution', clients: 'ClientView', analytics: 'Analytics', audit: 'Audit', orders: 'Orders', intake: 'Intake', network: 'Network', data: 'SimData', academy: 'Academy', processes: 'Processes',
 };
 const fileOf = (base: string) => [`${base}.tsx`, `${base}.ts`].find((f) => existsSync(join(UI, f)));
 function codeOf(start: string): string {
@@ -73,7 +73,7 @@ function known(spec: string, code: string): boolean {
 }
 for (const t of APP_TOURS) {
   ok(`${t.id}: starts on its own app`, t.steps.every((s) => s.route === t.app));
-  ok(`${t.id}: short (2 to 6 steps)`, t.steps.length >= 2 && t.steps.length <= 6, String(t.steps.length));
+  ok(`${t.id}: short (2 to 8 steps)`, t.steps.length >= 2 && t.steps.length <= 8, String(t.steps.length)); // 8 since #699 added screens to Analytics
   const code = [ROUTE_FILE[t.app] ?? '', ...t.screens.map((n) => LAZY.get(n) ?? '')].map(codeOf).join('') + shellSrc;
   ok(`${t.id}: its app's code was found`, code.length > shellSrc.length);
   for (const s of t.steps) {
@@ -86,7 +86,14 @@ for (const t of APP_TOURS) {
   const pointed = t.steps.filter((s) => s.target).length;
   ok(`${t.id}: every step but at most one points at a control`, pointed >= t.steps.length - 1);
   if (t.lesson) ok(`${t.id}: its lesson ${t.lesson} exists`, !!findLesson(TRACKS, t.lesson));
+  for (const s of t.steps) if (s.lesson) ok(`${t.id} · ${s.title}: its lesson ${s.lesson} exists`, !!findLesson(TRACKS, s.lesson));
 }
+ok('the lessons for the features since 20 December are offered on their tour steps (#699)', ['money-findings', 'money-tax-markets', 'money-tariff', 'money-cbam', 'money-carrier-review', 'rd-transit', 'rd-spot', 'ct-learned-delays', 'oa-exporter', 'an-pace', 'ad-connectors', 'ad-security'].every((id) => APP_TOURS.some((t) => t.steps.some((s) => s.lesson === id))));
+ok('the Analytics tour covers the IBP monthly cycle within eight steps (#775)', (() => {
+  const t = APP_TOURS.find((x) => x.id === 'app-analytics')!;
+  const s = t.steps.find((x) => x.lesson === 'ibp-monthly-cycle');
+  return t.steps.length === 8 && !!s && s.click?.join() === 'IBP monthly cycle' && /named approver/.test(s.body) && /actuals/.test(s.body) && /simulated/.test(s.body) && /Processes/.test(s.body);
+})());
 ok('tours end with a lesson where one exists', APP_TOURS.filter((t) => t.lesson).length >= 11);
 ok('the screen checker would catch a missing target', !known('No such control anywhere 123', codeOf('Overview') + shellSrc));
 ok('nothing names the old company', !/rhenus/i.test(JSON.stringify(APP_TOURS)));

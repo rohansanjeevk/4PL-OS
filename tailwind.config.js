@@ -1,4 +1,8 @@
 /** @type {import('tailwindcss').Config} */
+// A token as a Tailwind colour. A bare "var(--ink)" makes `bg-ink/70` produce no rule at all, so a bar or tint with an
+// opacity came out blank; this mixes the token with transparent when a class asks for an opacity.
+const c = (token) => ({ opacityValue: o }) => (o === undefined || String(o).startsWith("var(") ? `var(${token})` : `color-mix(in srgb, var(${token}) ${Number(o) * 100}%, transparent)`);
+
 module.exports = {
   darkMode: ["class"],
   content: [
@@ -8,9 +12,9 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        bg: "var(--bg)", panel: "var(--panel)", raise: "var(--raise)", ink: "var(--ink)", muted: "var(--muted)", faint: "var(--faint)",
-        line: "var(--line)", line2: "var(--line2)", sel: "var(--sel)", hover: "var(--hover)", rail: "var(--rail)", railink: "var(--railink)",
-        amber: "var(--amber)", amberbg: "var(--amberbg)", red: "var(--red)", redbg: "var(--redbg)", ok: "var(--ok)", okbg: "var(--okbg)", ai: "var(--ai)", aibg: "var(--aibg)",
+        bg: c("--bg"), panel: c("--panel"), raise: c("--raise"), ink: c("--ink"), faint: c("--faint"),
+        line: c("--line"), line2: c("--line2"), sel: c("--sel"), hover: c("--hover"), rail: c("--rail"), railink: c("--railink"),
+        amber: c("--amber"), amberbg: c("--amberbg"), red: c("--red"), redbg: c("--redbg"), ok: c("--ok"), okbg: c("--okbg"), ai: c("--ai"), aibg: c("--aibg"),
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
@@ -28,10 +32,9 @@ module.exports = {
           DEFAULT: "hsl(var(--destructive))",
           foreground: "hsl(var(--destructive-foreground))",
         },
-        muted: {
-          DEFAULT: "hsl(var(--muted))",
-          foreground: "hsl(var(--muted-foreground))",
-        },
+        // the app's grey for secondary text. --muted holds a whole colour, so hsl(var(--muted)) is invalid and
+        // the browser drops it: secondary text then shows in full ink (#807)
+        muted: "var(--muted)",
         accent: {
           DEFAULT: "hsl(var(--accent))",
           foreground: "hsl(var(--accent-foreground))",
@@ -45,7 +48,13 @@ module.exports = {
           foreground: "hsl(var(--card-foreground))",
         },
       },
+      // the type scale (docs/DESIGN.md): size and line height together
+      fontSize: {
+        label: ["11px", "15px"], small: ["12px", "17px"], body: ["13px", "19px"], section: ["15px", "20px"], page: ["20px", "26px"], figure: ["24px", "26px"],
+      },
+      boxShadow: { rest: "var(--shadow-rest)", float: "var(--shadow-float)" },
       borderRadius: {
+        control: "var(--r-control)", card: "var(--r-card)", label: "var(--r-label)",
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",

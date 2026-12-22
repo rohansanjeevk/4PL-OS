@@ -1,17 +1,22 @@
 import { DocksView } from './Docks';
 import { PartnersView } from './Partners';
 import { WarehouseView } from './Warehouse';
-import { LaneMap, Loading, SupplierRisk } from './screens';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { LaneMap, LiveMap, Loading, SupplierRisk } from './screens';
+import { lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { LOC, LOCATIONS, CLIENT } from '@/kernel/ref';
 import type { LegState, ShipmentState } from '@/kernel/types';
-import { isLate } from './Overview';
+import { isLate } from '@/kernel/sla';
 import { predictedAt } from '@/kernel/projector';
 import { cx } from './bits';
+import { TabRow, usePathTabs } from './paths';
 import { MasterData } from './Setup';
 import { signedH } from './format';
+
+// Risk & resilience (#723), loaded with its tab. Local lazy, not screens.tsx: a screens.tsx entry would owe a
+// Network tour step in ui/apptours.ts, which #631 is editing; the tour step follows after #631 merges (#751).
+const RiskResilience = lazy(() => import('./RiskResilience').then((m) => ({ default: m.RiskResilience })));
 
 interface Box {
   lon0: number;
@@ -29,6 +34,7 @@ function legWindow(s: ShipmentState, l: LegState): [number, number] {
   return [predictedAt(s, dep), predictedAt(s, arr)];
 }
 
+/** The map tab's sketch, shown only where map graphics cannot start; the live map is ui/LiveMap.tsx (#845). */
 function NetworkMap() {
   const k = useKernel();
   const ui = useUi();
@@ -42,7 +48,7 @@ function NetworkMap() {
   return (
     <div className="flex h-full flex-col">
       <div className="flex flex-wrap items-center gap-3 border-b border-line bg-panel px-3 py-2">
-        <div className="flex overflow-hidden rounded-[4px] border border-line">
+        <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line">
           {(['global', 'india'] as const).map((f) => (
             <button key={f} onClick={() => setFocus(f)} className={cx('h-[26px] px-2.5 text-[12px]', focus === f ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
               {f === 'global' ? 'Trade lanes' : 'India domestic'}
@@ -162,14 +168,14 @@ function MapSvg({ box, active, exc, onPick, onHover, now }: { box: Box; active: 
             <g key={l.id}>
               <rect x={X(l.lon) - 3} y={Y(l.lat) - 3} width={6} height={6} fill="var(--panel)" stroke="var(--muted)" />
               {(box === INDIA || l.country !== 'IN') && !(box === GLOBAL && (l.kind === 'customer' || l.id === 'FRA' || l.id === 'DXB')) && (
-                <text x={X(l.lon) + 6} y={Y(l.lat) - 5} fontSize="11" fill="var(--muted)">
+                <text x={X(l.lon) + (X(l.lon) > w - 80 ? -6 : 6)} y={Y(l.lat) - 5} textAnchor={X(l.lon) > w - 80 ? 'end' : 'start'} fontSize="11" fill="var(--muted)">
                   {box === INDIA ? l.name : l.name.replace(' airport', '')}
                 </text>
               )}
             </g>
           ))}
         </g>
-        {box === GLOBAL && (
+        {box === GLOBAL && w >= 500 && (
           <text x={X(76) - 40} y={Y(23.5)} fontSize="12" fontWeight="600" fill="var(--muted)">
             India
           </text>
@@ -201,28 +207,27 @@ function MapSvg({ box, active, exc, onPick, onHover, now }: { box: Box; active: 
 
 export function Network() {
   const k = useKernel();
-  const [tab, setTab] = useState<'map' | 'lanes' | 'master' | 'docks' | 'partners' | 'warehouse' | 'suppliers'>('map');
+  const [tab, setTab] = useState<'map' | 'lanes' | 'master' | 'docks' | 'partners' | 'warehouse' | 'suppliers' | 'risk'>(() => {
+    try { return sessionStorage.getItem('fourpl-master-tab') ? 'master' : 'map'; } catch { return 'map'; }
+  });
   const added = k.customRef.clients.length + k.customRef.parties.length + k.customRef.locations.length + k.customRef.lanes.length;
+  const tabs = [
+    ['map', 'Map'],
+    ['lanes', 'Lanes map'],
+    ['master', `Master data${added ? ` (${added} added)` : ''}`],
+    ['docks', 'Docks'],
+    ['warehouse', 'Warehouse twin'],
+    ['partners', `Partners${k.blockedCarriers.size ? ` (${k.blockedCarriers.size} blocked)` : ''}`],
+    ['suppliers', `Supplier risk${k.supplyRisk.lines.length ? ` (${k.supplyRisk.lines.length} lines)` : ''}`],
+    ['risk', 'Risk & resilience'],
+  ] as const;
+  // the path in view keeps its tabs in front and the rest behind "More" (#729)
+  const split = usePathTabs('network', tabs.map(([id]) => id), tab, setTab);
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-1 border-b border-line bg-raise px-3 pt-1.5 text-[12.5px]">
-        {(
-          [
-            ['map', 'Map'],
-            ['lanes', 'Lanes map'],
-            ['master', `Master data${added ? ` (${added} added)` : ''}`],
-            ['docks', 'Docks'],
-            ['warehouse', 'Warehouse twin'],
-            ['partners', `Partners${k.blockedCarriers.size ? ` (${k.blockedCarriers.size} blocked)` : ''}`],
-            ['suppliers', `Supplier risk${k.supplyRisk.lines.length ? ` (${k.supplyRisk.lines.length} lines)` : ''}`],
-          ] as const
-        ).map(([id, label]) => (
-          <button key={id} onClick={() => setTab(id)} className={cx('-mb-px rounded-t-[4px] border border-b-0 px-3 py-1', tab === id ? 'border-line bg-panel font-semibold' : 'border-transparent text-muted hover:text-ink')}>
-            {label}
-          </button>
-        ))}
-      </div>
-      <div className="min-h-0 flex-1">{tab === 'map' ? <NetworkMap /> : tab === 'lanes' ? <Loading><LaneMap /></Loading> : tab === 'docks' ? <DocksView /> : tab === 'partners' ? <PartnersView /> : tab === 'suppliers' ? <Loading><SupplierRisk /></Loading> : tab === 'warehouse' ? <WarehouseView /> : <MasterData />}</div>
+      <TabRow name="Network views" tabs={tabs} more={split.more} open={tab} onTab={setTab} />
+      {/* keyed, so a tab whose file did not load does not take the next tab down with it */}
+      <div className="min-h-0 flex-1">{tab === 'map' ? <Loading key="map"><LiveMap sketch={<NetworkMap />} /></Loading> : tab === 'lanes' ? <Loading key="lanes"><LaneMap /></Loading> : tab === 'docks' ? <DocksView /> : tab === 'partners' ? <PartnersView /> : tab === 'suppliers' ? <Loading key="suppliers"><SupplierRisk /></Loading> : tab === 'risk' ? <Loading key="risk"><RiskResilience /></Loading> : tab === 'warehouse' ? <WarehouseView /> : <MasterData />}</div>
     </div>
   );
 }

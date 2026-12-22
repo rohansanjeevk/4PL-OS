@@ -23,7 +23,7 @@ import {
   type TaxMarketSettings,
   type TaxRate,
 } from '@/kernel/taxmarkets';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro } from './bits';
 import { day } from './format';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
@@ -76,17 +76,16 @@ export function TaxMarkets() {
   };
 
   return (
-    <section className="border-b border-line px-4 pb-3" aria-label="Tax by country">
-      <h2 className="flex items-center gap-2 pb-1 pt-3 text-[14px] font-semibold">
+    <section className="border-b border-line px-5 pb-3" aria-label="Tax by country">
+      <h2 className="flex items-center gap-2 pb-1 pt-3 text-section font-semibold">
         Tax by country
         <button className="text-[12px] font-normal text-ai hover:underline" onClick={() => setOpen(!open)}>
           {open ? 'Hide' : 'Show'}
         </button>
       </h2>
-      <p className="max-w-[960px] text-[12.5px] text-muted">
-        Clients billed by an entity outside India get VAT (EU and UK) or US sales tax in place of GST: domestic VAT at the entity’s rate, reverse charge for a business client in another country, zero rating for international transport, and freight recorded as not taxed in US states unless you set a state to tax it. Carriers paid by such an entity have no withholding. With no entity here, billing is India only, as before. {admin ? 'Only admins change these.' : 'Only an admin can change these.'}{' '}
-        {st.setBy ? `Last set by ${k.nameOf(st.setBy)}, ${day(st.setAt ?? 0)}.` : ''} Rates are not tax advice: record the source your adviser confirms.
-      </p>
+      <Intro className="max-w-[960px] text-[12.5px] text-muted" more={<>Clients billed by an entity outside India get VAT (EU and UK) or US sales tax in place of GST: domestic VAT at the entity’s rate, reverse charge for a business client in another country, zero rating for international transport, and freight recorded as not taxed in US states unless you set a state to tax it. Carriers paid by such an entity have no withholding. With no entity here, billing is India only, as before.</>}>
+        Clients billed by an entity outside India get VAT or US sales tax in place of GST. {admin ? 'Only admins change these.' : 'Only an admin can change these.'}{' '} {st.setBy ? `Last set by ${k.nameOf(st.setBy)}, ${day(st.setAt ?? 0)}.` : ''} Rates are not tax advice: record the source your adviser confirms.
+      </Intro>
       {k.canSimulate && (
         <div className="mt-1 flex items-center gap-2 text-[12.5px]">
           <Btn kind="line" disabled={!admin} title={admin ? undefined : 'Needs admin access'} onClick={practice}>
@@ -104,6 +103,7 @@ export function TaxMarkets() {
         <fieldset disabled={!admin} className="mt-2 space-y-3 text-[12.5px]">
           <div>
             <h3 className="text-[13px] font-semibold">Billing entities</h3>
+            <div className="max-lg:overflow-x-auto">
             <table className="mt-1 w-full max-w-[960px] border-collapse" aria-label="Billing entities">
               <thead>
                 <tr>
@@ -140,6 +140,7 @@ export function TaxMarkets() {
                 ))}
               </tbody>
             </table>
+            </div>
             <div className="mt-1 flex flex-wrap items-center gap-2">
               <input aria-label="Entity name" placeholder="Name, e.g. Example Logistics GmbH" className={cx(field, 'w-[240px]')} value={ne.name} onChange={(e) => setNe({ ...ne, name: e.target.value })} />
               <select aria-label="Entity country" className={field} value={ne.country} onChange={(e) => setNe({ ...ne, country: e.target.value, region: undefined })}>
@@ -175,6 +176,7 @@ export function TaxMarkets() {
           <div>
             <h3 className="text-[13px] font-semibold">Rates on record</h3>
             <p className="text-muted">VAT standard rate per country, sales tax per US state. Each with where it comes from and when it was checked.{k.canSimulate ? ' The sandbox falls back to sample rates, shown as samples.' : ' A live invoice needing a rate not listed here cannot be approved.'}</p>
+            <div className="max-lg:overflow-x-auto">
             <table className="mt-1 w-full max-w-[960px] border-collapse" aria-label="Tax rates">
               <thead>
                 <tr>
@@ -211,6 +213,7 @@ export function TaxMarkets() {
                 )}
               </tbody>
             </table>
+            </div>
             <div className="mt-1 flex flex-wrap items-center gap-2">
               <select aria-label="Rate country" className={field} value={nr.country} onChange={(e) => setNr({ ...nr, country: e.target.value })}>
                 {ENTITY_COUNTRIES.map((c) => (
@@ -272,6 +275,7 @@ function PartyCountries({ settings, onEntity }: { settings: TaxMarketSettings; o
     <div>
       <h3 className="text-[13px] font-semibold">Clients and carriers by country</h3>
       <p className="text-muted">A client is billed by the entity you pick, else by the entity in its country, else by the home entity under GST. A carrier is paid by the entity in its country, else by the home entity.</p>
+      <div className="max-lg:overflow-x-auto">
       <table className="mt-1 w-full max-w-[1100px] border-collapse" aria-label="Clients by country">
         <thead>
           <tr>
@@ -328,6 +332,8 @@ function PartyCountries({ settings, onEntity }: { settings: TaxMarketSettings; o
           })}
         </tbody>
       </table>
+      </div>
+      <div className="max-lg:overflow-x-auto">
       <table className="mt-2 w-full max-w-[760px] border-collapse" aria-label="Carriers by country">
         <thead>
           <tr>
@@ -357,6 +363,7 @@ function PartyCountries({ settings, onEntity }: { settings: TaxMarketSettings; o
           })}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }

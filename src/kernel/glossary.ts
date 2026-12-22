@@ -3,6 +3,8 @@
 // plain parts and term parts for a screen to draw; `glossaryErrors` (and the lesson checks in academy.ts) refuse a
 // link to a term that is not here.
 import { OPS_TERMS } from './lessons/opsterms';
+import { NEW_TERMS } from './lessons/newterms';
+import { PROCESS_TERMS } from './lessons/processterms';
 
 export interface Term {
   term: string;
@@ -15,6 +17,7 @@ export const GLOSSARY: Term[] = [
   { term: '3PL', aka: ['third-party logistics'], plain: 'A company that moves or stores goods for others with its own trucks, warehouses or staff.' },
   { term: '4PL', aka: ['fourth-party logistics'], plain: 'A company that runs the whole supply chain for a client and manages the carriers and 3PLs who do the moving. This app is built for a 4PL.' },
   { term: 'Acknowledge', plain: 'Saying "I have seen this and I am on it". It stops the first clock on an exception and tells the team who has it.' },
+  { term: 'Abatement cost curve', plain: 'The ways to cut emissions lined up cheapest first: each lever\u2019s tonnes saved a year against what a tonne costs, so the cheap tonnes are taken before the dear ones.' },
   { term: 'AWB', aka: ['air waybill', 'MAWB', 'HAWB'], plain: 'The air waybill: the document and number that identify a shipment flying with an airline.' },
   { term: 'Bill of lading', aka: ['BL', 'MBL', 'HBL'], plain: 'The document a shipping line issues for goods on a ship. It is a receipt, the contract of carriage and, often, proof of who owns the goods.' },
   { term: 'Carrier', plain: 'The company that actually moves the goods: a trucking company, an airline or a shipping line.' },
@@ -55,6 +58,7 @@ export const GLOSSARY: Term[] = [
   { term: 'Resolve', plain: 'Closing an exception once it is handled, with the reason, so the team and later reports know what happened.' },
   { term: 'Role', aka: ['roles'], plain: 'What a person may do in the OS: a viewer reads, a contributor runs the day, an admin also changes what the business has agreed.' },
   { term: 'Sandbox', plain: 'The practice workspace. Everything in it is simulated and kept apart from live work, so nothing you do there reaches a real client or carrier.' },
+  { term: 'Science-based target', plain: 'A cut in emissions from a base year to a target year at a pace meant to match climate science, in the SBTi style: here, an absolute cut along a straight pathway, checked against 4.2% of the base year a year.' },
   { term: 'Scorecard', aka: ['carrier scorecard'], plain: 'A carrier’s marks on several things measured from the team’s own records, such as being on time and billing correctly, weighed into one score.' },
   { term: 'Shipper', plain: 'Whoever sends the goods. Often the client who pays the 4PL.' },
   { term: 'Should-cost', aka: ['should cost'], plain: 'An estimate of what a truck trip ought to cost, built from fuel, tolls, the driver, wear and a margin, to judge whether a price is fair.' },
@@ -67,6 +71,8 @@ export const GLOSSARY: Term[] = [
   { term: 'Voucher', aka: ['vouchers'], plain: 'One entry in the accounts, such as a sale, a purchase or a payment, as accounting software like Tally expects it.' },
   { term: 'Warehouse twin', plain: 'A model of a warehouse that plays a day minute by minute, many times over, to show where people, docks or space run out.' },
   ...OPS_TERMS,
+  ...NEW_TERMS,
+  ...PROCESS_TERMS,
 ].sort((a, b) => a.term.localeCompare(b.term, 'en', { sensitivity: 'base' }));
 
 const norm = (s: string) => s.trim().toLowerCase();

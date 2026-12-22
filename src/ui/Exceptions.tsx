@@ -1,8 +1,8 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TriageCard } from './Triage';
 import { useKernel, useKernelActions, useKernelData } from '@/kernel/kernel';
 import { useUi } from './Shell';
-import { Btn, cx, Empty, Sev, SlaClock } from './bits';
+import { Btn, Chevron, cx, Empty, PageHead, Sev, SlaClock, Status } from './bits';
 import { CLIENT, LOC } from '@/kernel/ref';
 import { isBreached, RULES, DERIVED_RULES, ruleName } from '@/kernel/rules';
 import { groupExceptions, type ExceptionGroup } from '@/kernel/excgroups';
@@ -25,6 +25,10 @@ export function Exceptions() {
   const [rule, setRule] = useState('');
   const [resolveSig, setResolveSig] = useState(0);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  // tab/rule clicks are discrete, so they filter at once: deferring them left the previous
+  // tab's rows on screen under the new tab (#675 slice 5). The cap is the perf win here:
+  // only the first 100 rows draw until asked for more (selection always kept in view below)
+  const [limit, setLimit] = useState(100);
   const listRef = useRef<HTMLUListElement>(null);
 
   const counts = useMemo(() => {
@@ -58,6 +62,8 @@ export function Exceptions() {
   // one radar warning, one row (#510): the exceptions it raised fold into a group the person can open;
   // filters and tabs above still count and select the per-shipment exceptions themselves
   const display = useMemo(() => groupExceptions(rows), [rows]);
+  const selDisplayIdx = display.findIndex((row) => (row.kind === 'single' ? row.x.id === ui.excSel : row.group.members.some((m) => m.id === ui.excSel)));
+  const shown = Math.max(limit, selDisplayIdx + 1);
   const selIdx = Math.max(0, rows.findIndex((x) => x.id === ui.excSel));
   const sel = rows[selIdx];
 
@@ -119,16 +125,17 @@ export function Exceptions() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex flex-wrap items-center gap-1 border-b border-line bg-panel px-3 py-2">
+      <PageHead title={!counts.live ? 'No open exceptions' : `${counts.live} open exception${counts.live === 1 ? '' : 's'}, ${counts.breached || 'none'} past SLA`} />
+      <div className="flex flex-wrap items-center gap-1 border-b border-line bg-panel px-5 py-2">
         {tabs.map(([v, l]) => (
-          <button key={v} onClick={() => setView(v)} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', view === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+          <button key={v} onClick={() => setView(v)} className={cx('h-7 rounded-control px-2.5 text-body', view === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
             {l} <span className={cx('tnum', view === v ? 'opacity-70' : v === 'breached' && counts.breached ? 'font-semibold text-red' : 'text-muted')}>{counts[v]}</span>
           </button>
         ))}
         <span className="ml-auto">
           <SavedViews page="exceptions" current={{ view: view === 'live' ? undefined : view, rule: rule || undefined }} apply={(f) => (setView((f.view as View) ?? 'live'), setRule(f.rule ?? ''))} />
         </span>
-        <select value={rule} onChange={(e) => setRule(e.target.value)} className="h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]" aria-label="Rule">
+        <select value={rule} onChange={(e) => setRule(e.target.value)} className="h-7 rounded-control border border-line bg-raise px-1.5 text-body" aria-label="Rule">
           <option value="">All rules</option>
           {[...RULES, ...DERIVED_RULES].map((r) => (
             <option key={r.id} value={r.id}>
@@ -142,7 +149,7 @@ export function Exceptions() {
       ) : (
         <div className={cx('grid min-h-0 flex-1', !ui.selected && 'lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)]')}>
           <ul ref={listRef} className="scroll-y min-h-0 border-r border-line" role="listbox" aria-label="Exceptions">
-            {display.map((row) =>
+            {display.slice(0, shown).map((row) =>
               row.kind === 'single' ? (
                 <ExcRow
                   key={row.x.id}
@@ -169,6 +176,15 @@ export function Exceptions() {
                 />
               ),
             )}
+              {display.length > shown && (
+                <li className="px-5 py-2.5 text-body text-muted">
+                  Showing {shown.toLocaleString('en-IN')} of {display.length.toLocaleString('en-IN')}.{' '}
+                  <button className="text-ink underline" onClick={() => startTransition(() => setLimit((l) => l + 400))}>
+                    Show {Math.min(400, display.length - shown).toLocaleString('en-IN')} more
+                  </button>{' '}
+                  or narrow the filters.
+                </li>
+              )}
           </ul>
           {sel && !ui.selected && (
             <div className="scroll-y hidden min-h-0 bg-panel lg:block">
@@ -216,17 +232,17 @@ const ExcRow = memo(function ExcRow({
   );
   return (
     <li role="option" aria-selected={selected}>
-      <button onClick={() => onSelect(x.id)} onDoubleClick={() => onOpen(x.shipmentId)} className={cx('grid w-full grid-cols-[62px_minmax(0,1fr)_auto] items-start gap-3 border-b border-line2 py-2 pr-3 text-left', inGroup ? 'pl-9' : 'pl-3', selected ? 'bg-sel' : 'hover:bg-hover')}>
+      <button onClick={() => onSelect(x.id)} onDoubleClick={() => onOpen(x.shipmentId)} className={cx('grid w-full grid-cols-[62px_minmax(0,1fr)] max-sm:gap-y-0.5 sm:grid-cols-[62px_minmax(0,1fr)_auto] items-start gap-3 border-b border-line2 py-2.5 pr-5 text-left', inGroup ? 'pl-10' : 'pl-5', selected ? 'bg-sel shadow-[inset_3px_0_0_var(--ink)]' : 'hover:bg-hover')}>
         <Sev s={x.severity} />
         <span className="min-w-0">
-          <span className="block truncate font-medium">{inGroup ? ship : x.title}</span>
-          <span className="block truncate text-[12px] text-muted">
+          <span className="block truncate font-medium max-sm:line-clamp-2 max-sm:whitespace-normal">{inGroup ? ship : x.title}</span>
+          <span className="block truncate text-small text-muted max-sm:line-clamp-2 max-sm:whitespace-normal">
             {inGroup ? route : <>{ship} · {route}</>}
           </span>
         </span>
-        <span className="whitespace-nowrap text-right text-[12px]">
+        <span className="whitespace-nowrap text-small max-sm:col-start-2 sm:text-right">
           <SlaClock x={x} now={now} />
-          <span className="block text-faint">opened {rel(x.openedAt, now)}</span>
+          <span className="block text-faint max-sm:hidden">opened {rel(x.openedAt, now)}</span>
         </span>
       </button>
     </li>
@@ -265,22 +281,22 @@ const GroupRow = memo(function GroupRow({
           onToggle(group.incidentId);
           if (!open && !holdsSel) onSelect(group.nearest.id);
         }}
-        className={cx('grid w-full grid-cols-[62px_minmax(0,1fr)_auto] items-start gap-3 border-b border-line2 px-3 py-2 text-left', holdsSel && !open ? 'bg-sel' : 'hover:bg-hover')}
+        className={cx('grid w-full grid-cols-[62px_minmax(0,1fr)] max-sm:gap-y-0.5 sm:grid-cols-[62px_minmax(0,1fr)_auto] items-start gap-3 border-b border-line2 px-5 py-2.5 text-left', holdsSel && !open ? 'bg-sel' : 'hover:bg-hover')}
       >
         <Sev s={group.severity} />
         <span className="min-w-0">
-          <span className="block truncate font-medium">
-            <span aria-hidden className="mr-1 inline-block w-3 text-muted">{open ? '▾' : '▸'}</span>
+          <span className="block truncate font-medium max-sm:line-clamp-2 max-sm:whitespace-normal">
+            <Chevron open={open} className="mr-1.5 align-[-1px]" />
             {group.title}
           </span>
-          <span className="block truncate text-[12px] text-muted">
+          <span className="block truncate text-small text-muted max-sm:line-clamp-2 max-sm:whitespace-normal">
             One radar warning · {group.shipments} shipments
             {group.unacked ? ` · ${group.unacked} not acknowledged` : ''}
           </span>
         </span>
-        <span className="whitespace-nowrap text-right text-[12px]">
+        <span className="whitespace-nowrap text-small max-sm:col-start-2 sm:text-right">
           <SlaClock x={group.nearest} now={now} />
-          <span className="block text-faint">opened {rel(group.openedAt, now)}</span>
+          <span className="block text-faint max-sm:hidden">opened {rel(group.openedAt, now)}</span>
         </span>
       </button>
       {open && (
@@ -318,7 +334,7 @@ function GroupActions({ group }: { group: ExceptionGroup }) {
   const onRadar = !!k.radar?.incidents.some((i) => i.id === group.incidentId);
   if (!unacked.length && !assignable.length && !onRadar) return null;
   return (
-    <div className="flex flex-wrap items-center gap-1.5 border-b border-line2 bg-panel py-1.5 pl-9 pr-3">
+    <div className="flex flex-wrap items-center gap-1.5 border-b border-line2 bg-panel py-1.5 pl-10 pr-5">
       {unacked.length > 0 && (
         <Btn kind="line" disabled={!k.canWrite} onClick={() => unacked.forEach((x) => void actions.ack(x.id, x.shipmentId))}>
           Acknowledge all {unacked.length}
@@ -352,18 +368,18 @@ function ExcPanel({ id, resolveSig }: { id: string; resolveSig: number }) {
   const s = k.shipments.get(x.shipmentId)!;
   const rule = RULES.find((r) => r.id === x.rule);
   return (
-    <div className="space-y-4 p-4">
+    <div className="space-y-5 px-5 py-4">
       <div>
         <div className="flex items-center gap-2">
           <Sev s={x.severity} />
-          <span className="text-[12px] text-muted">
+          <span className="text-small text-muted">
             {rule ? `${rule.name} · rule v${rule.version}` : ruleName(x.rule)}
           </span>
         </div>
-        <h2 className="mt-1.5 text-[17px] font-semibold leading-snug">{x.title}</h2>
+        <h2 className="mt-1.5 text-section font-semibold">{x.title}</h2>
         <p className="mt-1 text-muted">{x.detail}</p>
       </div>
-      <dl className="grid grid-cols-[120px_minmax(0,1fr)] gap-y-1 text-[12.5px]">
+      <dl className="grid grid-cols-[120px_minmax(0,1fr)] gap-y-1 text-body">
         <dt className="text-muted">SLA</dt>
         <dd>
           <SlaClock x={x} now={k.now} />
@@ -383,32 +399,32 @@ function ExcPanel({ id, resolveSig }: { id: string; resolveSig: number }) {
       <Playbook x={x} />
       <ClaimLink x={x} s={s} />
       <Precedents x={x} s={s} />
-      <div className="rounded-[4px] border border-line bg-raise p-3">
+      <div className="rounded-card border border-line bg-raise p-3 shadow-rest">
         <div className="flex items-center justify-between">
           <span className="mono font-semibold">{s.plan.ref}</span>
           <Btn kind="line" onClick={() => ui.select(s.id)}>
             Open shipment ↵
           </Btn>
         </div>
-        <div className="mt-1 text-[12.5px] text-muted">
+        <div className="mt-1 text-body text-muted">
           {CLIENT[s.plan.clientId]?.name} · {LOC[s.plan.origin]?.name} → {LOC[s.plan.destination]?.name}
         </div>
-        <div className="mt-2 grid grid-cols-3 gap-2 text-[12.5px]">
+        <div className="mt-2 grid grid-cols-3 gap-2 text-body">
           <div>
-            <div className="text-[11px] text-muted">Status</div>
-            {s.status}
+            <div className="text-small text-muted">Status</div>
+            <Status s={s.status} />
           </div>
           <div>
-            <div className="text-[11px] text-muted">Predicted</div>
+            <div className="text-small text-muted">Predicted</div>
             <span className="tnum">{abs(s.predictedEta)}</span>
           </div>
           <div>
-            <div className="text-[11px] text-muted">Drift</div>
+            <div className="text-small text-muted">Drift</div>
             <span className="tnum">{signedH(s.driftH)}</span>
           </div>
         </div>
       </div>
-      <p className="text-[12px] text-faint">Keys: j/k move · e acknowledge · m assign to me · r resolve · Enter open shipment</p>
+      <p className="text-small text-faint">Keys: j/k move · e acknowledge · m assign to me · r resolve · Enter open shipment</p>
     </div>
   );
 }
@@ -420,7 +436,7 @@ function ClaimLink({ x, s }: { x: XS; s: SS }) {
   const [open, setOpen] = useStateC(false);
   const existing = k.claims.find((c) => c.exceptionId === x.id);
   return (
-    <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+    <div className="flex flex-wrap items-center gap-2 text-body">
       {existing ? (
         <>
           <span>

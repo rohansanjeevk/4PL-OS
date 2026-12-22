@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { measureShown, revenueOfFor } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import type { Filter } from '@/kernel/analytics';
 import type { ShipmentState } from '@/kernel/types';
@@ -7,7 +8,7 @@ import { DIMENSION, MEASURE, OTHER_DEFINITIONS, buildRows } from '@/kernel/metri
 import { HISTORY_W, FC_MEASURES } from '@/kernel/mforecast';
 import { targetFor } from '@/kernel/slabudget';
 import { newRisks, projectMTargets, tKey, views, type Standing, type TargetDim } from '@/kernel/mtargets';
-import { Btn, cx, Empty } from './bits';
+import { Btn, cx, Empty, Intro, PageHead } from './bits';
 import { Def } from './Explore';
 
 const D = 864e5;
@@ -25,11 +26,12 @@ const DIMS: { id: TargetDim; label: string }[] = [
 export function TargetsView({ f, ships }: { f: Filter; ships: Map<string, ShipmentState> }) {
   const k = useKernel();
   const now = k.now;
-  const revenueOf = useMemo(() => (s: ShipmentState) => k.billRow(s).revenueInr, [k.billRow]);
+  const revenueOf = useMemo(() => revenueOfFor<ShipmentState>(k.teamKind, k.billRow), [k.teamKind, k.billRow]);
   const rows = useMemo(() => buildRows({ ...f, from: now - (HISTORY_W + 1) * 7 * D, to: now }, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf), [f, now, ships, k.exceptions, k.contractFor, k.orders, k.loads, revenueOf]);
   const p = useMemo(() => projectMTargets(k.events), [k.events]);
   const clients = useMemo(() => [...new Set(rows.map((r) => r.s.plan.clientId))].map((c) => ({ clientId: c, ...targetFor(c, k.targets) })), [rows, k.targets]);
-  const list = useMemo(() => views(rows, p.targets, clients.map((c) => ({ clientId: c.clientId, value: c.value, source: c.source })), now), [rows, p.targets, clients, now]);
+  // a target on revenue or margin set while practising as a 4PL is not listed to a shipper team (#494)
+  const list = useMemo(() => views(rows, new Map([...p.targets].filter(([, t]) => measureShown(k.teamKind, t.measure))), clients.map((c) => ({ clientId: c.clientId, value: c.value, source: c.source })), now), [rows, p.targets, clients, now, k.teamKind]);
   const admin = k.can('MEASURE_TARGET_SET');
   const [form, setForm] = useState<{ measure: string; dim: TargetDim; key: string; value: string } | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
@@ -53,17 +55,31 @@ export function TargetsView({ f, ships }: { f: Filter; ships: Map<string, Shipme
   const sim = k.workspace === 'sandbox';
   const counts = { unlikely: list.filter((x) => x.standing === 'unlikely').length, uncertain: list.filter((x) => x.standing === 'uncertain').length };
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="Targets">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-[14px] font-semibold">
-          Targets
-          <Def name={OTHER_DEFINITIONS.measureTarget.name} text={OTHER_DEFINITIONS.measureTarget.definition} />
-        </h2>
-        {sim && <span className="text-[12px] text-amber">Practice data: the shipments are simulated.</span>}
-      </div>
-      <p className="mt-1 max-w-[980px] text-muted">A target on any measure, for the book or a client, lane or carrier, and whether the forecast for the next 4 weeks says it will be met. Clients’ on-time targets are the ones on the SLA budget or in their contracts. A target that turns unlikely is recorded as at risk for the alert channels; nothing is sent from here.</p>
-      {msg && <div className={cx('mt-2', msg.ok ? 'text-ok' : 'text-red')}>{msg.t}</div>}
-      <div className="tnum mt-2 flex flex-wrap items-center gap-x-6 gap-y-2" data-testid="targets-summary">
+    <div className="scroll-y h-full text-body" aria-label="Targets">
+      <PageHead
+        title={
+          <>
+            {counts.unlikely ? `${counts.unlikely} target${counts.unlikely === 1 ? '' : 's'} unlikely to be met` : !list.length ? 'No targets set' : list.some((x) => x.standing !== 'unknown') ? 'No target looks unlikely to be met' : 'Too few weeks to judge the targets yet'} <Def name={OTHER_DEFINITIONS.measureTarget.name} text={OTHER_DEFINITIONS.measureTarget.definition} />
+          </>
+        }
+        sub={
+          <>
+            <Intro className="" more="A target can be on any measure, for the book or a client, lane or carrier. Clients’ on-time targets are the ones on the SLA budget or in their contracts. A target that turns unlikely is recorded as at risk for the alert channels.">
+              Whether the forecast for the next 4 weeks says each target will be met. Nothing is sent from here.
+            </Intro>
+            {sim && <div className="text-small text-amber">Practice data: the shipments are simulated.</div>}
+          </>
+        }
+      >
+        {!form && (
+          <Btn kind="line" disabled={!admin} title={admin ? undefined : 'Only an admin sets targets'} onClick={() => setForm({ measure: 'onTime', dim: 'carrier', key: '', value: '90' })}>
+            Add a target
+          </Btn>
+        )}
+      </PageHead>
+      <div className="px-5 py-4">
+      {msg && <div className={cx('mb-2', msg.ok ? 'text-ok' : 'text-red')}>{msg.t}</div>}
+      <div className="tnum flex flex-wrap items-center gap-x-6 gap-y-2" data-testid="targets-summary">
         <span className={cx(counts.unlikely > 0 && 'text-red')}>
           <b>{counts.unlikely}</b> unlikely to be met
         </span>
@@ -71,16 +87,11 @@ export function TargetsView({ f, ships }: { f: Filter; ships: Map<string, Shipme
           <b>{counts.uncertain}</b> uncertain
         </span>
         <span className="text-muted">{list.length} targets</span>
-        {!form && (
-          <Btn kind="line" disabled={!admin} title={admin ? undefined : 'Only an admin sets targets'} onClick={() => setForm({ measure: 'onTime', dim: 'carrier', key: '', value: '90' })}>
-            Add a target
-          </Btn>
-        )}
       </div>
       {form && (
         <div className="mt-3 flex flex-wrap items-center gap-2 rounded-[4px] border border-line bg-raise p-3" aria-label="New target">
           <select className={input} value={form.measure} onChange={(e) => setForm({ ...form, measure: e.target.value })} aria-label="Target measure">
-            {FC_MEASURES.filter((id) => MEASURE[id].better).map((id) => (
+            {FC_MEASURES.filter((id) => MEASURE[id].better && measureShown(k.teamKind, id)).map((id) => (
               <option key={id} value={id}>
                 {MEASURE[id].name}
               </option>
@@ -162,6 +173,7 @@ export function TargetsView({ f, ships }: { f: Filter; ships: Map<string, Shipme
           </tbody>
         </table>
       )}
+      </div>
     </div>
   );
 }

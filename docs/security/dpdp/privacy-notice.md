@@ -56,7 +56,7 @@ the basis, the page must ask for it with a clear action and record it.*
 
 **Who we share it with.** Only the services that run 4PL OS for us: [Supabase] (database and sign-in, data stored in
 [India – to confirm]), [Cloudflare] (hosting), and [Anthropic] (an AI assistant that helps our staff read documents and
-plan shipments, which may process data outside India, [in the United States – to confirm]). We share delivery status
+plan shipments, which may process data outside India, [outside India – to confirm against the provider's terms]). We share delivery status
 (not your photo, signature, name or location) with the client whose shipment it is. We do not sell your data.
 
 **How long we keep it.** [Portal accounts: until your company asks us to remove you, then 30 days. Delivery photos,

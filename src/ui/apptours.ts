@@ -5,6 +5,7 @@
 // `screens` names every screen in screens.tsx (and the two in the first file) that the tour covers;
 // tests/logic/apptourstest.ts checks that every screen is covered and that every target and tab named here is in
 // that app's code. tests/browser/apptours.spec.ts walks every tour. Static data only: nothing here reads the kernel.
+import { shown, type TeamKind } from '@/kernel/teamkind';
 import type { Route } from './Shell';
 import type { Tour } from './tours';
 
@@ -22,7 +23,7 @@ export const APP_TOURS: AppTour[] = [
   {
     id: 'app-tower',
     app: 'tower',
-    screens: ['Overview', 'Ask', 'MeaningSearch', 'Inbox'],
+    screens: ['Overview', 'Ask', 'MeaningSearch', 'Inbox', 'ControlRoom'],
     title: 'Tower',
     blurb: 'The day at a glance, the daily briefing and the search box that also answers questions.',
     lesson: 'fd-find',
@@ -36,6 +37,7 @@ export const APP_TOURS: AppTour[] = [
         route: 'tower',
         target: PALETTE,
       },
+      { title: 'The control room', body: 'For a team screen on the wall: the globe, the counts that matter, radar warnings, decisions waiting and a ticker of open exceptions, worst first, full screen and refreshing as events arrive. Esc returns to the app; the command palette opens it too.', route: 'tower', target: 'Open the control room' },
     ],
   },
   {
@@ -84,8 +86,9 @@ export const APP_TOURS: AppTour[] = [
     blurb: 'Try a disruption before it happens and see which deliveries and clients it would hit.',
     steps: [
       { title: 'What if', body: 'Pick an event, a place, when it starts and how long it lasts. The twin runs hundreds of possible futures and shows the late deliveries by client, each with its range.', route: 'twin', click: ['What if'], target: 'Event' },
+      { title: 'Futures fan', body: 'One shipment’s simulated futures as a fan: each line a twentieth of them, the band holding 80%, the median brighter. Slide “Pull a lever” to rerun them with priority customs, priority discharge or an express final leg and watch the fan move. Drag to turn it; the flat view and the table show the same figures.', route: 'twin', click: ['What if'], target: 'Futures fan' },
       { title: 'The scenario room', body: 'Describe a disruption in your own words, for example “the port closed for ten days from Monday”. You check the settings it reads before it runs.', route: 'twin', click: ['Scenario room'], target: 'Describe the scenario' },
-      { title: 'Stress test', body: 'A list of standard shocks run at once and ranked by what each would cost, so you see where the book is fragile.', route: 'twin', click: ['Stress test'], target: 'Stress test' },
+      { title: 'Stress test', body: 'A list of standard shocks run at once and ranked by what each would cost, so you see where the book is fragile. Each delay is an assumption, or a [[learned delay]] an admin adopted from history.', route: 'twin', click: ['Stress test'], target: 'Stress test', lesson: 'ct-learned-delays' },
       { title: 'Network design', body: 'Where gateways and warehouses should be, and the route each flow should take, at the lowest yearly cost within service and carbon limits. Estimates only; nothing changes until a person decides.', route: 'twin', click: ['Network design'], target: 'Network design' },
     ],
   },
@@ -112,7 +115,7 @@ export const APP_TOURS: AppTour[] = [
       { title: 'Filter shipments', body: 'Type a reference, or filter by client, mode, status and risk. Save a set of filters as a view to use again.', route: 'shipments', target: 'Filter shipments' },
       { title: 'New shipment', body: 'Register a shipment that is already booked with a [[carrier]]. Every field is checked against the master data.', route: 'shipments', target: 'New shipment' },
       { title: 'The timeline', body: 'Click a row to open it. The [[timeline]] shows each [[leg]] with its [[milestones|Milestone]]: planned, estimated ([[ETA]]) and actual times.', route: 'shipments', click: [FIRST_ROW, 'Timeline'], target: 'Timeline' },
-      { title: 'Documents', body: 'Attach a [[bill of lading]] or invoice and the OS reads it and lists every difference from the booking for a person to settle.', route: 'shipments', click: [FIRST_ROW, 'Documents'], target: 'Documents' },
+      { title: 'Documents', body: 'Attach a [[bill of lading]] or invoice and the OS reads it and lists every difference from the booking for a person to settle. For an export, the document pack compares the papers, and an [[HS code]] list that could not be read waits for a person to replace it.', route: 'shipments', click: [FIRST_ROW, 'Documents'], target: 'Documents', lesson: 'oa-exporter' },
     ],
   },
   {
@@ -138,21 +141,25 @@ export const APP_TOURS: AppTour[] = [
       { title: 'The inbox', body: 'Everything that comes in lands here first. Nothing reaches a shipment until someone posts it, and an unknown reference is never guessed onto one.', route: 'intake', target: 'Inbox' },
       { title: 'Import a file', body: 'A carrier’s status file, read line by line into the inbox.', route: 'intake', target: 'Import a file' },
       { title: 'Orders, rates and scorecards', body: 'A spreadsheet of orders, rates or scorecards. Every row is checked and nothing is written until you confirm.', route: 'intake', target: 'Orders, rates and scorecards' },
-      { title: 'Read a document or email', body: 'Paste or attach a document, or read mail, and the OS picks out the references and times for you to check.', route: 'intake', target: 'Read a document' },
+      { title: 'Read a document or email', body: 'Paste or attach a document, or read mail, and the OS picks out the references and times for you to check. In the sandbox, “Practice WhatsApp intake” stages simulated text messages only — no WhatsApp connection or webhook — and every candidate stays unchecked for a person to review; a delivery message is not proof of delivery.', route: 'intake', target: 'Read a document' },
     ],
   },
   {
     id: 'app-network',
     app: 'network',
     lesson: 'ad-places',
-    screens: ['Network', 'LaneMap', 'SupplierRisk'],
+    screens: ['Network', 'LiveMap', 'LaneMap', 'SupplierRisk'],
     title: 'Network',
     blurb: 'Places, carriers and clients; the lanes on a map; partners’ documents; and suppliers beyond the first tier.',
     steps: [
       { title: 'Master data', body: 'Ports, airports, sites, carriers and clients: the reference every booking is checked against. An admin adds to it, or imports it from Excel.', route: 'network', click: ['Master data'], target: 'Master data' },
-      { title: 'Lanes map', body: 'Every [[lane]] on a street map with its volume and delay. It opens on its own tab because the map is large.', route: 'network', target: 'Lanes map' },
+      { title: 'Map and lanes map', body: 'Map shows where every open shipment is now, and lists what needs attention first. Lanes map shows every [[lane]] with its volume; road lanes follow the roads. Its Live flows switch draws each shipment as a moving trail: replay the last week or play on into expected positions (drawn hollow), tilt into 3D, and watch radar incidents pulse. Hover a trail for the shipment, click to open it.', route: 'network', target: 'Lanes map' },
       { title: 'Partners', body: 'Insurance, licences and certificates with their expiry dates. A carrier whose document has lapsed cannot be sent a [[tender]] until it is renewed.', route: 'network', click: ['Partners'], target: 'Partners' },
       { title: 'Supplier risk', body: 'Who supplies your clients’ suppliers, and which order lines a strike, fire or flood there would put at risk.', route: 'network', click: ['Supplier risk'], target: 'Supplier risk' },
+      { title: 'Customs tariff', body: 'The duty rate for each [[HS code]], imported from the government’s schedule with its date. A code is looked up at eight digits, then six, four and the chapter, and the level used is said.', route: 'network', click: ['Master data', 'Customs tariff'], target: 'How duty is worked out', lesson: 'money-tariff' },
+      { title: 'Master data governance', body: 'Under Master data, Governance: each domain has a named owner and a quality score with its failing rules. Likely duplicates merge through an approval the proposer cannot give themselves, under one surviving id, and direct edits elsewhere are listed for review.', route: 'network', click: ['Master data', 'Governance'], target: 'Quality by domain', lesson: 'ad-governance-quality' },
+      { title: 'Risk and resilience', body: 'The register of what could stop the network, each entry with its playbook. Stress tests compare how long recovery would take with how long stock cover lasts, assumptions labelled.', route: 'network', click: ['Risk & resilience'], target: 'Risk register' },
+      { title: 'Warehouse pace', body: 'On the warehouse twin, each scan of a unit done measures how long a step takes at that site. The [[measured pace]] is shown beside the typical one; an admin adopts it.', route: 'network', click: ['Warehouse twin'], target: 'Warehouse twin', lesson: 'an-pace' },
     ],
   },
   {
@@ -166,7 +173,8 @@ export const APP_TOURS: AppTour[] = [
       { title: 'The simulator', body: 'Make practice shipments and history in the [[sandbox]]. It never runs in the live workspace.', route: 'data', target: 'Simulator' },
       { title: 'Roles', body: 'Viewers read, contributors run the day, admins change what was agreed and approve money. The OS refuses what a role may not do.', route: 'data', target: 'Roles' },
       { title: 'Data sharing', body: 'An admin chooses, use by use, whether the team’s data may help benchmarks or lessons, and sees a preview of exactly what would be shared. Off until chosen.', route: 'data', target: 'Data sharing' },
-      { title: 'Security and privacy', body: 'The security pack a client’s reviewer asks for, ready to download, and the switch that turns AI off for a client whose data must stay in India.', route: 'data', target: 'Security and privacy' },
+      { title: 'Security and privacy', body: 'The [[security pack]] a client’s reviewer asks for, ready to download, and the switch that turns AI off for a client whose data must stay in India.', route: 'data', target: 'Security and privacy', lesson: 'ad-security' },
+      { title: 'Connectors', body: 'Read orders and items from a client’s [[ERP]], TMS or WMS through a field mapping. A record that does not fit is refused with its reason. The sandbox has a simulated ERP to practise on.', route: 'data', target: 'Connectors to ERP, TMS and WMS systems', lesson: 'ad-connectors' },
       { title: 'What feeds the OS', body: 'Every input, what feeds it today and what replaces it in production. Simulated inputs are marked.', route: 'data', target: 'Data sources: what feeds the OS today, and what replaces it in production' },
     ],
   },
@@ -179,9 +187,12 @@ export const APP_TOURS: AppTour[] = [
     blurb: 'Orders into loads, tenders to carriers, quotes for clients, stock by site and handling instructions.',
     steps: [
       { title: 'Loads and tenders', body: 'Orders become loads; a load is offered to carriers as a [[tender]] and covered by the one that accepts.', route: 'orders', click: ['Loads & tenders'], target: 'Loads & tenders' },
+      { title: 'Truck trip times', body: 'Trips are timed stop by stop: driving by road type, rest stops, and the wait for a city’s [[no-entry window]]. An admin sets the speeds and windows, each with its source. “Show on a map” on a trip draws it along the roads, with km by class.', route: 'orders', click: ['Trips'], target: 'Road speeds, rests and city no-entry hours', lesson: 'rd-transit' },
+      { title: 'Re-planning', body: 'When a pickup moves, an order is cancelled or a road closes, approved trips are planned again and a better plan is proposed beside the old one. A person approves or turns it down.', route: 'orders', click: ['Re-planning'], target: 'Proposals waiting' },
       { title: 'Quotes', body: 'Price a client’s request for new lanes from the [[rate cards|Rate card]]. A person approves each version before the client sees it.', route: 'orders', click: ['Quotes'], target: 'New quote' },
       { title: 'Stock by site', body: 'What each site holds, how fast it is used and the days of cover left, with suggested moves a person approves.', route: 'orders', click: ['Stock by site'], target: 'Stock by site' },
       { title: 'Handling instructions', body: 'Written once per client, site, lane or item and shown at the step they apply to; a person ticks each one.', route: 'orders', click: ['Handling instructions'], target: 'Handling instructions desk' },
+      { title: 'Parcel carriers', body: 'Small shipments by courier. Rate shop compares every published parcel service on price, promised days and its on-time record, and the reason for the choice is recorded; then print 4 × 6 inch labels and the day’s manifest, enter tracking numbers, and check parcel invoices against the published sheet.', route: 'orders', click: ['Parcels'], target: 'Rate shop' },
     ],
   },
   {
@@ -190,13 +201,13 @@ export const APP_TOURS: AppTour[] = [
     lesson: 'money-audit',
     screens: ['Audit', 'ProspectAudit', 'Recoveries'],
     title: 'Audit',
-    blurb: 'Carrier invoices checked against the contract, rate cards, charges for waiting, money recovered from carriers, client billing and the free audit for a prospect.',
+    blurb: 'Carrier invoices checked against the contract, rate cards, charges for waiting, money recovered from carriers, client billing at home and abroad, and the free audit for a prospect.',
     steps: [
       { title: 'Carrier invoices', body: 'The [[freight audit]]: each invoice line checked against the [[rate card]] and what actually happened. Differences go to a person; approving needs an admin.', route: 'audit', click: ['Invoices'], target: 'Invoices' },
       { title: 'Rate cards', body: 'The agreed prices per carrier and lane, with every version kept. Paste a contract and the OS proposes the card.', route: 'audit', click: ['Rate cards'], target: 'Rate cards' },
       { title: 'Demurrage and detention', body: 'Containers whose [[free time]] is running out, with the day [[demurrage]] or [[detention]] starts and what it will cost.', route: 'audit', click: ['Demurrage and detention'], target: 'Demurrage and detention' },
-      { title: 'Recoveries', body: 'Money asked back from carriers after the audit: each case chased until it is paid or turned down. Where a client has agreed to share what is recovered, their share is billed from what really came back.', route: 'audit', click: ['Recoveries'], target: 'Recoveries' },
-      { title: 'Client billing', body: 'Client invoices drafted from delivered shipments for a person to approve. Margin stays internal.', route: 'audit', click: ['Client billing'], target: 'Client billing' },
+      { title: 'Recoveries', body: 'Money asked back from carriers: each case chased until it is paid or turned down. Under Findings, rules list [[recovery findings|Recovery finding]] such as late deliveries under a guarantee or fuel above the index; a person opens a case for each.', route: 'audit', click: ['Recoveries'], target: 'Recoveries', lesson: 'money-findings' },
+      { title: 'Client billing', body: 'Client invoices drafted from delivered shipments for a person to approve. Margin stays internal. Clients billed from outside India get [[VAT]] or [[sales tax]] in place of GST, set under “Tax by country”.', route: 'audit', click: ['Client billing'], target: 'Client billing', lesson: 'money-tax-markets' },
       { title: 'Prospect audit', body: 'Load a prospective client’s carrier invoices and see what could be recovered. It runs in the page and stores nothing.', route: 'audit', click: ['Prospect audit'], target: 'Prospect audit' },
     ],
   },
@@ -218,14 +229,18 @@ export const APP_TOURS: AppTour[] = [
     id: 'app-analytics',
     app: 'analytics',
     lesson: 'an-ranges',
-    screens: ['Analytics'],
+    screens: ['Analytics', 'DemandPlanning', 'SupplyPlanning', 'PlanMoney', 'MlBench'],
     title: 'Analytics',
     blurb: 'Every measure from one definition, with its range, and only real changes called out.',
     steps: [
-      { title: 'Dashboard', body: 'On-time rate, transit time, exceptions and cost for the period, each shown with its range.', route: 'analytics', click: ['Dashboard'], target: 'Dashboard' },
-      { title: 'KPI tree', body: 'The top measures broken down by mode, carrier, [[lane]] and stage. Every line opens the shipments behind it.', route: 'analytics', click: ['KPI tree'], target: 'KPI tree' },
-      { title: 'What changed', body: 'Only changes too large to be chance, with what each means in shipments or money.', route: 'analytics', click: ['What changed'], target: 'What changed' },
-      { title: 'Workbench', body: 'Ask the data directly in SQL, read only. Save a query and pin it to your board.', route: 'analytics', click: ['Workbench'], target: 'Workbench' },
+      { title: 'Dashboard and KPI tree', body: 'On-time rate, transit time, exceptions and cost for the period, each with its range; the KPI tree breaks them down by mode, carrier, [[lane]] and stage. What changed calls out only moves too large to be chance, the Workbench asks the data in SQL, read only, and the ML bench trains a prediction with you, step by step.', route: 'analytics', click: ['Dashboard'], target: 'Dashboard' },
+      { title: 'Carrier review pack', body: 'One carrier’s quarter from its own records only, ready to hand over: on-time by [[lane]], claims, rates against the market, and the actions agreed.', route: 'analytics', click: ['Carriers'], target: 'Quarterly review pack for one carrier', lesson: 'money-carrier-review' },
+      { title: 'Tenders, spend and cost to serve', body: 'Draft a [[tender]] from the last twelve months of completed legs, or offer one uncovered load to a pool of carriers at once as a [[spot load]]. Freight spend beside it groups by category and client and adds up to approved spend, negotiated and realised savings apart; Cost to serve shows each client’s contribution with activity time estimated apart, never added to measured figures. Internal only.', route: 'analytics', click: ['Tenders'], target: 'Spot loads', lesson: 'rd-spot' },
+      { title: 'CBAM pack', body: 'For goods sold into the EU under [[CBAM]]: each export’s goods line and its plant’s emissions answer, packed per importer and quarter. On the Emissions tab, the decarbonisation programme sets a target pathway and ranks levers by cost per tonne; measured and estimated stay apart.', route: 'analytics', click: ['CBAM pack'], target: 'CBAM data pack', lesson: 'money-cbam' },
+      { title: 'Planning, the weekly bridge and the plan in money', body: 'Demand planning forecasts with ranges; a client’s comment on its own forecast waits for a planner to accept or decline. Supply planning fits it to capacity, inventory policy sets target stock, and the weekly bridge gives each gap an owned action. The plan in money prices it against the budget; the long horizon looks 24 to 36 months ahead. Internal only.', route: 'analytics', click: ['S&OE weekly'], target: 'Gaps that matter', lesson: 'an-soe-bridge' },
+      { title: 'IBP cycle and sign-off', body: 'The [[IBP]] monthly cycle: five stages from data close to executive sign-off, each with a named owner and due date. Demand and supply scenarios sit beside the consensus line, a person records the decision, and only the named approver signs it off. Last cycle’s actuals stay beside the earlier estimate, with their own source. Sandbox cycles are labelled simulated; the card is on Processes.', route: 'analytics', click: ['IBP monthly cycle'], target: 'sel:[aria-label="IBP monthly cycle"]', lesson: 'ibp-monthly-cycle' },
+      { title: 'Quality improvement', body: 'A recurring problem becomes a quality case: its source, a root cause by five whys and a fishbone, actions with owners and due dates, then an effectiveness check on comparable counts with named evidence. Closing an action is not proof it worked. Sandbox practice cases are labelled simulated; the process card and certificate are on Processes.', route: 'analytics', click: ['Quality improvement'], target: 'sel:[aria-label="Quality improvement"]', lesson: 'quality-capa-basics' },
+      { title: 'Contracts and client lifecycle', body: 'One register for client, carrier and warehouse contracts, with the renewal calendar, obligations on both sides and missed value flagged once. Client lifecycle, beside it, runs each client from design to renewal or exit, with stage gates and a health score whose drivers are named.', route: 'analytics', click: ['Contracts'], target: 'Renewal calendar', lesson: 'ad-contracts-register' },
     ],
   },
   {
@@ -235,8 +250,36 @@ export const APP_TOURS: AppTour[] = [
     title: 'Evolution',
     blurb: 'The OS improves its own arrival estimates and warning rules, safely.',
     steps: [
-      { title: 'Training data', body: 'Claude writes competing versions of the [[ETA]] predictor. They run only in a closed box and are ranked on past deliveries.', route: 'evolution', target: 'Training data' },
-      { title: 'The improvement strategy', body: 'Between rounds Claude rewrites the strategy it follows. Only a version that passes a final check can go live, and an admin promotes it.', route: 'evolution', target: 'Improvement strategy v' },
+      { title: 'Training data', body: 'Claude writes competing versions of the [[ETA]] predictor. They run only in a closed box and are ranked on past deliveries.', route: 'evolution', click: ['Test data'], target: 'Training data' },
+      { title: 'The improvement strategy', body: 'Between rounds Claude rewrites the strategy it follows. Only a version that passes a final check can go live. Before approving one, an admin can see which shipments and warnings it would change.', route: 'evolution', click: ['Strategy'], target: 'Improvement strategy v' },
+    ],
+  },
+  {
+    id: 'app-processes',
+    app: 'processes',
+    screens: ['Processes'],
+    title: 'Processes',
+    blurb: 'Every end-to-end process as one flow: its framework, its stages with live status, and the track that teaches it.',
+    lesson: 'an-demand',
+    steps: [
+      { title: 'One card per process', body: 'Control tower, order to delivery, freight audit, procure to pay, order to cash, [[IBP]] and more. Each says what it is, the framework it follows and why that one.', route: 'processes', target: 'sel:[data-testid="process-summary"]' },
+      { title: 'Stages and where it stands', body: 'The stages as a flow, each with what sits in it now, what is overdue and what waits on a decision. The ringed stage is where it stands. Click a stage to open its screen.', route: 'processes', target: 'sel:[aria-label^="Stages of"]' },
+      { title: 'See it flow', body: 'Opens the process as a live flow: each dot is an item the hub counts, piled where it waits; red dots are overdue, amber ones wait on a decision. Click a stage to open it, or show the same facts as a table.', route: 'processes', target: 'See it flow' },
+      { title: 'Learn it, then the certificate', body: 'Each live process has an Academy track of lessons on practice cases. Complete them all and take a dated [[process certificate]]; admins see it in team progress.', route: 'processes', target: 'Learn it (' },
+      { title: 'Live and coming', body: 'Planned processes, such as [[S&OE]] and the rest of [[IBP]], show as coming with their issue. They gain status and a track when they are built.', route: 'processes', target: 'Show processes' },
+    ],
+  },
+  {
+    id: 'app-home',
+    app: 'home',
+    screens: ['PathHome'],
+    title: 'Home',
+    blurb: 'Your path: only the apps and tabs your job needs, and what needs you now.',
+    lesson: 'fd-path',
+    steps: [
+      { title: 'Choose a path', body: 'A path shows only the apps one job needs, such as Operations, Finance or Planning; the tabs your job does not use sit behind “More”. Pick one here. Everything shows every app, and the search box still reaches every screen from any path.', route: 'home', target: 'Choose a path' },
+      { title: 'What needs you now', body: 'For your path: exceptions past their deadline, approvals waiting, invoices to review and other work in a queue. Each line opens the screen it counts.', route: 'home', target: 'What needs you now' },
+      { title: 'Your paths', body: 'Tick every job you do. With more than one, the top bar switches between them in one click. An admin may set a default for each role or person; your own choice wins.', route: 'home', target: 'Choose your paths' },
     ],
   },
   {
@@ -256,4 +299,19 @@ export const APP_TOURS: AppTour[] = [
 /** Screens in screens.tsx that are not apps and need no tour, with the reason. */
 export const NOT_APPS: Record<string, string> = {
   Future: 'shown only for a route that does not exist yet',
+  // lazy panels, not apps (#675 slice 6): they load on demand but have no tour of their own
+  Palette: 'the command palette, opened over whichever app is showing',
+  LiveSetup: 'the empty-live-workspace setup panel on the Tower',
+  Briefing: 'a panel at the top of the Tower',
+  StockPanel: 'a panel on the Tower',
+  SlaBudgetPanel: 'a panel on the Tower',
 };
+
+/** Tours for this kind of team (#494): no tour of a screen it does not have, and no step on a tab it does not have. */
+const SHIPPER_TAB_LABELS = /^(Quotes|Client billing|Prospect audit|Shared loads|Cost to serve|Value delivered|Client report pack|Plan in money)/;
+export function toursFor<T extends { app?: string; steps: { route: string; click?: string[] }[] }>(kind: TeamKind, list: T[]): T[] {
+  return list
+    .filter((t) => !t.app || shown(kind, t.app))
+    .map((t) => (kind === 'shipper' ? { ...t, steps: t.steps.filter((st) => shown(kind, st.route) && !(st.click ?? []).some((c) => SHIPPER_TAB_LABELS.test(c))) } : t))
+    .filter((t) => t.steps.length > 0);
+}

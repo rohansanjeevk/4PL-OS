@@ -8,6 +8,7 @@ import { useKernel } from '@/kernel/kernel';
 import { CLIENTS, CLIENT } from '@/kernel/ref';
 import type { Role } from '@/kernel/roles';
 import { inviteErrors, leavesNoAdmin, ROLE_WORDS, teamChanges, type TeamPeople as People } from '@/kernel/team';
+import { planRefusal, planUsage, projectPlan } from '@/kernel/plans';
 import { Btn, cx } from './bits';
 import { abs } from './format';
 
@@ -149,6 +150,12 @@ export function TeamPeople() {
       </p>
       <Invite
         onInvite={async (x) => {
+          // the plan's room for people (#495): the database refuses past it too
+          if (x.role && people && k.workspace === 'live') {
+            const used = people.members.length + people.invites.filter((i) => i.role && i.email !== x.email.trim().toLowerCase()).length;
+            const why = planRefusal(projectPlan(k.events), planUsage([], [], k.now), 'person', { people: used });
+            if (why) throw new Error(why);
+          }
           const r = await t.invite(x.role ? { email: x.email, role: x.role } : { email: x.email, clientId: x.clientId! });
           await load();
           return r === 'added' ? `${x.email.trim()} already had an account and is on the team now.` : `Invitation sent to ${x.email.trim()}.`;

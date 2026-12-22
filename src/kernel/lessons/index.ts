@@ -10,8 +10,15 @@ import { MONEY } from './money';
 import { CLIENTS_CARRIERS } from './clients';
 import { ANALYTICS_PLANNING } from './analytics';
 import { ADMIN } from './admin';
+import { withNewLessons } from './newfeatures';
+import { PATHS_TRACK } from './paths';
+import { IBP_CYCLE_TRACK } from './ibpcycle';
+import { LONG_HORIZON_TRACK } from './longhorizon';
+import { CAPA_TRACK } from './capa';
+import { SHIPPER_TRACK } from './shipper';
 
-export const TRACKS: Track[] = [
+// the lessons on features merged since 20 December (#699) are added to these tracks by `withNewLessons`
+export const TRACKS: Track[] = withNewLessons([
   FIRST_DAY,
   TOWER,
   ROAD,
@@ -20,4 +27,9 @@ export const TRACKS: Track[] = [
   CLIENTS_CARRIERS,
   ANALYTICS_PLANNING,
   ADMIN,
-];
+  PATHS_TRACK, // choosing a path (#729)
+  IBP_CYCLE_TRACK,
+  LONG_HORIZON_TRACK, // the long horizon, IBP part 6 (#718)
+  CAPA_TRACK,
+  SHIPPER_TRACK, // practising as a shipper (#494)
+]);

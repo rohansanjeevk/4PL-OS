@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
+import { measureShown, revenueOfFor } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import type { Filter } from '@/kernel/analytics';
 import type { ShipmentState } from '@/kernel/types';
 import { MEASURE, OTHER_DEFINITIONS, buildRows, type Row } from '@/kernel/metrics';
 import { FC_DIMS, FC_MEASURES, HISTORY_W, bySlice, forecast, type Forecast } from '@/kernel/mforecast';
-import { cx, Empty } from './bits';
+import { cx, Empty, Intro, PageHead } from './bits';
 import { Def } from './Explore';
 
 const D = 864e5;
@@ -42,7 +43,8 @@ function Chart({ fc }: { fc: Forecast }) {
   const aheadLine = fc.ahead.length ? `M${last ? `${x(n - 1 - [...fc.history].reverse().indexOf(last))},${y(last.value!)}L` : ''}${fc.ahead.map((a, i) => `${x(n + i)},${y(a.mid)}`).join('L')}` : '';
   return (
     <div>
-      <svg width="100%" viewBox={`0 0 ${W} ${Hh}`} className="max-w-[760px]" role="img" aria-label={`${m.name}: past weeks and forecast`}>
+      <div className="scroll-x">
+      <svg width="100%" viewBox={`0 0 ${W} ${Hh}`} className="max-w-[760px] max-sm:min-w-[600px]" role="img" aria-label={`${m.name}: past weeks and forecast`}>
         {[0, 0.5, 1].map((f) => (
           <g key={f}>
             <line x1={L} x2={W - R} y1={y(lo + f * (hi - lo))} y2={y(lo + f * (hi - lo))} stroke="currentColor" strokeOpacity={0.08} />
@@ -52,7 +54,7 @@ function Chart({ fc }: { fc: Forecast }) {
           </g>
         ))}
         {[0, Math.floor(n / 2), n, pts.length - 1].map((i) => (
-          <text key={i} x={x(i)} y={Hh - 8} textAnchor="middle" fontSize={10.5} fill="currentColor" fillOpacity={0.55}>
+          <text key={i} x={x(i)} y={Hh - 8} textAnchor={i === pts.length - 1 ? 'end' : 'middle'} fontSize={10.5} fill="currentColor" fillOpacity={0.55}>
             {wk(pts[i].week)}
           </text>
         ))}
@@ -77,7 +79,8 @@ function Chart({ fc }: { fc: Forecast }) {
           </circle>
         ))}
       </svg>
-      <div className="flex gap-4 text-[11.5px] text-muted">
+      </div>
+      <div className="flex flex-wrap gap-x-4 text-[11.5px] text-muted">
         <span className="flex items-center gap-1.5">
           <span className="inline-block h-[2px] w-4" style={{ background: PAST }} /> Past weeks
         </span>
@@ -96,7 +99,7 @@ export function ForecastsView({ f, ships }: { f: Filter; ships: Map<string, Ship
   const [measure, setMeasure] = useState<string>('onTime');
   const [dim, setDim] = useState<(typeof FC_DIMS)[number]>('carrier');
   const [pick, setPick] = useState<string | null>(null);
-  const revenueOf = useMemo(() => (s: ShipmentState) => k.billRow(s).revenueInr, [k.billRow]);
+  const revenueOf = useMemo(() => revenueOfFor<ShipmentState>(k.teamKind, k.billRow), [k.teamKind, k.billRow]);
   const rows: Row[] = useMemo(() => buildRows({ ...f, from: now - (HISTORY_W + 1) * 7 * D, to: now }, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf), [f, now, ships, k.exceptions, k.contractFor, k.orders, k.loads, revenueOf]);
   const whole = useMemo(() => forecast(rows, measure, now)!, [rows, measure, now]);
   const slices = useMemo(() => bySlice(rows, measure, dim, now), [rows, measure, dim, now]);
@@ -105,18 +108,22 @@ export function ForecastsView({ f, ships }: { f: Filter; ships: Map<string, Ship
   const sim = k.workspace === 'sandbox';
   const covText = (fc: Forecast) => (fc.coverage && fc.coverage.n >= 5 ? `${Math.round(fc.coverage.share * 100)}% of ${fc.coverage.n} past weeks inside their range` : 'too few past weeks to check the range');
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="Forecasts">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-[14px] font-semibold">
-          Forecasts, next 8 weeks
-          <Def name={OTHER_DEFINITIONS.measureForecast.name} text={OTHER_DEFINITIONS.measureForecast.definition} />
-        </h2>
-        {sim && <span className="text-[12px] text-amber">Practice data: the shipments are simulated.</span>}
-      </div>
-      <p className="mt-1 max-w-[980px] text-muted">The average of the last 6 weeks carried forward, with a range from how wrong the same method has been before. Coverage says how often past weeks fell inside their range: about 80% means the range can be believed. {f.client || f.mode ? 'The client and mode filters above apply; the date range does not.' : 'The date range above does not apply.'}</p>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+    <div className="scroll-y h-full text-body" aria-label="Forecasts">
+      <PageHead
+        title={<>Forecasts, next 8 weeks <Def name={OTHER_DEFINITIONS.measureForecast.name} text={OTHER_DEFINITIONS.measureForecast.definition} /></>}
+        sub={
+          <>
+            <Intro className="" more="Coverage says how often past weeks fell inside their range: about 80% means the range can be believed.">
+              The average of the last 6 weeks carried forward, with a range from how wrong the same method has been before. {f.client || f.mode ? 'The client and mode filters above apply; the date range does not.' : 'The date range above does not apply.'}
+            </Intro>
+            {sim && <div className="text-small text-amber">Practice data: the shipments are simulated.</div>}
+          </>
+        }
+      />
+      <div className="px-5 py-4">
+      <div className="flex flex-wrap items-center gap-2">
         <select className="h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]" value={measure} onChange={(e) => (setMeasure(e.target.value), setPick(null))} aria-label="Measure">
-          {FC_MEASURES.map((id) => (
+          {FC_MEASURES.filter((id) => measureShown(k.teamKind, id)).map((id) => (
             <option key={id} value={id}>
               {MEASURE[id].name}
               {MEASURE[id].internal ? ' (internal)' : MEASURE[id].estimate ? ' (an estimate)' : ''}
@@ -143,7 +150,7 @@ export function ForecastsView({ f, ships }: { f: Filter; ships: Map<string, Ship
         </div>
       )}
       <div className="mt-5 flex flex-wrap items-center gap-2">
-        <h3 className="text-[13px] font-semibold">By</h3>
+        <h2 className="text-section font-semibold">By</h2>
         {FC_DIMS.map((d) => (
           <button key={d} onClick={() => (setDim(d), setPick(null))} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', dim === d ? 'bg-ink text-bg' : 'hover:bg-hover')}>
             {DIM_WORD[d]}
@@ -184,6 +191,7 @@ export function ForecastsView({ f, ships }: { f: Filter; ships: Map<string, Ship
           </tbody>
         </table>
       )}
+      </div>
     </div>
   );
 }

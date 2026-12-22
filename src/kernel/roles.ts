@@ -25,10 +25,16 @@ export const ADMIN_ONLY = new Set<string>([
   'NO_ENTRY_SET', // #459
   'GST_SETTINGS_SET', // the team's GSTIN, state and rates per SAC code (#384)
   'TAX_MARKETS_SET', // #559
+  'DATA_SHARING_SET', // the data-sharing agreement (#545); migration 20261222070000_pooled_store.sql (#546)
+  'FREIGHT_BUDGET_SET', // the freight budget (#496); migration 20261222080000_freight_budget_admin_rule.sql
+  'TEAM_PLAN_SET', // the team's plan (#495); migration 20261222120000_shipper_signup_plans.sql
+  'PARCEL_SERVICE_PUBLISHED', // a parcel rate sheet published, like a rate card (#698); migration 20261222090000_parcel_admin_rule.sql (#701)
   'ACCT_SETTINGS_SET', // ledger names, bank details and bank layouts for the accounting export (#386)
   'CLIENT_INVOICE_DECIDED',
   'CLIENT_CREDIT_DECIDED',
   'CLIENT_TARGET_SET',
+  'CLIENT_STAGE_SET', // moving a client through its lifecycle stages (#720); migration 20261222100000_client_lifecycle_admin_rule.sql (#766)
+  'CLIENT_CHANGE_DECIDED', // approving or rejecting a client change request (#720); same migration
   'EMISSIONS_TARGET_SET',
   'ELECTRIC_PLAN_SET',
   'RETURN_DECIDED',
@@ -74,12 +80,20 @@ export const ADMIN_ONLY = new Set<string>([
   'PRODUCT_CATEGORY_SET', // the guessed density and package for a type of goods (#462)
   'GAINSHARE_TERMS_SET', // a client's share of realised recoveries (#566, database rule #569)
   'GAINSHARE_STATEMENT_SHARED', // a month's statement shared with the client portal (#569)
+  'CLIENT_REPORT_SHARED', // a month's SLA scorecard and value report shared with the client portal (#489)
+  'REVIEW_PACK_SHARED', // a quarterly review pack shared with the client portal (#489)
   'RATE_REQUEST_SET', // a weekly rate request to transporters: lanes, trucks, who is asked (#406)
   'CLIENT_PROTECTED', // a client kept from the marketplace, by PAN or by name (#504)
+  'MARKET_LISTING_SET', // the team's marketplace listing (#503); written by the database for an admin
   // a reviewer publishes, sets aside or withdraws a playbook drawn from experience (#547, database rule #555)
   'PLAYBOOK_DRAFT_PUBLISHED',
   'PLAYBOOK_DRAFT_SET_ASIDE',
   'PLAYBOOK_WITHDRAWN',
+  'OUTREACH_ALONE_SET', // which kinds of carrier message the outreach agent may send alone (#561); starts at none
+  // an approved payment run posted to accounting, its payout instruction and the bank's reference (#562)
+  'RUN_POSTED',
+  'PAYOUT_INSTRUCTED',
+  'PAYOUT_CONFIRMED',
   'CONNECTION_SET', // a connection to a client's or partner's ERP, TMS or WMS and its field mapping (#550)
   // the team's people (#377): written by the database when an admin changes them, never by the page
   'TEAM_MEMBER_SET',
@@ -89,6 +103,8 @@ export const ADMIN_ONLY = new Set<string>([
   'TEAM_INVITED',
   'TEAM_INVITE_CANCELLED',
   'WEBHOOK_PAUSED', // written by the worker (#383); admins see it in the bell
+  'WEATHER_FEED_SET', // the forecast source's switches and thresholds (#425)
+  'WEATHER_FEED_RUN', // written by the worker when it fetches forecasts (#425); it paces the free plan's calls
 ]);
 /**
  * Admin-only types the page enforces before the database knows them. A type moves into ADMIN_ONLY in the pull request
@@ -98,11 +114,22 @@ export const ADMIN_ONLY = new Set<string>([
 export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
   'EMISSION_FACTOR_SET', // standalone only; shared backend enforcement remains with code session (#463)
   'DISRUPTION_DELAY_ADOPTED', // a learned disruption delay replaces the fixed assumption (#464); the migration adding it to admin_event_types is a follow-up for the code session
-  'DATA_SHARING_SET', // the data-sharing agreement (#545); the migration comes with the pooled data store (#546)
   'BRAND_RETURN_RULE_SET', // a brand's return routing rules and webhook address (#518); database enforcement is a follow-up for the code session
   'CLIENT_AI_SET', // AI off for a client or every client (#487); the migration is listed for the code session on #487
   'SPOT_AWARDED', // awarding a spot leg spends money (#189); a migration adding it to admin_event_types is a follow-up for the code session
+  'REPLAN_THRESHOLDS_SET', // the gains a re-planning proposal must clear (#696); the migration adding it to admin_event_types is a follow-up for the code session
   'SPOT_LIMITS_SET', // the spot award and counter-offer limits an admin sets (#189); same follow-up migration
+  'PATH_DEFAULT_SET', // an admin's default path per role or person (#729); the migration adding it to admin_event_types is #756 for the code session
+  'MASTER_OWNER_SET', // who owns a master domain (#727); database enforcement is a follow-up migration for the code session
+  'MASTER_CHANGE_DECIDED', // approving or rejecting a master-data change (#727); same follow-up migration
+  'TDABC_RATES_SET', // TDABC activity times and rates are admin-set master data (#721); database enforcement is a follow-up migration for the code session
+  'CONTRACT_RECORD_SET', // a recorded carrier, warehouse or client contract and its indexation (#722); database enforcement is a follow-up migration for the code session
+  'RISK_ENTRY_SET', // the risk register is management's record (#723); database enforcement is a follow-up migration for the code session
+  'DECARBON_TARGET_SET', // a science-based emissions target per client or team (#726); database enforcement is a follow-up migration for the code session
+  'SOE_WEEK_PLAN_SET', // the week's share of the IBP plan and its gap thresholds (#719); database enforcement is a follow-up migration for the code session
+  'STOCK_SERVICE_LEVELS_SET', // service level by ABC/XYZ class (#714); database enforcement is a follow-up migration for the code session
+  'STOCK_POLICY_DECIDED', // adopting a target-stock policy feeds the supply plan (#714); same follow-up migration
+  'LONG_ASSUMPTIONS_SET', // the long-horizon plan's stage chances, loss chance and capacity assumptions (#718); database enforcement is a follow-up migration for the code session
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) || ADMIN_ONLY_AWAITING_DB.has(type) ? 'admin' : 'contributor');
 export const allows = (role: Role, type: string) => RANK[role] >= RANK[roleFor(type)];

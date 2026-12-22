@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { revenueOfFor } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import type { ShipmentState } from '@/kernel/types';
 import { buildRows } from '@/kernel/metrics';
 import { run, SqlError, type Result } from '@/kernel/sqlmini';
 import { buildTables, projectQueries, resultView, visibleTables, type SavedQuery } from '@/kernel/sqltables';
-import { Btn, cx } from './bits';
+import { Btn, cx, PageHead } from './bits';
 import { DUCK_MAX_FILE, openDuck, tableNameFor, type Duck, type DuckFile } from '@/kernel/duck';
 
 type Engine = 'small' | 'duck';
@@ -30,9 +31,9 @@ const cell = (v: unknown) => (v == null ? '' : typeof v === 'number' ? (Number.i
 export function useWorkbenchTables() {
   const k = useKernel();
   const ships = k.shipments as Map<string, ShipmentState>;
-  const revenueOf = useMemo(() => (s: ShipmentState) => k.billRow(s).revenueInr, [k.billRow]);
+  const revenueOf = useMemo(() => revenueOfFor<ShipmentState>(k.teamKind, k.billRow), [k.teamKind, k.billRow]);
   const rows = useMemo(() => buildRows({ from: 0, to: 8.64e15 }, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf), [ships, k.exceptions, k.contractFor, k.orders, k.loads, revenueOf]);
-  return useMemo(() => buildTables({ ships, rows, exceptions: k.exceptions, invoices: k.invoices, events: k.events }, k.role), [ships, rows, k.exceptions, k.invoices, k.events, k.role]);
+  return useMemo(() => buildTables({ ships, rows, exceptions: k.exceptions, invoices: k.invoices, events: k.events }, k.role, k.teamKind), [ships, rows, k.exceptions, k.invoices, k.events, k.role, k.teamKind]);
 }
 /** A saved query run for the board, as its pinned view. */
 export function QueryPin({ refId, title }: { refId: string; title: string }) {
@@ -51,7 +52,7 @@ export function QueryPin({ refId, title }: { refId: string; title: string }) {
 export function WorkbenchView() {
   const k = useKernel();
   const tables = useWorkbenchTables();
-  const info = useMemo(() => visibleTables(k.role), [k.role]);
+  const info = useMemo(() => visibleTables(k.role, k.teamKind), [k.role, k.teamKind]);
   const saved = useMemo(() => projectQueries(k.events, k.me), [k.events, k.me]);
   const [sql, setSql] = useState(EXAMPLES[0].sql);
   const [res, setRes] = useState<{ r?: Result; err?: string; ms?: number } | null>(null);
@@ -151,13 +152,20 @@ export function WorkbenchView() {
   const spec = res?.r ? resultView(res.r, current?.name ?? 'Result') : null;
   const canChart = spec && spec.kind !== 'table';
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="Workbench">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-[14px] font-semibold">Workbench</h2>
-        {k.workspace === 'sandbox' && <span className="text-[12px] text-amber">Practice data: the shipments are simulated.</span>}
-        {k.role === 'viewer' && <span className="text-[12px] text-muted">As a viewer you see no cost, revenue, margin or invoice amounts.</span>}
-      </div>
-      <div className="mt-2 flex flex-wrap items-center gap-2" aria-label="Engine">
+    <div className="scroll-y h-full text-body" aria-label="Workbench">
+      <PageHead
+        title="Workbench"
+        sub={
+          <>
+            <div className="max-w-[90ch]">Ask the data your own questions in SQL. It is read-only: nothing here can change the data.</div>
+            {k.role === 'viewer' && <div className="text-small">As a viewer you see no cost, revenue, margin or invoice amounts.</div>}
+            {k.teamKind === 'shipper' && k.role !== 'viewer' && <div className="text-small">A shipper team has no revenue or margin columns.</div>}
+            {k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: the shipments are simulated.</div>}
+          </>
+        }
+      />
+      <div className="px-5 py-4">
+      <div className="flex flex-wrap items-center gap-2" aria-label="Engine">
         <span className="text-muted">Engine</span>
         {(
           [
@@ -195,7 +203,7 @@ export function WorkbenchView() {
           <span className="text-[11.5px] text-muted">Files stay in this page: they are not saved or shared, and a saved query that uses one runs only where the file is added.</span>
         </div>
       )}
-      <div className="mt-3 grid max-w-[1300px] grid-cols-[1fr_280px] gap-4">
+      <div className="mt-3 grid max-w-[1300px] gap-4 md:grid-cols-[1fr_280px]">
         <div className="min-w-0">
           <textarea
             className="mono h-[150px] w-full resize-y rounded-[4px] border border-line bg-raise p-2 text-[16px] sm:text-[12.5px]"
@@ -324,6 +332,7 @@ export function WorkbenchView() {
             ))}
           </div>
         </aside>
+      </div>
       </div>
     </div>
   );

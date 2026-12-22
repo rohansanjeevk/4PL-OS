@@ -6,7 +6,7 @@ import { CLIENT, LOC } from '@/kernel/ref';
 import { fmtKg } from '@/kernel/carbon';
 import type { Filter } from '@/kernel/analytics';
 import { useUi } from './Shell';
-import { Btn, cx, Empty } from './bits';
+import { Btn, cx, Empty, PageHead } from './bits';
 import { day } from './format';
 
 const inr = (v: number) => (Math.abs(v) >= 1e7 ? `₹${(v / 1e7).toFixed(2)} cr` : Math.abs(v) >= 1e5 ? `₹${(v / 1e5).toFixed(1)} lakh` : `₹${Math.round(v).toLocaleString('en-IN')}`);
@@ -40,34 +40,31 @@ export function OpportunitiesView({ f }: { f: Filter }) {
   if (!k.rateCards.size) return <Empty title="No rate cards yet">Opportunities are priced from contract rate cards. Load or publish rate cards in Freight audit first.</Empty>;
   return (
     <div className="scroll-y h-full">
-      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-5 py-3">
-        <h2 className="text-[14px] font-semibold">Opportunities, {day(f.from)} to {day(f.to)}</h2>
-        <span className="text-[12px] text-muted">
-          {list.length} found. Each saving is an estimate over the period&apos;s shipments, with its own assumption; they overlap, so they are not added up. Nothing is changed from here.{k.workspace === 'sandbox' ? ' Practice data.' : ''}
-        </span>
-        <span className="ml-auto flex items-center gap-2">
-          <select className="h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]" value={kind} onChange={(e) => setKind(e.target.value as Kind | '')} aria-label="Kind">
-            <option value="">All kinds</option>
-            {(Object.keys(KIND) as Kind[]).map((x) => (
-              <option key={x} value={x}>
-                {KIND[x]}
-              </option>
-            ))}
-          </select>
-          <div className="flex overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Rank by">
-            {(
-              [
-                ['inr', 'By INR'],
-                ['co2', 'By CO2e'],
-              ] as const
-            ).map(([v, l]) => (
-              <button key={v} onClick={() => setBy(v)} className={cx('h-[26px] px-2 text-[12px]', by === v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
-                {l}
-              </button>
-            ))}
-          </div>
-        </span>
-      </div>
+      <PageHead
+        title={`${list.length ? `${list.length} way${list.length === 1 ? '' : 's'} to save` : 'No saving found'}, ${day(f.from)} to ${day(f.to)}`}
+        sub={<div className="max-w-[90ch]">Each saving is an estimate over the period&apos;s shipments, with its own assumption; they overlap, so they are not added up. Nothing is changed from here.{k.workspace === 'sandbox' ? ' Practice data.' : ''}</div>}
+      >
+        <select className="h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]" value={kind} onChange={(e) => setKind(e.target.value as Kind | '')} aria-label="Kind">
+          <option value="">All kinds</option>
+          {(Object.keys(KIND) as Kind[]).map((x) => (
+            <option key={x} value={x}>
+              {KIND[x]}
+            </option>
+          ))}
+        </select>
+        <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Rank by">
+          {(
+            [
+              ['inr', 'By INR'],
+              ['co2', 'By CO2e'],
+            ] as const
+          ).map(([v, l]) => (
+            <button key={v} onClick={() => setBy(v)} className={cx('h-[26px] px-2 text-[12px]', by === v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
+              {l}
+            </button>
+          ))}
+        </div>
+      </PageHead>
       {!shown.length ? (
         <Empty title="Nothing worth flagging">No saving was found in this range and scope. A carrier comparison needs at least {MIN_N} priced legs on the lane; a mode shift needs orders with required dates.</Empty>
       ) : (

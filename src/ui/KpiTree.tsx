@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { revenueOfFor } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import type { Filter } from '@/kernel/analytics';
 import type { ShipmentState } from '@/kernel/types';
@@ -7,7 +8,7 @@ import { CHARGE_LABEL, money, type ChargeCode } from '@/kernel/audit';
 import { MEASURE, OTHER_DEFINITIONS, VERDICT_TEXT, buildRows, previous } from '@/kernel/metrics';
 import { kpiTree, type KpiNode, type TreeVersion } from '@/kernel/kpitree';
 import { spendLines } from '@/kernel/spend';
-import { cx } from './bits';
+import { Chevron, cx, Intro, PageHead } from './bits';
 import { Def } from './Explore';
 import { useUi } from './Shell';
 
@@ -29,7 +30,7 @@ function valueText(n: KpiNode): { main: string; range?: string } {
 export function KpiTreeView({ f, ships }: { f: Filter; ships: Map<string, ShipmentState> }) {
   const k = useKernel();
   const ui = useUi();
-  const revenueOf = useMemo(() => (s: ShipmentState) => k.billRow(s).revenueInr, [k.billRow]);
+  const revenueOf = useMemo(() => revenueOfFor<ShipmentState>(k.teamKind, k.billRow), [k.teamKind, k.billRow]);
   const now = useMemo(() => buildRows(f, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf), [f, ships, k.exceptions, k.contractFor, k.orders, k.loads, revenueOf]);
   const before = useMemo(() => buildRows(previous(f), ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf), [f, ships, k.exceptions, k.contractFor, k.orders, k.loads, revenueOf]);
   const spend = useMemo(() => spendLines(k.invoices, ships), [k.invoices, ships]);
@@ -49,7 +50,7 @@ export function KpiTreeView({ f, ships }: { f: Filter; ships: Map<string, Shipme
           <div className="flex items-center" style={{ paddingLeft: depth * 18 }}>
             {n.children.length ? (
               <button className="mr-1 w-4 text-muted hover:text-ink" aria-label={`${isOpen ? 'Close' : 'Open'} ${label}`} aria-expanded={isOpen} onClick={() => toggle(n.id)}>
-                {isOpen ? '▾' : '▸'}
+                <Chevron open={isOpen} />
               </button>
             ) : (
               <span className="mr-1 w-4" />
@@ -87,16 +88,20 @@ export function KpiTreeView({ f, ships }: { f: Filter; ships: Map<string, Shipme
     );
   };
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="KPI tree">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-[14px] font-semibold">
-          KPI tree
-          <Def name={OTHER_DEFINITIONS.kpiTree.name} text={OTHER_DEFINITIONS.kpiTree.definition} />
-        </h2>
-        {k.workspace === 'sandbox' && <span className="text-[12px] text-amber">Practice data: the shipments are simulated.</span>}
-      </div>
-      <p className="mt-1 max-w-[980px] text-muted">The top measures for the period, broken down into what drives them. Each line shows its value with its range and whether it changed for real against the period before. Open a line to see what is under it, or its shipments.</p>
-      <div className="mt-3 flex flex-wrap items-center gap-1">
+    <div className="scroll-y h-full text-body" aria-label="KPI tree">
+      <PageHead
+        title={<>KPI tree <Def name={OTHER_DEFINITIONS.kpiTree.name} text={OTHER_DEFINITIONS.kpiTree.definition} /></>}
+        sub={
+          <>
+            <Intro className="" more="Each line shows its value with its range, and whether it changed for real against the period before.">
+              The top measures for the period, broken down into what drives them. Open a line to see what is under it, or its shipments.
+            </Intro>
+            {k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: the shipments are simulated.</div>}
+          </>
+        }
+      />
+      <div className="px-5 py-4">
+      <div className="flex flex-wrap items-center gap-1">
         {(
           [
             ['internal', 'Internal'],
@@ -114,7 +119,7 @@ export function KpiTreeView({ f, ships }: { f: Filter; ships: Map<string, Shipme
           Close all
         </button>
       </div>
-      <div className="mt-3 max-w-[1100px]" role="tree" aria-label="KPI tree lines">
+      <div className="scroll-x mt-3 max-w-[1100px] [&>*]:min-w-[760px]" role="tree" aria-label="KPI tree lines">
         <div className="grid grid-cols-[minmax(220px,1fr)_230px_170px_90px] gap-3 border-b border-line pb-1 text-muted">
           <span>Measure</span>
           <span className="text-right">This period (range)</span>
@@ -122,6 +127,7 @@ export function KpiTreeView({ f, ships }: { f: Filter; ships: Map<string, Shipme
           <span />
         </div>
         {tree.map((n) => row(n, 0))}
+      </div>
       </div>
     </div>
   );

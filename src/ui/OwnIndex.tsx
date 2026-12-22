@@ -4,7 +4,7 @@ import { LOC, PARTY } from '@/kernel/ref';
 import { money } from '@/kernel/audit';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { collectPrices, compareWithCards, ownIndex, OWN_INDEX_SOURCE, SERIES, SERIES_LABEL, THIN_MIN_CARRIERS, THIN_MIN_PRICES, unitText, type IndexCell, type PriceSeries } from '@/kernel/ownindex';
-import { cx, Empty } from './bits';
+import { cx, Empty, Intro, PageHead } from './bits';
 import { Def } from './Explore';
 
 const D = 864e5;
@@ -57,19 +57,21 @@ export function OwnIndexView() {
   const compared = useMemo(() => shown.map((s) => ({ s, list: compareWithCards(cells, k.rateCards, k.now, s) })), [cells, k.rateCards, k.now, shown]);
   const sim = k.workspace === 'sandbox';
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="Own market index">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-[14px] font-semibold">
-          Own market index
-          <Def name={OTHER_DEFINITIONS.ownIndex.name} text={OTHER_DEFINITIONS.ownIndex.definition} />
-        </h2>
-        <span className="rounded-[3px] bg-hover px-1.5 text-[11px] text-muted">Internal: never shown to a client</span>
-        {sim ? <span className="text-[12px] text-amber">Practice workspace: these prices are simulated and stay in the practice workspace.</span> : <span className="text-[12px] text-muted">Live workspace prices only.</span>}
-      </div>
-      <p className="mt-1 max-w-[980px] text-muted">
-        What transporters asked for and were paid on our own lanes, by lane, unit and week: tender bids are offers, accepted load tenders are agreed prices, and paid invoices are base freight after audit (fuel and extras left out). The three are shown side by side and never added together. A week with fewer than {THIN_MIN_PRICES} prices or from fewer than {THIN_MIN_CARRIERS} carriers is marked too few prices and not used for comparisons.
-      </p>
-      <div className="mt-3 flex flex-wrap items-center gap-1" role="group" aria-label="Price series">
+    <div className="scroll-y h-full text-body" aria-label="Own market index">
+      <PageHead
+        eyebrow="Internal: never shown to a client"
+        title={<>Own market index <Def name={OTHER_DEFINITIONS.ownIndex.name} text={OTHER_DEFINITIONS.ownIndex.definition} /></>}
+        sub={
+          <>
+            <Intro className="" more={<>What transporters asked for and were paid on our own lanes, by lane, unit and week: tender bids are offers, accepted load tenders are agreed prices, and paid invoices are base freight after audit (fuel and extras left out). The three are shown side by side and never added together.</>}>
+              What transporters asked for and were paid on our own lanes, by lane, unit and week. A week with fewer than {THIN_MIN_PRICES} prices or from fewer than {THIN_MIN_CARRIERS} carriers is marked too few prices and not used for comparisons.
+            </Intro>
+            {sim ? <div className="text-small text-amber">Practice workspace: these prices are simulated and stay in the practice workspace.</div> : <div className="text-small">Live workspace prices only.</div>}
+          </>
+        }
+      />
+      <div className="px-5 py-4">
+      <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Price series">
         {(['all', ...SERIES] as const).map((s) => (
           <button key={s} className={cx('rounded-[4px] px-2 py-1', series === s ? 'bg-ink text-raise' : 'hover:bg-hover')} onClick={() => setSeries(s)} aria-pressed={series === s}>
             {s === 'all' ? 'All three, side by side' : SERIES_LABEL[s]}
@@ -124,7 +126,7 @@ export function OwnIndexView() {
           {rows.length > MAX_ROWS && <p className="mt-1 text-muted">Showing the first {MAX_ROWS} of {rows.length} lane weeks.</p>}
         </>
       )}
-      <h3 className="mt-5 text-[12.5px] font-semibold">Contracted rates against the own index</h3>
+      <h2 className="mt-5 text-section font-semibold">Contracted rates against the own index</h2>
       <p className="mt-1 max-w-[980px] text-muted">
         Each rate card's base rate against the newest week with enough prices, through the same comparison as typed-in market figures (Freight spend), with the source named "{OWN_INDEX_SOURCE}". Containers and air per kg for now; road trips by truck type follow with the road market units (#398).
       </p>
@@ -164,6 +166,7 @@ export function OwnIndexView() {
             )),
           )
         )}
+      </div>
       </div>
     </div>
   );

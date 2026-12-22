@@ -5,6 +5,7 @@
 //
 // The project URL and publishable (anon) key are public by design: row-level security is the guard.
 // The service-role key never goes into the browser or a build.
+import type { Listing, MarketQuote, MarketRequest } from '../marketplace';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Backend, RawDoc } from '../store';
 import type { KernelEvent } from '../types';
@@ -15,8 +16,12 @@ import { inviteErrors, readTeamPeople } from '../team';
 import { tenderLinkUrl, type TenderLinkRow } from '../tenderlink';
 import { sensorIngestUrl, type LinkedDevice, type SensorKey } from '../sensorlinks';
 import { rateLinkUrl, type RateLinkRow } from '../raterequest';
+import { supplierLinkUrl, type SupplierLinkRow } from '../inbound';
+import { commitLinkUrl, type SupplyCommitLinkRow } from '../supplyplan';
 import type { HookAttempt, HookKind, WebhookRow } from '../webhooks';
 import { trackingLinkUrl, type LinkBands, type TrackingLinkRow } from '../tracklink';
+import type { PoolStatus, PooledBenchmark } from '../pool';
+import type { SharingUse } from '../datasharing';
 import { clearDocCache, idbCache, stamp, type CachedDoc, type DocCache } from './doccache';
 
 export interface SupabaseConfig {
@@ -28,6 +33,8 @@ export interface Membership {
   teamId: string;
   teamName: string;
   role: 'viewer' | 'contributor' | 'admin';
+  /** the kind of team (#494), read by `teamKind`; absent means a 4PL team */
+  teamKind?: import('../teamkind').TeamKind;
 }
 
 declare global {
@@ -57,6 +64,45 @@ export async function memberships(sb: SupabaseClient): Promise<Membership[]> {
     role: m.role as Membership['role'],
     teamName: ((m as { teams?: { name?: string } | null }).teams?.name ?? 'Team') as string,
   }));
+}
+
+/**
+ * The kind of team (#494), from the team's own row. Read on its own, never inside the memberships query, so sign-in
+ * keeps working on a database that does not have the column yet (…_team_kind.sql not applied): any error reads as a
+ * 4PL team.
+ */
+export async function teamKind(sb: SupabaseClient, teamId: string): Promise<import('../teamkind').TeamKind> {
+  try {
+    const { data, error } = await sb.from('teams').select('kind').eq('id', teamId).maybeSingle();
+    return !error && (data as { kind?: unknown } | null)?.kind === 'shipper' ? 'shipper' : '4pl';
+  } catch {
+    return '4pl';
+  }
+}
+
+/** Sign-up said no (#495): the sign-in service has sign-up off (the owner's setting), or the database has no
+ *  `start_shipper_team` yet. The page says sign-up is not open rather than showing the raw error. */
+export const SIGNUP_CLOSED = 'Sign-up is not open yet. Ask the 4PL OS team for an invitation.';
+const closed = (m: string) => /sign-up is not open|signup_closed|signups? (are )?not allowed|signup is disabled|signups? disabled|email signups|could not find the function|PGRST202|function [^ ]*start_shipper_team[^ ]* does not exist/i.test(m);
+
+/**
+ * Self-serve sign-up (#495), standalone only: email a link that creates the account if it is new. The account is
+ * only kept once the link is opened (a verified email); the team is made after that, by `startShipperTeam`.
+ */
+export async function signUpLink(sb: SupabaseClient, email: string, redirect: string): Promise<void> {
+  const { error } = await sb.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true, emailRedirectTo: redirect } });
+  if (error) throw new Error(closed(error.message) ? SIGNUP_CLOSED : error.message);
+}
+
+/**
+ * A new shipper team with the signed-in person as its admin, on the Free plan (`start_shipper_team`,
+ * …_shipper_signup_plans.sql). It never joins an existing team; the database refuses a person already on a team,
+ * an unverified email, and too many sign-ups from one address. Returns the team id.
+ */
+export async function startShipperTeam(sb: SupabaseClient, name: string): Promise<string> {
+  const { data, error } = await sb.rpc('start_shipper_team', { team_name: name.trim() });
+  if (error) throw new Error(closed(`${error.code ?? ''} ${error.message}`) ? SIGNUP_CLOSED : error.message);
+  return data as string;
 }
 
 /** A client portal user (#12): one client organisation of one team, from `client_members`, never `memberships`. */
@@ -343,7 +389,41 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
 
   return {
     mode: 'shared',
+    ...(m.teamKind ? { teamKind: m.teamKind } : {}),
     ...extra,
+    marketplace: {
+      async listings() {
+        const { data, error } = await sb.from('market_listings').select('team_id, listing, active');
+        if (error) throw new Error(error.message);
+        return (data ?? []).map((r) => ({ ...(r.listing as Listing), active: !!r.active, mine: r.team_id === team }));
+      },
+      async setListing(l) {
+        const { error } = await sb.rpc('market_set_listing', { team, listing: l });
+        if (error) throw new Error(error.message);
+      },
+      async post(r, tax, company) {
+        const { error } = await sb.rpc('market_post_request', { team, request: r, tax, company });
+        if (error) throw new Error(error.message);
+      },
+      async close(requestId) {
+        const { error } = await sb.rpc('market_close_request', { team, request: requestId });
+        if (error) throw new Error(error.message);
+      },
+      async forUs() {
+        const { data, error } = await sb.from('market_requests').select('id, request, created_at').neq('team_id', team).eq('status', 'open').order('created_at', { ascending: false });
+        if (error) throw new Error(error.message);
+        return (data ?? []).map((r) => ({ ...(r.request as MarketRequest), id: r.id as string, at: Date.parse(r.created_at as string) }));
+      },
+      async ourQuotes() {
+        const { data, error } = await sb.from('market_quotes').select('id, request_id, provider, lines, note, valid_to, version, created_at').eq('team_id', team);
+        if (error) throw new Error(error.message);
+        return (data ?? []).map((r): MarketQuote => ({ id: r.id as string, requestId: r.request_id as string, provider: r.provider as string, lines: r.lines as MarketQuote['lines'], ...(r.note ? { note: r.note as string } : {}), validTo: Date.parse(r.valid_to as string), version: Number(r.version), at: Date.parse(r.created_at as string) }));
+      },
+      async quote(requestId, lines, note, validDays) {
+        const { error } = await sb.rpc('market_quote', { team, request: requestId, lines, note, valid_days: validDays });
+        if (error) throw new Error(error.message);
+      },
+    },
     async marketGate(tax, company) {
       const { data, error } = await sb.rpc('market_gate', { team, tax, company });
       if (error) throw new Error(error.message);
@@ -362,8 +442,9 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
       });
     },
     pod: {
-      async link(shipmentId, legSeq, hours) {
-        const { data, error } = await sb.rpc('create_pod_link', { team, shipment: shipmentId, leg: legSeq, hours });
+      async link(shipmentId, legSeq, hours, stage) {
+        // the stage is sent only for a pickup link (#827), so a delivery link is made the same way as before it
+        const { data, error } = await sb.rpc('create_pod_link', { team, shipment: shipmentId, leg: legSeq, hours, ...(stage === 'pickup' ? { stage } : {}) });
         if (error) throw new Error(error.message);
         if (typeof data !== 'string' || !data) throw new Error('No link came back.');
         return data;
@@ -423,6 +504,64 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
       },
       url: (token) => tenderLinkUrl(location.origin + location.pathname.replace(/[^/]*$/, ''), token),
     },
+    supplierLinks: {
+      async create(poId, days) {
+        const { data, error } = await sb.rpc('create_supplier_link', { team, po: poId, days: days ?? 14 });
+        if (error) throw new Error(error.message);
+        if (typeof data !== 'string' || !data) throw new Error('No link came back.');
+        return data;
+      },
+      async revoke(poId) {
+        const { error } = await sb.rpc('revoke_supplier_link', { team, po: poId });
+        if (error) throw new Error(error.message);
+      },
+      async list(poId) {
+        let q = sb.from('supplier_links').select('po_id, created_at, expires_at, revoked_at, answers, last_answer_at').eq('team_id', team);
+        if (poId) q = q.eq('po_id', poId);
+        const { data, error } = await q.order('created_at', { ascending: false });
+        if (error) throw new Error(error.message);
+        return (data ?? []).map(
+          (r): SupplierLinkRow => ({
+            poId: r.po_id as string,
+            createdAt: Date.parse(r.created_at as string),
+            expiresAt: Date.parse(r.expires_at as string),
+            ...(r.revoked_at ? { revokedAt: Date.parse(r.revoked_at as string) } : {}),
+            answers: Number(r.answers ?? 0),
+            ...(r.last_answer_at ? { lastAnswerAt: Date.parse(r.last_answer_at as string) } : {}),
+          }),
+        );
+      },
+      url: (token) => supplierLinkUrl(location.origin + location.pathname.replace(/[^/]*$/, ''), token),
+    },
+    supplyCommitLinks: {
+      async create({ supplier, cycle, grain, asks, days }) {
+        const { data, error } = await sb.rpc('create_supply_commit_link', { team, supplier, cycle, grain, asks, days: days ?? 14 });
+        if (error) throw new Error(error.message);
+        if (typeof data !== 'string' || !data) throw new Error('No link came back.');
+        return data;
+      },
+      async revoke({ supplier, cycle, grain }) {
+        const { error } = await sb.rpc('revoke_supply_commit_link', { team, supplier, cycle, grain });
+        if (error) throw new Error(error.message);
+      },
+      async list() {
+        const { data, error } = await sb.from('supply_commit_links').select('supplier, cycle, grain, created_at, expires_at, revoked_at, answers, last_answer_at').eq('team_id', team).order('created_at', { ascending: false });
+        if (error) throw new Error(error.message);
+        return (data ?? []).map(
+          (r): SupplyCommitLinkRow => ({
+            supplier: r.supplier as string,
+            cycle: r.cycle as string,
+            grain: r.grain === 'week' ? 'week' : 'month',
+            createdAt: Date.parse(r.created_at as string),
+            expiresAt: Date.parse(r.expires_at as string),
+            ...(r.revoked_at ? { revokedAt: Date.parse(r.revoked_at as string) } : {}),
+            answers: Number(r.answers ?? 0),
+            ...(r.last_answer_at ? { lastAnswerAt: Date.parse(r.last_answer_at as string) } : {}),
+          }),
+        );
+      },
+      url: (token) => commitLinkUrl(location.origin + location.pathname.replace(/[^/]*$/, ''), token),
+    },
     sensors: {
       async listKeys() {
         const { data, error } = await sb.rpc('sensor_keys_list', { team });
@@ -465,6 +604,49 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
       ingestUrl() {
         const base = supabaseConfig()?.url;
         return base ? sensorIngestUrl(base) : null;
+      },
+    },
+    pool: {
+      async contribute(batch) {
+        const { data, error } = await sb.rpc('pool_contribute', { team, batch });
+        if (error) throw new Error(error.message);
+        return Number(data) || 0;
+      },
+      async withdraw() {
+        const { data, error } = await sb.rpc('pool_withdraw', { team });
+        if (error) throw new Error(error.message);
+        return Number(data) || 0;
+      },
+      async status() {
+        const { data, error } = await sb.rpc('pool_status', { team });
+        if (error) throw new Error(error.message);
+        const t = (v: unknown) => (typeof v === 'string' && v ? Date.parse(v) : undefined);
+        return ((data ?? []) as Record<string, unknown>[]).map((r) => {
+          const s: PoolStatus = { use: r.use as SharingUse, rowsHeld: Number(r.rows_held) || 0 };
+          const c = t(r.consented_from), a = t(r.contributed_at), w = t(r.withdrawn_at);
+          if (c) s.consentedFrom = c;
+          if (a) s.contributedAt = a;
+          if (w) s.withdrawnAt = w;
+          return s;
+        });
+      },
+      async benchmarks() {
+        const { data, error } = await sb.rpc('pool_benchmarks');
+        if (error) throw new Error(error.message);
+        return ((data ?? []) as Record<string, unknown>[]).map(
+          (r): PooledBenchmark => ({
+            mode: r.mode as PooledBenchmark['mode'],
+            from: String(r.from_region ?? ''),
+            to: String(r.to_region ?? ''),
+            unit: String(r.unit ?? ''),
+            week: String(r.week),
+            teams: Number(r.teams) || 0,
+            prices: Number(r.prices) || 0,
+            priceInr: Number(r.price_inr) || 0,
+            lowInr: Number(r.low_inr) || 0,
+            highInr: Number(r.high_inr) || 0,
+          }),
+        );
       },
     },
     rateLinks: {

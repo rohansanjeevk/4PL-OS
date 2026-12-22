@@ -26,7 +26,7 @@ import {
   type RfqLane,
   type RfqState,
 } from '@/kernel/rfq';
-import { Btn, cx, Empty, ModeIcon } from './bits';
+import { Btn, cx, Empty, Intro, ModeIcon, PageHead } from './bits';
 import { BidMarketCell, BidMarketHead } from './MarketBeside';
 import { fmtKg } from '@/kernel/carbon';
 import { day } from './format';
@@ -46,25 +46,26 @@ export function TendersView() {
   const cur = (sel && k.rfqs.get(sel)) || (!creating ? list[0] : undefined);
   return (
     <div className="scroll-y h-full">
-      <div className="border-b border-line bg-panel px-5 py-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-[14px] font-semibold">Lane tenders</h2>
-          {k.workspace === 'sandbox' && <span className="text-[12px] text-amber">Practice data: carrier performance here is simulated.</span>}
-          <div className="ml-auto flex flex-wrap items-center gap-1.5">
-            {list.map((r) => (
-              <button key={r.id} onClick={() => (setSel(r.id), setCreating(false))} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', cur?.id === r.id ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                {r.title} <span className={cx('text-[11px]', cur?.id === r.id ? 'opacity-70' : 'text-muted')}>· {r.status === 'open' ? 'open' : r.status === 'awarded' ? 'awarded' : 'cancelled'}</span>
-              </button>
-            ))}
-            <Btn kind="solid" disabled={!k.canWrite} onClick={() => (setCreating(true), setSel(null))}>
-              New tender
-            </Btn>
-          </div>
-        </div>
-        <p className="mt-1 max-w-[900px] text-[12.5px] text-muted">
-          Each bid is ranked on its price per shipment plus the lateness it is expected to cost: the carrier’s share of late legs on the lane (or in the mode, when the lane has too few) × the days late when late × the cost of a day late set on the tender. The lateness figure is an estimate. Approving an award publishes the winning bids as the lanes’ rate cards.
-        </p>
-      </div>
+      <PageHead
+        title="Lane tenders"
+        sub={
+          <>
+            <Intro className="" more={<>Each bid is ranked on its price per shipment plus the lateness it is expected to cost: the carrier’s share of late legs on the lane (or in the mode, when the lane has too few) × the days late when late × the cost of a day late set on the tender. Approving an award publishes the winning bids as the lanes’ rate cards.</>}>
+          Each bid is ranked on its price per shipment plus the lateness it is expected to cost. The lateness figure is an estimate.
+        </Intro>
+            {k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: carrier performance here is simulated.</div>}
+          </>
+        }
+      >
+        {list.map((r) => (
+          <button key={r.id} onClick={() => (setSel(r.id), setCreating(false))} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', cur?.id === r.id ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+            {r.title} <span className={cx('text-[11px]', cur?.id === r.id ? 'opacity-70' : 'text-muted')}>· {r.status === 'open' ? 'open' : r.status === 'awarded' ? 'awarded' : 'cancelled'}</span>
+          </button>
+        ))}
+        <Btn kind="solid" disabled={!k.canWrite} onClick={() => (setCreating(true), setSel(null))}>
+          New tender
+        </Btn>
+      </PageHead>
       <SpotPool />
       <TenderCalendar />
       {creating || !cur ? creating ? <NewTender onDone={(id) => (setCreating(false), setSel(id))} /> : <Empty title="No tenders yet">Start one with “New tender”: pick the lanes and the volume on offer.</Empty> : <TenderDetail r={cur} />}
@@ -218,7 +219,7 @@ function TenderDetail({ r }: { r: RfqState }) {
       {open && <AddBids r={r} />}
       {open && (
         <section className="space-y-2 border-t border-line px-5 py-3" aria-label="Award">
-          <h3 className="text-[13px] font-semibold">Award</h3>
+          <h2 className="text-section font-semibold">Award</h2>
           <p className="text-[12.5px] text-muted">
             {edited ? 'Your shares are shown in the tables above.' : 'The suggested shares fill each lane from the lowest estimated cost per shipment, within each bid’s capacity and the cap on any one carrier.'} Approving checks the shares in code, then publishes each winning bid as the carrier’s rate card on the lane.
           </p>
@@ -257,12 +258,12 @@ function LaneTable({ r, lr, shares, setShares, open }: { r: RfqState; lr: LaneRa
   const saving = lr.cheapest.priceInr + lr.cheapest.lateInr - (lr.suggested.priceInr + lr.suggested.lateInr);
   return (
     <section className="border-b border-line px-5 py-3" aria-label={`Bids on ${laneLabel(l)}`}>
-      <h3 className="mb-1 flex flex-wrap items-center gap-x-2 text-[13px] font-semibold">
+      <h2 className="mb-1 flex flex-wrap items-center gap-x-2 text-section font-semibold">
         <ModeIcon m={l.mode} /> {place(l.from)} → {place(l.to)}
         <span className="text-[12px] font-normal text-muted">
           {MODE_LABEL[l.mode]} · {l.volume} shipments a month · {l.units} {l.basis === 'kg' ? 'kg' : l.basis === 'container' ? `× ${l.equipment}` : l.basis} per shipment
         </span>
-      </h3>
+      </h2>
       <ShouldCostLane lane={l} lowestInr={lr.rows.length ? Math.min(...lr.rows.map((x) => x.priceInr)) : null} />
       {!lr.rows.length ? (
         <p className="text-[12.5px] text-muted">No bids yet.</p>
@@ -372,7 +373,7 @@ function AddBids({ r }: { r: RfqState }) {
   };
   return (
     <section className="space-y-2 border-t border-line px-5 py-3 text-[12.5px]" aria-label="Add bids">
-      <h3 className="text-[13px] font-semibold">Add bids</h3>
+      <h2 className="text-section font-semibold">Add bids</h2>
       <div className="flex flex-wrap items-center gap-2">
         <select className={input} aria-label="Lane" value={lk} onChange={(e) => setLk(e.target.value)}>
           {r.lanes.map((l) => (

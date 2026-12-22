@@ -8,9 +8,11 @@ on:
   push:
     branches: [main]
 
+# A newer push to a pull request replaces the older run. On main the running one always finishes and only the
+# newest waits, so a red main is seen and can be traced to a few merges (#858).
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -51,8 +53,22 @@ jobs:
     name: Artifact bundle
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      app: ${{ steps.affected.outputs.app }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # the merge commit and its parents: the first is main
+      # A pull request that changes only documentation or unit tests skips the browser shards and Backend (#879)
+      - name: Does the change reach the app?
+        id: affected
+        run: |
+          app=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && files=$(git diff --name-only --no-renames HEAD^1 HEAD); then
+            app=$(printf '%s\n' "$files" | sh scripts/app-affected.sh)
+          fi
+          echo "Browser and Backend tests needed: $app"
+          echo "app=$app" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup
       - run: pnpm build:artifact
       - name: The artifact folder is ready to publish
@@ -63,11 +79,17 @@ jobs:
           path: artifact/
           retention-days: 14
 
-  browser:
-    name: Browser tests
+  # The browser tests, split into four parallel parts (#858). Not required checks by themselves: the job below is.
+  browser-shard:
+    name: Browser shard ${{ matrix.shard }}
     needs: artifact
+    if: needs.artifact.outputs.app != 'false'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -75,21 +97,42 @@ jobs:
         with:
           name: artifact
           path: artifact
-      - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm test:browser
+      - uses: ./.github/actions/browser
+      - run: pnpm test:browser --shard=${{ matrix.shard }}/4
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             playwright-report
             test-results
           retention-days: 14
 
+  # The required check. It must always run: GitHub counts a skipped required check as passed, so without
+  # always() a failed shard or artifact build would let a pull request merge.
+  browser:
+    name: Browser tests
+    needs: [artifact, browser-shard]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every shard passed, or none was needed
+        env:
+          BUNDLE: ${{ needs.artifact.result }}
+          APP: ${{ needs.artifact.outputs.app }}
+          RESULT: ${{ needs.browser-shard.result }}
+        run: |
+          echo "Artifact bundle: $BUNDLE, app affected: $APP, browser shards: $RESULT"
+          [ "$BUNDLE" = success ] || exit 1
+          [ "$RESULT" = success ] || { [ "$RESULT" = skipped ] && [ "$APP" = false ]; }
+
   backend:
     name: Backend
     # Not a required check (the owner chose five). The Supabase provider and row-level security against
-    # the local Supabase stack: tests/backend.
+    # the local Supabase stack: tests/backend. Runs unless the bundle job said the change cannot reach it.
+    needs: artifact
+    if: ${{ !cancelled() && needs.artifact.outputs.app != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -109,8 +152,8 @@ jobs:
           } >> "$GITHUB_ENV"
       - name: Provider and row-level security
         run: pnpm test:backend
+      - uses: ./.github/actions/browser
       - name: Sign-in in the browser
         run: |
           SUPABASE_PUBLISHABLE_KEY="$SUPABASE_ANON_KEY" pnpm build
-          pnpm exec playwright install --with-deps chromium
           pnpm exec playwright test --config tests/backend/playwright.config.ts

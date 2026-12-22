@@ -6,7 +6,8 @@ import { CLIENT, CLIENTS, MODE_LABEL } from '@/kernel/ref';
 import { buildRows, MEASURE } from '@/kernel/metrics';
 import { delayNoticeByRules, noticeAfterH, noticesDue, rewritePrompt, trackingView, weekly, weeklyByRules, type NoticeDue, type TrackRow } from '@/kernel/client';
 import { primaryMode } from '@/kernel/analytics';
-import { Btn, cx, Empty, ModeIcon } from './bits';
+import { Btn, cx, Empty, ModeIcon, PageHead } from './bits';
+import { TabRow, usePathTabs } from './paths';
 import { abs, day } from './format';
 import { renewals } from '@/kernel/clientcontract';
 import { ContractTab, ReviewTab } from './ClientContracts';
@@ -24,36 +25,29 @@ export function ClientView() {
   const log = k.notices.filter((n) => n.clientId === clientId);
   const sim = k.workspace === 'sandbox';
   const renewDue = renewals(k.clientContracts, Date.now()).some((r) => r.clientId === clientId && r.state !== 'ok');
+  const tabs = [
+    ['tracking', `Tracking (${rows.filter((r) => !r.delivered).length} open)`],
+    ['notices', `Delay notices${due.length ? ` (${due.length} to review)` : ''}`],
+    ['weekly', 'Weekly summary'],
+    ['log', `Sent log (${log.length})`],
+    ['contract', `Contract${renewDue ? ' (renewal due)' : ''}`],
+    ['review', 'Quarterly review'],
+  ] as [Tab, string][];
+  // the path in view keeps its tabs in front and the rest behind "More" (#729)
+  const split = usePathTabs('clients', tabs.map(([t]) => t), tab, setTab);
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-4 py-2">
-        <h1 className="text-[14px] font-semibold">Client updates</h1>
-        <select className="h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]" value={clientId} onChange={(e) => setClientId(e.target.value)} aria-label="Client">
+      <PageHead title="Client updates" sub="Nothing here is sent automatically: a person approves every message.">
+        <select className="h-8 rounded-control border border-line bg-raise px-2 text-[16px] sm:text-body" value={clientId} onChange={(e) => setClientId(e.target.value)} aria-label="Client">
           {CLIENTS.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
             </option>
           ))}
         </select>
-        <div className="flex gap-1" role="tablist">
-          {(
-            [
-              ['tracking', `Tracking (${rows.filter((r) => !r.delivered).length} open)`],
-              ['notices', `Delay notices${due.length ? ` (${due.length} to review)` : ''}`],
-              ['weekly', 'Weekly summary'],
-              ['log', `Sent log (${log.length})`],
-              ['contract', `Contract${renewDue ? ' (renewal due)' : ''}`],
-              ['review', 'Quarterly review'],
-            ] as [Tab, string][]
-          ).map(([t, label]) => (
-            <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', tab === t ? 'bg-sel font-medium' : 'text-muted hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-        </div>
-        <span className="ml-auto text-[12px] text-muted">Nothing here is sent automatically: a person approves every message.</span>
-      </div>
-      {sim && tab !== 'contract' && tab !== 'review' && <div className="border-b border-line bg-amber/10 px-4 py-1.5 text-[12px]">Practice data: these shipments are simulated. Drafts made here say so.</div>}
+      </PageHead>
+      <TabRow name="Client update views" tablist tabs={tabs} more={split.more} open={tab} onTab={setTab} />
+      {sim && tab !== 'contract' && tab !== 'review' && <div className="border-b border-line bg-amberbg px-5 py-1.5 text-small text-amber">Practice data: these shipments are simulated. Drafts made here say so.</div>}
       <div className={cx('min-h-0 flex-1', tab !== 'review' && 'scroll-y')}>
         {tab === 'tracking' ? (
           <Tracking rows={rows} clientId={clientId} />
@@ -77,7 +71,7 @@ function Tracking({ rows, clientId }: { rows: TrackRow[]; clientId: string }) {
   const [showDone, setShowDone] = useState(false);
   const shown = rows.filter((r) => showDone || !r.delivered);
   return (
-    <div className="px-4 py-3">
+    <div className="px-5 py-3">
       <div className="mb-2 flex flex-wrap items-center gap-3 text-[12.5px] text-muted">
         <span>The tracking view {CLIENT[clientId]?.short} would see: its own shipments only, with no prices, carriers&apos; rates or other clients. Read-only.</span>
         <label className="ml-auto flex items-center gap-1.5">
@@ -87,6 +81,7 @@ function Tracking({ rows, clientId }: { rows: TrackRow[]; clientId: string }) {
       {shown.length === 0 ? (
         <Empty title="No shipments">This client has no {showDone ? '' : 'open '}shipments.</Empty>
       ) : (
+        <div className="scroll-x">
         <table className="w-full text-[12.5px]" aria-label="Client tracking view">
           <thead className="text-left text-[11.5px] text-muted">
             <tr className="border-b border-line">
@@ -132,6 +127,7 @@ function Tracking({ rows, clientId }: { rows: TrackRow[]; clientId: string }) {
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </div>
   );
@@ -294,7 +290,7 @@ function Notices({ due, clientId }: { due: NoticeDue[]; clientId: string }) {
   const sim = k.workspace === 'sandbox';
   const shown = [...due, ...kept.filter((x) => x.s.plan.clientId === clientId && !due.some((d) => d.s.id === x.s.id))];
   return (
-    <div className="space-y-2 px-4 py-3">
+    <div className="space-y-2 px-5 py-3">
       <p className="text-[12.5px] text-muted">
         A notice is offered when a shipment&apos;s expected delivery is past its plan by twice the internal delay threshold:{' '}
         {(['ocean', 'air', 'road'] as const).map((m) => `${MODE_LABEL[m].toLowerCase()} ${noticeAfterH(m)} h`).join(', ')}. That threshold is an assumption until it is agreed per client. A shipment is offered again if it
@@ -372,7 +368,7 @@ function WeeklyTab({ clientId }: { clientId: string }) {
   }, [k.list, k.exceptions, k.contractFor, k.orders, k.loads, k.notices, clientId, end]);
   const start = useMemo(() => weeklyByRules(w, k.workspace === 'sandbox'), [w, k.workspace]);
   return (
-    <div className="grid gap-4 px-4 py-3 lg:grid-cols-[minmax(0,1fr)_280px]">
+    <div className="grid gap-4 px-5 py-3 lg:grid-cols-[minmax(0,1fr)_280px]">
       <div>
         <p className="mb-2 text-[12.5px] text-muted">
           Built from the event log for {day(w.from)} to {day(w.to)}. The on-time rate uses the catalogue&apos;s definition, with its likely range. No prices appear.
@@ -417,7 +413,7 @@ function Log({ clientId }: { clientId: string }) {
   const ref = (sid: string) => k.shipments.get(sid)?.plan.ref ?? sid;
   if (!log.length) return <Empty title="Nothing approved yet">Approved notices and weekly summaries are recorded here, with who approved them.</Empty>;
   return (
-    <ul className="space-y-1.5 px-4 py-3 text-[12.5px]">
+    <ul className="space-y-1.5 px-5 py-3 text-[12.5px]">
       {log.map((n, i) => (
         <li key={i} className="rounded-[4px] border border-line bg-raise px-3 py-2">
           <div className="flex flex-wrap gap-2">

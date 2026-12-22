@@ -6,7 +6,7 @@ import { CLIENTS, LOC, LOCATIONS } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { SCOPE_LABEL, STEPS, STEP_LABEL, dueFor, instructionErrors, missedInstructions, projectInstructions, sampleInstructions, scopeText, type Due, type Instruction, type MissRow, type ScopeKind, type InstructionStep } from '@/kernel/instructions';
 import type { ShipmentState } from '@/kernel/types';
-import { Btn, cx, Empty } from './bits';
+import { Btn, cx, Empty, PageHead, Stat } from './bits';
 import { day } from './format';
 import { Def } from './Explore';
 import { useUi } from './Shell';
@@ -148,9 +148,15 @@ export function InstructionsView() {
 
   return (
     <section className="scroll-y h-full" aria-label="Handling instructions desk">
-      <div className="flex flex-wrap items-center gap-3 border-b border-line bg-panel px-4 py-2 text-[12.5px]">
-        <span className="font-medium">Handling instructions</span>
-        {(st.hasSample || k.canSimulate) && <span className="rounded bg-raise px-1.5 py-[1px] text-muted">{st.hasSample ? 'Includes sample instructions and ticks: practice data, not real.' : 'Sandbox: practice data only.'}</span>}
+      <PageHead
+        title={st.active.length ? `${st.active.length} handling instruction${st.active.length === 1 ? '' : 's'} in force` : 'Handling instructions'}
+        sub={
+          <>
+            <div>What a client, site, lane or item needs done at each step, ticked off as it happens.</div>
+            {(st.hasSample || k.canSimulate) && <div className="text-small text-amber">{st.hasSample ? 'Includes sample instructions and ticks: practice data, not real.' : 'Sandbox: practice data only.'}</div>}
+          </>
+        }
+      >
         {k.canSimulate && !st.hasSample && (
           <Btn onClick={useSample} disabled={!k.canWrite || !all.some((s) => s.plan.sim)}>
             Add sample instructions
@@ -161,9 +167,9 @@ export function InstructionsView() {
             {msg.t}
           </span>
         )}
-      </div>
+      </PageHead>
 
-      <div className="grid grid-cols-2 border-b border-line md:grid-cols-3">
+      <div className="grid grid-cols-2 border-b border-line bg-panel md:grid-cols-3">
         {(
           [
             ['In force', String(st.active.length), `${new Set(st.active.map((i) => i.scope)).size} kinds of scope`],
@@ -171,16 +177,17 @@ export function InstructionsView() {
             ['Shipments with a miss', String([...m.perShipment.values()].filter((v) => v > 0).length), `of ${m.perShipment.size} with an instruction in force`],
           ] as [string, string, string, string?][]
         ).map(([l, v, sub, def]) => (
-          <div key={l} className="border-r border-line px-4 py-3 last:border-r-0">
-            <div className="text-[11.5px] text-muted">
-              {l}
-              {def && <DefOf id={def} />}
-            </div>
-            <div className="mt-0.5 text-[22px] font-semibold leading-none" data-testid={`hi-${l}`}>
-              {v}
-            </div>
-            <div className="mt-1 text-[11.5px] text-muted">{sub}</div>
-          </div>
+          <Stat
+            key={l}
+            label={
+              <>
+                {l}
+                {def && <DefOf id={def} />}
+              </>
+            }
+            value={<span data-testid={`hi-${l}`}>{v}</span>}
+            sub={sub}
+          />
         ))}
       </div>
 
@@ -192,20 +199,20 @@ export function InstructionsView() {
             <table className="w-full text-[12.5px]" aria-label="Instructions in force">
               <thead>
                 <tr className="text-left text-[11.5px] text-muted">
-                  <th className="px-3 py-1.5">Instruction</th>
-                  <th className="px-3 py-1.5">Applies to</th>
-                  <th className="px-3 py-1.5">Step</th>
-                  <th className="px-3 py-1.5" />
+                  <th className="px-3 py-1.5 first:pl-5">Instruction</th>
+                  <th className="px-3 py-1.5 first:pl-5">Applies to</th>
+                  <th className="px-3 py-1.5 first:pl-5">Step</th>
+                  <th className="px-3 py-1.5 first:pl-5" />
                 </tr>
               </thead>
               <tbody>
                 {st.active.map((i) => (
                   <tr key={i.id} className="border-t border-line">
-                    <td className="px-3 py-1.5">{i.text}</td>
-                    <td className="px-3 py-1.5">
+                    <td className="px-3 py-1.5 first:pl-5">{i.text}</td>
+                    <td className="px-3 py-1.5 first:pl-5">
                       <span className="text-muted">{SCOPE_LABEL[i.scope]}:</span> {scopeText(i)}
                     </td>
-                    <td className="px-3 py-1.5">{STEP_LABEL[i.step]}</td>
+                    <td className="px-3 py-1.5 first:pl-5">{STEP_LABEL[i.step]}</td>
                     <td className="px-3 py-1.5 text-right">
                       <Btn onClick={() => remove(i)} disabled={!k.canWrite}>
                         Remove
@@ -225,7 +232,7 @@ export function InstructionsView() {
             void save();
           }}
         >
-          <h3 className="text-[13.5px] font-semibold">New instruction</h3>
+          <h2 className="text-section font-semibold">New instruction</h2>
           <div className="flex flex-wrap gap-2">
             <select aria-label="Applies to" className={input} value={form.scope} onChange={(e) => setScope(e.target.value as ScopeKind)}>
               {(Object.keys(SCOPE_LABEL) as ScopeKind[]).map((x) => (
@@ -285,10 +292,10 @@ export function InstructionsView() {
 
       <div className="grid gap-px border-t border-line bg-line lg:grid-cols-3">
         <div className="bg-bg p-4">
-          <h3 className="mb-2 text-[13.5px] font-semibold">
+          <h2 className="mb-2 text-section font-semibold">
             Missed, last 90 days
             <DefOf id="instructionsMissed" />
-          </h3>
+          </h2>
           <Misses title="By instruction" rows={m.byInstruction} label="Missed by instruction" />
         </div>
         <div className="space-y-3 bg-bg p-4">

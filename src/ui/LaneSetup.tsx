@@ -11,6 +11,8 @@ import { useUi } from './Shell';
 import { Btn, cx, ModeIcon } from './bits';
 import { dur } from './format';
 import { laneWarnings, windowText, WEATHER_KIND_LABEL } from '@/kernel/weather';
+import { fromFeed } from '@/kernel/openmeteo';
+import { WeatherCredit } from './WeatherFeed';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
 
@@ -203,6 +205,12 @@ export function LaneBook() {
                     {wx.get(l.id)?.map((w) => (
                       <div key={w.id} className="text-[11.5px] text-amber">
                         Weather warned: {WEATHER_KIND_LABEL[w.kind].toLowerCase()} ({w.level}) on {w.region}, {windowText(w.from, w.to)}
+                        {fromFeed(w as { via?: string }) && (
+                          <>
+                            {' '}
+                            (a forecast, <WeatherCredit />)
+                          </>
+                        )}
                       </div>
                     ))}
                   </td>

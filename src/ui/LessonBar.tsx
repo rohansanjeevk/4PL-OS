@@ -7,7 +7,7 @@ import { currentStep, eventsSince, findLesson, lessonCompleted, openAttempt, ste
 import { useTracks } from './useTracks';
 import { useUi, type Route } from './Shell';
 import { Btn, cx } from './bits';
-import { findTarget } from './guideTarget';
+import { findTarget, press } from './guideTarget';
 import { Spotlight } from './Spotlight';
 import { Terms } from './Terms';
 
@@ -105,7 +105,7 @@ export function LessonBar({ id, go, onExit }: { id: string; go: (r: Route) => vo
     if (sh.open === 'shipment') ui.select(String(facts.shipmentId));
     await new Promise((r) => setTimeout(r, 80));
     for (const c of sh.click ?? []) {
-      (await waitFor(c))?.click();
+      press(await waitFor(c), c);
       await new Promise((r) => setTimeout(r, 120));
     }
     const target = txt(sh.target, facts);
@@ -149,7 +149,7 @@ export function LessonBar({ id, go, onExit }: { id: string; go: (r: Route) => vo
     return (
       <div className="border-b border-line bg-aibg px-3 py-2" role="region" aria-label="Lesson">
         <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
-          <div className="min-w-0 flex-1 basis-[420px]">
+          <div className="min-w-0 flex-1 basis-[min(420px,100%)]">
             <div className="flex flex-wrap items-baseline gap-x-2">
               {head}
               <span className="text-[14px] font-semibold">{justDone ? `Lesson complete: ${lesson.title}` : lesson.title}</span>
@@ -177,7 +177,7 @@ export function LessonBar({ id, go, onExit }: { id: string; go: (r: Route) => vo
             {blocked && <div className="mt-0.5 text-[12.5px] font-medium text-amber">{blocked}</div>}
             {err && <div className="mt-0.5 text-[12.5px] text-red">{err}</div>}
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             {justDone && next && (
               <Btn kind="solid" onClick={() => ui.openLesson(next.id)}>
                 Next lesson: {next.title}
@@ -203,7 +203,7 @@ export function LessonBar({ id, go, onExit }: { id: string; go: (r: Route) => vo
     <>
       <div className="border-b border-line bg-aibg px-3 py-2" role="region" aria-label="Lesson">
         <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
-          <div className="min-w-0 flex-1 basis-[420px]">
+          <div className="min-w-0 flex-1 basis-[min(420px,100%)]">
             <div className="flex flex-wrap items-baseline gap-x-2">
               {head}
               <span className="text-[14px] font-semibold">{lesson.title}</span>
@@ -248,7 +248,7 @@ export function LessonBar({ id, go, onExit }: { id: string; go: (r: Route) => vo
             {blocked && <div className="mt-0.5 text-[12.5px] font-medium text-amber">{blocked}</div>}
             {err && <div className="mt-0.5 text-[12.5px] text-red">{err}</div>}
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             {step?.show && (
               <Btn kind="solid" onClick={showMe}>
                 Show me

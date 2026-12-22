@@ -61,7 +61,7 @@ describe.skipIf(!(URL && ANON && SERVICE))('EDI file drop', () => {
       l.partyId = 'HLCU';
       l.details = { ...l.details, container: 'HLXU2222222' };
       created = { ...creationEvent(p.id, plan, p.createdAt), ws: 'live' } as KernelEvent;
-      const m = project([created], now).get(p.id)!.legs.find((x) => x.seq === leg.seq)!.milestones.find((x) => x.code === 'LOADED')!;
+      const m = project([created!], now).get(p.id)!.legs.find((x) => x.seq === leg.seq)!.milestones.find((x) => x.code === 'LOADED')!;
       loaded = { at: Math.min(now - 3600_000, m.plannedAt), place: m.locationId };
     }
     await admin.from('docs').insert({ team_id: team, collection: 'events', id: created!.id, data: { kind: 'event', event: created } });

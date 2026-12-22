@@ -1,4 +1,7 @@
 import { scheduleErrors } from './freetime';
+import { PRACTICE_KIND_KEY, effectiveKind, type TeamKind } from './teamkind';
+import { planRefusal, planUsage, projectPlan, type PlanAction } from './plans';
+import { practiceScope, practiceShipperPlanning } from './practiceshipper';
 import { validClaimAmount } from './claimamount';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { DisruptionKind, ExceptionState, KernelEvent, ResolutionCode, ShipmentState, StoredDoc, Telemetry } from './types';
@@ -12,8 +15,9 @@ import { evtId, hash, H, D } from './ids';
 import { CLIENT_SENSOR_LIMITS, SAMPLE_LIMITS, cleanLimits, readingsId, sampleReadings, type SensorLimits } from './sensors';
 import { CLIENT, CLIENTS, LOC, PARTIES, PARTY } from './ref';
 import { aiBlock, projectAiSettings } from './aipolicy';
-import { setAiBlock } from './ai';
-import { toEvents, type Candidate, type StagingItem } from './intake';
+import { AiError, setAiBlock, suggestDamage as claudeDamage } from './ai';
+import { compactionPlan, fitDoc, removable } from './compaction';
+import { postingDocs, toEvents, type Candidate, type StagingItem } from './intake';
 import type { MilestoneCode } from './types';
 import { buildEquipment, oneClient, nextToTender, projectOrders, scorecards, simResponse, tenderEvent, type Equipment, type LoadState, type Order, type OrderState, type Ranked, type Scorecard, type TenderState } from './orders';
 import { bookLegs } from './sim';
@@ -29,6 +33,8 @@ import { makeSeal } from './chain';
 import { docHits, projectDocs, type Doc, type Mismatch } from './docs';
 import { hsReviewProblem, type HsReviewReason } from './docEvidence';
 import { cartonHits, projectCounts } from './cartons';
+import { isSamplePhoto, samplePhotoBlob, samplePhotoEvents } from './samplephotos';
+import { DAMAGE_PROMPT_VERSION, damageError, damageHits, projectDamage, ruleSuggestion, suggestionText, type DamageSuggestion } from './damage';
 import { projectNotices, type NoticeRecord } from './client';
 import { applySla, type SlaChange, shipSla } from './sla';
 import { gatesFrom, passThroughLines, termsErrors, type DieselEntry, type DieselPrice, type Gate } from './surcharges';
@@ -59,7 +65,9 @@ import type { RuleHit } from './rules';
 import { sources } from './sources';
 import { applyFactors } from './carbonfactors';
 import { applyReference, type Client, type CustomRef, type Location, type Party } from './ref';
-import { applyLanes, laneById, laneErrors, laneServes, type Lane } from './lanes';
+import { applyLanes, laneById, laneErrors, lanesFor, laneServes, type Lane } from './lanes';
+import { checkGroup, planGroups, projectReplan, REPLAN_EVENT_TYPES, replanKey, toCheck } from './replan';
+import { projectRoadTime } from './roadtime';
 import { creditErrors, draftInvoice, projectBilling, revenueFor, type BillRow, type ClientInvoiceState, type ClientRate, type InvoiceLineOut } from './billing';
 import { cleanGstSettings, collected, creditSplit, projectGst, type GstSettings } from './gst';
 import { collectedTax, creditTax, entityForClient, projectTaxMarkets, type MarketContext } from './taxmarkets';
@@ -103,8 +111,16 @@ export interface KernelApi {
   sensors?: Backend['sensors'];
   /** rate request links to transporters (#406): Supabase only */
   rateLinks?: Backend['rateLinks'];
+  /** the pooled data store (#546); Supabase only */
+  pool?: Backend['pool'];
+  /** supplier update links for inbound purchase orders (#497): Supabase only */
+  supplierLinks?: Backend['supplierLinks'];
+  /** supplier commitment links (#760), Supabase only */
+  supplyCommitLinks?: Backend['supplyCommitLinks'];
   /** the marketplace gate (#504), Supabase only */
   marketGate?: Backend['marketGate'];
+  /** the marketplace (#503), Supabase only */
+  marketplace?: Backend['marketplace'];
   trackingLinks?: Backend['trackingLinks'];
   canWrite: boolean;
   now: number;
@@ -182,6 +198,8 @@ export interface KernelApi {
   dockGates: Map<string, Gate>;
   publishCards: (cards: RateCard[], asSystem?: boolean) => Promise<void>;
   setFxRate: (ccy: Ccy, rate: number) => Promise<void>;
+  /** Process only the built-in synthetic EDI invoice examples in the sandbox. */
+  practiceEdiInvoice: (kind: 'x12-210' | 'invoic', shipmentId: string, broken?: boolean) => Promise<{ status: 'ok' | 'rejected'; reason?: string }>;
   addInvoices: (invs: Invoice[], source: 'manual' | 'document' | 'sim' | 'csv') => Promise<void>;
   overrideLine: (inv: InvoiceState, line: number, reason: string) => Promise<void>;
   approveInvoice: (inv: InvoiceState, amount: number, note?: string) => Promise<void>;
@@ -213,6 +231,10 @@ export interface KernelApi {
   /** the simulator and sample-data generators only run in the sandbox */
   canSimulate: boolean;
   setWorkspace: (w: Workspace) => void;
+  /** the kind of team the screens follow (#494): the team's own in live ('4pl' until known), the practice switch in the sandbox */
+  teamKind: TeamKind;
+  /** sandbox only: practise as a shipper team or as a 4PL; kept in this browser */
+  setPracticeKind: (k: TeamKind) => void;
   customRef: CustomRef;
   saveClient: (c: Client, removed?: boolean) => Promise<void>;
   saveParty: (p: Party, removed?: boolean) => Promise<void>;
@@ -245,6 +267,13 @@ export interface KernelApi {
   dnd: Box[];
   recordEmptyRelease: (shipmentId: string, legSeq: number, at: number) => Promise<void>;
   recordReturn: (shipmentId: string, legSeq: number, at: number) => Promise<void>;
+  /** a person's decision on whether a driver photo shows damage (#187); the latest one counts */
+  decideDamage: (shipmentId: string, captureId: string, damaged: boolean, note?: string) => Promise<void>;
+  /** Claude's suggestion on a driver photo (#187): written as DAMAGE_SUGGESTED, never a decision; with no Claude, the
+   *  rule fallback suggests nothing and writes nothing. */
+  suggestDamage: (shipmentId: string, captureId: string) => Promise<{ suggestion: DamageSuggestion | null; text: string }>;
+  /** sandbox only (#954): a simulated pickup and delivery photo on a practice shipment; the number of events written */
+  attachSamplePhotos: (shipmentId: string) => Promise<number>;
   /** when the line released a container for collection (#567), from the delivery order or the terminal; the latest wins */
   recordRelease: (shipmentId: string, legSeq: number, at: number, ref?: string) => Promise<void>;
   /** cargo sensor limits (#197): a client's (stored under `_sensor`, admins) or one shipment's (on the shipment); null clears */
@@ -353,7 +382,7 @@ const ACTION_KEYS = [
   'compact', 'stage', 'saveStaging', 'postStaging', 'rejectStaging', 'recordMilestone', 'logAiDraft',
   'createOrders', 'cancelOrder', 'planLoad', 'cancelLoad', 'setLoadEquipment', 'sendTender', 'respondTender',
   'withdrawTender', 'bookLoad', 'setPreviewRole', 'setDieselPrices', 'setWeatherWarnings',
-  'withdrawWeatherWarning', 'publishCards', 'setFxRate', 'addInvoices', 'overrideLine', 'approveInvoice',
+  'withdrawWeatherWarning', 'publishCards', 'setFxRate', 'addInvoices', 'practiceEdiInvoice', 'overrideLine', 'approveInvoice',
   'disputeInvoice', 'settleDispute', 'exportInvoices', 'setRadarSource', 'triggerWorldEvent', 'endWorldEvent',
   'savePlan', 'decidePlan', 'writeRaw', 'setWorkspace', 'saveClient', 'saveParty', 'saveLocation', 'saveLane',
   'importReference', 'handOver', 'markHandoverRead', 'setWatch', 'addNote', 'editNote', 'openNote',
@@ -363,7 +392,9 @@ const ACTION_KEYS = [
   'addPracticeHistory', 'addPracticeHandling', 'addPracticeRecoveries', 'addPracticeFindings',
   'draftGainshareInvoice', 'sealHistories', 'saveView', 'setLateness', 'record', 'rfqWrite', 'awardRfq',
   'boardPin', 'boardUnpin', 'boardOrder', 'boardShare', 'setTarget', 'keepForecast', 'tickStep', 'setSla',
-  'approveNotice', 'skipNotice', 'attachDoc', 'decideMismatch', 'reviewDocHs', 'startLesson',
+  'approveNotice', 'skipNotice', 'attachDoc', 'decideMismatch', 'reviewDocHs', 'startLesson', 'decideDamage',
+  'suggestDamage', 'attachSamplePhotos',
+  'setPracticeKind',
 ] as const;
 export type KernelActions = Pick<KernelApi, (typeof ACTION_KEYS)[number]>;
 export type KernelData = Omit<KernelApi, (typeof ACTION_KEYS)[number] | 'now'>;
@@ -504,6 +535,13 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     setWorkspaceState(w);
     ls.set('fourpl.ws', w);
   };
+  const [practiceKind, setPracticeKindState] = useState<TeamKind>(ls.get(PRACTICE_KIND_KEY) === 'shipper' ? 'shipper' : '4pl');
+  const practiceKindRef = useRef(practiceKind);
+  practiceKindRef.current = practiceKind;
+  const setPracticeKind = (v: TeamKind) => {
+    setPracticeKindState(v);
+    ls.set(PRACTICE_KIND_KEY, v);
+  };
   const userRef = useRef<any>(null);
   const queue = useRef<WriteQueue | null>(null);
   const queued = useRef(new Set<string>());
@@ -638,7 +676,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
 
   // one store, two books: a screen only sees the events of the workspace it is in
   const allEvents = useMemo(() => flatten(docs), [docs]);
-  const events = useMemo(() => allEvents.filter((e) => inWorkspace(e, workspace)), [allEvents, workspace]);
+  // practising as a shipper, the sandbox shows only the practice company's records: a view, nothing is deleted (#494)
+  const events = useMemo(() => practiceScope(allEvents.filter((e) => inWorkspace(e, workspace)), { canSimulate: workspace === 'sandbox', kind: practiceKind }), [allEvents, workspace, practiceKind]);
   // one fingerprint per event type (#675 slice 3): projections below key on the types they read
   const versions = useMemo(() => eventVersions(events), [events]);
   const vk = (types: readonly string[], ...deps: unknown[]) => typesKey(versions, types) + '|' + identityKey(...deps);
@@ -646,10 +685,10 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const [customRef, slaLog] = useMemo(() => {
     const c = projectReference(events);
     applyFactors(events, backend?.mode ?? null);
-    applyReference(c, workspace === 'sandbox');
+    applyReference(c, workspace === 'sandbox' && practiceKind); // the practice shipper's plants when practising as one (#494)
     applyLanes(c.lanes, workspace === 'sandbox'); // the lane book: sample lanes in the sandbox, only the team's in live (#370)
     return [c, applySla(events)] as const; // team SLA changes too, before anything reads the thresholds
-  }, [events, workspace, backend?.mode]);
+  }, [events, workspace, backend?.mode, practiceKind]);
   const docIndex = useMemo(() => {
     const m = new Map<string, Set<string>>();
     for (const d of docs) {
@@ -684,13 +723,14 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       if (Array.isArray(a?.events)) evs.push(...a.events.filter((e) => inWorkspace(e, workspace)));
     }
     evs.sort((x, y) => x.recordedAt - y.recordedAt);
+    const scoped = practiceScope(evs, { canSimulate: workspace === 'sandbox', kind: practiceKind }); // as for the log above (#494)
     // the projector reuses unchanged (delivered) states, and stableMap keeps the map's identity when
     // nothing in it changed, so archive readers do not re-run on an unrelated archive write (#675)
-    const m = stableMap(archivedPrev.current, archivedProjector.current(evs, coarseSlot * 300_000).ships);
+    const m = stableMap(archivedPrev.current, archivedProjector.current(scoped, coarseSlot * 300_000).ships);
     archivedPrev.current = m;
     return m;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [archiveDocs, workspace, customRef, coarseSlot]);
+  }, [archiveDocs, workspace, practiceKind, customRef, coarseSlot]);
   const projector = useRef(makeProjector());
   const perfRef = useRef<KernelApi['perf']>({ projectMs: 0, shipments: 0, events: 0, reused: 0 });
   const basePrev = useRef<Map<string, ShipmentState> | null>(null);
@@ -718,7 +758,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   }, [events, coarseSlot, telemetry, customRef]);
 
   // ---- evolved modules run live: sandboxed, off the main thread ----
-  const evo = useProjection(vk(['FINAL_CHECKED','FINAL_SET_CHOSEN','MODULE_EVALUATED','MODULE_PROMOTED','MODULE_PROPOSED','MODULE_REJECTED','MODULE_ROLLED_BACK','STRATEGY_ADOPTED','STRATEGY_PROPOSED','WATCH_CLOSED']), () => projectEvolve(events));
+  const evo = useProjection(vk(['FINAL_CHECKED','FINAL_SET_CHOSEN','LIVE_CHECKED','SHADOW_PREDICTED','MODULE_EVALUATED','MODULE_PROMOTED','MODULE_PROPOSED','MODULE_REJECTED','MODULE_ROLLED_BACK','STRATEGY_ADOPTED','STRATEGY_PROPOSED','WATCH_CLOSED'], workspace), () => projectEvolve(events, workspace));
   const [evoOut, setEvoOut] = useState<{ etaId?: string; eta: Map<string, number>; ruleId?: string; rules: { shipmentId: string; rule: string; hit: RuleHit }[]; rt: KernelApi['evoRuntime'] }>({ eta: new Map(), rules: [], rt: { etaN: 0, ruleN: 0 } });
   const etaMod = evo.active.eta && evo.active.eta.id !== SEED.eta.id ? evo.active.eta : undefined;
   const ruleMod = evo.active.rule && evo.active.rule.id !== SEED.rule.id ? evo.active.rule : undefined;
@@ -804,6 +844,14 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     }
     return m;
   }, [baseShipments, evoOut, etaMod, learnedActive, learnedEta]);
+  // plan limits (#495): the commands that create live shipments or import carrier invoices ask this first. Only the live
+  // workspace, and only once a plan is set: no plan means no limits, as before (kernel/plans.ts)
+  const planGate = useRef<(a: PlanAction, adding?: number) => void>(() => {});
+  planGate.current = (a, adding) => {
+    if (wsRef.current !== 'live') return;
+    const why = planRefusal(projectPlan(events), planUsage(events, [...shipments.values(), ...archived.values()], Date.now()), a, { adding });
+    if (why) throw new Error(why);
+  };
   // AI off for a client (#487): every call to Claude passes the guard in ai.ts, which holds back a prompt carrying
   // the data of a client whose AI an admin switched off (kernel/aipolicy.ts)
   const aiSettings = useProjection(vk(['CLIENT_AI_SET']), () => projectAiSettings(events));
@@ -880,7 +928,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vk(['FX_RATE_SET'])]);
   const ord = useProjection(
-    vk(['BOOKING_MESSAGE_WRITTEN','LOAD_BOOKED','LOAD_CANCELLED','LOAD_EQUIPMENT_SET','LOAD_PLANNED','ORDER_CANCELLED','ORDER_CREATED','SECURING_TICKED','SHARED_LOAD_APPROVED','SHARED_LOAD_CANCELLED','TENDER_RESPONSE','TENDER_SENT','TENDER_WITHDRAWN','TRIP_APPROVED'], shipments, coarseSlot, fxLatest),
+    vk(['BOOKING_MESSAGE_WRITTEN','LOAD_BOOKED','LOAD_CANCELLED','LOAD_EQUIPMENT_SET','LOAD_PLANNED','ORDER_CANCELLED','ORDER_CREATED','ORDER_PICKUP_MOVED','SECURING_TICKED','SHARED_LOAD_APPROVED','SHARED_LOAD_CANCELLED','TENDER_RESPONSE','TENDER_SENT','TENDER_WITHDRAWN','TRIP_APPROVED'], shipments, coarseSlot, fxLatest),
     () => projectOrders(events, shipments, coarseSlot * 300_000),
   );
   // dock gate times prove road detention (#387)
@@ -940,9 +988,10 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const boards = useProjection(vk(['BOARD_*']), () => projectBoards(events));
   const lateness = useProjection(vk(['LATENESS_SET'], clientContracts), () => withContractPenalties(projectLateness(events), clientContracts));
   const rfqs = useProjection(vk(['RFQ_AWARDED','RFQ_BID','RFQ_BID_WITHDRAWN','RFQ_CANCELLED','RFQ_COUNTER_LIMITS_SET','RFQ_OPENED']), () => projectRfqs(events));
-  const excExtra = () => [...(ruleMod && evoOut.ruleId === ruleMod.id ? evoOut.rules : []), ...radarHits, ...dndHits(dndBoxes, now), ...docHits(shipments, docsP), ...cartonHits(shipments, pieceCounts), ...supplyHits];
+  const damage = useProjection(vk(['DAMAGE_DECIDED']), () => projectDamage(events));
+  const excExtra = () => [...(ruleMod && evoOut.ruleId === ruleMod.id ? evoOut.rules : []), ...radarHits, ...dndHits(dndBoxes, now), ...docHits(shipments, docsP), ...cartonHits(shipments, pieceCounts), ...damageHits(shipments, damage), ...supplyHits];
   const exceptions = useWorkerProjection(
-    vk(['AI_DRAFT','EXC_ACK','EXC_ASSIGN','EXC_COMMENT','EXC_RESOLVE'], shipments, coarseSlot, evoOut, ruleMod, radarHits, dndBoxes, docsP, pieceCounts, supplyHits),
+    vk(['AI_DRAFT','EXC_ACK','EXC_ASSIGN','EXC_COMMENT','EXC_RESOLVE'], shipments, coarseSlot, evoOut, ruleMod, radarHits, dndBoxes, docsP, pieceCounts, supplyHits, damage),
     () => deriveExceptions(shipments, events, now, Infinity, excExtra()),
     offload
       ? () => runProjectionTask('exceptions', shipments, events.filter((e) => e.type === 'EXC_ACK' || e.type === 'EXC_ASSIGN' || e.type === 'EXC_COMMENT' || e.type === 'EXC_RESOLVE' || e.type === 'AI_DRAFT'), now, excExtra())
@@ -980,6 +1029,36 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   // notes with @mentions (#379)
   const notes = useProjection(vk(['NOTE_ADDED','NOTE_EDITED','NOTE_OPENED']), () => projectNotes(events));
   const weatherWarnings = useProjection(vk(['WEATHER_WARNING_SET']), () => [...projectWeather(events).values()]);
+
+  // continuous re-planning (#696): when the facts behind an approved trip change (a fingerprint not seen before), the
+  // trip planner runs again in a background worker and a proposal is recorded if it clears the admin's thresholds.
+  // Never an approval: a person approves in Orders → Re-planning. A deterministic id makes a second viewer harmless
+  const replan = useProjection(vk(REPLAN_EVENT_TYPES), () => projectReplan(events));
+  const roadSet = useProjection(vk(['ROAD_TIMING_SET', 'NO_ENTRY_SET'], workspace), () => projectRoadTime(events, { live: workspace === 'live' }));
+  const replanChecked = useRef(new Set<string>());
+  useEffect(() => {
+    if (!canWrite || status !== 'ready') return;
+    const roadOk = (o: OrderState) => lanesFor(o.origin, o.destination, o.clientId).some((l) => l.legs.every((g) => g.mode === 'road'));
+    // checked once per page for each set of facts and thresholds: a check that found nothing is not run again until either changes
+    const th = JSON.stringify(replan.thresholds);
+    const todo = toCheck(planGroups({ loads: ord.loads, orders: ord.orders, road: roadSet, warnings: weatherWarnings, now: Date.now(), roadOk }), replan)
+      .filter((g) => !replanChecked.current.has(`${replanKey(g.key, g.fingerprint)}|${th}`))
+      .slice(0, 4);
+    if (!todo.length) return;
+    // wait until the facts have held for a few seconds: an approval writes several events, and the plan between them is
+    // not one to check
+    const timer = setTimeout(() => void (async () => {
+      for (const g of todo) replanChecked.current.add(`${replanKey(g.key, g.fingerprint)}|${th}`);
+      for (const g of todo) {
+        const p = await checkGroup(g, replan.thresholds, ord.orders).catch(() => null);
+        if (!p) continue;
+        const t = Date.now();
+        await writeEvent({ id: evtId('system', 'replan', p.id), aggregateId: `_replan:${p.groupKey}`, shipmentId: '_replan', type: 'REPLAN_RAISED', proposal: p, occurredAt: t, recordedAt: t, source: 'system', actor: 'system' } as KernelEvent).catch(() => {});
+      }
+    })(), 6000);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ord, replan, roadSet, weatherWarnings, canWrite, status]);
 
   // names for actors / assignees
   useEffect(() => {
@@ -1037,7 +1116,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const no = refused(roleRef.current, data as Parameters<typeof refused>[1]);
     if (no) throw new RoleError(no.type, roleRef.current, roleForEvent(no));
     // a live event document has its own path, so the sandbox and live copies of one event never share one (#303)
-    await queue.current.put(workspacePath(path, wsRef.current), stampWorkspace(path, data, wsRef.current));
+    // a batch too big for one shared-store document goes as parts that each fit (#918)
+    const q = queue.current;
+    await Promise.all(fitDoc(workspacePath(path, wsRef.current), stampWorkspace(path, data, wsRef.current)).map((d) => q.put(d.path, d.data)));
   }, [backend]);
 
   const writeEvent = useCallback(
@@ -1080,15 +1161,16 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const simGenerate = useCallback(
     async (n: number, onProgress?: (done: number) => void, historyDays = 0) => {
       if (wsRef.current === 'live') throw new Error('The simulator only runs in the sandbox workspace.');
+      const shipper = practiceShipperPlanning({ canSimulate: wsRef.current === 'sandbox', kind: practiceKindRef.current }); // the practice shipper (#494)
       const t = Date.now();
       const batchSeed = Math.floor(Math.random() * 1e9);
       const startNo = shipments.size + 1;
       let done = 0;
       const jobs: Promise<void>[] = [];
       for (let i = 0; i < n; i++) {
-        const { id, plan, createdAt } = makePlan(i, batchSeed, t, historyDays);
+        const { id, plan, createdAt } = makePlan(i, batchSeed, t, historyDays, undefined, shipper);
         const d = new Date(createdAt);
-        plan.ref = `4PL-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(startNo + i).padStart(4, '0')}`;
+        plan.ref = `${shipper?.refPrefix ?? '4PL'}-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(startNo + i).padStart(4, '0')}`;
         const created = creationEvent(id, plan, createdAt);
         const fake = project([created], t).get(id)!;
         const due = dueEvents(fake, new Set(), t);
@@ -1108,6 +1190,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const simScale = useCallback(
     async (n: number, historyDays: number, onProgress?: (done: number) => void) => {
       if (wsRef.current === 'live') throw new Error('The simulator only runs in the sandbox workspace.');
+      const shipper = practiceShipperPlanning({ canSimulate: wsRef.current === 'sandbox', kind: practiceKindRef.current }); // the practice shipper (#494)
       const t = Date.now();
       const batchSeed = Math.floor(Math.random() * 1e9);
       const startNo = shipments.size + 1;
@@ -1115,9 +1198,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       let pending: Promise<void>[] = [];
       let first = 0;
       for (let i = 0; i < n; i++) {
-        const { id, plan, createdAt } = makePlan(i, batchSeed, t, historyDays);
+        const { id, plan, createdAt } = makePlan(i, batchSeed, t, historyDays, undefined, shipper);
         const d = new Date(createdAt);
-        plan.ref = `4PL-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(startNo + i).padStart(5, '0')}`;
+        plan.ref = `${shipper?.refPrefix ?? '4PL'}-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(startNo + i).padStart(5, '0')}`;
         const created = creationEvent(id, plan, createdAt);
         const fake = project([created], t).get(id)!;
         chunk.push(created, ...dueEvents(fake, new Set(), t));
@@ -1139,6 +1222,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const bookLoadWith = useCallback(
     async (load: LoadState, orders: Map<string, OrderState>, shipCount: number, actor: string, source: KernelEvent['source']) => {
+      planGate.current('shipment');
       const t = Date.now();
       const sid = `S${hash(`load:${load.id}`).slice(0, 9).toUpperCase()}`;
       const seed = Number.parseInt(hash(`seed:${load.id}`).slice(0, 8), 36) >>> 0;
@@ -1366,6 +1450,53 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     if (!Number.isFinite(at) || at > t) throw new Error('Enter the actual empty release time.');
     return writeEvent({ id: evtId('manual', shipmentId, 'EMPTY_RELEASED', legSeq), aggregateId: shipmentId, shipmentId, type: 'CONTAINER_EMPTY_RELEASED', legSeq, at, occurredAt: at, recordedAt: t, source: 'manual', actor: me });
   };
+  const decideDamage = async (shipmentId: string, captureId: string, damaged: boolean, note?: string) => {
+    const s = shipments.get(shipmentId);
+    if (!s) throw new Error('No such shipment.');
+    const text = note?.trim() || undefined;
+    const err = damageError(s, captureId, text);
+    if (err) throw new Error(err);
+    const cap = s.events.find((e) => e.type === 'POD_CAPTURED' && e.captureId === captureId) as Extract<KernelEvent, { type: 'POD_CAPTURED' }>;
+    const t = Date.now();
+    await writeEvent({ id: evtId('manual', shipmentId, 'DAMAGE', captureId, t), aggregateId: shipmentId, shipmentId, type: 'DAMAGE_DECIDED', captureId, legSeq: cap.legSeq, damaged, ...(text ? { note: text } : {}), occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
+  };
+  const suggestDamage = async (shipmentId: string, captureId: string) => {
+    const s = shipments.get(shipmentId);
+    if (!s) throw new Error('No such shipment.');
+    const err = damageError(s, captureId, undefined);
+    if (err) throw new Error(err);
+    const cap = s.events.find((e) => e.type === 'POD_CAPTURED' && e.captureId === captureId) as Extract<KernelEvent, { type: 'POD_CAPTURED' }>;
+    const sample = isSamplePhoto(cap.photo.path);
+    if (!sample && !backend?.pod) return ruleSuggestion("the photo is in the team's private storage, which this view cannot open");
+    let g: DamageSuggestion;
+    try {
+      let photo: Blob | null;
+      if (sample) photo = await samplePhotoBlob(cap.photo.path);
+      else {
+        const r = await fetch(await backend!.pod!.fileUrl(cap.photo.path));
+        if (!r.ok) throw new Error(`the photo could not be opened (${r.status})`);
+        photo = await r.blob();
+      }
+      if (!photo) throw new Error('the photo could not be opened');
+      g = await claudeDamage(photo);
+    } catch (e) {
+      return ruleSuggestion(e instanceof AiError || e instanceof Error ? e.message : String(e));
+    }
+    const t = Date.now();
+    // one suggestion per photo and prompt: asking again for the same photo writes nothing new
+    await writeEvent({ id: evtId('manual', shipmentId, 'DAMAGE_SUGGESTED', captureId, cap.photo.sha256, DAMAGE_PROMPT_VERSION), aggregateId: shipmentId, shipmentId, type: 'DAMAGE_SUGGESTED', captureId, legSeq: cap.legSeq, damaged: g.damaged, confidence: g.confidence, reason: g.reason, by: 'claude', promptVersion: DAMAGE_PROMPT_VERSION, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
+    return { suggestion: g, text: suggestionText(g) };
+  };
+  // sample driver photos on a practice shipment (#954): the sandbox only, never the live workspace (rule 6)
+  const attachSamplePhotos = async (shipmentId: string) => {
+    if (wsRef.current !== 'sandbox') throw new Error('Sample photos are for practice shipments in the sandbox only.');
+    const s = shipments.get(shipmentId);
+    if (!s) throw new Error('No such shipment.');
+    const evs = samplePhotoEvents({ canSimulate: wsRef.current === 'sandbox', ship: s, now: Date.now() });
+    if (!evs.length) throw new Error('Sample photos are for practice shipments only.');
+    await putBatch(evs, 'sim', 'sample driver photos');
+    return evs.length;
+  };
   const recordReturn = (shipmentId: string, legSeq: number, at: number) => {
     const t = Date.now();
     return writeEvent({ id: evtId('manual', shipmentId, 'RETURNED', legSeq), aggregateId: shipmentId, shipmentId, type: 'CONTAINER_RETURNED', legSeq, at, occurredAt: at, recordedAt: t, source: 'manual', actor: me });
@@ -1457,6 +1588,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   };
   const writeDecision = (invoiceId: string, decision: 'approved' | 'void') => writeEvent({ ...billEvent(`dec:${invoiceId}:${decision}`), type: 'CLIENT_INVOICE_DECIDED', invoiceId, decision });
   const createShipment = async (n: NewShipment) => {
+    planGate.current('shipment');
     const t = Date.now();
     const sid = `S${hash(`manual:${me}:${t}:${n.clientId}`).slice(0, 9).toUpperCase()}`;
     const legs = manualLegs(n.legs);
@@ -1557,28 +1689,30 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     [writeEvent, me],
   );
 
-  // Compaction: fold a finished shipment's event docs into one archive doc.
+  // Compaction: fold a finished shipment's event docs into one archive doc, adding to what the archive already
+  // holds and never removing another shipment's events or one written after this snapshot (#918, compaction.ts).
   const compact = useCallback(async () => {
     // the event history is append-only for everyone but admins; the shared store refuses it too
     if (!queue.current || !isAdmin) return 0;
-    const t = Date.now();
-    const openFor = new Set(exceptions.filter((x) => x.state === 'open' || x.state === 'acknowledged').map((x) => x.shipmentId));
+    const q = queue.current;
+    const open = new Set(exceptions.filter((x) => x.state === 'open' || x.state === 'acknowledged').map((x) => x.shipmentId));
+    const plan = compactionPlan({ shipments, docs, archiveDocs, open, ws: wsRef.current, now: Date.now(), afterMs: 3 * D });
+    const written = new Set<string>();
     let n = 0;
-    for (const s of shipments.values()) {
-      if (!s.actualDelivery || !s.podUploaded || t - s.actualDelivery < 3 * D || openFor.has(s.id)) continue;
-      const ids = docIndex.get(s.id);
-      if (!ids) continue;
+    for (const step of plan.steps) {
       try {
-        await put(`archive/${s.id}`, { shipmentId: s.id, ref: s.plan.ref, archivedAt: t, events: s.events } as unknown as Record<string, unknown>);
+        await put(step.archive.path, step.archive.data);
       } catch {
         continue; // its events stay where they are; one shipment the store refuses must not stop the rest
       }
-      for (const d of ids) await queue.current.remove(`events/${d}`);
-      await queue.current.remove(`telemetry/${s.id}`);
+      written.add(step.shipmentId);
       n++;
+      // a document goes once every shipment in it is archived; one the store will not remove stays, nothing is lost
+      for (const p of removable(plan, step, written)) await q.remove(p).catch(() => {});
+      if (step.live) await q.remove(`telemetry/${step.shipmentId}`).catch(() => {});
     }
     return n;
-  }, [shipments, docIndex, exceptions, put, isAdmin]);
+  }, [shipments, docs, archiveDocs, exceptions, put, isAdmin]);
 
   // ---- intake ----
   const staging = useMemo(
@@ -1603,17 +1737,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const postStaging = useCallback(
     async (item: StagingItem, cands: Candidate[]) => {
       const evs = toEvents(item, cands, me);
-      // one document per shipment touched, so a big file never makes one oversized doc
-      const by = new Map<string, KernelEvent[]>();
-      for (const e of evs) {
-        const a = by.get(e.shipmentId) ?? [];
-        a.push(e);
-        by.set(e.shipmentId, a);
-      }
-      for (const [sid, list] of by) {
-        const doc: StoredDoc = list.length === 1 ? { kind: 'event', event: list[0] } : { kind: 'batch', source: item.source, label: item.label, events: list };
-        await put(list.length === 1 ? `events/${list[0].id}` : `events/bat_${hash(item.id + ':' + sid)}`, doc as unknown as Record<string, unknown>);
-      }
+      // one document per shipment touched, keyed by its own event ids so two people posting at once both keep theirs (#906)
+      for (const { path, doc } of postingDocs(item, evs)) await put(path, doc as unknown as Record<string, unknown>);
       const rest = cands.map((c) => ({ ...c }));
       await saveStaging({ ...item, candidates: rest, status: 'posted', postedAt: Date.now(), postedBy: me, postedEventIds: evs.map((e) => e.id) });
       return evs.length;
@@ -1727,6 +1852,33 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     [writeEvent, me],
   );
   const bookLoad = useCallback(async (load: LoadState) => bookLoadWith(load, ord.orders, shipments.size, me, 'manual'), [bookLoadWith, ord.orders, shipments.size, me]);
+
+  const practiceEdiInvoice = useCallback(async (kind: 'x12-210' | 'invoic', shipmentId: string, broken = false) => {
+    if (wsRef.current !== 'sandbox') throw new Error('Practice EDI is available only in the sandbox.');
+    const ship = shipments.get(shipmentId);
+    if (!ship?.plan.sim || ship.events.some(e => e.ws === 'live')) throw new Error('Choose a sandbox practice shipment.');
+    const ref = ship.plan.ref.trim();
+    if (!/^[A-Za-z0-9-]{1,80}$/.test(ref)) throw new Error('This sample needs an alphanumeric shipment reference.');
+    const sample = sources.practiceEdi.sample('sandbox', kind);
+    const invoiceNo = `SIM${hash(`${kind}:${shipmentId}`)}`;
+    let text = sample.text.replaceAll('SAMPLE-REF', ref).replace('SIMINV210', invoiceNo).replace('SIMINV001', invoiceNo);
+    if (broken) text = text.slice(0, -12);
+    const now = Date.now();
+    const result = sources.practiceEdi.read('sandbox', sample.name, text, shipments, now);
+    if (result.status === 'rejected') {
+      const reason = result.reason ?? 'The practice message could not be read.';
+      const id = evtId('sim', 'practice-edi-rejected', kind, shipmentId, now);
+      const e: KernelEvent = { id, aggregateId: shipmentId, shipmentId, type: 'PRACTICE_EDI_REJECTED', name: sample.name, format: result.format, reason, occurredAt: now, recordedAt: now, source: 'sim', actor: me };
+      if (wsRef.current !== 'sandbox') throw new Error('Switch back to the sandbox to record this sample.');
+      await put(`events/${id}`, { kind: 'event', event: e } as unknown as Record<string, unknown>);
+      return { status: 'rejected' as const, reason };
+    }
+    if (!result.events.length || result.events.some(e => e.type !== 'INVOICE_RECEIVED' || e.shipmentId !== shipmentId || e.ws === 'live')) throw new Error('No invoice matched the selected sandbox shipment.');
+    const doc: StoredDoc = { kind: 'batch', source: 'sim', label: `Practice EDI ${sample.name}`, events: result.events.map(e => ({ ...e, actor: me })) };
+    if (wsRef.current !== 'sandbox') throw new Error('Switch back to the sandbox to record this sample.');
+    await put(`events/bat_${hash(result.events.map(e => e.id).join(','))}`, doc as unknown as Record<string, unknown>);
+    return { status: 'ok' as const };
+  }, [shipments, put, me]);
 
   // ---- freight audit ----
   const putBatch = useCallback(
@@ -2000,6 +2152,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const addInvoices = useCallback(
     async (invs: Invoice[], source: 'manual' | 'document' | 'sim' | 'csv') => {
+      if (source !== 'sim' && invs.length) planGate.current('auditImport');
       const evs = invs.map((inv) => ({ ...ev0(inv.id, source), id: evtId(source, 'inv', inv.id), type: 'INVOICE_RECEIVED', invoice: inv }) as KernelEvent);
       await putBatch(evs, source, `${evs.length} invoices`);
     },
@@ -2084,6 +2237,10 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       sensors: backend?.sensors,
       rateLinks: backend?.rateLinks,
       marketGate: backend?.marketGate,
+      marketplace: backend?.marketplace,
+      pool: backend?.pool,
+      supplierLinks: backend?.supplierLinks,
+      supplyCommitLinks: backend?.supplyCommitLinks,
       trackingLinks: backend?.trackingLinks,
       canWrite: role !== 'viewer',
       events,
@@ -2127,6 +2284,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       evoRuntime: evoOut.rt,
       workspace,
       canSimulate: workspace === 'sandbox',
+      teamKind: effectiveKind(workspace, backend?.teamKind, practiceKind),
       customRef,
       handovers: work.handovers,
       watching: work.watching,
@@ -2163,7 +2321,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       status, loadNote, backend, role, events, shipments, list, exceptions, docIndex, pending, fatal, me,
       nameOf, autoSim, archived, lastTick, staging, ord, cards, actualRole, can, auditP,
       weatherWarnings, audit, accrualRows, dockGates, panel, radar, sensed, effSource, overlays, plans,
-      reviews, evo, evoOut.rt, workspace, customRef, work, notes, mentionCandidates, members, myMentions,
+      reviews, evo, evoOut.rt, workspace, practiceKind, customRef, work, notes, mentionCandidates, members, myMentions,
       dndBoxes, billing, billRow, claims, gstSettings, slaLog, views, playbooks, keptForecasts, onboarding,
       blocked, supply, supplyRiskNow, targets, clientContracts, lateness, lateCost, rfqs, boards, notices,
       docsP, lessons,
@@ -2206,6 +2364,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     publishCards,
     setFxRate,
     addInvoices,
+    practiceEdiInvoice,
     overrideLine,
     approveInvoice,
     disputeInvoice,
@@ -2218,6 +2377,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     decidePlan,
     writeRaw: writeEvent,
     setWorkspace,
+    setPracticeKind,
     saveClient,
     saveParty,
     saveLocation,
@@ -2259,6 +2419,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     startLesson,
     recordEmptyRelease,
     recordReturn,
+    decideDamage,
+    suggestDamage,
+    attachSamplePhotos,
     recordRelease,
     setSensorLimits,
     simSensors,

@@ -5,8 +5,9 @@ import { CHARGE_LABEL, money, type ChargeCode } from '@/kernel/audit';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { approvedTotalInr, groupSpend, spendLines, UNMATCHED, type SpendDim } from '@/kernel/spend';
 import { MarketSection } from './MarketSpend';
+import { CategorySection } from './CategorySpend';
 import { RateRequestsSection } from './RateRequests';
-import { cx, Empty } from './bits';
+import { cx, Empty, Intro, PageHead } from './bits';
 import { Def } from './Explore';
 import { useUi } from './Shell';
 
@@ -53,16 +54,20 @@ export function SpendView() {
   const sim = k.workspace === 'sandbox';
   const max = Math.max(1, ...months.map((m) => m.inr));
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="Freight spend">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-[14px] font-semibold">
-          Freight spend
-          <Def name={OTHER_DEFINITIONS.freightSpend.name} text={OTHER_DEFINITIONS.freightSpend.definition} />
-        </h2>
-        <span className="rounded-[3px] bg-hover px-1.5 text-[11px] text-muted">Internal: never shown to a client</span>
-        {sim && <span className="text-[12px] text-amber">Practice data: the invoices are simulated.</span>}
-      </div>
-      <p className="mt-1 max-w-[980px] text-muted">Where approved carrier spend goes, by carrier, lane, mode and charge type, the charges with no contract basis, and contract rates against market figures typed in or imported, with carriers above the market flagged.</p>
+    <div className="scroll-y h-full text-body" aria-label="Freight spend">
+      <PageHead
+        eyebrow="Internal: never shown to a client"
+        title={<>Freight spend <Def name={OTHER_DEFINITIONS.freightSpend.name} text={OTHER_DEFINITIONS.freightSpend.definition} /></>}
+        sub={
+          <>
+            <Intro className="" more="Contract rates are also set against market figures typed in or imported, and carriers above the market are flagged.">
+              Where approved carrier spend goes, by carrier, lane, mode and charge type, and the charges with no contract basis.
+            </Intro>
+            {sim && <div className="text-small text-amber">Practice data: the invoices are simulated.</div>}
+          </>
+        }
+      />
+      <div className="px-5 py-4">
       {lines.length === 0 ? (
         <div className="mt-3">
           <Empty title="No approved carrier invoices yet">Spend appears here once carrier invoices are approved in Freight audit.</Empty>
@@ -84,7 +89,7 @@ export function SpendView() {
               <div className="text-[11.5px] text-muted">{total > 0 ? ((leakInr / total) * 100).toFixed(1) : '0.0'}% of spend, {leaks.length} lines</div>
             </div>
           </div>
-          <h3 className="mt-4 text-[12.5px] font-semibold">By month of invoice</h3>
+          <h2 className="mt-4 text-section font-semibold">By month of invoice</h2>
           <svg role="img" aria-label="Approved freight spend by month" viewBox={`0 0 ${Math.max(320, months.length * 64)} 150`} className="mt-1 h-[150px] w-full max-w-[760px]">
             {months.map((m, i) => {
               const h = (m.inr / max) * 110;
@@ -136,7 +141,7 @@ export function SpendView() {
               ))}
             </tbody>
           </table>
-          <h3 className="mt-5 text-[12.5px] font-semibold">Leakage: charges with no contract basis</h3>
+          <h2 className="mt-5 text-section font-semibold">Leakage: charges with no contract basis</h2>
           {leaks.length === 0 ? (
             <p className="mt-1 text-muted">Every approved line has a contract basis.</p>
           ) : (
@@ -171,8 +176,10 @@ export function SpendView() {
           {leaks.length > 40 && <p className="mt-1 text-muted">Showing the 40 largest of {leaks.length}.</p>}
         </>
       )}
+      <CategorySection />
       <MarketSection />
       <RateRequestsSection />
+      </div>
     </div>
   );
 }

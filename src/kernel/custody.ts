@@ -60,7 +60,7 @@ export async function custodyOf(s: ShipmentState, lines: PlanLine[], index: numb
     if (until == null) gaps.push('No actual end');
     const handovers = proof.events.flatMap((e, i) => {
       if (!('legSeq' in e) || e.legSeq !== l.seq) return [];
-      if (e.type === 'POD_CAPTURED') return [{ kind: 'Delivery capture', at: e.capturedAt, link: link(i) }];
+      if (e.type === 'POD_CAPTURED') return [{ kind: e.stage === 'pickup' ? 'Pickup capture' : 'Delivery capture', at: e.capturedAt, link: link(i) }];
       if (e.type === 'POD_UPLOADED') return [{ kind: 'Delivery proof uploaded', at: e.occurredAt, link: link(i) }];
       if (e.type === 'MILESTONE' && e.classifier === 'ACT' && e.pod) return [{ kind: 'Proof marked on milestone', at: e.at, link: link(i) }];
       return [];

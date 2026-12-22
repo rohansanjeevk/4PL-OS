@@ -23,7 +23,7 @@ import type { ShipmentState } from './types';
 import type { CardState, ChargeCode, InvoiceState, LegContract, LineMatch, RateCard } from './audit';
 import { CHARGE_LABEL, gateOut, money } from './audit';
 import type { Gate } from './surcharges';
-import { podCaptures } from './podlink';
+import { deliveryCaptures } from './podlink';
 import { LOC, PARTY } from './ref';
 import { newNumbers } from './briefing';
 
@@ -227,7 +227,8 @@ export function buildPack(inv: InvoiceState, ctx: PackContext): DisputePack {
     line.times = t.times;
     line.missing.push(...t.missing);
     if (endsInDelivery(leg)) {
-      const cap = podCaptures(s).find((x) => x.legSeq === leg.seq);
+      // proof of delivery only: a pickup photo (#827) is not one
+      const cap = deliveryCaptures(s).find((x) => x.legSeq === leg.seq);
       if (cap) line.pod = { shipmentId: s.id, legSeq: leg.seq, captureId: cap.captureId, signedBy: cap.signedBy, capturedAt: cap.capturedAt, receivedAt: cap.receivedAt, photo: cap.photo, signature: cap.signature, geo: cap.geo, driver: cap.actor.startsWith('driver:') ? cap.actor.slice(7) : cap.actor };
       else line.missing.push(s.podUploaded ? 'the proof of delivery itself: it was marked received, but the OS holds no copy from the driver link' : 'the proof of delivery: none received through the driver link');
     }

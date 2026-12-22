@@ -1,0 +1,18 @@
+name: Set up the test browser
+description: Playwright's Chromium, from the cache when its version has not changed. Run after ./.github/actions/setup
+# No --with-deps: ubuntu-latest already has Chrome's system libraries, and that flag runs apt, which once took
+# 19 minutes on a slow mirror (#879).
+runs:
+  using: composite
+  steps:
+    - id: version
+      run: echo "v=$(pnpm exec playwright --version | tr -dc '0-9.')" >> "$GITHUB_OUTPUT"
+      shell: bash
+    - id: cache
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-chromium-${{ runner.os }}-${{ steps.version.outputs.v }}
+    - if: steps.cache.outputs.cache-hit != 'true'
+      run: pnpm exec playwright install chromium
+      shell: bash

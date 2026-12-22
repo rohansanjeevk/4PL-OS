@@ -1,5 +1,6 @@
 // Academy track: road operations (#543, part A). Client orders, trip planning, loading and the 3D view, carton labels
-// and piece counts, documents made from a shipment, and proof of delivery from the driver. Practice cases are in
+// and piece counts, documents made from a shipment, proof of delivery from the driver, and re-planning when the facts
+// change (#696). Practice cases are in
 // opscases.ts.
 import type { LessonCtx, Track } from '../academy';
 import type { KernelEvent } from '../types';
@@ -194,7 +195,33 @@ export const ROAD: Track = {
           done: 'Right. In live work you copy the link and send it to the driver yourself; it works once and expires.',
         },
       ],
-      wrap: 'A proof of delivery from the link carries the phone’s time and the time it arrived, so a late upload is easy to see.',
+      wrap: 'A proof of delivery from the link carries the phone’s time and the time it arrived, so a late upload is easy to see. In live work, under a driver photo you can ask Claude for a damage suggestion: it gives a likely yes or no, a confidence and a short reason, and only pre-fills the note. It is a suggestion, not a decision — only a person pressing “Damage seen” or “No damage” decides, and only that raises the damage exception. With no Claude, or AI off for a client, there is no suggestion: rules cannot see a photo. The same screen can make a pickup link for a leg whose first milestone is the pickup: the phone asks for a photo of the goods as collected and the name and signature of the person handing over, and the shipment then shows the pickup and delivery photos side by side, either of which can be judged for damage. In the sandbox, a practice shipment with no driver capture can attach sample driver photos (simulated): drawn pickup and delivery pictures, labelled simulated and not from a real driver, so the side-by-side view and the damage decision can be practised without recording a milestone.',
+    },
+    {
+      id: 'rd-replan',
+      title: 'When the facts change: re-planning',
+      why: 'A trip is planned on the facts of the moment. Then a pickup slips, an order is cancelled or a city closes its roads, and the plan you approved is no longer the best one. The OS checks again whenever the facts behind an approved trip change, and proposes a better plan when the gain clears the thresholds. Nothing changes until you approve. In your practice case, one of two orders on a trip has just been cancelled.',
+      minutes: 3,
+      situation: 'road-replan',
+      steps: [
+        openScreen('open-orders', 'orders', 'Orders'),
+        {
+          id: 'approve',
+          do: (f) => `Approve the proposal for your trip ${f.loadRef}.`,
+          hint: (f) => `Open the Re-planning tab. Under “Proposals waiting” find the trip from ${f.from} for ${f.clientShort} (it may take a few seconds to appear). Read why it was raised and the differences, then press “Approve the new plan”.`,
+          show: { route: 'orders', click: ['Re-planning'] },
+          check: (c) => did(c, 'REPLAN_APPROVED', (e) => Array.isArray(e.loadIds) && (e.loadIds as string[]).includes(String(c.facts.loadId))),
+          done: (f) => `Approved: ${f.loadRef} now has the smaller truck and only the orders still to go.`,
+        },
+        {
+          id: 'down',
+          do: 'If you turn a proposal down, when is it raised again?',
+          hint: 'Read the line at the top of the Re-planning tab.',
+          ask: { choices: () => ['Only when the facts behind the trip change', 'Every hour', 'Never for that trip', 'When the client asks'], answer: () => 'Only when the facts behind the trip change' },
+          done: 'Right. A proposal turned down stays down until something it depends on changes.',
+        },
+      ],
+      wrap: 'Re-planning proposes, people decide. Trips already out to tender are left alone, because changing them means talking to the carrier.',
     },
   ],
 };

@@ -33,6 +33,11 @@ test('a client contract is read, saved and reviewed', async ({ app }) => {
   await expect(review).toContainText('every shipment and figure in this pack is simulated');
   await expect(review).toContainText('4 hours after plan by air');
   await expect(review).toContainText('₹20,000 per late delivery');
-  await expect(review).toContainText('Nothing is sent from here');
+  await expect(review).toContainText('sends nothing');
+  // #489: the share panel for the client portal; the sandbox never reaches a client
+  const share = page.getByTestId('share-client-report');
+  await expect(share).toContainText('live workspace only');
+  await expect(share.getByRole('button', { name: 'Share scorecard and value report' })).toBeDisabled();
+  await expect(share.getByLabel('Scorecard preview')).toContainText('On-time target');
   expect(app.errors).toEqual([]);
 });

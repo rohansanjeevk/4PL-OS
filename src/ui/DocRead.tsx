@@ -4,7 +4,7 @@
 // to the inbox, where milestones are posted, and an invoice waits in Freight audit → From documents.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro, PageHead } from './bits';
 import { aiMessage, AiError, checkReadingWithClaude, extractImages, extractText, getSample, imagesAvailable, readPdf } from '@/kernel/ai';
 import { OcrUnavailable, scanFile, sampleImage, type ScanResult } from '@/kernel/docscan';
 import { candidatesOf, invoiceOf, pdfFromLines, READ_KIND_LABEL, READ_LABEL, readDocument, referencesOf, sampleDocs, summaryOf, SURE, type ReadKey, type ReadKind, type Reading, type SampleDoc } from '@/kernel/docread';
@@ -57,12 +57,16 @@ export function DocImport({ onStaged }: { onStaged: (id: string) => void }) {
   };
 
   return (
-    <div className="scroll-y h-full p-5">
-      <div className="max-w-[920px] space-y-3">
-        <h2 className="text-[15px] font-semibold">Read a shipping document</h2>
-        <p className="text-muted">
-          Bills of lading, carrier invoices, customs entries and proofs of delivery. The file is read in your browser: a PDF’s text directly, a scan or a photo by OCR. Rules pick out the fields, each with how sure they are and the line it came from. Nothing is kept until you confirm.
-        </p>
+    <div className="scroll-y h-full">
+      <PageHead
+        title="Read a shipping document"
+        sub={
+          <Intro className="" more="A PDF’s text is read directly, and a scan or a photo by OCR. Rules pick out the fields, each with how sure they are and the line it came from.">
+            Bills of lading, carrier invoices, customs entries and proofs of delivery. The file is read in your browser, and nothing is kept until you confirm.
+          </Intro>
+        }
+      />
+      <div className="max-w-[960px] space-y-3 p-5">
         <label className={cx('flex cursor-pointer flex-col gap-1 rounded-[6px] border border-dashed border-faint bg-panel px-5 py-6 hover:bg-hover', step && 'pointer-events-none opacity-60')}>
           <span className="text-[14px] font-semibold">{step ?? 'Choose a PDF, photo or text file'}</span>
           <span className="text-muted">PDF (up to 8 pages), JPEG, PNG, WebP or .txt. The file itself isn’t stored.</span>

@@ -8,7 +8,7 @@
 // legs, and the tracked shipments there now. A site is a point: no berth, terminal or yard is drawn.
 // The hexagon layer (#445) counts shipments or open exceptions per H3 hexagon; H3 and Turf (kernel/spatial.ts) are
 // fetched only when the layer is switched on, so opening the map costs no more than before.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import type { GeoJSONSource, StyleSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -23,7 +23,13 @@ import type { HexMeasure } from '@/kernel/spatial';
 import { HEAT_RAMP } from '@/kernel/laneheat';
 import { cx } from './bits';
 import { useUi } from './Shell';
-import { MAP_MAX_ZOOM, baseStyle, cssColour, roadsLine, useMapExtras } from './mapkit';
+import { AHEAD_DAYS, REPLAY_DAYS, windowTracks } from '@/kernel/flows';
+import type { FlowPulse } from './FlowLayer';
+import { baseStyle, cssColour, mapMaxZoom, roadsLine, useMapExtras } from './mapkit';
+
+// live flows (#833): deck.gl and the trails load only when switched on
+const FlowLayer = lazy(() => import('./FlowLayer'));
+const DAY = 864e5;
 
 const SERIES = { ocean: '#257de0', air: '#f47230' } as const;
 const KIND_LABEL: Record<MapSite['kind'], string> = { port: 'Port', airport: 'Airport', dc: 'Distribution centre', plant: 'Plant', customer: 'Customer site' };
@@ -101,6 +107,11 @@ export function LaneMap() {
   const [site, setSite] = useState<string | null>(null);
   const [hex, setHex] = useState<HexMeasure | 'off'>('off');
   const [hexLayer, setHexLayer] = useState<HexLayer | null>(null);
+  const [flows, setFlows] = useState(false);
+  const [raised, setRaised] = useState(false);
+  const [overFlow, setOverFlow] = useState(false);
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
+  const [flowSlot, setFlowSlot] = useState<HTMLDivElement | null>(null);
   const ui = useUi();
 
   const panelShips = k.panel?.ships ?? null;
@@ -144,7 +155,7 @@ export function LaneMap() {
         dragRotate: false,
         pitchWithRotate: false,
         renderWorldCopies: true,
-        maxZoom: MAP_MAX_ZOOM,
+        maxZoom: mapMaxZoom(),
       });
     } catch {
       setState('failed');
@@ -210,6 +221,20 @@ export function LaneMap() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roadKey]);
+  // --- live flows (#833): tracks over the last week and the coming days, road legs on the roads where routed
+  const flowNow = Math.floor(k.now / 36e5) * 36e5;
+  const pulses = useMemo<FlowPulse[]>(
+    () => (k.radar?.incidents ?? []).map((i) => ({ id: i.id, spots: i.locs.filter((l) => LOC[l]).map((l) => [LOC[l].lon, LOC[l].lat] as [number, number]), title: i.title, sids: i.affected.map((a) => a.sid) })),
+    [k.radar],
+  );
+  const flowData = useMemo(() => {
+    if (!flows) return null;
+    const roadPaths: Record<string, [number, number][]> = {};
+    for (const [key, r] of Object.entries(routes)) if (r.routed) roadPaths[key] = routeLonLat(r);
+    const touched = new Set(pulses.flatMap((p) => p.sids));
+    const range: [number, number] = [flowNow - REPLAY_DAYS * DAY, flowNow + AHEAD_DAYS * DAY];
+    return { range, ...windowTracks(k.shipments.values(), range[0], range[1], touched, roadPaths) };
+  }, [flows, k.shipments, routes, pulses, flowNow]);
   const drawnNet = useMemo(() => ({ ...net, lanes: net.lanes.map((l) => (l.mode === 'road' && routes[l.key]?.routed ? { ...l, path: routeLonLat(routes[l.key]) } : l)) }), [net, routes]);
 
   // --- labels: the sites in use, always; cities, ports and airports by zoom (mapkit)
@@ -235,8 +260,8 @@ export function LaneMap() {
   useEffect(() => {
     const m = map.current;
     if (!m || !styled) return;
-    (m.getSource('hex') as GeoJSONSource | undefined)?.setData((hexLayer?.gj ?? { type: 'FeatureCollection', features: [] }) as never);
-  }, [hexLayer, styled]);
+    (m.getSource('hex') as GeoJSONSource | undefined)?.setData(((raised ? null : hexLayer?.gj) ?? { type: 'FeatureCollection', features: [] }) as never);
+  }, [hexLayer, styled, raised]);
 
   // --- highlight the lane picked in the list or hovered on the map
   const lit = useRef<string | null>(null);
@@ -257,13 +282,14 @@ export function LaneMap() {
     if (marked.current && marked.current !== site) m.setFeatureState({ source: 'sites', id: marked.current }, { pick: false });
     if (site) m.setFeatureState({ source: 'sites', id: site }, { pick: true });
     marked.current = site;
-    const lit: unknown = ['case', ['boolean', ['feature-state', 'hover'], false], 1, 0.75];
+    // with live flows on, the lanes step back so the moving trails read over them
+    const lit: unknown = ['case', ['boolean', ['feature-state', 'hover'], false], 1, flows ? 0.22 : 0.75];
     m.setPaintProperty(
       'lanes',
       'line-opacity',
-      site ? ['case', ['boolean', ['feature-state', 'hover'], false], 1, ['any', ['==', ['get', 'from'], site], ['==', ['get', 'to'], site]], 0.9, 0.12] : (lit as never),
+      site ? ['case', ['boolean', ['feature-state', 'hover'], false], 1, ['any', ['==', ['get', 'from'], site], ['==', ['get', 'to'], site]], flows ? 0.3 : 0.9, 0.12] : (lit as never),
     );
-  }, [site, styled, net]);
+  }, [site, styled, net, flows]);
   const framed = useRef<string | null>(null);
   useEffect(() => {
     const m = map.current;
@@ -318,6 +344,10 @@ export function LaneMap() {
             <option value="exceptions">{HEX_LABEL.exceptions.label}</option>
           </select>
         </label>
+        <label className="flex items-center gap-1.5" title="Shipments as moving trails along their routes, with a time slider">
+          <input type="checkbox" checked={flows} onChange={(e) => setFlows(e.target.checked)} data-testid="lanemap-flows" />
+          Live flows
+        </label>
         {panelShips && (
           <label className="flex items-center gap-1.5">
             <input type="checkbox" checked={wide} onChange={(e) => setWide(e.target.checked)} />
@@ -332,24 +362,53 @@ export function LaneMap() {
         </span>
         <span className="ml-auto text-muted" data-testid="lanemap-note">
           {simulated ? 'Simulated: practice shipments' + (net.widerIncluded && sources.network.simulated ? ' and a simulated network panel' : '') + '. ' : ''}
-          Basemap: Natural Earth 1:{extras.scale.replace('m', '')} million, drawn from files in the app; no map service is contacted.
+          {extras.tiles.configured
+            ? extras.tiles.state === 'drawn'
+              ? `Basemap: street-level OpenStreetMap tiles for ${extras.tiles.market} from the team's tile bucket, over Natural Earth 1:${extras.scale.replace('m', '')} million.`
+              : extras.tiles.state === 'failed'
+                ? 'Basemap: Natural Earth, drawn from files in the app; the tile bucket could not be read, so no street detail.'
+                : `Basemap: Natural Earth 1:${extras.scale.replace('m', '')} million, drawn from files in the app; zoom in for street-level OpenStreetMap tiles.`
+            : `Basemap: Natural Earth 1:${extras.scale.replace('m', '')} million, drawn from files in the app; no map service is contacted.`}
         </span>
         <span className="basis-full text-[11.5px] text-muted" data-testid="lanemap-roads">
           {roadsLine(extras.roads)} {extras.roads.state === 'drawn' ? ROADS_NOTE : ''}
         </span>
       </div>
-      <div className="flex min-h-0 flex-1">
-        <div className="relative min-w-0 flex-1">
+      <div className="flex min-h-0 flex-1 max-md:flex-col">
+        <div className="relative min-w-0 flex-1 max-md:min-h-[45%]" ref={setBox}>
           {/* inline, because MapLibre's stylesheet sets .maplibregl-map to position: relative, which left the box 0 px tall (#366) */}
-          <div ref={host} style={{ position: 'absolute', inset: 0 }} data-testid="lane-map" data-state={state} data-zoom={extras.zoom} data-scale={extras.scale} data-roads={extras.roads.state} data-labels={extras.labelCount} />
+          <div ref={host} style={{ position: 'absolute', inset: 0 }} data-testid="lane-map" data-state={state} data-zoom={extras.zoom} data-scale={extras.scale} data-roads={extras.roads.state} data-tiles={extras.tiles.state} data-labels={extras.labelCount} />
           {state === 'failed' && (
             <div className="absolute inset-0 grid place-items-center bg-panel p-8 text-center text-muted">
               This browser could not start map graphics (WebGL). The lanes and sites are listed on the right; the Map tab shows a schematic.
             </div>
           )}
           {state === 'loading' && <div className="pointer-events-none absolute left-3 top-3 text-[12px] text-muted">Drawing the map…</div>}
-          {hex !== 'off' && <HexLegend layer={hexLayer} measure={hex} />}
-          {(hl || hs) && hover && (
+          {hex !== 'off' && state !== 'failed' && !raised && <HexLegend layer={hexLayer} measure={hex} top={flows} />}
+          {flows && flowData && (styled || state === 'failed') && (
+            <Suspense fallback={<div className="absolute bottom-3 left-3 z-20 rounded-[4px] border border-line bg-raise px-3 py-2 text-[12px] text-muted">Loading the flows…</div>}>
+              <FlowLayer
+                map={state === 'failed' ? null : map.current}
+                host={box}
+                tracks={flowData.tracks}
+                qualified={flowData.qualified}
+                range={flowData.range}
+                now={k.now}
+                start={k.now - DAY}
+                trailMs={18 * 36e5}
+                playSeconds={45}
+                simulated={simulated}
+                pulses={pulses}
+                hex={hex === 'off' ? null : { measure: hex, ships: tracked, exceptions: k.exceptions }}
+                onOpen={(id) => ui.select(id)}
+                onHovering={setOverFlow}
+                onRaised={setRaised}
+                tableSlot={flowSlot}
+                testid="lanemap-flowlayer"
+              />
+            </Suspense>
+          )}
+          {(hl || hs) && hover && !overFlow && (
             <div className="pointer-events-none absolute z-10 rounded-[4px] border border-line bg-raise px-3 py-2 text-[12.5px] shadow-md" style={{ left: hover.x + 12, top: hover.y + 12 }} data-testid="lanemap-hover">
               {hl && (
                 <>
@@ -381,7 +440,8 @@ export function LaneMap() {
             </div>
           )}
         </div>
-        <aside className="scroll-y w-[300px] shrink-0 border-l border-line bg-panel p-3 text-[12.5px]">
+        <aside className="scroll-y shrink-0 border-line max-md:min-h-0 max-md:flex-1 max-md:border-t md:w-[300px] md:border-l bg-panel p-3 text-[12.5px]">
+          {flows && <div ref={setFlowSlot} className="mb-4 border-b border-line2 pb-3" data-testid="lanemap-flow-slot" />}
           {close ? (
             <SiteClose close={close} onBack={backToAll} onLane={focusLane} onShipment={(id) => ui.select(id)} pick={pick} />
           ) : (
@@ -451,11 +511,11 @@ export function LaneMap() {
 }
 
 /** What the hexagon layer shows: its measure, the size of a hexagon and the five colour steps from fewest to most. */
-function HexLegend({ layer, measure }: { layer: HexLayer | null; measure: HexMeasure }) {
+function HexLegend({ layer, measure, top }: { layer: HexLayer | null; measure: HexMeasure; top?: boolean }) {
   const { label, unit } = HEX_LABEL[measure];
   const ready = layer && layer.measure === measure;
   return (
-    <div className="absolute bottom-3 left-3 z-10 max-w-[320px] rounded-[4px] border border-line bg-raise px-3 py-2 text-[12px] shadow-md" data-testid="lanemap-hex-legend">
+    <div className={cx('absolute left-3 z-10 max-w-[320px] rounded-[4px] border border-line bg-raise px-3 py-2 text-[12px] shadow-md', top ? 'top-3' : 'bottom-3')} data-testid="lanemap-hex-legend">
       <div className="font-semibold">{label} per hexagon</div>
       {!ready ? (
         <div className="text-muted">Counting…</div>

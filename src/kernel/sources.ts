@@ -13,6 +13,10 @@ import { rateRequestMarket } from './raterequest';
 import { manualCostInputs, type CostInputFeed } from './shouldcost';
 import type { WeatherWarning } from './weather';
 import type { SharingBatch } from './datasharing';
+import { readTallyXml, writeTallyXml } from './tally';
+import { practiceEway, practiceEinvoice } from './gstpractice/payload';
+import { readPracticeRoadTracking, roadTrackingSamples } from './tracking/practice';
+import { practiceEdiSample, readPracticeEdi } from './edi/practice';
 
 /** Journeys from the wider network (beyond the shipments tracked in this store), as known at a moment. */
 export interface NetworkFeed {
@@ -26,9 +30,9 @@ export interface NetworkFeed {
 }
 
 /**
- * Weather warnings from a feed (#418). Off until the owner chooses a source (#425: Open-Meteo, run by the scheduled
- * worker). A provider returns warnings the worker writes as WEATHER_WARNING_SET events with `via` set to its id, so
- * they are matched and shown exactly like warnings typed in or imported from a sheet. The page never calls it.
+ * Weather warnings from a feed (#418). The page never calls one: in the standalone version the scheduled worker fetches
+ * Open-Meteo forecasts (#425, server/weather) and writes WEATHER_WARNING_SET events with `via` 'open-meteo', matched and
+ * shown like warnings typed in or imported from a sheet. This seam stays off in the page.
  */
 export interface WeatherFeed {
   id: string;
@@ -94,6 +98,14 @@ const simulatedNetwork: NetworkFeed = {
 
 export const sources: {
   network: NetworkFeed;
+  /** Illustrative sandbox GST drafts only; no provider is connected. */
+  practiceGst: { enabled: false; eway: typeof practiceEway; einvoice: typeof practiceEinvoice };
+  /** Offline sample messages only; no provider is connected or polls without a key. */
+  practiceRoadTracking: { enabled: false; samples: typeof roadTrackingSamples; read: typeof readPracticeRoadTracking };
+  /** Offline, sandbox-only synthetic EDI status messages (#552). */
+  practiceEdi: { sample: typeof practiceEdiSample; read: typeof readPracticeEdi };
+  /** Sandbox-only Tally XML practice interchange: no transport or credentials. */
+  tally: { read: typeof readTallyXml; write: typeof writeTallyXml };
   /** the simulator's hidden world: an answer key for scoring the radar and the twin. Null in production. */
   truth: World | null;
   /** customs duty and tax rates by HS code (#103). The built-in table holds sample rates; live shipments get no duty estimate from it */
@@ -115,6 +127,10 @@ export const sources: {
   sharing: SharingSink;
 } = {
   network: simulatedNetwork,
+  practiceGst: { enabled: false, eway: practiceEway, einvoice: practiceEinvoice },
+  practiceRoadTracking: { enabled: false, samples: roadTrackingSamples, read: readPracticeRoadTracking },
+  practiceEdi: { sample: practiceEdiSample, read: readPracticeEdi },
+  tally: { read: readTallyXml, write: writeTallyXml },
   truth: LIVE_WORLD,
   duty: sampleDutyTable,
   tariff: logTariff,
@@ -150,7 +166,7 @@ export const SOURCE_MAP: SourceRow[] = [
   { area: 'Orders', feeds: 'Orders, load planning', today: 'Manual entry, CSV, simulated orders', kind: 'manual', production: 'Client ERP / OMS (SAP, Oracle), EDI 850/940, client portal', seam: 'ORDER_CREATED events' },
   { area: 'Carrier tender responses', feeds: 'Tendering, scorecards', today: 'Simulated carrier replies; emails classified by Claude', kind: 'simulated', production: 'Carrier portals / APIs, EDI 990, email', seam: 'TENDER_RESPONSE events' },
   { area: 'Rates and FX', feeds: 'Tendering, freight audit', today: 'Sample rate cards and diesel prices seeded with the sandbox practice data, read from contracts or imported from a spreadsheet; FX entered by finance', kind: 'manual', production: 'Contract management, rate APIs, treasury FX feed', seam: 'RATECARD_PUBLISHED and FX_RATE_SET events' },
-  { area: 'Market rates', feeds: 'Freight spend, rate cards, container choice, freight audit, lane tenders', today: 'Figures and trend indices typed in or imported from a spreadsheet, each with its source and date; practice figures in the sandbox', kind: 'manual', production: 'A licensed rate feed (#400), the team\'s own prices (#405), rate requests to transporters (#406)', seam: 'kernel/sources.ts → sources.market (MarketProvider); MARKET_INDEX_ENTERED and MARKET_FIGURES_IMPORTED events' },
+  { area: 'Market rates', feeds: 'Freight spend, rate cards, container choice, freight audit, lane tenders', today: 'Figures and trend indices typed in or imported from a spreadsheet, each with its source and date; practice figures in the sandbox', kind: 'manual', production: 'A licensed rate feed (#400), the team\'s own prices (#405), rate requests to transporters (#406), the pooled index from teams that share prices (#507, MARKET_FIGURES_IMPORTED with provider pool, standalone only)', seam: 'kernel/sources.ts → sources.market (MarketProvider); MARKET_INDEX_ENTERED and MARKET_FIGURES_IMPORTED events' },
   { area: 'Carrier invoices', feeds: 'Freight audit, accruals', today: 'Simulated invoices, uploads read in the browser by rules (Intake → Read a document); live: EDI INVOIC, X12 210 and CSV invoices dropped in the team\'s inbox (scheduled worker)', kind: 'simulated', production: 'AP inbox, e-invoicing (IRN / Peppol), EDI 210', seam: 'INVOICE_RECEIVED events' },
   { area: 'Wider network traffic', feeds: 'Disruption radar, Globe, Twin', today: 'Simulated network panel (about 3,600 journeys)', kind: 'simulated', production: 'The full book of business across clients; AIS vessel positions; port and terminal feeds; community data', seam: 'kernel/sources.ts → sources.network (NetworkFeed)' },
   { area: 'World news', feeds: 'Not on screen yet (later: Disruption radar, daily briefing, carrier tone)', today: 'Live only: GDELT events and articles near the team\'s places and naming its carriers, read from GDELT\'s public BigQuery dataset by the scheduled worker once the owner sets GDELT_GCP_KEY (#440). Internal, never shown to clients', kind: 'connected', production: 'GDELT (free, in BigQuery within the free monthly allowance), later other news or risk feeds', seam: 'server/gdelt → NEWS_SIGNAL, NEWS_ATTENTION and NEWS_SCAN events; kernel/worldnews.ts' },
@@ -162,8 +178,8 @@ export const SOURCE_MAP: SourceRow[] = [
   { area: 'Item package sizes', feeds: 'Load plans, 3D loading, carton labels, container choice, network design', today: 'The product master (Network → Master data → Items), typed in or imported from a sheet; a guess by type of goods where an item has no size, marked as an assumption. Sandbox: the simulator\'s sample sizes too', kind: 'manual', production: 'The client\'s item master or WMS export', seam: 'kernel/product.ts: PRODUCT_SET, PRODUCTS_IMPORTED, PRODUCT_CATEGORY_SET; packOf in loading.ts' },
   { area: 'Diesel prices and tolls', feeds: 'Fuel clauses in freight audit, the should-cost estimate on rate cards and tenders', today: 'Typed in or imported from a sheet by an admin: one diesel price a week (and, for the estimate, a place\'s own price), tolls per lane and truck with the day they were checked. No feed: the official pages (PPAC, NHAI) state no terms for automated reuse', kind: 'manual', production: 'An official diesel or toll feed, only if its terms allow automated use', seam: 'kernel/sources.ts → sources.costInputs (DIESEL_PRICE_SET and TOLLS_SET events)' },
   { area: 'Truck speeds and city no-entry hours', feeds: 'Trip planning arrival times', today: 'Truck speeds by class of road, rest stops and the night rest set by an admin (defaults stated as assumptions); city no-entry hours typed in by the team with their source and the day checked (Orders → Trips); sample windows in the sandbox only', kind: 'manual', production: 'Measured speeds from GPS and delivered legs; the cities\' notices kept current by the team', seam: 'kernel/roadtime.ts: ROAD_TIMING_SET and NO_ENTRY_SET events' },
-  { area: 'Weather warnings', feeds: 'Disruption radar (warned ahead), lanes, Twin stress test', today: 'Typed in or imported from a sheet by the team (Radar → Weather warned ahead); practice warnings in the sandbox only', kind: 'manual', production: 'A forecast or warning feed run by the scheduled worker (IMD district warnings, Open-Meteo), switched on by the owner', seam: 'kernel/sources.ts → sources.weather (WeatherFeed, off); WEATHER_WARNING_SET events' },
-  { area: 'Shared data (outgoing)', feeds: 'Pooled benchmarks, marketplace, models, lessons (later, #546)', today: 'Nothing leaves the team. An admin can record consent per use and see the anonymised rows that would be shared (Sim & data → Data sharing)', kind: 'manual', production: 'The pooled data store, which receives only consented, anonymised rows from the live workspace', seam: 'kernel/sources.ts → sources.sharing (SharingSink, off); DATA_SHARING_SET events; handOff in kernel/datasharing.ts' },
+  { area: 'Weather warnings', feeds: 'Disruption radar (warned ahead), lanes, Twin stress test', today: 'Typed in or imported from a sheet by the team (Radar → Weather warned ahead); practice warnings in the sandbox only. Standalone: also forecast-derived warnings from Open-Meteo, fetched by the scheduled worker every 3 hours (#425) on its free plan, which is for non-commercial use only', kind: 'manual', production: 'Open-Meteo on a paid plan, or another forecast or warning feed (IMD district warnings), before any commercial use; an admin can switch the free source off or record commercial use, which stops it', seam: 'kernel/sources.ts → sources.weather (WeatherFeed, off); WEATHER_WARNING_SET events' },
+  { area: 'Shared data (outgoing)', feeds: 'Pooled benchmarks, marketplace, models, lessons (#546)', today: 'In the artifact nothing leaves the team: an admin records consent per use and sees the anonymised rows that would be shared (Sim & data → Data sharing). Signed in to the team database, a person sends the agreed rows from the live workspace to the pooled store, which reads consent from the team\u2019s log and shows pooled benchmarks only above 5 teams and 20 prices', kind: 'manual', production: 'The pooled data store (migration 20261222070000_pooled_store.sql), which receives only consented, anonymised rows from the live workspace', seam: 'kernel/sources.ts → sources.sharing (SharingSink, off); poolSink in kernel/pool.ts over Backend.pool; DATA_SHARING_SET events; handOff in kernel/datasharing.ts' },
   { area: 'AI', feeds: 'Extraction, drafting, Evolution, briefs', today: 'Claude through the artifact’s built-in connection (each viewer’s own usage)', kind: 'ai', production: 'Claude API from a backend, with keys, budgets and audit held server-side', seam: 'kernel/ai.ts → sampleJson() and friends' },
   { area: 'Storage', feeds: 'The event log', today: 'Artifact database (25,000-document cap) or this browser', kind: 'connected', production: 'An event store (Postgres or Kafka-backed) behind the same Backend interface', seam: 'kernel/store.ts → Backend' },
 ];
