@@ -268,8 +268,8 @@ function Invoices() {
       {!k.invoices.length ? (
         <Empty title="No carrier invoices yet">Simulate a batch of carrier invoices for delivered shipments (about a third come with the kinds of errors audit exists to catch), enter one by hand, or send an invoice Claude read from a PDF in Intake.</Empty>
       ) : (
-        <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
-          <ul className="scroll-y min-h-0 border-r border-line">
+        <div className="grid min-h-0 flex-1 max-lg:flex-none lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
+          <ul className="scroll-y min-h-0 border-line max-lg:max-h-[40dvh] lg:border-r">
             {list.map((i) => (
               <li key={i.id}>
                 <button onClick={() => setSel(i.id)} className={cx('w-full border-b border-line2 px-3 py-2 text-left', sel === i.id ? 'bg-sel' : 'hover:bg-hover')}>
@@ -287,7 +287,7 @@ function Invoices() {
             ))}
             {!list.length && <li className="px-3 py-6 text-muted">Nothing here.</li>}
           </ul>
-          <div className="min-h-0">{inv ? <InvoicePanel key={inv.id + inv.status} inv={inv} sodBlocked={sodBlocked(inv)} /> : null}</div>
+          <div className="min-h-0 max-lg:border-t max-lg:border-line">{inv ? <InvoicePanel key={inv.id + inv.status} inv={inv} sodBlocked={sodBlocked(inv)} /> : null}</div>
         </div>
       )}
       {entering && <EnterInvoice init={entering} onClose={() => setEntering(null)} />}
@@ -399,7 +399,7 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
         ))}
       </div>
       <div className="scroll-y scroll-x min-h-0 flex-1">
-        <table className="w-full min-w-[820px] text-[12.5px]">
+        <table className="w-full min-w-[600px] text-[12.5px]">
           <thead>
             <tr className="text-left text-[11.5px] text-muted">
               {['#', 'Charge', 'Reference', 'Billed', 'Payable', 'Difference', 'Check'].map((h) => (
