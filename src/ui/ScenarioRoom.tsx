@@ -26,7 +26,7 @@ import {
 } from '@/kernel/scenario';
 import { learnedDisruptionDelay, monthOf } from '@/kernel/learndisruption';
 import { LearnedDelayLine, useDisruptionHistory } from './LearnedDelay';
-import { Btn, cx } from './bits';
+import { Btn, cx, PageHead } from './bits';
 
 const RUNS = 400;
 const inr = (v: number) => (Math.abs(v) >= 1e7 ? `₹${(v / 1e7).toFixed(2)} crore` : Math.abs(v) >= 1e5 ? `₹${(v / 1e5).toFixed(1)} lakh` : `₹${Math.round(v).toLocaleString('en-IN')}`);
@@ -108,17 +108,23 @@ export function ScenarioRoom({ model, own }: { model: StepModel | null; own: Shi
     setForm({ ...form, kind, locs: fit, country: kind === 'road' ? form.country ?? 'IN' : form.country, hours: usesHours(kind) ? form.hours || (kind === 'canal' ? 288 : 60) : form.hours });
   };
 
-  if (!model) return <div className="px-4 py-6 text-[13px] text-muted">The twin needs at least 20 shipments in the log to learn from before it can run a scenario.</div>;
-  if (!liveN) return <div className="px-4 py-6 text-[13px] text-muted">Nothing in flight. A scenario runs against the shipments moving now.</div>;
+  if (!model) return <div className="px-5 py-6 text-[13px] text-muted">The twin needs at least 20 shipments in the log to learn from before it can run a scenario.</div>;
+  if (!liveN) return <div className="px-5 py-6 text-[13px] text-muted">Nothing in flight. A scenario runs against the shipments moving now.</div>;
 
   return (
     <div data-testid="scenario-room">
-      <div className="border-b border-line bg-amberbg px-4 py-2 text-[12.5px] text-amber">
-        Every figure here is simulated: the twin's {RUNS} futures of the {liveN} shipments in flight now{k.canSimulate ? ' (simulated shipments, in the sandbox)' : ''}, with and without the scenario, on the same random draws. Nothing here has happened, and nothing runs until you check the settings and press Run.
-      </div>
-      <section className="border-b border-line px-4 py-3">
-        <h2 className="text-[13px] font-semibold">Scenario room</h2>
-        <p className="mt-0.5 text-[12.5px] text-muted">Describe a disruption in your own words. It is turned into settings you can check and correct before anything runs.</p>
+      <PageHead
+        title="Scenario room"
+        sub={
+          <>
+            <div>Describe a disruption in your own words. It is turned into settings you can check and correct before anything runs.</div>
+            <div className="max-w-[90ch] text-small text-amber">
+              Every figure here is simulated: the twin’s {RUNS} futures of the {liveN} shipments in flight now{k.canSimulate ? ' (simulated shipments, in the sandbox)' : ''}, with and without the scenario, on the same random draws. Nothing here has happened.
+            </div>
+          </>
+        }
+      />
+      <section className="border-b border-line px-5 py-3">
         <form
           className="mt-2 flex flex-wrap items-start gap-2"
           onSubmit={(e) => {
@@ -142,7 +148,7 @@ export function ScenarioRoom({ model, own }: { model: StepModel | null; own: Shi
       </section>
 
       {reading && form && (
-        <section className="border-b border-line px-4 py-3" aria-label="Scenario settings">
+        <section className="border-b border-line px-5 py-3" aria-label="Scenario settings">
           <h3 className="text-[12.5px] font-semibold">Check the settings</h3>
           <p className="text-[12px] text-muted" data-testid="scenario-read-by">
             {reading.by === 'claude' ? 'Read by Claude, checked against the places and carriers the OS knows.' : reading.why}
@@ -288,7 +294,7 @@ export function ScenarioRoom({ model, own }: { model: StepModel | null; own: Shi
 
       {run && <Result run={run} name={name} setName={setName} onSave={save} saved={!!saved} />}
 
-      <section className="px-4 py-3" aria-label="Saved scenarios">
+      <section className="px-5 py-3" aria-label="Saved scenarios">
         <h3 className="text-[12.5px] font-semibold">Saved scenarios</h3>
         {history.length === 0 ? (
           <p className="text-[12.5px] text-muted">None saved yet. Run a scenario and save it to compare it with others.</p>
@@ -352,7 +358,7 @@ function Result({ run, name, setName, onSave, saved }: { run: { settings: Scenar
   const head = 'border-b border-line px-2 py-1 text-[11.5px] font-medium text-muted';
   const cell = 'border-b border-line2 px-2 py-1';
   return (
-    <section className="border-b border-line bg-panel px-4 py-3" data-testid="scenario-result" aria-label="Scenario result">
+    <section className="border-b border-line bg-panel px-5 py-3" data-testid="scenario-result" aria-label="Scenario result">
       <h3 className="text-[15px] font-semibold">{describe(run.settings)}</h3>
       <p className="mt-1 max-w-[110ch] text-[13.5px] leading-[1.5]" data-testid="scenario-summary">
         {s.hit === 0

@@ -162,13 +162,13 @@ export function Twin() {
     <div className="scroll-y h-full">
       {tabs}
       {/* headline */}
-      <div className="border-b border-line bg-panel px-4 py-4">
+      <div className="border-b border-line bg-panel px-5 py-4">
         <div className="text-[12px] text-muted">
           Digital twin · {res ? `${res.n} simulated futures of ${res.ships.length} shipments in ${res.ms} ms` : model ? 'ready' : 'learning from the event log…'}
           {model && ` · learned from ${model.observations.toLocaleString('en-IN')} reported milestones`}
         </div>
         {!liveN ? (
-          <h1 className="mt-1 text-[20px] font-semibold leading-snug">
+          <h1 className="mt-1 text-page font-semibold">
             Nothing in flight to simulate.{' '}
             <button className="text-ai underline" onClick={() => ui.go('data')}>
               Generate shipments
@@ -176,9 +176,9 @@ export function Twin() {
             first.
           </h1>
         ) : !res ? (
-          <h1 className="mt-1 text-[20px] font-semibold leading-snug">{model ? 'Simulating the next few weeks…' : 'Waiting for the network picture…'}</h1>
+          <h1 className="mt-1 text-page font-semibold">{model ? 'Simulating the next few weeks…' : 'Waiting for the network picture…'}</h1>
         ) : sc ? (
-          <h1 className="mt-1 max-w-[80ch] text-[20px] font-semibold leading-snug">
+          <h1 className="mt-1 max-w-[80ch] text-page font-semibold">
             A {sc.kind.toLowerCase().replace('typhoon / storm', 'storm')} at {LOC[sc.loc]?.name}, {day(sc.start)} to {day(sc.end)},{' '}
             {dLate < 0.3 ? (
               <>would barely touch your freight: {hitN ? `${hitN} shipments pass through it, with slack to spare` : 'none of your shipments pass through it while it lasts'}.</>
@@ -190,14 +190,14 @@ export function Twin() {
             )}
           </h1>
         ) : (
-          <h1 className="mt-1 max-w-[80ch] text-[20px] font-semibold leading-snug">
+          <h1 className="mt-1 max-w-[80ch] text-page font-semibold">
             As things stand, about {res.expBase.toFixed(0)} of {res.ships.length} shipments in flight will be delivered late (somewhere between {q(res.lateBase, 0.1)} and {q(res.lateBase, 0.9)}), with about {inr(res.costBase)} of exposure.
           </h1>
         )}
       </div>
 
       {/* scenario builder */}
-      <div className="space-y-2 border-b border-line bg-bg px-4 py-3">
+      <div className="space-y-2 border-b border-line bg-bg px-5 py-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-[13px] font-semibold">What if</span>
           <select
@@ -338,7 +338,7 @@ function Futures({ res }: { res: TwinResult }) {
   const [hv, setHv] = useState<number | null>(null);
   useEffect(() => {
     if (!ref.current) return;
-    const ro = new ResizeObserver(() => ref.current && setW(Math.max(300, ref.current.clientWidth)));
+    const ro = new ResizeObserver(() => ref.current && setW(Math.max(200, ref.current.clientWidth)));
     ro.observe(ref.current);
     return () => ro.disconnect();
   }, []);
@@ -564,7 +564,7 @@ function Check() {
     }
   };
   return (
-    <div className="border-t border-line bg-panel px-4 py-3">
+    <div className="border-t border-line bg-panel px-5 py-3">
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
           <div className="text-[13px] font-semibold">Is the twin any good? Score it against what happened</div>
