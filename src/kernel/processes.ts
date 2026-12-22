@@ -36,6 +36,8 @@ export interface ProcessDef {
   /** the issue that built it, or will */
   issue?: number;
   what: string;
+  /** the same in one short line, for the hub's list (about 60 characters) */
+  short?: string;
   /** the framework it follows */
   framework: string;
   /** why that framework, in plain words */
@@ -55,6 +57,7 @@ export const PROCESSES: ProcessDef[] = [
   {
     id: 'control-tower',
     title: 'Control tower',
+    short: 'Watch every shipment and act on the few that drift.',
     status: 'live',
     what: 'Watches every shipment in flight, raises an exception when one drifts from plan, and sees each one through to a decision and a client update, worst first.',
     framework: 'Management by exception with SLA clocks',
@@ -72,6 +75,7 @@ export const PROCESSES: ProcessDef[] = [
   {
     id: 'order-to-delivery',
     title: 'Order to delivery',
+    short: 'From a client’s order to proof of delivery.',
     status: 'live',
     what: 'A client’s order becomes a planned load, is tendered to a carrier, booked, moved and delivered with proof.',
     framework: 'Plan, tender, book, execute, prove (the transport management cycle)',
@@ -91,6 +95,7 @@ export const PROCESSES: ProcessDef[] = [
   {
     id: 'freight-audit',
     title: 'Freight audit and recoveries',
+    short: 'Check every carrier bill and get back what was overcharged.',
     status: 'live',
     what: 'Every carrier invoice is checked line by line against the contract and the milestones; what was overbilled is disputed, and money owed back is chased until it is realised.',
     framework: 'Three-way match, then a recovery ledger with gainshare',
@@ -108,6 +113,7 @@ export const PROCESSES: ProcessDef[] = [
   {
     id: 'procure-to-pay',
     title: 'Procure to pay',
+    short: 'Agree a rate, check the bill, pay it.',
     status: 'live',
     what: 'Buying freight from carriers and paying them: rate cards and tenders, audited invoices, payment runs with tax withheld, and the files for the accounts.',
     framework: 'Procure to pay (P2P)',
@@ -125,6 +131,7 @@ export const PROCESSES: ProcessDef[] = [
   {
     id: 'order-to-cash',
     title: 'Order to cash',
+    short: 'Quote, deliver, bill and collect.',
     status: 'live',
     what: 'From a client’s price request to cash received: quotes, delivery, the client invoice with tax, credit notes and collection.',
     framework: 'Order to cash (O2C)',
@@ -142,6 +149,7 @@ export const PROCESSES: ProcessDef[] = [
   {
     id: 'ibp',
     title: 'Integrated business planning (IBP)',
+    short: 'One monthly plan the whole business agrees.',
     status: 'live',
     issue: 711,
     what: 'One monthly plan the whole business agrees: demand, then supply, stock, the decisions and the plan in money. Every stage is in the app: demand, supply, stock targets, the monthly cycle with its sign-off, the plan in money against budget, and the long horizon 24 to 36 months out.',
@@ -166,6 +174,7 @@ export const PROCESSES: ProcessDef[] = [
   {
     id: 'replan',
     title: 'Continuous re-planning',
+    short: 'Approved trips, checked again when the facts change.',
     status: 'live',
     what: 'Trips already approved are checked again whenever the facts change (an order moves, weather slows a road), and a better plan is proposed for a person to approve.',
     framework: 'Rolling re-planning with thresholds and human approval',
@@ -182,6 +191,7 @@ export const PROCESSES: ProcessDef[] = [
   {
     id: 'cost-to-serve',
     title: 'Cost-to-serve',
+    short: 'What each client, lane and service level earns.',
     status: 'live',
     issue: 721,
     what: 'What each client, lane, order profile and service level earns: measured contribution, with handling, storage, exceptions and admin time estimated apart.',
@@ -200,6 +210,7 @@ export const PROCESSES: ProcessDef[] = [
   {
     id: 'soe',
     title: 'Sales and operations execution (S&OE)',
+    short: 'The week ahead, held against the monthly plan.',
     status: 'live',
     issue: 719,
     what: 'The weekly bridge from the IBP plan to the day: plan against actual by client, lane and site, the gaps that matter, short-term actions with owners, and what goes back into the next monthly cycle.',
@@ -218,6 +229,7 @@ export const PROCESSES: ProcessDef[] = [
   {
     id: 'client-lifecycle',
     title: 'Client lifecycle and governance',
+    short: 'A client from proposal to renewal or exit.',
     status: 'live',
     issue: 720,
     what: 'A client from solution design through proposal, contract, implementation and hypercare to running, quarterly reviews, change requests and renewal or exit.',
@@ -236,6 +248,7 @@ export const PROCESSES: ProcessDef[] = [
   {
     id: 'contracts',
     title: 'Contract lifecycle management',
+    short: 'Every contract, its dates and what each side owes.',
     status: 'live',
     issue: 722,
     what: 'Client, carrier and warehouse contracts in one register, with renewal and notice dates, obligations on both sides, and missed value flagged.',
@@ -254,6 +267,7 @@ export const PROCESSES: ProcessDef[] = [
   {
     id: 'risk',
     title: 'Risk and resilience',
+    short: 'What could go wrong, and the plan for when it does.',
     status: 'live',
     issue: 723,
     what: 'A risk register across suppliers, lanes, carriers, sites and IT, continuity playbooks per scenario, and stress tests of time to recover against time to survive.',
@@ -272,6 +286,7 @@ export const PROCESSES: ProcessDef[] = [
   {
     id: 'quality',
     title: 'Quality and continuous improvement',
+    short: 'Fix the cause, then check it stayed fixed.',
     status: 'live',
     issue: 724,
     what: 'Non-conformances from exceptions, claims, audits and complaints; root cause; corrective and preventive actions with owners; and a later check that the problem did not come back.',
@@ -290,6 +305,7 @@ export const PROCESSES: ProcessDef[] = [
   {
     id: 'spend',
     title: 'Spend and category management',
+    short: 'Where freight money goes, and a strategy for each category.',
     status: 'live',
     issue: 725,
     what: 'Freight spend by category, carrier, lane and client; categories on a Kraljic matrix with a strategy each; a sourcing calendar; and savings negotiated against realised.',
@@ -308,6 +324,7 @@ export const PROCESSES: ProcessDef[] = [
   {
     id: 'decarbonisation',
     title: 'Decarbonisation programme',
+    short: 'A carbon target and the steps that reach it.',
     status: 'live',
     issue: 726,
     what: 'Science-based targets with a base year and pathway, levers on a cost curve, and progress against the pathway, measured and estimated kept apart.',
@@ -325,6 +342,7 @@ export const PROCESSES: ProcessDef[] = [
   {
     id: 'master-data',
     title: 'Master data governance',
+    short: 'Owners, approvals and checks for shared records.',
     status: 'live',
     issue: 727,
     what: 'An owner per master domain (places, parties, items, rates, contracts), approvals for changes, duplicate detection and a quality score with its failing rules.',
