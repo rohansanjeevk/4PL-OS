@@ -6,10 +6,11 @@ import { SensorKeys } from './SensorKeys';
 import { TeamPeople } from './TeamPeople';
 import { TeamPlan } from './TeamPlan';
 import { ClientWebhooks } from './ClientWebhooks';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { HistoryIntegrity } from './Integrity';
 import { useKernel } from '@/kernel/kernel';
-import { Btn, cx, ModeIcon } from './bits';
+import { Btn, cx, Intro, ModeIcon, PageHead } from './bits';
+import { JumpList } from './JumpList';
 import { PARTIES, MILESTONE_LABEL, STD_CODE } from '@/kernel/ref';
 import { PROFILES } from '@/kernel/sim';
 import { RULES } from '@/kernel/rules';
@@ -23,8 +24,20 @@ import { DataSharing, Later, SecurityPrivacy } from './screens';
 
 const CAP = 25_000;
 
+const SECTIONS = [
+  ['sd-sim', 'Simulator'],
+  ['sd-history', 'History and storage'],
+  ['sd-rules', 'Rules and limits'],
+  ['sd-team', 'Team and connections'],
+  ['sd-reference', 'Carriers and standards'],
+  ['sd-sharing', 'Data sharing'],
+  ['sd-security', 'Security and privacy'],
+  ['sd-sources', 'What feeds the OS'],
+] as const;
+
 export function SimData() {
   const k = useKernel();
+  const box = useRef<HTMLDivElement>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [gen, setGen] = useState<number | null>(null);
@@ -46,16 +59,24 @@ export function SimData() {
     }
   };
 
-  const h2 = 'text-[14px] font-semibold';
+  const h2 = 'text-section font-semibold';
   return (
-    <div className="scroll-y h-full">
-      <div className="grid gap-px bg-line lg:grid-cols-2">
+    <div className="flex h-full flex-col">
+      <PageHead
+        eyebrow="Sim and data"
+        title={`${k.list.length.toLocaleString('en-IN')} shipments from ${k.events.length.toLocaleString('en-IN')} events`}
+        sub={(k.canSimulate ? 'Simulated shipments. ' : '') + (k.mode === 'shared' ? 'Kept in the shared artifact database, for everyone with access.' : 'Kept in this browser only.')}
+      />
+      <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
+      <JumpList name="Sections" sections={SECTIONS} box={box} />
+      <div ref={box} className="scroll-y min-h-0 min-w-0 flex-1">
+      <div id="sd-sim" className="grid gap-px bg-line lg:grid-cols-2">
         <section className="space-y-3 bg-bg p-5">
           <h2 className={h2}>Simulator</h2>
           {!k.canSimulate && <p className="max-w-[62ch] rounded-[4px] bg-okbg px-3 py-2 text-ok">The simulator is off in the live workspace. Nothing here creates or moves live shipments. Switch to Sandbox at the top right to use it.</p>}
-          <p className="max-w-[62ch] text-muted">
-            Each simulated shipment's future is a pure function of its plan and seed. Any open copy of the OS computes which milestones are now due and writes them with fixed ids, so two people with the page open never create duplicates. Delays, customs holds, missed connections, breakdowns and unreported milestones are built in.
-          </p>
+          <Intro className="text-muted" more="Each simulated shipment's future is a pure function of its plan and seed. Any open copy of the OS computes which milestones are now due and writes them with fixed ids, so two people with the page open never create duplicates.">
+            Made-up shipments that move by themselves, with delays, customs holds, missed connections, breakdowns and unreported milestones built in.
+          </Intro>
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={k.autoSim && k.canSimulate} disabled={!k.canSimulate} onChange={(e) => k.setAutoSim(e.target.checked)} className="h-4 w-4 accent-[var(--ink)]" />
@@ -121,6 +142,9 @@ export function SimData() {
             </span>
           </div>
           {msg && <div className="text-[12.5px]">{msg}</div>}
+        </section>
+        <section className="bg-bg p-5">
+          <h2 className={h2}>Simulated lanes</h2>
           <table className="w-full text-[12.5px]">
             <thead>
               <tr className="text-left text-[11.5px] text-muted">
@@ -146,7 +170,9 @@ export function SimData() {
             </tbody>
           </table>
         </section>
+      </div>
 
+      <div id="sd-history" className="grid gap-px border-t border-line bg-line lg:grid-cols-2">
         <HistoryIntegrity />
         <section className="space-y-3 bg-bg p-5">
           <h2 className={h2}>Store</h2>
@@ -163,16 +189,16 @@ export function SimData() {
           <div className="h-2 overflow-hidden rounded-[2px] bg-line2" aria-hidden>
             <div className={cx('h-full', docCount / CAP > 0.8 ? 'bg-red' : 'bg-ink/70')} style={{ width: `${Math.min(100, (docCount / CAP) * 100)}%` }} />
           </div>
-          <p className="max-w-[62ch] text-muted">
-            The store caps an artifact at 25,000 documents. Compaction folds each finished shipment (delivered over 3 days ago, POD in, nothing open) into a single archive document and deletes its event documents. Archived shipments leave the live views but still count in Analytics. Only an admin compacts.
-          </p>
+          <Intro className="text-muted" more="Compaction folds each finished shipment (delivered over 3 days ago, POD in, nothing open) into a single archive document and deletes its event documents. Archived shipments leave the live views but still count in Analytics.">
+            The store caps an artifact at 25,000 documents; compacting makes room. Only an admin compacts.
+          </Intro>
           <Btn kind="line" disabled={busy || !k.canWrite || !k.isAdmin || !finished} onClick={() => run(async () => `${await k.compact()} shipments archived.`)}>
             Compact {finished} finished shipment{finished === 1 ? '' : 's'}
           </Btn>
         </section>
       </div>
 
-      <div className="grid gap-px border-t border-line bg-line lg:grid-cols-2">
+      <div id="sd-rules" className="grid gap-px border-t border-line bg-line lg:grid-cols-2">
         <section className="bg-bg p-5">
           <h2 className={h2}>Exception rules</h2>
           <table className="mt-2 w-full text-[12.5px]">
@@ -187,8 +213,14 @@ export function SimData() {
             </tbody>
           </table>
           <SlaEditor />
+        </section>
+        <section className="bg-bg p-5 [&>*:first-child>*:first-child]:mt-0">
           <SensorLimitsEditor />
           <LatenessEditor />
+        </section>
+      </div>
+      <div id="sd-team" className="border-t border-line bg-bg">
+        <section className="gap-10 px-5 pb-5 xl:columns-2 [&>*]:!mt-0 [&>*]:break-inside-avoid [&>*]:pt-5">
           <RolePanel />
           <TeamPeople />
           <TeamPlan />
@@ -198,6 +230,8 @@ export function SimData() {
           <Connectors />
           <SensorKeys />
         </section>
+      </div>
+      <div id="sd-reference" className="grid gap-px border-t border-line bg-line lg:grid-cols-2">
         <section className="bg-bg p-5">
           <h2 className={h2}>Carriers and their data feeds</h2>
           <table className="mt-2 w-full text-[12.5px]">
@@ -214,7 +248,9 @@ export function SimData() {
               ))}
             </tbody>
           </table>
-          <h2 className={cx(h2, 'mt-5')}>Milestones mapped to standards</h2>
+          </section>
+        <section className="bg-bg p-5">
+          <h2 className={h2}>Milestones mapped to standards</h2>
           <table className="mt-2 w-full text-[12.5px]">
             <thead>
               <tr className="text-left text-[11.5px] text-muted">
@@ -236,13 +272,17 @@ export function SimData() {
         </section>
       </div>
 
-      <Later>
-        <DataSharing />
-      </Later>
-      <Later>
-        <SecurityPrivacy />
-      </Later>
-      <section className="border-t border-line bg-bg p-5">
+      <div id="sd-sharing">
+        <Later>
+          <DataSharing />
+        </Later>
+      </div>
+      <div id="sd-security">
+        <Later>
+          <SecurityPrivacy />
+        </Later>
+      </div>
+      <section id="sd-sources" className="border-t border-line bg-bg p-5">
         <h2 className={h2}>Data sources: what feeds the OS today, and what replaces it in production</h2>
         <p className="mt-1 max-w-[90ch] text-[12.5px] text-muted">Every input arrives through a named seam in the code. Going to production means swapping the provider behind a seam; the apps on top do not change.</p>
         <div className="scroll-x mt-2">
@@ -276,6 +316,8 @@ export function SimData() {
           </table>
         </div>
       </section>
+      </div>
+      </div>
     </div>
   );
 }
