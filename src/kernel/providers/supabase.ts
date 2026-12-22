@@ -212,6 +212,14 @@ export async function revokeTrackingLink(sb: SupabaseClient, id: string): Promis
 /** The page a tracking link opens, next to the app. */
 export const trackingLinkFor = (token: string) => trackingLinkUrl(location.origin + location.pathname.replace(/[^/]*$/, ''), token);
 
+/** A portal user comments on a period of its own shared forecast (#1043): the database function forces the client to
+ *  their own and accepts only a series and period of their latest shared draft. A planner then accepts or declines it. */
+export async function proposePortalForecast(sb: SupabaseClient, teamId: string, proposal: { proposalId: string; cycle: string; grain: string; key: string; period: string; qty: number; comment: string }): Promise<string> {
+  const { data, error } = await sb.rpc('propose_portal_forecast', { team: teamId, proposal });
+  if (error) throw new Error(error.message);
+  return String(data ?? '');
+}
+
 /** A portal user accepts or declines the latest version of a quote; an acceptance also creates the order (#188). */
 export async function answerPortalQuote(sb: SupabaseClient, teamId: string, quoteId: string, version: number, answer: 'accepted' | 'declined', reason?: string): Promise<string> {
   const { data, error } = await sb.rpc('answer_portal_quote', { team: teamId, quote: quoteId, version, answer, reason: reason?.trim() || null });
