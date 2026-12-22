@@ -1,4 +1,4 @@
-## The Processes hub, easier to read (#826, part 3)
+## The Processes hub, easier to read (#893, part of #826)
 
 - **One row per process**, not a card full of text: its name, one short line, its health, and its stages drawn as a line with a mark for each (done, look here first, holds work, empty). The number in each stage leads its unit.
 - **Overdue and waiting are signs with a count**, with a key at the top; the words are read out and shown on hover.
