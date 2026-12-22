@@ -61,7 +61,7 @@ ok('practice 214 becomes a simulated sandbox milestone on the matching road ship
 ok('practice IFTSTA becomes a simulated sandbox milestone on the matching ocean shipment', practiceOcean.status === 'ok' && practiceOcean.events.length === 1 && practiceOcean.events[0].shipmentId === ocean.id && practiceOcean.events[0].source === 'sim' && inWorkspace(practiceOcean.events[0], 'sandbox') && !inWorkspace(practiceOcean.events[0], 'live'));
 const roadProjection = project([...road.events.map(({ ws: _ws, ...e }) => e as KernelEvent), ...practiceRoad.events], now).get(road.id);
 const oceanProjection = project([...ocean.events.map(({ ws: _ws, ...e }) => e as KernelEvent), ...practiceOcean.events], now).get(ocean.id);
-ok('both practice events project onto their matching shipment milestones', roadProjection?.legs.find((l) => l.seq === rLeg.seq)?.milestones.some((m) => m.code === 'PICKED_UP' && m.act != null) && oceanProjection?.legs.find((l) => l.seq === oLeg.seq)?.milestones.some((m) => m.code === 'LOADED' && m.act != null));
+ok('both practice events project onto their matching shipment milestones', !!roadProjection?.legs.find((l) => l.seq === rLeg.seq)?.milestones.some((m) => m.code === 'PICKED_UP' && m.act != null) && !!oceanProjection?.legs.find((l) => l.seq === oLeg.seq)?.milestones.some((m) => m.code === 'LOADED' && m.act != null));
 ok('replayed practice status keeps its deterministic event id', sources.practiceEdi.read('sandbox', sampleRoad.name, sampleRoad.text.replace('INNSA', picked.locationId), ships, now).events[0]?.id === practiceRoad.events[0]?.id);
 let rejectedLive = 0;
 try { sources.practiceEdi.sample('live', 'x12-214'); } catch { rejectedLive++; }
