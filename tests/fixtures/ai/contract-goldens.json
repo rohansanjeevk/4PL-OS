@@ -1,0 +1,12 @@
+{
+  "carrier": {
+    "facts": "Base rate USD 1,180 per 20GP.",
+    "good": {"terms":[{"kind":"base","evidence":"Base rate USD 1,180 per 20GP","equipment":"20GP","amount":1180,"ccy":"USD"}]},
+    "bad": {"terms":[{"kind":"base","evidence":"Base rate USD 1,180 per 20GP","equipment":"20GP","amount":1050,"ccy":"USD"}]}
+  },
+  "client": {
+    "facts": "The Service Provider shall deliver at least 95% of shipments on time in each calendar quarter.",
+    "good": {"terms":[{"key":"onTimeTarget","value":95,"evidence":"The Service Provider shall deliver at least 95% of shipments on time in each calendar quarter."}]},
+    "bad": {"terms":[{"key":"onTimeTarget","value":99,"evidence":"The Service Provider shall deliver at least 95% of shipments on time in each calendar quarter."}]}
+  }
+}

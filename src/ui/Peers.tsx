@@ -6,7 +6,7 @@ import type { ShipmentState } from '@/kernel/types';
 import { CLIENT, LOC, PARTY } from '@/kernel/ref';
 import { MEASURE, OTHER_DEFINITIONS, buildRows } from '@/kernel/metrics';
 import { RANKABLE, rank, type PeerKind, type Ranking } from '@/kernel/peers';
-import { cx, Empty } from './bits';
+import { cx, Empty, PageHead } from './bits';
 import { Def } from './Explore';
 
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -39,16 +39,18 @@ export function PeersView({ f, ships }: { f: Filter; ships: Map<string, Shipment
   }, [list]);
   const carriers = [...new Set(all.map((r) => r.key))].sort((a, b) => name('carrier', a).localeCompare(name('carrier', b)));
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="Peers">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-[14px] font-semibold">
-          Rankings among peers
-          <Def name={OTHER_DEFINITIONS.peerRank.name} text={OTHER_DEFINITIONS.peerRank.definition} />
-        </h2>
-        {k.workspace === 'sandbox' && <span className="text-[12px] text-amber">Practice data: the shipments are simulated.</span>}
-      </div>
-      <p className="mt-1 max-w-[980px] text-muted">Where each lane, carrier and client stands against like-for-like peers: 100 is the best of its group and 0 the worst. The bar shows the range the percentile could fall in; few shipments give a wide one.</p>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+    <div className="scroll-y h-full text-body" aria-label="Peers">
+      <PageHead
+        title={<>Rankings among peers <Def name={OTHER_DEFINITIONS.peerRank.name} text={OTHER_DEFINITIONS.peerRank.definition} /></>}
+        sub={
+          <>
+            <div className="max-w-[90ch]">Where each lane, carrier and client stands against like-for-like peers: 100 is the best of its group and 0 the worst. The bar shows the range the percentile could fall in; few shipments give a wide one.</div>
+            {k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: the shipments are simulated.</div>}
+          </>
+        }
+      />
+      <div className="px-5 py-4">
+      <div className="flex flex-wrap items-center gap-2">
         <select className={input} value={measure} onChange={(e) => setMeasure(e.target.value)} aria-label="Measure">
           {RANKABLE.filter((id) => measureShown(k.teamKind, id)).map((id) => (
             <option key={id} value={id}>
@@ -124,6 +126,7 @@ export function PeersView({ f, ships }: { f: Filter; ships: Map<string, Shipment
           </div>
         ))
       )}
+      </div>
     </div>
   );
 }

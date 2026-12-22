@@ -12,7 +12,7 @@ import { MEASURE, buildRows } from '@/kernel/metrics';
 import { projectReported } from '@/kernel/sheets';
 import { COMPARE_MEASURES, THIN_N, compareProviders, type ProviderCell } from '@/kernel/providercompare';
 import { MIN_PEERS } from '@/kernel/peers';
-import { Empty, Intro } from './bits';
+import { Empty, Intro, PageHead } from './bits';
 
 const place = (id: string) => LOC[id]?.name ?? id;
 const LANES_SHOWN = 12;
@@ -47,14 +47,19 @@ export function ProviderCompareView({ f, ships }: { f: Filter; ships: Map<string
   const [all, setAll] = useState(false);
   const shown = all ? lanes : lanes.slice(0, LANES_SHOWN);
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="Compare providers" data-testid="provider-compare">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-[14px] font-semibold">Compare providers</h2>
-        {k.workspace === 'sandbox' && <span className="text-[12px] text-amber">Practice data: the shipments are simulated.</span>}
-      </div>
-      <Intro className="mt-1 max-w-[980px] text-muted" more={<>The rank is the percentile among the providers on the lane (100 the best). A provider with fewer than {THIN_N} delivered shipments on a lane is shown but not ranked, and a lane needs {MIN_PEERS} ranked providers before any is ranked. Figures the providers report themselves sit in the last column and are never mixed into the measured ones.</>}>
-        Your providers on the same lane and mode, side by side, on figures measured from the log, each with its range and the shipments behind it. Emissions are estimates from indicative factors per mode.
-      </Intro>
+    <div className="scroll-y h-full text-body" aria-label="Compare providers" data-testid="provider-compare">
+      <PageHead
+        title="Compare providers"
+        sub={
+          <>
+            <Intro className="" more={<>The rank is the percentile among the providers on the lane (100 the best). A provider with fewer than {THIN_N} delivered shipments on a lane is shown but not ranked, and a lane needs {MIN_PEERS} ranked providers before any is ranked. Figures the providers report themselves sit in the last column and are never mixed into the measured ones.</>}>
+              Your providers on the same lane and mode, side by side, on measured figures, each with its range and the shipments behind it. Emissions are estimates from indicative factors per mode.
+            </Intro>
+            {k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: the shipments are simulated.</div>}
+          </>
+        }
+      />
+      <div className="px-5 py-4">
       {!lanes.length ? (
         <div className="mt-3">
           <Empty title="No lane with two providers yet">A lane appears here once two or more providers have delivered on it in the period chosen.</Empty>
@@ -111,6 +116,7 @@ export function ProviderCompareView({ f, ships }: { f: Filter; ships: Map<string
           {all ? `Show the busiest ${LANES_SHOWN} lanes` : `Show all ${lanes.length} lanes`}
         </button>
       )}
+      </div>
     </div>
   );
 }

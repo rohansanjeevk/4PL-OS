@@ -16,7 +16,7 @@ import { shown } from '@/kernel/teamkind';
 import { compute, onTime, type Analytics as A, type Filter } from '@/kernel/analytics';
 import { CLIENTS, CLIENT, LOC, PARTY, MODE_LABEL, MILESTONE_LABEL } from '@/kernel/ref';
 import { RULES, DERIVED_RULES } from '@/kernel/rules';
-import { Btn, cx, Empty, ModeIcon } from './bits';
+import { Btn, cx, Empty, ModeIcon, PageHead } from './bits';
 import { TabNav, usePathTabs } from './paths';
 import { day, dur, signedH } from './format';
 import { money } from '@/kernel/audit';
@@ -290,12 +290,14 @@ function Dashboard({ a, f, onExplain }: { a: A; f: Filter; onExplain: (measureId
       : `On-time delivery at ${pct(a.otif)}${worstLane && worstLane.p50 > 6 ? `, dragged down by ${worstLane.lane} (median ${signedH(worstLane.p50)})` : ''}`;
   return (
     <div className="scroll-y h-full">
-      <div className="border-b border-line bg-panel px-5 pb-3 pt-4">
-        <h1 className="text-[22px] font-semibold leading-tight tracking-tight">{headline}</h1>
-        <p className="mt-0.5 text-muted">
-          {day(f.from)} – {day(f.to)} · {f.client ? CLIENT[f.client]?.name : 'all clients'} · {f.mode ? MODE_LABEL[f.mode] : 'all modes'}. On time means within the mode’s grace of plan (ocean 24 h, air 6 h, road 4 h), or by the order’s required date when the shipment came from an order. In full is measured per order line, where the count received was recorded.
-        </p>
-      </div>
+      <PageHead
+        title={headline}
+        sub={
+          <div className="max-w-[90ch]">
+            {day(f.from)} – {day(f.to)} · {f.client ? CLIENT[f.client]?.name : 'all clients'} · {f.mode ? MODE_LABEL[f.mode] : 'all modes'}. On time means within the mode’s grace of plan (ocean 24 h, air 6 h, road 4 h), or by the order’s required date when the shipment came from an order. In full is measured per order line, where the count received was recorded.
+          </div>
+        }
+      />
       <div className="stat-row border-b border-line bg-panel max-xl:[--stat:240px]">
         <Tile label="On time" value={pct(a.otif)} sub={`${a.onTimeN} of ${a.delivered.length} delivered · likely range ${Math.round(otLo * 100)} to ${Math.round(otHi * 100)}%`} def={MEASURE.onTime} onExplain={() => onExplain('onTime')} />
         <Tile label="Median delivery vs plan" value={Number.isFinite(a.medianDelayH) ? signedH(a.medianDelayH) : '—'} sub="positive = late" def={MEASURE.delay} onExplain={() => onExplain('delay')} />

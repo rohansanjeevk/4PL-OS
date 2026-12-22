@@ -12,6 +12,7 @@ import type { ByClass } from '../roadtime';
 import { forecastAll } from '../demandfc';
 import { fitRisk } from './mlforest';
 import { fitVolume } from './mlets';
+import { fitUnusual } from './mliforest';
 import { runTwin, type Quant, type Scenario, type StepModel } from '../twin';
 import type { Incident } from '../radar';
 import type { ShipmentState } from '../types';
@@ -52,6 +53,8 @@ export const TASKS = {
   mlRisk: fitRisk,
   /** the ML bench's weekly volume forecast, with the same forecast made from past dates (#938) */
   mlVolume: fitVolume,
+  /** the ML bench's unusual rows (#939) */
+  mlUnusual: fitUnusual,
   /** road routes drawn on the maps (#705) */
   roadPaths,
   /** the staffed warehouse twin: a day, RUNS seeds */

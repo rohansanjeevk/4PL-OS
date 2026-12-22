@@ -6,7 +6,7 @@ import {
   RISK_SCOPES, RISK_SCOPE_LABEL, playbookErrors, practiceRisk, projectRisk, registerFlags, resilienceNodes,
   resilienceStress, riskBand, riskEntryErrors, riskScore, type Playbook, type RiskEntry, type RiskScope,
 } from '@/kernel/risk';
-import { Btn, cx, Empty } from './bits';
+import { Btn, cx, Empty, Intro, PageHead } from './bits';
 import { RiskCascade } from './RiskCascade';
 
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
@@ -64,17 +64,23 @@ export function RiskResilience() {
     setMsg('Practice register and the lose-a-port playbook added, marked simulated.');
   };
 
+  const openRisks = state.entries.filter((r) => r.status !== 'closed').length;
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="Risk and resilience">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-[14px] font-semibold">Risk and resilience</h2>
-        {k.workspace === 'sandbox' && <span className="text-[12px] text-amber">Practice data: risks, playbooks and shipments here are simulated.</span>}
-      </div>
-      <p className="mt-1 max-w-[980px] text-muted">
-        The register (suppliers, lanes, carriers, sites, IT) with likelihood, impact, owner and mitigation; continuity playbooks per scenario; and stress tests comparing time to recover (TTR) with time to survive (TTS) per node. TTR and TTS are assumptions and cover estimates, not measurements — the twin's stress test (Twin → Stress test) simulates the futures themselves.
-      </p>
+    <div className="scroll-y h-full text-body" aria-label="Risk and resilience">
+      <PageHead
+        title={openRisks ? `${openRisks} open risk${openRisks === 1 ? '' : 's'}${flags.byBand.extreme + flags.byBand.high ? `, ${flags.byBand.extreme + flags.byBand.high} high or extreme` : ''}` : 'No open risk on the register'}
+        sub={
+          <>
+            <Intro className="" more={"The register covers suppliers, lanes, carriers, sites and IT, each with its likelihood, impact, owner and mitigation. Stress tests compare TTR with TTS for each site; the twin’s stress test (Twin → Stress test) simulates the futures themselves."}>
+              What could stop the network, the playbook for each, and whether each site would last until it recovers. Time to recover (TTR) and time to survive (TTS) are assumptions and cover estimates, not measurements.
+            </Intro>
+            {k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: risks, playbooks and shipments here are simulated.</div>}
+          </>
+        }
+      />
+      <div className="px-5 pb-6 pt-1">
       <p className="mt-2" data-testid="risk-summary">
-        {state.entries.filter((r) => r.status !== 'closed').length} open risks ({flags.byBand.extreme} extreme, {flags.byBand.high} high), {flags.overdueReviews.length} reviews overdue, {flags.uncovered.length} high risks with no playbook. {atRisk.length} of {results.length} nodes run out before they recover in the stress test below.
+        {openRisks} open risk{openRisks === 1 ? '' : 's'} ({flags.byBand.extreme} extreme, {flags.byBand.high} high), {flags.overdueReviews.length} review{flags.overdueReviews.length === 1 ? '' : 's'} overdue, {flags.uncovered.length} high risk{flags.uncovered.length === 1 ? '' : 's'} with no playbook. {atRisk.length} of {results.length} nodes run out before they recover in the stress test below.
       </p>
       {k.canSimulate && !state.entries.some((r) => r.simulated) && (
         <div className="mt-2">
@@ -83,7 +89,7 @@ export function RiskResilience() {
       )}
       {msg && <p className="mt-2 text-muted">{msg}</p>}
 
-      <h3 className="mt-5 text-[13px] font-semibold">Risk register</h3>
+      <h2 className="mt-6 text-section font-semibold">Risk register</h2>
       {!state.entries.length ? (
         <Empty title="No risks on the register yet">Add the first below, or the practice set in the sandbox.</Empty>
       ) : (
@@ -125,7 +131,7 @@ export function RiskResilience() {
         <Btn kind="solid" disabled={!k.can('RISK_ENTRY_SET')} title={k.can('RISK_ENTRY_SET') ? undefined : 'Only an admin can change the risk register'} onClick={addEntry}>Add risk (admin)</Btn>
       </div>
 
-      <h3 className="mt-5 text-[13px] font-semibold">Continuity playbooks</h3>
+      <h2 className="mt-6 text-section font-semibold">Continuity playbooks</h2>
       {!state.playbooks.length ? (
         <p className="mt-1 text-muted">No playbooks yet. A playbook names its scenario, trigger, steps in order and owner.</p>
       ) : (
@@ -154,7 +160,7 @@ export function RiskResilience() {
         <Btn kind="solid" disabled={!k.canWrite} onClick={addPlaybook}>Add playbook</Btn>
       </div>
 
-      <h3 className="mt-5 text-[13px] font-semibold">Stress test: time to recover against time to survive</h3>
+      <h2 className="mt-6 text-section font-semibold">Stress test: time to recover against time to survive</h2>
       <p className="mt-1 max-w-[980px] text-muted">
         Lose each node in turn. TTR is the shock plus the ramp back to normal; TTS is counted stock cover where a site holds stock, otherwise the assumed cover below. A node where TTR exceeds TTS runs out before it recovers. Try the practice case: lose a port for two weeks (14 days).
       </p>
@@ -187,6 +193,7 @@ export function RiskResilience() {
       </table>
       {onlyAtRisk && !atRisk.length && <p className="mt-2 text-muted">Every node survives this shock on these assumptions. Lengthen the shock or shorten the assumed cover to find the breaking point.</p>}
       <RiskCascade results={results} ships={() => k.shipments.values()} shockDays={shockDays} recoveryDays={recoveryDays} nameOf={subjectName} />
+      </div>
     </div>
   );
 }

@@ -13,7 +13,7 @@ import { HISTORY_W } from '@/kernel/mforecast';
 import { buildDigest, digestByRules, digestFacts, DIGEST_ROLE_LABEL, type DigestRole, type DigestTab } from '@/kernel/digest';
 import { newNumbers } from '@/kernel/briefing';
 import { AiError, digestProse } from '@/kernel/ai';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro, PageHead } from './bits';
 
 const D = 864e5;
 const L = { carrier: (k: string) => PARTY[k]?.name ?? k, lane: (k: string) => k, client: (k: string) => CLIENT[k]?.short ?? k };
@@ -61,13 +61,20 @@ export function DigestsView({ ships, onOpen }: { ships: Map<string, ShipmentStat
   const prose = claude && claude.key === facts ? claude.text : digestByRules(d);
   const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="Digests">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-[14px] font-semibold">Weekly digests</h2>
-        {k.workspace === 'sandbox' && <span className="text-[12px] text-amber">Practice data: the shipments are simulated.</span>}
-      </div>
-      <p className="mt-1 max-w-[980px] text-muted">The digest each role gets every week, built by rules from what changed, targets at risk, data quality and the KPI tree. Every line opens the screen it comes from. Previewed here; sending it by email, Slack or Teams goes through the alert channels in the standalone app.</p>
-      <div className="mt-3 flex flex-wrap items-center gap-1">
+    <div className="scroll-y h-full text-body" aria-label="Digests">
+      <PageHead
+        title="Weekly digests"
+        sub={
+          <>
+            <Intro className="" more="It draws on what changed, targets at risk, data quality and the KPI tree. Sending it by email, Slack or Teams goes through the alert channels in the standalone app.">
+              The digest each role gets every week, built by rules. Every line opens the screen it comes from. Previewed here; nothing is sent from this page.
+            </Intro>
+            {k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: the shipments are simulated.</div>}
+          </>
+        }
+      />
+      <div className="px-5 py-4">
+      <div className="flex flex-wrap items-center gap-1">
         {(Object.keys(DIGEST_ROLE_LABEL) as DigestRole[]).map((r) => (
           <button key={r} disabled={viewer && r === 'leadership'} title={viewer && r === 'leadership' ? 'The leadership digest carries cost' : undefined} className={cx('rounded-[4px] px-2 py-1 disabled:opacity-40', eff === r ? 'bg-ink text-raise' : 'hover:bg-hover')} onClick={() => setRole(r)}>
             {DIGEST_ROLE_LABEL[r]}
@@ -76,11 +83,11 @@ export function DigestsView({ ships, onOpen }: { ships: Map<string, ShipmentStat
       </div>
       <article className="mt-3 max-w-[820px] rounded-[6px] border border-line bg-raise p-5" aria-label={`Digest for ${DIGEST_ROLE_LABEL[eff]}`}>
         <div className="text-[11.5px] text-muted">Week ending {day(now)} · for {DIGEST_ROLE_LABEL[eff].toLowerCase()}</div>
-        <h3 className="mt-1 text-[15px] font-semibold">Your week at the 4PL</h3>
+        <h2 className="mt-1 text-section font-semibold">Your week at the 4PL</h2>
         {d.sections.map((s) => (
           <section key={s.title} className="mt-4">
             <div className="flex items-baseline gap-2">
-              <h4 className="font-semibold">{s.title}</h4>
+              <h3 className="font-semibold">{s.title}</h3>
               <button className="text-[11.5px] text-ai hover:underline" onClick={() => onOpen(s.tab)}>
                 open
               </button>
@@ -103,7 +110,7 @@ export function DigestsView({ ships, onOpen }: { ships: Map<string, ShipmentStat
         ))}
         <div className="mt-5 border-t border-line pt-3">
           <div className="flex items-center gap-2">
-            <h4 className="font-semibold">As a message</h4>
+            <h3 className="font-semibold">As a message</h3>
             <span className="text-[11.5px] text-muted">{claude && claude.key === facts ? 'Worded by Claude, checked against the figures above' : 'Worded by rules'}</span>
             <Btn className="ml-auto" disabled={busy} onClick={write}>
               {busy ? 'Wording…' : 'Word it with Claude'}
@@ -115,6 +122,7 @@ export function DigestsView({ ships, onOpen }: { ships: Map<string, ShipmentStat
           </div>
         </div>
       </article>
+      </div>
     </div>
   );
 }
