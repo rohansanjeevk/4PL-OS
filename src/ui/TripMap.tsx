@@ -10,7 +10,7 @@ import { LOC } from '@/kernel/ref';
 import { CLASS_NAMES, type RoadRoute } from '@/kernel/roads';
 import { byClassText, routeLonLat, type LabelCandidate } from '@/kernel/maplabels';
 import { runTask } from '@/kernel/workers';
-import { MAP_MAX_ZOOM, baseStyle, cssColour, roadsLine, useMapExtras } from './mapkit';
+import { baseStyle, cssColour, mapMaxZoom, roadsLine, useMapExtras } from './mapkit';
 import { tripTrack } from '@/kernel/flows';
 
 // the trip played along its route (#833): deck.gl loads only when asked for
@@ -48,7 +48,7 @@ export default function TripMap({ stops, leaveAt, arrive, serviceMin = 0 }: { st
         attributionControl: { compact: true },
         dragRotate: false,
         pitchWithRotate: false,
-        maxZoom: MAP_MAX_ZOOM,
+        maxZoom: mapMaxZoom(),
       });
     } catch {
       setFailed(true);

@@ -96,7 +96,7 @@ const diff = (a: number, b: number, f: (v: number) => string) => (b === a ? 'sam
 function TripList({ trips, title, orders, current }: { trips: ProposedTrip[]; title: string; orders: Map<string, OrderState>; current?: boolean }) {
   const k = useKernel();
   return (
-    <div className="min-w-[320px] flex-1" aria-label={title}>
+    <div className="min-w-[min(320px,100%)] flex-1" aria-label={title}>
       <div className="font-medium">{title}</div>
       {trips.map((t, i) => (
         <div key={i} className="mt-1 rounded-[4px] border border-line2 px-2 py-1" data-testid="replan-trip">

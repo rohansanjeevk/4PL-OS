@@ -25,7 +25,7 @@ import { cx } from './bits';
 import { useUi } from './Shell';
 import { AHEAD_DAYS, REPLAY_DAYS, windowTracks } from '@/kernel/flows';
 import type { FlowPulse } from './FlowLayer';
-import { MAP_MAX_ZOOM, baseStyle, cssColour, roadsLine, useMapExtras } from './mapkit';
+import { baseStyle, cssColour, mapMaxZoom, roadsLine, useMapExtras } from './mapkit';
 
 // live flows (#833): deck.gl and the trails load only when switched on
 const FlowLayer = lazy(() => import('./FlowLayer'));
@@ -153,7 +153,7 @@ export function LaneMap() {
         dragRotate: false,
         pitchWithRotate: false,
         renderWorldCopies: true,
-        maxZoom: MAP_MAX_ZOOM,
+        maxZoom: mapMaxZoom(),
       });
     } catch {
       setState('failed');
@@ -360,7 +360,13 @@ export function LaneMap() {
         </span>
         <span className="ml-auto text-muted" data-testid="lanemap-note">
           {simulated ? 'Simulated: practice shipments' + (net.widerIncluded && sources.network.simulated ? ' and a simulated network panel' : '') + '. ' : ''}
-          Basemap: Natural Earth 1:{extras.scale.replace('m', '')} million, drawn from files in the app; no map service is contacted.
+          {extras.tiles.configured
+            ? extras.tiles.state === 'drawn'
+              ? `Basemap: street-level OpenStreetMap tiles for ${extras.tiles.market} from the team's tile bucket, over Natural Earth 1:${extras.scale.replace('m', '')} million.`
+              : extras.tiles.state === 'failed'
+                ? 'Basemap: Natural Earth, drawn from files in the app; the tile bucket could not be read, so no street detail.'
+                : `Basemap: Natural Earth 1:${extras.scale.replace('m', '')} million, drawn from files in the app; zoom in for street-level OpenStreetMap tiles.`
+            : `Basemap: Natural Earth 1:${extras.scale.replace('m', '')} million, drawn from files in the app; no map service is contacted.`}
         </span>
         <span className="basis-full text-[11.5px] text-muted" data-testid="lanemap-roads">
           {roadsLine(extras.roads)} {extras.roads.state === 'drawn' ? ROADS_NOTE : ''}
@@ -369,7 +375,7 @@ export function LaneMap() {
       <div className="flex min-h-0 flex-1 max-md:flex-col">
         <div className="relative min-w-0 flex-1 max-md:min-h-[45%]" ref={setBox}>
           {/* inline, because MapLibre's stylesheet sets .maplibregl-map to position: relative, which left the box 0 px tall (#366) */}
-          <div ref={host} style={{ position: 'absolute', inset: 0 }} data-testid="lane-map" data-state={state} data-zoom={extras.zoom} data-scale={extras.scale} data-roads={extras.roads.state} data-labels={extras.labelCount} />
+          <div ref={host} style={{ position: 'absolute', inset: 0 }} data-testid="lane-map" data-state={state} data-zoom={extras.zoom} data-scale={extras.scale} data-roads={extras.roads.state} data-tiles={extras.tiles.state} data-labels={extras.labelCount} />
           {state === 'failed' && (
             <div className="absolute inset-0 grid place-items-center bg-panel p-8 text-center text-muted">
               This browser could not start map graphics (WebGL). The lanes and sites are listed on the right; the Map tab shows a schematic.

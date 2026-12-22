@@ -95,6 +95,7 @@ export function CostServeView({ f }: { f: Filter }) {
           Activity times and rates: {tdabc.setByAdmin ? 'set by an admin, with sources below' : 'stated assumptions until an admin sets them below'}.
         </span>
       </div>
+      <div className="max-lg:overflow-x-auto">
       <table className="mt-2 w-full" aria-label="Cost to serve by group">
         <thead className="text-left text-[11.5px] text-muted">
           <tr className="border-b border-line">
@@ -136,6 +137,7 @@ export function CostServeView({ f }: { f: Filter }) {
           ))}
         </tbody>
       </table>
+      </div>
       <p className="mt-1 text-[12px] text-muted">
         Late penalties count only where a client’s penalty terms are set in Sim &amp; data → Cost of lateness; the flat fallback is not a penalty anyone agreed. Credit notes are per client invoice, so they appear by client only and are not in the contribution.
       </p>
@@ -143,6 +145,7 @@ export function CostServeView({ f }: { f: Filter }) {
       <p className="mt-1 max-w-[980px] text-muted">
         An order profile is its mode, size band and service level (penalty terms where a client agreed them). Revenue, freight and contribution per order are measured. Activity cost per order is estimated from time equations — base minutes plus minutes per piece, warehouse day, order line, exception or claim — and is never added to the measured columns.
       </p>
+      <div className="max-lg:overflow-x-auto">
       <table className="mt-2 w-full" aria-label="Cost per order by profile">
         <thead className="text-left text-[11.5px] text-muted">
           <tr className="border-b border-line">
@@ -171,6 +174,7 @@ export function CostServeView({ f }: { f: Filter }) {
           ))}
         </tbody>
       </table>
+      </div>
 
       <h3 className="mt-5 text-[13px] font-semibold">Whale curve: which clients carry the profit</h3>
       <p className="mt-1 max-w-[980px] text-muted" data-testid="whale-summary">
@@ -229,6 +233,7 @@ export function CostServeView({ f }: { f: Filter }) {
       </p>
 
       <h3 className="mt-5 text-[13px] font-semibold">Activity times and rates {tdabc.setByAdmin ? '(admin-set master data)' : '(assumptions)'}</h3>
+      <div className="max-lg:overflow-x-auto">
       <table className="mt-2 w-full max-w-[1080px]" aria-label="TDABC activity times and rates">
         <thead className="text-left text-[11.5px] text-muted">
           <tr className="border-b border-line">
@@ -273,6 +278,7 @@ export function CostServeView({ f }: { f: Filter }) {
           ))}
         </tbody>
       </table>
+      </div>
       <div className="mt-2 flex items-center gap-2">
         {!draftRates && (
           <Btn kind="line" disabled={!k.can('TDABC_RATES_SET')} title={k.can('TDABC_RATES_SET') ? undefined : 'Only an admin can set activity times and rates'} onClick={() => { setDraftRates(tdabc.rates.map((r) => ({ ...r }))); setRateMsg(''); }}>
@@ -300,6 +306,7 @@ export function CostServeView({ f }: { f: Filter }) {
       </div>
 
       <h3 className="mt-4 text-[13px] font-semibold">Shipments earning least</h3>
+      <div className="max-lg:overflow-x-auto">
       <table className="mt-1 w-full max-w-[1000px]" aria-label="Shipments earning least">
         <tbody>
           {worst.map((r) => (
@@ -320,6 +327,7 @@ export function CostServeView({ f }: { f: Filter }) {
           ))}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }
