@@ -208,7 +208,7 @@ function DocCard({ d, docs, shipmentId, canWrite }: { d: Doc; docs: Doc[]; shipm
     }
   };
   return (
-    <section className="rounded-[4px] border border-line">
+    <section id={`doc-${d.id}`} className="rounded-[4px] border border-line">
       <button className="flex w-full items-baseline gap-2 px-2.5 py-1.5 text-left hover:bg-hover" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
         <Chevron open={open} className="self-center" />
         <span className="text-[12.5px] font-medium">{DOC_LABEL[d.kind]}</span>
