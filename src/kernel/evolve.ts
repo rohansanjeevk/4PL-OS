@@ -20,7 +20,7 @@ export interface ModuleDef {
   author: 'system' | 'claude' | 'human' | 'search'; // search: the built-in search (evosearch.ts), no AI
   strategyVersion: number;
   rationale: string;
-  goal?: string; // views and mappers: what was asked for
+  goal?: string; // what was asked for: a view, a file, or the aim of a round (#841)
 }
 export interface Metrics {
   score: number; // the harness's single number
@@ -353,6 +353,12 @@ export function chooseFinal<T extends { deliveredAt: number }>(items: T[], kind:
   return { after: pick[0].deliveredAt, until: pick[pick.length - 1].deliveredAt, n: pick.length };
 }
 
+/** the final window a round on this bench uses: the open set, or the one the next round will reserve. Whatever looks at a
+ *  bench before that round must cut it the same way, or it sees deliveries that are held out later (#841). */
+export function nextFinal<T extends { deliveredAt: number }>(st: Pick<EvolveState, 'finalSets'>, kind: 'eta' | 'rule', bench: string, items: T[]): Pick<FinalSet, 'after' | 'until' | 'n'> | null {
+  return openFinal(st, kind, bench) ?? chooseFinal(items, kind, lastFinalUntil(st, kind, bench));
+}
+
 /** split a bench into the final set (if one is open) and everything else, which goes on to train / held-out */
 export function partition<T extends { deliveredAt: number }>(items: T[], fs?: Pick<FinalSet, 'after' | 'until'> | null): { pool: T[]; final: T[] } {
   if (!fs) return { pool: items, final: [] };
@@ -601,7 +607,7 @@ const IFACE = {
   rule: `function warn(f) -> null | { severity: 'low'|'medium'|'high'|'critical', title: string, detail: string }: an early warning that this shipment will deliver LATE (later than f.lateThresholdH past plan). Called at several points during each journey, all before planned delivery. Scored by F1: precision (warnings that came true) and recall (late shipments warned about at least once). Earlier warnings are better.`,
 };
 
-export function evolvePrompt(kind: 'eta' | 'rule', strategy: Strategy, incumbent: ModuleDef, metrics: Metrics, examples: unknown[], lineage: { title: string; score: number | string; outcome: string }[], k = 1, benchNote = '') {
+export function evolvePrompt(kind: 'eta' | 'rule', strategy: Strategy, incumbent: ModuleDef, metrics: Metrics, examples: unknown[], lineage: { title: string; score: number | string; outcome: string }[], k = 1, benchNote = '', aim = '') {
   return `You are the self-improvement engine of a 4PL logistics operating system. You are rewriting one of its own modules. Your code will run in a sandbox (no network, no DOM, no Date.now, no imports) and be tested by a frozen harness that replays real shipment history. You cannot change the harness.
 
 MODULE INTERFACE
@@ -615,7 +621,7 @@ ${incumbent.code}
 \`\`\`
 ${benchNote}
 Current score on the held-out test set: ${metrics.label} = ${metrics.score} (${Object.entries(metrics.detail).map(([k, v]) => `${k} ${v}`).join(', ')}).
-
+${aim}
 WHERE IT GOES WRONG (from the training half only; the test half is hidden)
 ${JSON.stringify(examples).slice(0, 14000)}
 
