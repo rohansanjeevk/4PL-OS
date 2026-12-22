@@ -46,6 +46,8 @@ export const Demo = on(() => import('./Demo'), 'Demo');
 export const Academy = on(() => import('./Academy'), 'Academy');
 // The Processes hub (#728): one card per end-to-end process, its stages with live status, and its Academy track
 export const Processes = on(() => import('./Processes'), 'Processes');
+// The control room (#835): the control tower as a wall display, opened from the Tower or the command palette
+export const ControlRoom = on(() => import('./ControlRoom'), 'ControlRoom');
 export const LessonBar = on(() => import('./LessonBar'), 'LessonBar');
 export const Ask = on(() => import('./Ask'), 'Ask');
 export const NewShipment = on(() => import('./NewShipment'), 'NewShipment');

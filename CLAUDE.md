@@ -227,7 +227,7 @@ got to in a comment.
 ## Known gaps (as of the first export)
 
 - The Evolution engine and the ops room have been exercised with stand-in model replies only, not live Claude.
-- Not tested with several simultaneous users on the shared store. Measured at 10,000 shipments (#100, STATUS).
+- Several simultaneous writers on the shared store are tested against a stand-in for it (#906), not the real one. Measured at 10,000 shipments (#100, STATUS).
 - Most scripts in `tests/logic` assert (they run under Vitest); the rest are diagnostics that print. The browser
   tests cover loading, every app, the guided demo and its story with actions taken, the process map and each
   screen built since; all of them assert (#76 and #905 ported the old print-only walk-throughs).

@@ -10,7 +10,7 @@ import type { Level } from '@/kernel/radar';
 import { sources } from '@/kernel/sources';
 import { Btn, cx } from './bits';
 import { openTab } from './paths';
-import { rel } from './format';
+import { day, rel } from './format';
 
 const KIND = { port: 'Port', airport: 'Airport', dc: 'Distribution centre', plant: 'Plant', customer: 'Customer site' } as const;
 const hours = (h: number) => (Math.abs(h) >= 48 ? `${(h / 24).toFixed(1)} days` : `${Math.round(h)} h`);
@@ -31,11 +31,14 @@ function Fact({ label, value, note, tone }: { label: string; value: ReactNode; n
   );
 }
 
-export function LiveSite({ id, ships, onBack, row }: { id: string; ships: LiveShip[]; onBack: () => void; row: (x: LiveShip, right?: string) => ReactNode }) {
+/** `at`: the time looked ahead to, or null for now. Docks and measured delay are about now, so they are left out then. */
+export function LiveSite({ id, ships, at, onBack, row }: { id: string; ships: LiveShip[]; at: number | null; onBack: () => void; row: (x: LiveShip, right?: string) => ReactNode }) {
   const k = useKernel();
   const l = LOC[id];
   const minute = Math.floor(k.now / 6e4) * 6e4;
-  const load = useMemo(() => siteLoad(ships, (x) => k.shipments.get(x), id, minute), [ships, k.shipments, id, minute]);
+  const load = useMemo(() => siteLoad(ships, (x) => k.shipments.get(x), id, at ?? minute), [ships, k.shipments, id, at, minute]);
+  const hereTitle = at ? `Expected there ${day(at)}` : 'Waiting now';
+  const dueTitle = at ? `Arriving in the ${DUE_H} hours after` : `Arriving in ${DUE_H} hours`;
   const docks = useMemo(() => dayView(projectDocks(k.events, k.shipments, minute, k.archived), id, minute), [k.events, k.shipments, k.archived, id, minute]);
   const levels = (k.radar?.levels ?? []).filter((x) => x.loc === id).sort((a, b) => b.excessH - a.excessH);
   const inland = l && l.kind !== 'port' && l.kind !== 'airport';
@@ -55,14 +58,16 @@ export function LiveSite({ id, ships, onBack, row }: { id: string; ships: LiveSh
           </div>
         </div>
         <div className="border-t border-line2">
-          <Fact label="Waiting now" value={load.here.length} />
-          <Fact label={`Arriving in ${DUE_H} hours`} value={load.due.length} />
-          {docks ? (
+          <Fact label={hereTitle} value={load.here.length} />
+          <Fact label={dueTitle} value={load.due.length} />
+          {at ? (
+            <p className="py-1.5 text-[12px] text-muted">Dock slots and measured delay are shown for now only.</p>
+          ) : docks ? (
             <Fact label="Dock slots taken today" value={docks.total ? `${docks.total - docks.free} of ${docks.total}` : 'None open'} note={`${docks.rows.length} dock${docks.rows.length === 1 ? '' : 's'}, by appointments booked${k.canSimulate ? ' (practice data)' : ''}`} />
           ) : (
             inland && <Fact label="Dock slots taken today" value="Not known" note="No docks are set up for this site." />
           )}
-          {levels.map((v) => (
+          {!at && levels.map((v) => (
             <Fact
               key={`${v.kind}${v.code}`}
               label={measured(v)}
@@ -80,8 +85,8 @@ export function LiveSite({ id, ships, onBack, row }: { id: string; ships: LiveSh
       </div>
       {(
         [
-          ['Waiting now', load.here.map((x) => ({ x, right: undefined as string | undefined }))],
-          [`Arriving in ${DUE_H} hours`, load.due.map((d) => ({ x: d.x, right: rel(d.at, k.now) }))],
+          [hereTitle, load.here.map((x) => ({ x, right: undefined as string | undefined }))],
+          [dueTitle, load.due.map((d) => ({ x: d.x, right: rel(d.at, k.now) }))],
         ] as const
       ).map(
         ([title, xs]) =>

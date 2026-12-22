@@ -4,6 +4,8 @@
 import type { Page } from '@playwright/test';
 import { test, expect, loadDemo } from './fixtures';
 
+const num = (s: string | null | undefined) => Number((s ?? '').replace(/\D/g, ''));
+
 /** The figures on the screen, read together: exceptions and positions are worked out again as the demo runs, so two readings a moment apart need not agree. */
 const figures = (page: Page) =>
   page.evaluate(() => {
@@ -111,6 +113,88 @@ test('live map: figures add up, filters, a shipment and a site, no outside reque
 
   expect(app.outside.slice(before), 'outside requests while the map drew').toEqual([]);
   expect(app.errors).toEqual([]);
+});
+
+test('live map: a weather warning is listed apart from the radar, and opens the shipments heading in', async ({ app, page }) => {
+  test.setTimeout(180_000);
+  await loadDemo(app);
+  await page.evaluate(() => (location.hash = 'radar'));
+  await page.getByRole('button', { name: 'Add a practice warning' }).click();
+  await expect(page.locator('section[aria-label="Weather warned ahead"]').getByRole('status')).toContainText('made up');
+  await app.open('network');
+  await expect(page.getByTestId('live-map')).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+  const alerts = page.getByTestId('livemap-alerts');
+  const wx = alerts.getByRole('button', { name: /Heavy rain \(orange\) on Pune district/ });
+  await expect(wx).toContainText('heading in');
+  // the demo book differs each time: now and then nothing is due through it
+  const heading = num(/(\d+) shipments? heading in/.exec(await wx.innerText())?.[1]);
+  await expect(page.getByTestId('livemap-legend')).toContainText('weather warning');
+  await wx.click();
+  const panel = page.getByTestId('livemap-alert');
+  await expect(panel).toContainText('Practice: made up');
+  await expect(panel).toContainText('not measured delay');
+  // a shipment opened from here goes back here
+  if (heading && (await panel.getByRole('listitem').count())) {
+    await panel.getByRole('listitem').first().getByRole('button').click();
+    await page.getByTestId('livemap-card').getByRole('button', { name: /Back to/ }).click();
+    await expect(panel).toBeVisible();
+  }
+  await panel.getByRole('button', { name: 'Open on the radar' }).click();
+  await expect(page.locator('section[aria-label="Weather warned ahead"]')).toBeVisible({ timeout: 30_000 });
+  expect(app.errors).toEqual([]);
+});
+
+test('live map: lanes by a measure, and a look ahead marked as expected', async ({ app, page }) => {
+  test.setTimeout(180_000);
+  await loadDemo(app);
+  await app.open('network');
+  await expect(page.getByTestId('live-map')).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+  const aside = page.getByRole('complementary', { name: 'Shipments on the map' });
+
+  await page.getByLabel('Lane colours').selectOption('onTime');
+  const lanes = page.getByTestId('livemap-lanes');
+  await expect(lanes).toContainText('worst first');
+  await expect(lanes).toContainText('Simulated.');
+  const legend = page.getByTestId('livemap-legend');
+  await expect(legend).toContainText('fewer than 3 delivered');
+  const lane = lanes.getByRole('button').first();
+  const name = (await lane.innerText()).split('\n')[0].trim();
+  await lane.click();
+  await expect(aside.getByRole('heading', { level: 2 })).toContainText(name);
+  expect(await aside.getByRole('list', { name: 'Shipments' }).getByRole('button').count()).toBeGreaterThan(0);
+  await aside.getByRole('button', { name: 'Show all' }).click();
+  await page.getByLabel('Lane colours').selectOption('');
+  await expect(lanes).toBeHidden();
+
+  // ahead: every shipment is still counted once, and nothing reads as if it had happened
+  const summary = page.getByTestId('livemap-summary');
+  await page.getByLabel('Look ahead').focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('livemap-ahead')).toContainText('in 3 days: expected, not actual');
+  await expect(summary).toContainText('expected to be moving');
+  await expect(summary).toContainText('delays, exceptions and disruptions as known now');
+  const t = (await summary.innerText()).replace(/,(?=\d{3})/g, '');
+  const parts = /(\d+) shipments? expected to be moving, (\d+) waiting/.exec(t)!;
+  const rest = [...t.split('open now')[1].matchAll(/(\d+) (?:not started|due for|at a place)/g)].reduce((a, x) => a + Number(x[1]), 0);
+  expect(Number(parts[1]) + Number(parts[2]) + rest, t).toBe(num(/(\d+) open now/.exec(t)?.[1]));
+  await expect(legend).not.toContainText('GPS');
+  await page.getByRole('button', { name: 'Back to now' }).click();
+  await expect(summary).not.toContainText('expected to be');
+  expect(app.errors).toEqual([]);
+});
+
+test('live map: on a phone the map keeps its height and the list scrolls with it', async ({ app, page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await loadDemo(app);
+  await app.open('network');
+  const map = page.getByTestId('live-map');
+  await expect(map).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+  await page.getByLabel('Look ahead').fill('3');
+  expect((await map.boundingBox())!.height).toBeGreaterThan(300);
+  const row = page.getByRole('list', { name: 'Shipments' }).getByRole('button').nth(20);
+  await row.scrollIntoViewIfNeeded();
+  await expect(row).toBeInViewport();
 });
 
 test('live map: without WebGL the sketch is shown, and says so', async ({ app, page }) => {

@@ -224,7 +224,7 @@ export const MONEY: Track = {
           ['Nothing: it looks like a real file', 'That it was approved by the tax office', 'That it was sent to the bank'],
         ),
       ],
-      wrap: 'Nothing is sent from here: you hand the file over yourself. The same tab makes a bank upload file for an approved payment run.',
+      wrap: 'Nothing is sent from here: you hand the file over yourself. The same tab makes a bank upload file for an approved payment run. Separately, the sandbox has a simulated Tally XML practice interchange for a limited set of ledger and voucher records: its envelopes say they are practice data, records that do not fit are refused and reported, and nothing connects to Tally, posts to the books or claims vendor compatibility.',
     },
     {
       id: 'money-kraljic',

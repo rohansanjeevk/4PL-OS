@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { exemptionErrors, LEVEL_LABEL, lookupTariff, tariffBook, tariffCode, tariffDate, scheduleDate, WORKED_EXAMPLE, type Exemption } from '@/kernel/tariff';
 import { dutyOn } from '@/kernel/landed';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro } from './bits';
 import { Loading, SheetImport } from './screens';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
@@ -31,9 +31,9 @@ export function TariffMasterView() {
   return (
     <div data-testid="tariff-master">
       <div className="border-b border-line px-4 py-3 text-[12.5px]">
-        <p className="max-w-[100ch] text-muted">
-          The customs tariff landed cost uses for imports into India. Download the schedule as a spreadsheet and import it here; the OS never fetches it. Rates change with every budget, so each schedule keeps its own date and source, and the date is shown wherever one of its rates is used. A code is looked up at eight digits, then six, four and the chapter, and the level used is said.
-        </p>
+        <Intro className="max-w-[100ch] text-muted" more={<>Download the schedule as a spreadsheet and import it here; the OS never fetches it. A code is looked up at eight digits, then six, four and the chapter, and the level used is said.</>}>
+          The customs tariff landed cost uses for imports into India. Rates change with every budget, so each schedule keeps its own date and source, and the date is shown wherever one of its rates is used.
+        </Intro>
         {t ? (
           <p className={cx('mt-1', t.sample ? 'text-amber' : '')} role="note">
             In use: {t.sample ? 'a sample schedule, made-up rates for practice, ' : ''}dated {tariffDate(t.asOf)}, {t.source} · {t.lines.size.toLocaleString('en-IN')} lines

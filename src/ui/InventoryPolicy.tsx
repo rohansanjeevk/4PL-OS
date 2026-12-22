@@ -9,7 +9,7 @@ import {
   projectStockPolicy, serviceLevelErrors, targets, twoTierCompare,
   type PolicyInput, type ServiceLevels, type Target,
 } from '@/kernel/stockpolicy';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro } from './bits';
 
 // Inventory optimisation (#714, IBP part 3): target stock by SKU and site from demand and
 // lead-time variability at a service level per ABC/XYZ class, central against regional at the
@@ -128,16 +128,9 @@ export function InventoryPolicy() {
   return (
     <div className="scroll-y h-full px-4 py-3 text-[12.5px]">
       <h2 className="text-[15px] font-semibold">Inventory policy</h2>
-      <p className="mt-1 max-w-[95ch] text-muted">
-        IBP part 3: target stock for every SKU and site from demand variability (the demand plan and its
-        history) and supply variability (supplier lead-time spread plus transit spread measured on delivered
-        legs), at a service level chosen per ABC/XYZ class. Safety stock is z·√(L·σd² + d²·σL²); the target
-        is the order-up-to level over lead time plus a weekly review. Central against regional is compared at
-        the same service level. A target is a proposal until a person adopts it; adopted targets feed the
-        supply plan.
-        {k.workspace === 'sandbox' && ' You are in the sandbox: practice data only.'}
-        {simulated && ' Figures here include simulated inputs, marked where they come from.'}
-      </p>
+      <Intro className="mt-1 max-w-[95ch] text-muted" more={<>IBP part 3: target stock for every SKU and site from demand variability (the demand plan and its history) and supply variability (supplier lead-time spread plus transit spread measured on delivered legs), at a service level chosen per ABC/XYZ class. Safety stock is z·√(L·σd² + d²·σL²); the target is the order-up-to level over lead time plus a weekly review. Central against regional is compared at the same service level.</>}>
+        Target stock for every SKU and site, at a service level chosen per class. A target is a proposal until a person adopts it; adopted targets feed the supply plan. {k.workspace === 'sandbox' && ' You are in the sandbox: practice data only.'} {simulated && ' Figures here include simulated inputs, marked where they come from.'}
+      </Intro>
       {msg && <p role="status" className="mt-2 rounded-[4px] border border-line bg-raise px-2 py-1.5">{msg}</p>}
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {k.canSimulate && <Btn kind="line" disabled={!canPropose} onClick={addPractice}>Add practice inputs (sandbox)</Btn>}

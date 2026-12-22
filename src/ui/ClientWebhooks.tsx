@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENTS, CLIENT } from '@/kernel/ref';
 import { HOOK_KIND_WORDS, HOOK_KINDS, hookState, webhookErrors, type HookAttempt, type HookKind, type WebhookRow } from '@/kernel/webhooks';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro } from './bits';
 import { abs } from './format';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -65,9 +65,9 @@ export function ClientWebhooks() {
   return (
     <section aria-label="Client webhooks" className="mt-5">
       <h2 className="text-[13px] font-semibold">Client webhooks</h2>
-      <p className="mt-0.5 max-w-[860px] text-[12px] text-muted">
-        Send a client's steps, arrival time changes, lateness and proof of delivery to their own system, at an https address they give you. Adding it is your approval to send them these facts; nothing else goes out, never prices, notes or other clients. Each message is signed with a secret shown once: give it to the client. The worker sends every 15 minutes, tries again with growing waits, and pauses a webhook after 10 failures in a row.
-      </p>
+      <Intro className="mt-0.5 max-w-[860px] text-[12px] text-muted" more={<>Each message is signed with a secret shown once: give it to the client. The worker sends every 15 minutes, tries again with growing waits, and pauses a webhook after 10 failures in a row.</>}>
+        Send a client's steps, arrival time changes, lateness and proof of delivery to their own system, at an https address they give you. Adding it is your approval to send them these facts; nothing else goes out, never prices, notes or other clients.
+      </Intro>
       <form
         aria-label="Add a webhook"
         className="mt-2 flex flex-wrap items-end gap-2 text-[12.5px]"
