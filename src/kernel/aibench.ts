@@ -11,8 +11,8 @@
 //
 // Golden cases are built from sandbox-shaped data, never live client data (tests/ai/golden/*.json).
 
-export type AiFeature = 'escalation' | 'tender-reply' | 'dispute' | 'report-summary' | 'briefing' | 'notice-rewrite' | 'ask' | 'weekly-digest' | 'incident-brief';
-export const AI_FEATURES: AiFeature[] = ['escalation', 'tender-reply', 'dispute', 'report-summary', 'briefing', 'notice-rewrite', 'ask', 'weekly-digest', 'incident-brief'];
+export type AiFeature = 'escalation' | 'tender-reply' | 'dispute' | 'report-summary' | 'briefing' | 'notice-rewrite' | 'ask' | 'weekly-digest' | 'incident-brief' | 'status-extract' | 'scenario-read';
+export const AI_FEATURES: AiFeature[] = ['escalation', 'tender-reply', 'dispute', 'report-summary', 'briefing', 'notice-rewrite', 'ask', 'weekly-digest', 'incident-brief', 'status-extract', 'scenario-read'];
 
 /** The model tier each feature needs: simple (classify, extract, short rewrite), standard (drafts, summaries), deep (plans). */
 export const AI_TIER: Record<AiFeature, 'simple' | 'standard' | 'deep'> = {
@@ -25,6 +25,8 @@ export const AI_TIER: Record<AiFeature, 'simple' | 'standard' | 'deep'> = {
   ask: 'standard',
   'weekly-digest': 'standard',
   'incident-brief': 'standard',
+  'status-extract': 'simple',
+  'scenario-read': 'simple',
 };
 /** The share of a feature's golden cases a model's replies must pass. */
 export const AI_BAR: Record<AiFeature, number> = {
@@ -37,6 +39,8 @@ export const AI_BAR: Record<AiFeature, number> = {
   ask: 0.9,
   'weekly-digest': 0.9,
   'incident-brief': 0.9,
+  'status-extract': 1,
+  'scenario-read': 1,
 };
 
 export interface GoldenCase {
@@ -49,6 +53,8 @@ export interface GoldenCase {
   keys?: string[];
   /** a JSON field that must hold one value (a classification) */
   label?: { key: string; value: string };
+  /** Exact values at dot-separated JSON paths, including array indices. */
+  fields?: { path: string; value: unknown }[];
   /** phrases that must appear (case ignored) */
   mustInclude?: string[];
   /** phrases that must not appear (case ignored) */
@@ -100,6 +106,10 @@ export function gradeReply(c: GoldenCase, reply: string): Grade {
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       for (const k of c.keys ?? []) if (!(k in (parsed as object))) failures.push(`json: the key "${k}" is missing`);
       if (c.label && (parsed as Record<string, unknown>)[c.label.key] !== c.label.value) failures.push(`label: ${c.label.key} should be "${c.label.value}"`);
+      for (const field of c.fields ?? []) {
+        const actual = field.path.split('.').reduce<unknown>((v, key) => v != null && typeof v === 'object' ? (v as Record<string, unknown>)[key] : undefined, parsed);
+        if (JSON.stringify(actual) !== JSON.stringify(field.value)) failures.push(`field: ${field.path} differs from the golden value`);
+      }
     } else if (!failures.length) failures.push('json: the reply is not a JSON object');
   }
   const text = proseOf(reply, parsed);
