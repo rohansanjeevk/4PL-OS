@@ -73,6 +73,8 @@ export const ADMIN_ONLY = new Set<string>([
   'PRODUCT_CATEGORY_SET', // the guessed density and package for a type of goods (#462)
   'GAINSHARE_TERMS_SET', // a client's share of realised recoveries (#566, database rule #569)
   'GAINSHARE_STATEMENT_SHARED', // a month's statement shared with the client portal (#569)
+  'CLIENT_REPORT_SHARED', // a month's SLA scorecard and value report shared with the client portal (#489)
+  'REVIEW_PACK_SHARED', // a quarterly review pack shared with the client portal (#489)
   'RATE_REQUEST_SET', // a weekly rate request to transporters: lanes, trucks, who is asked (#406)
   'CLIENT_PROTECTED', // a client kept from the marketplace, by PAN or by name (#504)
   // a reviewer publishes, sets aside or withdraws a playbook drawn from experience (#547, database rule #555)

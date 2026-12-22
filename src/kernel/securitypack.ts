@@ -107,6 +107,7 @@ import { SPOT_EVENT_FAMILY } from './spot';
 import { BRAND_RETURN_EVENT_FAMILY } from './brandreturns';
 import { CBAM_EVENT_FAMILY } from './cbam';
 import { BUDGET_EVENT_FAMILY } from './budget';
+import { CLIENT_REPORT_EVENT_FAMILY } from './clientreport';
 import { WEATHER_FEED_EVENT_FAMILY } from './openmeteo';
 import { DEMAND_EVENT_FAMILY } from './demand';
 import { DAMAGE_EVENT_FAMILY } from './damage';
@@ -244,6 +245,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...BRAND_RETURN_EVENT_FAMILY,
   ...CBAM_EVENT_FAMILY,
   ...BUDGET_EVENT_FAMILY,
+  ...CLIENT_REPORT_EVENT_FAMILY,
   ...DEMAND_EVENT_FAMILY,
   ...INSURANCE_EVENT_FAMILY,
   ...CUSTOMS_FILING_EVENT_FAMILY,
