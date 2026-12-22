@@ -1,0 +1,137 @@
+{
+  "_note": "Street-level map tile markets (#706). scripts/gen-tiles.sh cuts one PMTiles file per market from a Protomaps basemap build (OpenStreetMap data) with `pmtiles extract --bbox --maxzoom`, and the owner uploads the files to Cloudflare R2. bbox is [west, south, east, north] in degrees, the order pmtiles takes; the boxes match scripts/road-regions.json. maxzoom is the modest default: each extra zoom roughly triples the file, and street level is zoom 14-15, so raise it per market with --maxzoom once the size report says what that costs. src/kernel/maptiles.ts carries the same list for the app; tests/logic/maptilestest.ts checks they agree.",
+  "markets": [
+    {
+      "id": "in",
+      "name": "India",
+      "bbox": [
+        68,
+        6,
+        97.5,
+        37.5
+      ],
+      "maxzoom": 11,
+      "file": "in.pmtiles"
+    },
+    {
+      "id": "gcc",
+      "name": "Gulf states",
+      "bbox": [
+        34,
+        16,
+        60,
+        32.5
+      ],
+      "maxzoom": 12,
+      "file": "gcc.pmtiles"
+    },
+    {
+      "id": "jp",
+      "name": "Japan",
+      "bbox": [
+        122.5,
+        24,
+        146,
+        46
+      ],
+      "maxzoom": 12,
+      "file": "jp.pmtiles"
+    },
+    {
+      "id": "sea",
+      "name": "Southeast Asia",
+      "bbox": [
+        92,
+        -11,
+        141.5,
+        24
+      ],
+      "maxzoom": 11,
+      "file": "sea.pmtiles"
+    },
+    {
+      "id": "cn",
+      "name": "China",
+      "bbox": [
+        73,
+        18,
+        135.5,
+        54
+      ],
+      "maxzoom": 10,
+      "file": "cn.pmtiles"
+    },
+    {
+      "id": "eu",
+      "name": "Western and central Europe",
+      "bbox": [
+        -11,
+        35.5,
+        24.5,
+        61
+      ],
+      "maxzoom": 9,
+      "file": "eu.pmtiles"
+    },
+    {
+      "id": "mx",
+      "name": "Mexico",
+      "bbox": [
+        -118.5,
+        14.3,
+        -86.5,
+        32.8
+      ],
+      "maxzoom": 12,
+      "file": "mx.pmtiles"
+    },
+    {
+      "id": "us",
+      "name": "United States",
+      "bbox": [
+        -125,
+        24.3,
+        -66.8,
+        49.5
+      ],
+      "maxzoom": 10,
+      "file": "us.pmtiles"
+    },
+    {
+      "id": "ca",
+      "name": "Canada",
+      "bbox": [
+        -141,
+        41.6,
+        -52.5,
+        70
+      ],
+      "maxzoom": 10,
+      "file": "ca.pmtiles"
+    },
+    {
+      "id": "br",
+      "name": "Brazil",
+      "bbox": [
+        -74,
+        -34,
+        -34.5,
+        5.5
+      ],
+      "maxzoom": 11,
+      "file": "br.pmtiles"
+    },
+    {
+      "id": "au",
+      "name": "Australia",
+      "bbox": [
+        112.5,
+        -44,
+        154,
+        -10
+      ],
+      "maxzoom": 12,
+      "file": "au.pmtiles"
+    }
+  ]
+}

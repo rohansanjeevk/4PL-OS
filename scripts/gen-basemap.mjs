@@ -15,11 +15,14 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { feature, mesh } from 'topojson-client';
 import { encodeBasemap } from './basemap-format.mjs';
+import { closeDateLine } from '../src/kernel/basemapdata.ts';
 
 const NE = process.argv[2] ?? '.ne';
 const r = (n) => Math.round(n * 100) / 100;
 const round = (c) => (typeof c[0] === 'number' ? [r(c[0]), r(c[1])] : c.map(round));
 const geom = (g) => ({ type: g.type, coordinates: round(g.coordinates) });
+// land across the date line, safe to fill; the 1:50m and 1:10m files get the same when they are read
+const closed = (g) => ({ ...g, coordinates: g.type === 'Polygon' ? g.coordinates.map(closeDateLine) : g.coordinates.map((p) => p.map(closeDateLine)) });
 const topo = (f) => JSON.parse(readFileSync(`node_modules/world-atlas/${f}`, 'utf8'));
 
 // --- 1. 1:110m, bundled
@@ -30,7 +33,7 @@ const topo = (f) => JSON.parse(readFileSync(`node_modules/world-atlas/${f}`, 'ut
   // borders between countries only (a !== b), so coastlines are not drawn twice
   const borders = mesh(countriesTopo, countriesTopo.objects.countries, (a, b) => a !== b);
   const out = {
-    land: { type: 'FeatureCollection', features: land.features.map((f) => ({ type: 'Feature', properties: {}, geometry: geom(f.geometry) })) },
+    land: { type: 'FeatureCollection', features: land.features.map((f) => ({ type: 'Feature', properties: {}, geometry: closed(geom(f.geometry)) })) },
     borders: { type: 'Feature', properties: {}, geometry: geom(borders) },
   };
   const json = JSON.stringify(out);

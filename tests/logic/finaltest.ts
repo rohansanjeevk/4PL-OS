@@ -16,12 +16,13 @@ import {
   SEED_STRATEGY,
   MIN_FINAL,
   MAX_FINAL_CHECKS,
+  HARNESS,
   type Metrics,
   type ModuleDef,
 } from '../../src/kernel/evolve';
 
 let t = 1;
-const E = (x: any) => ({ id: 'e' + t, aggregateId: 'evolve', shipmentId: '_evolve', occurredAt: t, recordedAt: t++, source: 'manual', actor: 'u', ...x }) as any;
+const E = (x: any) => ({ id: 'e' + t, aggregateId: 'evolve', shipmentId: '_evolve', occurredAt: t, recordedAt: t++, source: 'manual', actor: 'u', harness: HARNESS, ...x }) as any;
 const H = 3600e3;
 const items = Array.from({ length: 1000 }, (_, i) => ({ deliveredAt: 1_700_000_000_000 + i * H, i }));
 
