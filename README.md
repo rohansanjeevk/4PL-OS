@@ -51,7 +51,7 @@ otherwise.
 | Control tower, shipments, exceptions | Ocean, air, road and warehouse shipments on DCSA and IATA-mapped milestones, SLA clocks, escalation, exceptions one radar warning raises grouped into one row that opens to its shipments, and a My work list with handover notes; team notes with @mentions on shipments, exceptions and claims, shown in My work until opened and never to clients |
 | Speed at scale | Clicks stay responsive as the log grows: screens subscribe only to the data they read, projections re-run only for the event types they use, heavy ones (exceptions, freight audit, scorecards) recompute in background workers on a large fleet, and lists draw their first 100 rows with more on request (#675) |
 | Globe | Every shipment on its sea lane or air arc in 3D (sea lanes on realistic sailing routes between 52 major ports, through Suez and Malacca), with delay building at ports; lanes coloured by delay, on-time rate, exceptions, cost or emissions, each opening its shipments |
-| Lanes map | Network → Lanes map: a flat, zoomable map of every site in the catalogue and every lane shipments travel (ocean, air, road), sized by shipments, with the wider network optional in the sandbox. Pick a site to see it close up: its lanes in and out, its road legs and the shipments there now. The basemap (Natural Earth, down to 1:10m as you zoom in) ships with the app, so the map contacts no map service; from zoom 5 the main roads of the markets in view are drawn (simplified, from the road networks shipped with the app), road lanes follow the roads with their km by class of road, and cities, our sites and, close up, ports and airports are labelled without overlapping. A hexagon layer (H3) shows shipments now or open exceptions per area, loaded only when switched on |
+| Lanes map | Network → Lanes map: a flat, zoomable map of every site in the catalogue and every lane shipments travel (ocean, air, road), sized by shipments, with the wider network optional in the sandbox. Pick a site to see it close up: its lanes in and out, its road legs and the shipments there now. The basemap (Natural Earth, down to 1:10m as you zoom in) ships with the app, so the map contacts no map service; from zoom 5 the main roads of the markets in view are drawn (simplified, from the road networks shipped with the app), road lanes follow the roads with their km by class of road, and cities, our sites and, close up, ports and airports are labelled without overlapping. A hexagon layer (H3) shows shipments now or open exceptions per area, loaded only when switched on. In the standalone build, once the owner hosts OpenStreetMap tile files on Cloudflare R2 and sets `MAP_TILES_URL` (#706, `docs/MAP-TILES.md`), the flat maps also draw street-level detail for the market in view, credited to OpenStreetMap contributors; without it, and always in the artifact, they contact no map service. |
 | Cargo sensors | Temperature, humidity, shock and door readings from trackers charted on the shipment against the allowed band, with excursions marked and raised as exceptions; limits set per client by admins or per shipment, and the readings beside a damage or shortage claim. Linking devices and ingest keys on screen are not built yet. In the sandbox, practice readings are marked as such |
 | Carton labels and piece counts | A QR label for every carton and pallet (A4 sheets or 100 x 150 mm), scanned at pickup and delivery by camera, photo or hand scanner; a short count raises an exception and goes into a claim's evidence |
 | Documents on the shipment | Bills of lading, invoices, packing lists and customs papers read by Claude or by rules, each field tied to its passage; exporter pack compares passages and suggests codes from the imported tariff for a person to check; a reviewed replacement document can resolve an unread HS list without deleting the original |
@@ -613,7 +613,10 @@ with nothing to install (`pod.html`, the `pod` Edge Function, `server/pod`, issu
   copy shows the delivery and the proof flag, never the photo, name or location.
 - **Damage** (#187): under each photo, a contributor records "Damage seen" (with a note) or "No damage"
   (`DAMAGE_DECIDED`, the latest counts). Confirmed damage opens a `DAMAGE` exception, and a damage claim's
-  evidence lists the photos with their decisions. Nothing is judged automatically yet.
+  evidence lists the photos with their decisions. "Ask Claude for a suggestion" sends the photo through `kernel/ai.ts`
+  (the proxy here) and records Claude's answer as `DAMAGE_SUGGESTED` (likely damage or not, a confidence and a short
+  reason), shown as an AI suggestion; it only pre-fills the note, and nothing is raised until a person decides.
+  Without Claude, or with AI off for any client, there is no suggestion: rules cannot see a photo.
 - **One capture per link.** A retry of the same capture returns the stored record and writes nothing; a
   different capture is refused. Uploads never overwrite, and no upload URL is issued once the link is used.
 - **Weak signal:** a capture is kept on the phone until the server has it and sent again when the phone is
@@ -953,6 +956,7 @@ not covered.
 - GitHub Issues – the backlog, labelled `artifact`, `code` or `third builder` for the session that builds each item
 - `docs/STATUS.md` – read first: what changed that others depend on; `docs/BACKLOG.md` – what gets built where
 - `docs/` – architecture, spec, roadmap, changelog
+- `docs/changes/`, `docs/status.d/` – each pull request's changelog and STATUS notes, one file each, folded into `docs/CHANGELOG.md` and `docs/STATUS.md` by `pnpm changes:collect` at publish time
 - `CLAUDE.md` – instructions for Claude Code and Claude sessions working on this repo
 
 ## Licence
