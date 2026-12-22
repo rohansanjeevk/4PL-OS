@@ -163,6 +163,7 @@ export const TAB_GROUPS: Partial<Record<AppId, readonly (readonly [string, reado
     ['Stock', ['stock', 'lanecost', 'landed']],
     ['Returns', ['returns', 'brandreturns']],
   ],
+  evolution: [['Evolution', ['overview', 'versions', 'data', 'strategy']]],
 };
 function grouped<T extends string>(app: AppId, tabs: readonly T[]): [string, T[]][] {
   const groups = TAB_GROUPS[app] ?? [];

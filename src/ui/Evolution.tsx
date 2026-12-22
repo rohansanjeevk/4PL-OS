@@ -7,7 +7,7 @@ import { EvoImpact } from './EvoImpact';
 import { EvoShadow, LiveChecks } from './EvoShadow';
 import { EvoOverview } from './EvoOverview';
 import { EvoWeak } from './EvoWeak';
-import { MoreTabs, TabSelect, usePathTabs } from './paths';
+import { TabNav, usePathTabs } from './paths';
 import { awaiting } from '@/kernel/evooverview';
 import { waiting } from '@/kernel/evoshadow';
 import { rel } from './format';
@@ -42,19 +42,9 @@ export function Evolution() {
     setTab('versions');
   };
   return (
-    <div className="flex h-full flex-col">
-      <div className="border-b border-line bg-panel px-3 py-2 md:hidden">
-        <TabSelect front={split.front} more={split.more} open={tab} label={label} onTab={setTab} />
-      </div>
-      <div className="flex flex-wrap items-center gap-1 border-b border-line bg-panel px-3 py-2 max-md:hidden">
-        {split.front.map((t) => (
-          <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)} className={cx('h-7 rounded-control px-2.5 text-body', tab === t ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-            {label(t)}
-          </button>
-        ))}
-        <MoreTabs more={split.more} label={label} onTab={setTab} />
-      </div>
-      <div className="scroll-y min-h-0 flex-1">
+    <div className="flex h-full flex-col xl:flex-row">
+      <TabNav app="evolution" name="Evolution views" front={split.front} more={split.more} open={tab} label={label} onTab={setTab} />
+      <div className="scroll-y min-h-0 min-w-0 flex-1">
         {tab === 'overview' && <EvoOverview onReview={review} onData={() => setTab('data')} />}
         {tab === 'versions' && <Versions sel={sel ?? awaiting(k.evo)[0]?.id ?? null} setSel={setSel} />}
         {tab === 'data' && <TrainingData />}
