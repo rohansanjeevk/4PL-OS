@@ -51,9 +51,12 @@ ok('label icons come from the same bucket', tilesSpriteUrl(base) === 'https://ti
 
 // the Content-Security-Policy names the bucket only when MAP_TILES_URL is set, for tile reads and label icons
 const withTiles = contentSecurityPolicy('https://abcdefgh.supabase.co', 'https://tiles.example.com');
-ok('connect-src names the tile bucket when configured', withTiles.includes("connect-src 'self' blob: https://abcdefgh.supabase.co wss://abcdefgh.supabase.co https://tiles.example.com"));
-ok('img-src names the tile bucket when configured', withTiles.includes('img-src') && withTiles.split('; ').some((d) => d.startsWith('img-src ') && d.split(' ').includes('https://tiles.example.com')));
-ok('no tile bucket in the policy when unset', !contentSecurityPolicy('https://abcdefgh.supabase.co').includes('tiles.example.com') && !contentSecurityPolicy(undefined, undefined).includes('r2.dev'));
+// exact directive tokens only: a host is named when a whole token equals its parsed origin, never by substring
+const directiveTokens = (policy: string, name: string) => policy.split('; ').find((d) => d.startsWith(`${name} `))?.split(' ').slice(1) ?? [];
+ok('connect-src names the tile bucket when configured', JSON.stringify(directiveTokens(withTiles, 'connect-src')) === JSON.stringify(["'self'", 'blob:', 'https://abcdefgh.supabase.co', 'wss://abcdefgh.supabase.co', 'https://tiles.example.com']));
+ok('img-src names the tile bucket when configured', directiveTokens(withTiles, 'img-src').some((t) => t === 'https://tiles.example.com'));
+ok('no tile bucket in the policy when unset', !directiveTokens(contentSecurityPolicy('https://abcdefgh.supabase.co'), 'connect-src').some((t) => t === 'https://tiles.example.com') && !directiveTokens(contentSecurityPolicy(undefined, undefined), 'img-src').some((t) => new URL(t, 'https://placeholder.invalid').hostname.endsWith('.r2.dev')));
 ok('a non-https tile address is left out of the policy', tilesOrigin('http://tiles.example.com') === null && tilesOrigin('https://tiles.example.com/maps') === 'https://tiles.example.com');
+ok('tile origin is the parsed origin exactly, lookalikes are different origins', tilesOrigin('https://tiles.example.com.evil.example/maps') === 'https://tiles.example.com.evil.example' && cleanTilesUrl('https://tiles.example.com@evil.example') === null);
 
 done();
