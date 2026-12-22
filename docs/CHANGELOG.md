@@ -12,7 +12,7 @@ The Orders tour gains a Parcel carriers step (rate shop, labels and manifest, tr
 
 ## Processes hub (#728)
 
-- A new top-level screen, Processes (lazy, `ui/Processes.tsx`), with one card per end-to-end process. Live: control
+- Published artifact version: `1797921826-d30c` (with #729 and #713). A new top-level screen, Processes (lazy, `ui/Processes.tsx`), with one card per end-to-end process. Live: control
   tower, order to delivery, freight audit and recoveries, procure to pay, order to cash, IBP (its four demand
   planning stages from #712 and the supply plan from #713; stock targets, sign-off and the plan in money shown as
   coming, #714 to #716),
