@@ -80,6 +80,31 @@ export async function teamKind(sb: SupabaseClient, teamId: string): Promise<impo
   }
 }
 
+/** Sign-up said no (#495): the sign-in service has sign-up off (the owner's setting), or the database has no
+ *  `start_shipper_team` yet. The page says sign-up is not open rather than showing the raw error. */
+export const SIGNUP_CLOSED = 'Sign-up is not open yet. Ask the 4PL OS team for an invitation.';
+const closed = (m: string) => /sign-up is not open|signup_closed|signups? (are )?not allowed|signup is disabled|signups? disabled|email signups|could not find the function|PGRST202|function [^ ]*start_shipper_team[^ ]* does not exist/i.test(m);
+
+/**
+ * Self-serve sign-up (#495), standalone only: email a link that creates the account if it is new. The account is
+ * only kept once the link is opened (a verified email); the team is made after that, by `startShipperTeam`.
+ */
+export async function signUpLink(sb: SupabaseClient, email: string, redirect: string): Promise<void> {
+  const { error } = await sb.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true, emailRedirectTo: redirect } });
+  if (error) throw new Error(closed(error.message) ? SIGNUP_CLOSED : error.message);
+}
+
+/**
+ * A new shipper team with the signed-in person as its admin, on the Free plan (`start_shipper_team`,
+ * …_shipper_signup_plans.sql). It never joins an existing team; the database refuses a person already on a team,
+ * an unverified email, and too many sign-ups from one address. Returns the team id.
+ */
+export async function startShipperTeam(sb: SupabaseClient, name: string): Promise<string> {
+  const { data, error } = await sb.rpc('start_shipper_team', { team_name: name.trim() });
+  if (error) throw new Error(closed(`${error.code ?? ''} ${error.message}`) ? SIGNUP_CLOSED : error.message);
+  return data as string;
+}
+
 /** A client portal user (#12): one client organisation of one team, from `client_members`, never `memberships`. */
 export interface ClientMembership {
   teamId: string;

@@ -1,5 +1,6 @@
 import { scheduleErrors } from './freetime';
 import { PRACTICE_KIND_KEY, effectiveKind, type TeamKind } from './teamkind';
+import { planRefusal, planUsage, projectPlan, type PlanAction } from './plans';
 import { practiceScope, practiceShipperPlanning } from './practiceshipper';
 import { validClaimAmount } from './claimamount';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -838,6 +839,14 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     }
     return m;
   }, [baseShipments, evoOut, etaMod, learnedActive, learnedEta]);
+  // plan limits (#495): the commands that create live shipments or import carrier invoices ask this first. Only the live
+  // workspace, and only once a plan is set: no plan means no limits, as before (kernel/plans.ts)
+  const planGate = useRef<(a: PlanAction, adding?: number) => void>(() => {});
+  planGate.current = (a, adding) => {
+    if (wsRef.current !== 'live') return;
+    const why = planRefusal(projectPlan(events), planUsage(events, [...shipments.values(), ...archived.values()], Date.now()), a, { adding });
+    if (why) throw new Error(why);
+  };
   // AI off for a client (#487): every call to Claude passes the guard in ai.ts, which holds back a prompt carrying
   // the data of a client whose AI an admin switched off (kernel/aipolicy.ts)
   const aiSettings = useProjection(vk(['CLIENT_AI_SET']), () => projectAiSettings(events));
@@ -1208,6 +1217,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const bookLoadWith = useCallback(
     async (load: LoadState, orders: Map<string, OrderState>, shipCount: number, actor: string, source: KernelEvent['source']) => {
+      planGate.current('shipment');
       const t = Date.now();
       const sid = `S${hash(`load:${load.id}`).slice(0, 9).toUpperCase()}`;
       const seed = Number.parseInt(hash(`seed:${load.id}`).slice(0, 8), 36) >>> 0;
@@ -1556,6 +1566,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   };
   const writeDecision = (invoiceId: string, decision: 'approved' | 'void') => writeEvent({ ...billEvent(`dec:${invoiceId}:${decision}`), type: 'CLIENT_INVOICE_DECIDED', invoiceId, decision });
   const createShipment = async (n: NewShipment) => {
+    planGate.current('shipment');
     const t = Date.now();
     const sid = `S${hash(`manual:${me}:${t}:${n.clientId}`).slice(0, 9).toUpperCase()}`;
     const legs = manualLegs(n.legs);
@@ -2092,6 +2103,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const addInvoices = useCallback(
     async (invs: Invoice[], source: 'manual' | 'document' | 'sim' | 'csv') => {
+      if (source !== 'sim' && invs.length) planGate.current('auditImport');
       const evs = invs.map((inv) => ({ ...ev0(inv.id, source), id: evtId(source, 'inv', inv.id), type: 'INVOICE_RECEIVED', invoice: inv }) as KernelEvent);
       await putBatch(evs, source, `${evs.length} invoices`);
     },

@@ -194,6 +194,7 @@ export type KernelEvent =
   | (Base & import('./paths').PathEvent) // paths: a person's chosen paths and an admin's defaults (#729)
   | (Base & import('./payables').PayEvent)
   | (Base & import('./payout').PayoutEvent) // an approved payment run posted to accounting and its payout instruction (#562)
+  | (Base & import('./plans').PlanEvent) // the team's plan: Free, Starter or Growth (#495), admin only
   | (Base & import('./playbooks').PlaybookEvent)
   | (Base & import('./portalask').PortalQuestionEvent)
   | (Base & import('./portalquote').PortalQuoteEvent)

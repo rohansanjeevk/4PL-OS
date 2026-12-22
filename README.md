@@ -21,7 +21,7 @@ is where the data lives, how Claude is reached, and what can run with no browser
 |---|---|---|
 | What it is | A folder of files (`pnpm build:artifact`), published as a Claude artifact and opened inside Claude; each screen loads when opened | The Vite build on Cloudflare Pages (https://4pl-os.pages.dev) with Supabase behind it |
 | Who it is for | Trying the whole product on practice data, with nothing to set up | A team working on its own live shipments |
-| Sign-in | The Claude account of whoever opens it | An emailed link; an admin invites people, sign-up is off |
+| Sign-in | The Claude account of whoever opens it | An emailed link; an admin invites people. A shipper can start a free workspace of its own once the owner turns sign-up on |
 | Roles | Viewer, contributor and admin, checked in the app | The same roles, also enforced on the server by row-level security |
 | Storage | The artifact's shared store | Supabase (Postgres), each team's data visible only to its members. With no backend configured: the browser's local storage |
 | Claude | Through the artifact, as the person using it | Through a server route, `/api/ai`, with a daily budget per person and a log of every call. No key is ever in the browser |
@@ -110,6 +110,7 @@ otherwise.
 | Forecast and space | Volume per lane week by week with its range, space held with carriers and minimum commitments |
 | Stock at risk | Order lines that will arrive after the site needs them |
 | Shipper teams | A team can be a 4PL or a shipper that buys its own freight. A shipper team does not see client billing, margin and revenue, cost to serve, quotes, shared loads, value delivered or client updates, and its clients read as business units. The sandbox can practise as either; as a shipper it simulates a practice company with three plants and its own carriers, makes sample orders for those plants and hides the 4PL sample records until you switch back, and the Academy has a track on it |
+| Plans and sign-up | Standalone: a shipper signs up with an emailed link and gets a new workspace of its own on the Free plan (tracking for 25 shipments a month, one invoice audit import, market rates, marketplace requests). Starter (150 a month, 3 people) and Growth (1,000 a month, 10 people) are invoiced by hand; a limit reached is refused with a plain message. Sim & data → Plan shows the plan and what is used; practice has no limits |
 | Stock by site | Simulate an inbound delay to trace purchase orders, stockouts and possible transfer sources. What is held at each site, days of cover with its range, what is on its way and when, transfers and replenishments suggested for a person to approve, weighed by what each costs against what running short would cost, and site capacity |
 | Stock and transport cost | For each lane and mode: contract cost, door-to-door transit and its spread, the safety stock that spread needs for a chosen service level and the stock in transit, the cost of holding both, and the total a year, with the value of a unit and the holding rate entered per client or item as assumptions |
 | Dock appointments | A slot on a dock for each delivery, moved when the arrival time moves, with waiting and detention measured at the gate. Explore simulated dock and yard layouts in 3D |

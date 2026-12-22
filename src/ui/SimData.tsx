@@ -4,6 +4,7 @@ import { FeedKeys } from './FeedKeys';
 import { Connectors } from './Connectors';
 import { SensorKeys } from './SensorKeys';
 import { TeamPeople } from './TeamPeople';
+import { TeamPlan } from './TeamPlan';
 import { ClientWebhooks } from './ClientWebhooks';
 import { useState } from 'react';
 import { HistoryIntegrity } from './Integrity';
@@ -190,6 +191,7 @@ export function SimData() {
           <LatenessEditor />
           <RolePanel />
           <TeamPeople />
+          <TeamPlan />
           <ClientWebhooks />
           <AlertSettings />
           <FeedKeys />
