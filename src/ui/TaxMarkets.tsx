@@ -76,8 +76,8 @@ export function TaxMarkets() {
   };
 
   return (
-    <section className="border-b border-line px-4 pb-3" aria-label="Tax by country">
-      <h2 className="flex items-center gap-2 pb-1 pt-3 text-[14px] font-semibold">
+    <section className="border-b border-line px-5 pb-3" aria-label="Tax by country">
+      <h2 className="flex items-center gap-2 pb-1 pt-3 text-section font-semibold">
         Tax by country
         <button className="text-[12px] font-normal text-ai hover:underline" onClick={() => setOpen(!open)}>
           {open ? 'Hide' : 'Show'}

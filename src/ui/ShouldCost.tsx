@@ -9,7 +9,7 @@ import { LOC, LOCATIONS } from '@/kernel/ref';
 import { allLanes } from '@/kernel/lanes';
 import { weekLabel, weekStart } from '@/kernel/surcharges';
 import { DEFAULT_INPUTS, DEFAULT_TRUCK, INPUT_LABEL, TRUCK_LABEL, TRUCKS, gapToRate, inputErrors, isTruck, shouldCost, tollErrors, type CostLeg, type Estimate, type ShouldCostInputs, type TollEntry, type TruckInputs } from '@/kernel/shouldcost';
-import { Btn, cx, Intro } from './bits';
+import { Btn, cx, Intro, PageHead } from './bits';
 import { abs } from './format';
 import { Later, SheetImport } from './screens';
 
@@ -120,14 +120,16 @@ export function ShouldCostTab() {
   const st = useCostInputs();
   const admin = k.can('SHOULD_COST_SET') && k.canWrite;
   return (
-    <div className="scroll-y h-full p-5">
-      <div className="max-w-[900px] space-y-6">
-        <div>
-          <h2 className="text-[15px] font-semibold">Should-cost a truck trip</h2>
-          <Intro className="text-muted" more={<>It is never added to a contracted or measured cost, and it stays inside the team. Diesel uses the same weekly price as the fuel clauses (Diesel prices tab). Nothing is collected from outside: prices and tolls are typed in or imported from a sheet.</>}>
-            What one loaded trip ought to cost from its inputs: fuel, tolls, the driver, maintenance and tyres, the empty return and the transporter’s margin. It is a fair-price check on any lane, shown beside road rate cards and tender bids as an estimate.
+    <div className="scroll-y h-full">
+      <PageHead
+        title="Should-cost a truck trip"
+        sub={
+          <Intro className="" more={<>It adds up fuel, tolls, the driver, maintenance and tyres, the empty return and the transporter’s margin. It is never added to a contracted or measured cost, and it stays inside the team. Diesel uses the same weekly price as the fuel clauses (Diesel prices tab). Nothing is collected from outside: prices and tolls are typed in or imported from a sheet.</>}>
+            An estimate of what one loaded trip ought to cost, as a fair-price check beside road rate cards and tender bids.
           </Intro>
-        </div>
+        }
+      />
+      <div className="max-w-[900px] space-y-6 px-5 py-4">
         <TryLane />
         <Inputs admin={admin} />
         <Tolls admin={k.can('TOLLS_SET') && k.canWrite} />
@@ -148,7 +150,7 @@ function TryLane() {
   const e = useMemo(() => (lane ? shouldCost(legs, truck, Date.now(), st) : null), [lane, truck, st]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <section aria-label="Try a lane" className="space-y-2">
-      <h3 className="text-[13px] font-semibold">Try a lane</h3>
+      <h2 className="text-section font-semibold">Try a lane</h2>
       {!roadLanes.length ? (
         <p className="text-[12.5px] text-muted">No lanes with a road leg yet. Add lanes in Network → Master data.</p>
       ) : (
@@ -192,7 +194,7 @@ function Inputs({ admin }: { admin: boolean }) {
   const setTruck = (t: (typeof TRUCKS)[number], key: keyof TruckInputs, v: string) => setDraft({ ...cur, trucks: { ...cur.trucks, [t]: { ...cur.trucks[t], [key]: Number(v) } } });
   return (
     <section aria-label="Inputs" className="space-y-2">
-      <h3 className="text-[13px] font-semibold">Inputs</h3>
+      <h2 className="text-section font-semibold">Inputs</h2>
       <p className="text-[12.5px] text-muted">Each input has a stated default (typical Indian full-truckload figures, assumed, not measured). {admin ? 'Change one and save; the estimate everywhere uses the new figures.' : 'Only an admin can change them.'}</p>
       <div className="flex flex-wrap gap-x-6 gap-y-1 text-[12.5px]">
         {(Object.keys(INPUT_LABEL) as (keyof typeof INPUT_LABEL)[]).map((key) => (
@@ -279,7 +281,7 @@ function Tolls({ admin }: { admin: boolean }) {
   const rows = useMemo(() => [...st.tolls.values()].sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to) || a.truck.localeCompare(b.truck)), [st.tolls]);
   return (
     <section aria-label="Tolls" className="space-y-2">
-      <h3 className="text-[13px] font-semibold">Tolls</h3>
+      <h2 className="text-section font-semibold">Tolls</h2>
       <p className="text-[12.5px] text-muted">The total toll for one trip, per lane and truck, with the number of plazas and the day the fees were checked (from the NHAI toll information pages or a receipt). Fees are revised each year on 1 April; a toll checked before then is flagged. A lane with no toll entered has no total estimate.</p>
       {admin ? (
         <form
@@ -396,7 +398,7 @@ function PlaceDiesel({ admin }: { admin: boolean }) {
   const rows = useMemo(() => [...st.placeDiesel.values()].sort((a, b) => b.weekStart - a.weekStart || a.place.localeCompare(b.place)), [st.placeDiesel]);
   return (
     <section aria-label="Diesel by place" className="space-y-2">
-      <h3 className="text-[13px] font-semibold">Diesel by place</h3>
+      <h2 className="text-section font-semibold">Diesel by place</h2>
       <p className="text-[12.5px] text-muted">Diesel prices differ by state. A price entered for a place is used for trips that start there; elsewhere the estimate uses the weekly price on the Diesel prices tab, the one the fuel clauses use. A place’s price never changes a fuel surcharge.</p>
       {admin ? (
         <form

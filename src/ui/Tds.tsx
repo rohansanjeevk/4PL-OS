@@ -71,8 +71,8 @@ export function TdsPanel({ st }: { st: PayState }) {
   const ratesOk = (Object.values(r) as string[]).every((x) => x !== '' && Number(x) >= 0 && Number(x) <= 50);
   const notRecorded = st.payables.filter((p) => !p.paid && p.tdsBasis === 'not recorded').length;
   return (
-    <section aria-label="TDS on carrier payments" className="mt-4">
-      <h3 className="text-[13px] font-semibold">TDS on carrier payments</h3>
+    <section aria-label="TDS on carrier payments" className="mt-6">
+      <h2 className="text-section font-semibold">TDS on carrier payments</h2>
       <Intro className="mt-1 max-w-[960px] text-muted" more={<>A transporter declaration for the year, with the PAN, means no deduction. A run fixes each invoice’s TDS when it is drafted; changing details or rates later does not rewrite it. A carrier with nothing recorded (a shipping line based abroad, say) gets no deduction until an admin records its details.</>}>
         Tax deducted at source under section 194C, on each invoice before GST. {notRecorded > 0 && <span className="text-amber"> {notRecorded} open payable{notRecorded === 1 ? ' has' : 's have'} a carrier with no tax details recorded.</span>}
       </Intro>
