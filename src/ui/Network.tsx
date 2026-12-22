@@ -1,8 +1,8 @@
 import { DocksView } from './Docks';
 import { PartnersView } from './Partners';
 import { WarehouseView } from './Warehouse';
-import { LaneMap, Loading, RiskResilience, SupplierRisk } from './screens';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { LaneMap, Loading, SupplierRisk } from './screens';
+import { lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { LOC, LOCATIONS, CLIENT } from '@/kernel/ref';
@@ -12,6 +12,10 @@ import { predictedAt } from '@/kernel/projector';
 import { cx } from './bits';
 import { MasterData } from './Setup';
 import { signedH } from './format';
+
+// Risk & resilience (#723), loaded with its tab. Local lazy, not screens.tsx: a screens.tsx entry would owe a
+// Network tour step in ui/apptours.ts, which #631 is editing; the tour step follows after #631 merges (#751).
+const RiskResilience = lazy(() => import('./RiskResilience').then((m) => ({ default: m.RiskResilience })));
 
 interface Box {
   lon0: number;

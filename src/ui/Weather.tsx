@@ -5,6 +5,8 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { sources } from '@/kernel/sources';
+import { CREDIT, fromFeed } from '@/kernel/openmeteo';
+import { FeedSettings, WeatherCredit } from './WeatherFeed';
 import { CLIENT, LOC, LOCATIONS } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { headline, practiceWarning, warningErrors, warningId, weatherView, windowText, WEATHER_KINDS, WEATHER_KIND_LABEL, WEATHER_LEVELS, WEATHER_LEVEL_LABEL, WEATHER_PORT_H, WEATHER_ROAD_SHARE, type WarningView, type WeatherKind, type WeatherLevel, type WeatherWarning } from '@/kernel/weather';
@@ -67,9 +69,8 @@ export function WeatherAhead() {
           )}
         </span>
       </div>
-      <div className="px-4 py-1.5 text-[12px] text-muted">
-        {sources.weather.enabled ? `Also from ${sources.weather.label}${sources.weather.attribution ? ` (${sources.weather.attribution})` : ''}.` : 'No weather feed is connected: warnings are typed in or imported from a sheet, from IMD bulletins, port notices or carriers.'}
-      </div>
+      <div className="px-4 pt-1.5 text-[12px] text-muted">Warnings are typed in or imported from a sheet (IMD bulletins, port notices, carriers), and come from the forecast source below.</div>
+      <FeedSettings />
       {msg && <div className={cx('px-4 pb-1.5 text-[12.5px]', msg.ok ? 'text-ok' : 'text-red')} role="status">{msg.t}</div>}
       {adding && can && <WarningForm onDone={(w, t) => (setMsg({ ok: true, t }), setSel(w.id), setAdding(false))} />}
       {importing && can && (
@@ -96,6 +97,7 @@ export function WeatherAhead() {
                       <div className="mt-0.5 text-[12px] text-muted">
                         {windowText(x.w.from, x.w.to)} · {ahead(x)} · {x.idle ? 'touches none of our lanes or shipments' : `${x.due.length} due through it · ${x.lanes.length} lane${x.lanes.length === 1 ? '' : 's'}`}
                       </div>
+                      {fromFeed(x.w) && <div className="text-[11.5px] text-muted">Forecast, not an official warning · {CREDIT.text}</div>}
                     </div>
                   </div>
                 </button>
@@ -134,6 +136,11 @@ function WarningDetail({ v, can, onTwin }: { v: WarningView; can: boolean; onTwi
           Covers {v.covered.map((p) => LOC[p]?.name ?? p).join(', ') || 'no place on record'}
           {w.area ? ` and the area within ${w.area.km} km of ${w.area.lat.toFixed(2)}, ${w.area.lon.toFixed(2)}` : ''}.
         </p>
+        {fromFeed(w) && (
+          <p className="mt-1 text-[12px] text-muted">
+            Derived from a forecast by the scheduled worker, not an official warning. <WeatherCredit />
+          </p>
+        )}
       </div>
       {v.idle ? (
         <p className="text-[12.5px]">It touches none of our lanes and no shipment is due through it, so there is nothing to do.</p>
