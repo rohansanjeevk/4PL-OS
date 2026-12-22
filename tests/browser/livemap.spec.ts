@@ -1,0 +1,79 @@
+// Network → Map (#845): the live map opens with the tab, its figures add up, filters narrow the map and the list
+// together, a shipment and a site open beside the map, and nothing is fetched from outside the app's folder. Where
+// map graphics cannot start, the sketch is shown instead.
+import { test, expect, loadDemo } from './fixtures';
+
+const num = (s: string | null | undefined) => Number((s ?? '').replace(/\D/g, ''));
+
+test('live map: figures add up, filters, a shipment and a site, no outside request', async ({ app, page }) => {
+  test.setTimeout(180_000);
+  await loadDemo(app);
+  const before = app.outside.length;
+  await app.open('network');
+  const map = page.getByTestId('live-map');
+  await expect(map).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+  await expect(page.getByRole('region', { name: /Map of active shipments/ })).toBeVisible();
+
+  // moving + waiting + the rest named in the line below is every open shipment
+  const text = (await page.getByTestId('livemap-summary').innerText()).replace(/,(?=\d{3})/g, '');
+  const m = /(\d+) shipments? moving, (\d+) waiting at \d+ sites?\s+(\d+) open(.*)/s.exec(text);
+  expect(m, text).toBeTruthy();
+  const rest = [...m![4].matchAll(/(\d+) (?:not started|due, delivery|at a place)/g)].reduce((a, x) => a + Number(x[1]), 0);
+  expect(Number(m![1]) + Number(m![2]) + rest, text).toBe(Number(m![3]));
+  await expect(page.getByTestId('livemap-summary')).toContainText('simulated');
+  // the waiting ones are the counts on the site markers
+  const marks = await page.getByTestId('livemap-site').allInnerTexts();
+  expect(marks.reduce((a, t) => a + num(t), 0)).toBe(Number(m![2]));
+
+  // a state filter shows what its button counts
+  const state = page.getByRole('group', { name: 'State' });
+  const exc = state.getByRole('button', { name: /^Open exception/ });
+  const n = num(await exc.innerText());
+  expect(n).toBeGreaterThan(0);
+  await exc.click();
+  await expect(exc).toHaveAttribute('aria-pressed', 'true');
+  const aside = page.getByRole('complementary', { name: 'Shipments on the map' });
+  await expect(aside).toContainText(new RegExp(`${n} shipments?, exceptions`));
+  await expect(page.getByTestId('livemap-summary')).toContainText(`${n} open in this filter`);
+  await page.getByLabel('Mode', { exact: true }).selectOption({ index: 1 });
+  await page.getByRole('button', { name: 'Clear filters' }).first().click();
+  await expect(exc).toHaveAttribute('aria-pressed', 'false');
+
+  // the first shipment listed opens beside the map, then in full
+  const row = aside.getByRole('list', { name: 'Shipments' }).getByRole('button').first();
+  const ref = (await row.locator('.mono').innerText()).trim();
+  await row.click();
+  const card = page.getByTestId('livemap-card');
+  await expect(card).toContainText(ref);
+  await expect(card.getByRole('list', { name: 'Legs' }).getByRole('listitem').first()).toBeVisible();
+  await card.getByRole('button', { name: /Back to the list/ }).click();
+
+  // a site marker lists what waits there
+  const site = page.getByTestId('livemap-site').first();
+  const at = num(await site.innerText());
+  await site.click();
+  await expect(aside.getByRole('heading', { name: /^Waiting at / })).toBeVisible();
+  await expect(aside).toContainText(new RegExp(`${at} shipments?, exceptions`));
+  await aside.getByRole('button', { name: 'Show all' }).click();
+
+  await aside.getByRole('list', { name: 'Shipments' }).getByRole('button').first().click();
+  await card.getByRole('button', { name: 'Open the shipment' }).click();
+  await expect(page.getByRole('dialog').or(page.getByRole('complementary')).filter({ hasText: ref }).first()).toBeVisible();
+
+  expect(app.outside.slice(before), 'outside requests while the map drew').toEqual([]);
+  expect(app.errors).toEqual([]);
+});
+
+test('live map: without WebGL the sketch is shown, and says so', async ({ app, page }) => {
+  test.setTimeout(120_000);
+  await page.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...a: unknown[]) {
+      return /webgl/i.test(type) ? null : (get as (...x: unknown[]) => unknown).call(this, type, ...a);
+    } as typeof get;
+  });
+  await loadDemo(app);
+  await app.open('network');
+  await expect(page.locator('main')).toContainText('could not start map graphics', { timeout: 30_000 });
+  await expect(page.getByRole('img', { name: /Map of active shipments/ })).toBeVisible();
+});
