@@ -143,7 +143,7 @@ ok('without warnings only the map disruptions are active', activeDisruptions(sup
 
 // ---------- suppliers: touched and supplierName ----------
 const plain = (d: Partial<SupplyDisruption> & { id: string }): SupplyDisruption => ({
-  kind: 'flood',
+  kind: 'flood' as SupplyKind,
   from: now,
   source: 'News report',
   ...d,
@@ -211,8 +211,8 @@ const fig = (x: Partial<MarketFigure>): MarketFigure => ({
   from: 'INNSA',
   to: 'BHW',
   value: 40000,
-  ccy: 'INR',
-  unit: 'trip',
+  ccy: 'INR' as const,
+  unit: 'trip' as const,
   asOf: now - 3 * D,
   by: 'ana',
   at: now,
@@ -335,7 +335,7 @@ const category = (c: Partial<Category>): Category => ({
   id: 'textiles',
   label: 'Textiles',
   kgPerCbm: 180,
-  pack: { kind: 'carton', l: 0.6, w: 0.4, h: 0.4, maxStack: 6 },
+  pack: { kind: 'carton' as const, l: 0.6, w: 0.4, h: 0.4, maxStack: 6 },
   ...c,
 });
 ok(
