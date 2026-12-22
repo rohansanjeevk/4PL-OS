@@ -159,10 +159,10 @@ export function InventoryView() {
               <tbody>
                 {ideas.map((a) => (
                   <tr key={a.id} className="border-b border-line2 align-top">
-                    <td className="w-[110px] py-1.5 font-medium">{a.kind === 'transfer' ? 'Transfer' : 'Replenish'}</td>
-                    <td className="mono w-[120px] py-1.5">{a.sku}</td>
-                    <td className="tnum w-[90px] py-1.5 text-right">{n0(a.qty)} units</td>
-                    <td className="py-1.5 pl-4">
+                    <td className="py-1.5 font-medium sm:w-[110px]">{a.kind === 'transfer' ? 'Transfer' : 'Replenish'}</td>
+                    <td className="mono whitespace-nowrap py-1.5 sm:w-[120px]">{a.sku}</td>
+                    <td className="tnum py-1.5 sm:w-[90px] text-right">{n0(a.qty)} units</td>
+                    <td className="py-1.5 pl-4 max-sm:min-w-[200px]">
                       {a.kind === 'transfer' ? `${place(a.from)} → ${place(a.to)}` : `to ${place(a.to)}`}
                       <div className="text-[12px] text-muted">
                         {a.why}.
@@ -180,7 +180,7 @@ export function InventoryView() {
                     <td className="py-1.5 text-ok">{a.kind === 'transfer' ? 'Transfer' : 'Replenishment'} approved</td>
                     <td className="mono py-1.5">{a.sku}</td>
                     <td className="tnum py-1.5 text-right">{n0(a.qty)} units</td>
-                    <td className="py-1.5 pl-4">
+                    <td className="py-1.5 pl-4 max-sm:min-w-[200px]">
                       {a.kind === 'transfer' ? `${place(a.from)} → ${place(a.to)}` : `to ${place(a.to)}`}
                       <div className="text-[12px] text-muted">
                         Approved by {k.nameOf(a.by)} on {day(a.at)}. On order until it is recorded as moved.
@@ -218,7 +218,7 @@ export function InventoryView() {
               ))}
             </select>
           </div>
-          <div className="max-sm:overflow-x-auto">
+          <div className="max-lg:overflow-x-auto">
           <table className="mt-1 w-full" aria-label="Stock positions">
             <thead>
               <tr className="border-b border-line text-left text-muted">
