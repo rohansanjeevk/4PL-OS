@@ -56,7 +56,7 @@ export const APP_LABEL: Record<AppId, string> = {
 export const APP_TABS: Partial<Record<AppId, readonly string[]>> = {
   audit: ['invoices', 'accruals', 'cards', 'diesel', 'shouldcost', 'fx', 'dnd', 'claims', 'recoveries', 'billing', 'pay', 'acct', 'comply', 'prospect'],
   orders: ['orders', 'loads', 'shared', 'trips', 'replan', 'parcels', 'carriers', 'quotes', 'space', 'loading', 'stock', 'lanecost', 'landed', 'returns', 'brandreturns', 'instructions'],
-  analytics: ['dash', 'tree', 'digest', 'changes', 'dq', 'fc', 'targets', 'peers', 'providers', 'explore', 'sql', 'explain', 'factors', 'month', 'demand', 'quality', 'opps', 'carriers', 'tenders', 'serve', 'spend', 'ownindex', 'board', 'process', 'value', 'co2', 'cbam', 'contracts', 'report', 'gen'],
+  analytics: ['dash', 'tree', 'digest', 'changes', 'dq', 'fc', 'targets', 'peers', 'providers', 'explore', 'sql', 'explain', 'factors', 'month', 'demand', 'quality', 'opps', 'carriers', 'tenders', 'serve', 'spend', 'budget', 'ownindex', 'board', 'process', 'value', 'co2', 'cbam', 'contracts', 'report', 'gen'],
   network: ['map', 'lanes', 'master', 'docks', 'warehouse', 'partners', 'suppliers'],
   clients: ['tracking', 'notices', 'weekly', 'log', 'contract', 'review'],
 };
@@ -141,7 +141,7 @@ export const PATHS: PathDef[] = [
     apps: ['home', 'audit', 'analytics', 'orders'],
     tabs: {
       audit: ['invoices', 'accruals', 'cards', 'diesel', 'shouldcost', 'fx', 'dnd', 'claims', 'recoveries', 'billing', 'pay', 'acct', 'prospect'],
-      analytics: ['dash', 'spend', 'serve', 'opps', 'contracts', 'month', 'ownindex', 'value', 'explain'],
+      analytics: ['dash', 'spend', 'budget', 'serve', 'opps', 'contracts', 'month', 'ownindex', 'value', 'explain'],
       orders: ['quotes', 'lanecost', 'landed'],
     },
     needs: ['invoices', 'clientInvoices', 'claims', 'dnd'],
