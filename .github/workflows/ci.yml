@@ -53,8 +53,22 @@ jobs:
     name: Artifact bundle
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      app: ${{ steps.affected.outputs.app }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # the merge commit and its parents: the first is main
+      # A pull request that changes only documentation or unit tests skips the browser shards and Backend (#879)
+      - name: Does the change reach the app?
+        id: affected
+        run: |
+          app=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && files=$(git diff --name-only --no-renames HEAD^1 HEAD); then
+            app=$(printf '%s\n' "$files" | sh scripts/app-affected.sh)
+          fi
+          echo "Browser and Backend tests needed: $app"
+          echo "app=$app" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup
       - run: pnpm build:artifact
       - name: The artifact folder is ready to publish
@@ -69,6 +83,7 @@ jobs:
   browser-shard:
     name: Browser shard ${{ matrix.shard }}
     needs: artifact
+    if: needs.artifact.outputs.app != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -97,22 +112,27 @@ jobs:
   # always() a failed shard or artifact build would let a pull request merge.
   browser:
     name: Browser tests
-    needs: browser-shard
+    needs: [artifact, browser-shard]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Every shard passed
+      - name: Every shard passed, or none was needed
         env:
+          BUNDLE: ${{ needs.artifact.result }}
+          APP: ${{ needs.artifact.outputs.app }}
           RESULT: ${{ needs.browser-shard.result }}
         run: |
-          echo "Browser shards: $RESULT"
-          [ "$RESULT" = success ]
+          echo "Artifact bundle: $BUNDLE, app affected: $APP, browser shards: $RESULT"
+          [ "$BUNDLE" = success ] || exit 1
+          [ "$RESULT" = success ] || { [ "$RESULT" = skipped ] && [ "$APP" = false ]; }
 
   backend:
     name: Backend
     # Not a required check (the owner chose five). The Supabase provider and row-level security against
-    # the local Supabase stack: tests/backend.
+    # the local Supabase stack: tests/backend. Runs unless the bundle job said the change cannot reach it.
+    needs: artifact
+    if: ${{ !cancelled() && needs.artifact.outputs.app != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
