@@ -14,7 +14,7 @@ import { EXEC_WINDOW_D, HEALTH_TEXT, decisionsWaiting, demandFigure, headlineMea
 import type { AppId } from '@/kernel/paths';
 import { useUi, type Route } from './Shell';
 import { openTab } from './paths';
-import { findTarget } from './guideTarget';
+import { openStageWith } from './openStage';
 import { cx } from './bits';
 import { useProcessFacts } from './useProcessFacts';
 import { ScreenBoundary } from './screens';
@@ -25,15 +25,6 @@ const ExecPulse = lazy(() => import('./ExecPulse'));
 const HEALTH_CLS: Record<Health, string> = { attention: 'bg-amberbg text-amber', 'in hand': 'bg-okbg text-ok', 'not started': 'bg-sel text-muted', coming: 'bg-sel text-muted' };
 const TONE: Record<string, string> = { better: 'text-ok', worse: 'text-red' };
 
-const waitFor = async (spec: string, ms = 3000) => {
-  const t = Date.now();
-  for (;;) {
-    const el = findTarget(spec);
-    if (el || Date.now() - t > ms) return el;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-};
-
 export default function ExecHome() {
   const k = useKernel();
   const ui = useUi();
@@ -42,14 +33,7 @@ export default function ExecHome() {
     if (tab) openTab(app, tab);
     ui.go(app as Route);
   };
-  const openStage = async (route: string, click?: string[]) => {
-    ui.go(route as Route);
-    await new Promise((r) => setTimeout(r, 120));
-    for (const c of click ?? []) {
-      (await waitFor(c))?.click();
-      await new Promise((r) => setTimeout(r, 120));
-    }
-  };
+  const openStage = (route: string, click?: string[]) => openStageWith(ui.go, route, click);
 
   // headline shipment measures: the same rows every analytics view builds, this window and the one before
   const revenueOf = useMemo(() => revenueOfFor<ShipmentState>(k.teamKind, k.billRow), [k.teamKind, k.billRow]);

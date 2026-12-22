@@ -106,11 +106,12 @@ ok('pulse: a single value with no range still sits on the strip', flat.now.value
 
 // 4. the radial view: a wedge per live process, reach by what needs a person
 const live = PROCESSES.filter((d) => d.status === 'live');
-const status = new Map<string, ProcessStatus>(live.map((d, i) => [d.id, { id: d.id, stages: [], overdue: i === 0 ? 4 : 0, waiting: i === 1 ? 16 : 0, health: i < 2 ? 'attention' : 'in hand', line: `line ${i}` }]));
+const status = new Map<string, ProcessStatus>(live.map((d, i) => [d.id, { id: d.id, stages: [{ id: 's', label: 'S', overdue: i === 0 ? 4 : 0, waiting: i === 0 ? 4 : i === 1 ? 16 : 0 }], overdue: i === 0 ? 4 : 0, waiting: i === 0 ? 4 : i === 1 ? 16 : 0, health: i < 2 ? 'attention' : 'in hand', line: `line ${i}` }]));
 const w = healthRadial(PROCESSES, status);
 ok('radial: one wedge per live process', w.length === live.length);
 ok('radial: wedges go round once without overlapping', w.every((x, i) => x.a1 > x.a0 && (i === 0 || x.a0 >= w[i - 1].a1)) && w[w.length - 1].a1 <= Math.PI * 2 + 1e-9);
 ok('radial: the most needing a person reaches furthest', w[1].reach === 1 && w[0].reach < 1 && w[0].reach > 0.35 && w[2].reach === 0.35);
+ok('radial: an item both overdue and waiting is not counted twice', Math.abs(w[0].reach - (0.35 + 0.65 * 0.5)) < 1e-9, String(w[0].reach));
 ok('radial: health and line are the hub’s', w[0].health === 'attention' && w[2].line === 'line 2');
 ok('radial: a wedge path is closed', /^M .* Z$/.test(wedgePath(120, 120, 40, 100, 0, 1)));
 

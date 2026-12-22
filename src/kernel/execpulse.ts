@@ -1,7 +1,7 @@
 // The Executive home's pulse (#835): the headline measures as compact range bands, and process health as a radial
 // view. This file only places figures that kernel/exechome.ts already read from kernel/metrics.ts and the Processes
 // hub; it works out no figure of its own. A change is marked real only where change() called it so.
-import type { Cell, Change } from './metrics';
+import type { Cell } from './metrics';
 import type { HeadlineFigure } from './exechome';
 import type { ProcessDef } from './processes';
 import type { Health, ProcessStatus } from './processstatus';
@@ -44,9 +44,6 @@ export function changeMark(ch: HeadlineFigure['change']): ChangeMark {
   const tone: ChangeMark['tone'] = ch.verdict === 'better' ? 'better' : ch.verdict === 'worse' ? 'worse' : 'neutral';
   return { real, dir, tone, text: ch.text };
 }
-
-const verdictReal = (v: Change['verdict']) => v === 'better' || v === 'worse' || v === 'changed';
-export { verdictReal };
 
 /** One headline figure placed on a strip wide enough for both windows' values and ranges. Null with nothing to show. */
 export function pulseRow(h: HeadlineFigure): PulseRow | null {
@@ -94,15 +91,18 @@ export interface HealthWedge {
   reach: number;
 }
 
-/** One wedge per live process, the same size each; its reach grows with what needs a person (overdue plus waiting). */
+/** Items needing a person, stage by stage: an overdue item is often also waiting, so the larger of the two, never the sum. */
+const needOf = (st: ProcessStatus) => st.stages.reduce((n, s) => n + Math.max(s.overdue, s.waiting), 0);
+
+/** One wedge per live process, the same size each; its reach grows with what needs a person. */
 export function healthRadial(defs: readonly ProcessDef[], status: ReadonlyMap<string, ProcessStatus>): HealthWedge[] {
   const live = defs.filter((d) => d.status === 'live' && status.has(d.id));
-  const most = Math.max(1, ...live.map((d) => status.get(d.id)!.overdue + status.get(d.id)!.waiting));
+  const most = Math.max(1, ...live.map((d) => needOf(status.get(d.id)!)));
   const step = (Math.PI * 2) / Math.max(1, live.length);
   const gap = live.length > 1 ? Math.min(0.04, step * 0.12) : 0;
   return live.map((d, i) => {
     const st = status.get(d.id)!;
-    const need = st.overdue + st.waiting;
+    const need = needOf(st);
     return {
       id: d.id,
       title: d.title,

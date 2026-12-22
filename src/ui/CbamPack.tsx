@@ -1,3 +1,4 @@
+import { Intro } from './bits';
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import {
@@ -80,14 +81,9 @@ export function CbamPack() {
   return (
     <div className="scroll-y h-full p-4 text-[12.5px]">
       <h2 className="text-[15px] font-semibold">CBAM data pack</h2>
-      <p className="mt-1 max-w-3xl text-muted">
-        For exporters whose EU importers ask for CBAM data: the goods line per export shipment, the producing
-        installation&rsquo;s own emissions answer with its method, period and source, and a pack per importer for a
-        calendar quarter or year. Embedded emissions are those of producing the goods, not of transporting them;
-        no transport figure is included. Default values stay marked as defaults, and a row is shown as verified
-        only where the answer records who verified it and when.
-        {simulated && ' You are in the practice workspace, so anything saved here is marked simulated.'}
-      </p>
+      <Intro className="mt-1 max-w-3xl text-muted" more={<>For exporters whose EU importers ask for CBAM data: the goods line per export shipment, the producing installation&rsquo;s own emissions answer with its method, period and source, and a pack per importer for a calendar quarter or year. Embedded emissions are those of producing the goods, not of transporting them; no transport figure is included.</>}>
+        For exporters whose EU importers ask for CBAM data: a pack per importer, for a quarter or a year. Default values stay marked as defaults, and a row is shown as verified only where the answer records who verified it and when. {simulated && ' You are in the practice workspace, so anything saved here is marked simulated.'}
+      </Intro>
       {message && <p className="mt-2" role="status">{message}</p>}
 
       <div className="mt-4 flex flex-wrap items-end gap-2">

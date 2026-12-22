@@ -13,7 +13,7 @@ import { sha256 } from '@/kernel/chain';
 import { DOC_LABEL, FIELD_LABEL, mismatches, readDocByRules, sampleDoc, type Doc, type DocKind, type FieldKey, type Mismatch } from '@/kernel/docs';
 import { hsReviewProblem, type HsReviewReason } from '@/kernel/docEvidence';
 import type { ShipmentState } from '@/kernel/types';
-import { Btn, cx } from './bits';
+import { Btn, Chevron, cx } from './bits';
 import { day } from './format';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -210,7 +210,7 @@ function DocCard({ d, docs, shipmentId, canWrite }: { d: Doc; docs: Doc[]; shipm
   return (
     <section className="rounded-[4px] border border-line">
       <button className="flex w-full items-baseline gap-2 px-2.5 py-1.5 text-left hover:bg-hover" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-        <span className="text-[11px] text-muted">{open ? '▾' : '▸'}</span>
+        <Chevron open={open} className="self-center" />
         <span className="text-[12.5px] font-medium">{DOC_LABEL[d.kind]}</span>
         <span className="truncate text-[12px] text-muted">{d.name}</span>
         <span className="ml-auto shrink-0 text-[11px] text-muted">read by {d.by === 'claude' ? 'Claude, checked' : 'rules'} · {keys.length} fields</span>

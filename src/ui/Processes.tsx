@@ -8,12 +8,10 @@ import { useKernel } from '@/kernel/kernel';
 import { orderProcesses, PROCESSES, trackProgress, type ProcessDef } from '@/kernel/processes';
 import { processStatus, type ProcessStatus } from '@/kernel/processstatus';
 import { TOUR_ROLES } from '@/kernel/tourroles';
-import { useUi, type Route } from './Shell';
+import { useUi } from './Shell';
 import { Chevron, cx, PageHead } from './bits';
-import { openTab } from './paths';
-import type { AppId } from '@/kernel/paths';
 import { Terms } from './Terms';
-import { findTarget } from './guideTarget';
+import { openStageWith } from './openStage';
 import { useTourRole } from './StartHere';
 import { ProcessTrack, useCertificates, CertificateBadge } from './ProcessTracks';
 import { useProcessFacts } from './useProcessFacts';
@@ -21,15 +19,6 @@ import { ScreenBoundary } from './screens';
 
 // the live flow of a process (#835): its drawing code arrives only when someone opens a flow
 const ProcessFlow = lazy(() => import('./ProcessFlow'));
-
-const waitFor = async (spec: string, ms = 3000) => {
-  const t = Date.now();
-  for (;;) {
-    const el = findTarget(spec);
-    if (el || Date.now() - t > ms) return el;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-};
 
 const HEALTH: Record<ProcessStatus['health'], { label: string; cls: string; dot: string }> = {
   attention: { label: 'Needs a person', cls: 'text-amber', dot: 'bg-amber' },
@@ -82,16 +71,7 @@ export function Processes() {
   const shown = defs.filter((d) => view === 'all' || (view === 'coming' ? d.status === 'coming' : status.get(d.id)!.health === 'attention'));
   const roleLabel = TOUR_ROLES.find((r) => r.id === role)?.label;
 
-  const openStage = async (route: string, click?: string[], tab?: string) => {
-    // a tab id opens the tab even where the path in view keeps it behind "More"; the labels then click any sub-tab
-    if (tab) openTab(route as AppId, tab);
-    ui.go(route as Route);
-    await new Promise((r) => setTimeout(r, 120));
-    for (const c of click ?? []) {
-      (await waitFor(c))?.click();
-      await new Promise((r) => setTimeout(r, 120));
-    }
-  };
+  const openStage = (route: string, click?: string[], tab?: string) => openStageWith(ui.go, route, click, tab);
 
   const views: ['all' | 'needs' | 'coming', string, number][] = [
     ['all', 'All', defs.length],

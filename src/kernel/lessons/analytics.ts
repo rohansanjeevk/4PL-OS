@@ -142,7 +142,7 @@ export const ANALYTICS_PLANNING: Track = {
     {
       id: 'an-demand',
       title: 'Plan demand and agree it',
-      why: 'Integrated business planning starts with how much customers will buy. The OS forecasts each SKU for each customer and site from its own sales, picks the method that would have done best on the most recent months, and shows a range, not one number. Sales and marketing then change what they know better, with a reason, and the team finalises one plan. Later the OS checks whether those changes helped.',
+      why: 'Integrated business planning starts with how much customers will buy. The OS forecasts each SKU for each customer and site from its own sales, picks the method that would have done best on the most recent months, and shows a range, not one number. Sales and marketing then change what they know better, with a reason; a client comments on its own forecast and a planner accepts or declines the proposal; and the team finalises one plan. Later the OS checks whether those changes helped.',
       minutes: 5,
       steps: [
         openScreen('analytics'),
@@ -169,6 +169,14 @@ export const ANALYTICS_PLANNING: Track = {
           show: { route: 'analytics', click: ['Demand planning'] },
           check: (c) => did(c, 'DEMAND_OVERRIDE_SET', (e) => e.qty != null),
           done: 'The plan now shows your figure, your reason and your name beside the statistical one.',
+        },
+        {
+          id: 'proposal',
+          do: 'Decide a client’s forecast proposal.',
+          hint: 'In “Client forecast proposals”, record a client’s comment on its own forecast with the figure it proposes, then press “Accept”. The comment alone changes nothing; accepting makes it a change with the client named as its source. Declining leaves the plan as it was.',
+          show: { route: 'analytics', click: ['Demand planning'], target: 'Client forecast proposals' },
+          check: (c) => did(c, 'DEMAND_CLIENT_PROPOSAL_DECIDED', (e) => e.decision === 'accepted'),
+          done: 'The plan now carries the client’s figure, with the client named beside it.',
         },
         {
           id: 'final',
@@ -282,7 +290,7 @@ export const ANALYTICS_PLANNING: Track = {
           ['The whole screen, as it is their plan', 'Revenue and cost but not margin', 'Margin only, as a percentage'],
         ),
       ],
-      wrap: 'Read the variance by its drivers before reacting: a volume gap is a sales question, a mix gap a portfolio question and a rate gap a procurement question.',
+      wrap: 'Read the variance by its drivers before reacting: a volume gap is a sales question, a mix gap a portfolio question and a rate gap a procurement question. A saved IBP scenario’s client volume change can also sit beside the base here as estimated revenue, cost and margin ranges; recorded actuals stay separate and margin stays internal.',
     },
     {
       id: 'an-decarbon-target',
