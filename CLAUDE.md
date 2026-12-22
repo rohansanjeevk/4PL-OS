@@ -27,6 +27,8 @@ Read `docs/ARCHITECTURE.md` before changing the kernel.
   every pull request and push to `main`. Those five are required checks, and so are Secret scan, Dependency audit
   and CodeQL from `security.yml`. The Backend job (`pnpm test:backend` and the sign-in test against a local
   Supabase) runs too but is not required: if your change touches `server/`, `supabase/` or a provider, wait for it.
+  A pull request that changes only Markdown in `docs/` or at the top level, and `tests/logic`, skips the browser
+  tests and Backend (`scripts/app-affected.sh`)
   README "Test it" has the local commands
 
 ## Rules that hold everywhere
