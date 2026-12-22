@@ -2,10 +2,21 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Damage on the driver's photos (#187, part 1)
+
+- Under each photo the driver sends through the delivery link, a person records "Damage seen" (with an optional
+  note) or "No damage". The latest decision counts.
+- Confirmed damage opens a high-severity damage exception on the shipment, with a playbook. A claim opened from it
+  defaults to a damage claim, and the claim's evidence lists each driver photo on the leg with its decision.
+- Nothing is judged by code. Part 2 adds Claude's suggestion, which will only wait for a person, and photos at pickup.
 ## The Content-Security-Policy is enforced; small security hardening (#487) (2026-12-22, cloud)
 
 The Security workflow gains a "Content-Security-Policy" job: it serves the standalone build with its `_headers`, the policy enforced, and walks every app with 100 simulated shipments plus the four link pages in Chromium (`tests/browser/csp.spec.ts`); a control test checks that a blocked inline script is noticed. Nothing was blocked, so the policy is now enforced (`ENFORCE_CSP` in `scripts/security-headers.mjs`). Client webhooks resolve the host and send nothing when any address is private, loopback, link-local or reserved; Slack and Teams posts no longer follow redirects; the worker's secret check is constant-time; the carrier invoice export quotes every cell and never lets a spreadsheet run one as a formula (`csvCell` in `src/kernel/feed.ts`). The webhook and worker changes take effect at the next worker deploy.
 
+
+## Cost-to-serve by time-driven activity-based costing (#721)
+
+Analytics → Cost to serve now costs each order profile (mode, size band, service level) by TDABC on top of the measured contribution from #123: handling, storage, picking, exceptions, claims and admin time each have a time equation (base minutes plus minutes per piece, warehouse day, order line, exception or claim) and a cost per hour. Times, rates and their sources are admin-set master data (`TDABC_RATES_SET`); until an admin sets them they are stated assumptions, and the exceptions line matches the older handling assumption. Estimated activity cost is shown apart and never added to measured revenue, freight or contribution. A whale curve lines clients up best measured contribution first and shows what the tail gives back; what-ifs test a minimum order (below-minimum measured contribution and estimated activity cost apart), delivering less often, and a lean/standard/premium service level. Repricing to a target margin was already on the screen and stays measured-only. Internal only. Academy: two Admin-track lessons. Processes hub (#728): the cost-to-serve card renders on Analytics → Process map until the hub screen lands; the tour step and database enforcement of the admin-only rates event are linked follow-ups. No migration in this slice.
 
 ## Cargo insurance per shipment, practice only (#514)
 
@@ -111,9 +122,6 @@ The weekly format-mining run now also has the free model write invented carrier 
 
 The backend test checks nested financial fields and the planted price without mistaking digits within timestamps or hashes for a leaked price. The privacy check still fails on a financial field or the planted amount.
 
-## Keep the custody privacy test stable (#693)
-
-The backend test checks nested financial fields and the planted price without mistaking digits within timestamps or hashes for a leaked price. The privacy check still fails on a financial field or the planted amount.
 ## Feed keys read live documents only (2026-12-22, code)
 
 A team feed key's `feed_key_docs` now returns only live documents, as `liveOnly()` does for the worker and the member feed (#650): the sandbox's simulator batches are no longer sent to the feed. Migration `20261222000000_feed_key_live_docs` (same function, same arguments, checks and grants).
@@ -121,6 +129,10 @@ A team feed key's `feed_key_docs` now returns only live documents, as `liveOnly(
 ## Keep unsupported HS codes out of duty estimates (#668)
 
 The rule reader no longer shortens a ten-digit or longer code into an eight-digit one. An unsupported code or ambiguous continuation leaves the document's HS list unread with a review note, and landed-cost and exporter estimates wait rather than use a partial list. A person can record a reviewed replacement document on the same shipment; the original remains in the log but is excluded from landed-cost inputs, including goods value. Six- and eight-digit codes remain available. Previously recorded document events are not automatically re-read.
+
+## Make synthetic reader failures reproducible (#708)
+
+The synthetic injection evaluation retains up to two complete failed model-written documents in its machine-readable artifact, labelled untrusted, and counts oversized failures it leaves out. It never captures customer documents or adds model text to issue summaries.
 
 ## CBAM data pack for exporters to the EU (#513, first slice)
 
@@ -147,6 +159,10 @@ not a zero. Answers are typed in from what the producer sent; collecting them by
   can see, read with their own token; client users get their own client's copy only. Live workspace only; no money.
 - Sign-in through Supabase Auth's OAuth 2.1 server, with a consent page (`oauth-consent.html`). The owner switches
   it on in the dashboard (README).
+
+## Compare providers side by side (#500)
+
+Analytics → Compare providers. A team's own providers on the same lane and mode, side by side: on-time rate, delay against plan, exceptions per shipment, cost per kg (internal) and emissions intensity (an estimate), each the measure from `metrics.ts` with its range and the shipments behind it, and each with its rank among the providers on the lane (the peers percentile, with its range). A provider with fewer than 5 delivered shipments on a lane is shown, marked and left out of the ranking; a lane needs 3 ranked providers before any is ranked. Figures a provider reports itself (imported scorecards) sit in their own column and are never mixed into the measured ones. No margin or revenue. For the team only: nothing here reaches the client portal. Tests: `providercomparetest`, `providercompare.spec.ts`.
 
 ## Uptime record, status page and errors inside the page (#488, 2026-12-20, code)
 
@@ -177,6 +193,16 @@ show-more in steps of 400, and the Exceptions list — previously uncapped — d
 same way, always keeping the selected row in view (Shipments likewise keeps its cursor and
 selection drawn). Palette Enter pressed while the deferred search catches up is queued and runs
 the fresh top result, never a stale one and never dropped. No behaviour change beyond responsiveness.
+
+## Click latency, slice 6: palette and Overview extras load on demand (#675)
+
+The command palette and the Overview's setup, briefing, stock-at-risk and SLA-budget panels are lazy
+chunks now (`ui/screens.tsx`), arriving on first open / after the landing screen paints instead of in
+the first file. `isLate` moved from `ui/Overview` to `kernel/sla.ts` (one definition), so lazy screens
+no longer pull the Overview in to ask whether a shipment is late. Main chunk: 1.28 MB → 1.16 MB
+(gzip 412 kB → 379 kB, Vite build). What remains in main is the kernel itself — `kernel.tsx` plus the
+projection and command modules behind `KernelApi` — plus Shell, Overview, Shipments and reference
+data; splitting that further means decomposing `KernelApi`, which is its own issue, not a slice here.
 
 ## Click latency, slice 4: heavy projections run in a worker pool (#675)
 

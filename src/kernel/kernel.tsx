@@ -29,6 +29,7 @@ import { makeSeal } from './chain';
 import { docHits, projectDocs, type Doc, type Mismatch } from './docs';
 import { hsReviewProblem, type HsReviewReason } from './docEvidence';
 import { cartonHits, projectCounts } from './cartons';
+import { damageError, damageHits, projectDamage } from './damage';
 import { projectNotices, type NoticeRecord } from './client';
 import { applySla, type SlaChange, shipSla } from './sla';
 import { gatesFrom, passThroughLines, termsErrors, type DieselEntry, type DieselPrice, type Gate } from './surcharges';
@@ -247,6 +248,8 @@ export interface KernelApi {
   dnd: Box[];
   recordEmptyRelease: (shipmentId: string, legSeq: number, at: number) => Promise<void>;
   recordReturn: (shipmentId: string, legSeq: number, at: number) => Promise<void>;
+  /** a person's decision on whether a driver photo shows damage (#187); the latest one counts */
+  decideDamage: (shipmentId: string, captureId: string, damaged: boolean, note?: string) => Promise<void>;
   /** when the line released a container for collection (#567), from the delivery order or the terminal; the latest wins */
   recordRelease: (shipmentId: string, legSeq: number, at: number, ref?: string) => Promise<void>;
   /** cargo sensor limits (#197): a client's (stored under `_sensor`, admins) or one shipment's (on the shipment); null clears */
@@ -365,7 +368,7 @@ const ACTION_KEYS = [
   'addPracticeHistory', 'addPracticeHandling', 'addPracticeRecoveries', 'addPracticeFindings',
   'draftGainshareInvoice', 'sealHistories', 'saveView', 'setLateness', 'record', 'rfqWrite', 'awardRfq',
   'boardPin', 'boardUnpin', 'boardOrder', 'boardShare', 'setTarget', 'keepForecast', 'tickStep', 'setSla',
-  'approveNotice', 'skipNotice', 'attachDoc', 'decideMismatch', 'reviewDocHs', 'startLesson',
+  'approveNotice', 'skipNotice', 'attachDoc', 'decideMismatch', 'reviewDocHs', 'startLesson', 'decideDamage',
 ] as const;
 export type KernelActions = Pick<KernelApi, (typeof ACTION_KEYS)[number]>;
 export type KernelData = Omit<KernelApi, (typeof ACTION_KEYS)[number] | 'now'>;
@@ -942,9 +945,10 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const boards = useProjection(vk(['BOARD_*']), () => projectBoards(events));
   const lateness = useProjection(vk(['LATENESS_SET'], clientContracts), () => withContractPenalties(projectLateness(events), clientContracts));
   const rfqs = useProjection(vk(['RFQ_AWARDED','RFQ_BID','RFQ_BID_WITHDRAWN','RFQ_CANCELLED','RFQ_COUNTER_LIMITS_SET','RFQ_OPENED']), () => projectRfqs(events));
-  const excExtra = () => [...(ruleMod && evoOut.ruleId === ruleMod.id ? evoOut.rules : []), ...radarHits, ...dndHits(dndBoxes, now), ...docHits(shipments, docsP), ...cartonHits(shipments, pieceCounts), ...supplyHits];
+  const damage = useProjection(vk(['DAMAGE_DECIDED']), () => projectDamage(events));
+  const excExtra = () => [...(ruleMod && evoOut.ruleId === ruleMod.id ? evoOut.rules : []), ...radarHits, ...dndHits(dndBoxes, now), ...docHits(shipments, docsP), ...cartonHits(shipments, pieceCounts), ...damageHits(shipments, damage), ...supplyHits];
   const exceptions = useWorkerProjection(
-    vk(['AI_DRAFT','EXC_ACK','EXC_ASSIGN','EXC_COMMENT','EXC_RESOLVE'], shipments, coarseSlot, evoOut, ruleMod, radarHits, dndBoxes, docsP, pieceCounts, supplyHits),
+    vk(['AI_DRAFT','EXC_ACK','EXC_ASSIGN','EXC_COMMENT','EXC_RESOLVE'], shipments, coarseSlot, evoOut, ruleMod, radarHits, dndBoxes, docsP, pieceCounts, supplyHits, damage),
     () => deriveExceptions(shipments, events, now, Infinity, excExtra()),
     offload
       ? () => runProjectionTask('exceptions', shipments, events.filter((e) => e.type === 'EXC_ACK' || e.type === 'EXC_ASSIGN' || e.type === 'EXC_COMMENT' || e.type === 'EXC_RESOLVE' || e.type === 'AI_DRAFT'), now, excExtra())
@@ -1397,6 +1401,16 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const t = Date.now();
     if (!Number.isFinite(at) || at > t) throw new Error('Enter the actual empty release time.');
     return writeEvent({ id: evtId('manual', shipmentId, 'EMPTY_RELEASED', legSeq), aggregateId: shipmentId, shipmentId, type: 'CONTAINER_EMPTY_RELEASED', legSeq, at, occurredAt: at, recordedAt: t, source: 'manual', actor: me });
+  };
+  const decideDamage = async (shipmentId: string, captureId: string, damaged: boolean, note?: string) => {
+    const s = shipments.get(shipmentId);
+    if (!s) throw new Error('No such shipment.');
+    const text = note?.trim() || undefined;
+    const err = damageError(s, captureId, text);
+    if (err) throw new Error(err);
+    const cap = s.events.find((e) => e.type === 'POD_CAPTURED' && e.captureId === captureId) as Extract<KernelEvent, { type: 'POD_CAPTURED' }>;
+    const t = Date.now();
+    await writeEvent({ id: evtId('manual', shipmentId, 'DAMAGE', captureId, t), aggregateId: shipmentId, shipmentId, type: 'DAMAGE_DECIDED', captureId, legSeq: cap.legSeq, damaged, ...(text ? { note: text } : {}), occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
   };
   const recordReturn = (shipmentId: string, legSeq: number, at: number) => {
     const t = Date.now();
@@ -2291,6 +2305,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     startLesson,
     recordEmptyRelease,
     recordReturn,
+    decideDamage,
     recordRelease,
     setSensorLimits,
     simSensors,

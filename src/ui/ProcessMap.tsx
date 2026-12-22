@@ -8,6 +8,8 @@ import type { ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
 import { Def, Drill } from './Explore';
 import { Btn, Empty, cx } from './bits';
+import { costServeCard, type ProcessCard } from '@/kernel/processhub';
+import { projectTdabc } from '@/kernel/costserve';
 import { day } from './format';
 
 const hrs = (h: number) => (Math.abs(h) >= 48 ? `${(h / 24).toFixed(1)} d` : `${h.toFixed(Math.abs(h) < 10 ? 1 : 0)} h`);
@@ -30,6 +32,46 @@ const DETAIL = [
   ['most', 'Most paths'],
   ['all', 'Every path'],
 ] as const;
+
+/** Processes hub cards (#728), contributed by each module in its own PR; the hub screen is #728, so
+ *  cards live here until it lands. */
+function ProcessCards() {
+  const k = useKernel();
+  const ui = useUi();
+  const tdabc = useMemo(() => projectTdabc(k.events), [k.events]);
+  const cards: ProcessCard[] = [
+    costServeCard(
+      tdabc.setByAdmin ? 'Activity times and rates set by an admin, with sources' : 'Activity times and rates are still stated assumptions — an admin has not set them yet',
+      !tdabc.setByAdmin,
+    ),
+  ];
+  return (
+    <section aria-label="Processes" className="border-b border-line px-5 py-3">
+      <h3 className="text-[13px] font-semibold">Processes</h3>
+      <p className="text-[12px] text-muted">End-to-end processes the OS runs, each with its Academy track. More arrive as their modules merge (#728).</p>
+      <div className="mt-2 grid gap-2 md:grid-cols-2">
+        {cards.map((c) => (
+          <article key={c.id} className="rounded-[4px] border border-line bg-raise p-3 text-[12.5px]">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="font-semibold">{c.title}</span>
+              <span className={c.attention ? 'text-amber' : 'text-muted'}>{c.attention ? 'Needs a person' : 'In hand'}</span>
+            </div>
+            <p className="mt-1">{c.what}</p>
+            <p className="mt-1 text-muted">{c.framework}</p>
+            <p className="mt-1 text-muted">{c.stages.join(' → ')}</p>
+            <p className="mt-1">{c.health}</p>
+            <div className="mt-2 flex gap-1">
+              <Btn kind="solid" onClick={() => ui.go(c.route as Parameters<typeof ui.go>[0])}>
+                Open {c.click?.join(' → ') ?? c.title}
+              </Btn>
+              <Btn kind="line" onClick={() => ui.go('academy')}>Learn it in the Academy</Btn>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 /** The paths delivered shipments actually took, drawn from the event log and set against the plan. */
 export function ProcessMapView({ f, ships }: { f: Filter; ships: Map<string, ShipmentState> }) {
@@ -148,6 +190,7 @@ export function ProcessMapView({ f, ships }: { f: Filter; ships: Map<string, Shi
   if (!map.n)
     return (
       <div className="h-full overflow-y-auto">
+        <ProcessCards />
         {filters}
         <Empty title="No delivered shipments in this view">The map is drawn from shipments delivered in the period. Widen the period or clear a filter.</Empty>
       </div>
@@ -178,6 +221,7 @@ export function ProcessMapView({ f, ships }: { f: Filter; ships: Map<string, Shi
         </p>
       </div>
       {k.workspace === 'sandbox' && <p className="border-b border-line bg-amberbg px-5 py-1.5 text-[12px] text-amber">Sandbox: these shipments and their events are simulated.</p>}
+      <ProcessCards />
       {filters}
 
       <section ref={mapRef} className="border-b border-line px-5 py-3">

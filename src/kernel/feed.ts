@@ -19,6 +19,7 @@ import { matchInvoices, projectAudit, unitsFor, type LegContract } from './audit
 import { boxes, dndHits, projectReturns, DEFAULT_TERMS, type Terms } from './dnd';
 import { docHits, projectDocs } from './docs';
 import { cartonHits, projectCounts } from './cartons';
+import { damageHits, projectDamage } from './damage';
 import { computeRadar, ObsIndex, radarHits, radarRaisedAt } from './radar';
 import { deriveExceptions, isBreached } from './rules';
 import { projectBilling, revenueFor } from './billing';
@@ -95,7 +96,7 @@ export function teamBook(events: KernelEvent[], shipments: Map<string, ShipmentS
   };
   const dnd = boxes(shipments.values(), termsFor, (s) => unitsFor(s, loadBy.get(s.id)), projectReturns(events), Math.floor(now / MIN) * MIN, false);
   const radar = computeRadar(new ObsIndex([...shipments.values(), ...archived.values()]), [...shipments.values()], now);
-  const exceptions = deriveExceptions(shipments, events, now, Infinity, [...radarHits(radar, radarRaisedAt(events), now), ...dndHits(dnd, now), ...docHits(shipments, projectDocs(events)), ...cartonHits(shipments, projectCounts(events))]);
+  const exceptions = deriveExceptions(shipments, events, now, Infinity, [...radarHits(radar, radarRaisedAt(events), now), ...dndHits(dnd, now), ...docHits(shipments, projectDocs(events)), ...cartonHits(shipments, projectCounts(events)), ...damageHits(shipments, projectDamage(events))]);
   const billing = projectBilling(events);
   const recovered = recoveredByShipment(projectClaims(events, archived.size ? new Map([...archived, ...shipments]) : shipments));
   const legCost = (s: ShipmentState) => (seq: number) => {

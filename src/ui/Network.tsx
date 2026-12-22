@@ -7,7 +7,7 @@ import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { LOC, LOCATIONS, CLIENT } from '@/kernel/ref';
 import type { LegState, ShipmentState } from '@/kernel/types';
-import { isLate } from './Overview';
+import { isLate } from '@/kernel/sla';
 import { predictedAt } from '@/kernel/projector';
 import { cx } from './bits';
 import { MasterData } from './Setup';
