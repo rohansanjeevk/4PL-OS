@@ -19,6 +19,21 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
   every lesson is complete, counted only when each was completed before it. Shown on the card, in the Academy
   ("Process tracks and certificates") and in team progress for admins. 22 glossary terms for the frameworks, a tour
   of the hub, and the hub in each role's tour order.
+## Client lifecycle and governance (#720)
+
+Analytics → Client lifecycle now runs each client through solution design (requirements, network and cost baseline recorded), proposal and tender, contract, implementation with a go-live checklist (data, connectors, rates, users, SLA targets, hypercare rota), hypercare with daily KPI reviews, run, quarterly business reviews, and renewal or exit with a handover pack. Stage gates refuse hypercare or run before the checklist is complete; a client with a contract on file shows in run from that contract. Governance cadences — steering quarterly, operational monthly, QBR quarterly, hypercare daily — flag overdue reviews with their decisions recorded; change requests carry impact and a priced cost where known and are approved or rejected once by an admin; continuous-improvement commitments are tracked to delivery. Client health is a score with named drivers (service against the contract target, overdue governance and commitments, waiting changes, the renewal clock). The QBR pack is assembled from the contract quarterly review (#489), the value report, carrier review packs and the security pack — measured and estimated kept apart, no margin in it — and a person shares it; nothing is sent. Academy: two Admin-track lessons. Processes hub (#728): the client-lifecycle card renders on Analytics → Process map until the hub screen lands; the tour step and database enforcement of the admin-only stage/decision events are linked follow-ups. No migration in this slice.
+
+
+## Tour steps for the new modules (#751, #763, #769, #773)
+
+The Network tour gains a Risk and resilience step. The Analytics tour stays at eight steps: Dashboard, KPI tree, What changed and Workbench fold into one step, freeing room for Spend and categories, the weekly bridge and Client lifecycle; the CBAM step now also points to the decarbonisation programme on the Emissions tab, and the planning step covers demand, supply and inventory policy. Tour parts of #751 and #763 only — their database-enforcement parts stay open for the code/database session.
+
+## Shipper teams, part 1 (#494)
+
+A team is now a 4PL (as before) or a shipper that buys its own freight. A shipper team does not see the 4PL layer: the client updates screen, client billing and prospect audit, cost to serve, value delivered and the client report pack, quotes and shared loads, or the revenue and margin measures. Those screens are left out of the rail, the address bar, the shortcuts, the command bar and the tours, and "client" reads as "business unit". In the sandbox, "Practise as a shipper" at the top switches the view and says the data is simulated. The kind is read from the team (migration `20261222040000_team_kind.sql`), and the team counts as a 4PL until the migration is applied. Part 2 will add a practice shipper data set and a sweep of the remaining analytics views for revenue and margin.
+## Pooled rate benchmarks in market rates (#507)
+
+Freight spend → Contract rates against the market: signed in to the team database, a person can bring in the pooled index (#546). Each pooled figure (the middle of the prices teams agreed to share per region lane, unit and week, at two significant figures, with the quarter points as its range, only where at least 5 teams and 20 prices stand behind it) lands on every rate card lane of ours whose ends fall in its regions, as the source "Pooled index (teams on 4PL OS)", with its teams, prices and range named. It is drawn, compared and flagged like any other source and never mixed with one; bringing it in twice changes nothing. Shipper teams see it in the same place. A figure is the same whichever team holds which price, and a team's price away from the middle and quarter points can change without the figure moving (`pooledindextest`). The middle and quarter points are themselves rounded prices of some team, not attributed. In the artifact nothing changes.
 
 
 ## Shipper marketplace: lane requests, listings and quotes across teams (#503)
@@ -36,9 +51,42 @@ Analytics → Freight budget. An admin sets a budget per month for the whole boo
 ## Inbound purchase orders and supplier links (#497)
 
 Network → Supplier risk gains inbound purchase orders: import a client's orders with its suppliers from a pasted or uploaded sheet (common ERP headers are recognised; an order with a bad line is refused whole, with every reason). Each line shows its due date, the supplier's ready date and quantity shipped, and a status: shipped, on track, late, or no word. Late means the ready date plus 7 days in transit, an assumption stated on screen, lands after the due date, or the due date has passed without the line shipping in full. A team member makes a link per order and sends it themselves; the supplier updates its lines on `supplier.html` with no account and sees no price and no other order. A new link withdraws the old one, and a link can be withdrawn at once. The team can also type in what a supplier said. Late lines show under stock at risk on the tower. The sandbox has sample orders and practice answers. Not built: uploading an invoice or packing list through the link, and exceptions for late lines that are not yet on a shipment. Needs migration `20261222030000_supplier_links.sql`.
+## Inventory optimisation across sites (#714, IBP part 3)
+
+Analytics → Inventory policy. For every SKU and site the OS computes target stock from demand
+variability (the demand plan's figures and range, and the sales history's spread) and supply
+variability (the supplier's lead-time spread plus transit spread measured on delivered legs), at a
+service level chosen per ABC/XYZ class — ABC by share of annual demand, XYZ by demand variability,
+levels set by an admin with stated defaults. Safety stock is z·√(L·σd² + d²·σL²); the screen shows
+safety stock, reorder point, the order-up-to target, days of cover against target, and excess or
+shortfall, with every input and its source (an assumed lead time says so). Central against regional
+is compared at the same service level: pooling demand at a centre against every site holding for
+the supplier, regional sites holding only for the transfer. A target is a proposal until a person
+adopts it; adopted targets feed the supply plan (#713), so adopting a policy changes what must
+arrive. Two Academy lessons in Analytics and planning, and a processes hub card on the process map
+until #728's hub lands. Practice inputs in the sandbox show the whole flow, marked simulated. No
+migration; service levels and policy decisions are admin-only in the page, with database
+enforcement a follow-up for the code session.
+
 ## Paying and posting an approved payment run (#562)
 
 Once an admin approves a payment run in Payables & cash, they can post it to accounting, make the payout instruction and record the bank's reference, each as an event. The instruction is an ISO 20022 credit transfer file (pain.001), paying each carrier the net of TDS. A carrier without bank details stops it, since details are never made up. In the sandbox the accounting system and the bank are simulated, and the file says it is practice data. Posting straight to a real accounting system or bank API needs a server connection, which comes later. Needs migration `20261222010000_payout_admin_rule.sql`.
+## S&OE: the weekly bridge from the IBP plan to execution (#719)
+
+Analytics → S&OE weekly. An admin records the week's share of the monthly IBP plan per client, lane and
+site — shipments planned, service target, cost planned — with the week's gap thresholds. Actuals read from
+the shipments delivered in the week (the same on-time and contract-cost definitions as everywhere else), or
+recorded actuals replace them where the week's figures come from outside the OS; cost with no rate is said
+to be unpriced, never read as zero, and a cell planned under five shipments is shown but never judged.
+Plan against actual is laid out by client, lane and site for volume, service and cost; gaps past threshold
+are named with their figures, and each suggests a short-term action by rule (re-planning, ops room, spot
+capacity, expedite) that a person records with an owner and a due date — the suggestion books and spends
+nothing. The weekly review is recorded with its decisions log; decisions marked to carry into an IBP cycle,
+plus gaps no action answers, are listed as what goes back into the monthly cycle (#711). Two Academy
+lessons in Analytics and planning, and a processes hub card on the process map until #728's hub lands.
+The sandbox practice week shows the whole bridge with simulated figures, marked as such. No migration;
+`SOE_WEEK_PLAN_SET` is admin-only in the page, with database enforcement a follow-up for the code session.
+
 ## Client portal: SLA scorecard and value report (#489)
 
 In Client updates → Quarterly review, an admin can share a month's scorecard and value report, and the quarter's review pack, with the client portal. The scorecard sets on time (with its range) against the contract's target, late deliveries against what the target allows, and proof of delivery against the contract's hours. The value report shows overbilling caught and early warnings (measured) apart from manual work replaced (an estimate, with its assumption). It never shows cost, revenue, margin, carrier rates or the delay cost avoided by plans. The client sees these under "Service reports" and can download the review pack. Nothing simulated can be shared. Needs migration `20261222060000_portal_reports.sql` (after `20261220030000_gainshare_portal.sql`).
@@ -81,6 +129,9 @@ Analytics → Emissions gains a decarbonisation programme on top of the carbon t
 ## Risk and resilience: register, playbooks, TTR/TTS stress tests (#723)
 
 Network → Risk & resilience: an ISO 31000-style risk register across suppliers, lanes, carriers, sites and IT — likelihood and impact on 1–5 scales, score and band, owner, mitigation, review date, with overdue reviews and high risks lacking a playbook flagged (`RISK_ENTRY_SET`, admins) — and ISO 22301-style continuity playbooks per scenario with trigger, steps in order and owner (`RISK_PLAYBOOK_SET`), linked to register entries and stress-test nodes. The stress test loses each node in turn (ports and sites shipments pass through, carriers, lanes, stocked sites) and compares time to recover (shock plus ramp back) with time to survive (counted stock cover where a site holds stock, an entered assumption otherwise, labelled): nodes where TTR exceeds TTS are flagged with their shortfall, shipments exposed and linked playbooks. The sandbox practice set is the issue's example — lose a port for two weeks — marked simulated. Bounded honestly: TTR/TTS is arithmetic on stated assumptions plus counted exposure, not a twin simulation (Twin → Stress test remains that), and register entries are written by people, not auto-derived from the radar. Academy: two Admin-track lessons. Processes hub (#728): the risk card renders on Analytics → Process map until the hub screen lands; the Network tour step is a linked follow-up after #631 (which touches `ui/apptours.ts`) merges — the tab lazy-loads locally in `Network.tsx`, not via `screens.tsx`, until then, as #727's governance tab does — and database enforcement is a linked follow-up. No migration in this slice.
+## Spend and category management (#725)
+
+Analytics → Freight spend gains category management: the same approved spend grouped into sourcing categories (base freight and fuel by mode, port and terminal charges, demurrage and detention, road extras, warehousing, tax passed through, other) and by client, beside the existing carrier and lane breakdowns — every grouping adds up to approved spend. Each category sits on a Kraljic matrix, spend against supply risk derived from carrier concentration, how few carriers serve it and leakage; a person may override the risk with a reason (`CATEGORY_RISK_SET`, contributor-written, latest wins, derived figure kept beside it), and the quadrant names the strategy. A sourcing calendar lists which lanes to tender when: card ends less a lead time by mode (stated assumptions), open tenders by due date, and lanes spending with no card in force. Negotiated savings per awarded tender lane (baseline: the previous rate card, else the average of bids, labelled) sit against realised savings from invoices (base freight per shipment before against after the award); recoveries are shown apart and never added. Internal only. Academy: two Money-track lessons. Processes hub (#728): the category card renders on Analytics → Process map until the hub screen lands; the tour step is a linked follow-up (the analytics tour is at its 8-step cap). No migration in this slice.
 
 ## The Content-Security-Policy is enforced; small security hardening (#487) (2026-12-22, cloud)
 

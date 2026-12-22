@@ -1,6 +1,7 @@
 import { SavedViews } from './SavedViews';
 import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
+import { clientWord } from '@/kernel/teamkind';
 import { useUi } from './Shell';
 import { Btn, cx, ModeIcon, Sev, Status } from './bits';
 import { CLIENTS, CLIENT, LOC, PARTY } from '@/kernel/ref';
@@ -145,7 +146,7 @@ export function Shipments() {
           aria-label="Filter shipments"
         />
         <select className={sel} value={f.client ?? ''} onChange={(e) => set({ client: e.target.value || undefined })} aria-label="Client">
-          <option value="">All clients</option>
+          <option value="">All {clientWord(k.teamKind, { plural: true })}</option>
           {CLIENTS.map((c) => (
             <option key={c.id} value={c.id}>
               {c.short}
@@ -204,7 +205,7 @@ export function Shipments() {
           <thead>
             <tr>
               {th('ref', 'Shipment', 'pl-3')}
-              {th('client', 'Client')}
+              {th('client', clientWord(k.teamKind, { capital: true }))}
               <th className="sticky top-0 z-10 border-b border-line bg-panel px-2 py-1.5 text-left text-[11.5px] font-medium text-muted">Route</th>
               {th('status', 'Status')}
               <th className="sticky top-0 z-10 border-b border-line bg-panel px-2 py-1.5 text-left text-[11.5px] font-medium text-muted">Current leg</th>

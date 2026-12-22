@@ -11,6 +11,7 @@ import {
 import { projectDocks } from '@/kernel/docks';
 import { projectAllocations } from '@/kernel/allocation';
 import { projectInventory } from '@/kernel/inventory';
+import { adoptedTargetStock, projectStockPolicy } from '@/kernel/stockpolicy';
 import { activeDisruptions } from '@/kernel/suppliers';
 import { costsFor, projectTransferSetup } from '@/kernel/transfercost';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
@@ -44,7 +45,8 @@ export function SupplyPlanning() {
     return { docks, allocations, siteUnits, stock, disruptions: activeDisruptions(k.supply, now) };
   }, [k.events, k.shipments, k.archived, k.supply, now]);
   const costs = useMemo(() => projectTransferSetup(k.events).costs, [k.events]);
-  const sp = useMemo(() => (plan ? supplyPlan(plan, st, cap, { now, costs: (sku) => costsFor(costs, undefined, sku).a }) : null), [plan, st, cap, now, costs]);
+  const stockPolicy = useMemo(() => projectStockPolicy(k.events), [k.events]);
+  const sp = useMemo(() => (plan ? supplyPlan(plan, st, cap, { now, costs: (sku) => costsFor(costs, undefined, sku).a, targetStock: adoptedTargetStock(stockPolicy) }) : null), [plan, st, cap, now, costs, stockPolicy]);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const canWrite = k.canWrite && k.can('SUPPLY_SOURCE_SET');

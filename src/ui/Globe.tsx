@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { measureShown } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { GlobeScene, type Head, type LabelOut, type Pillar, type Ring, type Tone } from './globe/scene';
@@ -334,7 +335,7 @@ export function Globe() {
           <span className="whitespace-nowrap text-muted">Colour lanes by</span>
           <select className="h-6 min-w-0 flex-1 rounded-[4px] border border-line bg-transparent px-1 text-[12px]" value={heatM} onChange={(e) => (setHeatM(e.target.value), setLaneSel(null))} aria-label="Colour lanes by">
             <option value="">Nothing</option>
-            {HEAT_MEASURES.filter((id) => k.role !== 'viewer' || !MEASURE[id].internal).map((id) => (
+            {HEAT_MEASURES.filter((id) => (k.role !== 'viewer' || !MEASURE[id].internal) && measureShown(k.teamKind, id)).map((id) => (
               <option key={id} value={id}>
                 {MEASURE[id].name}
                 {MEASURE[id].estimate ? ' (an estimate)' : ''}
@@ -524,7 +525,7 @@ export function Globe() {
           </div>
           <table className="tnum mt-2 w-full">
             <tbody>
-              {HEAT_MEASURES.filter((id) => k.role !== 'viewer' || !MEASURE[id].internal).map((id) => (
+              {HEAT_MEASURES.filter((id) => (k.role !== 'viewer' || !MEASURE[id].internal) && measureShown(k.teamKind, id)).map((id) => (
                 <tr key={id} className="border-b border-line2">
                   <td className="py-1 text-muted">
                     {MEASURE[id].name}

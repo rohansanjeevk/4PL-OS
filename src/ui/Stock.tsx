@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { clientWord } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, LOC, LOCATIONS, SAMPLE_SKUS } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
@@ -94,7 +95,7 @@ export function StockPanel() {
         <table className="w-full border-collapse text-[12.5px]">
           <thead>
             <tr className="text-[11.5px] text-muted">
-              <th className="border-y border-line px-5 py-1.5 text-left font-medium">Client and site</th>
+              <th className="border-y border-line px-5 py-1.5 text-left font-medium">{clientWord(k.teamKind, { capital: true })} and site</th>
               <th className="border-y border-line px-3 py-1.5 text-right font-medium">Short</th>
               <th className="border-y border-line px-3 py-1.5 text-right font-medium">At risk</th>
               <th className="border-y border-line px-3 py-1.5 text-right font-medium">Units</th>

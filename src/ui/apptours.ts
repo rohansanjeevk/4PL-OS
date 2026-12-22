@@ -5,6 +5,7 @@
 // `screens` names every screen in screens.tsx (and the two in the first file) that the tour covers;
 // tests/logic/apptourstest.ts checks that every screen is covered and that every target and tab named here is in
 // that app's code. tests/browser/apptours.spec.ts walks every tour. Static data only: nothing here reads the kernel.
+import { shown, type TeamKind } from '@/kernel/teamkind';
 import type { Route } from './Shell';
 import type { Tour } from './tours';
 
@@ -154,6 +155,7 @@ export const APP_TOURS: AppTour[] = [
       { title: 'Partners', body: 'Insurance, licences and certificates with their expiry dates. A carrier whose document has lapsed cannot be sent a [[tender]] until it is renewed.', route: 'network', click: ['Partners'], target: 'Partners' },
       { title: 'Supplier risk', body: 'Who supplies your clients’ suppliers, and which order lines a strike, fire or flood there would put at risk.', route: 'network', click: ['Supplier risk'], target: 'Supplier risk' },
       { title: 'Customs tariff', body: 'The duty rate for each [[HS code]], imported from the government’s schedule with its date. A code is looked up at eight digits, then six, four and the chapter, and the level used is said.', route: 'network', click: ['Master data', 'Customs tariff'], target: 'How duty is worked out', lesson: 'money-tariff' },
+      { title: 'Risk and resilience', body: 'The register of what could stop the network, each entry with its playbook. Stress tests compare how long recovery would take with how long stock cover lasts, assumptions labelled.', route: 'network', click: ['Risk & resilience'], target: 'Risk register' },
       { title: 'Warehouse pace', body: 'On the warehouse twin, each scan of a unit done measures how long a step takes at that site. The [[measured pace]] is shown beside the typical one; an admin adopts it.', route: 'network', click: ['Warehouse twin'], target: 'Warehouse twin', lesson: 'an-pace' },
     ],
   },
@@ -227,14 +229,14 @@ export const APP_TOURS: AppTour[] = [
     title: 'Analytics',
     blurb: 'Every measure from one definition, with its range, and only real changes called out.',
     steps: [
-      { title: 'Dashboard', body: 'On-time rate, transit time, exceptions and cost for the period, each shown with its range.', route: 'analytics', click: ['Dashboard'], target: 'Dashboard' },
-      { title: 'KPI tree', body: 'The top measures broken down by mode, carrier, [[lane]] and stage. Every line opens the shipments behind it.', route: 'analytics', click: ['KPI tree'], target: 'KPI tree' },
-      { title: 'What changed', body: 'Only changes too large to be chance, with what each means in shipments or money.', route: 'analytics', click: ['What changed'], target: 'What changed' },
+      { title: 'Dashboard and KPI tree', body: 'On-time rate, transit time, exceptions and cost for the period, each with its range; the KPI tree breaks them down by mode, carrier, [[lane]] and stage. What changed calls out only moves too large to be chance, and the Workbench asks the data directly in SQL, read only.', route: 'analytics', click: ['Dashboard'], target: 'Dashboard' },
       { title: 'Carrier review pack', body: 'One carrier’s quarter from its own records only, ready to hand over: on-time by [[lane]], claims, rates against the market, and the actions agreed.', route: 'analytics', click: ['Carriers'], target: 'Quarterly review pack for one carrier', lesson: 'money-carrier-review' },
       { title: 'Tenders and spot loads', body: 'Draft a [[tender]] from the last twelve months of completed legs, or offer one uncovered load to a pool of carriers at once as a [[spot load]].', route: 'analytics', click: ['Tenders'], target: 'Spot loads', lesson: 'rd-spot' },
-      { title: 'CBAM pack', body: 'For goods sold into the EU under [[CBAM]]: each export’s goods line and its plant’s emissions answer, packed per importer and quarter. Defaults stay marked; transport is not included.', route: 'analytics', click: ['CBAM pack'], target: 'CBAM data pack', lesson: 'money-cbam' },
-      { title: 'Workbench', body: 'Ask the data directly in SQL, read only. Save a query and pin it to your board.', route: 'analytics', click: ['Workbench'], target: 'Workbench' },
-      { title: 'Demand and supply planning', body: 'Demand planning: a forecast per SKU, customer and site with its range, changes from sales with a reason, and the consensus plan. Supply planning, beside it: what must arrive at and leave each site within supplier, dock and carrier capacity, each gap with its range, cause and costed options, and suppliers confirming or proposing changes.', route: 'analytics', click: ['Supply planning'], target: 'sel:[aria-label="Supply planning"]', lesson: 'an-supply' },
+      { title: 'Spend and categories', body: 'Freight spend grouped by category and client, adding up to approved spend. The matrix plots share of spend against supply risk; negotiated savings and realised savings stay apart.', route: 'analytics', click: ['Freight spend'], target: 'sel:[aria-label="Spend and category management"]', lesson: 'money-kraljic' },
+      { title: 'CBAM pack', body: 'For goods sold into the EU under [[CBAM]]: each export’s goods line and its plant’s emissions answer, packed per importer and quarter. On the Emissions tab, the decarbonisation programme sets a target pathway and ranks levers by cost per tonne; measured and estimated stay apart.', route: 'analytics', click: ['CBAM pack'], target: 'CBAM data pack', lesson: 'money-cbam' },
+      { title: 'Demand, supply and inventory', body: 'Demand planning forecasts per SKU, customer and site with ranges; supply planning shows what must arrive and leave each site within capacity, gaps with costed options. Inventory policy, beside them, sets target stock by class and service level and compares central against regional holding.', route: 'analytics', click: ['Inventory policy'], target: 'Target stock by SKU and site', lesson: 'an-stock-targets' },
+      { title: 'The weekly bridge', body: 'Each week’s plan against what actually happened, by client, lane and site. Gaps past the threshold get an owned action, and decisions carry into the monthly planning cycle.', route: 'analytics', click: ['S&OE weekly'], target: 'Gaps that matter', lesson: 'an-soe-bridge' },
+      { title: 'Client lifecycle', body: 'Each client from design through go-live, run and renewal or exit, with stage gates, governance reviews, change requests and a health score whose drivers are named. The quarterly pack is assembled for a person to share.', route: 'analytics', click: ['Client lifecycle'], target: 'Clients by health', lesson: 'ad-client-lifecycle' },
     ],
   },
   {
@@ -299,3 +301,12 @@ export const NOT_APPS: Record<string, string> = {
   StockPanel: 'a panel on the Tower',
   SlaBudgetPanel: 'a panel on the Tower',
 };
+
+/** Tours for this kind of team (#494): no tour of a screen it does not have, and no step on a tab it does not have. */
+const SHIPPER_TAB_LABELS = /^(Quotes|Client billing|Prospect audit|Shared loads|Cost to serve|Value delivered|Client report pack)/;
+export function toursFor<T extends { app?: string; steps: { route: string; click?: string[] }[] }>(kind: TeamKind, list: T[]): T[] {
+  return list
+    .filter((t) => !t.app || shown(kind, t.app))
+    .map((t) => (kind === 'shipper' ? { ...t, steps: t.steps.filter((st) => shown(kind, st.route) && !(st.click ?? []).some((c) => SHIPPER_TAB_LABELS.test(c))) } : t))
+    .filter((t) => t.steps.length > 0);
+}
