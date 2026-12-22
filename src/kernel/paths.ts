@@ -58,7 +58,7 @@ export const APP_TABS: Partial<Record<AppId, readonly string[]>> = {
   audit: ['invoices', 'accruals', 'cards', 'diesel', 'shouldcost', 'fx', 'dnd', 'claims', 'recoveries', 'billing', 'pay', 'acct', 'comply', 'prospect'],
   orders: ['orders', 'loads', 'shared', 'trips', 'replan', 'parcels', 'carriers', 'quotes', 'market', 'space', 'loading', 'stock', 'lanecost', 'landed', 'returns', 'brandreturns', 'instructions'],
   analytics: ['dash', 'tree', 'digest', 'changes', 'dq', 'fc', 'targets', 'peers', 'providers', 'explore', 'sql', 'explain', 'factors', 'month', 'demand', 'supply', 'ibp', 'horizon', 'stockpolicy', 'quality', 'capa', 'opps', 'carriers', 'tenders', 'serve', 'spend', 'budget', 'ownindex', 'board', 'process', 'value', 'co2', 'cbam', 'contracts', 'soe', 'lifecycle', 'report', 'gen'],
-  network: ['map', 'lanes', 'master', 'docks', 'warehouse', 'partners', 'suppliers'],
+  network: ['map', 'lanes', 'master', 'docks', 'warehouse', 'partners', 'suppliers', 'risk'],
   clients: ['tracking', 'notices', 'weekly', 'log', 'contract', 'review'],
 };
 
@@ -199,7 +199,7 @@ export const PATHS: PathDef[] = [
     blurb: 'See trouble coming and learn from it: the radar, stress tests, supplier risk, claims, compliance and data quality.',
     apps: ['home', 'radar', 'exceptions', 'twin', 'network', 'analytics', 'audit'],
     tabs: {
-      network: ['suppliers', 'partners', 'map'],
+      network: ['suppliers', 'risk', 'partners', 'map'],
       analytics: ['changes', 'dq', 'quality', 'capa', 'factors'],
       audit: ['claims', 'comply', 'dnd', 'recoveries'],
     },
@@ -208,6 +208,8 @@ export const PATHS: PathDef[] = [
     links: [
       { label: 'Data quality', app: 'analytics', tab: 'dq' },
       { label: 'What changed this week', app: 'analytics', tab: 'changes' },
+      { label: 'Risk and resilience: register, playbooks and stress tests', app: 'network', tab: 'risk' },
+      { label: 'Quality improvement: cases, actions and effectiveness checks', app: 'analytics', tab: 'capa' },
     ],
   },
   {

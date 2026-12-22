@@ -210,7 +210,7 @@ export function projectLongPlan(events: readonly { type: string; actor: string; 
       if (x == null) st.investments.delete(id); else if (x.id === id && !investmentProblem(x)) st.investments.set(id, { ...x, costInr: { ...x.costInr }, adds: { resource: x.adds.resource, perMonth: { ...x.adds.perMonth } } });
     } else if (e.type === 'LONG_PLAN_VERSION_SAVED') {
       const v = e.version as PlanVersion;
-      if (!versionProblem(v) && !st.versions.has(v.versionId)) st.versions.set(v.versionId, { ...v, by: e.actor, at: e.recordedAt });
+      if (!versionProblem(v) && !st.versions.has(v.versionId)) { st.versions.set(v.versionId, { ...v, by: e.actor, at: e.recordedAt }); if (v.simulated) st.simulated = true; }
     } else if (e.type === 'LONG_PLAN_SIGNED_OFF') {
       const v = st.versions.get(txt(e.versionId, 100));
       // only the named approver signs, once, after the version was saved

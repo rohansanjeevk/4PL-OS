@@ -47,7 +47,13 @@ export function startServer(dir, port = 0) {
   return new Promise((ok) =>
     server.listen(port, '127.0.0.1', () => {
       const p = server.address().port;
-      ok({ url: `http://127.0.0.1:${p}${BASE}`, requests, close: () => new Promise((d) => server.close(() => d())) });
+      ok({ url: `http://127.0.0.1:${p}${BASE}`, requests, close: () =>
+          new Promise((d) => {
+            server.close(() => d());
+            // a page still open holds keep-alive connections, and close() would wait for them (#810)
+            server.closeAllConnections();
+          }),
+      });
     }),
   );
 }
