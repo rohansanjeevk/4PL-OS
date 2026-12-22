@@ -5,6 +5,12 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## Shipper teams, part 2: the practice shipper (#494)
 
 Practising as a shipper in the sandbox now simulates a practice shipper, Halden Pumps and Motors (fictional): its Pune, Sriperumbudur and Manesar plants are the business units, it books only its own carriers, and its references start HAL-. Gated like every sample generator: only where the workspace can simulate. Revenue, gross margin and the margin rate read as no data on every analytics view a shipper team opens (rows built through one helper), and Peers, Targets, Explain, Digests and the Workbench columns leave them out. The Academy gains a "Practising as a shipper" track, and a shipper team no longer gets lessons on screens it does not have. Tests: `shipperpracticetest`, `shipperpractice.spec`.
+## Offline AI bench and notice tier (#413, part)
+
+The offline bench runs selected synthetic golden cases through the real AI helpers with a stand-in and checks a rule-written practice briefing. Its grader checks nested JSON values for client financial terms and unsupported numbers. Client-notice rewrites request the existing quick tier; live-model evaluation remains for the code session.
+## Document intake: delivery instructions (#670)
+
+The rule reader no longer treats an instruction to change a delivery status as proof that a shipment was delivered. Four retained synthetic evaluation failures are covered by regression tests; ordinary dated delivery evidence remains available for a person to review.
 
 ## IBP monthly cycle (#715)
 
