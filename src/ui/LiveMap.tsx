@@ -19,7 +19,7 @@ import { fromFeed } from '@/kernel/openmeteo';
 import { MEASURE, buildRows } from '@/kernel/metrics';
 import { HEAT_MEASURES, laneHeat } from '@/kernel/laneheat';
 import { measureShown, revenueOfFor } from '@/kernel/teamkind';
-import { alertBounds, alertsGeoJSON, boundsOf, byAttention, groupSites, heatLanes, journeyLines, linesGeoJSON, liveAlerts, liveCounts, liveLanes, liveShips, matches, shipsGeoJSON, siteCounts, type LiveAlert, type LiveShip, type LiveTone, type RoadPaths, type SiteGroup } from '@/kernel/livemap';
+import { alertBounds, alertsAt, alertsGeoJSON, boundsOf, byAttention, groupSites, heatLanes, journeyLines, linesGeoJSON, liveAlerts, liveCounts, liveLanes, liveShips, matches, shipsGeoJSON, siteCounts, type LiveAlert, type LiveShip, type LiveTone, type RoadPaths, type SiteGroup } from '@/kernel/livemap';
 import { AlertList, AlertMark, AlertPanel } from './LiveAlerts';
 import { AheadControl, LANE_DAYS, LANE_RAMP, LaneList, LaneScale } from './LiveLanes';
 import { LiveSite } from './LiveSite';
@@ -144,6 +144,8 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
   // --- what the radar measures and what the weather warnings forecast, kept apart
   const views = useMemo(() => weatherView(k.weatherWarnings, sources.lanes.all(), k.shipments.values(), minute * 6e4), [k.weatherWarnings, k.shipments, minute]);
   const { alerts, idle } = useMemo(() => liveAlerts(k.radar?.incidents ?? [], views, fromFeed), [k.radar, views]);
+  // looking ahead, a warning is on the map only on the days it holds; the list keeps them all, with their dates
+  const drawn = useMemo(() => (ahead ? alertsAt(alerts, at) : alerts), [alerts, ahead, at]);
   const byId = useMemo(() => new Map(shown.map((x) => [x.id, x])), [shown]);
   const heading = (a: LiveAlert) => a.due.flatMap((d) => (byId.has(d.sid) ? [{ x: byId.get(d.sid)!, at: d.at }] : []));
   const alerted = alert ? (alerts.find((a) => a.id === alert) ?? null) : null;
@@ -262,8 +264,8 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
   }, [lanes, heated, shown, styled]);
 
   useEffect(() => {
-    if (styled) set('live-alerts', alertsGeoJSON(alerts));
-  }, [alerts, styled]);
+    if (styled) set('live-alerts', alertsGeoJSON(drawn));
+  }, [drawn, styled]);
 
   // --- waiting shipments: one button per site, joined where they would overlap
   const [groups, setGroups] = useState<(SiteGroup & { x: number; y: number })[]>([]);
@@ -399,7 +401,7 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
           <div className="mt-0.5 text-[12px] text-muted">
             {seen.total.toLocaleString('en')} open{ahead ? ' now' : ''}{filtered && !site && !lane ? ' in this filter' : ''}
             {rest.length ? `, of which ${rest.join(', ')}` : ''}
-            {ahead ? ' · delays and exceptions as known now' : ''}
+            {ahead ? ' · delays, exceptions and disruptions as known now' : ''}
             {k.canSimulate ? ' · simulated practice shipments' : ''}
           </div>
         </div>
@@ -506,7 +508,7 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
             </span>
             {(['radar', 'weather'] as const).map(
               (x) =>
-                alerts.some((a) => a.kind === x && (a.area || a.sites.length > 0)) && (
+                drawn.some((a) => a.kind === x && (a.area || a.sites.length > 0)) && (
                   <span key={x} className="flex items-center gap-1">
                     <AlertMark kind={x} />
                     {x === 'radar' ? 'delay flagged by the radar' : 'weather warning'}
