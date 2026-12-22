@@ -3,7 +3,7 @@ import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMem
 import { useKernel } from '@/kernel/kernel';
 import { clientWord } from '@/kernel/teamkind';
 import { useUi } from './Shell';
-import { Btn, cx, ModeIcon, Sev, Status } from './bits';
+import { Btn, cx, ModeIcon, PageHead, Sev, Status } from './bits';
 import { CLIENTS, CLIENT, LOC, PARTY } from '@/kernel/ref';
 import type { Mode, Severity, ShipmentState, ShipmentStatus } from '@/kernel/types';
 import { abs, rel, signedH } from './format';
@@ -127,22 +127,30 @@ export function Shipments() {
     bodyRef.current?.children[cursor]?.scrollIntoView({ block: 'nearest' });
   }, [cursor]);
 
+  const active = k.list.filter((s) => !s.actualDelivery);
+  const late = active.filter(isLate).length;
+  const head = 'sticky top-0 z-10 whitespace-nowrap border-b border-line bg-panel px-2 py-2 text-left text-small font-medium text-muted';
   const th = (key: SortKey, label: string, cls = '') => (
-    <th className={cx('sticky top-0 z-10 cursor-pointer select-none whitespace-nowrap border-b border-line bg-panel px-2 py-1.5 text-left text-[11.5px] font-medium text-muted hover:text-ink', cls)} onClick={() => startTransition(() => setSort((s) => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : 1 })))} aria-sort={sort.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
+    <th className={cx(head, 'cursor-pointer select-none hover:text-ink', cls)} onClick={() => startTransition(() => setSort((s) => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : 1 })))} aria-sort={sort.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
       {label}
       {sort.key === key ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''}
     </th>
   );
-  const sel = 'h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]';
+  const sel = 'h-7 rounded-control border border-line bg-raise px-1.5 text-body';
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-3 py-2">
+      <PageHead title={`${active.length} active shipment${active.length === 1 ? '' : 's'}, ${late} running late`}>
+        <Btn kind="solid" disabled={!k.canWrite} onClick={ui.newShipment} title="Register a shipment that is already booked">
+          New shipment
+        </Btn>
+      </PageHead>
+      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-5 py-2">
         <input
           value={f.q ?? ''}
           onChange={(e) => set({ q: e.target.value })}
           placeholder="Filter by ref, container, AWB, PO, carrier, place"
-          className="h-7 w-[min(320px,100%)] rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]"
+          className="h-7 w-[min(320px,100%)] rounded-control border border-line bg-raise px-2 text-[16px] sm:text-body"
           aria-label="Filter shipments"
         />
         <select className={sel} value={f.client ?? ''} onChange={(e) => set({ client: e.target.value || undefined })} aria-label="Client">
@@ -167,20 +175,20 @@ export function Shipments() {
             <option key={s}>{s}</option>
           ))}
         </select>
-        <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Risk">
+        <div className="flex max-w-full flex-wrap overflow-hidden rounded-control border border-line" role="group" aria-label="Risk">
           {[
             ['', 'All'],
             ['active', 'Active'],
             ['late', 'Late'],
             ['exc', 'With exceptions'],
           ].map(([v, l]) => (
-            <button key={v} onClick={() => set({ risk: v || undefined })} className={cx('h-[26px] px-2 text-[12px]', (f.risk ?? '') === v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
+            <button key={v} onClick={() => set({ risk: v || undefined })} className={cx('h-7 px-2 text-small', (f.risk ?? '') === v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
               {l}
             </button>
           ))}
         </div>
         {f.ids && (
-          <span className="flex h-[26px] items-center gap-1.5 rounded-[4px] bg-aibg px-2 text-[12px] text-ai">
+          <span className="flex h-7 items-center gap-1.5 rounded-control bg-aibg px-2 text-small text-ai">
             {f.idsLabel ?? 'From Analytics'} · {f.ids.split(',').length}
             <button aria-label="Remove this filter" className="font-semibold hover:text-ink" onClick={() => set({ ids: undefined, idsLabel: undefined })}>
               ✕
@@ -188,32 +196,29 @@ export function Shipments() {
           </span>
         )}
         {Object.values(f).some(Boolean) && (
-          <button className="text-[12px] text-muted hover:text-ink" onClick={() => ui.setShipFilter({})}>
+          <button className="text-small text-muted hover:text-ink" onClick={() => ui.setShipFilter({})}>
             Clear
           </button>
         )}
         <SavedViews page="shipments" current={f} apply={(v) => ui.setShipFilter(v)} />
-        <span className="tnum ml-auto text-[12px] text-muted">
-          {rows.length} of {k.list.length}
+        <span className="tnum ml-auto text-small text-muted">
+          {rows.length.toLocaleString('en-IN')} of {k.list.length.toLocaleString('en-IN')}
         </span>
-        <Btn kind="solid" disabled={!k.canWrite} onClick={ui.newShipment} title="Register a shipment that is already booked">
-          New shipment
-        </Btn>
       </div>
       <div className={cx("scroll-y scroll-x min-h-0 flex-1", staleQ && "pointer-events-none opacity-70")} aria-busy={staleQ}>
         <table className="w-full min-w-[980px] border-collapse">
           <thead>
             <tr>
-              {th('ref', 'Shipment', 'pl-3')}
+              {th('ref', 'Shipment', 'pl-5')}
               {th('client', clientWord(k.teamKind, { capital: true }))}
-              <th className="sticky top-0 z-10 border-b border-line bg-panel px-2 py-1.5 text-left text-[11.5px] font-medium text-muted">Route</th>
+              <th className={head}>Route</th>
               {th('status', 'Status')}
-              <th className="sticky top-0 z-10 border-b border-line bg-panel px-2 py-1.5 text-left text-[11.5px] font-medium text-muted">Current leg</th>
+              <th className={head}>Current leg</th>
               {th('planned', 'Planned ETA')}
               {th('predicted', 'Predicted ETA')}
               {th('drift', 'Drift', 'text-right')}
-              <th className="sticky top-0 z-10 border-b border-line bg-panel px-2 py-1.5 text-left text-[11.5px] font-medium text-muted">Risk</th>
-              {th('updated', 'Last update', 'pr-3')}
+              <th className={head}>Risk</th>
+              {th('updated', 'Last update', 'pr-5')}
             </tr>
           </thead>
           <tbody ref={bodyRef}>
@@ -224,7 +229,7 @@ export function Shipments() {
           {rows.length > shown && (
             <tfoot>
               <tr>
-                <td colSpan={20} className="px-3 py-2 text-[12.5px] text-muted">
+                <td colSpan={20} className="px-5 py-2.5 text-body text-muted">
                   Showing {shown.toLocaleString('en-IN')} of {rows.length.toLocaleString('en-IN')}.{' '}
                   <button className="text-ink underline" onClick={() => startTransition(() => setLimit((l) => l + 400))}>
                     Show {Math.min(400, rows.length - shown).toLocaleString('en-IN')} more
@@ -235,7 +240,7 @@ export function Shipments() {
             </tfoot>
           )}
         </table>
-        {!rows.length && <div className="px-4 py-8 text-muted">No shipments match these filters.</div>}
+        {!rows.length && <div className="px-5 py-10 text-center text-muted">No shipments match these filters.</div>}
       </div>
     </div>
   );
@@ -265,17 +270,17 @@ const ShipmentRow = memo(function ShipmentRow({
   return (
     <tr
       onClick={() => onRow(s.id, i)}
-      className={cx('h-7 cursor-pointer border-b border-line2', selected ? 'bg-sel' : cursor ? 'bg-hover' : 'hover:bg-hover')}
+      className={cx('h-9 cursor-pointer border-b border-line2', selected ? 'bg-sel' : cursor ? 'bg-hover' : 'hover:bg-hover')}
     >
-      <td className="mono whitespace-nowrap px-2 pl-3">{s.plan.ref}</td>
+      <td className="mono whitespace-nowrap px-2 pl-5">{s.plan.ref}</td>
       <td className="whitespace-nowrap px-2">{CLIENT[s.plan.clientId]?.short}</td>
       <td className="whitespace-nowrap px-2">
         <span className="inline-flex items-center gap-1">
-          <span className="max-w-[110px] truncate">{LOC[s.plan.origin]?.name}</span>
+          <span className="max-w-[110px] truncate 2xl:max-w-[200px] xl:max-w-[150px]">{LOC[s.plan.origin]?.name}</span>
           {s.legs.map((l) => (
             <ModeIcon key={l.seq} m={l.mode} className={l.seq === s.currentLeg && !s.actualDelivery ? 'text-ink' : 'text-faint'} />
           ))}
-          <span className="max-w-[110px] truncate">{LOC[s.plan.destination]?.name}</span>
+          <span className="max-w-[110px] truncate 2xl:max-w-[200px] xl:max-w-[150px]">{LOC[s.plan.destination]?.name}</span>
         </span>
       </td>
       <td className="px-2">
@@ -286,7 +291,7 @@ const ShipmentRow = memo(function ShipmentRow({
       <td className="tnum whitespace-nowrap px-2">{abs(s.predictedEta)}</td>
       <td className={cx('tnum whitespace-nowrap px-2 text-right font-medium', isLate(s) ? 'text-amber' : s.driftH < -1 ? 'text-ok' : 'text-muted')}>{signedH(s.driftH)}</td>
       <td className="px-2">{sev ? <Sev s={sev} /> : null}</td>
-      <td className="tnum whitespace-nowrap px-2 pr-3 text-muted">{rel(s.lastEventAt, now)}</td>
+      <td className="tnum whitespace-nowrap px-2 pr-5 text-muted">{rel(s.lastEventAt, now)}</td>
     </tr>
   );
 });
