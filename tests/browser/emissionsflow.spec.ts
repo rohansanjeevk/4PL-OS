@@ -101,7 +101,7 @@ test('one carrier figure: measured and estimated stand apart, and their sum is n
   const sums = await sum(await title.innerText());
   // the BRSR line is the exception: its form asks for one total, and it gives the parts beside it
   const text = (await main.innerText()).replace(await main.getByTestId('brsr-summary').innerText(), '');
-  for (const x of sums) expect(text, `the sum ${x} t`).not.toMatch(new RegExp(`(^|[^\\d.])${x.replace('.', '\\.')} t`));
+  for (const x of sums) expect(text, `the sum ${x} t`).not.toMatch(new RegExp(`(^|[^\\d.])${x.replace(/[^\d]/g, '\\$&')} t`));
   await main.getByLabel('Financial year').selectOption({ index: 0 }); // the year running now holds the practice deliveries
   await expect(main.getByTestId('brsr-summary')).toContainText(/t estimated, [\d.]+ t measured/);
   await expect(main.getByTestId('emissions-flow').getByRole('button', { name: /^Measured/ })).toBeVisible();

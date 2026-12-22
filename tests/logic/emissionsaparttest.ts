@@ -36,7 +36,7 @@ const sumKg = em.estimatedKg + em.measuredKg;
 ok('the book has both kinds, big enough to tell apart', em.estimatedKg > 10_000 && em.measuredKg > 5_000 && fmtKg(sumKg) !== fmtKg(em.estimatedKg), partsText(em));
 /** The sum in the ways a reader could print it. */
 const forms = (kg: number) => [...new Set([fmtKg(kg), (kg / 1000).toFixed(1), (kg / 1000).toFixed(2), Math.round(kg).toLocaleString('en-IN')])];
-const never = (what: string, text: string) => ok(`${what} shows both parts and never their sum`, !forms(sumKg).some((x) => new RegExp(`(^|[^\\d.,])${x.replace(/[.]/g, '\\.')}(?![\\d])`).test(text)) && /measured|carrier figures/i.test(text), text.slice(0, 500));
+const never = (what: string, text: string) => ok(`${what} shows both parts and never their sum`, !forms(sumKg).some((x) => new RegExp(`(^|[^\\d.,])${x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\d])`).test(text)) && /measured|carrier figures/i.test(text), text.slice(0, 500));
 
 ok('the screen’s figures carry no combined tonnage', !('kg' in em) && [...em.byMode, ...em.byClient, ...em.byLane, ...em.byCarrier].every((x) => !('kg' in x)));
 ok('the parts are the decarbonisation programme’s', Math.abs(splitEmissions(ships, 'AUR', f.from, f.to).measuredKg - em.measuredKg) <= 1 && Math.abs(splitEmissions(ships, 'AUR', f.from, f.to).estimatedKg - em.estimatedKg) <= 1);
