@@ -107,6 +107,7 @@ import { SPOT_EVENT_FAMILY } from './spot';
 import { BRAND_RETURN_EVENT_FAMILY } from './brandreturns';
 import { CBAM_EVENT_FAMILY } from './cbam';
 import { OUTREACH_EVENT_FAMILY } from './outreach';
+import { BUDGET_EVENT_FAMILY } from './budget';
 import { INBOUND_EVENT_FAMILY } from './inbound';
 import { PAYOUT_EVENT_FAMILY } from './payout';
 import { CLIENT_REPORT_EVENT_FAMILY } from './clientreport';
@@ -249,6 +250,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...BRAND_RETURN_EVENT_FAMILY,
   ...CBAM_EVENT_FAMILY,
   ...OUTREACH_EVENT_FAMILY,
+  ...BUDGET_EVENT_FAMILY,
   ...INBOUND_EVENT_FAMILY,
   ...PAYOUT_EVENT_FAMILY,
   ...CLIENT_REPORT_EVENT_FAMILY,
