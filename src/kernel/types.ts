@@ -179,6 +179,7 @@ export type KernelEvent =
   | (Base & import('./learneta').LearnedEtaEvent)
   | (Base & import('./longplan').LongPlanEvent)
   | (Base & import('./marketplace').MarketplaceEvent)
+  | (Base & import('./marketpractice').PracticeMarketEvent)
   | (Base & import('./markettrust').PracticeTrustEvent)
   | (Base & import('./marketwall').MarketWallEvent)
   | (Base & import('./masterdata').MasterDataEvent) // master data governance: owners, proposed and decided changes (#727)

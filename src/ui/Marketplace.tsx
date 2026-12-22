@@ -16,6 +16,7 @@ import {
   type MarketRequest,
   type QuoteLine,
 } from '@/kernel/marketplace';
+import { practiceAwardValue, projectPracticeMarket } from '@/kernel/marketpractice';
 import { Btn, cx } from './bits';
 import { PracticeMarketTrust } from './PracticeMarketTrust';
 
@@ -31,6 +32,7 @@ export function Marketplace() {
   const k = useKernel();
   const api = k.workspace === 'live' ? k.marketplace : undefined;
   const st = useMemo(() => projectMarket(k.events), [k.events]);
+  const practice = useMemo(() => projectPracticeMarket(k.events), [k.events]);
   const mine = [...st.requests.values()].sort((a, b) => b.at - a.at);
   return (
     <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="Marketplace">
@@ -48,9 +50,10 @@ export function Marketplace() {
             No request posted yet.
           </p>
         ) : (
-          mine.map((r) => <RequestCard key={r.id} r={r} quotes={st.received.get(r.id) ?? []} />)
+          mine.map((r) => <RequestCard key={r.id} r={r} quotes={st.received.get(r.id) ?? []} awarded={[...practice.awards.values()].some(a => a.requestId === r.id)} />)
         )}
       </section>
+      {k.canSimulate && k.teamKind === '4pl' && <PracticeStatements />}
       {k.canSimulate && <PracticeMarketTrust />}
       {api && <ForUs />}
     </div>
@@ -159,16 +162,26 @@ function PostRequest() {
   );
 }
 
-function RequestCard({ r, quotes }: { r: MarketRequest & { closed: boolean; sample: boolean }; quotes: MarketQuote[] }) {
+function RequestCard({ r, quotes, awarded }: { r: MarketRequest & { closed: boolean; sample: boolean }; quotes: MarketQuote[]; awarded: boolean }) {
   const k = useKernel();
   const api = k.workspace === 'live' ? k.marketplace : undefined;
   const cmp = compare(r, quotes, k.now);
+  const [awardQuote, setAwardQuote] = useState(''), [feePct, setFeePct] = useState('0'), [gstPct, setGstPct] = useState('0'), [awardMsg, setAwardMsg] = useState('');
+  const award = async () => {
+    if (!k.canSimulate || !r.sample || awarded || r.closed || ((Number(feePct) !== 0 || Number(gstPct) !== 0) && k.role !== 'admin')) return;
+    const q = quotes.find(q => q.id === awardQuote && q.sample && q.validTo >= Date.now());
+    if (q && quotes.some(other => other.provider === q.provider && other.version > q.version)) { setAwardMsg('Choose the latest practice quote for this provider.'); return; }
+    if (q && !practiceAwardValue(r, q)) { setAwardMsg('The practice quote must price each lane in the requested unit; spot quantities must be one-time.'); return; }
+    const f = Number(feePct), g = Number(gstPct);
+    if (!q || !feePct.trim() || !gstPct.trim() || !Number.isFinite(f) || f < 0 || f > 100 || !Number.isFinite(g) || g < 0 || g > 100) { setAwardMsg('Choose a practice quote and valid percentages.'); return; }
+    try { await k.record({ type: 'PRACTICE_MARKET_AWARDED', requestId: r.id, quoteId: q.id, feePct: f, gstPct: g }, 'market', `practice-award:${r.id}`); setAwardMsg('Practice award recorded.'); } catch (e) { setAwardMsg((e as Error).message); }
+  };
   return (
     <div className="mt-2 rounded-[4px] border border-line" data-testid="market-request">
       <div className="flex flex-wrap items-baseline gap-x-3 border-b border-line bg-raise px-3 py-1.5">
         <b>{r.title}</b>
         <span className="text-muted">
-          {r.kind === 'contract' ? 'Contract' : 'Spot load'}, {r.starts} to {r.ends} · {r.lanes.length} lane{r.lanes.length === 1 ? '' : 's'} · {r.closed ? 'closed' : 'open'}
+          {r.kind === 'contract' ? 'Contract' : 'Spot load'}, {r.starts} to {r.ends} · {r.lanes.length} lane{r.lanes.length === 1 ? '' : 's'} · {awarded ? 'awarded (practice)' : r.closed ? 'closed' : 'open'}
         </span>
         {r.sample && <span className="text-[11.5px] text-amber">practice</span>}
         <span className="ml-auto flex gap-2">
@@ -183,7 +196,7 @@ function RequestCard({ r, quotes }: { r: MarketRequest & { closed: boolean; samp
               Add practice quotes
             </Btn>
           )}
-          {!r.closed && k.canWrite && (r.sample ? k.canSimulate : !!api) && (
+          {!r.closed && !awarded && k.canWrite && (r.sample ? k.canSimulate : !!api) && (
             <Btn
               kind="line"
               onClick={async () => {
@@ -241,6 +254,8 @@ function RequestCard({ r, quotes }: { r: MarketRequest & { closed: boolean; samp
           </tbody>
         </table>
       )}
+      {k.canSimulate && r.sample && !r.closed && !awarded && quotes.some(q => q.sample) && <div className="p-3 space-x-2"><label>Practice quote <select className={input} aria-label="Practice award quote" value={awardQuote} onChange={e => setAwardQuote(e.target.value)}><option value="">Choose</option>{quotes.filter(q => q.sample).map(q => <option value={q.id} key={q.id}>{q.provider}</option>)}</select></label>{k.teamKind === '4pl' && k.role === 'admin' && <><label>Practice referral fee % <input className={cx(input, 'w-20')} aria-label="Practice fee percent" type="number" min="0" max="100" value={feePct} onChange={e => setFeePct(e.target.value)} /></label><label>Practice GST % <input className={cx(input, 'w-20')} aria-label="Practice GST percent" type="number" min="0" max="100" value={gstPct} onChange={e => setGstPct(e.target.value)} /></label></>}<Btn kind="line" disabled={!k.canWrite} onClick={award}>Award practice quote</Btn>{awardMsg && <p role="status">{awardMsg}</p>}<p className="text-muted">Simulated only. Practice fee and GST assumptions start at zero; only a practice admin can change them; no money is collected or held.</p></div>}
+      {awarded && k.canSimulate && <p className="px-3 py-2 text-amber">Practice award recorded (simulated).</p>}
       {cmp.providers.length > 1 && <p className="px-3 pb-2 text-[11.5px] text-muted">Green marks the lowest rate and the fastest transit on each lane. Rates are what each provider quoted, not checked against a contract.</p>}
     </div>
   );
@@ -373,4 +388,18 @@ function QuoteForm({ r, last, onSent }: { r: MarketRequest & { at: number }; las
       </div>
     </div>
   );
+}
+
+/** Practice statements are visible only to a 4PL team in the sandbox, never to a shipper. */
+function PracticeStatements() {
+  const k = useKernel();
+  const state = useMemo(() => projectPracticeMarket(k.events), [k.events]);
+  const awards = [...state.awards.values()];
+  const keys = [...new Set(awards.map(a => `${a.provider}|${new Date(a.at).toISOString().slice(0, 7)}`))].sort();
+  return <section className="mt-4 rounded border border-line p-3" aria-label="Practice referral statements"><h3 className="font-semibold">Practice referral statements (simulated)</h3><p>Estimated quote-based values and assumed GST; no money is collected or held. Actual platform fees and tax details are not configured.</p>{!keys.length && <p>No practice awards yet.</p>}{keys.map(key => {
+    const [provider, month] = key.split('|'), rows = awards.filter(a => a.provider === provider && new Date(a.at).toISOString().slice(0, 7) === month);
+    const statement = state.statements.find(s => s.provider === provider && s.month === month), visible = statement?.awards ?? rows;
+    const approve = async () => { if (!k.canSimulate || !k.canWrite || statement) return; await k.record({ type: 'PRACTICE_FEE_APPROVED', provider, month, awardIds: rows.map(a => a.id) }, 'market', `practice-statement:${key}`); };
+    return <article key={key} className="mt-2 border-t border-line pt-2"><strong>{provider} · {month}</strong>{visible.map(a => <p key={a.id}>{a.requestId} · {a.kind} · estimated freight {inr(a.amount)} · fee {inr(a.fee)} ({a.feePct}%) · estimated GST {inr(a.gst)} ({a.gstPct}%) · {a.assumption}</p>)}<p>Estimated fee {inr(visible.reduce((n, a) => n + a.fee, 0))} · estimated GST {inr(visible.reduce((n, a) => n + a.gst, 0))}</p>{statement ? <p>Approved in practice by {statement.approvedBy}; {rows.length - visible.length} later awards are not included.</p> : <Btn kind="line" disabled={!k.canWrite} onClick={() => void approve()}>Approve practice statement</Btn>}</article>;
+  })}</section>;
 }
