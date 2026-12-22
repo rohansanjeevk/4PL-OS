@@ -4,6 +4,7 @@
 // last year's measured freight is shown beside, never added. Internal only: margin never reaches a client (rule 11).
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
+import { cycleMoneyScenario, projectIbpCycles } from '@/kernel/ibpcycle';
 import { PERIOD_LABEL, type Grain } from '@/kernel/demand';
 import { projectTdabc, serveRows, tdabcRows, DEFAULT_ASSUMPTIONS } from '@/kernel/costserve';
 import { projectBudget, monthFigures, type BudgetLine } from '@/kernel/budget';
@@ -38,6 +39,7 @@ export function PlanMoney() {
   const now = k.now;
   const [grain, setGrain] = useState<Grain>('month');
   const [whatIf, setWhatIf] = useState('0');
+  const [cycleScenarioId, setCycleScenarioId] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const { plan, sp } = useSupplyPlan(grain);
@@ -60,7 +62,9 @@ export function PlanMoney() {
   const stockPolicy = useMemo(() => projectStockPolicy(k.events), [k.events]);
   const values = useMemo(() => projectAssumptions(k.events), [k.events]);
   const pctNum = Number(whatIf);
-  const scenario: MoneyScenario | null = Number.isFinite(pctNum) && pctNum !== 0 && pctNum >= -50 && pctNum <= 100 ? { id: `whatif:${pctNum}`, label: `Volume ${pctNum > 0 ? '+' : ''}${pctNum}%`, volumePct: pctNum, source: 'a what-if typed on this screen' } : null;
+  const typedScenario: MoneyScenario | null = Number.isFinite(pctNum) && pctNum !== 0 && pctNum >= -50 && pctNum <= 100 ? { id: `whatif:${pctNum}`, label: `Volume ${pctNum > 0 ? '+' : ''}${pctNum}%`, volumePct: pctNum, source: 'a what-if typed on this screen' } : null;
+  const cycleScenarios = useMemo(() => [...projectIbpCycles(k.events).values()].filter(c => grain === 'month' && c.month === plan?.cycle).flatMap(c => c.scenarios.map(s => cycleMoneyScenario(c, s)).filter((s): s is MoneyScenario => !!s)), [k.events, grain, plan?.cycle]);
+  const scenario = cycleScenarioId ? cycleScenarios.find(s => s.id === cycleScenarioId) ?? null : typedScenario;
   const args = useMemo(
     () =>
       plan
@@ -73,7 +77,7 @@ export function PlanMoney() {
     [plan, sp, rates, master, stockPolicy, values],
   );
   const base = useMemo(() => (args ? planMoney(args) : null), [args]);
-  const mp = useMemo(() => (args && scenario ? planMoney({ ...args, scenario }) : base), [args, base, scenario?.volumePct]); // eslint-disable-line react-hooks/exhaustive-deps
+  const mp = useMemo(() => (args && scenario ? planMoney({ ...args, scenario }) : base), [args, base, scenario]);
 
   const budgetLines = useMemo(() => [...projectBudget(k.events).values()] as BudgetLine[], [k.events]);
   const ships = useMemo(() => new Map(k.list.map((s) => [s.id, s])), [k.list]);
@@ -166,13 +170,14 @@ export function PlanMoney() {
                 </div>
                 {mp.scenario && base && (
                   <div className="tnum text-muted" data-testid="money-scenario">
-                    Against the consensus: margin {signed(mp.total.margin.mid - base.total.margin.mid)}, revenue {signed(mp.total.revenue.mid - base.total.revenue.mid)}
+                    Base estimate: revenue {rng(base.total.revenue)} · cost {rng(base.total.cost)} · margin {rng(base.total.margin)}. Against the consensus: margin {signed(mp.total.margin.mid - base.total.margin.mid)}, revenue {signed(mp.total.revenue.mid - base.total.revenue.mid)}
                   </div>
                 )}
               </div>
+              {cycleScenarios.length > 0 && <label>Saved cycle scenario <select aria-label="Saved cycle scenario" value={cycleScenarioId} onChange={e => setCycleScenarioId(e.target.value)}><option value="">Typed what-if or base</option>{cycleScenarios.map(s => <option key={s.id} value={s.id}>{s.label} · {s.clientId} · {s.volumePct}%</option>)}</select></label>}
               <label className="flex items-center gap-1.5 text-muted">
                 What if volume moves by
-                <input className="h-7 w-16 rounded-[4px] border border-line bg-raise px-1.5 text-[16px] sm:text-[12.5px]" type="number" min={-50} max={100} step={5} value={whatIf} onChange={(e) => setWhatIf(e.target.value)} aria-label="Volume change, percent" />%
+                <input className="h-7 w-16 rounded-[4px] border border-line bg-raise px-1.5 text-[16px] sm:text-[12.5px]" type="number" min={-50} max={100} step={5} disabled={!!cycleScenarioId} value={whatIf} onChange={(e) => setWhatIf(e.target.value)} aria-label="Volume change, percent" />%
               </label>
             </div>
             <p className="mt-1 text-muted" data-testid="money-notes">

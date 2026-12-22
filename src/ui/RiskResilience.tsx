@@ -7,6 +7,7 @@ import {
   resilienceStress, riskBand, riskEntryErrors, riskScore, type Playbook, type RiskEntry, type RiskScope,
 } from '@/kernel/risk';
 import { Btn, cx, Empty } from './bits';
+import { RiskCascade } from './RiskCascade';
 
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
 const bandCls = { low: 'text-ok', medium: 'text-amber', high: 'text-red', extreme: 'font-semibold text-red' } as const;
@@ -185,6 +186,7 @@ export function RiskResilience() {
         </tbody>
       </table>
       {onlyAtRisk && !atRisk.length && <p className="mt-2 text-muted">Every node survives this shock on these assumptions. Lengthen the shock or shorten the assumed cover to find the breaking point.</p>}
+      <RiskCascade results={results} ships={() => k.shipments.values()} shockDays={shockDays} recoveryDays={recoveryDays} nameOf={subjectName} />
     </div>
   );
 }
