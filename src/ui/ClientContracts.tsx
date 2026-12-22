@@ -34,6 +34,7 @@ import {
 } from '@/kernel/clientcontract';
 import type { Mode } from '@/kernel/types';
 import { Btn, cx, Empty } from './bits';
+import { ShareClientReport } from './ClientReportShare';
 import { day } from './format';
 
 /** A contract date, with its year. */
@@ -449,7 +450,7 @@ export function ReviewTab({ clientId }: { clientId: string }) {
             </option>
           ))}
         </select>
-        <p className="text-muted">The client’s own results against its own contract, from the same measures as the dashboard. No cost, revenue or margin is in it. Nothing is sent from here: you share the pack yourself.</p>
+        <p className="text-muted">The client’s own results against its own contract, from the same measures as the dashboard. No cost, revenue or margin is in it. Copying or creating a doc sends nothing; an admin can share the pack with the client portal below.</p>
         <div className="flex flex-wrap gap-2">
           <Btn
             kind="solid"
@@ -483,6 +484,7 @@ export function ReviewTab({ clientId }: { clientId: string }) {
             )}
           </div>
         )}
+        <ShareClientReport clientId={clientId} pack={{ quarter: q.label, from: q.from, md }} />
       </aside>
     </div>
   );
