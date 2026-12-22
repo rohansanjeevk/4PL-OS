@@ -2,7 +2,7 @@
 // non-empty choice, and its question keeps the escape hatch (search / Everything) as the answer.
 import { ok, done } from './_ok';
 import { PATH_LESSON, PATHS_TRACK } from '../../src/kernel/lessons/paths';
-import type { LessonCtx } from '../../src/kernel/academy';
+import { txt, type LessonCtx } from '../../src/kernel/academy';
 import type { KernelEvent } from '../../src/kernel/types';
 
 const ctx = (over: Partial<LessonCtx> = {}): LessonCtx => ({
@@ -20,6 +20,6 @@ ok('choose step refuses empty, missing and other people’s choices',
   !choose.check?.(ctx({ since: [ev('u2', ['ops'])] })) && !choose.check?.(ctx()));
 ok('reach question answer is search or Everything', reach.ask!.answer({}) === 'Search for it with Ctrl K, or switch to Everything' &&
   reach.ask!.choices({}).includes(reach.ask!.answer({})));
-ok('wrap says a path hides clutter, never screens', PATH_LESSON.wrap.includes('hides clutter, never screens') && PATH_LESSON.wrap.includes('Everything'));
+ok('wrap says a path hides clutter, never screens', txt(PATH_LESSON.wrap, {}).includes('hides clutter, never screens') && txt(PATH_LESSON.wrap, {}).includes('Everything'));
 
 done();
