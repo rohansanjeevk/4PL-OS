@@ -2,6 +2,7 @@
 // the sync log. In this build the only connector is the simulated ERP, in the sandbox; real ones run on the server.
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
+import { practiceShipperPlanning } from '@/kernel/practiceshipper';
 import { importBatches, productMaster } from '@/kernel/product';
 import {
   connectionErrors,
@@ -99,7 +100,7 @@ function useRunner() {
   return async (con: Connector, c: Connection, test: boolean, preset?: ExternalRecord[]): Promise<SyncRun> => {
     const now = Date.now();
     const runs = syncLog(k.events, c.id).length;
-    const got = preset ? { records: preset, attempts: 1 } : await fetchWithRetry(con, c, { now, run: runs });
+    const got = preset ? { records: preset, attempts: 1 } : await fetchWithRetry(con, c, { now, run: runs, shipper: practiceShipperPlanning({ canSimulate: k.canSimulate, kind: k.teamKind }) });
     const ctx = { orders: k.orders, master: productMaster(k.events, k.canSimulate) };
     const res = got.error ? { run: { connectionId: c.id, entity: c.entity, test, fetched: 0, taken: 0, already: 0, refused: [], attempts: got.attempts, error: got.error }, orders: [], products: [] } : readRecords(c, got.records, ctx, test, got.attempts);
     if (!test) {
@@ -132,7 +133,7 @@ function NewConnection({ con, entity }: { con: Connector; entity: ConnectorEntit
             disabled={!admin}
             onClick={async () => {
               try {
-                const r = await con.fetch(entity, { now: Date.now(), attempt: 1, run: 0 });
+                const r = await con.fetch(entity, { now: Date.now(), attempt: 1, run: 0, shipper: practiceShipperPlanning({ canSimulate: k.canSimulate, kind: k.teamKind }) });
                 setRecords(r);
                 setMapping(guessConnectionMapping(r, entity));
               } catch (x) {

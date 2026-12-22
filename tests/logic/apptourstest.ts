@@ -89,6 +89,11 @@ for (const t of APP_TOURS) {
   for (const s of t.steps) if (s.lesson) ok(`${t.id} · ${s.title}: its lesson ${s.lesson} exists`, !!findLesson(TRACKS, s.lesson));
 }
 ok('the lessons for the features since 20 December are offered on their tour steps (#699)', ['money-findings', 'money-tax-markets', 'money-tariff', 'money-cbam', 'money-carrier-review', 'rd-transit', 'rd-spot', 'ct-learned-delays', 'oa-exporter', 'an-pace', 'ad-connectors', 'ad-security'].every((id) => APP_TOURS.some((t) => t.steps.some((s) => s.lesson === id))));
+ok('the Analytics tour covers the IBP monthly cycle within eight steps (#775)', (() => {
+  const t = APP_TOURS.find((x) => x.id === 'app-analytics')!;
+  const s = t.steps.find((x) => x.lesson === 'ibp-monthly-cycle');
+  return t.steps.length === 8 && !!s && s.click?.join() === 'IBP monthly cycle' && /named approver/.test(s.body) && /actuals/.test(s.body) && /simulated/.test(s.body) && /Processes/.test(s.body);
+})());
 ok('tours end with a lesson where one exists', APP_TOURS.filter((t) => t.lesson).length >= 11);
 ok('the screen checker would catch a missing target', !known('No such control anywhere 123', codeOf('Overview') + shellSrc));
 ok('nothing names the old company', !/rhenus/i.test(JSON.stringify(APP_TOURS)));

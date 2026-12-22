@@ -1,7 +1,7 @@
 import { DocksView } from './Docks';
 import { PartnersView } from './Partners';
 import { WarehouseView } from './Warehouse';
-import { LaneMap, Loading, SupplierRisk } from './screens';
+import { LaneMap, LiveMap, Loading, SupplierRisk } from './screens';
 import { lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
@@ -34,6 +34,7 @@ function legWindow(s: ShipmentState, l: LegState): [number, number] {
   return [predictedAt(s, dep), predictedAt(s, arr)];
 }
 
+/** The map tab's sketch, shown only where map graphics cannot start; the live map is ui/LiveMap.tsx (#845). */
 function NetworkMap() {
   const k = useKernel();
   const ui = useUi();
@@ -232,7 +233,8 @@ export function Network() {
         ))}
         <MoreTabs more={split.more} label={(t) => tabs.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} />
       </div>
-      <div className="min-h-0 flex-1">{tab === 'map' ? <NetworkMap /> : tab === 'lanes' ? <Loading><LaneMap /></Loading> : tab === 'docks' ? <DocksView /> : tab === 'partners' ? <PartnersView /> : tab === 'suppliers' ? <Loading><SupplierRisk /></Loading> : tab === 'risk' ? <Loading><RiskResilience /></Loading> : tab === 'warehouse' ? <WarehouseView /> : <MasterData />}</div>
+      {/* keyed, so a tab whose file did not load does not take the next tab down with it */}
+      <div className="min-h-0 flex-1">{tab === 'map' ? <Loading key="map"><LiveMap sketch={<NetworkMap />} /></Loading> : tab === 'lanes' ? <Loading key="lanes"><LaneMap /></Loading> : tab === 'docks' ? <DocksView /> : tab === 'partners' ? <PartnersView /> : tab === 'suppliers' ? <Loading key="suppliers"><SupplierRisk /></Loading> : tab === 'risk' ? <Loading key="risk"><RiskResilience /></Loading> : tab === 'warehouse' ? <WarehouseView /> : <MasterData />}</div>
     </div>
   );
 }

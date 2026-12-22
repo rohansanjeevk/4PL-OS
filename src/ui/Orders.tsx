@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { shown } from '@/kernel/teamkind';
 import { useProductMaster } from './usePacks';
 import { useKernel } from '@/kernel/kernel';
+import { practiceShipperPlanning } from '@/kernel/practiceshipper';
 import { useUi } from './Shell';
 import { QuotesView } from './Quotes';
 import { InventoryView } from './Inventory';
@@ -18,7 +19,7 @@ import { Marketplace } from './Marketplace';
 // Re-planning (#696) loads when its tab is opened
 const ReplanView = lazy(async () => ({ default: (await import('./Replan')).ReplanView }));
 import { Btn, cx, Empty, ModeIcon, useDialog } from './bits';
-import { MoreTabs, TabSelect, usePathTabs } from './paths';
+import { TabNav, usePathTabs } from './paths';
 import { CLIENTS, CLIENT, LOC, LOCATIONS, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
 import { CARBON_PRICE_DEFAULT, fmtKg } from '@/kernel/carbon';
 import { activeWeights, buildEquipment, fmtMoney, loadCost, ORDER_CSV_HEADERS, rankLeg, sampleOrders, TENDER_WINDOW_H, type LoadState, type Order, type OrderState, type Ranked, type TenderState, type Weights } from '@/kernel/orders';
@@ -72,20 +73,9 @@ export function Orders() {
   // the path in view keeps its tabs in front and the rest behind "More" (#729)
   const split = usePathTabs('orders', tabs.map(([t]) => t), tab, setTab);
   return (
-    <div className="flex h-full flex-col">
-      <div className="border-b border-line bg-panel px-3 py-2 md:hidden">
-        <TabSelect front={split.front} more={split.more} open={tab} label={(t) => tabs.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} />
-      </div>
-      <div className="flex flex-wrap items-center gap-1 border-b border-line bg-panel px-3 py-2 max-md:hidden">
-        {tabs.filter(([t]) => split.front.includes(t)).map(([t, l]) => (
-          <button key={t} onClick={() => setTab(t)} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', tab === t ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-            {l}
-          </button>
-        ))}
-        <MoreTabs more={split.more} label={(t) => tabs.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} />
-        <span className="ml-auto hidden text-[12px] text-muted md:block">Rates are sample figures; FX at sample rates (USD ₹84.5, EUR ₹91.2) until finance enters real ones (Audit, Exchange rates).</span>
-      </div>
-      <div className="scroll-y min-h-0 flex-1">
+    <div className="flex h-full flex-col xl:flex-row">
+      <TabNav app="orders" name="Orders views" front={split.front} more={split.more} open={tab} label={(t) => tabs.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} note="Rates are sample figures; FX at sample rates (USD ₹84.5, EUR ₹91.2) until finance enters real ones (Audit, Exchange rates)." />
+      <div className="scroll-y min-h-0 min-w-0 flex-1">
         {tab === 'orders' && (
           <OrderList
             onPlanned={(id) => {
@@ -145,7 +135,7 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
         <p className="mb-3">Orders are client demand: a PO with goods ready at an origin and needed at a destination by a date. You plan them into loads, tender each leg to carriers, and booking turns the load into a tracked shipment.</p>
         {!allLanes().length && <NoLanesNote className="mb-3" />}
         <div className="flex flex-wrap gap-2">
-          <Btn kind="solid" disabled={!k.canWrite || busy || !k.canSimulate} title={k.canSimulate ? undefined : 'Sample data is for the sandbox only'} onClick={async () => { setBusy(true); try { await k.createOrders(sampleOrders(12, Date.now(), Math.floor(Math.random() * 1e9)), 'sim'); } finally { setBusy(false); } }}>
+          <Btn kind="solid" disabled={!k.canWrite || busy || !k.canSimulate} title={k.canSimulate ? undefined : 'Sample data is for the sandbox only'} onClick={async () => { setBusy(true); try { await k.createOrders(sampleOrders(12, Date.now(), Math.floor(Math.random() * 1e9), practiceShipperPlanning({ canSimulate: k.canSimulate, kind: k.teamKind })), 'sim'); } finally { setBusy(false); } }}>
             Generate 12 sample orders
           </Btn>
           <Btn kind="line" disabled={!k.canWrite} onClick={() => setCreating(true)}>New order</Btn>
@@ -168,7 +158,7 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
         <Btn kind="line" disabled={!k.canWrite} onClick={() => setCreating(true)}>New order</Btn>
         <Btn kind="line" disabled={!k.canWrite} onClick={() => setImporting(true)}>Import CSV</Btn>
         <ExportXlsx spec={() => orderSheet(list, k.workspace === 'sandbox')} />
-        <Btn disabled={!k.canWrite || busy || !k.canSimulate} title={k.canSimulate ? undefined : 'Sample data is for the sandbox only'} onClick={async () => { setBusy(true); try { await k.createOrders(sampleOrders(10, Date.now(), Math.floor(Math.random() * 1e9)), 'sim'); } finally { setBusy(false); } }}>
+        <Btn disabled={!k.canWrite || busy || !k.canSimulate} title={k.canSimulate ? undefined : 'Sample data is for the sandbox only'} onClick={async () => { setBusy(true); try { await k.createOrders(sampleOrders(10, Date.now(), Math.floor(Math.random() * 1e9), practiceShipperPlanning({ canSimulate: k.canSimulate, kind: k.teamKind })), 'sim'); } finally { setBusy(false); } }}>
           + 10 sample orders
         </Btn>
         <div className="ml-auto flex items-center gap-2">
@@ -226,8 +216,8 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
                   </td>
                   <td className="tnum whitespace-nowrap px-2 text-muted">{abs(o.readyAt)}</td>
                   <td className="tnum whitespace-nowrap px-2">{day(o.requiredAt)}</td>
-                  <td className="tnum px-2 text-right">{o.weightKg.toLocaleString('en-IN')} kg</td>
-                  <td className="tnum px-2 text-right">{o.volumeCbm} cbm</td>
+                  <td className="tnum whitespace-nowrap px-2 text-right">{o.weightKg.toLocaleString('en-IN')} kg</td>
+                  <td className="tnum whitespace-nowrap px-2 text-right">{o.volumeCbm} cbm</td>
                   <td className={cx('whitespace-nowrap px-2', ST_TONE[o.status])}>
                     {o.shipmentId ? (
                       <button className="underline decoration-dotted" onClick={() => ui.select(o.shipmentId!)}>
@@ -587,7 +577,7 @@ function ImportOrders({ onClose }: { onClose: () => void }) {
   }, [text, k.orders]);
 
   const sample = () => {
-    const os = sampleOrders(5, Date.now(), Math.floor(Math.random() * 1e9));
+    const os = sampleOrders(5, Date.now(), Math.floor(Math.random() * 1e9), practiceShipperPlanning({ canSimulate: k.canSimulate, kind: k.teamKind }));
     const iso = (t: number, tz: string) => {
       const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(t).map((x) => [x.type, x.value]));
       return `${p.day}-${p.month}-${p.year} ${p.hour}:${p.minute}`;

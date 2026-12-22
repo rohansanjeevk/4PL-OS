@@ -7,11 +7,15 @@
 //                      the four sample clients. Both stay resolvable either way, so switching back breaks no name
 //   gate (rule 6)      `practiceShipperPlanning` returns nothing unless the workspace can simulate, so a live
 //                      workspace never gets these plans
+//   what it hides      (part 3) `practiceScope`: while practising as a shipper the sandbox's events are scoped to the
+//                      practice company, so shipments, orders and loads made for the 4PL sample clients are left out
+//                      of every projection. Nothing is deleted (rule 1): switching back to a 4PL shows them again
 //   carriers           a panel taken from the carriers the OS ships with, so rate cards and scorecards still work
 //
 // Nothing here imports values from ref.ts: ref.ts reads the plants from this file.
 import type { Client } from './ref';
 import type { TeamKind } from './teamkind';
+import type { KernelEvent } from './types';
 import { hash } from './ids';
 
 export const PRACTICE_COMPANY = { name: 'Halden Pumps and Motors', short: 'Halden', refPrefix: 'HAL' } as const;
@@ -65,5 +69,29 @@ export function practiceShipperPlanning(o: { canSimulate: boolean; kind: TeamKin
   return { clientFor: plantFor, parties: PRACTICE_CARRIERS, refPrefix: PRACTICE_COMPANY.refPrefix };
 }
 
+/** The client a record belongs to, from the event that starts it: a shipment, an order or a load. */
+function clientOfStart(e: KernelEvent): string | undefined {
+  if (e.type === 'SHIPMENT_CREATED') return e.plan.clientId;
+  if (e.type === 'ORDER_CREATED') return e.order.clientId;
+  if (e.type === 'LOAD_PLANNED') return e.load.clientId;
+  return undefined;
+}
+const PLANT_SET = new Set(PRACTICE_PLANT_IDS);
+/**
+ * The sandbox's events as the practice shipper sees them (#494, part 3): the events of every shipment, order or load
+ * started for someone other than its plants are left out, so the 4PL sample clients' records do not show while
+ * practising as a shipper. Everything else (reference data, world events, settings) stays. A view, not a deletion:
+ * the log keeps every event, and the same list comes back unchanged in a live workspace or when practising as a 4PL.
+ */
+export function practiceScope(events: KernelEvent[], o: { canSimulate: boolean; kind: TeamKind }): KernelEvent[] {
+  if (!o.canSimulate || o.kind !== 'shipper') return events;
+  const other = new Set<string>();
+  for (const e of events) {
+    const c = clientOfStart(e);
+    if (c && !PLANT_SET.has(c)) other.add(e.shipmentId);
+  }
+  return other.size ? events.filter((e) => !other.has(e.shipmentId)) : events;
+}
+
 /** The line the sandbox shows while practising as a shipper. */
-export const practiceShipperNote = `Practising as a shipper on simulated data: ${PRACTICE_COMPANY.name} (fictional), with its ${PRACTICE_PLANTS.map((p) => p.short).join(', ').replace(/, ([^,]*)$/, ' and $1')} as business units and its own carriers. Shipments simulated now are theirs; any made while practising as a 4PL stay in the sandbox. 4PL screens such as client billing, margin, quotes and client updates are hidden.`;
+export const practiceShipperNote = `Practising as a shipper on simulated data: ${PRACTICE_COMPANY.name} (fictional), with its ${PRACTICE_PLANTS.map((p) => p.short).join(', ').replace(/, ([^,]*)$/, ' and $1')} as business units and its own carriers. Shipments and sample orders made now are theirs; any made while practising as a 4PL are hidden here and come back when you practise as a 4PL again. 4PL screens such as client billing, margin, quotes and client updates are hidden.`;
