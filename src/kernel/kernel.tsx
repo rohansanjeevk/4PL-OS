@@ -1,4 +1,5 @@
 import { scheduleErrors } from './freetime';
+import { PRACTICE_KIND_KEY, effectiveKind, type TeamKind } from './teamkind';
 import { validClaimAmount } from './claimamount';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { DisruptionKind, ExceptionState, KernelEvent, ResolutionCode, ShipmentState, StoredDoc, Telemetry } from './types';
@@ -222,6 +223,10 @@ export interface KernelApi {
   /** the simulator and sample-data generators only run in the sandbox */
   canSimulate: boolean;
   setWorkspace: (w: Workspace) => void;
+  /** the kind of team the screens follow (#494): the team's own in live ('4pl' until known), the practice switch in the sandbox */
+  teamKind: TeamKind;
+  /** sandbox only: practise as a shipper team or as a 4PL; kept in this browser */
+  setPracticeKind: (k: TeamKind) => void;
   customRef: CustomRef;
   saveClient: (c: Client, removed?: boolean) => Promise<void>;
   saveParty: (p: Party, removed?: boolean) => Promise<void>;
@@ -375,6 +380,7 @@ const ACTION_KEYS = [
   'draftGainshareInvoice', 'sealHistories', 'saveView', 'setLateness', 'record', 'rfqWrite', 'awardRfq',
   'boardPin', 'boardUnpin', 'boardOrder', 'boardShare', 'setTarget', 'keepForecast', 'tickStep', 'setSla',
   'approveNotice', 'skipNotice', 'attachDoc', 'decideMismatch', 'reviewDocHs', 'startLesson', 'decideDamage',
+  'setPracticeKind',
 ] as const;
 export type KernelActions = Pick<KernelApi, (typeof ACTION_KEYS)[number]>;
 export type KernelData = Omit<KernelApi, (typeof ACTION_KEYS)[number] | 'now'>;
@@ -514,6 +520,11 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const setWorkspace = (w: Workspace) => {
     setWorkspaceState(w);
     ls.set('fourpl.ws', w);
+  };
+  const [practiceKind, setPracticeKindState] = useState<TeamKind>(ls.get(PRACTICE_KIND_KEY) === 'shipper' ? 'shipper' : '4pl');
+  const setPracticeKind = (v: TeamKind) => {
+    setPracticeKindState(v);
+    ls.set(PRACTICE_KIND_KEY, v);
   };
   const userRef = useRef<any>(null);
   const queue = useRef<WriteQueue | null>(null);
@@ -2182,6 +2193,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       evoRuntime: evoOut.rt,
       workspace,
       canSimulate: workspace === 'sandbox',
+      teamKind: effectiveKind(workspace, backend?.teamKind, practiceKind),
       customRef,
       handovers: work.handovers,
       watching: work.watching,
@@ -2218,7 +2230,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       status, loadNote, backend, role, events, shipments, list, exceptions, docIndex, pending, fatal, me,
       nameOf, autoSim, archived, lastTick, staging, ord, cards, actualRole, can, auditP,
       weatherWarnings, audit, accrualRows, dockGates, panel, radar, sensed, effSource, overlays, plans,
-      reviews, evo, evoOut.rt, workspace, customRef, work, notes, mentionCandidates, members, myMentions,
+      reviews, evo, evoOut.rt, workspace, practiceKind, customRef, work, notes, mentionCandidates, members, myMentions,
       dndBoxes, billing, billRow, claims, gstSettings, slaLog, views, playbooks, keptForecasts, onboarding,
       blocked, supply, supplyRiskNow, targets, clientContracts, lateness, lateCost, rfqs, boards, notices,
       docsP, lessons,
@@ -2273,6 +2285,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     decidePlan,
     writeRaw: writeEvent,
     setWorkspace,
+    setPracticeKind,
     saveClient,
     saveParty,
     saveLocation,

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { shown } from '@/kernel/teamkind';
 import { useProductMaster } from './usePacks';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
@@ -63,7 +64,11 @@ export function Orders() {
     ['returns', 'Returns'],
     ['brandreturns', 'Brand returns'],
     ['instructions', 'Handling instructions'],
-  ];
+  ].filter(([t]) => shown(k.teamKind, 'orders', t)) as [Tab, string][];
+  // a tab this kind of team does not have (#494) falls back to the first one
+  useEffect(() => {
+    if (!shown(k.teamKind, 'orders', tab)) setTab('orders');
+  }, [k.teamKind, tab]);
   // the path in view keeps its tabs in front and the rest behind "More" (#729)
   const split = usePathTabs('orders', tabs.map(([t]) => t), tab, setTab);
   return (

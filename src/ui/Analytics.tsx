@@ -11,6 +11,7 @@ import { DigestsView } from './Digests';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FactorsView } from './Factors';
 import { useKernel } from '@/kernel/kernel';
+import { shown } from '@/kernel/teamkind';
 import { compute, onTime, type Analytics as A, type Filter } from '@/kernel/analytics';
 import { CLIENTS, CLIENT, LOC, PARTY, MODE_LABEL, MILESTONE_LABEL } from '@/kernel/ref';
 import { RULES, DERIVED_RULES } from '@/kernel/rules';
@@ -192,6 +193,10 @@ export function Analytics() {
     } catch { /* storage unavailable */ }
     return 'dash';
   });
+  // a tab this kind of team does not have (#494) falls back to the dashboard
+  useEffect(() => {
+    if (!shown(k.teamKind, 'analytics', tab)) setTab('dash');
+  }, [k.teamKind, tab]);
   const [explainM, setExplainM] = useState('onTime');
   const openExplain = (id: string) => {
     setExplainM(id);
@@ -200,7 +205,7 @@ export function Analytics() {
   const em = useMemo(() => emissions(allShips.values(), f), [allShips, f, k.events]);
 
   // the path in view keeps its tabs in front and the rest behind "More" (#729)
-  const split = usePathTabs('analytics', ANALYTICS_VIEWS.map(([v]) => v), tab, setTab);
+  const split = usePathTabs('analytics', ANALYTICS_VIEWS.filter(([v]) => shown(k.teamKind, 'analytics', v)).map(([v]) => v), tab, setTab);
   useDemoCmd<'co2' | 'dash' | 'report' | 'gen'>('analytics-tab', (t) => {
     setTab(t);
     setRange('60');

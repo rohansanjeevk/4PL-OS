@@ -32,6 +32,8 @@ export interface Membership {
   teamId: string;
   teamName: string;
   role: 'viewer' | 'contributor' | 'admin';
+  /** the kind of team (#494), read by `teamKind`; absent means a 4PL team */
+  teamKind?: import('../teamkind').TeamKind;
 }
 
 declare global {
@@ -61,6 +63,20 @@ export async function memberships(sb: SupabaseClient): Promise<Membership[]> {
     role: m.role as Membership['role'],
     teamName: ((m as { teams?: { name?: string } | null }).teams?.name ?? 'Team') as string,
   }));
+}
+
+/**
+ * The kind of team (#494), from the team's own row. Read on its own, never inside the memberships query, so sign-in
+ * keeps working on a database that does not have the column yet (…_team_kind.sql not applied): any error reads as a
+ * 4PL team.
+ */
+export async function teamKind(sb: SupabaseClient, teamId: string): Promise<import('../teamkind').TeamKind> {
+  try {
+    const { data, error } = await sb.from('teams').select('kind').eq('id', teamId).maybeSingle();
+    return !error && (data as { kind?: unknown } | null)?.kind === 'shipper' ? 'shipper' : '4pl';
+  } catch {
+    return '4pl';
+  }
 }
 
 /** A client portal user (#12): one client organisation of one team, from `client_members`, never `memberships`. */
@@ -347,6 +363,7 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
 
   return {
     mode: 'shared',
+    ...(m.teamKind ? { teamKind: m.teamKind } : {}),
     ...extra,
     marketplace: {
       async listings() {

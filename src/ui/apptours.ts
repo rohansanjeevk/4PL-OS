@@ -5,6 +5,7 @@
 // `screens` names every screen in screens.tsx (and the two in the first file) that the tour covers;
 // tests/logic/apptourstest.ts checks that every screen is covered and that every target and tab named here is in
 // that app's code. tests/browser/apptours.spec.ts walks every tour. Static data only: nothing here reads the kernel.
+import { shown, type TeamKind } from '@/kernel/teamkind';
 import type { Route } from './Shell';
 import type { Tour } from './tours';
 
@@ -285,3 +286,12 @@ export const NOT_APPS: Record<string, string> = {
   StockPanel: 'a panel on the Tower',
   SlaBudgetPanel: 'a panel on the Tower',
 };
+
+/** Tours for this kind of team (#494): no tour of a screen it does not have, and no step on a tab it does not have. */
+const SHIPPER_TAB_LABELS = /^(Quotes|Client billing|Prospect audit|Shared loads|Cost to serve|Value delivered|Client report pack)/;
+export function toursFor<T extends { app?: string; steps: { route: string; click?: string[] }[] }>(kind: TeamKind, list: T[]): T[] {
+  return list
+    .filter((t) => !t.app || shown(kind, t.app))
+    .map((t) => (kind === 'shipper' ? { ...t, steps: t.steps.filter((st) => shown(kind, st.route) && !(st.click ?? []).some((c) => SHIPPER_TAB_LABELS.test(c))) } : t))
+    .filter((t) => t.steps.length > 0);
+}

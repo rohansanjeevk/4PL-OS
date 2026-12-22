@@ -54,6 +54,7 @@ import { railApps, type AppId } from "@/kernel/paths";
 import { InboxBell } from "./InboxBell";
 import { requestPlan } from "@/kernel/inbox";
 import { isBreached } from "@/kernel/rules";
+import { shown, type TeamKind } from "@/kernel/teamkind";
 import { groupedCount } from "@/kernel/excgroups";
 
 export type Route =
@@ -297,7 +298,11 @@ export function Shell() {
   const k = useKernelData();
   const actions = useKernelActions();
   const now = useKernelClock();
-  const [route, setRoute] = useState<Route>(fromHash);
+  const [asked, setRoute] = useState<Route>(fromHash);
+  // a screen this kind of team does not have (#494) opens the tower instead, whichever way it was asked for
+  const route: Route = shown(k.teamKind, asked) ? asked : "tower";
+  const kindRef = useRef(k.teamKind);
+  kindRef.current = k.teamKind;
   const [selected, setSelected] = useState<string | null>(null);
   const [palette, setPalette] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);
@@ -337,6 +342,7 @@ export function Shell() {
   // (and clickable, and matching queries) until the new one is ready, which
   // reads as the click not having worked. Selection stays a transition.
   const go = useCallback((r: Route) => {
+    if (!shown(kindRef.current, r)) r = "tower";
     setRoute(r);
     try {
       history.replaceState(null, "", `#${r}`);
@@ -384,7 +390,7 @@ export function Shell() {
         return;
       }
       if (Date.now() - gPending.current < 900) {
-        const n = [HOME_NAV, ...NAV].find((x) => x.key === e.key);
+        const n = [HOME_NAV, ...NAV].find((x) => x.key === e.key && (x === HOME_NAV || shown(kindRef.current, x.r)));
         if (n) {
           go(n.r);
           gPending.current = 0;
@@ -488,6 +494,7 @@ export function Shell() {
       <PathCtx.Provider value={path}>
       <div className="flex h-full">
         <NavRail
+          teamKind={k.teamKind}
           apps={railApps(path.view, path.kind)}
           route={route}
           go={go}
@@ -506,6 +513,8 @@ export function Shell() {
 
         <div className="flex min-w-0 flex-1 flex-col">
           <TopBar
+            teamKind={k.teamKind}
+            onPracticeKind={actions.setPracticeKind}
             route={route}
             go={go}
             demo={demo}
@@ -552,6 +561,11 @@ export function Shell() {
             </div>
           )}
 
+          {k.workspace === "sandbox" && k.teamKind === "shipper" && (
+            <div className="border-b border-line bg-panel px-4 py-1 text-[12px] text-amber" data-testid="practice-shipper">
+              Practising as a shipper on simulated data: the sample clients stand for your business units, and 4PL screens such as client billing, margin, quotes and client updates are hidden.
+            </div>
+          )}
           <div className="flex min-h-0 flex-1">
             <main className={cx("min-w-0 flex-1", routePending && "opacity-70 transition-opacity")} aria-busy={routePending}>
               <Loading>
@@ -645,6 +659,7 @@ export function Shell() {
 /** The app rail. Memoised on the route and the badge counts, so it redraws only when one of
  *  those changes, not on every clock tick or selection click (#675). */
 const NavRail = memo(function NavRail({
+  teamKind,
   apps,
   route,
   go,
@@ -660,6 +675,7 @@ const NavRail = memo(function NavRail({
   openCount,
   breached,
 }: {
+  teamKind: TeamKind;
   apps: readonly AppId[] | null;
   route: Route;
   go: (r: Route) => void;
@@ -687,7 +703,7 @@ const NavRail = memo(function NavRail({
         </div>
         <div className="text-[10px] text-[#8b8a85]">OS</div>
       </div>
-      {(apps ? apps.flatMap((a) => (a === "home" ? [HOME_NAV] : NAV.filter((n) => n.r === a))) : NAV).map((n) => (
+      {(apps ? apps.flatMap((a) => (a === "home" ? [HOME_NAV] : NAV.filter((n) => n.r === a))) : NAV).filter((n) => n === HOME_NAV || shown(teamKind, n.r)).map((n) => (
         <button
           key={n.r}
           onClick={() => go(n.r)}
@@ -791,6 +807,8 @@ const NavRail = memo(function NavRail({
 /** The top bar: search, workspace switch and status. Memoised like the rail; the chips inside
  *  it read the kernel themselves and still update when their own data does (#675). */
 const TopBar = memo(function TopBar({
+  teamKind,
+  onPracticeKind,
   route,
   go,
   demo,
@@ -804,6 +822,8 @@ const TopBar = memo(function TopBar({
   onDemo,
   onOpenPlan,
 }: {
+  teamKind: TeamKind;
+  onPracticeKind: (k: TeamKind) => void;
   route: Route;
   go: (r: Route) => void;
   demo: boolean;
@@ -877,6 +897,18 @@ const TopBar = memo(function TopBar({
             </button>
           ))}
         </div>
+        {workspace === "sandbox" && (
+          <select
+            aria-label="Practise as"
+            value={teamKind}
+            onChange={(e) => onPracticeKind(e.target.value === "shipper" ? "shipper" : "4pl")}
+            className="h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]"
+            title="Practise the sandbox as a 4PL running freight for clients, or as a shipper buying freight for itself (#494). Simulated either way."
+          >
+            <option value="4pl">Practise as a 4PL</option>
+            <option value="shipper">Practise as a shipper</option>
+          </select>
+        )}
         {!demo && status === "ready" && workspace === "sandbox" && (
           <button
             onClick={onDemo}

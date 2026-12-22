@@ -1,5 +1,6 @@
 import { csvCell } from '@/kernel/feed';
 import { describe, example, parseSchedule, type Schedule } from '@/kernel/freetime';
+import { shown } from '@/kernel/teamkind';
 import { PayablesView } from './Payables';
 import { ExportXlsx } from './xlsx';
 import { rateCardSheet } from '@/kernel/sheets';
@@ -68,7 +69,11 @@ export function Audit() {
     ['acct', 'Accounting export'],
     ['comply', 'Compliance'],
     ['prospect', 'Prospect audit'],
-  ];
+  ].filter(([t]) => shown(k.teamKind, 'audit', t)) as [Tab, string][];
+  // a tab this kind of team does not have (#494) falls back to the first one
+  useEffect(() => {
+    if (!shown(k.teamKind, 'audit', tab)) setTab('invoices');
+  }, [k.teamKind, tab]);
   // the path in view keeps its tabs in front and the rest behind "More" (#729)
   const split = usePathTabs('audit', tabs.map(([t]) => t), tab, setTab);
   return (
