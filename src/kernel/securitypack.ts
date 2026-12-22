@@ -117,6 +117,7 @@ import { REPLAN_EVENT_FAMILY } from './replan';
 import { COST_SERVE_EVENT_FAMILY } from './costserve';
 import { PARCEL_EVENT_FAMILY } from './parcel';
 import { CONTRACT_LIFE_EVENT_FAMILY } from './contractlife';
+import { DECARBON_EVENT_FAMILY } from './decarbon';
 
 export type { FamilyId } from './eventfamily';
 export type EventType = KernelEvent['type'];
@@ -250,6 +251,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...COST_SERVE_EVENT_FAMILY,
   ...PARCEL_EVENT_FAMILY,
   ...CONTRACT_LIFE_EVENT_FAMILY,
+  ...DECARBON_EVENT_FAMILY,
 };
 
 export const EVENT_TYPES = Object.keys(EVENT_FAMILY) as EventType[];

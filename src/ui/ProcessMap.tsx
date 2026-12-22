@@ -15,6 +15,8 @@ import { projectTdabc } from '@/kernel/costserve';
 import { contractLifeCard } from '@/kernel/processhub';
 import { contractRegister, projectContractLife } from '@/kernel/contractlife';
 import { day } from './format';
+import { decarbonCard, decarbonProgramme, exampleTarget, projectDecarbon, TEAM_SCOPE } from '@/kernel/decarbon';
+import { CLIENTS } from '@/kernel/ref';
 
 const hrs = (h: number) => (Math.abs(h) >= 48 ? `${(h / 24).toFixed(1)} d` : `${h.toFixed(Math.abs(h) < 10 ? 1 : 0)} h`);
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -51,6 +53,13 @@ function ProcessCards() {
     [k.clientContracts, k.rateCards, k.events, k.now],
   );
   const overdue = register.reduce((n, r) => n + r.obligations.filter((o) => o.state === 'overdue').length, 0);
+  const decarbon = useMemo(() => {
+    const ships = [...k.shipments.values(), ...k.archived.values()];
+    const st = projectDecarbon(k.events);
+    const recorded = st.targets.get(TEAM_SCOPE) ?? null;
+    const target = recorded ?? (k.canSimulate ? exampleTarget(ships, TEAM_SCOPE, k.now) : null);
+    return decarbonProgramme({ ships, scope: TEAM_SCOPE, clientIds: CLIENTS.map((c) => c.id), now: k.now, cards: k.rateCards, loads: k.loads, target, example: !recorded && !!target, chosen: st.chosen.get(TEAM_SCOPE) ?? new Set() });
+  }, [k.shipments, k.archived, k.events, k.canSimulate, k.now, k.rateCards, k.loads]);
   const notice = register.filter((r) => r.renewal && r.renewal.state !== 'ok').length;
   const cards: ProcessCard[] = [
     masterDataCard(
@@ -60,6 +69,12 @@ function ProcessCards() {
     costServeCard(
       tdabc.setByAdmin ? 'Activity times and rates set by an admin, with sources' : 'Activity times and rates are still stated assumptions — an admin has not set them yet',
       !tdabc.setByAdmin,
+    ),
+    decarbonCard(
+      decarbon.target
+        ? `${decarbon.example ? 'Simulated example target' : 'Team target'}: cut ${decarbon.target.cutPct}% by ${decarbon.target.targetYear} · estimated series ${decarbon.progress?.estimated.onPath ? 'on the pathway' : 'over the pathway'} · ${decarbon.chosenTonnesPerYear} t a year of levers chosen`
+        : 'No science-based target recorded yet · levers are priced on the cost curve either way',
+      !decarbon.target || decarbon.progress?.estimated.onPath === false || decarbon.progress?.measured.onPath === false,
     ),
     contractLifeCard(
       `${register.length} contracts on the register · ${overdue} obligation${overdue === 1 ? '' : 's'} overdue · ${notice} renewal${notice === 1 ? '' : 's'} needing notice or ended`,
@@ -90,6 +105,9 @@ function ProcessCards() {
                   }
                   if (c.id === 'contract-lifecycle') {
                     try { sessionStorage.setItem('fourpl-analytics-tab', 'contracts'); } catch { /* storage unavailable */ }
+                  }
+                  if (c.id === 'decarbonisation-programme') {
+                    try { sessionStorage.setItem('fourpl-analytics-tab', 'co2'); } catch { /* storage unavailable */ }
                   }
                   ui.go(c.route as Parameters<typeof ui.go>[0]);
                 }}
