@@ -181,13 +181,13 @@ function Result({ use, check, onCheck }: { use: CarrierSeries[]; check: CarrierC
         </button>
       </p>
       <div className="scroll-x mt-3">
-        <table className="w-full min-w-[560px] max-w-[900px]" aria-label="On-time outlook by carrier">
+        <table className="w-full max-w-[900px] max-sm:min-w-[520px]" aria-label="On-time outlook by carrier">
           <thead>
             <tr className="border-b border-line text-left text-small text-muted">
               <th className="py-1.5 font-medium">Carrier</th>
-              <th className="text-right font-medium">Last 8 weeks, measured</th>
               <th className="text-right font-medium">Expected, estimate</th>
               <th className="text-right font-medium">Likely range</th>
+              <th className="text-right font-medium">Last 8 weeks, measured</th>
             </tr>
           </thead>
           <tbody>
@@ -196,12 +196,12 @@ function Result({ use, check, onCheck }: { use: CarrierSeries[]; check: CarrierC
                 <td className="py-1.5">
                   {carrier(s.partyId)} <span className="text-muted">{MODE_LABEL[s.mode].toLowerCase()}</span>
                 </td>
-                <td className="text-right" title={`Likely ${pct(s.recent.lo)} to ${pct(s.recent.hi)}`}>
-                  {pct(s.recent.k / s.recent.n)} <span className="text-muted">({s.recent.k} of {s.recent.n})</span>
-                </td>
                 <td className="text-right font-medium">{pct(a.mid)}</td>
                 <td className="text-right">
                   {pct(a.lo)} to {pct(a.hi)}
+                </td>
+                <td className="text-right" title={`Likely ${pct(s.recent.lo)} to ${pct(s.recent.hi)}`}>
+                  {pct(s.recent.k / s.recent.n)} <span className="text-muted">({s.recent.k} of {s.recent.n})</span>
                 </td>
               </tr>
             ))}
