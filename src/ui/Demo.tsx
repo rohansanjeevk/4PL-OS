@@ -44,6 +44,10 @@ const waitFor = async (spec: string, ms = 3000) => {
   }
 };
 
+/** Where the guide is with a step: still looking for its part, on it, on the note that stands in for it until there is
+ *  data, or unable to find either. The browser tests read it from `data-step`. */
+type Found = 'looking' | 'found' | 'empty' | 'missing';
+
 /** A captioned walk through the OS. It drives the same apps anyone can use by hand. */
 export function Demo({ go, onExit, onLesson, initial }: { go: (r: Route) => void; onExit: () => void; onLesson?: (lessonId: string) => void; initial?: string }) {
   const k = useKernel();
@@ -57,10 +61,11 @@ export function Demo({ go, onExit, onLesson, initial }: { go: (r: Route) => void
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
   const [progress, setProgress] = useState<Progress>(readProgress);
-  const [found, setFound] = useState<boolean | null>(null);
+  const [result, setResult] = useState<{ step: string; at: Found } | null>(null);
   const tour = all.find((t) => t.id === tourId) ?? all[0];
   const s: GuideStep = tour.steps[Math.min(i, tour.steps.length - 1)];
   const entered = useRef('');
+  const found: Found = result?.step === `${tour.id}:${i}` ? result.at : 'looking';
 
   useEffect(() => {
     const key = `${tour.id}:${i}`;
@@ -71,7 +76,7 @@ export function Demo({ go, onExit, onLesson, initial }: { go: (r: Route) => void
     if (!(s.click ?? []).some((c) => c.includes('tbody tr'))) ui.select(null);
     go(s.route);
     s.enter?.();
-    setFound(null);
+    setResult(null);
     let stop = false;
     (async () => {
       await new Promise((r) => setTimeout(r, 60));
@@ -81,10 +86,8 @@ export function Demo({ go, onExit, onLesson, initial }: { go: (r: Route) => void
         press(el, c);
         await new Promise((r) => setTimeout(r, 120));
       }
-      if (s.target) {
-        const el = await waitFor(s.target);
-        if (!stop) setFound(!!el);
-      }
+      const ok = !s.target || !!(await waitFor(s.target));
+      if (!stop) setResult({ step: key, at: ok ? 'found' : s.empty && findTarget(s.empty) ? 'empty' : 'missing' });
     })();
     setProgress((p) => {
       const n = { ...p, [tour.id]: { seen: Math.max(p[tour.id]?.seen ?? 0, i + 1), done: p[tour.id]?.done || i === tour.steps.length - 1 } };
@@ -128,7 +131,7 @@ export function Demo({ go, onExit, onLesson, initial }: { go: (r: Route) => void
 
   return (
     <>
-      <div className="border-b border-line bg-aibg px-3 py-2" role="region" aria-label="Guided demo">
+      <div className="border-b border-line bg-aibg px-3 py-2" role="region" aria-label="Guided demo" data-step={found}>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <div className="min-w-0 flex-1 basis-[min(420px,100%)]">
             <div className="flex flex-wrap items-baseline gap-x-2">
@@ -147,7 +150,7 @@ export function Demo({ go, onExit, onLesson, initial }: { go: (r: Route) => void
                 {s.try.label}
               </div>
             )}
-            {s.target && found === false && <div className="mt-0.5 text-[12px] text-muted">The part this step describes is not on screen yet; it appears once there is data for it.</div>}
+            {(found === 'empty' || found === 'missing') && <div className="mt-0.5 text-[12px] text-muted">The part this step describes is not on screen yet; it appears once there is data for it.</div>}
           </div>
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             {s.action && !s.action.done && (
@@ -224,7 +227,7 @@ export function Demo({ go, onExit, onLesson, initial }: { go: (r: Route) => void
           </div>
         )}
       </div>
-      <Spotlight spec={found ? s.target : undefined} k={i} />
+      <Spotlight spec={found === 'found' ? s.target : found === 'empty' ? s.empty : undefined} k={i} />
     </>
   );
 }

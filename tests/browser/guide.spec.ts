@@ -19,9 +19,9 @@ test('every step of every tour finds what it points at', async ({ app }) => {
       const head = await bar.locator('span.text-ai').first().innerText();
       const step = await bar.locator('span.text-\\[14px\\]').first().innerText();
       // the story's action steps change the world; this test only checks the guide finds its targets
-      await page.waitForTimeout(700);
-      const notFound = await bar.getByText('The part this step describes is not on screen yet').count();
-      if (notFound) missing.push(`${head} — ${step}`);
+      // the guide looks for up to 3 s for each part, so wait for its answer, not a fixed time (#879)
+      await expect(bar).not.toHaveAttribute('data-step', 'looking', { timeout: 20_000 });
+      if ((await bar.getAttribute('data-step')) === 'missing') missing.push(`${head} — ${step}`);
       const nextBtn = bar.getByRole('button', { name: 'Next', exact: true });
       if (!(await nextBtn.count())) break;
       await nextBtn.click();

@@ -43,8 +43,9 @@ test('start here orders the tours, and every app tour finds what it points at', 
     for (;;) {
       const head = await bar.locator('span.text-ai').first().innerText();
       const step = await bar.locator('span.text-\\[14px\\]').first().innerText();
-      await page.waitForTimeout(600);
-      if (await bar.getByText('The part this step describes is not on screen yet').count()) missing.push(`${head} — ${step}`);
+      // the guide looks for up to 3 s for each part, so wait for its answer, not a fixed time (#879)
+      await expect(bar).not.toHaveAttribute('data-step', 'looking', { timeout: 20_000 });
+      if ((await bar.getAttribute('data-step')) === 'missing') missing.push(`${head} — ${step}`);
       const nextBtn = bar.getByRole('button', { name: 'Next', exact: true });
       if (!(await nextBtn.count())) break;
       await nextBtn.click();
