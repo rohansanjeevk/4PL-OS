@@ -81,6 +81,10 @@ export const ADMIN_ONLY = new Set<string>([
   'PLAYBOOK_DRAFT_PUBLISHED',
   'PLAYBOOK_DRAFT_SET_ASIDE',
   'PLAYBOOK_WITHDRAWN',
+  // an approved payment run posted to accounting, its payout instruction and the bank's reference (#562)
+  'RUN_POSTED',
+  'PAYOUT_INSTRUCTED',
+  'PAYOUT_CONFIRMED',
   'CONNECTION_SET', // a connection to a client's or partner's ERP, TMS or WMS and its field mapping (#550)
   // the team's people (#377): written by the database when an admin changes them, never by the page
   'TEAM_MEMBER_SET',
@@ -112,6 +116,7 @@ export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
   'MASTER_CHANGE_DECIDED', // approving or rejecting a master-data change (#727); same follow-up migration
   'TDABC_RATES_SET', // TDABC activity times and rates are admin-set master data (#721); database enforcement is a follow-up migration for the code session
   'CONTRACT_RECORD_SET', // a recorded carrier, warehouse or client contract and its indexation (#722); database enforcement is a follow-up migration for the code session
+  'RISK_ENTRY_SET', // the risk register is management's record (#723); database enforcement is a follow-up migration for the code session
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) || ADMIN_ONLY_AWAITING_DB.has(type) ? 'admin' : 'contributor');
 export const allows = (role: Role, type: string) => RANK[role] >= RANK[roleFor(type)];
