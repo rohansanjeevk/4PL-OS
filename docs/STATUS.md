@@ -35,6 +35,40 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #1034 (artifact session): new event `EUA_PRICE_SET` (`kernel/eucarbon.ts`, admin-only, in `ADMIN_ONLY_AWAITING_DB`;
+  the database rule is #1104 for the code session). New charge codes `ETS` and `FUELEU`, a new extra-charge unit
+  `container` on rate cards, a recovery type `eu-carbon`, and `KernelApi.addPracticeCarbon`. EU rules are dated rows in
+  `EU_CARBON_RULES`: a rule change is a new row with its source and the day it was read.
+- #1161 (artifact session): a map built on `ui/mapkit.ts` calls `useMapTheme(map, styled, style)` before
+  `useMapExtras` so its colours follow the theme while it is open; an effect that sets a colour itself lists the
+  value it returns as a dependency. No event, seam or `KernelApi` change.
+- #1073 (artifact session): `Loading` takes a `shape` (`ui/Skeleton.tsx`); a new top-level screen that is not a list adds
+  its shape to `SHAPE` in `Shell.tsx`. The empty sandbox's Tower is `ui/Welcome.tsx`, not the `Empty` in `Overview.tsx`.
+  Recent items are ids in this browser's storage, one list per workspace (`ui/recent.ts`). No event or seam change.
+- #515 (cloud builder), sandbox part: new events `EARLYPAY_REQUESTED`, `EARLYPAY_OFFERED`, `EARLYPAY_REFUSED`,
+  `EARLYPAY_DECIDED` and `EARLYPAY_STATEMENT` (`kernel/earlypay.ts`, family `billing`); the projection ignores any
+  written in the live workspace. New seam `sources.lenders` (`live: false`, `load(ws)` gives the simulated lender in the
+  sandbox only, `kernel/lenders/simulated.ts`, loaded on demand). `EARLYPAY_DECIDED` is admin only and waits in
+  `ADMIN_ONLY_AWAITING_DB`: **code session**, its migration to `admin_event_types` is yours. The payout instruction pays
+  the lender for an accepted invoice (`PayoutSteps.tsx`); the payment run's vouchers still debit the carrier. No
+  `KernelApi` change.
+- #516 (cloud builder), first slice: new events `WMS_SITE_SET`, `WMS_CUSTOMER_SET`, `WMS_ASN_SET`, `WMS_RECEIVED`,
+  `WMS_PUTAWAY` (`kernel/wms.ts`, families `warehouse` and `terms`), a Network tab `storage` ("Warehouse for
+  customers", sandbox only for now) and `docs/WAREHOUSE.md` with the next slices. `WMS_CUSTOMER_SET` sets what a
+  customer is charged, so it is admin only and waits in `ADMIN_ONLY_AWAITING_DB`: **code session**, its migration is
+  yours, as is row-level security per warehouse customer for slice 4. No seam or `KernelApi` change.
+- #469 (cloud builder): loading animations. New in `ui/bits.tsx`: `Waiting` (block, `inline`, or `size="lg"` for a
+  whole screen; `tone="ai"` when Claude works; `slow` text after `slowAfter` ms) and `Spin`; `Btn` gains `busy`. Use
+  these for any new wait instead of plain "Loading…" text. `Waiting` carries `role="status"`, so do not put one where
+  a test reads the only status in a section; `Spin` is hidden from screen readers. No event, seam or `KernelApi` change.
+- #1153 (artifact session): `kernel/practicetrips.ts` (sandbox only) makes a practice delivery day: places `PR…`, lanes
+  `PRAC-…` for the practice client, the window `practice-mumbai-morning` and nine orders whose ids depend on the day.
+  `sampleSupply` links its tier 2 supplier to up to three tier 1 sites, and `sampleSupplyStock` writes sample
+  `STOCK_COUNTED` and `STOCK_MOVED` events for them. In `viz3d/names.ts`, `placeAround` replaces `placeName` and
+  `placeBeside` is new. No new event type, no `KernelApi` change.
+- #1077 (artifact session): `src/ui/charts/` holds reusable charts: `Beeswarm`, `CalendarHeat`, `Multiples` (with
+  `RangeBar`) and `SpreadPanel`, which links them; their arithmetic is in `charts/spread.ts` (no drawing, unit tested).
+  A dot is `measure.calc([row])`, so no figure is defined twice. No library, event, seam or `KernelApi` change.
 - #1037 (artifact session): battery passport preparation file, sandbox only (`kernel/passport.ts`, `ui/Passport.tsx`),
   built from the item custody record. No new event type, seam or `KernelApi` member. `#passport=<shipment id>.<line>` is a
   new address the shell reads (`kernel/passportlink.ts`), and the search box reads `4PLDPP/<shipment id>/<line>`. The data
@@ -682,6 +716,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797969192-9878` | `d6788b54` | 2026-12-23 | App frame with welcome screen, search with a preview and motion (#1073), charts that show the spread (#1077), EU carbon surcharge audit (#1034), practice delivery day and supplier loss (#1153), maps that follow the theme (#1161), light warehouse for 3PL operators (#516), early payment for carriers with a simulated lender (#515), animated loading (#469); everything merged since `1797966293-6e76`. 211 files. |
 | `1797966293-6e76` | `59d3c02f` | 2026-12-23 | The Tower's arrivals river (#1074), exceptions triage field and recovery paths (#1080), money flow (#1076), tender comparison and trucks on one clock (#1078), emissions flows and origin to destination matrix (#1079), battery passport preparation file (#1037); everything merged since `1797964538-cc65`. 204 files. |
 | `1797964538-cc65` | `69f0fd01` | 2026-12-23 | Shipment journey (#1075), electronic trade documents (#1035), ML bench rates and carrier outlook (#941), motion and counting figures (#1073, first part), suppliers in the risk cascade and control room coastlines (#1033), phone fixes (#1025), client forecast in the portal (#1043), robot message replay (#281), a lighter first screen with a budget (#1044); everything merged since `1797958786-02eb`. 198 files. |
 | `1797958786-02eb` | `b6433a88` | 2026-12-22 | ML bench (#936 to #939), every screen opens the same way (#955 to #1014), practice slices for road tracking, WhatsApp intake, marketplace trust and awards, GST drafts and EDI invoices (#864, #967, #889, #882, #885, #984), pickup photos (#866), supplier replies by link (#760); everything merged since `1797946297-b6a3`. 187 files. |
@@ -775,6 +810,14 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next. New lines arrive from
 `docs/status.d/` (`section: session-log`).
 
+- **2026-12-23 · artifact session** – #1160: `notes.spec.ts` pins one exception by its reference. A browser test that
+  works on an exception should not use "the first" or "the selected" one: it leaves the list when it clears.
+- **2026-12-22 · cloud builder (Claude Duet)** – Six issues from the owner, in order. #1044: closed my #1070 in favour
+  of the Mac session's #1084 (same cause, more saved). #469: merged `main` into #470 (17 conflicts) and moved its
+  changelog and status edits into note files. #448 part one (#1088), #281 sandbox part (#1094), #515 sandbox part
+  (#1102), #516 design and first slice (#1109). Left for the code session: the #448 ingest function and job secret,
+  the live VDA 5050 broker (#281), migrations for `EARLYPAY_DECIDED` and `WMS_CUSTOMER_SET` (both in
+  `ADMIN_ONLY_AWAITING_DB`), and a real lender for #515 (owner and legal advice first).
 - Muse added a direct asserting test for the uncovered stable exports of `src/kernel/sharedloads.ts`, `src/kernel/clientlife.ts` and `src/kernel/contract.ts` (`tests/logic/sharedloadsclientlifecontracttest.ts`, #1154), sample inputs only, client-safe views and packs asserted with no money figure; no behaviour change.
 - **2026-12-22 · Muse** – #1132/#1137 supplierlinks backend test: parsed absent-field assertions instead of text search for 999/4321, plus note files, no behaviour change.
 - Muse added a direct asserting test for the uncovered stable exports of `src/kernel/landedcompare.ts`, `src/kernel/radar.ts` and `src/kernel/stress.ts` (`tests/logic/landedcompareradarstresstest.ts`, #1152), sample and simulated inputs only; no behaviour change.

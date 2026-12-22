@@ -2,6 +2,98 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## EU carbon surcharges on ocean freight: estimate, audit and recover (#1034)
+
+Freight audit has an **EU carbon** tab. It lists every EU ETS and FuelEU Maritime line on a carrier invoice and checks it
+against the contract first: the amount agreed or published, entered on the rate card as an extra charge (now also per
+container). A line above or outside the contract is a finding, listed under Recoveries too, and a person opens the case.
+A line the contract allows but above the estimate's range, or one with no contract on record, is a question to the
+carrier with a draft to copy; it claims nothing. A line on a leg that never touches the EU or EEA is flagged.
+
+The estimate is always a range, from the leg's emissions, the share the rules cover for that voyage and year, and
+allowance prices an admin types in or imports with their date and source. No price comes with the app. Its working and
+assumptions are shown. The rules are dated rows, each with its EU source and the day it was read (22 December 2026).
+Totals by client, lane and carrier show billed and estimated side by side, never added.
+
+The sandbox has a practice case (made-up amounts and prices), with an Academy lesson, a tour step and glossary terms.
+
+Not covered: stops between the loading and discharge ports, the island and outermost-region exceptions, the UK's own
+scheme, and the changes the Commission proposed in July 2026, which are not law.
+
+## Maps follow a theme change while they are open (#1161)
+
+A map takes its colours when it opens, so a change of theme left the trip map, the live map, the Lanes map and the
+place finder on their old background under labels in the new colours. They now repaint where they stand, without
+moving or losing what is picked, and so do the moving trails over them. Street tiles, where a build has them, are
+drawn again in the matching look.
+
+## The team notes browser test follows one exception (#1160)
+
+The test wrote its note on whichever exception was selected, and the selection moves on when an exception clears while
+the demo runs. It now opens the shipment and follows one exception by its reference. No change to the app.
+
+## A calmer, quicker app frame (#1073)
+
+Published artifact version: `1797969192-9878`. An empty sandbox now opens on a welcome: what the product does, as one shipment's journey, with the practice network and
+the tour one click away. The command palette opens on what you used last and previews the chosen shipment or app beside
+the list. Screens rise into place, the shipment drawer slides in, the mark on the rail moves to the open app, and a screen
+still loading shows the outline of what is coming.
+
+## Early payment for carriers with a simulated lender (#515, sandbox part)
+
+Payables and cash has an Early payment section in the sandbox. An approved carrier invoice that is unpaid, in no live
+payment run and due at least 3 days ahead can be offered to a simulated lender, which answers at once with made-up
+terms: what it pays the carrier the next day, its fee (1.5% of the net for each 30 days plus ₹250), when the payment
+run repays it, and 48 hours to decide; or a refusal with the reason. An admin accepts or declines for the carrier.
+Accepted, the invoice's payout instruction goes to the lender; once the approved run's date passes it is settled, and
+our fee is recorded only from the lender's statement (internal). The carrier, the payer and the lender each have a view
+of only their part (`carrierView`, `payerView`, `lenderView`). No money moves, nothing is an offer of credit, and the
+lender seam (`sources.lenders`) has no real lender: that needs an RBI-regulated lender and legal advice first.
+
+## Light warehouse for 3PL operators: design and first slice (#516)
+
+Network → Warehouse for customers, in the sandbox: a warehouse that stores for two practice customers receives
+against advance notices (a short or extra count is shown against the notice, never fixed up), puts each pallet away
+to an empty location next to that customer's own pallets, keeps stock per customer per location, and drafts each
+customer's bill: storage per pallet-day (pallets in locations at each day's end) and handling per pallet received, at
+the customer's own rates. "See it as" a customer shows only that customer's stock, notices and bill. Bills are drafts
+and nothing is sent. The design and the slices to come (outbound, docks and yard by link, a customer portal, billing
+into client invoices, live use) are in `docs/WAREHOUSE.md`.
+
+## Animated loading states wherever the app waits for data (#469)
+
+Waits used to be grey text, so a slow start looked frozen. One shared animation now marks every wait:
+`Waiting` in `src/ui/bits.tsx` (a parcel travelling a dashed route between two stops, with the words beside it,
+announced as a status) and `Spin`, a small ring for buttons, which `Btn` shows with its new `busy` prop. Pure CSS in
+`src/index.css`, no new library; under reduced motion the parcel stands still and the words carry the meaning. The
+connect screen ("Connecting to the shared store…") fills the main area and, after 8 seconds, says that a long team
+history takes longer the first time. Also on: screens and panels loading on demand, the Lanes map, its live flows and
+the place map, the 3D dock and yard, Ask the OS and every Claude read or draft, the twin, radar, globe and stress test
+runs, DuckDB, search by meaning, email intake, the alert, feed key and team panels, the inbox, the client portal and
+sign-in. `waiting.spec.ts` checks the animation runs while a screen's file is on its way and stops under reduced
+motion. Making the start itself faster is #368.
+
+## Practice data that shows what is built (#1153)
+
+- Orders → Trips has "Add a practice delivery day" in the sandbox: nine made-up orders from Pune for eight practice
+  stores, planned as three trips with several stops, one held at the edge of Mumbai by made-up no-entry hours.
+- The sample supplier map now reaches more than one receiving site and comes with simulated stock counts and dispatches,
+  so the risk cascade shows some sites running out before the supplier is back and some lasting.
+- Names in the risk cascade keep clear of each other and of the other nodes, in 3D and flat; port names on the control
+  room's flat map no longer cover each other and are drawn over the shipments. A name with no room is left off.
+
+Nothing is added until someone asks for it, so the guided demo and the Academy's practice cases are unchanged.
+
+## Charts that show the spread, not just the line (#1077)
+
+The Analytics dashboard now shows every shipment behind its figures. Each delivered shipment is a dot, late ones in a
+second colour, with the middle shipment and the middle half marked; beside it, the same measure by day as a calendar and
+by lane, main carrier, client or mode as small charts on one scale, each figure with its likely range. Picking a day, a
+lane or a stretch of dots in one fades the rest in the others, and the shipments picked open in Shipments. A day's square
+is smaller when few shipments stand behind it, and the few shipments far outside the rest stand apart with their count. Explore has the same charts as "Every shipment", for any measure and
+grouping. Arrow keys work in the dots and the calendar, and the same facts are there as tables. It replaces the
+dashboard's bar chart by lane, whose figures stay in the tables below.
+
 ## Test uncovered sharedloads, clientlife and contract exports directly (#1154)
 
 Added `tests/logic/sharedloadsclientlifecontracttest.ts`, one asserting logic test (45 assertions) for the stable exports of `src/kernel/sharedloads.ts`, `src/kernel/clientlife.ts` and `src/kernel/contract.ts` that the worked-example tests did not import directly, on sample inputs only. It covers the split rules and labels, pallet size and pooling window, the sample item master, contract opt-out, no-share handling instructions at client, item, lane and site scope, lane lookup for every client in a pool, when a pool holds (two clients, dates kept, everyone saving), the event families and projected shapes, and a client share view asserted by its exact fields with no money figure; the lifecycle stages and labels, design-baseline, review and commitment validators, governance kinds, labels and cadences, and QBR and handover packs assembled from a sample view with no money figure; and known-place reading in order without duplicates, passage splitting with offsets (decimals kept whole), the contract prompt fencing the document as data with truncation, and the term, unclear and draft shapes. No behaviour change.
