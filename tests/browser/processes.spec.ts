@@ -1,7 +1,7 @@
 // The Processes hub (#728): on sandbox data the hub lists every process with live status and the planned ones as
-// coming; a stage link opens its screen; a learner completes the demand planning (IBP part 1) track and takes its
+// coming; a stage link opens its screen; a learner completes the IBP track (demand to the plan in money) and takes its
 // dated certificate, which the card, the Academy and team progress show.
-import { test, expect, loadDemo } from './fixtures';
+import { test, expect, loadDemo, sampleRateCards } from './fixtures';
 
 test('processes hub: live status, a stage link, a completed track and its certificate', async ({ app }) => {
   const { page } = app;
@@ -31,7 +31,7 @@ test('processes hub: live status, a stage link, a completed track and its certif
   // the IBP part 1 track, from the card
   await nav.click();
   const card = main.getByTestId('process-ibp');
-  await card.getByRole('button', { name: 'Learn it (0 of 2 lessons)' }).click();
+  await card.getByRole('button', { name: 'Learn it (0 of 3 lessons)' }).click();
   await expect(card.getByTestId('certificate-locked')).toBeVisible();
   const bar = page.getByRole('region', { name: 'Lesson' });
   const step = bar.getByTestId('lesson-step');
@@ -56,7 +56,7 @@ test('processes hub: live status, a stage link, a completed track and its certif
 
   // 2. plan demand and agree it
   await nav.click();
-  await main.getByTestId('process-ibp').getByRole('button', { name: 'Learn it (1 of 2 lessons)' }).click();
+  await main.getByTestId('process-ibp').getByRole('button', { name: 'Learn it (1 of 3 lessons)' }).click();
   await main.getByTestId('process-ibp').getByRole('listitem', { name: 'Track lesson: Plan demand and agree it' }).getByRole('button', { name: 'Start' }).click();
   await begin();
   await analytics.click();
@@ -79,14 +79,35 @@ test('processes hub: live status, a stage link, a completed track and its certif
   await expect(bar.getByTestId('lesson-complete')).toBeVisible({ timeout: 20_000 });
   await bar.getByRole('button', { name: 'Close the lesson' }).click();
 
+  // 3. the plan in money: rate cards and client rates price the plan, then a practice budget
+  await page.locator('nav[aria-label="Apps"] button[title^="Audit"]').click();
+  await page.getByRole('button', { name: /^Rate cards/ }).click();
+  await sampleRateCards(page);
+  await page.getByRole('button', { name: 'Client billing' }).click();
+  await page.getByRole('button', { name: 'Use sample client rates' }).click();
+  await expect(page.getByRole('button', { name: 'Use sample client rates' })).toHaveCount(0, { timeout: 30_000 });
+  await nav.click();
+  await main.getByTestId('process-ibp').getByRole('button', { name: 'Learn it (2 of 3 lessons)' }).click();
+  await main.getByTestId('process-ibp').getByRole('listitem', { name: 'Track lesson: Put the plan in money and against budget' }).getByRole('button', { name: 'Start' }).click();
+  await begin();
+  await analytics.click();
+  await page.getByRole('button', { name: 'Plan in money', exact: true }).click();
+  await page.getByLabel('Plan in money', { exact: true }).getByRole('button', { name: 'Add a practice budget' }).click();
+  await expect(page.getByTestId('money-msg')).toContainText('practice freight budget (simulated)', { timeout: 30_000 });
+  await answer('More shipments than budgeted; mix and rate are a little better than budget');
+  await answer('No: one is an estimate and the other measured, so they stay apart');
+  await answer('Their volumes and service, not revenue, cost or margin');
+  await expect(bar.getByTestId('lesson-complete')).toBeVisible({ timeout: 20_000 });
+  await bar.getByRole('button', { name: 'Close the lesson' }).click();
+
   // the certificate
   await nav.click();
   const done = main.getByTestId('process-ibp');
   await expect(done.getByTestId('process-line')).toContainText('This cycle');
-  await done.getByRole('button', { name: 'Learn it (2 of 2 lessons)' }).click();
+  await done.getByRole('button', { name: 'Learn it (3 of 3 lessons)' }).click();
   await done.getByRole('button', { name: 'Take the certificate' }).click();
   const year = String(new Date().getFullYear());
-  await expect(done.getByTestId('certificate').first()).toContainText('Demand planning practitioner (IBP part 1)');
+  await expect(done.getByTestId('certificate').first()).toContainText('IBP practitioner (demand to the plan in money)');
   await expect(done.getByTestId('certificate').first()).toContainText(`Certificate earned`);
   await expect(done.getByTestId('certificate').first()).toContainText(year);
   await expect(done.getByRole('button', { name: 'Take the certificate' })).toHaveCount(0);
@@ -94,7 +115,7 @@ test('processes hub: live status, a stage link, a completed track and its certif
   // in the Academy, and for admins in team progress; it survives a reload
   await page.reload();
   await page.getByRole('button', { name: 'Academy', exact: true }).click();
-  await expect(main.getByLabel('Your certificates').getByTestId('certificate')).toContainText('Demand planning practitioner (IBP part 1)');
-  await expect(main.getByRole('region', { name: 'Team progress' }).getByTestId('team-certificates').first()).toContainText(`Demand planning practitioner (IBP part 1) (`);
+  await expect(main.getByLabel('Your certificates').getByTestId('certificate')).toContainText('IBP practitioner (demand to the plan in money)');
+  await expect(main.getByRole('region', { name: 'Team progress' }).getByTestId('team-certificates').first()).toContainText(`IBP practitioner (demand to the plan in money) (`);
   expect(app.errors).toEqual([]);
 });

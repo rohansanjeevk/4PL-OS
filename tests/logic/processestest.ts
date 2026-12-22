@@ -28,9 +28,9 @@ const live = PROCESSES.filter((p) => p.status === 'live').map((p) => p.id);
 for (const id of ['control-tower', 'freight-audit', 'order-to-delivery', 'procure-to-pay', 'order-to-cash', 'ibp', 'replan', 'cost-to-serve']) ok(`${id} is live`, live.includes(id));
 const coming = new Map(PROCESSES.filter((p) => p.status === 'coming').map((p) => [p.issue, p.id]));
 for (const n of [719, 720, 722, 723, 724, 725, 726, 727]) ok(`#${n} is on the hub as coming`, coming.has(n));
-ok('IBP is live for its demand and supply stages and coming for parts 3 to 5', (() => {
+ok('IBP is live for its demand, supply and plan in money stages and coming for parts 3 and 4', (() => {
   const ibp = processById('ibp')!;
-  return ibp.issue === 711 && ibp.stages.filter((s) => s.coming).map((s) => s.coming).join() === '714,715,716' && ibp.stages.filter((s) => !s.coming).length === 5;
+  return ibp.issue === 711 && ibp.stages.filter((s) => s.coming).map((s) => s.coming).join() === '714,715' && ibp.stages.filter((s) => !s.coming).length === 6;
 })());
 ok('every live process has figures', live.every((id) => !!FIGURES[id]));
 ok('processErrors catches an unknown lesson', processErrors([{ ...PROCESSES[0], track: { lessons: ['no-such'], certificate: 'x' } }], (id) => !!findLesson(TRACKS, id), () => true, routes).some((e) => e.includes('no-such')));
@@ -87,7 +87,11 @@ const fin = dev('DEMAND_PLAN_FINALISED', { cycle: '2026-12', grain: 'month', run
 const i3 = processStatus(ibp, { ...empty, events: [history, run, fin] });
 ok('IBP with the demand plan final stands at supply', i3.current === 'supply' && i3.health === 'in hand' && /Supply plan/.test(i3.line), i3.line);
 const sup = dev('SUPPLY_COMMITMENT_SET', { cycle: '2026-12', grain: 'month', sku: 'A', site: 'S', supplier: 'P', period: '2027-01', asked: 5, reply: 'confirmed', qty: 5, via: 'email', note: '' }, NOW - H / 2);
-const i4 = processStatus(ibp, { ...empty, events: [history, run, fin, sup] });
+const i4a = processStatus(ibp, { ...empty, events: [history, run, fin, sup] });
+ok('IBP with a supplier reply and no budget stands at the plan in money', i4a.current === 'money' && /Plan in money/.test(i4a.line), i4a.line);
+const bud = dev('FREIGHT_BUDGET_SET', { lines: [{ month: '2027-01', scope: 'client', key: 'KES', inr: 1000, shipments: 2 }], label: 'x' }, NOW - H / 4);
+const i4 = processStatus(ibp, { ...empty, events: [history, run, fin, sup, bud] });
+ok('the plan in money counts plan months with a freight budget', i4.stages.find((s) => s.id === 'money')?.count === 1);
 ok('IBP with a supplier reply this cycle: every live stage done', i4.cycleDone === true && /every live stage done/.test(i4.line), i4.line);
 ok('IBP coming stages carry no figures', i3.stages.filter((s) => s.coming).every((s) => s.count == null && !s.done && s.overdue === 0));
 ok('simulated sales history says so', /simulated/.test(i3.stages[0].unit ?? ''));
@@ -98,17 +102,17 @@ ok('a coming process claims no status', soe.health === 'coming' && soe.stages.ev
 ok('the certificate event is mapped in the security pack', PROCESS_CERT_EVENT_FAMILY.PROCESS_CERTIFIED === 'workspace' && EVENT_FAMILY.PROCESS_CERTIFIED === 'workspace');
 const lev = (type: string, lessonId: string, t: number, actor = 'u1', extra: Record<string, unknown> = {}) =>
   ({ id: `${type}${lessonId}${t}${actor}`, aggregateId: `_lesson:${actor}`, shipmentId: '_lesson', occurredAt: t, recordedAt: t, source: 'manual', actor, type, lessonId, trackId: 'analytics-planning', attempt: 1, ...(type === 'LESSON_STARTED' ? { facts: {} } : { ms: 1000 }), ...extra }) as unknown as KernelEvent;
-const cert = (t: number, actor = 'u1', lessons = ['an-ranges', 'an-demand'], processId = 'ibp') => ({ id: `cert${t}${actor}`, aggregateId: `_lesson:${actor}`, shipmentId: '_lesson', occurredAt: t, recordedAt: t, source: 'manual', actor, type: 'PROCESS_CERTIFIED', processId, lessons }) as unknown as KernelEvent;
+const cert = (t: number, actor = 'u1', lessons = ['an-ranges', 'an-demand', 'an-plan-money'], processId = 'ibp') => ({ id: `cert${t}${actor}`, aggregateId: `_lesson:${actor}`, shipmentId: '_lesson', occurredAt: t, recordedAt: t, source: 'manual', actor, type: 'PROCESS_CERTIFIED', processId, lessons }) as unknown as KernelEvent;
 const half = [lev('LESSON_STARTED', 'an-ranges', NOW), lev('LESSON_COMPLETED', 'an-ranges', NOW + 60_000)];
-const all = [...half, lev('LESSON_STARTED', 'an-demand', NOW + 2 * 60_000), lev('LESSON_COMPLETED', 'an-demand', NOW + 9 * 60_000)];
+const all = [...half, lev('LESSON_STARTED', 'an-demand', NOW + 2 * 60_000), lev('LESSON_COMPLETED', 'an-demand', NOW + 9 * 60_000), lev('LESSON_STARTED', 'an-plan-money', NOW + 9 * 60_000 + 1), lev('LESSON_COMPLETED', 'an-plan-money', NOW + 9 * 60_000 + 2)];
 ok('halfway through: progress says so and the certificate is refused', (() => {
   const p = projectLessons(half);
   const r = certify(ibp, p, 'u1');
-  return trackProgress(ibp, p, 'u1').done.length === 1 && !trackProgress(ibp, p, 'u1').complete && !r.ok && /1 of 2/.test(r.reason);
+  return trackProgress(ibp, p, 'u1').done.length === 1 && !trackProgress(ibp, p, 'u1').complete && !r.ok && /1 of 3/.test(r.reason);
 })());
 const p = projectLessons(all);
 const r = certify(ibp, p, 'u1');
-ok('every lesson done: the certificate is offered, naming the track', r.ok && r.e.type === 'PROCESS_CERTIFIED' && r.e.processId === 'ibp' && r.e.lessons.join() === 'an-ranges,an-demand' && r.key === 'u1:cert:ibp');
+ok('every lesson done: the certificate is offered, naming the track', r.ok && r.e.type === 'PROCESS_CERTIFIED' && r.e.processId === 'ibp' && r.e.lessons.join() === 'an-ranges,an-demand,an-plan-money' && r.key === 'u1:cert:ibp');
 ok('a coming process has no certificate', !certify(processById('soe'), p, 'u1').ok);
 const at = NOW + 10 * 60_000;
 const certs = projectCertificates([...all, cert(at)]);

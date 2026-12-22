@@ -14,6 +14,7 @@ import { projectRecoveries, isOpen, chaseDue } from './recovery';
 import { projectPay } from './payables';
 import { projectDemand } from './demand';
 import { projectSupplyPlan } from './supplyplan';
+import { projectBudget } from './budget';
 import { projectReplan } from './replan';
 import { projectTdabc } from './costserve';
 import { PROCESSES, type ProcessDef } from './processes';
@@ -155,6 +156,12 @@ export const FIGURES: Record<string, Figures> = {
         const chosen = [...sp.choices.keys()].filter((k) => k.startsWith(pre)).length;
         const proposed = commits.filter((c) => c.reply === 'proposed').length;
         return { done: commits.length > 0 || chosen > 0, count: commits.length, unit: `supplier replies${sp.simulated ? ' (simulated)' : ''}`, waiting: proposed };
+      })(),
+      money: (() => {
+        if (!cycle) return {};
+        // plan in money (#716): months from the cycle on that have a freight budget to set the plan against
+        const months = new Set([...projectBudget(x.events).values()].filter((l) => l.month >= cycle && (l.scope === 'book' || l.scope === 'client')).map((l) => l.month));
+        return { done: months.size > 0, count: months.size, unit: 'plan months with a freight budget' };
       })(),
     };
   },

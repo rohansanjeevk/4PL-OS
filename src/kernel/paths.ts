@@ -57,7 +57,7 @@ export const APP_LABEL: Record<AppId, string> = {
 export const APP_TABS: Partial<Record<AppId, readonly string[]>> = {
   audit: ['invoices', 'accruals', 'cards', 'diesel', 'shouldcost', 'fx', 'dnd', 'claims', 'recoveries', 'billing', 'pay', 'acct', 'comply', 'prospect'],
   orders: ['orders', 'loads', 'shared', 'trips', 'replan', 'parcels', 'carriers', 'quotes', 'market', 'space', 'loading', 'stock', 'lanecost', 'landed', 'returns', 'brandreturns', 'instructions'],
-  analytics: ['dash', 'tree', 'digest', 'changes', 'dq', 'fc', 'targets', 'peers', 'providers', 'explore', 'sql', 'explain', 'factors', 'month', 'demand', 'supply', 'stockpolicy', 'quality', 'opps', 'carriers', 'tenders', 'serve', 'spend', 'budget', 'ownindex', 'board', 'process', 'value', 'co2', 'cbam', 'contracts', 'soe', 'lifecycle', 'report', 'gen'],
+  analytics: ['dash', 'tree', 'digest', 'changes', 'dq', 'fc', 'targets', 'peers', 'providers', 'explore', 'sql', 'explain', 'factors', 'month', 'demand', 'supply', 'money', 'stockpolicy', 'quality', 'opps', 'carriers', 'tenders', 'serve', 'spend', 'budget', 'ownindex', 'board', 'process', 'value', 'co2', 'cbam', 'contracts', 'soe', 'lifecycle', 'report', 'gen'],
   network: ['map', 'lanes', 'master', 'docks', 'warehouse', 'partners', 'suppliers'],
   clients: ['tracking', 'notices', 'weekly', 'log', 'contract', 'review'],
 };
@@ -124,7 +124,7 @@ export const PATHS: PathDef[] = [
     blurb: 'Plan ahead: demand and supply, forecasts, stock, network design, the twin and what-ifs.',
     apps: ['home', 'analytics', 'processes', 'orders', 'twin', 'network', 'radar', 'tower'],
     tabs: {
-      analytics: ['demand', 'soe', 'supply', 'stockpolicy', 'fc', 'targets', 'month', 'quality', 'explore', 'sql', 'gen', 'process'],
+      analytics: ['demand', 'soe', 'supply', 'stockpolicy', 'money', 'fc', 'targets', 'month', 'quality', 'explore', 'sql', 'gen', 'process'],
       orders: ['space', 'stock', 'lanecost', 'landed', 'trips', 'replan', 'loading'],
       network: ['map', 'lanes', 'warehouse', 'docks', 'suppliers'],
     },
@@ -135,6 +135,7 @@ export const PATHS: PathDef[] = [
       { label: 'S&OE weekly bridge', app: 'analytics', tab: 'soe' },
       { label: 'Inventory policy', app: 'analytics', tab: 'stockpolicy' },
       { label: 'Supply planning', app: 'analytics', tab: 'supply' },
+      { label: 'Plan in money against budget', app: 'analytics', tab: 'money' },
       { label: 'Process map', app: 'analytics', tab: 'process' },
     ],
   },
@@ -145,7 +146,7 @@ export const PATHS: PathDef[] = [
     apps: ['home', 'audit', 'analytics', 'orders'],
     tabs: {
       audit: ['invoices', 'accruals', 'cards', 'diesel', 'shouldcost', 'fx', 'dnd', 'claims', 'recoveries', 'billing', 'pay', 'acct', 'prospect'],
-      analytics: ['dash', 'spend', 'budget', 'serve', 'opps', 'contracts', 'month', 'ownindex', 'value', 'explain'],
+      analytics: ['dash', 'spend', 'budget', 'money', 'serve', 'opps', 'contracts', 'month', 'ownindex', 'value', 'explain'],
       orders: ['quotes', 'lanecost', 'landed'],
     },
     needs: ['invoices', 'clientInvoices', 'claims', 'dnd'],
@@ -226,7 +227,7 @@ export const PATHS: PathDef[] = [
     blurb: 'The whole business on a page: measures with their ranges, processes, risks and the decisions waiting.',
     apps: ['home', 'tower', 'analytics', 'processes', 'radar', 'globe', 'ops'],
     tabs: {
-      analytics: ['dash', 'tree', 'digest', 'changes', 'targets', 'value', 'process', 'board'],
+      analytics: ['dash', 'tree', 'digest', 'changes', 'targets', 'money', 'value', 'process', 'board'],
     },
     needs: ['breached', 'plans', 'clientInvoices', 'renewals', 'radar'],
     tracks: ['analytics-planning'],

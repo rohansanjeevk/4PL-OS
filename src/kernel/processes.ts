@@ -154,10 +154,10 @@ export const PROCESSES: ProcessDef[] = [
       { id: 'supply', label: 'Supply plan', what: 'Supplier commitments against the final plan, the gaps and how each is closed.', route: 'analytics', click: ['Supply planning'] },
       { id: 'inventory', label: 'Stock targets', what: 'Target stock by SKU and site.', route: 'analytics', coming: 714 },
       { id: 'signoff', label: 'Decide and sign off', what: 'Scenarios, decisions and sign-off.', route: 'analytics', coming: 715 },
-      { id: 'money', label: 'Plan in money', what: 'The plan against the budget.', route: 'analytics', coming: 716 },
+      { id: 'money', label: 'Plan in money', what: 'Revenue, cost and margin of the plan against the freight budget, the gap split by volume, mix and rate.', route: 'analytics', click: ['Plan in money'] },
     ],
     roles: ['management'],
-    track: { lessons: ['an-ranges', 'an-demand'], certificate: 'Demand planning practitioner (IBP part 1)' },
+    track: { lessons: ['an-ranges', 'an-demand', 'an-plan-money'], certificate: 'IBP practitioner (demand to the plan in money)' },
     terms: ['IBP', 'S&OP', 'Consensus plan'],
   },
   {
