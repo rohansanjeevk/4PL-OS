@@ -87,7 +87,7 @@ jobs:
       # tests/logic/securityheaderstest.ts
       - name: Standalone build
         run: pnpm build
-      - run: pnpm exec playwright install --with-deps chromium
+      - uses: ./.github/actions/browser
       - name: Walk the app and the link pages with the policy enforced
         env:
           CSP_DIST: dist
