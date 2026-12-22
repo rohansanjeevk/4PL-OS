@@ -2,6 +2,7 @@
 // rules, file importers, views), tests them in a sandbox against a FROZEN harness that replays
 // the event log, promotes winners, watches them live, rolls back losers, and rewrites the
 // strategy it uses to improve itself. The harness, sandbox and approval gates are not evolvable.
+import type { Workspace } from './work';
 import type { KernelEvent, ShipmentState } from './types';
 import { project } from './projector';
 import { features, HistCache, NetIndex, FEATURE_DOC, type Features } from './features';
@@ -47,7 +48,7 @@ export const HARNESS = 2;
 
 export type EvolveEvent =
   | { type: 'MODULE_PROPOSED'; module: ModuleDef }
-  | { type: 'MODULE_EVALUATED'; moduleId: string; metrics: Metrics; baseline?: Metrics; passed: boolean; margin: number; harness?: number }
+  | { type: 'MODULE_EVALUATED'; moduleId: string; metrics: Metrics; baseline?: Metrics; passed: boolean; margin: number; harness?: number; bench?: 'live' | 'world' }
   | { type: 'MODULE_PROMOTED'; moduleId: string; kind: ModuleKind; expectedLift: number; auto: boolean }
   | { type: 'MODULE_REJECTED'; moduleId: string; reason: string }
   | { type: 'MODULE_ROLLED_BACK'; moduleId: string; kind: ModuleKind; reason: string; auto: boolean; realizedLift?: number }
@@ -136,6 +137,8 @@ export interface ModuleState extends ModuleDef {
   status: 'proposed' | 'active' | 'retired' | 'rejected' | 'rolled_back';
   promotedAt?: number;
   promotedAuto?: boolean;
+  /** what was running in this workspace when it went live (#908) */
+  replaced?: string;
   expectedLift?: number;
   rolledBackReason?: string;
   watch?: { realizedLift: number; n: number; verdict: string };
@@ -143,6 +146,8 @@ export interface ModuleState extends ModuleDef {
   checks?: { lift: number; n: number; until: number; verdict: 'holding' | 'worse'; at: number }[];
   /** result on the untouched final set (never shown to the strategy rewriter) */
   final?: FinalResult;
+  /** what it showed on the team's real deliveries (#908), kept apart: a later test on simulated data replaces `metrics` */
+  real?: { held?: { passed: boolean; harness: number; lift: number }; final?: FinalResult };
   /** which version of the test gave `metrics` */
   harness?: number;
   /** scored only by an earlier version of the test: the score is history, and `passed` is not set */
@@ -172,6 +177,8 @@ export interface FinalSet {
   retired: null | { at: number; reason: string };
 }
 export interface EvolveState {
+  /** the workspace this was worked out for: Live runs only what passed on real history (#908) */
+  workspace: Workspace;
   modules: Map<string, ModuleState>;
   active: Record<ModuleKind, ModuleState | undefined>; // eta/rule: one active; mapper/view: latest promoted (lists below)
   activeMappers: ModuleState[];
@@ -179,7 +186,7 @@ export interface EvolveState {
   strategies: Map<number, Strategy & { at: number }>;
   strategy: Strategy;
   strategyHistory: { version: number; reason: string; at: number }[];
-  watches: { moduleId: string; expectedLift: number; realizedLift: number; n: number; verdict: string; at: number; harness: number }[];
+  watches: { moduleId: string; expectedLift: number; realizedLift: number; n: number; verdict: string; at: number; harness: number; live: boolean }[];
   trust: number; // how far backtests can be believed: median realized/expected lift
   finalSets: Map<string, FinalSet>;
   /** shadow predictions by `shadowKey`, then by shipment; the first one stands */
@@ -187,7 +194,39 @@ export interface EvolveState {
   log: KernelEvent[];
 }
 
-export function projectEvolve(events: KernelEvent[]): EvolveState {
+// ---------- the two limits on Live (#908) ----------
+// Versions are shared by both workspaces, so an approval or a rollback made on practice shipments reaches Live too.
+// The limits are applied here, where the state is worked out, so no screen, autonomous round or older event gets past them.
+
+/** Version 1 of the test gave the answer away (#838), so passing it proved nothing. */
+const FIRST_SOUND_HARNESS = 2;
+
+/** Proven on real history: its latest held-out test and its final check, both on the team's own deliveries in Live,
+ *  passed under one sound version of the test, and that final set has not been used up. */
+export function provenReal(m: Pick<ModuleState, 'real'>, finalSets: EvolveState['finalSets']): boolean {
+  const h = m.real?.held;
+  const f = m.real?.final;
+  const set = f && finalSets.get(f.key);
+  return !!(h?.passed && f?.passed && h.harness >= FIRST_SOUND_HARNESS && h.harness === f.harness && set && !set.retired);
+}
+
+/** The version that runs again when this one is taken out, and that its live check compares it with: the one it replaced
+ *  in this workspace, or the nearest one before that which was not itself taken out. What it was built on can differ, as
+ *  the two workspaces can run different versions. One still `proposed` never ran here. Undefined means the built-in one. */
+export function goesBackTo(modules: Map<string, ModuleState>, m: Pick<ModuleState, 'id' | 'parentId' | 'replaced'>): ModuleState | undefined {
+  const seen = new Set([m.id]); // two versions can have replaced each other in turn
+  let p: ModuleState | undefined;
+  for (let id = m.replaced ?? m.parentId; id && !seen.has(id); id = p?.replaced ?? p?.parentId) {
+    seen.add(id);
+    p = modules.get(id);
+    if (p && p.status !== 'rolled_back' && p.status !== 'rejected' && p.status !== 'proposed') return p;
+  }
+  return undefined;
+}
+
+export function projectEvolve(events: KernelEvent[], workspace: Workspace = 'sandbox'): EvolveState {
+  const inLive = workspace === 'live';
+  const lastWatch = new Map<string, number>(); // the harness of the check each `watch` came from
   const modules = new Map<string, ModuleState>();
   const strategies = new Map<number, Strategy & { at: number }>([[1, { ...SEED_STRATEGY, at: 0 }]]);
   const strategyHistory: EvolveState['strategyHistory'] = [];
@@ -209,17 +248,29 @@ export function projectEvolve(events: KernelEvent[]): EvolveState {
         const x = e as Ev<'MODULE_EVALUATED'>;
         const m = modules.get(x.moduleId);
         if (m) Object.assign(m, { metrics: x.metrics, baseline: x.baseline, passed: x.passed, margin: x.margin, harness: x.harness ?? 1 });
+        // events from before #908 carry no bench, but their scores name it
+        if (m && e.ws === 'live' && (x.bench ?? (x.metrics.detail?.Bench === 'Live history' ? 'live' : 'world')) === 'live')
+          m.real = { ...m.real, held: { passed: x.passed, harness: x.harness ?? 1, lift: x.baseline ? lift(x.metrics, x.baseline) : 0 } };
         break;
       }
       case 'MODULE_PROMOTED': {
         const x = e as Ev<'MODULE_PROMOTED'>;
         const m = modules.get(x.moduleId);
         if (!m) break;
-        if (x.kind === 'eta' || x.kind === 'rule') for (const o of modules.values()) if (o.kind === x.kind && o.status === 'active') o.status = 'retired';
+        // proven only on simulated or practice deliveries: it does not run in Live, and the version there stays (#908)
+        if (inLive && (m.kind === 'eta' || m.kind === 'rule') && !provenReal(m, finalSets)) break;
+        if (x.kind === 'eta' || x.kind === 'rule')
+          for (const o of modules.values())
+            if (o.kind === x.kind && o.status === 'active') {
+              if (o !== m) m.replaced = o.id;
+              o.status = 'retired';
+            }
         Object.assign(m, { status: 'active', promotedAt: e.recordedAt, promotedAuto: x.auto, expectedLift: x.expectedLift, checks: [] });
         // the final set that decided this promotion has now been used: retire it
-        const fs = m.final?.passed ? finalSets.get(m.final.key) : undefined;
-        if (fs && !fs.retired) fs.retired = { at: e.recordedAt, reason: `Used to promote “${m.title}”` };
+        for (const f of [m.final, m.real?.final]) {
+          const fs = f?.passed ? finalSets.get(f.key) : undefined;
+          if (fs && !fs.retired) fs.retired = { at: e.recordedAt, reason: `Used to promote “${m.title}”` };
+        }
         log.push(e);
         break;
       }
@@ -233,21 +284,24 @@ export function projectEvolve(events: KernelEvent[]): EvolveState {
         const x = e as Ev<'MODULE_ROLLED_BACK'>;
         const m = modules.get(x.moduleId);
         if (!m || m.status !== 'active') break;
+        // an automatic rollback judged on practice shipments does not touch Live (#908); a person's still does
+        if (inLive && x.auto && e.ws !== 'live' && (m.kind === 'eta' || m.kind === 'rule')) break;
         m.status = 'rolled_back';
         m.rolledBackReason = x.reason;
         // the parent (or the seed) becomes active again
-        let parent = m.parentId ? modules.get(m.parentId) : undefined;
-        while (parent && (parent.status === 'rolled_back' || parent.status === 'rejected')) parent = parent.parentId ? modules.get(parent.parentId) : undefined;
-        const back = parent ?? (x.kind === 'eta' || x.kind === 'rule' ? modules.get(SEED[x.kind].id) : undefined);
+        const back = goesBackTo(modules, m) ?? (x.kind === 'eta' || x.kind === 'rule' ? modules.get(SEED[x.kind].id) : undefined);
         if (back && (x.kind === 'eta' || x.kind === 'rule')) back.status = 'active';
         log.push(e);
         break;
       }
       case 'WATCH_CLOSED': {
         const x = e as Ev<'WATCH_CLOSED'>;
-        watches.push({ moduleId: x.moduleId, expectedLift: x.expectedLift, realizedLift: x.realizedLift, n: x.n, verdict: x.verdict, at: e.recordedAt, harness: x.harness ?? 1 });
+        watches.push({ moduleId: x.moduleId, expectedLift: x.expectedLift, realizedLift: x.realizedLift, n: x.n, verdict: x.verdict, at: e.recordedAt, harness: x.harness ?? 1, live: e.ws === 'live' });
         const m = modules.get(x.moduleId);
+        // a check on practice shipments still counts towards trust, but it is not a check of what runs in Live (#908)
+        if (inLive && e.ws !== 'live') break;
         if (m) m.watch = { realizedLift: x.realizedLift, n: x.n, verdict: x.verdict };
+        lastWatch.set(x.moduleId, x.harness ?? 1);
         log.push(e);
         break;
       }
@@ -279,6 +333,7 @@ export function projectEvolve(events: KernelEvent[]): EvolveState {
         if (!fs || fs.retired || !m) break; // a check on a retired set counts for nothing
         fs.checks.push({ moduleId: x.moduleId, passed: x.passed, at: e.recordedAt });
         m.final = { key: x.key, metrics: x.metrics, baseline: x.baseline, conf: x.conf, margin: x.margin, passed: x.passed, at: e.recordedAt, harness: x.harness ?? 1 };
+        if (e.ws === 'live' && fs.bench === 'live') m.real = { ...m.real, final: m.final };
         if (fs.checks.filter((c) => !c.passed).length >= MAX_FINAL_CHECKS) fs.retired = { at: e.recordedAt, reason: `${MAX_FINAL_CHECKS} winners failed on it` };
         log.push(e);
         break;
@@ -303,15 +358,17 @@ export function projectEvolve(events: KernelEvent[]): EvolveState {
   const all = [...modules.values()];
   // what an earlier test said stays in the history, but decides nothing from here on (#838)
   for (const fs of finalSets.values()) if (fs.harness !== HARNESS && !fs.retired) fs.retired = { at: fs.chosenAt, reason: 'Chosen for an earlier version of the test' };
-  const lastWatch = new Map(watches.map((w) => [w.moduleId, w]));
   for (const m of all) {
     if ((m.kind !== 'eta' && m.kind !== 'rule') || m.author === 'system') continue;
     if (m.metrics && m.harness !== HARNESS) Object.assign(m, { outdated: true, passed: undefined });
     if (m.final && m.final.harness !== HARNESS && m.status === 'proposed') m.final = undefined; // it can be checked again
-    if (m.status === 'active' && m.watch && lastWatch.get(m.id)?.harness !== HARNESS) m.watch = undefined; // the live check is taken again
+    if (m.status === 'active' && m.watch && lastWatch.get(m.id) !== HARNESS) m.watch = undefined; // the live check is taken again
   }
   const trustOf = (ws: EvolveState['watches']) => {
-    const ratios = ws.filter((w) => w.expectedLift > 0).map((w) => w.realizedLift / w.expectedLift).sort((a, b) => a - b);
+    // a version checked in both workspaces counts once, by its worse result, so a second check never lowers the bar (#908)
+    const worst = new Map<string, number>();
+    for (const w of ws) if (w.expectedLift > 0) worst.set(`${w.moduleId}|${w.harness}`, Math.min(worst.get(`${w.moduleId}|${w.harness}`) ?? Infinity, w.realizedLift / w.expectedLift));
+    const ratios = [...worst.values()].sort((a, b) => a - b);
     return ratios.length ? Math.min(1.5, Math.max(0.25, ratios[Math.floor(ratios.length / 2)])) : 1;
   };
   // an earlier test's live checks may still raise the bar, never lower it; a promise made by an earlier test is not
@@ -319,6 +376,7 @@ export function projectEvolve(events: KernelEvent[]): EvolveState {
   const fair = watches.filter((w) => w.harness !== HARNESS || modules.get(w.moduleId)?.harness === HARNESS);
   const trust = Math.min(trustOf(fair), trustOf(fair.filter((w) => w.harness === HARNESS)));
   return {
+    workspace,
     modules,
     active: {
       eta: all.find((m) => m.kind === 'eta' && m.status === 'active'),
@@ -430,6 +488,8 @@ export interface Dataset {
   label: string;
   events: number;
   ms: number;
+  /** whose deliveries a `live` bench holds: practice shipments in the sandbox, the team's own in Live (#908) */
+  workspace?: Workspace;
 }
 
 export interface BenchOpts {

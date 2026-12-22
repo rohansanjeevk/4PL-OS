@@ -249,6 +249,8 @@ on an untouched final set of the newest deliveries, recorded by event, never sho
 once it decides a promotion or after five failures. Winners are promoted
 as events; a supervisor rolls back a module that underperforms on live deliveries; every eighth attempt the
 strategy text itself is rewritten. Everything is an event, so the whole history can be replayed.
+`projectEvolve(events, workspace)` applies two limits on Live (#908): a version runs there only with a held-out pass and a
+final pass on Live's own deliveries (`provenReal`), and an automatic rollback judged on practice shipments is ignored there.
 Separately, the learned arrival-time model (`learneta.ts`) is trained on the page and judged the same way; an
 adopted model sets predicted delivery only while no self-written ETA module is active.
 
