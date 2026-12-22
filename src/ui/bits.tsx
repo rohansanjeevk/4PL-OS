@@ -120,7 +120,7 @@ export function Btn({
       title={title}
       disabled={disabled}
       onClick={onClick}
-      className={cx('inline-flex h-7 items-center gap-1.5 rounded-[4px] px-2.5 text-[12.5px] font-medium disabled:cursor-not-allowed disabled:opacity-40', k, className)}
+      className={cx('inline-flex min-h-7 items-center gap-1.5 rounded-[4px] px-2.5 py-[3px] text-left text-[12.5px] font-medium leading-[1.4] disabled:cursor-not-allowed disabled:opacity-40', k, className)}
     >
       {children}
     </button>

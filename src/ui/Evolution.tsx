@@ -33,7 +33,7 @@ export function Evolution() {
   return (
     <div className="scroll-y h-full">
       {/* headline */}
-      <div className="grid grid-cols-2 border-b border-line bg-panel md:grid-cols-5">
+      <div className="stat-row border-b border-line bg-panel">
         <Live kind="eta" />
         <Live kind="rule" />
         <div className="border-r border-line px-4 py-3">
@@ -140,7 +140,7 @@ export function Evolution() {
       {/* modules + detail */}
       <div className="grid gap-px bg-line xl:grid-cols-[minmax(0,1fr)_minmax(0,560px)]">
         <section className="bg-bg">
-          <div className="flex items-center gap-1 border-b border-line px-3 py-2">
+          <div className="flex flex-wrap items-center gap-1 border-b border-line px-3 py-2">
             {(['', 'eta', 'rule', 'mapper', 'view'] as const).map((x) => (
               <button key={x} onClick={() => setKindF(x)} className={cx('h-6 rounded-[4px] px-2 text-[12px]', kindF === x ? 'bg-ink text-bg' : 'hover:bg-hover')}>
                 {x ? KIND_LABEL[x] : 'All modules'}
@@ -211,7 +211,7 @@ function TrainingData() {
       <section className="space-y-3 bg-bg p-4">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-[13px] font-semibold">Training data</h3>
-          <div className="flex overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Training data source">
+          <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Training data source">
             {(
               [
                 ['world', 'Simulated world'],

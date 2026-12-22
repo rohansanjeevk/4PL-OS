@@ -167,7 +167,7 @@ export function Shipments() {
             <option key={s}>{s}</option>
           ))}
         </select>
-        <div className="flex overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Risk">
+        <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Risk">
           {[
             ['', 'All'],
             ['active', 'Active'],

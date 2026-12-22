@@ -642,6 +642,10 @@ Newest first, a few lines each: what was done, what was left, what to do next.
 - **2026-12-22 · artifact session (builder)** – #716 plan in money against budget and #779 its tour step: kernel `planmoney.ts`, screen, metrics definitions, IBP stage live, lesson on the IBP track, unit test `planmoneytest`, browser spec `planmoney.spec.ts`, processes spec extended to the third IBP lesson. Left: working capital in transit (needs goods value on shipments), and pricing #715's saved scenarios once it merges.
 - **2026-12-22 · artifact session** – #800 Executive home: headline measures with ranges and change() verdicts, estimates apart, internal figures only for internal roles, decisions waiting from the Processes hub, one line per live process. Not published.
 - **2026-12-20 · agent team** – #494 part 1: team kind and shipper gating (see the contract note). Migration `20261222040000_team_kind.sql` not applied. Left for part 2: a practice shipper data set (one company, three plants, its own carriers) and a sweep of analytics views (KPI tree, dashboards, digests, workbench) for revenue and margin.
+- **2026-12-22 · code** – #807 (UI pass), part 2: every screen fits from 1440 to 390 px. For new screens: put a row of figures in `.stat-row`
+  (not `grid-cols-2 md:grid-cols-N`), let tab rows and segmented controls wrap (`flex-wrap`), use `TabSelect` (`ui/paths.tsx`) beside a
+  long tab bar, and give a tab's content its own `scroll-y min-h-0 flex-1`. Buttons and headings keep the width of their text by a rule in
+  `index.css`. `tests/browser/fit.spec.ts` fails when a screen runs over at 1024 or 390 px.
 - **2026-12-22 · code** – #807 (UI pass), part 1: `text-muted` was invalid CSS and showed as ink everywhere; fixed in
   `tailwind.config.js`. Every screen looks lighter because of it, which is the intended design. Layout fixes follow.
 - **2026-12-20 · agent team** – #507 pooled rate benchmarks in market rates: pooled figures (5 teams, 20 prices) brought into Freight spend as their own source on our lanes in their regions; a test shows a figure is the same whichever team holds which price. No migration beyond #546's.

@@ -49,7 +49,7 @@ export function Claims() {
     );
   return (
     <div className="flex h-full flex-col">
-      <div className="grid grid-cols-2 border-b border-line bg-panel md:grid-cols-4">
+      <div className="stat-row border-b border-line bg-panel">
         {[
           ['Claims open', String(open.length)],
           ['Claimed', inr(claimed)],

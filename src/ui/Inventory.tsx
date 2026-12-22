@@ -218,6 +218,7 @@ export function InventoryView() {
               ))}
             </select>
           </div>
+          <div className="max-sm:overflow-x-auto">
           <table className="mt-1 w-full" aria-label="Stock positions">
             <thead>
               <tr className="border-b border-line text-left text-muted">
@@ -290,6 +291,7 @@ export function InventoryView() {
               })}
             </tbody>
           </table>
+          </div>
           {shown.length > 120 && <p className="mt-1 text-muted">Showing the 120 most pressing of {shown.length}. Choose a site to narrow the list.</p>}
           <p className="mt-1 text-[12px] text-muted">Cover with inbound is an estimate: it assumes dispatches continue at the recent rate and each arrival lands at the middle of its range.</p>
 

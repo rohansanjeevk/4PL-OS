@@ -132,6 +132,7 @@ export function FreightBudgetView() {
       {!canSet && <p className="mt-2 text-[12px] text-muted">Only an admin sets the budget.</p>}
       {msg && <p className={cx('mt-2 text-[12.5px]', !msg.ok && 'text-red')}>{msg.t}</p>}
 
+      <div className="max-sm:overflow-x-auto">
       <table className="mt-4 w-full max-w-[1000px]" data-testid="budget-table">
         <thead>
           <tr className="border-b border-line text-left text-muted">
@@ -170,6 +171,7 @@ export function FreightBudgetView() {
           })}
         </tbody>
       </table>
+      </div>
 
       <div className="mt-4 grid max-w-[1000px] gap-4 md:grid-cols-2">
         <div data-testid="budget-variance">

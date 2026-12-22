@@ -81,7 +81,7 @@ export function CostServeView({ f }: { f: Filter }) {
         {tot.shipments} shipments priced on both sides ({data.unpriced} not yet priced and left out): {inr(tot.revenueInr)} revenue, {inr(tot.contributionInr)} contribution, margin <span className="font-medium">{pct(tot.margin)}</span> (middle half of shipments {pct(tot.marginLo)} to {pct(tot.marginHi)}). {tot.losing} lost money.
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <div className="flex overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Group by">
+        <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Group by">
           {(['client', 'lane', 'mode', 'carrier'] as GroupBy[]).map((g) => (
             <button key={g} onClick={() => setBy(g)} className={cx('h-7 px-2.5 capitalize', by === g ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
               By {g}

@@ -88,7 +88,7 @@ export function SupplyPlanning() {
       <div className="flex flex-wrap items-baseline gap-3">
         <h2 className="text-[15px] font-semibold">Supply planning</h2>
         {simulated && <span className="rounded-[3px] bg-amber/15 px-1.5 text-[11px] text-amber" data-testid="supply-simulated">Simulated</span>}
-        <div className="flex overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Grain">
+        <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Grain">
           {(['week', 'month'] as Grain[]).map((g) => (
             <button key={g} onClick={() => setGrain(g)} aria-pressed={grain === g} className={cx('h-[26px] px-2.5 text-[12px]', grain === g ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
               By {g}

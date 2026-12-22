@@ -140,6 +140,23 @@ export function usePathTabs<T extends string>(app: AppId, ids: readonly T[], ope
   return splitTabs(p.view, app, ids, open, p.kind);
 }
 
+/** An app's tabs on a narrow window (#807): a long row of tabs would wrap over most of the screen, so below 768 px they are
+ *  one list, those outside the path under "More". Give the row of buttons `max-md:hidden` beside it. */
+export function TabSelect<T extends string>({ front, more, open, label, onTab }: { front: readonly T[]; more: readonly T[]; open: T; label: (t: T) => string; onTab: (t: T) => void }) {
+  const options = (ts: readonly T[]) =>
+    ts.map((t) => (
+      <option key={t} value={t}>
+        {label(t)}
+      </option>
+    ));
+  return (
+    <select value={open} onChange={(e) => onTab(e.target.value as T)} aria-label="Tab" className="h-8 w-full rounded-[4px] border border-line bg-raise px-2 text-[16px] font-medium sm:text-[13px] md:hidden">
+      {options(front)}
+      {more.length > 0 && <optgroup label="More">{options(more)}</optgroup>}
+    </select>
+  );
+}
+
 /** The "More" button for tabs the path keeps out of the way. Renders nothing when there are none. */
 export function MoreTabs<T extends string>({ more, label, onTab }: { more: readonly T[]; label: (t: T) => string; onTab: (t: T) => void }) {
   const [open, setOpen] = useState(false);
@@ -208,7 +225,7 @@ export function PathSwitch({ onManage }: { onManage: () => void }) {
   const label = (id: PathId) => pathById(id, p.kind)?.label ?? id;
   const short = (id: PathId) => (id === 'commercial' ? 'Commercial' : id === 'risk' ? 'Risk' : label(id));
   return (
-    <div className="relative flex h-7 items-center" ref={box} role="group" aria-label="Your path">
+    <div className="relative flex h-7 items-center max-sm:static" ref={box} role="group" aria-label="Your path">
       {mine.length > 0 && (
         <div className="mr-1 hidden h-7 items-center overflow-hidden rounded-[4px] border border-line text-[12.5px] lg:flex">
           {mine.map((id) => (
@@ -232,10 +249,10 @@ export function PathSwitch({ onManage }: { onManage: () => void }) {
         title={p.suspended ? 'Every app shows while a tour or lesson is open' : 'Paths show only the apps and tabs a job needs'}
         className="h-7 whitespace-nowrap rounded-[4px] border border-line px-2.5 text-[12.5px] hover:bg-hover"
       >
-        <span className="text-muted">Path:</span> <span className="font-medium">{short(p.active)}</span> ▾
+        <span className="text-muted max-sm:hidden">Path:</span> <span className="font-medium">{short(p.active)}</span> ▾
       </button>
       {open && (
-        <div role="menu" aria-label="Paths" className="absolute right-0 top-8 z-50 w-[300px] rounded-[5px] border border-line bg-raise py-1 shadow-lg">
+        <div role="menu" aria-label="Paths" className="scroll-y absolute right-0 top-8 z-50 max-h-[calc(100dvh-60px)] w-[300px] whitespace-normal max-sm:inset-x-2 max-sm:top-full max-sm:max-h-[70dvh] max-sm:w-auto rounded-[5px] border border-line bg-raise py-1 shadow-lg">
           {p.available.map((d) => (
             <button
               key={d.id}

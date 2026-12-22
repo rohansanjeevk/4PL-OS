@@ -245,7 +245,7 @@ export function WarehouseView() {
               </div>
               {!k.isAdmin && STEPS.some((s) => pace[s].enough) && <p className="mt-1 text-[12px] text-muted">Only an admin can adopt the measured pace.</p>}
             </div>
-            <div className="mt-3 flex gap-1" role="tablist">
+            <div className="mt-3 flex flex-wrap gap-1" role="tablist">
               {(
                 [
                   ['day', 'A day'],

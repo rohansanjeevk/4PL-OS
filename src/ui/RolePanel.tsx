@@ -20,7 +20,7 @@ export function RolePanel() {
           {k.role !== k.actualRole && <>, seeing the app as a <span className="font-medium">{ROLE_LABEL[k.role].toLowerCase()}</span></>}.
         </span>
         {k.actualRole === 'admin' && (
-          <div className="flex overflow-hidden rounded-[4px] border border-line" role="group" aria-label="See the app as">
+          <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line" role="group" aria-label="See the app as">
             {roles.map((r) => (
               <button key={r} onClick={() => k.setPreviewRole(r === 'admin' ? null : r)} className={cx('h-7 px-2.5 text-[12px]', k.role === r ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
                 See as {ROLE_LABEL[r].toLowerCase()}
