@@ -21,7 +21,7 @@ import {
   type SpotOffer,
   type SpotOfferState,
 } from '@/kernel/spot';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro } from './bits';
 import { abs, rel } from './format';
 
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
@@ -52,10 +52,9 @@ export function SpotPool() {
   return (
     <section className="border-b border-line px-5 py-4" aria-label="Spot loads">
       <h3 className="text-[14px] font-semibold">Spot loads</h3>
-      <p className="mt-1 max-w-[900px] text-[12.5px] text-muted">
-        Offer one uncovered load leg to a pool of carriers at once, with a closing time, instead of tendering one carrier at a time. Bids are ranked on cost, the carrier’s on-time record and the leg’s estimated emissions. A carrier blocked for a lapsed document is kept out. An award within the admin’s limit needs no further approval; above it, an admin awards.
-        {k.workspace === 'sandbox' && ' Practice bids here are simulated.'}
-      </p>
+      <Intro className="mt-1 max-w-[900px] text-[12.5px] text-muted" more={<>Bids are ranked on cost, the carrier’s on-time record and the leg’s estimated emissions. A carrier blocked for a lapsed document is kept out.</>}>
+        Offer one uncovered load leg to a pool of carriers at once, with a closing time, instead of tendering one carrier at a time. An award within the admin’s limit needs no further approval; above it, an admin awards. {k.workspace === 'sandbox' && ' Practice bids here are simulated.'}
+      </Intro>
       <SpotLimitsPanel />
       {choices.length > 0 && k.canWrite ? <NewSpotOffer choices={choices} offers={list} /> : !list.length && <p className="mt-2 text-[12.5px] text-muted">No uncovered load leg is free to offer. Plan a load in Orders first, or withdraw a tender that is already out.</p>}
       <div className="mt-3 space-y-3">

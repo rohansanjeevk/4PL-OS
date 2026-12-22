@@ -18,6 +18,7 @@ import {
 } from "@/kernel/kernel";
 import { getSample } from "@/kernel/ai";
 import { useEvolution } from "@/kernel/evolution";
+import { awaiting } from "@/kernel/evooverview";
 import { cx, Kbd, useDialog } from "./bits";
 import { Overview } from "./Overview";
 import { Shipments } from "./Shipments";
@@ -49,7 +50,9 @@ import {
   Later,
   Palette,
   PathHome,
+  ControlRoom,
 } from "./screens";
+import { CONTROL_ROOM_EVENT } from "./controlroomOpen";
 import { PathCtx, PathSwitch, usePathState } from "./paths";
 import { railApps, type AppId } from "@/kernel/paths";
 import { InboxBell } from "./InboxBell";
@@ -315,6 +318,14 @@ export function Shell() {
   kindRef.current = k.teamKind;
   const [selected, setSelected] = useState<string | null>(null);
   const [palette, setPalette] = useState(false);
+  // the control room (#835): a full-screen wall display over the app, opened by openControlRoom()
+  const [controlRoom, setControlRoom] = useState(false);
+  useEffect(() => {
+    const on = () => setControlRoom(true);
+    window.addEventListener(CONTROL_ROOM_EVENT, on);
+    return () => window.removeEventListener(CONTROL_ROOM_EVENT, on);
+  }, []);
+  const closeControlRoom = useCallback(() => setControlRoom(false), []);
   const [asking, setAsking] = useState<string | null>(null);
   const [seeking, setSeeking] = useState<string | null>(null);
   const [demo, setDemo] = useState(false);
@@ -419,9 +430,7 @@ export function Shell() {
   );
   const breached = k.exceptions.filter((x) => isBreached(x, now)).length;
   const ev = useEvolution();
-  const evoPending = [...k.evo.modules.values()].filter(
-    (m) => m.status === "proposed" && m.passed,
-  ).length;
+  const evoPending = awaiting(k.evo).length;
   const plansWaiting = k.plans.filter(
     (p) => !p.decided && Date.now() - p.createdAt < 3 * 864e5,
   ).length;
@@ -662,6 +671,11 @@ export function Shell() {
         </Later>
       )}
       {help && <Help onClose={closeHelp} />}
+      {controlRoom && (
+        <Later>
+          <ControlRoom onClose={closeControlRoom} />
+        </Later>
+      )}
       </PathCtx.Provider>
     </UiCtx.Provider>
   );

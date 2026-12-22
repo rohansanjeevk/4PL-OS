@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, Empty } from './bits';
+import { TabRow } from './paths';
 import { readFileRows } from './xlsx';
 import { SheetImport } from './SheetImport';
 import { useEvolution } from '@/kernel/evolution';
@@ -37,14 +38,7 @@ export function Intake() {
   ];
   return (
     <div className="flex h-full flex-col">
-      <div className="flex flex-wrap items-center gap-1 border-b border-line bg-panel px-3 py-2">
-        {tabs.map(([t, l]) => (
-          <button key={t} onClick={() => setTab(t)} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', tab === t ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-            {l}
-          </button>
-        ))}
-        <span className="ml-auto hidden text-[12px] text-muted md:block">{tab === 'sheet' ? 'Every row is checked first. Nothing is written until you confirm.' : 'Everything lands in the inbox first. Nothing reaches the event log until someone posts it.'}</span>
-      </div>
+      <TabRow name="Intake views" tabs={tabs} open={tab} onTab={setTab} note={tab === 'sheet' ? 'Every row is checked first. Nothing is written until you confirm.' : 'Everything lands in the inbox first. Nothing reaches the event log until someone posts it.'} />
       <div className="min-h-0 flex-1">
         {tab === 'inbox' && <Inbox open={open} setOpen={setOpen} />}
         {tab === 'file' && <FileImport onStaged={go} />}

@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Backend } from '@/kernel/store';
-import { browserCache, clearDocCache, clientMemberships, memberships, supabaseBackend, teamKind, supabaseClient, supabaseConfig, type ClientMembership, type Membership } from '@/kernel/providers/supabase';
+import { browserCache, clearDocCache, clientMemberships, memberships, signUpLink, startShipperTeam, supabaseBackend, teamKind, supabaseClient, supabaseConfig, type ClientMembership, type Membership } from '@/kernel/providers/supabase';
 import { setSampleProvider } from '@/kernel/ai';
 import { claudeProxy } from '@/kernel/providers/claude-proxy';
 import { Btn } from './bits';
@@ -100,12 +100,23 @@ export function SignInGate({ children }: { children: (backend?: Backend) => Reac
       <div className="w-[min(420px,100%)] rounded-[6px] border border-line bg-raise p-5">
         <div className="mb-1 text-[15px] font-semibold">4PL OS</div>
         {state.s === 'checking' && <p className="text-[13px] text-muted">Checking your sign-in…</p>}
-        {state.s === 'signed-out' && <EmailLink sb={sb} />}
+        {state.s === 'signed-out' && <SignedOut sb={sb} />}
         {state.s === 'no-team' && (
           <>
             <p className="mb-3 text-[13px]">
-              You are signed in as {state.email}, but you are not on a team yet. Ask an admin of your team to add you.
+              You are signed in as {state.email}, but you are not on a team yet. Ask an admin of your team to add you, or start a shipper workspace of your own.
             </p>
+            <StartWorkspace
+              sb={sb}
+              onDone={(teamId) => {
+                try {
+                  localStorage.setItem(TEAM_KEY, teamId);
+                } catch {
+                  /* storage unavailable */
+                }
+                void open(sb).then(setState, (e) => setState({ s: 'error', message: e?.message ?? String(e) }));
+              }}
+            />
             <Btn kind="line" onClick={() => void sb.auth.signOut()}>
               Sign out
             </Btn>
@@ -151,6 +162,118 @@ function EmailLink({ sb }: { sb: SupabaseClient }) {
       {err && <p className="mb-3 text-[12.5px] text-red">{err}</p>}
       <Btn kind="solid" type="submit" disabled={busy || !email.trim()}>
         {busy ? 'Sending…' : 'Email me a sign-in link'}
+      </Btn>
+    </form>
+  );
+}
+
+// Self-serve sign-up (#495), standalone only: the sign-in form, or the sign-up form for a shipper that has no account.
+function SignedOut({ sb }: { sb: SupabaseClient }) {
+  const [mode, setMode] = useState<'in' | 'up'>(() => (/[?&]signup\b/.test(location.search) ? 'up' : 'in'));
+  return (
+    <>
+      {mode === 'in' ? <EmailLink sb={sb} /> : <SignUp sb={sb} />}
+      <p className="mt-4 border-t border-line2 pt-3 text-[12.5px] text-muted">
+        {mode === 'in' ? 'A shipper without an account? ' : 'Already on a team? '}
+        <button type="button" className="text-ink underline" onClick={() => setMode(mode === 'in' ? 'up' : 'in')}>
+          {mode === 'in' ? 'Start a free workspace' : 'Sign in instead'}
+        </button>
+      </p>
+    </>
+  );
+}
+
+function SignUp({ sb }: { sb: SupabaseClient }) {
+  const [email, setEmail] = useState('');
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  if (sent) return <p className="text-[13px]">We sent a link to {email}. Open it on this device to confirm your email; then you name your company and your workspace is made.</p>;
+  return (
+    <form
+      aria-label="Start a free workspace"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setErr(null);
+        try {
+          await signUpLink(sb, email, location.origin + location.pathname);
+          setSent(true);
+        } catch (x) {
+          setErr(x instanceof Error ? x.message : String(x));
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <p className="mb-3 text-[13px] text-muted">
+        For a shipper that buys freight for itself. You get a new workspace of your own on the free plan: tracking for 25 shipments a month, one invoice audit import, market rates and marketplace requests. No card is asked for.
+      </p>
+      <label className="mb-1 block text-[12px] text-muted" htmlFor="signup-email">
+        Work email
+      </label>
+      <input
+        id="signup-email"
+        type="email"
+        required
+        autoComplete="email"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        className="mb-3 h-8 w-full rounded-[4px] border border-line bg-bg px-2 text-[13px]"
+      />
+      {err && (
+        <p role="alert" className="mb-3 text-[12.5px] text-red">
+          {err}
+        </p>
+      )}
+      <Btn kind="solid" type="submit" disabled={busy || !email.trim()}>
+        {busy ? 'Sending…' : 'Email me a link'}
+      </Btn>
+    </form>
+  );
+}
+
+// After the verified sign-in: a new shipper team with this person as its admin, on the free plan. Never an existing team.
+function StartWorkspace({ sb, onDone }: { sb: SupabaseClient; onDone: (teamId: string) => void }) {
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <form
+      aria-label="Start a shipper workspace"
+      className="mb-4"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setErr(null);
+        try {
+          onDone(await startShipperTeam(sb, name));
+        } catch (x) {
+          setErr(x instanceof Error ? x.message : String(x));
+          setBusy(false);
+        }
+      }}
+    >
+      <label className="mb-1 block text-[12px] text-muted" htmlFor="signup-company">
+        Company name
+      </label>
+      <input
+        id="signup-company"
+        required
+        minLength={2}
+        maxLength={80}
+        autoComplete="organization"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        className="mb-3 h-8 w-full rounded-[4px] border border-line bg-bg px-2 text-[13px]"
+      />
+      {err && (
+        <p role="alert" className="mb-3 text-[12.5px] text-red">
+          {err}
+        </p>
+      )}
+      <Btn kind="solid" type="submit" disabled={busy || name.trim().length < 2}>
+        {busy ? 'Making your workspace…' : 'Start a shipper workspace on the free plan'}
       </Btn>
     </form>
   );

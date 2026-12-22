@@ -67,7 +67,7 @@ export const SHIPPER_TRACK: Track = {
           hint: 'Open Sim & data from the rail and press the button that creates active shipments (or the one that adds 60 days of history). In the guided demo, “Load the demo data” does the same.',
           show: { route: 'data' },
           check: (c) => c.since.some((e) => e.type === 'SHIPMENT_CREATED' && PRACTICE_PLANT_IDS.includes((e as { plan?: { clientId?: string } }).plan?.clientId ?? '')),
-          done: `New shipments belong to ${PRACTICE_COMPANY.short}’s plants. Shipments simulated earlier as a 4PL stay in the sandbox.`,
+          done: `New shipments belong to ${PRACTICE_COMPANY.short}’s plants, and sample orders you make now are the plants’ orders too (Halden items, references starting PO-HAL-). Sample records from practising as a 4PL are hidden while you practise as a shipper — nothing is deleted, and they come back when you switch back.`,
         },
         question(
           'plant',

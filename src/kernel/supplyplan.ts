@@ -31,8 +31,9 @@
 //   collaboration each supplier's commitment asked for, per SKU, site and period (the constrained plan's receipts
 //                 from that supplier). The supplier confirms or proposes another quantity; the team records the
 //                 reply on the supplier's behalf (SUPPLY_COMMITMENT_SET, with how it came). A proposal limits that
-//                 supplier in that period, so the plan and its gaps move with it. A supplier portal writing its own
-//                 replies needs a server-side rule and is a code-session issue
+//                 supplier in that period, so the plan and its gaps move with it. In the standalone build a supplier
+//                 can also reply itself from a link (#760, supplier-plan.html and …_supplier_commitment_portal.sql):
+//                 those replies come with via 'portal' and actor 'supplier:<name>', and count only for that supplier
 //
 // The contract parts 3 to 5 read (#714 to #716): `projectSupplyPlan(events)` is the state;
 // `supplyPlan(plan, state, capacity, opts)` gives `SupplyPlan {lines, gaps, commitments, unmet}`; part 3 passes
@@ -60,7 +61,11 @@ export interface SupplySource {
   perWeek: number;
 }
 export type CommitReply = 'confirmed' | 'proposed';
-export const COMMIT_VIA = ['email', 'phone', 'meeting', 'supplier file'] as const;
+export const COMMIT_VIA = ['email', 'phone', 'meeting', 'supplier file', 'portal'] as const;
+/** how the team says a reply came when it records one itself; 'portal' is written only by the supplier's link */
+export const TEAM_VIA = COMMIT_VIA.filter((v) => v !== 'portal');
+/** the actor of a reply the supplier gave itself through the portal (#760) */
+export const portalActor = (supplier: string) => `supplier:${supplier}`;
 export const OPTION_KINDS = ['spot', 'site', 'prebuild', 'later'] as const;
 export type OptionKind = (typeof OPTION_KINDS)[number];
 export type SupplyPlanEvent =
@@ -168,6 +173,8 @@ export function projectSupplyPlan(events: readonly KernelEvent[]): SupplyPlanSta
     } else if (e.type === 'SUPPLY_COMMITMENT_SET') {
       const x = e as Ev<'SUPPLY_COMMITMENT_SET'>;
       if (!okGrain(x.grain) || !x.cycle || !x.sku || !x.site || !x.supplier || !x.period || !num(x.asked) || commitmentErrors(x).length) continue;
+      // a portal reply counts only when that supplier gave it (#760): nobody else's reply can stand as the supplier's
+      if (x.via === 'portal' && e.actor !== portalActor(x.supplier)) continue;
       st.commitments.set(commitKey(x.cycle, x.grain, x.sku, x.site, x.supplier, x.period), { asked: x.asked, reply: x.reply, qty: x.qty, via: x.via, note: (x.note ?? '').trim(), by: e.actor, at: e.occurredAt, simulated: !!x.simulated });
     } else if (e.type === 'SUPPLY_OPTION_CHOSEN') {
       const x = e as Ev<'SUPPLY_OPTION_CHOSEN'>;
@@ -638,6 +645,37 @@ export function supplyPlan(plan: Plan, st: SupplyPlanState, cap: CapacityInputs,
 }
 
 /** Units a gap still leaves open after the option chosen for it. */
+// ---------- the supplier portal (#760) ----------
+/** What a supplier is shown on its link: the quantities asked of it, by SKU, site and period, and nothing else (no
+ *  customer, no demand, no cost or margin). The server builds the stored view from these fields only. */
+export interface PortalAsk {
+  sku: string;
+  site: string;
+  period: string;
+  asked: number;
+}
+export const PORTAL_MAX_ASKS = 300;
+export function portalAsks(commits: readonly Commit[], supplier: string): PortalAsk[] {
+  return commits
+    .filter((c) => c.supplier === supplier && num(c.asked))
+    .map((c) => ({ sku: c.sku, site: c.site, period: c.period, asked: c.asked }))
+    .sort((a, b) => a.period.localeCompare(b.period) || a.sku.localeCompare(b.sku) || a.site.localeCompare(b.site))
+    .slice(0, PORTAL_MAX_ASKS);
+}
+export interface SupplyCommitLinkRow {
+  supplier: string;
+  cycle: string;
+  grain: Grain;
+  createdAt: number;
+  expiresAt: number;
+  revokedAt?: number;
+  answers: number;
+  lastAnswerAt?: number;
+}
+export const commitLinkState = (r: SupplyCommitLinkRow, now: number) => (r.revokedAt ? 'revoked' : now > r.expiresAt ? 'expired' : r.answers ? 'answered' : 'open');
+/** The supplier's page; the token goes after the #, so it reaches no server log. */
+export const commitLinkUrl = (base: string, token: string) => `${base.replace(/\/?$/, '/')}supplier-plan.html#t=${encodeURIComponent(token)}`;
+
 export const openAfterChoice = (g: Gap) => Math.max(0, g.size - (g.chosen?.covers ?? 0));
 
 // ---------- practice sources (sandbox only) ----------

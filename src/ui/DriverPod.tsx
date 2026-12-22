@@ -1,8 +1,10 @@
 // On the shipment (#152): a delivery link for the driver, made through the Supabase seam for a live shipment's
 // delivery leg, and what the driver sent back (POD_CAPTURED) with the photo and signature from private storage.
+// A pickup link (#827) works the same way for a leg that starts with the pickup; each leg's pickup and delivery
+// photos are shown side by side, and either can be looked at for damage.
 import { useEffect, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { LINK_HOURS, MILESTONE_NOTE, deliveryLegs, driverOf, hoursError, linkBlocked, podCaptures, podUrl, type PodCapture } from '@/kernel/podlink';
+import { LINK_HOURS, capturesByLeg, driverOf, hoursError, legsFor, linkBlocked, milestoneNote, podCaptures, podUrl, stageOf, type PodCapture, type PodStage } from '@/kernel/podlink';
 import type { ShipmentState } from '@/kernel/types';
 import { DAMAGE_NOTE_MAX, projectDamage, projectSuggestions, suggestionText } from '@/kernel/damage';
 import { Btn, cx } from './bits';
@@ -107,11 +109,42 @@ function DamageCheck({ s, c }: { s: ShipmentState; c: PodCapture }) {
   );
 }
 
-function Capture({ c, s }: { c: PodCapture; s: ShipmentState }) {
+/** Each leg's newest pickup and delivery photo side by side (#827), so the goods can be compared at both ends. */
+function SideBySide({ s }: { s: ShipmentState }) {
+  const rows = capturesByLeg(s);
+  if (!rows.some((r) => r.pickup)) return null;
+  const cell = (c: PodCapture | undefined, label: string) =>
+    c ? (
+      <figure className="space-y-0.5">
+        <Picture path={c.photo.path} label={`${label} photo`} />
+        <figcaption className="tnum text-[11.5px] text-muted">
+          {label}, {abs(c.capturedAt)} (the phone's clock)
+        </figcaption>
+      </figure>
+    ) : (
+      <div className="flex h-24 items-center justify-center rounded-[4px] border border-dashed border-line px-2 text-center text-[11.5px] text-muted">No {label.toLowerCase()} photo from the driver</div>
+    );
   return (
-    <li className="space-y-1.5" data-testid="pod-capture">
+    <div className="mt-2 space-y-2" data-testid="pod-side-by-side">
+      {rows.map((r) => (
+        <div key={r.legSeq} className="space-y-1">
+          <div className="text-[12px] text-muted">Leg {r.legSeq}: pickup and delivery</div>
+          <div className="grid grid-cols-2 gap-2">
+            {cell(r.pickup, 'Pickup')}
+            {cell(r.delivery, 'Delivery')}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Capture({ c, s }: { c: PodCapture; s: ShipmentState }) {
+  const pickup = stageOf(c) === 'pickup';
+  return (
+    <li className="space-y-1.5" data-testid="pod-capture" data-stage={stageOf(c)}>
       <div className="text-[12.5px]">
-        Signed by <span className="font-medium">{c.signedBy}</span> on leg {c.legSeq}
+        {pickup ? 'Pickup photo, handed over by' : 'Signed by'} <span className="font-medium">{c.signedBy}</span> on leg {c.legSeq}
       </div>
       <dl className="grid grid-cols-[150px_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-[12px]">
         <dt className="text-muted">Taken on the phone</dt>
@@ -123,9 +156,9 @@ function Capture({ c, s }: { c: PodCapture; s: ShipmentState }) {
         <dt className="text-muted">Sent through</dt>
         <dd>link {driverOf(c.actor)}</dd>
       </dl>
-      <p className={cx('text-[12px]', c.milestone === 'queued' ? 'text-amber' : 'text-muted')}>{MILESTONE_NOTE[c.milestone]}</p>
+      <p className={cx('text-[12px]', c.milestone === 'queued' ? 'text-amber' : 'text-muted')}>{milestoneNote(c)}</p>
       <div className="grid grid-cols-2 gap-2">
-        <Picture path={c.photo.path} label="Delivery photo" />
+        <Picture path={c.photo.path} label={pickup ? 'Pickup photo' : 'Delivery photo'} />
         <Picture path={c.signature.path} label="Signature" />
       </div>
       <DamageCheck s={s} c={c} />
@@ -135,27 +168,34 @@ function Capture({ c, s }: { c: PodCapture; s: ShipmentState }) {
 
 export function DriverPod({ s, live }: { s: ShipmentState; live: boolean }) {
   const k = useKernel();
-  const legs = deliveryLegs(s);
+  const [chosen, setStage] = useState<PodStage>('delivery');
+  const canPickup = legsFor(s, 'pickup').length > 0;
+  const canDeliver = legsFor(s, 'delivery').length > 0;
+  // a shipment with only pickup legs offers the pickup link without the choice
+  const stage: PodStage = canDeliver ? chosen : 'pickup';
+  const legs = legsFor(s, stage);
   const [leg, setLeg] = useState<number | null>(null);
   const [hours, setHours] = useState(String(LINK_HOURS.default));
   const [busy, setBusy] = useState(false);
-  const [made, setMade] = useState<{ url: string; until: number; leg: number } | null>(null);
+  const [made, setMade] = useState<{ url: string; until: number; leg: number; stage: PodStage } | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const caps = podCaptures(s);
   const blocked = linkBlocked(s, { hasPod: !!k.pod, workspace: k.workspace, canWrite: k.canWrite });
   // a practice shipment in the artifact says nothing here unless the driver sent something
   if (blocked && !caps.length && (!k.pod || s.plan.sim)) return null;
-  const legSeq = leg ?? legs[0];
+  const legSeq = leg != null && legs.includes(leg) ? leg : legs[0];
   const make = async () => {
     const h = Number(hours);
     const err = hoursError(h);
     if (err) return setMsg({ ok: false, t: err });
-    if (!k.pod || legSeq == null) return;
+    const seq = legSeq;
+    const st = stage;
+    if (!k.pod || seq == null) return;
     setBusy(true);
     setMsg(null);
     try {
-      const token = await k.pod.link(s.id, legSeq, h);
-      setMade({ url: podUrl(location.origin, token), until: Date.now() + h * 36e5, leg: legSeq });
+      const token = await k.pod.link(s.id, seq, h, st === 'pickup' ? 'pickup' : undefined);
+      setMade({ url: podUrl(location.origin, token), until: Date.now() + h * 36e5, leg: seq, stage: st });
     } catch (e) {
       setMsg({ ok: false, t: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -177,8 +217,14 @@ export function DriverPod({ s, live }: { s: ShipmentState; live: boolean }) {
       {live && !blocked && (
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+            {canPickup && canDeliver && (
+              <select aria-label="Link for" className={input} value={stage} onChange={(e) => setStage(e.target.value as PodStage)}>
+                <option value="delivery">Delivery</option>
+                <option value="pickup">Pickup</option>
+              </select>
+            )}
             {legs.length > 1 && (
-              <select aria-label="Delivery leg" className={input} value={legSeq} onChange={(e) => setLeg(Number(e.target.value))}>
+              <select aria-label={stage === 'pickup' ? 'Pickup leg' : 'Delivery leg'} className={input} value={legSeq} onChange={(e) => setLeg(Number(e.target.value))}>
                 {legs.map((l) => (
                   <option key={l} value={l}>
                     Leg {l}
@@ -191,17 +237,17 @@ export function DriverPod({ s, live }: { s: ShipmentState; live: boolean }) {
               <input aria-label="Hours the link lasts" type="number" min={LINK_HOURS.min} max={LINK_HOURS.max} className={cx(input, 'w-[72px]')} value={hours} onChange={(e) => setHours(e.target.value)} />
               <span className="text-muted">hours</span>
             </label>
-            <Btn kind="solid" onClick={make} disabled={busy}>
-              {busy ? 'Making…' : 'Delivery link for the driver'}
+            <Btn kind="solid" onClick={() => void make()} disabled={busy}>
+              {busy ? 'Making…' : stage === 'pickup' ? 'Pickup link for the driver' : 'Delivery link for the driver'}
             </Btn>
           </div>
           {made && (
             <div className="space-y-1 rounded-[4px] border border-line bg-raise p-2" data-testid="pod-link">
-              <input readOnly aria-label="Delivery link" className={cx(input, 'mono w-full')} value={made.url} onFocus={(e) => e.target.select()} />
+              <input readOnly aria-label={made.stage === 'pickup' ? 'Pickup link' : 'Delivery link'} className={cx(input, 'mono w-full')} value={made.url} onFocus={(e) => e.target.select()} />
               <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
                 <Btn onClick={copy}>Copy</Btn>
                 <span>
-                  For leg {made.leg}. Works until {abs(made.until)}, once. Shown only now: anyone with it can send a delivery for this leg.
+                  For the {made.stage} on leg {made.leg}. Works until {abs(made.until)}, once. Shown only now: anyone with it can send a {made.stage} for this leg.
                 </span>
               </div>
             </div>
@@ -214,6 +260,7 @@ export function DriverPod({ s, live }: { s: ShipmentState; live: boolean }) {
           {msg.t}
         </p>
       )}
+      {caps.length > 0 && <SideBySide s={s} />}
       {caps.length > 0 ? (
         <ul className="mt-2 space-y-3">
           {caps.map((c) => (

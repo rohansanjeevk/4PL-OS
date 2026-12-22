@@ -3,3 +3,7 @@
 // which the artifact service cannot publish (names starting with _ are reserved).
 export default {};
 export const createRequire = () => () => ({});
+/** named by random-js (under ml-random-forest) for an engine nothing here uses: the forest is always seeded */
+export const randomBytes = (): never => {
+  throw new Error('Node’s crypto is not available in a browser.');
+};

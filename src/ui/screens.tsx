@@ -24,6 +24,8 @@ export const Intake = on(() => import('./Intake'), 'Intake');
 export const Network = on(() => import('./Network'), 'Network');
 export const SimData = on(() => import('./SimData'), 'SimData');
 export const Future = on(() => import('./Future'), 'Future');
+// Network → Map (#845): the live map; it shares MapLibre and the basemap with the lanes map
+export const LiveMap = on(() => import('./LiveMap'), 'LiveMap');
 // Network → Lanes map (#316): MapLibre and its basemap arrive only when the tab is opened
 export const LaneMap = on(() => import('./LaneMap'), 'LaneMap');
 // Search by meaning (#315): opened from the command palette; the sentence model loads only when asked for
@@ -44,6 +46,8 @@ export const Demo = on(() => import('./Demo'), 'Demo');
 export const Academy = on(() => import('./Academy'), 'Academy');
 // The Processes hub (#728): one card per end-to-end process, its stages with live status, and its Academy track
 export const Processes = on(() => import('./Processes'), 'Processes');
+// The control room (#835): the control tower as a wall display, opened from the Tower or the command palette
+export const ControlRoom = on(() => import('./ControlRoom'), 'ControlRoom');
 export const LessonBar = on(() => import('./LessonBar'), 'LessonBar');
 export const Ask = on(() => import('./Ask'), 'Ask');
 export const NewShipment = on(() => import('./NewShipment'), 'NewShipment');
@@ -57,6 +61,8 @@ export const DemandPlanning = on(() => import('./DemandPlanning'), 'DemandPlanni
 export const SupplyPlanning = on(() => import('./SupplyPlanning'), 'SupplyPlanning');
 // Analytics → Plan in money (#716): the plan's revenue, cost and margin against the freight budget, internal only
 export const PlanMoney = on(() => import('./PlanMoney'), 'PlanMoney');
+// Analytics → ML bench (#935): guided predictions a person trains on the team's own history
+export const MlBench = on(() => import('./MlBench'), 'MlBench');
 // Freight audit → Recoveries (#566): the recovery ledger, chases, the gainshare statement and the value view
 export const Recoveries = on(() => import('./Recoveries'), 'Recoveries');
 

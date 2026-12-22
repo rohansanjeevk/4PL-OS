@@ -197,7 +197,18 @@ export function collectChanges(opts = {}) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
+  const usage = 'Usage: node scripts/collect-changes.mjs [--dry-run] [--root <dir>]\nFolds docs/changes and docs/status.d into CHANGELOG.md and STATUS.md, then deletes the note files.\n--dry-run says what would happen and changes nothing.';
+  if (args.includes('--help') || args.includes('-h')) {
+    console.log(usage);
+    process.exit(0);
+  }
   const rootAt = args.indexOf('--root');
+  // this command deletes files, so anything it does not understand stops it
+  const unknown = args.filter((a, i) => a !== '--dry-run' && a !== '--root' && !(rootAt >= 0 && i === rootAt + 1));
+  if (unknown.length || (rootAt >= 0 && (!args[rootAt + 1] || args[rootAt + 1].startsWith('-')))) {
+    console.error(`Nothing was changed: ${unknown.length ? `unknown option ${unknown.join(' ')}` : '--root needs a folder'}.\n${usage}`);
+    process.exit(1);
+  }
   try {
     const r = collectChanges({ root: rootAt >= 0 ? args[rootAt + 1] : undefined, dryRun: args.includes('--dry-run') });
     const verb = args.includes('--dry-run') ? 'Would fold in' : 'Folded in';
