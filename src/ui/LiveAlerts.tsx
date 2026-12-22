@@ -103,7 +103,8 @@ export function AlertPanel({ a, due, onBack, row }: { a: LiveAlert; due: { x: Li
       </div>
       <section aria-label="Shipments affected">
         <h3 className="border-y border-line bg-panel px-4 py-1.5 text-[12px] font-medium text-muted">
-          {onLegs(a) ? 'On its legs' : 'Heading in'}{due.length > 0 && ', and when each is expected there'}
+          {onLegs(a) ? 'On its legs' : 'Heading in'}
+          {due.length > 0 && (onLegs(a) ? ', and when each reaches that leg' : ', and when each is expected there')}
         </h3>
         {due.length ? <ul>{due.slice(0, 40).map((d) => row(d.x, rel(d.at, k.now)))}</ul> : <p className="px-4 py-2.5 text-[13px] text-muted">None of the shipments shown is affected.</p>}
         {due.length > 40 && <div className="px-4 py-2 text-[12px] text-muted">and {due.length - 40} more</div>}
