@@ -83,11 +83,14 @@ bash scripts/gen-tiles.sh gcc jp sea
    Add any other origin the standalone app is served from (a preview domain, `http://localhost:5173` for local
    development) to `AllowedOrigins`.
 5. **Point the build at it.** Set `MAP_TILES_URL` to the bucket's public address (no trailing path to a file: the
-   address itself, for example `https://tiles.example.com`) in the standalone build's environment — Cloudflare
-   Pages → the project → Settings → Environment variables, for Production (and Preview if wanted) — then redeploy.
-   The build writes the address into `/backend-config.js` and names its origin in the Content-Security-Policy, so
-   no other setting changes. The address is public by design; never put a token or a signed address in it (the app
-   refuses an address with credentials, a query or a fragment).
+   address itself, for example `https://tiles.example.com`) as a **GitHub repository variable** (repository →
+   Settings → Secrets and variables → Actions → Variables), then push to `main` or re-run the last Preview run on
+   `main`. GitHub Actions builds the site and only uploads the result (`.github/workflows/preview.yml`), so a
+   variable set in Cloudflare Pages never reaches the build. Only `main` gets it: pull request previews keep the
+   bundled basemap, because the CORS policy above names the live site alone. The build writes the address into
+   `/backend-config.js` and names its origin in the Content-Security-Policy, so no other setting changes. The
+   address is public by design; never put a token or a signed address in it (the app refuses an address with
+   credentials, a query or a fragment).
 6. **Check it.** Open Network → Lanes map, zoom into India (or another uploaded market) past country level: streets
    and place labels draw, and the map's credit reads "© OpenStreetMap contributors". Zooming to street level works
    up to zoom 15, with detail capped at the zoom the file was cut to. Removing `MAP_TILES_URL` and redeploying
