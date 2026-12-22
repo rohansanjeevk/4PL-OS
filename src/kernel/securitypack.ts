@@ -125,6 +125,7 @@ import { COST_SERVE_EVENT_FAMILY } from './costserve';
 import { PARCEL_EVENT_FAMILY } from './parcel';
 import { RISK_EVENT_FAMILY } from './risk';
 import { CONTRACT_LIFE_EVENT_FAMILY } from './contractlife';
+import { DECARBON_EVENT_FAMILY } from './decarbon';
 
 export type { FamilyId } from './eventfamily';
 export type EventType = KernelEvent['type'];
@@ -266,6 +267,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...PARCEL_EVENT_FAMILY,
   ...RISK_EVENT_FAMILY,
   ...CONTRACT_LIFE_EVENT_FAMILY,
+  ...DECARBON_EVENT_FAMILY,
 };
 
 export const EVENT_TYPES = Object.keys(EVENT_FAMILY) as EventType[];
@@ -315,6 +317,10 @@ export const TABLES: Record<string, TableRow> = {
   'public.tender_links': { holds: 'Carrier tender links; token stored only as SHA-256', personal: 'Maker’s user id; driver phone and vehicle number in an answer', read: 'Members of the team' },
   'public.tracking_links': { holds: 'Consignee tracking links; token stored only as SHA-256', personal: 'Maker’s user id', read: 'Members of the team; that client’s portal users' },
   'public.rate_request_links': { holds: 'Weekly rate request links to transporters; token stored only as SHA-256', personal: 'Maker’s user id', read: 'Members of the team' },
+  'pool.training_runs': { holds: 'Which data version trained which model, with a note', personal: 'None', read: 'Service role only' },
+  'pool.data_versions': { holds: 'Which pooled rows a training job read: use, highest row id, counts and a digest', personal: 'None', read: 'Service role only' },
+  'pool.rows': { holds: 'Consented, anonymised rows from teams (lane by region, ISO week, counts, rounded medians); no names, places, references or margins', personal: 'None', read: 'Nobody through the API; pooled benchmarks only above 5 teams and 20 prices' },
+  'pool.contributions': { holds: 'Pooled data store audit: every batch a team sent and every withdrawal, with use, rows, digest and time', personal: 'Sender’s user id', read: 'Nobody through the API; a team sees its own totals through pool_status' },
   'public.supplier_links': { holds: 'Supplier update links for inbound purchase orders; token stored only as SHA-256', personal: 'Maker’s user id', read: 'Members of the team' },
   'public.feed_keys': { holds: 'Power BI feed keys, hash only', personal: 'Maker’s user id', read: 'Nobody signed in directly; admins list them through a function' },
   'public.sensor_keys': { holds: 'Sensor ingest keys, hash only', personal: 'Maker’s user id', read: 'Nobody signed in directly; admins through a function' },
