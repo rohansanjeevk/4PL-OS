@@ -1,3 +1,0 @@
-## Test uncovered orders, meaning and sensors exports directly (#1142)
-
-Added `tests/logic/ordersmeaningsensorexportstest.ts`, one asserting logic test for the stable exports of `src/kernel/orders.ts`, `src/kernel/meaning.ts` and `src/kernel/sensors.ts` that the worked-example tests did not import directly: equipment capacities, ranking weights, tender windows, CSV headers, bare company names and the order event family; shipment, exception and case documents; and sensor rule names, client-limit application, the journey window, duration formatting, leg evidence and the sensor event family. No behaviour change.

@@ -1,3 +1,0 @@
-## Test uncovered intake and SLA kernel exports directly (#1115)
-
-Added `tests/logic/intakeslatest.ts`, a direct asserting test for stable exports of `src/kernel/intake.ts` and `src/kernel/sla.ts` that no asserting test reached: CSV delimiter/quoting edges, zoned date conversion and the `parseWhen` formats, location and status mapping, template/generic/mapped candidate conversion, empty-list samples and the sample email, plus SLA constants, the `cleanClocks`/`cleanMode`/`cleanProfile` cleaners, `defaultProfile`, `exceptionHours` and `isLate` at tier and contract level. The sample-file detection cases in #1112 are not repeated. Test and note files only; no behaviour change.
