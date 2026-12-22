@@ -19,6 +19,9 @@ contacted, and if the bucket cannot be read the bundled basemap still draws unde
 configured. Tests `tests/logic/maptilestest.ts`. No migration, no event, no secret: the bucket, its public
 access, CORS and the upload are the owner's steps, so #706 stays open until the size table is posted, the owner
 picks zooms and uploads, and street detail is seen in the standalone build.
+## Offline AI bench and notice tier (#413, part)
+
+The offline bench runs selected synthetic golden cases through the real AI helpers with a stand-in and checks a rule-written practice briefing. Its grader checks nested JSON values for client financial terms and unsupported numbers. Client-notice rewrites request the existing quick tier; live-model evaluation remains for the code session.
 ## Document intake: delivery instructions (#670)
 
 The rule reader no longer treats an instruction to change a delivery status as proof that a shipment was delivered. Four retained synthetic evaluation failures are covered by regression tests; ordinary dated delivery evidence remains available for a person to review.
