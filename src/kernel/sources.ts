@@ -14,6 +14,7 @@ import { manualCostInputs, type CostInputFeed } from './shouldcost';
 import type { WeatherWarning } from './weather';
 import type { SharingBatch } from './datasharing';
 import { readTallyXml, writeTallyXml } from './tally';
+import { practiceEway, practiceEinvoice } from './gstpractice/payload';
 
 /** Journeys from the wider network (beyond the shipments tracked in this store), as known at a moment. */
 export interface NetworkFeed {
@@ -95,6 +96,8 @@ const simulatedNetwork: NetworkFeed = {
 
 export const sources: {
   network: NetworkFeed;
+  /** Illustrative sandbox GST drafts only; no provider is connected. */
+  practiceGst: { enabled: false; eway: typeof practiceEway; einvoice: typeof practiceEinvoice };
   /** Sandbox-only Tally XML practice interchange: no transport or credentials. */
   tally: { read: typeof readTallyXml; write: typeof writeTallyXml };
   /** the simulator's hidden world: an answer key for scoring the radar and the twin. Null in production. */
@@ -118,6 +121,7 @@ export const sources: {
   sharing: SharingSink;
 } = {
   network: simulatedNetwork,
+  practiceGst: { enabled: false, eway: practiceEway, einvoice: practiceEinvoice },
   tally: { read: readTallyXml, write: writeTallyXml },
   truth: LIVE_WORLD,
   duty: sampleDutyTable,
