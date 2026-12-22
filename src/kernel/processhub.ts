@@ -77,6 +77,24 @@ export function supplyPlanCard(health: string, attention: boolean): ProcessCard 
   };
 }
 
+/** Spend and category management (#725). Health is filled in by the caller from `categoryRows` +
+ *  `sourcingCalendar` + `tenderSavings` (kernel/category.ts). */
+export function categoryCard(health: string, attention: boolean): ProcessCard {
+  return {
+    id: 'spend-category-management',
+    issue: 725,
+    title: 'Spend and category management',
+    framework: 'Category management with the Kraljic matrix: each category is positioned on spend against supply risk, and the quadrant sets the strategy — partner where both are high, use volume where supply is plentiful, secure supply where a small category can stop a shipment, automate the rest.',
+    what: 'Approved freight spend by category, carrier, lane and client; a Kraljic view with derived risk a person can override with a reason; a sourcing calendar of which lanes to tender when; and negotiated savings checked against what invoices actually realised, kept apart from recoveries.',
+    stages: ['See the spend', 'Position each category', 'Set the strategy', 'Tender on the calendar', 'Check realised against negotiated'],
+    route: 'analytics',
+    click: ['Freight spend'],
+    academyTrack: 'money',
+    health,
+    attention,
+  };
+}
+
 /** Contract lifecycle management (#722). Health is filled in by the caller from
  *  `contractRegister` + `missedValue` (kernel/contractlife.ts). */
 export function contractLifeCard(health: string, attention: boolean): ProcessCard {

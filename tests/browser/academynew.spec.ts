@@ -129,7 +129,7 @@ test('money: findings, tax abroad, the tariff, CBAM, the carrier review and a te
   await answer(app, 'What is the volume in the draft based on', 'Completed legs in the last twelve full months, not a forecast');
   await finish(app, 'Draft a tender from your own history');
 
-  await expect(main(app).getByRole('article', { name: 'Track: Money' })).toContainText('6 of 12');
+  await expect(main(app).getByRole('article', { name: 'Track: Money' })).toContainText('6 of 14');
   expect(app.errors).toEqual([]);
 });
 
