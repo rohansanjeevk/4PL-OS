@@ -233,6 +233,44 @@ export function TabNav<T extends string>({ app, front, more, open, label, onTab,
   );
 }
 
+/** The tabs of an app with eight or fewer (#826): one row in the look of `TabNav`, since these screens need the width
+ *  for a map or a chart, and one drop-down below 768 px. With `tablist` the buttons carry the tab role. */
+export function TabRow<T extends string>({ tabs, more = [], open, onTab, name, note, tablist }: { tabs: readonly (readonly [T, string])[]; more?: readonly T[]; open: T; onTab: (t: T) => void; name: string; note?: string; tablist?: boolean }) {
+  const front = tabs.filter(([t]) => !more.includes(t));
+  const label = (t: T) => tabs.find(([x]) => x === t)?.[1] ?? t;
+  const option = ([t, l]: readonly [T, string]) => (
+    <option key={t} value={t}>
+      {l}
+    </option>
+  );
+  return (
+    <nav aria-label={name} className="shrink-0 border-b border-line bg-panel px-5 py-2">
+      <select value={open} onChange={(e) => onTab(e.target.value as T)} aria-label="Tab" className="h-8 w-full rounded-control border border-line bg-raise px-2 text-[16px] font-medium sm:text-body md:hidden">
+        {front.map(option)}
+        {more.length > 0 && <optgroup label="More">{tabs.filter(([t]) => more.includes(t)).map(option)}</optgroup>}
+      </select>
+      <div className="flex flex-wrap items-center gap-1 max-md:hidden">
+        <div className="contents" role={tablist ? 'tablist' : undefined}>
+          {front.map(([t, l]) => (
+            <button
+              key={t}
+              onClick={() => onTab(t)}
+              role={tablist ? 'tab' : undefined}
+              aria-selected={tablist ? open === t : undefined}
+              aria-current={!tablist && open === t ? 'page' : undefined}
+              className={cx('h-7 whitespace-nowrap rounded-control px-2.5 text-body', open === t ? 'bg-ink text-bg' : 'hover:bg-hover')}
+            >
+              {l}
+            </button>
+          ))}
+        </div>
+        <MoreTabs more={more} label={label} onTab={onTab} />
+        {note && <span className="ml-auto text-small text-muted">{note}</span>}
+      </div>
+    </nav>
+  );
+}
+
 /** The "More" button for tabs the path keeps out of the way. Renders nothing when there are none. */
 export function MoreTabs<T extends string>({ more, label, onTab }: { more: readonly T[]; label: (t: T) => string; onTab: (t: T) => void }) {
   const [open, setOpen] = useState(false);

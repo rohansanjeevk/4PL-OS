@@ -6,8 +6,8 @@ import { CLIENT, CLIENTS, MODE_LABEL } from '@/kernel/ref';
 import { buildRows, MEASURE } from '@/kernel/metrics';
 import { delayNoticeByRules, noticeAfterH, noticesDue, rewritePrompt, trackingView, weekly, weeklyByRules, type NoticeDue, type TrackRow } from '@/kernel/client';
 import { primaryMode } from '@/kernel/analytics';
-import { Btn, cx, Empty, ModeIcon } from './bits';
-import { MoreTabs, usePathTabs } from './paths';
+import { Btn, cx, Empty, ModeIcon, PageHead } from './bits';
+import { TabRow, usePathTabs } from './paths';
 import { abs, day } from './format';
 import { renewals } from '@/kernel/clientcontract';
 import { ContractTab, ReviewTab } from './ClientContracts';
@@ -37,25 +37,16 @@ export function ClientView() {
   const split = usePathTabs('clients', tabs.map(([t]) => t), tab, setTab);
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-4 py-2">
-        <h1 className="text-[14px] font-semibold">Client updates</h1>
-        <select className="h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]" value={clientId} onChange={(e) => setClientId(e.target.value)} aria-label="Client">
+      <PageHead title="Client updates" sub="Nothing here is sent automatically: a person approves every message.">
+        <select className="h-8 rounded-control border border-line bg-raise px-2 text-[16px] sm:text-body" value={clientId} onChange={(e) => setClientId(e.target.value)} aria-label="Client">
           {CLIENTS.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
             </option>
           ))}
         </select>
-        <div className="flex flex-wrap gap-1" role="tablist">
-          {tabs.filter(([t]) => split.front.includes(t)).map(([t, label]) => (
-            <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', tab === t ? 'bg-sel font-medium' : 'text-muted hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <MoreTabs more={split.more} label={(t) => tabs.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} />
-        </div>
-        <span className="ml-auto text-[12px] text-muted">Nothing here is sent automatically: a person approves every message.</span>
-      </div>
+      </PageHead>
+      <TabRow name="Client update views" tablist tabs={tabs} more={split.more} open={tab} onTab={setTab} />
       {sim && tab !== 'contract' && tab !== 'review' && <div className="border-b border-line bg-amber/10 px-4 py-1.5 text-[12px]">Practice data: these shipments are simulated. Drafts made here say so.</div>}
       <div className={cx('min-h-0 flex-1', tab !== 'review' && 'scroll-y')}>
         {tab === 'tracking' ? (
