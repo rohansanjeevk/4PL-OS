@@ -208,8 +208,8 @@ export function TabNav<T extends string>({ app, front, more, open, label, onTab,
       </select>
       <div className="flex flex-wrap items-center gap-1 max-md:hidden xl:flex-col xl:flex-nowrap xl:items-stretch xl:gap-4">
         {groups.map(([g, ts]) => (
-          <div key={g} role="group" aria-label={g} className="contents xl:block">
-            <div aria-hidden="true" className="hidden px-2.5 pb-1 text-label font-semibold text-muted xl:block">
+          <div key={g} className="contents xl:block">
+            <div data-tab-group className="hidden px-2.5 pb-1 text-label font-semibold text-muted xl:block">
               {g}
             </div>
             {ts.map((t) => (
