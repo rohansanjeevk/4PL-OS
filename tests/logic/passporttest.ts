@@ -2,6 +2,7 @@
 // ever filled in, no money or private detail gets in, and our QR reference reads back.
 import { ok, done } from './_ok';
 import { planLessonStart } from '../../src/kernel/academy';
+import { applyFactors } from '../../src/kernel/carbonfactors';
 import { custodyOf } from '../../src/kernel/custody';
 import { H } from '../../src/kernel/ids';
 import { batteryExport, PASSPORT_TRACK } from '../../src/kernel/lessons/passport';
@@ -71,4 +72,14 @@ ok('a missing holder and a place that does not match are gaps', (() => { const k
 const r = { shipmentId: id, line: 1 };
 ok('our reference reads back from the code and from a link', JSON.stringify(readPassportRef(passportCode(r))) === JSON.stringify(r) && JSON.stringify(readPassportRef(passportUrl('https://example.test/app/#tower', r))) === JSON.stringify(r));
 ok('anything else is not ours', [`4PL1/${id}/-/1/2`, 'shipments', '#shipments', '4PLDPP/x/0', '4PLDPP//1', ''].every((x) => readPassportRef(x) === null));
+// ---------- a carrier figure on one leg (#1150) ----------
+const sourced = s.legs.find((l) => l.mode === 'ocean')!;
+const factor = { type: 'EMISSION_FACTOR_SET', row: { mode: 'ocean', partyId: sourced.partyId, source: 'carrier sheet', version: '1', month: '2026-11', grams: 11 } } as unknown as KernelEvent;
+applyFactors([factor]);
+const split = await build(sit.events);
+applyFactors([]);
+const own = split.file.holders.find((h) => h.leg === sourced.seq)!;
+ok('a leg on a carrier figure keeps its measured part apart from the handling estimate', !!own.co2eMeasuredKg && own.co2eMeasuredKg.kg > 0 && !!own.co2eKg && own.co2eKg.kg < own.co2eMeasuredKg.kg);
+ok('the other legs read as before, and the record needs no sourced factor to be the same', split.file.holders.filter((h) => h.leg !== sourced.seq && h.mode !== 'ocean').every((h) => !('co2eMeasuredKg' in h)) && file.holders.every((h) => !('co2eMeasuredKg' in h)));
+
 done();

@@ -21,7 +21,8 @@ test('stock at risk and a count received', async ({ app }) => {
   const aside = page.locator('aside');
   const record = aside.getByRole('button', { name: /^(Record|Correct) the count received$/ });
   await record.click();
-  const first = aside.getByLabel(/^Received /).first();
+  // the field, not the journey's "Received at origin" step above it (#1075)
+  const first = aside.getByRole('textbox', { name: /^Received / }).first();
   await first.fill('0');
   await aside.getByLabel('Note').fill('Five cartons damaged');
   await aside.getByRole('button', { name: 'Save the count' }).click();

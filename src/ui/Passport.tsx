@@ -57,7 +57,8 @@ function Body({ made, category }: { made: PassportFile; category: BatteryCategor
               <p>{MODE_LABEL[h.mode]}, {place(h.origin)} to {place(h.destination)}</p>
               <p className="tnum">From {time(h.from)} until {time(h.until)}</p>
               <p>{h.handovers.length ? h.handovers.map((x) => `${x.kind}, ${time(x.at)}`).join(' · ') : 'No proof of hand-over'}</p>
-              <p className="tnum">{h.co2eKg ? `Estimated emissions, whole shipment: ${kg(h.co2eKg.kg)} kg CO₂e (${kg(h.co2eKg.lo)} to ${kg(h.co2eKg.hi)} kg)` : 'Emissions not estimated: inputs missing'}</p>
+              <p className="tnum">{h.co2eKg ? `Estimated emissions, whole shipment: ${kg(h.co2eKg.kg)} kg CO₂e (${kg(h.co2eKg.lo)} to ${kg(h.co2eKg.hi)} kg)` : h.co2eMeasuredKg ? '' : 'Emissions not estimated: inputs missing'}</p>
+              {h.co2eMeasuredKg && <p className="tnum">Measured emissions, whole shipment, not added to an estimate: {kg(h.co2eMeasuredKg.kg)} kg CO₂e ({kg(h.co2eMeasuredKg.lo)} to {kg(h.co2eMeasuredKg.hi)} kg)</p>}
             </li>
           ))}
         </ol>
