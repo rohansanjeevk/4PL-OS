@@ -11,6 +11,7 @@ import { CLIENT } from '@/kernel/ref';
 import { cx } from './bits';
 import { VizFrame, tokenColor, useReducedMotion } from './viz3d/VizFrame';
 import type { CascadeData } from './viz3d/cascadeScene';
+import { placeName, type Box } from './viz3d/names';
 
 const loadCascade = () => import('./viz3d/cascadeScene').then((m) => m.mountCascade);
 const toneCls: Record<NodeStatus, string> = { lost: 'text-red', out: 'text-red', drawing: 'text-amber', recovering: 'text-amber', recovered: 'text-ok' };
@@ -175,6 +176,7 @@ function FlatCascade({ c, day, names }: { c: Cascade; day: number; names: Record
   });
   const maxShared = Math.max(1, ...c.nodes.filter((n) => n.hop > 0).map((n) => n.shared));
   const frac = Math.min(1, day / Math.max(0.5, c.ttrDays));
+  const taken: Box[] = [];
   return (
     <svg viewBox={`${-S / 2 - 40} ${-S / 2 - 10} ${S + 80} ${S + 20}`} width="100%" height={380} role="img" aria-label="Risk cascade, flat view" onMouseLeave={() => setHv(null)}>
       <circle r={95} fill="none" stroke="var(--line)" />
@@ -191,11 +193,13 @@ function FlatCascade({ c, day, names }: { c: Cascade; day: number; names: Record
         const r = n.hop === 0 ? 14 : 4 + 8 * Math.sqrt(n.shared / maxShared);
         // a name near the edge slides in rather than being cut off; about 5 units a letter at this size
         const room = Math.max(0, S / 2 + 36 - names[n.key].length * 2.5);
+        const nameX = Math.max(-room, Math.min(room, x));
+        const nameY = n.hop !== 1 || n.shared >= maxShared * 0.5 ? placeName(taken, nameX, y - r - 3, names[n.key].length * 5.4, 12) : null;
         return (
           <g key={n.key} onMouseEnter={() => setHv(`${names[n.key]}: ${STATUS_LABEL[s]}${n.runsOutDay != null ? `, runs out on day ${n.runsOutDay.toFixed(1)}` : ''}`)}>
             {n.scope === 'client' ? <rect x={x - r} y={y - r} width={r * 2} height={r * 2} transform={`rotate(45 ${x} ${y})`} fill={toneVar(s)} /> : <circle cx={x} cy={y} r={r} fill={toneVar(s)} />}
-            {(n.hop !== 1 || n.shared >= maxShared * 0.5) && (
-              <text x={Math.max(-room, Math.min(room, x))} y={y - r - 3} textAnchor="middle" fontSize="9.5" fill="var(--ink)">
+            {nameY != null && (
+              <text x={nameX} y={nameY} textAnchor="middle" fontSize="9.5" fill="var(--ink)">
                 {names[n.key]}
               </text>
             )}
