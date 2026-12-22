@@ -422,6 +422,25 @@ export const ETA_MISS: Measure = {
   format: (v) => `${v >= 48 ? `${(v / 24).toFixed(1)} d` : `${v.toFixed(v < 10 ? 1 : 0)} h`}`,
 };
 
+// ---------- the ML bench: how good a risk ranking was (#936) ----------
+/** Rows for scoring a way of ranking risk: the shipments it put at the top, each late or not by the on-time rule. Only RISK_FOUND reads them. */
+export const riskRows = (items: { s: ShipmentState; late: boolean }[]): Row[] => predictionRows(items.map(({ s }) => ({ s, missH: 0 }))).map((r, i) => ({ ...r, onTime: !items[i].late }));
+export const RISK_FOUND: Measure = {
+  id: 'riskFound',
+  name: 'Late among those ranked riskiest',
+  short: 'Late among riskiest',
+  unit: '%',
+  kind: 'rate',
+  better: 'high',
+  definition: 'Of the fifth of shipments a method ranked most likely to be late, the share that were late, on shipments it had not learned from. Late follows the on-time rule; a shipment past its limit and still not delivered counts as late. The range is a 95% Wilson interval. Two methods are compared on the same shipments, and one is called better only when chance alone would rarely produce the difference.',
+  calc: (r) => {
+    const k = r.filter((x) => !x.onTime).length;
+    const [lo, hi] = wilson(k, r.length);
+    return { value: r.length ? k / r.length : null, n: r.length, lo, hi };
+  },
+  format: (v) => `${Math.round(v * 100)}%`,
+};
+
 // ---------- delay one leg added, for learning a disruption kind's delay (#464) ----------
 // Not in the catalogue above either: it is a property of one completed leg, not of a delivered shipment. The
 // learned disruption delay (kernel/learndisruption.ts) compares legs a disruption was recorded on with similar

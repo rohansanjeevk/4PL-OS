@@ -146,6 +146,7 @@ export const TAB_GROUPS: Partial<Record<AppId, readonly (readonly [string, reado
     ['Overview', ['dash', 'tree', 'changes', 'digest', 'board', 'value']],
     ['Performance', ['targets', 'peers', 'providers', 'carriers', 'tenders', 'process', 'opps', 'capa']],
     ['Planning', ['ibp', 'demand', 'supply', 'stockpolicy', 'money', 'horizon', 'soe', 'fc', 'quality']],
+    ['Predict', ['ml']],
     ['Cost', ['spend', 'budget', 'serve', 'ownindex', 'month']],
     ['Clients', ['lifecycle', 'contracts', 'report']],
     ['Carbon', ['co2', 'cbam']],

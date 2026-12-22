@@ -10,6 +10,7 @@ import { evalTrips, planTrips, type FixedTrip, type TripOrder, type TripPoint, t
 import { roadMatrixByClass, roadRoute, roadsFor, type RoadRoute } from '../roads';
 import type { ByClass } from '../roadtime';
 import { forecastAll } from '../demandfc';
+import { fitRisk } from './mlforest';
 import { runTwin, type Quant, type Scenario, type StepModel } from '../twin';
 import type { Incident } from '../radar';
 import type { ShipmentState } from '../types';
@@ -46,6 +47,8 @@ export const TASKS = {
   twinShip,
   /** statistical demand forecasts for every series (#712) */
   demandForecast: forecastAll,
+  /** the ML bench's late-risk model, trained and scored on held-back history (#936) */
+  mlRisk: fitRisk,
   /** road routes drawn on the maps (#705) */
   roadPaths,
   /** the staffed warehouse twin: a day, RUNS seeds */

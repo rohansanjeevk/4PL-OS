@@ -312,3 +312,8 @@ with src/kernel/spatial.ts.
 India's motorways, trunk, primary and secondary roads, © OpenStreetMap contributors, available under the Open Database
 Licence 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), from the Geofabrik extract of 18 December 2026. The file
 is a derived database (junctions and road lengths) made by `scripts/gen-roads.mjs`; the same licence applies to it.
+
+## ml-random-forest 2.1.0 (with ml-cart, ml-matrix, ml-array-mean, ml-array-median, ml-array-mode and random-js)
+
+MIT License. Copyright (c) the mljs authors. https://github.com/mljs/random-forest. The ML bench's late-risk model
+(src/kernel/work/mlforest.ts, #936). Loaded only when a person trains one.
