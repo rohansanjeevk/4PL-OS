@@ -5,6 +5,9 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## Shipper teams, part 1 (#494)
 
 A team is now a 4PL (as before) or a shipper that buys its own freight. A shipper team does not see the 4PL layer: the client updates screen, client billing and prospect audit, cost to serve, value delivered and the client report pack, quotes and shared loads, or the revenue and margin measures. Those screens are left out of the rail, the address bar, the shortcuts, the command bar and the tours, and "client" reads as "business unit". In the sandbox, "Practise as a shipper" at the top switches the view and says the data is simulated. The kind is read from the team (migration `20261222040000_team_kind.sql`), and the team counts as a 4PL until the migration is applied. Part 2 will add a practice shipper data set and a sweep of the remaining analytics views for revenue and margin.
+## Client portal: SLA scorecard and value report (#489)
+
+In Client updates → Quarterly review, an admin can share a month's scorecard and value report, and the quarter's review pack, with the client portal. The scorecard sets on time (with its range) against the contract's target, late deliveries against what the target allows, and proof of delivery against the contract's hours. The value report shows overbilling caught and early warnings (measured) apart from manual work replaced (an estimate, with its assumption). It never shows cost, revenue, margin, carrier rates or the delay cost avoided by plans. The client sees these under "Service reports" and can download the review pack. Nothing simulated can be shared. Needs migration `20261222060000_portal_reports.sql` (after `20261220030000_gainshare_portal.sql`).
 ## Paths: views by job (#729)
 
 - One list of paths in the kernel (`kernel/paths.ts`): Operations, Planning, Finance, Commercial and client
