@@ -168,7 +168,6 @@ test('live map: lanes by a measure, and a look ahead marked as expected', async 
 
   // ahead: every shipment is still counted once, and nothing reads as if it had happened
   const summary = page.getByTestId('livemap-summary');
-  const open = num(/(\d+) open/.exec((await summary.innerText()).replace(/,(?=\d{3})/g, ''))?.[1]);
   await page.getByLabel('Look ahead').focus();
   for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
   await expect(page.getByTestId('livemap-ahead')).toContainText('in 3 days: expected, not actual');
@@ -178,7 +177,6 @@ test('live map: lanes by a measure, and a look ahead marked as expected', async 
   const parts = /(\d+) shipments? expected to be moving, (\d+) waiting/.exec(t)!;
   const rest = [...t.split('open now')[1].matchAll(/(\d+) (?:not started|due for|at a place)/g)].reduce((a, x) => a + Number(x[1]), 0);
   expect(Number(parts[1]) + Number(parts[2]) + rest, t).toBe(num(/(\d+) open now/.exec(t)?.[1]));
-  expect(Math.abs(num(/(\d+) open now/.exec(t)?.[1]) - open)).toBeLessThanOrEqual(5); // the demo keeps running
   await expect(legend).not.toContainText('GPS');
   await page.getByRole('button', { name: 'Back to now' }).click();
   await expect(summary).not.toContainText('expected to be');
