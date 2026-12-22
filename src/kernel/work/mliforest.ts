@@ -1,3 +1,5 @@
+// the library ships no types, and the server's type check reaches this file without the app's declarations
+/// <reference path="../../ml-isolation-forest.d.ts" />
 // Unusual rows for the ML bench (#939): an isolation forest (the open-source ml-isolation-forest) scores how easily each
 // row is set apart from the rest. It is given no answers, so what the audit found stays out of it.
 // Runs in a background worker; the library loads only when a person asks for it.
