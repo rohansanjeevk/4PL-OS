@@ -15,7 +15,7 @@ import { CLIENT_SENSOR_LIMITS, SAMPLE_LIMITS, cleanLimits, readingsId, sampleRea
 import { CLIENT, CLIENTS, LOC, PARTIES, PARTY } from './ref';
 import { aiBlock, projectAiSettings } from './aipolicy';
 import { AiError, setAiBlock, suggestDamage as claudeDamage } from './ai';
-import { toEvents, type Candidate, type StagingItem } from './intake';
+import { postingDocs, toEvents, type Candidate, type StagingItem } from './intake';
 import type { MilestoneCode } from './types';
 import { buildEquipment, oneClient, nextToTender, projectOrders, scorecards, simResponse, tenderEvent, type Equipment, type LoadState, type Order, type OrderState, type Ranked, type Scorecard, type TenderState } from './orders';
 import { bookLegs } from './sim';
@@ -1697,17 +1697,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const postStaging = useCallback(
     async (item: StagingItem, cands: Candidate[]) => {
       const evs = toEvents(item, cands, me);
-      // one document per shipment touched, so a big file never makes one oversized doc
-      const by = new Map<string, KernelEvent[]>();
-      for (const e of evs) {
-        const a = by.get(e.shipmentId) ?? [];
-        a.push(e);
-        by.set(e.shipmentId, a);
-      }
-      for (const [sid, list] of by) {
-        const doc: StoredDoc = list.length === 1 ? { kind: 'event', event: list[0] } : { kind: 'batch', source: item.source, label: item.label, events: list };
-        await put(list.length === 1 ? `events/${list[0].id}` : `events/bat_${hash(item.id + ':' + sid)}`, doc as unknown as Record<string, unknown>);
-      }
+      // one document per shipment touched, keyed by its own event ids so two people posting at once both keep theirs (#906)
+      for (const { path, doc } of postingDocs(item, evs)) await put(path, doc as unknown as Record<string, unknown>);
       const rest = cands.map((c) => ({ ...c }));
       await saveStaging({ ...item, candidates: rest, status: 'posted', postedAt: Date.now(), postedBy: me, postedEventIds: evs.map((e) => e.id) });
       return evs.length;
