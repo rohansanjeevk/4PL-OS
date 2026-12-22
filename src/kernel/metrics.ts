@@ -270,6 +270,22 @@ export const MEASURES: Measure[] = [
     format: (v) => `₹${v.toFixed(v < 10 ? 2 : v < 100 ? 1 : 0)}`,
   },
   {
+    id: 'costPerShipment',
+    internal: true,
+    name: 'Cost per shipment',
+    short: 'Cost / shipment',
+    unit: 'INR per shipment',
+    kind: 'ratio',
+    better: 'low',
+    definition: 'Freight cost divided by the number of delivered shipments with an applicable rate (#800). Shipments with no rate are left out of both, and the count shows how many were priced. It moves with the mix of modes and distances, so a change is tested shipment by shipment.',
+    calc: (r) => {
+      const p = r.filter((x) => x.costInr != null);
+      return { value: p.length ? p.reduce((a, x) => a + x.costInr!, 0) / p.length : null, n: p.length };
+    },
+    testOn: (r) => r.costInr,
+    format: inr,
+  },
+  {
     id: 'revenue',
     internal: true,
     name: 'Revenue',
