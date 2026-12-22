@@ -104,6 +104,20 @@ describe.skipIf(!(URL && ANON && SERVICE))('shipper sign-up and plans', () => {
     expect((await sam.rpc('set_team_plan', { team, plan: 'growth' })).error).not.toBeNull();
   });
 
+  test('the plan cannot be archived and compacted out of the log', async () => {
+    const live = await sam.from('docs').select('id, data').eq('team_id', team).eq('collection', 'events');
+    const doc = (live.data ?? []).find((d) => (d.data as { event?: { type?: string } }).event?.type === 'TEAM_PLAN_SET');
+    expect(doc).toBeTruthy();
+    const ev = (doc!.data as { event: Record<string, unknown> }).event;
+    await sam.from('docs').insert({ team_id: team, collection: 'archive', id: String(ev.shipmentId), data: { events: [ev] }, written_by: samId });
+    await sam.from('docs').delete().eq('team_id', team).eq('collection', 'events').eq('id', doc!.id);
+    expect((await sam.rpc('team_plan', { team })).data).toBe('free');
+  });
+
+  test('another team’s plan is not readable', async () => {
+    expect((await otto.rpc('team_plan', { team })).data).toBeNull();
+  });
+
   test('Free has room for one person; Starter, set by the 4PL OS team, for three', async () => {
     const r1 = await sam.rpc('invite_person', { team, email: `su-new1-${tag}@example.test`, role: 'contributor' });
     expect(r1.error?.message).toMatch(/Free plan has room for 1 person/);

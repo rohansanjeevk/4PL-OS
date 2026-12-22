@@ -6,12 +6,17 @@
 --                                   existing team, so the person sees only their own team's data (the usual
 --                                   row-level rules). Rate limits: one sign-up per email address a day and three in
 --                                   30 days; five a day from one network when the address is known
---   team_signups                    who signed up which team; no policies, read by the functions only
+--   team_signups                    who signed up which team; no policies, read by the functions only. Kept when a
+--                                   team is deleted, so the rate limit holds. The network limit is best effort
+--                                   (a forwarded address can be set by the client)
 --   TEAM_PLAN_SET                   admin-only (admin_event_types). A self-serve team's own admin may not write it:
 --                                   its plan is moved by the 4PL OS team after an invoice, with set_team_plan
 --                                   (service role only). Teams set up by hand: their admin moves the plan in the app
 --   people limits                   with a plan in force, a new team member or member invitation past the plan's
 --                                   limit is refused (Free 1, Starter 3, Growth 10, as in plans.ts). No plan, no limit
+--
+-- Once applied, any existing account with a confirmed email and no team can start a shipper team even while sign-up
+-- in Supabase Auth is off (team_founders is for 4PL teams and is not needed here).
 --
 -- Turning on sign-up in Supabase Auth (and the email provider) is the owner's setting: until then the sign-in
 -- service refuses to create the account and the page says sign-up is not open. A team left empty for 30 days is
@@ -22,7 +27,9 @@ insert into public.admin_event_types (type) values
 on conflict (type) do nothing;
 
 create table public.team_signups (
-  team_id uuid primary key references public.teams (id) on delete cascade,
+  id bigint generated always as identity primary key,
+  -- kept when the team is deleted, so deleting a team does not reset the address's rate limit
+  team_id uuid unique references public.teams (id) on delete set null,
   user_id uuid references auth.users (id) on delete set null,
   email text not null,
   network text, -- md5 of the first forwarded address, when the request carried one
@@ -39,6 +46,7 @@ language sql stable security definer set search_path = '' as $$
   select e ->> 'plan'
   from public.docs d, public.doc_events(d.data) e
   where d.team_id = team and d.collection = 'events'
+    and (auth.uid() is null or public.role_in(team) is not null) -- a team's own members, or the server
     and e ->> 'type' = 'TEAM_PLAN_SET' and e ->> 'ws' = 'live' and e ->> 'plan' in ('free', 'starter', 'growth')
   order by (e ->> 'recordedAt')::bigint desc
   limit 1
@@ -80,8 +88,10 @@ begin
      or (select count(*) from public.team_signups s where s.email = addr and s.created_at > now() - interval '30 days') >= 3 then
     raise exception 'Too many new workspaces for this email address. Try again tomorrow.' using errcode = '54000';
   end if;
+  -- best effort: Cloudflare's address when present, else the first forwarded one, which a client can set
   begin
-    net := nullif(btrim(split_part(current_setting('request.headers', true)::json ->> 'x-forwarded-for', ',', 1)), '');
+    net := nullif(btrim(coalesce(current_setting('request.headers', true)::json ->> 'cf-connecting-ip',
+      split_part(current_setting('request.headers', true)::json ->> 'x-forwarded-for', ',', 1))), '');
   exception when others then net := null;
   end;
   if net is not null then
@@ -125,6 +135,22 @@ begin
   return new;
 end $$;
 create trigger docs_self_serve_plan before insert on public.docs for each row execute function public.self_serve_plan_guard();
+
+-- nor does anyone signed in remove a plan from the log (an admin could otherwise archive the plan event and compact it
+-- away, leaving no plan and so no limits). A team being deleted takes its log with it
+create function public.keep_plan_events() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is not null and old.collection in ('events', 'archive')
+     and exists (select 1 from public.teams t where t.id = old.team_id)
+     and (exists (select 1 from public.doc_events(old.data) e where e ->> 'type' = 'TEAM_PLAN_SET')
+          or exists (select 1 from jsonb_array_elements(case when jsonb_typeof(old.data -> 'events') = 'array' then old.data -> 'events' else '[]'::jsonb end) x
+                     where x ->> 'type' = 'TEAM_PLAN_SET')) then
+    raise exception 'The team''s plan stays in its log.' using errcode = '42501';
+  end if;
+  return old;
+end $$;
+create trigger docs_keep_plan before delete on public.docs for each row execute function public.keep_plan_events();
 
 -- ---------- people limits ----------
 create function public.plan_people_guard() returns trigger
