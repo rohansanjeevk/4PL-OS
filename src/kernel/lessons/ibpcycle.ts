@@ -15,6 +15,6 @@ export const IBP_CYCLE_TRACK: Track = {
       { id: 'stage', do: 'Complete the first stage as its named owner.', hint: 'Use Complete next to data close. Stages are completed in order by their named owners.', check: (c) => did(c, 'IBP_STAGE_COMPLETED', (e) => e.stage === 'data close'), done: 'Data close is recorded in the event log.' },
       question('sign', 'Who can sign off the decision?', 'Read the cycle’s approver and the decision section.', 'The named approver', ['Any team member', 'The forecast model', 'The client automatically']),
     ],
-    wrap: 'Complete the stages, compare the recorded scenarios and ask the named approver to sign. The next cycle keeps estimates and sourced actuals apart.',
+    wrap: 'A saved scenario can carry a client volume assumption into Plan in money for an estimated comparison. Complete the stages, compare the recorded scenarios and ask the named approver to sign. The next cycle keeps estimates and sourced actuals apart.',
   }],
 };
