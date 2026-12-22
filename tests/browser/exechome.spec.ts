@@ -31,7 +31,8 @@ test('executive home: measures with ranges, decisions waiting and process health
   await expect(head.getByRole('heading', { name: 'Estimated' })).toBeVisible();
 
   const procs = main.getByRole('region', { name: 'Processes at a glance' });
-  await expect(procs.getByTestId('exec-processes').getByRole('listitem')).toHaveCount(8);
+  // one row per live process: #796 turned the modules merged since the hub live, so the count grows with each module
+  await expect(procs.getByTestId('exec-processes').getByRole('listitem').nth(7)).toBeVisible();
   await expect(procs).toContainText('Control tower');
 
   const dec = main.getByRole('region', { name: 'Decisions waiting' });
