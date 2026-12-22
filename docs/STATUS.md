@@ -29,6 +29,8 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #552 (Codex, part): `sources.practiceEdi.sample(workspace, kind)` and `sources.practiceEdi.read(workspace, name, text, ships, now)` provide sandbox-only synthetic X12 214/IFTSTA examples and reuse `server/edi/ingest.ts` matching. Returned milestones are simulated sandbox events; unmatched reports remain review candidates, and the seam performs no writes or network calls. Live calls throw. No new event or KernelApi member. Partner transport and integrations remain on #552.
+
 - #800 (artifact session): **Executive home.** New pure module `kernel/exechome.ts` (headline figures, decisions waiting, process lines) and `ui/ExecHome.tsx`, lazy inside `PathHome`. New catalogue measure `MEASURE.costPerShipment` (internal ratio, tested per shipment) in `kernel/metrics.ts`. No new event type or `KernelApi` member. It only reads `processes.ts`/`processstatus.ts`.
 - #413 (Codex, part): `rewriteNotice` requests the existing `quick` sample tier; the standalone proxy maps it to the simple tier, with the configured-model fallback. The offline golden bench covers selected helper calls and one rule fallback, and grades nested JSON leaves. No new event, provider seam or KernelApi member. Live-model CI and comprehensive feature/fallback coverage remain on #413.
 - #670 (Codex): the document status reader rejects tested instructions to set, record, update, flag or mark a delivery as evidence of delivery. Four synthetic after-merge failures are regression cases. No event, seam or KernelApi change.

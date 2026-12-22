@@ -2,6 +2,10 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Offline practice EDI status messages (#552, part)
+
+The source seam offers sandbox-only synthetic X12 214 and EDIFACT IFTSTA samples and a practice reader. It reuses the existing EDI parser and carrier matching, returns simulated milestone events and review candidates, and refuses live-workspace use. No connection or automatic posting is added.
+
 ## Offline AI bench and notice tier (#413, part)
 
 The offline bench runs selected synthetic golden cases through the real AI helpers with a stand-in and checks a rule-written practice briefing. Its grader checks nested JSON values for client financial terms and unsupported numbers. Client-notice rewrites request the existing quick tier; live-model evaluation remains for the code session.
