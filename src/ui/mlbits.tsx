@@ -12,7 +12,7 @@ export const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 export const ships_ = (n: number) => `${n.toLocaleString('en-IN')} shipment${n === 1 ? '' : 's'}`;
 export const DIFFERENCE: Record<Verdict, string> = { better: 'Clearly better', worse: 'Clearly worse', changed: 'Different', unclear: 'No clear difference', few: 'Too few to say', untested: 'Not tested' };
 
-export type Question = 'risk' | 'volume';
+export type Question = 'risk' | 'volume' | 'invoice';
 /** What every question gets: which one is asked, and how to ask another. */
 export interface Asked {
   question: Question;
@@ -23,12 +23,13 @@ export interface Asked {
 const QUESTIONS: { id: Question; title: string; body: string }[] = [
   { id: 'risk', title: 'Late shipments', body: 'Which open shipments are likely to arrive late, and why' },
   { id: 'volume', title: 'Shipment volume', body: 'How many shipments to expect on a lane, for a client or into a site' },
+  { id: 'invoice', title: 'Unusual invoices', body: 'Which carrier invoices do not look like others for the same lane' },
 ];
 export function Questions({ question, ask, moved }: Asked) {
   return (
     <fieldset className="mt-4">
       <legend className="font-medium">What do you want to predict?</legend>
-      <div className="mt-1.5 grid max-w-[760px] gap-2 sm:grid-cols-2">
+      <div className="mt-1.5 grid max-w-[960px] gap-2 sm:grid-cols-3">
         {QUESTIONS.map((q) => (
           <label key={q.id} className={cx('flex cursor-pointer items-start gap-2 rounded-card border p-3', q.id === question ? 'border-ink bg-raise' : 'border-line hover:bg-hover')}>
             <input type="radio" name="ml-question" className="mt-1" checked={q.id === question} autoFocus={moved && q.id === question} onChange={() => ask(q.id)} />

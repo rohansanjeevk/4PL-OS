@@ -440,6 +440,15 @@ export const RISK_FOUND: Measure = {
   },
   format: (v) => `${Math.round(v * 100)}%`,
 };
+/** Rows for scoring a way of finding unusual invoices (#939): the ones it put at the top, each with whether something was found. Only INVOICE_FOUND reads them. */
+export const invoiceRows = (found: boolean[]): Row[] => found.map((f, i) => ({ id: `inv${i}`, onTime: !f }) as Row);
+export const INVOICE_FOUND: Measure = {
+  ...RISK_FOUND,
+  id: 'invoiceFound',
+  name: 'Invoices with something found, among the most unusual',
+  short: 'Found among most unusual',
+  definition: 'Of the fifth of carrier invoices a method ranked most unusual, the share where the freight audit found an overbilled, unexpected or duplicate line that nobody has accepted, or a person disputed the invoice. The method never sees what the audit found. The range is a 95% Wilson interval. Two methods are compared on the same invoices, and one is called better only when chance alone would rarely produce the difference.',
+};
 /** Rows for scoring a volume forecast (#938): one per past date it was made from, with its average miss in shipments a week. Only VOLUME_MISS reads them. */
 export const volumeRows = (misses: number[]): Row[] => misses.map((m, i) => ({ id: `made${i}`, etaMissH: m }) as Row);
 export const VOLUME_MISS: Measure = {
