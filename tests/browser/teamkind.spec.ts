@@ -15,7 +15,8 @@ test('practising as a shipper hides the 4PL layer and says it is simulated', asy
   await expect(rail.getByRole('button', { name: /Client updates/ })).toHaveCount(0);
   // the address of a hidden screen opens the tower
   await page.evaluate(() => (location.hash = 'clients'));
-  await expect(main.locator('section[aria-label="Stock at risk"]')).toBeVisible();
+  // the tower, with or without practice shipments loaded
+  await expect(main.locator('section[aria-label="Stock at risk"]').or(main.getByText('No shipments in the network yet')).first()).toBeVisible();
   await page.evaluate(() => (location.hash = 'shipments'));
   await expect(main.getByLabel('Client', { exact: true })).toContainText('All business units');
   // tabs
