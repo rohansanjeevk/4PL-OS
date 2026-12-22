@@ -142,10 +142,12 @@ const fleet = (n: number, seed: number) => {
   const os = sampleOrders(12, now, 42);
   ok('ord sample orders are deterministic and complete',
     os.length === 12 && JSON.stringify(sampleOrders(12, now, 42).map((o) => o.ref)) === JSON.stringify(os.map((o) => o.ref)));
-  ok('ord equipment utilisation stays within capacity',
+  ok('ord equipment utilisation stays within capacity, air is loose cargo',
     os.every((o) => {
       const eq = buildEquipment(lanesFor(o.origin, o.destination)[0].id, o.weightKg, o.volumeCbm);
-      return eq.count >= 1 && eq.utilVol > 0 && eq.utilVol <= 1.01 && eq.utilWt > 0 && eq.utilWt <= 1.01;
+      return eq.mode === 'air'
+        ? eq.type === 'Loose' && eq.count === 1 && eq.label.startsWith('Loose cargo')
+        : eq.count >= 1 && eq.utilVol > 0 && eq.utilVol <= 1.01 && eq.utilWt > 0 && eq.utilWt <= 1.01;
     }));
   const evs: KernelEvent[] = os.map((o, i) => ({ id: 'e' + i, aggregateId: o.id, shipmentId: o.id, type: 'ORDER_CREATED', order: o, occurredAt: now, recordedAt: now, source: 'sim', actor: 'x' }) as unknown as KernelEvent);
   const o = os[0];
