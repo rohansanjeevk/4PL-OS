@@ -27,10 +27,10 @@ const Def2 = ({ id }: { id: string }) => <Def name={OTHER_DEFINITIONS[id].name} 
 const KIND_LABEL: Record<GapOption['kind'], string> = { spot: 'Spot capacity', site: 'Another site', prebuild: 'Build ahead', later: 'A later date' };
 type Rec = { event: Record<string, unknown> & { type: string }; key: string };
 
-export function SupplyPlanning() {
+/** The consensus demand plan and the supply plan built from it, as this screen shows them; the plan in money (#716) reads the same. */
+export function useSupplyPlan(grain: Grain) {
   const k = useKernel();
   const now = k.now;
-  const [grain, setGrain] = useState<Grain>('month');
   const demand = useMemo(() => projectDemand(k.events), [k.events]);
   const plan = useMemo(() => planFor(demand, grain), [demand, grain]);
   const st = useMemo(() => projectSupplyPlan(k.events), [k.events]);
@@ -47,6 +47,13 @@ export function SupplyPlanning() {
   const costs = useMemo(() => projectTransferSetup(k.events).costs, [k.events]);
   const stockPolicy = useMemo(() => projectStockPolicy(k.events), [k.events]);
   const sp = useMemo(() => (plan ? supplyPlan(plan, st, cap, { now, costs: (sku) => costsFor(costs, undefined, sku).a, targetStock: adoptedTargetStock(stockPolicy) }) : null), [plan, st, cap, now, costs, stockPolicy]);
+  return { plan, st, cap, sp };
+}
+
+export function SupplyPlanning() {
+  const k = useKernel();
+  const [grain, setGrain] = useState<Grain>('month');
+  const { plan, st, cap, sp } = useSupplyPlan(grain);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const canWrite = k.canWrite && k.can('SUPPLY_SOURCE_SET');
