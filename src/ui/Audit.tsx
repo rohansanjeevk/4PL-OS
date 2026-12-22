@@ -943,11 +943,14 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [freeText, setFreeText] = useState('');
+  // Reset the draft when the editor opens or closes, or when a new version of the card is published. Not on every
+  // re-projection: the card list is rebuilt whenever shipments move, and that used to wipe an admin's unsaved edits.
   useEffect(() => {
     setDraft(c);
     setErr(null);
     setFreeText((c.containerTerms ?? []).map(describe).join('\n'));
-  }, [c, editing]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [c.id, c.version, editing]);
   const schedules = freeText.split('\n').filter(line => line.trim()).map(parseSchedule);
   const num = 'h-6 w-24 rounded-[3px] border border-line bg-raise px-1 text-right text-[12px]';
   return (

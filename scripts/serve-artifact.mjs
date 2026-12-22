@@ -47,7 +47,14 @@ export function startServer(dir, port = 0) {
   return new Promise((ok) =>
     server.listen(port, '127.0.0.1', () => {
       const p = server.address().port;
-      ok({ url: `http://127.0.0.1:${p}${BASE}`, requests, close: () => new Promise((d) => server.close(() => d())) });
+      // close() also ends open connections: server.close() alone waits for every keep-alive socket, and a test
+      // that closes its server while its page is still open (preview.spec) then hung until the test timeout.
+      const close = () =>
+        new Promise((d) => {
+          server.close(() => d());
+          server.closeAllConnections();
+        });
+      ok({ url: `http://127.0.0.1:${p}${BASE}`, requests, close });
     }),
   );
 }
