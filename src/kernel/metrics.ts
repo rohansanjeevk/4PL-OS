@@ -270,6 +270,22 @@ export const MEASURES: Measure[] = [
     format: (v) => `₹${v.toFixed(v < 10 ? 2 : v < 100 ? 1 : 0)}`,
   },
   {
+    id: 'costPerShipment',
+    internal: true,
+    name: 'Cost per shipment',
+    short: 'Cost / shipment',
+    unit: 'INR per shipment',
+    kind: 'ratio',
+    better: 'low',
+    definition: 'Freight cost divided by the number of delivered shipments with an applicable rate (#800). Shipments with no rate are left out of both, and the count shows how many were priced. It moves with the mix of modes and distances, so a change is tested shipment by shipment.',
+    calc: (r) => {
+      const p = r.filter((x) => x.costInr != null);
+      return { value: p.length ? p.reduce((a, x) => a + x.costInr!, 0) / p.length : null, n: p.length };
+    },
+    testOn: (r) => r.costInr,
+    format: inr,
+  },
+  {
     id: 'revenue',
     internal: true,
     name: 'Revenue',
@@ -479,6 +495,10 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   freightAccrued: { name: 'Freight accrued', definition: 'The contract cost (the rate card in force) of legs delivered in the month that are not yet on an approved invoice. An estimate: the rate card\u2019s price, not a bill. Shown beside the actual, never added to it.' },
   freightForecast: { name: 'Freight forecast to year end', definition: 'The months left in the financial year (April to March) at the run rate of the last three complete months\u2019 contract cost of delivered legs, with a range from the 10th to the 90th percentile of the last six months\u2019 cost times the months left. An estimate, assuming the coming months move like the last six; no forecast with fewer than three months of history.' },
   budgetVariance: { name: 'Variance against budget', definition: 'For one month and scope: approved invoices on fully invoiced shipments less the budget. With budgeted shipments it splits into volume (actual less budget shipments, at the budget\u2019s average cost per shipment), mix (each lane\u2019s actual shipments at its budget cost per shipment, less the same shipments at the budget average) and rate (each lane\u2019s actual cost less its shipments at the budget cost per shipment), which add up to the total exactly. A lane with no budget is costed at the budget average. A month not yet invoiced has no variance; its accruals are shown beside it.' },
+  planRevenue: { name: 'Revenue in the plan', definition: 'For a period, client and lane family of the plan in money (#716): the plan\u2019s units (outbound: the consensus demand less what the supply plan cannot meet after the chosen options; inbound: the site\u2019s required inbound shared by outbound share) \u00f7 units per shipment \u00d7 the client\u2019s average revenue per shipment over its priced delivered shipments in the last 180 days. An estimate, with the plan\u2019s range. Internal only.' },
+  planCost: { name: 'Cost in the plan', definition: 'Freight (the same shipments \u00d7 the client\u2019s average contract cost per shipment), activity (\u00d7 its average cost-to-serve activity estimate per shipment), the estimated cost of each chosen supply gap option, and holding the adopted target stock (units \u00d7 unit value \u00d7 holding rate a year, for the period\u2019s share of the year). All estimates, so they are added together; never added to measured spend. Internal only.' },
+  planMargin: { name: 'Margin in the plan', definition: 'Revenue in the plan less cost in the plan, every part an estimate. Its range follows the plan\u2019s units at the margin per shipment, less the chosen options\u2019 range. Revenue, cost and margin never appear in anything a client sees.' },
+  planBudgetVariance: { name: 'Plan against freight budget', definition: 'For one month: freight in the plan less the freight budget (#496) \u2014 the book\u2019s line for the month, or failing that the sum of its client lines. With budget shipments it splits into volume (plan less budget shipments at the budget\u2019s average cost per shipment), mix (each client\u2019s plan shipments at its budget cost per shipment less the same at the budget average) and rate (each client\u2019s plan freight less its shipments at its budget cost per shipment), the arithmetic of the freight budget\u2019s variance, so the three add up to the total exactly. A client with no budget line is costed at the budget average. The plan is an estimate; last year\u2019s measured actual is shown beside it, never added.' },
   ownIndex: { name: 'Own market index', definition: 'Prices on our own lanes from three series kept apart and never added together: tender bids (each carrier\u2019s current bid on a lane tender, per unit), load tenders a carrier accepted (divided by the load\u2019s containers or trucks, or for air its chargeable weight) and invoices paid (the base freight line of approved carrier invoices, scaled as approved, divided by the leg\u2019s units or, for air, the shipment\u2019s weight; fuel and extras left out). Grouped by series, lane, unit (20ft container, 40ft container, kg, or a trip by truck type) and ISO week, in INR at the app\u2019s exchange rates. Each cell shows the median with its range (the median\u2019s range from 6 prices; below that the lowest to highest) and the count of prices and carriers. A cell with fewer than 3 prices or from fewer than 2 carriers is too few prices and is never used for a comparison. Compared with rate cards through the market benchmark, the newest usable week per lane and unit. Live prices only in the live workspace. Internal.' },
   spendLeakage: { name: 'Leakage', definition: 'The part of freight spend with no contract basis: approved lines for charges not on the rate card, and the amount above the contract on lines billed over it that a person accepted. It is part of spend, not added to it.' },
   categorySpend: { name: 'Spend by category', definition: 'Approved carrier spend (the freight spend definition) grouped into sourcing categories: base freight and fuel by mode, port and terminal charges, demurrage and detention, road extras, warehousing, tax passed through, and other or not matched. The categories add up to approved spend exactly. Internal.' },

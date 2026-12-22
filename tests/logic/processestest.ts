@@ -6,10 +6,17 @@ import { join } from 'node:path';
 import { ok, done } from './_ok';
 import { certify, orderProcesses, processById, processErrors, projectCertificates, trackProgress, PROCESSES, PROCESS_CERT_EVENT_FAMILY } from '../../src/kernel/processes';
 import { processStatus, FIGURES, type ProcessFacts } from '../../src/kernel/processstatus';
+import { bridge, practiceWeek, projectSoe } from '../../src/kernel/soe';
+import { practiceClientLife } from '../../src/kernel/clientlife';
+import { practiceContract } from '../../src/kernel/contractlife';
+import { practiceRisk, projectRisk, registerFlags } from '../../src/kernel/risk';
+import { MACC_LEVER_IDS, TEAM_SCOPE } from '../../src/kernel/decarbon';
+import { DEFAULT_SERVICE_LEVELS, policyFromTarget, practiceInputs, targets } from '../../src/kernel/stockpolicy';
 import { findLesson, projectLessons } from '../../src/kernel/academy';
 import { TRACKS } from '../../src/kernel/lessons';
 import { termFor } from '../../src/kernel/glossary';
 import { EVENT_FAMILY } from '../../src/kernel/securitypack';
+import { APP_TABS, PATHS, type AppId } from '../../src/kernel/paths';
 import type { ExceptionState, KernelEvent } from '../../src/kernel/types';
 import type { OrderState, LoadState } from '../../src/kernel/orders';
 import type { InvoiceState } from '../../src/kernel/audit';
@@ -26,18 +33,33 @@ ok('the process list is sound', errs.length === 0, errs.join('; '));
 ok('the hub is a screen', routes.includes('processes'));
 const live = PROCESSES.filter((p) => p.status === 'live').map((p) => p.id);
 for (const id of ['control-tower', 'freight-audit', 'order-to-delivery', 'procure-to-pay', 'order-to-cash', 'ibp', 'replan', 'cost-to-serve']) ok(`${id} is live`, live.includes(id));
-const coming = new Map(PROCESSES.filter((p) => p.status === 'coming').map((p) => [p.issue, p.id]));
-for (const n of [719, 720, 722, 723, 724, 725, 726, 727]) ok(`#${n} is on the hub as coming`, coming.has(n));
-ok('IBP is live for its demand and supply stages and coming for parts 3 to 5', (() => {
+// #796: the modules merged since the hub are live, with real stages, a track and figures
+const MERGED: [number, string][] = [[719, 'soe'], [720, 'client-lifecycle'], [722, 'contracts'], [723, 'risk'], [724, 'quality'], [725, 'spend'], [726, 'decarbonisation'], [727, 'master-data']];
+for (const [n, id] of MERGED) {
+  const p = processById(id)!;
+  ok(`#${n} is live on the hub`, p?.status === 'live' && p.issue === n);
+  ok(`#${n}: no stage says coming`, p.stages.every((s) => !s.coming));
+  ok(`#${n}: every stage opens a tab of its screen`, p.stages.every((s) => !!s.tab && !!APP_TABS[s.route as AppId]?.includes(s.tab)), p.stages.map((s) => `${s.route}/${s.tab}`).join());
+  ok(`#${n}: every stage says what happens in it`, p.stages.every((s) => s.what.trim().length > 10));
+  ok(`#${n}: has a track of existing lessons`, !!p.track?.lessons.length && p.track.lessons.every((l) => !!findLesson(TRACKS, l)));
+  ok(`#${n}: its tab is in front on some path`, p.stages.every((s) => PATHS.some((q) => q.apps.includes(s.route as AppId) && (!q.tabs[s.route as AppId] || q.tabs[s.route as AppId]!.includes(s.tab!)))));
+}
+ok('no process is still coming', PROCESSES.every((p) => p.status === 'live'));
+ok('every stage with a tab names a real tab', PROCESSES.every((p) => p.stages.every((s) => !s.tab || !!APP_TABS[s.route as AppId]?.includes(s.tab))));
+ok('IBP is live at every stage, sign-off and the plan in money included', (() => {
   const ibp = processById('ibp')!;
-  return ibp.issue === 711 && ibp.stages.filter((s) => s.coming).map((s) => s.coming).join() === '714,715,716' && ibp.stages.filter((s) => !s.coming).length === 5;
+  const inv = ibp.stages.find((s) => s.id === 'inventory')!;
+  return ibp.issue === 711 && ibp.stages.every((s) => !s.coming) && ibp.stages.length === 8 && !inv.coming && inv.tab === 'stockpolicy' && ibp.stages.find((s) => s.id === 'signoff')?.tab === 'ibp' && ibp.stages.find((s) => s.id === 'money')?.tab === 'money';
 })());
+ok('the IBP track teaches stock targets', ['an-stock-targets', 'an-stock-tiers'].every((l) => processById('ibp')!.track!.lessons.includes(l)));
 ok('every live process has figures', live.every((id) => !!FIGURES[id]));
 ok('processErrors catches an unknown lesson', processErrors([{ ...PROCESSES[0], track: { lessons: ['no-such'], certificate: 'x' } }], (id) => !!findLesson(TRACKS, id), () => true, routes).some((e) => e.includes('no-such')));
-ok('processErrors catches a coming process without its issue', processErrors([{ ...PROCESSES.find((p) => p.status === 'coming')!, issue: undefined }], () => true, () => true, routes).length > 0);
+const planned = { ...PROCESSES.find((p) => p.id === 'soe')!, status: 'coming' as const, track: undefined, stages: PROCESSES.find((p) => p.id === 'soe')!.stages.map((s) => ({ ...s, coming: 719 })) };
+ok('a planned process is sound', processErrors([planned], () => true, () => true, routes).length === 0, processErrors([planned], () => true, () => true, routes).join());
+ok('processErrors catches a coming process without its issue', processErrors([{ ...planned, issue: undefined }], () => true, () => true, routes).length > 0);
 ok('processErrors catches a stage on a screen that does not exist', processErrors([{ ...PROCESSES[0], stages: [{ ...PROCESSES[0].stages[0], route: 'nowhere' }] }], () => true, () => true, routes).some((e) => e.includes('nowhere')));
 ok('finance sees its processes first, live before coming', (() => {
-  const o = orderProcesses(PROCESSES, 'finance');
+  const o = orderProcesses([...PROCESSES, planned], 'finance');
   const firstComing = o.findIndex((p) => p.status === 'coming');
   return o[0].roles.includes('finance') && o.slice(firstComing).every((p) => p.status === 'coming');
 })());
@@ -88,40 +110,141 @@ const i3 = processStatus(ibp, { ...empty, events: [history, run, fin] });
 ok('IBP with the demand plan final stands at supply', i3.current === 'supply' && i3.health === 'in hand' && /Supply plan/.test(i3.line), i3.line);
 const sup = dev('SUPPLY_COMMITMENT_SET', { cycle: '2026-12', grain: 'month', sku: 'A', site: 'S', supplier: 'P', period: '2027-01', asked: 5, reply: 'confirmed', qty: 5, via: 'email', note: '' }, NOW - H / 2);
 const i4 = processStatus(ibp, { ...empty, events: [history, run, fin, sup] });
-ok('IBP with a supplier reply this cycle: every live stage done', i4.cycleDone === true && /every live stage done/.test(i4.line), i4.line);
+ok('IBP with a supplier reply this cycle stands at stock targets', i4.current === 'inventory' && !i4.cycleDone, String(i4.current));
+const [practice] = targets(practiceInputs(), DEFAULT_SERVICE_LEVELS);
+const policy = { ...policyFromTarget(practice, 'pol1'), simulated: true };
+const proposed = dev('STOCK_POLICY_PROPOSED', { policy }, NOW - H / 3);
+const i5 = processStatus(ibp, { ...empty, events: [history, run, fin, sup, proposed] });
+const inv5 = i5.stages.find((s) => s.id === 'inventory')!;
+ok('a stock policy proposed and not decided waits on an admin', inv5.waiting === 1 && inv5.count === 0 && !inv5.done && /simulated/.test(inv5.unit ?? ''), JSON.stringify(inv5));
+const adopted = dev('STOCK_POLICY_DECIDED', { policyId: 'pol1', decision: 'adopted', note: 'Agreed at the review' }, NOW - H / 4);
+const i6 = processStatus(ibp, { ...empty, events: [history, run, fin, sup, proposed, adopted] });
+ok('IBP with a target adopted stands at sign-off', i6.current === 'signoff' && !i6.cycleDone && i6.stages.find((s) => s.id === 'inventory')!.count === 1, i6.line);
+const bud = dev('FREIGHT_BUDGET_SET', { lines: [{ month: '2027-01', scope: 'client', key: 'KES', inr: 1000, shipments: 2 }], label: 'x' }, NOW - H / 5);
+const i7 = processStatus(ibp, { ...empty, events: [history, run, fin, sup, proposed, adopted, bud] });
+ok('the plan in money counts plan months with a freight budget; sign-off counts signed cycles', i7.stages.find((s) => s.id === 'money')?.count === 1 && i7.stages.find((s) => s.id === 'money')?.done === true && i7.stages.find((s) => s.id === 'signoff')?.count === 0, JSON.stringify(i7.stages.slice(-2)));
 ok('IBP coming stages carry no figures', i3.stages.filter((s) => s.coming).every((s) => s.count == null && !s.done && s.overdue === 0));
 ok('simulated sales history says so', /simulated/.test(i3.stages[0].unit ?? ''));
-const soe = processStatus(processById('soe')!, facts);
+const soe = processStatus(planned, facts);
 ok('a coming process claims no status', soe.health === 'coming' && soe.stages.every((s) => s.count == null && s.coming === 719) && /#719/.test(soe.line));
+
+// ---------- #796: live counts for the modules merged since the hub, from their own projections ----------
+const stageOf = (id: string, f: ProcessFacts) => {
+  const st0 = processStatus(processById(id)!, f);
+  return { st: st0, s: (sid: string) => st0.stages.find((x) => x.id === sid)! };
+};
+const evs = (list: readonly ({ type: string } & Record<string, unknown>)[] | readonly object[], t0 = NOW - 2 * H) => (list as ({ type: string } & Record<string, unknown>)[]).map((b, i) => dev(b.type, b, t0 + i));
+for (const [, id] of MERGED) {
+  const { st: e0 } = stageOf(id, empty);
+  ok(`${id}: an empty workspace has figures and nothing waiting or overdue`, e0.overdue === 0 && e0.waiting === 0 && e0.health !== 'coming', JSON.stringify(e0));
+}
+
+// S&OE: the practice week
+const pw = practiceWeek(NOW);
+const soeEvents = evs([
+  { type: 'SOE_WEEK_PLAN_SET', week: pw.week, cycle: pw.cycle, lines: pw.lines, thresholds: pw.thresholds, simulated: true },
+  { type: 'SOE_ACTUALS_SET', week: pw.week, rows: pw.rows, via: 'practice', simulated: true },
+  ...pw.actions.map((action) => ({ type: 'SOE_ACTION_SET', action })),
+  ...pw.decisions.map((decision) => ({ type: 'SOE_DECISION_SET', decision })),
+]);
+const so = stageOf('soe', { ...empty, events: soeEvents });
+const soeGaps = bridge(projectSoe(soeEvents), pw.week)!.gaps;
+ok('S&OE counts the planned week, labelled simulated', so.s('compare').count === 1 && /simulated/.test(so.s('compare').unit ?? ''), JSON.stringify(so.s('compare')));
+ok('S&OE gaps are the bridge’s own gaps, the unanswered ones waiting', so.s('gaps').count === soeGaps.length && soeGaps.length > 0 && so.s('gaps').waiting === soeGaps.filter((g) => !pw.actions.some((a) => a.gapKey === g.id)).length, JSON.stringify(so.s('gaps')));
+ok('S&OE counts open actions and decisions logged', so.s('actions').count === pw.actions.length && so.s('carry').count === pw.decisions.length);
+const late = stageOf('soe', { ...empty, now: NOW + 30 * 24 * H, events: soeEvents });
+ok('S&OE actions past their due date are overdue', late.s('actions').overdue === pw.actions.length);
+
+// client lifecycle: the practice client in run with a change waiting
+const cl = stageOf('client-lifecycle', { ...empty, events: evs(practiceClientLife(NOW)) });
+ok('client lifecycle: the practice client is in run, labelled simulated', (cl.s('run').count ?? 0) >= 1 && /simulated/.test(cl.s('run').unit ?? ''), JSON.stringify(cl.s('run')));
+ok('client lifecycle: a change request waits on a person', cl.s('run').waiting >= 1 && cl.st.health === 'attention');
+
+// contracts: the practice record with an overdue obligation and notice due
+const pc = practiceContract(NOW);
+const co = stageOf('contracts', { ...empty, events: evs([{ type: 'CONTRACT_RECORD_SET', record: pc.record }, { type: 'CONTRACT_OBLIGATION_SET', obligation: pc.obligation }]) });
+ok('contracts: the register, the overdue obligation and the notice due', co.s('register').count === 1 && co.s('obligations').count === 1 && co.s('obligations').overdue === 1 && co.s('renew').count === 1, JSON.stringify(co.st.stages));
+ok('contracts: missed value is counted on its screen, not a second way here', co.s('missed').count == null && !!co.s('missed').note);
+
+// risk: the practice register
+const rk = stageOf('risk', { ...empty, events: evs(practiceRisk(NOW)) });
+const flags = registerFlags(projectRisk(evs(practiceRisk(NOW))), NOW);
+ok('risk: open risks labelled simulated, playbooks counted', (rk.s('register').count ?? 0) >= 2 && /simulated/.test(rk.s('register').unit ?? '') && (rk.s('playbook').count ?? 0) >= 1, JSON.stringify(rk.st.stages));
+ok('risk: overdue reviews and uncovered high risks are the register’s own flags', rk.s('review').overdue === flags.overdueReviews.length && flags.overdueReviews.length >= 1 && rk.s('playbook').waiting === flags.uncovered.length);
+ok('risk: the stress test claims no figure', rk.s('stress').count == null);
+
+// quality: one case, a cause, an action closed, then checked
+const q1 = [
+  { type: 'CAPA_OPENED', caseId: 'c1', title: 'Late updates', sourceKind: 'exception', sourceRef: 'E1', simulated: true },
+  { type: 'CAPA_ACTION_ADDED', caseId: 'c1', action: { id: 'a1', text: 'Check the handover', owner: 'Ops lead', dueAt: NOW - H, kind: 'corrective' } },
+];
+const qa = stageOf('quality', { ...empty, events: evs(q1) });
+ok('quality: a case without a cause waits, its late action is overdue, labelled simulated', qa.s('raise').count === 1 && /simulated/.test(qa.s('raise').unit ?? '') && qa.s('cause').waiting === 1 && qa.s('act').overdue === 1, JSON.stringify(qa.st.stages));
+const q2 = [...q1, { type: 'CAPA_CAUSE_SET', caseId: 'c1', whys: ['No handover check'], fishbone: '' }, { type: 'CAPA_ACTION_CLOSED', caseId: 'c1', actionId: 'a1' }];
+const qb = stageOf('quality', { ...empty, events: evs(q2) });
+ok('quality: every action closed and no check yet: the check waits', qb.s('cause').waiting === 0 && qb.s('act').count === 0 && qb.s('check').waiting === 1, JSON.stringify(qb.st.stages));
+
+// master data: two owners, one proposal waiting
+const md = stageOf('master-data', { ...empty, events: evs([
+  { type: 'MASTER_OWNER_SET', domain: 'places', owner: 'Asha' },
+  { type: 'MASTER_OWNER_SET', domain: 'parties', owner: 'Ravi' },
+  { type: 'MASTER_CHANGE_PROPOSED', proposal: { id: 'm1', domain: 'parties', kind: 'merge', recordKind: 'carrier', recordId: 'C2', canonicalId: 'C1', reason: 'Same carrier' } },
+]) });
+ok('master data: owners of five domains, a proposal waiting', md.s('own').count === 2 && /of 5/.test(md.s('own').unit ?? '') && md.s('approve').waiting === 1 && md.st.health === 'attention', JSON.stringify(md.st.stages));
+
+// decarbonisation: a team target and a lever chosen
+const dc = stageOf('decarbonisation', { ...empty, events: evs([
+  { type: 'DECARBON_TARGET_SET', scope: TEAM_SCOPE, target: { baseYear: 2025, targetYear: 2035, cutPct: 42, baseMeasuredTonnes: 100, baseEstimatedTonnes: 50 } },
+  { type: 'DECARBON_LEVER_SET', scope: TEAM_SCOPE, lever: MACC_LEVER_IDS[0], chosen: true },
+]) });
+ok('decarbonisation: the target and the lever chosen are counted, progress read on its screen', dc.s('target').count === 1 && dc.s('target').done === true && dc.s('levers').count === 1 && dc.s('progress').count == null, JSON.stringify(dc.st.stages));
+
+// spend: no approved invoices, nothing to position
+const sp = stageOf('spend', empty);
+ok('spend: no approved spend, no categories', sp.s('spend').count === 0 && sp.st.health === 'not started');
+ok('the hub figures add no money', !JSON.stringify([so, cl, co, rk, qa, md, dc, sp].map((x) => x.st)).match(/₹|inr/i));
 
 // ---------- certificates ----------
 ok('the certificate event is mapped in the security pack', PROCESS_CERT_EVENT_FAMILY.PROCESS_CERTIFIED === 'workspace' && EVENT_FAMILY.PROCESS_CERTIFIED === 'workspace');
 const lev = (type: string, lessonId: string, t: number, actor = 'u1', extra: Record<string, unknown> = {}) =>
   ({ id: `${type}${lessonId}${t}${actor}`, aggregateId: `_lesson:${actor}`, shipmentId: '_lesson', occurredAt: t, recordedAt: t, source: 'manual', actor, type, lessonId, trackId: 'analytics-planning', attempt: 1, ...(type === 'LESSON_STARTED' ? { facts: {} } : { ms: 1000 }), ...extra }) as unknown as KernelEvent;
-const cert = (t: number, actor = 'u1', lessons = ['an-ranges', 'an-demand'], processId = 'ibp') => ({ id: `cert${t}${actor}`, aggregateId: `_lesson:${actor}`, shipmentId: '_lesson', occurredAt: t, recordedAt: t, source: 'manual', actor, type: 'PROCESS_CERTIFIED', processId, lessons }) as unknown as KernelEvent;
-const half = [lev('LESSON_STARTED', 'an-ranges', NOW), lev('LESSON_COMPLETED', 'an-ranges', NOW + 60_000)];
-const all = [...half, lev('LESSON_STARTED', 'an-demand', NOW + 2 * 60_000), lev('LESSON_COMPLETED', 'an-demand', NOW + 9 * 60_000)];
+const cert = (t: number, actor = 'u1', lessons = ['an-soe-bridge', 'an-soe-actions'], processId = 'soe') => ({ id: `cert${t}${actor}`, aggregateId: `_lesson:${actor}`, shipmentId: '_lesson', occurredAt: t, recordedAt: t, source: 'manual', actor, type: 'PROCESS_CERTIFIED', processId, lessons }) as unknown as KernelEvent;
+const soeDef = processById('soe')!;
+const half = [lev('LESSON_STARTED', 'an-soe-bridge', NOW), lev('LESSON_COMPLETED', 'an-soe-bridge', NOW + 60_000)];
+const all = [...half, lev('LESSON_STARTED', 'an-soe-actions', NOW + 2 * 60_000), lev('LESSON_COMPLETED', 'an-soe-actions', NOW + 9 * 60_000)];
 ok('halfway through: progress says so and the certificate is refused', (() => {
   const p = projectLessons(half);
-  const r = certify(ibp, p, 'u1');
-  return trackProgress(ibp, p, 'u1').done.length === 1 && !trackProgress(ibp, p, 'u1').complete && !r.ok && /1 of 2/.test(r.reason);
+  const r = certify(soeDef, p, 'u1');
+  return trackProgress(soeDef, p, 'u1').done.length === 1 && !trackProgress(soeDef, p, 'u1').complete && !r.ok && /1 of 2/.test(r.reason);
 })());
 const p = projectLessons(all);
-const r = certify(ibp, p, 'u1');
-ok('every lesson done: the certificate is offered, naming the track', r.ok && r.e.type === 'PROCESS_CERTIFIED' && r.e.processId === 'ibp' && r.e.lessons.join() === 'an-ranges,an-demand' && r.key === 'u1:cert:ibp');
-ok('a coming process has no certificate', !certify(processById('soe'), p, 'u1').ok);
+const r = certify(soeDef, p, 'u1');
+ok('every lesson done: the certificate is offered, naming the track', r.ok && r.e.type === 'PROCESS_CERTIFIED' && r.e.processId === 'soe' && r.e.lessons.join() === 'an-soe-bridge,an-soe-actions' && r.key === 'u1:cert:soe');
+ok('IBP now needs all seven of its lessons', (() => {
+  const r2 = certify(ibp, p, 'u1');
+  return !r2.ok && /0 of 7/.test(r2.reason);
+})());
+ok('every module merged since the hub can be certified once its lessons are done', MERGED.every(([, id]) => {
+  const d = processById(id)!;
+  const evs = d.track!.lessons.flatMap((l, i) => [lev('LESSON_STARTED', l, NOW + i * 1000, 'u9'), lev('LESSON_COMPLETED', l, NOW + i * 1000 + 500, 'u9')]);
+  const c = certify(d, projectLessons(evs), 'u9');
+  if (!c.ok) return false;
+  const e = { id: `c${id}`, aggregateId: '_lesson:u9', shipmentId: '_lesson', occurredAt: NOW + H, recordedAt: NOW + H, source: 'manual', actor: 'u9', ...c.e } as unknown as KernelEvent;
+  return projectCertificates([...evs, e]).get('u9')?.get(id)?.at === NOW + H;
+}));
+ok('a coming process has no certificate', !certify(planned, p, 'u1').ok);
 const at = NOW + 10 * 60_000;
 const certs = projectCertificates([...all, cert(at)]);
-ok('the certificate counts, dated when it was recorded', certs.get('u1')?.get('ibp')?.at === at);
-ok('a certificate before the lessons were complete does not count', !projectCertificates([...all, cert(NOW + 5 * 60_000)]).get('u1')?.get('ibp'));
+ok('the certificate counts, dated when it was recorded', certs.get('u1')?.get('soe')?.at === at);
+ok('a certificate before the lessons were complete does not count', !projectCertificates([...all, cert(NOW + 5 * 60_000)]).get('u1')?.get('soe'));
 ok('a certificate by someone who did not do the lessons does not count', !projectCertificates([...all, cert(at, 'u2')]).get('u2'));
-ok('a certificate naming a lesson outside the track does not count', !projectCertificates([...all, cert(at, 'u1', ['an-ranges', 'fd-find'])]).get('u1'));
-ok('an unknown process does not count', !projectCertificates([...all, cert(at, 'u1', ['an-ranges'], 'nope')]).get('u1'));
-ok('the first certificate stands; a repeat changes nothing', projectCertificates([...all, cert(at), cert(at + H)]).get('u1')?.get('ibp')?.at === at);
+ok('a certificate naming a lesson outside the track does not count', !projectCertificates([...all, cert(at, 'u1', ['an-soe-bridge', 'fd-find'])]).get('u1'));
+ok('an unknown process does not count', !projectCertificates([...all, cert(at, 'u1', ['an-soe-bridge'], 'nope')]).get('u1'));
+ok('the first certificate stands; a repeat changes nothing', projectCertificates([...all, cert(at), cert(at + H)]).get('u1')?.get('soe')?.at === at);
 ok('another learner’s certificate is theirs', (() => {
   const other = all.map((e) => ({ ...e, id: `${e.id}x`, actor: 'u2', aggregateId: '_lesson:u2' }) as KernelEvent);
   const c = projectCertificates([...all, ...other, cert(at), cert(at + H, 'u2')]);
-  return c.get('u1')?.get('ibp')?.at === at && c.get('u2')?.get('ibp')?.at === at + H;
+  return c.get('u1')?.get('soe')?.at === at && c.get('u2')?.get('soe')?.at === at + H;
 })());
 
 done();
