@@ -22,7 +22,11 @@ export const SHIPPER_HIDDEN = {
     orders: ['quotes', 'shared'],
   } as Readonly<Record<string, readonly string[]>>,
   measures: ['revenue', 'margin', 'marginPct'] as readonly string[],
+  /** Workbench columns (sqltables.ts) */
+  columns: ['revenue_inr', 'margin_inr'] as readonly string[],
 };
+/** The labels of the hidden screens and tabs, for tours and lessons that name them in their steps. */
+export const SHIPPER_HIDDEN_LABELS = /\b(Quotes|Client billing|Prospect audit|Shared loads|Cost to serve|Value delivered|Client report pack|Client updates)\b/;
 
 /** Whether a screen, or a tab inside it, is shown to this kind of team. */
 export function shown(kind: TeamKind, route: string, tab?: string): boolean {
@@ -45,3 +49,28 @@ export function clientWord(kind: TeamKind, o: { plural?: boolean; capital?: bool
 export const PRACTICE_KIND_KEY = 'fourpl.practiceKind';
 /** The team kind the screens follow: the team's own in the live workspace, the practice switch in the sandbox. */
 export const effectiveKind = (workspace: 'live' | 'sandbox', team: TeamKind | undefined, practice: TeamKind): TeamKind => (workspace === 'live' ? (team ?? '4pl') : practice);
+
+/**
+ * What a screen passes to `buildRows` (metrics.ts) as the revenue of a shipment: the client billing figure in a 4PL
+ * team, nothing in a shipper team, so revenue, gross margin and the margin rate read as "no data" on every screen that
+ * builds rows, and the one definition of each in metrics.ts is untouched.
+ */
+export function revenueOfFor<S>(kind: TeamKind, billRow: (s: S) => { revenueInr: number | null }): (s: S) => number | null {
+  return kind === 'shipper' ? () => null : (s) => billRow(s).revenueInr;
+}
+
+type LessonLike = { steps: { do?: unknown; hint?: unknown; show?: { route?: string; click?: string[]; target?: unknown } }[] };
+/** Whether an Academy lesson suits this kind of team: no step goes to, clicks or names a hidden screen or tab. */
+export function lessonShown(kind: TeamKind, lesson: LessonLike): boolean {
+  if (kind !== 'shipper') return true;
+  return lesson.steps.every((st) => {
+    if (st.show?.route && !shown(kind, st.show.route)) return false;
+    const words = [st.do, st.hint, st.show?.target, ...(st.show?.click ?? [])].filter((x): x is string => typeof x === 'string');
+    return !words.some((w) => SHIPPER_HIDDEN_LABELS.test(w));
+  });
+}
+/** The Academy tracks for this kind of team: lessons that need a hidden screen are left out, and so is a track left empty. */
+export function tracksFor<T extends { lessons: L[] }, L extends LessonLike>(kind: TeamKind, tracks: T[]): T[] {
+  if (kind !== 'shipper') return tracks;
+  return tracks.map((t) => ({ ...t, lessons: t.lessons.filter((l) => lessonShown(kind, l)) })).filter((t) => t.lessons.length > 0);
+}

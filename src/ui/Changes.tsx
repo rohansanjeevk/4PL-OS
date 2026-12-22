@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { revenueOfFor } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import type { Filter } from '@/kernel/analytics';
 import type { ShipmentState } from '@/kernel/types';
@@ -23,7 +24,7 @@ export function ChangesView({ f, ships, onExplain }: { f: Filter; ships: Map<str
   const ui = useUi();
   const [open, setOpen] = useState<string | null>(null);
   const now = k.now;
-  const revenueOf = useMemo(() => (s: ShipmentState) => k.billRow(s).revenueInr, [k.billRow]);
+  const revenueOf = useMemo(() => revenueOfFor<ShipmentState>(k.teamKind, k.billRow), [k.teamKind, k.billRow]);
   const rows = useMemo(() => buildRows({ ...f, from: now - (WEEK_D + BASE_D) * D, to: now }, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf), [f, now, ships, k.exceptions, k.contractFor, k.orders, k.loads, revenueOf]);
   const found = useMemo(() => scan(rows, now, { internal: true }), [rows, now]);
   const h = headline(found);

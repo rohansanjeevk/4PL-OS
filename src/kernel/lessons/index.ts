@@ -14,6 +14,7 @@ import { withNewLessons } from './newfeatures';
 import { PATHS_TRACK } from './paths';
 import { IBP_CYCLE_TRACK } from './ibpcycle';
 import { CAPA_TRACK } from './capa';
+import { SHIPPER_TRACK } from './shipper';
 
 // the lessons on features merged since 20 December (#699) are added to these tracks by `withNewLessons`
 export const TRACKS: Track[] = withNewLessons([
@@ -28,4 +29,5 @@ export const TRACKS: Track[] = withNewLessons([
   PATHS_TRACK, // choosing a path (#729)
   IBP_CYCLE_TRACK,
   CAPA_TRACK,
+  SHIPPER_TRACK, // practising as a shipper (#494)
 ]);

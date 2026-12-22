@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { measureShown } from '@/kernel/teamkind';
+import { measureShown, revenueOfFor } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, LOC, PARTY } from '@/kernel/ref';
 import type { Filter } from '@/kernel/analytics';
@@ -65,7 +65,7 @@ const tone = (c: Change) => (c.verdict === 'better' ? 'text-ok' : c.verdict === 
 /** Group any measure by any dimension, compare two periods, and open the shipments behind any number. */
 export function Explore({ f, ships }: { f: Filter; ships: Map<string, ShipmentState> }) {
   const k = useKernel();
-  const revenueOf = useMemo(() => (s: ShipmentState) => k.billRow(s).revenueInr, [k.billRow]);
+  const revenueOf = useMemo(() => revenueOfFor<ShipmentState>(k.teamKind, k.billRow), [k.teamKind, k.billRow]);
   const recoveredOf = useMemo(() => (s: ShipmentState) => k.billRow(s).recoveredInr ?? 0, [k.billRow]);
   const ui = useUi();
   const [dimId, setDimId] = useState('lane');

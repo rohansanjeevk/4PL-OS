@@ -6,6 +6,7 @@ import { LIVE_WORLD, World } from './world';
 import { CUSTOMS_KEEP, DISCHARGE_KEEP, EXPRESS_CUT, type Mitigation } from './mitigate';
 import { laneById, legMilestones } from './lanes';
 import { km, PROFILES } from './samplelanes';
+import type { ShipperPlanning } from './practiceshipper';
 
 /** The simulator's lanes: sample data. Everything else reads lanes from the lane book (kernel/lanes.ts). */
 export { PROFILES };
@@ -24,14 +25,17 @@ function pick<T>(r: () => number, arr: T[]): T {
 const digits = (r: () => number, n: number) => Array.from({ length: n }, () => Math.floor(r() * 10)).join('');
 const letters = (r: () => number, n: number) => Array.from({ length: n }, () => String.fromCharCode(65 + Math.floor(r() * 26))).join('');
 
-export function makePlan(index: number, batchSeed: number, now: number, historyDays = 0, startAt?: number): { id: string; plan: ShipmentPlan; createdAt: number } {
+/** `shipper` (practiceshipper.ts, sandbox only): plan for the practice shipper, its plants as the client and only its
+ *  own carriers. It draws the same random numbers, so the lanes and times are the ones a 4PL plan would get. */
+export function makePlan(index: number, batchSeed: number, now: number, historyDays = 0, startAt?: number, shipper?: ShipperPlanning): { id: string; plan: ShipmentPlan; createdAt: number } {
   const seed = (batchSeed * 7919 + index * 104729) >>> 0;
   const r = rng(seed);
   // weighted profile
   const total = PROFILES.reduce((a, p) => a + p.weight, 0);
   let x = r() * total;
   const prof = PROFILES.find((p) => (x -= p.weight) < 0) ?? PROFILES[0];
-  const clientId = pick(r, prof.shippers);
+  const sampleClient = pick(r, prof.shippers);
+  const clientId = shipper ? shipper.clientFor(prof.id, seed) : sampleClient;
 
   // durations to place start so most shipments are mid-flight now
   const dry: number[] = [];
@@ -53,7 +57,9 @@ export function makePlan(index: number, batchSeed: number, now: number, historyD
   let t = start;
   prof.legs.forEach((tpl, i) => {
     const isLast = i === prof.legs.length - 1;
-    const party = pick(r, PARTIES.filter((p) => p.kind === tpl.mode && (tpl.mode !== 'road' || (LOC[tpl.from].country === 'IN' ? ['DLV', 'TCI', 'VRL'].includes(p.id) : LOC[tpl.from].country === 'US' ? p.id === 'USR' : p.id === 'EUR'))));
+    const able = PARTIES.filter((p) => p.kind === tpl.mode && (tpl.mode !== 'road' || (LOC[tpl.from].country === 'IN' ? ['DLV', 'TCI', 'VRL'].includes(p.id) : LOC[tpl.from].country === 'US' ? p.id === 'USR' : p.id === 'EUR')));
+    const own = shipper ? able.filter((p) => shipper.parties.includes(p.id)) : able;
+    const party = pick(r, own.length ? own : able);
     const { ms, end } = legMilestones(tpl, t, isLast);
     const details: LegPlan['details'] = {};
     if (tpl.mode === 'ocean') {
