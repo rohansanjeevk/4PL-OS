@@ -122,5 +122,32 @@ ok('the command folds in, deletes and says so', out.includes('Folded in 1 change
 const out2 = execFileSync('node', [join(repo, 'scripts/collect-changes.mjs'), '--root', root2], { encoding: 'utf8' });
 ok('with no fragments it says so', out2.includes('No fragments to collect.'), out2);
 
+// options that do not run it: help, and anything unknown (it deletes files, so a guess must be harmless)
+const root3 = copy();
+put(root3, 'docs/changes/921-kept.md', '## Kept (#921)\n\nD.\n');
+const cli = (...a: string[]) => {
+  try {
+    return { code: 0, text: execFileSync('node', [join(repo, 'scripts/collect-changes.mjs'), ...a], { encoding: 'utf8', stdio: 'pipe' }) };
+  } catch (e) {
+    const x = e as { status: number; stderr: string };
+    return { code: x.status, text: x.stderr };
+  }
+};
+const help = cli('--root', root3, '--help');
+ok('--help prints the usage and changes nothing', help.code === 0 && help.text.includes('Usage:') && fragments(root3).length === 1, help.text);
+const odd = cli('--root', root3, '--dryrun');
+ok('an unknown option is refused and changes nothing', odd.code === 1 && odd.text.includes('unknown option --dryrun') && fragments(root3).length === 1, odd.text);
+const bare = cli('--root');
+ok('--root without a folder is refused', bare.code === 1 && bare.text.includes('--root needs a folder'), bare.text);
+
+// the notes in the repo as they stand: a badly formatted one fails its own pull request, not the next publish
+let notesOk = '';
+try {
+  collectChanges({ root: repo, dryRun: true });
+} catch (e) {
+  notesOk = e instanceof Error ? e.message : String(e);
+}
+ok('every note file in docs/changes and docs/status.d can be collected', notesOk === '', notesOk);
+
 for (const d of made) rmSync(d, { recursive: true, force: true });
 done();
