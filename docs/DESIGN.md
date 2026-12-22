@@ -6,7 +6,7 @@ Chart colours and rules are in `docs/ARCHITECTURE.md`.
 
 ## Type
 
-Six steps, size and line height together. Weight carries emphasis: 400 for text, 500 for controls and table heads,
+Seven steps, size and line height together. Weight carries emphasis: 400 for text, 500 for controls and table heads,
 600 for headings and figures.
 
 | Class | Size | For |
@@ -17,6 +17,7 @@ Six steps, size and line height together. Weight carries emphasis: 400 for text,
 | `text-section` | 15 px | a section's heading |
 | `text-page` | 20 px | the page's one headline |
 | `text-figure` | 24 px | a headline figure |
+| `text-display` | 32 px | the welcome's headline, nowhere else |
 
 Form fields on a phone stay at `text-[16px] sm:text-body`: below 16 px iOS zooms the page when a field is tapped.
 
@@ -59,6 +60,9 @@ what arrives can be clicked from its first frame, and nothing plays on the way o
   `pathLength={1}` and `strokeDasharray="1"`, once.
 - Dialogs, menus and controls get theirs without a class: `role="dialog"` with `useDialog` grows from the control that
   opened it, `role="menu"` hangs from its button, and every button answers a press.
+- `animate-grow` draws a straight rule out from its start; the welcome uses it once.
+- `Waiting` is the one sign for a wait, with words. For a whole screen, `Loading` takes the `shape` of what is coming
+  (`list`, `figures`, `cards`, `map`) and draws its outline around it after 150 ms.
 - `Figure` counts to a new value when the data changes, never when a screen opens. `Stat` uses it already.
 - `shadow-lift` is for a card under the pointer; it goes back to `shadow-rest`.
 - With reduced motion set, `index.css` turns every CSS animation and transition off, so an element's resting style must be
