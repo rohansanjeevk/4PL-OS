@@ -56,6 +56,7 @@ import { InboxBell } from "./InboxBell";
 import { requestPlan } from "@/kernel/inbox";
 import { isBreached } from "@/kernel/rules";
 import { shown, type TeamKind } from "@/kernel/teamkind";
+import { practiceShipperNote } from "@/kernel/practiceshipper";
 import { groupedCount } from "@/kernel/excgroups";
 
 export type Route =
@@ -572,7 +573,7 @@ export function Shell() {
 
           {k.workspace === "sandbox" && k.teamKind === "shipper" && (
             <div className="border-b border-line bg-panel px-4 py-1 text-[12px] text-amber" data-testid="practice-shipper">
-              Practising as a shipper on simulated data: the sample clients stand for your business units, and 4PL screens such as client billing, margin, quotes and client updates are hidden.
+              {practiceShipperNote}
             </div>
           )}
           <div className="flex min-h-0 flex-1">

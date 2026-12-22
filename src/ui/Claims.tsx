@@ -218,7 +218,7 @@ function ClaimPanel({ c, onShip, onClosed }: { c: ClaimState; onClosed: () => vo
               Withdraw
             </Btn>
           </div>
-          <p className="text-[11.5px] text-muted">Contacting the carrier happens outside the OS; these record that it was done. A recovered amount counts towards the shipment's gross margin.</p>
+          <p className="text-[11.5px] text-muted">Contacting the carrier happens outside the OS; these record that it was done. {k.teamKind === 'shipper' ? 'A recovered amount is money back from the carrier on this shipment.' : "A recovered amount counts towards the shipment's gross margin."}</p>
         </div>
       )}
       {done && (

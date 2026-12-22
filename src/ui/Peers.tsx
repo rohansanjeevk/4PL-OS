@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { measureShown, revenueOfFor } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import type { Filter } from '@/kernel/analytics';
 import type { ShipmentState } from '@/kernel/types';
@@ -23,7 +24,7 @@ const groupName = (r: Ranking) => (r.kind === 'carrierLane' ? `Carriers on ${lan
 /** Analytics → Peers (#207): each lane, carrier and client ranked among like-for-like peers, with a range. */
 export function PeersView({ f, ships }: { f: Filter; ships: Map<string, ShipmentState> }) {
   const k = useKernel();
-  const revenueOf = useMemo(() => (s: ShipmentState) => k.billRow(s).revenueInr, [k.billRow]);
+  const revenueOf = useMemo(() => revenueOfFor<ShipmentState>(k.teamKind, k.billRow), [k.teamKind, k.billRow]);
   const rows = useMemo(() => buildRows(f, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf), [f, ships, k.exceptions, k.contractFor, k.orders, k.loads, revenueOf]);
   const [measure, setMeasure] = useState('onTime');
   const [kind, setKind] = useState<PeerKind>('carrier');
@@ -49,7 +50,7 @@ export function PeersView({ f, ships }: { f: Filter; ships: Map<string, Shipment
       <p className="mt-1 max-w-[980px] text-muted">Where each lane, carrier and client stands against like-for-like peers: 100 is the best of its group and 0 the worst. The bar shows the range the percentile could fall in; few shipments give a wide one.</p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <select className={input} value={measure} onChange={(e) => setMeasure(e.target.value)} aria-label="Measure">
-          {RANKABLE.map((id) => (
+          {RANKABLE.filter((id) => measureShown(k.teamKind, id)).map((id) => (
             <option key={id} value={id}>
               {MEASURE[id].name}
               {MEASURE[id].internal ? ' (internal)' : MEASURE[id].estimate ? ' (an estimate)' : ''}
