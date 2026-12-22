@@ -53,7 +53,9 @@ test('plan in money: the plan priced, a practice budget, volume, mix and rate, a
   await expect(page.getByTestId('money-scenario')).toContainText('Against the consensus: margin');
   await expect(page.getByTestId('money-total')).toContainText('Volume +10%');
   // A saved monthly cycle scenario carries its client and assumption into the money plan.
-  await page.getByRole('button', { name: 'IBP monthly cycle', exact: true }).click();
+  const cycleTab = page.locator('main').getByRole('button', { name: 'IBP monthly cycle', exact: true });
+  if (!(await cycleTab.isVisible())) await page.locator('main').getByRole('button', { name: /^More \(/ }).click();
+  await cycleTab.click();
   const cyclePanel = page.getByRole('region', { name: 'IBP monthly cycle' });
   await cyclePanel.getByText('Open a cycle', { exact: true }).click();
   await cyclePanel.getByLabel('Month', { exact: true }).fill(cycle);
