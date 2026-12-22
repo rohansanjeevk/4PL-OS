@@ -5,7 +5,7 @@ import type { ShipmentState } from '@/kernel/types';
 import { buildRows } from '@/kernel/metrics';
 import { run, SqlError, type Result } from '@/kernel/sqlmini';
 import { buildTables, projectQueries, resultView, visibleTables, type SavedQuery } from '@/kernel/sqltables';
-import { Btn, cx } from './bits';
+import { Btn, cx, PageHead } from './bits';
 import { DUCK_MAX_FILE, openDuck, tableNameFor, type Duck, type DuckFile } from '@/kernel/duck';
 
 type Engine = 'small' | 'duck';
@@ -152,14 +152,20 @@ export function WorkbenchView() {
   const spec = res?.r ? resultView(res.r, current?.name ?? 'Result') : null;
   const canChart = spec && spec.kind !== 'table';
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="Workbench">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-[14px] font-semibold">Workbench</h2>
-        {k.workspace === 'sandbox' && <span className="text-[12px] text-amber">Practice data: the shipments are simulated.</span>}
-        {k.role === 'viewer' && <span className="text-[12px] text-muted">As a viewer you see no cost, revenue, margin or invoice amounts.</span>}
-        {k.teamKind === 'shipper' && k.role !== 'viewer' && <span className="text-[12px] text-muted">A shipper team has no revenue or margin columns.</span>}
-      </div>
-      <div className="mt-2 flex flex-wrap items-center gap-2" aria-label="Engine">
+    <div className="scroll-y h-full text-body" aria-label="Workbench">
+      <PageHead
+        title="Workbench"
+        sub={
+          <>
+            <div className="max-w-[90ch]">Ask the data your own questions in SQL. It is read-only: nothing here can change the data.</div>
+            {k.role === 'viewer' && <div className="text-small">As a viewer you see no cost, revenue, margin or invoice amounts.</div>}
+            {k.teamKind === 'shipper' && k.role !== 'viewer' && <div className="text-small">A shipper team has no revenue or margin columns.</div>}
+            {k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: the shipments are simulated.</div>}
+          </>
+        }
+      />
+      <div className="px-5 py-4">
+      <div className="flex flex-wrap items-center gap-2" aria-label="Engine">
         <span className="text-muted">Engine</span>
         {(
           [
@@ -326,6 +332,7 @@ export function WorkbenchView() {
             ))}
           </div>
         </aside>
+      </div>
       </div>
     </div>
   );

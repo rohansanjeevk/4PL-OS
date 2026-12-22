@@ -85,6 +85,7 @@ import { sources } from '@/kernel/sources';
 import { DEFAULT_PATH_SETTINGS, PATH_ASSUMPTIONS, clientPathway, pathway } from '@/kernel/carbonpath';
 
 function EmissionsView({ em, extra }: { em: Emissions; extra?: React.ReactNode }) {
+  const k = useKernel();
   if (!em.shipments) return <div className="scroll-y h-full"><CarbonFactors /><Empty title="No deliveries in this period">Emissions are counted for shipments delivered in the selected range. Widen the range, or backfill history in Sim &amp; data.</Empty></div>;
   const air = em.byMode.find((m) => m.mode === 'air');
   const Bars = ({ rows, unit }: { rows: { label: string; value: number; note?: string }[]; unit: string }) => {
@@ -108,6 +109,7 @@ function EmissionsView({ em, extra }: { em: Emissions; extra?: React.ReactNode }
   };
   return (
     <div className="scroll-y h-full">
+      <PageHead title={`About ${fmtKg(em.kg)} CO2e from delivered freight`} sub={<>An estimate, well-to-wheel, for shipments delivered in the dates above.{k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: the shipments are simulated.</div>}</>} />
       <CarbonFactors />
       <div className="stat-row border-b border-line bg-panel">
         <Tile label="Estimated emissions, delivered freight" value={`${fmtKg(em.kg)} CO2e`} sub={`${em.shipments} shipments, well-to-wheel`} />

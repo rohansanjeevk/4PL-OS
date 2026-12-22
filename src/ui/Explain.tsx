@@ -5,7 +5,7 @@ import type { Filter } from '@/kernel/analytics';
 import { DIMENSION, DIMENSIONS, MEASURE, MEASURES, VERDICT_TEXT, buildRows, previous } from '@/kernel/metrics';
 import { clearest, explain, sentence, stageStats, type Driver, type Explanation } from '@/kernel/explain';
 import type { ShipmentState } from '@/kernel/types';
-import { Btn, Empty, cx } from './bits';
+import { Btn, cx, Empty, PageHead } from './bits';
 import { day } from './format';
 import { Def, fmtDelta } from './Explore';
 
@@ -54,37 +54,40 @@ export function Explain({ f, ships, measureId, setMeasureId }: { f: Filter; ship
 
   return (
     <div className="h-full overflow-y-auto">
-      <section className="border-b border-line px-5 py-4">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <h2 className="text-[15px] font-semibold">Why did it move?</h2>
-          <select className={sel} value={m.id} onChange={(ev) => (setMeasureId(ev.target.value), setAnyway(false))} aria-label="Figure to explain">
-            {MEASURES.filter((x) => measureShown(k.teamKind, x.id)).map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.name}
+      <PageHead
+        title="Why did it move?"
+        sub={
+          <>
+            {day(f.from)} to {day(f.to)} ({rows.length} delivered) against the {days} days before ({before.length} delivered)
+            {k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: the shipments are simulated.</div>}
+          </>
+        }
+      >
+        <select className={sel} value={m.id} onChange={(ev) => (setMeasureId(ev.target.value), setAnyway(false))} aria-label="Figure to explain">
+          {MEASURES.filter((x) => measureShown(k.teamKind, x.id)).map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.name}
+            </option>
+          ))}
+        </select>
+        <label className="flex items-center gap-1.5 text-[12.5px]">
+          <span className="text-muted">split by</span>
+          <select className={sel} value={dimId} onChange={(ev) => setDimId(ev.target.value)} aria-label="Split by">
+            <option value="auto">the clearest grouping</option>
+            {DIMENSIONS.filter((d) => !d.ordered).map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name.toLowerCase()}
               </option>
             ))}
           </select>
-          <label className="flex items-center gap-1.5 text-[12.5px]">
-            <span className="text-muted">split by</span>
-            <select className={sel} value={dimId} onChange={(ev) => setDimId(ev.target.value)} aria-label="Split by">
-              <option value="auto">the clearest grouping</option>
-              {DIMENSIONS.filter((d) => !d.ordered).map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name.toLowerCase()}
-                </option>
-              ))}
-            </select>
-          </label>
-          <span className="text-[12px] text-muted">
-            {day(f.from)} to {day(f.to)} ({rows.length} delivered) against the {days} days before ({before.length} delivered)
-          </span>
-        </div>
-
+        </label>
+      </PageHead>
+      <section className="border-b border-line px-5 py-4">
         {!before.length || !e ? (
-          <p className="mt-3 max-w-[90ch] text-[13px] text-muted">There is nothing in the period before to compare with{before.length ? ', or this figure could not be worked out for one of the two periods' : ''}. Choose a shorter range so the period before it has deliveries.</p>
+          <p className="max-w-[90ch] text-[13px] text-muted">There is nothing in the period before to compare with{before.length ? ', or this figure could not be worked out for one of the two periods' : ''}. Choose a shorter range so the period before it has deliveries.</p>
         ) : (
           <>
-            <p className="mt-3 max-w-[110ch] text-[14px] leading-[1.5]">{noise && !anyway ? `${m.name}: ${m.format(e.before)} before, ${m.format(e.now)} now.` : sentence(e)}</p>
+            <p className="max-w-[110ch] text-[14px] leading-[1.5]">{noise && !anyway ? `${m.name}: ${m.format(e.before)} before, ${m.format(e.now)} now.` : sentence(e)}</p>
             {e.verdict.verdict !== 'untested' && (
               <p className={cx('mt-1.5 max-w-[110ch] rounded-[4px] px-3 py-2 text-[12.5px]', noise ? 'bg-amberbg text-amber' : 'bg-raise')}>
                 {noise ? (
@@ -116,7 +119,7 @@ export function Explain({ f, ships, measureId, setMeasureId }: { f: Filter; ship
 
       <section className="px-5 py-4">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <h2 className="text-[15px] font-semibold">Where the hours go</h2>
+          <h2 className="text-section font-semibold">Where the hours go</h2>
           <select className={sel} value={laneKey} onChange={(ev) => setLane(ev.target.value)} aria-label="Lane">
             {lanes.map(([key, n]) => (
               <option key={key} value={key}>

@@ -14,7 +14,7 @@ import {
   handoverPack, practiceClientLife, projectClientLife, qbrPack, reviewErrors, stageMoveErrors,
   type ClientStage, type GoLiveItem, type ReviewKind,
 } from '@/kernel/clientlife';
-import { Btn, cx, Intro } from './bits';
+import { Btn, cx, Intro, PageHead } from './bits';
 import { useMarket } from './MarketBeside';
 import { saveFile } from './savefile';
 
@@ -181,11 +181,19 @@ export function ClientLife() {
   const pending = views.flatMap((v) => v.changes.filter((c) => c.status === 'proposed').map((c) => ({ v, c })));
 
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]">
-      <h2 className="text-[15px] font-semibold">Client lifecycle</h2>
-      <Intro className="mt-1 max-w-[95ch] text-muted" more={<>Each client moves solution design → proposal and tender → contract → implementation (go-live checklist, data and connectors, hypercare with daily KPIs) → run → quarterly business reviews → renewal or exit. Steering, operational and QBR cadences flag overdue governance; change requests carry impact and approval; improvement commitments are tracked to delivery; health names its drivers.</>}>
-        Each client from solution design to renewal or exit, with what is due next. {k.workspace === 'sandbox' && ' You are in the sandbox: practice data only.'}
-      </Intro>
+    <div className="scroll-y h-full text-body">
+      <PageHead
+        title="Client lifecycle"
+        sub={
+          <>
+            <Intro className="" more={<>Each client moves solution design → proposal and tender → contract → implementation (go-live checklist, data and connectors, hypercare with daily KPIs) → run → quarterly business reviews → renewal or exit. Steering, operational and QBR cadences flag overdue governance; change requests carry impact and approval; improvement commitments are tracked to delivery; health names its drivers.</>}>
+              Each client from solution design to renewal or exit, with what is due next.
+            </Intro>
+            {k.workspace === 'sandbox' && <div className="text-small text-amber">You are in the sandbox: practice data only.</div>}
+          </>
+        }
+      />
+      <div className="px-5 py-4">
       {msg && <p role="status" className="mt-2 rounded-[4px] border border-line bg-raise px-2 py-1.5">{msg}</p>}
       {k.canSimulate && (
         <div className="mt-2">
@@ -197,7 +205,7 @@ export function ClientLife() {
 
       <div className="mt-3 grid gap-2 md:grid-cols-3">
         <section className="rounded-[4px] border border-line bg-raise p-3" aria-label="Overdue governance">
-          <h3 className="font-semibold">Overdue governance ({overdue.length})</h3>
+          <h2 className="text-section font-semibold">Overdue governance ({overdue.length})</h2>
           {overdue.length === 0 ? <p className="mt-1 text-muted">No review is overdue.</p> : (
             <ul className="mt-1 space-y-1">
               {overdue.slice(0, 8).map(({ v, d }) => (
@@ -210,7 +218,7 @@ export function ClientLife() {
           )}
         </section>
         <section className="rounded-[4px] border border-line bg-raise p-3" aria-label="Changes waiting">
-          <h3 className="font-semibold">Change requests waiting ({pending.length})</h3>
+          <h2 className="text-section font-semibold">Change requests waiting ({pending.length})</h2>
           {pending.length === 0 ? <p className="mt-1 text-muted">None waiting for a decision.</p> : (
             <ul className="mt-1 space-y-1">
               {pending.slice(0, 8).map(({ v, c }) => (
@@ -223,7 +231,7 @@ export function ClientLife() {
           )}
         </section>
         <section className="rounded-[4px] border border-line bg-raise p-3" aria-label="Clients by health">
-          <h3 className="font-semibold">Clients by health</h3>
+          <h2 className="text-section font-semibold">Clients by health</h2>
           <ul className="mt-1 space-y-1">
             {views.map((v) => (
               <li key={v.clientId}>
@@ -238,7 +246,7 @@ export function ClientLife() {
       </div>
 
       <section className="mt-3 rounded-[4px] border border-line bg-raise p-3" aria-label={`${chosen.name} lifecycle`}>
-        <h3 className="font-semibold">{chosen.name}: {STAGE_LABEL[chosen.stage]}{chosen.daysInStage != null ? ` for ${chosen.daysInStage} days` : ''} · health {chosen.health.score} of 100</h3>
+        <h2 className="text-section font-semibold">{chosen.name}: {STAGE_LABEL[chosen.stage]}{chosen.daysInStage != null ? ` for ${chosen.daysInStage} days` : ''} · health {chosen.health.score} of 100</h2>
         <ol className="mt-2 flex flex-wrap gap-1" aria-label="Lifecycle stages">
           {CLIENT_STAGES.map((s) => (
             <li key={s} className={cx('rounded-[4px] border px-2 py-1', s === chosen.stage ? 'border-ink font-semibold' : 'border-line text-muted')}>
@@ -285,7 +293,7 @@ export function ClientLife() {
 
         <div className="mt-4 grid gap-3 lg:grid-cols-2">
           <div>
-            <h4 className="font-semibold">Governance</h4>
+            <h3 className="font-semibold">Governance</h3>
             {chosen.due.length === 0
               ? <p className="mt-1 text-muted">Cadences start at hypercare: daily KPI reviews, then operational monthly, steering and QBR quarterly in run.</p>
               : <ul className="mt-1 space-y-1">{chosen.due.map((d) => (
@@ -323,7 +331,7 @@ export function ClientLife() {
           </div>
 
           <div>
-            <h4 className="font-semibold">Change requests</h4>
+            <h3 className="font-semibold">Change requests</h3>
             {chosen.changes.length === 0 ? <p className="mt-1 text-muted">None yet.</p> : (
               <ul className="mt-1 space-y-2">
                 {chosen.changes.map((c) => (
@@ -348,7 +356,7 @@ export function ClientLife() {
               <Btn kind="line" disabled={!canWrite}>Propose change</Btn>
             </form>
 
-            <h4 className="mt-4 font-semibold">Continuous-improvement commitments</h4>
+            <h3 className="mt-4 font-semibold">Continuous-improvement commitments</h3>
             {chosen.commitments.length === 0 ? <p className="mt-1 text-muted">None committed.</p> : (
               <ul className="mt-1 space-y-1">
                 {chosen.commitments.map((c) => (
@@ -374,6 +382,7 @@ export function ClientLife() {
           </div>
         </div>
       </section>
+      </div>
     </div>
   );
 }

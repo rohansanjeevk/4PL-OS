@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useEvolution, type ViewSpec } from '@/kernel/evolution';
 import { lift, BASE_MARGIN, MAX_FINAL_CHECKS, type ModuleDef, type ModuleKind, provenReal, type ModuleState } from '@/kernel/evolve';
-import { Btn, cx } from './bits';
+import { Btn, cx, PageHead } from './bits';
 import { EvoImpact } from './EvoImpact';
 import { EvoShadow, LiveChecks } from './EvoShadow';
 import { EvoOverview } from './EvoOverview';
@@ -674,11 +674,8 @@ export function GeneratedViews() {
   };
   return (
     <div className="scroll-y h-full">
-      <div className="space-y-3 border-b border-line p-4">
-        <div>
-          <h3 className="text-[13px] font-semibold">Ask for a view the OS doesn’t have</h3>
-          <p className="text-[12px] text-muted">Claude writes the code for a new chart or table, it runs sandboxed on live data, and you pin it if it’s useful. Pinned views re-run on fresh data every time.</p>
-        </div>
+      <PageHead title="Ask for a view the OS doesn’t have" sub="Claude writes the code for a new chart or table, it runs sandboxed on live data, and you pin it if it’s useful. Pinned views re-run on fresh data every time." />
+      <div className="space-y-3 border-b border-line px-5 py-4">
         <form
           className="flex gap-2"
           onSubmit={(e) => {
