@@ -2,6 +2,9 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Claude's damage suggestion on driver photos (#187, part 2a)
+
+Under each photo the driver sent, "Ask Claude for a suggestion" sends the photo to Claude (the proxy in the standalone app) and records the answer as `DAMAGE_SUGGESTED`: likely damage or not, a confidence and a short reason, shown as an AI suggestion that is not a decision. It pre-fills the note; only a person's "Damage seen" or "No damage" decides, and only that raises the damage exception. Without Claude there is no suggestion, and the screen says rules cannot see a photo. Tests: `tests/logic/damagesuggesttest.ts`. Pickup photos are #827 (they need a migration).
 ## Shipper teams, part 2: the practice shipper (#494)
 
 Practising as a shipper in the sandbox now simulates a practice shipper, Halden Pumps and Motors (fictional): its Pune, Sriperumbudur and Manesar plants are the business units, it books only its own carriers, and its references start HAL-. Gated like every sample generator: only where the workspace can simulate. Revenue, gross margin and the margin rate read as no data on every analytics view a shipper team opens (rows built through one helper), and Peers, Targets, Explain, Digests and the Workbench columns leave them out. The Academy gains a "Practising as a shipper" track, and a shipper team no longer gets lessons on screens it does not have. Tests: `shipperpracticetest`, `shipperpractice.spec`.
@@ -9,15 +12,6 @@ Practising as a shipper in the sandbox now simulates a practice shipper, Halden 
 ## Offline AI bench and notice tier (#413, part)
 
 The offline bench runs selected synthetic golden cases through the real AI helpers with a stand-in and checks a rule-written practice briefing. Its grader checks nested JSON values for client financial terms and unsupported numbers. Client-notice rewrites request the existing quick tier; live-model evaluation remains for the code session.
-
-## Evolution: a test that cannot be read off its timing (#838)
-
-Evolution's arrival test took its snapshot halfway to the actual delivery, so the planned hours left gave the answer away: one line of arithmetic scored 0.05 h of error against the built-in predictor's 15.21 h (90-day simulated world, 900 held-out deliveries). Such a version would have passed every check and been wrong on live freight.
-
-- Snapshots are now timed from the plan: one arrival question per shipment, between 10% and 95% of the planned journey, and warning questions all before planned delivery, so a warning raised after a shipment was already late no longer counts as a catch. The same formula now scores 130 h against 17 h.
-- The test has a version. Scores, final sets and final checks from the earlier test stay in the history, marked "earlier test". They cannot allow a promotion or teach the strategy rewriter, and a live self-written version has its live check taken again.
-- `tests/logic/evoharnesstest.ts` fails if timing alone can explain the outcome again.
-
 ## Every screen fits its window, from desktop to phone (#807, part 2)
 
 Walked all 110 screens and tabs of the sandbox at six widths (1440 to 390 px), plus dialogs, menus, the live workspace, shipper mode, the dark theme and the link pages' unconnected state, and fixed what ran over:

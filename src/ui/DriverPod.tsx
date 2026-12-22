@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LINK_HOURS, MILESTONE_NOTE, deliveryLegs, driverOf, hoursError, linkBlocked, podCaptures, podUrl, type PodCapture } from '@/kernel/podlink';
 import type { ShipmentState } from '@/kernel/types';
-import { DAMAGE_NOTE_MAX, projectDamage } from '@/kernel/damage';
+import { DAMAGE_NOTE_MAX, projectDamage, projectSuggestions, suggestionText } from '@/kernel/damage';
 import { Btn, cx } from './bits';
 import { abs } from './format';
 
@@ -35,13 +35,30 @@ export function Picture({ path, label }: { path: string; label: string }) {
   );
 }
 
-/** A person's decision on whether the photo shows damage (#187). Confirmed damage raises a damage exception. */
+/** A person's decision on whether the photo shows damage (#187). Confirmed damage raises a damage exception. Claude's
+ *  suggestion, when asked for, only pre-fills the note: the buttons below are the only way a decision is made. */
 function DamageCheck({ s, c }: { s: ShipmentState; c: PodCapture }) {
   const k = useKernel();
   const d = useMemo(() => projectDamage(s.events).get(c.captureId), [s.events, c.captureId]);
+  const g = useMemo(() => projectSuggestions(s.events).get(c.captureId), [s.events, c.captureId]);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [fallback, setFallback] = useState<string | null>(null);
+  const ask = async () => {
+    setBusy(true);
+    setErr(null);
+    setFallback(null);
+    try {
+      const r = await k.suggestDamage(s.id, c.captureId);
+      if (!r.suggestion) setFallback(r.text);
+      else if (r.suggestion.damaged && !note.trim() && r.suggestion.reason) setNote(r.suggestion.reason.slice(0, DAMAGE_NOTE_MAX));
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
   const decide = async (damaged: boolean) => {
     setBusy(true);
     setErr(null);
@@ -59,10 +76,21 @@ function DamageCheck({ s, c }: { s: ShipmentState; c: PodCapture }) {
       <p className={cx(d?.damaged ? 'text-red' : 'text-muted')}>
         {!d ? 'Nobody has looked at this photo for damage yet.' : d.damaged ? `Damage confirmed by ${k.nameOf(d.by)} on ${abs(d.at)}${d.note ? `: ${d.note}` : ''}. A damage exception is open.` : `No damage seen, said ${k.nameOf(d.by)} on ${abs(d.at)}.`}
       </p>
+      {g && (
+        <p className={cx(g.damaged ? 'text-amber' : 'text-muted')} data-testid="damage-suggestion">
+          {suggestionText(g)}. Asked for by {k.nameOf(g.askedBy)} on {abs(g.at)}; a person decides below.
+        </p>
+      )}
+      {fallback && <p className="text-muted" data-testid="damage-suggestion-fallback">{fallback}</p>}
+      {k.canWrite && !g && !d && (
+        <Btn kind="line" disabled={busy} onClick={() => void ask()}>
+          {busy ? 'Asking Claude…' : 'Ask Claude for a suggestion'}
+        </Btn>
+      )}
       {k.canWrite && (
         <div className="flex flex-wrap items-center gap-2">
           <input aria-label="What the damage is" className={cx(input, 'min-w-0 flex-1')} maxLength={DAMAGE_NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What you see, if anything (optional)" />
-          <Btn kind={d?.damaged ? 'line' : 'solid'} disabled={busy} onClick={() => void decide(true)}>
+          <Btn kind={d?.damaged || (!d && g && !g.damaged) ? 'line' : 'solid'} disabled={busy} onClick={() => void decide(true)}>
             {d?.damaged ? 'Damage, update the note' : 'Damage seen'}
           </Btn>
           <Btn kind="line" disabled={busy || d?.damaged === false} onClick={() => void decide(false)}>
