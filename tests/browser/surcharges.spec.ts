@@ -24,7 +24,7 @@ test('a road rate card takes a fuel clause and extras, and diesel prices are ent
   await expect(road).toContainText(/Toll ₹3,500 per shipment/);
 
   await page.getByRole('button', { name: 'Diesel prices' }).click();
-  await expect(page.getByText(/\d+ rate cards have a fuel clause\./)).toBeVisible();
+  await expect(page.getByText(/\d+ rate cards set their fuel surcharge from these prices/)).toBeVisible();
   // the sample prices: one for this week and each of the past 26
   await expect(page.getByRole('heading', { name: /^Diesel is ₹[\d.]+ a litre this week$/ })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('table', { name: 'Diesel prices by week' })).toContainText('Sample prices (sandbox, made up)');
