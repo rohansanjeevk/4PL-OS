@@ -14,6 +14,9 @@ import { costServeCard, type ProcessCard } from '@/kernel/processhub';
 import { projectTdabc } from '@/kernel/costserve';
 import { contractLifeCard } from '@/kernel/processhub';
 import { contractRegister, projectContractLife } from '@/kernel/contractlife';
+import { clientLifeCard } from '@/kernel/processhub';
+import { CLIENTS } from '@/kernel/ref';
+import { clientLifeViews, projectClientLife } from '@/kernel/clientlife';
 import { day } from './format';
 
 const hrs = (h: number) => (Math.abs(h) >= 48 ? `${(h / 24).toFixed(1)} d` : `${h.toFixed(Math.abs(h) < 10 ? 1 : 0)} h`);
@@ -52,6 +55,12 @@ function ProcessCards() {
   );
   const overdue = register.reduce((n, r) => n + r.obligations.filter((o) => o.state === 'overdue').length, 0);
   const notice = register.filter((r) => r.renewal && r.renewal.state !== 'ok').length;
+  const life = useMemo(
+    () => clientLifeViews({ clientIds: CLIENTS.map((c) => c.id), state: projectClientLife(k.events), contracts: k.clientContracts, now: k.now }),
+    [k.events, k.clientContracts, k.now],
+  );
+  const lifeOverdue = life.reduce((n, v) => n + v.due.filter((d) => d.overdueDays > 0).length, 0);
+  const lifePending = life.reduce((n, v) => n + v.changes.filter((c) => c.status === 'proposed').length, 0);
   const cards: ProcessCard[] = [
     masterDataCard(
       `${waiting} change proposal${waiting === 1 ? '' : 's'} waiting · ${gov.merges.length} duplicate${gov.merges.length === 1 ? '' : 's'} merged · owners named for ${gov.owners.size} of 5 domains`,
@@ -64,6 +73,10 @@ function ProcessCards() {
     contractLifeCard(
       `${register.length} contracts on the register · ${overdue} obligation${overdue === 1 ? '' : 's'} overdue · ${notice} renewal${notice === 1 ? '' : 's'} needing notice or ended`,
       overdue > 0 || notice > 0,
+    ),
+    clientLifeCard(
+      `${life.filter((v) => v.stage === 'run').length} clients in run · ${lifeOverdue} governance review${lifeOverdue === 1 ? '' : 's'} overdue · ${lifePending} change request${lifePending === 1 ? '' : 's'} waiting`,
+      lifeOverdue > 0 || lifePending > 0,
     ),
   ];
   return (
@@ -90,6 +103,9 @@ function ProcessCards() {
                   }
                   if (c.id === 'contract-lifecycle') {
                     try { sessionStorage.setItem('fourpl-analytics-tab', 'contracts'); } catch { /* storage unavailable */ }
+                  }
+                  if (c.id === 'client-lifecycle') {
+                    try { sessionStorage.setItem('fourpl-analytics-tab', 'lifecycle'); } catch { /* storage unavailable */ }
                   }
                   ui.go(c.route as Parameters<typeof ui.go>[0]);
                 }}

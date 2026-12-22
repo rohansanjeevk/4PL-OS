@@ -110,6 +110,8 @@ export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
   'MASTER_CHANGE_DECIDED', // approving or rejecting a master-data change (#727); same follow-up migration
   'TDABC_RATES_SET', // TDABC activity times and rates are admin-set master data (#721); database enforcement is a follow-up migration for the code session
   'CONTRACT_RECORD_SET', // a recorded carrier, warehouse or client contract and its indexation (#722); database enforcement is a follow-up migration for the code session
+  'CLIENT_STAGE_SET', // moving a client through its lifecycle stages (#720); database enforcement is a follow-up migration for the code session
+  'CLIENT_CHANGE_DECIDED', // approving or rejecting a client change request (#720); same follow-up migration
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) || ADMIN_ONLY_AWAITING_DB.has(type) ? 'admin' : 'contributor');
 export const allows = (role: Role, type: string) => RANK[role] >= RANK[roleFor(type)];
