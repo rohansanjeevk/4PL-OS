@@ -14,7 +14,7 @@ import {
   handoverPack, practiceClientLife, projectClientLife, qbrPack, reviewErrors, stageMoveErrors,
   type ClientStage, type GoLiveItem, type ReviewKind,
 } from '@/kernel/clientlife';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro } from './bits';
 import { useMarket } from './MarketBeside';
 import { saveFile } from './savefile';
 
@@ -183,13 +183,9 @@ export function ClientLife() {
   return (
     <div className="scroll-y h-full px-4 py-3 text-[12.5px]">
       <h2 className="text-[15px] font-semibold">Client lifecycle</h2>
-      <p className="mt-1 max-w-[95ch] text-muted">
-        Each client moves solution design → proposal and tender → contract → implementation (go-live checklist,
-        data and connectors, hypercare with daily KPIs) → run → quarterly business reviews → renewal or exit.
-        Steering, operational and QBR cadences flag overdue governance; change requests carry impact and
-        approval; improvement commitments are tracked to delivery; health names its drivers.
-        {k.workspace === 'sandbox' && ' You are in the sandbox: practice data only.'}
-      </p>
+      <Intro className="mt-1 max-w-[95ch] text-muted" more={<>Each client moves solution design → proposal and tender → contract → implementation (go-live checklist, data and connectors, hypercare with daily KPIs) → run → quarterly business reviews → renewal or exit. Steering, operational and QBR cadences flag overdue governance; change requests carry impact and approval; improvement commitments are tracked to delivery; health names its drivers.</>}>
+        Each client from solution design to renewal or exit, with what is due next. {k.workspace === 'sandbox' && ' You are in the sandbox: practice data only.'}
+      </Intro>
       {msg && <p role="status" className="mt-2 rounded-[4px] border border-line bg-raise px-2 py-1.5">{msg}</p>}
       {k.canSimulate && (
         <div className="mt-2">

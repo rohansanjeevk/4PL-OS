@@ -9,7 +9,7 @@ import type { ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
 import { Def } from './Explore';
 import { OpenClaim } from './Claims';
-import { Btn, cx } from './bits';
+import { Btn, Chevron, cx } from './bits';
 import { day } from './format';
 import { TRANSIT_DAYS, lateInboundLines, projectInbound } from '@/kernel/inbound';
 
@@ -122,7 +122,7 @@ function Unconfirmed({ lines, onShip }: { lines: LineView[]; onShip: (id: string
   return (
     <div className="px-5 pb-1.5 text-[12px] text-muted">
       <button className="hover:text-ink hover:underline" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-        {open ? '▾' : '▸'} {lines.length} line{lines.length === 1 ? '' : 's'} on {ships} shipment{ships === 1 ? '' : 's'} more than {UNCONFIRMED_D} days past planned delivery with no word from the carrier: delivery not confirmed, so not counted as short.
+        <Chevron open={open} className="align-[-1px]" /> {lines.length} line{lines.length === 1 ? '' : 's'} on {ships} shipment{ships === 1 ? '' : 's'} more than {UNCONFIRMED_D} days past planned delivery with no word from the carrier: delivery not confirmed, so not counted as short.
       </button>
       {open && (
         <div className="mt-1.5 rounded-[5px] border border-line bg-panel px-3 py-2 text-ink">
@@ -139,7 +139,7 @@ function SiteRow({ s, open, onToggle, onShip }: { s: SiteRisk; open: boolean; on
     <>
       <tr className={cx('cursor-pointer hover:bg-hover', open && 'bg-sel')} onClick={onToggle} aria-expanded={open}>
         <td className={cx(cell, 'pl-5')}>
-          <span className="mr-1.5 text-[11px] text-muted">{open ? '▾' : '▸'}</span>
+          <Chevron open={open} className="mr-1.5 align-[-1px]" />
           <span className="font-medium">{CLIENT[s.clientId]?.short ?? s.clientId}</span> <span className="text-muted">· {place(s.site)}</span>
         </td>
         <td className={cx(cell, 'tnum text-right', s.short > 0 && 'font-medium text-red')}>{s.short || ''}</td>

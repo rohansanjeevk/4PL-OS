@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useKernelActions, useKernelData } from '@/kernel/kernel';
 import { activePath, isPathId, pathById, pathsFor, projectPaths, resolvePaths, splitTabs, type AppId, type PathDef, type PathId, type PathSource, type PathState, type TeamKind } from '@/kernel/paths';
 import { isTourRole, myTourRole, type TourRole } from '@/kernel/tourroles';
-import { cx } from './bits';
+import { Chevron, cx } from './bits';
 
 export interface PathApi {
   kind: TeamKind;
@@ -163,6 +163,7 @@ export const TAB_GROUPS: Partial<Record<AppId, readonly (readonly [string, reado
     ['Stock', ['stock', 'lanecost', 'landed']],
     ['Returns', ['returns', 'brandreturns']],
   ],
+  evolution: [['Evolution', ['overview', 'versions', 'data', 'strategy']]],
 };
 function grouped<T extends string>(app: AppId, tabs: readonly T[]): [string, T[]][] {
   const groups = TAB_GROUPS[app] ?? [];
@@ -231,6 +232,44 @@ export function TabNav<T extends string>({ app, front, more, open, label, onTab,
   );
 }
 
+/** The tabs of an app with eight or fewer (#826): one row in the look of `TabNav`, since these screens need the width
+ *  for a map or a chart, and one drop-down below 768 px. With `tablist` the buttons carry the tab role. */
+export function TabRow<T extends string>({ tabs, more = [], open, onTab, name, note, tablist }: { tabs: readonly (readonly [T, string])[]; more?: readonly T[]; open: T; onTab: (t: T) => void; name: string; note?: string; tablist?: boolean }) {
+  const front = tabs.filter(([t]) => !more.includes(t));
+  const label = (t: T) => tabs.find(([x]) => x === t)?.[1] ?? t;
+  const option = ([t, l]: readonly [T, string]) => (
+    <option key={t} value={t}>
+      {l}
+    </option>
+  );
+  return (
+    <nav aria-label={name} className="shrink-0 border-b border-line bg-panel px-5 py-2">
+      <select value={open} onChange={(e) => onTab(e.target.value as T)} aria-label="Tab" className="h-8 w-full rounded-control border border-line bg-raise px-2 text-[16px] font-medium sm:text-body md:hidden">
+        {front.map(option)}
+        {more.length > 0 && <optgroup label="More">{tabs.filter(([t]) => more.includes(t)).map(option)}</optgroup>}
+      </select>
+      <div className="flex flex-wrap items-center gap-1 max-md:hidden">
+        <div className="contents" role={tablist ? 'tablist' : undefined}>
+          {front.map(([t, l]) => (
+            <button
+              key={t}
+              onClick={() => onTab(t)}
+              role={tablist ? 'tab' : undefined}
+              aria-selected={tablist ? open === t : undefined}
+              aria-current={!tablist && open === t ? 'page' : undefined}
+              className={cx('h-7 whitespace-nowrap rounded-control px-2.5 text-body', open === t ? 'bg-ink text-bg' : 'hover:bg-hover')}
+            >
+              {l}
+            </button>
+          ))}
+        </div>
+        <MoreTabs more={more} label={label} onTab={onTab} />
+        {note && <span className="ml-auto text-small text-muted">{note}</span>}
+      </div>
+    </nav>
+  );
+}
+
 /** The "More" button for tabs the path keeps out of the way. Renders nothing when there are none. */
 export function MoreTabs<T extends string>({ more, label, onTab }: { more: readonly T[]; label: (t: T) => string; onTab: (t: T) => void }) {
   const [open, setOpen] = useState(false);
@@ -256,7 +295,7 @@ export function MoreTabs<T extends string>({ more, label, onTab }: { more: reado
         title="Tabs outside your path"
         className="h-7 whitespace-nowrap rounded-control px-2.5 text-left text-body text-muted hover:bg-hover xl:w-full"
       >
-        More ({more.length}) ▾
+        More ({more.length}) <Chevron open className="align-[-1px]" />
       </button>
       {open && (
         <div role="menu" aria-label="More tabs" className="z-40 rounded-card border border-line bg-raise py-1 max-xl:absolute max-xl:left-0 max-xl:top-8 max-xl:min-w-[200px] max-xl:shadow-float xl:mt-1">
@@ -323,7 +362,7 @@ export function PathSwitch({ onManage }: { onManage: () => void }) {
         title={p.suspended ? 'Every app shows while a tour or lesson is open' : 'Paths show only the apps and tabs a job needs'}
         className="h-7 whitespace-nowrap rounded-[4px] border border-line px-2.5 text-[12.5px] hover:bg-hover"
       >
-        <span className="text-muted max-sm:hidden">Path:</span> <span className="font-medium">{short(p.active)}</span> ▾
+        <span className="text-muted max-sm:hidden">Path:</span> <span className="font-medium">{short(p.active)}</span> <Chevron open className="align-[-1px]" />
       </button>
       {open && (
         <div role="menu" aria-label="Paths" className="scroll-y absolute right-0 top-8 z-50 max-h-[calc(100dvh-60px)] w-[300px] whitespace-normal max-sm:inset-x-2 max-sm:top-full max-sm:max-h-[70dvh] max-sm:w-auto rounded-[5px] border border-line bg-raise py-1 shadow-lg">

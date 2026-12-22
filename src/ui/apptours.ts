@@ -23,7 +23,7 @@ export const APP_TOURS: AppTour[] = [
   {
     id: 'app-tower',
     app: 'tower',
-    screens: ['Overview', 'Ask', 'MeaningSearch', 'Inbox'],
+    screens: ['Overview', 'Ask', 'MeaningSearch', 'Inbox', 'ControlRoom'],
     title: 'Tower',
     blurb: 'The day at a glance, the daily briefing and the search box that also answers questions.',
     lesson: 'fd-find',
@@ -37,6 +37,7 @@ export const APP_TOURS: AppTour[] = [
         route: 'tower',
         target: PALETTE,
       },
+      { title: 'The control room', body: 'For a team screen on the wall: the globe, the counts that matter, radar warnings, decisions waiting and a ticker of open exceptions, worst first, full screen and refreshing as events arrive. Esc returns to the app; the command palette opens it too.', route: 'tower', target: 'Open the control room' },
     ],
   },
   {
@@ -152,7 +153,7 @@ export const APP_TOURS: AppTour[] = [
     blurb: 'Places, carriers and clients; the lanes on a map; partners’ documents; and suppliers beyond the first tier.',
     steps: [
       { title: 'Master data', body: 'Ports, airports, sites, carriers and clients: the reference every booking is checked against. An admin adds to it, or imports it from Excel.', route: 'network', click: ['Master data'], target: 'Master data' },
-      { title: 'Map and lanes map', body: 'Map shows where every open shipment is now, and lists what needs attention first. Lanes map shows every [[lane]] with its volume. Road lanes follow the roads; hover one for its km by class of road. Zoom in and the coast, state lines, main roads and place labels sharpen; where no road network is built, the map says so.', route: 'network', target: 'Lanes map' },
+      { title: 'Map and lanes map', body: 'Map shows where every open shipment is now, and lists what needs attention first. Lanes map shows every [[lane]] with its volume; road lanes follow the roads. Its Live flows switch draws each shipment as a moving trail: replay the last week or play on into expected positions (drawn hollow), tilt into 3D, and watch radar incidents pulse. Hover a trail for the shipment, click to open it.', route: 'network', target: 'Lanes map' },
       { title: 'Partners', body: 'Insurance, licences and certificates with their expiry dates. A carrier whose document has lapsed cannot be sent a [[tender]] until it is renewed.', route: 'network', click: ['Partners'], target: 'Partners' },
       { title: 'Supplier risk', body: 'Who supplies your clients’ suppliers, and which order lines a strike, fire or flood there would put at risk.', route: 'network', click: ['Supplier risk'], target: 'Supplier risk' },
       { title: 'Customs tariff', body: 'The duty rate for each [[HS code]], imported from the government’s schedule with its date. A code is looked up at eight digits, then six, four and the chapter, and the level used is said.', route: 'network', click: ['Master data', 'Customs tariff'], target: 'How duty is worked out', lesson: 'money-tariff' },
@@ -249,8 +250,8 @@ export const APP_TOURS: AppTour[] = [
     title: 'Evolution',
     blurb: 'The OS improves its own arrival estimates and warning rules, safely.',
     steps: [
-      { title: 'Training data', body: 'Claude writes competing versions of the [[ETA]] predictor. They run only in a closed box and are ranked on past deliveries.', route: 'evolution', target: 'Training data' },
-      { title: 'The improvement strategy', body: 'Between rounds Claude rewrites the strategy it follows. Only a version that passes a final check can go live. Before approving one, an admin can see which shipments and warnings it would change.', route: 'evolution', target: 'Improvement strategy v' },
+      { title: 'Training data', body: 'Claude writes competing versions of the [[ETA]] predictor. They run only in a closed box and are ranked on past deliveries.', route: 'evolution', click: ['Test data'], target: 'Training data' },
+      { title: 'The improvement strategy', body: 'Between rounds Claude rewrites the strategy it follows. Only a version that passes a final check can go live. Before approving one, an admin can see which shipments and warnings it would change.', route: 'evolution', click: ['Strategy'], target: 'Improvement strategy v' },
     ],
   },
   {
@@ -263,6 +264,7 @@ export const APP_TOURS: AppTour[] = [
     steps: [
       { title: 'One card per process', body: 'Control tower, order to delivery, freight audit, procure to pay, order to cash, [[IBP]] and more. Each says what it is, the framework it follows and why that one.', route: 'processes', target: 'sel:[data-testid="process-summary"]' },
       { title: 'Stages and where it stands', body: 'The stages as a flow, each with what sits in it now, what is overdue and what waits on a decision. The ringed stage is where it stands. Click a stage to open its screen.', route: 'processes', target: 'sel:[aria-label^="Stages of"]' },
+      { title: 'See it flow', body: 'Opens the process as a live flow: each dot is an item the hub counts, piled where it waits; red dots are overdue, amber ones wait on a decision. Click a stage to open it, or show the same facts as a table.', route: 'processes', target: 'See it flow' },
       { title: 'Learn it, then the certificate', body: 'Each live process has an Academy track of lessons on practice cases. Complete them all and take a dated [[process certificate]]; admins see it in team progress.', route: 'processes', target: 'Learn it (' },
       { title: 'Live and coming', body: 'Planned processes, such as [[S&OE]] and the rest of [[IBP]], show as coming with their issue. They gain status and a track when they are built.', route: 'processes', target: 'Show processes' },
     ],

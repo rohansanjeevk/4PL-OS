@@ -9,7 +9,7 @@ import { LOC, LOCATIONS } from '@/kernel/ref';
 import { allLanes } from '@/kernel/lanes';
 import { weekLabel, weekStart } from '@/kernel/surcharges';
 import { DEFAULT_INPUTS, DEFAULT_TRUCK, INPUT_LABEL, TRUCK_LABEL, TRUCKS, gapToRate, inputErrors, isTruck, shouldCost, tollErrors, type CostLeg, type Estimate, type ShouldCostInputs, type TollEntry, type TruckInputs } from '@/kernel/shouldcost';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro } from './bits';
 import { abs } from './format';
 import { Later, SheetImport } from './screens';
 
@@ -124,9 +124,9 @@ export function ShouldCostTab() {
       <div className="max-w-[900px] space-y-6">
         <div>
           <h2 className="text-[15px] font-semibold">Should-cost a truck trip</h2>
-          <p className="text-muted">
-            What one loaded trip ought to cost from its inputs: fuel, tolls, the driver, maintenance and tyres, the empty return and the transporter’s margin. It is a fair-price check on any lane, shown beside road rate cards and tender bids as an estimate. It is never added to a contracted or measured cost, and it stays inside the team. Diesel uses the same weekly price as the fuel clauses (Diesel prices tab). Nothing is collected from outside: prices and tolls are typed in or imported from a sheet.
-          </p>
+          <Intro className="text-muted" more={<>It is never added to a contracted or measured cost, and it stays inside the team. Diesel uses the same weekly price as the fuel clauses (Diesel prices tab). Nothing is collected from outside: prices and tolls are typed in or imported from a sheet.</>}>
+            What one loaded trip ought to cost from its inputs: fuel, tolls, the driver, maintenance and tyres, the empty return and the transporter’s margin. It is a fair-price check on any lane, shown beside road rate cards and tender bids as an estimate.
+          </Intro>
         </div>
         <TryLane />
         <Inputs admin={admin} />

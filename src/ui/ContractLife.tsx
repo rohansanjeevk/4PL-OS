@@ -7,7 +7,7 @@ import {
   projectContractLife, renewalCalendar,
   type ContractKind, type ContractRecord, type Obligation,
 } from '@/kernel/contractlife';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro } from './bits';
 
 // Contract lifecycle (#722): one register across client, carrier and warehouse contracts, the renewal
 // calendar, obligations on both sides, version history, and missed value flagged from the recovery
@@ -99,13 +99,9 @@ export function ContractLife() {
   return (
     <div className="scroll-y h-full px-4 py-3 text-[12.5px]">
       <h2 className="text-[15px] font-semibold">Contracts</h2>
-      <p className="mt-1 max-w-[95ch] text-muted">
-        One register for client, carrier and warehouse contracts: parties, terms, rates, SLAs, indexation, renewal
-        and notice dates, versions and change history. Obligations on both sides are tracked, and missed value —
-        expired rates still billed, volume tiers not applied, indexation not passed on — is flagged with its
-        evidence, counted once, feeding recovery findings. A flag is not a claim: a person decides what to raise.
-        {k.workspace === 'sandbox' && ' You are in the sandbox: practice data only.'}
-      </p>
+      <Intro className="mt-1 max-w-[95ch] text-muted" more={<>One register for client, carrier and warehouse contracts: parties, terms, rates, SLAs, indexation, renewal and notice dates, versions and change history. Obligations on both sides are tracked, and missed value — expired rates still billed, volume tiers not applied, indexation not passed on — is flagged with its evidence, counted once, feeding recovery findings.</>}>
+        One register for client, carrier and warehouse contracts, with what each side owes and when. A flag is not a claim: a person decides what to raise. {k.workspace === 'sandbox' && ' You are in the sandbox: practice data only.'}
+      </Intro>
       {msg && <p role="status" className="mt-2 rounded-[4px] border border-line bg-raise px-2 py-1.5">{msg}</p>}
       {k.canSimulate && (
         <div className="mt-2">

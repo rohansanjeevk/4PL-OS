@@ -9,7 +9,7 @@ import { DEFAULT_GST, GST_STATES, SAC_LABEL, gstPartyErrors, gstSplit, partyStat
 import { invoiceSheet } from '@/kernel/sheets';
 import { marketHeads, marketNote, marketTaxRows, type InvoiceTax } from '@/kernel/taxmarkets';
 import { useUi } from './Shell';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro } from './bits';
 import { day } from './format';
 import { ExportXlsx } from './xlsx';
 
@@ -474,10 +474,9 @@ function GstSettingsPanel() {
   return (
     <section className="border-b border-line" aria-label="GST settings">
       <h2 className="px-4 pb-1 pt-3 text-[14px] font-semibold">GST settings</h2>
-      <p className="max-w-[110ch] px-4 text-[12px] text-muted">
-        The team’s GSTIN and state decide the split: a client in the same state is charged CGST and SGST, a client in another state IGST, at the rate set for each SAC code. Starting rates are {Object.entries(DEFAULT_GST.sacRates).map(([a, b]) => `${a} at ${b}%`).join(', ')} and {DEFAULT_GST.rcmPct}% under reverse charge. They are defaults, not tax advice: set the rates your tax adviser confirms. A change applies to invoices drafted after it; drafted invoices keep their split. Each client’s GSTIN, state and reverse charge are set in Master data.
-        {g.setBy && ` Last set by ${k.nameOf(g.setBy)} on ${day(g.setAt!)}.`}
-      </p>
+      <Intro className="max-w-[110ch] px-4 text-[12px] text-muted" more={<>A change applies to invoices drafted after it; drafted invoices keep their split. Each client’s GSTIN, state and reverse charge are set in Master data. {g.setBy && ` Last set by ${k.nameOf(g.setBy)} on ${day(g.setAt!)}.`}</>}>
+        The team’s GSTIN and state decide the split: a client in the same state is charged CGST and SGST, a client in another state IGST, at the rate set for each SAC code. Starting rates are {Object.entries(DEFAULT_GST.sacRates).map(([a, b]) => `${a} at ${b}%`).join(', ')} and {DEFAULT_GST.rcmPct}% under reverse charge. They are defaults, not tax advice: set the rates your tax adviser confirms.
+      </Intro>
       <form
         className="flex flex-wrap items-end gap-2 px-4 pb-3 pt-2"
         onSubmit={async (e) => {

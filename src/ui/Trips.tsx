@@ -136,7 +136,7 @@ function TripCard({ t, n, plan, orders, clientId, onApproved }: { t: Trip; n: nu
       {showMap && (
         <div className="px-3 pt-2 print:hidden">
           <Suspense fallback={<div className="text-[12px] text-muted">Loading the map…</div>}>
-            <TripMap stops={[plan.origin, ...t.stops.map((s) => s.destination)]} />
+            <TripMap stops={[plan.origin, ...t.stops.map((s) => s.destination)]} leaveAt={t.leaveAt} arrive={t.stops.map((s) => s.arriveAt)} serviceMin={plan.settings.serviceMin} />
           </Suspense>
         </div>
       )}

@@ -2,6 +2,301 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Shared store: big batches split to fit, and compaction that keeps what others write (#918)
+
+A batch of events too big for one shared-store document (256 KB) used to be refused and lost; the kernel now writes it
+as parts that each fit (`fitDoc` in `kernel/compaction.ts`), the same parts on a repeat. Compaction no longer deletes
+a document that also holds another shipment's events: such a document waits until every shipment in it can be
+archived. It adds to an existing archive document instead of replacing it (and leaves one holding the other
+workspace's events alone), and at the next run folds in events written for an archived shipment while it was being
+compacted, which until then stayed in the log where no screen showed them. `tests/logic/sharedwriterstest.ts` shows
+each risk before the fix and the fix with two browsers. Still open: two admins compacting the same shipment at the same
+moment from different snapshots, and an archive document over 256 KB (that shipment stays in the log).
+
+## Live network flows on the maps (#833)
+
+Published artifact version: `1797946297-b6a3` (with #834, #835, #826 and the rest of main at `b26cfbaf`). Network → Lanes map has a **Live flows** switch: each tracked shipment is drawn as a moving trail along its real route (sea lanes through the straits, air arcs, road legs on the road network where routed), with a time slider that replays the last 7 days and plays on 3 days ahead. Positions come from the same milestone times as the globe (actual, else the carrier's estimate, else the plan moved by the predicted delay, at an even pace along a leg); after the workspace clock every position is expected, an estimate, drawn hollow and said in words. Colour by mode or by status (late by its SLA, touched by a radar incident, on time). Radar incidents pulse where they sit and the shipments they touch are ringed. A 3D switch tilts the map and raises hexagons (H3, about 365 km across, the --q single-hue ramp) by shipments at the chosen time or open exceptions now. Hover a trail for the shipment, click to open it; the side panel lists the same shipments and incidents in words (on a phone the controls move there too, clear of the map) and a summary line counts moving and waiting by mode, so the picture has a keyboard and screen-reader equivalent. A planned trip (Orders → Trips → Show on a map → Play the trip) plays the truck along its routed legs on the plan's times, called planned throughout.
+
+Drawn on the GPU with deck.gl 9.4 (9.4.2) over MapLibre (its own canvas, so it can use **WebGPU** where the browser offers an adapter, else WebGL2); with neither, or if the GPU drawing fails, the same trails, positions and incidents are drawn on a 2D canvas, over a bundled coastline when MapLibre itself cannot start. Reduced motion: no animation, a still frame the slider moves. deck.gl and the trails are one lazy file (about 980 KB) fetched only when the switch is turned on; nothing is fetched from outside the app. Data shaping in `kernel/flows.ts` (`flowstest`); browser checks in `mapflows.spec.ts` (GPU, 2D fallback, reduced motion, trip) and `mapflowsgpu.spec.ts` (WebGPU, with SwiftShader's Vulkan). The Network tour's lanes map step now introduces it.
+
+## Evolution: two limits on Live (#908)
+
+- A version proven only on simulated or practice deliveries no longer runs in Live. It must also pass the held-out test and the final check on the team's own deliveries, and "Test on real deliveries" does both. It needs about 60 real deliveries; with fewer, Live keeps the version it has.
+- A version already running in Live without that proof stops, and the last one with proof, or the built-in one, runs instead.
+- Practice shipments can no longer roll back a version running in Live. A person still can, from either workspace.
+- The live check and a rollback now go by the version that was replaced, not the one a version was built on: the two workspaces can run different versions.
+- A rollback in Live never brings in a version that was proven only on simulated data.
+- After a switch of workspace, the other one's deliveries are no longer used as this one's history.
+
+## Test for the build-secret scanner (#917)
+
+`tests/logic/buildsecretstest.ts` now covers `findSecrets` in `scripts/check-build-secrets.mjs`: clean text and the publishable anon key pass, a service-role JWT and each provider token pattern are flagged by label only, and short lookalikes are ignored. Every fake credential is assembled from parts at runtime, so no credential-shaped literal is written in the repo. The scanner itself is unchanged.
+
+## Street detail on the live map (#850, part of #845)
+
+Where the build carries `MAP_TILES_URL`, Network → Map zooms to street level, opens a picked site at its streets, and
+says whether the streets are drawn, loading or could not be read. Without it nothing changes and no map service is
+contacted. Test: `livemap.spec`.
+
+## Browser test checks the POD lesson wrap renders (#912)
+
+The road lesson "Proof of delivery from the driver" already had a browser test that completes it, but nothing
+checked its wrap text. The test now also checks the completion panel shows the damage-suggestion sentences added
+in #897: Claude's suggestion only pre-fills the note, and only a person pressing "Damage seen" or "No damage"
+decides. Test only; no lesson, tour or UI change.
+
+## Practice-shipper lesson: sample orders and hidden 4PL records (#899)
+
+The Academy lesson "The practice shipper: three plants and its own carriers"
+now says sample orders made while practising as a shipper are the plants'
+orders (Halden items, `PO-HAL-` references), and that 4PL sample records are
+hidden, not deleted, while practising as a shipper and come back on switching
+back (#831). No new lesson or step; counts unchanged.
+
+## Visuals: processes in motion, executive pulse and a control room (#835)
+
+- **Processes in motion.** Each live process card has “See it flow”: its stages as a live flow of dots, one dot per item the hub counts (or a stated number of items past 48 in a stage, the same scale in every stage), piled where work sits, overdue items glowing red and items waiting on a decision amber; dots on the joins show which way work goes, not how fast. Each stage is a button that opens where it is worked; “Show as a table” has the same facts. `kernel/processflow.ts` shapes the hub's own counts (nothing counted twice); `ui/viz/particles.ts` draws with WebGPU, else WebGL 2, else 2D canvas (no library), in the design tokens, one still frame with reduced motion, paused off screen. Loaded only when a flow is opened.
+- **Executive pulse.** The Executive home opens with a pulse: each headline measure as a band (the last 28 days and the 28 days before, each with its likely range, in the two series colours) with an arrow only where `change()` called the change real, and a radial view of process health (one wedge per live process, longer where more is overdue or waiting, an item that is both counted once; click to open Processes). `HeadlineFigure` gains `num` (the measure's own cells for both windows) and `change.delta`; `kernel/execpulse.ts` only places them. The home and the hub now read the same facts (`ui/useProcessFacts.ts`).
+- **Control room.** A full-screen wall display of the control tower, opened from the Tower (“Open the control room”) or the command palette: the Globe's own 3D scene (a flat 2D map where WebGL does not start, or with `?drawing=2d`), large counts (open exceptions, past the clock, high or critical, radar warnings, decisions waiting), radar warnings, the hub's decisions waiting and a ticker of open exceptions, worst first, that can be paused and stands still with reduced motion. Live: it follows the kernel as events arrive. Full screen button; Esc returns. `kernel/controlroom.ts` shapes it from `isBreached` and the hub's counts.
+- Tour steps on the Tower and Processes tours. Tests: `processvisualstest`, `processvisuals.spec`.
+
+## Lane measures and a look ahead on the live map (#849, part of #845)
+
+Network → Map can colour its lanes by the globe's measures (delay, on time, exceptions, cost, emissions) over the last 90
+days, with a worst-first list that opens each lane's shipments. Cost follows the globe's rule for who sees it. A slider
+moves the map up to seven days ahead: shipments are placed where their milestones and today's delay expect them, and
+every figure is marked as expected. Weather warnings are drawn only on the days they hold. On a phone the map keeps a useful height and the screen scrolls. Tests: `livemaptest`, `livemap.spec`.
+
+## Shorter introductions (#892, part of #826)
+
+The introductions on 27 screens and panels in Orders, Audit, Analytics, Network and Clients now show one to three lines, with the rest behind "How it works".
+Estimates, assumptions, sandbox notes, tax caveats and what a person has to approve stay in view. Nothing was removed.
+
+## Several people writing to the shared artifact store at once (#906)
+
+A new test (`tests/logic/sharedwriterstest.ts`) runs two browsers, each its own provider over a stand-in for the
+artifact's shared database (whole-document `set`, last writer wins), with interleaved writes: different documents,
+the same events written by both, one batch document raced in both orders, the live workspace, and batches just under
+and over 256 KB. No event is lost or doubled and both browsers project the same, with one exception it found:
+posting a staging item stored each shipment's rows under a key made from the item and shipment, so two people posting
+the same item with different rows ticked kept only the later one's rows. Posting now keys each batch by its own event
+ids (`postingDocs` in `kernel/intake.ts`), like every other batch, so both are kept and a repeat is still harmless.
+A batch over 256 KB is refused by the store and the write queue reports it; nothing stores part of one.
+
+## Evolution opens with its answer (#839)
+
+- The first thing on the screen is a sentence: how far off arrival predictions are, whether that is really closer than the version the OS came with, and what waits for a decision. It uses real deliveries when there are enough, and says so when it is a simulated world.
+- A list shows every version that went live: who approved it, what it replaced, what it promised in tests and what it delivered.
+- Four tabs, one list on a phone: Overview, Versions, Test data, Strategy.
+- The number on the Evolution icon no longer counts versions that failed the final check, which nobody can approve.
+
+## Academy wrap-ups for practice slices (#907)
+
+Lesson wrap-ups now cover the sandbox-only simulated Tally XML practice interchange (#852), the simulated EDI status examples (#821) and a saved IBP scenario’s volume carried into Plan in money as estimated ranges (#876, margin internal). Text only: no new lesson or step, and no tour change.
+
+## One arrow for what folds and what opens a menu (#903, part of #826)
+
+- Rows, sections and menus that open now show the same drawn arrow, in place of typed ones that changed size with the font.
+
+## Evolution: versions run in shadow, and the live check never closes (#843)
+
+- An arrival predictor that passed the held-out test now predicts the shipments under way without being used. Each prediction is recorded before the outcome is known, next to the live version's, and scored a week after the planned arrival, when nearly all are in, so the early ones do not decide. The approver sees the result beside the tests.
+- The live version used to be checked once, at 6 deliveries, and never again. It is now looked at again from 30 deliveries and every 20 more, on the latest 200, and rolled back when it is more than 2% worse than the version it was built on and that is 99.9% sure. In the sandbox a decline is shown but nothing is rolled back at these later looks, because Live uses the same version.
+- In a simulation of fifty looks in a row, a version exactly as good as its parent was rolled back 4% of the time, and one 10% worse always was, after about 80 deliveries.
+- Both run only while someone has the app open. The shadow run covers arrival predictors, not warning rules yet.
+
+## Disruptions and weather on the live map (#848, part of #845)
+
+Network → Map now rings the places where the radar flags a delay and draws the weather warnings that touch our lanes or
+shipments. Both are listed above the shipments, measured delay and forecast weather apart and never added; picking one
+shows the shipments heading in and when each is expected, with the way to the Radar. Warnings that touch nothing of ours
+are counted, not drawn. Tests: `livemaptest`, `livemap.spec`.
+
+## Network design: the proof stays on screen (#879)
+
+On Twin → Network design, "Prove the cheapest layout" showed its answer for a few seconds and then lost it, because every shipment
+event rebuilt the problem. The proof and the figures beside it now stay, with the time of the shipments they use,
+until a setting changes or it is proven again. This was also the cause of the flaky `optimise.spec`, which now
+checks it.
+
+## CI: the test browser comes from a cache (#879)
+
+The CI and Security jobs that need a browser no longer install system packages for it: a slow package mirror once held
+one job for 19 minutes. Playwright's Chromium is cached by version (`.github/actions/browser`).
+
+## Client forecast proposals (#733, planner slice)
+
+Analytics → Demand planning gains client forecast proposals: a client's comment on its own consensus forecast, with the figure it proposes, waits as a proposal that changes nothing until a planner accepts or declines it. Only an accepted proposal becomes a change to the draft consensus plan, with the client named as its source; a proposal naming another client's series is refused, and a final plan cannot be changed by an acceptance. Until the client portal write path lands, the team records a client's comment on its behalf, as it records a supplier's reply. The Academy demand lesson and the Analytics tour step cover it. Copying consensus lines into the client portal copy, the client-writable database rule and the portal panel remain with the code session on #733; no migration in this slice.
+
+## README rows for merged practice slices (#894)
+
+README 'What is in it' gains rows for the merged Codex slices that landed without them: Tally XML practice import and export (#852, simulated, sandbox only), IBP scenario volume carried into the plan in money (#876), and EDI practice status examples (#821, simulated, sandbox only). Rows for #864, #882, #889 and #885 were not added: those pull requests had not merged when this was pushed.
+
+## A site on the live map (#847, part of #845)
+
+Pressing a site on Network → Map opens what waits there and what arrives in the next 48 hours, from the carrier's
+estimate or the plan plus the delay known now. It also shows today's dock slots taken where docks are set up ("not
+known" where they are not), and at ports, airports and road ends the delay the radar measures against that place's own
+normal. Sites on a lane in use stay on the map with nothing waiting. On a phone, picking a group of
+sites now zooms to them, and a marker out of view can no longer be reached by keyboard and push the others off their
+places. Tests: `livemaptest`, `livemap.spec`.
+
+## Academy: proof-of-delivery lesson mentions Claude's damage suggestion (#897)
+
+The road lesson "Proof of delivery from the driver" now says what happens in live work under a driver photo: Claude can be asked for a damage suggestion (a likely yes or no, a confidence and a short reason), it only pre-fills the note, and only a person's "Damage seen" or "No damage" decides or raises the damage exception. With no Claude, or AI off for a client, there is no suggestion. This covers the merged #828 slice; no new lesson or step, so lesson and tour counts do not change.
+
+## Evolution shows where it goes wrong, and can be aimed there (#841)
+
+- A new panel names the groups the live version gets most wrong, by mode, lane, carrier and stage of the journey, for arrival times and for early warnings, with the biggest loss first.
+- "Work on this" asks Claude for versions aimed at that group. Or say in your own words what should get better.
+- The panel and the examples sent to Claude come from the learning share only. An aimed version is still tested on every shipment, by the same checks.
+- Each aimed version keeps what it was asked for. When Claude cannot be reached, the built-in search runs instead and says it cannot be aimed.
+
+## Views in groups: Analytics, Audit and Orders (#891, part of #826)
+
+- On a window 1280 px or wider, the views of Analytics (39), Audit and Orders are a list down the side, in named groups (Overview, Performance, Planning, Cost and so on), instead of up to three rows of tabs over the screen. Every view is still one click away.
+- Between 768 and 1280 px they stay a row, in the same order; on a phone the drop-down shows the same groups.
+- What a path keeps behind "More" is unchanged.
+
+## IBP monthly cycle tour step (#775)
+
+The Analytics tour gains an IBP cycle and sign-off step — five owned stages with due dates, demand and supply
+scenarios beside the consensus line, the named approver's sign-off, and last cycle's actuals beside the earlier
+estimate — offering the monthly-cycle Academy lesson and pointing to the Processes card; sandbox cycles are
+labelled simulated. Tenders, spend and cost to serve fold into one step, so the tour stays at eight steps. The
+Processes hub sign-off stage and IBP track lesson already landed with #716/#798 and are not duplicated; #770
+(Quality/CAPA tour and card) likewise landed earlier.
+
+## BACKLOG lanes table: note files, not CHANGELOG/STATUS edits (#887)
+
+`docs/BACKLOG.md`'s lanes table now says changelog and STATUS notes are one file per pull request in
+`docs/changes/` and `docs/status.d/` (#829), folded into `docs/CHANGELOG.md` and `docs/STATUS.md` at publish
+time and never edited in a pull request. Docs only.
+
+## Network → Map is a live map (#846, part of #845)
+
+The sketch on Network → Map is now a map: every open shipment on the shared basemap, moving ones as dots (a GPS ping up
+to 12 hours old on road legs, otherwise an estimate from milestones, on the line drawn), waiting ones counted at their
+site. The headline's figures add up to every open shipment, with those not started or not yet reported delivered named.
+Filters by state, client and mode narrow the map and the list together; a shipment opens beside the map with its journey
+drawn, and a site lists what waits there. `kernel/livemap.ts` places and counts, `ui/LiveMap.tsx` draws. Without map
+graphics (WebGL) the old sketch is shown. A Network tab whose file fails to load no longer blocks the next tab. Tests:
+`livemaptest`, `livemap.spec`.
+
+## Evolution works without Claude: a built-in search (#842)
+
+With no AI, "Rewrite" used to fail. Now a built-in search takes over, and can be asked for directly ("Tune the ETA predictor", "Tune the early-warning rule") at no Claude usage.
+
+- It tunes how much weight each mode gives to six plain signals, such as delay other shipments met lately on the steps ahead.
+- It works on the learning share only and walks forward through time, proposing a change only if it held up in later periods. One finalist goes through the same held-out and final checks as Claude's versions.
+- Asked again about the same live version and deliveries it gives the same answer, so pressing again cannot fish for a lucky pass.
+- On three simulated one-year worlds, held-out arrival error fell from 16.33 to 14.94 h and from 16.78 to 15.62 h on two, and did not change on the third, where the test refused it. On 90 days of deliveries it did not help.
+- Versions it writes are shown as "Built-in search", never as Claude's or a person's, and do not teach Claude's strategy.
+
+## Tower, Shipments, Exceptions and My work, redrawn (#826, part 2)
+
+- **Each screen opens with its answer.** Shipments and Exceptions now have a headline, as the Tower and My work do, and every heading, figure and table starts on the same left edge.
+- **The Tower puts what to do first.** The headline figures come straight after the headline, then the briefing, then what is due next; stock at risk and the SLA budget follow.
+- **Bars and tints that were blank now show.** A colour with an opacity (`bg-ink/70`) produced no style at all, so the bars on the Tower, Network, Orders and Sim & data, and tints in about 20 other places, had no colour. Fixed once, in `tailwind.config.js`.
+- Shipments has taller rows and shows more of each place name on a wide screen; on a phone an exception's title wraps instead of being cut.
+
+## Offline practice EDI status messages (#552, part)
+
+The source seam offers sandbox-only synthetic X12 214 and EDIFACT IFTSTA samples and a practice reader. It reuses the existing EDI parser and carrier matching, returns simulated milestone events and review candidates, and refuses live-workspace use. No connection or automatic posting is added.
+
+## IBP cycle scenarios in the plan in money (#825)
+
+A monthly cycle scenario can record a client volume change and its assumption. Plan in money compares that estimate and its ranges with the base, applying the change to the selected client and allocating shared supply by site demand mix. Actuals stay separate and margin remains internal.
+
+## Seeing uncertainty and risk: futures fan, risk cascade, supply gap surface (#834)
+
+Three visuals inside the screens they explain, each loaded only when its screen is open (the first screen is unchanged but for one tour step's text). They draw in 3D with three.js's WebGPU renderer where the browser has WebGPU, WebGL 2 otherwise, and fall back to a flat SVG with the same facts when neither starts; a 3D/Flat switch is always offered. Reduced motion gives a still frame. Each has a table, list or summary beside it for keyboard and screen readers, and every figure is the screen's own.
+
+- **Futures fan (Twin → What if):** one shipment's simulated futures, each line a twentieth of them from where it stands now to its delivery, the 80% band as a veil, the median brighter, the late allowance as a red plane, and the share delivered each day as bars. "Pull a lever" adds the levers still open on it (priority customs, priority discharge, express final leg; cheapest first, costs as the ops room assumes) and reruns its futures in a background worker on the same draws as the run on screen (`runTwin`'s new optional `seedAt`, task `twinShip`), so the change is the lever alone. Simulated, labelled.
+- **Risk cascade (Network → Risk & resilience):** choose a node to lose; the sites, carriers and lanes sharing its shipments in flight ring it and the clients of those shipments sit outside, amber while drawing on cover, red when their TTS runs out before TTR, green once recovered, on a day scrubber with play (not under reduced motion) and the nodes run out listed beside it. Same arithmetic as the stress table (`kernel/cascade.ts`), not a simulation; clicking a node in 3D makes it the one lost.
+- **Capacity against demand (Supply planning):** a tile per site and week or month, coloured by load against capacity on record (or by units required where none is on record, said so), each gap a red peak as tall as the units short with a faint peak to the top of its range; hover for the gap and its costed options (`kernel/gapsurface.ts`).
+- Twin tour step "Futures fan". Tests: `uncertaintyviztest` (shaping, and that the worker task reproduces the on-screen run and the wide run with a lever), `uncertaintyviz.spec` (3D or flat, controls, lever rerun, scrubber, reduced motion, surface).
+
+## Live site build reads the map tile address (#706, part)
+
+The deploy workflow passes the repository variable `MAP_TILES_URL` to the build on `main`, so the live site draws the OpenStreetMap tiles from the R2 bucket `4pl-os-tiles` (all 11 markets at the default zooms, 3.6 GB). Pull request previews keep the bundled basemap. `docs/MAP-TILES.md` said to set it in Cloudflare Pages, which never reaches a build made by GitHub Actions; corrected.
+
+## House rules for many builders (#867)
+
+CLAUDE.md lists the eight required checks, keeps one pull request per issue through conflicts, and says who wins a
+double claim, when a claim is stale and what merges first. Pull requests start from a template.
+
+## Evolution: see what a version would change before approving it (#840)
+
+A proposed arrival predictor or warning rule has a new panel, "What this version would change". It runs the version beside the live one in the sandbox and saves nothing.
+
+- **Freight in flight:** how many arrivals would move by 6 h or more, which turn late or on time, and the biggest moves; for a warning rule, the warnings added, dropped and kept.
+- **Who gains and who loses:** the same held-out deliveries by mode, lane and client tier. A group is called better or worse only when the 99% range of the difference is clear of zero, and nothing is said about a group under 30 deliveries. An overall win can hide a loss: the panel names the groups that would be worse off.
+
+It informs the approver; the checks a version must pass are unchanged. No AI needed.
+
+## Event registries in alphabetical order (#862)
+
+The event union in `types.ts` and the family lists in `securitypack.ts` are in alphabetical order of module, so two
+pull requests that each add an event module rarely edit the same lines. Test: `registryordertest`.
+
+## Shipper teams, part 3: sample orders and a scoped sandbox (#494)
+
+Practising as a shipper, sample orders (Orders, the order import sample, the spreadsheet sample and the simulated ERP) are Halden's: its plants, its items, references starting PO-HAL-; same lanes and times as the 4PL samples, sandbox only. Shipments, orders and loads made for the 4PL sample clients are hidden while practising as a shipper and come back on switching to a 4PL: the sandbox's events are scoped in one place before projection, nothing is deleted. Tests: `shipperpracticetest`, `shipperpractice.spec`.
+
+## One design system for every screen (#826, part 1)
+
+- **Type**: six sizes instead of nineteen, each with its line height. Older half-pixel sizes resolve to the nearest step in `index.css`, so every screen follows the scale now.
+- **Surfaces**: a clearer step between page, panel and card in light and dark; controls and cards have a consistent corner and a slight shadow.
+- **Contrast**: the lightest grey text was about 3:1 in light mode and under 4:1 in dark; it now reads at 4.5:1 or better, held by a test.
+- **Parts**: drop-downs drawn the same everywhere, a dot beside each shipment status, figures lined up with the headings, and empty screens centred with an icon.
+- `docs/DESIGN.md` sets out the scale, colours, shapes, parts and what every screen does.
+
+## CI: browser tests in four parallel parts (#858)
+
+The browser tests run as four shards; the required check `Browser tests` passes only when all four do. On `main` a
+newer merge no longer cancels the run in progress, so a red `main` shows up and can be traced.
+
+## The sea is sea on every flat map (#854)
+
+Land that crosses the date line (Russia, Fiji, Antarctica) was stored as rings that jump from 180° to −180°, which the
+map drew as edges right round the world: the North Atlantic was filled as land, with straight lines across the map.
+`closeDateLine` (`kernel/basemapdata.ts`) carries such a ring on past 180° and closes Antarctica along the pole, for all
+three basemap scales. Test: `maplabelstest`.
+
+## Tally XML practice interchange (#551, part)
+
+The sources seam reads and writes a limited set of synthetic Tally ledger and voucher records in the sandbox. Invalid records are refused; no live connection or posting is added.
+
+## Evolution: a test that cannot be read off its timing (#838)
+
+Evolution's arrival test took its snapshot halfway to the actual delivery, so the planned hours left gave the answer away: one line of arithmetic scored 0.05 h of error against the built-in predictor's 15.21 h (90-day simulated world, 900 held-out deliveries). Such a version would have passed every check and been wrong on live freight.
+
+- Snapshots are now timed from the plan: one arrival question per shipment, between 10% and 95% of the planned journey, and warning questions all before planned delivery, so a warning raised after a shipment was already late no longer counts as a catch. The same formula now scores 130 h against 17 h.
+- The test has a version. Scores, final sets and final checks from the earlier test stay in the history, marked "earlier test". They cannot allow a promotion or teach the strategy rewriter, and a live self-written version has its live check taken again.
+- `tests/logic/evoharnesstest.ts` fails if timing alone can explain the outcome again.
+
+## Street-level map tiles from OpenStreetMap, hosted on R2 (#706, part)
+
+The flat maps can now draw street-level OpenStreetMap detail in the standalone build, once the owner hosts the
+tile files: `scripts/gen-tiles.sh` cuts one PMTiles file per market (India, the Gulf states, Japan, Southeast
+Asia, China, western and central Europe, Mexico, the United States, Canada, Brazil, Australia) from a free
+Protomaps basemap build with `pmtiles extract --bbox --maxzoom`, copies the label fonts and icons beside them,
+and reports sizes per market and zoom (`--dry-run` reports without downloading) so the owner picks what ships.
+Uploaded to a public Cloudflare R2 bucket and named by `MAP_TILES_URL` in the standalone build's environment
+(`docs/MAP-TILES.md` has the exact dashboard steps: bucket, public access or custom domain, CORS, an
+object-read/write token for the upload), the lanes, place and trip maps open the market in view past country
+level, zoom to street level (15), and credit © OpenStreetMap contributors. With no `MAP_TILES_URL` — always the
+case in the Claude artifact — nothing changes: the bundled Natural Earth basemap draws and no map service is
+contacted, and if the bucket cannot be read the bundled basemap still draws underneath. New pure
+`kernel/maptiles.ts`; `pmtiles` 4.5.0 and `@protomaps/basemaps` 5.7.2 (BSD-3-Clause) load only when tiles are
+configured. Tests `tests/logic/maptilestest.ts`. No migration, no event, no secret: the bucket, its public
+access, CORS and the upload are the owner's steps, the owner picked the default zooms (roughly 100–650 MB per market; fuller street detail stays an opt-in `--maxzoom` flag) and set up the R2 bucket, so #706 stays open until the upload and seeing street detail in the standalone build.
+
+## Changelog and status notes as one file per pull request (#829)
+
+A pull request no longer edits `docs/CHANGELOG.md` or `docs/STATUS.md`. It writes its changelog entry to `docs/changes/<issue>-<slug>.md` and any STATUS note to `docs/status.d/<issue>-<slug>.md` (with a `section: must-know` or `section: session-log` line), so open pull requests stop conflicting whenever main changes those two files. `pnpm changes:collect` (`scripts/collect-changes.mjs`) folds them in, newest first and where new entries went before, and deletes them; the artifact session runs it in the docs commit that records a published version. It checks every file before changing anything, refuses an unknown section, never adds a note twice and does nothing when run again. CLAUDE.md, STATUS's own instructions and a README in each folder describe the format. Test: `collectchangestest`.
+
 ## Claude's damage suggestion on driver photos (#187, part 2a)
 
 Under each photo the driver sent, "Ask Claude for a suggestion" sends the photo to Claude (the proxy in the standalone app) and records the answer as `DAMAGE_SUGGESTED`: likely damage or not, a confidence and a short reason, shown as an AI suggestion that is not a decision. It pre-fills the note; only a person's "Damage seen" or "No damage" decides, and only that raises the damage exception. Without Claude there is no suggestion, and the screen says rules cannot see a photo. Tests: `tests/logic/damagesuggesttest.ts`. Pickup photos are #827 (they need a migration).

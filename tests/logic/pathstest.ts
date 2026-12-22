@@ -35,7 +35,7 @@ ok('Everything shows every app but Home and the Academy', APPS.every((a) => a ==
 const FILE: Partial<Record<AppId, string>> = { audit: 'Audit.tsx', orders: 'Orders.tsx', analytics: 'Analytics.tsx', network: 'Network.tsx', clients: 'ClientView.tsx' };
 for (const [app, ids] of Object.entries(APP_TABS) as [AppId, string[]][]) {
   const src = read(FILE[app]!);
-  ok(`${app}: its screen splits tabs by path`, src.includes(`usePathTabs('${app}'`) && (src.includes('<MoreTabs') || src.includes('<TabNav')));
+  ok(`${app}: its screen splits tabs by path`, src.includes(`usePathTabs('${app}'`) && /<(MoreTabs|TabNav|TabRow)\b[^>]*more=\{split\.more\}/.test(src));
   for (const t of ids) {
     ok(`${app} tab ${t} is in its screen's code`, src.includes(`['${t}',`));
     ok(`${app} tab ${t} is in front on some path`, named.some((p) => p.apps.includes(app) && (!p.tabs[app] || p.tabs[app]!.includes(t))));
