@@ -36,6 +36,9 @@ export const MeaningSearch = on(() => import('./MeaningSearch'), 'MeaningSearch'
 export const Palette = on(() => import('./Palette'), 'Palette');
 // Overview extras (#675 slice 6): setup, briefing, stock-at-risk and the SLA budget panel load after
 // the Overview itself, so the landing screen paints without them.
+// The arrivals river and the deliveries it filters (#1074), in one file of their own.
+export const ArrivalsRiver = on(() => import('./ArrivalsRiver'), 'ArrivalsRiver');
+export const ArrivalsList = on(() => import('./ArrivalsRiver'), 'ArrivalsList');
 export const LiveSetup = on(() => import('./Setup'), 'LiveSetup');
 export const Briefing = on(() => import('./Briefing'), 'Briefing');
 export const StockPanel = on(() => import('./Stock'), 'StockPanel');

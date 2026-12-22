@@ -83,8 +83,25 @@ describe.skipIf(!(URL && ANON && SERVICE))('supplier links', () => {
       { line: 1, sku: 'A-1', description: 'Housing', qty: 100, dueAt: now + 10 * D, site: 'DEL-W' },
       { line: 2, sku: 'A-2', description: 'Panel', qty: 50, dueAt: now + 12 * D, site: 'DEL-W' },
     ]);
-    const text = JSON.stringify(r.data);
-    for (const k of ['price', 'Price', '999', '4321', 'PO-2', 'Beta', 'C1', 'ipo_']) expect(text).not.toContain(k);
+    // Parse the reply and check the fields that must not leak are absent: searching the text for the prices
+    // (999, 4321) fails whenever a timestamp in the reply happens to contain those digits (#1132, #1137).
+    expect(Object.keys(r.data).sort()).toEqual(['answers', 'state', 'view']);
+    expect(Object.keys(r.data.view).sort()).toEqual(['expiresAt', 'lines', 'po', 'supplier']);
+    const keys: string[] = [];
+    const values: unknown[] = [];
+    const walk = (x: unknown): void => {
+      if (Array.isArray(x)) {
+        x.forEach(walk);
+      } else if (x && typeof x === 'object') {
+        Object.entries(x).forEach(([k, v]) => {
+          keys.push(k);
+          walk(v);
+        });
+      } else values.push(x);
+    };
+    walk(r.data);
+    for (const k of ['price', 'unitPrice', 'clientId', 'id']) expect(keys).not.toContain(k);
+    for (const v of [999, 4321, 'PO-2', 'Beta Polymers', 'C1', po, other]) expect(values).not.toContain(v);
   });
 
   test('the supplier answers; the update lands in the live log; bad answers are refused', async () => {

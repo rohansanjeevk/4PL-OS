@@ -23,12 +23,12 @@ export const APP_TOURS: AppTour[] = [
   {
     id: 'app-tower',
     app: 'tower',
-    screens: ['Overview', 'Ask', 'MeaningSearch', 'Inbox', 'ControlRoom'],
+    screens: ['Overview', 'ArrivalsRiver', 'ArrivalsList', 'Ask', 'MeaningSearch', 'Inbox', 'ControlRoom'],
     title: 'Tower',
     blurb: 'The day at a glance, the daily briefing and the search box that also answers questions.',
     lesson: 'fd-find',
     steps: [
-      { title: 'Deliveries due', body: 'What is due to arrive and how much of it is on track. Every number opens the shipments behind it.', route: 'tower', target: 'Deliveries due' },
+      { title: 'Deliveries due', body: 'The river shows open shipments flowing to their due dates, late ones dropping out and running on to their expected arrival. Drag across days, or pick one, and this list shows what is due then.', route: 'tower', target: 'Deliveries due' },
       { title: 'The daily briefing', body: 'What changed since you last looked, what waits for your decision and what the OS did on its own. Each line opens its screen.', route: 'tower', target: 'sel:[data-testid="briefing"]' },
       { title: 'Stock at risk', body: 'Order lines whose stock will run out before their shipment arrives, worst first.', route: 'tower', target: 'Stock at risk' },
       {
@@ -115,7 +115,7 @@ export const APP_TOURS: AppTour[] = [
       { title: 'Filter shipments', body: 'Type a reference, or filter by client, mode, status and risk. Save a set of filters as a view to use again.', route: 'shipments', target: 'Filter shipments' },
       { title: 'New shipment', body: 'Register a shipment that is already booked with a [[carrier]]. Every field is checked against the master data.', route: 'shipments', target: 'New shipment' },
       { title: 'The timeline', body: 'Click a row to open it. The [[timeline]] shows each [[leg]] with its [[milestones|Milestone]]: planned, estimated ([[ETA]]) and actual times.', route: 'shipments', click: [FIRST_ROW, 'Timeline'], target: 'Timeline' },
-      { title: 'Documents', body: 'Attach a [[bill of lading]] or invoice and the OS reads it and lists every difference from the booking for a person to settle. For an export, the pack compares the papers, and an unread [[HS code]] list waits for a person. In practice, an ocean shipment also keeps a record of its bill: checks before issue, who holds it and its [[surrender]].', route: 'shipments', click: [FIRST_ROW, 'Documents'], target: 'Documents', lesson: 'oa-exporter' },
+      { title: 'Documents', body: 'Attach a [[bill of lading]] or invoice and the OS reads it and lists every difference from the booking for a person to settle. For an export, the pack compares the papers, and an unread [[HS code]] list waits for a person. In practice, an ocean shipment also keeps a record of its bill: checks before issue, who holds it and its [[surrender]]. A battery item gets a [[battery passport]] preparation file.', route: 'shipments', click: [FIRST_ROW, 'Documents'], target: 'Documents', lesson: 'oa-exporter' },
     ],
   },
   {
@@ -204,7 +204,7 @@ export const APP_TOURS: AppTour[] = [
     title: 'Audit',
     blurb: 'Carrier invoices checked against the contract, rate cards, charges for waiting, money recovered from carriers, client billing at home and abroad, and the free audit for a prospect.',
     steps: [
-      { title: 'Carrier invoices', body: 'The [[freight audit]]: each invoice line checked against the [[rate card]] and what actually happened. Differences go to a person; approving needs an admin.', route: 'audit', click: ['Invoices'], target: 'Invoices' },
+      { title: 'Carrier invoices', body: 'The [[freight audit]]: each invoice line checked against the [[rate card]] and what actually happened. Differences go to a person; approving needs an admin. “Where the money goes” shows what was questioned, why, and what came of it.', route: 'audit', click: ['Invoices'], target: 'Invoices' },
       { title: 'Rate cards', body: 'The agreed prices per carrier and lane, with every version kept. Paste a contract and the OS proposes the card.', route: 'audit', click: ['Rate cards'], target: 'Rate cards' },
       { title: 'Demurrage and detention', body: 'Containers whose [[free time]] is running out, with the day [[demurrage]] or [[detention]] starts and what it will cost. In practice, “Bills at arrival” lists the containers whose [[bill of lading]] is not yet [[surrendered|Surrender]].', route: 'audit', click: ['Demurrage and detention'], target: 'Demurrage and detention' },
       { title: 'Recoveries', body: 'Money asked back from carriers: each case chased until it is paid or turned down. Under Findings, rules list [[recovery findings|Recovery finding]] such as late deliveries under a guarantee or fuel above the index; a person opens a case for each.', route: 'audit', click: ['Recoveries'], target: 'Recoveries', lesson: 'money-findings' },
