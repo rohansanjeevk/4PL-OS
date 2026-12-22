@@ -21,6 +21,10 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 - Tests: `tests/logic/pathstest.ts` (every screen and tab is in some path, every path's links resolve, the order of
   defaults); `tests/browser/paths.spec.ts` (Finance, switch to Operations, an admin default for a role).
 
+## Weather forecasts from Open-Meteo (#425, 2026-12-20, code)
+
+The scheduled worker fetches rain forecasts from Open-Meteo every 3 hours for each team's sites, ports and road legs in flight (one point per 0.2 degree cell, at most 250 a fetch and 2,000 a day for all teams together) and turns days of heavy rain into weather warnings: 64.5, 115.6 and 204.5 mm a day give yellow, orange and red, thresholds an admin can change. They are marked as forecasts, not official warnings, and credited "Weather data by Open-Meteo.com" with a link on the Radar, the lanes and the stress test. A later forecast updates the same warning and withdraws it if the rain drops below the threshold. An admin can switch the source off or record commercial use, which stops it: the free plan is for non-commercial use only. A limit answer or the cap stops the pass with a note, never the run. New admin-only events `WEATHER_FEED_SET` and `WEATHER_FEED_RUN`, with a migration. Needs the migration applied and a worker redeploy.
+## Golden cases and graders for the AI features (#413, part 1)
 ## Damage on the driver's photos (#187, part 1)
 
 - Under each photo the driver sends through the delivery link, a person records "Damage seen" (with an optional
