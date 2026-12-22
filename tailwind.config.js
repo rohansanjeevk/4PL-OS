@@ -52,7 +52,10 @@ module.exports = {
       fontSize: {
         label: ["11px", "15px"], small: ["12px", "17px"], body: ["13px", "19px"], section: ["15px", "20px"], page: ["20px", "26px"], figure: ["24px", "26px"],
       },
-      boxShadow: { rest: "var(--shadow-rest)", float: "var(--shadow-float)" },
+      boxShadow: { rest: "var(--shadow-rest)", lift: "var(--shadow-lift)", float: "var(--shadow-float)" },
+      // motion (docs/DESIGN.md, Motion)
+      transitionDuration: { quick: "var(--t-quick)", base: "var(--t-base)", slow: "var(--t-slow)" },
+      transitionTimingFunction: { enter: "var(--ease-enter)", move: "var(--ease-move)" },
       borderRadius: {
         control: "var(--r-control)", card: "var(--r-card)", label: "var(--r-label)",
         lg: "var(--radius)",
@@ -72,6 +75,11 @@ module.exports = {
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
+        // the keyframes are in src/index.css
+        fade: "fade-in var(--t-quick) backwards",
+        rise: "rise-in var(--t-base) var(--ease-enter) backwards",
+        pop: "pop-in var(--t-base) var(--ease-enter) backwards",
+        draw: "draw-in calc(var(--t-slow) * 2) var(--ease-move) backwards",
       },
     },
   },
