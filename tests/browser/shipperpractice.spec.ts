@@ -65,9 +65,8 @@ test('practising as a shipper hides the 4PL sample shipments and makes sample or
   await main.getByRole('button', { name: 'Generate 12 sample orders' }).click();
   const rows = main.locator('tbody tr');
   await expect(rows.first()).toBeVisible();
-  await expect(main.locator('tbody')).toContainText(/(Pune|Sriperumbudur|Manesar) plant/);
-  await expect(main.locator('tbody')).toContainText(/PO-HAL-/);
-  await expect(main.locator('tbody')).not.toContainText(/Kestrel|Aurum|Northwind|Velo/);
+  await expect(main.locator('tbody tr', { hasText: /PO-HAL-/ }).filter({ hasText: /(Pune|Sriperumbudur|Manesar) plant/ }).first()).toBeVisible();
+  await expect(main.locator('tbody tr', { hasText: /Kestrel|Aurum|Northwind|Velo/ })).toHaveCount(0);
 
   await page.getByLabel('Practise as').selectOption('4pl');
   await page.evaluate(() => (location.hash = 'shipments'));
