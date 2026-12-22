@@ -6,6 +6,10 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 Practising as a shipper in the sandbox now simulates a practice shipper, Halden Pumps and Motors (fictional): its Pune, Sriperumbudur and Manesar plants are the business units, it books only its own carriers, and its references start HAL-. Gated like every sample generator: only where the workspace can simulate. Revenue, gross margin and the margin rate read as no data on every analytics view a shipper team opens (rows built through one helper), and Peers, Targets, Explain, Digests and the Workbench columns leave them out. The Academy gains a "Practising as a shipper" track, and a shipper team no longer gets lessons on screens it does not have. Tests: `shipperpracticetest`, `shipperpractice.spec`.
 
+## Shipper teams, part 3: sample orders and a scoped sandbox (#494)
+
+Practising as a shipper, sample orders (Orders, the order import sample, the spreadsheet sample and the simulated ERP) are Halden's: its plants, its items, references starting PO-HAL-; same lanes and times as the 4PL samples, sandbox only. Shipments, orders and loads made for the 4PL sample clients are hidden while practising as a shipper and come back on switching to a 4PL: the sandbox's events are scoped in one place before projection, nothing is deleted. Tests: `shipperpracticetest`, `shipperpractice.spec`.
+
 ## Offline AI bench and notice tier (#413, part)
 
 The offline bench runs selected synthetic golden cases through the real AI helpers with a stand-in and checks a rule-written practice briefing. Its grader checks nested JSON values for client financial terms and unsupported numbers. Client-notice rewrites request the existing quick tier; live-model evaluation remains for the code session.
