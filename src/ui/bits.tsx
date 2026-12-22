@@ -15,7 +15,7 @@ const sevStyle: Record<Severity, string> = {
 };
 export function Sev({ s }: { s: Severity }) {
   return (
-    <span className={cx('inline-flex h-[18px] items-center rounded-[3px] px-1.5 text-[11px] font-semibold capitalize', sevStyle[s])}>{s}</span>
+    <span className={cx('inline-flex h-[18px] items-center rounded-label px-1.5 text-label font-semibold capitalize', sevStyle[s])}>{s}</span>
   );
 }
 
@@ -25,7 +25,12 @@ const statusStyle: Partial<Record<ShipmentStatus, string>> = {
   Planned: 'text-faint',
 };
 export function Status({ s }: { s: ShipmentStatus }) {
-  return <span className={cx('whitespace-nowrap', statusStyle[s] ?? 'text-ink')}>{s}</span>;
+  return (
+    <span className={cx('inline-flex items-center gap-1.5 whitespace-nowrap', statusStyle[s] ?? 'text-ink')}>
+      <i className={cx('h-1.5 w-1.5 shrink-0 rounded-full', s === 'Planned' ? 'border border-current' : statusStyle[s] ? 'bg-current' : 'bg-faint')} aria-hidden="true" />
+      {s}
+    </span>
+  );
 }
 
 export function ModeIcon({ m, className = '' }: { m: Mode; className?: string }) {
@@ -110,8 +115,8 @@ export function Btn({
 }) {
   const k = {
     ghost: 'hover:bg-hover text-ink',
-    solid: 'bg-ink text-bg hover:opacity-90',
-    line: 'border border-line bg-raise hover:bg-hover',
+    solid: 'bg-ink text-bg shadow-rest hover:opacity-90',
+    line: 'border border-line bg-raise shadow-rest hover:border-[color:var(--axis)] hover:bg-hover',
     ai: 'bg-aibg text-ai hover:opacity-90',
   }[kind];
   return (
@@ -120,7 +125,7 @@ export function Btn({
       title={title}
       disabled={disabled}
       onClick={onClick}
-      className={cx('inline-flex min-h-7 items-center gap-1.5 rounded-[4px] px-2.5 py-[3px] text-left text-[12.5px] font-medium leading-[1.4] disabled:cursor-not-allowed disabled:opacity-40', k, className)}
+      className={cx('inline-flex min-h-7 items-center gap-1.5 rounded-control px-2.5 py-[3px] text-left text-body font-medium disabled:cursor-not-allowed disabled:opacity-40', k, className)}
     >
       {children}
     </button>
@@ -130,19 +135,24 @@ export function Btn({
 export function Stat({ label, value, sub, tone }: { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: 'red' | 'amber' | 'ok' }) {
   const c = tone === 'red' ? 'text-red' : tone === 'amber' ? 'text-amber' : tone === 'ok' ? 'text-ok' : 'text-ink';
   return (
-    <div className="border-r border-line px-4 py-3 last:border-r-0">
-      <div className="text-[11.5px] text-muted">{label}</div>
-      <div className={cx('tnum mt-0.5 text-[26px] font-semibold leading-none', c)}>{value}</div>
-      {sub && <div className="mt-1 text-[11.5px] text-muted">{sub}</div>}
+    <div className="border-r border-line px-5 py-3.5 last:border-r-0">
+      <div className="text-small text-muted">{label}</div>
+      <div className={cx('tnum mt-1 text-figure font-semibold tracking-tight', c)}>{value}</div>
+      {sub && <div className="mt-0.5 text-small text-muted">{sub}</div>}
     </div>
   );
 }
 
 export function Empty({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
-    <div className="flex h-full min-h-[240px] flex-col items-start justify-center gap-2 px-8 py-10">
-      <div className="text-[15px] font-semibold">{title}</div>
-      <div className="max-w-[56ch] text-muted">{children}</div>
+    <div className="flex h-full min-h-[240px] flex-col items-center justify-center px-6 py-10 text-center">
+      <span className="mb-3 grid h-10 w-10 place-items-center rounded-card border border-line bg-raise text-muted shadow-rest" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M2 9.5 4 3h8l2 6.5V13H2zM2 9.5h3.5l1 1.5h3l1-1.5H14" />
+        </svg>
+      </span>
+      <div className="text-section font-semibold">{title}</div>
+      <div className="mt-1 max-w-[52ch] text-body text-muted">{children}</div>
     </div>
   );
 }
