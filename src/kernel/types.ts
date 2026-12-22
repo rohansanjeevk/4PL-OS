@@ -215,7 +215,8 @@ export type KernelEvent =
   | (Base & import('./parcel').ParcelEvent) // parcel services, bookings, tracking numbers entered, deliveries and invoices (#698)
   | (Base & import('./spot').SpotEvent) // spot capacity pool: offers, bids, awards and limits (#189)
   | (Base & import('./costserve').CostServeEvent) // TDABC activity times and rates, admin-set (#721)
-  | (Base & import('./masterdata').MasterDataEvent); // master data governance: owners, proposed and decided changes (#727)
+  | (Base & import('./masterdata').MasterDataEvent) // master data governance: owners, proposed and decided changes (#727)
+  | (Base & import('./category').CategoryEvent); // spend categories: a person's supply-risk judgement, with a reason (#725)
 
 /** Security-pack family of each CoreEvent event (#487): a new type above does not type-check until it is mapped
  *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
