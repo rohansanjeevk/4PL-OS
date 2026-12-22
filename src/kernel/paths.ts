@@ -55,8 +55,8 @@ export const APP_LABEL: Record<AppId, string> = {
 /** The tabs of the apps that have many, by the id each app uses. The test checks each id is in its app's code. */
 export const APP_TABS: Partial<Record<AppId, readonly string[]>> = {
   audit: ['invoices', 'accruals', 'cards', 'diesel', 'shouldcost', 'fx', 'dnd', 'claims', 'recoveries', 'billing', 'pay', 'acct', 'comply', 'prospect'],
-  orders: ['orders', 'loads', 'shared', 'trips', 'replan', 'carriers', 'quotes', 'space', 'loading', 'stock', 'lanecost', 'landed', 'returns', 'brandreturns', 'instructions'],
-  analytics: ['dash', 'tree', 'digest', 'changes', 'dq', 'fc', 'targets', 'peers', 'providers', 'explore', 'sql', 'explain', 'factors', 'month', 'demand', 'quality', 'opps', 'carriers', 'tenders', 'serve', 'spend', 'ownindex', 'board', 'process', 'value', 'co2', 'cbam', 'report', 'gen'],
+  orders: ['orders', 'loads', 'shared', 'trips', 'replan', 'parcels', 'carriers', 'quotes', 'space', 'loading', 'stock', 'lanecost', 'landed', 'returns', 'brandreturns', 'instructions'],
+  analytics: ['dash', 'tree', 'digest', 'changes', 'dq', 'fc', 'targets', 'peers', 'providers', 'explore', 'sql', 'explain', 'factors', 'month', 'demand', 'quality', 'opps', 'carriers', 'tenders', 'serve', 'spend', 'ownindex', 'board', 'process', 'value', 'co2', 'cbam', 'contracts', 'report', 'gen'],
   network: ['map', 'lanes', 'master', 'docks', 'warehouse', 'partners', 'suppliers'],
   clients: ['tracking', 'notices', 'weekly', 'log', 'contract', 'review'],
 };
@@ -107,7 +107,7 @@ export const PATHS: PathDef[] = [
     blurb: 'Run shipments day to day: the control tower, exceptions, orders and trips, intake and the ops room.',
     apps: ['home', 'tower', 'mywork', 'exceptions', 'shipments', 'intake', 'orders', 'ops', 'radar', 'globe', 'clients'],
     tabs: {
-      orders: ['orders', 'loads', 'shared', 'trips', 'replan', 'loading', 'returns', 'brandreturns', 'instructions'],
+      orders: ['orders', 'loads', 'shared', 'trips', 'replan', 'parcels', 'loading', 'returns', 'brandreturns', 'instructions'],
       clients: ['tracking', 'notices', 'weekly', 'log'],
     },
     needs: ['breached', 'mine', 'handovers', 'exceptions', 'staged', 'plans', 'radar', 'loads'],
@@ -141,7 +141,7 @@ export const PATHS: PathDef[] = [
     apps: ['home', 'audit', 'analytics', 'orders'],
     tabs: {
       audit: ['invoices', 'accruals', 'cards', 'diesel', 'shouldcost', 'fx', 'dnd', 'claims', 'recoveries', 'billing', 'pay', 'acct', 'prospect'],
-      analytics: ['dash', 'spend', 'serve', 'opps', 'month', 'ownindex', 'value', 'explain'],
+      analytics: ['dash', 'spend', 'serve', 'opps', 'contracts', 'month', 'ownindex', 'value', 'explain'],
       orders: ['quotes', 'lanecost', 'landed'],
     },
     needs: ['invoices', 'clientInvoices', 'claims', 'dnd'],
@@ -157,7 +157,7 @@ export const PATHS: PathDef[] = [
     blurb: 'Look after clients: updates and reviews, contracts, quotes, tenders and rates, and the value delivered.',
     apps: ['home', 'clients', 'analytics', 'orders', 'audit', 'tower'],
     tabs: {
-      analytics: ['report', 'value', 'tenders', 'carriers', 'serve', 'peers', 'providers'],
+      analytics: ['report', 'value', 'contracts', 'tenders', 'carriers', 'serve', 'peers', 'providers'],
       orders: ['quotes', 'carriers'],
       audit: ['billing', 'cards', 'prospect'],
     },
@@ -166,6 +166,7 @@ export const PATHS: PathDef[] = [
     links: [
       { label: 'Value delivered', app: 'analytics', tab: 'value' },
       { label: 'Client report pack', app: 'analytics', tab: 'report' },
+      { label: 'Contracts: renewals, obligations and missed value', app: 'analytics', tab: 'contracts' },
     ],
   },
   {

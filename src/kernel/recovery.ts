@@ -61,6 +61,7 @@ for (const d of [
   { id: 'index', label: 'Currency or fuel index error', from: 'audit', blurb: 'Fuel percentage or exchange rate above the contract index on the date' },
   { id: 'overpayment', label: 'Overpayment', from: 'audit', blurb: 'Paid twice, or paid more than approved' },
   { id: 'gst-input', label: 'GST input credit follow-up', from: 'audit', blurb: 'Carrier invoice missing from the GST supplier statement: ask the carrier to file. Realise it once the credit shows' },
+  { id: 'parcel-zone', label: 'Parcel zone error', from: 'audit', blurb: 'A parcel billed in a dearer zone than its pincodes fall in on the published sheet (#698, parcel.ts)' },
   { id: 'post-payment', label: 'Post-payment audit', from: 'audit', blurb: 'Found by the monthly audit of invoices already paid' },
   { id: 'other', label: 'Other', from: 'manual', blurb: 'Anything else asked back from a carrier' },
 ] as RecoveryTypeDef[])
