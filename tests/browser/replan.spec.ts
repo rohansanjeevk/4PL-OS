@@ -25,7 +25,7 @@ test('a changed trip is proposed again, turned down, re-raised when the facts ch
   await page.locator('nav[aria-label="Apps"] button[title^="Orders"]').click();
   await expect(step).toContainText(`Approve the proposal for your trip ${ref}-LD`);
   await main.getByRole('button', { name: 'Re-planning', exact: true }).click();
-  const view = main.getByLabel('Re-planning');
+  const view = main.getByLabel('Re-planning', { exact: true });
   await expect(view).toContainText('Nothing changes until a person approves');
 
   // the background check raises a proposal: one order was cancelled, so a lighter truck carries the rest

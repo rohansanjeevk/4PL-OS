@@ -44,7 +44,7 @@ export const mountCascade: Mount3D<CascadeData> = async (el, data, o) => {
   let meshes = new Map<string, InstanceType<typeof THREE.Mesh>>();
   let halos = new Map<string, InstanceType<typeof THREE.Mesh>>();
   let pickables: InstanceType<typeof THREE.Mesh>[] = [];
-  let anchors: { el: HTMLDivElement; p: InstanceType<typeof THREE.Vector3> }[] = [];
+  let anchors: { el: HTMLDivElement; p: InstanceType<typeof THREE.Vector3>; w: number }[] = [];
   let ring: InstanceType<typeof THREE.Mesh> | null = null;
 
   const build = (d: CascadeData) => {
@@ -98,9 +98,9 @@ export const mountCascade: Mount3D<CascadeData> = async (el, data, o) => {
       if (n.hop !== 1 || n.shared >= maxShared * 0.5) {
         const div = document.createElement('div');
         div.textContent = d.names[n.key] ?? n.subject;
-        div.style.cssText = `position:absolute;white-space:nowrap;transform:translate(-50%,${n.hop === 0 ? '-190%' : '-150%'});${n.hop === 0 ? 'font-weight:600;' : ''}text-shadow:0 0 3px var(--panel),0 0 3px var(--panel)`;
+        div.style.cssText = `position:absolute;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;transform:translate(-50%,${n.hop === 0 ? '-190%' : '-150%'});${n.hop === 0 ? 'font-weight:600;' : ''}text-shadow:0 0 3px var(--panel),0 0 3px var(--panel)`;
         labels.appendChild(div);
-        anchors.push({ el: div, p: m.position.clone() });
+        anchors.push({ el: div, p: m.position.clone(), w: 0 });
       }
     };
     d.c.nodes.forEach(add);
@@ -135,9 +135,13 @@ export const mountCascade: Mount3D<CascadeData> = async (el, data, o) => {
       const mat = h.material as InstanceType<typeof THREE.MeshBasicMaterial>;
       if (mat.opacity > 0 && !st.reduced) h.scale.setScalar(1 + 0.12 * Math.sin(t * 3 + k.length));
     }
+    const wide = labels.clientWidth;
     for (const a of anchors) {
       const s = st.toScreen(a.p);
-      a.el.style.left = `${s.x}px`;
+      // a name near the edge slides in rather than being cut off by the frame
+      a.w ||= a.el.offsetWidth;
+      const half = Math.min(a.w, wide) / 2 + 4;
+      a.el.style.left = `${Math.max(half, Math.min(wide - half, s.x))}px`;
       a.el.style.top = `${s.y}px`;
       a.el.style.display = s.visible ? '' : 'none';
     }

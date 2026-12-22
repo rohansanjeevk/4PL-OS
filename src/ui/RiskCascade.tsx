@@ -189,11 +189,13 @@ function FlatCascade({ c, day, names }: { c: Cascade; day: number; names: Record
         const [x, y] = pos.get(n.key)!;
         const s = statusAt(c, n, day);
         const r = n.hop === 0 ? 14 : 4 + 8 * Math.sqrt(n.shared / maxShared);
+        // a name near the edge slides in rather than being cut off; about 5 units a letter at this size
+        const room = Math.max(0, S / 2 + 36 - names[n.key].length * 2.5);
         return (
           <g key={n.key} onMouseEnter={() => setHv(`${names[n.key]}: ${STATUS_LABEL[s]}${n.runsOutDay != null ? `, runs out on day ${n.runsOutDay.toFixed(1)}` : ''}`)}>
             {n.scope === 'client' ? <rect x={x - r} y={y - r} width={r * 2} height={r * 2} transform={`rotate(45 ${x} ${y})`} fill={toneVar(s)} /> : <circle cx={x} cy={y} r={r} fill={toneVar(s)} />}
             {(n.hop !== 1 || n.shared >= maxShared * 0.5) && (
-              <text x={x} y={y - r - 3} textAnchor="middle" fontSize="9.5" fill="var(--ink)">
+              <text x={Math.max(-room, Math.min(room, x))} y={y - r - 3} textAnchor="middle" fontSize="9.5" fill="var(--ink)">
                 {names[n.key]}
               </text>
             )}

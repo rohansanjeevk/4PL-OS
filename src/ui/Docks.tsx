@@ -4,7 +4,7 @@ import { useKernel } from '@/kernel/kernel';
 import { LOC, LOCATIONS } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { LATE_GRACE_MIN, bookErrors, dayStart, dayView, isClientSite, projectDocks, proposals, sampleDocks, siteStats, tzOffset, type ApptState, type DockSetup, type Proposal } from '@/kernel/docks';
-import { Btn, cx, Empty } from './bits';
+import { Btn, cx, Empty, Intro, PageHead } from './bits';
 import { Def } from './Explore';
 import { useUi } from './Shell';
 import { YardView } from './Yard';
@@ -79,14 +79,19 @@ export function DocksView() {
   const ownMoves = mine.filter((p) => p.kind === 'move' && !p.clientSite);
   const books = mine.filter((p) => p.kind === 'book');
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="Dock appointments">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-[14px] font-semibold">Dock appointments</h2>
-        {sim && <span className="text-[12px] text-amber">Practice data: shipments are simulated{st.hasSample ? ', and the dock setup, appointments and gate times are sample records' : ''}.</span>}
-      </div>
-      <p className="mt-1 max-w-[980px] text-muted">
-        A slot on a dock for each delivery, booked against when the truck is expected and moved when that changes. A person books and moves; nothing is sent to a site or a carrier from here. Times are on each site’s own clock.
-      </p>
+    <div className="scroll-y h-full text-body" aria-label="Dock appointments">
+      <PageHead
+        title={!sites.length ? 'Dock appointments' : mine.length ? `${mine.length} dock slot${mine.length === 1 ? '' : 's'} to book or move at ${place(site)}` : `No dock slot to book or move at ${place(site)}`}
+        sub={
+          <>
+            <Intro className="" more={"When the expected arrival changes, a move is proposed. Times are on each site’s own clock."}>
+              Each delivery’s slot on a dock, set against when the truck is expected. A person books and moves; nothing is sent to a site or a carrier from here.
+            </Intro>
+            {sim && <div className="text-small text-amber">Practice data: shipments are simulated{st.hasSample ? ', and the dock setup, appointments and gate times are sample records' : ''}.</div>}
+          </>
+        }
+      />
+      <div className="px-5 pb-6 pt-1">
       {msg && <div className={cx('mt-2', msg.ok ? 'text-ok' : 'text-red')}>{msg.t}</div>}
       {sites.length === 0 ? (
         <div className="mt-3">
@@ -177,10 +182,10 @@ export function DocksView() {
             </div>
           )}
 
-          <h3 className="mt-5 text-[13px] font-semibold">
+          <h2 className="mt-6 text-section font-semibold">
             To book and to move at {place(site)}
             <Def name={OTHER_DEFINITIONS.dockFit.name} text={OTHER_DEFINITIONS.dockFit.definition} />
-          </h3>
+          </h2>
           {mine.length === 0 ? (
             <p className="mt-1 text-muted">Every delivery on its way here has an appointment that fits when it is expected.</p>
           ) : (
@@ -206,7 +211,7 @@ export function DocksView() {
               <table className="mt-2 w-full max-w-[1100px]" aria-label="Appointments to book or move">
                 <tbody>
                   {mine.slice(0, 40).map((p) => (
-                    <tr key={`${p.kind}:${p.sid}`} className="tnum border-b border-line2 align-top">
+                    <tr key={`${p.kind}:${p.sid}`} className="tnum border-b border-line2 align-middle">
                       <td className={cx('w-[70px] py-1.5 font-medium', p.kind === 'move' && 'text-amber')}>{p.kind === 'book' ? 'Book' : 'Move'}</td>
                       <td className="w-[130px] py-1.5">
                         <button className="mono hover:underline" onClick={() => ui.select(p.sid)}>
@@ -243,7 +248,7 @@ export function DocksView() {
             </>
           )}
 
-          <h3 className="mt-5 text-[13px] font-semibold">At the gate today</h3>
+          <h2 className="mt-6 text-section font-semibold">At the gate today</h2>
           {(() => {
             const today = st.appts.filter((a) => a.site === site && a.start >= dayStart(site, now) && a.start < dayStart(site, now) + D && (a.status === 'booked' || a.status === 'arrived' || a.status === 'on dock'));
             return today.length === 0 ? (
@@ -270,10 +275,10 @@ export function DocksView() {
             );
           })()}
 
-          <h3 className="mt-5 text-[13px] font-semibold">
+          <h2 className="mt-6 text-section font-semibold">
             Waiting and detention, last 30 days
             <Def name={OTHER_DEFINITIONS.dockWaiting.name} text={OTHER_DEFINITIONS.dockWaiting.definition} />
-          </h3>
+          </h2>
           <div className="max-lg:overflow-x-auto">
           <table className="mt-1 w-full max-w-[1100px]" aria-label="Waiting and detention by site">
             <thead>
@@ -317,7 +322,7 @@ export function DocksView() {
         </>
       )}
 
-      <h3 className="mt-5 text-[13px] font-semibold">Set up a site’s docks</h3>
+      <h2 className="mt-6 text-section font-semibold">Set up a site’s docks</h2>
       <div className="mt-1 flex flex-wrap items-center gap-2">
         <select className={input} value={form.site} onChange={(e) => setForm({ ...form, site: e.target.value })} aria-label="Site to set up">
           <option value="">Site…</option>
@@ -345,6 +350,7 @@ export function DocksView() {
         <Btn kind="line" disabled={!k.canWrite} onClick={saveSetup}>
           Save
         </Btn>
+      </div>
       </div>
     </div>
   );
