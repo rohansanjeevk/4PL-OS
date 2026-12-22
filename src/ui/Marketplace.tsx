@@ -17,6 +17,7 @@ import {
   type QuoteLine,
 } from '@/kernel/marketplace';
 import { Btn, cx } from './bits';
+import { PracticeMarketTrust } from './PracticeMarketTrust';
 
 const D = 864e5;
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -50,6 +51,7 @@ export function Marketplace() {
           mine.map((r) => <RequestCard key={r.id} r={r} quotes={st.received.get(r.id) ?? []} />)
         )}
       </section>
+      {k.canSimulate && <PracticeMarketTrust />}
       {api && <ForUs />}
     </div>
   );
