@@ -10,6 +10,7 @@ import { buildIndex, mappedCandidate, genericCandidate, parseCsv, postable, reso
 import { connectorsHere, extractText, gmailSearch, gmailThreadText, type MailThread } from '@/kernel/ai';
 import { DocImport } from './DocRead';
 import { Outreach } from './Outreach';
+import { PracticeWhatsapp } from './PracticeWhatsapp';
 import { LOC, MILESTONE_LABEL } from '@/kernel/ref';
 import { abs, absAt, rel } from './format';
 import type { MilestoneCode, Source } from '@/kernel/types';
@@ -608,6 +609,7 @@ function EmailImport({ onStaged }: { onStaged: (id: string) => void }) {
 
   return (
     <div className="scroll-y h-full">
+      <PracticeWhatsapp onStaged={onStaged} />
       <div className="grid gap-px bg-line xl:grid-cols-2">
         <section className="space-y-3 bg-bg p-5">
           <h2 className="text-[15px] font-semibold">Pull carrier emails from your Gmail</h2>
