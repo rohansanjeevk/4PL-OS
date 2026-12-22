@@ -17,7 +17,7 @@ export interface ModuleDef {
   title: string;
   code: string;
   parentId?: string;
-  author: 'system' | 'claude' | 'human';
+  author: 'system' | 'claude' | 'human' | 'search'; // search: the built-in search (evosearch.ts), no AI
   strategyVersion: number;
   rationale: string;
   goal?: string; // views and mappers: what was asked for

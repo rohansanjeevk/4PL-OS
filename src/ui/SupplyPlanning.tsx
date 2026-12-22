@@ -18,6 +18,7 @@ import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { LOC } from '@/kernel/ref';
 import { Btn, cx, Empty } from './bits';
 import { Def } from './Explore';
+import { SupplyGapSurface } from './SupplyGapSurface';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[16px] sm:text-[12.5px]';
 const n0 = (v: number) => Math.round(v).toLocaleString('en-IN');
@@ -140,6 +141,7 @@ export function SupplyPlanning() {
                 {cap.disruptions.length > 0 && <p className="mt-1 text-muted">{cap.disruptions.length} disruption{cap.disruptions.length === 1 ? '' : 's'} on the supplier map running or to come: a supplier named in one, or in its country, loses those days to 14 days after it ends.</p>}
               </section>
               <PlanGrid lines={sp.lines} periods={sp.periods} sites={sp.sites} P={P} />
+              <SupplyGapSurface sp={sp} P={P} simulated={simulated} />
               <Gaps gaps={sp.gaps} cycle={sp.cycle} grain={grain} canWrite={canWrite} record={record} P={P} simulated={simulated} nameOf={k.nameOf} unmet={sp.unmet.reduce((a, u) => a + u.units, 0)} />
               <Commitments commits={sp.commitments} cycle={sp.cycle} grain={grain} canWrite={canWrite} record={record} P={P} simulated={simulated} nameOf={k.nameOf} />
               <section className="mt-4 max-w-[980px] text-muted" aria-label="Assumptions">
