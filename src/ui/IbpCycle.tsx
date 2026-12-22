@@ -10,7 +10,7 @@ import { clientOfSku } from '@/kernel/planmoney';
 import { activeDisruptions } from '@/kernel/suppliers';
 import { costsFor, projectTransferSetup } from '@/kernel/transfercost';
 import { IBP_METRICS, IBP_STAGES, consensusScenario, cycleProblem, decisionProblem, optionScenario, previousCycle, projectIbpCycles, scenarioProblem, stageProblem, type IbpCycle, type IbpCycleEvent, type IbpMetric, type IbpScenario, type StageAssignment } from '@/kernel/ibpcycle';
-import { Btn } from './bits';
+import { Btn, PageHead } from './bits';
 import { saveFile } from './savefile';
 
 const field = 'rounded border border-line bg-raise px-2 py-1 text-[12px]';
@@ -37,10 +37,17 @@ export function IbpCycleView() {
     const problem = cycleProblem(event) || ([...cycles.values()].some((x) => x.month === month && x.scope === event.scope) ? 'A cycle already exists for this month and scope.' : null);
     if (problem) { setMessage(problem); return; } setId(event.cycleId); void write(event);
   };
-  return <section className="scroll-y h-full space-y-3 p-4 text-[12.5px]" aria-label="IBP monthly cycle">
-    <h2 className="text-[15px] font-semibold">IBP monthly cycle</h2>
-    <p>Bring demand, supply, assumptions and decisions together. Estimates have their own basis; recorded actuals stay separate. Nothing is sent or spent from here.</p>
-    {k.workspace === 'sandbox' && <p className="text-amber">Practice workspace: cycles and figures here are simulated.</p>}
+  return <section className="scroll-y h-full text-body" aria-label="IBP monthly cycle">
+      <PageHead
+        title="IBP monthly cycle"
+        sub={
+          <>
+            <div className="max-w-[90ch]">Bring demand, supply, assumptions and decisions together. Estimates have their own basis; recorded actuals stay separate. Nothing is sent or spent from here.</div>
+            {k.workspace === 'sandbox' && <div className="text-small text-amber">Practice workspace: cycles and figures here are simulated.</div>}
+          </>
+        }
+      />
+      <div className="space-y-3 px-5 py-4">
     <details><summary>Open a cycle</summary><div className="flex flex-wrap gap-2"><label>Month <input className={field} type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></label><label>Team or client ID <input className={field} value={scope} onChange={(e) => setScope(e.target.value)} /></label><label>Approver ID <input className={field} value={approver} onChange={(e) => setApprover(e.target.value)} /></label></div>
       <p>Use member IDs for owners and the approver. Only the named owner can complete a stage; only the named approver can sign.</p>
       {IBP_STAGES.map((stage, i) => <div key={stage} className="flex flex-wrap items-center gap-2"><span className="w-32">{stage}</span><input className={field} aria-label={`${stage} owner`} value={owners[i]} onChange={(e) => setOwners(owners.map((v, n) => n === i ? e.target.value : v))} /><input className={field} aria-label={`${stage} due date`} type="date" value={dates[i]} onChange={(e) => setDates(dates.map((v, n) => n === i ? e.target.value : v))} /></div>)}
@@ -49,6 +56,7 @@ export function IbpCycleView() {
     <label>Cycle <select className={field} value={c?.id ?? ''} onChange={(e) => setId(e.target.value)}><option value="">Choose a cycle</option>{[...cycles.values()].sort((a, b) => b.month.localeCompare(a.month)).map((v) => <option key={v.id} value={v.id}>{v.month} · {v.scope}{v.simulated ? ' (simulated)' : ''}</option>)}</select></label>
     {message && <p role="status">{message}</p>}
     {c && <Cycle key={c.id} c={c} all={cycles} write={write} />}
+      </div>
   </section>;
 }
 
@@ -102,7 +110,7 @@ function Cycle({ c, all, write }: { c: IbpCycle; all: Map<string, IbpCycle>; wri
     saveFile(`ibp-${c.month}.txt`, data, 'text/plain;charset=utf-8');
   };
   return <div className="space-y-3 rounded border border-line p-3">
-    <h3 className="font-semibold">{c.month} · {c.scope} {c.simulated && <span className="text-amber">(simulated)</span>}</h3>
+    <h2 className="text-section font-semibold">{c.month} · {c.scope} {c.simulated && <span className="text-amber">(simulated)</span>}</h2>
     <p>Approver: {k.nameOf(c.approver)} ({c.approver}). Status is projected from recorded events.</p>
     {message && <p role="status">{message}</p>}
     <ol>{c.stages.map((s) => <li key={s.stage} className="my-1">{s.stage} · owner {k.nameOf(s.owner)} ({s.owner}) · due {day(s.dueAt)} · {c.done[s.stage] ? `complete by ${k.nameOf(c.done[s.stage]?.by)}` : <Btn kind="line" disabled={!!stageProblem(c, s.stage, k.me) || !k.can('IBP_STAGE_COMPLETED')} title={stageProblem(c, s.stage, k.me) ?? ''} onClick={() => void write({ type: 'IBP_STAGE_COMPLETED', cycleId: c.id, stage: s.stage })}>Complete</Btn>}</li>)}</ol>

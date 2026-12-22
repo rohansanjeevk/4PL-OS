@@ -5,7 +5,7 @@ import { OTHER_DEFINITIONS, buildRows } from '@/kernel/metrics';
 import { OUTCOMES, effectWords, factLines, fitFactors, rangeWords, summarize, type FactorResult, type OutcomeId } from '@/kernel/factors';
 import { AiError, factorSummary } from '@/kernel/ai';
 import type { ShipmentState } from '@/kernel/types';
-import { Btn, Empty, cx } from './bits';
+import { Btn, cx, Empty, Intro, PageHead } from './bits';
 import { Def } from './Explore';
 
 const BAR = '#257de0';
@@ -45,17 +45,21 @@ export function FactorsView({ f, ships }: { f: Filter; ships: Map<string, Shipme
     );
   const maxShare = Math.max(0.0001, ...(fit?.factors.map((x) => x.share) ?? [0]));
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="What explains it">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-[14px] font-semibold">What explains it</h2>
-        <Def name={OTHER_DEFINITIONS.factors.name} text={OTHER_DEFINITIONS.factors.definition} />
-        {outcome.internal && <span className="rounded-[3px] bg-hover px-1.5 text-[11px] text-muted">Internal: never shown to a client</span>}
-        {sandbox && <span className="text-[12px] text-amber">Practice data: shipments here are simulated.</span>}
-      </div>
-      <p className="mt-1 max-w-[980px] text-muted">
-        A measure moving is not the same as knowing why. This fits one outcome per delivered shipment on carrier, lane, ports, pick-up weekday, mode, order size and booking lead time at once, so each factor's effect is shown holding the others fixed. Effects are estimates from a model, with 95% ranges; they show association, not proof of cause.
-      </p>
-      <div className="mt-3 flex flex-wrap items-center gap-3">{picker}</div>
+    <div className="scroll-y h-full text-body" aria-label="What explains it">
+      <PageHead
+        title={<>What explains it <Def name={OTHER_DEFINITIONS.factors.name} text={OTHER_DEFINITIONS.factors.definition} /></>}
+        sub={
+          <>
+            <Intro className="" more="A measure moving is not the same as knowing why. This fits one outcome per delivered shipment on carrier, lane, ports, pick-up weekday, mode, order size and booking lead time at once.">
+              Which of carrier, lane, weekday, size and the rest goes with a figure, holding the others fixed. Effects are estimates from a model, with 95% ranges; they show association, not proof of cause.
+            </Intro>
+            {outcome.internal && <div className="text-small">Internal: never shown to a client</div>}
+            {sandbox && <div className="text-small text-amber">Practice data: shipments here are simulated.</div>}
+          </>
+        }
+      />
+      <div className="px-5 py-4">
+      <div className="flex flex-wrap items-center gap-3">{picker}</div>
       {!fit ? (
         <p className="mt-3 text-muted" data-testid="factors-none">
           Too few shipments with a value for {outcome.name.toLowerCase()} in this range to fit the model. Widen the date range.
@@ -123,6 +127,7 @@ export function FactorsView({ f, ships }: { f: Filter; ships: Map<string, Shipme
           )}
         </>
       )}
+      </div>
     </div>
   );
 

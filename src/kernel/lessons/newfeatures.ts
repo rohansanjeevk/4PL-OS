@@ -276,7 +276,7 @@ const ROAD: Lesson[] = [
         ['The carrier', 'The OS, by itself', 'Nobody: it is cancelled'],
       ),
     ],
-    wrap: 'An award becomes an accepted tender on the load, so the leg is covered the usual way.',
+    wrap: 'An award becomes an accepted tender on the load, so the leg is covered the usual way. In the sandbox, the Marketplace also shows practice trust: simulated verification and on-time ratings from completed practice shipments, with counts and ranges, and an expired sample document check hides the practice listing. Those practice checks do not verify actual GSTINs or documents and use no live provider.',
   },
 ];
 
@@ -418,7 +418,7 @@ const ADMIN: Lesson[] = [
         ['Every order a second time', 'Half the orders', 'A copy of the ERP'],
       ),
     ],
-    wrap: 'Real connectors run on the server, with their passwords kept there. The simulated ERP is for practice only. The sandbox also has simulated EDI status examples (X12 214 and EDIFACT IFTSTA) with a practice reader: it returns simulated milestones or review candidates, refuses live use, and adds no transport or automatic posting.',
+    wrap: 'Real connectors run on the server, with their passwords kept there. The simulated ERP is for practice only. The sandbox also has simulated EDI status examples (X12 214 and EDIFACT IFTSTA) with a practice reader: it returns simulated milestones or review candidates, refuses live use, and adds no transport or automatic posting. The sandbox likewise has simulated road-tracking examples (FASTag toll crossings and SIM trip status): a consented SIM departure or arrival can become a simulated milestone only for a uniquely matched sandbox road leg, a toll crossing alone is held for review and is not evidence of arrival or delivery, and there is no live provider, key, transport or automatic posting.',
   },
   {
     id: 'ad-security',

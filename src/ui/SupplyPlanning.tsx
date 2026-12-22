@@ -16,7 +16,7 @@ import { activeDisruptions } from '@/kernel/suppliers';
 import { costsFor, projectTransferSetup } from '@/kernel/transfercost';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { LOC } from '@/kernel/ref';
-import { Btn, cx, Empty } from './bits';
+import { Btn, cx, Empty, Intro, PageHead } from './bits';
 import { Def } from './Explore';
 import { SupplyGapSurface } from './SupplyGapSurface';
 
@@ -85,10 +85,29 @@ export function SupplyPlanning() {
   const P = (p: string) => PERIOD_LABEL(p, grain);
 
   return (
-    <div className="scroll-y h-full p-4 text-[12.5px]" aria-label="Supply planning">
-      <div className="flex flex-wrap items-baseline gap-3">
-        <h2 className="text-[15px] font-semibold">Supply planning</h2>
-        {simulated && <span className="rounded-[3px] bg-amber/15 px-1.5 text-[11px] text-amber" data-testid="supply-simulated">Simulated</span>}
+    <div className="scroll-y h-full text-body" aria-label="Supply planning">
+      <PageHead
+        title={<>Supply planning <Def2 id="supplyConstrained" /> <Def2 id="supplyGap" /></>}
+        sub={
+          <>
+            <Intro className="" more="The plan is worked out first without limits, then within what suppliers, docks and carrier space allow. Each gap shows its size with the range from the demand range, its cause, and options to close it with an estimated cost. Suppliers confirm or propose changes to what is asked of them.">
+              What must arrive at and leave each site to meet the demand plan, and where suppliers, docks or carrier space fall short. A person chooses how to close each gap.
+            </Intro>
+            {plan && (
+              <div data-testid="supply-basis">
+                From the {plan.status} consensus demand plan for {plan.cycle}, {sp?.periods.length ?? 0} {grain}s
+              </div>
+            )}
+            {(simulated || sandbox) && (
+              <div className="text-small text-amber">
+                {simulated && <span data-testid="supply-simulated">Simulated</span>}
+                {simulated && sandbox && ' · '}
+                {sandbox && 'Practice workspace: everything here is made up.'}
+              </div>
+            )}
+          </>
+        }
+      >
         <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Grain">
           {(['week', 'month'] as Grain[]).map((g) => (
             <button key={g} onClick={() => setGrain(g)} aria-pressed={grain === g} className={cx('h-[26px] px-2.5 text-[12px]', grain === g ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
@@ -96,19 +115,8 @@ export function SupplyPlanning() {
             </button>
           ))}
         </div>
-        {plan && (
-          <span className="text-muted" data-testid="supply-basis">
-            From the {plan.status} consensus demand plan for {plan.cycle}, {sp?.periods.length ?? 0} {grain}s
-          </span>
-        )}
-      </div>
-      <p className="mt-1 max-w-[980px] text-muted">
-        What must arrive at and leave each site to meet the demand plan, first without limits, then within what suppliers, docks and carrier space allow. Each gap shows its size with the
-        range from the demand range, its cause and options to close it with an estimated cost; a person chooses. Suppliers confirm or propose changes to what is asked of them.
-        <Def2 id="supplyConstrained" />
-        <Def2 id="supplyGap" />
-        {sandbox && ' This is the practice workspace: everything here is simulated.'}
-      </p>
+      </PageHead>
+      <div className="px-5 py-4">
       {msg && (
         <p className="mt-2" role="status" data-testid="supply-msg">
           {msg}
@@ -125,7 +133,7 @@ export function SupplyPlanning() {
           {sp && (
             <>
               <section className="mt-3" aria-label="What limits each site">
-                <h3 className="text-[13px] font-semibold">What limits each site</h3>
+                <h2 className="text-section font-semibold">What limits each site</h2>
                 <table className="tnum mt-1 w-full text-left">
                   <tbody>
                     {sp.limits.map((l) => (
@@ -145,7 +153,7 @@ export function SupplyPlanning() {
               <Gaps gaps={sp.gaps} cycle={sp.cycle} grain={grain} canWrite={canWrite} record={record} P={P} simulated={simulated} nameOf={k.nameOf} unmet={sp.unmet.reduce((a, u) => a + u.units, 0)} />
               <Commitments commits={sp.commitments} cycle={sp.cycle} grain={grain} canWrite={canWrite} record={record} P={P} simulated={simulated} nameOf={k.nameOf} />
               <section className="mt-4 max-w-[980px] text-muted" aria-label="Assumptions">
-                <h3 className="text-[13px] font-semibold text-ink">Assumptions behind capacity and costs</h3>
+                <h2 className="text-section font-semibold text-ink">Assumptions behind capacity and costs</h2>
                 <p className="mt-1">
                   {(Object.keys(ASSUME_TEXT) as (keyof typeof ASSUME_TEXT)[]).map((x) => `${ASSUME_TEXT[x]}: ${sp.assume[x].toLocaleString('en-IN')}`).join(' · ')}. Expedite cost and margin lost a unit
                   come from the stock cost assumptions (Inventory), their defaults where nothing is entered. Demand not met in its period is not carried as a backlog. All costs here are estimates,
@@ -156,6 +164,7 @@ export function SupplyPlanning() {
           )}
         </>
       )}
+      </div>
     </div>
   );
 }
@@ -178,7 +187,7 @@ function Sources({ st, noSource, canWrite, busy, act, record, canSimulate, addPr
   };
   return (
     <section className="mt-3 rounded-[4px] border border-line bg-panel p-3" aria-label="Supply sources">
-      <h3 className="text-[13px] font-semibold">Supply sources</h3>
+      <h2 className="text-section font-semibold">Supply sources</h2>
       <p className="mt-1 text-muted" data-testid="supply-sources">
         {st.length} source{st.length === 1 ? '' : 's'} on record{st.some((s) => s.simulated) ? ' (simulated)' : ''}.
         {noSource.length > 0 && ` ${noSource.length} SKU and site pair${noSource.length === 1 ? ' has' : 's have'} no source, so no supplier limits ${noSource.length === 1 ? 'it' : 'them'}.`}
@@ -263,7 +272,7 @@ function PlanGrid({ lines, periods, sites, P }: { lines: FlowLine[]; periods: st
   const by = new Map(lines.map((l) => [`${l.site}|${l.family}|${l.period}`, l]));
   return (
     <section className="mt-4" aria-label="Supply plan by site">
-      <h3 className="text-[13px] font-semibold">Supply plan by site and lane family</h3>
+      <h2 className="text-section font-semibold">Supply plan by site and lane family</h2>
       <p className="text-muted">Each cell: constrained of required, in units, with the required range and the capacity on record. Red where the constrained plan falls short.</p>
       <div className="mt-1 overflow-x-auto">
         <table className="tnum w-full text-left" aria-label="Supply plan">
@@ -324,9 +333,9 @@ function Gaps({ gaps, cycle, grain, canWrite, record, P, simulated, nameOf, unme
     record([{ event: { type: 'SUPPLY_OPTION_CHOSEN', cycle, grain, gapId: g.id, kind: o?.kind ?? null, covers: o?.covers ?? 0, costInr: o?.costInr ?? 0, note: o ? label(o.label) : 'withdrawn', ...(simulated ? { simulated: true } : {}) }, key: `opt:${cycle}:${grain}:${g.id}:${Date.now()}` }]);
   return (
     <section className="mt-4" aria-label="Gaps">
-      <h3 className="text-[13px] font-semibold">
+      <h2 className="text-section font-semibold">
         Gaps <Def2 id="supplyGap" />
-      </h3>
+      </h2>
       <p className="mt-1" data-testid="supply-gaps-summary">
         {real.length
           ? `${real.length} gap${real.length === 1 ? '' : 's'}: ${n0(real.reduce((a, g) => a + g.size, 0))} units short at the middle of the demand range (${n0(lo)}–${n0(hi)}); demand not met ${n0(unmet)} units. ${chosen.length} with an option chosen; ${n0(left)} units still open. Estimated cost of the options chosen: ${inr(estCost)} (estimate).`
@@ -431,7 +440,7 @@ function Commitments({ commits, cycle, grain, canWrite, record, P, simulated, na
   const proposed = commits.filter((c) => c.reply?.reply === 'proposed').length;
   return (
     <section className="mt-4" aria-label="Supplier commitments">
-      <h3 className="text-[13px] font-semibold">Supplier commitments</h3>
+      <h2 className="text-section font-semibold">Supplier commitments</h2>
       <p className="mt-1 max-w-[980px] text-muted" data-testid="supply-commit-summary">
         What the constrained plan asks of each supplier, by SKU, site and period: {commits.length} commitment{commits.length === 1 ? '' : 's'}, {replied} with a reply, {proposed} with a change proposed. A
         supplier confirms or proposes another quantity; the team records the reply on the supplier’s behalf, with how it came, or, with a team database, sends the supplier a link to reply itself. A proposal limits that supplier in that period, so the plan and

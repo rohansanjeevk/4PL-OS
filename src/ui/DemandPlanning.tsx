@@ -13,7 +13,7 @@ import { guessMapping, missingFields, toRecords, type SheetMapping } from '@/ker
 import { runTask } from '@/kernel/workers';
 import { CLIENT, LOC } from '@/kernel/ref';
 import type { KernelEvent } from '@/kernel/types';
-import { Btn, cx, Empty } from './bits';
+import { Btn, cx, Empty, Intro, PageHead } from './bits';
 import { Def } from './Explore';
 import { readFileRows } from './xlsx';
 
@@ -117,10 +117,29 @@ export function DemandPlanning() {
   const run = plan ? st.runs.get(plan.runId) : null;
 
   return (
-    <div className="scroll-y h-full p-4 text-[12.5px]" aria-label="Demand planning">
-      <div className="flex flex-wrap items-baseline gap-3">
-        <h2 className="text-[15px] font-semibold">Demand planning</h2>
-        {simulated && <span className="rounded-[3px] bg-amber/15 px-1.5 text-[11px] text-amber" data-testid="demand-simulated">Simulated</span>}
+    <div className="scroll-y h-full text-body" aria-label="Demand planning">
+      <PageHead
+        title="Demand planning"
+        sub={
+          <>
+            <Intro className="" more="Each forecast shows its method and an 80% range. Sales and marketing give a reason for a change, and a client’s own comments on its forecast are decided by a planner.">
+              A statistical forecast for each SKU, customer and site, the changes people make to it, and the consensus plan the labour plan reads. Forecasts are estimates.
+            </Intro>
+            {h.asOf && (
+              <div>
+                Forecast from {PERIOD_LABEL(h.asOf, grain)} · planning cycle {h.cycle}
+              </div>
+            )}
+            {(simulated || sandbox) && (
+              <div className="text-small text-amber">
+                {simulated && <span data-testid="demand-simulated">Simulated</span>}
+                {simulated && sandbox && ' · '}
+                {sandbox && 'Practice workspace: everything here is made up.'}
+              </div>
+            )}
+          </>
+        }
+      >
         <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Grain">
           {(['week', 'month'] as Grain[]).map((g) => (
             <button key={g} onClick={() => setGrain(g)} aria-pressed={grain === g} className={cx('h-[26px] px-2.5 text-[12px]', grain === g ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
@@ -128,16 +147,8 @@ export function DemandPlanning() {
             </button>
           ))}
         </div>
-        {h.asOf && (
-          <span className="text-muted">
-            Forecast from {PERIOD_LABEL(h.asOf, grain)} · planning cycle {h.cycle}
-          </span>
-        )}
-      </div>
-      <p className="mt-1 max-w-[980px] text-muted">
-        Sales by SKU, customer and site, a statistical forecast per series with its method and an 80% range, changes from sales and marketing with a reason, a client’s own comments on its forecast decided by a planner, and the consensus plan the
-        labour plan reads. Forecasts are estimates.{sandbox && ' This is the practice workspace: everything here is simulated.'}
-      </p>
+      </PageHead>
+      <div className="px-5 py-4">
       {msg && (
         <p className="mt-2" role="status" data-testid="demand-msg">
           {msg}
@@ -147,10 +158,10 @@ export function DemandPlanning() {
       <History st={st} h={h} withOrders={withOrders} setOrdersOn={setOrdersOn} canWrite={canWrite} busy={busy} act={act} record={record} sandbox={sandbox} addPractice={addPractice} closeMonth={closeMonth} canSimulate={k.canSimulate} />
 
       <section className="mt-4">
-        <h3 className="text-[13px] font-semibold">
+        <h2 className="text-section font-semibold">
           Statistical forecast and consensus plan <Def2 id="demandForecast" />
           <Def2 id="demandConsensus" />
-        </h3>
+        </h2>
         {!h.series.length ? (
           <Empty title="No sales history yet">Import a sheet of sales by SKU, customer, site and date{k.canSimulate ? ', or add practice sales history' : ''}.</Empty>
         ) : (
@@ -188,6 +199,7 @@ export function DemandPlanning() {
         Where this plan goes: the labour plan (Network → Warehouse twin → Labour plan) scales next week’s work at a site by this plan where it covers the site, and says so; the volume forecast
         (Orders → Allocations) shows it beside each lane from a planned site. Supply, inventory policy, the monthly cycle and the plan in money build on it next.
       </p>
+      </div>
     </div>
   );
 }
@@ -222,7 +234,7 @@ function History({
   };
   return (
     <section className="mt-3 rounded-[4px] border border-line bg-panel p-3" aria-label="Sales history">
-      <h3 className="text-[13px] font-semibold">Sales history</h3>
+      <h2 className="text-section font-semibold">Sales history</h2>
       <p className="mt-1 text-muted" data-testid="demand-history">
         {st.rows.size.toLocaleString('en-IN')} imported rows{st.simulated ? ' (simulated)' : ''} · {h.series.length} series by SKU, customer and site
         {fromOrders ? `, ${fromOrders} from order lines in the OS` : ''}.
@@ -423,7 +435,7 @@ function SeriesDetail({ k: key, lines, grain, h, plan, canWrite, record, st }: {
         </table>
       </div>
       <div>
-        <h4 className="font-semibold">Change a figure</h4>
+        <h3 className="font-semibold">Change a figure</h3>
         {!canWrite ? (
           <p className="text-muted">{plan.status === 'final' ? 'This plan is final; changes go into the next cycle.' : 'Your role can read the plan but not change it.'}</p>
         ) : (
@@ -591,7 +603,7 @@ function ClientProposals({
   };
   return (
     <section className="mt-4" aria-label="Client forecast proposals" data-testid="demand-proposals">
-      <h3 className="text-[13px] font-semibold">Client forecast proposals</h3>
+      <h2 className="text-section font-semibold">Client forecast proposals</h2>
       <p className="mt-1 max-w-[980px] text-muted">
         A client sees its own consensus forecast with its range and comments on a period. The comment is a proposal: it changes nothing until a planner accepts it, and an accepted
         proposal becomes a change with the client named as its source. Until the client portal write path lands, record a client’s comment here on its behalf.
@@ -700,7 +712,7 @@ function Accuracy({ pairs, grain, sandbox, nameOf }: { pairs: ReturnType<typeof 
   const byPlanner = useMemo(() => accuracyBy(pairs, 'planner'), [pairs]);
   return (
     <section className="mt-5" aria-label="Forecast accuracy">
-      <h3 className="text-[13px] font-semibold">Forecast accuracy</h3>
+      <h2 className="text-section font-semibold">Forecast accuracy</h2>
       {!all || !pairs.length ? (
         <p className="mt-1 text-muted" data-testid="demand-accuracy-empty">
           No closed {grain} has a final plan yet. Accuracy shows once a {grain} with a final plan has closed{sandbox ? ': finalise the plan, then close a practice month' : ''}.
@@ -728,7 +740,7 @@ function Accuracy({ pairs, grain, sandbox, nameOf }: { pairs: ReturnType<typeof 
 function AccTable({ title, rows, label, empty }: { title: string; rows: { group: string; acc: DemandAccuracy }[]; label: (g: string) => string; empty?: string }) {
   return (
     <div>
-      <h4 className="font-medium">{title}</h4>
+      <h3 className="font-medium">{title}</h3>
       {!rows.length ? (
         <p className="text-muted">{empty}</p>
       ) : (

@@ -1,0 +1,10 @@
+{
+  "email": "Status update: LR No: KLR123456 delivered at Bhiwandi DC on 20 Dec 2026 11:15",
+  "reply": {
+    "docKind": "STATUS_UPDATE",
+    "summary": "A shipment was delivered.",
+    "references": { "lr": "KLR123456" },
+    "events": [{ "code": "DELIVERED", "classifier": "ACT", "datetime": "2026-12-20T11:15", "location": "BHW", "confidence": 0.9, "evidence": "delivered at Bhiwandi DC" }]
+  },
+  "expected": { "code": "DELIVERED", "classifier": "ACT", "at": "2026-12-20T05:45:00.000Z", "location": "BHW" }
+}

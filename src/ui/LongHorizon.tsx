@@ -19,7 +19,7 @@ import {
   type Band, type InvestKind, type Investment, type LongAssumptions, type LongPlanEvent, type Resource, type Scenario,
 } from '@/kernel/longplan';
 import { Def } from './Explore';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro, PageHead } from './bits';
 import { saveFile } from './savefile';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
@@ -101,12 +101,20 @@ export function LongHorizon() {
   };
 
   return (
-    <section className="scroll-y h-full space-y-4 p-4 text-[12.5px]" aria-label="Long horizon">
-      <div>
-        <h2 className="text-[15px] font-semibold">Long horizon: 24 to 36 months</h2>
-        <p className="text-muted">Volume by client and lane family, new business from the pipeline, renewals at risk, capacity needed against held, and the investments that close the gaps. Every plan figure is an estimate with its range; measured history is shown beside it, never added to it. Internal: costs here never reach a client.</p>
-        {plan.simulated && <p className="text-amber">Some inputs are simulated (practice workspace): the plan is simulated, not a forecast of real business.</p>}
-      </div>
+    <section className="scroll-y h-full text-body" aria-label="Long horizon">
+      <PageHead
+        eyebrow="Internal: never shown to a client"
+        title="Long horizon: 24 to 36 months"
+        sub={
+          <>
+            <Intro className="" more="Volume is by client and lane family, with new business from the pipeline and renewals at risk. Capacity needed is set against what is held.">
+              Volume, the capacity it needs, and the investments that close the gaps. Every plan figure is an estimate with its range; measured history is shown beside it, never added to it.
+            </Intro>
+            {plan.simulated && <div className="text-small text-amber">Some inputs are simulated (practice workspace): the plan is simulated, not a forecast of real business.</div>}
+          </>
+        }
+      />
+      <div className="space-y-4 px-5 py-4">
       <div className="flex flex-wrap items-center gap-2">
         <label>Horizon <select className={field} aria-label="Horizon" value={months} onChange={(e) => setMonths(Number(e.target.value) as 24 | 36)}><option value={24}>24 months</option><option value={36}>36 months</option></select></label>
         <label>Scenario <select className={field} aria-label="Scenario" value={scenario} onChange={(e) => setScenario(e.target.value as Scenario)}>{SCENARIOS.map((s) => <option key={s} value={s}>{SCENARIO_LABEL[s]}</option>)}</select></label>
@@ -118,12 +126,12 @@ export function LongHorizon() {
       {design && <p>{design.note}{scenario !== 'network design' && design.candidates.length ? ' Choose the network design scenario to include it.' : ''}</p>}
 
       <div>
-        <h3 className="font-semibold">Measured shipments a month</h3>
+        <h2 className="text-section font-semibold">Measured shipments a month</h2>
         <p className="tnum text-muted">{plan.history.map((h, i) => <span key={h.month} className="mr-3">{h.month}{i === plan.history.length - 1 ? ' (to date)' : ''}: {h.shipments}</span>)}</p>
       </div>
 
       <div>
-        <h3 className="font-semibold">Plan by quarter <span className="font-normal text-muted">(estimated shipments a month, average month; <Def name={OTHER_DEFINITIONS.longCapacityGap.name} text={OTHER_DEFINITIONS.longCapacityGap.definition} />)</span></h3>
+        <h2 className="text-section font-semibold">Plan by quarter <span className="font-normal text-muted">(estimated shipments a month, average month; <Def name={OTHER_DEFINITIONS.longCapacityGap.name} text={OTHER_DEFINITIONS.longCapacityGap.definition} />)</span></h2>
         <div className="overflow-x-auto">
           <table className="tnum w-full text-left" aria-label="Plan by quarter">
             <thead className="text-muted"><tr><th>Quarter</th><th>Net plan</th><th>Baseline</th><th>New business (weighted)</th><th>Lost at renewal</th>{RESOURCES.map((r) => <th key={r}>{RESOURCE_LABEL[r]} gap</th>)}<th>Investment cost (internal)</th></tr></thead>
@@ -200,6 +208,7 @@ export function LongHorizon() {
           </article>
         ))}
       </details>
+      </div>
     </section>
   );
 }

@@ -9,7 +9,7 @@ import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { hash } from '@/kernel/ids';
 import { SCOPES, budgetErrors, budgetFor, forecastRest, fyMonths, monthFigures, projectBudget, readBudget, variance, type BudgetLine, type BudgetScope, type ScopeFilter } from '@/kernel/budget';
 import { readFileRows } from './xlsx';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro, PageHead } from './bits';
 import { Def } from './Explore';
 
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -78,15 +78,21 @@ export function FreightBudgetView() {
   };
 
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="Freight budget" data-testid="freight-budget">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-[14px] font-semibold">Freight budget against actual</h2>
-        {k.workspace === 'sandbox' && <span className="text-[12px] text-amber">Practice data: the shipments and invoices are simulated.</span>}
-      </div>
-      <p className="mt-1 max-w-[980px] text-muted">
-        Actual is approved carrier invoices (measured). Accrued is the contract cost of delivered legs not yet invoiced, and the forecast runs the year out at the recent rate: both are estimates, shown beside the actual and never added to it. Internal.
-      </p>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+    <div className="scroll-y h-full text-body" aria-label="Freight budget" data-testid="freight-budget">
+      <PageHead
+        eyebrow="Internal: never shown to a client"
+        title="Freight budget against actual"
+        sub={
+          <>
+            <Intro className="" more="Accrued is the contract cost of delivered legs not yet invoiced. The forecast runs the year out at the recent rate.">
+              Actual is approved carrier invoices (measured). Accrued and forecast are estimates, shown beside the actual and never added to it.
+            </Intro>
+            {k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: the shipments and invoices are simulated.</div>}
+          </>
+        }
+      />
+      <div className="px-5 py-4">
+      <div className="flex flex-wrap items-center gap-2">
         <select className={input} value={scope} onChange={(e) => (setScope(e.target.value as BudgetScope), setKey(''))} aria-label="Budget for">
           {SCOPES.map((s) => (
             <option key={s} value={s}>
@@ -175,7 +181,7 @@ export function FreightBudgetView() {
 
       <div className="mt-4 grid max-w-[1000px] gap-4 md:grid-cols-2">
         <div data-testid="budget-variance">
-          <h3 className="font-semibold">{monthName(month)}: where the variance comes from</h3>
+          <h2 className="text-section font-semibold">{monthName(month)}: where the variance comes from</h2>
           {!b ? (
             <p className="mt-1 text-muted">No budget for this month and scope.</p>
           ) : !v ? (
@@ -204,10 +210,10 @@ export function FreightBudgetView() {
           )}
         </div>
         <div data-testid="budget-forecast">
-          <h3 className="font-semibold">
+          <h2 className="text-section font-semibold">
             Rest of the financial year (estimate)
             <Def name={OTHER_DEFINITIONS.freightForecast.name} text={OTHER_DEFINITIONS.freightForecast.definition} />
-          </h3>
+          </h2>
           {!fc ? (
             <p className="mt-1 text-muted">Too little history: a forecast needs three complete months.</p>
           ) : !fc.months.length ? (
@@ -218,6 +224,7 @@ export function FreightBudgetView() {
             </p>
           )}
         </div>
+      </div>
       </div>
     </div>
   );

@@ -94,3 +94,36 @@ test('ML bench: a person finds carrier invoices that do not look like their peer
   await expect(bench.getByRole('list', { name: 'Invoices with something found' }).getByRole('listitem')).toHaveCount(3);
   expect(app.errors).toEqual([]);
 });
+
+test('ML bench: a kept question is checked again when the bench opens, and can be stopped', async ({ app }) => {
+  const { page } = app;
+  test.setTimeout(240_000);
+  await loadDemo(app);
+  const views = page.getByRole('navigation', { name: 'Analytics views' });
+  await app.open('analytics');
+  await views.getByRole('button', { name: 'ML bench', exact: true }).click();
+  const bench = page.getByTestId('ml-bench');
+  await bench.getByRole('radio', { name: /Shipment volume/ }).check();
+  await bench.getByRole('combobox', { name: 'Volume for' }).selectOption('client');
+  await bench.getByRole('button', { name: 'Look at the data' }).click();
+  await bench.getByRole('button', { name: /^Add 400 practice shipments/ }).click();
+  await expect(bench.getByRole('status')).toContainText('400 practice shipments added', { timeout: 60_000 });
+  await bench.getByRole('button', { name: 'Look at the data again' }).click();
+  await bench.getByRole('button', { name: 'Use this data' }).click();
+  await bench.getByRole('button', { name: 'Make the forecast' }).click();
+  await bench.getByRole('button', { name: 'Keep as a watch' }).click({ timeout: 60_000 });
+  await expect(bench).toContainText('Kept as a watch');
+
+  await views.getByRole('button', { name: 'Dashboard', exact: true }).click();
+  await views.getByRole('button', { name: 'ML bench', exact: true }).click();
+  const watch = bench.getByRole('list', { name: 'Your watches' }).getByRole('listitem');
+  await expect(watch).toHaveCount(1);
+  await expect(watch).toContainText(/About \d+ shipments a week over the 4 weeks after this one/, { timeout: 60_000 });
+  await expect(watch).toContainText('Nothing new since');
+  await watch.getByRole('button', { name: 'Open' }).click();
+  await expect(bench.getByRole('radio', { name: /Shipment volume/ })).toBeChecked();
+  await expect(bench.getByRole('combobox', { name: 'Volume for' })).toHaveValue('client');
+  await watch.getByRole('button', { name: 'Stop' }).click();
+  await expect(bench.getByRole('list', { name: 'Your watches' })).toHaveCount(0);
+  expect(app.errors).toEqual([]);
+});

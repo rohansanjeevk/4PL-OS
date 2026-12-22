@@ -7,7 +7,7 @@ import {
   projectContractLife, renewalCalendar,
   type ContractKind, type ContractRecord, type Obligation,
 } from '@/kernel/contractlife';
-import { Btn, cx, Intro } from './bits';
+import { Btn, cx, Intro, PageHead } from './bits';
 
 // Contract lifecycle (#722): one register across client, carrier and warehouse contracts, the renewal
 // calendar, obligations on both sides, version history, and missed value flagged from the recovery
@@ -97,11 +97,19 @@ export function ContractLife() {
   };
 
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]">
-      <h2 className="text-[15px] font-semibold">Contracts</h2>
-      <Intro className="mt-1 max-w-[95ch] text-muted" more={<>One register for client, carrier and warehouse contracts: parties, terms, rates, SLAs, indexation, renewal and notice dates, versions and change history. Obligations on both sides are tracked, and missed value — expired rates still billed, volume tiers not applied, indexation not passed on — is flagged with its evidence, counted once, feeding recovery findings.</>}>
-        One register for client, carrier and warehouse contracts, with what each side owes and when. A flag is not a claim: a person decides what to raise. {k.workspace === 'sandbox' && ' You are in the sandbox: practice data only.'}
-      </Intro>
+    <div className="scroll-y h-full text-body">
+      <PageHead
+        title="Contracts"
+        sub={
+          <>
+            <Intro className="" more={<>One register for client, carrier and warehouse contracts: parties, terms, rates, SLAs, indexation, renewal and notice dates, versions and change history. Obligations on both sides are tracked, and missed value — expired rates still billed, volume tiers not applied, indexation not passed on — is flagged with its evidence, counted once, feeding recovery findings.</>}>
+              One register for client, carrier and warehouse contracts, with what each side owes and when. A flag is not a claim: a person decides what to raise.
+            </Intro>
+            {k.workspace === 'sandbox' && <div className="text-small text-amber">You are in the sandbox: practice data only.</div>}
+          </>
+        }
+      />
+      <div className="px-5 py-4">
       {msg && <p role="status" className="mt-2 rounded-[4px] border border-line bg-raise px-2 py-1.5">{msg}</p>}
       {k.canSimulate && (
         <div className="mt-2">
@@ -113,7 +121,7 @@ export function ContractLife() {
 
       <div className="mt-3 grid gap-2 md:grid-cols-3">
         <section className="rounded-[4px] border border-line bg-raise p-3" aria-label="Renewal calendar">
-          <h3 className="font-semibold">Renewal calendar</h3>
+          <h2 className="text-section font-semibold">Renewal calendar</h2>
           {calendar.length === 0 ? <p className="mt-1 text-muted">No contract has an end date yet.</p> : (
             <ul className="mt-1 space-y-1">
               {calendar.slice(0, 8).map((r) => (
@@ -126,7 +134,7 @@ export function ContractLife() {
           )}
         </section>
         <section className="rounded-[4px] border border-line bg-raise p-3" aria-label="Overdue obligations">
-          <h3 className="font-semibold">Overdue obligations ({overdue.length})</h3>
+          <h2 className="text-section font-semibold">Overdue obligations ({overdue.length})</h2>
           {overdue.length === 0 ? <p className="mt-1 text-muted">None overdue.</p> : (
             <ul className="mt-1 space-y-1">
               {overdue.slice(0, 8).map(({ r, o }) => (
@@ -136,7 +144,7 @@ export function ContractLife() {
           )}
         </section>
         <section className="rounded-[4px] border border-line bg-raise p-3" aria-label="Missed value">
-          <h3 className="font-semibold">Missed value ({missed.flags.length} flags)</h3>
+          <h2 className="text-section font-semibold">Missed value ({missed.flags.length} flag{missed.flags.length === 1 ? '' : 's'})</h2>
           <p className="mt-1">
             {missed.recoverableInr > 0 ? `${inr(missed.recoverableInr)} priced by the detectors` : 'Nothing priced yet'}
             <span className="text-muted"> · flags without a price claim no figure</span>
@@ -149,7 +157,7 @@ export function ContractLife() {
         </section>
       </div>
 
-      <h3 className="mt-4 font-semibold">Register ({register.length})</h3>
+      <h2 className="mt-4 text-section font-semibold">Register ({register.length})</h2>
       {register.length === 0 ? (
         <p className="mt-1 text-muted">No contracts yet. Client contracts and carrier rate cards appear here by themselves; record a carrier or warehouse agreement below.</p>
       ) : (
@@ -174,7 +182,7 @@ export function ContractLife() {
           </ul>
           {chosen && (
             <section className="rounded-[4px] border border-line bg-raise p-3" aria-label={chosen.title}>
-              <h4 className="font-semibold">{chosen.title}</h4>
+              <h3 className="font-semibold">{chosen.title}</h3>
               <dl className="mt-1 grid grid-cols-[130px_1fr] gap-y-0.5">
                 <dt className="text-muted">Party</dt><dd>{chosen.partyName} ({chosen.partyId})</dd>
                 <dt className="text-muted">Reference</dt><dd>{chosen.ref ?? '—'}</dd>
@@ -239,7 +247,7 @@ export function ContractLife() {
         </div>
       )}
 
-      <h3 className="mt-4 font-semibold">Record a contract</h3>
+      <h2 className="mt-4 text-section font-semibold">Record a contract</h2>
       <p className="text-muted">For agreements the rate cards and client terms do not describe — a warehouse agreement, a carrier framework, indexation on a client contract. Admins only.</p>
       <form className="mt-1 flex flex-wrap items-end gap-1" onSubmit={(e) => { e.preventDefault(); saveRecord(e.currentTarget); }}>
         <label className="text-muted">Kind
@@ -264,6 +272,7 @@ export function ContractLife() {
         <label className="text-muted">Indexation from<input name="indexAt" type="date" className={cx(field, 'mt-0.5 block')} /></label>
         <Btn kind="solid" type="submit" disabled={!canRecord} title={canRecord ? undefined : 'Needs an admin'}>Record contract</Btn>
       </form>
+      </div>
     </div>
   );
 }

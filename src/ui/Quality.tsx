@@ -7,7 +7,7 @@ import type { Filter } from '@/kernel/analytics';
 import { carrierErrors, carrierLabel, group, LEAD_MIN_H, MIN_N, osErrors, WITHIN_H, type Row } from '@/kernel/quality';
 import type { PromiseCheck } from '@/kernel/promise';
 import { lastPromiseCheck, runPromiseCheck, DAYS_BACK } from './twinModel';
-import { Btn, cx, Empty, Intro } from './bits';
+import { Btn, cx, Empty, Intro, PageHead } from './bits';
 import { LearnedEta } from './LearnedEta';
 
 const sh = (h: number) => (!Number.isFinite(h) ? '—' : Math.abs(h) >= 48 ? `${h > 0 ? '+' : '−'}${(Math.abs(h) / 24).toFixed(1)} d` : Math.round(Math.abs(h)) === 0 ? '0 h' : `${h > 0 ? '+' : '−'}${Math.round(Math.abs(h))} h`);
@@ -49,20 +49,20 @@ export function QualityView({ f }: { f: Filter }) {
   const optimistic = rows.filter((r) => r.verdict === 'optimistic' && !r.key.startsWith('OS'));
   return (
     <div className="scroll-y h-full">
-      <div className="border-b border-line bg-panel px-5 py-3 text-[12.5px]">
-        <h2 className="text-[14px] font-semibold">How good the estimates have been</h2>
-        <p className="mt-0.5 text-muted">
-          Carriers&apos; estimates sent at least {LEAD_MIN_H} h before a step, against when it happened; and this OS&apos;s predicted delivery as it stood 3 days and 1 day before each delivery, replayed from the log. Error is estimate minus actual, so negative means it happened later than said. {k.workspace === 'sandbox' && 'Practice data.'}
-        </p>
-        <p className="mt-1.5">
-          {os3 && os3.verdict !== 'too few' ? `This OS, 3 days ahead: typically off by ${ah(os3.st.maeH)}, leaning ${sh(os3.st.biasH)}, within ${WITHIN_H} h ${pct(os3.st.within)} of the time (${os3.st.n} deliveries). ` : 'Too few deliveries to score this OS yet. '}
-          {optimistic.length ? `Routinely optimistic: ${optimistic.map((r) => `${r.label} (median ${sh(r.st.biasH)})`).join(', ')}.` : 'No carrier is routinely optimistic in this range.'}
-        </p>
-      </div>
+      <PageHead
+        title="How good the estimates have been"
+        sub={
+          <Intro className="" more={<>Carriers&apos; estimates sent at least {LEAD_MIN_H} h before a step are set against when it happened, and this OS&apos;s predicted delivery as it stood 3 days and 1 day before each delivery is replayed from the log. Error is estimate minus actual, so negative means it happened later than said.</>}>
+            {os3 && os3.verdict !== 'too few' ? `This OS, 3 days ahead: typically off by ${ah(os3.st.maeH)}, leaning ${sh(os3.st.biasH)}, within ${WITHIN_H} h ${pct(os3.st.within)} of the time (${os3.st.n} deliveries). ` : 'Too few deliveries to score this OS yet. '}
+            {optimistic.length ? `Routinely optimistic: ${optimistic.map((r) => `${r.label} (median ${sh(r.st.biasH)})`).join(', ')}.` : 'No carrier is routinely optimistic in this range.'}
+            {k.workspace === 'sandbox' && ' Practice data.'}
+          </Intro>
+        }
+      />
       <ArrivalRanges />
       <LearnedEta />
       <section className="bg-bg p-5">
-        <h3 className="text-[13px] font-semibold">Error by source</h3>
+        <h2 className="text-section font-semibold">Error by source</h2>
         <p className="mb-2 mt-0.5 text-[12px] text-muted">Dot: median error. Bar: the middle half of errors. A bias is called only when the whole middle half sits on one side of zero.</p>
         <ErrorChart rows={rows} />
         <table className="mt-3 w-full text-[12.5px]" aria-label="Estimate quality by source">
@@ -99,7 +99,7 @@ export function QualityView({ f }: { f: Filter }) {
         <LaneTable title="This OS by lane, 3 days ahead" rows={osLanes} />
       </div>
       <section className="border-t border-line bg-bg p-5">
-        <h3 className="text-[13px] font-semibold">Do the twin&apos;s ranges hold?</h3>
+        <h2 className="text-section font-semibold">Do the twin&apos;s ranges hold?</h2>
         <p className="mb-2 mt-0.5 text-[12px] text-muted">Replays the twin as it stood {DAYS_BACK} days ago and checks how often deliveries came by the dates it would have quoted at each likelihood. A 90% date should be met about 90% of the time.</p>
         {check ? (
           <table className="w-full max-w-[560px] text-[12.5px]" aria-label="Twin range check">
@@ -150,7 +150,7 @@ export function QualityView({ f }: { f: Filter }) {
 function LaneTable({ title, rows }: { title: string; rows: Row[] }) {
   return (
     <section className="bg-bg p-5">
-      <h3 className="text-[13px] font-semibold">{title}</h3>
+      <h2 className="text-section font-semibold">{title}</h2>
       {!rows.length ? (
         <p className="mt-1 text-[12.5px] text-muted">No lane has {MIN_N} or more estimates in this range.</p>
       ) : (
@@ -260,7 +260,7 @@ function ArrivalRanges() {
   const med = (xs: number[]) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] : null);
   return (
     <section className="border-b border-line bg-bg p-5" aria-label="Arrival ranges">
-      <h3 className="text-[13px] font-semibold">Arrival ranges with a stated coverage</h3>
+      <h2 className="text-section font-semibold">Arrival ranges with a stated coverage</h2>
       <Intro className="mt-0.5 max-w-[900px] text-[12px] text-muted" more={<>Each shipment in transit gets an {c}% range around its predicted delivery, built by adaptive conformal prediction from this OS&apos;s own recent errors for the same mode and about as far ahead ({errs.length} replayed predictions). Walking the deliveries in time order, each prediction got a range from earlier errors only, and the level was nudged after every outcome, so the share inside stays near {c}% even when the network drifts.</>}>
         Each shipment in transit gets an {c}% range around its predicted delivery, from this OS&apos;s own recent errors. A fixed range built once is shown for comparison.{k.workspace === 'sandbox' ? ' Practice data.' : ''}
       </Intro>

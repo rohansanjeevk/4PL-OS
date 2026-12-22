@@ -1,4 +1,4 @@
-import { Intro } from './bits';
+import { Intro, PageHead } from './bits';
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import {
@@ -79,11 +79,19 @@ export function CbamPack() {
   };
 
   return (
-    <div className="scroll-y h-full p-4 text-[12.5px]">
-      <h2 className="text-[15px] font-semibold">CBAM data pack</h2>
-      <Intro className="mt-1 max-w-3xl text-muted" more={<>For exporters whose EU importers ask for CBAM data: the goods line per export shipment, the producing installation&rsquo;s own emissions answer with its method, period and source, and a pack per importer for a calendar quarter or year. Embedded emissions are those of producing the goods, not of transporting them; no transport figure is included.</>}>
-        For exporters whose EU importers ask for CBAM data: a pack per importer, for a quarter or a year. Default values stay marked as defaults, and a row is shown as verified only where the answer records who verified it and when. {simulated && ' You are in the practice workspace, so anything saved here is marked simulated.'}
-      </Intro>
+    <div className="scroll-y h-full text-body">
+      <PageHead
+        title="CBAM data pack"
+        sub={
+          <>
+            <Intro className="" more={<>For exporters whose EU importers ask for CBAM data: the goods line per export shipment, the producing installation&rsquo;s own emissions answer with its method, period and source, and a pack per importer for a calendar quarter or year. Embedded emissions are those of producing the goods, not of transporting them; no transport figure is included.</>}>
+              For exporters whose EU importers ask for CBAM data: a pack per importer, for a quarter or a year. Default values stay marked as defaults, and a row is shown as verified only where the answer records who verified it and when.
+            </Intro>
+            {simulated && <div className="text-small text-amber">You are in the practice workspace, so anything saved here is marked simulated.</div>}
+          </>
+        }
+      />
+      <div className="px-5 py-4">
       {message && <p className="mt-2" role="status">{message}</p>}
 
       <div className="mt-4 flex flex-wrap items-end gap-2">
@@ -146,7 +154,7 @@ export function CbamPack() {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <section>
-          <h3 className="font-semibold">Goods lines · {state.lines.length}</h3>
+          <h2 className="text-section font-semibold">Goods lines · {state.lines.length}</h2>
           {state.lines.map((l) => (
             <p key={l.id} className="flex flex-wrap justify-between gap-2 border-t border-line2 py-1">
               <span>{l.shipmentRef} · {l.importer} · CN {l.cnCode} · {l.quantity} {l.unit} · {l.originCountry} · {l.installationName} ({l.installationId}) · {l.exportDate}{l.simulated ? ' · simulated' : ''}</span>
@@ -172,7 +180,7 @@ export function CbamPack() {
           )}
         </section>
         <section>
-          <h3 className="font-semibold">Producer answers · {state.answers.length}</h3>
+          <h2 className="text-section font-semibold">Producer answers · {state.answers.length}</h2>
           <p className="text-muted">Typed in from what the producer sent. Collecting answers by link is the next slice.</p>
           {state.answers.map((a) => (
             <p key={a.id} className="flex flex-wrap justify-between gap-2 border-t border-line2 py-1">
@@ -202,6 +210,7 @@ export function CbamPack() {
             </form>
           )}
         </section>
+      </div>
       </div>
     </div>
   );
