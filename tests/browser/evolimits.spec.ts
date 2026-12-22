@@ -8,8 +8,8 @@ import { project } from '../../src/kernel/projector';
 import { D, H } from '../../src/kernel/ids';
 
 const KEY = 'fourpl-os-local-v1';
-/** Live deliveries that always slip two days at the very end, which the version the OS came with cannot foresee. */
-function liveDocs(n: number) {
+/** Deliveries that always slip two days at the very end, which the version the OS came with cannot foresee. */
+function deliveries(n: number, ws?: 'live') {
   const now = Math.floor(Date.now() / D) * D;
   const W = new World(DEFAULT_WORLD);
   const docs: Record<string, unknown> = {};
@@ -17,8 +17,8 @@ function liveDocs(n: number) {
     const { id, plan, createdAt } = makePlan(i, 977, now - 5 * D, 90);
     const evs = [creationEvent(id, plan, createdAt), ...script(id, plan, [], W)];
     const end = project(evs, now + 400 * D).get(id)!.actualDelivery!;
-    const events = evs.map((e) => (e.occurredAt >= end ? { ...e, occurredAt: e.occurredAt + 48 * H, recordedAt: e.recordedAt + 48 * H, ...('at' in e ? { at: e.at + 48 * H } : {}) } : e)).filter((e) => e.recordedAt <= now);
-    docs[`events/live_b${i}`] = { kind: 'batch', events: events.map((e) => ({ ...e, ws: 'live' })) };
+    const events = evs.map((e) => (e.occurredAt >= end ? { ...e, occurredAt: e.occurredAt + 48 * H, recordedAt: e.recordedAt + 48 * H, ...(e.type === 'MILESTONE' ? { at: e.at + 48 * H } : {}) } : e)).filter((e) => e.recordedAt <= now);
+    docs[`events/${ws ? 'live_' : ''}b${i}`] = { kind: 'batch', events: ws ? events.map((e) => ({ ...e, ws })) : events };
   }
   return docs;
 }
@@ -30,7 +30,7 @@ test('Live runs only what passed on real deliveries, and practice cannot take it
     ([key, docs]) => {
       if (!localStorage.getItem(key)) localStorage.setItem(key, docs);
       // on a busy network it uses what others met; on a quiet one it adds the two days Live's deliveries always slip
-      const code = 'function predictDelayH(f) {\n  const busy = f.route.reduce((a, r) => a + r.netN, 0) >= 30;\n  return f.carriedDelayH + (busy ? 0.3 * f.route.reduce((a, r) => a + (r.net7dH || 0), 0) : 44);\n}';
+      const code = 'function predictDelayH(f) {\n  const busy = f.route.reduce((a, r) => a + r.netN, 0) >= 6;\n  return f.carriedDelayH + (busy ? 0.3 * f.route.reduce((a, r) => a + (r.net7dH || 0), 0) : 44);\n}';
       (window as any).claude = {
         use: async (cap: string) => {
           if (cap !== 'sample') throw new Error('not available in this test');
@@ -38,7 +38,7 @@ test('Live runs only what passed on real deliveries, and practice cannot take it
         },
       };
     },
-    [KEY, JSON.stringify(liveDocs(150))] as const,
+    [KEY, JSON.stringify(deliveries(150, 'live'))] as const,
   );
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const over = page.getByTestId('evo-overview');
@@ -99,5 +99,31 @@ test('Live runs only what passed on real deliveries, and practice cannot take it
   await page.evaluate(() => (location.hash = 'evolution'));
   await button('Overview').click();
   await expect(page.getByTestId('descent')).toContainText('Worse on practice shipments');
+  expect(app.errors).toEqual([]);
+});
+
+test('practice deliveries never stand in for real ones after a switch to Live', async ({ app }) => {
+  const { page } = app;
+  const code = 'function predictDelayH(f) {\n  return f.carriedDelayH + 44;\n}';
+  const t = Date.now() - H;
+  const base = { aggregateId: 'evolve', shipmentId: '_evolve', occurredAt: t, source: 'manual', actor: 'me' };
+  const met = (score: number) => ({ score, higherIsBetter: false, label: 'Mean error (hours)', n: 400, errors: 0, ms: 1, detail: { Bench: 'Live history' } });
+  const docs = {
+    ...deliveries(150),
+    'events/p1': { kind: 'event', event: { ...base, id: 'p1', recordedAt: t, type: 'MODULE_PROPOSED', module: { id: 'mod_p', kind: 'eta', version: 1, title: 'Good in practice', code, parentId: 'mod_eta_seed', author: 'claude', strategyVersion: 1, rationale: 'Adds two days.' } } },
+    'events/p2': { kind: 'event', event: { ...base, id: 'p2', recordedAt: t + 1, type: 'MODULE_EVALUATED', moduleId: 'mod_p', metrics: met(10), baseline: met(40), passed: true, margin: 0.03, harness: 2 } },
+  };
+  await page.addInitScript(([key, d]) => localStorage.getItem(key) || localStorage.setItem(key, d), [KEY, JSON.stringify(docs)] as const);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await app.open('evolution');
+  // the sandbox has replayed its practice deliveries, and they are in memory when the workspace changes
+  await expect(page.getByTestId('evo-overview')).toContainText('From delivered practice shipments.', { timeout: 30_000 });
+  await button('Live').click();
+  await page.evaluate(() => (location.hash = 'evolution'));
+  await button('Versions').click();
+  await expect(page.getByRole('heading', { name: 'Good in practice' })).toBeVisible();
+  await button('Test on real deliveries').click();
+  await expect(page.getByRole('status').filter({ hasText: 'Too few real deliveries to test it: 0 so far.' })).toBeVisible();
+  await expect(button('Approve and ship live')).toBeDisabled();
   expect(app.errors).toEqual([]);
 });
