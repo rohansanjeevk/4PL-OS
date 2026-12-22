@@ -108,6 +108,8 @@ export interface KernelApi {
   rateLinks?: Backend['rateLinks'];
   /** the pooled data store (#546); Supabase only */
   pool?: Backend['pool'];
+  /** supplier update links for inbound purchase orders (#497): Supabase only */
+  supplierLinks?: Backend['supplierLinks'];
   /** the marketplace gate (#504), Supabase only */
   marketGate?: Backend['marketGate'];
   trackingLinks?: Backend['trackingLinks'];
@@ -2133,6 +2135,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       rateLinks: backend?.rateLinks,
       marketGate: backend?.marketGate,
       pool: backend?.pool,
+      supplierLinks: backend?.supplierLinks,
       trackingLinks: backend?.trackingLinks,
       canWrite: role !== 'viewer',
       events,

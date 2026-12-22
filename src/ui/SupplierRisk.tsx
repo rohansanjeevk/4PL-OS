@@ -27,6 +27,7 @@ import {
 import { Btn, cx } from './bits';
 import { Def } from './Explore';
 import { useUi } from './Shell';
+import { Inbound } from './Inbound';
 
 const D = 864e5;
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -451,6 +452,7 @@ export function SupplierRisk() {
           </tbody>
         </table>
       )}
+      <Inbound />
     </div>
   );
 }

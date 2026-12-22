@@ -15,6 +15,7 @@ import { inviteErrors, readTeamPeople } from '../team';
 import { tenderLinkUrl, type TenderLinkRow } from '../tenderlink';
 import { sensorIngestUrl, type LinkedDevice, type SensorKey } from '../sensorlinks';
 import { rateLinkUrl, type RateLinkRow } from '../raterequest';
+import { supplierLinkUrl, type SupplierLinkRow } from '../inbound';
 import type { HookAttempt, HookKind, WebhookRow } from '../webhooks';
 import { trackingLinkUrl, type LinkBands, type TrackingLinkRow } from '../tracklink';
 import type { PoolStatus, PooledBenchmark } from '../pool';
@@ -424,6 +425,35 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
         );
       },
       url: (token) => tenderLinkUrl(location.origin + location.pathname.replace(/[^/]*$/, ''), token),
+    },
+    supplierLinks: {
+      async create(poId, days) {
+        const { data, error } = await sb.rpc('create_supplier_link', { team, po: poId, days: days ?? 14 });
+        if (error) throw new Error(error.message);
+        if (typeof data !== 'string' || !data) throw new Error('No link came back.');
+        return data;
+      },
+      async revoke(poId) {
+        const { error } = await sb.rpc('revoke_supplier_link', { team, po: poId });
+        if (error) throw new Error(error.message);
+      },
+      async list(poId) {
+        let q = sb.from('supplier_links').select('po_id, created_at, expires_at, revoked_at, answers, last_answer_at').eq('team_id', team);
+        if (poId) q = q.eq('po_id', poId);
+        const { data, error } = await q.order('created_at', { ascending: false });
+        if (error) throw new Error(error.message);
+        return (data ?? []).map(
+          (r): SupplierLinkRow => ({
+            poId: r.po_id as string,
+            createdAt: Date.parse(r.created_at as string),
+            expiresAt: Date.parse(r.expires_at as string),
+            ...(r.revoked_at ? { revokedAt: Date.parse(r.revoked_at as string) } : {}),
+            answers: Number(r.answers ?? 0),
+            ...(r.last_answer_at ? { lastAnswerAt: Date.parse(r.last_answer_at as string) } : {}),
+          }),
+        );
+      },
+      url: (token) => supplierLinkUrl(location.origin + location.pathname.replace(/[^/]*$/, ''), token),
     },
     sensors: {
       async listKeys() {
