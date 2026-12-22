@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { ShipmentLines } from './Stock';
 import { PromiseDates } from './PromiseDates';
@@ -30,6 +30,7 @@ import { NotesPanel } from './Notes';
 import { TrackingLink } from './TrackingLink';
 import { bandsFor } from '@/kernel/tracklink';
 import { primaryMode } from '@/kernel/analytics';
+import { Journey, type JourneyTarget } from './Journey';
 
 export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
   const k = useKernel();
@@ -45,17 +46,35 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
     return { s, exc: deriveExceptions(m, evs, k.now, asOf) };
   }, [asOf, live, k.events, k.exceptions, k.now, id]);
   const s = view.s;
-  const { cal } = useArrival();
+  const { cal, errs } = useArrival();
+  // when the log first held each delivery, so a replay learns only from those already known
+  const knownAt = useCallback((sid: string) => { const d = k.shipments.get(sid) ?? k.archived.get(sid); return d?.legs[d.legs.length - 1].milestones.slice(-1)[0]?.actRecordedAt ?? Infinity; }, [k.shipments, k.archived]);
   const arrival = asOf == null ? rangeFor(s, cal, k.now) : null;
   const t0 = live.createdAt;
   const t1 = k.now;
+  const body = useRef<HTMLDivElement>(null);
+  const [goTo, setGoTo] = useState<string | null>(null);
+  const openMark = (t: JourneyTarget) => {
+    if (t.kind === 'step') setTab('timeline');
+    if (t.kind === 'document') setTab('documents');
+    setGoTo(t.kind === 'step' ? `step-${t.key}` : t.kind === 'document' ? `doc-${t.id}` : t.kind === 'exception' ? `exc-${t.id}` : 'shipment-readings');
+  };
+  useEffect(() => {
+    if (!goTo) return;
+    setGoTo(null);
+    const el = [...(body.current?.querySelectorAll<HTMLElement>('[id]') ?? [])].find((x) => x.id === goTo);
+    if (!el) return;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
+    el.animate?.([{ backgroundColor: 'var(--aibg)' }, { backgroundColor: 'transparent' }], { duration: still ? 1 : 1600, easing: 'ease-in' });
+  }, [goTo]);
 
   return (
     <aside className="fixed inset-0 z-40 flex flex-col border-l border-line bg-panel md:left-auto md:w-[600px] md:shadow-xl lg:static lg:z-auto lg:w-[min(600px,48vw)] lg:shrink-0 lg:shadow-none" aria-label={`Shipment ${s.plan.ref}`}>
       <div className="flex items-start gap-3 border-b border-line px-4 pb-3 pt-3">
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className="mono text-[15px] font-semibold">{s.plan.ref}</span>
+          <div className="flex flex-wrap items-center gap-x-2">
+            <span className="mono whitespace-nowrap text-[15px] font-semibold">{s.plan.ref}</span>
             <Status s={s.status} />
             {s.plan.sim && <span className="rounded-[3px] bg-sel px-1.5 text-[11px] text-muted">simulated</span>}
           </div>
@@ -98,51 +117,51 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
         </div>
       </div>
 
-      {/* replay */}
-      <div className={cx('border-b border-line px-4 py-2', asOf != null && 'bg-aibg')}>
-        <div className="flex items-center gap-3">
-          <label htmlFor="replay" className="whitespace-nowrap text-[12px] text-muted">
-            Replay
-          </label>
-          <input
-            id="replay"
-            type="range"
-            min={t0}
-            max={t1}
-            step={15 * 60_000}
-            value={asOf ?? t1}
-            onChange={(e) => {
-              const v = Number(e.target.value);
-              setAsOf(v >= t1 - 15 * 60_000 ? null : v);
-            }}
-            className="flex-1 accent-[var(--ai)]"
-          />
-          {asOf != null ? (
-            <button className="whitespace-nowrap text-[12px] font-medium text-ai" onClick={() => setAsOf(null)}>
-              Back to live
-            </button>
-          ) : (
-            <span className="whitespace-nowrap text-[12px] text-muted">live</span>
-          )}
+      <div ref={body} className="scroll-y min-h-0 flex-1">
+        <Journey key={id} s={s} now={asOf ?? k.now} live={asOf == null} exceptions={view.exc} errs={errs} knownAt={knownAt} onOpen={openMark} />
+        {/* replay */}
+        <div className={cx('border-y border-line px-4 py-2', asOf != null && 'bg-aibg')}>
+          <div className="flex items-center gap-3">
+            <label htmlFor="replay" className="whitespace-nowrap text-[12px] text-muted">
+              Replay
+            </label>
+            <input
+              id="replay"
+              type="range"
+              min={t0}
+              max={t1}
+              step={15 * 60_000}
+              value={asOf ?? t1}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                setAsOf(v >= t1 - 15 * 60_000 ? null : v);
+              }}
+              className="flex-1 accent-[var(--ai)]"
+            />
+            {asOf != null ? (
+              <button className="whitespace-nowrap text-[12px] font-medium text-ai" onClick={() => setAsOf(null)}>
+                Back to live
+              </button>
+            ) : (
+              <span className="whitespace-nowrap text-[12px] text-muted">live</span>
+            )}
+          </div>
+          {asOf != null && <div className="mt-1 text-[12px] text-ai">Showing what was known at {abs(asOf)} ({rel(asOf, k.now)}). Every view below is rebuilt from the event log as of then.</div>}
         </div>
-        {asOf != null && <div className="mt-1 text-[12px] text-ai">Showing what was known at {abs(asOf)} ({rel(asOf, k.now)}). Every view below is rebuilt from the event log as of then.</div>}
-      </div>
 
-      <div className="flex gap-1 border-b border-line px-3 pt-1.5">
-        {(['timeline', 'documents', 'pieces', 'events'] as const).map((t) => (
-          <button key={t} onClick={() => setTab(t)} className={cx('-mb-px border-b-2 px-2 pb-1.5 text-[12.5px] capitalize', tab === t ? 'border-ink font-medium' : 'border-transparent text-muted hover:text-ink')}>
-            {t === 'events' ? `Event log (${s.events.length})` : t === 'documents' ? `Documents${(k.docs.get(s.id)?.length ?? 0) ? ` (${k.docs.get(s.id)!.length})` : ''}` : t === 'pieces' ? 'Pieces' : 'Timeline'}
-          </button>
-        ))}
-      </div>
-
-      <div className="scroll-y min-h-0 flex-1">
+        <div className="sticky top-0 z-10 flex gap-1 border-b border-line bg-panel px-3 pt-1.5">
+          {(['timeline', 'documents', 'pieces', 'events'] as const).map((t) => (
+            <button key={t} onClick={() => setTab(t)} className={cx('-mb-px border-b-2 px-2 pb-1.5 text-[12.5px] capitalize', tab === t ? 'border-ink font-medium' : 'border-transparent text-muted hover:text-ink')}>
+              {t === 'events' ? `Event log (${s.events.length})` : t === 'documents' ? `Documents${(k.docs.get(s.id)?.length ?? 0) ? ` (${k.docs.get(s.id)!.length})` : ''}` : t === 'pieces' ? 'Pieces' : 'Timeline'}
+            </button>
+          ))}
+        </div>
         {view.exc.length > 0 && (
           <section className="border-b border-line px-4 py-3">
             <h3 className="mb-2 text-[12.5px] font-semibold">Exceptions</h3>
             <ul className="space-y-3">
               {view.exc.map((x) => (
-                <li key={x.id} className="space-y-1.5">
+                <li key={x.id} id={`exc-${x.id}`} className="space-y-1.5">
                   <div className="flex items-center gap-2">
                     <Sev s={x.severity} />
                     <span className="flex-1 font-medium">{x.title}</span>
@@ -166,7 +185,9 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
           </section>
         )}
         <DriverPod s={s} live={asOf == null} />
-        <ShipmentSensors s={s} live={asOf == null} now={asOf ?? k.now} />
+        <div id="shipment-readings">
+          <ShipmentSensors s={s} live={asOf == null} now={asOf ?? k.now} />
+        </div>
         <ShipmentLines s={s} canWrite={asOf == null && k.canWrite} />
         {asOf == null && (
           <Suspense fallback={null}>
@@ -315,7 +336,7 @@ function Timeline({ s, now, canRecord }: { s: ShipmentState; now: number; canRec
                       </tr>
                     );
                   return (
-                    <tr key={m.code} className="group border-t border-line2 align-top">
+                    <tr key={m.code} id={`step-${key}`} className="group border-t border-line2 align-top">
                       <td className="py-1 pr-2">
                         <span className={cx('mr-1.5 inline-block h-2 w-2 rounded-full', m.act != null ? 'bg-ok' : overdue ? 'bg-red' : m.est != null ? 'bg-amber' : 'border border-faint')} />
                         <span title={std ? `Standard code: ${std}` : undefined}>{MILESTONE_LABEL[m.code]}</span>

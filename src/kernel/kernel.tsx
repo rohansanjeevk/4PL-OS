@@ -19,6 +19,7 @@ import { AiError, setAiBlock, suggestDamage as claudeDamage } from './ai';
 import { compactionPlan, fitDoc, removable } from './compaction';
 import { postingDocs, toEvents, type Candidate, type StagingItem } from './intake';
 import type { MilestoneCode } from './types';
+import { practicePrices } from './mlratepractice';
 import { buildEquipment, oneClient, nextToTender, projectOrders, scorecards, simResponse, tenderEvent, type Equipment, type LoadState, type Order, type OrderState, type Ranked, type Scorecard, type TenderState } from './orders';
 import { bookLegs } from './sim';
 import { setFx, type Ccy } from './orders';
@@ -274,6 +275,8 @@ export interface KernelApi {
   suggestDamage: (shipmentId: string, captureId: string) => Promise<{ suggestion: DamageSuggestion | null; text: string }>;
   /** sandbox only (#954): a simulated pickup and delivery photo on a practice shipment; the number of events written */
   attachSamplePhotos: (shipmentId: string) => Promise<number>;
+  /** sandbox only (#941): half a year of weekly practice bids on two lanes, for the ML bench; the number of events written */
+  addPracticePrices: () => Promise<number>;
   /** when the line released a container for collection (#567), from the delivery order or the terminal; the latest wins */
   recordRelease: (shipmentId: string, legSeq: number, at: number, ref?: string) => Promise<void>;
   /** cargo sensor limits (#197): a client's (stored under `_sensor`, admins) or one shipment's (on the shipment); null clears */
@@ -393,7 +396,7 @@ const ACTION_KEYS = [
   'draftGainshareInvoice', 'sealHistories', 'saveView', 'setLateness', 'record', 'rfqWrite', 'awardRfq',
   'boardPin', 'boardUnpin', 'boardOrder', 'boardShare', 'setTarget', 'keepForecast', 'tickStep', 'setSla',
   'approveNotice', 'skipNotice', 'attachDoc', 'decideMismatch', 'reviewDocHs', 'startLesson', 'decideDamage',
-  'suggestDamage', 'attachSamplePhotos',
+  'suggestDamage', 'attachSamplePhotos', 'addPracticePrices',
   'setPracticeKind',
 ] as const;
 export type KernelActions = Pick<KernelApi, (typeof ACTION_KEYS)[number]>;
@@ -1497,6 +1500,12 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     await putBatch(evs, 'sim', 'sample driver photos');
     return evs.length;
   };
+  const addPracticePrices = async () => {
+    if (wsRef.current !== 'sandbox') throw new Error('Practice prices can be added in the sandbox only.');
+    const evs = practicePrices(Date.now());
+    await putBatch(evs, 'sim', 'practice lane prices');
+    return evs.length;
+  };
   const recordReturn = (shipmentId: string, legSeq: number, at: number) => {
     const t = Date.now();
     return writeEvent({ id: evtId('manual', shipmentId, 'RETURNED', legSeq), aggregateId: shipmentId, shipmentId, type: 'CONTAINER_RETURNED', legSeq, at, occurredAt: at, recordedAt: t, source: 'manual', actor: me });
@@ -2422,6 +2431,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     decideDamage,
     suggestDamage,
     attachSamplePhotos,
+    addPracticePrices,
     recordRelease,
     setSensorLimits,
     simSensors,

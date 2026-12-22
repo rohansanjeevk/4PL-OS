@@ -7,7 +7,7 @@ import { computeRadar, ObsIndex } from '@/kernel/radar';
 import { sources } from '@/kernel/sources';
 import { CLIENT, LOC } from '@/kernel/ref';
 import type { Shock } from '@/kernel/world';
-import { Btn, cx, Spin } from './bits';
+import { Btn, cx, rowOpen, Spin } from './bits';
 import { TabRow } from './paths';
 import { day } from './format';
 import { useDemoCmd } from './demoBus';
@@ -505,7 +505,7 @@ function Ships({ res, onPick }: { res: TwinResult; onPick: (id: string) => void 
             {rows.map((s) => {
               const x = two ? s.scen : s.base;
               return (
-                <tr key={s.sid} className="cursor-pointer border-t border-line2 hover:bg-hover" onClick={() => onPick(s.sid)}>
+                <tr key={s.sid} className="cursor-pointer border-t border-line2 hover:bg-hover" {...rowOpen(() => onPick(s.sid))}>
                   <td className="mono py-1 pr-2">{s.ref}</td>
                   <td className="py-1 pr-2">
                     {CLIENT[s.clientId]?.short}

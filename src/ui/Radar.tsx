@@ -5,7 +5,7 @@ import { backtest, KIND_LABEL, truthFor, type Backtest, type Incident } from '@/
 import { sources } from '@/kernel/sources';
 import { CLIENT, LOC } from '@/kernel/ref';
 import { AiError, incidentBrief } from '@/kernel/ai';
-import { Btn, cx, PageHead, Sev, Stat, Waiting } from './bits';
+import { Btn, cx, PageHead, rowOpen, Sev, Stat, Waiting } from './bits';
 import { day, rel } from './format';
 import { incidentFacts, SimTrigger, Spark, sevDot } from './RadarBits';
 import { WeatherAhead } from './Weather';
@@ -167,7 +167,7 @@ function IncidentDetail({ inc }: { inc: Incident }) {
             </thead>
             <tbody>
               {inc.affected.slice(0, 14).map((a) => (
-                <tr key={a.sid} className="cursor-pointer border-t border-line2 hover:bg-hover" onClick={() => ui.select(a.sid)}>
+                <tr key={a.sid} className="cursor-pointer border-t border-line2 hover:bg-hover" {...rowOpen(() => ui.select(a.sid))}>
                   <td className="mono py-1 pr-2">{a.ref}</td>
                   <td className="py-1 pr-2">
                     {CLIENT[a.clientId]?.short}

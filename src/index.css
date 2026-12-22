@@ -43,6 +43,13 @@
   --r-label: 4px;
   --shadow-rest: 0 1px 2px light-dark(rgb(23 25 28 / .05), rgb(0 0 0 / .3));
   --shadow-float: 0 1px 2px light-dark(rgb(23 25 28 / .06), rgb(0 0 0 / .4)), 0 10px 28px light-dark(rgb(23 25 28 / .13), rgb(0 0 0 / .5));
+  --shadow-lift: 0 1px 2px light-dark(rgb(23 25 28 / .06), rgb(0 0 0 / .35)), 0 4px 12px light-dark(rgb(23 25 28 / .08), rgb(0 0 0 / .35));
+  /* motion (docs/DESIGN.md, Motion): how long, and how it slows down */
+  --t-quick: 120ms;
+  --t-base: 180ms;
+  --t-slow: 320ms;
+  --ease-enter: cubic-bezier(.2, .8, .2, 1);
+  --ease-move: cubic-bezier(.4, 0, .2, 1);
   /* shadcn compatibility */
   --background: 45 14% 94%;
   --foreground: 220 9% 10%;
@@ -74,7 +81,9 @@ select:not([multiple], [size]) {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='%23808489' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 3.7 5 6.7l3-3'/%3E%3C/svg%3E");
 }
 input::placeholder, textarea::placeholder { color: var(--faint); opacity: 1; }
-:where(button, a, select, input, textarea, summary) { transition: background-color .12s, border-color .12s, color .12s, box-shadow .12s; }
+:where(button, a, select, input, textarea, summary) { transition: background-color var(--t-quick), border-color var(--t-quick), color var(--t-quick), box-shadow var(--t-quick), opacity var(--t-quick), transform var(--t-quick) var(--ease-enter); }
+/* pressed: every control answers the finger. Btn also sinks a little (ui/bits.tsx). */
+:where(button, summary, [role='button']):active:where(:not(:disabled, [aria-disabled='true'])) { filter: brightness(.96); }
 :where(select, input, textarea):hover:not(:disabled) { border-color: var(--axis); }
 :where(th) { font-weight: 500; }
 h1, h2, h3 { letter-spacing: -0.011em; text-wrap: balance; }
@@ -117,6 +126,18 @@ button { font: inherit; color: inherit; }
   :where(th, td):where(:not(:empty, [colspan])) { min-width: 4.25rem; padding-right: 8px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+/* Motion. Entrances only, over in a third of a second, and nothing waits for them: what arrives can be clicked from its
+   first frame. Fill mode is backwards, never forwards: a transform left behind would trap fixed children. */
+@keyframes fade-in { from { opacity: 0 } }
+@keyframes rise-in { from { opacity: 0; transform: translateY(6px) } }
+@keyframes pop-in { from { opacity: 0; transform: scale(.96) } }
+@keyframes drawer-in { from { opacity: 0; transform: translateX(24px) } }
+@keyframes draw-in { from { stroke-dashoffset: 1 } }
+/* A dialog or menu grows from the control that opened it: useDialog sets --from; a menu hangs from its button. */
+[role='dialog']:not(.fixed), [role='menu'] { animation: pop-in var(--t-base) var(--ease-enter) backwards; transform-origin: var(--from, 50% 0); }
+[role='menu'].right-0, [role='dialog'].right-0 { --from: 100% 0; }
+.fixed:has(> [role='dialog'][aria-modal='true']) { animation: fade-in var(--t-quick) backwards; }
+.drawer-slot > aside { animation: drawer-in var(--t-base) var(--ease-enter) backwards; }
 @keyframes pulse-dot { 0%,100% { opacity: 1 } 50% { opacity: .35 } }
 .live-dot { animation: pulse-dot 2s ease-in-out infinite; }
 

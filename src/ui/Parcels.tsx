@@ -2,7 +2,7 @@
 // small shipment, 4 × 6 inch labels and the day's manifest per carrier, and the parcel invoice audit whose findings go
 // to Freight audit → Recoveries → Findings. Loads when the tab is opened. Booking with a carrier's own system is not
 // here (connector framework, #550): tracking numbers are typed or imported from what the carrier gives, never made up.
-import { Intro, PageHead } from './bits';
+import { Intro, PageHead, rowOpen } from './bits';
 import { Fragment, useMemo, useRef, useState } from "react";
 import { useKernel } from "@/kernel/kernel";
 import { CLIENT } from "@/kernel/ref";
@@ -292,7 +292,7 @@ function Services() {
               <Fragment key={sv.id}>
                 <tr
                   className="cursor-pointer border-t border-line hover:bg-hover"
-                  onClick={() => setOpen(open === sv.id ? null : sv.id)}
+                  {...rowOpen(() => setOpen(open === sv.id ? null : sv.id))}
                 >
                   <td className="py-1 font-medium">
                     {serviceName(sv)}
