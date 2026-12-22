@@ -42,7 +42,10 @@ test('decarbonisation programme: sandbox pathway, cost curve and progress', asyn
   const saving = rows.filter((r) => !/\b0 t\b/.test(r.split('\n')[2] ?? ''));
   expect(saving.length, `levers saving tonnes: ${rows.join(' | ')}`).toBeGreaterThanOrEqual(3);
 
-  await curve.getByRole('checkbox', { name: 'Choose Mode shift' }).check();
+  // the tick shows once the choice is recorded, a moment after the click, so check() can look too early
+  const shift = curve.getByRole('checkbox', { name: 'Choose Mode shift' });
+  await shift.click();
+  await expect(shift).toBeChecked();
   await expect(curve.getByTestId('decarbon-gap')).toContainText('Chosen levers save an estimated');
   await expect(curve.getByTestId('decarbon-gap')).toContainText('never set against measured tonnes');
 
