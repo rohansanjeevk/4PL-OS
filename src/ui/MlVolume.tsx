@@ -7,25 +7,19 @@ import { mlEngine } from '@/kernel/mlengine';
 import { rateText, VOLUME_MISS } from '@/kernel/metrics';
 import { AHEAD_W, judgeVolume, METHOD_TEXT, volumeFacts, volumeSeries, type VolumeCheck, type VolumeKind, type VolumeSeries } from '@/kernel/mlvolume';
 import { MIN_WEEKS, YEAR_WEEKS } from '@/kernel/work/mlets';
-import type { Mode, ShipmentState } from '@/kernel/types';
-import { CLIENT, LOC, MODE_LABEL } from '@/kernel/ref';
+import type { ShipmentState } from '@/kernel/types';
+import { volumeRun } from '@/kernel/mlwatch';
 import { Btn, cx, Intro, PageHead, SectionHead, Stat } from './bits';
 import { Def } from './Explore';
 import { day } from './format';
-import { BAR_MODEL, BAR_SIMPLE, cap, DIFFERENCE, FIELD, Foot, Questions, Steps, usePractice, type Asked } from './mlbits';
+import { KeepWatch } from './MlWatches';
+import { BAR_MODEL, BAR_SIMPLE, cap, DIFFERENCE, FIELD, Foot, Questions, seriesName, Steps, usePractice, type Asked } from './mlbits';
 
 const STEPS = ['Question', 'Your data', 'Forecast', 'Result', 'Past check'] as const;
 const KIND: Record<VolumeKind, { label: string; pick: string; counts: string }> = {
   lane: { label: 'A lane', pick: 'Which lane', counts: 'Shipments leaving on the lane in each week, Monday to Sunday.' },
   client: { label: 'A client', pick: 'Which client', counts: 'The client’s shipments, by the week the first leg leaves.' },
   site: { label: 'A site', pick: 'Which site', counts: 'Shipments on their way to the site, by the week they leave for it.' },
-};
-const place = (id: string) => LOC[id]?.name ?? id;
-const nameOf = (kind: VolumeKind, key: string) => {
-  if (kind === 'client') return CLIENT[key]?.short ?? key;
-  if (kind === 'site') return place(key);
-  const [m, from, to] = key.split('|');
-  return `${place(from)} → ${place(to)}, ${(MODE_LABEL[m as Mode] ?? m).toLowerCase()}`;
 };
 const n0 = (v: number) => Math.round(v).toLocaleString('en-IN');
 const n1 = VOLUME_MISS.format;
@@ -35,12 +29,12 @@ interface Made {
   check: VolumeCheck;
 }
 
-export function MlVolume({ ships, ...asked }: { ships: Map<string, ShipmentState> } & Asked) {
+export function MlVolume({ ships, watches, start, ...asked }: { ships: Map<string, ShipmentState> } & Asked) {
   const k = useKernel();
   const sandbox = k.workspace === 'sandbox';
   const [step, setStep] = useState(0);
-  const [kind, setKind] = useState<VolumeKind>('lane');
-  const [key, setKey] = useState('');
+  const [kind, setKind] = useState<VolumeKind>(start?.q === 'volume' ? start.kind : 'lane');
+  const [key, setKey] = useState(start?.q === 'volume' ? start.of : '');
   const [table, setTable] = useState<VolumeSeries | null>(null);
   const [out, setOut] = useState<Made | null>(null);
   const [busy, setBusy] = useState(false);
@@ -50,7 +44,7 @@ export function MlVolume({ ships, ...asked }: { ships: Map<string, ShipmentState
   const today = Math.floor(k.now / 864e5) * 864e5;
   const all = useMemo(() => volumeSeries(ships.values(), kind, today), [ships, kind, today]);
   const chosen = all.find((s) => s.key === key) ?? all[0];
-  const name = chosen ? nameOf(kind, chosen.key) : '';
+  const name = chosen ? seriesName(kind, chosen.key) : '';
 
   const change = (f: () => void) => {
     f();
@@ -96,6 +90,7 @@ export function MlVolume({ ships, ...asked }: { ships: Map<string, ShipmentState
       <div className="max-w-[1100px] px-5 py-4 text-body">
         {step === 0 && (
           <>
+            {watches}
             <Intro more={<>The bench counts past shipments week by week and carries the pattern forward. It also makes the same forecast from past dates, so you can see how far off it would have been. It changes no other figure in the app and contacts nobody.</>}>
               Make a forecast from your own history in five short steps. The settings are already chosen; change them only if you want to. The date, client and mode filters above do not apply here.
             </Intro>
@@ -117,7 +112,7 @@ export function MlVolume({ ships, ...asked }: { ships: Map<string, ShipmentState
                   <select className={cx(FIELD, 'w-full min-w-0')} value={chosen.key} onChange={(e) => change(() => setKey(e.target.value))}>
                     {all.map((s) => (
                       <option key={s.key} value={s.key}>
-                        {nameOf(kind, s.key)}
+                        {seriesName(kind, s.key)}
                         {s.short ? ' (short history)' : ''}
                       </option>
                     ))}
@@ -191,6 +186,7 @@ export function MlVolume({ ships, ...asked }: { ships: Map<string, ShipmentState
 
         {step === 3 && out && <Result out={out} onCheck={() => setStep(4)} />}
         {step === 4 && out && <PastCheck c={out.check} />}
+        {step >= 3 && out && <KeepWatch recipe={{ q: 'volume', kind, of: out.series.key }} run={volumeRun(out.series, out.check)} />}
         {note && (
           <p role="status" className="mt-4 text-muted">
             {note}

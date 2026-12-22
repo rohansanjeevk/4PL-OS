@@ -68,6 +68,7 @@ export interface OpenRow {
   ref: string;
   dueAt: number;
   x: number[];
+  simple: number;
 }
 export interface RiskTable {
   rows: RiskRow[]; // oldest first
@@ -160,6 +161,17 @@ export const lookAt = (s: ShipmentState, leadD: number, limit: number): number =
   return Math.floor(from + rng(Number.parseInt(hash(s.id).slice(0, 8), 36) >>> 0)() * (limit - from));
 };
 
+/** The date each shipment's orders need it by, where it carries orders. */
+export function requiredDates(loads: Iterable<{ shipmentId?: string; orderIds: string[] }>, orders: Map<string, { requiredAt?: number }>): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const l of loads) {
+    if (!l.shipmentId) continue;
+    const by = Math.min(...l.orderIds.map((id) => orders.get(id)?.requiredAt ?? Infinity));
+    if (Number.isFinite(by)) m.set(l.shipmentId, by);
+  }
+  return m;
+}
+
 export interface RiskArgs {
   ships: Iterable<ShipmentState>;
   now: number;
@@ -197,7 +209,7 @@ export function buildRisk(a: RiskArgs): RiskTable {
   rec.to(now);
   const open = all
     .filter((s) => s.actualDelivery == null && inScope(s) && s.createdAt <= now && lookFrom(s, leadD) <= now && now <= limitOf(s, required(s.id)))
-    .map((s) => ({ sid: s.id, ref: s.plan.ref, dueAt: s.plannedEta, x: inputs(s, now, rec) }));
+    .map((s) => ({ sid: s.id, ref: s.plan.ref, dueAt: s.plannedEta, x: inputs(s, now, rec), simple: simpleOf(s) }));
   const late = rows.filter((r) => r.late).length;
   const short =
     rows.length < MIN_ROWS
@@ -233,6 +245,8 @@ export interface RiskCheck {
   model: { late: number; n: number; cell: Cell };
   simple: { late: number; n: number; cell: Cell };
   change: Change;
+  /** the simple way's own cut-off for high: as much delay showing as the riskiest fifth had, and never none */
+  simpleLeast: number;
   /** how often held-back shipments in each band were late, by the same cut-offs the open ones get */
   bands: { id: Band; label: string; late: number; n: number; least: number }[];
 }
@@ -249,7 +263,8 @@ export function judgeRisk(t: RiskTable, fit: RiskFit, ships: Map<string, Shipmen
     return { late: picked.filter((x) => x.late).length, n: picked.length, rr, cell: RISK_FOUND.calc(rr) };
   };
   const m = top(ranked);
-  const s = top(by((x) => x.r.simple));
+  const plain = by((x) => x.r.simple);
+  const s = top(plain);
   const ats = rows.map((x) => x.r.at);
   const cuts = BANDS.map((b) => ({ id: b.id, label: b.label, least: b.id === 'low' ? -Infinity : Math.max(b.floor, ranked[cut(b.share) - 1]?.score ?? Infinity) }));
   return {
@@ -260,6 +275,7 @@ export function judgeRisk(t: RiskTable, fit: RiskFit, ships: Map<string, Shipmen
     model: { late: m.late, n: m.n, cell: m.cell },
     simple: { late: s.late, n: s.n, cell: s.cell },
     change: change(RISK_FOUND, m.rr, s.rr),
+    simpleLeast: Math.max(0.01, plain[cut(0.2) - 1]?.r.simple ?? Infinity),
     bands: cuts.map((b) => {
       const xs = rows.filter((x) => levelOf(cuts, x.score) === b.id);
       return { ...b, late: xs.filter((x) => x.r.late).length, n: xs.length };

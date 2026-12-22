@@ -2,6 +2,10 @@
 import { useState } from 'react';
 import type { useKernel } from '@/kernel/kernel';
 import type { Verdict } from '@/kernel/metrics';
+import type { WatchRecipe } from '@/kernel/mlwatch';
+import type { VolumeKind } from '@/kernel/mlvolume';
+import type { Mode } from '@/kernel/types';
+import { CLIENT, LOC, MODE_LABEL } from '@/kernel/ref';
 import { Btn, cx } from './bits';
 
 export const PRACTICE_N = 400;
@@ -19,13 +23,26 @@ export interface Asked {
   ask: (q: Question) => void;
   /** the person just switched, so the new screen takes the focus the old one had */
   moved: boolean;
+  /** the person's watches, shown on the first step */
+  watches: React.ReactNode;
+  /** a watch being opened: its settings are the ones chosen */
+  start?: WatchRecipe;
+}
+/** the same data gives the same answer, on the screen and in a watch */
+export const ML_SEED: Record<Question, number> = { risk: 936, volume: 938, invoice: 939 };
+const place = (id: string) => LOC[id]?.name ?? id;
+export function seriesName(kind: VolumeKind, key: string): string {
+  if (kind === 'client') return CLIENT[key]?.short ?? key;
+  if (kind === 'site') return place(key);
+  const [m, from, to] = key.split('|');
+  return `${place(from)} → ${place(to)}, ${(MODE_LABEL[m as Mode] ?? m).toLowerCase()}`;
 }
 const QUESTIONS: { id: Question; title: string; body: string }[] = [
   { id: 'risk', title: 'Late shipments', body: 'Which open shipments are likely to arrive late, and why' },
   { id: 'volume', title: 'Shipment volume', body: 'How many shipments to expect on a lane, for a client or into a site' },
   { id: 'invoice', title: 'Unusual invoices', body: 'Which carrier invoices do not look like others for the same lane' },
 ];
-export function Questions({ question, ask, moved }: Asked) {
+export function Questions({ question, ask, moved }: Pick<Asked, 'question' | 'ask' | 'moved'>) {
   return (
     <fieldset className="mt-4">
       <legend className="font-medium">What do you want to predict?</legend>
