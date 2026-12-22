@@ -34,6 +34,7 @@ test('the screen says where things stand before and after a version goes live', 
   await tab('Overview');
   await expect(over).toContainText('1 version waits for a decision.');
   await over.getByRole('button', { name: 'Review it' }).click();
+  await expect(page.getByRole('heading', { name: 'Delay others met' })).toBeInViewport(); // the version, not the controls above it
   await page.getByRole('button', { name: 'Approve and ship live' }).click();
   await expect(page.getByText(/Watching: \d+ of 6 deliveries/)).toBeVisible({ timeout: 30_000 });
 

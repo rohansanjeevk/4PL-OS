@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useEvolution, type ViewSpec } from '@/kernel/evolution';
 import { lift, BASE_MARGIN, MAX_FINAL_CHECKS, type ModuleDef, type ModuleKind, type ModuleState } from '@/kernel/evolve';
@@ -37,16 +37,18 @@ export function Evolution() {
   const [sel, setSel] = useState<string | null>(null);
   const split = usePathTabs('evolution', TABS.map(([t]) => t), tab, setTab);
   const label = (t: Tab) => TABS.find((x) => x[0] === t)![1];
+  const [jump, setJump] = useState(false); // opened to look at one version: go to it, past the controls
   const review = (id?: string) => {
     if (id) setSel(id);
+    setJump(!!id);
     setTab('versions');
   };
   return (
     <div className="flex h-full flex-col xl:flex-row">
-      <TabNav app="evolution" name="Evolution views" front={split.front} more={split.more} open={tab} label={label} onTab={setTab} />
+      <TabNav app="evolution" name="Evolution views" front={split.front} more={split.more} open={tab} label={label} onTab={(t) => (setJump(false), setTab(t))} />
       <div className="scroll-y min-h-0 min-w-0 flex-1">
         {tab === 'overview' && <EvoOverview onReview={review} onData={() => setTab('data')} />}
-        {tab === 'versions' && <Versions sel={sel ?? awaiting(k.evo)[0]?.id ?? null} setSel={setSel} />}
+        {tab === 'versions' && <Versions sel={sel ?? awaiting(k.evo)[0]?.id ?? null} setSel={setSel} jump={jump} />}
         {tab === 'data' && <TrainingData />}
         {tab === 'strategy' && (
           <>
@@ -59,7 +61,11 @@ export function Evolution() {
   );
 }
 
-function Versions({ sel, setSel }: { sel: string | null; setSel: (id: string) => void }) {
+function Versions({ sel, setSel, jump }: { sel: string | null; setSel: (id: string) => void; jump: boolean }) {
+  const detail = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (jump) detail.current?.scrollIntoView({ block: 'start' });
+  }, [jump]);
   const k = useKernel();
   const ev = useEvolution();
   const evo = k.evo;
@@ -202,7 +208,7 @@ function Versions({ sel, setSel }: { sel: string | null; setSel: (id: string) =>
             </tbody>
           </table>
         </section>
-        <section className="bg-bg">{cur ? <ModuleDetail m={cur} /> : <p className="px-5 py-4 text-body text-muted">Choose a version to see its tests, what it would change and its code.</p>}</section>
+        <section ref={detail} className="bg-bg">{cur ? <ModuleDetail m={cur} /> : <p className="px-5 py-4 text-body text-muted">Choose a version to see its tests, what it would change and its code.</p>}</section>
       </div>
     </>
   );
