@@ -20,6 +20,7 @@ import { useUi } from './Shell';
 import { useProcessFacts } from './useProcessFacts';
 import { preferredDrawer, reducedMotion, tokenRgba } from './viz/particles';
 import { drawLand } from './viz/coast';
+import { placeBeside, type Box } from './viz3d/names';
 import { Btn, cx, useDialog } from './bits';
 import { openStageWith } from './openStage';
 import { sevDot } from './RadarBits';
@@ -190,8 +191,20 @@ export function ControlRoom({ onClose }: { onClose: () => void }) {
         const [x, y] = xy(l.lat, l.lon);
         g.fillStyle = css('--muted');
         g.fillRect(x - 2, y - 2, 4, 4);
-        if (l.kind === 'port') g.fillText(l.name.replace(' (JNPT)', ''), x + 5, y - 4);
       }
+      // port names where they fit: those with a warning first, and none over another (#1153)
+      const ports = LOCATIONS.filter((l) => l.kind === 'port');
+      const warned = new Set(rings.map((q) => q.loc));
+      const taken: Box[] = [];
+      const placed: { text: string; at: [number, number] }[] = [];
+      for (const l of [...ports.filter((q) => warned.has(q.id)), ...ports.filter((q) => !warned.has(q.id))]) {
+        const [x, y] = xy(l.lat, l.lon);
+        const text = l.name.replace(' (JNPT)', '');
+        const at = placeBeside(taken, x, y, g.measureText(text).width + 2, 13, [0, 0, r.width, r.height]);
+        if (!at) continue;
+        placed.push({ text, at });
+      }
+      c.dataset.names = String(placed.length);
       for (const ring of rings) {
         const l = LOC[ring.loc];
         if (!l) continue;
@@ -210,6 +223,15 @@ export function ControlRoom({ onClose }: { onClose: () => void }) {
         g.beginPath();
         g.arc(x, y, 3, 0, Math.PI * 2);
         g.fill();
+      }
+      // the names last, with a halo, so the shipments do not hide them
+      g.lineJoin = 'round';
+      g.lineWidth = 3;
+      g.strokeStyle = css('--bg', 0.85);
+      g.fillStyle = css('--ink', 0.85);
+      for (const { text, at } of placed) {
+        g.strokeText(text, at[0], at[1]);
+        g.fillText(text, at[0], at[1]);
       }
     };
     paint();

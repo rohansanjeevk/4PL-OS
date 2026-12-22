@@ -2,7 +2,7 @@
 // on a ring around it, the clients of those shipments on an outer ring, each coloured by its state on the day the
 // scrubber shows (status colours: red lost or run out, amber drawing on cover or recovering, green back to normal).
 // A ring spreads from the centre as the days pass, reaching the outer ring at recovery.
-import { placeName, type Box } from './names';
+import { placeAround, type Box } from './names';
 import { statusAt, STATUS_LABEL, type Cascade, type CascadeNode, type NodeStatus } from '@/kernel/cascade';
 import { createStage, type Stage } from './gl';
 import type { Mount3D } from './VizFrame';
@@ -47,7 +47,8 @@ export const mountCascade: Mount3D<CascadeData> = async (el, data, o) => {
   let meshes = new Map<string, InstanceType<typeof THREE.Mesh>>();
   let halos = new Map<string, InstanceType<typeof THREE.Mesh>>();
   let pickables: InstanceType<typeof THREE.Mesh>[] = [];
-  let anchors: { el: HTMLDivElement; p: InstanceType<typeof THREE.Vector3>; w: number }[] = [];
+  let anchors: { el: HTMLDivElement; m: InstanceType<typeof THREE.Mesh>; w: number; h: number }[] = [];
+  let measured = 0; // the frame width the names were measured at
   let ring: InstanceType<typeof THREE.Mesh> | null = null;
 
   const build = (d: CascadeData) => {
@@ -60,6 +61,7 @@ export const mountCascade: Mount3D<CascadeData> = async (el, data, o) => {
     halos = new Map();
     pickables = [];
     anchors = [];
+    measured = 0;
     const pos = layout(d.c);
     const V = (k: string) => new THREE.Vector3(...(pos.get(k) ?? [0, 0, 0]));
     const maxShared = Math.max(1, ...d.c.nodes.filter((n) => n.hop > 0).map((n) => n.shared));
@@ -91,6 +93,7 @@ export const mountCascade: Mount3D<CascadeData> = async (el, data, o) => {
       const m = new THREE.Mesh(n.scope === 'client' ? new THREE.OctahedronGeometry(r * 1.1) : n.scope === 'carrier' ? new THREE.BoxGeometry(r * 1.5, r * 1.5, r * 1.5) : n.scope === 'lane' ? new THREE.CylinderGeometry(r * 0.9, r * 0.9, r * 1.4, 16) : n.scope === 'supplier' ? new THREE.ConeGeometry(r * 1.05, r * 1.9, 20) : new THREE.SphereGeometry(r, 24, 16), new THREE.MeshStandardMaterial({ color: d.colors.amber, roughness: 0.35, metalness: 0.1, emissive: d.colors.amber, emissiveIntensity: 0.25 }));
       m.position.copy(V(n.key));
       m.userData.key = n.key;
+      m.userData.r = r;
       layer.add(m);
       meshes.set(n.key, m);
       pickables.push(m);
@@ -98,12 +101,12 @@ export const mountCascade: Mount3D<CascadeData> = async (el, data, o) => {
       h.position.copy(m.position);
       layer.add(h);
       halos.set(n.key, h);
-      if (n.hop !== 1 || n.shared >= maxShared * 0.5) {
+      if (n.hop !== 1 || n.shared >= maxShared * 0.5 || d.c.nodes.length <= 10) {
         const div = document.createElement('div');
         div.textContent = d.names[n.key] ?? n.subject;
-        div.style.cssText = `position:absolute;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;transform:translate(-50%,-150%);${n.hop === 0 ? 'font-weight:600;' : ''}text-shadow:0 0 3px var(--panel),0 0 3px var(--panel)`;
+        div.style.cssText = `position:absolute;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:15px;${n.hop === 0 ? 'font-weight:600;' : ''}text-shadow:0 0 3px var(--panel),0 0 3px var(--panel)`;
         labels.appendChild(div);
-        anchors.push({ el: div, p: m.position.clone().setY(m.position.y + (n.hop === 0 ? 0.12 : 0)), w: 0 });
+        anchors.push({ el: div, m, w: 0, h: 0 });
       }
     };
     d.c.nodes.forEach(add);
@@ -139,17 +142,30 @@ export const mountCascade: Mount3D<CascadeData> = async (el, data, o) => {
       if (mat.opacity > 0 && !st.reduced) h.scale.setScalar(1 + 0.12 * Math.sin(t * 3 + k.length));
     }
     const wide = labels.clientWidth;
-    const taken: Box[] = [];
-    for (const a of anchors) {
-      const s = st.toScreen(a.p);
-      // a name near the edge slides in rather than being cut off by the frame
-      a.w ||= a.el.offsetWidth;
-      const half = Math.min(a.w, wide) / 2 + 4;
-      const x = Math.max(half, Math.min(wide - half, s.x));
-      const y = s.visible ? placeName(taken, x, s.y, a.w + 4, 17) : null;
-      a.el.style.left = `${x}px`;
-      a.el.style.top = `${y ?? s.y}px`;
-      a.el.style.visibility = y == null ? 'hidden' : '';
+    const frame: Box = [3, 3, wide - 3, labels.clientHeight - 3];
+    if (measured !== wide) {
+      // on a narrow frame a long name is cut with an ellipsis; pointing at the node and the table give it whole
+      for (const q of anchors) {
+        q.el.style.maxWidth = `${Math.max(110, Math.round(wide * 0.45))}px`;
+        q.w = q.el.offsetWidth + 2;
+        q.h = q.el.offsetHeight;
+      }
+      measured = wide;
+    }
+    // every shape keeps its own space, so a name never runs over another node
+    const at = new Map(pickables.map((m) => {
+      const c = st.toScreen(m.position);
+      const r = Number(m.userData.r);
+      return [m, { ...c, r: Math.max(4, 1.3 * Math.abs(st.toScreen(m.position.clone().setY(m.position.y + r)).y - c.y)) }] as const;
+    }));
+    const taken: Box[] = [...at.values()].filter((q) => q.visible).map((q) => [q.x - q.r * 0.9, q.y - q.r * 0.9, q.x + q.r * 0.9, q.y + q.r * 0.9]);
+    for (const q of anchors) {
+      const c = at.get(q.m)!;
+      const b = c.visible ? placeAround(taken, c.x, c.y, c.r, q.w, q.h, frame) : null;
+      q.el.style.visibility = b ? '' : 'hidden';
+      if (!b) continue;
+      q.el.style.left = `${b[0]}px`;
+      q.el.style.top = `${b[1]}px`;
     }
     return true;
   };
