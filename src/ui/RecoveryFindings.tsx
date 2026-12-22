@@ -32,6 +32,7 @@ import { Btn, cx, Empty } from './bits';
 import { day } from './format';
 import { useProductMaster } from './usePacks';
 import { readFileRows } from './xlsx';
+import { parcelFindings, projectParcels } from '@/kernel/parcel';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -61,6 +62,7 @@ export function useFindings() {
       gst,
       clients: CLIENTS.map((c) => c.id),
       ledger,
+      extra: parcelFindings(projectParcels(k.events as never, { live: k.workspace === 'live' }), k.workspace === 'sandbox'),
       sandbox: k.workspace === 'sandbox',
     });
   }, [k.now, ships, k.invoices, k.rateCards, k.contractFor, k.events, k.loads, k.docs, master, k.fxEntries, k.clientInvoices, gst, ledger, k.workspace]);
@@ -95,7 +97,7 @@ export function Findings() {
     <div className="space-y-3 px-4 py-3 text-[12.5px]" data-testid="recovery-findings">
       <p className="max-w-[760px] text-muted">
         Rules look for money owed back that the line-by-line audit does not: late legs against a carrier’s guarantee, demurrage while a container was not released, billed weight above ours, volume
-        tiers not applied, fuel and exchange rates above the contract index, overpayments, carrier invoices missing from the GST supplier statement, and a monthly audit of invoices already paid. A
+        tiers not applied, fuel and exchange rates above the contract index, overpayments, carrier invoices missing from the GST supplier statement, a monthly audit of invoices already paid, and parcel invoices billed in the wrong zone, at a heavier weight or above the slab. A
         finding is not raised: open a case, then raise it with the carrier from the ledger. Nothing is sent from here.
       </p>
       <div className="flex flex-wrap items-center gap-1">

@@ -19,6 +19,7 @@ import { matchInvoices, projectAudit, unitsFor, type LegContract } from './audit
 import { boxes, dndHits, projectReturns, DEFAULT_TERMS, type Terms } from './dnd';
 import { docHits, projectDocs } from './docs';
 import { cartonHits, projectCounts } from './cartons';
+import { damageHits, projectDamage } from './damage';
 import { computeRadar, ObsIndex, radarHits, radarRaisedAt } from './radar';
 import { deriveExceptions, isBreached } from './rules';
 import { projectBilling, revenueFor } from './billing';
@@ -95,7 +96,7 @@ export function teamBook(events: KernelEvent[], shipments: Map<string, ShipmentS
   };
   const dnd = boxes(shipments.values(), termsFor, (s) => unitsFor(s, loadBy.get(s.id)), projectReturns(events), Math.floor(now / MIN) * MIN, false);
   const radar = computeRadar(new ObsIndex([...shipments.values(), ...archived.values()]), [...shipments.values()], now);
-  const exceptions = deriveExceptions(shipments, events, now, Infinity, [...radarHits(radar, radarRaisedAt(events), now), ...dndHits(dnd, now), ...docHits(shipments, projectDocs(events)), ...cartonHits(shipments, projectCounts(events))]);
+  const exceptions = deriveExceptions(shipments, events, now, Infinity, [...radarHits(radar, radarRaisedAt(events), now), ...dndHits(dnd, now), ...docHits(shipments, projectDocs(events)), ...cartonHits(shipments, projectCounts(events)), ...damageHits(shipments, projectDamage(events))]);
   const billing = projectBilling(events);
   const recovered = recoveredByShipment(projectClaims(events, archived.size ? new Map([...archived, ...shipments]) : shipments));
   const legCost = (s: ShipmentState) => (seq: number) => {
@@ -456,12 +457,13 @@ export function buildFeed(book: Book, o: FeedOptions): Feed {
 }
 
 /** One table as CSV (RFC 4180), for tools that read files. Times stay ISO 8601 in UTC. */
+/** One CSV cell: quoted when needed, and text a spreadsheet would run as a formula kept as text (#487). */
+export function csvCell(v: Value): string {
+  if (v == null) return '';
+  const s = typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? `'${v}` : String(v);
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
 export function toCsv(t: Table): string {
-  const cell = (v: Value) => {
-    if (v == null) return '';
-    // text that a spreadsheet would run as a formula is kept as text
-    const s = typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? `'${v}` : String(v);
-    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  return [t.columns.map((c) => c.name).join(','), ...t.rows.map((r) => t.columns.map((c) => cell(r[c.name])).join(','))].join('\r\n') + '\r\n';
+  return [t.columns.map((c) => c.name).join(','), ...t.rows.map((r) => t.columns.map((c) => csvCell(r[c.name])).join(','))].join('\r\n') + '\r\n';
 }

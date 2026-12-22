@@ -91,6 +91,8 @@ export const ADMIN_ONLY = new Set<string>([
   'TEAM_INVITED',
   'TEAM_INVITE_CANCELLED',
   'WEBHOOK_PAUSED', // written by the worker (#383); admins see it in the bell
+  'WEATHER_FEED_SET', // the forecast source's switches and thresholds (#425)
+  'WEATHER_FEED_RUN', // written by the worker when it fetches forecasts (#425); it paces the free plan's calls
 ]);
 /**
  * Admin-only types the page enforces before the database knows them. A type moves into ADMIN_ONLY in the pull request
@@ -104,7 +106,13 @@ export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
   'BRAND_RETURN_RULE_SET', // a brand's return routing rules and webhook address (#518); database enforcement is a follow-up for the code session
   'CLIENT_AI_SET', // AI off for a client or every client (#487); the migration is listed for the code session on #487
   'SPOT_AWARDED', // awarding a spot leg spends money (#189); a migration adding it to admin_event_types is a follow-up for the code session
+  'REPLAN_THRESHOLDS_SET', // the gains a re-planning proposal must clear (#696); the migration adding it to admin_event_types is a follow-up for the code session
+  'PARCEL_SERVICE_PUBLISHED', // a parcel rate sheet published, like a rate card (#698); the migration adding it to admin_event_types is #701 for the code session
   'SPOT_LIMITS_SET', // the spot award and counter-offer limits an admin sets (#189); same follow-up migration
+  'MASTER_OWNER_SET', // who owns a master domain (#727); database enforcement is a follow-up migration for the code session
+  'MASTER_CHANGE_DECIDED', // approving or rejecting a master-data change (#727); same follow-up migration
+  'TDABC_RATES_SET', // TDABC activity times and rates are admin-set master data (#721); database enforcement is a follow-up migration for the code session
+  'CONTRACT_RECORD_SET', // a recorded carrier, warehouse or client contract and its indexation (#722); database enforcement is a follow-up migration for the code session
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) || ADMIN_ONLY_AWAITING_DB.has(type) ? 'admin' : 'contributor');
 export const allows = (role: Role, type: string) => RANK[role] >= RANK[roleFor(type)];

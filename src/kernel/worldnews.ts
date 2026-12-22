@@ -100,7 +100,10 @@ export type NewsEvent =
   | { type: 'NEWS_SIGNAL'; signal: NewsSignal }
   | { type: 'NEWS_ATTENTION'; scanTo: number; days: AttentionDay[] }
   /** a person's decision on a story (#538): confirmed (and so a twin scenario, with its delay assumption) or dismissed */
-  | { type: 'NEWS_STORY_REVIEWED'; review: NewsReview };
+  | { type: 'NEWS_STORY_REVIEWED'; review: NewsReview }
+  /** a free model's sorting of one match (#736): likely to affect freight or set aside, with one plain line. Advice
+   *  for the person who reviews; it confirms nothing */
+  | { type: 'NEWS_TRIAGED'; triage: NewsTriage };
 
 /** Security-pack family of each NewsEvent event (#487): a new type above does not type-check until it is mapped
  *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
@@ -109,6 +112,7 @@ export const NEWS_EVENT_FAMILY: Record<NewsEvent['type'], FamilyId> = {
   NEWS_SIGNAL: 'radar',
   NEWS_ATTENTION: 'radar',
   NEWS_STORY_REVIEWED: 'radar',
+  NEWS_TRIAGED: 'radar',
 };
 
 export const NEWS_AGG = '_news';
@@ -284,16 +288,20 @@ export interface NewsState {
   signals: NewsSignal[];
   /** day -> totals summed over scans */
   attention: Map<string, AttentionDay>;
+  /** the free model's sorting of each match, by `kind:key` (#736); empty when it has not run */
+  triage: Map<string, NewsTriage>;
 }
 
 export function projectNews(events: KernelEvent[]): NewsState {
   const scans = new Map<number, NewsScan>();
   const signals = new Map<string, NewsSignal>();
   const att = new Map<number, AttentionDay[]>();
+  const triage = new Map<string, NewsTriage>();
   for (const e of events) {
     if (e.type === 'NEWS_SCAN') scans.set(e.scan.to, e.scan);
     else if (e.type === 'NEWS_SIGNAL') signals.set(`${e.signal.kind}:${e.signal.key}`, e.signal);
     else if (e.type === 'NEWS_ATTENTION') att.set(e.scanTo, e.days); // one per scan, whatever the number of copies
+    else if (e.type === 'NEWS_TRIAGED' && e.triage?.signal) triage.set(e.triage.signal, e.triage);
   }
   const attention = new Map<string, AttentionDay>();
   for (const days of att.values())
@@ -308,7 +316,7 @@ export function projectNews(events: KernelEvent[]): NewsState {
       }
       attention.set(d.day, a);
     }
-  return { scans: [...scans.values()].sort((a, b) => a.to - b.to), signals: [...signals.values()].sort((a, b) => b.at - a.at), attention };
+  return { scans: [...scans.values()].sort((a, b) => a.to - b.to), signals: [...signals.values()].sort((a, b) => b.at - a.at), attention, triage };
 }
 
 export interface Spike {
@@ -556,20 +564,82 @@ export interface NewsLead {
   story: Story;
   placeId: string;
   impact: NewsImpact;
+  /** the free model's line on the story's first match it kept, when it has sorted the story (#736) */
+  note?: string;
 }
 
 /** Radar → News to check: stories near the team's places in the last 7 days that nobody has reviewed, newest first.
  *  `stories` is the grouping to use (Claude's when it has run, the rules' otherwise), per place. */
-export function newsLeads(places: PlaceNews[], reviews: Map<string, NewsReview>): NewsLead[] {
+export function newsLeads(places: PlaceNews[], reviews: Map<string, NewsReview>, triage: Map<string, NewsTriage> = new Map()): NewsLead[] {
   const seen = new Set<string>();
   const out: NewsLead[] = [];
   for (const p of places)
     for (const story of p.stories) {
-      if (reviews.has(story.id) || seen.has(story.id)) continue;
+      if (reviews.has(story.id) || seen.has(story.id) || setAside(story, triage)) continue;
       seen.add(story.id);
-      out.push({ story, placeId: p.placeId, impact: guessImpact(story) });
+      const kept = story.signals.map((s) => triage.get(`${s.kind}:${s.key}`)).find((t) => t?.freight);
+      out.push({ story, placeId: p.placeId, impact: kept?.impact ?? guessImpact(story), ...(kept ? { note: kept.line } : {}) });
     }
   return out.sort((a, b) => b.story.last - a.story.last);
+}
+
+/** A story the free model set aside: every one of its matches sorted, none likely to affect freight. A story with any
+ *  match unsorted stays a lead, so nothing is dropped on a partial run. */
+export const setAside = (story: Story, triage: Map<string, NewsTriage>) =>
+  story.signals.length > 0 && story.signals.every((s) => triage.get(`${s.kind}:${s.key}`)?.freight === false);
+
+/** The stories the free model set aside, not reviewed, for the screen's "set aside" list (kept, not deleted). */
+export function setAsideStories(places: PlaceNews[], reviews: Map<string, NewsReview>, triage: Map<string, NewsTriage>): Story[] {
+  const seen = new Map<string, Story>();
+  for (const p of places) for (const s of p.stories) if (!reviews.has(s.id) && setAside(s, triage)) seen.set(s.id, s);
+  return [...seen.values()].sort((a, b) => b.last - a.last);
+}
+
+// ---- sorting matches with a free model (#736) -----------------------------------------------------------------
+
+export interface NewsTriage {
+  /** the match, `kind:key` */
+  signal: string;
+  /** likely to affect freight (a port, road, airport, plant or warehouse being disrupted) */
+  freight: boolean;
+  impact: NewsImpact;
+  /** one plain line for the radar, at most 140 characters */
+  line: string;
+  /** the model that answered */
+  model: string;
+}
+
+/** Matches in one request: small enough for a free model to answer in time. */
+export const TRIAGE_BATCH = 10;
+
+/** The prompt for one batch. Only what is public about each article goes out: its headline words, source site,
+ *  GDELT event code and tone. Never the team's places, carriers or clients (a free provider may log prompts). */
+export function triagePrompt(batch: NewsSignal[]): string {
+  const lines = batch.map((s, i) => `${i + 1}. ${JSON.stringify({ headline: s.title.slice(0, 160), source: s.domain.slice(0, 60), event: s.what ?? null, code: s.code ?? null, tone: Math.round(s.tone * 10) / 10 })}`);
+  return [
+    'You sort news reports for a freight operations team in India. For each numbered report, decide whether it is likely to disrupt freight movement (a strike, blockade, closure, outage, accident, flood or storm affecting a port, road, rail line, airport, plant or warehouse), or is unrelated (politics, crime, sport, business results, opinion).',
+    `Answer with JSON only: {"items":[{"n":1,"freight":true,"impact":"strike|blockade|weather|closure|other","line":"one plain sentence, at most 120 characters, saying what happened and where"}]} with one item per report, n as numbered.`,
+    'Use only what the report says. Do not guess numbers, dates or delays.',
+    '',
+    ...lines,
+  ].join('\n');
+}
+
+const IMPACTS = new Set<NewsImpact>(['strike', 'blockade', 'weather', 'closure', 'other']);
+/** The free model's answer, checked: only numbers that were asked, once each, a known impact and a short line with no
+ *  markup. Anything else is dropped, and a match with no usable answer stays unsorted (the rules then apply). */
+export function triageFromReply(raw: unknown, batch: NewsSignal[], model: string): NewsTriage[] {
+  const items = (raw as { items?: unknown })?.items;
+  if (!Array.isArray(items)) return [];
+  const out = new Map<number, NewsTriage>();
+  for (const it of items as { n?: unknown; freight?: unknown; impact?: unknown; line?: unknown }[]) {
+    const n = typeof it?.n === 'number' ? it.n : Number(it?.n);
+    if (!Number.isInteger(n) || n < 1 || n > batch.length || out.has(n) || typeof it.freight !== 'boolean') continue;
+    const line = typeof it.line === 'string' ? it.line.replace(/[<>`|\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140) : '';
+    const s = batch[n - 1];
+    out.set(n, { signal: `${s.kind}:${s.key}`, freight: it.freight, impact: IMPACTS.has(it.impact as NewsImpact) ? (it.impact as NewsImpact) : 'other', line: line || s.title || s.what || s.domain, model: model.slice(0, 80) });
+  }
+  return [...out.values()];
 }
 
 /** A confirmed story as a twin scenario, on the dates and with the delay the person set (rule 10: stated). */
