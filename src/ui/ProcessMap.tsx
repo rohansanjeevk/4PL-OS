@@ -6,6 +6,8 @@ import { DIMENSION, OTHER_DEFINITIONS, buildRows } from '@/kernel/metrics';
 import { layout, nodeTitle, processMap, type PEdge, type PNode, type ProcessMap, type Variant } from '@/kernel/process';
 import type { ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
+import { openTab } from './paths';
+import { ibpCycleCard, projectIbpCycles } from '@/kernel/ibpcycle';
 import { Def, Drill } from './Explore';
 import { Btn, Empty, cx } from './bits';
 import { masterDataCard } from '@/kernel/processhub';
@@ -58,7 +60,10 @@ function ProcessCards() {
   const overdue = register.reduce((n, r) => n + r.obligations.filter((o) => o.state === 'overdue').length, 0);
   const notice = register.filter((r) => r.renewal && r.renewal.state !== 'ok').length;
   const riskFlags = useMemo(() => registerFlags(projectRisk(k.events), k.now), [k.events, k.now]);
+  const cycles = useMemo(() => projectIbpCycles(k.events), [k.events]);
+  const awaiting = [...cycles.values()].filter((c) => !c.decision?.signedAt).length;
   const cards: ProcessCard[] = [
+    ibpCycleCard(`${cycles.size} cycles · ${awaiting} awaiting sign-off${k.workspace === 'sandbox' ? ' (simulated)' : ''}`, awaiting > 0),
     masterDataCard(
       `${waiting} change proposal${waiting === 1 ? '' : 's'} waiting · ${gov.merges.length} duplicate${gov.merges.length === 1 ? '' : 's'} merged · owners named for ${gov.owners.size} of 5 domains`,
       waiting > 0 || gov.owners.size < 5,
@@ -101,6 +106,7 @@ function ProcessCards() {
               <Btn
                 kind="solid"
                 onClick={() => {
+                  if (c.id === 'ibp-monthly-cycle') openTab('analytics', 'ibp');
                   if (c.id === 'master-data-governance') {
                     try { sessionStorage.setItem('fourpl-master-tab', 'governance'); } catch { /* storage unavailable */ }
                   }

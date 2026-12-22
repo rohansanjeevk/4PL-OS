@@ -1,0 +1,45 @@
+// The cycle's decisions are made by people and carried forward (#715).
+import { test, expect } from './fixtures';
+
+test('complete a practice cycle and carry its actual forward', async ({ app }) => {
+  const { page } = app;
+  await app.open();
+  await page.getByRole('button', { name: 'Generate 100 simulated shipments' }).click();
+  await expect(page.locator('main h1').first()).toBeVisible();
+  await page.evaluate(() => (location.hash = 'analytics'));
+  const main = page.locator('main');
+  await expect(main.getByRole('button', { name: 'Dashboard', exact: true })).toBeVisible();
+  const tab = main.getByRole('button', { name: 'IBP monthly cycle', exact: true });
+  if (!(await tab.isVisible())) await main.getByRole('button', { name: /^More \(/ }).click();
+  await tab.click();
+  const panel = main.getByRole('region', { name: 'IBP monthly cycle' });
+  await panel.getByText('Open a cycle', { exact: true }).click();
+  await panel.getByLabel('Month', { exact: true }).fill('2026-12');
+  await panel.getByRole('button', { name: 'Open cycle' }).click();
+  await expect(panel.getByRole('heading', { name: /2026-12/ })).toContainText('simulated');
+  await panel.getByPlaceholder('Scenario name').fill('Practice twin');
+  await panel.getByPlaceholder('Source reference').fill('Simulated twin run');
+  await panel.getByPlaceholder('Assumption and scope').fill('Practice shipments');
+  await panel.getByLabel('Scenario low').fill('70');
+  await panel.getByLabel('Scenario middle').fill('80');
+  await panel.getByLabel('Scenario high').fill('90');
+  await panel.getByRole('button', { name: 'Save scenario' }).click();
+  await expect(panel.getByRole('article').filter({ hasText: 'Practice twin' })).toBeVisible();
+  for (const stage of ['data close', 'demand review', 'supply review', 'pre-S&OP']) await panel.locator('li').filter({ hasText: stage }).getByRole('button', { name: 'Complete' }).click();
+  await panel.getByText('Decision and sign-off', { exact: true }).click();
+  await panel.getByLabel('Scenario', { exact: true }).selectOption({ label: 'Practice twin' });
+  await panel.getByPlaceholder('Action', { exact: true }).fill('Review capacity');
+  await panel.getByRole('button', { name: 'Record decision' }).click();
+  await panel.getByRole('button', { name: 'Sign off' }).click();
+  await panel.locator('li').filter({ hasText: 'executive S&OP' }).getByRole('button', { name: 'Complete' }).click();
+  await panel.getByLabel('Month', { exact: true }).fill('2027-01');
+  await panel.getByRole('button', { name: 'Open cycle' }).click();
+  await panel.getByText('Last cycle and actuals', { exact: true }).click();
+  await expect(panel.getByText(/2026-12: chose Practice twin/)).toBeVisible();
+  await panel.getByPlaceholder('Actual', { exact: true }).fill('75');
+  await panel.getByPlaceholder('Unit', { exact: true }).fill('%');
+  await panel.getByPlaceholder('Actual source').fill('Practice actual');
+  await panel.getByRole('button', { name: 'Record actual' }).click();
+  await expect(panel.getByText(/Actual service: 75/)).toBeVisible();
+  expect(app.errors).toEqual([]);
+});
