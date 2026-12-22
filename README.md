@@ -185,6 +185,7 @@ otherwise.
 | Area | What it does |
 |---|---|
 | Dashboard and metrics catalogue | On-time rate, transit, exceptions and cost, each defined once and shown with its range |
+| Every shipment behind a figure | On the dashboard and in Explore: each delivered shipment as a dot, the measure by day as a calendar, and small charts by lane or carrier with their ranges. Pick a day, a lane or a stretch of dots in one and the others follow; open the shipments picked. Keyboard and tables included (#1077) |
 | Explain a change, explore, process map | Where a change came from; any measure by any dimension; the paths shipments actually took |
 | What explains it | Which of carrier, lane, ports, pick-up weekday, mode, order size and booking lead time explain on-time, transit or cost once the others are held fixed, each effect with its range, and a plain summary ("late more because of the port than the carrier") |
 | Quality and improvement | Analytics → Quality improvement: record a non-conformance and its reference, causes, corrective and preventive actions, a PDCA project and an evidence-based effectiveness check with rates and ranges. Practice cases are simulated; the Academy and process map explain the workflow (#724) |
