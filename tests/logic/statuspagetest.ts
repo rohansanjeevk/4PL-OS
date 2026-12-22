@@ -3,7 +3,7 @@
 // statuslibtest; this runs the script as the Monitor workflow does, against temporary folders.
 import { ok, done } from './_ok';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -31,4 +31,19 @@ ok('missing checks and incidents still write an honest empty page', readFileSync
 const bad = spawnSync('node', [script], { encoding: 'utf8' });
 ok('no arguments is a usage failure', bad.status === 2 && bad.stderr.includes('Usage:'), bad.stderr);
 
+const helpOut = join(dir, 'help-out');
+const help = spawnSync('node', [script, '--help', incidents, helpOut], { encoding: 'utf8' });
+ok('--help prints usage, exits 0 and writes nothing', help.status === 0 && help.stdout.includes('Usage:') && !existsSync(helpOut), help.stderr);
+const shortHelp = spawnSync('node', [script, '-h'], { encoding: 'utf8' });
+ok('-h prints usage and exits 0', shortHelp.status === 0 && shortHelp.stdout.includes('Usage:'), shortHelp.stderr);
+
+const typoOut = join(dir, 'typo-out');
+const typo = spawnSync('node', [script, '--chekcs', incidents, typoOut], { encoding: 'utf8' });
+ok('a misspelt option fails and writes nothing', typo.status === 2 && typo.stderr.includes('Unknown option: --chekcs') && !existsSync(typoOut), typo.stderr);
+
+const extraOut = join(dir, 'extra-out');
+const extra = spawnSync('node', [script, checks, incidents, extraOut, 'extra'], { encoding: 'utf8' });
+ok('an extra argument fails and writes nothing', extra.status === 2 && extra.stderr.includes('Expected 3 arguments, got 4') && !existsSync(extraOut), extra.stderr);
+
 done();
+
