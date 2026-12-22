@@ -9,12 +9,20 @@ The offline bench runs selected synthetic golden cases through the real AI helpe
 
 The rule reader no longer treats an instruction to change a delivery status as proof that a shipment was delivered. Four retained synthetic evaluation failures are covered by regression tests; ordinary dated delivery evidence remains available for a person to review.
 
+## Secondary text is grey again (#807, part 1)
+
+The Tailwind config named the colour `muted` twice, and the second one wrapped a whole colour in `hsl()`. Browsers drop that, so every label, note and unit meant to be grey showed in full ink, in about 200 screen files. It now reads `--muted` as it is (at least 4.7:1 against every background, light and dark). `tests/logic/colourtokentest.ts` fails if a colour is wrapped that way again.
+
 ## IBP monthly cycle (#715)
 
 Analytics → IBP monthly cycle records the five review stages with owners and dates, assumptions, a consensus line and up to three alternatives, a decision and the named approver’s sign-off. It reads the demand plan and supply gaps; twin figures may be entered from a run with their source and range. The next cycle shows the signed decision alongside separately sourced actuals. An internal executive pack includes the cycle, selected-line supply gaps and scoped radar and supplier risks. Sandbox cycles are labelled simulated. A process card and Academy lesson accompany it; the tour is #775.
 ## Quality and continuous improvement (#724)
 
 Analytics → Quality improvement records a problem and source, five whys and fishbone, corrective or preventive actions with owners and due dates, a PDCA project and a later effectiveness check. Person-entered evidence and comparable before/after counts yield affected rates, ranges and the shared change verdict; simulated practice is labelled. A process card and Academy lesson show how to use it.
+
+## Executive home (#800)
+
+When the Executive path is open, its home shows the headline measures for the last 28 days (on time, median delivery against plan, exceptions per shipment, cost per shipment, gross margin rate, money recovered from carriers and demand plan error measured, emission intensity apart as an estimate), each with its likely range and, for shipment measures, its change against the 28 days before called only by `change()`; the decisions waiting across processes from the Processes hub's counts, each opening the stage where it is decided; and one line per live process with its health. Cost, margin and recoveries show only to internal roles (not viewers), a shipper team sees no margin, and the sandbox is labelled simulated. Every figure is read from `kernel/metrics.ts` through `kernel/exechome.ts`; `costPerShipment` is a new catalogue measure (internal). The view loads on demand inside the path home. Tests: `tests/logic/exechometest.ts`, `tests/browser/exechome.spec.ts`.
 
 ## Tour steps, second batch (#730, #732, #744, #746, #749)
 
@@ -23,6 +31,11 @@ The Orders tour gains a Parcel carriers step (rate shop, labels and manifest, tr
 ## Plan in money against budget, IBP part 5 (#716, #779)
 
 Analytics → Plan in money prices the consensus demand plan, the supply plan's chosen gap options and the adopted target stock by period, client and lane family: revenue, freight and activity cost at each client's averages per shipment over its priced delivered shipments (180 days), option and holding costs, and the margin left, all estimates with the plan's range and stated assumptions; unmet demand as revenue not met; a volume what-if. The plan's freight is set against the freight budget (#496) by month, split into volume, mix (across clients) and rate with the budget's own arithmetic, last year's measured actual beside it. Four definitions in metrics.ts; internal only (hidden from shipper teams too). The IBP stage is live with a count of budgeted months, the Academy lesson "Put the plan in money and against budget" joins the IBP track (its certificate renamed "IBP practitioner (demand to the plan in money)"), and the Analytics tour gains a Plan in money step (spend and cost to serve folded into one step to stay at eight). Sandbox practice budget, marked simulated.
+## Processes hub: the modules merged since the hub are live (#796)
+
+The Processes hub's cards for S&OE (#719), client lifecycle (#720), contract lifecycle (#722), risk and resilience (#723), quality and CAPA (#724), spend and category (#725), decarbonisation (#726) and master data governance (#727) no longer say "coming", and IBP's stock-targets stage (#714) is live; only IBP's sign-off and plan-in-money stages (#715, #716) stay coming. Each stage opens its real screen and tab (`StageDef.tab`, through `openTab`, so a tab kept behind "More" on the path in view still opens). Live counts in `kernel/processstatus.ts` come from each module's own projection (`projectSoe` + `bridge`, `clientLifeViews`, `contractRegister`, `projectRisk` + `registerFlags`, `projectCapa`, `categoryRows`/`sourcingCalendar`/`tenderSavings`, `projectDecarbon`, `projectMasterGovernance`, `projectStockPolicy` + `adoptedPolicies`): counts only, no money, and missed value, the stress test and pathway progress are left to their screens rather than worked out a second way; module flags for simulated data label the units. Each has an Academy track of its existing lessons with a dated certificate; IBP's track now covers supply and stock targets too (five lessons). Paths: the Quality improvement (`capa`) and Risk & resilience (`risk`) tabs are now in `APP_TABS` and in front on the Risk and quality path, with links. The hub hides the Live/Coming filter when nothing is coming, and says "1 lesson" in the singular.
+
+Tour step (#770): the Analytics tour gains a Quality improvement step (case, cause, owned actions, effectiveness check; sandbox practice labelled simulated; lesson `quality-capa-basics`, card on Processes). The tour stays at eight steps: Cost to serve folds into the spend step.
 
 ## Security pack refreshed against the code (#487, documents part)
 
