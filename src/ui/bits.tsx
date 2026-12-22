@@ -15,7 +15,7 @@ const sevStyle: Record<Severity, string> = {
 };
 export function Sev({ s }: { s: Severity }) {
   return (
-    <span className={cx('inline-flex h-[18px] items-center rounded-label px-1.5 text-label font-semibold capitalize', sevStyle[s])}>{s}</span>
+    <span className={cx('inline-flex h-[18px] w-fit items-center rounded-label px-1.5 text-label font-semibold capitalize', sevStyle[s])}>{s}</span>
   );
 }
 
@@ -140,6 +140,39 @@ export function Stat({ label, value, sub, tone }: { label: string; value: React.
       <div className={cx('tnum mt-1 text-figure font-semibold tracking-tight', c)}>{value}</div>
       {sub && <div className="mt-0.5 text-small text-muted">{sub}</div>}
     </div>
+  );
+}
+
+/** The top of a page: the one headline that says what is going on, a line under it, and the page's actions. */
+export function PageHead({ title, sub, eyebrow, children }: { title: React.ReactNode; sub?: React.ReactNode; eyebrow?: React.ReactNode; children?: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-line bg-panel px-5 pb-3 pt-4">
+      <div className="min-w-0">
+        {eyebrow && <div className="text-small text-muted">{eyebrow}</div>}
+        <h1 className="text-page font-semibold">{title}</h1>
+        {sub && <div className="mt-0.5 text-body text-muted">{sub}</div>}
+      </div>
+      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+    </div>
+  );
+}
+
+/** A section's heading, with a note or a link at the end of its line. */
+export function SectionHead({ title, note, className }: { title: React.ReactNode; note?: React.ReactNode; className?: string }) {
+  return (
+    <div className={cx('flex flex-wrap items-baseline justify-between gap-x-3 px-5 pb-2 pt-4', className)}>
+      <h2 className="text-section font-semibold">{title}</h2>
+      {note && <span className="text-small text-muted">{note}</span>}
+    </div>
+  );
+}
+
+/** Points right when closed and down when open. */
+export function Chevron({ open, className }: { open?: boolean; className?: string }) {
+  return (
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={cx('inline-block shrink-0 text-muted transition-transform', open && 'rotate-90', className)}>
+      <path d="m4.5 2.5 3.5 3.5-3.5 3.5" />
+    </svg>
   );
 }
 

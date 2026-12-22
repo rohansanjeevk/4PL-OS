@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
-import { Btn, cx, Empty, ModeIcon, Sev, SlaClock, Stat } from './bits';
+import { Btn, cx, Empty, ModeIcon, PageHead, SectionHead, Sev, SlaClock, Stat } from './bits';
 import { CLIENTS, CLIENT, LOC } from '@/kernel/ref';
 import { Briefing, Later, LiveSetup, Loading, SlaBudgetPanel, StockPanel } from './screens';
 import { isBreached } from '@/kernel/rules';
@@ -74,7 +74,7 @@ export function Overview() {
         ) : (
           <p>Ask the owner for Contributor access to load data.</p>
         )}
-        <p className="mt-3 text-[12px]">Real data comes in through Intake: files, documents and carrier emails.</p>
+        <p className="mt-3 text-small">Real data comes in through Intake: files, documents and carrier emails.</p>
       </Empty>
     );
 
@@ -101,25 +101,21 @@ export function Overview() {
 
   return (
     <div className="scroll-y h-full">
-      <div className="border-b border-line bg-panel px-5 pb-3 pt-4">
-        <h1 className="text-[22px] font-semibold leading-tight tracking-tight">
-          {breached.length
+      <PageHead
+        title={
+          breached.length
             ? `${breached.length} exception${breached.length > 1 ? 's' : ''} past SLA, ${late.length} shipment${late.length === 1 ? '' : 's'} running late`
             : live.length
               ? `${live.length} open exception${live.length > 1 ? 's' : ''}, none past SLA`
-              : 'Network is on plan'}
-        </h1>
-        <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3 text-muted">
-          <span>
-          {active.length} active shipment{active.length === 1 ? '' : 's'} across {CLIENTS.length} client{CLIENTS.length === 1 ? '' : 's'} · updated {rel(Math.max(...k.list.map((s) => s.lastEventAt)), k.now)}
-          </span>
-          {/* the control room (#835): this view as a full-screen wall display for a team screen */}
-          <button type="button" onClick={openControlRoom} className="text-[12.5px] text-ai hover:underline" title="The globe, exceptions, radar warnings and decisions waiting, full screen. Esc returns.">
-            Open the control room
-          </button>
-        </div>
-      </div>
-      <Later><Briefing /></Later>
+              : 'Network is on plan'
+        }
+        sub={`${active.length} active shipment${active.length === 1 ? '' : 's'} across ${CLIENTS.length} client${CLIENTS.length === 1 ? '' : 's'} · updated ${rel(Math.max(...k.list.map((s) => s.lastEventAt)), k.now)}`}
+      >
+        {/* the control room (#835): this view as a full-screen wall display for a team screen */}
+        <button type="button" onClick={openControlRoom} className="text-[12.5px] text-ai hover:underline" title="The globe, exceptions, radar warnings and decisions waiting, full screen. Esc returns.">
+          Open the control room
+        </button>
+      </PageHead>
       <div className="stat-row border-b border-line bg-panel">
         <Stat label="Active shipments" value={active.length} sub={`${k.list.length - active.length} delivered in view`} />
         <Stat label="Running late" value={late.length} tone={late.length ? 'amber' : undefined} sub={`${Math.round((1 - late.length / Math.max(1, active.length)) * 100)}% predicted on time`} />
@@ -129,7 +125,7 @@ export function Overview() {
       </div>
 
       {since && (since.opened || since.breached || since.delivered) ? (
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-line bg-aibg px-5 py-2 text-[12.5px] text-ai">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-line bg-aibg px-5 py-2 text-small text-ai">
           <span className="font-semibold">Since you were last here ({rel(since.at, k.now)})</span>
           <span>{since.opened} new exceptions</span>
           <span>{since.breached} SLA breaches</span>
@@ -138,24 +134,26 @@ export function Overview() {
         </div>
       ) : null}
 
-      <Later><StockPanel /></Later>
-      <Later><SlaBudgetPanel /></Later>
+      {/* what to do first, then the panels that explain it */}
+      <Later><Briefing /></Later>
 
-      <div className="grid gap-px bg-line xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+      <div className="grid gap-px border-b border-line bg-line xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <section className="bg-bg">
-          <div className="flex items-center justify-between px-5 pb-2 pt-4">
-            <h2 className="text-[14px] font-semibold">Due next</h2>
-            <button className="text-[12px] text-muted hover:text-ink" onClick={() => ui.go('exceptions')}>
-              All exceptions →
-            </button>
-          </div>
+          <SectionHead
+            title="Due next"
+            note={
+              <button className="hover:text-ink" onClick={() => ui.go('exceptions')}>
+                All exceptions →
+              </button>
+            }
+          />
           <ul>
             {live.slice(0, 9).map((x) => {
               const s = k.shipments.get(x.shipmentId)!;
               return (
                 <li key={x.id}>
                   <button
-                    className="grid w-full grid-cols-[64px_minmax(0,1fr)_auto] items-center gap-3 border-t border-line2 px-5 py-2 text-left hover:bg-hover"
+                    className="grid w-full grid-cols-[64px_minmax(0,1fr)_auto] items-center gap-3 border-t border-line2 px-5 py-2.5 text-left hover:bg-hover"
                     onClick={() => {
                       ui.setExcSel(x.id);
                       ui.go('exceptions');
@@ -167,7 +165,7 @@ export function Overview() {
                       <span className="font-medium">{x.title}</span>
                       <span className="text-muted"> · {s.plan.ref} · {CLIENT[s.plan.clientId]?.short}</span>
                     </span>
-                    <span className="text-right text-[12px]">
+                    <span className="text-right text-small">
                       <SlaClock x={x} now={k.now} />
                     </span>
                   </button>
@@ -179,12 +177,12 @@ export function Overview() {
         </section>
 
         <section className="bg-bg">
-          <h2 className="px-5 pb-2 pt-4 text-[14px] font-semibold">Deliveries due</h2>
-          <div className="space-y-1.5 px-5">
+          <SectionHead title="Deliveries due" />
+          <div className="space-y-2.5 px-5">
             {days.map((d) => (
               <div key={d.label} className="grid grid-cols-[76px_minmax(0,1fr)_64px] items-center gap-3">
                 <span className="text-muted">{d.label}</span>
-                <div className="flex h-4 overflow-hidden rounded-[2px] bg-line2">
+                <div className="flex h-2 overflow-hidden rounded-full bg-sel">
                   <div className="h-full bg-ink/70" style={{ width: `${((d.total - d.late) / maxDay) * 100}%` }} />
                   <div className="h-full bg-amber" style={{ width: `${(d.late / maxDay) * 100}%` }} />
                 </div>
@@ -196,8 +194,8 @@ export function Overview() {
             ))}
           </div>
 
-          <h2 className="px-5 pb-2 pt-5 text-[14px] font-semibold">By client</h2>
-          <div className="space-y-1.5 px-5">
+          <SectionHead title="By client" />
+          <div className="space-y-2.5 px-5">
             {byClient.map((b) => (
               <button
                 key={b.c.id}
@@ -208,23 +206,23 @@ export function Overview() {
                 }}
               >
                 <span className="truncate">{b.c.short}</span>
-                <div className="flex h-4 overflow-hidden rounded-[2px] bg-line2">
+                <div className="flex h-2 overflow-hidden rounded-full bg-sel">
                   <div className="h-full bg-ink/70" style={{ width: `${((b.n - b.late) / maxC) * 100}%` }} />
                   <div className="h-full bg-amber" style={{ width: `${(b.late / maxC) * 100}%` }} />
                 </div>
-                <span className="tnum text-right text-[12px]">
+                <span className="tnum text-right text-small">
                   {b.n} active{b.exc ? <span className="text-red"> · {b.exc} exc</span> : null}
                 </span>
               </button>
             ))}
           </div>
 
-          <h2 className="px-5 pb-2 pt-5 text-[14px] font-semibold">Where cargo is now</h2>
+          <SectionHead title="Where cargo is now" />
           <div className="grid grid-cols-2 gap-px border-y border-line bg-line sm:grid-cols-4">
             {byMode.map((b) => (
               <button
                 key={b.m}
-                className="bg-bg px-3 py-3 text-left hover:bg-hover"
+                className="bg-bg px-5 py-3 text-left hover:bg-hover"
                 onClick={() => {
                   ui.setShipFilter({ mode: b.m });
                   ui.go('shipments');
@@ -234,14 +232,17 @@ export function Overview() {
                   <ModeIcon m={b.m} />
                   <span className="capitalize">{b.m}</span>
                 </div>
-                <div className="tnum mt-1 text-[20px] font-semibold">{b.n}</div>
-                <div className={cx('text-[11.5px]', b.late ? 'text-amber' : 'text-faint')}>{b.late} late</div>
+                <div className="tnum mt-1 text-page font-semibold">{b.n}</div>
+                <div className={cx('text-small', b.late ? 'text-amber' : 'text-faint')}>{b.late} late</div>
               </button>
             ))}
           </div>
           <LateList list={late} />
         </section>
       </div>
+
+      <Later><StockPanel /></Later>
+      <Later><SlaBudgetPanel /></Later>
     </div>
   );
 }
@@ -252,11 +253,11 @@ function LateList({ list }: { list: ShipmentState[] }) {
   if (!top.length) return null;
   return (
     <>
-      <h2 className="px-5 pb-2 pt-5 text-[14px] font-semibold">Furthest behind plan</h2>
+      <SectionHead title="Furthest behind plan" />
       <ul className="pb-6">
         {top.map((s) => (
           <li key={s.id}>
-            <button className="grid w-full grid-cols-[minmax(0,1fr)_auto] gap-3 border-t border-line2 px-5 py-1.5 text-left hover:bg-hover" onClick={() => ui.select(s.id)}>
+            <button className="grid w-full grid-cols-[minmax(0,1fr)_auto] gap-3 border-t border-line2 px-5 py-2 text-left hover:bg-hover" onClick={() => ui.select(s.id)}>
               <span className="truncate">
                 <span className="mono">{s.plan.ref}</span>
                 <span className="text-muted">
