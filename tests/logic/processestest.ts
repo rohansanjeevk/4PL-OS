@@ -46,10 +46,10 @@ for (const [n, id] of MERGED) {
 }
 ok('no process is still coming', PROCESSES.every((p) => p.status === 'live'));
 ok('every stage with a tab names a real tab', PROCESSES.every((p) => p.stages.every((s) => !s.tab || !!APP_TABS[s.route as AppId]?.includes(s.tab))));
-ok('IBP is live for demand, supply and stock targets and coming for sign-off and the plan in money', (() => {
+ok('IBP is live at every stage, sign-off and the plan in money included', (() => {
   const ibp = processById('ibp')!;
   const inv = ibp.stages.find((s) => s.id === 'inventory')!;
-  return ibp.issue === 711 && ibp.stages.filter((s) => s.coming).map((s) => s.coming).join() === '715,716' && ibp.stages.filter((s) => !s.coming).length === 6 && !inv.coming && inv.tab === 'stockpolicy';
+  return ibp.issue === 711 && ibp.stages.every((s) => !s.coming) && ibp.stages.length === 8 && !inv.coming && inv.tab === 'stockpolicy' && ibp.stages.find((s) => s.id === 'signoff')?.tab === 'ibp' && ibp.stages.find((s) => s.id === 'money')?.tab === 'money';
 })());
 ok('the IBP track teaches stock targets', ['an-stock-targets', 'an-stock-tiers'].every((l) => processById('ibp')!.track!.lessons.includes(l)));
 ok('every live process has figures', live.every((id) => !!FIGURES[id]));
@@ -119,7 +119,10 @@ const inv5 = i5.stages.find((s) => s.id === 'inventory')!;
 ok('a stock policy proposed and not decided waits on an admin', inv5.waiting === 1 && inv5.count === 0 && !inv5.done && /simulated/.test(inv5.unit ?? ''), JSON.stringify(inv5));
 const adopted = dev('STOCK_POLICY_DECIDED', { policyId: 'pol1', decision: 'adopted', note: 'Agreed at the review' }, NOW - H / 4);
 const i6 = processStatus(ibp, { ...empty, events: [history, run, fin, sup, proposed, adopted] });
-ok('IBP with a target adopted: every live stage done', i6.cycleDone === true && /every live stage done/.test(i6.line) && i6.stages.find((s) => s.id === 'inventory')!.count === 1, i6.line);
+ok('IBP with a target adopted stands at sign-off', i6.current === 'signoff' && !i6.cycleDone && i6.stages.find((s) => s.id === 'inventory')!.count === 1, i6.line);
+const bud = dev('FREIGHT_BUDGET_SET', { lines: [{ month: '2027-01', scope: 'client', key: 'KES', inr: 1000, shipments: 2 }], label: 'x' }, NOW - H / 5);
+const i7 = processStatus(ibp, { ...empty, events: [history, run, fin, sup, proposed, adopted, bud] });
+ok('the plan in money counts plan months with a freight budget; sign-off counts signed cycles', i7.stages.find((s) => s.id === 'money')?.count === 1 && i7.stages.find((s) => s.id === 'money')?.done === true && i7.stages.find((s) => s.id === 'signoff')?.count === 0, JSON.stringify(i7.stages.slice(-2)));
 ok('IBP coming stages carry no figures', i3.stages.filter((s) => s.coming).every((s) => s.count == null && !s.done && s.overdue === 0));
 ok('simulated sales history says so', /simulated/.test(i3.stages[0].unit ?? ''));
 const soe = processStatus(planned, facts);
@@ -217,9 +220,9 @@ ok('halfway through: progress says so and the certificate is refused', (() => {
 const p = projectLessons(all);
 const r = certify(soeDef, p, 'u1');
 ok('every lesson done: the certificate is offered, naming the track', r.ok && r.e.type === 'PROCESS_CERTIFIED' && r.e.processId === 'soe' && r.e.lessons.join() === 'an-soe-bridge,an-soe-actions' && r.key === 'u1:cert:soe');
-ok('IBP now needs all five of its lessons', (() => {
+ok('IBP now needs all seven of its lessons', (() => {
   const r2 = certify(ibp, p, 'u1');
-  return !r2.ok && /0 of 5/.test(r2.reason);
+  return !r2.ok && /0 of 7/.test(r2.reason);
 })());
 ok('every module merged since the hub can be certified once its lessons are done', MERGED.every(([, id]) => {
   const d = processById(id)!;
