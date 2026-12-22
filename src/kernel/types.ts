@@ -226,7 +226,8 @@ export type KernelEvent =
   | (Base & import('./masterdata').MasterDataEvent) // master data governance: owners, proposed and decided changes (#727)
   | (Base & import('./risk').RiskEvent) // risk register and continuity playbooks (#723)
   | (Base & import('./paths').PathEvent) // paths: a person's chosen paths and an admin's defaults (#729)
-  | (Base & import('./decarbon').DecarbonEvent); // decarbonisation programme: science-based target and chosen levers (#726)
+  | (Base & import('./decarbon').DecarbonEvent) // decarbonisation programme: science-based target and chosen levers (#726)
+  | (Base & import('./clientlife').ClientLifeEvent); // client lifecycle and governance: stages, reviews, changes, commitments (#720)
 
 /** Security-pack family of each CoreEvent event (#487): a new type above does not type-check until it is mapped
  *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
