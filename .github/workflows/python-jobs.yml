@@ -1,0 +1,83 @@
+# Python jobs on sandbox data (#448): weekly volume forecasts per lane and client, and process mining on the milestone
+# log, run outside the page. This workflow reads simulated sandbox data that it builds itself from the simulator, holds
+# no secret and writes nothing anywhere but its own run artifact. Writing results into the app (through an ingest
+# function with its own job secret) and a run on live data come later, from the code session.
+#
+#   pull requests that touch the jobs   built-in models only, with the Python and contract tests (about a minute)
+#   nightly and manual runs             adds StatsForecast (Apache-2.0) and PM4Py (AGPL-3.0-or-later, runs only here)
+# Each run writes its minutes to the run summary, so the cost stays visible if the repository goes private.
+name: Python jobs (sandbox)
+
+on:
+  schedule:
+    - cron: '41 0 * * *'
+  workflow_dispatch:
+    inputs:
+      libraries:
+        description: Install StatsForecast and PM4Py (otherwise built-in models only)
+        type: boolean
+        default: true
+  pull_request:
+    paths:
+      - 'jobs/python/**'
+      - 'src/kernel/pyjobs.ts'
+      - 'tests/program/pyjobs.ts'
+      - '.github/workflows/python-jobs.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: python-jobs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sandbox:
+    name: Forecasts and process mining (sandbox)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FULL: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.libraries) }}
+    steps:
+      - name: Start the clock
+        run: echo "STARTED=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Python tests (standard library only)
+        run: python -I -m unittest discover -s jobs/python -v
+      - name: Install the optional libraries
+        if: env.FULL == 'true'
+        run: python -m pip install --disable-pip-version-check -r jobs/python/requirements.txt
+      - name: Build the sandbox input
+        run: node scripts/test-program.mjs pyjobs input jobs/out/input.json
+      - name: Run the jobs
+        run: |
+          flags=""
+          if [ "$FULL" = "true" ]; then flags="--statsforecast --pm4py"; fi
+          python -I jobs/python/run.py jobs/out/input.json jobs/out/results.json $flags | tee jobs/out/run.txt
+      - name: Check the results as an ingest function would
+        run: node scripts/test-program.mjs pyjobs check jobs/out/input.json jobs/out/results.json | tee -a jobs/out/run.txt
+      - name: Summary and minutes
+        if: always()
+        run: |
+          {
+            echo "### Python jobs on simulated sandbox data"
+            echo
+            echo "Forecasts are estimates. Libraries: $FULL."
+            echo
+            echo '```'
+            cat jobs/out/run.txt 2>/dev/null || echo "no output"
+            echo '```'
+            echo "Minutes for this job: about $(( ( $(date +%s) - STARTED ) / 60 + 1 ))"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: python-jobs-sandbox
+          path: jobs/out/
+          retention-days: 14

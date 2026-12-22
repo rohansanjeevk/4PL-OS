@@ -59,3 +59,4 @@ tests/program/out/
 
 # street-level map tile files, built by scripts/gen-tiles.sh and uploaded to R2 by the owner (#706)
 .tiles/
+jobs/out/
