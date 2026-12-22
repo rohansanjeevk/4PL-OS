@@ -21,7 +21,7 @@ is where the data lives, how Claude is reached, and what can run with no browser
 |---|---|---|
 | What it is | A folder of files (`pnpm build:artifact`), published as a Claude artifact and opened inside Claude; each screen loads when opened | The Vite build on Cloudflare Pages (https://4pl-os.pages.dev) with Supabase behind it |
 | Who it is for | Trying the whole product on practice data, with nothing to set up | A team working on its own live shipments |
-| Sign-in | The Claude account of whoever opens it | An emailed link; an admin invites people, sign-up is off |
+| Sign-in | The Claude account of whoever opens it | An emailed link; an admin invites people. A shipper can start a free workspace of its own once the owner turns sign-up on |
 | Roles | Viewer, contributor and admin, checked in the app | The same roles, also enforced on the server by row-level security |
 | Storage | The artifact's shared store | Supabase (Postgres), each team's data visible only to its members. With no backend configured: the browser's local storage |
 | Claude | Through the artifact, as the person using it | Through a server route, `/api/ai`, with a daily budget per person and a log of every call. No key is ever in the browser |
@@ -107,6 +107,7 @@ otherwise.
 | Forecast and space | Volume per lane week by week with its range, space held with carriers and minimum commitments |
 | Stock at risk | Order lines that will arrive after the site needs them |
 | Shipper teams | A team can be a 4PL or a shipper that buys its own freight. A shipper team does not see client billing, margin and revenue, cost to serve, quotes, shared loads, value delivered or client updates, and its clients read as business units. The sandbox can practise as either |
+| Plans and sign-up | Standalone: a shipper signs up with an emailed link and gets a new workspace of its own on the Free plan (tracking for 25 shipments a month, one invoice audit import, market rates, marketplace requests). Starter (150 a month, 3 people) and Growth (1,000 a month, 10 people) are invoiced by hand; a limit reached is refused with a plain message. Sim & data → Plan shows the plan and what is used; practice has no limits |
 | Stock by site | Simulate an inbound delay to trace purchase orders, stockouts and possible transfer sources. What is held at each site, days of cover with its range, what is on its way and when, transfers and replenishments suggested for a person to approve, weighed by what each costs against what running short would cost, and site capacity |
 | Stock and transport cost | For each lane and mode: contract cost, door-to-door transit and its spread, the safety stock that spread needs for a chosen service level and the stock in transit, the cost of holding both, and the total a year, with the value of a unit and the holding rate entered per client or item as assumptions |
 | Dock appointments | A slot on a dock for each delivery, moved when the arrival time moves, with waiting and detention measured at the gate. Explore simulated dock and yard layouts in 3D |
@@ -300,7 +301,8 @@ mode as before. The Claude artifact always uses its own shared store.
 - **New teams:** only an admin of a team, or someone the owner lists in `team_founders`, starts one; a client
   portal user never. EDI files are limited to 5 MB.
 - **Privacy:** everything a team writes is visible only to its members, the live workspace included.
-  Sign-up is off: an admin invites people.
+  Sign-up is off until the owner turns it on in Supabase Auth: an admin invites people. With it on, a shipper
+  can start a new team of its own (below); it never joins an existing one.
 - **Keys:** the project URL and the publishable (anon) key are public by design, and row-level security is
   what protects the data. The service-role key never goes into the browser, a build or this repository.
   The build refuses a key that looks secret.
@@ -356,6 +358,23 @@ one client; change a role; remove someone; cancel an invitation still waiting.
   The panel lists the latest. Member and client-user events name the person by user id only (every member can
   read the log); invitation events carry the address the invitation went to.
 - The Claude artifact shows none of this: identity comes from Claude there.
+
+### Shipper sign-up and plans
+
+A shipper with no account chooses "Start a free workspace" on the sign-in page (#495, migration
+`…_shipper_signup_plans`, not applied yet). The emailed link confirms the address; the person then names the
+company and `start_shipper_team` makes a new shipper team with them as its admin, on the Free plan
+(`TEAM_PLAN_SET` in the live log). It refuses an unconfirmed address, anyone already on a team or a client portal,
+more than one new team per address a day (three in 30 days) and more than five a day from one network.
+
+- Turning on sign-up in Supabase Auth, and the email provider (#104), are the owner's settings. Until then the page
+  says sign-up is not open.
+- Plans (`kernel/plans.ts`): Free, Starter and Growth. Limits are checked when a live shipment is created, an
+  invoice audit import is made and a person is invited; the database refuses people past the limit too. A team
+  with no plan (every 4PL team today) has no limits, and practice has none.
+- A self-serve team's plan is moved by the 4PL OS team after an invoice, with `set_team_plan` (service role); its own
+  admin cannot. An admin of a team set up by hand moves it under Sim & data → Plan. No card payments.
+- Not yet: purging a team left empty for 30 days; counting invoices that arrive through the worker's inbox.
 
 ### Client organisations (for the portal)
 

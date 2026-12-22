@@ -112,6 +112,7 @@ import { CBAM_EVENT_FAMILY } from './cbam';
 import { MARKETPLACE_EVENT_FAMILY } from './marketplace';
 import { OUTREACH_EVENT_FAMILY } from './outreach';
 import { BUDGET_EVENT_FAMILY } from './budget';
+import { PLAN_EVENT_FAMILY } from './plans';
 import { INBOUND_EVENT_FAMILY } from './inbound';
 import { PAYOUT_EVENT_FAMILY } from './payout';
 import { CLIENT_REPORT_EVENT_FAMILY } from './clientreport';
@@ -264,6 +265,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...MARKETPLACE_EVENT_FAMILY,
   ...OUTREACH_EVENT_FAMILY,
   ...BUDGET_EVENT_FAMILY,
+  ...PLAN_EVENT_FAMILY,
   ...INBOUND_EVENT_FAMILY,
   ...PAYOUT_EVENT_FAMILY,
   ...CLIENT_REPORT_EVENT_FAMILY,
@@ -338,6 +340,7 @@ export const TABLES: Record<string, TableRow> = {
   'pool.data_versions': { holds: 'Which pooled rows a training job read: use, highest row id, counts and a digest', personal: 'None', read: 'Service role only' },
   'pool.rows': { holds: 'Consented, anonymised rows from teams (lane by region, ISO week, counts, rounded medians); no names, places, references or margins', personal: 'None', read: 'Nobody through the API; pooled benchmarks only above 5 teams and 20 prices' },
   'pool.contributions': { holds: 'Pooled data store audit: every batch a team sent and every withdrawal, with use, rows, digest and time', personal: 'Sender’s user id', read: 'Nobody through the API; a team sees its own totals through pool_status' },
+  'public.team_signups': { holds: 'Self-serve sign-ups (#495): who started which shipper team and when, and a hash of the network address, for the rate limits', personal: 'User id, email address, network address hash', read: 'Nobody signed in (functions only)' },
   'public.supplier_links': { holds: 'Supplier update links for inbound purchase orders; token stored only as SHA-256', personal: 'Maker’s user id', read: 'Members of the team' },
   'public.feed_keys': { holds: 'Power BI feed keys, hash only', personal: 'Maker’s user id', read: 'Nobody signed in directly; admins list them through a function' },
   'public.sensor_keys': { holds: 'Sensor ingest keys, hash only', personal: 'Maker’s user id', read: 'Nobody signed in directly; admins through a function' },

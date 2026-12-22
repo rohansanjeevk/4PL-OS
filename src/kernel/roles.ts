@@ -25,6 +25,7 @@ export const ADMIN_ONLY = new Set<string>([
   'TAX_MARKETS_SET', // #559
   'DATA_SHARING_SET', // the data-sharing agreement (#545); migration 20261222070000_pooled_store.sql (#546)
   'FREIGHT_BUDGET_SET', // the freight budget (#496); migration 20261222080000_freight_budget_admin_rule.sql
+  'TEAM_PLAN_SET', // the team's plan (#495); migration 20261222120000_shipper_signup_plans.sql
   'ACCT_SETTINGS_SET', // ledger names, bank details and bank layouts for the accounting export (#386)
   'CLIENT_INVOICE_DECIDED',
   'CLIENT_CREDIT_DECIDED',

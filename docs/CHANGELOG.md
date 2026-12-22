@@ -2,6 +2,10 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Shipper sign-up and plans (#495, first slice)
+
+Standalone: "Start a free workspace" on the sign-in page emails a link; once the address is confirmed the person names the company and `start_shipper_team` makes a new shipper team with them as admin, on the Free plan. Plans are events (`TEAM_PLAN_SET`, admin-only) with limits defined once in `kernel/plans.ts` (Free 25 shipments a month, one invoice audit import, one person; Starter 150 and 3; Growth 1,000 and 10), checked when a live shipment is created, an audit import is made or a person is invited, with a plain message. Sim & data → Plan shows the plan and what is used. No plan means no limits (4PL teams unchanged); practice has none. Migration `20261222120000_shipper_signup_plans.sql` (not applied); sign-up itself waits on the owner's Supabase Auth setting. The 30-day purge of empty teams is a follow-up.
+
 ## Offline AI bench and notice tier (#413, part)
 
 The offline bench runs selected synthetic golden cases through the real AI helpers with a stand-in and checks a rule-written practice briefing. Its grader checks nested JSON values for client financial terms and unsupported numbers. Client-notice rewrites request the existing quick tier; live-model evaluation remains for the code session.

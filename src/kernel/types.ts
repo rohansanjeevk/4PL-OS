@@ -192,6 +192,7 @@ export type KernelEvent =
   | (Base & import('./mtargets').MTargetEvent)
   | (Base & import('./spend').SpendEvent)
   | (Base & import('./budget').BudgetEvent)
+  | (Base & import('./plans').PlanEvent) // the team's plan: Free, Starter or Growth (#495), admin only
   | (Base & import('./sqltables').QueryEvent)
   | (Base & import('./instructions').InstructionEvent)
   | (Base & import('./sharedloads').SharedLoadEvent)
