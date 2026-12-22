@@ -127,6 +127,7 @@ export const APP_TOURS: AppTour[] = [
     lesson: 'fd-exception',
     steps: [
       { title: 'The list', body: 'An [[exception]] is raised when a shipment drifts, a step is overdue or customs is slow. Each has a clock to [[acknowledge]] it and a clock to [[resolve]] it, set by the client’s [[SLA]].', route: 'exceptions', target: 'Exceptions' },
+      { title: 'What to work first', body: 'Every open exception as a mark: the further left, the sooner its clock runs out; the higher, the more another day would cost. Drag across several, or press a shared cause, to acknowledge them or take them on together.', route: 'exceptions', target: 'Triage field' },
       { title: 'What worked last time', body: 'For the exception you pick: how similar cases were closed before, and whether the shipment then arrived on time.', route: 'exceptions', click: [FIRST_EXC], target: 'What worked last time' },
     ],
   },
