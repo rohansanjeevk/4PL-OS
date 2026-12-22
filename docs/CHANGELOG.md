@@ -2,6 +2,9 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Inbound purchase orders and supplier links (#497)
+
+Network → Supplier risk gains inbound purchase orders: import a client's orders with its suppliers from a pasted or uploaded sheet (common ERP headers are recognised; an order with a bad line is refused whole, with every reason). Each line shows its due date, the supplier's ready date and quantity shipped, and a status: shipped, on track, late, or no word. Late means the ready date plus 7 days in transit, an assumption stated on screen, lands after the due date, or the due date has passed without the line shipping in full. A team member makes a link per order and sends it themselves; the supplier updates its lines on `supplier.html` with no account and sees no price and no other order. A new link withdraws the old one, and a link can be withdrawn at once. The team can also type in what a supplier said. Late lines show under stock at risk on the tower. The sandbox has sample orders and practice answers. Not built: uploading an invoice or packing list through the link, and exceptions for late lines that are not yet on a shipment. Needs migration `20261222030000_supplier_links.sql`.
 ## Paying and posting an approved payment run (#562)
 
 Once an admin approves a payment run in Payables & cash, they can post it to accounting, make the payout instruction and record the bank's reference, each as an event. The instruction is an ISO 20022 credit transfer file (pain.001), paying each carrier the net of TDS. A carrier without bank details stops it, since details are never made up. In the sandbox the accounting system and the bank are simulated, and the file says it is practice data. Posting straight to a real accounting system or bank API needs a server connection, which comes later. Needs migration `20261222010000_payout_admin_rule.sql`.
