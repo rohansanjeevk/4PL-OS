@@ -14,7 +14,7 @@ import { route, setSeaPaths, whereIs } from '@/kernel/geo';
 import { SEA_PATHS } from '@/assets/seapaths';
 import { allLanes } from '@/kernel/lanes';
 import { LOC, LOCATIONS } from '@/kernel/ref';
-import { shipSla } from '@/kernel/sla';
+import { courseOf, riskReasons } from '@/kernel/arrivalsriver';
 import { GlobeScene, type Head, type Pillar, type Ring, type Tone } from './globe/scene';
 import { useUi } from './Shell';
 import { useProcessFacts } from './useProcessFacts';
@@ -76,19 +76,18 @@ export function ControlRoom({ onClose }: { onClose: () => void }) {
       sc.current = null;
     };
   }, []);
-  const excOpen = useMemo(() => new Set(k.exceptions.filter((x) => x.state === 'open' || x.state === 'acknowledged').map((x) => x.shipmentId)), [k.exceptions]);
-  const atRisk = useMemo(() => new Set(incidents.flatMap((i) => i.affected.filter((a) => !a.alreadyLate).map((a) => a.sid))), [incidents]);
+  const reasons = useMemo(() => riskReasons(k.exceptions, incidents), [k.exceptions, incidents]);
   const heads = useMemo(() => {
     const out: Head[] = [];
     for (const s of k.shipments.values()) {
       if (s.actualDelivery && s.actualDelivery <= k.now) continue;
       const w = whereIs(s, k.now);
       if (!w) continue;
-      const tone: Tone = s.driftH > shipSla(s).etaDriftH ? 'late' : atRisk.has(s.id) || excOpen.has(s.id) ? 'risk' : 'ok';
+      const tone: Tone = courseOf(s, reasons);
       out.push({ id: s.id, pos: w.pos, tone, route: w.moving ? w.route : undefined, u: w.u });
     }
     return out;
-  }, [k.shipments, k.now, atRisk, excOpen]);
+  }, [k.shipments, k.now, reasons]);
   const tones = useMemo(() => ({ ok: heads.filter((h) => h.tone === 'ok').length, risk: heads.filter((h) => h.tone === 'risk').length, late: heads.filter((h) => h.tone === 'late').length }), [heads]);
   const pillars = useMemo(() => {
     const by = new Map<string, Pillar>();

@@ -28,7 +28,7 @@ export const APP_TOURS: AppTour[] = [
     blurb: 'The day at a glance, the daily briefing and the search box that also answers questions.',
     lesson: 'fd-find',
     steps: [
-      { title: 'Deliveries due', body: 'What is due to arrive and how much of it is on track. Every number opens the shipments behind it.', route: 'tower', target: 'Deliveries due' },
+      { title: 'Deliveries due', body: 'The river shows open shipments flowing to their due dates, late ones dropping out and running on to their expected arrival. Drag across days, or pick one, and this list shows what is due then.', route: 'tower', target: 'Deliveries due' },
       { title: 'The daily briefing', body: 'What changed since you last looked, what waits for your decision and what the OS did on its own. Each line opens its screen.', route: 'tower', target: 'sel:[data-testid="briefing"]' },
       { title: 'Stock at risk', body: 'Order lines whose stock will run out before their shipment arrives, worst first.', route: 'tower', target: 'Stock at risk' },
       {
