@@ -8,7 +8,7 @@ import {
   isoDay, plannedWeeks, practiceWeek, projectSoe, suggestedAction, weekKey,
   type ActionKind, type BridgeCell, type Dimension, type SoeAction, type SoeDecision, type SoePlanLine,
 } from '@/kernel/soe';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro, PageHead } from './bits';
 
 // S&OE weekly bridge (#719): plan against actual by client, lane and site, gaps past threshold,
 // short-term actions with owners, the weekly review's decisions log, and what carries into the
@@ -23,7 +23,7 @@ const DIM_LABEL: Record<Dimension, string> = { client: 'By client', lane: 'By la
 function CellTable({ title, cells }: { title: string; cells: BridgeCell[] }) {
   return (
     <section className="rounded-[4px] border border-line bg-raise p-3" aria-label={title}>
-      <h3 className="font-semibold">{title}</h3>
+      <h2 className="text-section font-semibold">{title}</h2>
       <table className="mt-2 w-full text-[12.5px]">
         <thead>
           <tr className="text-left text-muted">
@@ -164,15 +164,19 @@ export function SoeWeekly() {
   };
 
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]">
-      <h2 className="text-[15px] font-semibold">S&amp;OE weekly bridge</h2>
-      <p className="mt-1 max-w-[95ch] text-muted">
-        The weekly bridge from the monthly IBP plan to execution: plan against actual by client, lane and site
-        (volume, service, cost), the gaps past threshold, short-term actions with owners, the decisions log from
-        the weekly review, and what carries into the next IBP cycle. Suggestions book and spend nothing; a person
-        owns each action.
-        {k.workspace === 'sandbox' && ' You are in the sandbox: practice data only.'}
-      </p>
+    <div className="scroll-y h-full text-body">
+      <PageHead
+        title="S&OE weekly bridge"
+        sub={
+          <>
+            <Intro className="" more="The bridge runs from the monthly IBP plan to execution: volume, service and cost, the gaps past threshold, short-term actions with owners, the decisions log from the weekly review, and what carries into the next IBP cycle.">
+              This week’s plan against what happened, by client, lane and site, and what to do about the gaps. Suggestions book and spend nothing; a person owns each action.
+            </Intro>
+            {k.workspace === 'sandbox' && <div className="text-small text-amber">You are in the sandbox: practice data only.</div>}
+          </>
+        }
+      />
+      <div className="px-5 py-4">
       {msg && <p role="status" className="mt-2 rounded-[4px] border border-line bg-raise px-2 py-1.5">{msg}</p>}
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {k.canSimulate && (
@@ -208,7 +212,7 @@ export function SoeWeekly() {
           </div>
 
           <section className="mt-3 rounded-[4px] border border-line bg-raise p-3" aria-label="Gaps that matter">
-            <h3 className="font-semibold">Gaps that matter</h3>
+            <h2 className="text-section font-semibold">Gaps that matter</h2>
             {b.gaps.length === 0 ? <p className="mt-1 text-muted">Nothing past threshold this week.</p> : (
               <ul className="mt-1 space-y-1">
                 {b.gaps.map((g) => (
@@ -227,7 +231,7 @@ export function SoeWeekly() {
 
       <div className="mt-3 grid gap-2 lg:grid-cols-2">
         <section className="rounded-[4px] border border-line bg-raise p-3" aria-label="Short-term actions">
-          <h3 className="font-semibold">Short-term actions</h3>
+          <h2 className="text-section font-semibold">Short-term actions</h2>
           {actions.length === 0 ? <p className="mt-1 text-muted">No actions agreed for this week yet.</p> : (
             <ul className="mt-1 space-y-1">
               {actions.map((a) => (
@@ -251,7 +255,7 @@ export function SoeWeekly() {
         </section>
 
         <section className="rounded-[4px] border border-line bg-raise p-3" aria-label="Decisions log">
-          <h3 className="font-semibold">Weekly review and decisions log</h3>
+          <h2 className="text-section font-semibold">Weekly review and decisions log</h2>
           <p className="mt-1 text-muted">{review ? `Review held ${isoDay(review.heldAt)}, chaired by ${review.chair}.` : 'No review recorded for this week yet.'}</p>
           {decisions.length === 0 ? <p className="mt-1 text-muted">No decisions logged for this week yet.</p> : (
             <ul className="mt-1 space-y-1">
@@ -277,7 +281,7 @@ export function SoeWeekly() {
       </div>
 
       <section className="mt-3 rounded-[4px] border border-line bg-raise p-3" aria-label={`Carried into the ${nextCycle} IBP cycle`}>
-        <h3 className="font-semibold">Carried into the {nextCycle} IBP cycle</h3>
+        <h2 className="text-section font-semibold">Carried into the {nextCycle} IBP cycle</h2>
         {carry.decisions.length === 0 && carry.openGaps.length === 0 ? (
           <p className="mt-1 text-muted">Nothing carried yet: log a decision with a carry cycle, and gaps no action answers will appear here.</p>
         ) : (
@@ -289,7 +293,7 @@ export function SoeWeekly() {
       </section>
 
       <section className="mt-3 rounded-[4px] border border-line bg-raise p-3" aria-label="Record a plan line">
-        <h3 className="font-semibold">Record a plan line (admin)</h3>
+        <h2 className="text-section font-semibold">Record a plan line (admin)</h2>
         <p className="mt-1 text-muted">The week&apos;s share of the IBP plan for one client, lane and site. Recording the same cell again replaces it.</p>
         <form className="mt-2 flex flex-wrap gap-1" onSubmit={(e) => { e.preventDefault(); addPlanLine(e.currentTarget); }}>
           <input name="week" aria-label="Week (Monday)" type="date" className={field} defaultValue={week} required />
@@ -302,6 +306,7 @@ export function SoeWeekly() {
           <Btn kind="solid" type="submit" disabled={!canPlan} title={canPlan ? undefined : 'Needs an admin'}>Record plan line</Btn>
         </form>
       </section>
+      </div>
     </div>
   );
 }

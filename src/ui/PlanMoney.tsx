@@ -19,7 +19,7 @@ import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { hash } from '@/kernel/ids';
 import { CLIENT, LOC } from '@/kernel/ref';
 import { useSupplyPlan } from './SupplyPlanning';
-import { Btn, cx, Empty } from './bits';
+import { Btn, cx, Empty, Intro, PageHead } from './bits';
 import { Def } from './Explore';
 
 const D = 864e5;
@@ -122,11 +122,30 @@ export function PlanMoney() {
   }, [mp]);
 
   return (
-    <div className="scroll-y h-full p-4 text-[12.5px]" aria-label="Plan in money">
-      <div className="flex flex-wrap items-baseline gap-3">
-        <h2 className="text-[15px] font-semibold">Plan in money</h2>
-        {simulated && <span className="rounded-[3px] bg-amber/15 px-1.5 text-[11px] text-amber" data-testid="money-simulated">Simulated</span>}
-        <span className="rounded-[3px] bg-hover px-1.5 text-[11px] text-muted">Internal: never shown to a client</span>
+    <div className="scroll-y h-full text-body" aria-label="Plan in money">
+      <PageHead
+        eyebrow="Internal: never shown to a client"
+        title={<>Plan in money <Def2 id="planRevenue" /> <Def2 id="planCost" /> <Def2 id="planMargin" /> <Def2 id="planBudgetVariance" /></>}
+        sub={
+          <>
+            <Intro className="" more="Revenue, freight and activity cost are by period, client and lane family. The cost of the gap options chosen in supply planning and of holding the target stock is included. The gap to the freight budget is split into volume, mix and rate.">
+              The agreed plan as revenue, cost and margin, and its freight against the freight budget. Every plan figure is an estimate with its range.
+            </Intro>
+            {mp && (
+              <div data-testid="money-basis">
+                From the {mp.status} consensus demand plan for {mp.cycle}, the supply plan and its chosen options, {mp.periods.length} {grain}s
+              </div>
+            )}
+            {(simulated || sandbox) && (
+              <div className="text-small text-amber">
+                {simulated && <span data-testid="money-simulated">Simulated</span>}
+                {simulated && sandbox && ' · '}
+                {sandbox && 'Practice workspace: everything here is made up.'}
+              </div>
+            )}
+          </>
+        }
+      >
         <div className="flex overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Grain">
           {(['week', 'month'] as Grain[]).map((g) => (
             <button key={g} onClick={() => setGrain(g)} aria-pressed={grain === g} className={cx('h-[26px] px-2.5 text-[12px]', grain === g ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
@@ -134,21 +153,8 @@ export function PlanMoney() {
             </button>
           ))}
         </div>
-        {mp && (
-          <span className="text-muted" data-testid="money-basis">
-            From the {mp.status} consensus demand plan for {mp.cycle}, the supply plan and its chosen options, {mp.periods.length} {grain}s
-          </span>
-        )}
-      </div>
-      <p className="mt-1 max-w-[980px] text-muted">
-        The agreed plan in money: revenue, freight and activity cost by period, client and lane family, the cost of the gap options chosen in supply planning and of holding the target stock,
-        and the margin left; then the plan&rsquo;s freight against the freight budget with the gap split into volume, mix and rate. Every plan figure is an estimate with its range.
-        <Def2 id="planRevenue" />
-        <Def2 id="planCost" />
-        <Def2 id="planMargin" />
-        <Def2 id="planBudgetVariance" />
-        {sandbox && ' This is the practice workspace: everything here is simulated.'}
-      </p>
+      </PageHead>
+      <div className="px-5 py-4">
       {msg && (
         <p className="mt-2" role="status" data-testid="money-msg">
           {msg}
@@ -191,7 +197,7 @@ export function PlanMoney() {
           </section>
 
           <section className="mt-3" aria-label="By period">
-            <h3 className="text-[13px] font-semibold">By {grain}</h3>
+            <h2 className="text-section font-semibold">By {grain}</h2>
             <table className="tnum mt-1 w-full text-left" aria-label="Plan in money by period">
               <thead>
                 <tr className="border-b border-line">
@@ -224,7 +230,7 @@ export function PlanMoney() {
           </section>
 
           <section className="mt-3" aria-label="By client and lane family">
-            <h3 className="text-[13px] font-semibold">By client and lane family</h3>
+            <h2 className="text-section font-semibold">By client and lane family</h2>
             <table className="tnum mt-1 w-full text-left" aria-label="Plan in money by client and lane family">
               <thead>
                 <tr className="border-b border-line">
@@ -257,7 +263,7 @@ export function PlanMoney() {
           </section>
 
           <section className="mt-4" aria-label="Against the freight budget">
-            <h3 className="text-[13px] font-semibold">Against the freight budget</h3>
+            <h2 className="text-section font-semibold">Against the freight budget</h2>
             <p className="mt-1 max-w-[980px] text-muted">
               The plan&rsquo;s freight by month against the freight budget (Analytics → Freight budget). The plan is an estimate; last year&rsquo;s actual is measured from approved invoices and shown
               beside it, never added. Revenue and margin have no budget in the OS.
@@ -306,7 +312,7 @@ export function PlanMoney() {
           </section>
 
           <section className="mt-4 max-w-[980px] text-muted" aria-label="Assumptions">
-            <h3 className="text-[13px] font-semibold text-ink">Assumptions and where the rates come from</h3>
+            <h2 className="text-section font-semibold text-ink">Assumptions and where the rates come from</h2>
             <ul className="mt-1 list-disc pl-5">
               {MONEY_ASSUMPTIONS.map((a) => (
                 <li key={a}>{a}</li>
@@ -322,6 +328,7 @@ export function PlanMoney() {
           </section>
         </>
       )}
+      </div>
     </div>
   );
 }

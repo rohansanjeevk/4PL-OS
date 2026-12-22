@@ -25,7 +25,7 @@ export const mountSurface: Mount3D<SurfaceData> = async (el, data, o) => {
   labels.style.cssText = 'position:absolute;inset:0;pointer-events:none;font-size:11px;color:var(--muted)';
   el.appendChild(labels);
   let pickables: InstanceType<typeof THREE.Mesh>[] = [];
-  let anchors: { el: HTMLDivElement; p: InstanceType<typeof THREE.Vector3> }[] = [];
+  let anchors: { el: HTMLDivElement; p: InstanceType<typeof THREE.Vector3>; w: number; end: boolean }[] = [];
   let peaks: { m: InstanceType<typeof THREE.Mesh>; delay: number }[] = [];
   let tStart = -1;
   let cur = data;
@@ -84,7 +84,7 @@ export const mountSurface: Mount3D<SurfaceData> = async (el, data, o) => {
       div.textContent = text;
       div.style.cssText = `position:absolute;white-space:nowrap;transform:${anchor}`;
       labels.appendChild(div);
-      anchors.push({ el: div, p });
+      anchors.push({ el: div, p, w: 0, end: anchor.startsWith('translate(-100%') });
     };
     s.sites.forEach((site, i) => label(d.siteName(site), new THREE.Vector3(-W / 2 - 0.15, 0, Z(i)), 'translate(-100%,-50%)'));
     const every = Math.max(1, Math.ceil(np / 8));
@@ -107,9 +107,13 @@ export const mountSurface: Mount3D<SurfaceData> = async (el, data, o) => {
       p.m.position.y = 0.03 + (full * k) / 2;
       if (u < 1) moving = true;
     }
+    const wide = labels.clientWidth;
     for (const a of anchors) {
       const s = st.toScreen(a.p);
-      a.el.style.left = `${s.x}px`;
+      // a name near the edge slides in rather than being cut off by the frame
+      a.w ||= a.el.offsetWidth;
+      const before = a.end ? a.w : a.w / 2;
+      a.el.style.left = `${Math.max(before + 4, Math.min(wide - (a.w - before) - 4, s.x))}px`;
       a.el.style.top = `${s.y}px`;
       a.el.style.display = s.visible ? '' : 'none';
     }

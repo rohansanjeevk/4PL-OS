@@ -8,7 +8,7 @@ import { CLIENT } from '@/kernel/ref';
 import type { ExceptionState, Mode, ShipmentState } from '@/kernel/types';
 import { useTwinModel } from './twinModel';
 import { Def } from './Explore';
-import { Btn, Empty } from './bits';
+import { Btn, Empty, PageHead } from './bits';
 import { abs, day } from './format';
 
 const pct = (v: number) => (Number.isFinite(v) ? `${Math.round(v * 100)}%` : '—');
@@ -53,21 +53,26 @@ export function MonthEndView({ f }: { f: Filter }) {
   if (!m.delivered && !m.open) return <Empty title="Nothing this month">No shipment in scope delivers or is in flight this month.</Empty>;
   return (
     <div className="scroll-y h-full">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-line bg-panel px-5 py-3">
-        <h2 className="text-[14px] font-semibold">
+      <PageHead
+        title={
+          <>
           {new Date(from).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })}: where the month is landing
           <Def name={OTHER_DEFINITIONS.monthEnd.name} text={OTHER_DEFINITIONS.monthEnd.definition} />
-        </h2>
-        <span className="text-[12px] text-muted">
+          </>
+        }
+        sub={
+          <>
           Made {abs(m.madeAt)} · {f.client ? CLIENT[f.client]?.short : 'all clients'}
           {f.mode ? ` · ${f.mode}` : ''} · the page&apos;s date range does not apply here{sim ? ' · practice data' : ''}
-        </span>
+          </>
+        }
+      >
         {k.canWrite && (
-          <Btn kind="line" className="ml-auto" onClick={() => k.keepForecast(m, scope)}>
+          <Btn kind="line" onClick={() => k.keepForecast(m, scope)}>
             Keep this forecast
           </Btn>
         )}
-      </div>
+      </PageHead>
       <div className="stat-row border-b border-line bg-bg">
         <Tile label="On-time rate, landing at" value={pct(m.onTimeBand.p50)} sub={`likely ${bandText(m.onTimeBand, pct)} · so far ${pct(m.onTimeSoFar)} of ${m.delivered} (${pct(m.onTimeSoFarRange[0])}–${pct(m.onTimeSoFarRange[1])})`} />
         <Tile label="Deliveries, landing at" value={String(m.deliveredBand.p50)} sub={`likely ${bandText(m.deliveredBand, String)} · ${m.delivered} so far, ${m.open} in flight`} />
@@ -75,7 +80,7 @@ export function MonthEndView({ f }: { f: Filter }) {
         <Tile label="Freight cost (internal)" value={m.costSoFarInr != null ? inr(m.costSoFarInr) : '—'} sub={m.costSoFarInr == null && !m.costDueInr ? 'no contract rates loaded in Freight audit yet' : `measured so far${m.costDueInr ? ` · plus an estimated ${bandText(m.costDueInr, inr)} still due, not added` : ''}`} />
       </div>
       <section className="bg-bg p-5">
-        <h3 className="text-[13px] font-semibold">Deliveries this month, cumulative</h3>
+        <h2 className="text-section font-semibold">Deliveries this month, cumulative</h2>
         <p className="mb-2 mt-0.5 text-[12px] text-muted">
           Measured to today; from today, the range in which 80% of {m.runs.toLocaleString('en-IN')} simulated futures land, with the middle one dashed. {m.forecastable < m.open && `${m.open - m.forecastable} shipment${m.open - m.forecastable === 1 ? '' : 's'} in flight had no twin forecast and are left out.`}
         </p>
@@ -85,7 +90,7 @@ export function MonthEndView({ f }: { f: Filter }) {
         </p>
       </section>
       <section className="border-t border-line bg-bg p-5">
-        <h3 className="text-[13px] font-semibold">Forecasts kept</h3>
+        <h2 className="text-section font-semibold">Forecasts kept</h2>
         {!kept.length ? (
           <p className="mt-1 text-[12.5px] text-muted">None kept for this scope yet. Keep one now and again later in the month; once the month is over, each is scored on whether the actual landed inside its range.</p>
         ) : (
