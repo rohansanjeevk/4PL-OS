@@ -21,7 +21,7 @@ test('the should-cost estimate lists its inputs and sits beside a road rate card
   await page.getByLabel('A day in the week').fill(today);
   await page.getByLabel('Diesel ₹ per litre').fill('92.40');
   await page.getByRole('button', { name: 'Save the price' }).click();
-  await expect(page.getByText('This week: ₹92.4 per litre.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Diesel is ₹92.40 a litre this week' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Should-cost', exact: true }).click();
   await page.getByLabel('Lane', { exact: true }).selectOption({ label: 'Domestic FTL west→north' });
