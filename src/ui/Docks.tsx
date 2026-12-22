@@ -274,7 +274,7 @@ export function DocksView() {
             Waiting and detention, last 30 days
             <Def name={OTHER_DEFINITIONS.dockWaiting.name} text={OTHER_DEFINITIONS.dockWaiting.definition} />
           </h3>
-          <div className="max-sm:overflow-x-auto">
+          <div className="max-lg:overflow-x-auto">
           <table className="mt-1 w-full max-w-[1100px]" aria-label="Waiting and detention by site">
             <thead>
               <tr className="border-b border-line text-left text-muted">

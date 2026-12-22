@@ -74,7 +74,7 @@ export function CategorySection() {
               <p className="mt-1 max-w-[520px] text-[11.5px] text-muted">By carrier and lane are the breakdown above; by category is the table below. Every grouping adds up to the same approved spend.</p>
             </div>
           </div>
-          <div className="max-sm:overflow-x-auto">
+          <div className="max-lg:overflow-x-auto">
           <table className="mt-4 w-full max-w-[1100px]" aria-label="Categories">
             <thead>
               <tr className="border-b border-line text-left text-muted">

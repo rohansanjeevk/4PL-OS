@@ -252,6 +252,7 @@ function SecuringPanel({ p, modes, load }: { p: PackingPlan; modes: LoadState['l
               <div className="mb-1 font-medium">
                 {u.type} {u.index} <span className="tnum font-normal text-muted">· {u.tonnes.toFixed(2)} t · friction {u.mu}</span>
               </div>
+              <div className="max-lg:overflow-x-auto">
               <table className="mb-1.5 border-collapse text-[12px]" aria-label={`Forces on ${u.type} ${u.index}`}>
                 <thead>
                   <tr className="text-[11.5px] text-muted">
@@ -278,6 +279,7 @@ function SecuringPanel({ p, modes, load }: { p: PackingPlan; modes: LoadState['l
                   ))}
                 </tbody>
               </table>
+              </div>
               <ul className="space-y-1" aria-label={`Securing lines for ${u.type} ${u.index}`}>
                 {u.lines.map((x) => {
                   const tick = load?.securing?.[x.key];

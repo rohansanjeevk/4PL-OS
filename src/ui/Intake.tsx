@@ -143,7 +143,7 @@ function Review({ item }: { item: StagingItem }) {
         </div>
       </div>
       <div className="scroll-y scroll-x min-h-0 flex-1">
-        <table className="w-full min-w-[920px] border-collapse text-[12.5px]">
+        <table className="w-full min-w-[800px] border-collapse text-[12.5px]">
           <thead>
             <tr className="text-left text-[11.5px] text-muted">
               {['', '#', 'Reference', 'Milestone', 'Time', 'Location', 'Shipment', 'Check'].map((h) => (
