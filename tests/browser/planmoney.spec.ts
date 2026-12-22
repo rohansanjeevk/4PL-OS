@@ -14,6 +14,9 @@ test('plan in money: the plan priced, a practice budget, volume, mix and rate, a
   await demand.getByRole('button', { name: 'Add practice sales history' }).click();
   await expect(page.getByTestId('demand-msg')).toContainText('practice sales rows (simulated)', { timeout: 90_000 });
 
+  const cycleText = await demand.getByText(/planning cycle \d{4}-\d{2}/).first().textContent();
+  const cycle = cycleText?.match(/planning cycle (\d{4}-\d{2})/)?.[1];
+  if (!cycle) throw new Error('No monthly planning cycle');
   await page.getByRole('button', { name: 'Plan in money', exact: true }).click();
   const view = page.getByLabel('Plan in money', { exact: true });
   await expect(page.getByTestId('money-basis')).toContainText('consensus demand plan', { timeout: 30_000 });
@@ -49,5 +52,33 @@ test('plan in money: the plan priced, a practice budget, volume, mix and rate, a
   await view.getByLabel('Volume change, percent').fill('10');
   await expect(page.getByTestId('money-scenario')).toContainText('Against the consensus: margin');
   await expect(page.getByTestId('money-total')).toContainText('Volume +10%');
+  // A saved monthly cycle scenario carries its client and assumption into the money plan.
+  const cycleTab = page.locator('main').getByRole('button', { name: 'IBP monthly cycle', exact: true });
+  if (!(await cycleTab.isVisible())) await page.locator('main').getByRole('button', { name: /^More \(/ }).click();
+  await cycleTab.click();
+  const cyclePanel = page.getByRole('region', { name: 'IBP monthly cycle' });
+  await cyclePanel.getByText('Open a cycle', { exact: true }).click();
+  await cyclePanel.getByLabel('Month', { exact: true }).fill(cycle);
+  await cyclePanel.getByRole('button', { name: 'Open cycle' }).click();
+  await cyclePanel.getByPlaceholder('Scenario name').fill('Client growth');
+  await cyclePanel.getByPlaceholder('Source reference').fill('Practice plan');
+  await cyclePanel.getByPlaceholder('Assumption and scope').fill('Practice estimate');
+  await cyclePanel.getByLabel('Scenario low').fill('70');
+  await cyclePanel.getByLabel('Scenario middle').fill('80');
+  await cyclePanel.getByLabel('Scenario high').fill('90');
+  await cyclePanel.getByRole('button', { name: 'Save scenario' }).click();
+  await cyclePanel.getByLabel('Scenario to update').selectOption({ label: 'Client growth' });
+  const clientSelect = cyclePanel.getByLabel('Volume scenario client');
+  const client = await clientSelect.locator('option').nth(1).getAttribute('value');
+  if (!client) throw new Error('No client in the practice plan');
+  await clientSelect.selectOption(client);
+  await cyclePanel.getByLabel('Cycle volume change percent').fill('10');
+  await cyclePanel.getByPlaceholder('Volume assumption').fill('Practice customer demand grows');
+  await cyclePanel.getByRole('button', { name: 'Save volume assumption' }).click();
+  await expect(cyclePanel.getByRole('article').filter({ hasText: 'Client growth' })).toContainText('Practice customer demand grows');
+  await page.getByRole('button', { name: 'Plan in money', exact: true }).click();
+  await page.getByLabel('Saved cycle scenario').selectOption({ label: `Client growth · ${client} · 10%` });
+  await expect(page.getByTestId('money-total')).toContainText('Practice customer demand grows');
+  await expect(page.getByTestId('money-scenario')).toContainText('Base estimate: revenue');
   expect(app.errors).toEqual([]);
 });

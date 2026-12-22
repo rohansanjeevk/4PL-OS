@@ -14,6 +14,7 @@ import { StressTest } from './StressTest';
 import { NetChange } from './NetChange';
 import { NetDesign } from './NetDesign';
 import { ScenarioRoom } from './ScenarioRoom';
+import { FuturesFan, type TwinSnap } from './FuturesFan';
 
 const D = 864e5,
   H = 36e5;
@@ -48,6 +49,7 @@ export function Twin() {
   const [form, setForm] = useState<Form>(PRESETS[0].f);
   const [cost, setCost] = useState<CostModel>(DEFAULT_COST);
   const [res, setRes] = useState<TwinResult | null>(null);
+  const [snap, setSnap] = useState<TwinSnap | null>(null);
   const [view, setView] = useState<'whatif' | 'stress' | 'scenario' | 'network' | 'design'>('whatif');
   const [busy, setBusy] = useState(false);
   const [made, setMade] = useState(false);
@@ -71,7 +73,10 @@ export function Twin() {
     setMade(false);
     setTimeout(() => {
       try {
-        setRes(runTwin(model, own, Date.now(), f ? toScenario(f) : null, k.radar?.incidents ?? [], RUNS, { ...cost, of: (s) => lateCostOf(s, k.lateness, cost, k.nameOf) }));
+        const incidents = k.radar?.incidents ?? [];
+        setRes(runTwin(model, own, Date.now(), f ? toScenario(f) : null, incidents, RUNS, { ...cost, of: (s) => lateCostOf(s, k.lateness, cost, k.nameOf) }));
+        // what the futures fan (#834) needs to rerun one shipment on the same draws
+        setSnap({ model, own, incidents, order: own.filter((s) => !s.actualDelivery).map((s) => s.id) });
       } finally {
         setBusy(false);
       }
@@ -319,6 +324,7 @@ export function Twin() {
           <section className="border-t border-line bg-bg p-4">
             <Ships res={res} onPick={(id) => ui.select(id)} />
           </section>
+          {snap && <FuturesFan res={res} snap={snap} onOpen={(id) => ui.select(id)} />}
         </>
       )}
       <Check />

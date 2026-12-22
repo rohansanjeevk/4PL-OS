@@ -85,6 +85,7 @@ export const APP_TOURS: AppTour[] = [
     blurb: 'Try a disruption before it happens and see which deliveries and clients it would hit.',
     steps: [
       { title: 'What if', body: 'Pick an event, a place, when it starts and how long it lasts. The twin runs hundreds of possible futures and shows the late deliveries by client, each with its range.', route: 'twin', click: ['What if'], target: 'Event' },
+      { title: 'Futures fan', body: 'One shipment’s simulated futures as a fan: each line a twentieth of them, the band holding 80%, the median brighter. Slide “Pull a lever” to rerun them with priority customs, priority discharge or an express final leg and watch the fan move. Drag to turn it; the flat view and the table show the same figures.', route: 'twin', click: ['What if'], target: 'Futures fan' },
       { title: 'The scenario room', body: 'Describe a disruption in your own words, for example “the port closed for ten days from Monday”. You check the settings it reads before it runs.', route: 'twin', click: ['Scenario room'], target: 'Describe the scenario' },
       { title: 'Stress test', body: 'A list of standard shocks run at once and ranked by what each would cost, so you see where the book is fragile. Each delay is an assumption, or a [[learned delay]] an admin adopted from history.', route: 'twin', click: ['Stress test'], target: 'Stress test', lesson: 'ct-learned-delays' },
       { title: 'Network design', body: 'Where gateways and warehouses should be, and the route each flow should take, at the lowest yearly cost within service and carbon limits. Estimates only; nothing changes until a person decides.', route: 'twin', click: ['Network design'], target: 'Network design' },
@@ -249,7 +250,7 @@ export const APP_TOURS: AppTour[] = [
     blurb: 'The OS improves its own arrival estimates and warning rules, safely.',
     steps: [
       { title: 'Training data', body: 'Claude writes competing versions of the [[ETA]] predictor. They run only in a closed box and are ranked on past deliveries.', route: 'evolution', target: 'Training data' },
-      { title: 'The improvement strategy', body: 'Between rounds Claude rewrites the strategy it follows. Only a version that passes a final check can go live, and an admin promotes it.', route: 'evolution', target: 'Improvement strategy v' },
+      { title: 'The improvement strategy', body: 'Between rounds Claude rewrites the strategy it follows. Only a version that passes a final check can go live. Before approving one, an admin can see which shipments and warnings it would change.', route: 'evolution', target: 'Improvement strategy v' },
     ],
   },
   {
