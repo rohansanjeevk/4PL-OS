@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { countStep } from '../../src/ui/count';
+import { addRecent, type Recent } from '../../src/ui/recent';
 import { ok, done } from './_ok';
 
 const at = (a: string, b: string, p: number) => countStep(a, b)?.(p);
@@ -30,4 +31,11 @@ ok('Figure counts for --t-slow', readFileSync(resolve('src/ui/bits.tsx'), 'utf8'
 ok('no step is longer than a third of a second', ms('quick') < ms('base') && ms('base') < ms('slow') && ms('slow') <= 333);
 ok('no entrance leaves a transform behind', !/animation:[^;]*\b(forwards|both)\b/.test(css));
 ok('reduced motion turns every animation off', /prefers-reduced-motion: reduce\) \{ \*, \*::before, \*::after \{ animation: none !important; transition: none !important; \} \}/.test(css));
+
+// the palette's recent items: newest first, each once, never a long list
+const ship = (id: string): Recent => ({ kind: 'ship', id });
+const twice = addRecent(addRecent(addRecent([], ship('a')), { kind: 'app', id: 'a' }), ship('a'));
+ok('opened again, it moves to the top and is not listed twice', JSON.stringify(twice) === JSON.stringify([ship('a'), { kind: 'app', id: 'a' }]), JSON.stringify(twice));
+const many = Array.from({ length: 40 }, (_, i) => ship(String(i))).reduce(addRecent, [] as Recent[]);
+ok('the list is capped', many.length === 12 && many[0].id === '39', String(many.length));
 done();

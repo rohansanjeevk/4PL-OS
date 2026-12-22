@@ -206,7 +206,10 @@ export const Palette = memo(function Palette({ onClose, onAsk, onMeaning, onWelc
   const open = useMemo(() => (atShip ? k.exceptions.filter((x) => x.shipmentId === atShip && (x.state === 'open' || x.state === 'acknowledged')) : []), [k.exceptions, atShip]);
   // the arrows move the list with them
   const list = useRef<HTMLUListElement>(null);
-  useEffect(() => list.current?.querySelector('[data-at]')?.scrollIntoView({ block: 'nearest' }), [i, items]);
+  useEffect(() => {
+    // in braces: newer browsers return a promise here, which React would take for a clean-up function and stop on
+    list.current?.querySelector('[data-at]')?.scrollIntoView({ block: 'nearest' });
+  }, [i, items]);
   const go = (it?: Item) => {
     if (!it) return;
     it.run();
@@ -242,7 +245,7 @@ export const Palette = memo(function Palette({ onClose, onAsk, onMeaning, onWelc
             else if (e.key === 'Escape') onClose();
           }}
           placeholder="Shipment ref, container, AWB, PO, carrier, a command… or a question"
-          className="h-12 w-full border-b border-line bg-transparent px-5 text-[16px] outline-none sm:text-section"
+          className="h-12 w-full border-b border-line bg-transparent px-5 text-[16px] outline-none focus-visible:outline-none sm:text-section"
           aria-label="Search"
         />
         <div className="flex h-[min(52vh,440px)]">
