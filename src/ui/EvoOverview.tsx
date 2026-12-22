@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useEvolution } from '@/kernel/evolution';
 import { SEED } from '@/kernel/evolve';
-import { awaiting, descent, headline } from '@/kernel/evooverview';
+import { awaiting, descent, headline, needReal } from '@/kernel/evooverview';
 import { OTHER_DEFINITIONS, wilson } from '@/kernel/metrics';
 import { Btn, cx, Stat } from './bits';
 import { Def } from './Explore';
@@ -30,6 +30,7 @@ export function EvoOverview({ onReview, onData }: { onReview: (id?: string) => v
   }, [ev.liveBench, ev.worldBench, etaId, ruleId, evo.finalSets.size]);
 
   const wait = awaiting(evo);
+  const unproven = needReal(evo);
   const steps = descent(evo);
   const e = p?.eta ?? null;
   const r = p?.rule ?? null;
@@ -87,6 +88,26 @@ export function EvoOverview({ onReview, onData }: { onReview: (id?: string) => v
                   <span className="font-medium">{m.title}</span>
                   <span className="block text-small text-muted">
                     {m.kind === 'eta' || m.kind === 'rule' ? KIND[m.kind] : 'Other'}, {m.final?.passed ? 'passed every test' : 'passed the held-out test, final check to come'}, {rel(m.proposedAt, Date.now())}
+                  </span>
+                </span>
+                <Btn onClick={() => onReview(m.id)}>Open</Btn>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {unproven.length > 0 && (
+        <section className="px-5 py-4" aria-label="Needs real deliveries">
+          <h3 className="mb-1 text-section font-semibold">Not proven on your real deliveries</h3>
+          <p className="mb-1 text-small text-muted">These passed on simulated or practice deliveries only. They do not run in Live until they also pass here.</p>
+          <ul className="max-w-[960px]">
+            {unproven.map((m) => (
+              <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line2 py-2 text-body">
+                <span className="min-w-0 flex-1 basis-[180px]">
+                  <span className="font-medium">{m.title}</span>
+                  <span className="block text-small text-muted">
+                    {m.kind === 'eta' || m.kind === 'rule' ? KIND[m.kind] : 'Other'}, {rel(m.proposedAt, Date.now())}
                   </span>
                 </span>
                 <Btn onClick={() => onReview(m.id)}>Open</Btn>
