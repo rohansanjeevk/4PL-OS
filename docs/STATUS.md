@@ -4,6 +4,12 @@ The two Claude sessions that work on this repo share no memory. This file is how
 
 **Every session: read this file first, update it last, in the same push as the work.**
 
+**Do not edit the sections below in a pull request to add a note** (#829): a contract note or a session log line goes
+in a file of its own, `docs/status.d/<issue>-<slug>.md`, with front matter `section: must-know` or
+`section: session-log` (format in `docs/status.d/README.md`). The artifact session folds them in with
+`pnpm changes:collect` in the docs commit that records a published version. Changelog entries likewise go in
+`docs/changes/<issue>-<slug>.md`.
+
 - **Artifact session** – Claude in the browser (claude.ai). Builds browser-only slices and publishes the artifact.
 - **Code session** – Claude Code in VS Code. Builds everything that needs a server, a secret or a real external system.
 
@@ -34,6 +40,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 - #800 (artifact session): **Executive home.** New pure module `kernel/exechome.ts` (headline figures, decisions waiting, process lines) and `ui/ExecHome.tsx`, lazy inside `PathHome`. New catalogue measure `MEASURE.costPerShipment` (internal ratio, tested per shipment) in `kernel/metrics.ts`. No new event type or `KernelApi` member. It only reads `processes.ts`/`processstatus.ts`.
 - #838 (Evolution builder): **Evolution's test is version 2** (`HARNESS` in `kernel/evolve.ts`). `MODULE_EVALUATED`, `FINAL_SET_CHOSEN`, `FINAL_CHECKED` and `WATCH_CLOSED` gain an optional `harness` (absent = 1); no new event type, no migration. `projectEvolve` marks modules scored only by an earlier test `outdated` with `passed` unset, retires their final sets and reopens a live version's live check. Anyone replaying history: time snapshots from the plan (`etaSnapshotAt`, `ruleSnapshotsAt`), never from the actual delivery.
+- #187 part 2a (agent team): new event `DAMAGE_SUGGESTED {captureId, legSeq, damaged, confidence, reason, by: 'claude', promptVersion}` (family `pod`, in `kernel/damage.ts`), id `evtId('manual', shipment, 'DAMAGE_SUGGESTED', captureId, photo sha256, promptVersion)` so a photo is suggested on once per prompt. New `KernelApi.suggestDamage(shipmentId, captureId)` → `{ suggestion, text }`; it writes only after Claude answers (`ai.suggestDamage`, images through `kernel/ai.ts`), and the rule fallback suggests nothing and writes nothing. `projectDamage`/`damageHits` still read only `DAMAGE_DECIDED`. No migration. Pickup photos (a stage on `pod_links`/`create_pod_link`) are #827 and need one.
 - #413 (Codex, part): `rewriteNotice` requests the existing `quick` sample tier; the standalone proxy maps it to the simple tier, with the configured-model fallback. The offline golden bench covers selected helper calls and one rule fallback, and grades nested JSON leaves. No new event, provider seam or KernelApi member. Live-model CI and comprehensive feature/fallback coverage remain on #413.
 - #670 (Codex): the document status reader rejects tested instructions to set, record, update, flag or mark a delivery as evidence of delivery. Four synthetic after-merge failures are regression cases. No event, seam or KernelApi change.
 
@@ -638,11 +645,13 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 ## Session log
 
-Newest first, a few lines each: what was done, what was left, what to do next.
+Newest first, a few lines each: what was done, what was left, what to do next. New lines arrive from
+`docs/status.d/` (`section: session-log`).
 
 - **2026-12-22 · Evolution builder** – new session, label `evolution builder`, epic #837. #838: the arrival test no longer gives away its answer. Next: #839 (the screen opens with its answer), once the #826 tokens are on main.
 - **2026-12-22 · artifact session** – #799 flaky browser tests: found the same two causes as #810/#813 (rate card draft reset on re-projection; test server `close()` hanging on the open page's connections), and also fixed the same hang in the CSP walk's server (`csp.spec`, which failed on the last 4 Security runs). Each reproduced locally (a 15 s pause before publish; one CPU core on Node 24) and passed repeated runs after the fix.
 - **2026-12-22 · artifact session (builder)** – #716 plan in money against budget and #779 its tour step: kernel `planmoney.ts`, screen, metrics definitions, IBP stage live, lesson on the IBP track, unit test `planmoneytest`, browser spec `planmoney.spec.ts`, processes spec extended to the third IBP lesson. Left: working capital in transit (needs goods value on shipments), and pricing #715's saved scenarios once it merges.
+- **2026-12-22 · agent team** – #187 part 2a: Claude's damage suggestion on driver photos (`DAMAGE_SUGGESTED`, `suggestDamage`), shown as an AI suggestion that only pre-fills a person's decision; no suggestion without AI. Left: pickup photos through the driver link (#827, needs a migration).
 - **2026-12-22 · artifact session** – #800 Executive home: headline measures with ranges and change() verdicts, estimates apart, internal figures only for internal roles, decisions waiting from the Processes hub, one line per live process. Not published.
 - **2026-12-20 · agent team** – #494 part 1: team kind and shipper gating (see the contract note). Migration `20261222040000_team_kind.sql` not applied. Left for part 2: a practice shipper data set (one company, three plants, its own carriers) and a sweep of analytics views (KPI tree, dashboards, digests, workbench) for revenue and margin.
 - **2026-12-22 · code** – #807 (UI pass), part 2: every screen fits from 1440 to 390 px. For new screens: put a row of figures in `.stat-row`
