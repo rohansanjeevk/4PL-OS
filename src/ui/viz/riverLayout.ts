@@ -63,7 +63,7 @@ export function layoutRiver(items: RiverItem[], o: LayoutOpts): RiverLayout {
   const pitch = Math.min(5, o.stream / Math.max(1, flowing));
   const strands = flowing <= MAX_STRANDS;
   const row = o.label ? 14 : 11; // named rows need the height of a line of text
-  const maxRows = o.maxRows ?? 9;
+  const maxRows = o.maxRows ?? 8;
   const n = Math.ceil((o.x1 - o.x0) / STEP);
   const xs = Array.from({ length: n + 1 }, (_, i) => Math.min(o.x1, o.x0 + i * STEP));
   const bands: Band[] = [];
@@ -102,15 +102,16 @@ export function layoutRiver(items: RiverItem[], o: LayoutOpts): RiverLayout {
     // rows under the stream: the first with room, clear of the stream's edge where the branch starts
     const rows: [number, number][][] = [];
     const place = (from: number, to: number, clear: number) => {
-      for (let r = 0; r < maxRows; r++) {
+      // rows start at the middle, since a thinned stream leaves room, and go so many below its full width
+      for (let r = 0; ; r++) {
         const ry = center + 13 + r * row;
+        if (ry > center + half + 13 + maxRows * row) return null;
         if (ry < clear + 11) continue;
         const used = (rows[r] ??= []);
         if (used.some(([a, b]) => from < b && to > a)) continue;
         used.push([from, to]);
         return ry;
       }
-      return null;
     };
     const marks: Mark[] = [];
     let hidden = 0;

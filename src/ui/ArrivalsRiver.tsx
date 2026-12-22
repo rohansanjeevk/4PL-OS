@@ -81,7 +81,7 @@ export function ArrivalsRiver({ choice, onChoice }: RiverProps) {
 
   const narrow = w < 640;
   const x0 = narrow ? 58 : 124;
-  const o = useMemo(() => ({ days: data.days, x0, x1: Math.max(x0 + 14, w), stream: narrow ? 170 : 210, maxRows: narrow ? 12 : 10, label: narrow ? undefined : 134 }), [data.days, x0, w, narrow]);
+  const o = useMemo(() => ({ days: data.days, x0, x1: Math.max(x0 + 14, w), stream: narrow ? 170 : 210, maxRows: narrow ? 10 : 8, label: narrow ? undefined : 134 }), [data.days, x0, w, narrow]);
   const river = useMemo(() => layoutRiver(data.items, o), [data.items, o]);
   const shown = useMemo(() => chosen(data.items, null, null), [data.items]);
   const later = data.items.length - shown.length;
