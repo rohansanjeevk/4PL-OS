@@ -167,7 +167,7 @@ export function LaneBook() {
           <Btn type="button" disabled={legs.length >= MAX_LEGS} onClick={() => setLegs([...legs, blankLeg(legs[legs.length - 1].mode === 'warehouse' ? legs[legs.length - 1].from : legs[legs.length - 1].to)])}>
             Add a leg
           </Btn>
-          <Btn kind="solid" type="submit" disabled={busy || !allowed} title={allowed ? undefined : 'Only an admin can change lanes.'}>
+          <Btn busy={!!busy} kind="solid" type="submit" disabled={busy || !allowed} title={allowed ? undefined : 'Only an admin can change lanes.'}>
             {busy ? 'Saving…' : 'Save lane'}
           </Btn>
           {!allowed && <span className="text-muted">Only an admin can change lanes.</span>}

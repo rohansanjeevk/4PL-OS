@@ -57,7 +57,7 @@ export async function downloadWorkbook(spec: SheetSpec, now = Date.now()) {
 export function ExportXlsx({ spec, label = 'Export to Excel' }: { spec: () => SheetSpec; label?: string }) {
   const [busy, setBusy] = useState(false);
   return (
-    <Btn
+    <Btn busy={!!busy}
       kind="line"
       disabled={busy}
       onClick={async () => {

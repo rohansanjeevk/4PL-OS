@@ -9,6 +9,7 @@ import type { ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
 import { Btn, Chevron, cx, Empty, PageHead } from './bits';
 import { day } from './format';
+import { SpreadPanel, useSel } from './charts/SpreadPanel';
 
 const S1 = '#257de0'; // this period
 const S2 = '#f47230'; // previous period
@@ -78,6 +79,8 @@ export function Explore({ f, ships }: { f: Filter; ships: Map<string, ShipmentSt
   const [hover, setHover] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
   const [defs, setDefs] = useState(false);
+  const [spread, setSpread] = useState(false);
+  const [sel, setSel] = useSel(chartId, dimId);
 
   const dim = DIMENSION[dimId];
   const measures = MEASURES.filter((m) => picked.includes(m.id));
@@ -215,7 +218,12 @@ export function Explore({ f, ships }: { f: Filter; ships: Map<string, ShipmentSt
             <span className="font-normal text-muted"> by {dim.name.toLowerCase()}</span>
             <Def name={chartM.name} text={chartM.definition} />
           </h2>
-          {compare && (
+          <span className="flex overflow-hidden rounded-control border border-line text-small" role="group" aria-label="Chart shows">
+            {([[false, 'Averages'], [true, 'Every shipment']] as const).map(([v, l]) => (
+              <button key={l} aria-pressed={spread === v} onClick={() => setSpread(v)} className={cx('h-[26px] px-2.5', spread === v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>{l}</button>
+            ))}
+          </span>
+          {compare && !spread && (
             <span className="flex items-center gap-3 text-[12px] text-muted">
               <span className="flex items-center gap-1.5">
                 <span className="inline-block h-2.5 w-4 rounded-[2px]" style={{ background: S1 }} /> {day(f.from)} to {day(f.to)}
@@ -226,7 +234,7 @@ export function Explore({ f, ships }: { f: Filter; ships: Map<string, ShipmentSt
             </span>
           )}
           <span className="ml-auto min-h-[18px] text-[12px] text-muted">
-            {hg
+            {spread ? (compare ? 'The comparison is in the table below.' : '') : hg
               ? (() => {
                   const c = hg.cells[chartId];
                   const r = range(chartM, c);
@@ -238,7 +246,7 @@ export function Explore({ f, ships }: { f: Filter; ships: Map<string, ShipmentSt
                 : 'Hover a bar for its numbers.'}
           </span>
         </div>
-        <div className="max-w-[1100px]" role="img" aria-label={`${chartM.name} by ${dim.name}`}>
+        {!spread && <div className="max-w-[1100px]" role="img" aria-label={`${chartM.name} by ${dim.name}`}>
           {chartGroups.map((g) => {
             const c = g.cells[chartId];
             const v = c.value!;
@@ -262,8 +270,9 @@ export function Explore({ f, ships }: { f: Filter; ships: Map<string, ShipmentSt
           })}
           {groups.length > chartGroups.length && <div className="mt-1 pl-[118px] sm:pl-[208px] text-[11.5px] text-muted">The chart shows the first {chartGroups.length}; the table below has all {groups.length}.</div>}
           {chartGroups.some((g) => g.cells[chartId].n < 6) && <div className="mt-1 pl-[118px] sm:pl-[208px] text-[11.5px] text-muted">Paler bars rest on fewer than 6 shipments.</div>}
-        </div>
+        </div>}
       </section>
+      {spread && rows.length > 0 && <div className="border-b border-line"><SpreadPanel rows={rows} f={f} m={chartM} dim={dim} sel={sel} onSel={setSel} /></div>}
 
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-[13px]">
@@ -294,7 +303,7 @@ export function Explore({ f, ships }: { f: Filter; ships: Map<string, ShipmentSt
               ))}
             </tr>
             {groups.map((g) => (
-              <tr key={g.key} className={cx('hover:bg-raise', drill === g.key && 'bg-aibg')}>
+              <tr key={g.key} className={cx('hover:bg-raise', (drill === g.key || (spread && sel.group === g.key)) && 'bg-aibg')}>
                 <td className="border-b border-line px-3 py-1.5 align-top">{g.label}</td>
                 {measures.map((m) => (
                   <CellView key={m.id} g={g} m={m} />

@@ -90,6 +90,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `mforecast.ts` | Forecasts for every measure: weekly values from the catalogue, the level of the last 6 weeks, ranges from the method's past errors at each horizon, coverage |
 | `kernel/mtargets.ts` | Targets on any measure and their standing from `mforecast.forecast` |
 | `kernel/spend.ts` | Freight spend from approved carrier invoices, leakage, and the typed-in market benchmark |
+| `kernel/moneyflow.ts` | Where the money goes (#1076): invoiced and asked-back money as cells from a reason to an outcome, summed into nodes and bands; one invoice from contract price to billed price |
 | `kernel/ownindex.ts` | The own market index (#405): prices from tender bids, accepted load tenders and approved invoices' base freight, per lane, unit and ISO week, as medians with ranges; thin weeks marked; offered to `benchmark()` as "Own index (team prices)" |
 | `kernel/datasharing.ts` | The data-sharing agreement (#545): four uses with plain terms and a version, `DATA_SHARING_SET` (admin), consent history and spells, withdrawal from the moment it is recorded; the anonymiser (`previewRows`: lane by region, ISO week, rounded prices and medians, groups too small to hide a client dropped) and `handOff` (live workspace and consented uses only) for `sources.sharing` |
 | `kernel/peers.ts` | Percentiles among like-for-like peers, with ranges |

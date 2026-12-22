@@ -151,7 +151,7 @@ export function Demo({ go, onExit, onLesson, initial }: { go: (r: Route) => void
           </div>
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             {s.action && !s.action.done && (
-              <Btn
+              <Btn busy={!!busy}
                 kind="solid"
                 disabled={busy || s.action.disabled}
                 onClick={async () => {

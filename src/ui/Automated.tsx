@@ -117,7 +117,7 @@ export function AutomatedView({ setup, staffed, lines, items }: { setup: WhSetup
       {fail ? <div className="mt-2 rounded-[4px] border border-line p-4 text-muted">{fail}</div> : <div ref={host} className="mt-2 h-[420px] w-full overflow-hidden rounded-[6px] border border-line bg-[#0b1220]" aria-label="Automated warehouse in 3D" />}
       <div className="mt-3 flex items-center gap-3">
         <h3 className="text-[13px] font-semibold">An hour of operation</h3>
-        <Btn disabled={busy} onClick={run}>
+        <Btn busy={!!busy} disabled={busy} onClick={run}>
           {busy ? 'Running…' : `Run ${RUNS} seeded hours`}
         </Btn>
         <span className="text-[11.5px] text-muted">The same seeds give the same figures, so a change is compared on the same draws.</span>

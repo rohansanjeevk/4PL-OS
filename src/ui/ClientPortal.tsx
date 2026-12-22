@@ -24,7 +24,7 @@ import { fmtKg, partsText } from '@/kernel/carbon';
 import { CLIENT, MODE_LABEL } from '@/kernel/ref';
 import { MEASURE } from '@/kernel/metrics';
 import type { TrackRow } from '@/kernel/client';
-import { Btn, cx, Empty, ModeIcon, Stat } from './bits';
+import { Btn, cx, Empty, ModeIcon, Stat, Waiting } from './bits';
 import { abs, day, signedH } from './format';
 
 const PICK_KEY = 'fourpl.portal';
@@ -131,7 +131,7 @@ export function ClientPortal({ sb, members, email, onSignOut }: { sb: SupabaseCl
         </Btn>
       </header>
       <main className="min-h-0 flex-1">
-        {load.s === 'loading' && <p className="px-4 py-6 text-[13px] text-muted">Loading your shipments…</p>}
+        {load.s === 'loading' && <Waiting className="px-4 py-6 text-[13px]">Loading your shipments…</Waiting>}
         {load.s === 'error' && <p className="px-4 py-6 text-[13px] text-red">Your shipments could not be loaded: {load.message}</p>}
         {view && load.s === 'ready' && (
           <Portal

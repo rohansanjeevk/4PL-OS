@@ -141,6 +141,28 @@ button { font: inherit; color: inherit; }
 @keyframes pulse-dot { 0%,100% { opacity: 1 } 50% { opacity: .35 } }
 .live-dot { animation: pulse-dot 2s ease-in-out infinite; }
 
+/* Waiting for data (#469): a parcel travelling a dashed route between two stops, and a small ring for buttons.
+   Pure CSS. Under prefers-reduced-motion the rule above stops every animation: the parcel then rests mid-route
+   and the words beside it carry the meaning. */
+.wait-route { position: relative; display: inline-block; width: 72px; height: 12px; flex: none; }
+.wait-route.wait-lg { width: 132px; height: 16px; }
+.wait-route::before { content: ''; position: absolute; left: 5px; right: 5px; top: 50%; height: 0; border-top: 1.5px dashed var(--axis); transform: translateY(-50%); }
+.wait-stop { position: absolute; top: 50%; width: 7px; height: 7px; border-radius: 50%; transform: translateY(-50%); }
+.wait-lg .wait-stop { width: 9px; height: 9px; }
+.wait-stop.a { left: 0; background: var(--faint); }
+.wait-stop.b { right: 0; border: 1.5px solid var(--ai); background: var(--raise); animation: wait-arrive 1.8s ease-in-out infinite; }
+.wait-parcel { position: absolute; top: 50%; left: calc(50% - 4px); width: 8px; height: 6px; border-radius: 1.5px; background: var(--ai); transform: translateY(-50%); animation: wait-move 1.8s cubic-bezier(.55,.1,.45,.9) infinite; }
+.wait-lg .wait-parcel { left: calc(50% - 5px); width: 11px; height: 8px; border-radius: 2px; }
+@keyframes wait-move {
+  0% { left: 4px; opacity: 0; }
+  12% { opacity: 1; }
+  80% { left: calc(100% - 18px); opacity: 1; }
+  100% { left: calc(100% - 18px); opacity: 0; }
+}
+@keyframes wait-arrive { 0%, 70% { box-shadow: 0 0 0 0 var(--aibg); } 85% { box-shadow: 0 0 0 4px var(--aibg); background: var(--ai); } 100% { box-shadow: 0 0 0 6px transparent; } }
+.wait-ring { display: inline-block; width: 11px; height: 11px; flex: none; border-radius: 50%; border: 1.5px solid currentColor; border-right-color: transparent; opacity: .8; vertical-align: -1px; animation: wait-spin .8s linear infinite; }
+@keyframes wait-spin { to { transform: rotate(360deg); } }
+
 /* Loading sheet (#178): "Print loading sheet" prints only the sheet, every row, without the scroll box. */
 @page { size: A4; margin: 12mm; }
 @media print {

@@ -4,7 +4,7 @@ import { useKernel } from '@/kernel/kernel';
 import { CLIENT, CLIENTS, LOC, LOCATIONS, PARTIES, PARTY, isBuiltin, type Client, type Location, type Party } from '@/kernel/ref';
 import { refId } from '@/kernel/work';
 import { useUi } from './Shell';
-import { Btn, cx, PageHead } from './bits';
+import { Btn, cx, PageHead, Waiting } from './bits';
 import { allLanes } from '@/kernel/lanes';
 import { LaneBook } from './LaneSetup';
 import { GstEdit, gstSummary } from './GstEdit';
@@ -63,7 +63,7 @@ function AddClient({ compact }: { compact?: boolean }) {
           <option value="premium">Premium (tighter clocks)</option>
         </select>
       </label>
-      <Btn kind="solid" type="submit" disabled={!ok || busy || !k.canWrite}>
+      <Btn busy={!!busy} kind="solid" type="submit" disabled={!ok || busy || !k.canWrite}>
         {busy ? 'Adding…' : compact ? 'Add' : 'Add client'}
       </Btn>
     </form>
@@ -479,7 +479,7 @@ export function MasterData() {
                 {gazError ? (
                   <p className="text-amber">The place list did not load ({gazError}). Type the position, or click the map.</p>
                 ) : !gaz ? (
-                  <p>Loading the place list…</p>
+                  <Waiting inline>Loading the place list…</Waiting>
                 ) : (
                   <p>Type a name to find its position in a list of {gaz.places.length.toLocaleString('en-IN')} towns, airports and seaports kept in the app, or click the map. Nothing is looked up online.</p>
                 )}
@@ -487,7 +487,7 @@ export function MasterData() {
                 {!found && !l.tz && <p className="mt-1">Without a match, times for a new place are shown in this browser's time zone.</p>}
                 {gaz && <p className="mt-1 text-[11px]">Sources: towns from GeoNames (CC BY 4.0), airports from OpenFlights (ODbL), seaports from the NGA World Port Index; time zones from timezone-boundary-builder (ODbL).</p>}
               </div>
-              <Suspense fallback={<div className="h-[220px] rounded-[4px] border border-line bg-panel" />}>
+              <Suspense fallback={<div className="grid h-[220px] place-items-center rounded-[4px] border border-line bg-panel"><Waiting className="text-[12px]">Loading the map…</Waiting></div>}>
                 <PlaceMap lat={l.lat === '' ? null : lat} lon={l.lon === '' ? null : lon} label={l.name.trim() || undefined} onPick={pickPoint} />
               </Suspense>
             </div>
