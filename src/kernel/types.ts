@@ -211,6 +211,7 @@ export type KernelEvent =
   | (Base & import('./cbam').CbamEvent) // CBAM goods lines and producer emissions answers (#513)
   | (Base & import('./demand').DemandEvent) // demand planning: sales history, statistical runs, overrides, final plans (#712)
   | (Base & import('./replan').ReplanEvent) // re-planning proposals and their thresholds (#696)
+  | (Base & import('./parcel').ParcelEvent) // parcel services, bookings, tracking numbers entered, deliveries and invoices (#698)
   | (Base & import('./spot').SpotEvent) // spot capacity pool: offers, bids, awards and limits (#189)
   | (Base & import('./costserve').CostServeEvent) // TDABC activity times and rates, admin-set (#721)
   | (Base & import('./masterdata').MasterDataEvent); // master data governance: owners, proposed and decided changes (#727)

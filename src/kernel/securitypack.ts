@@ -113,6 +113,7 @@ import { PORTAL_QUESTION_EVENT_FAMILY } from './portalask';
 import { MASTER_DATA_EVENT_FAMILY } from './masterdata';
 import { REPLAN_EVENT_FAMILY } from './replan';
 import { COST_SERVE_EVENT_FAMILY } from './costserve';
+import { PARCEL_EVENT_FAMILY } from './parcel';
 
 export type { FamilyId } from './eventfamily';
 export type EventType = KernelEvent['type'];
@@ -242,6 +243,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...MASTER_DATA_EVENT_FAMILY,
   ...REPLAN_EVENT_FAMILY,
   ...COST_SERVE_EVENT_FAMILY,
+  ...PARCEL_EVENT_FAMILY,
 };
 
 export const EVENT_TYPES = Object.keys(EVENT_FAMILY) as EventType[];
