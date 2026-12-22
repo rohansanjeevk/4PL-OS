@@ -191,7 +191,7 @@ function Card({ def, st, openStage, cert, certs }: { def: ProcessDef; st: Proces
   const [about, setAbout] = useState(false);
   const h = HEALTH[st.health];
   const tp = def.track ? trackProgress(def, k.lessons, k.me) : null;
-  // the counts beside it say the rest of the line
+  // the counts on screen say the rest of the line
   const [where] = st.line.split(' · ');
   const quiet = 'inline-flex h-7 items-center gap-1.5 rounded-control px-2 text-small font-medium text-muted hover:bg-hover hover:text-ink';
   return (

@@ -6,6 +6,13 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 
 Practising as a shipper in the sandbox now simulates a practice shipper, Halden Pumps and Motors (fictional): its Pune, Sriperumbudur and Manesar plants are the business units, it books only its own carriers, and its references start HAL-. Gated like every sample generator: only where the workspace can simulate. Revenue, gross margin and the margin rate read as no data on every analytics view a shipper team opens (rows built through one helper), and Peers, Targets, Explain, Digests and the Workbench columns leave them out. The Academy gains a "Practising as a shipper" track, and a shipper team no longer gets lessons on screens it does not have. Tests: `shipperpracticetest`, `shipperpractice.spec`.
 
+## The Processes hub, easier to read (#826, part 3)
+
+- **One row per process**, not a card full of text: its name, one short line, its health, and its stages drawn as a line with a mark for each (done, look here first, holds work, empty). The number in each stage leads its unit.
+- **Overdue and waiting are signs with a count**, with a key at the top; the words are read out and shown on hover.
+- **The reading is behind "How it works"**: what the process does, the framework it follows and why, and its terms. "Learn it" opens the lessons as before.
+- **"Needs a person"** shows only the processes with something overdue or waiting.
+
 ## Tower, Shipments, Exceptions and My work, redrawn (#826, part 2)
 
 - **Each screen opens with its answer.** Shipments and Exceptions now have a headline, as the Tower and My work do, and every heading, figure and table starts on the same left edge.
