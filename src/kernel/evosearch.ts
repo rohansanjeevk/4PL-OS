@@ -7,7 +7,7 @@
 // drift and a fit to one stretch does not last; how far they may leave the built-in ones is chosen the same way. ONE finalist then goes to the same held-out and final checks as Claude's versions, so the
 // thousands of tries here cost no looks at the held-out set. It is seeded by the live version and the data: asked
 // twice about the same thing it gives the same answer, so pressing again cannot fish for a lucky pass.
-import type { EtaItem, RuleItem } from './evolve';
+import type { CustomsItem, EtaItem, RuleItem } from './evolve';
 import type { Features } from './features';
 import { hash, rng } from './ids';
 
@@ -133,6 +133,31 @@ export async function searchEta(train: EtaItem[], liveId: string): Promise<Final
     title: `Tuned signals for ${found.map(([m]) => m).join(', ')}`,
     rationale: `Found by the built-in search, without Claude: ${tried.toLocaleString('en-IN')} mixes of plain signals tried on the learning share. ${wordsFor(found)}.`,
     code: `${table(found)}\n// Predict the delay at delivery, in hours (positive = late).\nfunction predictDelayH(f) {\n  return delay(f, SHARES[f.mode] || BUILT_IN);\n}\n`,
+    tried,
+  };
+}
+
+/** Hours to clear customs (#844): the plan, plus a share of what clearances lately ran over it. Few clearances say little,
+ *  so each signal is shrunk by how many it rests on. */
+const OVER = ['here', 'usual', 'client'] as const;
+const over = (c: CustomsItem['f']['customs']) => [c.plannedH, ...OVER.map((k) => (c[k].addedH * c[k].n) / (c[k].n + 4))];
+export async function searchCustoms(train: CustomsItem[], liveId: string): Promise<Finalist | null> {
+  const start = [1, 0, 0, 0];
+  const found: [string, Weights][] = [];
+  let tried = 0;
+  for (const [mode, items] of byMode(train.slice(-4000), (i) => i.f.customs.mode)) {
+    if (items.length < MODE_MIN) continue;
+    const rows = items.map((i) => ({ x: over(i.f.customs), y: i.target }));
+    const err = (rs: typeof rows, w: Weights) => rs.reduce((s, r) => s + Math.abs(dot(w, r.x) - r.y), 0) / rs.length;
+    const hit = await walk(rows, start, err, `customs|${liveId}|${mode}|${rows.length}`, (rs) => rs.length >= 15);
+    if (hit) found.push([mode, hit.w]), (tried += hit.tried);
+  }
+  if (!found.length) return null;
+  const names = found.map(([m]) => m).join(', ');
+  return {
+    title: `Tuned clearance time for ${names}`,
+    rationale: `Found by the built-in search, without Claude: ${tried.toLocaleString('en-IN')} mixes of the plan and what clearances lately ran over it, at the place and for the client, tried on the learning share.`,
+    code: `// Shares found by the built-in search on past clearances, by mode. In order: the planned hours, and the hours over plan\n// at this place lately, at this place usually, and for this client.\nvar SHARES = {\n${found.map(([m, w]) => `  ${JSON.stringify(m)}: [${w.join(', ')}],`).join('\n')}\n};\nfunction part(a) {\n  return (a.addedH * a.n) / (a.n + 4); // few clearances say little\n}\n// Predict the hours from arrival to customs clearance.\nfunction predictClearanceH(f) {\n  var c = f.customs, w = SHARES[c.mode];\n  if (!w) return c.plannedH;\n  return Math.max(0, w[0] * c.plannedH + w[1] * part(c.here) + w[2] * part(c.usual) + w[3] * part(c.client));\n}\n`,
     tried,
   };
 }

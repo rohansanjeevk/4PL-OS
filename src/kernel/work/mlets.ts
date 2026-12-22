@@ -1,6 +1,7 @@
 // Volume forecasts for the ML bench (#938): AutoETS (exponential smoothing that picks its own form, from the open-source
 // augurs library) beside the average of the last 8 weeks and, with enough history, the same week last year. Each is
 // also made again from past dates, seeing only the weeks before that date, so the misses and the ranges are tested.
+// A range is as wide as past misses say: the width that held 80% of the misses known by that date (split conformal).
 //
 // Runs in a background worker. The library and its 240 KB engine load only when a forecast is asked for.
 export type VolumeMethod = 'average' | 'lastYear' | 'ets';
@@ -20,6 +21,12 @@ const MIN_FIT = 8;
 const MAX_TESTS = 12;
 const YEAR = 52;
 const AVG = 8;
+/** how often a range should hold */
+const LEVEL = 0.8;
+/** past dates before the first test date whose misses also set the ranges */
+const EARLIER = 26;
+/** fewer known misses than this and the way's own range stands */
+const MIN_MISSES = 8;
 /** 8 weeks to learn from, then 8 past forecasts of 4 weeks after a gap of one */
 export const MIN_WEEKS = MIN_FIT + 7 + GAP + H;
 /** from here every past date has a year and 5 weeks behind it, so the same week last year can be compared */
@@ -87,6 +94,11 @@ const WAYS: Record<VolumeMethod, (y: number[], E: Ets) => WeekAhead[] | null> = 
   },
 };
 
+/** The half-width that held LEVEL of these past misses, with the small-sample correction of split conformal prediction. */
+const halfOf = (misses: number[]) => [...misses].sort((a, b) => a - b)[Math.min(misses.length, Math.ceil((misses.length + 1) * LEVEL)) - 1];
+/** The whole numbers of shipments inside a range: a week is a count, so 3.2 to 7.8 means 4 to 7. Never without the forecast as it is read. */
+const whole = (w: WeekAhead): WeekAhead => ({ mid: w.mid, lo: Math.min(Math.round(w.mid), Math.ceil(w.lo - 1e-9)), hi: Math.max(Math.round(w.mid), Math.floor(w.hi + 1e-9)) });
+
 export async function fitVolume(y: number[]): Promise<VolumeFit> {
   if (y.length < MIN_WEEKS) throw new Error(`a forecast needs at least ${MIN_WEEKS} complete weeks`);
   const E = await loadEts();
@@ -95,13 +107,27 @@ export async function fitVolume(y: number[]): Promise<VolumeFit> {
   const methods: VolumeFit['methods'] = [];
   for (const method of Object.keys(WAYS) as VolumeMethod[]) {
     const ahead = WAYS[method](y, E);
-    const past: VolumeFit['methods'][number]['past'] = [];
-    for (let t = first; ahead && t <= last; t++) {
+    if (!ahead) continue;
+    // every past forecast, those before the first test date included: their misses set the ranges
+    const made = new Map<number, WeekAhead[]>();
+    for (let t = Math.max(MIN_FIT, first - EARLIER); t <= last; t++) {
       const f = WAYS[method](y.slice(0, t), E);
-      if (!f) break;
-      past.push(f.map((w, i) => ({ ...w, actual: y[t + GAP + i] })));
+      if (f) made.set(t, f);
     }
-    if (ahead && past.length === last - first + 1) methods.push({ method, ahead, past });
+    /** the ranges of a forecast made at t, from the misses that were known by then */
+    const ranged = (f: WeekAhead[], t: number): WeekAhead[] => {
+      const misses = [...made].filter(([s]) => s + GAP + H <= t).flatMap(([s, g]) => g.map((w, i) => Math.abs(y[s + GAP + i] - w.mid)));
+      if (misses.length < MIN_MISSES) return f.map(whole);
+      const half = halfOf(misses);
+      return f.map((w) => whole({ mid: w.mid, lo: Math.max(0, w.mid - half), hi: w.mid + half }));
+    };
+    const past: VolumeFit['methods'][number]['past'] = [];
+    for (let t = first; t <= last; t++) {
+      const f = made.get(t);
+      if (!f) break;
+      past.push(ranged(f, t).map((w, i) => ({ ...w, actual: y[t + GAP + i] })));
+    }
+    if (past.length === last - first + 1) methods.push({ method, ahead: ranged(ahead, y.length), past });
   }
   return { methods };
 }
