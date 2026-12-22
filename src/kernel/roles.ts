@@ -102,7 +102,9 @@ export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
   'BRAND_RETURN_RULE_SET', // a brand's return routing rules and webhook address (#518); database enforcement is a follow-up for the code session
   'CLIENT_AI_SET', // AI off for a client or every client (#487); the migration is listed for the code session on #487
   'SPOT_AWARDED', // awarding a spot leg spends money (#189); a migration adding it to admin_event_types is a follow-up for the code session
+  'REPLAN_THRESHOLDS_SET', // the gains a re-planning proposal must clear (#696); the migration adding it to admin_event_types is a follow-up for the code session
   'SPOT_LIMITS_SET', // the spot award and counter-offer limits an admin sets (#189); same follow-up migration
+  'TDABC_RATES_SET', // TDABC activity times and rates are admin-set master data (#721); database enforcement is a follow-up migration for the code session
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) || ADMIN_ONLY_AWAITING_DB.has(type) ? 'admin' : 'contributor');
 export const allows = (role: Role, type: string) => RANK[role] >= RANK[roleFor(type)];

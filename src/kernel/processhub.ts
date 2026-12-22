@@ -1,0 +1,42 @@
+// Processes hub cards (#728): one card per end-to-end process, contributed by the module that builds
+// the process, in that module's own pull request (owner's rule, 22 Dec). The hub screen itself is
+// #728; until it lands, cards render on the process map (Analytics → Process map) so a finished
+// module is visible as a process, with its stages, live health and Academy track, from the day it
+// merges. A card is data, not a screen: `health` is worked out by the module from the events.
+export interface ProcessCard {
+  id: string;
+  /** the module issue that built the process */
+  issue: number;
+  title: string;
+  /** the framework it follows, and why that one, in plain words */
+  framework: string;
+  what: string;
+  stages: string[];
+  /** where the process is worked: a top-level route, and the tabs to click there */
+  route: string;
+  click?: string[];
+  /** the Academy track that teaches it */
+  academyTrack: string;
+  /** live status from the events, e.g. "2 proposals waiting, parties score 82" */
+  health: string;
+  /** true when something needs a person now (overdue stage, open decision, failing rule) */
+  attention: boolean;
+}
+
+/** Cost-to-serve by TDABC (#721). Health is filled in by the caller from `projectTdabc`
+ *  (kernel/costserve.ts): whether an admin has set the activity times and rates yet. */
+export function costServeCard(health: string, attention: boolean): ProcessCard {
+  return {
+    id: 'cost-to-serve-tdabc',
+    issue: 721,
+    title: 'Cost-to-serve (TDABC)',
+    framework: 'Time-driven activity-based costing: each activity has a time equation and a cost per hour, so small, exception-heavy orders carry the time they really take. Estimated activity cost is never added to measured contribution.',
+    what: 'What each client, lane, product, order profile and service level earns: measured revenue, freight and contribution, with handling, storage, picking, exceptions, claims and admin time estimated apart. A whale curve shows which clients carry the profit, and what-ifs test a minimum order, delivery frequency and service level.',
+    stages: ['Measure contribution', 'Set activity times and rates', 'Cost per order by profile', 'Read the whale curve', 'Reprice or change the offer'],
+    route: 'analytics',
+    click: ['Cost to serve'],
+    academyTrack: 'admin',
+    health,
+    attention,
+  };
+}

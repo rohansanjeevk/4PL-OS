@@ -183,6 +183,7 @@ export const APP_TOURS: AppTour[] = [
     steps: [
       { title: 'Loads and tenders', body: 'Orders become loads; a load is offered to carriers as a [[tender]] and covered by the one that accepts.', route: 'orders', click: ['Loads & tenders'], target: 'Loads & tenders' },
       { title: 'Truck trip times', body: 'Trips are timed stop by stop: driving by road type, rest stops, and the wait for a city’s [[no-entry window]]. An admin sets the speeds and windows, each with its source.', route: 'orders', click: ['Trips'], target: 'Road speeds, rests and city no-entry hours', lesson: 'rd-transit' },
+      { title: 'Re-planning', body: 'When a pickup moves, an order is cancelled or a road closes, approved trips are planned again and a better plan is proposed beside the old one. A person approves or turns it down.', route: 'orders', click: ['Re-planning'], target: 'Proposals waiting' },
       { title: 'Quotes', body: 'Price a client’s request for new lanes from the [[rate cards|Rate card]]. A person approves each version before the client sees it.', route: 'orders', click: ['Quotes'], target: 'New quote' },
       { title: 'Stock by site', body: 'What each site holds, how fast it is used and the days of cover left, with suggested moves a person approves.', route: 'orders', click: ['Stock by site'], target: 'Stock by site' },
       { title: 'Handling instructions', body: 'Written once per client, site, lane or item and shown at the step they apply to; a person ticks each one.', route: 'orders', click: ['Handling instructions'], target: 'Handling instructions desk' },
@@ -263,4 +264,10 @@ export const APP_TOURS: AppTour[] = [
 /** Screens in screens.tsx that are not apps and need no tour, with the reason. */
 export const NOT_APPS: Record<string, string> = {
   Future: 'shown only for a route that does not exist yet',
+  // lazy panels, not apps (#675 slice 6): they load on demand but have no tour of their own
+  Palette: 'the command palette, opened over whichever app is showing',
+  LiveSetup: 'the empty-live-workspace setup panel on the Tower',
+  Briefing: 'a panel at the top of the Tower',
+  StockPanel: 'a panel on the Tower',
+  SlaBudgetPanel: 'a panel on the Tower',
 };
