@@ -16,6 +16,7 @@ import type { Score } from './dataquality';
 import type { KpiNode } from './kpitree';
 import { MEASURE, VERDICT_TEXT } from './metrics';
 import { POOR } from './dataquality';
+import { measureShown, type TeamKind } from './teamkind';
 
 export type DigestRole = 'ops' | 'account' | 'leadership';
 export const DIGEST_ROLE_LABEL: Record<DigestRole, string> = { ops: 'Operations', account: 'Account managers', leadership: 'Leadership' };
@@ -49,6 +50,8 @@ export interface DigestInput {
   clients: Score[];
   tree: KpiNode[]; // the internal tree; the client-safe parts are picked from it
   label: { client: (k: string) => string; carrier: (k: string) => string };
+  /** a shipper team (#494) gets no revenue or margin line; a 4PL when absent */
+  kind?: TeamKind;
 }
 export const MAX_ITEMS = 5;
 const OPS_DIMS = new Set(['carrier', 'lane', 'carrierLane', 'mode', 'origin', 'destination']);
@@ -58,7 +61,7 @@ const range = (m: string, c: { lo?: number; hi?: number }) => (c.lo != null && c
 export function buildDigest(i: DigestInput): Digest {
   const internalOk = i.role === 'leadership';
   // what changed
-  const own = i.findings.filter((f) => !f.explainedBy && (f.verdict === 'worse' || f.verdict === 'better' || f.verdict === 'changed') && (internalOk || !MEASURE[f.measure]?.internal));
+  const own = i.findings.filter((f) => !f.explainedBy && (f.verdict === 'worse' || f.verdict === 'better' || f.verdict === 'changed') && (internalOk || !MEASURE[f.measure]?.internal) && measureShown(i.kind ?? '4pl', f.measure));
   const pick = own.filter((f) => (i.role === 'ops' ? f.dim != null && OPS_DIMS.has(f.dim) : i.role === 'account' ? f.dim === 'client' || f.dim == null : true)).sort((a, b) => b.impact - a.impact);
   const changes: DigestItem[] = pick.slice(0, MAX_ITEMS).map((f) => ({
     key: `ch:${f.measure}:${f.dim}:${f.key}`,
@@ -67,7 +70,7 @@ export function buildDigest(i: DigestInput): Digest {
     tone: f.verdict === 'worse' ? 'warn' : f.verdict === 'better' ? 'ok' : undefined,
   }));
   // targets
-  const tg = i.targets.filter((t) => (t.standing === 'unlikely' || t.standing === 'uncertain') && (internalOk || !MEASURE[t.measure]?.internal) && (i.role === 'ops' ? t.dim === 'carrier' || t.dim === 'lane' : i.role === 'account' ? t.dim === 'client' || t.dim === 'all' : true));
+  const tg = i.targets.filter((t) => (t.standing === 'unlikely' || t.standing === 'uncertain') && (internalOk || !MEASURE[t.measure]?.internal) && measureShown(i.kind ?? '4pl', t.measure) && (i.role === 'ops' ? t.dim === 'carrier' || t.dim === 'lane' : i.role === 'account' ? t.dim === 'client' || t.dim === 'all' : true));
   const targets: DigestItem[] = tg.slice(0, MAX_ITEMS).map((t) => ({
     key: `tg:${t.measure}:${t.dim}:${t.key}`,
     text: `${t.label}: ${MEASURE[t.measure].name.toLowerCase()} target ${MEASURE[t.measure].better === 'high' ? 'at least' : 'at most'} ${fmt(t.measure, t.value)}, forecast ${fmt(t.measure, t.ahead!.mid)} (${fmt(t.measure, t.ahead!.lo)} to ${fmt(t.measure, t.ahead!.hi)}) over the next 4 weeks: ${t.standing === 'unlikely' ? 'unlikely to be met' : 'uncertain'}`,

@@ -26,8 +26,9 @@ Read `docs/ARCHITECTURE.md` before changing the kernel.
   the older `tests/browser/smoke*.py` walk-throughs print rather than assert (`pnpm serve:artifact`, then
   `python3 tests/browser/smoke6.py`)
 - CI (`.github/workflows/ci.yml`) runs type check, unit tests, build, artifact bundle and browser tests on
-  every pull request and push to `main`; those five are the required checks. A sixth job, Backend
-  (`pnpm test:backend` and the sign-in test against a local Supabase), runs too but is not required.
+  every pull request and push to `main`. Those five are required checks, and so are Secret scan, Dependency audit
+  and CodeQL from `security.yml`. The Backend job (`pnpm test:backend` and the sign-in test against a local
+  Supabase) runs too but is not required: if your change touches `server/`, `supabase/` or a provider, wait for it.
   README "Test it" has the local commands
 
 ## Rules that hold everywhere
@@ -57,7 +58,7 @@ Read `docs/ARCHITECTURE.md` before changing the kernel.
 10. **Measured and estimated figures are never added together**, and an estimate states its assumption.
 11. **Margin is internal.** Revenue, cost and margin never appear in anything a client can see.
 12. Plain interface text: sentence case, no jargon, numbers with units. Chart colours and rules are in
-   `docs/ARCHITECTURE.md`.
+   `docs/ARCHITECTURE.md`. Type sizes, colours, spacing and shared parts are in `docs/DESIGN.md`.
 
 ## Two environments, one codebase
 
@@ -100,26 +101,37 @@ are the only things they have in common.
   idea becomes a new issue with the right label, not an edit to a file.
 - **Start of every session:** `git pull`, read `docs/STATUS.md`, then list the open issues with your label.
 - **Claim before starting:** add the `in progress` label to the issue and comment which session took it.
-  One session per issue. Do not start an issue that already carries `in progress`.
+  One session per issue. Do not start an issue that already carries `in progress`. Read the issue again after
+  claiming: if two sessions claimed it, the earlier comment has it and the other one steps back.
 - **Branches and pull requests:** branch `artifact/<issue>-<slug>` or `code/<issue>-<slug>`; open a pull
   request whose description says `Closes #<issue>`; merging closes the issue. Remove `in progress` if you
   stop without finishing, and say where you got to in a comment.
 - **Merging:** a session merges its own pull request once CI is green, unless the owner has asked to review
-  it first. `main` requires the five CI checks to pass; it does not require the branch to be up to date with
+  it first. `main` requires eight checks to pass (listed under Commands); it does not require the branch to be up to date with
   `main`. The owner's account can bypass the rule, and every session uses it, so the rule only holds if no
   session bypasses it: never `gh pr merge --admin`, and never push code straight to `main`. The one exception is the
   small docs commit that records a published version in STATUS and CHANGELOG, which may still go straight to `main`.
 - **Auto-merge:** as soon as your pull request is open, turn on auto-merge with squash and move on; GitHub
-  merges it once the five checks pass. `gh pr merge <n> --auto --squash`, or where only the REST API works,
+  merges it once the required checks pass. `gh pr merge <n> --auto --squash`, or where only the REST API works,
   `gh api -X PUT repos/{owner}/{repo}/pulls/<n>/ccr/auto_merge -f merge_method=squash`. Do not chase `main`:
   merge `main` in only when GitHub reports a conflict. If you cannot turn on auto-merge, merge it yourself
   (squash) once the checks are green. If `main` goes red after a merge, the session whose pull request broke
   it fixes it first. Never add your item to a running list in
   this file: that line becomes a conflict for every open pull request.
-  `docs/CHANGELOG.md` and `docs/STATUS.md` merge with git's union driver (`.gitattributes`), so when you merge
-  `main` in locally, both sides' added lines are kept; check the result reads in order.
-- **End of every session:** update `docs/STATUS.md` (session log; anything the other session must know)
-  and push it with the work.
+- **One pull request per issue, kept to the end.** On a conflict, merge `main` into the same branch; do not close the
+  pull request and open a v2. If your connector cannot push a merge or turn on auto-merge, comment on the pull
+  request "needs main merged in" or "needs auto-merge": the orchestration session, or any builder with git who
+  passes by, does it, without a force-push and without changing anything else. That comment is the permission.
+- **Merge order:** a fix for a red `main` goes first; then pull requests whose migration has been applied, in
+  order of timestamp; then whatever is green first. The later one merges `main` in.
+- **Tests that count a shared list** (live processes, tours, lessons, tabs) read the count from the source or check
+  "at least", never a fixed number: two pull requests that each pass alone can otherwise turn `main` red (#806).
+  Do not add lines to `docs/CHANGELOG.md` or `docs/STATUS.md` in a pull request: GitHub ignores the union driver
+  in `.gitattributes`, so every such edit marked every open pull request as conflicting. Write a note file instead
+  (`docs/changes/<issue>-<slug>.md`, `docs/status.d/<issue>-<slug>.md`; formats in each folder's README, #829).
+  The union driver still applies when you merge `main` in locally; check the result reads in order.
+- **End of every session:** add a STATUS note file for the session log (`docs/status.d/<issue>-<slug>.md`,
+  `section: session-log`) and push it with the work.
 - **What goes where** and who owns which paths: `docs/BACKLOG.md`. In short: browser-only work in the
   artifact session; anything needing a server, a secret or a real external system in the code session.
 - **Shared files** (`kernel.tsx`, `types.ts`, `Shell.tsx`, `package.json`): small, additive edits, pushed
@@ -129,13 +141,15 @@ are the only things they have in common.
   feature pull request: it is refreshed in docs/publish commits (`npx tsx scripts/gen-security-pack.ts`), and
   `securitypacktest` regenerates the pack in memory and checks its coverage. A new kernel module also adds its
   map to the composition in `kernel/securitypack.ts`.
-- **Contracts:** a new event type, a changed seam or a changed `KernelApi` member is recorded under
-  "What the other session must know" in `docs/STATUS.md`.
+- **Contracts:** a new event type, a changed seam or a changed `KernelApi` member is recorded in a STATUS note
+  file with `section: must-know` (it lands under "What the other session must know" in `docs/STATUS.md`).
 - **Publishing:** only the artifact session publishes. It builds from a clean `main` with
   `pnpm build:artifact`, publishes every file in `artifact/` in the calls `node scripts/publish-plan.mjs --current <paths.json>` lists
   (patch mode, `index.html` in the last call, then `remove` the stale files), and records the version in `docs/STATUS.md`,
-  `docs/CHANGELOG.md` and the commit message. The code session must leave `pnpm build:artifact` working.
-- Record each finished slice in `docs/CHANGELOG.md`.
+  `docs/CHANGELOG.md` and the commit message. In that same docs commit it runs `pnpm changes:collect`, which folds
+  the note files in `docs/changes/` and `docs/status.d/` into the two files and deletes them. The code session must
+  leave `pnpm build:artifact` working.
+- Record each finished slice in a changelog note file, `docs/changes/<issue>-<slug>.md`, not in `docs/CHANGELOG.md`.
 - **Keep `README.md` current.** It is the repository's front page and describes both forms of the product.
   The pull request that lands a slice updates it: the artifact session keeps the current-version line and
   "What is in it" (one row per area, in plain words); the code session keeps its column of "Two ways it runs"
@@ -174,7 +188,7 @@ the only common ground.
 - **It stays out of** migrations, secrets and env files, deployment and CI deployment settings, and
   Supabase or Cloudflare configuration. Those stay with the code session and the owner.
 - It follows the lanes in `docs/BACKLOG.md` as the code session would for `tests/**` and docs, keeps edits
-  to shared files small, and records contract changes in `docs/STATUS.md` like the other two.
+  to shared files small, and records contract changes in a STATUS note file like the other two.
 
 ## The fourth builder
 
@@ -205,9 +219,11 @@ ChatGPT, working through its GitHub connector, is another builder. It labels its
 ## Claimed issues: every builder
 
 An issue is taken when it carries `in progress` or any builder label: `third builder`, `fourth builder`,
-`agent team` or `codex`. **Every builder, including the artifact and code sessions, skips an issue that another
+`agent team`, `codex`, `Muse`, `code session`, `evolution builder`, `map session` or `orchestration`. Put your label
+on your pull requests too. **Every builder, including the artifact and code sessions, skips an issue that another
 builder has taken**, and does not change files another builder's open pull request touches without saying so on
-that pull request. A builder that stops without finishing removes `in progress` and its own label, and says where it
+that pull request. A claim with no commit, comment or pull request for 24 hours is stale: ask on the issue, and take it
+if nobody answers in 12 hours. Epics and issues waiting on the owner are not stale. A builder that stops without finishing removes `in progress` and its own label, and says where it
 got to in a comment.
 
 ## Known gaps (as of the first export)

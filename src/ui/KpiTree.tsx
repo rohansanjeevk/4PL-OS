@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { revenueOfFor } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import type { Filter } from '@/kernel/analytics';
 import type { ShipmentState } from '@/kernel/types';
@@ -29,7 +30,7 @@ function valueText(n: KpiNode): { main: string; range?: string } {
 export function KpiTreeView({ f, ships }: { f: Filter; ships: Map<string, ShipmentState> }) {
   const k = useKernel();
   const ui = useUi();
-  const revenueOf = useMemo(() => (s: ShipmentState) => k.billRow(s).revenueInr, [k.billRow]);
+  const revenueOf = useMemo(() => revenueOfFor<ShipmentState>(k.teamKind, k.billRow), [k.teamKind, k.billRow]);
   const now = useMemo(() => buildRows(f, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf), [f, ships, k.exceptions, k.contractFor, k.orders, k.loads, revenueOf]);
   const before = useMemo(() => buildRows(previous(f), ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf), [f, ships, k.exceptions, k.contractFor, k.orders, k.loads, revenueOf]);
   const spend = useMemo(() => spendLines(k.invoices, ships), [k.invoices, ships]);
@@ -114,7 +115,7 @@ export function KpiTreeView({ f, ships }: { f: Filter; ships: Map<string, Shipme
           Close all
         </button>
       </div>
-      <div className="mt-3 max-w-[1100px]" role="tree" aria-label="KPI tree lines">
+      <div className="scroll-x mt-3 max-w-[1100px] [&>*]:min-w-[760px]" role="tree" aria-label="KPI tree lines">
         <div className="grid grid-cols-[minmax(220px,1fr)_230px_170px_90px] gap-3 border-b border-line pb-1 text-muted">
           <span>Measure</span>
           <span className="text-right">This period (range)</span>

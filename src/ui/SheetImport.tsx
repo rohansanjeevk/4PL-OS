@@ -3,6 +3,7 @@
 // then write the rows that pass through the paths that already exist.
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
+import { practiceShipperPlanning } from '@/kernel/practiceshipper';
 import { guessMapping, missingFields, readOrders, readRateCards, readScorecards, sampleOrderRows, sampleRateRows, sampleScoreRows, SHEET_KINDS, toRecords, type SheetKind, type SheetMapping } from '@/kernel/sheets';
 import { CLIENT, CLIENTS, LOC, LOCATIONS, PARTIES, PARTY, isBuiltin, type Client, type Location, type Party } from '@/kernel/ref';
 import { laneSheet, laneTemplate, readClients, readLanes, readParties, readSites, readWorkbook, refSheet, refTemplate, REF_HELP, REF_TITLE, sampleRefRows, type ImportKind, type RefKnown, type RefRead } from '@/kernel/refsheets';
@@ -70,7 +71,7 @@ export function SheetImport({ kinds = KINDS, initial, workbook }: { kinds?: Shee
     const now = Date.now();
     const seed = Math.floor(Math.random() * 1e6);
     if (isRef(kind)) return open(await rowsToFile(sampleRefRows(kind, seed), `sample-${kind}.xlsx`));
-    if (kind === 'orders') return open(await rowsToFile(sampleOrderRows(sampleOrders(4, now, seed)), 'sample-orders.xlsx'));
+    if (kind === 'orders') return open(await rowsToFile(sampleOrderRows(sampleOrders(4, now, seed, practiceShipperPlanning({ canSimulate: k.canSimulate, kind: k.teamKind }))), 'sample-orders.xlsx'));
     if (kind === 'diesel') return open(await rowsToFile(sampleDieselRows(now, 12, seed), 'sample-diesel-prices.xlsx'));
     if (kind === 'market') {
       await open(await rowsToFile(sampleMarketRows([...k.rateCards.values()], k.now, seed), 'sample-market-rates.xlsx'));

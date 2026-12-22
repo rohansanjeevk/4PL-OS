@@ -18,6 +18,15 @@
 //               records the plan as it stands; after that the cycle's plan is that record
 //   accuracy    each closed period against the last plan finalised for it before or at its start: weighted MAPE,
 //               bias and forecast value added (metrics.ts `demandAccuracy`), by SKU and by planner
+//   client      a client comments on its own consensus forecast (#733, IBP part 1b): the comment is a
+//               DEMAND_CLIENT_PROPOSAL_SET for one of its own series and period, with the figure it proposes.
+//               It changes nothing by itself. A planner accepts or declines it (DEMAND_CLIENT_PROPOSAL_DECIDED);
+//               only an accepted proposal becomes a DEMAND_OVERRIDE_SET, with team 'client' and the client named
+//               as its source. `clientForecastLines` is the client-safe view a portal may show: that client's
+//               consensus lines with their ranges, and no other client's. Copying those lines into
+//               `client_events`, the client-writable row-level security and the portal panel are the code
+//               session's part of #733; until then the team records a client's comment on its behalf, as it
+//               records a supplier's reply in supply planning
 //
 // The contract other IBP parts read (#713 to #716): `planLines(state, grain, cycle?)` gives one PlanLine per
 // series and period with stat, lo, hi, final, the override and whether it is final; `projectDemand` is the state.
@@ -39,7 +48,7 @@ export interface SalesRow {
   date: string;
   qty: number;
 }
-export const OVERRIDE_TEAMS = ['sales', 'marketing', 'demand planning', 'operations'] as const;
+export const OVERRIDE_TEAMS = ['sales', 'marketing', 'demand planning', 'operations', 'client'] as const;
 export type OverrideTeam = (typeof OVERRIDE_TEAMS)[number];
 export const OVERRIDE_REASONS = ['promotion', 'new listing', 'lost listing', 'price change', 'customer forecast', 'supply limit', 'one-off order', 'other'] as const;
 
@@ -58,18 +67,22 @@ export interface FinalLine {
   lo: number;
   hi: number;
   final: number;
-  override?: { by: string; reason: string; team: OverrideTeam };
+  override?: { by: string; reason: string; team: OverrideTeam; sourceClient?: string };
 }
 export type DemandEvent =
   | { type: 'DEMAND_HISTORY_IMPORTED'; batchId: string; rows: SalesRow[]; via: string; simulated?: boolean }
   | { type: 'DEMAND_FORECAST_RUN'; runId: string; cycle: string; grain: Grain; asOf: string; part: number; parts: number; series: RunSeries[]; tooShort: string[]; simulated?: boolean }
-  | { type: 'DEMAND_OVERRIDE_SET'; cycle: string; grain: Grain; key: string; period: string; qty: number | null; reason: string; team: OverrideTeam }
+  | { type: 'DEMAND_OVERRIDE_SET'; cycle: string; grain: Grain; key: string; period: string; qty: number | null; reason: string; team: OverrideTeam; sourceClient?: string }
+  | { type: 'DEMAND_CLIENT_PROPOSAL_SET'; proposalId: string; cycle: string; grain: Grain; key: string; period: string; qty: number; comment: string; client: string; simulated?: boolean }
+  | { type: 'DEMAND_CLIENT_PROPOSAL_DECIDED'; proposalId: string; decision: 'accepted' | 'declined'; note: string }
   | { type: 'DEMAND_PLAN_FINALISED'; cycle: string; grain: Grain; runId: string; asOf: string; part: number; parts: number; lines: FinalLine[]; simulated?: boolean };
 
 export const DEMAND_EVENT_FAMILY: Record<DemandEvent['type'], FamilyId> = {
   DEMAND_HISTORY_IMPORTED: 'orders',
   DEMAND_FORECAST_RUN: 'automation',
   DEMAND_OVERRIDE_SET: 'automation',
+  DEMAND_CLIENT_PROPOSAL_SET: 'orders',
+  DEMAND_CLIENT_PROPOSAL_DECIDED: 'automation',
   DEMAND_PLAN_FINALISED: 'automation',
 };
 
@@ -185,8 +198,27 @@ export interface Override {
   qty: number;
   reason: string;
   team: OverrideTeam;
+  /** the client an accepted client proposal came from (#733), when team is 'client' */
+  sourceClient?: string;
   by: string;
   at: number;
+}
+export interface ClientProposal {
+  proposalId: string;
+  cycle: string;
+  grain: Grain;
+  key: string;
+  period: string;
+  qty: number;
+  comment: string;
+  client: string;
+  by: string;
+  at: number;
+  simulated: boolean;
+  status: 'pending' | 'accepted' | 'declined';
+  decidedBy?: string;
+  decidedAt?: number;
+  decisionNote?: string;
 }
 export interface Final {
   cycle: string;
@@ -208,12 +240,14 @@ export interface DemandState {
   overrides: Map<string, Override>;
   /** `${cycle}|${grain}` */
   finals: Map<string, Final>;
+  /** by proposalId (#733) */
+  proposals: Map<string, ClientProposal>;
 }
 type Ev<T extends DemandEvent['type']> = Extract<KernelEvent, { type: T }>;
 const ovKey = (cycle: string, grain: Grain, key: string, period: string) => `${cycle}|${grain}|${key}|${period}`;
 const okGrain = (g: unknown): g is Grain => g === 'week' || g === 'month';
 export function projectDemand(events: readonly KernelEvent[]): DemandState {
-  const st: DemandState = { rows: new Map(), simulated: false, batches: 0, runs: new Map(), overrides: new Map(), finals: new Map() };
+  const st: DemandState = { rows: new Map(), simulated: false, batches: 0, runs: new Map(), overrides: new Map(), finals: new Map(), proposals: new Map() };
   const runParts = new Map<string, Set<number>>();
   const finalParts = new Map<string, Set<number>>();
   for (const e of events) {
@@ -240,7 +274,24 @@ export function projectDemand(events: readonly KernelEvent[]): DemandState {
       const k = ovKey(x.cycle, x.grain, x.key, x.period);
       if (st.finals.get(`${x.cycle}|${x.grain}`)?.complete) continue; // a final plan is not changed afterwards
       if (x.qty == null) st.overrides.delete(k);
-      else if (Number.isFinite(x.qty) && x.qty >= 0 && text(x.reason, 400) && (OVERRIDE_TEAMS as readonly string[]).includes(x.team)) st.overrides.set(k, { qty: x.qty, reason: x.reason.trim(), team: x.team, by: e.actor, at: e.occurredAt });
+      else if (Number.isFinite(x.qty) && x.qty >= 0 && text(x.reason, 400) && (OVERRIDE_TEAMS as readonly string[]).includes(x.team)) st.overrides.set(k, { qty: x.qty, reason: x.reason.trim(), team: x.team, ...(text(x.sourceClient, 120) ? { sourceClient: x.sourceClient!.trim() } : {}), by: e.actor, at: e.occurredAt });
+    } else if (e.type === 'DEMAND_CLIENT_PROPOSAL_SET') {
+      const x = e as Ev<'DEMAND_CLIENT_PROPOSAL_SET'>;
+      if (!x.proposalId || st.proposals.has(x.proposalId)) continue; // the first record of a proposal stands
+      if (proposalErrors(x).length) continue;
+      st.proposals.set(x.proposalId, {
+        proposalId: x.proposalId, cycle: x.cycle, grain: x.grain, key: x.key, period: x.period, qty: x.qty,
+        comment: x.comment.trim(), client: x.client.trim(), by: e.actor, at: e.occurredAt, simulated: !!x.simulated, status: 'pending',
+      });
+    } else if (e.type === 'DEMAND_CLIENT_PROPOSAL_DECIDED') {
+      const x = e as Ev<'DEMAND_CLIENT_PROPOSAL_DECIDED'>;
+      const p = st.proposals.get(x.proposalId);
+      if (!p || p.status !== 'pending') continue; // decided once
+      if (x.decision !== 'accepted' && x.decision !== 'declined') continue;
+      p.status = x.decision;
+      p.decidedBy = e.actor;
+      p.decidedAt = e.occurredAt;
+      if (text(x.note, 400)) p.decisionNote = x.note.trim();
     } else if (e.type === 'DEMAND_PLAN_FINALISED') {
       const x = e as Ev<'DEMAND_PLAN_FINALISED'>;
       if (!okGrain(x.grain) || !Array.isArray(x.lines)) continue;
@@ -366,7 +417,7 @@ export interface PlanLine {
   /** the range moved with the override */
   finalLo: number;
   finalHi: number;
-  override?: { by: string; reason: string; team: OverrideTeam };
+  override?: { by: string; reason: string; team: OverrideTeam; sourceClient?: string };
 }
 export interface Plan {
   cycle: string;
@@ -405,7 +456,7 @@ export function planFor(st: DemandState, grain: Grain, cycle?: string): Plan | n
     for (const [period, mid, lo, hi] of s.ahead) {
       const o = st.overrides.get(ovKey(c, grain, s.key, period));
       const final = o ? o.qty : mid;
-      lines.push({ key: s.key, ...splitKey(s.key), period, method: s.method, stat: mid, lo, hi, final, ...moved(mid, lo, hi, final), ...(o ? { override: { by: o.by, reason: o.reason, team: o.team } } : {}) });
+      lines.push({ key: s.key, ...splitKey(s.key), period, method: s.method, stat: mid, lo, hi, final, ...moved(mid, lo, hi, final), ...(o ? { override: { by: o.by, reason: o.reason, team: o.team, ...(o.sourceClient ? { sourceClient: o.sourceClient } : {}) } } : {}) });
     }
   return { cycle: c, grain, asOf: run.asOf, runId: run.runId, status: 'draft', simulated: run.simulated, lines };
 }
@@ -420,6 +471,64 @@ export function overrideErrors(o: { qty: number; reason: string; team: string })
   if (!OVERRIDE_TEAMS.includes(o.team as OverrideTeam)) e.push('Say which team the figure comes from.');
   return e;
 }
+// ---------- client forecast proposals (#733) ----------
+/** A client's comment on its own forecast: the series must be that client's, so a proposal can never name another client's series. */
+export function proposalErrors(p: { cycle?: string; grain?: string; key?: string; period?: string; qty?: number; comment?: string; client?: string }): string[] {
+  const e: string[] = [];
+  if (!text(p.cycle, 20) || !okGrain(p.grain) || !text(p.period, 20)) e.push('Say which plan and period the comment is on.');
+  if (!text(p.client, 120)) e.push('Say which client the comment comes from.');
+  if (!p.key || splitKey(p.key).customer !== p.client?.trim()) e.push('The series is not this client’s own.');
+  if (!(typeof p.qty === 'number' && Number.isFinite(p.qty) && p.qty >= 0 && p.qty <= 1e9)) e.push('The proposed figure must be zero or more.');
+  if (!text(p.comment, 400)) e.push('The client’s comment is required.');
+  return e;
+}
+/** Proposals waiting on a planner, oldest first, optionally for one cycle and grain. */
+export const pendingProposals = (st: DemandState, cycle?: string, grain?: Grain): ClientProposal[] =>
+  [...st.proposals.values()].filter((p) => p.status === 'pending' && (!cycle || p.cycle === cycle) && (!grain || p.grain === grain)).sort((a, b) => a.at - b.at);
+/**
+ * The events that decide a proposal. Accepting also writes the override, with the client named as its source;
+ * a final plan cannot be changed, so an acceptance into one is refused (declining a stale proposal still works).
+ */
+export function decideProposal(
+  st: DemandState,
+  proposalId: string,
+  decision: 'accepted' | 'declined',
+  note: string,
+): { ok: true; events: { event: Extract<DemandEvent, { type: 'DEMAND_OVERRIDE_SET' | 'DEMAND_CLIENT_PROPOSAL_DECIDED' }>; key: string }[] } | { ok: false; reason: string } {
+  const p = st.proposals.get(proposalId);
+  if (!p) return { ok: false, reason: 'That proposal is not on record.' };
+  if (p.status !== 'pending') return { ok: false, reason: `That proposal was already ${p.status}.` };
+  const decided = { event: { type: 'DEMAND_CLIENT_PROPOSAL_DECIDED' as const, proposalId, decision, note: note.trim().slice(0, 400) }, key: `cpd:${proposalId}` };
+  if (decision === 'declined') return { ok: true, events: [decided] };
+  if (st.finals.get(`${p.cycle}|${p.grain}`)?.complete) return { ok: false, reason: 'That plan is final; the proposal can only be declined, or taken into the next cycle.' };
+  const reason = `customer forecast: ${p.comment}`.slice(0, 400);
+  return {
+    ok: true,
+    events: [
+      { event: { type: 'DEMAND_OVERRIDE_SET' as const, cycle: p.cycle, grain: p.grain, key: p.key, period: p.period, qty: p.qty, reason, team: 'client' as const, sourceClient: p.client }, key: `ov:${p.cycle}:${p.grain}:${p.key}:${p.period}:${proposalId}` },
+      decided,
+    ],
+  };
+}
+/** One client's consensus lines with their ranges: the client-safe view for a portal. No other client's lines, no costs. */
+export interface ClientForecastLine {
+  key: string;
+  sku: string;
+  site: string;
+  period: string;
+  final: number;
+  finalLo: number;
+  finalHi: number;
+  status: Plan['status'];
+}
+export function clientForecastLines(st: DemandState, grain: Grain, client: string, cycle?: string): ClientForecastLine[] {
+  const plan = planFor(st, grain, cycle);
+  if (!plan) return [];
+  return plan.lines
+    .filter((l) => l.customer === client)
+    .map((l) => ({ key: l.key, sku: l.sku, site: l.site, period: l.period, final: l.final, finalLo: l.finalLo, finalHi: l.finalHi, status: plan.status }));
+}
+
 /** The events that finalise a draft plan, 400 lines to an event. Null when it is already final. */
 export function finaliseEvents(plan: Plan): { event: Extract<DemandEvent, { type: 'DEMAND_PLAN_FINALISED' }>; key: string }[] | null {
   if (plan.status === 'final') return null;

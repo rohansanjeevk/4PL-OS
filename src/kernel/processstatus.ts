@@ -14,8 +14,25 @@ import { projectRecoveries, isOpen, chaseDue } from './recovery';
 import { projectPay } from './payables';
 import { projectDemand } from './demand';
 import { projectSupplyPlan } from './supplyplan';
+import { horizonFigures, projectLongPlan } from './longplan';
 import { projectReplan } from './replan';
 import { projectTdabc } from './costserve';
+import { adoptedPolicies, projectStockPolicy } from './stockpolicy';
+import { projectBudget } from './budget';
+import { projectIbpCycles } from './ibpcycle';
+import { bridge as soeBridge, plannedWeeks, projectSoe } from './soe';
+import { clientLifeViews, projectClientLife } from './clientlife';
+import { contractRegister, projectContractLife } from './contractlife';
+import { projectRisk, registerFlags } from './risk';
+import { projectCapa } from './capa';
+import { categoryRows, projectCategoryRisk, sourcingCalendar, tenderSavings } from './category';
+import { spendLines } from './spend';
+import { projectDecarbon, TEAM_SCOPE } from './decarbon';
+import { MASTER_DOMAINS, projectMasterGovernance } from './masterdata';
+import { CLIENTS } from './ref';
+import type { CardState } from './audit';
+import type { RfqState } from './rfq';
+import type { ContractState } from './clientcontract';
 import { PROCESSES, type ProcessDef } from './processes';
 
 /** What the hub reads: the kernel's projections, passed in so a test can build them without the kernel. */
@@ -32,6 +49,11 @@ export interface ProcessFacts {
   claims: readonly ClaimState[];
   /** rate cards on file */
   rateCards: number;
+  /** the rate cards themselves, lane tenders and client contracts, for the modules that read them (#796); absent
+   *  means none on file */
+  cards?: Map<string, CardState>;
+  rfqs?: Map<string, RfqState>;
+  clientContracts?: Map<string, ContractState>;
 }
 
 /** One stage's figures. `count` is what sits in the stage now, with its unit; a cycle stage says whether it is done. */
@@ -68,6 +90,7 @@ export interface ProcessStatus {
 }
 
 const DAY = 86_400_000;
+const simTag = (sim: boolean) => (sim ? ' (simulated)' : '');
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 type Figures = (x: ProcessFacts) => Record<string, StageFigures>;
@@ -156,6 +179,27 @@ export const FIGURES: Record<string, Figures> = {
         const proposed = commits.filter((c) => c.reply === 'proposed').length;
         return { done: commits.length > 0 || chosen > 0, count: commits.length, unit: `supplier replies${sp.simulated ? ' (simulated)' : ''}`, waiting: proposed };
       })(),
+      inventory: (() => {
+        // stock targets (#714): adopted policies feed the supply plan; a proposal waits on an admin's decision
+        const sp = projectStockPolicy(x.events);
+        const adopted = adoptedPolicies(sp).size;
+        const waiting = [...sp.proposals.values()].filter((p) => !sp.decisions.has(p.id)).length;
+        return { done: adopted > 0, count: adopted, unit: `targets adopted${simTag(sp.simulated)}`, waiting };
+      })(),
+      signoff: (() => {
+        // the monthly cycle (#715): cycles from this one on, signed off by their named approver; a decision not yet signed waits
+        const cs = [...projectIbpCycles(x.events).values()].filter((c) => !cycle || c.month >= cycle);
+        const signed = cs.filter((c) => !!c.decision?.signedAt).length;
+        return { done: signed > 0, count: signed, unit: `cycles signed off${simTag(cs.some((c) => c.simulated))}`, waiting: cs.filter((c) => c.decision && !c.decision.signedAt).length };
+      })(),
+      money: (() => {
+        if (!cycle) return {};
+        // plan in money (#716): months from the cycle on that have a freight budget to set the plan against
+        const months = new Set([...projectBudget(x.events).values()].filter((l) => l.month >= cycle && (l.scope === 'book' || l.scope === 'client')).map((l) => l.month));
+        return { done: months.size > 0, count: months.size, unit: 'plan months with a freight budget' };
+      })(),
+      // the long horizon (#718): a signed plan version; versions newer than the signed one wait on their approver
+      horizon: horizonFigures(projectLongPlan(x.events)),
     };
   },
   replan: (x) => {
@@ -174,6 +218,109 @@ export const FIGURES: Record<string, Figures> = {
     return {
       measure: { done: delivered > 0, count: delivered, unit: 'delivered shipments measured' },
       rates: { done: t.setByAdmin, note: t.setByAdmin ? 'set by an admin, with sources' : 'still stated assumptions', waiting: t.setByAdmin ? 0 : 1 },
+    };
+  },
+  soe: (x) => {
+    const st = projectSoe(x.events);
+    const week = plannedWeeks(st)[0];
+    const gaps = week ? (soeBridge(st, week)?.gaps ?? []) : [];
+    const answered = new Set([...st.actions.values()].filter((a) => a.week === week && a.gapKey).map((a) => a.gapKey));
+    const open = [...st.actions.values()].filter((a) => a.status === 'open');
+    return {
+      compare: { done: !!week, count: st.plans.size, unit: `weeks planned${simTag(st.simulated)}`, note: week ? `latest: week of ${week}` : undefined },
+      gaps: week ? { count: gaps.length, unit: 'gaps past threshold, latest week', waiting: gaps.filter((g) => !answered.has(g.id)).length } : {},
+      actions: { count: open.length, unit: 'actions open', overdue: open.filter((a) => a.dueAt < x.now).length },
+      carry: { count: st.decisions.size, unit: 'decisions logged' },
+    };
+  },
+  'client-lifecycle': (x) => {
+    const views = clientLifeViews({ clientIds: CLIENTS.map((c) => c.id), state: projectClientLife(x.events as KernelEvent[]), contracts: x.clientContracts ?? new Map(), now: x.now });
+    const at = (...stages: string[]) => views.filter((v) => stages.includes(v.stage) && v.stageSource !== 'not started');
+    const sim = simTag(views.some((v) => v.simulated));
+    const run = at('run', 'hypercare', 'renewal');
+    const renew = at('renewal', 'exit');
+    return {
+      design: { count: at('design', 'proposal', 'contract').length, unit: `clients in design to contract${sim}` },
+      implement: { count: at('implementation', 'hypercare').length, unit: `clients implementing or in hypercare${sim}` },
+      run: {
+        count: at('run').length,
+        unit: `clients in run${sim}`,
+        overdue: run.reduce((n, v) => n + v.due.filter((d) => d.overdueDays > 0).length, 0),
+        waiting: views.reduce((n, v) => n + v.changes.filter((c) => c.status === 'proposed').length, 0),
+      },
+      renew: { count: renew.length, unit: 'clients renewing or exiting', overdue: views.filter((v) => v.renewal && (v.renewal.state === 'notice passed' || v.renewal.state === 'ended') && v.stage !== 'exit').length },
+    };
+  },
+  contracts: (x) => {
+    const register = contractRegister({ clientContracts: x.clientContracts ?? new Map(), rateCards: [...(x.cards?.values() ?? [])], state: projectContractLife(x.events as KernelEvent[]), now: x.now });
+    const obligations = register.flatMap((r) => r.obligations).filter((o) => o.state !== 'done');
+    const notice = register.filter((r) => r.renewal && r.renewal.state !== 'ok');
+    return {
+      register: { count: register.length, unit: 'contracts on the register' },
+      obligations: { count: obligations.length, unit: 'obligations open', overdue: obligations.filter((o) => o.state === 'overdue').length },
+      missed: { note: 'flags read from the audit detectors on the screen' },
+      renew: { count: notice.length, unit: 'notice due, passed or ended', overdue: notice.filter((r) => r.renewal!.state === 'notice passed').length },
+    };
+  },
+  risk: (x) => {
+    const st = projectRisk(x.events as KernelEvent[]);
+    const flags = registerFlags(st, x.now);
+    const open = st.entries.filter((r) => r.status !== 'closed');
+    const sim = simTag(open.some((r) => r.simulated));
+    return {
+      register: { count: open.length, unit: `risks open${sim}`, note: `${flags.byBand.extreme + flags.byBand.high} high or extreme` },
+      playbook: { count: st.playbooks.length, unit: 'playbooks', waiting: flags.uncovered.length, note: flags.uncovered.length ? `${plural(flags.uncovered.length, 'high risk')} without one` : undefined },
+      stress: { note: 'run on the screen, with its assumptions' },
+      review: { count: open.filter((r) => r.reviewAt != null).length, unit: 'with a review date', overdue: flags.overdueReviews.length },
+    };
+  },
+  quality: (x) => {
+    const cases = [...projectCapa(x.events).values()];
+    const sim = simTag(cases.some((c) => c.simulated));
+    const actions = cases.flatMap((c) => c.actions);
+    const open = actions.filter((a) => a.closedAt == null);
+    const toCheck = cases.filter((c) => !c.review && c.actions.length > 0 && c.actions.every((a) => a.closedAt != null));
+    return {
+      raise: { count: cases.length, unit: `quality cases${sim}` },
+      cause: { count: cases.filter((c) => c.whys.length > 0).length, unit: 'with a root cause', waiting: cases.filter((c) => !c.whys.length).length },
+      act: { count: open.length, unit: 'actions open', overdue: open.filter((a) => a.dueAt < x.now).length },
+      check: { count: cases.filter((c) => !!c.review).length, unit: 'effectiveness checks', waiting: toCheck.length },
+    };
+  },
+  spend: (x) => {
+    const ships = new Map(x.shipments.map((s) => [s.id, s]));
+    const lines = spendLines(x.invoices as InvoiceState[], ships);
+    const overrides = projectCategoryRisk(x.events as KernelEvent[]);
+    const rows = categoryRows(lines, ships, overrides);
+    const cards = x.cards ?? new Map<string, CardState>();
+    const rfqs = [...(x.rfqs?.values() ?? [])];
+    const cal = sourcingCalendar(cards.values(), rfqs, lines, x.now);
+    const due = cal.filter((c) => c.status === 'overdue' || c.status === 'no-contract');
+    return {
+      spend: { count: rows.length, unit: 'categories with approved spend' },
+      position: { count: overrides.size, unit: 'risks set by a person', note: rows.length ? 'the rest derived from concentration' : undefined },
+      source: { count: due.length, unit: 'lanes to tender now', overdue: cal.filter((c) => c.status === 'overdue').length },
+      savings: { count: tenderSavings(rfqs, cards, lines).length, unit: 'awarded lane shares tracked' },
+    };
+  },
+  decarbonisation: (x) => {
+    const st = projectDecarbon(x.events as KernelEvent[]);
+    const team = st.targets.get(TEAM_SCOPE);
+    const chosen = [...st.chosen.values()].reduce((n, s) => n + s.size, 0);
+    return {
+      target: { done: st.targets.size > 0, count: st.targets.size, unit: 'targets recorded', note: team ? `team: cut ${team.cutPct}% by ${team.targetYear}` : 'no team target recorded yet' },
+      levers: { done: chosen > 0, count: chosen, unit: 'levers chosen' },
+      progress: { note: team ? 'read on the screen, measured and estimated apart' : undefined },
+    };
+  },
+  'master-data': (x) => {
+    const g = projectMasterGovernance(x.events as KernelEvent[]);
+    const waiting = g.proposals.filter((p) => p.status === 'proposed').length;
+    return {
+      own: { count: g.owners.size, unit: `of ${MASTER_DOMAINS.length} domains owned`, note: g.owners.size < MASTER_DOMAINS.length ? `${MASTER_DOMAINS.length - g.owners.size} without an owner` : undefined },
+      validate: { count: g.directWrites.length, unit: 'direct writes to review' },
+      approve: { count: waiting, unit: 'proposals waiting', waiting },
+      merge: { count: g.merges.length, unit: 'duplicates merged' },
     };
   },
 };

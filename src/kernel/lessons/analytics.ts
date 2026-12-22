@@ -142,7 +142,7 @@ export const ANALYTICS_PLANNING: Track = {
     {
       id: 'an-demand',
       title: 'Plan demand and agree it',
-      why: 'Integrated business planning starts with how much customers will buy. The OS forecasts each SKU for each customer and site from its own sales, picks the method that would have done best on the most recent months, and shows a range, not one number. Sales and marketing then change what they know better, with a reason, and the team finalises one plan. Later the OS checks whether those changes helped.',
+      why: 'Integrated business planning starts with how much customers will buy. The OS forecasts each SKU for each customer and site from its own sales, picks the method that would have done best on the most recent months, and shows a range, not one number. Sales and marketing then change what they know better, with a reason; a client comments on its own forecast and a planner accepts or declines the proposal; and the team finalises one plan. Later the OS checks whether those changes helped.',
       minutes: 5,
       steps: [
         openScreen('analytics'),
@@ -169,6 +169,14 @@ export const ANALYTICS_PLANNING: Track = {
           show: { route: 'analytics', click: ['Demand planning'] },
           check: (c) => did(c, 'DEMAND_OVERRIDE_SET', (e) => e.qty != null),
           done: 'The plan now shows your figure, your reason and your name beside the statistical one.',
+        },
+        {
+          id: 'proposal',
+          do: 'Decide a client’s forecast proposal.',
+          hint: 'In “Client forecast proposals”, record a client’s comment on its own forecast with the figure it proposes, then press “Accept”. The comment alone changes nothing; accepting makes it a change with the client named as its source. Declining leaves the plan as it was.',
+          show: { route: 'analytics', click: ['Demand planning'], target: 'Client forecast proposals' },
+          check: (c) => did(c, 'DEMAND_CLIENT_PROPOSAL_DECIDED', (e) => e.decision === 'accepted'),
+          done: 'The plan now carries the client’s figure, with the client named beside it.',
         },
         {
           id: 'final',
@@ -243,6 +251,46 @@ export const ANALYTICS_PLANNING: Track = {
         ),
       ],
       wrap: 'Close the biggest gaps first, and ask suppliers early: a confirmation is worth more than a forecast, and a proposal is better heard in January than in March.',
+    },
+    {
+      id: 'an-plan-money',
+      title: 'Put the plan in money and against budget',
+      why: 'An agreed plan in units does not yet say what the business will earn. The plan in money prices the consensus demand, the supply plan and the gap options you chose: revenue, freight and activity cost from each client\u2019s rates, the cost of the chosen options and of holding target stock, and the margin left. It then sets the plan\u2019s freight against the budget and splits the gap into volume (more or fewer shipments), mix (more of the dearer clients) and rate (dearer per shipment). Every figure is an estimate with its range, and it stays internal: margin never reaches a client.',
+      minutes: 5,
+      steps: [
+        openScreen('analytics'),
+        {
+          id: 'budget',
+          do: 'Give the plan a freight budget to be measured against.',
+          hint: 'The plan in money starts from the demand plan: if Demand planning is empty, add practice sales history there first. Then open \u201cPlan in money\u201d and press \u201cAdd a practice budget\u201d, or set budget lines with shipments in \u201cFreight budget\u201d. Setting a budget needs admin access; in the practice workspace you have it.',
+          show: { route: 'analytics', click: ['Plan in money'], target: 'sel:[aria-label="Plan in money"]' },
+          check: (c) => did(c, 'FREIGHT_BUDGET_SET'),
+          done: 'Each month now shows the plan\u2019s freight against its budget, split into volume, mix and rate.',
+        },
+        question(
+          'split',
+          'The plan\u2019s freight is \u20b912 lakh over budget: volume +\u20b915 lakh, mix \u2212\u20b91 lakh, rate \u2212\u20b92 lakh. What drives it?',
+          'Volume, mix and rate add up exactly to the total. Here the plan moves more shipments than the budget assumed; the mix and the rate per shipment are slightly better than budget.',
+          'More shipments than budgeted; mix and rate are a little better than budget',
+          ['Carriers have put their rates up', 'The budget was entered wrongly', 'Dearer clients are growing fastest'],
+          { show: { route: 'analytics', click: ['Plan in money'], target: 'Against the freight budget' } },
+        ),
+        question(
+          'measured',
+          'Beside a month, the plan shows \u20b940 lakh of freight (est.) and last year\u2019s actual \u20b936 lakh. Can the two be added to give a two-year total?',
+          'The plan is an estimate from rates and assumptions; last year\u2019s actual is measured from approved invoices. They are shown side by side and never added together.',
+          'No: one is an estimate and the other measured, so they stay apart',
+          ['Yes, both are in rupees', 'Only once the month is over', 'Yes, if the ranges overlap'],
+        ),
+        question(
+          'client',
+          'A client asks for the plan in money for their account. What can you share?',
+          'Revenue, cost and margin are internal. The client can see their volumes and service, never your margin or your carrier cost.',
+          'Their volumes and service, not revenue, cost or margin',
+          ['The whole screen, as it is their plan', 'Revenue and cost but not margin', 'Margin only, as a percentage'],
+        ),
+      ],
+      wrap: 'Read the variance by its drivers before reacting: a volume gap is a sales question, a mix gap a portfolio question and a rate gap a procurement question.',
     },
     {
       id: 'an-decarbon-target',
