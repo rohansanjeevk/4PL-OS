@@ -5,6 +5,25 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## Paying and posting an approved payment run (#562)
 
 Once an admin approves a payment run in Payables & cash, they can post it to accounting, make the payout instruction and record the bank's reference, each as an event. The instruction is an ISO 20022 credit transfer file (pain.001), paying each carrier the net of TDS. A carrier without bank details stops it, since details are never made up. In the sandbox the accounting system and the bank are simulated, and the file says it is practice data. Posting straight to a real accounting system or bank API needs a server connection, which comes later. Needs migration `20261222010000_payout_admin_rule.sql`.
+## Paths: views by job (#729)
+
+- One list of paths in the kernel (`kernel/paths.ts`): Operations, Planning, Finance, Commercial and client
+  management, Sustainability, Risk and quality, Administration, Executive and Everything. Each names its apps in
+  order, the tabs it keeps in front, what its home counts, its Academy tracks and its process pages.
+- The left rail shows only the path's apps, with Home first. Audit, Orders, Analytics, Network and Client updates
+  keep the path's tabs in front and the rest behind "More"; the open tab always stays in front.
+- Each path's home (`#home`, g h): what needs the person now, read with the same filters as the badges and tabs it
+  opens, the screens in the path, the Academy tracks and process links. Sandbox counts say they are simulated.
+- Choosing: tick several paths and switch in one click from the top bar (`PATHS_CHOSEN`). An admin sets the default
+  per "Start here" role or per person (`PATH_DEFAULT_SET`, admin only). Order: own choice, the default for the
+  person, for their role, the path matching the role picked under "Start here", then Everything.
+- Nothing becomes unreachable: the command palette now lists every screen and every path, g-key shortcuts still
+  work, Everything is one pick away, and tours and lessons show every app while they are open.
+- Shipper teams (#494) get paths without Client updates, client billing, cost to serve, quotes or Commercial.
+- Learning: a Home app tour (including choosing a path) and an Academy track, "Find your way".
+- Tests: `tests/logic/pathstest.ts` (every screen and tab is in some path, every path's links resolve, the order of
+  defaults); `tests/browser/paths.spec.ts` (Finance, switch to Operations, an admin default for a role).
+
 ## Weather forecasts from Open-Meteo (#425, 2026-12-20, code)
 
 The scheduled worker fetches rain forecasts from Open-Meteo every 3 hours for each team's sites, ports and road legs in flight (one point per 0.2 degree cell, at most 250 a fetch and 2,000 a day for all teams together) and turns days of heavy rain into weather warnings: 64.5, 115.6 and 204.5 mm a day give yellow, orange and red, thresholds an admin can change. They are marked as forecasts, not official warnings, and credited "Weather data by Open-Meteo.com" with a link on the Radar, the lanes and the stress test. A later forecast updates the same warning and withdraws it if the rain drops below the threshold. An admin can switch the source off or record commercial use, which stops it: the free plan is for non-commercial use only. A limit answer or the cap stops the pass with a note, never the run. New admin-only events `WEATHER_FEED_SET` and `WEATHER_FEED_RUN`, with a migration. Needs the migration applied and a worker redeploy.
