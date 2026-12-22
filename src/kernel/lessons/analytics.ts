@@ -335,7 +335,7 @@ export const ANALYTICS_PLANNING: Track = {
         {
           id: 'choose-lever',
           do: 'Choose one lever on the cost curve.',
-          hint: 'On the “Emissions” tab, in “Decarbonisation programme”, tick a lever in the table. Choosing records a plan and spends nothing; the work itself still needs its ordinary approvals.',
+          hint: 'On the “Emissions” tab, in “Decarbonisation programme”, pick blocks on the curve to try levers against the pathway, then press “Record these levers”, or tick one in the table. Recording a plan spends nothing; the work itself still needs its ordinary approvals.',
           show: { route: 'analytics', click: ['Emissions'], target: 'Levers on the cost curve' },
           check: (c) => did(c, 'DECARBON_LEVER_SET', (e) => e.chosen === true),
           done: 'The chosen tonnes and the gap still to find are updated.',

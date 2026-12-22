@@ -35,6 +35,28 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #1037 (artifact session): battery passport preparation file, sandbox only (`kernel/passport.ts`, `ui/Passport.tsx`),
+  built from the item custody record. No new event type, seam or `KernelApi` member. `#passport=<shipment id>.<line>` is a
+  new address the shell reads (`kernel/passportlink.ts`), and the search box reads `4PLDPP/<shipment id>/<line>`. The data
+  point list follows version 3.2 (19 October 2026) of the Commission's document: check it against the 18 December edition.
+- #1076 (artifact session): `kernel/moneyflow.ts` splits carrier invoices and recovery cases into cells that add up to
+  the figures on the screens. A new line status in `audit.ts` or case status in `recovery.ts` needs a node there.
+  `ui/FlowChart.tsx` draws any such flow. No event, seam or `KernelApi` change.
+- #1074 (artifact session): the Tower opens on `ui/ArrivalsRiver.tsx` (its own file, geometry in `ui/viz/riverLayout.ts`).
+  `courseOf` and `riskReasons` in `kernel/arrivalsriver.ts` are the one definition of late, at risk and on time for a
+  shipment in transit; the control room reads them. "Deliveries due" on the Tower goes by the due date. `useArrivalLater`
+  works out the arrival ranges in slices after the first paint, up to 1,500 deliveries. No event, seam or `KernelApi` change.
+- #1080 (artifact session): `frontier()` points may carry `runs` (late deliveries and cost of lateness in each future),
+  used by `kernel/planpaths.ts`; `kernel/triagefield.ts` places open exceptions. `TradeOff` in `Ops.tsx` moved to
+  `ui/OpsPaths.tsx` and keeps its `Trade-off` label. No event, seam or `KernelApi` change.
+- #1078 (artifact session): `legTime` also returns `spans` (drive, stop, rest and wait in order), kept on a trip plan's
+  `StopParts.spans` (optional); re-planning proposals do not store them. `closedSpans` in `roadtime.ts` gives the hours
+  no-entry windows hold between two moments. `ui/BidCompare.tsx` takes plain rows (`kernel/bidcompare.ts`), so another
+  screen comparing carriers can use it. Practice bids now have `transitDays`. No new event and no `KernelApi` change.
+- #1079 (artifact session): `decarbon.ts` `Programme` gains `paceTonnesPerYear`, and `estimatedGapTonnes` now comes from
+  `planOutlook` (levers applied as a share of the 90-day pace, so a short history is compared like for like). New pure
+  modules `emissionflow.ts` and `odmatrix.ts`. No new event, seam or `KernelApi` member. The matrix does not yet select a
+  lane on the lanes map: `LaneMap` takes no selection from outside and was being changed under another issue.
 - **`rowOpen` in `src/ui/bits.tsx` (#1068, code session):** a table row that opens something uses `<tr {...rowOpen(() => …)}>`
   instead of `onClick`, so it also works with Enter and Space. No event, seam or `KernelApi` change.
 - #1035 (artifact session): **electronic trade documents** in `kernel/etrade.ts`, sandbox only. New events `BL_ISSUED { bill }`, `BL_TRANSFERRED { billId, from, to }`, `BL_SURRENDERED { billId, from, to }` and `BL_TO_PAPER { billId, from, reason }`, written with `k.record(e, 'etrade', billKey(bill, e))`; contributors may write them. `projectBills` gives one bill per shipment and counts a step only when `from` holds the bill at that moment (`refuseStep`); a step that does not count is kept in `refused`. `STANDARDS` holds the version, sources, date read and what was not verified: update it with any field name. The count is defined in `OTHER_DEFINITIONS.billSurrender`. New Audit tab `bills`. No seam, `KernelApi` or migration change.
@@ -660,6 +682,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797966293-6e76` | `59d3c02f` | 2026-12-23 | The Tower's arrivals river (#1074), exceptions triage field and recovery paths (#1080), money flow (#1076), tender comparison and trucks on one clock (#1078), emissions flows and origin to destination matrix (#1079), battery passport preparation file (#1037); everything merged since `1797964538-cc65`. 204 files. |
 | `1797964538-cc65` | `69f0fd01` | 2026-12-23 | Shipment journey (#1075), electronic trade documents (#1035), ML bench rates and carrier outlook (#941), motion and counting figures (#1073, first part), suppliers in the risk cascade and control room coastlines (#1033), phone fixes (#1025), client forecast in the portal (#1043), robot message replay (#281), a lighter first screen with a budget (#1044); everything merged since `1797958786-02eb`. 198 files. |
 | `1797958786-02eb` | `b6433a88` | 2026-12-22 | ML bench (#936 to #939), every screen opens the same way (#955 to #1014), practice slices for road tracking, WhatsApp intake, marketplace trust and awards, GST drafts and EDI invoices (#864, #967, #889, #882, #885, #984), pickup photos (#866), supplier replies by link (#760); everything merged since `1797946297-b6a3`. 187 files. |
 | `1797946297-b6a3` | `b26cfbaf` | 2026-12-22 | Live flows on the maps (#833); futures fan, risk cascade and supply gap surface (#834); process flows, executive pulse and control room (#835); one design system (#826); live network map (#846, #847, #849); view groups (#891); Evolution without Claude (#842); plus everything merged since `1797932363-6d1b`. 178 files. |
@@ -752,6 +775,14 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next. New lines arrive from
 `docs/status.d/` (`section: session-log`).
 
+- Muse added a direct asserting test for the uncovered stable exports of `src/kernel/sharedloads.ts`, `src/kernel/clientlife.ts` and `src/kernel/contract.ts` (`tests/logic/sharedloadsclientlifecontracttest.ts`, #1154), sample inputs only, client-safe views and packs asserted with no money figure; no behaviour change.
+- **2026-12-22 · Muse** – #1132/#1137 supplierlinks backend test: parsed absent-field assertions instead of text search for 999/4321, plus note files, no behaviour change.
+- Muse added a direct asserting test for the uncovered stable exports of `src/kernel/landedcompare.ts`, `src/kernel/radar.ts` and `src/kernel/stress.ts` (`tests/logic/landedcompareradarstresstest.ts`, #1152), sample and simulated inputs only; no behaviour change.
+- Muse added a direct asserting test for the uncovered stable exports of `src/kernel/tracking/practice.ts` and `src/kernel/edi/practice.ts` (`tests/logic/practicetrackingeditest.ts`, #1151), simulated inputs only with no live network; no behaviour change.
+- Muse added a direct asserting test for the uncovered stable exports of `src/kernel/learndisruption.ts`, `src/kernel/roads.ts` and `src/kernel/openmeteo.ts` (`tests/logic/learndisruptionroadsopenmeteotest.ts`, #1144), sample and simulated inputs only with no live network; no behaviour change.
+- Muse added a direct asserting test for the uncovered stable exports of `src/kernel/demand.ts` and `src/kernel/longplan.ts` (`tests/logic/demandlongplanexportstest.ts`, 44 assertions, #1125); no behaviour change.
+- Muse added a direct asserting test for the uncovered stable exports of `src/kernel/prospect.ts`, `src/kernel/factors.ts` and `src/kernel/worldnews.ts` (`tests/logic/prospectfactorsworldnewsexportstest.ts`, #1140); test and note files only, no behaviour change.
+- Muse added a direct asserting test for the uncovered stable exports of `src/kernel/parcel.ts` and `src/kernel/lanes.ts` (`tests/logic/parcellaneexportstest.ts`, #1128); no behaviour change.
 - Muse added a direct asserting test for the uncovered stable exports of `src/kernel/recovery.ts` and `src/kernel/gst.ts` (`tests/logic/recoverygstexportstest.ts`, #1127); no behaviour change.
 - Muse added a direct asserting test for the uncovered stable exports of `src/kernel/sheets.ts` and `src/kernel/acctexport.ts` (`tests/logic/sheetacctexportstest.ts`, #1126), including that a client-audience workbook contains no revenue, cost, margin or other internal column or value; no behaviour change.
 - Muse added a direct asserting test for the uncovered stable exports of `src/kernel/orders.ts`, `src/kernel/meaning.ts` and `src/kernel/sensors.ts` (`tests/logic/ordersmeaningsensorexportstest.ts`, #1142); no behaviour change.

@@ -5,11 +5,14 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, LOC } from '@/kernel/ref';
-import { lanesFor } from '@/kernel/lanes';
+import { laneById, lanesFor } from '@/kernel/lanes';
+import { PRACTICE_PLANTS, practiceShipperPlanning } from '@/kernel/practiceshipper';
+import { practiceTrips } from '@/kernel/practicetrips';
 import { runTask } from '@/kernel/workers';
 import { DEFAULT_TRIP_SETTINGS, type Trip, type TripPlan } from '@/kernel/trips';
 import type { OrderState } from '@/kernel/orders';
 import { Btn, cx, Intro, PageHead } from './bits';
+import { TripTimeline } from './TripTimeline';
 import { abs } from './format';
 import { DEFAULT_ROAD_TIMING, noEntryErrors, partsText, roadTimeSettings, sampleNoEntry, SIZE_LABEL, timingErrors, timingNote, type NoEntry, type RoadTiming, type TruckSize } from '@/kernel/roadtime';
 import { CLASS_NAMES } from '@/kernel/roads';
@@ -45,12 +48,11 @@ function print(el: HTMLElement | null) {
   }
 }
 
-function TripCard({ t, n, plan, orders, clientId, onApproved }: { t: Trip; n: number; plan: TripPlan; orders: Map<string, OrderState>; clientId: string; onApproved: (loadId: string) => void }) {
+function TripCard({ t, n, plan, orders, clientId, onApproved, showMap, setShowMap }: { showMap: boolean; setShowMap: (v: boolean) => void; t: Trip; n: number; plan: TripPlan; orders: Map<string, OrderState>; clientId: string; onApproved: (loadId: string) => void }) {
   const k = useKernel();
   const [busy, setBusy] = useState('');
   const [done, setDone] = useState('');
   const [el, setEl] = useState<HTMLElement | null>(null);
-  const [showMap, setShowMap] = useState(false);
   const last = t.stops[t.stops.length - 1].destination;
   const lane = roadLane(plan.origin, last, clientId);
   const orderIds = t.stops.flatMap((s) => s.orderIds);
@@ -71,7 +73,7 @@ function TripCard({ t, n, plan, orders, clientId, onApproved }: { t: Trip; n: nu
     setBusy('');
   };
   return (
-    <div ref={setEl} className="mt-2 rounded-[5px] border border-line" data-testid="trip">
+    <div ref={setEl} id={`trip-card-${n}`} tabIndex={-1} className="mt-3 scroll-mt-3 rounded-card border border-line" data-testid="trip">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line2 px-3 py-1.5">
         <span className="font-semibold">Trip {n}</span>
         <span>{t.truck.type}</span>
@@ -82,7 +84,7 @@ function TripCard({ t, n, plan, orders, clientId, onApproved }: { t: Trip; n: nu
         {t.parts && <span className="text-muted">{partsText(t.parts)}</span>}
         {t.lateStops > 0 && <span className="text-red">{t.lateStops} late stop{t.lateStops === 1 ? '' : 's'}</span>}
         <span className="ml-auto flex gap-2 print:hidden">
-          <Btn kind="line" onClick={() => setShowMap((v) => !v)}>
+          <Btn kind="line" onClick={() => setShowMap(!showMap)}>
             {showMap ? 'Hide the map' : 'Show on a map'}
           </Btn>
           <Btn kind="line" onClick={() => print(el)}>
@@ -173,10 +175,46 @@ export function TripsView() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [approved, setApproved] = useState<string[]>([]);
+  // the trips whose map is open: a card's own button, or a truck or stop picked on the timeline
+  const [maps, setMaps] = useState<ReadonlySet<number>>(new Set());
+  const showMap = (i: number, v: boolean) => setMaps((m) => new Set(v ? [...m, i] : [...m].filter((x) => x !== i)));
+  const openTrip = (i: number) => {
+    showMap(i, true);
+    const card = document.getElementById(`trip-card-${i + 1}`);
+    card?.focus({ preventScroll: true });
+    card?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  };
+  // a day of made-up orders with several drops, for practice (#1153): nothing is added until it is asked for
+  const practise = async () => {
+    const t = Date.now();
+    const shipper = practiceShipperPlanning({ canSimulate: k.canSimulate, kind: k.teamKind });
+    const p = practiceTrips(k.canSimulate, t, shipper ? PRACTICE_PLANTS[0].id : 'AUR', shipper ? `PO-${shipper.refPrefix}` : undefined);
+    if (!p) return;
+    setBusy(true);
+    setErr('');
+    try {
+      const locations = p.locations.filter((l) => !LOC[l.id]);
+      const lanes = p.lanes.filter((l) => !laneById(l.id));
+      if (locations.length || lanes.length) await k.importReference({ locations, lanes }, 'Practice stores and lanes (made up)');
+      if (!road.windows.some((w) => w.id === p.noEntry.id)) await k.record({ type: 'NO_ENTRY_SET', window: p.noEntry }, 'roadtime', `ne:${p.noEntry.id}:${t}`);
+      const fresh = p.orders.filter((o) => !k.orders.has(o.id));
+      if (fresh.length) await k.createOrders(fresh, 'sim');
+      setSite(p.site);
+      setClient(p.orders[0].clientId);
+      setDate(dateValue(p.day));
+      setPlan(null);
+    } catch (e) {
+      setErr(String((e as Error)?.message ?? e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const canPractise = k.canWrite && k.can('REF_LOCATION_SET') && k.can('REF_LANE_SET') && k.can('NO_ENTRY_SET');
   const run = async () => {
     setBusy(true);
     setErr('');
     setApproved([]);
+    setMaps(new Set());
     try {
       const [hh, mm] = departs.split(':').map(Number);
       const departAt = dayStart(dayValue) + ((hh || 0) * 60 + (mm || 0)) * 6e4;
@@ -210,7 +248,13 @@ export function TripsView() {
             {k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: these orders are simulated.</div>}
           </>
         }
-      />
+      >
+        {k.canSimulate && (
+          <Btn kind="line" disabled={busy || !canPractise} title={canPractise ? 'Nine made-up orders from Pune for eight practice stores tomorrow, with made-up no-entry hours in Mumbai' : 'Practice stores and lanes need admin access'} onClick={() => void practise()}>
+            Add a practice delivery day
+          </Btn>
+        )}
+      </PageHead>
       <div className="px-5 pb-6 pt-1">
       {!sites.length ? (
         <p className="mt-3 text-muted">No open orders can go by road from their site. Orders on a lane with only road legs show here.</p>
@@ -283,8 +327,9 @@ export function TripsView() {
             </ul>
           )}
           {approved.length > 0 && <p className="mt-1 text-ok">Approved as loads: {approved.map((id) => k.loads.get(id)?.ref ?? 'saving…').join(', ')}. Tender them in Loads & tenders.</p>}
+          {plan.trips.length > 0 && <TripTimeline plan={plan} onOpen={openTrip} />}
           {plan.trips.map((t, i) => (
-            <TripCard key={i} t={t} n={i + 1} plan={plan} orders={k.orders} clientId={planClient} onApproved={(id) => setApproved((a) => [...a, id])} />
+            <TripCard key={i} showMap={maps.has(i)} setShowMap={(v) => showMap(i, v)} t={t} n={i + 1} plan={plan} orders={k.orders} clientId={planClient} onApproved={(id) => setApproved((a) => [...a, id])} />
           ))}
         </div>
       )}
