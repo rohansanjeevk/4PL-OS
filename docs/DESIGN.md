@@ -39,8 +39,31 @@ a repo-wide replacement conflicts with every open pull request.
 ## Shape, depth and space
 
 - `rounded-control` (6 px) for controls, `rounded-card` (8 px) for cards and menus, `rounded-label` (4 px) for chips.
-- `shadow-rest` for a control or card at rest, `shadow-float` for what floats: menus, dialogs, drawers.
+- `shadow-rest` for a control or card at rest, `shadow-lift` for a card under the pointer, `shadow-float` for what floats: menus, dialogs, drawers.
 - Space in steps of 4 px. A page's content starts 20 px from its edge (`px-5`), so headings, figures and tables line up.
+
+## Motion
+
+Motion says where something came from or what changed. It is short, it happens once, and it never holds anybody up:
+what arrives can be clicked from its first frame, and nothing plays on the way out.
+
+| Token | Tailwind | For |
+|---|---|---|
+| `--t-quick` 120 ms | `duration-quick` | hover, press, focus, a backdrop |
+| `--t-base` 180 ms | `duration-base` | a screen, menu, dialog or drawer arriving; a mark that moves |
+| `--t-slow` 320 ms | `duration-slow` | a figure counting to its new value; a chart moving to new data |
+| `--ease-enter` | `ease-enter` | what arrives: fast, then settles |
+| `--ease-move` | `ease-move` | what goes from one place to another |
+
+- `animate-fade`, `animate-rise` and `animate-pop` bring in something new. `animate-draw` draws an SVG line that has
+  `pathLength={1}` and `strokeDasharray="1"`, once.
+- Dialogs, menus and controls get theirs without a class: `role="dialog"` with `useDialog` grows from the control that
+  opened it, `role="menu"` hangs from its button, and every button answers a press.
+- `Figure` counts to a new value when the data changes, never when a screen opens. `Stat` uses it already.
+- `shadow-lift` is for a card under the pointer; it goes back to `shadow-rest`.
+- With reduced motion set, `index.css` turns every CSS animation and transition off, so an element's resting style must be
+  its finished state. Motion made in script asks `still()` (`ui/bits.tsx`) first.
+- Not the View Transitions API for changing screens: Chromium drops clicks while one runs, measured in #1073.
 
 ## Parts
 
