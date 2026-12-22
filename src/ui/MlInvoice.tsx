@@ -147,7 +147,7 @@ export function MlInvoice({ ships, ...asked }: { ships: Map<string, ShipmentStat
 
         {step === 2 && table && (
           <>
-            <p>The bench tries two ways of ranking {invoices_(table.rows.length)}: a trained model that looks at everything at once, and simply how far each bill is above its peers. It uses whichever would have pointed at more invoices where something was found.</p>
+            <p>The bench tries two ways of ranking {invoices_(table.rows.length)}: a trained model that looks at everything at once, and simply how far each bill is above its peers. It uses the model only if it would have pointed at clearly more invoices where something was found.</p>
             <Intro className="mt-2 text-muted" more={<>{mlEngine().unusualLabel}. It measures how easily each invoice is set apart from the rest, high or low, and is never told what was found. The same invoices give the same answer each time. Each is compared with earlier and later ones.</>}>
               It runs in the background on this computer and takes a moment.
             </Intro>
@@ -177,7 +177,8 @@ function verdict(c: InvoiceCheck): string {
   const v = c.change.verdict;
   if (v === 'better') return `The trained model pointed at clearly more invoices with something found than ranking by ${SIMPLE}, so the list uses the model.`;
   if (v === 'worse') return `Ranking by ${SIMPLE} pointed at clearly more invoices with something found than the trained model, so the list uses that.`;
-  return `The trained model and ranking by ${SIMPLE} did about equally well. The list uses ${c.used === 'model' ? 'the model, which found slightly more' : 'the simpler ranking'}.`;
+  if (v === 'few') return `Too few invoices to say whether the trained model beats ranking by ${SIMPLE}, so the list uses the simpler ranking.`;
+  return `The trained model and ranking by ${SIMPLE} did about equally well, so the list uses the simpler ranking.`;
 }
 
 function Result({ out: { list, check }, onCheck, onAudit }: { out: Done; onCheck: () => void; onAudit: () => void }) {

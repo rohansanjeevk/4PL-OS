@@ -1,5 +1,5 @@
 // ML bench, unusual invoices (#939): invoices are compared with their own lane, what the audit found never reaches the
-// model, the same invoices give the same answer, Math.random is put back, and the way that did best is the one used.
+// model, the same invoices give the same answer, Math.random is put back, and the model is used only when it is clearly better.
 import { ok, done } from './_ok';
 import { buildInvoices, INVOICE_INPUTS, judgeInvoices, MIN_INVOICES, standouts, whyUnusual } from '../../src/kernel/mlinvoice';
 import { fitUnusual } from '../../src/kernel/work/mliforest';
@@ -54,7 +54,7 @@ ok('reasons come biggest first and skip what does not matter', whyUnusual({ ...o
 // ---- the check and the list ----
 const j = judgeInvoices(t, a);
 ok('the top fifth is compared', j.model.n === Math.round(t.rows.length * 0.2) && j.simple.n === j.model.n);
-ok('the way that found more is used, the simple one on a tie', j.used === (j.model.found > j.simple.found ? 'model' : 'simple'));
+ok('the model is used only when it is clearly better', j.used === (j.change.verdict === 'better' ? 'model' : 'simple'));
 ok('the way used beats picking at random', j[j.used].found / j[j.used].n > t.found / t.rows.length);
 const list = standouts(t, a, 'simple');
 ok('only open invoices are listed, highest above peers first', list.length > 0 && list.every((s, i) => s.row.open && (!i || list[i - 1].row.simple >= s.row.simple)));
