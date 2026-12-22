@@ -18,6 +18,7 @@ import { guessMapping, readOrders, SHEET_KINDS } from './sheets';
 import { CLIENT, LOC } from './ref';
 import { hash } from './ids';
 import type { FamilyId } from './eventfamily';
+import type { ShipperPlanning } from './practiceshipper';
 
 export type ConnectorEntity = 'orders' | 'items';
 export const ENTITY_SHEET: Record<ConnectorEntity, SheetKind> = { orders: 'orders', items: 'products' };
@@ -33,7 +34,8 @@ export interface Connector {
   writes: string[];
   simulated: boolean;
   /** the connector's records for one entity, in its own field names; may throw (a timeout, a refusal) */
-  fetch(entity: ConnectorEntity, ctx: { now: number; attempt: number; run: number }): Promise<ExternalRecord[]>;
+  // shipper: set only by the sandbox practising as a shipper (#494); a simulated connector's records are then the practice shipper's
+  fetch(entity: ConnectorEntity, ctx: { now: number; attempt: number; run: number; shipper?: ShipperPlanning }): Promise<ExternalRecord[]>;
 }
 
 export interface Connection {
@@ -75,8 +77,8 @@ const when = (t: number, tz: string) => {
   return `${p.day}-${p.month}-${p.year} ${p.hour}:${p.minute}`;
 };
 /** The simulated ERP's open orders for a day: the same records all day, so a second sync finds them all already in. Two records do not fit, on purpose. */
-export function simErpOrders(now: number): ExternalRecord[] {
-  const orders = sampleOrders(5, day(now) * 864e5, 9000 + day(now));
+export function simErpOrders(now: number, shipper?: ShipperPlanning): ExternalRecord[] {
+  const orders = sampleOrders(5, day(now) * 864e5, 9000 + day(now), shipper);
   const out: ExternalRecord[] = [];
   for (const o of orders)
     for (const l of o.lines)
@@ -108,10 +110,10 @@ export const SIM_ERP: Connector = {
   reads: ['orders', 'items'],
   writes: ['delivery confirmations', 'freight invoices'],
   simulated: true,
-  async fetch(entity, { now, attempt, run }) {
+  async fetch(entity, { now, attempt, run, shipper }) {
     // every fourth run times out once, so the log shows a retry
     if (attempt === 1 && run % 4 === 3) throw new Error('The ERP did not answer in time.');
-    return entity === 'orders' ? simErpOrders(now) : simErpItems();
+    return entity === 'orders' ? simErpOrders(now, shipper) : simErpItems();
   },
 };
 /** The connectors this build offers: the simulated ERP where sample data is allowed. Real ones come with their server providers. */
@@ -172,12 +174,12 @@ export function readRecords(c: Connection, records: ExternalRecord[], ctx: { ord
   return { run: { ...base, taken: r.products.length, already: r.counts.unchanged, refused: refusedOf(r.errors).slice(0, MAX_REFUSED_LOGGED) }, orders: [], products: r.products };
 }
 /** Fetch with retries: up to MAX_ATTEMPTS, waiting a little longer each time. A connection that is paused is not fetched. */
-export async function fetchWithRetry(con: Connector, c: Connection, ctx: { now: number; run: number }, wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<{ records: ExternalRecord[]; attempts: number; error?: string }> {
+export async function fetchWithRetry(con: Connector, c: Connection, ctx: { now: number; run: number; shipper?: ShipperPlanning }, wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<{ records: ExternalRecord[]; attempts: number; error?: string }> {
   if (c.paused) return { records: [], attempts: 0, error: 'The connection is paused.' };
   let last = '';
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
-      return { records: await con.fetch(c.entity, { now: ctx.now, attempt, run: ctx.run }), attempts: attempt };
+      return { records: await con.fetch(c.entity, { now: ctx.now, attempt, run: ctx.run, shipper: ctx.shipper }), attempts: attempt };
     } catch (x) {
       last = (x as Error).message || 'The connector failed.';
       if (attempt < MAX_ATTEMPTS) await wait(250 * attempt);
