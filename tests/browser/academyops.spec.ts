@@ -268,6 +268,11 @@ test('road operations: orders, a trip, loading and the driver’s proof of deliv
   await answer(bar, signer);
   await expect(step).toContainText('Can you make a delivery link');
   await answer(bar, 'No: links are only for live shipments in the standalone app');
+  // the completion panel shows the lesson wrap, including the damage suggestion (#897): a suggestion, not a decision
+  const complete = bar.getByTestId('lesson-complete');
+  await expect(complete).toContainText('ask Claude for a damage suggestion');
+  await expect(complete).toContainText('It is a suggestion, not a decision');
+  await expect(complete).toContainText('only a person pressing “Damage seen” or “No damage” decides');
   await finish(app, 'Proof of delivery from the driver');
   expect(app.errors).toEqual([]);
 });

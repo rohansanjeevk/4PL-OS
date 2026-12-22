@@ -418,7 +418,7 @@ const ADMIN: Lesson[] = [
         ['Every order a second time', 'Half the orders', 'A copy of the ERP'],
       ),
     ],
-    wrap: 'Real connectors run on the server, with their passwords kept there. The simulated ERP is for practice only.',
+    wrap: 'Real connectors run on the server, with their passwords kept there. The simulated ERP is for practice only. The sandbox also has simulated EDI status examples (X12 214 and EDIFACT IFTSTA) with a practice reader: it returns simulated milestones or review candidates, refuses live use, and adds no transport or automatic posting.',
   },
   {
     id: 'ad-security',

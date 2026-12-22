@@ -123,6 +123,7 @@ export function tours(k: KernelApi): Tour[] {
         title: 'It rewrites its own code',
         body: 'The Evolution engine has Claude write competing versions of the OS’s own ETA predictor and warning rules, ranks them on held-out history, checks the winner once more on deliveries nothing has learned from, and ships only what is better with 95% confidence. Anything that slips on live deliveries is rolled back.',
         route: 'evolution',
+        click: ['Test data'],
         target: 'Training data',
       },
       {
@@ -269,8 +270,8 @@ export function tours(k: KernelApi): Tour[] {
       { title: 'Workbench', body: 'Read-only SQL over shipments, legs, exceptions, invoices and the event log. Save and share queries, see results as a table or a chart, and pin them to your board. A viewer has no cost columns at all.', route: 'analytics', click: ['Workbench'], target: 'Workbench' },
       { title: 'The process map', body: 'The paths shipments actually took, step by step, with where the hours go. The unusual paths are where the trouble is.', route: 'analytics', click: ['Process map'], target: 'Process map' },
       { title: 'My board', body: 'Ask for a chart in plain words and pin it. Each chart is built from the same definitions as the rest of the OS.', route: 'analytics', click: ['My board'], target: 'My board' },
-      { title: 'Evolution', body: 'Claude writes competing versions of the ETA predictor and warning rules. They run only in a sandbox, are ranked on held-out history, and the winner is checked once on deliveries nothing has learned from. Only a version that passes both can go live, and promoting it needs an admin.', route: 'evolution', target: 'Training data' },
-      { title: 'The improvement strategy', body: 'Between rounds Claude rewrites the strategy it follows, learning from held-out results only; the final check’s results are kept from it so it cannot fit them.', route: 'evolution', target: 'Improvement strategy v' },
+      { title: 'Evolution', body: 'Claude writes competing versions of the ETA predictor and warning rules. They run only in a sandbox, are ranked on held-out history, and the winner is checked once on deliveries nothing has learned from. Only a version that passes both can go live, and promoting it needs an admin.', route: 'evolution', click: ['Test data'], target: 'Training data' },
+      { title: 'The improvement strategy', body: 'Between rounds Claude rewrites the strategy it follows, learning from held-out results only; the final check’s results are kept from it so it cannot fit them.', route: 'evolution', click: ['Strategy'], target: 'Improvement strategy v' },
     ],
   };
 

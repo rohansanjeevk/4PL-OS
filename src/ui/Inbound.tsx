@@ -17,7 +17,7 @@ import {
   type PoState,
   type SupplierLinkRow,
 } from '@/kernel/inbound';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro } from './bits';
 import { readFileRows } from './xlsx';
 
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -98,9 +98,9 @@ export function Inbound() {
         <h3 className="font-semibold">Inbound purchase orders</h3>
         {sampleShown && <span className="text-[12px] text-amber">The sample purchase orders and their answers are made up.</span>}
       </div>
-      <p className="mt-1 max-w-[980px] text-muted">
-        Import a client’s purchase orders with its suppliers. Each supplier gets a link to its own order, with no account and no prices, to say when each line will be ready and what has shipped. A line is late when its ready date plus {TRANSIT_DAYS} days in transit (an assumption, not a measured time) is after its due date, or the due date has passed without it shipping in full. Late lines also show under stock at risk.
-      </p>
+      <Intro className="mt-1 max-w-[980px] text-muted" more={<>Each supplier gets a link to its own order, with no account and no prices, to say when each line will be ready and what has shipped. Late lines also show under stock at risk.</>}>
+        Import a client’s purchase orders with its suppliers. A line is late when its ready date plus {TRANSIT_DAYS} days in transit (an assumption, not a measured time) is after its due date, or the due date has passed without it shipping in full.
+      </Intro>
       {msg && (
         <div className={cx('mt-1', msg.ok ? 'text-ok' : 'text-red')} role="status">
           {msg.t}

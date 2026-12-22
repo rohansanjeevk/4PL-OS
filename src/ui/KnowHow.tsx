@@ -29,7 +29,7 @@ import {
 import { rewordPlaybook } from '@/kernel/ai';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { isPractice, PRACTICE_TEAM } from '@/kernel/workload';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro } from './bits';
 import { day } from './format';
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -287,9 +287,9 @@ export function PlaybookQueue() {
   const share = sharingAllowed(k.events);
   return (
     <div className="space-y-3 p-4" aria-label="Playbook drafts">
-      <p className="text-[12.5px] text-muted">
-        The app reads from the event log how each kind of case was handled, by whom, how long it took and whether it stayed resolved. Experienced colleagues have at least {EXPERT_MIN_RESOLVED} resolved cases and a likely range of good outcomes starting at {pct(EXPERT_MIN_GOOD_LO)} or more. Where at least {DRAFT_MIN_CASES} of their good cases share the same steps, those steps become a draft. A draft is never published by itself: you review it, edit it, choose the credit and publish it to the team&rsquo;s playbook, where it appears beside the built-in steps, and as a lesson.
-      </p>
+      <Intro className="text-[12.5px] text-muted" more={<>Experienced colleagues have at least {EXPERT_MIN_RESOLVED} resolved cases and a likely range of good outcomes starting at {pct(EXPERT_MIN_GOOD_LO)} or more. Where at least {DRAFT_MIN_CASES} of their good cases share the same steps, those steps become a draft.</>}>
+        The app reads from the event log how each kind of case was handled, by whom, how long it took and whether it stayed resolved. A draft is never published by itself: you review it, edit it, choose the credit and publish it to the team&rsquo;s playbook, where it appears beside the built-in steps, and as a lesson.
+      </Intro>
       <p className="text-[12px] text-muted">
         {share ? 'The team’s data-sharing agreement allows lessons and playbooks to be shared beyond the team.' : 'Published playbooks stay within this team: sharing beyond it needs a data-sharing agreement that includes lessons and playbooks.'}
         {kh.optedOut.size > 0 && ` ${kh.optedOut.size} ${kh.optedOut.size === 1 ? 'person has' : 'people have'} opted out of being used as an example; their cases are left out.`}

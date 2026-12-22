@@ -35,11 +35,19 @@ ok('Everything shows every app but Home and the Academy', APPS.every((a) => a ==
 const FILE: Partial<Record<AppId, string>> = { audit: 'Audit.tsx', orders: 'Orders.tsx', analytics: 'Analytics.tsx', network: 'Network.tsx', clients: 'ClientView.tsx' };
 for (const [app, ids] of Object.entries(APP_TABS) as [AppId, string[]][]) {
   const src = read(FILE[app]!);
-  ok(`${app}: its screen splits tabs by path`, src.includes(`usePathTabs('${app}'`) && src.includes('<MoreTabs'));
+  ok(`${app}: its screen splits tabs by path`, src.includes(`usePathTabs('${app}'`) && /<(MoreTabs|TabNav|TabRow)\b[^>]*more=\{split\.more\}/.test(src));
   for (const t of ids) {
     ok(`${app} tab ${t} is in its screen's code`, src.includes(`['${t}',`));
     ok(`${app} tab ${t} is in front on some path`, named.some((p) => p.apps.includes(app) && (!p.tabs[app] || p.tabs[app]!.includes(t))));
   }
+}
+
+// each grouped tab is a tab of its app, in one group only, and no tab is left out (#826)
+const nav = read('paths.tsx');
+for (const app of ['analytics', 'audit', 'orders'] as const) {
+  const block = new RegExp(`\\n  ${app}: \\[\\n([\\s\\S]*?)\\n  \\],`).exec(nav)?.[1] ?? '';
+  const inGroups = [...block.matchAll(/, \[([^\]]*)\]\]/g)].flatMap((m) => [...m[1].matchAll(/'(\w+)'/g)].map((x) => x[1]));
+  ok(`${app}: every tab is in one group`, [...inGroups].sort().join() === [...APP_TABS[app]!].sort().join(), `${inGroups.length} grouped, ${APP_TABS[app]!.length} tabs`);
 }
 
 // every path's links resolve

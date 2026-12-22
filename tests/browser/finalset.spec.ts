@@ -16,10 +16,12 @@ test('a rewrite reserves an untouched final set and shows it apart from held-out
     };
   });
   await app.open('evolution');
+  await page.getByRole('button', { name: 'Test data', exact: true }).click();
   await page.getByRole('button', { name: 'Simulated world' }).click();
   await page.getByLabel('World size').selectOption({ label: '90 days · ~2,300 shipments' });
   await page.getByRole('button', { name: /Generate (the|a new) world/ }).click();
   await expect(page.getByText('Built in')).toBeVisible({ timeout: 120_000 });
+  await page.getByRole('button', { name: 'Versions', exact: true }).click();
   await page.getByRole('button', { name: 'Rewrite the ETA predictor' }).click();
   await expect(page.getByText(/kept untouched for the final check/)).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText(/Rewriting the ETA predictor: done/)).toBeVisible({ timeout: 60_000 });

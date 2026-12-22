@@ -10,6 +10,22 @@ import { evalTrips, planTrips, type FixedTrip, type TripOrder, type TripPoint, t
 import { roadMatrixByClass, roadRoute, roadsFor, type RoadRoute } from '../roads';
 import type { ByClass } from '../roadtime';
 import { forecastAll } from '../demandfc';
+import { fitRisk } from './mlforest';
+import { runTwin, type Quant, type Scenario, type StepModel } from '../twin';
+import type { Incident } from '../radar';
+import type { ShipmentState } from '../types';
+import type { LeverKind } from '../mitigate';
+import { CLIENT_SLA } from '../sla';
+type ClientSla = (typeof CLIENT_SLA)[string];
+
+/** One shipment's futures with levers pulled (#834), on the same draws it had in the run at `t` (its place `seed`), so
+ * the difference from that run is the levers alone. `sla`: the client's contract allowances, which a worker does not
+ * hold. Returns the futures with the scenario (if any) and the levers. */
+export function twinShip(M: StepModel, ship: ShipmentState, t: number, sc: Scenario | null, incidents: Incident[], n: number, levers: { kind: LeverKind; legSeq: number }[], seed: number, sla?: ClientSla): Quant | null {
+  if (sla) CLIENT_SLA[ship.plan.clientId] = sla;
+  const r = runTwin(M, [ship], t, sc, incidents, n, undefined, new Map([[ship.id, levers]]), undefined, { [ship.id]: seed });
+  return r.ships[0]?.scen ?? null;
+}
 
 /** road routes for map lines (#705): each pair routed on the network that covers its start, path thinned to at most
  * 400 points; null network → the straight line × 1.3, said so in the note */
@@ -27,8 +43,12 @@ export async function roadPaths(pairs: { a: { lat: number; lon: number; country?
 }
 
 export const TASKS = {
+  /** one shipment's futures with levers pulled, for the futures fan (#834) */
+  twinShip,
   /** statistical demand forecasts for every series (#712) */
   demandForecast: forecastAll,
+  /** the ML bench's late-risk model, trained and scored on held-back history (#936) */
+  mlRisk: fitRisk,
   /** road routes drawn on the maps (#705) */
   roadPaths,
   /** the staffed warehouse twin: a day, RUNS seeds */

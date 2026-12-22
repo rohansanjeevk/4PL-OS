@@ -293,8 +293,10 @@ const quant = (a: Float32Array, thr: number): Quant => {
 /**
  * `world`: effects assumed to happen in both futures, with and without the scenario or the levers (a weather warning
  * the ops room plans around, #456). They move the baseline too, so a move is priced against the same assumption.
+ * `seedAt`: a shipment's place in the draws of an earlier, wider run (#834), so one shipment rerun alone with a lever
+ * gets the same futures it had in that run and the difference is the lever alone.
  */
-export function runTwin(M: StepModel, own: ShipmentState[], t: number, sc: Scenario | null, incidents: Incident[] = [], n = 400, cost: CostModel = DEFAULT_COST, mods?: Mods, world?: Effect[]): TwinResult {
+export function runTwin(M: StepModel, own: ShipmentState[], t: number, sc: Scenario | null, incidents: Incident[] = [], n = 400, cost: CostModel = DEFAULT_COST, mods?: Mods, world?: Effect[], seedAt?: Record<string, number>): TwinResult {
   const t0 = performance.now();
   const hot = new Map<string, number>();
   // an incident the radar has just found is not in the learned levels yet; one that has run for days already is
@@ -377,7 +379,7 @@ export function runTwin(M: StepModel, own: ShipmentState[], t: number, sc: Scena
       cS = 0;
     const mine = mods?.get(s.id);
     for (let k = 0; k < n; k++) {
-      const r = rng((si + 1) * 7919 + k * 104729 + 13);
+      const r = rng(((seedAt?.[s.id] ?? si) + 1) * 7919 + k * 104729 + 13);
       let b = prev0,
         c = prev0;
       for (const st of steps) {

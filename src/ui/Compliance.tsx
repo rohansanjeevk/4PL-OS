@@ -8,7 +8,7 @@ import { complianceOf, projectClearances, type Clearances, type ShipCompliance }
 import type { ShipmentState } from '@/kernel/types';
 import { CLIENT } from '@/kernel/ref';
 import { useUi } from './Shell';
-import { Btn, cx, Empty } from './bits';
+import { Btn, cx, Empty, Intro, PageHead } from './bits';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
@@ -113,14 +113,19 @@ export function ComplianceView() {
   const held = rows.filter((r) => r.c.held).length;
   const saving = rows.reduce((a, r) => a + (r.c.origin.savingInr ?? 0), 0);
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="Compliance">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-[14px] font-semibold">Trade compliance</h2>
-        {sources.denied.simulated && <span className="text-[12px] text-amber">{k.workspace === 'live' ? 'No denied-party list or tariff table is connected: live shipments are not screened and get no duty estimate.' : 'Practice data: the denied-party list holds made-up names and the duty rates are samples.'}</span>}
-      </div>
-      <p className="mt-1 max-w-[960px] text-muted">
-        Shipments in flight with something to act on: a possible denied-party match (on hold until an admin clears it with a reason), a lower duty rate under a trade agreement, or Indian road papers that are missing or expiring. Open a shipment’s Documents tab to act.
-      </p>
+    <div className="scroll-y h-full text-body" aria-label="Compliance">
+      <PageHead
+        title={held ? `${held} shipment${held === 1 ? '' : 's'} on hold` : 'No shipment is on hold'}
+        sub={
+          <>
+            <Intro className="" more="A possible denied-party match stays on hold until an admin clears it with a reason. The list also shows a lower duty rate under a trade agreement, and Indian road papers that are missing or expiring.">
+              Trade compliance for shipments in flight. Open a shipment’s Documents tab to act.
+            </Intro>
+            {sources.denied.simulated && <div className="text-small text-amber">{k.workspace === 'live' ? 'No denied-party list or tariff table is connected: live shipments are not screened and get no duty estimate.' : 'Practice data: the denied-party list holds made-up names and the duty rates are samples.'}</div>}
+          </>
+        }
+      />
+      <div className="px-5 pb-6 pt-1">
       <p className="mt-2" data-testid="compliance-summary">
         {held} on hold. {rows.filter((r) => r.c.road.length).length} with road papers to fix. {saving > 0 ? `About ${inr(saving)} of duty could be saved or is being saved under trade agreements (estimate).` : ''}
       </p>
@@ -154,6 +159,7 @@ export function ComplianceView() {
           </tbody>
         </table>
       )}
+      </div>
     </div>
   );
 }

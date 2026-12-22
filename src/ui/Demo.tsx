@@ -4,7 +4,7 @@ import { useUi, type Route } from './Shell';
 import { Btn, cx } from './bits';
 import { demoClear } from './demoBus';
 import { tours, type GuideStep, type Tour } from './tours';
-import { findTarget } from './guideTarget';
+import { findTarget, press } from './guideTarget';
 import { Spotlight } from './Spotlight';
 import { findLesson } from '@/kernel/academy';
 import { TRACKS } from '@/kernel/lessons';
@@ -78,7 +78,7 @@ export function Demo({ go, onExit, onLesson, initial }: { go: (r: Route) => void
       for (const c of s.click ?? []) {
         const el = await waitFor(c);
         if (stop) return;
-        el?.click();
+        press(el, c);
         await new Promise((r) => setTimeout(r, 120));
       }
       if (s.target) {

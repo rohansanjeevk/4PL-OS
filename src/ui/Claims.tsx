@@ -11,7 +11,7 @@ import { takeFocus } from './noteopen';
 import type { Ccy } from '@/kernel/orders';
 import type { ExceptionState, ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
-import { Btn, cx, Empty, useDialog } from './bits';
+import { Btn, cx, Empty, PageHead, Stat, useDialog } from './bits';
 import { abs, day } from './format';
 
 const money = (v: number, c: Ccy) => new Intl.NumberFormat(c === 'INR' ? 'en-IN' : 'en-GB', { style: 'currency', currency: c, maximumFractionDigits: 0 }).format(v);
@@ -42,13 +42,14 @@ export function Claims() {
           <p>Claims against carriers for damage, shortage or delay are opened from an exception (the button under it in Exceptions) or from a delivery whose count came up short (on the shipment, under its order lines). Each claim gathers its evidence from the event log and tracks notice and filing deadlines. For Indian domestic road claims, check the booking date and the applicable legal limits.</p>
         </Empty>
         {/* cargo insurance policies are listed even before any carrier claim exists (#514) */}
-        <div className="px-4 pb-4">
+        <div className="px-5 pb-4">
           <InsuranceLedger />
         </div>
       </div>
     );
   return (
     <div className="flex h-full flex-col">
+      <PageHead title={open.length ? `${open.length} claim${open.length === 1 ? '' : 's'} open with carriers` : 'No claim is open'} sub={dueSoon.length ? `${dueSoon.length} with a deadline within 3 days or missed.` : 'No deadline within 3 days.'} />
       <div className="stat-row border-b border-line bg-panel">
         {[
           ['Claims open', String(open.length)],
@@ -56,13 +57,10 @@ export function Claims() {
           ['Recovered', `${inr(recovered)}${settledClaimed ? ` (${Math.round((recovered / settledClaimed) * 100)}% of settled claims)` : ''}`],
           ['Deadlines within 3 days or missed', String(dueSoon.length)],
         ].map(([l, v]) => (
-          <div key={l} className="border-r border-line px-4 py-3 last:border-r-0">
-            <div className="text-[11.5px] text-muted">{l}</div>
-            <div className={cx('mt-0.5 text-[20px] font-semibold leading-none', l.startsWith('Deadlines') && dueSoon.length > 0 && 'text-red')}>{v}</div>
-          </div>
+          <Stat key={l} label={l} value={v} tone={l.startsWith('Deadlines') && dueSoon.length > 0 ? 'red' : undefined} />
         ))}
       </div>
-      {k.workspace === 'sandbox' && <p className="border-b border-line bg-amberbg px-4 py-1.5 text-[12px] text-amber">Sandbox: the shipments behind these claims are simulated.</p>}
+      {k.workspace === 'sandbox' && <p className="border-b border-line bg-amberbg px-5 py-1.5 text-[12px] text-amber">Sandbox: the shipments behind these claims are simulated.</p>}
       <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
         <div className="scroll-y border-r border-line">
           <div className="flex gap-1 border-b border-line px-3 py-2">
@@ -97,7 +95,7 @@ export function Claims() {
         </div>
         <div className="scroll-y">
           {c && <ClaimPanel key={c.id} c={c} onClosed={() => { setSel(c.id); setShow('all'); }} onShip={(id) => ui.select(id)} />}
-          <div className="px-4 pb-4">
+          <div className="px-5 pb-4">
             <InsuranceLedger />
           </div>
         </div>
@@ -253,13 +251,13 @@ export function OpenClaim({ s, x, kind: kind0, onClose, onOpened }: { s: Shipmen
   return (
     <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/35 p-4 md:p-10" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={dialog} tabIndex={-1} aria-modal="true" role="dialog" aria-label="Open a claim" className="w-full max-w-[640px] rounded-[6px] border border-line bg-panel shadow-xl">
-        <div className="flex items-center justify-between border-b border-line px-4 py-3">
+        <div className="flex items-center justify-between border-b border-line px-5 py-3">
           <h2 className="text-[15px] font-semibold">Open a claim · {s.plan.ref}</h2>
           <button onClick={onClose} className="rounded-[4px] px-2 py-1 text-muted hover:bg-hover" aria-label="Close">
             ✕
           </button>
         </div>
-        <div className="space-y-3 px-4 py-3 text-[12.5px]">
+        <div className="space-y-3 px-5 py-3 text-[12.5px]">
           <div className="flex flex-wrap gap-3">
             <label className="text-[12px] text-muted">
               Kind
@@ -316,7 +314,7 @@ export function OpenClaim({ s, x, kind: kind0, onClose, onOpened }: { s: Shipmen
             )}
           </div>
         </div>
-        <div className="flex gap-2 border-t border-line px-4 py-2.5">
+        <div className="flex gap-2 border-t border-line px-5 py-2.5">
           <Btn
             kind="solid"
             disabled={!valid || busy || !k.canWrite}
