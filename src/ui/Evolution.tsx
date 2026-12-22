@@ -4,6 +4,7 @@ import { useEvolution, type ViewSpec } from '@/kernel/evolution';
 import { lift, SEED, BASE_MARGIN, MAX_FINAL_CHECKS, type ModuleDef, type ModuleKind, type ModuleState } from '@/kernel/evolve';
 import { Btn, cx } from './bits';
 import { EvoImpact } from './EvoImpact';
+import { EvoWeak } from './EvoWeak';
 import { rel } from './format';
 
 const KIND_LABEL: Record<ModuleKind, string> = { eta: 'ETA predictor', rule: 'Early-warning rule', mapper: 'File importer', view: 'Analytics view' };
@@ -146,6 +147,8 @@ export function Evolution() {
           )}
         </section>
       </div>
+
+      {ev.dataset && <EvoWeak />}
 
       {/* modules + detail */}
       <div className="grid gap-px bg-line xl:grid-cols-[minmax(0,1fr)_minmax(0,560px)]">

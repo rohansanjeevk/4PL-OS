@@ -20,7 +20,7 @@ export interface ModuleDef {
   author: 'system' | 'claude' | 'human' | 'search'; // search: the built-in search (evosearch.ts), no AI
   strategyVersion: number;
   rationale: string;
-  goal?: string; // views and mappers: what was asked for
+  goal?: string; // what was asked for: a view, a file, or the aim of a round (#841)
 }
 export interface Metrics {
   score: number; // the harness's single number
@@ -601,7 +601,7 @@ const IFACE = {
   rule: `function warn(f) -> null | { severity: 'low'|'medium'|'high'|'critical', title: string, detail: string }: an early warning that this shipment will deliver LATE (later than f.lateThresholdH past plan). Called at several points during each journey, all before planned delivery. Scored by F1: precision (warnings that came true) and recall (late shipments warned about at least once). Earlier warnings are better.`,
 };
 
-export function evolvePrompt(kind: 'eta' | 'rule', strategy: Strategy, incumbent: ModuleDef, metrics: Metrics, examples: unknown[], lineage: { title: string; score: number | string; outcome: string }[], k = 1, benchNote = '') {
+export function evolvePrompt(kind: 'eta' | 'rule', strategy: Strategy, incumbent: ModuleDef, metrics: Metrics, examples: unknown[], lineage: { title: string; score: number | string; outcome: string }[], k = 1, benchNote = '', aim = '') {
   return `You are the self-improvement engine of a 4PL logistics operating system. You are rewriting one of its own modules. Your code will run in a sandbox (no network, no DOM, no Date.now, no imports) and be tested by a frozen harness that replays real shipment history. You cannot change the harness.
 
 MODULE INTERFACE
@@ -615,7 +615,7 @@ ${incumbent.code}
 \`\`\`
 ${benchNote}
 Current score on the held-out test set: ${metrics.label} = ${metrics.score} (${Object.entries(metrics.detail).map(([k, v]) => `${k} ${v}`).join(', ')}).
-
+${aim}
 WHERE IT GOES WRONG (from the training half only; the test half is hidden)
 ${JSON.stringify(examples).slice(0, 14000)}
 
