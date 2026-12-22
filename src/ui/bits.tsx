@@ -193,6 +193,18 @@ export function Chevron({ open, className }: { open?: boolean; className?: strin
   );
 }
 
+/** Spread on a table row that opens something: a click opens it, and so do Enter and Space once the row has focus. */
+export const rowOpen = (open: () => void) => ({
+  onClick: () => open(),
+  tabIndex: 0,
+  onKeyDown: (e: React.KeyboardEvent) => {
+    // a key pressed on a button or a field inside the row belongs to that control
+    if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    open();
+  },
+});
+
 export function Empty({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
     <div className="flex h-full min-h-[240px] flex-col items-center justify-center px-6 py-10 text-center">
@@ -201,7 +213,7 @@ export function Empty({ title, children }: { title: string; children?: React.Rea
           <path d="M2 9.5 4 3h8l2 6.5V13H2zM2 9.5h3.5l1 1.5h3l1-1.5H14" />
         </svg>
       </span>
-      <div className="text-section font-semibold">{title}</div>
+      <h2 className="text-section font-semibold">{title}</h2>
       <div className="mt-1 max-w-[52ch] text-body text-muted">{children}</div>
     </div>
   );
