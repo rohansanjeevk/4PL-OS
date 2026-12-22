@@ -14,6 +14,7 @@ import { CLIENT, LOC, MODE_LABEL } from '@/kernel/ref';
 import { laneKey } from '@/kernel/netmap';
 import type { Mode } from '@/kernel/types';
 import { boundsOf, byAttention, groupSites, journeyLines, linesGeoJSON, liveCounts, liveLanes, liveShips, matches, shipsGeoJSON, siteCounts, type LiveShip, type LiveTone, type RoadPaths, type SiteGroup } from '@/kernel/livemap';
+import { LiveSite } from './LiveSite';
 import { Btn, cx } from './bits';
 import { useUi } from './Shell';
 import { abs, rel, signedH } from './format';
@@ -89,7 +90,8 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
   const counts = useMemo(() => liveCounts(scoped), [scoped]);
   const seen = useMemo(() => liveCounts(shown), [shown]);
   const lanes = useMemo(() => liveLanes(shown, roads), [shown, roads]);
-  const sites = useMemo(() => siteCounts(shown), [shown]);
+  const sites = useMemo(() => siteCounts(shown, lanes.flatMap((l) => [l.from, l.to])), [shown, lanes]);
+  const waitingAt = sites.filter((s) => s.n > 0).length;
   const list = useMemo(() => (site ? shown.filter((x) => x.site && site.includes(x.site)) : shown).slice().sort(byAttention), [shown, site]);
   const picked = pick ? (all.find((x) => x.id === pick) ?? null) : null;
   const filtered = !!(client || mode || tone || site);
@@ -160,7 +162,7 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
 
   // site names: the marker sits on the point, so the name starts clear of it
   const labels = useMemo<LabelCandidate[]>(() => {
-    const used = new Set([...sites.map((s) => s.id), ...lanes.flatMap((l) => [l.from, l.to])]);
+    const used = new Set([...sites.map((s) => s.id)]);
     return [...used].flatMap((id, i) => (LOC[id] ? [{ id: `site:${id}`, text: `\u00a0\u00a0\u00a0${LOC[id].name}`, lon: LOC[id].lon, lat: LOC[id].lat, kind: 'site' as const, priority: i, minZoom: 0 }] : []));
   }, [sites, lanes]);
   const extras = useMapExtras(styled ? map.current : null, styled, labels);
@@ -206,7 +208,12 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
   useEffect(() => {
     const m = map.current;
     if (!m || !styled) return;
-    const place = () => setGroups(groupSites(sites, (lon, lat) => m.project([lon, lat])).map((g) => ({ ...g, ...m.project([g.lon, g.lat]) })));
+    // only the markers in view: a button outside it could still be reached by keyboard, with nothing to see
+    const place = () => {
+      const { clientWidth: w, clientHeight: h } = m.getContainer();
+      const at = groupSites(sites, (lon, lat) => m.project([lon, lat])).map((g) => ({ ...g, ...m.project([g.lon, g.lat]) }));
+      setGroups(at.filter((g) => g.x >= 0 && g.x <= w && g.y >= 0 && g.y <= h));
+    };
     place();
     m.on('move', place);
     m.on('resize', place);
@@ -235,12 +242,16 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
     const at = x.at ?? (l ? ([l.lon, l.lat] as [number, number]) : null);
     if (at) map.current?.easeTo({ center: at, zoom: Math.max(map.current.getZoom(), 4), duration: 500 });
   };
-  const openGroup = (g: SiteGroup) => {
+  const openSite = (ids: string[]) => {
     own.current = false;
     setPick(null);
-    setSite(g.sites);
-    const b = boundsOf(g.sites.map((id) => [LOC[id].lon, LOC[id].lat]), 0.3);
-    if (b) map.current?.fitBounds(b, { padding: 80, maxZoom: Math.max(6, map.current.getZoom()), duration: 500 });
+    setSite(ids);
+    const b = boundsOf(ids.map((id) => [LOC[id].lon, LOC[id].lat]), 0.3);
+    const m = map.current;
+    if (!b || !m) return;
+    // a phone's map is shorter than two wide margins, and MapLibre ignores a fit that leaves no room
+    const { clientWidth: w, clientHeight: h } = m.getContainer();
+    m.fitBounds(b, { padding: Math.min(80, Math.min(w, h) / 5), maxZoom: Math.max(6, m.getZoom()), duration: 500 });
   };
   const clear = () => {
     setClient('');
@@ -263,6 +274,23 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
     seen.place.unconfirmed && `${seen.place.unconfirmed} due, delivery not reported`,
     seen.place.unplaced && `${seen.place.unplaced} at a place not in the catalogue`,
   ].filter(Boolean);
+  const row = (x: LiveShip, right?: string) => (
+    <li key={x.id} className="border-b border-line2">
+      <button className="flex w-full items-start gap-2 px-4 py-2 text-left hover:bg-hover" onClick={() => open(x)}>
+        <span className="mt-[5px] grid w-2.5 shrink-0 place-items-center">
+          <i className={cx('inline-block rounded-full', TONE[x.tone].dot)} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-baseline gap-2 text-[13px]">
+            <span className="mono font-medium">{x.ref}</span>
+            <span className="min-w-0 truncate text-muted">{CLIENT[x.clientId]?.short}</span>
+            <span className={cx('tnum ml-auto shrink-0', right ? 'text-ink' : TONE[x.tone].text)}>{right ?? signedH(x.driftH)}</span>
+          </span>
+          <span className="block text-[12px] text-muted">{whereText(x)}</span>
+        </span>
+      </button>
+    </li>
+  );
   const select = 'h-7 max-w-full rounded-[4px] border border-line bg-raise px-1.5 text-[16px] sm:text-[12.5px]';
 
   return (
@@ -270,7 +298,7 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-panel px-4 py-2.5">
         <div className="min-w-0" data-testid="livemap-summary">
           <h1 className="text-[20px] font-semibold leading-tight">
-            {seen.total ? `${plural(seen.place.moving, 'shipment')} moving, ${seen.place.waiting.toLocaleString('en')} waiting at ${plural(sites.length, 'site')}` : 'No shipments to show'}
+            {seen.total ? `${plural(seen.place.moving, 'shipment')} moving, ${seen.place.waiting.toLocaleString('en')} waiting at ${plural(waitingAt, 'site')}` : 'No shipments to show'}
           </h1>
           <div className="mt-0.5 text-[12px] text-muted">
             {seen.total.toLocaleString('en')} open{filtered && !site ? ' in this filter' : ''}
@@ -315,22 +343,25 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
         <div className="relative min-h-0 flex-1 overflow-hidden">
           {/* inline, because MapLibre's stylesheet sets .maplibregl-map to position: relative (#366) */}
           <div ref={host} style={{ position: 'absolute', inset: 0 }} data-testid="live-map" data-state={state} data-zoom={extras.zoom} data-ships={seen.place.moving} />
-          <div className="pointer-events-none absolute inset-0 overflow-hidden" role="group" aria-label="Shipments waiting at sites">
+          {/* clip, not hidden: focusing a marker at the edge must not scroll the markers off their sites */}
+          <div className="pointer-events-none absolute inset-0 overflow-clip" role="group" aria-label="Shipments waiting at sites">
             {groups.map((g) => (
               <button
                 key={g.sites[0]}
-                onClick={() => openGroup(g)}
+                onClick={() => openSite(g.sites)}
                 data-testid="livemap-site"
                 aria-label={`${g.sites.map(name).join(', ')}: ${plural(g.n, 'shipment')} waiting${g.tone === 'ok' ? '' : g.tone === 'late' ? ', some late' : ', some with an open exception'}`}
-                title={`${g.sites.map(name).join(', ')}: ${g.n} waiting`}
+                title={`${g.sites.map(name).join(', ')}: ${g.n || 'none'} waiting`}
                 className={cx(
-                  'tnum pointer-events-auto absolute left-0 top-0 z-[2] grid h-[22px] min-w-[22px] place-items-center rounded-[4px] border bg-raise px-1 text-[11px] font-semibold leading-none shadow-sm hover:bg-hover',
-                  g.tone === 'exception' ? 'border-red text-red' : g.tone === 'late' ? 'border-amber text-amber' : 'border-ink/60 text-ink',
+                  'tnum pointer-events-auto absolute left-0 top-0 grid place-items-center border bg-raise text-[11px] font-semibold leading-none hover:bg-hover',
+                  // a site with nothing waiting is a small square, still big enough to press
+                  g.n ? 'z-[2] h-[22px] min-w-[22px] rounded-[4px] px-1 shadow-sm' : 'z-[1] h-2.5 w-2.5 rounded-[2px] before:absolute before:-inset-2 before:content-[""]',
+                  g.tone === 'exception' ? 'border-red text-red' : g.tone === 'late' ? 'border-amber text-amber' : 'border-muted text-ink',
                   site && g.sites.some((x) => site.includes(x)) && 'ring-2 ring-ai',
                 )}
                 style={{ transform: `translate(${Math.round(g.x)}px, ${Math.round(g.y)}px) translate(-50%, -50%)` }}
               >
-                {g.n}
+                {g.n || ''}
               </button>
             ))}
           </div>
@@ -363,7 +394,7 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
               </span>
             ))}
             <span className="flex items-center gap-1">
-              <i className="grid h-3.5 min-w-3.5 place-items-center rounded-[3px] border border-ink/60 bg-raise px-0.5 text-[9px] not-italic leading-none text-ink">4</i>
+              <i className="grid h-3.5 min-w-3.5 place-items-center rounded-[3px] border border-muted bg-raise px-0.5 text-[9px] not-italic leading-none text-ink">4</i>
               waiting at a site
             </span>
             <span>Dots: estimated from milestones, or a GPS ping on road legs</span>
@@ -373,15 +404,26 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
         <aside className="scroll-y w-[340px] shrink-0 border-l border-line bg-raise max-lg:w-[280px] max-md:min-h-0 max-md:w-full max-md:flex-1 max-md:border-l-0 max-md:border-t" aria-label="Shipments on the map">
           {picked ? (
             <Card x={picked} onBack={() => setPick(null)} />
+          ) : site?.length === 1 ? (
+            <LiveSite id={site[0]} ships={shown} onBack={() => setSite(null)} row={row} />
           ) : (
             <>
               <div className="flex items-start gap-2 border-b border-line px-4 py-2.5">
                 <div className="min-w-0 flex-1">
-                  <h2 className="text-[15px] font-semibold leading-snug">{site ? `Waiting at ${site.map(name).join(', ')}` : 'What needs attention first'}</h2>
+                  <h2 className="text-[15px] font-semibold leading-snug">{site ? `Waiting at ${site.length} sites close together` : 'What needs attention first'}</h2>
                   <div className="text-[12px] text-muted">{plural(list.length, 'shipment')}, exceptions then the longest delays</div>
                 </div>
                 {site && <Btn onClick={() => setSite(null)}>Show all</Btn>}
               </div>
+              {site && (
+                <div className="flex flex-wrap gap-1.5 border-b border-line px-4 py-2" role="group" aria-label="Sites">
+                  {site.map((id) => (
+                    <Btn key={id} kind="line" onClick={() => openSite([id])}>
+                      {name(id)}
+                    </Btn>
+                  ))}
+                </div>
+              )}
               {!list.length && (
                 <div className="px-4 py-4 text-[13px] text-muted">
                   {all.length ? 'No shipment matches these filters.' : 'Shipments in flight appear here and on the map.'}
@@ -399,23 +441,7 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
                 </div>
               )}
               <ul aria-label="Shipments">
-                {list.slice(0, SHOW).map((x) => (
-                  <li key={x.id} className="border-b border-line2">
-                    <button className="flex w-full items-start gap-2 px-4 py-2 text-left hover:bg-hover" onClick={() => open(x)}>
-                      <span className="mt-[5px] grid w-2.5 shrink-0 place-items-center">
-                        <i className={cx('inline-block rounded-full', TONE[x.tone].dot)} />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-baseline gap-2 text-[13px]">
-                          <span className="mono font-medium">{x.ref}</span>
-                          <span className="min-w-0 truncate text-muted">{CLIENT[x.clientId]?.short}</span>
-                          <span className={cx('tnum ml-auto shrink-0', TONE[x.tone].text)}>{signedH(x.driftH)}</span>
-                        </span>
-                        <span className="block text-[12px] text-muted">{whereText(x)}</span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
+                {list.slice(0, SHOW).map((x) => row(x))}
               </ul>
               {list.length > SHOW && <div className="px-4 py-2 text-[12px] text-muted">and {(list.length - SHOW).toLocaleString('en')} more; narrow the filters to see them</div>}
             </>

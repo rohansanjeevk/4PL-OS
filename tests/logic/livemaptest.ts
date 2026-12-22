@@ -2,7 +2,7 @@
 // fresh GPS ping beats the estimate and a stale one does not; estimates sit on the line the map draws; filters,
 // counts, lanes and site markers add up.
 import { ok, done } from './_ok';
-import { PING_FRESH_H, alongPath, boundsOf, byAttention, groupSites, journeyLines, linesGeoJSON, liveCounts, liveLanes, liveShip, liveShips, matches, shipsGeoJSON, siteCounts } from '../../src/kernel/livemap';
+import { PING_FRESH_H, alongPath, boundsOf, byAttention, groupSites, journeyLines, linesGeoJSON, liveCounts, liveLanes, liveShip, liveShips, matches, shipsGeoJSON, siteCounts, siteLoad, DUE_H } from '../../src/kernel/livemap';
 import type { Mode, ShipmentState } from '../../src/kernel/types';
 
 const H = 36e5;
@@ -83,4 +83,18 @@ ok('zoomed out, neighbours share one marker that keeps the total and the worst s
 ok('zoomed in, each site has its own', near.length === 2);
 ok('bounds take in every point, and none for none', boundsOf([[10, 5], [20, -5]], 1)!.join() === '9,-6,21,6' && boundsOf([]) === null);
 
+// ---- one site ----
+const book = [
+  ship([['BHW', 'BHW', 'warehouse', -5, 5]]),
+  ship([['PNQ', 'BHW', 'road', -4, 6]]),
+  ship([['PNQ', 'BHW', 'road', 1, 3]]),
+  ship([['PNQ', 'BHW', 'road', -4, DUE_H + 10]]),
+  ship([['PNQ', 'BHW', 'road', -9, -6], ['BHW', 'GGN', 'road', -5, 9]]),
+];
+const load = siteLoad(liveShips(book, NOW, none), (id) => book.find((s) => s.id === id), 'BHW', NOW);
+ok('a site lists what waits there', load.here.length === 1 && load.here[0].id === book[0].id);
+ok('and what arrives within two days, soonest first: not what has already called there, nor what comes later', load.due.map((d) => d.x.id).join() === [book[2].id, book[1].id].join(), JSON.stringify(load.due.map((d) => (d.at - NOW) / H)));
+const slipped = { ...book[1], predictedEta: NOW + 10 * H } as typeof book[1];
+ok('a known delay moves the expected arrival', siteLoad(liveShips([slipped], NOW, none), () => slipped, 'BHW', NOW).due[0].at === NOW + 16 * H);
+ok('a site in use with nothing waiting is kept at zero', siteCounts([], ['BHW', 'NOWHERE']).map((s) => `${s.id}${s.n}`).join() === 'BHW0');
 done();
