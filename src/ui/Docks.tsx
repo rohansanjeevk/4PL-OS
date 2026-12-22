@@ -274,6 +274,7 @@ export function DocksView() {
             Waiting and detention, last 30 days
             <Def name={OTHER_DEFINITIONS.dockWaiting.name} text={OTHER_DEFINITIONS.dockWaiting.definition} />
           </h3>
+          <div className="max-lg:overflow-x-auto">
           <table className="mt-1 w-full max-w-[1100px]" aria-label="Waiting and detention by site">
             <thead>
               <tr className="border-b border-line text-left text-muted">
@@ -308,6 +309,7 @@ export function DocksView() {
               })}
             </tbody>
           </table>
+          </div>
           <p className="mt-1 text-[12px] text-muted">
             Measured from gate times{sim && st.hasSample ? ' (sample records here)' : ''}. On time means at the gate no later than {LATE_GRACE_MIN} minutes after the slot starts. Detention is hours on site beyond the site’s free time; what an hour costs is in the carrier’s contract.
           </p>
