@@ -33,6 +33,7 @@ import {
   validateCode,
   viewPrompt,
   SEED,
+  HARNESS,
   type Dataset,
   type EvolveEvent,
   type Metrics,
@@ -364,8 +365,8 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
     const c = chooseFinal((kind === 'eta' ? ds.eta : ds.rule) as { deliveredAt: number }[], kind, lastFinalUntil(evoRef.current, kind, bench));
     if (!c) return null;
     const key = finalKey(kind, bench, c.after);
-    await write({ type: 'FINAL_SET_CHOSEN', key, kind, bench, ...c }, `final:${key}`);
-    return { key, kind, bench, ...c, chosenAt: Date.now(), checks: [], retired: null };
+    await write({ type: 'FINAL_SET_CHOSEN', key, kind, bench, ...c, harness: HARNESS }, `final:${key}`);
+    return { key, kind, bench, ...c, harness: HARNESS, chosenAt: Date.now(), checks: [], retired: null };
   };
   const scoreKind = async (kind: 'eta' | 'rule', code: string, items: Dataset) => {
     const { test } = parts(kind, items);
@@ -414,14 +415,14 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
       conf = a.metrics && b.metrics ? f1Confidence(b.fired, a.fired, test.map((t) => t.late)) : 0;
     }
     if (!metrics || !baseline) {
-      await write({ type: 'MODULE_EVALUATED', moduleId: m.id, metrics: metrics ?? { score: 0, higherIsBetter: kind === 'rule', label: 'crashed', n: 0, errors: 1, ms: 0, detail: {} }, baseline: baseline ?? undefined, passed: false, margin: 0 }, `${m.id}:eval:${ds.builtAt}:${ds.source}`);
+      await write({ type: 'MODULE_EVALUATED', moduleId: m.id, metrics: metrics ?? { score: 0, higherIsBetter: kind === 'rule', label: 'crashed', n: 0, errors: 1, ms: 0, detail: {} }, baseline: baseline ?? undefined, passed: false, margin: 0, harness: HARNESS }, `${m.id}:eval:${ds.builtAt}:${ds.source}:t${HARNESS}`);
       return { passed: false, lift: null as number | null, metrics: null as Metrics | null, conf: 0, margin: 0 };
     }
     const margin = marginFor(metrics.n);
     const l = lift(metrics, baseline);
     metrics.detail = { ...metrics.detail, 'Confidence it is better': `${Math.round(conf * 100)}%`, Bench: ds.label };
     const passed = passes(l, margin, conf, metrics);
-    await write({ type: 'MODULE_EVALUATED', moduleId: m.id, metrics, baseline, passed, margin }, `${m.id}:eval:${ds.builtAt}:${ds.source}`);
+    await write({ type: 'MODULE_EVALUATED', moduleId: m.id, metrics, baseline, passed, margin, harness: HARNESS }, `${m.id}:eval:${ds.builtAt}:${ds.source}:t${HARNESS}`);
     return { passed, lift: l, metrics, conf, margin };
   };
   const evaluate = async (m: ModuleState) => {
@@ -454,7 +455,7 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
     const margin = marginFor(metrics.n);
     const l = lift(metrics, baseline);
     const passed = passes(l, margin, conf, metrics);
-    await write({ type: 'FINAL_CHECKED', key: fs.key, moduleId: m.id, metrics, baseline, conf, margin, passed }, `${m.id}:final:${fs.key}`);
+    await write({ type: 'FINAL_CHECKED', key: fs.key, moduleId: m.id, metrics, baseline, conf, margin, passed, harness: HARNESS }, `${m.id}:final:${fs.key}`);
     return { passed, lift: l, conf, margin, metrics, baseline };
   };
   const checkFinal = async (m: ModuleState) => {
@@ -471,7 +472,7 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
   const finalSet = (kind: 'eta' | 'rule') => (dataset ? openFinal(evo, kind, benchKey(dataset)) : undefined);
   const promote = async (m: ModuleState | ModuleDef, auto = false) => {
     const st = evo.modules.get(m.id);
-    if ((m.kind === 'eta' || m.kind === 'rule') && !(st?.final?.passed && !evo.finalSets.get(st.final.key)?.retired)) throw new Error('Only a version that passed the untouched final set can go live.');
+    if ((m.kind === 'eta' || m.kind === 'rule') && !(st?.passed && st.harness === HARNESS && st.final?.passed && st.final.harness === HARNESS && !evo.finalSets.get(st.final.key)?.retired)) throw new Error('Only a version that passed the untouched final set can go live.');
     const expectedLift = st?.metrics && st?.baseline ? +lift(st.metrics, st.baseline).toFixed(4) : 0;
     await write({ type: 'MODULE_PROMOTED', moduleId: m.id, kind: m.kind, expectedLift, auto }, `${m.id}:promote:${Date.now()}`);
   };
@@ -484,7 +485,7 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
       .filter((m) => m.kind === kind && m.author === 'claude')
       .sort((a, b) => b.proposedAt - a.proposedAt)
       .slice(0, 6)
-      .map((m) => ({ title: m.title, score: m.metrics ? m.metrics.score : 'not scored', outcome: m.status === 'active' ? 'promoted, live' : m.status === 'rolled_back' ? `rolled back: ${m.rolledBackReason}` : m.passed ? 'passed, awaiting approval' : m.passed === false ? 'failed the test' : m.status }));
+      .map((m) => ({ title: m.title, score: m.outdated ? 'scored only by an earlier, faulty test' : m.metrics ? m.metrics.score : 'not scored', outcome: m.status === 'active' ? 'promoted, live' : m.status === 'rolled_back' ? `rolled back: ${m.rolledBackReason}` : m.passed ? 'passed, awaiting approval' : m.passed === false ? 'failed the test' : m.status }));
 
   const improve = async (kind: 'eta' | 'rule', auto = false) => {
     if (busy.current) return;
@@ -673,7 +674,7 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
   }, [liveBench, evo.active.eta?.id, evo.active.rule?.id]);
   const closeWatch = async (m: ModuleState, realized: number, n: number) => {
     const verdict = realized < -0.02 ? 'rolled_back' : 'held';
-    await write({ type: 'WATCH_CLOSED', moduleId: m.id, expectedLift: m.expectedLift ?? 0, realizedLift: +realized.toFixed(4), n, verdict }, `${m.id}:watch`);
+    await write({ type: 'WATCH_CLOSED', moduleId: m.id, expectedLift: m.expectedLift ?? 0, realizedLift: +realized.toFixed(4), n, verdict, harness: HARNESS }, `${m.id}:watch:t${HARNESS}`);
     if (verdict === 'rolled_back') await write({ type: 'MODULE_ROLLED_BACK', moduleId: m.id, kind: m.kind, reason: `Live check: ${(realized * 100).toFixed(1)}% worse than its parent on ${n} new deliveries`, auto: true, realizedLift: realized }, `${m.id}:rollback:watch`);
   };
 
