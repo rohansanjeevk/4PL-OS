@@ -1,5 +1,5 @@
 // The marketplace (issue #503) against the local Supabase, with 20261220133500_market_walls.sql and
-// 20261220133600_marketplace.sql applied. A shipper posts a request; two listed 4PLs whose modes fit see it and quote
+// 20261222050000_marketplace.sql applied. A shipper posts a request; two listed 4PLs whose modes fit see it and quote
 // from their workspaces; a 4PL with no fitting listing does not see it; the shipper sees both quotes and each 4PL
 // only its own; each team's log holds its own steps; a managed shipper's request is refused.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
