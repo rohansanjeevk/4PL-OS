@@ -25,7 +25,7 @@ test('a waiting version runs in shadow, unused, and its live check stays open', 
   await row.click();
 
   const shadow = page.getByTestId('shadow');
-  await expect(shadow).toContainText(/Predicted [\d,]+ arrivals without being used\. \d+ of the 30 deliveries needed have arrived\./, { timeout: 30_000 });
+  await expect(shadow).toContainText(/Predicted [\d,]+ arrivals without being used\. \d+ of the 30 needed are due\./, { timeout: 30_000 });
   await expect(shadow).toContainText('Practice shipments.');
   await expect(row).not.toContainText('Live'); // running in shadow does not put it live
 

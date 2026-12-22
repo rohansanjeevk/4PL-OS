@@ -47,7 +47,7 @@ import { searchEta, searchRule } from './evosearch';
 import { aimText, AIM_WORDS_MAX, etaSpots, inSpot, ruleSpots, type Aim, type Spot } from './evoweak';
 import { features, HistCache, NetIndex } from './features';
 import { etaImpact, warnImpact, etaGroups, warnGroups, type EtaImpact, type WarnImpact, type Group } from './evoimpact';
-import { driftItems, driftVerdict, shadowing, shadowKey, toAsk, SHADOW_BATCH, type ShadowRow } from './evoshadow';
+import { driftItems, driftVerdict, shadowing, shadowKey, nextBatch, type ShadowRow } from './evoshadow';
 import { mappedCandidate } from './intake';
 import { PARTY, CLIENT, LOC } from './ref';
 import { toInr } from './orders';
@@ -805,8 +805,9 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
         const verdict = driftVerdict(l, confWorse);
         const until = items[items.length - 1].deliveredAt;
         const key = `${m.id}:live:${m.promotedAt}:${until}`;
-        await write({ type: 'LIVE_CHECKED', moduleId: m.id, lift: +l.toFixed(4), confWorse: +confWorse.toFixed(4), n: items.length, until, verdict }, key);
-        if (verdict === 'worse') await write({ type: 'MODULE_ROLLED_BACK', moduleId: m.id, kind, reason: `Live check: ${(-l * 100).toFixed(1)}% worse than its parent on the latest ${items.length} deliveries, ${Math.floor(confWorse * 100)}% sure`, auto: true, realizedLift: l }, `${key}:rollback`);
+        await write({ type: 'LIVE_CHECKED', moduleId: m.id, lift: +l.toFixed(4), confWorse: +confWorse.toFixed(4), n: items.length, until, verdict, harness: HARNESS }, key);
+        // a version is shared by both workspaces: a decline on practice shipments is shown, and only Live takes it out
+        if (verdict === 'worse' && kRef.current.workspace === 'live') await write({ type: 'MODULE_ROLLED_BACK', moduleId: m.id, kind, reason: `Live check: ${(-l * 100).toFixed(1)}% worse than its parent on the latest ${items.length} deliveries, ${(Math.floor(confWorse * 1000) / 10).toFixed(1)}% sure`, auto: true, realizedLift: l }, `${key}:rollback`);
       }
     })().catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -825,7 +826,7 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
       const t = Date.now();
       let ctx: { hc: HistCache; net: NetIndex } | undefined;
       for (const m of shadowing(st.modules.values())) {
-        const ships = toAsk(kk.shipments.values(), st.shadow.get(shadowKey(m.id, live.id)), t).slice(0, SHADOW_BATCH);
+        const ships = nextBatch(kk.shipments.values(), st.shadow.get(shadowKey(m.id, live.id)), t);
         if (!ships.length) continue;
         if (!ctx) {
           const all = [...kk.shipments.values(), ...kk.archived.values()];

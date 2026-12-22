@@ -61,7 +61,7 @@ export type EvolveEvent =
   /** arrivals a waiting version and the live one predicted for shipments in flight, before the outcome (#843) */
   | { type: 'SHADOW_PREDICTED'; moduleId: string; liveId: string; rows: ShadowRow[] }
   /** one look at the live version after its first live check: the looks do not end (#843) */
-  | { type: 'LIVE_CHECKED'; moduleId: string; lift: number; confWorse: number; n: number; until: number; verdict: 'holding' | 'worse' };
+  | { type: 'LIVE_CHECKED'; moduleId: string; lift: number; confWorse: number; n: number; until: number; verdict: 'holding' | 'worse'; harness?: number };
 
 /** Security-pack family of each EvolveEvent event (#487): a new type above does not type-check until it is mapped
  *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
@@ -254,7 +254,7 @@ export function projectEvolve(events: KernelEvent[]): EvolveState {
       case 'LIVE_CHECKED': {
         const x = e as Ev<'LIVE_CHECKED'>;
         const m = modules.get(x.moduleId);
-        if (m) m.checks = [...(m.checks ?? []), { lift: x.lift, n: x.n, until: x.until, verdict: x.verdict, at: e.recordedAt }];
+        if (m && x.harness === HARNESS) m.checks = [...(m.checks ?? []), { lift: x.lift, n: x.n, until: x.until, verdict: x.verdict, at: e.recordedAt }];
         log.push(e);
         break;
       }
