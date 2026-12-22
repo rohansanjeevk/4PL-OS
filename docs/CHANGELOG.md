@@ -2,6 +2,10 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Quality and continuous improvement (#724)
+
+Analytics → Quality improvement records a problem and source, five whys and fishbone, corrective or preventive actions with owners and due dates, a PDCA project and a later effectiveness check. Person-entered evidence and comparable before/after counts yield affected rates, ranges and the shared change verdict; simulated practice is labelled. A process card and Academy lesson show how to use it.
+
 ## Tour steps, second batch (#730, #732, #744, #746, #749)
 
 The Orders tour gains a Parcel carriers step (rate shop, labels and manifest, tracking, invoice audit) and its Trips step now names “Show on a map”; the Network tour reaches eight steps with Master data governance, and its Lanes map step covers road-following lanes, km by class and what sharpens on zoom. The Analytics tour stays at eight steps: a new Cost to serve step, planning and the weekly bridge folded into one step, and contracts folded with client lifecycle. Tour parts only — the Academy lesson for parcels (#730), the Academy note for the maps (#732), database enforcement (#744, #746, #749) and canonical readers (#744) stay open for the code/artifact session. The client-lifecycle tour step (#766) already landed in #793; only its database part remains.

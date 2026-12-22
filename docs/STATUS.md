@@ -29,6 +29,8 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #724 (Codex): Quality and CAPA adds `CAPA_OPENED`, `CAPA_CAUSE_SET`, `CAPA_ACTION_ADDED`, `CAPA_ACTION_CLOSED`, `CAPA_A3_SET` and `CAPA_REVIEWED` (family `exceptions`, defined in `kernel/capa.ts`). Projection is from events, with person-entered evidence and counts, no KernelApi or seam change. The process card is in the module and rendered on the process map until #728 lands; the Academy has a quality track. Tour deferred while #631 is open.
+
 - #487 (Muse, documents part): `docs/security/` refreshed 2026-12-22 against code/migrations — enforced CSP + CI scans no longer "being added", Anthropic region/retention as read 2026-12-20 (account terms to confirm), Open-Meteo flow built, newer tables/link pages mapped with 22 Dec migrations marked not yet applied. DPDP docs remain drafts; owner items (pen test, audit, lawyer, vendor regions, required-check/MFA settings) listed on #487. Server-side AI-off enforcement remains code-session work on #487.
 
 - #507 (agent team): no new event type or `KernelApi` member. Pooled figures from `k.pool.benchmarks()` (#546) become `IndexEntry` rows with `provider: 'pool'`, `source: 'Pooled index (teams on 4PL OS)'`, `via: 'feed'` (`pooledEntries` in `kernel/pooledindex.ts`: one per rate card lane whose ends fall in the figure's regions, by `regionOf`), brought in by a person from Freight spend → 'Bring in pooled benchmarks' as `MARKET_FIGURES_IMPORTED` (200 to an event). They show as their own series wherever market figures do. Standalone with the team database only.
