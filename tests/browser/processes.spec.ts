@@ -21,7 +21,7 @@ test('processes hub: live status, a stage link, a completed track and its certif
   await expect(soe.getByTestId('process-health')).toHaveText('Coming');
   await expect(soe.getByTestId('process-line')).toContainText('#719');
   const ibp = main.getByTestId('process-ibp');
-  await expect(ibp.getByRole('button', { name: 'Supply plan: coming, #713' })).toBeDisabled();
+  await expect(ibp.getByRole('button', { name: 'Stock targets: coming, #714' })).toBeDisabled();
 
   // a stage link opens its screen at the right tab
   await ibp.getByRole('button', { name: 'Open stage: Sales history' }).click();

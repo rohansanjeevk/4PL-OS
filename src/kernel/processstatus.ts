@@ -13,6 +13,7 @@ import type { ClaimState } from './claims';
 import { projectRecoveries, isOpen, chaseDue } from './recovery';
 import { projectPay } from './payables';
 import { projectDemand } from './demand';
+import { projectSupplyPlan } from './supplyplan';
 import { projectReplan } from './replan';
 import { projectTdabc } from './costserve';
 import { PROCESSES, type ProcessDef } from './processes';
@@ -146,6 +147,15 @@ export const FIGURES: Record<string, Figures> = {
       forecast: { done: !!last, note: last ? `cycle ${last.cycle}, ${plural(last.series.size, 'series', 'series')}` : undefined },
       consensus: { done: !!final?.complete || (!!last && overrides > 0), count: overrides, unit: 'changes with reasons' },
       final: { done: !!final?.complete, note: final?.complete ? `final for ${final.cycle}` : last ? 'draft: not finalised' : undefined, waiting: last && !final?.complete ? 1 : 0 },
+      supply: (() => {
+        if (!cycle) return {};
+        const sp = projectSupplyPlan(x.events);
+        const pre = `${cycle}|${last!.grain}|`;
+        const commits = [...sp.commitments.entries()].filter(([k]) => k.startsWith(pre)).map(([, c]) => c);
+        const chosen = [...sp.choices.keys()].filter((k) => k.startsWith(pre)).length;
+        const proposed = commits.filter((c) => c.reply === 'proposed').length;
+        return { done: commits.length > 0 || chosen > 0, count: commits.length, unit: `supplier replies${sp.simulated ? ' (simulated)' : ''}`, waiting: proposed };
+      })(),
     };
   },
   replan: (x) => {

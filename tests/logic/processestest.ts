@@ -28,9 +28,9 @@ const live = PROCESSES.filter((p) => p.status === 'live').map((p) => p.id);
 for (const id of ['control-tower', 'freight-audit', 'order-to-delivery', 'procure-to-pay', 'order-to-cash', 'ibp', 'replan', 'cost-to-serve']) ok(`${id} is live`, live.includes(id));
 const coming = new Map(PROCESSES.filter((p) => p.status === 'coming').map((p) => [p.issue, p.id]));
 for (const n of [719, 720, 722, 723, 724, 725, 726, 727]) ok(`#${n} is on the hub as coming`, coming.has(n));
-ok('IBP is live for its demand stages and coming for parts 2 to 5', (() => {
+ok('IBP is live for its demand and supply stages and coming for parts 3 to 5', (() => {
   const ibp = processById('ibp')!;
-  return ibp.issue === 711 && ibp.stages.filter((s) => s.coming).map((s) => s.coming).join() === '713,714,715,716' && ibp.stages.filter((s) => !s.coming).length === 4;
+  return ibp.issue === 711 && ibp.stages.filter((s) => s.coming).map((s) => s.coming).join() === '714,715,716' && ibp.stages.filter((s) => !s.coming).length === 5;
 })());
 ok('every live process has figures', live.every((id) => !!FIGURES[id]));
 ok('processErrors catches an unknown lesson', processErrors([{ ...PROCESSES[0], track: { lessons: ['no-such'], certificate: 'x' } }], (id) => !!findLesson(TRACKS, id), () => true, routes).some((e) => e.includes('no-such')));
@@ -85,7 +85,10 @@ const i2 = processStatus(ibp, { ...empty, events: [history, run] });
 ok('IBP with a forecast and no final stands at consensus, the final waiting', i2.current === 'consensus' && i2.waiting === 1, String(i2.current));
 const fin = dev('DEMAND_PLAN_FINALISED', { cycle: '2026-12', grain: 'month', runId: 'r1', asOf: '2026-12', part: 0, parts: 1, lines: [{ key: 'A|C|S', period: '2027-01', stat: 5, lo: 3, hi: 7, final: 5 }] }, NOW - H);
 const i3 = processStatus(ibp, { ...empty, events: [history, run, fin] });
-ok('IBP with the plan final: every live stage done this cycle', i3.cycleDone === true && i3.health === 'in hand' && /every live stage done/.test(i3.line), i3.line);
+ok('IBP with the demand plan final stands at supply', i3.current === 'supply' && i3.health === 'in hand' && /Supply plan/.test(i3.line), i3.line);
+const sup = dev('SUPPLY_COMMITMENT_SET', { cycle: '2026-12', grain: 'month', sku: 'A', site: 'S', supplier: 'P', period: '2027-01', asked: 5, reply: 'confirmed', qty: 5, via: 'email', note: '' }, NOW - H / 2);
+const i4 = processStatus(ibp, { ...empty, events: [history, run, fin, sup] });
+ok('IBP with a supplier reply this cycle: every live stage done', i4.cycleDone === true && /every live stage done/.test(i4.line), i4.line);
 ok('IBP coming stages carry no figures', i3.stages.filter((s) => s.coming).every((s) => s.count == null && !s.done && s.overdue === 0));
 ok('simulated sales history says so', /simulated/.test(i3.stages[0].unit ?? ''));
 const soe = processStatus(processById('soe')!, facts);

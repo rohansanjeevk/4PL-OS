@@ -53,6 +53,8 @@ export const SheetImport = on(() => import('./SheetImport'), 'SheetImport');
 export const ProspectAudit = on(() => import('./ProspectAudit'), 'ProspectAudit');
 // Analytics → Demand planning (#712): sales history, the statistical forecast, overrides and the consensus plan
 export const DemandPlanning = on(() => import('./DemandPlanning'), 'DemandPlanning');
+// Analytics → Supply planning (#713): the supply plan, unconstrained and constrained, gaps and options, supplier commitments
+export const SupplyPlanning = on(() => import('./SupplyPlanning'), 'SupplyPlanning');
 // Freight audit → Recoveries (#566): the recovery ledger, chases, the gainshare statement and the value view
 export const Recoveries = on(() => import('./Recoveries'), 'Recoveries');
 
