@@ -107,6 +107,8 @@ export interface KernelApi {
   sensors?: Backend['sensors'];
   /** rate request links to transporters (#406): Supabase only */
   rateLinks?: Backend['rateLinks'];
+  /** supplier update links for inbound purchase orders (#497): Supabase only */
+  supplierLinks?: Backend['supplierLinks'];
   /** the marketplace gate (#504), Supabase only */
   marketGate?: Backend['marketGate'];
   trackingLinks?: Backend['trackingLinks'];
@@ -2141,6 +2143,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       sensors: backend?.sensors,
       rateLinks: backend?.rateLinks,
       marketGate: backend?.marketGate,
+      supplierLinks: backend?.supplierLinks,
       trackingLinks: backend?.trackingLinks,
       canWrite: role !== 'viewer',
       events,
