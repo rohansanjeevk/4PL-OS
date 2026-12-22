@@ -76,6 +76,9 @@ function ProcessCards() {
                   if (c.id === 'master-data-governance') {
                     try { sessionStorage.setItem('fourpl-master-tab', 'governance'); } catch { /* storage unavailable */ }
                   }
+                  if (c.id === 'contract-lifecycle') {
+                    try { sessionStorage.setItem('fourpl-analytics-tab', 'contracts'); } catch { /* storage unavailable */ }
+                  }
                   ui.go(c.route as Parameters<typeof ui.go>[0]);
                 }}
               >
