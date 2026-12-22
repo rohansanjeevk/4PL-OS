@@ -2,7 +2,7 @@
 // call per batch with sizes, and names stale live files to remove. publishPlan itself is covered in
 // bundlelimittest; this runs the script as the artifact session does, against a temporary folder.
 import { ok, done } from './_ok';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -28,6 +28,22 @@ ok('stale live files are named for removal, kept ones are not', plan.remove.join
 
 const bare = JSON.parse(execFileSync('node', [script, dir], { encoding: 'utf8' })) as Plan;
 ok('without --current nothing is removed', bare.remove.length === 0);
+
+const run = (...args: string[]) => spawnSync('node', [script, ...args], { encoding: 'utf8' });
+const help = run('--help');
+ok('--help prints the usage and exits 0 without reading a folder', help.status === 0 && help.stdout.includes('Usage: node scripts/publish-plan.mjs [folder] [--current paths.json]'), help.stderr);
+const shortHelp = run('-h');
+ok('-h prints the usage and exits 0', shortHelp.status === 0 && shortHelp.stdout.includes('Usage:'), shortHelp.stderr);
+const typo = run(dir, '--currnet', current);
+ok('a --currnet typo fails instead of silently omitting stale removals', typo.status === 2 && typo.stderr.includes('unknown option --currnet'), typo.stderr);
+const unknown = run(dir, '--bogus');
+ok('an unknown option fails naming it', unknown.status === 2 && unknown.stderr.includes('unknown option --bogus'), unknown.stderr);
+const extra = run(dir, 'extra');
+ok('an extra positional argument fails naming it', extra.status === 2 && extra.stderr.includes('unexpected argument extra'), extra.stderr);
+const missingCurrent = run(dir, '--current');
+ok('--current without its file fails naming the problem', missingCurrent.status === 2 && missingCurrent.stderr.includes('--current needs a paths.json file'), missingCurrent.stderr);
+const repeatedCurrent = run(dir, '--current', current, '--current', current);
+ok('a repeated --current fails', repeatedCurrent.status === 2 && repeatedCurrent.stderr.includes('--current may be given only once'), repeatedCurrent.stderr);
 
 const big = mkdtempSync(join(tmpdir(), 'publish-plan-big-'));
 writeFileSync(join(big, 'huge.wasm'), Buffer.alloc(61 * 1024 * 1024));
