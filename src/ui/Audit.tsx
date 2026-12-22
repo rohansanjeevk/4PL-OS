@@ -9,6 +9,9 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Billing } from './Billing';
 // the accounting export (#386) loads when its tab is opened
 const AcctExport = lazy(() => import('./AcctExport').then((m) => ({ default: m.AcctExport })));
+// the money flow (#1076) loads when it is chosen
+const MoneyFlow = lazy(() => import('./MoneyFlow').then((m) => ({ default: m.MoneyFlow })));
+import { PriceSteps } from './PriceSteps';
 import { Dnd } from './Dnd';
 import { ContractReader } from './ContractReader';
 import { Claims } from './Claims';
@@ -16,7 +19,7 @@ import { CardTermsEditor, CardTermsText, DieselPrices } from './CardTerms';
 import { CardMarketLine, InvoiceMarketNotes } from './MarketBeside';
 import { ShouldCostCard, ShouldCostTab } from './ShouldCost';
 import { peekFocus } from './noteopen';
-import { Loading, ProspectAudit, Recoveries } from './screens';
+import { BillsAtArrival, Loading, ProspectAudit, Recoveries } from './screens';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, Intro, ModeIcon, PageHead, SectionHead, Stat } from './bits';
@@ -31,7 +34,7 @@ import { PackEvidence, PackExport } from './DisputePack';
 import { invoicesMatched } from '@/kernel/metrics';
 import { abs, day, rel } from './format';
 
-type Tab = 'invoices' | 'accruals' | 'cards' | 'diesel' | 'shouldcost' | 'fx' | 'billing' | 'dnd' | 'claims' | 'pay' | 'acct' | 'comply' | 'prospect' | 'recoveries';
+type Tab = 'invoices' | 'accruals' | 'cards' | 'diesel' | 'shouldcost' | 'fx' | 'billing' | 'dnd' | 'claims' | 'pay' | 'acct' | 'comply' | 'bills' | 'prospect' | 'recoveries';
 const inr = (v: number) => money(Math.round(v), 'INR');
 const ST: Record<LineStatus, { label: string; tone: string }> = {
   ok: { label: 'Matches', tone: 'text-ok' },
@@ -68,6 +71,7 @@ export function Audit() {
     ['pay', 'Payables & cash'],
     ['acct', 'Accounting export'],
     ['comply', 'Compliance'],
+    ['bills', 'Bills at arrival'],
     ['prospect', 'Prospect audit'],
   ].filter(([t]) => shown(k.teamKind, 'audit', t)) as [Tab, string][];
   // a tab this kind of team does not have (#494) falls back to the first one
@@ -94,6 +98,11 @@ export function Audit() {
           </Suspense>
         )}
         {tab === 'comply' && <ComplianceView />}
+        {tab === 'bills' && (
+          <Loading>
+            <BillsAtArrival />
+          </Loading>
+        )}
         {tab === 'dnd' && <Dnd />}
         {tab === 'claims' && <Claims />}
         {tab === 'recoveries' && (
@@ -155,6 +164,7 @@ function Invoices() {
   const k = useKernel();
   const [show, setShow] = useState<'open' | 'Clean' | 'Review' | 'Disputed' | 'done'>('open');
   const [sel, setSel] = useState<string | null>(null);
+  const [flow, setFlow] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [entering, setEntering] = useState<Partial<Invoice> | null>(null);
   const [fromDocs, setFromDocs] = useState(false);
@@ -219,11 +229,16 @@ function Invoices() {
               ['done', 'Approved'],
             ] as const
           ).map(([v, l]) => (
-            <button key={v} onClick={() => setShow(v)} className={cx('h-[26px] px-2.5 text-[12px]', show === v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
+            <button key={v} onClick={() => (setShow(v), setFlow(false))} className={cx('h-[26px] px-2.5 text-[12px]', show === v && !flow ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
               {l}
             </button>
           ))}
         </div>
+        {k.invoices.length > 0 && (
+          <button aria-pressed={flow} onClick={() => setFlow(!flow)} className={cx('h-[26px] rounded-control border border-line px-2.5 text-small', flow ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
+            Where the money goes
+          </button>
+        )}
         <div className="ml-auto flex flex-wrap gap-2">
           <Btn
             kind="solid"
@@ -258,6 +273,10 @@ function Invoices() {
       {busy && <div className="border-b border-line bg-panel px-5 py-1.5 text-body text-muted">{busy}</div>}
       {!k.invoices.length ? (
         <Empty title="No carrier invoices yet">Simulate a batch of carrier invoices for delivered shipments (about a third come with the kinds of errors audit exists to catch), enter one by hand, or send an invoice Claude read from a PDF in Intake.</Empty>
+      ) : flow ? (
+        <Loading>
+          <MoneyFlow onOpen={(id) => (setShow(['Approved', 'Exported'].includes(k.invoices.find((i) => i.id === id)?.status ?? '') ? 'done' : 'open'), setSel(id), setFlow(false))} />
+        </Loading>
       ) : (
         <div className="grid min-h-0 flex-1 max-lg:flex-none lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
           <ul className="scroll-y min-h-0 border-line max-lg:max-h-[40dvh] lg:border-r">
@@ -390,6 +409,7 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
         ))}
       </div>
       <div className="scroll-y scroll-x min-h-0 flex-1">
+        <PriceSteps inv={inv} />
         <table className="w-full min-w-[600px] text-[12.5px]">
           <thead>
             <tr className="text-left text-[11.5px] text-muted">

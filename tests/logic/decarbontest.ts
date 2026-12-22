@@ -145,7 +145,7 @@ ok('alternative fuels carry their stated assumed cost per tonne', alt.inrPerTonn
 ok('chosen tonnes are the chosen levers only', programme.chosenTonnesPerYear === programme.curve.find((l) => l.id === 'modeShift')!.tonnesPerYear.kg);
 ok('the gap is set against the estimated series only', programme.estimatedGapTonnes != null && programme.progress!.measured.onPath === null);
 const noChosen = decarbonProgramme({ ships, scope: TEAM_SCOPE, clientIds: ['AUR', 'NWA'], now, cards: none, loads: none, target: example, example: true });
-ok('choosing a lever closes the estimated gap by its tonnes', Math.abs(noChosen.estimatedGapTonnes! - programme.estimatedGapTonnes! - programme.chosenTonnesPerYear) < 0.2);
+ok('choosing a lever closes the estimated gap by its share of the pace', Math.abs(noChosen.estimatedGapTonnes! - programme.estimatedGapTonnes! - (programme.progress!.estimated.tonnesPerYear * programme.chosenTonnesPerYear) / programme.paceTonnesPerYear) < 0.2);
 const clientProg = decarbonProgramme({ ships, scope: 'AUR', clientIds: ['AUR', 'NWA'], now, cards: none, loads: none, target: null });
 ok('a client programme needs no target to price its levers', clientProg.target === null && clientProg.progress === null && clientProg.curve.filter((l) => l.tonnesPerYear.kg > 0).length >= 3);
 ok('an empty book prices nothing and does not crash', costCurve([]).every((l) => l.tonnesPerYear.kg === 0 && l.inrPerTonne === null));

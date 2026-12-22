@@ -1,4 +1,6 @@
 import { TenderAnalysis, TenderLimits } from './TenderAnalysis';
+import { BidCompare } from './BidCompare';
+import { judge, rowsFromLane, type Limits } from '@/kernel/bidcompare';
 import { SpotPool } from './SpotPool';
 import { tenderHistory } from '@/kernel/metrics';
 import { useMemo, useState } from 'react';
@@ -232,7 +234,7 @@ function TenderDetail({ r }: { r: RfqState }) {
           )}
           {errors.length > 0 && <div className="text-[12.5px] text-red">{errors.join(' ')}</div>}
           <div className="flex flex-wrap items-center gap-2">
-            <input className={cx(input, 'min-w-[240px] flex-1')} placeholder="Note on the award (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+            <input className={cx(input, 'min-w-[240px] flex-1')} aria-label="Note on the award" placeholder="Note on the award (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
             {edited && (
               <Btn kind="line" onClick={() => setShares({})}>
                 Back to the suggested shares
@@ -255,6 +257,16 @@ function LaneTable({ r, lr, shares, setShares, open }: { r: RfqState; lr: LaneRa
   const k = useKernel();
   const l = lr.lane;
   const won = r.award?.awards.filter((a) => a.laneKey === l.key) ?? [];
+  // limits a person sets on the chart: a way of looking, never stored and never applied to the shares (#1078)
+  const [limits, setLimits] = useState<Limits>({});
+  const rows = useMemo(() => rowsFromLane(lr), [lr]);
+  const out = new Set(rows.filter((x) => judge(x, limits).out.length).map((x) => x.id));
+  const outWithShare = open ? lr.rows.filter((x) => out.has(x.bid.id) && (shares[x.bid.id] ?? x.suggested) > 1e-9) : [];
+  const openBid = (id: string) => {
+    const tr = document.getElementById(`bid-row-${id}`);
+    tr?.scrollIntoView({ block: 'center' });
+    (tr?.querySelector<HTMLElement>('input:not([disabled])') ?? tr)?.focus({ preventScroll: true });
+  };
   const saving = lr.cheapest.priceInr + lr.cheapest.lateInr - (lr.suggested.priceInr + lr.suggested.lateInr);
   return (
     <section className="border-b border-line px-5 py-3" aria-label={`Bids on ${laneLabel(l)}`}>
@@ -269,6 +281,17 @@ function LaneTable({ r, lr, shares, setShares, open }: { r: RfqState; lr: LaneRa
         <p className="text-[12.5px] text-muted">No bids yet.</p>
       ) : (
         <>
+          {rows.length > 1 && (
+            <BidCompare
+              label={`Compare the bids on ${laneLabel(l)}`}
+              rows={rows}
+              limits={limits}
+              setLimits={setLimits}
+              onOpen={openBid}
+              priceOf="a shipment, as bid"
+              note={outWithShare.length > 0 && <span className="text-ink">{outWithShare.map((x) => `${PARTY[x.bid.partyId]?.name ?? x.bid.partyId} still holds ${pct(shares[x.bid.id] ?? x.suggested)} of the volume in the table`).join('; ')}: change the shares there if you agree with your limits.</span>}
+            />
+          )}
           <table className="w-full text-[12.5px]">
             <thead className="text-left text-[11.5px] text-muted">
               <tr className="border-b border-line">
@@ -279,6 +302,7 @@ function LaneTable({ r, lr, shares, setShares, open }: { r: RfqState; lr: LaneRa
                 <th className="text-right font-normal">
                   <BidMarketHead />
                 </th>
+                <th className="text-right font-normal">Transit, days</th>
                 <th className="text-right font-normal">Late legs</th>
                 <th className="text-right font-normal">Expected lateness a shipment (estimate)</th>
                 <th className="text-right font-normal">Estimated cost a shipment</th>
@@ -291,7 +315,7 @@ function LaneTable({ r, lr, shares, setShares, open }: { r: RfqState; lr: LaneRa
               {lr.rows.map((x, i) => {
                 const share = open ? (shares[x.bid.id] ?? x.suggested) : (won.find((a) => a.bidId === x.bid.id)?.share ?? 0);
                 return (
-                  <tr key={x.bid.id} className={cx('tnum border-b border-line2', i === 0 && 'font-medium')}>
+                  <tr key={x.bid.id} id={`bid-row-${x.bid.id}`} tabIndex={-1} className={cx('tnum border-b border-line2', i === 0 && 'font-medium', out.has(x.bid.id) && 'text-faint')}>
                     <td className="py-1.5">
                       {PARTY[x.bid.partyId]?.name ?? x.bid.partyId}
                       {x.bid.via !== 'manual' && <span className="ml-1 text-[11px] text-muted">{x.bid.via === 'sample' ? 'practice bid' : 'from a sheet'}</span>}
@@ -304,6 +328,7 @@ function LaneTable({ r, lr, shares, setShares, open }: { r: RfqState; lr: LaneRa
                     <td className="text-right">
                       <BidMarketCell lane={l} bid={x.bid} />
                     </td>
+                    <td className="text-right">{x.bid.transitDays ?? <span className="text-muted">not stated</span>}</td>
                     <td className="text-right" title={x.perfFrom === 'mode average' ? 'No delivered legs: the mode average across bidders is used' : `${x.perf.late} of ${x.perf.n} legs late, on ${x.perfFrom === 'lane' ? 'this lane' : `all its ${l.mode} legs`}`}>
                       {x.perfFrom === 'mode average' ? <span className="text-muted">no history</span> : `${pct(x.perf.pLate)} (${pct(x.perf.lo)}–${pct(x.perf.hi)})`}
                       <span className="ml-1 text-[11px] text-muted">{x.perfFrom === 'lane' ? `lane, ${x.perf.n}` : x.perfFrom === 'mode' ? `${l.mode}, ${x.perf.n}` : ''}</span>
@@ -314,7 +339,7 @@ function LaneTable({ r, lr, shares, setShares, open }: { r: RfqState; lr: LaneRa
                     <td className="text-right">{inr(x.costInr)}</td>
                     <td className="text-right">{x.co2Kg == null ? <span className="text-muted">—</span> : fmtKg(x.co2Kg)}</td>
                     <td className="text-right">{x.bid.capacity}</td>
-                    <td className="text-right">
+                    <td className="whitespace-nowrap text-right">
                       {open ? (
                         <input type="number" min={0} max={100} step={5} aria-label={`Share for ${PARTY[x.bid.partyId]?.name ?? x.bid.partyId} on ${laneLabel(l)}`} disabled={!k.canWrite} className={cx(input, 'w-[64px] text-right')} value={Math.round(share * 100)} onChange={(e) => setShares((s) => ({ ...s, [x.bid.id]: Math.max(0, Math.min(100, Number(e.target.value) || 0)) / 100 }))} />
                       ) : (

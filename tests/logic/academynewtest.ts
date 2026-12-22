@@ -15,6 +15,9 @@ import { hasUnresolvedHs, hsReviewProblem } from '../../src/kernel/docEvidence';
 import { project } from '../../src/kernel/projector';
 import { projectOrders, rankLeg } from '../../src/kernel/orders';
 import { tenderHistory } from '../../src/kernel/metrics';
+import { rateSeries } from '../../src/kernel/mlrate';
+import { collectPrices } from '../../src/kernel/ownindex';
+import { projectRfqs } from '../../src/kernel/rfq';
 import type { Doc } from '../../src/kernel/docs';
 import type { KernelEvent } from '../../src/kernel/types';
 
@@ -23,7 +26,7 @@ const NOW = Date.UTC(2026, 11, 22, 8, 0);
 // ---------- the tracks ----------
 ok('every track is sound', lessonErrors(TRACKS).length === 0, lessonErrors(TRACKS).join('; '));
 const all = Object.entries(NEW_LESSONS).flatMap(([trackId, ls]) => ls.map((l) => ({ trackId, l })));
-ok('thirteen new lessons', all.length === 13, String(all.length));
+ok('every new lesson has its own id', all.length > 0 && new Set(all.map(({ l }) => l.id)).size === all.length);
 for (const [trackId, ls] of Object.entries(NEW_LESSONS)) ok(`${trackId}: the new lessons come after the track's own`, JSON.stringify(TRACKS.find((t) => t.id === trackId)?.lessons.slice(-ls.length).map((l) => l.id)) === JSON.stringify(ls.map((l) => l.id)));
 ok('every new lesson says why it matters', all.every(({ l }) => l.why.length > 80));
 ok('every question offers its right answer once, among distinct choices', all.every(({ l }) => l.steps.every((s) => !s.ask || (() => { const c = s.ask!.choices({}); return new Set(c).size === c.length && c.filter((x) => x === s.ask!.answer({})).length === 1 && c.length >= 3; })())));
@@ -88,6 +91,12 @@ const facts = (id: string) => {
   ok('spot: its road leg is not covered', !!load && load.legs.length === 1 && load.legs[0].mode === 'road' && !load.legs[0].tenders.length);
   ok('spot: at least two carriers can be asked', !!load && rankLeg(load, 1, load.weightKg, load.volumeCbm, new Map()).length >= 2);
 }
+// lane prices: the lane in the case can be forecast, and is the one the lesson asks for
+{
+  const r = facts('an-ml-bench');
+  const s = rateSeries(collectPrices({ rfqs: projectRfqs(r.events).values(), loads: [], invoices: [], shipments: new Map() }), NOW);
+  ok('ML bench: the practice lane has enough prices', s.length === 1 && s[0].key === r.facts.rateKey && !s[0].short && s[0].priced === r.facts.weeks);
+}
 // tender history: the delivered truck's lane is in the last twelve full months
 {
   const r = facts('money-tender-history');
@@ -123,6 +132,9 @@ checks('rd-spot', 'bids', fs, [offered, { type: 'SPOT_BID', bid: { id: 'b', offe
 const fe = facts('oa-exporter').facts;
 checks('oa-exporter', 'review', fe, [{ type: 'DOC_HS_REVIEWED', docId: fe.docId, replacementId: fe.replacementId, reason: 'corrected-document' }], [{ type: 'DOC_HS_REVIEWED', docId: 'Dother', replacementId: fe.replacementId }]);
 checks('an-pace', 'scan', {}, [{ type: 'WH_SCAN', site: 'BHW', step: 'pick', at: NOW }], [{ type: 'WH_SETUP_SET' }]);
+const fm = facts('an-ml-bench').facts;
+const watch = (recipe: object) => ({ type: 'ML_WATCH_KEPT', key: 'k', recipe });
+checks('an-ml-bench', 'keep', fm, [watch({ q: 'rate', of: fm.rateKey })], [watch({ q: 'rate', of: 'bid§air|X|Y§kg' }), watch({ q: 'invoice' })]);
 checks('ad-connectors', 'sync', {}, [{ type: 'CONNECTOR_SYNCED' }], [{ type: 'CONNECTION_SET' }]);
 const off = { type: 'CLIENT_AI_SET', clientId: 'KES', ai: false };
 checks('ad-security', 'off', {}, [off], [{ type: 'CLIENT_AI_SET', clientId: 'NWA', ai: false }, { type: 'CLIENT_AI_SET', clientId: 'KES', ai: true }]);

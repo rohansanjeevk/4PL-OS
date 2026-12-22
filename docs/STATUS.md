@@ -35,6 +35,65 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #1037 (artifact session): battery passport preparation file, sandbox only (`kernel/passport.ts`, `ui/Passport.tsx`),
+  built from the item custody record. No new event type, seam or `KernelApi` member. `#passport=<shipment id>.<line>` is a
+  new address the shell reads (`kernel/passportlink.ts`), and the search box reads `4PLDPP/<shipment id>/<line>`. The data
+  point list follows version 3.2 (19 October 2026) of the Commission's document: check it against the 18 December edition.
+- #1076 (artifact session): `kernel/moneyflow.ts` splits carrier invoices and recovery cases into cells that add up to
+  the figures on the screens. A new line status in `audit.ts` or case status in `recovery.ts` needs a node there.
+  `ui/FlowChart.tsx` draws any such flow. No event, seam or `KernelApi` change.
+- #1074 (artifact session): the Tower opens on `ui/ArrivalsRiver.tsx` (its own file, geometry in `ui/viz/riverLayout.ts`).
+  `courseOf` and `riskReasons` in `kernel/arrivalsriver.ts` are the one definition of late, at risk and on time for a
+  shipment in transit; the control room reads them. "Deliveries due" on the Tower goes by the due date. `useArrivalLater`
+  works out the arrival ranges in slices after the first paint, up to 1,500 deliveries. No event, seam or `KernelApi` change.
+- #1080 (artifact session): `frontier()` points may carry `runs` (late deliveries and cost of lateness in each future),
+  used by `kernel/planpaths.ts`; `kernel/triagefield.ts` places open exceptions. `TradeOff` in `Ops.tsx` moved to
+  `ui/OpsPaths.tsx` and keeps its `Trade-off` label. No event, seam or `KernelApi` change.
+- #1078 (artifact session): `legTime` also returns `spans` (drive, stop, rest and wait in order), kept on a trip plan's
+  `StopParts.spans` (optional); re-planning proposals do not store them. `closedSpans` in `roadtime.ts` gives the hours
+  no-entry windows hold between two moments. `ui/BidCompare.tsx` takes plain rows (`kernel/bidcompare.ts`), so another
+  screen comparing carriers can use it. Practice bids now have `transitDays`. No new event and no `KernelApi` change.
+- #1079 (artifact session): `decarbon.ts` `Programme` gains `paceTonnesPerYear`, and `estimatedGapTonnes` now comes from
+  `planOutlook` (levers applied as a share of the 90-day pace, so a short history is compared like for like). New pure
+  modules `emissionflow.ts` and `odmatrix.ts`. No new event, seam or `KernelApi` member. The matrix does not yet select a
+  lane on the lanes map: `LaneMap` takes no selection from outside and was being changed under another issue.
+- **`rowOpen` in `src/ui/bits.tsx` (#1068, code session):** a table row that opens something uses `<tr {...rowOpen(() => …)}>`
+  instead of `onClick`, so it also works with Enter and Space. No event, seam or `KernelApi` change.
+- #1035 (artifact session): **electronic trade documents** in `kernel/etrade.ts`, sandbox only. New events `BL_ISSUED { bill }`, `BL_TRANSFERRED { billId, from, to }`, `BL_SURRENDERED { billId, from, to }` and `BL_TO_PAPER { billId, from, reason }`, written with `k.record(e, 'etrade', billKey(bill, e))`; contributors may write them. `projectBills` gives one bill per shipment and counts a step only when `from` holds the bill at that moment (`refuseStep`); a step that does not count is kept in `refused`. `STANDARDS` holds the version, sources, date read and what was not verified: update it with any field name. The count is defined in `OTHER_DEFINITIONS.billSurrender`. New Audit tab `bills`. No seam, `KernelApi` or migration change.
+- #1073 (artifact session): motion tokens are in `src/index.css` and `tailwind.config.js` (`duration-quick`, `duration-base`,
+  `duration-slow`, `ease-enter`, `ease-move`, `animate-fade`, `animate-rise`, `animate-pop`, `animate-draw`, `shadow-lift`).
+  `Figure` and `still()` are in `ui/bits.tsx`. See `docs/DESIGN.md`, Motion. No event, seam or `KernelApi` change.
+- #941 (artifact session): the ML bench seam `kernel/mlengine.ts` gains `series` (worker task `mlSeries`, `kernel/work/mlseries.ts`: weekly values that may have gaps). `kernel/mlrate.ts` reads prices only through `ownindex.ts`; `kernel/mlcarrier.ts` counts legs with the new `legOnTime` in `sla.ts`, which the scorecard and the Analytics dashboard now use too. `WatchRecipe` gains `{ q: 'rate', of }`. New `KernelApi` member `addPracticePrices` (sandbox only, `kernel/mlratepractice.ts`). New measures `RATE_MISS` and `SHARE_MISS` in `metrics.ts` (they score a forecast, so are not in the catalogue). No new event type or migration.
+- #1043 (code session): new event `DEMAND_FORECAST_SHARED {client, cycle, grain, status, lines}` (kernel/demand.ts
+  `shareForecastEvent`, family `exceptions`); `DEMAND_FORECAST_SHARED`, `DEMAND_CLIENT_PROPOSAL_SET` and
+  `DEMAND_CLIENT_PROPOSAL_DECIDED` join `PORTAL_EVENT_TYPES`; `portalForecast(events, client)` is the portal's view.
+  A client user writes `DEMAND_CLIENT_PROPOSAL_SET` only through the database function `propose_portal_forecast`
+  (supabase/migrations/20261222230000_demand_client_proposal.sql, not yet applied: the database session applies it).
+  No `KernelApi` change.
+- #448 (cloud builder), part one: new `src/kernel/pyjobs.ts` with `buildJobInput()` (sandbox only, throws for live)
+  and `checkJobResults()`, the checks the ingest function must run before writing any job result. The Python jobs
+  are in `jobs/python/` and run in `.github/workflows/python-jobs.yml` (no secret, simulated data, artifact only).
+  **Code session:** the ingest function, its job secret, result event types (map their family in
+  `kernel/eventfamily.ts`) and the Forecasts screen are yours; reuse `checkJobResults()`. No event, seam or
+  `KernelApi` change yet.
+- #281 (cloud builder), sandbox part: new seam `sources.practiceRobots` (`live: false`, `read(ws, name, text)` and
+  `sample(ws)`, both async, loading `kernel/robotreplay.ts` on demand; both throw outside the sandbox) and
+  `replaySim(spec, recording)` in `kernel/flowsim.ts` (still the only importer of openflow3d). **Code session:** a
+  live VDA 5050 provider (MQTT or WebSocket, credentials as server secrets) can feed the same `LiveFleet` from the
+  live workspace; `readRecording()`'s checks are reusable for recorded logs used to calibrate the model. No event or
+  `KernelApi` change.
+- #1033 (artifact session): `kernel/cascade.ts` gains `supplierCascade` and `cascadeSuppliers`; a `Cascade` now carries
+  `unit` ('shipments' or 'order lines') and `NodeStatus` has `unknown` (cover not recorded). `ui/viz/coast.ts`
+  (`drawLand`) draws the bundled land outline on any hand-drawn flat map. The stress test's own table still has no
+  supplier rows. No new event, seam or `KernelApi` change.
+- #1044 (code session): `pnpm check:bundle` fails when the first screen is over `FIRST_SCREEN_BUDGET` (1,800 KB,
+  `scripts/bundle-limit.mjs`). If yours does, load the new part from `src/ui/screens.tsx`, or give the one helper the
+  first screen needs its own file, as `kernel/supplylink.ts` does. `ClientPortal` now loads on demand. No event, seam or
+  `KernelApi` change.
+- #844 (Evolution builder): a third gated kind, `customs`. Use `GatedKind`, `GATED` and `gated(kind)` from `kernel/evolve.ts` instead of listing `'eta' | 'rule'`. `Dataset.customs` (`CustomsItem`), `scoreCustoms`, `SEED.customs`, `evo.active.customs`, `searchCustoms`, and `kernel/evocustoms.ts` (`customsStep`, `ClearIndex`, `customsFeatures`, `clearingNow`). Existing events carry the new kind; no new event type, no migration, and `HARNESS` stays 2 because the other kinds are scored as before. The groups in "What this version would change" (#840) cover customs; weak spots (#841) and shadow running (#843) do not cover customs yet.
+- #1042 (code session): `ADMIN_ONLY_AWAITING_DB` is empty; its 18 types are in `ADMIN_ONLY`, and migration
+  `20261222231000_admin_rules_backlog.sql` adds them to `admin_event_types` (to be applied by the database session).
+  A new admin-only type goes straight into `ADMIN_ONLY` with its own migration, or into the awaiting list naming its issue.
 - #552 (Codex): `PRACTICE_EDI_REJECTED` projects a refused example and its reason in the sandbox. `sources.practiceEdi` also reads synthetic 210 and INVOIC invoices with unique practice-shipment matching. No live worker, transport or provider setup.
 - #879 (orchestration session): a pull request that touches only Markdown in `docs/` or at the top level, and
   `tests/logic`, skips the browser shards and Backend (`scripts/app-affected.sh`); `Browser tests` still reports and
@@ -623,6 +682,8 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797966293-6e76` | `59d3c02f` | 2026-12-23 | The Tower's arrivals river (#1074), exceptions triage field and recovery paths (#1080), money flow (#1076), tender comparison and trucks on one clock (#1078), emissions flows and origin to destination matrix (#1079), battery passport preparation file (#1037); everything merged since `1797964538-cc65`. 204 files. |
+| `1797964538-cc65` | `69f0fd01` | 2026-12-23 | Shipment journey (#1075), electronic trade documents (#1035), ML bench rates and carrier outlook (#941), motion and counting figures (#1073, first part), suppliers in the risk cascade and control room coastlines (#1033), phone fixes (#1025), client forecast in the portal (#1043), robot message replay (#281), a lighter first screen with a budget (#1044); everything merged since `1797958786-02eb`. 198 files. |
 | `1797958786-02eb` | `b6433a88` | 2026-12-22 | ML bench (#936 to #939), every screen opens the same way (#955 to #1014), practice slices for road tracking, WhatsApp intake, marketplace trust and awards, GST drafts and EDI invoices (#864, #967, #889, #882, #885, #984), pickup photos (#866), supplier replies by link (#760); everything merged since `1797946297-b6a3`. 187 files. |
 | `1797946297-b6a3` | `b26cfbaf` | 2026-12-22 | Live flows on the maps (#833); futures fan, risk cascade and supply gap surface (#834); process flows, executive pulse and control room (#835); one design system (#826); live network map (#846, #847, #849); view groups (#891); Evolution without Claude (#842); plus everything merged since `1797932363-6d1b`. 178 files. |
 | `1797932363-6d1b` | `4c2374ee` | 2026-12-22 | IBP complete: plan in money (#716) and long horizon (#718); live process cards for every module (#796); Executive home (#800); flaky test fixes (#799); Gulf road network; shipper teams part 2 (#808); screens fit every window (#807 part 2); plus everything merged since `1797921826-d30c`. 159 files. |
@@ -714,6 +775,50 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next. New lines arrive from
 `docs/status.d/` (`section: session-log`).
 
+- Muse added a direct asserting test for the uncovered stable exports of `src/kernel/sharedloads.ts`, `src/kernel/clientlife.ts` and `src/kernel/contract.ts` (`tests/logic/sharedloadsclientlifecontracttest.ts`, #1154), sample inputs only, client-safe views and packs asserted with no money figure; no behaviour change.
+- **2026-12-22 · Muse** – #1132/#1137 supplierlinks backend test: parsed absent-field assertions instead of text search for 999/4321, plus note files, no behaviour change.
+- Muse added a direct asserting test for the uncovered stable exports of `src/kernel/landedcompare.ts`, `src/kernel/radar.ts` and `src/kernel/stress.ts` (`tests/logic/landedcompareradarstresstest.ts`, #1152), sample and simulated inputs only; no behaviour change.
+- Muse added a direct asserting test for the uncovered stable exports of `src/kernel/tracking/practice.ts` and `src/kernel/edi/practice.ts` (`tests/logic/practicetrackingeditest.ts`, #1151), simulated inputs only with no live network; no behaviour change.
+- Muse added a direct asserting test for the uncovered stable exports of `src/kernel/learndisruption.ts`, `src/kernel/roads.ts` and `src/kernel/openmeteo.ts` (`tests/logic/learndisruptionroadsopenmeteotest.ts`, #1144), sample and simulated inputs only with no live network; no behaviour change.
+- Muse added a direct asserting test for the uncovered stable exports of `src/kernel/demand.ts` and `src/kernel/longplan.ts` (`tests/logic/demandlongplanexportstest.ts`, 44 assertions, #1125); no behaviour change.
+- Muse added a direct asserting test for the uncovered stable exports of `src/kernel/prospect.ts`, `src/kernel/factors.ts` and `src/kernel/worldnews.ts` (`tests/logic/prospectfactorsworldnewsexportstest.ts`, #1140); test and note files only, no behaviour change.
+- Muse added a direct asserting test for the uncovered stable exports of `src/kernel/parcel.ts` and `src/kernel/lanes.ts` (`tests/logic/parcellaneexportstest.ts`, #1128); no behaviour change.
+- Muse added a direct asserting test for the uncovered stable exports of `src/kernel/recovery.ts` and `src/kernel/gst.ts` (`tests/logic/recoverygstexportstest.ts`, #1127); no behaviour change.
+- Muse added a direct asserting test for the uncovered stable exports of `src/kernel/sheets.ts` and `src/kernel/acctexport.ts` (`tests/logic/sheetacctexportstest.ts`, #1126), including that a client-audience workbook contains no revenue, cost, margin or other internal column or value; no behaviour change.
+- Muse added a direct asserting test for the uncovered stable exports of `src/kernel/orders.ts`, `src/kernel/meaning.ts` and `src/kernel/sensors.ts` (`tests/logic/ordersmeaningsensorexportstest.ts`, #1142); no behaviour change.
+- **2026-12-22 · artifact session** – #1075 shipment journey: `kernel/journey.ts` (steps, time lost, arrival dots) and
+  `ui/Journey.tsx`, at the top of `ui/Detail.tsx`. The replay slider and the tabs now scroll with the shipment (tabs
+  stay in view). No event, seam or `KernelApi` change. Left: dragging the present-moment line to replay.
+- **2026-12-22 · Muse** – #1141 test uncovered soe and scenario kernel exports directly: `tests/logic/soescenarioexportstest.ts` (33 assertions) plus note files, no behaviour change.
+- **2026-12-22 · artifact session** – #1035 electronic trade documents, first slice. Left out: a DCSA message or eBL platform link (needs a partner and the member-only 3.0.4 specification), amendment and re-issue after surrender, house bills, live shipments, and the parts of eFTI each country asks for. Not published.
+- **2026-12-22 · Muse** – #1110 diagnostic properties test: asserting checks beside aud/co2/intake/ord/sim/world/ops/radar diagnostics in `tests/logic/diagnosticpropertiestest.ts`; diagnostics untouched, lever/evo skipped. Test and note files only.
+- **2026-12-22 · Evolution builder** – #1072 (part of #837): weak spots and aimed rounds for customs clearance, with a new group, the place of clearance (`SpotBy` `place`). No event, seam or `KernelApi` change. Shadow running still does not cover customs. Not published.
+- **2026-12-22 · Muse** – #1116 carbon/client/know-how stable-exports test: `tests/logic/carbonclientknowhowtest.ts` (46 assertions) plus note files, no behaviour change.
+- **2026-12-22 · Muse** – #1117 weather/findings exports test: direct logic test in `tests/logic/weatherfindingstest.ts` plus note files, no behaviour change.
+- **2026-12-22 · artifact session (builder)** – #941 built: carrier rates, carrier outlook, the Academy lesson and its practice case. Left out: detention and demurrage risk (#844 found its outcome often not known in the log) and a watch for the carrier outlook.
+- Muse added a direct asserting test for the uncovered stable exports of `src/kernel/taxmarkets.ts` and `src/kernel/surcharges.ts` (`tests/logic/taxsurchargeexportstest.ts`, #1114); no behaviour change.
+- **2026-12-22 · Muse** – #1115 test uncovered intake and SLA kernel exports directly: `tests/logic/intakeslatest.ts` (54 assertions) plus note files, no behaviour change.
+- **2026-12-22 · Muse** – #1092 test the Academy paths lesson directly: direct logic test plus note files, no behaviour change.
+- **2026-12-22 · Muse** – #1106 lesson tracks test: long-horizon, CAPA and IBP-cycle tracks covered directly in `tests/logic/lessontrackstest.ts`. Test and note files only.
+- **2026-12-22 · Muse** – #1097 test the event family leaf type: direct logic test plus note files, no behaviour change.
+- **2026-12-22 · Muse** – #1082 test the shared lesson-step helpers: direct logic test plus note files, no behaviour change.
+- **2026-12-22 · Muse** – #1095 test the lesson glossary terms together: direct logic test plus note files, no behaviour change.
+- **2026-12-22 · Muse** – #1099 test the worker task pool directly: direct logic test plus note files, no behaviour change.
+- **2026-12-22 · Muse** – #1085 test the projection worker tasks directly: direct logic test plus note files, no behaviour change.
+- **2026-12-22 · Muse** – #1086 test the practice GST payload drafts directly: direct logic test plus note files, no behaviour change.
+- **2026-12-22 · artifact session** – #1032 the three flaky `mapflows.spec.ts` tests fixed at their causes; tests only, no app change.
+- #1056 (Muse): Academy wrap-up sentences for the sandbox EDI invoice examples (#984, ad-connectors) and practice GST payload drafts (#885, money-billing); practice/simulated wording only, no live claim, lesson and tour counts unchanged.
+- **2026-12-22 · Evolution builder** – #1041 (part of #837): Academy track `evolution` with one lesson, `evo-basics`. The lesson engine sees the open screen, not the open tab, so the tabs are covered by questions. No event, seam or `KernelApi` change. Not published.
+- **2026-12-22 · artifact session** – #1025 phone width: KPI tree values sit under their names, and risk cascade names
+  avoid each other (`ui/viz3d/names.ts`). No event, seam or `KernelApi` change. Not published.
+- #1053 (Muse): added `tests/logic/whatsappdirecttest.ts`, importing `src/kernel/whatsapp.ts` directly for parser-boundary checks the intake-mediated WhatsApp test did not cover. Test and note files only.
+- Muse added a direct boundary test for the simulator's sample lanes (`tests/logic/samplelanestest.ts`, #1062); no behaviour change.
+- #1054 (Muse): README "What is in it" gained sandbox-only, simulated/practice rows for the GST payload practice drafts (#885) and practice marketplace awards and referral statements (#882). README and note files only.
+- **2026-12-22 · ML bench builder** – #1038: the volume range is set from past misses and the plain average is used unless another way is clearly closer. `VolumeCheck.best` is now `used`. #941 is with the artifact session.
+- Muse added a direct boundary test for the weather-warning sheet reader (`tests/logic/weathersheettest.ts`, #1051); no behaviour change.
+- Muse: execpulse boundary tests (#1049) — tests/logic/execpulsetest.ts only, no behaviour change; carbonfactors skipped as already covered by emissionfactors.ts.
+- Muse: futures fan boundary tests added in `tests/logic/futuresfantest.ts` (#1050), test only.
+- **2026-12-22 · Muse** – #1039 recovery terms boundary test: direct logic test for `src/kernel/recoveryterms.ts`; no behaviour, event, seam or `KernelApi` change.
 - **2026-12-22 · Muse** – #1031 Tally practice logic test (`tests/logic/tallytest.ts`), next in the
   smallest-first kernel test series after #1028. Test only; no behaviour change.
 - **Code session, #1022 (part of #826):** the last screens without `PageHead`, found by opening every tab: four in Twin and

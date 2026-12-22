@@ -164,6 +164,7 @@ export type KernelEvent =
   | (Base & import('./docs').DocEvent)
   | (Base & import('./edi/practice').PracticeEdiEvent) // practice-only EDI rejection log
   | (Base & import('./electric').ElectricEvent)
+  | (Base & import('./etrade').ETradeEvent) // our record of bills of lading: issued, transferred, surrendered, back to paper (#1035)
   | (Base & import('./evolve').EvolveEvent)
   | (Base & import('./findings').FindingEvent) // container releases and GST supplier statements for the recovery detectors (#567)
   | (Base & import('./gst').GstEvent)

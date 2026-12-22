@@ -36,6 +36,9 @@ export const MeaningSearch = on(() => import('./MeaningSearch'), 'MeaningSearch'
 export const Palette = on(() => import('./Palette'), 'Palette');
 // Overview extras (#675 slice 6): setup, briefing, stock-at-risk and the SLA budget panel load after
 // the Overview itself, so the landing screen paints without them.
+// The arrivals river and the deliveries it filters (#1074), in one file of their own.
+export const ArrivalsRiver = on(() => import('./ArrivalsRiver'), 'ArrivalsRiver');
+export const ArrivalsList = on(() => import('./ArrivalsRiver'), 'ArrivalsList');
 export const LiveSetup = on(() => import('./Setup'), 'LiveSetup');
 export const Briefing = on(() => import('./Briefing'), 'Briefing');
 export const StockPanel = on(() => import('./Stock'), 'StockPanel');
@@ -54,6 +57,9 @@ export const NewShipment = on(() => import('./NewShipment'), 'NewShipment');
 // Master data → Import from Excel (#371): the spreadsheet importer (and SheetJS) load only when it is opened
 export const SheetImport = on(() => import('./SheetImport'), 'SheetImport');
 // Freight audit → Prospect audit (#486): a prospect's invoices audited in the page, nothing stored
+// electronic trade documents (#1035): the bill record on a shipment, and the arrivals still waiting for a surrendered bill
+export const ETradeDocs = on(() => import('./ETradeDocs'), 'ETradeDocs');
+export const BillsAtArrival = on(() => import('./BillsAtArrival'), 'BillsAtArrival');
 export const ProspectAudit = on(() => import('./ProspectAudit'), 'ProspectAudit');
 // Analytics → Demand planning (#712): sales history, the statistical forecast, overrides and the consensus plan
 export const DemandPlanning = on(() => import('./DemandPlanning'), 'DemandPlanning');

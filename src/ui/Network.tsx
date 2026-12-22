@@ -17,6 +17,8 @@ import { signedH } from './format';
 // Risk & resilience (#723), loaded with its tab. Local lazy, not screens.tsx: a screens.tsx entry would owe a
 // Network tour step in ui/apptours.ts, which #631 is editing; the tour step follows after #631 merges (#751).
 const RiskResilience = lazy(() => import('./RiskResilience').then((m) => ({ default: m.RiskResilience })));
+// Origin to destination (#1079), beside the lanes map and loaded when it is opened
+const OdMatrix = lazy(() => import('./OdMatrix').then((m) => ({ default: m.OdMatrix })));
 const WarehouseCustomers = lazy(() => import('./WarehouseCustomers').then((m) => ({ default: m.WarehouseCustomers })));
 
 interface Box {
@@ -206,6 +208,23 @@ function MapSvg({ box, active, exc, onPick, onHover, now }: { box: Box; active: 
   );
 }
 
+/** The lanes two ways: drawn on the map, or counted by where freight starts and ends. */
+function Lanes() {
+  const [view, setView] = useState<'map' | 'od'>('map');
+  return (
+    <div className="flex h-full flex-col">
+      <div role="group" aria-label="Lanes view" className="flex gap-1 border-b border-line bg-panel px-5 py-1.5">
+        {([['map', 'On the map'], ['od', 'Origin to destination']] as const).map(([v, l]) => (
+          <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={cx('min-h-7 rounded-control px-2.5 text-body', view === v ? 'bg-sel font-medium text-ink' : 'text-muted hover:bg-hover hover:text-ink')}>
+            {l}
+          </button>
+        ))}
+      </div>
+      <div className="min-h-0 flex-1">{view === 'map' ? <Loading key="map"><LaneMap /></Loading> : <Loading key="od"><OdMatrix /></Loading>}</div>
+    </div>
+  );
+}
+
 export function Network() {
   const k = useKernel();
   const [tab, setTab] = useState<'map' | 'lanes' | 'master' | 'docks' | 'partners' | 'warehouse' | 'storage' | 'suppliers' | 'risk'>(() => {
@@ -229,7 +248,7 @@ export function Network() {
     <div className="flex h-full flex-col">
       <TabRow name="Network views" tabs={tabs} more={split.more} open={tab} onTab={setTab} />
       {/* keyed, so a tab whose file did not load does not take the next tab down with it */}
-      <div className="min-h-0 flex-1">{tab === 'map' ? <Loading key="map"><LiveMap sketch={<NetworkMap />} /></Loading> : tab === 'lanes' ? <Loading key="lanes"><LaneMap /></Loading> : tab === 'docks' ? <DocksView /> : tab === 'partners' ? <PartnersView /> : tab === 'suppliers' ? <Loading key="suppliers"><SupplierRisk /></Loading> : tab === 'risk' ? <Loading key="risk"><RiskResilience /></Loading> : tab === 'warehouse' ? <WarehouseView /> : tab === 'storage' ? <Loading key="storage"><WarehouseCustomers /></Loading> : <MasterData />}</div>
+      <div className="min-h-0 flex-1">{tab === 'map' ? <Loading key="map"><LiveMap sketch={<NetworkMap />} /></Loading> : tab === 'lanes' ? <Lanes key="lanes" /> : tab === 'docks' ? <DocksView /> : tab === 'partners' ? <PartnersView /> : tab === 'suppliers' ? <Loading key="suppliers"><SupplierRisk /></Loading> : tab === 'risk' ? <Loading key="risk"><RiskResilience /></Loading> : tab === 'warehouse' ? <WarehouseView /> : tab === 'storage' ? <Loading key="storage"><WarehouseCustomers /></Loading> : <MasterData />}</div>
     </div>
   );
 }

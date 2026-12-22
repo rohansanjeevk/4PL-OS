@@ -4,7 +4,6 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, CLIENTS } from '@/kernel/ref';
-import { money } from '@/kernel/audit';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import {
   TEAM_SCOPE,
@@ -13,68 +12,37 @@ import {
   exampleTarget,
   projectDecarbon,
   splitEmissions,
-  type MaccLever,
+  type MaccLeverId,
   type ScienceTarget,
 } from '@/kernel/decarbon';
 import type { ShipmentState } from '@/kernel/types';
 import { Btn, cx } from './bits';
 import { Def } from './Explore';
+import { CostCurve, perTonne } from './CostCurve';
+import { useWidth } from './useWidth';
 
 const D = 864e5;
 const t = (v: number) => `${v.toLocaleString('en-IN', { maximumFractionDigits: 1 })} t`;
-const perTonne = (l: MaccLever) =>
-  l.inrPerTonne == null ? 'no rate' : l.inrPerTonne < 0 ? `saves ${money(Math.abs(l.inrPerTonne), 'INR')} a tonne` : `${money(l.inrPerTonne, 'INR')} a tonne`;
 
-/** The pathway: allowed tonnes a year, measured and estimated as two lines, never stacked. */
-function PathwayChart({ years }: { years: { year: number; measuredTonnes: number; estimatedTonnes: number }[] }) {
-  if (!years.length) return null;
-  const W = 560,
-    H = 170,
-    L = 52,
-    B = 24,
-    T = 10;
-  const max = Math.max(1, ...years.flatMap((y) => [y.measuredTonnes, y.estimatedTonnes])) * 1.1;
-  const x = (i: number) => L + (years.length > 1 ? (i * (W - L - 12)) / (years.length - 1) : 0);
-  const y = (v: number) => H - B - (v / max) * (H - B - T);
-  const line = (pick: (p: (typeof years)[number]) => number) => years.map((p, i) => `${x(i)},${y(pick(p))}`).join(' ');
+/** The measured series' own pathway, drawn only where a base year has measured tonnes; the estimated series is in CostCurve. */
+function MeasuredPathway({ years }: { years: { year: number; measuredTonnes: number }[] }) {
+  const [host, w] = useWidth(520);
+  const first = years[0],
+    last = years[years.length - 1];
+  const H = 96,
+    T = 18,
+    B = 22;
+  const y = (v: number) => T + (1 - v / (first.measuredTonnes || 1)) * (H - T - B);
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full max-w-[640px]" role="img" aria-label="Pathway: allowed tonnes a year, measured and estimated apart">
-      <line x1={L} y1={H - B} x2={W - 8} y2={H - B} stroke="var(--line)" />
-      <polyline points={line((p) => p.estimatedTonnes)} fill="none" stroke="var(--s1)" strokeWidth="2" />
-      <polyline points={line((p) => p.measuredTonnes)} fill="none" stroke="var(--s2, var(--amber))" strokeWidth="2" strokeDasharray="5 3" />
-      {years.map((p, i) =>
-        i % Math.ceil(years.length / 6) === 0 || i === years.length - 1 ? (
-          <text key={p.year} x={x(i)} y={H - 8} textAnchor="middle" fontSize="10" fill="var(--muted)">
-            {p.year}
-          </text>
-        ) : null,
-      )}
-      <text x={L} y={T + 2} fontSize="10" fill="var(--muted)">
-        {t(Math.round(max / 1.1))} CO2e a year
-      </text>
-    </svg>
-  );
-}
-
-/** The cost curve: one bar per lever, width its tonnes a year, cheapest tonne first. */
-function CurveChart({ curve }: { curve: MaccLever[] }) {
-  const rows = curve.filter((l) => l.tonnesPerYear.kg > 0);
-  if (!rows.length) return <p className="text-[12.5px] text-muted">No lever saves anything yet: the curve needs deliveries in the last 90 days.</p>;
-  const max = Math.max(...rows.map((l) => l.tonnesPerYear.hi), 0.1);
-  return (
-    <div className="space-y-[5px]" role="img" aria-label="Marginal abatement cost curve: levers cheapest first, bar width tonnes saved a year">
-      {rows.map((l) => (
-        <div key={l.id} className="grid grid-cols-[minmax(0,190px)_minmax(0,1fr)_minmax(0,210px)] items-center gap-3 text-[12.5px]" title={`${l.label}: ${t(l.tonnesPerYear.kg)} a year (${t(l.tonnesPerYear.lo)} to ${t(l.tonnesPerYear.hi)}), ${perTonne(l)}, cumulative ${t(l.cumulativeTonnes)}`}>
-          <span className="truncate">{l.label}</span>
-          <span className="relative block h-[14px]">
-            <span className="absolute inset-y-0 left-0 rounded-r-[4px]" style={{ width: `${Math.max(0.5, (l.tonnesPerYear.hi / max) * 100)}%`, background: 'var(--panel)' }} />
-            <span className="absolute inset-y-0 left-0 rounded-r-[4px]" style={{ width: `${Math.max(0.5, (l.tonnesPerYear.kg / max) * 100)}%`, background: l.chosen ? 'var(--s1)' : 'var(--muted)' }} />
-          </span>
-          <span className="tnum truncate text-right">
-            {t(l.tonnesPerYear.kg)}/yr · {perTonne(l)}
-          </span>
-        </div>
-      ))}
+    <div ref={host}>
+      <svg width={w} height={H} className="block" role="img" aria-label={`Measured pathway: allowed tonnes a year, ${t(first.measuredTonnes)} in ${first.year} to ${t(last.measuredTonnes)} in ${last.year}`}>
+        <line x1="0" x2={w} y1={y(0)} y2={y(0)} stroke="var(--axis)" />
+        <line x1="2" x2={w - 2} y1={y(first.measuredTonnes)} y2={y(last.measuredTonnes)} stroke="var(--s2)" strokeWidth="2" />
+        <text x="2" y={T - 6} fontSize="11" fill="var(--muted)">{t(first.measuredTonnes)}</text>
+        <text x={w - 2} y={y(last.measuredTonnes) - 6} textAnchor="end" fontSize="11" fill="var(--muted)">{t(last.measuredTonnes)}</text>
+        <text x="2" y={H - 6} fontSize="11" fill="var(--muted)">{first.year}</text>
+        <text x={w - 2} y={H - 6} textAnchor="end" fontSize="11" fill="var(--muted)">{last.year}</text>
+      </svg>
     </div>
   );
 }
@@ -85,7 +53,7 @@ export function DecarbonProgramme({ ships }: { ships: Map<string, ShipmentState>
   const state = useMemo(() => projectDecarbon(k.events), [k.events]);
   const [scope, setScope] = useState<string>(TEAM_SCOPE);
   const recorded = state.targets.get(scope) ?? null;
-  const example = !recorded && k.canSimulate ? exampleTarget(list, scope, k.now) : null;
+  const example = useMemo(() => (!recorded && k.canSimulate ? exampleTarget(list, scope, k.now) : null), [recorded, k.canSimulate, list, scope, k.now]);
   const target: ScienceTarget | null = recorded ?? example;
   const prog = useMemo(
     () =>
@@ -104,6 +72,15 @@ export function DecarbonProgramme({ ships }: { ships: Map<string, ShipmentState>
   );
   const admin = k.can('DECARBON_TARGET_SET');
   const canChoose = k.can('DECARBON_LEVER_SET');
+  const recordedLevers = useMemo(() => state.chosen.get(scope) ?? new Set<MaccLeverId>(), [state, scope]);
+  const recordLevers = async (picks: ReadonlySet<MaccLeverId>) => {
+    const at = Date.now();
+    for (const l of prog.curve) {
+      const chosen = picks.has(l.id);
+      if (chosen !== recordedLevers.has(l.id)) await k.record({ type: 'DECARBON_LEVER_SET', scope, lever: l.id, chosen }, 'decarbon', `${scope}:${l.id}:${at}`);
+    }
+    setMsg(`Levers recorded for ${scopeName}.`);
+  };
   const [msg, setMsg] = useState('');
   const trailing = useMemo(() => splitEmissions(list, scope, k.now - 365 * D, k.now), [list, scope, k.now]);
   const thisYear = new Date(k.now).getUTCFullYear();
@@ -121,9 +98,9 @@ export function DecarbonProgramme({ ships }: { ships: Map<string, ShipmentState>
   const input = 'w-[110px] rounded border border-line bg-bg px-2 py-1';
 
   return (
-    <section className="border-t border-line bg-bg px-4 py-4" data-testid="decarbon-programme" aria-label="Decarbonisation programme">
+    <section className="border-t border-line bg-bg px-5 py-5" data-testid="decarbon-programme" aria-label="Decarbonisation programme">
       <div className="mb-2 flex flex-wrap items-center gap-3">
-        <h3 className="text-[13.5px] font-semibold">
+        <h3 className="text-section font-semibold">
           Decarbonisation programme
           <Def name={def.name} text={def.definition} />
         </h3>
@@ -148,13 +125,91 @@ export function DecarbonProgramme({ ships }: { ships: Map<string, ShipmentState>
             apart and never added together. That is {prog.annualRatePct}% of the base year, every year. {prog.paceNote}
             {target.note ? ` ${target.note}` : ''}
           </p>
-          <div className="mt-2 grid gap-x-8 gap-y-4 lg:grid-cols-2">
+        </div>
+      ) : (
+        <p className="text-[12.5px] text-muted">
+          No science-based target recorded for {scopeName}
+          {k.canSimulate ? ', and too few sandbox deliveries in the last twelve months to draw a simulated example.' : '.'} An admin can set one below; the levers and their cost curve are worked out either way.
+        </p>
+      )}
+
+      <div className="mt-4" data-testid="decarbon-curve">
+        <h4 className="mb-1 text-section font-semibold">Levers on the cost curve</h4>
+        <CostCurve prog={prog} recorded={recordedLevers} canChoose={canChoose} now={k.now} onRecord={recordLevers} />
+        <h5 className="mt-5 text-body font-semibold">The same levers as a table</h5>
+        <p className="mb-1 max-w-[110ch] text-small text-muted">
+          Estimated tonnes saved a year at full effect. Levers apply in pathway order, each on what the earlier ones leave, so no tonne is counted twice. Cost is internal and never added to emissions. A tick is
+          recorded at once as the plan; it spends nothing.
+        </p>
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-[720px] text-body" aria-label="Levers by cost per tonne">
+          <thead>
+            <tr className="text-left text-[11.5px] text-muted">
+              <th className="pb-1 font-normal">Chosen</th>
+              <th className="pb-1 font-normal">Lever</th>
+              <th className="pb-1 text-right font-normal">Saved a year</th>
+              <th className="pb-1 text-right font-normal">Likely range</th>
+              <th className="pb-1 text-right font-normal">Cost a tonne (internal)</th>
+              <th className="pb-1 text-right font-normal">Cumulative</th>
+              <th className="pb-1 text-right font-normal">Full effect after</th>
+            </tr>
+          </thead>
+          <tbody>
+            {prog.curve.map((l) => (
+              <tr key={l.id} className="border-t border-line">
+                <td className="py-1">
+                  <input
+                    type="checkbox"
+                    aria-label={`Choose ${l.label}`}
+                    checked={l.chosen}
+                    disabled={!canChoose}
+                    title={canChoose ? undefined : 'Choosing a lever needs contributor access'}
+                    onChange={async (e) => {
+                      await k.record({ type: 'DECARBON_LEVER_SET', scope, lever: l.id, chosen: e.target.checked }, 'decarbon', `${scope}:${l.id}:${Date.now()}`);
+                      setMsg(e.target.checked ? `${l.label} chosen for ${scopeName}.` : `${l.label} no longer chosen for ${scopeName}.`);
+                    }}
+                  />
+                </td>
+                <td className="py-1">
+                  {l.label} <span className="text-muted">({l.scope})</span>
+                </td>
+                <td className="tnum py-1 text-right">{t(l.tonnesPerYear.kg)}</td>
+                <td className="tnum py-1 text-right">
+                  {t(l.tonnesPerYear.lo)} to {t(l.tonnesPerYear.hi)}
+                </td>
+                <td className="tnum py-1 text-right">{perTonne(l)}</td>
+                <td className="tnum py-1 text-right">{t(l.cumulativeTonnes)}</td>
+                <td className="tnum py-1 text-right">{l.rampMonths} month{l.rampMonths === 1 ? '' : 's'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        </div>
+        <p className="mt-2 text-[12.5px]" data-testid="decarbon-gap">
+          Chosen levers save an estimated {t(prog.chosenTonnesPerYear)} a year at full effect, at the last 90 days’ pace.
+          {prog.estimatedGapTonnes != null &&
+            (prog.estimatedGapTonnes > 0
+              ? ` Against the estimated series alone, ${t(prog.estimatedGapTonnes)} a year is still to find by ${target?.targetYear}; lever savings are estimates, so they are never set against measured tonnes.`
+              : ` That covers the estimated series' gap to ${target?.targetYear}, with ${t(Math.abs(prog.estimatedGapTonnes))} a year to spare; lever savings are estimates, so they are never set against measured tonnes.`)}
+        </p>
+        <ul className="mt-2 list-disc space-y-0.5 pl-5 text-[12px] text-muted" aria-label="Lever assumptions">
+          {prog.curve.map((l) => (
+            <li key={l.id}>
+              <span className="text-ink">{l.label}.</span> {l.assumption}
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      {target && (
+        <div className="mt-6 grid gap-x-8 gap-y-4 lg:grid-cols-2">
             <div>
               <h4 className="mb-1 text-[12.5px] font-semibold">Pathway</h4>
-              <PathwayChart years={prog.pathway} />
-              <p className="text-[12px] text-muted">
-                Allowed tonnes a year. Solid: estimated series. Dashed: measured series (a carrier figure or a team-entered GLEC default). The two are never stacked or added.
+              <p className="text-small text-muted">
+                Allowed tonnes a year. Measured is a carrier figure or a team-entered GLEC default; the two series are never added.
+                {target.baseMeasuredTonnes > 0 ? '' : ' The base year has no measured tonnes.'}
               </p>
+              {target.baseMeasuredTonnes > 0 && <MeasuredPathway years={prog.pathway} />}
               <table className="mt-2 w-full text-[12.5px]" aria-label="Pathway by year">
                 <thead>
                   <tr className="text-left text-[11.5px] text-muted">
@@ -232,78 +287,7 @@ export function DecarbonProgramme({ ships }: { ships: Map<string, ShipmentState>
               )}
             </div>
           </div>
-        </div>
-      ) : (
-        <p className="text-[12.5px] text-muted">
-          No science-based target recorded for {scopeName}
-          {k.canSimulate ? ', and too few sandbox deliveries in the last twelve months to draw a simulated example.' : '.'} An admin can set one below; the levers and their cost curve are worked out either way.
-        </p>
       )}
-
-      <div className="mt-4" data-testid="decarbon-curve">
-        <h4 className="mb-1 text-[13px] font-semibold">Levers on the cost curve</h4>
-        <p className="mb-2 text-[12px] text-muted">
-          Marginal abatement cost curve: estimated tonnes saved a year at full effect, cheapest tonne first; the pale bar is the likely range. Levers apply in pathway order, each on what the earlier ones leave, so no
-          tonne is counted twice. Cost is internal and never added to emissions. Choosing a lever records a plan; it spends nothing.
-        </p>
-        <CurveChart curve={prog.curve} />
-        <table className="mt-3 w-full text-[12.5px]" aria-label="Levers by cost per tonne">
-          <thead>
-            <tr className="text-left text-[11.5px] text-muted">
-              <th className="pb-1 font-normal">Chosen</th>
-              <th className="pb-1 font-normal">Lever</th>
-              <th className="pb-1 text-right font-normal">Saved a year</th>
-              <th className="pb-1 text-right font-normal">Likely range</th>
-              <th className="pb-1 text-right font-normal">Cost a tonne (internal)</th>
-              <th className="pb-1 text-right font-normal">Cumulative</th>
-              <th className="pb-1 text-right font-normal">Full effect after</th>
-            </tr>
-          </thead>
-          <tbody>
-            {prog.curve.map((l) => (
-              <tr key={l.id} className="border-t border-line">
-                <td className="py-1">
-                  <input
-                    type="checkbox"
-                    aria-label={`Choose ${l.label}`}
-                    checked={l.chosen}
-                    disabled={!canChoose}
-                    title={canChoose ? undefined : 'Choosing a lever needs contributor access'}
-                    onChange={async (e) => {
-                      await k.record({ type: 'DECARBON_LEVER_SET', scope, lever: l.id, chosen: e.target.checked }, 'decarbon', `${scope}:${l.id}:${Date.now()}`);
-                      setMsg(e.target.checked ? `${l.label} chosen for ${scopeName}.` : `${l.label} no longer chosen for ${scopeName}.`);
-                    }}
-                  />
-                </td>
-                <td className="py-1">
-                  {l.label} <span className="text-muted">({l.scope})</span>
-                </td>
-                <td className="tnum py-1 text-right">{t(l.tonnesPerYear.kg)}</td>
-                <td className="tnum py-1 text-right">
-                  {t(l.tonnesPerYear.lo)} to {t(l.tonnesPerYear.hi)}
-                </td>
-                <td className="tnum py-1 text-right">{perTonne(l)}</td>
-                <td className="tnum py-1 text-right">{t(l.cumulativeTonnes)}</td>
-                <td className="tnum py-1 text-right">{l.rampMonths} months</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <p className="mt-2 text-[12.5px]" data-testid="decarbon-gap">
-          Chosen levers save an estimated {t(prog.chosenTonnesPerYear)} a year at full effect.
-          {prog.estimatedGapTonnes != null &&
-            (prog.estimatedGapTonnes > 0
-              ? ` Against the estimated series alone, ${t(prog.estimatedGapTonnes)} a year is still to find by ${target?.targetYear}; lever savings are estimates, so they are never set against measured tonnes.`
-              : ` That covers the estimated series' gap to ${target?.targetYear}, with ${t(Math.abs(prog.estimatedGapTonnes))} a year to spare; lever savings are estimates, so they are never set against measured tonnes.`)}
-        </p>
-        <ul className="mt-2 list-disc space-y-0.5 pl-5 text-[12px] text-muted" aria-label="Lever assumptions">
-          {prog.curve.map((l) => (
-            <li key={l.id}>
-              <span className="text-ink">{l.label}.</span> {l.assumption}
-            </li>
-          ))}
-        </ul>
-      </div>
 
       <form
         className="mt-4 flex flex-wrap items-end gap-3 border-t border-line pt-3 text-[12.5px]"

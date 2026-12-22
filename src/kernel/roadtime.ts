@@ -165,6 +165,13 @@ export interface LegTime {
   waitFor?: { city: string; until: number; id: string };
   /** hours driven since the last break, carried to the next leg */
   drivenH: number;
+  /** the same time in the order it happens (#1078), for drawing it; adds up to the parts above */
+  spans: RoadSpan[];
+}
+export interface RoadSpan {
+  kind: 'drive' | 'stop' | 'rest' | 'wait';
+  from: number;
+  to: number;
 }
 const near = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => {
   const r = Math.PI / 180;
@@ -204,6 +211,29 @@ export function noEntryWait(t: number, windows: NoEntry[]): { until: number; w: 
   }
   return last ? { until: at, w: last } : null;
 }
+/** When the windows hold between two moments, joined where they touch: the hours a city is closed to a truck (#1078). */
+export function closedSpans(windows: NoEntry[], from: number, to: number): { from: number; to: number; city: string }[] {
+  const out: { from: number; to: number; city: string }[] = [];
+  for (const w of windows) {
+    const f = minutesOf(w.from);
+    const e = minutesOf(w.to);
+    const len = (e > f ? e - f : 1440 - f + e) * 6e4;
+    // local midnight of the day before `from`, then day by day: a window running past midnight can start the day before
+    for (let d = from - localAt(from, w.tz).min * 6e4 - 864e5; d < to; d += 864e5) {
+      const day = localAt(d + 432e5, w.tz).day;
+      const a = d - (d % 6e4) + f * 6e4;
+      if (w.days.includes(day) && a < to && a + len > from) out.push({ from: Math.max(from, a), to: Math.min(to, a + len), city: w.city });
+    }
+  }
+  out.sort((a, b) => a.from - b.from || a.to - b.to);
+  const joined: typeof out = [];
+  for (const s of out) {
+    const last = joined[joined.length - 1];
+    if (last && s.from <= last.to) last.to = Math.max(last.to, s.to);
+    else joined.push({ ...s });
+  }
+  return joined;
+}
 const nightLeft = (t: number, T: RoadTiming): number => {
   // minutes until the night rest ends when `t` is inside it, else 0
   const { min } = localAt(t);
@@ -233,10 +263,17 @@ export function legTime(start: number, byClass: ByClass, T: RoadTiming, opts: { 
   let driven = (opts.drivenH ?? 0) * 60;
   let stopMin = 0;
   let restMin = 0;
+  const spans: RoadSpan[] = [];
+  const add = (kind: RoadSpan['kind'], from: number, to: number) => {
+    const last = spans[spans.length - 1];
+    if (last?.kind === kind && last.to === from) last.to = to;
+    else if (to > from) spans.push({ kind, from, to });
+  };
   for (let guard = 0; left > 1e-6 && guard < 400; guard++) {
     if (T.nightRest) {
       const r = nightLeft(t, T);
       if (r > 0) {
+        add('rest', t, t + r * 6e4);
         t += r * 6e4;
         restMin += r;
         driven = 0;
@@ -246,11 +283,13 @@ export function legTime(start: number, byClass: ByClass, T: RoadTiming, opts: { 
     let chunk = Math.min(left, Math.max(0, T.driveH * 60 - driven));
     if (T.nightRest) chunk = Math.min(chunk, toNight(t, T));
     if (chunk <= 1e-9) {
+      add('stop', t, t + T.stopMin * 6e4);
       t += T.stopMin * 6e4;
       stopMin += T.stopMin;
       driven = 0;
       continue;
     }
+    add('drive', t, t + chunk * 6e4);
     t += chunk * 6e4;
     left -= chunk;
     driven += chunk;
@@ -258,7 +297,8 @@ export function legTime(start: number, byClass: ByClass, T: RoadTiming, opts: { 
   const reachAt = t;
   const wait = opts.windows?.length ? noEntryWait(t, opts.windows) : null;
   const arriveAt = wait ? wait.until : t;
-  return { reachAt, arriveAt, driveMin, stopMin, restMin, waitMin: (arriveAt - reachAt) / 6e4, waitFor: wait ? { city: wait.w.city, until: wait.until, id: wait.w.id } : undefined, drivenH: driven / 60 };
+  add('wait', reachAt, arriveAt);
+  return { reachAt, arriveAt, driveMin, stopMin, restMin, waitMin: (arriveAt - reachAt) / 6e4, waitFor: wait ? { city: wait.w.city, until: wait.until, id: wait.w.id } : undefined, drivenH: driven / 60, spans };
 }
 
 const hm = (m: number) => {
