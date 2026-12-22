@@ -9,7 +9,8 @@
 //   the answer   the audit found an overbilled, unexpected, included or duplicate line that nobody has accepted, or a
 //                person disputed the invoice
 //   simple way   rank by how far the amount billed is above its peers
-//   used         whichever of the two put more invoices with something found in its top fifth; on a tie the simple one
+//   used         the model only when change() calls it better; otherwise the simple way. Going by one invoice more or
+//                less would switch the list from one day to the next
 //
 // Unusual is not wrong: the result is a list for a person to look at. Nothing is disputed, held or approved from it.
 // Internal only: it shows what carriers charge.
@@ -153,7 +154,8 @@ export function judgeInvoices(t: InvoiceTable, fit: UnusualFit): InvoiceCheck {
   };
   const m = top((i) => fit.score[i]);
   const s = top((i) => t.rows[i].simple);
-  return { tested: t.rows.length, found: t.found, model: { found: m.found, n, cell: m.cell }, simple: { found: s.found, n, cell: s.cell }, change: change(INVOICE_FOUND, m.rr, s.rr), used: m.found > s.found ? 'model' : 'simple' };
+  const verdict = change(INVOICE_FOUND, m.rr, s.rr);
+  return { tested: t.rows.length, found: t.found, model: { found: m.found, n, cell: m.cell }, simple: { found: s.found, n, cell: s.cell }, change: verdict, used: verdict.verdict === 'better' ? 'model' : 'simple' };
 }
 
 export interface Standout {
