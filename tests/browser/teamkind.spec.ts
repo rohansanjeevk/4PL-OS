@@ -30,7 +30,7 @@ test('practising as a shipper hides the 4PL layer and says it is simulated', asy
   await expect(main.getByRole('button', { name: /^Loads & tenders/ })).toBeVisible();
   for (const t of ['Quotes', 'Shared loads']) await expect(main.getByRole('button', { name: t, exact: true })).toHaveCount(0);
   await page.evaluate(() => (location.hash = 'analytics'));
-  const views = main.getByRole('tablist', { name: 'Analytics views' });
+  const views = main.getByRole('navigation', { name: 'Analytics views' });
   await expect(views.getByRole('button', { name: 'Dashboard' })).toBeVisible();
   for (const t of ['Cost to serve', 'Value delivered', 'Client report pack']) await expect(views.getByRole('button', { name: t, exact: true })).toHaveCount(0);
   await views.getByRole('button', { name: 'Explore', exact: true }).click();
