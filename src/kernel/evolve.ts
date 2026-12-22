@@ -6,8 +6,7 @@ import type { KernelEvent, ShipmentState } from './types';
 import { project } from './projector';
 import { features, HistCache, NetIndex, FEATURE_DOC, type Features } from './features';
 import { runModule } from './sandbox';
-import { H } from './ids';
-import { hash } from './ids';
+import { H, hash, rng } from './ids';
 import type { FamilyId } from './eventfamily';
 
 export type ModuleKind = 'eta' | 'rule' | 'mapper' | 'view';
@@ -39,19 +38,25 @@ export interface Strategy {
   parentVersion?: number;
 }
 
+/** The version of the frozen test. It changes when the way versions are scored changes, so a score from an earlier
+ *  test never counts as one from this test: it cannot allow a promotion, hold a final set open or teach the strategy
+ *  rewriter. Events written before it existed carry none and are version 1.
+ *  2 (#838): snapshots are timed from the plan. Version 1 timed them from the actual delivery, which gave the answer away. */
+export const HARNESS = 2;
+
 export type EvolveEvent =
   | { type: 'MODULE_PROPOSED'; module: ModuleDef }
-  | { type: 'MODULE_EVALUATED'; moduleId: string; metrics: Metrics; baseline?: Metrics; passed: boolean; margin: number }
+  | { type: 'MODULE_EVALUATED'; moduleId: string; metrics: Metrics; baseline?: Metrics; passed: boolean; margin: number; harness?: number }
   | { type: 'MODULE_PROMOTED'; moduleId: string; kind: ModuleKind; expectedLift: number; auto: boolean }
   | { type: 'MODULE_REJECTED'; moduleId: string; reason: string }
   | { type: 'MODULE_ROLLED_BACK'; moduleId: string; kind: ModuleKind; reason: string; auto: boolean; realizedLift?: number }
-  | { type: 'WATCH_CLOSED'; moduleId: string; expectedLift: number; realizedLift: number; n: number; verdict: 'held' | 'rolled_back' }
+  | { type: 'WATCH_CLOSED'; moduleId: string; expectedLift: number; realizedLift: number; n: number; verdict: 'held' | 'rolled_back'; harness?: number }
   | { type: 'STRATEGY_PROPOSED'; strategy: Strategy }
   | { type: 'STRATEGY_ADOPTED'; version: number; reason: string }
   /** a final test set reserved for promotion: deliveries in [after, until] on one bench, never scored for anything else */
-  | { type: 'FINAL_SET_CHOSEN'; key: string; kind: 'eta' | 'rule'; bench: string; after: number; until: number; n: number }
+  | { type: 'FINAL_SET_CHOSEN'; key: string; kind: 'eta' | 'rule'; bench: string; after: number; until: number; n: number; harness?: number }
   /** the one check of a held-out winner on the final set */
-  | { type: 'FINAL_CHECKED'; key: string; moduleId: string; metrics: Metrics; baseline: Metrics; conf: number; margin: number; passed: boolean };
+  | { type: 'FINAL_CHECKED'; key: string; moduleId: string; metrics: Metrics; baseline: Metrics; conf: number; margin: number; passed: boolean; harness?: number };
 
 /** Security-pack family of each EvolveEvent event (#487): a new type above does not type-check until it is mapped
  *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
@@ -129,6 +134,10 @@ export interface ModuleState extends ModuleDef {
   watch?: { realizedLift: number; n: number; verdict: string };
   /** result on the untouched final set (never shown to the strategy rewriter) */
   final?: FinalResult;
+  /** which version of the test gave `metrics` */
+  harness?: number;
+  /** scored only by an earlier version of the test: the score is history, and `passed` is not set */
+  outdated?: boolean;
 }
 export interface FinalResult {
   key: string;
@@ -138,6 +147,7 @@ export interface FinalResult {
   margin: number;
   passed: boolean;
   at: number;
+  harness: number;
 }
 export interface FinalSet {
   key: string;
@@ -147,6 +157,7 @@ export interface FinalSet {
   until: number;
   n: number;
   chosenAt: number;
+  harness: number;
   checks: { moduleId: string; passed: boolean; at: number }[];
   /** retired after a promotion it decided, or after MAX_FINAL_CHECKS checks */
   retired: null | { at: number; reason: string };
@@ -159,7 +170,7 @@ export interface EvolveState {
   strategies: Map<number, Strategy & { at: number }>;
   strategy: Strategy;
   strategyHistory: { version: number; reason: string; at: number }[];
-  watches: { moduleId: string; expectedLift: number; realizedLift: number; n: number; verdict: string; at: number }[];
+  watches: { moduleId: string; expectedLift: number; realizedLift: number; n: number; verdict: string; at: number; harness: number }[];
   trust: number; // how far backtests can be believed: median realized/expected lift
   finalSets: Map<string, FinalSet>;
   log: KernelEvent[];
@@ -185,7 +196,7 @@ export function projectEvolve(events: KernelEvent[]): EvolveState {
       case 'MODULE_EVALUATED': {
         const x = e as Ev<'MODULE_EVALUATED'>;
         const m = modules.get(x.moduleId);
-        if (m) Object.assign(m, { metrics: x.metrics, baseline: x.baseline, passed: x.passed, margin: x.margin });
+        if (m) Object.assign(m, { metrics: x.metrics, baseline: x.baseline, passed: x.passed, margin: x.margin, harness: x.harness ?? 1 });
         break;
       }
       case 'MODULE_PROMOTED': {
@@ -222,7 +233,7 @@ export function projectEvolve(events: KernelEvent[]): EvolveState {
       }
       case 'WATCH_CLOSED': {
         const x = e as Ev<'WATCH_CLOSED'>;
-        watches.push({ moduleId: x.moduleId, expectedLift: x.expectedLift, realizedLift: x.realizedLift, n: x.n, verdict: x.verdict, at: e.recordedAt });
+        watches.push({ moduleId: x.moduleId, expectedLift: x.expectedLift, realizedLift: x.realizedLift, n: x.n, verdict: x.verdict, at: e.recordedAt, harness: x.harness ?? 1 });
         const m = modules.get(x.moduleId);
         if (m) m.watch = { realizedLift: x.realizedLift, n: x.n, verdict: x.verdict };
         log.push(e);
@@ -230,7 +241,7 @@ export function projectEvolve(events: KernelEvent[]): EvolveState {
       }
       case 'FINAL_SET_CHOSEN': {
         const x = e as Ev<'FINAL_SET_CHOSEN'>;
-        if (!finalSets.has(x.key)) finalSets.set(x.key, { key: x.key, kind: x.kind, bench: x.bench, after: x.after, until: x.until, n: x.n, chosenAt: e.recordedAt, checks: [], retired: null });
+        if (!finalSets.has(x.key)) finalSets.set(x.key, { key: x.key, kind: x.kind, bench: x.bench, after: x.after, until: x.until, n: x.n, chosenAt: e.recordedAt, harness: x.harness ?? 1, checks: [], retired: null });
         log.push(e);
         break;
       }
@@ -240,7 +251,7 @@ export function projectEvolve(events: KernelEvent[]): EvolveState {
         const m = modules.get(x.moduleId);
         if (!fs || fs.retired || !m) break; // a check on a retired set counts for nothing
         fs.checks.push({ moduleId: x.moduleId, passed: x.passed, at: e.recordedAt });
-        m.final = { key: x.key, metrics: x.metrics, baseline: x.baseline, conf: x.conf, margin: x.margin, passed: x.passed, at: e.recordedAt };
+        m.final = { key: x.key, metrics: x.metrics, baseline: x.baseline, conf: x.conf, margin: x.margin, passed: x.passed, at: e.recordedAt, harness: x.harness ?? 1 };
         if (fs.checks.filter((c) => !c.passed).length >= MAX_FINAL_CHECKS) fs.retired = { at: e.recordedAt, reason: `${MAX_FINAL_CHECKS} winners failed on it` };
         log.push(e);
         break;
@@ -263,8 +274,23 @@ export function projectEvolve(events: KernelEvent[]): EvolveState {
     }
   }
   const all = [...modules.values()];
-  const ratios = watches.filter((w) => w.expectedLift > 0).map((w) => w.realizedLift / w.expectedLift).sort((a, b) => a - b);
-  const trust = ratios.length ? Math.min(1.5, Math.max(0.25, ratios[Math.floor(ratios.length / 2)])) : 1;
+  // what an earlier test said stays in the history, but decides nothing from here on (#838)
+  for (const fs of finalSets.values()) if (fs.harness !== HARNESS && !fs.retired) fs.retired = { at: fs.chosenAt, reason: 'Chosen for an earlier version of the test' };
+  const lastWatch = new Map(watches.map((w) => [w.moduleId, w]));
+  for (const m of all) {
+    if ((m.kind !== 'eta' && m.kind !== 'rule') || m.author === 'system') continue;
+    if (m.metrics && m.harness !== HARNESS) Object.assign(m, { outdated: true, passed: undefined });
+    if (m.final && m.final.harness !== HARNESS && m.status === 'proposed') m.final = undefined; // it can be checked again
+    if (m.status === 'active' && m.watch && lastWatch.get(m.id)?.harness !== HARNESS) m.watch = undefined; // the live check is taken again
+  }
+  const trustOf = (ws: EvolveState['watches']) => {
+    const ratios = ws.filter((w) => w.expectedLift > 0).map((w) => w.realizedLift / w.expectedLift).sort((a, b) => a - b);
+    return ratios.length ? Math.min(1.5, Math.max(0.25, ratios[Math.floor(ratios.length / 2)])) : 1;
+  };
+  // an earlier test's live checks may still raise the bar, never lower it; a promise made by an earlier test is not
+  // held against this one when its live check is taken again
+  const fair = watches.filter((w) => w.harness !== HARNESS || modules.get(w.moduleId)?.harness === HARNESS);
+  const trust = Math.min(trustOf(fair), trustOf(fair.filter((w) => w.harness === HARNESS)));
   return {
     modules,
     active: {
@@ -342,7 +368,7 @@ export const passes = (l: number, margin: number, conf: number, m: Metrics) => l
 /** what the strategy rewriter is told: held-out results only. Final-set results are left out on purpose. */
 export function rewriterAttempts(st: Pick<EvolveState, 'modules'>, max = 10) {
   return [...st.modules.values()]
-    .filter((m) => m.author === 'claude' && (m.kind === 'eta' || m.kind === 'rule') && m.metrics)
+    .filter((m) => m.author === 'claude' && (m.kind === 'eta' || m.kind === 'rule') && m.metrics && !m.outdated)
     .sort((a, b) => b.proposedAt - a.proposedAt)
     .slice(0, max)
     .map((m) => ({ kind: m.kind, title: m.title, rationale: m.rationale, lift: m.metrics && m.baseline ? lift(m.metrics, m.baseline) : null, passed: !!m.passed }));
@@ -380,6 +406,20 @@ export interface BenchOpts {
   onProgress?: (done: number, total: number) => void;
 }
 
+/** When a journey's arrival prediction is tested: one moment between 10% and 95% of its PLANNED duration, fixed by its id.
+ *  Never a share of the actual duration: the features include the planned hours left, so a moment that depends on when
+ *  the shipment really arrived gives the answer away (#838, and #484 for the learned model). */
+export function etaSnapshotAt(sid: string, start: number, plannedEta: number): number {
+  const u = rng(parseInt(hash(`snapshot|${sid}`).slice(-6), 36))();
+  return start + (0.1 + 0.85 * u) * (plannedEta - start);
+}
+/** When a warning rule is asked: evenly through the planned journey, always before planned delivery, so every warning
+ *  counted is an early one. */
+export function ruleSnapshotsAt(start: number, plannedEta: number, max: number): number[] {
+  const steps = Math.min(max, Math.max(2, Math.floor((plannedEta - start) / (12 * H))));
+  return Array.from({ length: steps }, (_, k) => start + ((plannedEta - start) * (k + 0.5)) / steps);
+}
+
 /** Replays history: features exactly as they were known at the time, labels from what happened later.
  *  Async and chunked so tens of thousands of shipments can be replayed without freezing the page. */
 export async function buildBench(evBy: Map<string, KernelEvent[]>, all: Map<string, ShipmentState>, now: number, o: BenchOpts): Promise<Dataset> {
@@ -401,18 +441,19 @@ export async function buildBench(evBy: Map<string, KernelEvent[]>, all: Map<stri
     events += evs.length;
     const start = s.legs[0].milestones[0].plannedAt;
     const end = s.actualDelivery!;
-    if (end <= start) continue;
-    const mid = start + (end - start) * 0.5;
-    const sm = project(evs, now, mid).get(s.id);
-    if (sm) eta.push({ sid: s.id, ref: s.plan.ref, deliveredAt: end, f: features(sm, mid, ctx), target: +((end - s.plannedEta) / H).toFixed(2) });
-    const steps = Math.min(maxSnaps, Math.max(2, Math.floor((end - start) / (12 * H))));
+    if (end <= start || s.plannedEta <= start) continue;
+    // a shipment already delivered by then is left out, as it would be live: nobody predicts a delivery that has happened
+    const at = etaSnapshotAt(s.id, start, s.plannedEta);
+    const sm = at < end ? project(evs, now, at).get(s.id) : undefined;
+    if (sm && !sm.actualDelivery) eta.push({ sid: s.id, ref: s.plan.ref, deliveredAt: end, f: features(sm, at, ctx), target: +((end - s.plannedEta) / H).toFixed(2) });
     const snaps: RuleItem['snaps'] = [];
-    for (let k = 0; k < steps; k++) {
-      const t = start + ((end - start - H) * (k + 0.5)) / steps;
+    for (const t of ruleSnapshotsAt(start, s.plannedEta, maxSnaps)) {
+      if (t >= end) break;
       const sk = project(evs, now, t).get(s.id);
-      if (sk) snaps.push({ t, f: features(sk, t, ctx) });
+      if (sk && !sk.actualDelivery) snaps.push({ t, f: features(sk, t, ctx) });
     }
-    const late = (end - s.plannedEta) / H > (snaps[0]?.f.lateThresholdH ?? 24);
+    if (!snaps.length) continue;
+    const late = (end - s.plannedEta) / H > snaps[0].f.lateThresholdH;
     rule.push({ sid: s.id, ref: s.plan.ref, deliveredAt: end, late, snaps });
   }
   o.onProgress?.(recent.length, recent.length);
@@ -556,8 +597,8 @@ export const lift = (cand: Metrics, base: Metrics) => (base.higherIsBetter ? (ca
 
 // ---------- prompts (the strategy part is evolvable; the frame is not) ----------
 const IFACE = {
-  eta: `function predictDelayH(f) -> number: predicted delay at delivery in hours (positive = late). Scored by mean absolute error against what actually happened, measured at the midpoint of each shipment's journey.`,
-  rule: `function warn(f) -> null | { severity: 'low'|'medium'|'high'|'critical', title: string, detail: string }: an early warning that this shipment will deliver LATE (later than f.lateThresholdH past plan). Called at several points during each journey. Scored by F1: precision (warnings that came true) and recall (late shipments warned about at least once). Earlier warnings are better.`,
+  eta: `function predictDelayH(f) -> number: predicted delay at delivery in hours (positive = late). Scored by mean absolute error against what actually happened, asked once per shipment, at a moment fixed by the plan, anywhere from early in the journey to just before planned delivery.`,
+  rule: `function warn(f) -> null | { severity: 'low'|'medium'|'high'|'critical', title: string, detail: string }: an early warning that this shipment will deliver LATE (later than f.lateThresholdH past plan). Called at several points during each journey, all before planned delivery. Scored by F1: precision (warnings that came true) and recall (late shipments warned about at least once). Earlier warnings are better.`,
 };
 
 export function evolvePrompt(kind: 'eta' | 'rule', strategy: Strategy, incumbent: ModuleDef, metrics: Metrics, examples: unknown[], lineage: { title: string; score: number | string; outcome: string }[], k = 1, benchNote = '') {
