@@ -70,4 +70,5 @@ ok('events written in the live workspace are ignored', projectEarlyPay([ev(req, 
 ok('a malformed offer (advance and fee not adding up to the net) is ignored', projectEarlyPay([ev(req), ev({ ...offer, advanceInr: 1 } as EarlyPayEvent)], now).get('r1')?.status === 'requested');
 ok('the seam serves the simulated lender in the sandbox, and no lender live', (await sources.lenders.load('sandbox')).map((x) => x.id).join() === 'sim-lender' && (await sources.lenders.load('live')).length === 0 && sources.lenders.live === false);
 ok('every early-payment event has a security-pack family', ['EARLYPAY_REQUESTED', 'EARLYPAY_OFFERED', 'EARLYPAY_REFUSED', 'EARLYPAY_DECIDED', 'EARLYPAY_STATEMENT'].every((t) => (EVENT_FAMILY as Record<string, string>)[t] === 'billing'));
+ok('a request and its offer written in the same millisecond apply in order, whichever comes back first', projectEarlyPay([ev(offer), ev(req)], now).get('r1')?.status === 'offered');
 done();

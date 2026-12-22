@@ -92,8 +92,12 @@ const isEp = (e: Ev): e is Ev & EarlyPayEvent => e.type.startsWith('EARLYPAY_');
 export function projectEarlyPay(events: readonly KernelEvent[], now: number, paidInvoices: ReadonlySet<string> = new Set()): Map<string, EarlyPayState> {
   const m = new Map<string, EarlyPayState>();
   const openFor = new Map<string, string>(); // invoice → its open or accepted request
-  for (const raw of events as readonly Ev[]) {
-    if (!isEp(raw) || raw.ws === 'live') continue;
+  // a request and the lender's answer are written together and can share a millisecond, then come back in any order:
+  // within one millisecond, apply them in the order the flow needs
+  const rank: Record<string, number> = { EARLYPAY_REQUESTED: 0, EARLYPAY_OFFERED: 1, EARLYPAY_REFUSED: 1, EARLYPAY_DECIDED: 2, EARLYPAY_STATEMENT: 3 };
+  const ordered = (events as readonly Ev[]).filter(isEp).map((e, i) => ({ e, i })).sort((a, b) => a.e.recordedAt - b.e.recordedAt || rank[a.e.type] - rank[b.e.type] || a.i - b.i).map((x) => x.e);
+  for (const raw of ordered) {
+    if (raw.ws === 'live') continue;
     const e = raw as Ev & EarlyPayEvent;
     if (e.type === 'EARLYPAY_REQUESTED') {
       if (m.has(e.requestId) || !e.payerConsent || openFor.has(e.invoiceId)) continue;
