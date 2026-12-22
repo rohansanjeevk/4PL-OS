@@ -3,10 +3,10 @@
 // what is overdue, what waits on a decision), a link to each stage's screen, its health, and the Academy track
 // that teaches it with its certificate. The list is data in kernel/processes.ts; the figures come from
 // kernel/processstatus.ts. Planned processes are shown as coming, with their issue, and no status.
-import { useMemo, useState, type CSSProperties } from 'react';
+import { lazy, Suspense, useMemo, useState, type CSSProperties } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { orderProcesses, PROCESSES, trackProgress, type ProcessDef } from '@/kernel/processes';
-import { processStatus, type ProcessFacts, type ProcessStatus } from '@/kernel/processstatus';
+import { processStatus, type ProcessStatus } from '@/kernel/processstatus';
 import { TOUR_ROLES } from '@/kernel/tourroles';
 import { useUi, type Route } from './Shell';
 import { Chevron, cx, PageHead } from './bits';
@@ -16,6 +16,11 @@ import { Terms } from './Terms';
 import { findTarget } from './guideTarget';
 import { useTourRole } from './StartHere';
 import { ProcessTrack, useCertificates, CertificateBadge } from './ProcessTracks';
+import { useProcessFacts } from './useProcessFacts';
+import { ScreenBoundary } from './screens';
+
+// the live flow of a process (#835): its drawing code arrives only when someone opens a flow
+const ProcessFlow = lazy(() => import('./ProcessFlow'));
 
 const waitFor = async (spec: string, ms = 3000) => {
   const t = Date.now();
@@ -66,25 +71,7 @@ export function Processes() {
   const [role] = useTourRole();
   const [show, setShow] = useState<'all' | 'needs' | 'coming'>('all');
   const certs = useCertificates();
-  const facts: ProcessFacts = useMemo(
-    () => ({
-      now: k.now,
-      events: k.events,
-      shipments: k.list,
-      exceptions: k.exceptions,
-      orders: [...k.orders.values()],
-      loads: [...k.loads.values()],
-      invoices: k.invoices,
-      clientInvoices: k.clientInvoices,
-      plans: k.plans,
-      claims: k.claims,
-      rateCards: k.rateCards.size,
-      cards: k.rateCards,
-      rfqs: k.rfqs,
-      clientContracts: k.clientContracts,
-    }),
-    [k.now, k.events, k.list, k.exceptions, k.orders, k.loads, k.invoices, k.clientInvoices, k.plans, k.claims, k.rateCards, k.rfqs, k.clientContracts],
-  );
+  const facts = useProcessFacts();
   const defs = useMemo(() => orderProcesses(PROCESSES, role), [role]);
   const status = useMemo(() => new Map(defs.map((d) => [d.id, processStatus(d, facts)])), [defs, facts]);
   const live = defs.filter((d) => d.status === 'live');
@@ -189,6 +176,7 @@ function Card({ def, st, openStage, cert, certs }: { def: ProcessDef; st: Proces
   const k = useKernel();
   const [learn, setLearn] = useState(false);
   const [about, setAbout] = useState(false);
+  const [flow, setFlow] = useState(false);
   const h = HEALTH[st.health];
   const tp = def.track ? trackProgress(def, k.lessons, k.me) : null;
   // the counts on screen say the rest of the line
@@ -214,6 +202,12 @@ function Card({ def, st, openStage, cert, certs }: { def: ProcessDef; st: Proces
               <Chevron open={about} />
               How it works
             </button>
+            {def.status === 'live' && (
+              <button type="button" aria-expanded={flow} onClick={() => setFlow(!flow)} className={quiet}>
+                <Chevron open={flow} />
+                See it flow
+              </button>
+            )}
             {def.track && tp && (
               <button type="button" aria-expanded={learn} aria-label={learn ? undefined : `Learn it (${tp.done.length} of ${tp.of} lesson${tp.of === 1 ? '' : 's'})`} onClick={() => setLearn(!learn)} className={quiet}>
                 <Chevron open={learn} />
@@ -294,6 +288,16 @@ function Card({ def, st, openStage, cert, certs }: { def: ProcessDef; st: Proces
               </p>
             ) : null}
           </div>
+        </div>
+      )}
+      {flow && def.status === 'live' && (
+        // the flow brings its own side padding; this keeps its edge on the row's
+        <div className="-mx-3 mt-3">
+          <ScreenBoundary compact>
+            <Suspense fallback={<p className="text-small text-muted">Loading the flow…</p>}>
+              <ProcessFlow def={def} st={st} simulated={k.workspace === 'sandbox'} openStage={openStage} />
+            </Suspense>
+          </ScreenBoundary>
         </div>
       )}
       {learn && def.track && (

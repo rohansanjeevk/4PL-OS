@@ -1,13 +1,13 @@
 // The Executive path's home (#800): the headline measures with their ranges and changes, the decisions waiting
 // across processes, and one line per live process with its health. Loaded only when the Executive path is open.
 // Every figure is read through kernel/exechome.ts from kernel/metrics.ts and the Processes hub's counts.
-import { useMemo } from 'react';
+import { lazy, Suspense, useMemo } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { revenueOfFor } from '@/kernel/teamkind';
 import type { ShipmentState } from '@/kernel/types';
 import { buildRows, previous, DAY } from '@/kernel/metrics';
 import { PROCESSES } from '@/kernel/processes';
-import { processStatus, type ProcessFacts, type Health } from '@/kernel/processstatus';
+import { processStatus, type Health } from '@/kernel/processstatus';
 import { projectRecoveries } from '@/kernel/recovery';
 import { accuracyPairs, buildHistory, projectDemand } from '@/kernel/demand';
 import { EXEC_WINDOW_D, HEALTH_TEXT, decisionsWaiting, demandFigure, headlineMeasures, processLines, recoveredFigure, type HeadlineFigure } from '@/kernel/exechome';
@@ -16,6 +16,11 @@ import { useUi, type Route } from './Shell';
 import { openTab } from './paths';
 import { findTarget } from './guideTarget';
 import { cx } from './bits';
+import { useProcessFacts } from './useProcessFacts';
+import { ScreenBoundary } from './screens';
+
+// the pulse (#835): range bands and the radial health view arrive after the home itself
+const ExecPulse = lazy(() => import('./ExecPulse'));
 
 const HEALTH_CLS: Record<Health, string> = { attention: 'bg-amberbg text-amber', 'in hand': 'bg-okbg text-ok', 'not started': 'bg-sel text-muted', coming: 'bg-sel text-muted' };
 const TONE: Record<string, string> = { better: 'text-ok', worse: 'text-red' };
@@ -63,22 +68,7 @@ export default function ExecHome() {
   }, [k.events, k.now, k.orders]);
 
   // the Processes hub's own counts
-  const facts: ProcessFacts = useMemo(
-    () => ({
-      now: k.now,
-      events: k.events,
-      shipments: k.list,
-      exceptions: k.exceptions,
-      orders: [...k.orders.values()],
-      loads: [...k.loads.values()],
-      invoices: k.invoices,
-      clientInvoices: k.clientInvoices,
-      plans: k.plans,
-      claims: k.claims,
-      rateCards: k.rateCards.size,
-    }),
-    [k.now, k.events, k.list, k.exceptions, k.orders, k.loads, k.invoices, k.clientInvoices, k.plans, k.claims, k.rateCards],
-  );
+  const facts = useProcessFacts();
   const status = useMemo(() => new Map(PROCESSES.filter((d) => d.status === 'live').map((d) => [d.id, processStatus(d, facts)])), [facts]);
   const decisions = useMemo(() => decisionsWaiting(PROCESSES, status), [status]);
   const lines = useMemo(() => processLines(PROCESSES, status), [status]);
@@ -89,6 +79,11 @@ export default function ExecHome() {
 
   return (
     <>
+      <ScreenBoundary compact>
+        <Suspense fallback={null}>
+          <ExecPulse figures={[...measured, ...other, ...estimated]} status={status} simulated={sim} onProcess={() => go('processes')} />
+        </Suspense>
+      </ScreenBoundary>
       <section aria-label="Headline measures" className="rounded-[5px] border border-line bg-raise p-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-[14px] font-semibold">Headline measures</h2>
