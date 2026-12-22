@@ -167,10 +167,11 @@ export function Evolution() {
                     </div>
                   </td>
                   <td className="py-1.5 pr-2 text-muted">{m.author === 'claude' ? 'Self-written' : m.author === 'system' ? 'Shipped' : 'Human'}</td>
-                  <td className="tnum py-1.5 pr-2">{m.metrics ? m.metrics.score : m.status === 'active' && (m.kind === 'eta' || m.kind === 'rule') ? ev.incumbent[m.kind]?.metrics.score ?? '…' : '—'}</td>
-                  <td className={cx('tnum py-1.5 pr-2', m.metrics && m.baseline ? (lift(m.metrics, m.baseline) >= 0 ? 'text-ok' : 'text-red') : 'text-muted')}>{m.metrics && m.baseline ? pct(lift(m.metrics, m.baseline)) : '—'}</td>
+                  <td className="tnum py-1.5 pr-2">{m.metrics && !(m.outdated && m.status === 'active') ? m.metrics.score : m.status === 'active' && (m.kind === 'eta' || m.kind === 'rule') ? ev.incumbent[m.kind]?.metrics.score ?? '…' : '—'}</td>
+                  <td className={cx('tnum py-1.5 pr-2', m.metrics && m.baseline && !m.outdated ? (lift(m.metrics, m.baseline) >= 0 ? 'text-ok' : 'text-red') : 'text-muted')}>{m.metrics && m.baseline && !m.outdated ? pct(lift(m.metrics, m.baseline)) : '—'}</td>
                   <td className="py-1.5 pr-3">
                     <span className={cx('rounded-[3px] px-1.5 py-0.5 text-[11px] font-medium', STATUS_TONE[m.status])}>{STATUS_LABEL[m.status]}</span>
+                    {m.outdated && <span className="ml-1 text-[11px] text-muted">earlier test</span>}
                     {m.status === 'proposed' && m.passed && <span className="ml-1 text-[11px] text-ok">passed held-out</span>}
                     {m.status === 'proposed' && m.final && <span className={cx('ml-1 text-[11px]', m.final.passed ? 'text-ok' : 'text-muted')}>{m.final.passed ? '· passed final' : '· failed final'}</span>}
                     {m.status === 'proposed' && m.passed === false && <span className="ml-1 text-[11px] text-muted">failed held-out</span>}
@@ -457,7 +458,11 @@ function ModuleDetail({ m }: { m: ModuleState }) {
               </tr>
             </tbody>
           </table>
-          {m.baseline && (
+          {m.outdated ? (
+            <div className="border-t border-line px-3 py-1.5 text-[12.5px] text-amber">
+              Scored by an earlier version of the test, which could give away the answer. Not comparable with scores from now on{m.status === 'proposed' ? '; re-test it before relying on it.' : m.status === 'active' ? '; its live check is being taken again.' : '.'}
+            </div>
+          ) : m.baseline && (
             <div className={cx('border-t border-line px-3 py-1.5 text-[12.5px]', m.passed ? 'text-ok' : 'text-muted')}>
               {pct(lift(m.metrics, m.baseline))} vs live; needed {pct(m.margin ?? 0)}. {m.passed ? 'Passed on held-out data, where attempts are ranked.' : 'Did not pass on held-out data.'}
             </div>
