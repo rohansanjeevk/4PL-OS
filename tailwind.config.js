@@ -44,7 +44,13 @@ module.exports = {
           foreground: "hsl(var(--card-foreground))",
         },
       },
+      // the type scale (docs/DESIGN.md): size and line height together
+      fontSize: {
+        label: ["11px", "15px"], small: ["12px", "17px"], body: ["13px", "19px"], section: ["15px", "20px"], page: ["20px", "26px"], figure: ["24px", "26px"],
+      },
+      boxShadow: { rest: "var(--shadow-rest)", float: "var(--shadow-float)" },
       borderRadius: {
+        control: "var(--r-control)", card: "var(--r-card)", label: "var(--r-label)",
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
