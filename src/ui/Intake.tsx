@@ -9,6 +9,7 @@ import { runModule } from '@/kernel/sandbox';
 import { buildIndex, mappedCandidate, genericCandidate, parseCsv, postable, resolve, sampleEmail, sampleFile, TEMPLATES, type Candidate, type GenericMapping, type RefType, type StagingItem } from '@/kernel/intake';
 import { connectorsHere, extractText, gmailSearch, gmailThreadText, type MailThread } from '@/kernel/ai';
 import { DocImport } from './DocRead';
+import { Outreach } from './Outreach';
 import { LOC, MILESTONE_LABEL } from '@/kernel/ref';
 import { abs, absAt, rel } from './format';
 import type { MilestoneCode, Source } from '@/kernel/types';
@@ -675,6 +676,7 @@ function EmailImport({ onStaged }: { onStaged: (id: string) => void }) {
           </div>
           <p className="text-[12px] text-muted">{k.canSimulate ? 'The sample includes a planted instruction aimed at the AI, to show it gets ignored and flagged.' : 'Sample emails are built only in the sandbox, so no made-up date is put on a real shipment.'}</p>
         </section>
+        <Outreach />
       </div>
       {(step || err) && (
         <div className="sticky bottom-0 flex items-center gap-3 border-t border-line bg-panel px-5 py-2">
