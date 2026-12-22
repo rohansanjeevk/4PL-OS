@@ -10,6 +10,7 @@ import { Def, Drill } from './Explore';
 import { Btn, Empty, cx } from './bits';
 import { categoryCard, contractLifeCard, costServeCard, masterDataCard, riskResilienceCard, supplyPlanCard, type ProcessCard } from '@/kernel/processhub';
 import { bridge as soeBridge, plannedWeeks, projectSoe, soeCard } from '@/kernel/soe';
+import { adoptedPolicies, projectStockPolicy, stockPolicyCard } from '@/kernel/stockpolicy';
 import { projectMasterGovernance } from '@/kernel/masterdata';
 import { projectSupplyPlan } from '@/kernel/supplyplan';
 import { categoryRows, projectCategoryRisk, sourcingCalendar, tenderSavings } from '@/kernel/category';
@@ -84,6 +85,9 @@ function ProcessCards() {
   const soeWeek = plannedWeeks(soe)[0];
   const soeGaps = soeWeek ? (soeBridge(soe, soeWeek)?.gaps.length ?? 0) : 0;
   const soeOpen = [...soe.actions.values()].filter((a) => a.status === 'open').length;
+  const stockPolicy = useMemo(() => projectStockPolicy(k.events), [k.events]);
+  const adoptedCount = adoptedPolicies(stockPolicy).size;
+  const waitingPolicies = [...stockPolicy.proposals.values()].filter((p) => !stockPolicy.decisions.has(p.id)).length;
   const cards: ProcessCard[] = [
     masterDataCard(
       `${waiting} change proposal${waiting === 1 ? '' : 's'} waiting · ${gov.merges.length} duplicate${gov.merges.length === 1 ? '' : 's'} merged · owners named for ${gov.owners.size} of 5 domains`,
@@ -119,6 +123,10 @@ function ProcessCards() {
         ? `Week of ${soeWeek}: ${soeGaps} gap${soeGaps === 1 ? '' : 's'} past threshold · ${soeOpen} action${soeOpen === 1 ? '' : 's'} open · ${soe.decisions.size} decision${soe.decisions.size === 1 ? '' : 's'} logged`
         : 'No weekly plan recorded yet — the bridge starts with the week’s share of the IBP plan',
       soeGaps > 0,
+    ),
+    stockPolicyCard(
+      `${adoptedCount} adopted target${adoptedCount === 1 ? '' : 's'} feeding the supply plan · ${waitingPolicies} polic${waitingPolicies === 1 ? 'y' : 'ies'} waiting for a decision`,
+      waitingPolicies > 0,
     ),
   ];
   return (
