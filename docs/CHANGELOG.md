@@ -5,6 +5,25 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## Carrier outreach agent (#561)
 
 Intake → Read email → Chase carriers. The agent drafts a message by rule when a shipment's status has gone quiet for longer than its mode allows, or when a proof of delivery is late. A person checks each draft, adds the carrier's address and approves it. It then goes out as a Gmail draft in the Claude version, or as copied text. Clients are never contacted from here. An admin can let a kind of message go alone; that starts at none and each change is an event. Nothing is sent alone from the live workspace, because sending mail from the server is not built yet. In the sandbox, carriers answer on the simulated network and their replies wait in intake for a person to post. Needs migration `20261222020000_outreach_admin_rule.sql`.
+## Paths: views by job (#729)
+
+- One list of paths in the kernel (`kernel/paths.ts`): Operations, Planning, Finance, Commercial and client
+  management, Sustainability, Risk and quality, Administration, Executive and Everything. Each names its apps in
+  order, the tabs it keeps in front, what its home counts, its Academy tracks and its process pages.
+- The left rail shows only the path's apps, with Home first. Audit, Orders, Analytics, Network and Client updates
+  keep the path's tabs in front and the rest behind "More"; the open tab always stays in front.
+- Each path's home (`#home`, g h): what needs the person now, read with the same filters as the badges and tabs it
+  opens, the screens in the path, the Academy tracks and process links. Sandbox counts say they are simulated.
+- Choosing: tick several paths and switch in one click from the top bar (`PATHS_CHOSEN`). An admin sets the default
+  per "Start here" role or per person (`PATH_DEFAULT_SET`, admin only). Order: own choice, the default for the
+  person, for their role, the path matching the role picked under "Start here", then Everything.
+- Nothing becomes unreachable: the command palette now lists every screen and every path, g-key shortcuts still
+  work, Everything is one pick away, and tours and lessons show every app while they are open.
+- Shipper teams (#494) get paths without Client updates, client billing, cost to serve, quotes or Commercial.
+- Learning: a Home app tour (including choosing a path) and an Academy track, "Find your way".
+- Tests: `tests/logic/pathstest.ts` (every screen and tab is in some path, every path's links resolve, the order of
+  defaults); `tests/browser/paths.spec.ts` (Finance, switch to Operations, an admin default for a role).
+
 ## Weather forecasts from Open-Meteo (#425, 2026-12-20, code)
 
 The scheduled worker fetches rain forecasts from Open-Meteo every 3 hours for each team's sites, ports and road legs in flight (one point per 0.2 degree cell, at most 250 a fetch and 2,000 a day for all teams together) and turns days of heavy rain into weather warnings: 64.5, 115.6 and 204.5 mm a day give yellow, orange and red, thresholds an admin can change. They are marked as forecasts, not official warnings, and credited "Weather data by Open-Meteo.com" with a link on the Radar, the lanes and the stress test. A later forecast updates the same warning and withdraws it if the rain drops below the threshold. An admin can switch the source off or record commercial use, which stops it: the free plan is for non-commercial use only. A limit answer or the cap stops the pass with a note, never the run. New admin-only events `WEATHER_FEED_SET` and `WEATHER_FEED_RUN`, with a migration. Needs the migration applied and a worker redeploy.

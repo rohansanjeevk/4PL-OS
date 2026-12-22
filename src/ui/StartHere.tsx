@@ -40,7 +40,7 @@ export function StartHere({ role, onPick, compact }: { role?: TourRole; onPick: 
   return (
     <section aria-label="Start here" className={cx('rounded-[5px] border border-line bg-raise', compact ? 'px-3 py-2' : 'px-3 py-2.5')}>
       <h2 className="text-[13px] font-semibold">Start here</h2>
-      <p className="text-[12.5px] text-muted">What do you do? The tours and lessons are put in the order that suits your work. You can change it at any time.</p>
+      <p className="text-[12.5px] text-muted">What do you do? The tours and lessons are put in the order that suits your work, and your path (the apps in the bar on the left) follows it unless you or an admin chose one. You can change it at any time.</p>
       <div className="mt-1.5 grid gap-1.5 sm:grid-cols-2 xl:grid-cols-4" role="radiogroup" aria-label="Your role">
         {TOUR_ROLES.map((r) => (
           <button
