@@ -2,6 +2,387 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Test the Tally practice file refusals and writing (#1031)
+
+`src/kernel/tally.ts` had a browser spec for the read/write round trip but no direct test in
+`tests/logic`. The new `tallytest` covers both directions refusing live use, reading refusing a
+DTD, an entity declaration and an oversized file before parsing, writing escaping names and
+narration, the simulated-data warning and report names in the envelopes, deemed-positive
+following the amount sign, and writing refusing an invalid ledger, an impossible date, a
+malformed amount and a voucher with no lines. No behaviour change.
+
+## Twin and Evolution open the same way as every other screen (#1022)
+
+- Stress test, Scenario room, Network change, Network design and the four Evolution screens have the same head as the
+  rest of the app. What is simulated or assumed stays in view.
+- On a phone, the late-deliveries chart in What if fits its frame, and names on the futures picture are no longer cut off.
+
+## Test the sandbox dynamic-import refusal (#1028)
+
+`src/kernel/sandbox.ts` had no direct test in `tests/logic`. The new `sandboxtest` covers
+`usesDynamicImport` spotting `import(...)` however it is spaced, not flagging a static import
+or a longer name containing "import", and `runModule` refusing such code before any Worker is
+made. Running module code itself needs a browser Worker, so that stays with the browser tests.
+No behaviour change.
+
+## Practice EDI carrier invoices (#552)
+
+Intake can run synthetic X12 210 and EDIFACT INVOIC examples against a sandbox shipment. Matched invoices enter Freight audit for review; rejected examples keep a sandbox event with the reason. Nothing is sent to a partner.
+
+## Test the learned settings bounds (#1026)
+
+`src/kernel/config.ts` had no direct test in `tests/logic`. The new `configtest` covers the
+default config, `clampRules`/`clampEta`/`clampWeights` keeping every learned value inside its
+hard bounds, and `withConfig` restoring the previous config even when a backtest throws.
+No behaviour change.
+
+## Marketplace opens the same way as every other screen (#1014)
+
+- Marketplace has the same head as the rest of the app, with the longer explanation behind "How it works".
+- Practice referral statements are a table that names the request instead of showing its internal id, and the award and
+  provider trust controls line up.
+
+## Test the network panel simulation (#1021)
+
+`src/kernel/panel.ts` — the simulated wider book of business behind the radar — now has a direct logic test
+(`tests/logic/paneltest.ts`): the panel echoes its window and never returns more journeys than the window allows,
+journey identities are stable across rebuilds and after `resetPanel()`, nothing is reported from the future, and an
+empty window returns no ships. No behaviour change.
+
+## CLAUDE.md: which pull requests skip the browser tests (#879)
+
+The Commands section says when CI skips the browser tests and Backend.
+
+## Test the saved views projection (#1018)
+
+`src/kernel/views.ts` had no direct test in `tests/logic`. The new `viewstest` covers ownership,
+sorting and trimming, saving the same name again replacing it per page, removal, ignored events,
+and `cleanFilter`/`sameFilter` dropping hand-over ids and over-long values. No behaviour change.
+
+## CI: pull requests with only docs or unit tests skip the browser and Backend tests (#879)
+
+When a pull request changes nothing but documentation and `tests/logic`, the browser shards and the Backend job are
+skipped; type checks, unit tests and both builds still run, and `main` always runs everything. Test: `appaffectedtest`.
+
+## Test the Academy lesson step helpers (#1015)
+
+`tests/logic/opstepstest.ts` covers `src/kernel/lessons/opsteps.ts`, the shared step helpers behind the
+Control tower, Road operations and Ocean and air Academy tracks, which no test imported directly. It checks
+that opening a screen or the practice shipment passes only when the learner is really there, that `did`
+counts only the learner's own matching events (with its optional extra predicate), and that `pick` reads
+the choices a case stored in its facts. No behaviour change.
+
+## Test the page error reporter (#1012)
+
+`src/kernel/errorreport.ts` now has a logic test: nothing is sent before install or without a backend, install builds the errors endpoint and registers the listeners, a report posts only kind, message, build and a sanitised screen, duplicates and empty messages are dropped, messages are truncated, at most five reports go per page load, and a failing fetch never throws. No behaviour change.
+
+## Academy: connectors lesson mentions practice road tracking (#1010)
+
+The connectors lesson wrap now mentions the sandbox road-tracking practice from #864: simulated FASTag toll-crossing and SIM trip-status examples, a consented SIM departure or arrival becoming a simulated milestone only for a uniquely matched sandbox road leg, a toll crossing alone held for review and not evidence of arrival or delivery, and no live provider, key, transport or automatic posting.
+
+## README rows for merged sandbox practice slices (#1008)
+
+The README "What is in it" tables now list the three sandbox practice slices that merged without a row: WhatsApp intake practice (#967, part of #22), road tracking practice with invented FASTag and SIM samples (#864, part of #558), and marketplace trust and ratings practice (#889, part of #506). Each row says sandbox/simulated/practice, what a person still reviews, and what live work remains on the parent issue. No code or behaviour change.
+
+## Status-page script: --help is safe and a typo fails (#1006)
+
+`scripts/status-page.mjs` now checks its arguments before reading or writing: `--help`/`-h` prints the usage and
+exits 0, an unknown option or the wrong number of arguments exits 2 naming the problem, and the three positional
+arguments keep their meaning and output. `statuspagetest` covers help, a misspelt option and an extra argument.
+
+## Practice GST payload drafts (#490, part)
+
+The sources seam can build illustrative e-way bill and e-invoice JSON from simulated shipment and approved invoice data, with explicit party and goods details. The limited checks identify missing or inconsistent fields; they do not establish government or provider acceptance. No provider is connected and nothing is filed.
+
+## Practice marketplace awards and fee statements (#505, part)
+
+In the sandbox, a practice quote can be awarded and an estimated referral fee and GST statement can be approved by a person. The statement is visible only to a simulated 4PL team; no payment is collected or held. Real awards, platform fee controls and tax details remain unconnected.
+
+## ML bench: keep a question running as a watch (#937, part of #935)
+
+Published artifact version: `1797958786-02eb` (with everything on main at `b6433a88`). A result on the ML bench can be kept as a watch. Each time the bench opens, every watch is worked out again on that
+day's data and says what is new since it was last marked as seen: shipments newly at high risk, invoices newly standing
+out, or a changed forecast and how the finished weeks turned out. It uses the trained model only where the past check
+supports it, otherwise the simple rule, and is not offered when neither beats picking at random. Watches are personal,
+at most 6, and run only while the app is open; nobody is alerted. The log holds the question, its score and what it
+said, never the model. Tests: `mlwatchtest`, `mlbench.spec.ts`.
+
+## Offline photo suggestion goldens (#413)
+
+A synthetic stand-in reply exercises the photo suggestion gateway, its response grader and the no-suggestion rule fallback. This does not test image recognition or call a live model.
+
+## Security summary script: --help is safe and a typo fails (#997)
+
+`scripts/security-summary.mjs` now checks its arguments before any check runs: `--help` prints the usage and exits without starting an audit, and an unknown option such as a typo of `--backend` fails naming it instead of silently skipping the row-level security tests. A new logic test covers the refusals without running the real checks. No check, output or exit code for a valid run changes.
+
+## Offline draft and tender goldens (#413)
+
+Synthetic cases grade tender highlights against rule-ranked facts and playbook rewrites against rule wording, using stand-in replies and the existing fallbacks. No live model is called.
+
+## Publish-plan script: --help is safe and a typo fails (#1003)
+
+`scripts/publish-plan.mjs` now checks its arguments before reading the folder or the current-paths file: `--help`/`-h` prints the usage and exits 0, while an unknown option (including a `--currnet` typo), an extra positional argument, a repeated `--current`, or `--current` without its file fails with exit 2 naming the problem. Valid runs and the plan output are unchanged, and `publishplantest` covers the refusals.
+
+## Analytics: Clients, Carbon and Explore screens open the same way (#1000)
+
+- The last Analytics screens open with the same head as the rest of the app. Emissions says the estimated total, and Data
+  quality says how many carriers send poor data.
+- Emissions, Explore and Explain now say when their figures are practice data.
+
+## Offline news grouping goldens (#413)
+
+A synthetic news-grouping case exercises the AI gateway with a stand-in and the rule fallback. A code grader rejects invented report IDs; the checked result keeps only supplied reports. No live model is called.
+
+## Analytics: Planning and Cost screens open the same way (#992)
+
+- The fourteen Planning and Cost screens in Analytics open with the same head as the rest of the app. Longer
+  explanations are behind "How it works"; notes on estimates, practice data and what clients never see stay in view.
+- Supply planning no longer spills out of its frame on a phone: names on the gap picture stay inside it.
+
+## Status email instruction guard (#818)
+
+The rule reader accepts ordinary dated delivery reports headed “Status update” while continuing to refuse tested instructions to mark a delivery. A synthetic golden exercises both the rule reader and the AI gateway with a stand-in; no live model is called.
+
+## Academy: spot-load lesson mentions practice marketplace trust (#986)
+
+The spot-load lesson wrap now mentions the sandbox Marketplace practice trust view from #889: simulated verification and on-time ratings from completed practice shipments, with counts and ranges, an expired sample document check hiding the practice listing, and no verification of actual GSTINs or documents and no live provider.
+
+## Offline shipping document goldens (#413)
+
+Synthetic document cases grade the AI reader and the AI check beside rule-read fields, alongside rule fallbacks. Fabricated weights are dropped and unsupported corrections stay unsure. No live model is called.
+
+## Offline reader goldens (#413)
+
+The offline bench grades synthetic status extraction and scenario readings, including exact nested JSON fields, and checks both the stand-in gateway and rule fallbacks. No live model is called.
+
+## Academy: driver proof lesson mentions sample driver photos (#991)
+
+The “Proof of delivery from the driver” lesson wrap-up now explains the sandbox sample driver photos from #954: on a practice shipment with no driver capture, simulated drawn pickup and delivery pictures can be attached, labelled simulated and not from a real driver, so the side-by-side view and damage decision can be practised without recording a milestone. No new lesson or tour step.
+
+## Analytics: Overview and Performance screens open the same way (#983)
+
+- The fourteen Overview and Performance screens in Analytics open with the same head as the rest of the app. Where there
+  is a result, the heading says it: how many measures declined, how many targets are unlikely to be met, how many ways to save.
+- Process map shows the map first; the list of processes moved below it.
+- My board: the question box takes the full width on a phone.
+
+## Offline contract reader goldens (#413)
+
+Synthetic freight and client contract cases exercise both AI gateway readers, code graders and rule fallbacks; invented model values are set aside. No live model is called.
+
+## Intake: every screen opens the same way (#977)
+
+- The five Intake screens open with the same head as the rest of the app. The inbox says how many items wait for review.
+- The line saying that nothing reaches the event log until someone posts it (or, for spreadsheets, that nothing is
+  written until you confirm) now shows on phones too.
+- Read email starts with reading an email; the practice WhatsApp messages moved to the end of the screen.
+
+## Test the prepare-duckdb script (#980)
+
+`tests/logic/prepareduckdbtest.ts` runs a copy of `scripts/prepare-duckdb.mjs` in temporary folders: with no
+`@duckdb/duckdb-wasm` installed it skips and exits 0 writing nothing, and with a fake installed package it gzips
+the engine into `vendor/duckdb/` (round-tripping to the original bytes), copies the worker script, keeps a gzip
+newer than the engine, and re-gzips a newer engine. No script, workflow or package change.
+
+## ML bench: which carrier invoices look unusual (#939, part of #935)
+
+A third question on Analytics → ML bench: carrier invoices that do not look like others from the same carrier on the
+same lane, with what stands out in plain words and what the freight audit said. An isolation forest
+(`ml-isolation-forest`, MIT) is tried beside ranking by how far the bill is above its peers, and is used only
+when it puts clearly more invoices with something found at the top. The method never sees what the audit found; the past check uses it as
+the answer. On four practice books the simple way won: something was found on 155 of the 229 it ranked highest, against
+109 for the forest and 21% of all invoices. Unusual is not wrong: nothing is held, disputed or approved from the list.
+Tests: `mlinvoicetest`, `mlbench.spec.ts`.
+
+## Intake tour mentions practice WhatsApp intake (#978)
+
+The existing Intake tour step now says that “Practice WhatsApp intake” stages simulated text messages only, with no WhatsApp connection or webhook, that every candidate stays unchecked for a person to review, and that a delivery message is not proof of delivery. No new tour step or behaviour.
+
+## Network and Client updates: every screen opens the same way (#969)
+
+- The Network screens other than the two maps now open with the same head as the rest of the app: a heading that says
+  what is there, a short description with "How it works" behind it, and the practice-data note.
+- Client updates keep their client picker at the top, and now share the app's margins, heading sizes and practice note.
+- Risk & resilience: names on the risk cascade stay inside the picture on a phone, in the 3D and the flat view, and the
+  summary says "1 review" rather than "1 reviews".
+- Docks: the Book and Move buttons line up with their rows. Warehouse twin: the setup buttons stack cleanly on a phone.
+
+## Note-files check: command line refusals are tested (#974)
+
+`tests/logic/notefilestest.ts` now also covers the command line of `scripts/check-note-files.mjs` beyond the passing paths: `--help` prints the usage and passes, an unknown option fails naming it, and `--issue` without a positive number fails naming that. When the check is wired into CI, a typo in the workflow cannot look like a pass. No script or workflow change.
+
+## Test the check runner command line (#970)
+
+`tests/logic/checkscripttest.ts` covers `scripts/check.mjs` on the paths that run nothing: with no argument it
+lists the headless checks in `tests/logic` (names without the `.ts` ending) and exits 0, and an unknown name —
+including a real check named with its `.ts` ending — fails naming it. No script, workflow or package change.
+
+## More offline AI golden cases (#413)
+
+Extend the offline bench to weekly digests and incident briefs, with synthetic cases, code graders, a stand-in gateway and the digest rule fallback. No live model is called.
+
+## Practice marketplace trust (#506, part)
+
+The sandbox can simulate provider verification and link a completed practice shipment to a practice award. Current practice listings show the on-time count and range; lapsed checks hide them. No real provider, identity or document is verified.
+
+## Orders: every screen opens the same way (#959)
+
+- Sixteen of the seventeen Orders screens open with a headline that says where things stand, such as orders waiting for a load, loads clients could share or items running short of stock, with a line under it and its actions beside it. Marketplace follows once its open changes have landed.
+- Longer explanations are behind "How it works". Notes about simulated data, estimates and what a person approves stay in view.
+- Everything starts at the same distance from the edge, and sections use one heading size.
+
+## Road tracking practice samples (#558, part)
+
+The sources seam offers simulated FASTag toll-crossing and SIM trip-status examples. Explicit SIM departure or arrival reports can become sandbox milestones when consent and the planned leg match; toll crossings stay for review. No live feed or posting is added.
+
+## Test the check-bundle command line (#966)
+
+`tests/logic/checkbundletest.ts` runs `scripts/check-bundle.mjs` on temporary folders: a minimal publishable folder passes, and broken folders fail naming the problem — missing index, unserved extension, `_`/`.` names, missing vendored file, absolute or missing reference, missing hashed chunk, and a script from an outside host. No script, workflow or publishing change.
+
+## Test the security headers script (#962)
+
+A logic test now covers `scripts/security-headers.mjs`: which origins the Content-Security-Policy names, that the policy stays enforced, and the hardening, permissions and no-cache headers in the `_headers` file.
+
+## Practice WhatsApp intake (#22, part)
+
+A simulated WhatsApp Business text envelope can be read by rules, optionally checked with AI, and sent to the existing intake inbox with every candidate unchecked. Unsupported media and status receipts are not turned into milestones. No WhatsApp provider or webhook is connected.
+
+## Sample driver photos in the sandbox, and a browser test for them (#954)
+
+On a practice shipment in the sandbox, "Attach sample driver photos (simulated)" under "Proof of delivery from the driver" puts a drawn pickup and delivery photo on one leg, so a trainer can show the side-by-side photos, the damage suggestion and decision, and a claim's photo evidence without a driver link. The captures are ordinary `POD_CAPTURED` events from source `sim` with paths under `sample/`, signed by a sample sender and receiver named as simulated, and record no pickup or delivery time. The button and the command exist only in the sandbox and never for a live shipment; live photos work as before. With Claude, a sample photo is sent as a PNG for a suggestion; without it, the screen says no suggestion is made. Tests: `samplephotostest` and `tests/browser/driverphotos.spec.ts`.
+
+## Bundle host lists are tested (#921)
+
+A logic test now covers the two outside-host lists the artifact bundle check uses: the hosts the page may
+load from and the link-only hosts it skips. Both lists must stay plain lowercase hostnames with no
+duplicates and no overlap, so an entry written with a scheme or a capital letter cannot silently stop
+matching. The link-only list is also declared for TypeScript importers, which it was not before. No host
+was added or removed.
+
+## ML bench: how many shipments to expect (#938, part of #935)
+
+A second question on Analytics → ML bench: shipments a week for the 4 weeks after this one, on a lane, for a client or
+into a site, with a likely range and what is already booked. AutoETS (`@bsull/augurs`, MIT or Apache-2.0) is tried
+beside the average of the last 8 weeks and, with enough history, the same week last year; the one that was closest on
+past weeks is used, and the screen says when the trained model is no better. On three practice books it was not: an
+average miss of 1.75 shipments a week against 1.76 over 102 lanes, clients and sites. Weeks are counted as the lane
+forecast counts them. Tests: `mlvolumetest`, `mlbench.spec.ts`.
+
+## Test the status page command line (#957)
+
+- Test: `tests/logic/statuspagetest.ts` covers `scripts/status-page.mjs` — monthly check files only, incidents, `index.html` and `availability.json` output, missing inputs, and usage failure. No script change.
+
+## Audit: every screen opens the same way (#955)
+
+- Each of the fourteen Audit screens opens with a headline that says where things stand, such as invoices to review, the amount to pay carriers or the demurrage building up, with a line under it and its actions beside it.
+- Longer explanations are behind "How it works". Notes about simulated data and estimates stay in view.
+- Everything starts at the same distance from the edge, sections use one heading size, and large rupee figures fit their boxes on a phone.
+
+## Academy: driver proof lesson mentions pickup photos (#945)
+
+- Academy: the "Proof of delivery from the driver" lesson wrap-up now covers pickup photos through the driver link (#827, merged in #866) — a pickup link for a leg whose first milestone is the pickup, the photo of the goods as collected with the handing-over name and signature, and pickup and delivery photos side by side, either judged for damage. No new lesson or step (#945).
+
+## Academy: supply lesson mentions the supplier reply link (#949)
+
+- Academy: the supply planning lesson wrap-up now covers the supplier reply link (#760, merged in #805) — a link showing a supplier only what is asked of it, no customer, cost or margin, expiring or withdrawn, with the standalone practice app keeping team-recorded replies. No new lesson or step (#949).
+
+## Test the publish-plan command line (#951)
+
+- Test: the publish-plan command line (#951) — folder walk, `--current` stale-file list, batch sizes and the oversize-file refusal, run against a temporary folder. No script change.
+
+## Test the preview marker script (#943)
+
+- Tests: `tests/logic/markpreviewtest.ts` covers `scripts/mark-preview.mjs` — marker tag placement, label escaping, commit truncation, refusing an already-marked page, the no-head fallback and usage failure (#943). No script change.
+
+## Test the artifact server stays under its base path (#932)
+
+A logic test starts `scripts/serve-artifact.mjs` on a temporary folder and checks the index and nested files serve under `/app/` with the right content type and no-store header, while paths outside the base, traversal outside the folder, and missing files are refused. No server behaviour change.
+
+## Sim and data: find your way down the page (#946, part of #826)
+
+- A list of the page's sections goes to each one and marks where you are; on a phone it is a drop-down. It is still one page.
+- Settings that belong together sit together (rules and limits, team and connections, carriers and standards), and the empty grey block is gone.
+- The simulator, storage and role explanations show a line or two, with the rest behind "How it works".
+
+## Shipper sign-up and plans (#495, first slice)
+
+Standalone: "Start a free workspace" on the sign-in page emails a link; once the address is confirmed the person names the company and `start_shipper_team` makes a new shipper team with them as admin, on the Free plan. Plans are events (`TEAM_PLAN_SET`, admin-only) with limits defined once in `kernel/plans.ts` (Free 25 shipments a month, one invoice audit import, one person; Starter 150 and 3; Growth 1,000 and 10), checked when a live shipment is created, an audit import is made or a person is invited, with a plain message. Sim & data → Plan shows the plan and what is used. No plan means no limits (4PL teams unchanged); practice has none. Migration `20261222120000_shipper_signup_plans.sql` (not applied); sign-up stays closed until the owner turns on Supabase Auth sign-up and sets `signup_settings.open`. The 30-day purge of empty teams is a follow-up.
+
+## ML bench: predict which shipments will be late (#936, part of #935)
+
+Analytics → ML bench is a guided bench for people who are not data scientists: pick the question, look at the data,
+train, read the result in plain words with what drives it, and check it against the past. The first question is late
+shipment risk, up to 1, 3 or 7 days before delivery is due, for all shipments or one client or mode. It trains a random
+forest (`ml-random-forest`, MIT) in the background on this computer and tests it on the newest 30% of shipments, beside
+ranking them by the delay already showing; when the model is not clearly better the screen says so.
+On six practice books, up to a week ahead, it was level: 123 of the 141 ranked riskiest were late, against 122 by the simple rule. Practice data is
+labelled as simulated, with a button to add six months of it. Separate from Evolution: it changes no other figure.
+Tests: `mlrisktest`, `mlbench.spec.ts`.
+
+## Ops room and Radar open with their answer (#933, part of #826)
+
+- **Ops room:** the headline says what waits (a plan to decide, or an incident with no plan yet). The incidents take the width, with the autonomy level and its limits beside them; the three columns appear only while the room works or a plan is open, and "All incidents" goes back.
+- **Earned autonomy** shows its two bars, with the long explanation behind "How it works". No limit, approval or budget changed.
+- **Radar:** the headline says how many disruptions there are and how many of our shipments are heading in, with what it listens to beside it.
+
+## Database rule for parcel rate sheets (#701)
+
+Publishing a parcel rate sheet (`PARCEL_SERVICE_PUBLISHED`, #698) is now admin-only in the team database as well as on the page: the migration `20261222090000_parcel_admin_rule.sql` adds it to the admin event types, and it moves from the list awaiting a database rule to the admin-only list.
+
+## Vendored reader and model files are tested (#930)
+
+A logic test now covers the manifest that copies the document readers and search-by-meaning files into the
+artifact folder. Destinations must be unique and stay under `vendor/`, sources must be relative, pinned
+hashes must be full SHA-256 values, and each vendored group must ship its licence or notice. No vendored
+file was added or removed.
+
+## One style for tabs (#922, part of #826)
+
+- Twin, Intake, Network and Client updates show their tabs in the same row and the same look as the rest of the app. They were drawn four different ways.
+- On a phone the tabs are one drop-down, not several wrapped lines.
+- Client updates opens with a heading, with the client beside it.
+- On a phone, tours, lessons and the Processes tab open the right tab again: they looked for a button that had become a drop-down.
+
+## Badly formatted change notes fail their own pull request (#927)
+
+The unit tests now check every file in `docs/changes/` and `docs/status.d/`, so a note in the wrong format fails the pull request that adds it instead of stopping the next publish. `collect-changes.mjs --help` prints its usage, and an unknown option is refused; neither changes a file.
+
+## The Processes hub, easier to read (#893, part of #826)
+
+- **One row per process**, not a card full of text: its name, one short line, its health, and its stages drawn as a line with a mark for each (done, look here first, holds work, empty). The number in each stage leads its unit.
+- **Overdue and waiting are signs with a count**, with a key at the top; the words are read out and shown on hover.
+- **The reading is behind "How it works"**: what the process does, the framework it follows and why, and its terms. "Learn it" opens the lessons as before.
+- **"Needs a person"** shows only the processes with something overdue or waiting.
+- **"See it flow"** (#835) sits beside them and opens the live flow across the full width of the row.
+
+## Test for the status page figures (#925)
+
+`tests/logic/statuslibtest.ts` now covers `scripts/status-lib.mjs`, which turns the Monitor workflow's check lines and the incident issues into the public status page: malformed lines are skipped, a forced-failure test check does not count as an outage, a skipped check counts neither way, stale checks read as unknown rather than up, and incident notes come only from the Monitor bot with run links stripped and text escaped. The script itself is unchanged.
+
+## Pickup photos through the driver link (#827, #187 part 2b)
+
+A contributor can now make a pickup link as well as a delivery link for a live shipment, for a leg whose first milestone is the pickup. The driver's page (`pod.html`) asks for a photo of the goods as collected and the name and signature of the person handing over, and keeps the same offline queue. The `pod` function records the pickup actual only through the shared matching rule (rule 7), keeps the capture as `POD_CAPTURED` with `stage: 'pickup'`, and writes no `POD_UPLOADED` or proof flag, because a pickup photo is not proof of delivery. The shipment shows each leg's pickup and delivery photos side by side. Either photo can be judged for damage, with or without Claude's suggestion (#828). A damage claim's evidence lists the pickup photos from that leg and the legs before it, next to the delivery photos. A dispute pack's proof of delivery ignores pickup photos. The migration `20261222130000_pickup_photos.sql` adds `pod_links.stage` and remakes `create_pod_link` with a `stage` parameter. The Claude artifact still makes no driver links. Tests: `pickupphotostest`, `podlinktest`, the pickup page in `podoffline.spec.ts`, and `tests/backend/pod.test.ts` and `podlink.test.ts`.
+
+## Supplier commitment portal (#760, 2026-12-22, agent team)
+
+Standalone with a team database: in Analytics → Supply planning, pick a supplier under Supplier commitments and make a link for it (contributors and admins; it is shown once and sent by the team). The supplier opens `supplier-plan.html` with no account and sees only the quantities the plan asks of it, by SKU, site and period, with no customer, demand, cost or other supplier. It confirms each or proposes another quantity with a reason; the replies land as `SUPPLY_COMMITMENT_SET` with `via: 'portal'` and actor `supplier:<name>`, and move the plan like a reply the team records. A portal reply counts only when that supplier gave it. A new link for the same supplier and cycle withdraws the old one; links close after 14 days or 50 answers. Migration `20261222110000_supplier_commitment_portal.sql`, not applied yet; the artifact has no portal and the team keeps recording replies there.
+
+## A check that a pull request carries both note files (#914)
+
+`scripts/check-note-files.mjs` takes a pull request's changed paths (as arguments or on stdin, with an optional `--issue <n>`) and fails when the matched `docs/changes/<issue>-<slug>.md` and `docs/status.d/<issue>-<slug>.md` pair from #829 is missing or mismatched, or when `docs/CHANGELOG.md` or `docs/STATUS.md` is edited directly. `tests/logic/notefilestest.ts` covers the rules and the command line. Script and unit test only: wiring it into CI is left for the code session / owner, as #830 left the optional warning out and Muse cannot push workflow files.
+
+## The last print-only browser walk-throughs, ported or retired (#905)
+
+The sixteen `tests/browser/smoke*.py` scripts are gone. Four new Playwright specs assert what they walked through:
+`intake.spec.ts` (a sample carrier file posted, a carrier email read with its planted instruction, an unknown layout
+taught, and j/Enter opening a shipment), `twin.spec.ts` (a what-if preset and scoring the twin), `evolution.spec.ts`
+(the early-warning rule rewritten and waiting for approval, the autonomous switch, a written view pinned and
+unpinned) and `story.spec.ts` (the ten-step story with its actions: strike, radar finds it, plan approved, strike
+ended; then radar warnings in Exceptions, the radar's score and the globe replay). The rest were already covered:
+`routes`, `paths` (smoke, smoke2), `loading`, `consolidation`, `carriers` (smoke4), `disputepack`, `guide`
+(smoke5), `explore`, `emissions`, `carbonpath`, `billing` (smoke6, smoke13), `demo` and `fit` (smoke22). smoke14's
+carbon-price ranking and smoke10's frame-rate print were not ported.
+
 ## Shared store: big batches split to fit, and compaction that keeps what others write (#918)
 
 A batch of events too big for one shared-store document (256 KB) used to be refused and lost; the kernel now writes it
