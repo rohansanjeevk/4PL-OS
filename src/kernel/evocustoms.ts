@@ -34,12 +34,13 @@ export function customsStep(s: Pick<ShipmentState, 'legs'>): { leg: ShipmentStat
 
 /** Past clearances, so that a question about one shipment sees only those finished before it was asked. */
 export class ClearIndex {
+  // `at` is when the clearance was reported, which can be hours after it happened: nobody knew before
   private by = new Map<string, { at: number; over: number }[]>();
   constructor(ships: Iterable<ShipmentState>) {
     for (const s of ships)
       for (const { leg, from, clear } of customsStep(s)) {
         if (clear.act == null) continue;
-        const r = { at: clear.act, over: (clear.act - from.act! - (clear.plannedAt - from.plannedAt)) / H };
+        const r = { at: clear.actRecordedAt ?? clear.act, over: (clear.act - from.act! - (clear.plannedAt - from.plannedAt)) / H };
         for (const k of [`p|${clear.locationId}|${leg.mode}`, `c|${s.plan.clientId}`]) this.by.set(k, [...(this.by.get(k) ?? []), r]);
       }
     for (const v of this.by.values()) v.sort((a, b) => a.at - b.at);
@@ -96,7 +97,7 @@ export function clearingNow(ships: Iterable<ShipmentState>, all: ShipmentState[]
   const idx = new ClearIndex(all);
   const ctx = { hc: new HistCache(all.filter((s) => s.actualDelivery)), net: new NetIndex(all) };
   return wait.map(({ s, x }) => {
-    const f = customsFeatures(s, x, x.from.act!, ctx, idx);
+    const f = customsFeatures(s, x, x.from.actRecordedAt ?? x.from.act!, ctx, idx);
     return { id: s.id, ref: s.plan.ref, place: x.clear.locationId, arrivedAt: x.from.act!, plannedH: f.customs.plannedH, f };
   });
 }

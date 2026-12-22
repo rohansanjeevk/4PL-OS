@@ -35,6 +35,9 @@ const a = new ClearIndex(all.values()), b = new ClearIndex([...all.values()].map
 const key = `p|${x0.clear.locationId}|${x0.leg.mode}`, t = x0.from.act!;
 ok('only clearances finished before the question count', a.ask(key, t - 180 * D, t).n > 0 && JSON.stringify(a.ask(key, t - 180 * D, t)) === JSON.stringify(b.ask(key, t - 180 * D, t)));
 
+const told = customsStep(all.get(items[0].sid)!).at(-1)!, tk = `p|${told.clear.locationId}|${told.leg.mode}`, rep = told.clear.actRecordedAt!;
+ok('and only once it was reported', rep > told.clear.act! && new ClearIndex([all.get(items[0].sid)!]).ask(tk, 0, rep).n === 0 && new ClearIndex([all.get(items[0].sid)!]).ask(tk, 0, rep + 1).n === 1);
+
 // the built-in search, scored in place as the frozen test does
 const fs = chooseFinal(items, 'customs')!;
 const { pool, final } = partition(items, fs);
