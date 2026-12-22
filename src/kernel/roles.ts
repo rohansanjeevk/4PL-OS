@@ -128,7 +128,11 @@ export const ADMIN_ONLY = new Set<string>([
  * whose migration adds it to `admin_event_types` (code session); until then a contributor's write is refused by the
  * kernel but not yet by the database. Keep this list short and name the issue that carries the migration.
  */
-export const ADMIN_ONLY_AWAITING_DB = new Set<string>([]);
+export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
+  'EUA_PRICE_SET', // EU allowance prices behind the carbon surcharge estimate (#1034); the migration is #1104 for the code session
+  'WMS_CUSTOMER_SET', // a warehouse customer's storage and handling rates are what it is charged (#516); database enforcement is a follow-up migration for the code session
+  'EARLYPAY_DECIDED', // accepting early payment changes who a payment run pays (#515, sandbox only today); database enforcement is a follow-up migration for the code session
+]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) || ADMIN_ONLY_AWAITING_DB.has(type) ? 'admin' : 'contributor');
 export const allows = (role: Role, type: string) => RANK[role] >= RANK[roleFor(type)];
 /** One event type, two levels: a client's cargo sensor limits are agreed terms (admins); one shipment's are the day's work (#197). */

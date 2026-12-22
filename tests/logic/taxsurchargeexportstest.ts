@@ -105,7 +105,7 @@ ok('each tax row reads code, taxable amount and reason, with its tax', rows.leng
 ok('a row with no service code drops the code, and no lines give no rows', marketTaxRows(invoiceTax([taxLine({ sac: '', reason: 'VAT at 19%' })]), (v) => `${v}`)[0][0] === 'On 10000: VAT at 19%' && marketTaxRows(invoiceTax([]), (v) => `${v}`).length === 0);
 
 // ---------- surcharges: constants and validation ----------
-ok('the extra catalogue holds road extras only, never base freight, fuel or tax', EXTRA_CODES.join() === 'DETENTION,LOADING,UNLOADING,STOP,TOLL,DOC,OTHER' && !EXTRA_CODES.includes('BASE') && !EXTRA_CODES.includes('FUEL') && !EXTRA_CODES.includes('TAX'));
+ok('the extra catalogue holds the road extras and the EU carbon surcharges (#1034), never base freight, fuel or tax', ['DETENTION', 'LOADING', 'UNLOADING', 'STOP', 'TOLL', 'DOC', 'OTHER', 'ETS', 'FUELEU'].every((c) => (EXTRA_CODES as string[]).includes(c)) && !EXTRA_CODES.includes('BASE') && !EXTRA_CODES.includes('FUEL') && !EXTRA_CODES.includes('TAX'));
 ok('each extra unit reads in words', EXTRA_UNIT_LABEL.shipment === 'per shipment' && EXTRA_UNIT_LABEL.hour === 'per hour past free time' && EXTRA_UNIT_LABEL.stop === 'per extra stop' && EXTRA_UNIT_LABEL.tonne === 'per tonne');
 ok('the pass-through codes are the carrier charges a client contract may pass on', PASS_CODES.join() === 'FUEL,DETENTION,LOADING,UNLOADING,STOP,TOLL');
 ok('the diesel-price event sits in the audit family', SURCHARGE_EVENT_FAMILY.DIESEL_PRICE_SET === 'audit');

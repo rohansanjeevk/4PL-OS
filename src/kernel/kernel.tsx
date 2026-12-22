@@ -312,6 +312,7 @@ export interface KernelApi {
   /** sandbox only: practice recovery cases across every type and sample gainshare terms (#566, kernel/recovery.ts); returns the events written */
   addPracticeRecoveries: () => Promise<number>;
   /** sandbox only (#567): practice data that gives each recovery detector something to find; says what it made and skipped */
+  addPracticeCarbon: () => Promise<number>;
   addPracticeFindings: () => Promise<Omit<PracticeResult, 'events'> & { n: number }>;
   /** draft the gainshare share invoice for a client and month in client billing (#566): the lines from `shareInvoiceLines`, GST as billing applies it; null when there is nothing to bill */
   draftGainshareInvoice: (clientId: string, month: string, lines: InvoiceLineOut[]) => Promise<string | null>;
@@ -392,7 +393,7 @@ const ACTION_KEYS = [
   'recordEmptyRelease', 'recordReturn', 'recordRelease', 'setSensorLimits', 'simSensors', 'openClaim',
   'claimStep', 'saveClientRate', 'draftClientInvoice', 'saveGstSettings', 'raiseCreditNote',
   'decideCreditNote', 'decideClientInvoice', 'createShipment', 'setShipmentRef', 'recordReceipt',
-  'addPracticeHistory', 'addPracticeHandling', 'addPracticeRecoveries', 'addPracticeFindings',
+  'addPracticeHistory', 'addPracticeHandling', 'addPracticeRecoveries', 'addPracticeFindings', 'addPracticeCarbon',
   'draftGainshareInvoice', 'sealHistories', 'saveView', 'setLateness', 'record', 'rfqWrite', 'awardRfq',
   'boardPin', 'boardUnpin', 'boardOrder', 'boardShare', 'setTarget', 'keepForecast', 'tickStep', 'setSla',
   'approveNotice', 'skipNotice', 'attachDoc', 'decideMismatch', 'reviewDocHs', 'startLesson', 'decideDamage',
@@ -2076,6 +2077,12 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     if (r.events.length) await putBatch(r.events, 'sim', `${r.events.length} practice finding events`);
     return { made: r.made, skipped: r.skipped, n: r.events.length };
   }, [archived, shipments, audit, auditP, events, billing, putBatch]);
+  const addPracticeCarbon = useCallback(async () => {
+    const { practiceCarbon } = await import('./eucarbonpractice');
+    const evs = practiceCarbon({ canSimulate: wsRef.current === 'sandbox', now: Date.now(), cards: auditP.cards, events });
+    if (evs.length) await putBatch(evs, 'sim', `${evs.length} practice EU carbon events`);
+    return evs.length;
+  }, [auditP, events, putBatch]);
   const addPracticeHandling = useCallback(async () => {
     if (wsRef.current === 'live') throw new Error('Practice handling is for the sandbox only.');
     const t = Date.now();
@@ -2405,6 +2412,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     addPracticeHandling,
     addPracticeRecoveries,
     addPracticeFindings,
+    addPracticeCarbon,
     draftGainshareInvoice,
     sealHistories,
     setSla,

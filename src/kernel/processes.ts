@@ -103,12 +103,12 @@ export const PROCESSES: ProcessDef[] = [
     stages: [
       { id: 'receive', label: 'Receive and match', what: 'Invoices arrive and each line is matched.', route: 'audit', click: ['Invoices'] },
       { id: 'dispute', label: 'Dispute', what: 'Lines that do not agree are disputed with evidence.', route: 'audit', click: ['Invoices'] },
-      { id: 'recover', label: 'Recover', what: 'Cases asked back from carriers are chased.', route: 'audit', click: ['Recoveries'] },
+      { id: 'recover', label: 'Recover', what: 'Cases asked back from carriers are chased, EU carbon surcharges outside the contract among them.', route: 'audit', click: ['Recoveries'] },
       { id: 'realise', label: 'Realise', what: 'Money back by credit note, deduction or refund.', route: 'audit', click: ['Recoveries'] },
     ],
     roles: ['finance'],
-    track: { lessons: ['money-audit', 'money-findings', 'cc-claims', 'money-carrier-review'], certificate: 'Freight audit practitioner' },
-    terms: ['Three-way match', 'Freight audit', 'Gainshare'],
+    track: { lessons: ['money-audit', 'money-findings', 'money-eu-carbon', 'cc-claims', 'money-carrier-review'], certificate: 'Freight audit practitioner' },
+    terms: ['Three-way match', 'Freight audit', 'Gainshare', 'EU ETS'],
   },
   {
     id: 'procure-to-pay',

@@ -6,6 +6,7 @@ import { conv } from '@/kernel/audit';
 import { gstPosition, type GstHeads } from '@/kernel/gst';
 import { TdsPanel } from './Tds';
 import { PayoutSteps } from './PayoutSteps';
+import { EarlyPayPanel } from './EarlyPay';
 import { Btn, cx, Intro, PageHead } from './bits';
 import { day } from './format';
 
@@ -114,6 +115,8 @@ export function PayablesView() {
       <p className="mt-1 max-w-[820px] text-[12px] text-muted">
         Measured from approved invoices on both sides. Carriers are paid the net of TDS, and the TDS is deposited by the 7th of the following month. Apart from these weeks: about {inr(accrue)} of freight is delivered but not yet invoiced by carriers (an estimate from contract rates, with no due date yet), so it is not in any week above.
       </p>
+
+      <EarlyPayPanel st={st} />
 
       <h2 className="mt-6 text-section font-semibold">Payment runs</h2>
       <div className="mt-1 flex flex-wrap items-center gap-2">

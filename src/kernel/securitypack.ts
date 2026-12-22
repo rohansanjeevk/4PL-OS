@@ -58,9 +58,11 @@ import { DND_EVENT_FAMILY } from './dnd';
 import { DOCK_EVENT_FAMILY } from './docks';
 import { DOC_MAKE_EVENT_FAMILY } from './docmake';
 import { DOC_EVENT_FAMILY } from './docs';
+import { EARLYPAY_EVENT_FAMILY } from './earlypay';
 import { PRACTICE_EDI_EVENT_FAMILY } from './edi/practice';
 import { ELECTRIC_EVENT_FAMILY } from './electric';
 import { E_TRADE_EVENT_FAMILY } from './etrade';
+import { EU_CARBON_EVENT_FAMILY } from './eucarbon';
 import { EVOLVE_EVENT_FAMILY } from './evolve';
 import { FINDING_EVENT_FAMILY } from './findings';
 import { GST_EVENT_FAMILY } from './gst';
@@ -137,6 +139,7 @@ import { VIEW_EVENT_FAMILY } from './views';
 import { WEATHER_EVENT_FAMILY } from './weather';
 import { WEBHOOK_EVENT_FAMILY } from './webhooks';
 import { WH_EVENT_FAMILY } from './whtwin';
+import { WMS_EVENT_FAMILY } from './wms';
 import { WORK_EVENT_FAMILY } from './work';
 import { WORLD_EVENT_FAMILY } from './world';
 import { NEWS_EVENT_FAMILY } from './worldnews';
@@ -212,9 +215,11 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...DOC_MAKE_EVENT_FAMILY,
   ...DOCK_EVENT_FAMILY,
   ...E_TRADE_EVENT_FAMILY,
+  ...EARLYPAY_EVENT_FAMILY,
   ...ELECTRIC_EVENT_FAMILY,
   ...EMISSION_FACTOR_EVENT_FAMILY,
   ...EMISSIONS_TARGET_EVENT_FAMILY,
+  ...EU_CARBON_EVENT_FAMILY,
   ...EVOLVE_EVENT_FAMILY,
   ...FINDING_EVENT_FAMILY,
   ...FORECAST_EVENT_FAMILY,
@@ -295,6 +300,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...WEATHER_FEED_EVENT_FAMILY,
   ...WEBHOOK_EVENT_FAMILY,
   ...WH_EVENT_FAMILY,
+  ...WMS_EVENT_FAMILY,
   ...WORK_EVENT_FAMILY,
   ...WORLD_EVENT_FAMILY,
   ...YARD_EVENT_FAMILY,

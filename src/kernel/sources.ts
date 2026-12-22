@@ -114,6 +114,9 @@ export const sources: {
     read: (ws: Workspace, name: string, text: string) => Promise<import('./robotreplay').Recording>;
     sample: (ws: Workspace) => Promise<import('./robotreplay').Recording>;
   };
+  /** Lenders for early payment to carriers (#515): a simulated lender in the sandbox only, loaded on demand. No real
+   *  lender is connected (live: false); one would be an RBI-regulated provider behind this seam, after legal advice */
+  lenders: { live: false; load: (ws: Workspace) => Promise<import('./earlypay').Lender[]> };
   /** the simulator's hidden world: an answer key for scoring the radar and the twin. Null in production. */
   truth: World | null;
   /** customs duty and tax rates by HS code (#103). The built-in table holds sample rates; live shipments get no duty estimate from it */
@@ -147,6 +150,7 @@ export const sources: {
       return m.readRecording(ws, m.SAMPLE_RECORDING_NAME, m.sampleRecordingText(), { sample: true });
     },
   },
+  lenders: { live: false, load: async (ws) => (ws === 'sandbox' ? [(await import('./lenders/simulated')).simulatedLender] : []) },
   truth: LIVE_WORLD,
   duty: sampleDutyTable,
   tariff: logTariff,

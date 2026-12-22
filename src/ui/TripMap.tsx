@@ -4,19 +4,26 @@
 // lanes map (ui/mapkit.ts): nothing is fetched from outside the app. Loaded only when a trip's map is opened.
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
-import type { GeoJSONSource } from 'maplibre-gl';
+import type { GeoJSONSource, StyleSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { LOC } from '@/kernel/ref';
 import { CLASS_NAMES, type RoadRoute } from '@/kernel/roads';
 import { byClassText, routeLonLat, type LabelCandidate } from '@/kernel/maplabels';
 import { runTask } from '@/kernel/workers';
-import { baseStyle, cssColour, mapMaxZoom, roadsLine, useMapExtras } from './mapkit';
+import { baseStyle, cssColour, mapMaxZoom, roadsLine, useMapExtras, useMapTheme } from './mapkit';
 import { tripTrack } from '@/kernel/flows';
 
 // the trip played along its route (#833): deck.gl loads only when asked for
 const FlowLayer = lazy(() => import('./FlowLayer'));
 /** While the trip plays, the route stays clear of the controls over the foot of the map. */
 const PLAY_PAD = { top: 30, left: 40, right: 40, bottom: 150 };
+
+function style(): StyleSpecification {
+  return baseStyle({
+    sources: { stops: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } } },
+    layers: [{ id: 'stops', type: 'circle', source: 'stops', paint: { 'circle-radius': ['case', ['==', ['get', 'first'], 1], 6, 5], 'circle-color': ['case', ['==', ['get', 'first'], 1], cssColour('--ink', '#17191c'), '#257de0'], 'circle-stroke-color': cssColour('--panel', '#fbfaf6'), 'circle-stroke-width': 1.5 } }],
+  });
+}
 
 /** `leaveAt`, `arrive` (per stop) and `serviceMin` are the trip plan's times; with them the trip can be played. */
 export default function TripMap({ stops, leaveAt, arrive, serviceMin = 0 }: { stops: string[]; leaveAt?: number; arrive?: number[]; serviceMin?: number }) {
@@ -35,14 +42,10 @@ export default function TripMap({ stops, leaveAt, arrive, serviceMin = 0 }: { st
   useEffect(() => {
     if (!host.current) return;
     let m: maplibregl.Map;
-    const ink = cssColour('--ink', '#17191c');
     try {
       m = new maplibregl.Map({
         container: host.current,
-        style: baseStyle({
-          sources: { stops: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } } },
-          layers: [{ id: 'stops', type: 'circle', source: 'stops', paint: { 'circle-radius': ['case', ['==', ['get', 'first'], 1], 6, 5], 'circle-color': ['case', ['==', ['get', 'first'], 1], ink, '#257de0'], 'circle-stroke-color': cssColour('--panel', '#fbfaf6'), 'circle-stroke-width': 1.5 } }],
-        }),
+        style: style(),
         center: [78, 20],
         zoom: 4,
         attributionControl: { compact: true },
@@ -117,6 +120,7 @@ export default function TripMap({ stops, leaveAt, arrive, serviceMin = 0 }: { st
   }, [play]);
 
   const labels = useMemo<LabelCandidate[]>(() => places.map((p, i) => ({ id: `site:${i}`, text: i === 0 ? `${p.name} (leaves)` : `${i} · ${p.name}`, lon: p.lon, lat: p.lat, kind: 'site', priority: i, minZoom: 0 })), [places]);
+  useMapTheme(map.current, styled, style);
   const extras = useMapExtras(styled ? map.current : null, styled, labels);
 
   // km by class across the legs routed; the estimated ends and unrouted legs stay apart (rule 10)

@@ -11,7 +11,7 @@ import { allowedText, extrasFor, fuelLine, projectDiesel, type DieselPrice, type
 import type { FamilyId } from './eventfamily';
 
 // ---------- types ----------
-export type ChargeCode = 'BASE' | 'FUEL' | 'THC' | 'DO' | 'DOC' | 'DEMURRAGE' | 'STORAGE' | 'DETENTION' | 'TAX' | 'OTHER' | 'LOADING' | 'UNLOADING' | 'STOP' | 'TOLL';
+export type ChargeCode = 'BASE' | 'FUEL' | 'THC' | 'DO' | 'DOC' | 'DEMURRAGE' | 'STORAGE' | 'DETENTION' | 'TAX' | 'OTHER' | 'LOADING' | 'UNLOADING' | 'STOP' | 'TOLL' | 'ETS' | 'FUELEU';
 export const CHARGE_LABEL: Record<ChargeCode, string> = {
   BASE: 'Base freight',
   FUEL: 'Fuel / bunker surcharge',
@@ -28,6 +28,9 @@ export const CHARGE_LABEL: Record<ChargeCode, string> = {
   UNLOADING: 'Unloading',
   STOP: 'Extra delivery stop',
   TOLL: 'Toll',
+  // EU carbon surcharges on ocean freight (#1034, eucarbon.ts)
+  ETS: 'EU ETS surcharge',
+  FUELEU: 'FuelEU Maritime surcharge',
 };
 
 export interface RateCharge {
@@ -117,6 +120,9 @@ export const money = (v: number, c: Ccy) => new Intl.NumberFormat(c === 'INR' ? 
 export function chargeFromText(t: string): ChargeCode {
   const s = t.toLowerCase();
   if (/gst|igst|cgst|sgst|vat|\btax\b/.test(s)) return 'TAX';
+  // EU carbon surcharges (#1034), before fuel: "FuelEU" is not a fuel surcharge
+  if (/\bfuel ?eu\b/.test(s)) return 'FUELEU';
+  if (/\b(eu ?)?ets\b|\beua\b|emissions? trading|(emissions?|carbon) surcharge/.test(s)) return 'ETS';
   // whole words where a short word hides inside longer ones: "airport" and "transport" are not "port",
   // "repair" and "chair" are not "air", "dock" is not "doc", "database" is not "base" (#338)
   if (/demurr|\bport storage|storage at (the )?port\b|ground rent/.test(s)) return 'DEMURRAGE';
@@ -333,7 +339,7 @@ export function legContract(s: ShipmentState, legSeq: number, cards: Map<string,
   }
   // the contract's extras, from our own events (#387): payable under either basis
   if (card?.extras?.length) {
-    const x = extrasFor(card, s, leg, ev?.gates);
+    const x = extrasFor(card, s, leg, ev?.gates, units);
     for (const e of x.expected) if (!out.expected.some((y) => y.code === e.code)) out.expected.push(e);
     out.evidenceMissing.push(...x.missing);
   }
@@ -454,6 +460,8 @@ const TOL: Record<ChargeCode, { pct: number; absInr: number }> = {
   UNLOADING: { pct: 0.03, absInr: 200 },
   STOP: { pct: 0.03, absInr: 200 },
   TOLL: { pct: 0.05, absInr: 200 },
+  ETS: { pct: 0.03, absInr: 200 },
+  FUELEU: { pct: 0.03, absInr: 200 },
 };
 
 export function projectAudit(events: KernelEvent[], shipments: Map<string, ShipmentState>, loads: Map<string, LoadState>, gates?: Map<string, Gate>, sandbox = false, gateOuts?: Map<string, number>) {
@@ -607,7 +615,7 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
       const exp = c.expected.find((x) => x.code === ln.code);
       let m: LineMatch;
       if (!exp) {
-        if (c.allIn && (ln.code === 'FUEL' || ln.code === 'THC' || ln.code === 'DO' || ln.code === 'DOC'))
+        if (c.allIn && (ln.code === 'FUEL' || ln.code === 'THC' || ln.code === 'DO' || ln.code === 'DOC' || ln.code === 'ETS' || ln.code === 'FUELEU'))
           m = { ...base, shipmentId: sid, legSeq: leg.seq, status: 'included', expected: 0, variance: ln.amount, why: 'Included in the all-in tender rate' };
         else if (c.evidenceMissing.includes(ln.code)) m = { ...base, shipmentId: sid, legSeq: leg.seq, status: 'no-evidence', why: c.missingTerms?.[ln.code] ?? 'The milestones that prove this charge haven’t been reported yet' };
         else if (c.source === 'none') m = { ...base, shipmentId: sid, legSeq: leg.seq, status: 'no-evidence', why: 'No rate card or tender for this carrier and lane' };

@@ -200,7 +200,7 @@ export const APP_TOURS: AppTour[] = [
     id: 'app-audit',
     app: 'audit',
     lesson: 'money-audit',
-    screens: ['Audit', 'ProspectAudit', 'Recoveries', 'BillsAtArrival'],
+    screens: ['Audit', 'ProspectAudit', 'Recoveries', 'EuCarbon', 'BillsAtArrival'],
     title: 'Audit',
     blurb: 'Carrier invoices checked against the contract, rate cards, charges for waiting, money recovered from carriers, client billing at home and abroad, and the free audit for a prospect.',
     steps: [
@@ -208,6 +208,7 @@ export const APP_TOURS: AppTour[] = [
       { title: 'Rate cards', body: 'The agreed prices per carrier and lane, with every version kept. Paste a contract and the OS proposes the card.', route: 'audit', click: ['Rate cards'], target: 'Rate cards' },
       { title: 'Demurrage and detention', body: 'Containers whose [[free time]] is running out, with the day [[demurrage]] or [[detention]] starts and what it will cost. In practice, “Bills at arrival” lists the containers whose [[bill of lading]] is not yet [[surrendered|Surrender]].', route: 'audit', click: ['Demurrage and detention'], target: 'Demurrage and detention' },
       { title: 'Recoveries', body: 'Money asked back from carriers: each case chased until it is paid or turned down. Under Findings, rules list [[recovery findings|Recovery finding]] such as late deliveries under a guarantee or fuel above the index; a person opens a case for each.', route: 'audit', click: ['Recoveries'], target: 'Recoveries', lesson: 'money-findings' },
+      { title: 'EU carbon surcharges', body: 'What ocean carriers bill for the [[EU ETS]] and [[FuelEU Maritime]]. A line above the contract can become a recovery case; one only above the estimate is a question to the carrier; one on a leg that never touches the EU is flagged.', route: 'audit', click: ['EU carbon'], target: 'EU carbon', lesson: 'money-eu-carbon' },
       { title: 'Client billing', body: 'Client invoices drafted from delivered shipments for a person to approve. Margin stays internal. Clients billed from outside India get [[VAT]] or [[sales tax]] in place of GST, set under “Tax by country”.', route: 'audit', click: ['Client billing'], target: 'Client billing', lesson: 'money-tax-markets' },
       { title: 'Prospect audit', body: 'Load a prospective client’s carrier invoices and see what could be recovered. It runs in the page and stores nothing.', route: 'audit', click: ['Prospect audit'], target: 'Prospect audit' },
     ],
@@ -303,6 +304,7 @@ export const NOT_APPS: Record<string, string> = {
   Future: 'shown only for a route that does not exist yet',
   // lazy panels, not apps (#675 slice 6): they load on demand but have no tour of their own
   Palette: 'the command palette, opened over whichever app is showing',
+  Welcome: 'what an empty sandbox opens on, before there is anything to tour',
   LiveSetup: 'the empty-live-workspace setup panel on the Tower',
   Briefing: 'a panel at the top of the Tower',
   StockPanel: 'a panel on the Tower',

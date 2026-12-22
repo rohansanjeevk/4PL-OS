@@ -5,6 +5,7 @@
 import { reportError } from '@/kernel/errorreport';
 import { Component, lazy, Suspense, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
 import { Btn, Waiting } from './bits';
+import { Skeleton, type Shape } from './Skeleton';
 
 const on = <T extends Record<string, unknown>, K extends keyof T>(load: () => Promise<T>, name: K) =>
   lazy(async () => ({ default: (await load())[name] as ComponentType<any> }));
@@ -43,6 +44,8 @@ export const LiveSetup = on(() => import('./Setup'), 'LiveSetup');
 export const Briefing = on(() => import('./Briefing'), 'Briefing');
 export const StockPanel = on(() => import('./Stock'), 'StockPanel');
 export const SlaBudgetPanel = on(() => import('./SlaBudget'), 'SlaBudgetPanel');
+// The welcome (#1073): what an empty sandbox opens on, and the command palette's "Show the welcome"
+export const Welcome = on(() => import('./Welcome'), 'Welcome');
 export const Detail = on(() => import('./Detail'), 'Detail');
 export const Demo = on(() => import('./Demo'), 'Demo');
 // The Academy (#542): its screen, and the lesson bar shown across screens while a lesson is open
@@ -70,6 +73,8 @@ export const PlanMoney = on(() => import('./PlanMoney'), 'PlanMoney');
 // Analytics → ML bench (#935): guided predictions a person trains on the team's own history
 export const MlBench = on(() => import('./MlBench'), 'MlBench');
 // Freight audit → Recoveries (#566): the recovery ledger, chases, the gainshare statement and the value view
+// Freight audit → EU carbon (#1034): ETS and FuelEU surcharges against the contract and an estimate
+export const EuCarbon = on(() => import('./EuCarbon'), 'EuCarbon');
 export const Recoveries = on(() => import('./Recoveries'), 'Recoveries');
 
 // Network → Supplier risk (#419): the supplier map beyond tier 1 and what a disruption puts at risk
@@ -133,11 +138,11 @@ export class ScreenBoundary extends Component<{ children: ReactNode; compact?: b
   }
 }
 
-/** Shown for the moment a screen's file is on its way. */
-export function Loading({ children }: { children: ReactNode }) {
+/** For the moment a screen's file is on its way: the outline of what is coming. */
+export function Loading({ children, shape }: { children: ReactNode; shape?: Shape }) {
   return (
     <ScreenBoundary>
-      <Suspense fallback={<Waiting className="p-6">Loading…</Waiting>}>{children}</Suspense>
+      <Suspense fallback={shape ? <Skeleton shape={shape} /> : <Waiting className="p-6">Loading…</Waiting>}>{children}</Suspense>
     </ScreenBoundary>
   );
 }
