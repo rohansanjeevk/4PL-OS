@@ -3,7 +3,7 @@ import { capaEffectiveness, VERDICT_TEXT } from '@/kernel/metrics';
 import { observationProblem, projectCapa, type CapaCase, type CapaEvent, type CapaObservation, type CapaSource } from '@/kernel/capa';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
-import { Btn } from './bits';
+import { Btn, PageHead } from './bits';
 
 type Payload = { type: string } & Record<string, unknown>;
 const field = 'rounded border border-line bg-raise px-2 py-1 text-[12px]';
@@ -34,10 +34,17 @@ export function CapaView() {
       setMsg('Practice case added. Close its action, then record the practice counts shown below.');
     } catch (e) { setMsg((e as Error).message); }
   };
-  return <section className="scroll-y h-full space-y-3 p-4 text-[12.5px]" aria-label="Quality improvement">
-    <h2 className="text-[15px] font-semibold">Quality and improvement</h2>
-    <p>Record a problem, its source, causes and actions. A later check compares counts a person supplies with their evidence; nothing is sent or changed outside this page.</p>
-    {k.workspace === 'sandbox' && <p className="text-amber">Practice workspace: sample cases and their counts are simulated.</p>}
+  return <section className="scroll-y h-full text-body" aria-label="Quality improvement">
+    <PageHead
+      title="Quality and improvement"
+      sub={
+        <>
+          <div className="max-w-[90ch]">Record a problem, its source, causes and actions. A later check compares counts a person supplies with their evidence; nothing is sent or changed outside this page.</div>
+          {k.workspace === 'sandbox' && <div className="text-small text-amber">Practice workspace: sample cases and their counts are simulated.</div>}
+        </>
+      }
+    />
+    <div className="space-y-3 px-5 py-4">
     <div className="flex flex-wrap gap-2">
       <input className={field} aria-label="Problem" placeholder="Problem" value={title} onChange={(e) => setTitle(e.target.value)} />
       <select className={field} aria-label="Source type" value={source} onChange={(e) => setSource(e.target.value as CapaSource)}><option value="exception">Exception</option><option value="claim">Claim</option><option value="audit">Audit</option><option value="complaint">Client complaint</option></select>
@@ -51,6 +58,7 @@ export function CapaView() {
     {msg && <p role="status">{msg}</p>}
     {[...cases.values()].sort((a, b) => b.openedAt - a.openedAt).map((c) => <Case key={c.id} c={c} />)}
     {!cases.size && <p className="text-muted">No quality cases recorded.</p>}
+    </div>
   </section>;
 }
 
