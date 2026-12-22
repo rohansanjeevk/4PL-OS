@@ -30,8 +30,8 @@ export function Outreach() {
   };
   return (
     <section className="space-y-3 bg-bg p-5 xl:col-span-2" data-testid="outreach">
-      <h2 className="text-[15px] font-semibold">Chase carriers</h2>
-      <p className="text-muted">
+      <h2 className="text-section font-semibold">Chase carriers</h2>
+      <p className="max-w-[90ch] text-muted">
         The agent drafts a message when a shipment&apos;s status goes quiet or a proof of delivery is late. A person approves each one unless an admin lets that kind go alone, and clients are never contacted from here. Replies come back through intake like any carrier email.
         {sandbox ? ' Practice: carriers and their replies are simulated.' : ' In this workspace a message leaves only when a person sends it: as a Gmail draft in the Claude version, or copied.'}
       </p>
