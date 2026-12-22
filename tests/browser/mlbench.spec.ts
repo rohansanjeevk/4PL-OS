@@ -1,5 +1,5 @@
 // ML bench (#936): the late-risk journey from question to past check, on practice data.
-import { test, expect, loadDemo } from './fixtures';
+import { test, expect, loadDemo, sampleRateCards } from './fixtures';
 
 test('ML bench: a person trains a late-risk prediction and checks it against the past', async ({ app }) => {
   const { page } = app;
@@ -63,5 +63,34 @@ test('ML bench: a person forecasts the volume of a site and checks it against th
   await bench.getByRole('button', { name: /1\. Question/ }).click();
   await bench.getByRole('radio', { name: /Late shipments/ }).check();
   await expect(bench.getByLabel('How far ahead')).toBeVisible();
+  expect(app.errors).toEqual([]);
+});
+
+test('ML bench: a person finds carrier invoices that do not look like their peers', async ({ app }) => {
+  const { page } = app;
+  test.setTimeout(240_000);
+  await loadDemo(app);
+  await app.open('audit');
+  await sampleRateCards(page);
+  await app.open('analytics');
+  await page.getByRole('navigation', { name: 'Analytics views' }).getByRole('button', { name: 'ML bench', exact: true }).click();
+  const bench = page.getByTestId('ml-bench');
+  await bench.getByRole('radio', { name: /Unusual invoices/ }).check();
+  await bench.getByRole('button', { name: 'Look at the data' }).click();
+  await bench.getByRole('button', { name: /^Add 400 practice shipments/ }).click();
+  await expect(bench.getByRole('status')).toContainText('400 practice shipments added', { timeout: 60_000 });
+  await bench.getByRole('button', { name: 'Look at the data again' }).click();
+  await bench.getByRole('button', { name: 'Add practice invoices' }).click();
+  await expect(bench.getByRole('status')).toContainText(/\d+ practice invoices added/, { timeout: 60_000 });
+  await bench.getByRole('button', { name: 'Look at the data again' }).click();
+  await expect(bench).toContainText('There is enough to compare');
+  await bench.getByRole('button', { name: 'Use this data' }).click();
+  await bench.getByRole('button', { name: 'Find unusual invoices' }).click();
+  await expect(bench.getByRole('heading', { level: 1 })).toHaveText(/\d+ open invoices? stands? out from (its|their) peers/, { timeout: 60_000 });
+  await expect(bench.getByRole('table', { name: 'Invoices that stand out' }).getByRole('row').nth(1)).toContainText(/its peers|usually|than usual/);
+  await expect(bench).toContainText('Unusual is not wrong');
+  await bench.getByRole('button', { name: 'See the past check' }).click();
+  await expect(bench.getByTestId('ml-verdict')).toContainText('above its peers');
+  await expect(bench.getByRole('list', { name: 'Invoices with something found' }).getByRole('listitem')).toHaveCount(3);
   expect(app.errors).toEqual([]);
 });
