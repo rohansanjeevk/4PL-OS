@@ -244,7 +244,7 @@ function Tile({ label, value, sub, tone }: { label: string; value: string; sub: 
   return (
     <div className="border-r border-line px-4 py-3 last:border-r-0">
       <div className="text-[11.5px] text-muted">{label}</div>
-      <div className={cx('mt-0.5 text-[22px] font-semibold leading-none', tone === 'amber' && 'text-amber')}>{value}</div>
+      <div className={cx('mt-0.5 text-[18px] sm:text-[22px] font-semibold leading-none', tone === 'amber' && 'text-amber')}>{value}</div>
       <div className="mt-1 text-[11.5px] text-muted">{sub}</div>
     </div>
   );

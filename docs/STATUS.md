@@ -634,6 +634,8 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next.
 
 - **2026-12-22 · artifact session** – #800 Executive home: headline measures with ranges and change() verdicts, estimates apart, internal figures only for internal roles, decisions waiting from the Processes hub, one line per live process. Not published.
+- **2026-12-22 · code** – #807 (UI pass), part 3: the same check on screens filled with sample records. A list beside a detail panel should stack and
+  scroll as one below `lg` (see Audit invoices and the Intake inbox), not split a phone's height in two.
 - **2026-12-20 · agent team** – #494 part 1: team kind and shipper gating (see the contract note). Migration `20261222040000_team_kind.sql` not applied. Left for part 2: a practice shipper data set (one company, three plants, its own carriers) and a sweep of analytics views (KPI tree, dashboards, digests, workbench) for revenue and margin.
 - **2026-12-22 · code** – #807 (UI pass), part 2: every screen fits from 1440 to 390 px. For new screens: put a row of figures in `.stat-row`
   (not `grid-cols-2 md:grid-cols-N`), let tab rows and segmented controls wrap (`flex-wrap`), use `TabSelect` (`ui/paths.tsx`) beside a

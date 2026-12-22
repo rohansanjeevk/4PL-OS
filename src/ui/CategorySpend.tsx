@@ -58,7 +58,7 @@ export function CategorySection() {
         <>
           <div className="mt-3 flex flex-wrap gap-6">
             <Kraljic rows={rows} maxShare={maxShare} />
-            <div className="min-w-[320px] flex-1">
+            <div className="min-w-[min(320px,100%)] flex-1">
               <h4 className="text-[12.5px] font-semibold">Spend by client</h4>
               <table className="mt-1 w-full max-w-[520px]" aria-label="Spend by client">
                 <tbody>
@@ -74,6 +74,7 @@ export function CategorySection() {
               <p className="mt-1 max-w-[520px] text-[11.5px] text-muted">By carrier and lane are the breakdown above; by category is the table below. Every grouping adds up to the same approved spend.</p>
             </div>
           </div>
+          <div className="max-sm:overflow-x-auto">
           <table className="mt-4 w-full max-w-[1100px]" aria-label="Categories">
             <thead>
               <tr className="border-b border-line text-left text-muted">
@@ -127,6 +128,7 @@ export function CategorySection() {
               ))}
             </tbody>
           </table>
+          </div>
         </>
       )}
 

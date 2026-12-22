@@ -5,6 +5,15 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## Offline AI bench and notice tier (#413, part)
 
 The offline bench runs selected synthetic golden cases through the real AI helpers with a stand-in and checks a rule-written practice briefing. Its grader checks nested JSON values for client financial terms and unsupported numbers. Client-notice rewrites request the existing quick tier; live-model evaluation remains for the code session.
+## Screens that hold data fit too (#807, part 3)
+
+Filled the screens that start empty (orders, loads, invoices, billing, docks, stock, planning, intake and the rest) with sample records and checked them at 1440, 1280, 1024 and 390 px:
+
+- On a phone or tablet an open invoice, or an item in the Intake inbox, reads to its last button; the approve buttons used to be out of reach.
+- An invoice's Check column fits beside the list on a small laptop.
+- Tables in Freight spend and Docks scroll in their own strip on a phone, and large rupee figures fit their cell.
+- `tests/browser/fit.spec.ts` also opens an invoice and scrolls to its last button.
+
 ## Every screen fits its window, from desktop to phone (#807, part 2)
 
 Walked all 110 screens and tabs of the sandbox at six widths (1440 to 390 px), plus dialogs, menus, the live workspace, shipper mode, the dark theme and the link pages' unconnected state, and fixed what ran over:
