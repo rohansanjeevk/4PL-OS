@@ -5,7 +5,7 @@ import { useKernel } from '@/kernel/kernel';
 import { CHARGE_LABEL, money, type ChargeCode, type RateCard } from '@/kernel/audit';
 import { EXTRA_CODES, EXTRA_UNIT_LABEL, fuelErrors, weekLabel, weekStart, type ExtraCharge, type ExtraUnit } from '@/kernel/surcharges';
 import { recoveryTermsErrors } from '@/kernel/recoveryterms';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro, PageHead } from './bits';
 import { abs } from './format';
 import { Later, SheetImport } from './screens';
 
@@ -201,15 +201,16 @@ export function DieselPrices() {
   const clauses = [...k.rateCards.values()].filter((c) => c.fuel).length;
   const thisWeek = k.diesel.get(weekStart(Date.now()));
   return (
-    <div className="scroll-y h-full p-5">
-      <div className="max-w-[760px] space-y-4">
-        <div>
-          <h2 className="text-[15px] font-semibold">Diesel prices</h2>
-          <p className="text-muted">
-            A rate card’s fuel clause sets the surcharge from the diesel price in the week a leg was picked up. Freight audit checks each fuel charge against it; with no price for that week, the charge waits for one. A week starts on Monday. {clauses} rate card{clauses === 1 ? ' has' : 's have'} a fuel clause.
-          </p>
-          <p className={cx('mt-1 text-[12.5px]', thisWeek ? 'text-muted' : 'text-amber')}>{thisWeek ? `This week: ₹${thisWeek.inrPerL} per litre.` : 'No price for this week yet.'}</p>
-        </div>
+    <div className="scroll-y h-full">
+      <PageHead
+        title={thisWeek ? `Diesel is ₹${thisWeek.inrPerL.toFixed(2)} a litre this week` : 'No diesel price for this week yet'}
+        sub={
+          <Intro className="" more="The surcharge comes from the diesel price in the week a leg was picked up; a week starts on Monday. With no price for that week, a fuel charge waits for one.">
+            {clauses} rate card{clauses === 1 ? ' sets its' : 's set their'} fuel surcharge from these prices, and freight audit checks each fuel charge against {clauses === 1 ? 'it' : 'them'}.
+          </Intro>
+        }
+      />
+      <div className="max-w-[760px] space-y-4 px-5 py-4">
         {admin ? (
           <form
             className="flex flex-wrap items-end gap-2"

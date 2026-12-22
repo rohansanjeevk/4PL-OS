@@ -42,7 +42,7 @@ import {
 import { OTHER_DEFINITIONS, recoveryRate, recoveryRealised, recoveryTime } from '@/kernel/metrics';
 import { hash } from '@/kernel/ids';
 import { projectTaxMarkets, taxLabelFor } from '@/kernel/taxmarkets';
-import { Btn, cx, Empty } from './bits';
+import { Btn, cx, Empty, PageHead } from './bits';
 import { day } from './format';
 import { Findings } from './RecoveryFindings';
 
@@ -69,7 +69,14 @@ export function Recoveries() {
   const sim = k.workspace === 'sandbox';
   return (
     <div className="flex h-full flex-col" data-testid="recoveries">
-      <div className="flex flex-wrap items-center gap-1 border-b border-line px-3 py-2">
+      <PageHead title={open.length ? `${inr(ageing(ledger.cases, k.now).reduce((a, r) => a + r.total, 0))} asked back from carriers` : 'Nothing asked back from carriers'} sub={`${open.length} open case${open.length === 1 ? '' : 's'}${due ? `, ${due} due a chase` : ''}. Only money that comes back counts as recovered.`}>
+        {k.canSimulate && (
+          <Btn kind="line" onClick={() => k.addPracticeRecoveries().catch(() => {})} disabled={!k.canWrite}>
+            Add practice recoveries
+          </Btn>
+        )}
+      </PageHead>
+      <div className="flex flex-wrap items-center gap-1 border-b border-line px-5 py-2">
         {(
           [
             ['ledger', `Ledger (${open.length} open)`],
@@ -83,13 +90,8 @@ export function Recoveries() {
             {l}
           </button>
         ))}
-        {k.canSimulate && (
-          <Btn kind="line" className="ml-auto" onClick={() => k.addPracticeRecoveries().catch(() => {})} disabled={!k.canWrite}>
-            Add practice recoveries
-          </Btn>
-        )}
       </div>
-      {sim && <p className="border-b border-line bg-amberbg px-4 py-1.5 text-[12px] text-amber">Sandbox: these recoveries, invoices and claims are simulated. Practice cases are marked as such.</p>}
+      {sim && <p className="border-b border-line bg-amberbg px-5 py-1.5 text-[12px] text-amber">Sandbox: these recoveries, invoices and claims are simulated. Practice cases are marked as such.</p>}
       <div className="scroll-y min-h-0 flex-1">
         {tab === 'ledger' && <Ledger />}
         {tab === 'findings' && <Findings />}
@@ -117,18 +119,18 @@ function Ledger() {
     <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
       <div className="border-r border-line">
         {(cand.invoices.length > 0 || cand.claims.length > 0) && (
-          <div className="border-b border-line px-3 py-2 text-[12.5px]">
+          <div className="border-b border-line px-5 py-2 text-[12.5px]">
             <div className="mb-1 font-medium">Ready to open</div>
             <ul className="space-y-1">
               {cand.invoices.slice(0, 6).map((i) => {
                 const cs = casesFromInvoice(i, ships, ledger);
                 return (
-                  <li key={i.id} className="flex flex-wrap items-center gap-2">
+                  <li key={i.id} className="flex items-center justify-between gap-3">
                     <span>
                       Invoice {i.number}, {PARTY[i.partyId]?.name ?? i.partyId}: {cs.map((x) => `${typeLabel(x.type).toLowerCase()} ${inr(x.amountInr)}`).join(', ')}
                       {i.status === 'Disputed' ? ' (disputed)' : ''}
                     </span>
-                    <Btn kind="line" disabled={!k.can('RECOVERY_RAISED')} onClick={() => raise(cs)}>
+                    <Btn kind="line" className="shrink-0" disabled={!k.can('RECOVERY_RAISED')} onClick={() => raise(cs)}>
                       Open case
                     </Btn>
                   </li>
@@ -138,7 +140,7 @@ function Ledger() {
                 const x = caseFromClaim(cl, ledger);
                 return (
                   x && (
-                    <li key={cl.id} className="flex flex-wrap items-center gap-2">
+                    <li key={cl.id} className="flex items-center justify-between gap-3">
                       <span>
                         Claim on {cl.ref}, {PARTY[cl.partyId]?.name ?? cl.partyId}: {inr(cl.amountInr)}
                       </span>
@@ -153,8 +155,8 @@ function Ledger() {
           </div>
         )}
         <ByHand onRaise={(x) => raise([x])} />
-        {msg && <p className="px-3 py-1 text-[12px] text-ok">{msg}</p>}
-        <div className="flex gap-1 border-b border-line px-3 py-2">
+        {msg && <p className="px-5 py-1 text-small text-ok">{msg}</p>}
+        <div className="flex gap-1 border-b border-line px-5 py-2">
           {(['open', 'all'] as const).map((v) => (
             <button key={v} aria-pressed={show === v} onClick={() => setShow(v)} className={cx('h-[26px] rounded-[4px] px-2.5 text-[12px]', show === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
               {v === 'open' ? 'Open' : 'All'}
@@ -169,7 +171,7 @@ function Ledger() {
           <ul>
             {list.map((x) => (
               <li key={x.id}>
-                <button onClick={() => setSel(x.id)} className={cx('w-full border-b border-line2 px-3 py-2 text-left hover:bg-hover', c?.id === x.id && 'bg-sel')}>
+                <button onClick={() => setSel(x.id)} className={cx('w-full border-b border-line2 px-5 py-2 text-left hover:bg-hover', c?.id === x.id && 'bg-sel')}>
                   <div className="flex flex-wrap items-baseline gap-2">
                     <span className="font-medium">{typeLabel(x.type)}</span>
                     <span className="mono text-[12px] text-muted">{x.ref ?? x.id}</span>
@@ -189,7 +191,7 @@ function Ledger() {
           </ul>
         )}
       </div>
-      <div className="px-4 py-3">{c ? <CaseDetail c={c} /> : null}</div>
+      <div className="px-5 py-3">{c ? <CaseDetail c={c} /> : null}</div>
     </div>
   );
 }
@@ -201,7 +203,7 @@ function ByHand({ onRaise }: { onRaise: (c: RecoveryCase) => void }) {
   const [err, setErr] = useState<string[]>([]);
   if (!openForm)
     return (
-      <div className="border-b border-line px-3 py-2">
+      <div className="border-b border-line px-5 py-2">
         <Btn kind="line" disabled={!k.can('RECOVERY_RAISED')} onClick={() => setOpen(true)}>
           Raise a case by hand
         </Btn>
@@ -228,7 +230,7 @@ function ByHand({ onRaise }: { onRaise: (c: RecoveryCase) => void }) {
     setOpen(false);
   };
   return (
-    <div className="space-y-1.5 border-b border-line px-3 py-2 text-[12.5px]">
+    <div className="space-y-1.5 border-b border-line px-5 py-2 text-[12.5px]">
       <div className="flex flex-wrap gap-1.5">
         <select aria-label="Type" className={field} value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>
           {recoveryTypes().map((t) => (
@@ -389,9 +391,9 @@ function Chase() {
   const c = due.find((x) => x.id === sel) ?? due[0];
   const draft = c ? chaseDraft(c, k.now) : null;
   return (
-    <div className="space-y-4 px-4 py-3 text-[12.5px]">
+    <div className="space-y-4 px-5 py-3 text-[12.5px]">
       <section>
-        <h2 className="mb-1 text-[13px] font-semibold">Open cases by carrier and age (amount asked)</h2>
+        <h2 className="mb-1 text-section font-semibold">Open cases by carrier and age (amount asked)</h2>
         {!rows.length ? (
           <p className="text-muted">No open cases.</p>
         ) : (
@@ -428,7 +430,7 @@ function Chase() {
         )}
       </section>
       <section>
-        <h2 className="mb-1 text-[13px] font-semibold">Chases due ({due.length})</h2>
+        <h2 className="mb-1 text-section font-semibold">Chases due ({due.length})</h2>
         <p className="mb-2 text-muted">A draft by rules for you to read, change and send yourself. Nothing is sent from here; mark it sent once you have, and the next chase date moves.</p>
         {c && draft && (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
@@ -485,7 +487,7 @@ function Statement() {
   const billedOn = k.clientInvoices.find((i) => i.status !== 'void' && i.lines.some((l) => l.shipmentId.startsWith(`gainshare:${clientId}:${month}:`)));
   const cs = clientStatement(st);
   return (
-    <div className="space-y-3 px-4 py-3 text-[12.5px]">
+    <div className="space-y-3 px-5 py-3 text-[12.5px]">
       <div className="flex flex-wrap items-center gap-1.5">
         <select aria-label="Client" className={field} value={clientId} onChange={(e) => setClient(e.target.value)}>
           {CLIENTS.map((c) => (
@@ -765,7 +767,7 @@ function Value() {
   };
   const def = (id: string) => OTHER_DEFINITIONS[id]?.definition;
   return (
-    <div className="space-y-4 px-4 py-3 text-[12.5px]">
+    <div className="space-y-4 px-5 py-3 text-[12.5px]">
       <div className="flex items-center gap-1.5">
         <span className="text-muted">Last</span>
         {[1, 3, 6, 12].map((m) => (

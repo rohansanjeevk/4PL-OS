@@ -195,7 +195,7 @@ export const ROAD: Track = {
           done: 'Right. In live work you copy the link and send it to the driver yourself; it works once and expires.',
         },
       ],
-      wrap: 'A proof of delivery from the link carries the phone’s time and the time it arrived, so a late upload is easy to see. In live work, under a driver photo you can ask Claude for a damage suggestion: it gives a likely yes or no, a confidence and a short reason, and only pre-fills the note. It is a suggestion, not a decision — only a person pressing “Damage seen” or “No damage” decides, and only that raises the damage exception. With no Claude, or AI off for a client, there is no suggestion: rules cannot see a photo.',
+      wrap: 'A proof of delivery from the link carries the phone’s time and the time it arrived, so a late upload is easy to see. In live work, under a driver photo you can ask Claude for a damage suggestion: it gives a likely yes or no, a confidence and a short reason, and only pre-fills the note. It is a suggestion, not a decision — only a person pressing “Damage seen” or “No damage” decides, and only that raises the damage exception. With no Claude, or AI off for a client, there is no suggestion: rules cannot see a photo. The same screen can make a pickup link for a leg whose first milestone is the pickup: the phone asks for a photo of the goods as collected and the name and signature of the person handing over, and the shipment then shows the pickup and delivery photos side by side, either of which can be judged for damage.',
     },
     {
       id: 'rd-replan',

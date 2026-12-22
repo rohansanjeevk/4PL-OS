@@ -135,9 +135,9 @@ export function Btn({
 export function Stat({ label, value, sub, tone }: { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: 'red' | 'amber' | 'ok' }) {
   const c = tone === 'red' ? 'text-red' : tone === 'amber' ? 'text-amber' : tone === 'ok' ? 'text-ok' : 'text-ink';
   return (
-    <div className="border-r border-line px-5 py-3.5 last:border-r-0">
+    <div className="border-r border-line py-3.5 pl-5 pr-3 last:border-r-0 sm:pr-5">
       <div className="text-small text-muted">{label}</div>
-      <div className={cx('tnum mt-1 text-figure font-semibold tracking-tight', c)}>{value}</div>
+      <div className={cx('tnum mt-1 text-page font-semibold tracking-tight sm:text-figure', c)}>{value}</div>
       {sub && <div className="mt-0.5 text-small text-muted">{sub}</div>}
     </div>
   );
