@@ -116,6 +116,14 @@ src/ui/freight/DRACOLoader.js is a trimmed copy of examples/jsm/loaders/DRACOLoa
 its wrapper, so the artifact folder no longer carries the decoder for browsers without WebAssembly or the glTF variant (#339).
 package.json ("alias") and vite.config.ts send every import of three's DRACOLoader to it. Its worker code is unchanged.
 
+## pmtiles 4.5.0 and @protomaps/basemaps 5.7.2
+
+BSD 3-Clause License. https://github.com/protomaps/PMTiles, https://github.com/protomaps/basemaps
+Read street-level OpenStreetMap vector tiles (PMTiles files the owner hosts on Cloudflare R2) and style them on
+the flat maps (src/ui/mapkit.ts, #706). Both load only when a tile address is configured in the standalone build;
+the artifact carries their code in a file it never fetches. Tile data itself is © OpenStreetMap contributors
+(ODbL), credited on the map; label fonts and icons are the Protomaps basemaps assets, hosted in the same bucket.
+
 ## MapLibre GL JS 6.22.0
 
 BSD 3-Clause License. https://github.com/maplibre/maplibre-gl-js
