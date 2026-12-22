@@ -953,6 +953,7 @@ not covered.
 - GitHub Issues – the backlog, labelled `artifact`, `code` or `third builder` for the session that builds each item
 - `docs/STATUS.md` – read first: what changed that others depend on; `docs/BACKLOG.md` – what gets built where
 - `docs/` – architecture, spec, roadmap, changelog
+- `docs/changes/`, `docs/status.d/` – each pull request's changelog and STATUS notes, one file each, folded into `docs/CHANGELOG.md` and `docs/STATUS.md` by `pnpm changes:collect` at publish time
 - `CLAUDE.md` – instructions for Claude Code and Claude sessions working on this repo
 
 ## Licence
