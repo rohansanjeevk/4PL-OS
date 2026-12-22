@@ -31,6 +31,12 @@ test('marketplace: a practice request, quotes compared side by side', async ({ a
   await expect(table).toContainText('Sample Logistics Co (simulated)');
   await expect(table.locator('tbody tr')).toHaveCount(2);
   await expect(table.locator('tbody span.text-ok').first()).toBeVisible();
+  const trust = view.getByLabel('Practice provider trust');
+  await expect(trust).toContainText('No current verified practice listings');
+  await trust.getByText('Practice verification controls').click();
+  await trust.getByRole('button', { name: 'Simulate 30-day check' }).first().click();
+  await expect(trust.getByRole('article').first()).toContainText('practice check current (simulated)');
+  await expect(trust.getByRole('article').first()).toContainText('No awarded, completed practice shipments to rate');
   await card.getByRole('button', { name: 'Close the request' }).click();
   await expect(card).toContainText('closed');
   expect(app.errors).toEqual([]);

@@ -3,7 +3,7 @@ import { useKernel } from '@/kernel/kernel';
 import { LOC, MODE_LABEL, PARTIES, PARTY } from '@/kernel/ref';
 import type { Mode } from '@/kernel/types';
 import { backtest, laneWeek, penaltiesIncurred, projectAllocations, sampleAllocations, weeklyVolumes, weekStart, WEEK, type Allocation } from '@/kernel/allocation';
-import { Btn, cx, Empty, Intro } from './bits';
+import { Btn, cx, Empty, Intro, PageHead } from './bits';
 import { planSource, projectDemand, siteIndex } from '@/kernel/demand';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
@@ -55,21 +55,26 @@ export function AllocationsView() {
   };
   return (
     <div className="scroll-y h-full">
-      <div className="border-b border-line bg-panel px-4 py-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-[14px] font-semibold">Forecast and space</h2>
-          {k.workspace === 'sandbox' && <span className="text-[12px] text-amber">Practice data: volumes here are simulated.</span>}
-          <select className={cx(input, 'ml-auto max-w-[420px]')} aria-label="Lane" value={lane} onChange={(e) => setSel(e.target.value)}>
+      <PageHead
+        title="Forecast and space"
+        sub={
+          <>
+            <Intro className="" more={<>Legs already booked are measured and shown beside it, never added to it. Space held and minimums come from the allocations below. The suggested split shares out the volume not yet booked, minimums first; nothing is booked from here.</>}>
+              A coming week’s forecast is the mean of the last 8 complete weeks, with the 10th to 90th percentile as its range: an estimate.
+            </Intro>
+            {k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: volumes here are simulated.</div>}
+          </>
+        }
+      >
+          <select className={cx(input, 'max-w-full sm:max-w-[420px]')} aria-label="Lane" value={lane} onChange={(e) => setSel(e.target.value)}>
             {lanes.map((l) => (
               <option key={l.key} value={l.key}>
                 {laneLabel(l.key)} ({l.n} in 8 weeks{allocations.some((a) => a.laneKey === l.key) ? ', space held' : ''})
               </option>
             ))}
           </select>
-        </div>
-        <Intro className="mt-1 max-w-[940px] text-[12.5px] text-muted" more={<>Legs already booked are measured and shown beside it, never added to it. Space held and minimums come from the allocations below. The suggested split shares out the volume not yet booked, minimums first; nothing is booked from here.</>}>
-          A coming week’s forecast is the mean of the last 8 complete weeks, with the 10th to 90th percentile as its range: an estimate.
-        </Intro>
+      </PageHead>
+      <div className="border-b border-line px-5 pb-3 pt-2">
         <p className="mt-1 text-[12.5px]" data-testid="alloc-summary">
           {bt.weeks ? `Checked against the last ${bt.weeks} weeks on this lane, the forecast’s range held ${bt.inside} times, missing by ${bt.meanMiss.toFixed(1)} shipments on average.` : 'Too little history on this lane to check the forecast yet.'}{' '}
           {allocations.some((a) => a.minPerWeek) && <>Penalties incurred over the last 8 weeks, all lanes: <span className={pen.inr > 0 ? 'text-red' : 'text-ok'}>{inr(pen.inr)}</span> for {pen.shipments} shipments short (measured).</>}
@@ -83,7 +88,7 @@ export function AllocationsView() {
       <table className="w-full text-[12.5px]" aria-label="Weeks on the lane">
         <thead className="text-left text-[11.5px] text-muted">
           <tr className="border-b border-line">
-            <th className="px-4 py-1 font-normal">Week of</th>
+            <th className="px-5 py-1 font-normal">Week of</th>
             <th className="text-right font-normal">Shipped or booked (measured)</th>
             <th className="text-right font-normal">Forecast (estimate)</th>
             <th className="text-right font-normal">Space held</th>
@@ -96,8 +101,8 @@ export function AllocationsView() {
             const ag = agreed.get(`${w.laneKey}|${w.week}`);
             const suggested = w.carriers.filter((c) => c.suggested > 0);
             return (
-              <tr key={w.week} className={cx('tnum border-b border-line2 align-top', w.week === thisWeek && 'bg-sel')}>
-                <td className="px-4 py-1.5">
+              <tr key={w.week} className={cx('tnum border-b border-line2 align-top [&>td]:py-1.5', w.week === thisWeek && 'bg-sel')}>
+                <td className="px-5 py-1.5">
                   {wk(w.week)} {w.week === thisWeek && <span className="text-[11px] text-muted">this week</span>}
                 </td>
                 <td className="text-right">{w.booked}</td>
@@ -133,8 +138,8 @@ export function AllocationsView() {
           })}
         </tbody>
       </table>
-      <section className="space-y-2 px-4 py-3 text-[12.5px]" aria-label="Allocations on the lane">
-        <h3 className="text-[13px] font-semibold">Allocations on this lane</h3>
+      <section className="space-y-2 px-5 py-3 text-[12.5px]" aria-label="Allocations on the lane">
+        <h2 className="text-section font-semibold">Allocations on this lane</h2>
         {mine.length === 0 && <p className="text-muted">No space is held on this lane yet.</p>}
         {mine.map((a) => (
           <div key={a.id}>

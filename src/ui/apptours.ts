@@ -141,7 +141,7 @@ export const APP_TOURS: AppTour[] = [
       { title: 'The inbox', body: 'Everything that comes in lands here first. Nothing reaches a shipment until someone posts it, and an unknown reference is never guessed onto one.', route: 'intake', target: 'Inbox' },
       { title: 'Import a file', body: 'A carrier’s status file, read line by line into the inbox.', route: 'intake', target: 'Import a file' },
       { title: 'Orders, rates and scorecards', body: 'A spreadsheet of orders, rates or scorecards. Every row is checked and nothing is written until you confirm.', route: 'intake', target: 'Orders, rates and scorecards' },
-      { title: 'Read a document or email', body: 'Paste or attach a document, or read mail, and the OS picks out the references and times for you to check.', route: 'intake', target: 'Read a document' },
+      { title: 'Read a document or email', body: 'Paste or attach a document, or read mail, and the OS picks out the references and times for you to check. In the sandbox, “Practice WhatsApp intake” stages simulated text messages only — no WhatsApp connection or webhook — and every candidate stays unchecked for a person to review; a delivery message is not proof of delivery.', route: 'intake', target: 'Read a document' },
     ],
   },
   {

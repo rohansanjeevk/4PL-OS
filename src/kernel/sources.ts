@@ -14,6 +14,7 @@ import { manualCostInputs, type CostInputFeed } from './shouldcost';
 import type { WeatherWarning } from './weather';
 import type { SharingBatch } from './datasharing';
 import { readTallyXml, writeTallyXml } from './tally';
+import { readPracticeRoadTracking, roadTrackingSamples } from './tracking/practice';
 import { practiceEdiSample, readPracticeEdi } from './edi/practice';
 
 /** Journeys from the wider network (beyond the shipments tracked in this store), as known at a moment. */
@@ -97,6 +98,8 @@ const simulatedNetwork: NetworkFeed = {
 export const sources: {
   network: NetworkFeed;
   /** Offline, sandbox-only synthetic EDI status messages (#552). */
+  /** Offline sample messages only; no provider is connected or polls without a key. */
+  practiceRoadTracking: { enabled: false; samples: typeof roadTrackingSamples; read: typeof readPracticeRoadTracking };
   practiceEdi: { sample: typeof practiceEdiSample; read: typeof readPracticeEdi };
   /** Sandbox-only Tally XML practice interchange: no transport or credentials. */
   tally: { read: typeof readTallyXml; write: typeof writeTallyXml };
@@ -121,6 +124,7 @@ export const sources: {
   sharing: SharingSink;
 } = {
   network: simulatedNetwork,
+  practiceRoadTracking: { enabled: false, samples: roadTrackingSamples, read: readPracticeRoadTracking },
   practiceEdi: { sample: practiceEdiSample, read: readPracticeEdi },
   tally: { read: readTallyXml, write: writeTallyXml },
   truth: LIVE_WORLD,

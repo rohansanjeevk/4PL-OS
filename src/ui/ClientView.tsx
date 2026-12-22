@@ -47,7 +47,7 @@ export function ClientView() {
         </select>
       </PageHead>
       <TabRow name="Client update views" tablist tabs={tabs} more={split.more} open={tab} onTab={setTab} />
-      {sim && tab !== 'contract' && tab !== 'review' && <div className="border-b border-line bg-amber/10 px-4 py-1.5 text-[12px]">Practice data: these shipments are simulated. Drafts made here say so.</div>}
+      {sim && tab !== 'contract' && tab !== 'review' && <div className="border-b border-line bg-amberbg px-5 py-1.5 text-small text-amber">Practice data: these shipments are simulated. Drafts made here say so.</div>}
       <div className={cx('min-h-0 flex-1', tab !== 'review' && 'scroll-y')}>
         {tab === 'tracking' ? (
           <Tracking rows={rows} clientId={clientId} />
@@ -71,7 +71,7 @@ function Tracking({ rows, clientId }: { rows: TrackRow[]; clientId: string }) {
   const [showDone, setShowDone] = useState(false);
   const shown = rows.filter((r) => showDone || !r.delivered);
   return (
-    <div className="px-4 py-3">
+    <div className="px-5 py-3">
       <div className="mb-2 flex flex-wrap items-center gap-3 text-[12.5px] text-muted">
         <span>The tracking view {CLIENT[clientId]?.short} would see: its own shipments only, with no prices, carriers&apos; rates or other clients. Read-only.</span>
         <label className="ml-auto flex items-center gap-1.5">
@@ -290,7 +290,7 @@ function Notices({ due, clientId }: { due: NoticeDue[]; clientId: string }) {
   const sim = k.workspace === 'sandbox';
   const shown = [...due, ...kept.filter((x) => x.s.plan.clientId === clientId && !due.some((d) => d.s.id === x.s.id))];
   return (
-    <div className="space-y-2 px-4 py-3">
+    <div className="space-y-2 px-5 py-3">
       <p className="text-[12.5px] text-muted">
         A notice is offered when a shipment&apos;s expected delivery is past its plan by twice the internal delay threshold:{' '}
         {(['ocean', 'air', 'road'] as const).map((m) => `${MODE_LABEL[m].toLowerCase()} ${noticeAfterH(m)} h`).join(', ')}. That threshold is an assumption until it is agreed per client. A shipment is offered again if it
@@ -368,7 +368,7 @@ function WeeklyTab({ clientId }: { clientId: string }) {
   }, [k.list, k.exceptions, k.contractFor, k.orders, k.loads, k.notices, clientId, end]);
   const start = useMemo(() => weeklyByRules(w, k.workspace === 'sandbox'), [w, k.workspace]);
   return (
-    <div className="grid gap-4 px-4 py-3 lg:grid-cols-[minmax(0,1fr)_280px]">
+    <div className="grid gap-4 px-5 py-3 lg:grid-cols-[minmax(0,1fr)_280px]">
       <div>
         <p className="mb-2 text-[12.5px] text-muted">
           Built from the event log for {day(w.from)} to {day(w.to)}. The on-time rate uses the catalogue&apos;s definition, with its likely range. No prices appear.
@@ -413,7 +413,7 @@ function Log({ clientId }: { clientId: string }) {
   const ref = (sid: string) => k.shipments.get(sid)?.plan.ref ?? sid;
   if (!log.length) return <Empty title="Nothing approved yet">Approved notices and weekly summaries are recorded here, with who approved them.</Empty>;
   return (
-    <ul className="space-y-1.5 px-4 py-3 text-[12.5px]">
+    <ul className="space-y-1.5 px-5 py-3 text-[12.5px]">
       {log.map((n, i) => (
         <li key={i} className="rounded-[4px] border border-line bg-raise px-3 py-2">
           <div className="flex flex-wrap gap-2">
