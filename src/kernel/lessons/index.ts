@@ -11,6 +11,7 @@ import { CLIENTS_CARRIERS } from './clients';
 import { ANALYTICS_PLANNING } from './analytics';
 import { ADMIN } from './admin';
 import { withNewLessons } from './newfeatures';
+import { PATHS_TRACK } from './paths';
 
 // the lessons on features merged since 20 December (#699) are added to these tracks by `withNewLessons`
 export const TRACKS: Track[] = withNewLessons([
@@ -22,4 +23,5 @@ export const TRACKS: Track[] = withNewLessons([
   CLIENTS_CARRIERS,
   ANALYTICS_PLANNING,
   ADMIN,
+  PATHS_TRACK, // choosing a path (#729)
 ]);
