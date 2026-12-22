@@ -8,6 +8,7 @@ test('practice quality action and effectiveness check', async ({ app }) => {
   await expect(page.locator('main h1').first()).toBeVisible();
   await page.evaluate(() => (location.hash = 'analytics'));
   const main = page.locator('main');
+  await expect(main.getByRole('button', { name: 'Dashboard', exact: true })).toBeVisible();
   const tab = main.getByRole('button', { name: 'Quality improvement', exact: true });
   if (!(await tab.isVisible())) await main.getByRole('button', { name: /^More \(/ }).click();
   await tab.click();
