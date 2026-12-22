@@ -17,6 +17,7 @@ import { contractLifeCard } from '@/kernel/processhub';
 import { riskResilienceCard } from '@/kernel/processhub';
 import { projectRisk, registerFlags } from '@/kernel/risk';
 import { contractRegister, projectContractLife } from '@/kernel/contractlife';
+import { adoptedPolicies, projectStockPolicy, stockPolicyCard } from '@/kernel/stockpolicy';
 import { day } from './format';
 
 const hrs = (h: number) => (Math.abs(h) >= 48 ? `${(h / 24).toFixed(1)} d` : `${h.toFixed(Math.abs(h) < 10 ? 1 : 0)} h`);
@@ -58,6 +59,9 @@ function ProcessCards() {
   const overdue = register.reduce((n, r) => n + r.obligations.filter((o) => o.state === 'overdue').length, 0);
   const notice = register.filter((r) => r.renewal && r.renewal.state !== 'ok').length;
   const riskFlags = useMemo(() => registerFlags(projectRisk(k.events), k.now), [k.events, k.now]);
+  const stockPolicy = useMemo(() => projectStockPolicy(k.events), [k.events]);
+  const adoptedCount = adoptedPolicies(stockPolicy).size;
+  const waitingPolicies = [...stockPolicy.proposals.values()].filter((p) => !stockPolicy.decisions.has(p.id)).length;
   const cards: ProcessCard[] = [
     masterDataCard(
       `${waiting} change proposal${waiting === 1 ? '' : 's'} waiting · ${gov.merges.length} duplicate${gov.merges.length === 1 ? '' : 's'} merged · owners named for ${gov.owners.size} of 5 domains`,
@@ -80,6 +84,10 @@ function ProcessCards() {
     riskResilienceCard(
       `${riskFlags.byBand.extreme + riskFlags.byBand.high} high or extreme risks · ${riskFlags.overdueReviews.length} reviews overdue · ${riskFlags.uncovered.length} high risks with no playbook`,
       riskFlags.overdueReviews.length > 0 || riskFlags.uncovered.length > 0,
+    ),
+    stockPolicyCard(
+      `${adoptedCount} adopted target${adoptedCount === 1 ? '' : 's'} feeding the supply plan · ${waitingPolicies} polic${waitingPolicies === 1 ? 'y' : 'ies'} waiting for a decision`,
+      waitingPolicies > 0,
     ),
   ];
   return (
@@ -106,6 +114,9 @@ function ProcessCards() {
                   }
                   if (c.id === 'contract-lifecycle') {
                     try { sessionStorage.setItem('fourpl-analytics-tab', 'contracts'); } catch { /* storage unavailable */ }
+                  }
+                  if (c.id === 'inventory-optimisation') {
+                    try { sessionStorage.setItem('fourpl-analytics-tab', 'stockpolicy'); } catch { /* storage unavailable */ }
                   }
                   if (c.id === 'supply-planning') {
                     try { sessionStorage.setItem('fourpl-analytics-tab', 'supply'); } catch { /* storage unavailable */ }

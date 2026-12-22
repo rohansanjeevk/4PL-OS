@@ -2,6 +2,23 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Inventory optimisation across sites (#714, IBP part 3)
+
+Analytics → Inventory policy. For every SKU and site the OS computes target stock from demand
+variability (the demand plan's figures and range, and the sales history's spread) and supply
+variability (the supplier's lead-time spread plus transit spread measured on delivered legs), at a
+service level chosen per ABC/XYZ class — ABC by share of annual demand, XYZ by demand variability,
+levels set by an admin with stated defaults. Safety stock is z·√(L·σd² + d²·σL²); the screen shows
+safety stock, reorder point, the order-up-to target, days of cover against target, and excess or
+shortfall, with every input and its source (an assumed lead time says so). Central against regional
+is compared at the same service level: pooling demand at a centre against every site holding for
+the supplier, regional sites holding only for the transfer. A target is a proposal until a person
+adopts it; adopted targets feed the supply plan (#713), so adopting a policy changes what must
+arrive. Two Academy lessons in Analytics and planning, and a processes hub card on the process map
+until #728's hub lands. Practice inputs in the sandbox show the whole flow, marked simulated. No
+migration; service levels and policy decisions are admin-only in the page, with database
+enforcement a follow-up for the code session.
+
 ## Paying and posting an approved payment run (#562)
 
 Once an admin approves a payment run in Payables & cash, they can post it to accounting, make the payout instruction and record the bank's reference, each as an event. The instruction is an ISO 20022 credit transfer file (pain.001), paying each carrier the net of TDS. A carrier without bank details stops it, since details are never made up. In the sandbox the accounting system and the bank are simulated, and the file says it is practice data. Posting straight to a real accounting system or bank API needs a server connection, which comes later. Needs migration `20261222010000_payout_admin_rule.sql`.
