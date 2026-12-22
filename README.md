@@ -42,13 +42,14 @@ standalone form in detail.
 
 ## What is in it
 
-Sixteen apps in the left rail. Each row below is built, tested and in the published artifact unless it says
+Sixteen apps in the left rail, narrowed to the ones a job needs by the path a person picks. Each row below is built, tested and in the published artifact unless it says
 otherwise.
 
 ### Seeing what is happening
 
 | Area | What it does |
 |---|---|
+| Paths: views by job | Nine paths (Operations, Planning, Finance, Commercial and client management, Sustainability, Risk and quality, Administration, Executive, and Everything) each show only the apps that job needs in the left rail, keep the tabs it uses in front with the rest behind “More”, and open on a home page with what needs the person now (deadlines passed, approvals, invoices to review and other queues, each opening its screen), the Academy tracks for the job and its process pages. A person ticks the paths they work in and switches between them in one click from the top bar; an admin sets the default per role (from “Start here”) or per person, and a person's own choice wins. The search box, the g-key shortcuts and Everything still reach every screen, and tours and lessons show every app while they are open. A shipper team gets paths without the client layer (#729) |
 | Control tower, shipments, exceptions | Ocean, air, road and warehouse shipments on DCSA and IATA-mapped milestones, SLA clocks, escalation, exceptions one radar warning raises grouped into one row that opens to its shipments, and a My work list with handover notes; team notes with @mentions on shipments, exceptions and claims, shown in My work until opened and never to clients |
 | Speed at scale | Clicks stay responsive as the log grows: screens subscribe only to the data they read, projections re-run only for the event types they use, heavy ones (exceptions, freight audit, scorecards) recompute in background workers on a large fleet, and lists draw their first 100 rows with more on request (#675) |
 | Globe | Every shipment on its sea lane or air arc in 3D (sea lanes on realistic sailing routes between 52 major ports, through Suez and Malacca), with delay building at ports; lanes coloured by delay, on-time rate, exceptions, cost or emissions, each opening its shipments |
