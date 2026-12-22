@@ -8,6 +8,7 @@ import { features, HistCache, NetIndex, FEATURE_DOC, type Features } from './fea
 import { runModule } from './sandbox';
 import { H, hash, rng } from './ids';
 import type { FamilyId } from './eventfamily';
+import { shadowKey, type ShadowEntry, type ShadowRow } from './evoshadow';
 
 export type ModuleKind = 'eta' | 'rule' | 'mapper' | 'view';
 export interface ModuleDef {
@@ -56,7 +57,11 @@ export type EvolveEvent =
   /** a final test set reserved for promotion: deliveries in [after, until] on one bench, never scored for anything else */
   | { type: 'FINAL_SET_CHOSEN'; key: string; kind: 'eta' | 'rule'; bench: string; after: number; until: number; n: number; harness?: number }
   /** the one check of a held-out winner on the final set */
-  | { type: 'FINAL_CHECKED'; key: string; moduleId: string; metrics: Metrics; baseline: Metrics; conf: number; margin: number; passed: boolean; harness?: number };
+  | { type: 'FINAL_CHECKED'; key: string; moduleId: string; metrics: Metrics; baseline: Metrics; conf: number; margin: number; passed: boolean; harness?: number }
+  /** arrivals a waiting version and the live one predicted for shipments in flight, before the outcome (#843) */
+  | { type: 'SHADOW_PREDICTED'; moduleId: string; liveId: string; rows: ShadowRow[] }
+  /** one look at the live version after its first live check: the looks do not end (#843) */
+  | { type: 'LIVE_CHECKED'; moduleId: string; lift: number; confWorse: number; n: number; until: number; verdict: 'holding' | 'worse'; harness?: number };
 
 /** Security-pack family of each EvolveEvent event (#487): a new type above does not type-check until it is mapped
  *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
@@ -71,6 +76,8 @@ export const EVOLVE_EVENT_FAMILY: Record<EvolveEvent['type'], FamilyId> = {
   STRATEGY_ADOPTED: 'automation',
   FINAL_SET_CHOSEN: 'automation',
   FINAL_CHECKED: 'automation',
+  SHADOW_PREDICTED: 'automation',
+  LIVE_CHECKED: 'automation',
 };
 
 type Ev<T extends EvolveEvent['type']> = Extract<KernelEvent, { type: T }>;
@@ -132,6 +139,8 @@ export interface ModuleState extends ModuleDef {
   expectedLift?: number;
   rolledBackReason?: string;
   watch?: { realizedLift: number; n: number; verdict: string };
+  /** looks at it since it last went live, oldest first (#843) */
+  checks?: { lift: number; n: number; until: number; verdict: 'holding' | 'worse'; at: number }[];
   /** result on the untouched final set (never shown to the strategy rewriter) */
   final?: FinalResult;
   /** which version of the test gave `metrics` */
@@ -173,6 +182,8 @@ export interface EvolveState {
   watches: { moduleId: string; expectedLift: number; realizedLift: number; n: number; verdict: string; at: number; harness: number }[];
   trust: number; // how far backtests can be believed: median realized/expected lift
   finalSets: Map<string, FinalSet>;
+  /** shadow predictions by `shadowKey`, then by shipment; the first one stands */
+  shadow: Map<string, Map<string, ShadowEntry>>;
   log: KernelEvent[];
 }
 
@@ -184,6 +195,7 @@ export function projectEvolve(events: KernelEvent[]): EvolveState {
   const watches: EvolveState['watches'] = [];
   const log: KernelEvent[] = [];
   const finalSets = new Map<string, FinalSet>();
+  const shadow: EvolveState['shadow'] = new Map();
   for (const k of ['eta', 'rule'] as const) modules.set(SEED[k].id, { ...SEED[k], proposedAt: 0, proposedBy: 'system', status: 'active' });
   for (const e of events) {
     switch (e.type) {
@@ -204,7 +216,7 @@ export function projectEvolve(events: KernelEvent[]): EvolveState {
         const m = modules.get(x.moduleId);
         if (!m) break;
         if (x.kind === 'eta' || x.kind === 'rule') for (const o of modules.values()) if (o.kind === x.kind && o.status === 'active') o.status = 'retired';
-        Object.assign(m, { status: 'active', promotedAt: e.recordedAt, promotedAuto: x.auto, expectedLift: x.expectedLift });
+        Object.assign(m, { status: 'active', promotedAt: e.recordedAt, promotedAuto: x.auto, expectedLift: x.expectedLift, checks: [] });
         // the final set that decided this promotion has now been used: retire it
         const fs = m.final?.passed ? finalSets.get(m.final.key) : undefined;
         if (fs && !fs.retired) fs.retired = { at: e.recordedAt, reason: `Used to promote “${m.title}”` };
@@ -237,6 +249,21 @@ export function projectEvolve(events: KernelEvent[]): EvolveState {
         const m = modules.get(x.moduleId);
         if (m) m.watch = { realizedLift: x.realizedLift, n: x.n, verdict: x.verdict };
         log.push(e);
+        break;
+      }
+      case 'LIVE_CHECKED': {
+        const x = e as Ev<'LIVE_CHECKED'>;
+        const m = modules.get(x.moduleId);
+        if (m && x.harness === HARNESS) m.checks = [...(m.checks ?? []), { lift: x.lift, n: x.n, until: x.until, verdict: x.verdict, at: e.recordedAt }];
+        log.push(e);
+        break;
+      }
+      case 'SHADOW_PREDICTED': {
+        const x = e as Ev<'SHADOW_PREDICTED'>;
+        const key = shadowKey(x.moduleId, x.liveId);
+        const book = shadow.get(key) ?? new Map<string, ShadowEntry>();
+        for (const [sid, planned, mine, live] of x.rows) if (!book.has(sid)) book.set(sid, { sid, planned, mine, live, at: e.recordedAt });
+        shadow.set(key, book);
         break;
       }
       case 'FINAL_SET_CHOSEN': {
@@ -307,6 +334,7 @@ export function projectEvolve(events: KernelEvent[]): EvolveState {
     watches,
     trust,
     finalSets,
+    shadow,
     log,
   };
 }
