@@ -3,6 +3,7 @@
 import type { Track } from '../academy';
 import { did, openScreen, openShipment, pick } from './opsteps';
 import './opscases';
+import { E_TRADE_LESSON } from './etrade';
 
 export const OCEAN_AIR: Track = {
   id: 'ocean-air',
@@ -159,5 +160,6 @@ export const OCEAN_AIR: Track = {
       ],
       wrap: 'Landed cost helps a client compare suppliers and modes. Duties here are estimates until the bill of entry comes back from customs.',
     },
+    E_TRADE_LESSON, // bills of lading and the eFTI-style data set (#1035)
   ],
 };
