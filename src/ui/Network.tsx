@@ -19,6 +19,7 @@ import { signedH } from './format';
 const RiskResilience = lazy(() => import('./RiskResilience').then((m) => ({ default: m.RiskResilience })));
 // Origin to destination (#1079), beside the lanes map and loaded when it is opened
 const OdMatrix = lazy(() => import('./OdMatrix').then((m) => ({ default: m.OdMatrix })));
+const WarehouseCustomers = lazy(() => import('./WarehouseCustomers').then((m) => ({ default: m.WarehouseCustomers })));
 
 interface Box {
   lon0: number;
@@ -226,7 +227,7 @@ function Lanes() {
 
 export function Network() {
   const k = useKernel();
-  const [tab, setTab] = useState<'map' | 'lanes' | 'master' | 'docks' | 'partners' | 'warehouse' | 'suppliers' | 'risk'>(() => {
+  const [tab, setTab] = useState<'map' | 'lanes' | 'master' | 'docks' | 'partners' | 'warehouse' | 'storage' | 'suppliers' | 'risk'>(() => {
     try { return sessionStorage.getItem('fourpl-master-tab') ? 'master' : 'map'; } catch { return 'map'; }
   });
   const added = k.customRef.clients.length + k.customRef.parties.length + k.customRef.locations.length + k.customRef.lanes.length;
@@ -236,6 +237,7 @@ export function Network() {
     ['master', `Master data${added ? ` (${added} added)` : ''}`],
     ['docks', 'Docks'],
     ['warehouse', 'Warehouse twin'],
+    ['storage', 'Warehouse for customers'],
     ['partners', `Partners${k.blockedCarriers.size ? ` (${k.blockedCarriers.size} blocked)` : ''}`],
     ['suppliers', `Supplier risk${k.supplyRisk.lines.length ? ` (${k.supplyRisk.lines.length} lines)` : ''}`],
     ['risk', 'Risk & resilience'],
@@ -246,7 +248,7 @@ export function Network() {
     <div className="flex h-full flex-col">
       <TabRow name="Network views" tabs={tabs} more={split.more} open={tab} onTab={setTab} />
       {/* keyed, so a tab whose file did not load does not take the next tab down with it */}
-      <div className="min-h-0 flex-1">{tab === 'map' ? <Loading key="map"><LiveMap sketch={<NetworkMap />} /></Loading> : tab === 'lanes' ? <Lanes key="lanes" /> : tab === 'docks' ? <DocksView /> : tab === 'partners' ? <PartnersView /> : tab === 'suppliers' ? <Loading key="suppliers"><SupplierRisk /></Loading> : tab === 'risk' ? <Loading key="risk"><RiskResilience /></Loading> : tab === 'warehouse' ? <WarehouseView /> : <MasterData />}</div>
+      <div className="min-h-0 flex-1">{tab === 'map' ? <Loading key="map"><LiveMap sketch={<NetworkMap />} /></Loading> : tab === 'lanes' ? <Lanes key="lanes" /> : tab === 'docks' ? <DocksView /> : tab === 'partners' ? <PartnersView /> : tab === 'suppliers' ? <Loading key="suppliers"><SupplierRisk /></Loading> : tab === 'risk' ? <Loading key="risk"><RiskResilience /></Loading> : tab === 'warehouse' ? <WarehouseView /> : tab === 'storage' ? <Loading key="storage"><WarehouseCustomers /></Loading> : <MasterData />}</div>
     </div>
   );
 }
