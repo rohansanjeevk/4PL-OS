@@ -8,7 +8,7 @@ import { useKernel } from '@/kernel/kernel';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { buildProblem, FIXED_INR, search, type Layout } from '@/kernel/netdesign';
 import { Def } from './Explore';
-import { Btn, cx, Empty } from './bits';
+import { Btn, cx, Empty, PageHead } from './bits';
 import { runTask } from '@/kernel/workers';
 import { SOLVER, type NetworkOptimum } from '@/kernel/optimise';
 
@@ -81,12 +81,19 @@ export function NetDesign() {
   const closed = (l: Layout) => res.current.open.filter((x) => !l.open.includes(x));
   const opened = (l: Layout) => l.open.filter((x) => !res.current.open.includes(x));
   return (
-    <div className="space-y-3 px-4 py-3 text-[12.5px]" aria-label="Network design" data-testid="netdesign">
-      {k.workspace === 'sandbox' && <div className="text-amber">Practice data: the flows and transit times behind these figures are simulated.</div>}
-      <p className="max-w-[120ch] text-muted">
-        The layout of gateways and DCs, and the route each flow takes, with the lowest yearly cost within the service and carbon limits. Costs are estimates from the sample rate catalogue and sample fixed costs, for internal use only.
-        Nothing here changes the live network: a person compares and decides.
-      </p>
+    <div className="text-body" aria-label="Network design" data-testid="netdesign">
+      <PageHead
+        title="Network design"
+        sub={
+          <>
+            <div className="max-w-[90ch]">
+              The layout of gateways and DCs, and the route each flow takes, with the lowest yearly cost within the service and carbon limits. Costs are estimates from the sample rate catalogue and sample fixed costs, for internal use only. Nothing here changes the live network: a person compares and decides.
+            </div>
+            {k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: the flows and transit times behind these figures are simulated.</div>}
+          </>
+        }
+      />
+      <div className="space-y-3 px-5 py-4">
       <div className="flex flex-wrap items-center gap-3 text-muted">
         <label className="flex items-center gap-1.5">
           Flows from
@@ -280,6 +287,7 @@ export function NetDesign() {
           </ul>
         </>
       )}
+      </div>
     </div>
   );
 }

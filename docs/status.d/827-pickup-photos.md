@@ -1,4 +1,0 @@
----
-section: must-know
----
-- #827 (agent team): **pickup photos through the driver link. Migration `20261222130000_pickup_photos.sql` is not applied yet: the database session applies it** (it adds `pod_links.stage`, drops `create_pod_link(uuid, text, integer, integer)` and recreates it as `create_pod_link(team, shipment, leg, hours default 72, stage default 'delivery')`, then redoes the revoke and grant). `Backend.pod.link` takes an optional fourth argument, `stage` ('pickup' | 'delivery'). The provider sends it only for a pickup, so delivery links keep working before the migration. `POD_CAPTURED` has an optional `stage` ('pickup'; absent means delivery). No new event type. Use `deliveryCaptures` (src/kernel/podlink.ts) wherever only proof of delivery counts. A pickup capture writes no `POD_UPLOADED` and no `pod` flag.

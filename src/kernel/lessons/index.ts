@@ -16,6 +16,7 @@ import { IBP_CYCLE_TRACK } from './ibpcycle';
 import { LONG_HORIZON_TRACK } from './longhorizon';
 import { CAPA_TRACK } from './capa';
 import { SHIPPER_TRACK } from './shipper';
+import { EVOLUTION_TRACK } from './evolution';
 
 // the lessons on features merged since 20 December (#699) are added to these tracks by `withNewLessons`
 export const TRACKS: Track[] = withNewLessons([
@@ -32,4 +33,5 @@ export const TRACKS: Track[] = withNewLessons([
   LONG_HORIZON_TRACK, // the long horizon, IBP part 6 (#718)
   CAPA_TRACK,
   SHIPPER_TRACK, // practising as a shipper (#494)
+  EVOLUTION_TRACK, // how the OS improves its own predictions (#1041)
 ]);
