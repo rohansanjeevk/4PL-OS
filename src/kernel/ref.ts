@@ -1,4 +1,5 @@
 import type { MilestoneCode, Mode } from './types';
+import { PRACTICE_PLANTS, PRACTICE_SKUS } from './practiceshipper';
 
 // Reference data: locations (UN/LOCODE, IATA, India sites), parties, clients.
 // These are catalogs, not seed data: they ship with the code like a code list.
@@ -171,7 +172,7 @@ export const MODE_LABEL: Record<Mode, string> = {
 // lookup records are changed in place, so every reader sees the current picture.
 const BUILTIN = { locations: [...LOCATIONS], parties: [...PARTIES], clients: [...CLIENTS] };
 export const isBuiltin = {
-  client: (id: string) => BUILTIN.clients.some((c) => c.id === id),
+  client: (id: string) => BUILTIN.clients.some((c) => c.id === id) || PRACTICE_PLANTS.some((c) => c.id === id),
   party: (id: string) => BUILTIN.parties.some((p) => p.id === id),
   location: (id: string) => BUILTIN.locations.some((l) => l.id === id),
 };
@@ -187,12 +188,12 @@ export interface CustomRef {
   /** ids retired by an approved governance proposal (#727): resolvable, not offered */
   retired?: { kind: 'party' | 'client' | 'location'; id: string }[];
 }
-function refill<T extends { id: string }>(list: T[], map: Record<string, T>, builtin: T[], listBuiltin: boolean, custom: (T & { removed?: boolean })[]) {
+function refill<T extends { id: string }>(list: T[], map: Record<string, T>, builtin: T[], listBuiltin: boolean | ((b: T) => boolean), custom: (T & { removed?: boolean })[]) {
   list.length = 0;
   for (const k of Object.keys(map)) delete map[k];
   for (const b of builtin) {
     map[b.id] = b; // always resolvable, so an old reference never breaks a screen
-    if (listBuiltin) list.push(b);
+    if (typeof listBuiltin === 'function' ? listBuiltin(b) : listBuiltin) list.push(b);
   }
   for (const c of custom) {
     const { removed, ...rest } = c;
@@ -220,10 +221,13 @@ export function canonicalRef(kind: 'party' | 'client' | 'location', id: string):
     seen.add(cur);
   }
 }
-export function applyReference(custom: CustomRef, sampleClients: boolean) {
+/** `sampleClients`: true (or '4pl') offers the four sample clients, 'shipper' offers the practice shipper's three plants
+ *  instead (#494, sandbox only), false offers neither. Both sets stay resolvable by id in every case. */
+export function applyReference(custom: CustomRef, sampleClients: boolean | '4pl' | 'shipper') {
   refill(LOCATIONS, LOC, BUILTIN.locations, true, custom.locations);
   refill(PARTIES, PARTY, BUILTIN.parties, true, custom.parties);
-  refill(CLIENTS, CLIENT, BUILTIN.clients, sampleClients, custom.clients);
+  const plants = new Set(PRACTICE_PLANTS.map((p) => p.id));
+  refill(CLIENTS, CLIENT, [...BUILTIN.clients, ...PRACTICE_PLANTS], (c) => (sampleClients === 'shipper' ? plants.has(c.id) : !!sampleClients && !plants.has(c.id)), custom.clients);
   for (const m of Object.values(ALIASES)) m.clear();
   const lists = { party: [PARTIES, PARTY], client: [CLIENTS, CLIENT], location: [LOCATIONS, LOC] } as const;
   for (const merge of custom.merges ?? []) ALIASES[merge.kind].set(merge.fromId, merge.toId);
@@ -247,4 +251,5 @@ export const SAMPLE_SKUS: Record<string, [string, string][]> = {
   AUR: [['AUR-API-22', 'API drums (cold chain)'], ['AUR-TAB-500', 'Tablets, blister packs'], ['AUR-INJ-10', 'Injectables, vials']],
   NWA: [['NWA-DNM-32', 'Denim jeans, cartons'], ['NWA-TEE-M', 'Cotton tees, cartons'], ['NWA-JKT-L', 'Jackets, hanging garments']],
   VEL: [['VEL-BRK-01', 'Brake assemblies'], ['VEL-ALT-12', 'Alternators'], ['VEL-CLU-06', 'Clutch kits']],
+  ...PRACTICE_SKUS, // the practice shipper's plants (#494)
 };
