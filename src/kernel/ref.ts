@@ -181,6 +181,11 @@ export interface CustomRef {
   locations: (Location & { removed?: boolean })[];
   /** lanes the team defined (#370); kernel/lanes.ts `applyLanes` folds them into the lane book */
   lanes: (import('./lanes').Lane & { removed?: boolean })[];
+  /** approved duplicate merges (#727): the duplicate id resolves to the canonical record and leaves
+   *  the offered lists; historical events naming it are never rewritten */
+  merges?: { kind: 'party' | 'client' | 'location'; fromId: string; toId: string }[];
+  /** ids retired by an approved governance proposal (#727): resolvable, not offered */
+  retired?: { kind: 'party' | 'client' | 'location'; id: string }[];
 }
 function refill<T extends { id: string }>(list: T[], map: Record<string, T>, builtin: T[], listBuiltin: boolean, custom: (T & { removed?: boolean })[]) {
   list.length = 0;
@@ -202,10 +207,38 @@ function refill<T extends { id: string }>(list: T[], map: Record<string, T>, bui
  * Rebuild the reference lists for a workspace. The sample shippers are offered only in the sandbox;
  * a live workspace lists the clients the team added. Carriers and places are offered in both.
  */
+const ALIASES: Record<'party' | 'client' | 'location', Map<string, string>> = { party: new Map(), client: new Map(), location: new Map() };
+/** The canonical id for a reference id (#727): a merged duplicate counts under the record that stayed.
+ *  Grouping readers use this; the events themselves keep the id they were written with. */
+export function canonicalRef(kind: 'party' | 'client' | 'location', id: string): string {
+  let cur = id;
+  const seen = new Set([cur]);
+  for (;;) {
+    const next = ALIASES[kind].get(cur);
+    if (!next || seen.has(next)) return cur;
+    cur = next;
+    seen.add(cur);
+  }
+}
 export function applyReference(custom: CustomRef, sampleClients: boolean) {
   refill(LOCATIONS, LOC, BUILTIN.locations, true, custom.locations);
   refill(PARTIES, PARTY, BUILTIN.parties, true, custom.parties);
   refill(CLIENTS, CLIENT, BUILTIN.clients, sampleClients, custom.clients);
+  for (const m of Object.values(ALIASES)) m.clear();
+  const lists = { party: [PARTIES, PARTY], client: [CLIENTS, CLIENT], location: [LOCATIONS, LOC] } as const;
+  for (const merge of custom.merges ?? []) ALIASES[merge.kind].set(merge.fromId, merge.toId);
+  for (const merge of custom.merges ?? []) {
+    const [list, map] = lists[merge.kind];
+    const canonical = (map as Record<string, { id: string }>)[canonicalRef(merge.kind, merge.fromId)];
+    const i = list.findIndex((x) => x.id === merge.fromId);
+    if (i >= 0) list.splice(i, 1); // not offered again
+    if (canonical) (map as Record<string, unknown>)[merge.fromId] = canonical; // old references resolve to the survivor
+  }
+  for (const r of custom.retired ?? []) {
+    const [list] = lists[r.kind];
+    const i = list.findIndex((x) => x.id === r.id);
+    if (i >= 0) list.splice(i, 1); // resolvable in the map, not offered
+  }
 }
 
 /** Items each sample client ships, for practice orders and simulated shipments. */
