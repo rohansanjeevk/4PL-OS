@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, PARTY } from '@/kernel/ref';
 import { projectInventory } from '@/kernel/inventory';
+import { ordersByShipment } from '@/kernel/stock';
+import { stakes } from '@/kernel/suppliers';
 import {
   RISK_SCOPES, RISK_SCOPE_LABEL, playbookErrors, practiceRisk, projectRisk, registerFlags, resilienceNodes,
   resilienceStress, riskBand, riskEntryErrors, riskScore, type Playbook, type RiskEntry, type RiskScope,
@@ -20,9 +22,11 @@ export function RiskResilience() {
   const k = useKernel();
   const state = useMemo(() => projectRisk(k.events), [k.events]);
   const flags = useMemo(() => registerFlags(state, k.now), [state, k.now]);
-  const nodes = useMemo(
-    () => resilienceNodes(k.shipments.values(), projectInventory(k.events, k.shipments.values(), k.now).positions),
-    [k.events, k.shipments, k.now],
+  const positions = useMemo(() => projectInventory(k.events, k.shipments.values(), k.now).positions, [k.events, k.shipments, k.now]);
+  const nodes = useMemo(() => resilienceNodes(k.shipments.values(), positions), [k.shipments, positions]);
+  const supply = useMemo(
+    () => ({ map: k.supply, held: stakes(k.shipments.values(), k.orders.values(), ordersByShipment(k.orders)), positions, named: k.onboarding.names, now: k.now }),
+    [k.supply, k.shipments, k.orders, positions, k.onboarding.names, k.now],
   );
   const [shockDays, setShockDays] = useState(14);
   const [recoveryDays, setRecoveryDays] = useState(3);
@@ -192,7 +196,7 @@ export function RiskResilience() {
         </tbody>
       </table>
       {onlyAtRisk && !atRisk.length && <p className="mt-2 text-muted">Every node survives this shock on these assumptions. Lengthen the shock or shorten the assumed cover to find the breaking point.</p>}
-      <RiskCascade results={results} ships={() => k.shipments.values()} shockDays={shockDays} recoveryDays={recoveryDays} nameOf={subjectName} />
+      <RiskCascade results={results} ships={() => k.shipments.values()} shockDays={shockDays} recoveryDays={recoveryDays} nameOf={subjectName} supply={supply} />
       </div>
     </div>
   );

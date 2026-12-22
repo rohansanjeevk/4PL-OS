@@ -103,7 +103,19 @@ test('control room: from the Tower and the palette, counts, ticker, map, Esc ret
   await expect(room.getByTestId('cr-flat-map')).toBeVisible();
   await expect(room.getByTestId('cr-legend')).toContainText('Flat map (2D)');
   await page.waitForTimeout(500);
+  // the land is filled in (#1033): the grid, lanes and dots alone cover far less than this share of the map
+  const filled = await room.getByTestId('cr-flat-map').evaluate((el) => {
+    const c = el as HTMLCanvasElement;
+    const px = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 3; i < px.length; i += 4) if (px[i] === 255) n++;
+    return n / (px.length / 4);
+  });
+  expect(filled).toBeGreaterThan(0.12);
   await page.screenshot({ path: `${SHOTS}/control-room-2d.png` });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${SHOTS}/control-room-2d-390.png` });
   await room.getByRole('button', { name: 'Exit (Esc)' }).click();
   await expect(room).toBeHidden();
   await page.evaluate(() => localStorage.removeItem('4pl.drawing'));
