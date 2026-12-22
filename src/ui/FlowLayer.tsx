@@ -22,11 +22,10 @@ import { cx } from './bits';
 import { cssColour } from './mapkit';
 
 export type GpuTier = 'webgpu' | 'webgl2' | 'none';
-/** A radar incident at a place, and the shipments it touches. */
+/** A radar incident, every place it sits (none for a carrier's), and the shipments it touches. */
 export interface FlowPulse {
   id: string;
-  lon: number;
-  lat: number;
+  spots: [number, number][];
   title: string;
   sids: string[];
 }
@@ -107,6 +106,10 @@ export interface FlowLayerProps {
   /** the hexagon layer, drawn extruded by deck.gl when 3D is on */
   hex?: { measure: HexMeasure; ships: ShipmentState[]; exceptions: readonly ExceptionState[] } | null;
   onOpen?: (id: string) => void;
+  /** told when raised hexagons are drawn, so the map can put its flat ones away */
+  onRaised?: (raised: boolean) => void;
+  /** told when a trail, a dot or an incident is under the pointer, so the map can hold back its own tooltip */
+  onHovering?: (over: boolean) => void;
   /** where the table goes (the map's side panel); without it the table sits under the controls */
   tableSlot?: HTMLElement | null;
   /** 'trip' for the trip map: one planned truck, the words change */
@@ -129,6 +132,20 @@ export default function FlowLayer(p: FlowLayerProps) {
   const [colourBy, setColourBy] = useState<'mode' | 'status'>('mode');
   const [three, setThree] = useState(false);
   const [hover, setHover] = useState<{ x: number; y: number; tr?: FlowTrack; h?: FlowHead; pulse?: FlowPulse } | null>(null);
+  const over = !!hover;
+  const onHovering = p.onHovering;
+  useEffect(() => {
+    onHovering?.(over);
+    return () => onHovering?.(false);
+  }, [over, onHovering]);
+  // on a phone the controls would cover the map: they go with the table, under it
+  const [narrow, setNarrow] = useState(() => matchMedia('(max-width: 767px)').matches);
+  useEffect(() => {
+    const q = matchMedia('(max-width: 767px)');
+    const on = () => setNarrow(q.matches);
+    q.addEventListener('change', on);
+    return () => q.removeEventListener('change', on);
+  }, []);
   const [phase, setPhase] = useState(0);
   const pal = useMemo(palette, []);
   const touched = useMemo(() => new Set((p.pulses ?? []).flatMap((x) => x.sids)), [p.pulses]);
@@ -143,6 +160,8 @@ export default function FlowLayer(p: FlowLayerProps) {
     };
   }, [map]);
 
+  const spots = useMemo(() => (p.pulses ?? []).flatMap((x) => x.spots.map(([lon, lat]) => ({ pulse: x, lon, lat }))), [p.pulses]);
+  const hasPulses = spots.length > 0;
   // --- the clock: play advances the slider; pulses breathe unless motion is reduced
   useEffect(() => {
     if (reduced) return;
@@ -151,13 +170,13 @@ export default function FlowLayer(p: FlowLayerProps) {
     const step = (ms: number) => {
       const dt = Math.min(100, ms - last);
       last = ms;
-      setPhase((x) => (x + dt / 1400) % 1);
+      if (hasPulses) setPhase((x) => (x + dt / 1400) % 1);
       if (playing) setT((x) => (x >= range[1] ? range[0] : Math.min(range[1], x + ((range[1] - range[0]) * dt) / (p.playSeconds * 1000))));
       raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [playing, reduced, range, p.playSeconds]);
+  }, [playing, reduced, range, p.playSeconds, hasPulses]);
 
   // --- what is drawn at t
   const drawn = useMemo<Drawn>(() => {
@@ -179,7 +198,7 @@ export default function FlowLayer(p: FlowLayerProps) {
   const [hexNote, setHexNote] = useState<{ points: number; hi: number; km: number } | null>(null);
   const hexHour = Math.floor(t / HOUR);
   useEffect(() => {
-    if (!p.hex || !three) {
+    if (!p.hex || (map && !three)) {
       setHexCells(null);
       setHexNote(null);
       return;
@@ -201,7 +220,14 @@ export default function FlowLayer(p: FlowLayerProps) {
     return () => {
       live = false;
     };
-  }, [p.hex, three, hexHour, now]);
+  }, [p.hex, three, hexHour, now, map]);
+
+  const raised = !!map && three && !!hexCells;
+  const onRaised = p.onRaised;
+  useEffect(() => {
+    onRaised?.(raised);
+    return () => onRaised?.(false);
+  }, [raised, onRaised]);
 
   // --- tilt into 3D on demand
   useEffect(() => {
@@ -317,8 +343,8 @@ export default function FlowLayer(p: FlowLayerProps) {
       }) as unknown as Layer,
       new ScatterplotLayer({
         id: 'flow-pulses',
-        data: p.pulses ?? [],
-        getPosition: (d: FlowPulse) => [d.lon, d.lat],
+        data: spots,
+        getPosition: (d: (typeof spots)[number]) => [d.lon, d.lat],
         radiusUnits: 'pixels',
         getRadius: 9 + 22 * pulseR,
         stroked: true,
@@ -350,9 +376,9 @@ export default function FlowLayer(p: FlowLayerProps) {
     o.setProps({
       layers,
       onHover: (info: PickingInfo) => {
-        const obj = info.object as Drawn['heads'][number] | Drawn['trails'][number] | FlowPulse | undefined;
+        const obj = info.object as Drawn['heads'][number] | Drawn['trails'][number] | (typeof spots)[number] | undefined;
         if (!obj) return setHover(null);
-        if ('sids' in obj) return setHover({ x: info.x, y: info.y, pulse: obj });
+        if ('pulse' in obj) return setHover({ x: info.x, y: info.y, pulse: obj.pulse });
         const tr = 'tr' in obj ? obj.tr : tracks.find((x) => x.id === obj.id);
         setHover(tr ? { x: info.x, y: info.y, tr, h: headAt(tr, t) ?? undefined } : null);
       },
@@ -363,7 +389,7 @@ export default function FlowLayer(p: FlowLayerProps) {
       },
       getCursor: ({ isHovering }: { isHovering: boolean }) => (isHovering ? 'pointer' : ''),
     } as never);
-  }, [drawn, drawnWith, hexCells, phase, reduced, expected, p.pulses, pal, colourBy, touched, tracks, t, p.onOpen]);
+  }, [drawn, drawnWith, hexCells, phase, reduced, expected, spots, pal, colourBy, touched, tracks, t, p.onOpen]);
 
   // --- the 2D fallback: the same trails, positions and incidents on a canvas
   const canvas = useRef<HTMLCanvasElement | null>(null);
@@ -406,13 +432,16 @@ export default function FlowLayer(p: FlowLayerProps) {
       const { best } = hit(e);
       if (best && onOpenRef.current) onOpenRef.current(best.tr.id);
     };
-    c.addEventListener('mousemove', mm);
-    c.addEventListener('click', click);
-    // with a working map underneath, let drags and wheel go through to it
+    // with a working map underneath, drags and the wheel go through to it, and it passes hovers and clicks back
+    const from: HTMLElement = map ? map.getCanvasContainer() : c;
     if (map) c.style.pointerEvents = 'none';
+    from.addEventListener('mousemove', mm);
+    from.addEventListener('click', click);
     return () => {
       map?.off('move', onMove);
       ro.disconnect();
+      from.removeEventListener('mousemove', mm);
+      from.removeEventListener('click', click);
       c.remove();
       canvas.current = null;
     };
@@ -472,6 +501,14 @@ export default function FlowLayer(p: FlowLayerProps) {
       }
     }
     const P = project.current;
+    // with no map underneath to show them, the hexagons are drawn flat here
+    for (const c of map ? [] : (hexCells ?? [])) {
+      g.beginPath();
+      c.polygon.forEach(([x, y], i) => (i ? g.lineTo(...P(x, y)) : g.moveTo(...P(x, y))));
+      g.closePath();
+      g.fillStyle = css(c.colour, 0.6);
+      g.fill();
+    }
     g.lineCap = 'round';
     for (const d of drawn.trails)
       for (let i = 1; i < d.path.length; i++) {
@@ -485,7 +522,7 @@ export default function FlowLayer(p: FlowLayerProps) {
         g.stroke();
       }
     const pr = reduced ? 0.6 : phase;
-    for (const q of p.pulses ?? []) {
+    for (const q of spots) {
       const [x, y] = P(q.lon, q.lat);
       g.strokeStyle = css(pal.red, 0.9 * (1 - pr * 0.8));
       g.fillStyle = css(pal.red, 0.28 * (1 - pr));
@@ -505,11 +542,12 @@ export default function FlowLayer(p: FlowLayerProps) {
       g.strokeStyle = d.touched ? css(pal.red) : expected ? css(d.colour) : css(pal.panel);
       g.stroke();
     }
-  }, [drawn, drawnWith, host, map, moved, phase, reduced, expected, p.pulses, pal, tracks]);
+  }, [drawn, drawnWith, host, map, moved, phase, reduced, expected, spots, pal, tracks, hexCells]);
 
-  // --- words: the summary and the table move in whole hours so a screen reader is not flooded
-  // (never rounded across the clock: a measured moment stays measured, an expected one expected)
-  const tableT = t <= now ? Math.min(now, Math.round(t / HOUR) * HOUR) : Math.max(now + 1, Math.round(t / HOUR) * HOUR);
+  // --- words: the exact moment of the picture while it stands still; whole hours while it plays, so a screen reader
+  // is not flooded (never rounded across the clock: a measured moment stays measured, an expected one expected)
+  const hour = Math.round(t / HOUR) * HOUR;
+  const tableT = !playing || reduced ? t : t <= now ? Math.min(now, hour) : Math.max(now + 1, hour);
   const count = useMemo(() => flowCount(tracks, tableT, now), [tracks, tableT, now]);
   const rows = useMemo(
     () =>
@@ -536,7 +574,7 @@ export default function FlowLayer(p: FlowLayerProps) {
         : 'Positions come from milestone times: the actual time where one is recorded, else the carrier’s estimate or the plan, at an even pace along each leg.';
   const SHOW = 40;
   const table = (
-    <div data-testid={`${testid}-table`} className="text-[12.5px]">
+    <div data-testid={`${testid}-table`} className="text-body">
       <div className="mb-1 font-semibold">
         {kind === 'trip' ? 'The truck' : 'Shipments on the map'} at {abs(tableT)}
       </div>
@@ -545,7 +583,7 @@ export default function FlowLayer(p: FlowLayerProps) {
       ) : (
         <table className="w-full" aria-label={kind === 'trip' ? 'The truck at the chosen time' : 'Shipments at the chosen time'}>
           <thead>
-            <tr className="text-left text-[11.5px] text-muted">
+            <tr className="text-left text-small text-muted">
               <th className="pb-1 font-normal">{kind === 'trip' ? 'Leg' : 'Shipment'}</th>
               <th className="pb-1 font-normal">Where</th>
               {kind !== 'trip' && <th className="pb-1 font-normal">Status</th>}
@@ -577,16 +615,28 @@ export default function FlowLayer(p: FlowLayerProps) {
         </table>
       )}
       {rows.length > SHOW && <div className="mt-1 text-muted">and {(rows.length - SHOW).toLocaleString('en')} more on the map</div>}
+      {!!p.pulses?.length && (
+        <div className="mt-3" data-testid={`${testid}-incidents`}>
+          <div className="mb-1 font-semibold">Radar incidents now</div>
+          <ul>
+            {p.pulses!.map((x) => (
+              <li key={x.id} className="border-t border-line2 py-1">
+                {x.title}: {x.sids.length.toLocaleString('en')} tracked shipment{x.sids.length === 1 ? '' : 's'} touched{x.spots.length ? '' : ' (no single place, so no pulse)'}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 
   const ht = hover?.tr;
   const hh = hover?.h;
-  return (
-    <>
-      {/* the controls, over the foot of the map */}
+  // the controls, over the foot of the map, or under it on a phone
+  const under = narrow && !!p.tableSlot;
+  const controls = (
       <div
-        className="absolute inset-x-3 bottom-3 z-20 rounded-[5px] border border-line bg-raise/95 px-3 py-2 text-[12px] shadow-md backdrop-blur"
+        className={cx('rounded-card border border-line px-3 py-2 text-small', under ? 'mb-3 bg-raise' : 'absolute inset-x-3 bottom-3 z-20 bg-raise/95 shadow-float backdrop-blur')}
         data-testid={testid}
         data-tier={tier ?? ''}
         data-drawn={drawnWith ?? ''}
@@ -595,12 +645,13 @@ export default function FlowLayer(p: FlowLayerProps) {
         data-trails={drawn.trails.length}
         data-playing={playing && !reduced ? 1 : 0}
         data-reduced={reduced ? 1 : 0}
+        data-pulses={spots.length}
         data-hex={hexCells?.length ?? 0}
       >
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            className="h-7 min-w-[64px] rounded-[4px] border border-line bg-panel px-2 font-medium hover:bg-hover disabled:opacity-50"
+            className="h-7 min-w-[64px] rounded-control border border-line bg-panel px-2 font-medium hover:bg-hover disabled:opacity-50"
             onClick={() => {
               if (!playing && t >= range[1]) setT(range[0]);
               setPlaying((x) => !x);
@@ -631,14 +682,14 @@ export default function FlowLayer(p: FlowLayerProps) {
             {abs(t)} · {kind === 'trip' ? 'planned' : when(t)}
           </span>
           {kind !== 'trip' && (
-            <button type="button" className="h-7 rounded-[4px] border border-line bg-panel px-2 hover:bg-hover" onClick={() => (setPlaying(false), setT(Math.min(range[1], Math.max(range[0], now))))} data-testid={`${testid}-now`}>
+            <button type="button" className="h-7 rounded-control border border-line bg-panel px-2 hover:bg-hover" onClick={() => (setPlaying(false), setT(Math.min(range[1], Math.max(range[0], now))))} data-testid={`${testid}-now`}>
               Back to now
             </button>
           )}
           {kind !== 'trip' && (
             <label className="flex items-center gap-1">
               Colour
-              <select className="rounded-[3px] border border-line bg-panel px-1 py-0.5" value={colourBy} onChange={(e) => setColourBy(e.target.value as 'mode' | 'status')} data-testid={`${testid}-colour`}>
+              <select className="rounded-label border border-line bg-panel px-1 py-0.5" value={colourBy} onChange={(e) => setColourBy(e.target.value as 'mode' | 'status')} data-testid={`${testid}-colour`}>
                 <option value="mode">by mode</option>
                 <option value="status">by status</option>
               </select>
@@ -651,7 +702,7 @@ export default function FlowLayer(p: FlowLayerProps) {
             </label>
           )}
         </div>
-        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11.5px] text-muted">
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-small text-muted">
           {kind === 'trip' ? (
             <span className="flex items-center gap-1">
               <i className="inline-block h-[3px] w-4 rounded" style={{ background: css(pal.ink) }} /> The truck, planned
@@ -676,30 +727,30 @@ export default function FlowLayer(p: FlowLayerProps) {
               <i className="inline-block h-2 w-2 rounded-full border-2" style={{ borderColor: css(pal.ink) }} /> hollow: expected
             </span>
           )}
-          {!!p.pulses?.length && (
+          {hasPulses && (
             <span className="flex items-center gap-1">
               <i className="inline-block h-2.5 w-2.5 rounded-full border-2" style={{ borderColor: css(pal.red) }} /> radar incident now; ringed dots are the shipments it touches
             </span>
           )}
           {hexNote && p.hex && (
             <span data-testid={`${testid}-hexnote`}>
-              Raised hexagons: {p.hex.measure === 'ships' ? 'shipments at the chosen time' : 'open exceptions now'} per area about {hexNote.km.toLocaleString('en')} km across, the tallest {hexNote.hi.toLocaleString('en')}
+              {map ? 'Raised hexagons' : 'Hexagons'}: {p.hex.measure === 'ships' ? 'shipments at the chosen time' : 'open exceptions now'} per area about {hexNote.km.toLocaleString('en')} km across, the fullest {hexNote.hi.toLocaleString('en')}
             </span>
           )}
           <span className="ml-auto" data-testid={`${testid}-engine`}>
             {drawnWith ? `Drawn with ${TIER_TEXT[drawnWith]}` : 'Starting the graphics…'}
-            {drawnWith === 'canvas' && (tier === 'none' ? ' (this browser offers no WebGPU or WebGL2)' : '')}
+            {drawnWith === 'canvas' && (tier === 'none' ? ' (GPU drawing is not available here)' : '')}
             {reduced ? ' · reduced motion: a still frame' : ''}
           </span>
         </div>
-        <div className="mt-1 text-[11.5px]" aria-live="polite" data-testid={`${testid}-summary`} data-moving={movingAll} data-waiting={count.waiting}>
+        <div className="mt-1 text-small" aria-live="polite" data-testid={`${testid}-summary`} data-moving={movingAll} data-waiting={count.waiting}>
           {kind === 'trip'
             ? rows.length
               ? rows[0].h.moving
                 ? `At ${abs(tableT)} the truck is driving ${LOC[rows[0].h.from]?.name ?? rows[0].h.from} → ${LOC[rows[0].h.to]?.name ?? rows[0].h.to} (leg ${rows[0].h.legSeq}). `
                 : `At ${abs(tableT)} the truck is at a stop. `
               : `At ${abs(tableT)} the truck is not on the road. `
-            : `At ${abs(tableT)}: ${movingAll.toLocaleString('en')} moving (ocean ${count.moving.ocean}, air ${count.moving.air}, road ${count.moving.road}), ${count.waiting.toLocaleString('en')} waiting between legs; ${count.status.late} late, ${count.status.disrupted} heading into a radar incident. `}
+            : `At ${abs(tableT)}: ${movingAll.toLocaleString('en')} moving (ocean ${count.moving.ocean}, air ${count.moving.air}, road ${count.moving.road}), ${count.waiting.toLocaleString('en')} waiting between legs; ${count.status.late} late, ${count.status.disrupted} more touched by a radar incident. `}
           <span className="text-muted">
             {basis}
             {p.qualified > tracks.length ? ` Showing the ${tracks.length.toLocaleString('en')} most recent of ${p.qualified.toLocaleString('en')} shipments.` : ''}
@@ -708,13 +759,24 @@ export default function FlowLayer(p: FlowLayerProps) {
         </div>
         {!p.tableSlot && <div className="mt-2 max-h-[160px] overflow-auto border-t border-line2 pt-1">{table}</div>}
       </div>
-      {p.tableSlot && createPortal(table, p.tableSlot)}
+  );
+  return (
+    <>
+      {!under && controls}
+      {p.tableSlot &&
+        createPortal(
+          <>
+            {under && controls}
+            {table}
+          </>,
+          p.tableSlot,
+        )}
       {hover && (ht || hover.pulse) && (
-        <div className="pointer-events-none absolute z-30 max-w-[320px] rounded-[4px] border border-line bg-raise px-3 py-2 text-[12.5px] shadow-md" style={{ left: hover.x + 12, top: hover.y + 12 }} data-testid={`${testid}-hover`}>
+        <div className="pointer-events-none absolute z-30 max-w-[320px] rounded-control border border-line bg-raise px-3 py-2 text-body shadow-float" style={{ left: hover.x + 12, top: hover.y + 12 }} data-testid={`${testid}-hover`}>
           {hover.pulse ? (
             <>
               <div className="font-semibold">{hover.pulse.title}</div>
-              <div>{hover.pulse.sids.length.toLocaleString('en')} tracked shipments heading into it</div>
+              <div>{hover.pulse.sids.length.toLocaleString('en')} tracked shipment{hover.pulse.sids.length === 1 ? '' : 's'} touched</div>
             </>
           ) : (
             ht && (

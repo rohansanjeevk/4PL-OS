@@ -28,7 +28,7 @@ export interface FlowSeg {
   onRoads?: boolean;
 }
 export type FlowStatus = 'late' | 'disrupted' | 'onTime';
-export const FLOW_STATUS_LABEL: Record<FlowStatus, string> = { late: 'Late', disrupted: 'Heading into a radar incident', onTime: 'On time' };
+export const FLOW_STATUS_LABEL: Record<FlowStatus, string> = { late: 'Late', disrupted: 'Touched by a radar incident', onTime: 'On time' };
 export interface FlowTrack {
   id: string;
   ref: string;
@@ -180,9 +180,9 @@ export function trailAt(tr: FlowTrack, t: number, spanMs: number): { path: [numb
   return null;
 }
 
-/** The status a track is drawn with: late by its SLA first, then heading into a radar incident, else on time. */
+/** The status a track is drawn with: late by its SLA first, then touched by a radar incident, else on time. */
 export function flowStatus(s: ShipmentState, touched: ReadonlySet<string>): FlowStatus {
-  if (isLate({ ...s, clientId: s.plan.clientId } as never)) return 'late';
+  if (isLate(s)) return 'late';
   return touched.has(s.id) ? 'disrupted' : 'onTime';
 }
 

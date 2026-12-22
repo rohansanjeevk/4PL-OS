@@ -104,6 +104,9 @@ test('live flows with no GPU: the same trails on a 2D canvas, with the slider an
   await expect.poll(async () => Number(await flows.getAttribute('data-heads'))).toBeGreaterThan(0);
   await expect(page.getByTestId('lanemap-flowlayer-summary')).toContainText(/\d+ moving/);
   await expect(page.getByTestId('lanemap-flowlayer-table').getByRole('table')).toBeVisible();
+  // hexagons have no map to sit on, so the canvas draws them
+  await page.getByTestId('lanemap-hex').selectOption('ships');
+  await expect.poll(async () => Number(await flows.getAttribute('data-hex')), { timeout: 30_000 }).toBeGreaterThan(0);
   await scrubTo(app, 0.2);
   await expect(page.getByTestId('lanemap-flowlayer-time')).toContainText('ago');
   await page.waitForTimeout(400);
@@ -155,4 +158,57 @@ test('a planned trip plays along its route, its positions called planned', async
   await page.waitForTimeout(500);
   await trip.screenshot({ path: `${shots}/trip.png` });
   expect(app.errors.filter((e) => !/WebGL|GPU|webgpu/i.test(e))).toEqual([]);
+});
+
+test('live flows drawn in 2D over a working map: hover finds a shipment, and on a phone the controls leave the map clear', async ({ app }) => {
+  const { page } = app;
+  test.setTimeout(180_000);
+  await page.addInitScript(() => localStorage.setItem('fourpl.flowsGpu', 'none'));
+  const flows = await openFlows(app);
+  await expect(flows).toHaveAttribute('data-drawn', 'canvas');
+  await expect(page.getByTestId('lane-map')).toHaveAttribute('data-state', 'ready', { timeout: 30_000 });
+  await page.getByTestId('lanemap-flowlayer-now').click();
+  // the words are for the moment drawn, not a rounded one
+  const time = ((await page.getByTestId('lanemap-flowlayer-time').textContent()) ?? '').split(' · ')[0].trim();
+  await expect(page.getByTestId('lanemap-flowlayer-summary')).toContainText(`At ${time}:`);
+  const b = (await page.getByTestId('lane-map').boundingBox())!;
+  const tip = page.getByTestId('lanemap-flowlayer-hover');
+  let hit = false;
+  for (let y = b.y + 300; y < b.y + b.height - 150 && !hit; y += 7)
+    for (let x = b.x + 300; x < b.x + b.width - 20 && !hit; x += 9) {
+      await page.mouse.move(x, y);
+      hit = (await tip.count()) > 0;
+    }
+  expect(hit, 'a dot answers the pointer').toBe(true);
+  // one tooltip at a time: the lane or site under the dot holds its own back
+  await expect(page.getByTestId('lanemap-hover')).toHaveCount(0);
+  await page.mouse.move(5, 5);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByTestId('lanemap-flow-slot').getByTestId('lanemap-flowlayer')).toBeVisible();
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: `${shots}/lanes-phone.png` });
+  const m = (await page.getByTestId('lane-map').boundingBox())!;
+  const c = (await flows.boundingBox())!;
+  expect(c.y, 'the controls sit under the map').toBeGreaterThanOrEqual(m.y + m.height - 1);
+});
+
+test('a port strike pulses at its port, with the shipments it touches ringed and listed', async ({ app }) => {
+  const { page } = app;
+  test.setTimeout(300_000);
+  await loadDemo(app);
+  // the guided demo's strike: its news travels in about a minute, an ordinary trigger's takes hours
+  await page.getByRole('button', { name: 'Guided demo' }).click();
+  const strike = page.getByRole('button', { name: 'Trigger the strike' });
+  for (let i = 0; i < 6 && !(await strike.count()); i++) await page.getByRole('button', { name: /^Next/ }).click();
+  await strike.click();
+  await page.getByRole('button', { name: 'Exit the guided demo' }).click();
+  await app.open('network');
+  await page.getByRole('button', { name: 'Lanes map', exact: true }).click();
+  await page.getByTestId('lanemap-flows').check();
+  const flows = page.getByTestId('lanemap-flowlayer');
+  await expect.poll(async () => Number(await flows.getAttribute('data-pulses')), { timeout: 180_000, message: 'the radar finds the strike and it pulses' }).toBeGreaterThan(0);
+  await page.getByTestId('lanemap-flowlayer-now').click();
+  await expect(page.getByTestId('lanemap-flowlayer-incidents')).toContainText(/at Nhava Sheva.*: \d+ tracked shipments? touched/);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${shots}/lanes-strike.png` });
 });

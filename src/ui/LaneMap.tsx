@@ -108,6 +108,8 @@ export function LaneMap() {
   const [hex, setHex] = useState<HexMeasure | 'off'>('off');
   const [hexLayer, setHexLayer] = useState<HexLayer | null>(null);
   const [flows, setFlows] = useState(false);
+  const [raised, setRaised] = useState(false);
+  const [overFlow, setOverFlow] = useState(false);
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   const [flowSlot, setFlowSlot] = useState<HTMLDivElement | null>(null);
   const ui = useUi();
@@ -222,7 +224,7 @@ export function LaneMap() {
   // --- live flows (#833): tracks over the last week and the coming days, road legs on the roads where routed
   const flowNow = Math.floor(k.now / 36e5) * 36e5;
   const pulses = useMemo<FlowPulse[]>(
-    () => (k.radar?.incidents ?? []).filter((i) => i.loc && LOC[i.loc]).map((i) => ({ id: i.id, lon: LOC[i.loc!].lon, lat: LOC[i.loc!].lat, title: `${i.title} · ${i.place}`, sids: i.affected.map((a) => a.sid) })),
+    () => (k.radar?.incidents ?? []).map((i) => ({ id: i.id, spots: i.locs.filter((l) => LOC[l]).map((l) => [LOC[l].lon, LOC[l].lat] as [number, number]), title: i.title, sids: i.affected.map((a) => a.sid) })),
     [k.radar],
   );
   const flowData = useMemo(() => {
@@ -258,8 +260,8 @@ export function LaneMap() {
   useEffect(() => {
     const m = map.current;
     if (!m || !styled) return;
-    (m.getSource('hex') as GeoJSONSource | undefined)?.setData((hexLayer?.gj ?? { type: 'FeatureCollection', features: [] }) as never);
-  }, [hexLayer, styled]);
+    (m.getSource('hex') as GeoJSONSource | undefined)?.setData(((raised ? null : hexLayer?.gj) ?? { type: 'FeatureCollection', features: [] }) as never);
+  }, [hexLayer, styled, raised]);
 
   // --- highlight the lane picked in the list or hovered on the map
   const lit = useRef<string | null>(null);
@@ -382,7 +384,7 @@ export function LaneMap() {
             </div>
           )}
           {state === 'loading' && <div className="pointer-events-none absolute left-3 top-3 text-[12px] text-muted">Drawing the map…</div>}
-          {hex !== 'off' && !flows && <HexLegend layer={hexLayer} measure={hex} />}
+          {hex !== 'off' && state !== 'failed' && !raised && <HexLegend layer={hexLayer} measure={hex} top={flows} />}
           {flows && flowData && (styled || state === 'failed') && (
             <Suspense fallback={<div className="absolute bottom-3 left-3 z-20 rounded-[4px] border border-line bg-raise px-3 py-2 text-[12px] text-muted">Loading the flows…</div>}>
               <FlowLayer
@@ -399,12 +401,14 @@ export function LaneMap() {
                 pulses={pulses}
                 hex={hex === 'off' ? null : { measure: hex, ships: tracked, exceptions: k.exceptions }}
                 onOpen={(id) => ui.select(id)}
+                onHovering={setOverFlow}
+                onRaised={setRaised}
                 tableSlot={flowSlot}
                 testid="lanemap-flowlayer"
               />
             </Suspense>
           )}
-          {(hl || hs) && hover && (
+          {(hl || hs) && hover && !overFlow && (
             <div className="pointer-events-none absolute z-10 rounded-[4px] border border-line bg-raise px-3 py-2 text-[12.5px] shadow-md" style={{ left: hover.x + 12, top: hover.y + 12 }} data-testid="lanemap-hover">
               {hl && (
                 <>
@@ -507,11 +511,11 @@ export function LaneMap() {
 }
 
 /** What the hexagon layer shows: its measure, the size of a hexagon and the five colour steps from fewest to most. */
-function HexLegend({ layer, measure }: { layer: HexLayer | null; measure: HexMeasure }) {
+function HexLegend({ layer, measure, top }: { layer: HexLayer | null; measure: HexMeasure; top?: boolean }) {
   const { label, unit } = HEX_LABEL[measure];
   const ready = layer && layer.measure === measure;
   return (
-    <div className="absolute bottom-3 left-3 z-10 max-w-[320px] rounded-[4px] border border-line bg-raise px-3 py-2 text-[12px] shadow-md" data-testid="lanemap-hex-legend">
+    <div className={cx('absolute left-3 z-10 max-w-[320px] rounded-[4px] border border-line bg-raise px-3 py-2 text-[12px] shadow-md', top ? 'top-3' : 'bottom-3')} data-testid="lanemap-hex-legend">
       <div className="font-semibold">{label} per hexagon</div>
       {!ready ? (
         <div className="text-muted">Counting…</div>

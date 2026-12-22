@@ -93,7 +93,7 @@ const w = windowTracks([s, early, air], T0, T0 + 600 * H);
 ok('the window keeps only tracks that move in it', w.qualified === 2 && w.tracks.every((x) => x.id !== 'D'));
 ok('the most recently started come first', w.tracks[0].id === 'E');
 const touched = windowTracks([s], T0, T0 + 600 * H, new Set(['A'])).tracks[0];
-ok('a shipment a radar incident touches is drawn as heading into one', touched.status === 'disrupted');
+ok('a shipment a radar incident touches is drawn as touched', touched.status === 'disrupted');
 const late = windowTracks([{ ...s, driftH: 9999 } as ShipmentState], T0, T0 + 600 * H, new Set(['A'])).tracks[0];
 ok('late by its SLA comes before touched by an incident', late.status === 'late');
 
