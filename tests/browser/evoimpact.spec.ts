@@ -28,7 +28,7 @@ test('an approver sees what a proposed version would change, and it fits a phone
   await expect(panel).toContainText(/Of \d+ shipments in flight, \d+ arrivals would move by 6 h or more/, { timeout: 30_000 });
   await expect(panel).toContainText('Practice shipments.');
   await expect(panel).toContainText(/Worse for .*Ocean/);
-  await expect(panel).toContainText('(simulated)');
+  await expect(panel).toContainText('from: Simulated world');
   await expect(panel.getByRole('table', { name: 'Who gains and who loses' }).getByRole('row', { name: /^Ocean/ })).toContainText('Worse');
 
   for (const [width, height] of [[1024, 768], [390, 844]] as const) {

@@ -52,8 +52,9 @@ export function EvoImpact({ m }: { m: ModuleState }) {
   const groups = r?.groups ?? [];
   const losing = groups.filter((g) => g.verdict === 'loses');
   const shown = all ? groups : groups.filter((g) => g.verdict === 'loses' || g.verdict === 'gains' || g.by === 'mode');
-  const fig = (v: number) => (eta ? hrs(v) : `${Math.round(v * 100)}%`);
-  const gain = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${eta ? hrs(Math.abs(v)) : `${(Math.abs(v) * 100).toFixed(1)} pts`}`;
+  const hours = (v: number) => `${v.toFixed(1)} h`; // one unit down the table, so rows compare
+  const fig = (v: number) => (eta ? hours(v) : `${Math.round(v * 100)}%`);
+  const gain = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${eta ? hours(Math.abs(v)) : `${(Math.abs(v) * 100).toFixed(1)} pts`}`;
   const th = 'py-1.5 pr-3 text-right font-medium';
   const ref = (sid: string, label: string) => (
     <button className="text-left text-ai underline" onClick={() => open(sid)}>
@@ -156,22 +157,22 @@ export function EvoImpact({ m }: { m: ModuleState }) {
                     <th className="py-1.5 pr-3 text-left font-medium">
                       {eta ? 'Mean error' : 'Judged right'}
                     </th>
-                    <th className={th}>Deliveries</th>
+                    <th className="py-1.5 pr-3 text-left font-medium">Result</th>
+                    <th className={th}>Gain (99% range)</th>
                     <th className={th}>Live version</th>
                     <th className={th}>This version</th>
-                    <th className={th}>Gain (99% range)</th>
-                    <th className="py-1.5 text-left font-medium">Result</th>
+                    <th className="py-1.5 text-right font-medium">Deliveries</th>
                   </tr>
                 </thead>
                 <tbody>
                   {shown.map((g) => (
                     <tr key={`${g.by}|${g.key}`} className="border-t border-line2">
                       <td className="min-w-[120px] py-1.5 pr-3">{groupName(g)}</td>
-                      <td className="tnum py-1.5 pr-3 text-right">{g.n.toLocaleString('en-IN')}</td>
+                      <td className={cx('whitespace-nowrap py-1.5 pr-3', VERDICT[g.verdict][1])}>{VERDICT[g.verdict][0]}</td>
+                      <td className="tnum whitespace-nowrap py-1.5 pr-3 text-right">{g.lo == null ? '—' : `${gain(g.gain)} (${gain(g.lo)} to ${gain(g.hi!)})`}</td>
                       <td className="tnum whitespace-nowrap py-1.5 pr-3 text-right">{fig(g.live)}</td>
                       <td className="tnum whitespace-nowrap py-1.5 pr-3 text-right">{fig(g.cand)}</td>
-                      <td className="tnum whitespace-nowrap py-1.5 pr-3 text-right">{g.lo == null ? '—' : `${gain(g.gain)} (${gain(g.lo)} to ${gain(g.hi!)})`}</td>
-                      <td className={cx('whitespace-nowrap py-1.5', VERDICT[g.verdict][1])}>{VERDICT[g.verdict][0]}</td>
+                      <td className="tnum py-1.5 text-right">{g.n.toLocaleString('en-IN')}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -185,7 +186,7 @@ export function EvoImpact({ m }: { m: ModuleState }) {
               ) : null}
               <span>
                 {plural(r.bench.n, 'held-out delivery', 'held-out deliveries')} from: {r.bench.label}
-                {r.bench.simulated ? ' (simulated)' : ''}. A group needs {GROUP_MIN}.
+                {r.bench.simulated && !/simulated/i.test(r.bench.label) ? ' (practice data)' : ''}. A group needs {GROUP_MIN}.
               </span>
             </div>
           </div>
