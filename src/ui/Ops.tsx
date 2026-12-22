@@ -108,7 +108,7 @@ export function Ops() {
   });
 
   return (
-    <div className="grid h-full grid-cols-1 gap-px bg-line lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)_minmax(0,430px)]">
+    <div className="grid h-full grid-cols-1 gap-px bg-line lg:grid-cols-[230px_minmax(0,1fr)_minmax(0,340px)] xl:grid-cols-[minmax(0,300px)_minmax(0,1fr)_minmax(0,430px)]">
       {/* incidents and past plans */}
       <aside className="scroll-y bg-bg">
         <div className="border-b border-line bg-panel px-3 py-2">
@@ -194,7 +194,7 @@ export function Ops() {
         ) : plan ? (
           <Thread title={plan.incidentTitle} msgs={plan.transcript} plan={plan} />
         ) : (
-          <div className="flex h-full min-h-[320px] flex-col justify-center gap-3 px-8 py-10">
+          <div className="flex min-h-full flex-col justify-center gap-3 px-8 py-10 max-sm:px-4">
             <div className="text-[17px] font-semibold">Pick an incident and convene the room</div>
             <div className="max-w-[62ch] text-muted">
               The twin analyst simulates every move still open for the shipments in the incident’s path and prices it. The carrier desk and customs desk choose among those moves, finance checks them against the money at stake, client comms drafts the notices, and the tower lead closes with a plan. Agents can only pick
@@ -779,7 +779,7 @@ function Autonomy({ limits }: { limits: Limits }) {
         )}
         {last && <span className="text-muted"> Set by {k.nameOf(last.by)} {rel(last.at, Date.now())}.</span>}
       </div>
-      <div className={cx('flex overflow-hidden rounded-[4px] border border-line', !admin && 'opacity-60')} role="group" aria-label="Autonomy level">
+      <div className={cx('flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line', !admin && 'opacity-60')} role="group" aria-label="Autonomy level">
         {LEVELS.map((l) => (
           <button key={l.v} disabled={!admin} onClick={() => set({ ...cur, level: l.v })} className={cx('h-[26px] flex-1 px-1.5 text-[12px]', cur.level === l.v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
             {l.label}

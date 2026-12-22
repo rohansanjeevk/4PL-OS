@@ -4,6 +4,12 @@ The two Claude sessions that work on this repo share no memory. This file is how
 
 **Every session: read this file first, update it last, in the same push as the work.**
 
+**Do not edit the sections below in a pull request to add a note** (#829): a contract note or a session log line goes
+in a file of its own, `docs/status.d/<issue>-<slug>.md`, with front matter `section: must-know` or
+`section: session-log` (format in `docs/status.d/README.md`). The artifact session folds them in with
+`pnpm changes:collect` in the docs commit that records a published version. Changelog entries likewise go in
+`docs/changes/<issue>-<slug>.md`.
+
 - **Artifact session** – Claude in the browser (claude.ai). Builds browser-only slices and publishes the artifact.
 - **Code session** – Claude Code in VS Code. Builds everything that needs a server, a secret or a real external system.
 
@@ -34,6 +40,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 - #800 (artifact session): **Executive home.** New pure module `kernel/exechome.ts` (headline figures, decisions waiting, process lines) and `ui/ExecHome.tsx`, lazy inside `PathHome`. New catalogue measure `MEASURE.costPerShipment` (internal ratio, tested per shipment) in `kernel/metrics.ts`. No new event type or `KernelApi` member. It only reads `processes.ts`/`processstatus.ts`.
 - #494 part 3 (agent team): `practiceScope(events, {canSimulate, kind})` in `kernel/practiceshipper.ts` scopes the sandbox's events (log and archive) to the practice shipper while practising as one: every event of a shipment, order or load started for a non-plant client is left out of projection. No event deleted. `sampleOrders(n, now, seed, shipper?)` and the `Connector.fetch` / `fetchWithRetry` ctx gain an optional `shipper?: ShipperPlanning`; pass `practiceShipperPlanning({canSimulate, kind})` when generating sample orders.
+- #187 part 2a (agent team): new event `DAMAGE_SUGGESTED {captureId, legSeq, damaged, confidence, reason, by: 'claude', promptVersion}` (family `pod`, in `kernel/damage.ts`), id `evtId('manual', shipment, 'DAMAGE_SUGGESTED', captureId, photo sha256, promptVersion)` so a photo is suggested on once per prompt. New `KernelApi.suggestDamage(shipmentId, captureId)` → `{ suggestion, text }`; it writes only after Claude answers (`ai.suggestDamage`, images through `kernel/ai.ts`), and the rule fallback suggests nothing and writes nothing. `projectDamage`/`damageHits` still read only `DAMAGE_DECIDED`. No migration. Pickup photos (a stage on `pod_links`/`create_pod_link`) are #827 and need one.
 - #413 (Codex, part): `rewriteNotice` requests the existing `quick` sample tier; the standalone proxy maps it to the simple tier, with the configured-model fallback. The offline golden bench covers selected helper calls and one rule fallback, and grades nested JSON leaves. No new event, provider seam or KernelApi member. Live-model CI and comprehensive feature/fallback coverage remain on #413.
 - #670 (Codex): the document status reader rejects tested instructions to set, record, update, flag or mark a delivery as evidence of delivery. Four synthetic after-merge failures are regression cases. No event, seam or KernelApi change.
 
@@ -552,6 +559,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797932363-6d1b` | `4c2374ee` | 2026-12-22 | IBP complete: plan in money (#716) and long horizon (#718); live process cards for every module (#796); Executive home (#800); flaky test fixes (#799); Gulf road network; shipper teams part 2 (#808); screens fit every window (#807 part 2); plus everything merged since `1797921826-d30c`. 159 files. |
 | `1797921826-d30c` | `498293f5` | 2026-12-22 | Paths by job (#729), Processes hub with process tracks and certificates (#728), supply planning, IBP part 2 (#713), plus everything merged since `1797899143-4ed7`. 151 files. |
 | `1797899143-4ed7` | `027e740e` | 2026-12-22 | Sharper maps (#705), Academy refresh (#699), continuous re-planning (#696), demand planning, IBP part 1 (#712), parcel carriers (#698), plus everything merged since `1797888124-1f59`. 143 files. |
 | `1797888124-1f59` | `6ef2c63d` | 2026-12-22 | Catch-up: click latency work (#675 slices), CBAM pack (#513), HS review (#668), MCP connector (#23), connector migrations and fixes merged since `1797856897-29a8` |
@@ -637,13 +645,21 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 ## Session log
 
-Newest first, a few lines each: what was done, what was left, what to do next.
+Newest first, a few lines each: what was done, what was left, what to do next. New lines arrive from
+`docs/status.d/` (`section: session-log`).
 
 - **2026-12-22 · artifact session** – #799 flaky browser tests: found the same two causes as #810/#813 (rate card draft reset on re-projection; test server `close()` hanging on the open page's connections), and also fixed the same hang in the CSP walk's server (`csp.spec`, which failed on the last 4 Security runs). Each reproduced locally (a 15 s pause before publish; one CPU core on Node 24) and passed repeated runs after the fix.
 - **2026-12-22 · artifact session (builder)** – #716 plan in money against budget and #779 its tour step: kernel `planmoney.ts`, screen, metrics definitions, IBP stage live, lesson on the IBP track, unit test `planmoneytest`, browser spec `planmoney.spec.ts`, processes spec extended to the third IBP lesson. Left: working capital in transit (needs goods value on shipments), and pricing #715's saved scenarios once it merges.
+- **2026-12-22 · agent team** – #187 part 2a: Claude's damage suggestion on driver photos (`DAMAGE_SUGGESTED`, `suggestDamage`), shown as an AI suggestion that only pre-fills a person's decision; no suggestion without AI. Left: pickup photos through the driver link (#827, needs a migration).
 - **2026-12-22 · artifact session** – #800 Executive home: headline measures with ranges and change() verdicts, estimates apart, internal figures only for internal roles, decisions waiting from the Processes hub, one line per live process. Not published.
 - **2026-12-22 · agent team** – #494 part 3: sample orders for the Halden plants; 4PL sample records hidden (view, not deleted) while practising as a shipper. Closes #494.
+- **2026-12-22 · code** – #807 (UI pass), part 3: the same check on screens filled with sample records. A list beside a detail panel should stack and
+  scroll as one below `lg` (see Audit invoices and the Intake inbox), not split a phone's height in two.
 - **2026-12-20 · agent team** – #494 part 1: team kind and shipper gating (see the contract note). Migration `20261222040000_team_kind.sql` not applied. Left for part 2: a practice shipper data set (one company, three plants, its own carriers) and a sweep of analytics views (KPI tree, dashboards, digests, workbench) for revenue and margin.
+- **2026-12-22 · code** – #807 (UI pass), part 2: every screen fits from 1440 to 390 px. For new screens: put a row of figures in `.stat-row`
+  (not `grid-cols-2 md:grid-cols-N`), let tab rows and segmented controls wrap (`flex-wrap`), use `TabSelect` (`ui/paths.tsx`) beside a
+  long tab bar, and give a tab's content its own `scroll-y min-h-0 flex-1`. Buttons and headings keep the width of their text by a rule in
+  `index.css`. `tests/browser/fit.spec.ts` fails when a screen runs over at 1024 or 390 px.
 - **2026-12-22 · code** – #807 (UI pass), part 1: `text-muted` was invalid CSS and showed as ink everywhere; fixed in
   `tailwind.config.js`. Every screen looks lighter because of it, which is the intended design. Layout fixes follow.
 - **2026-12-20 · agent team** – #507 pooled rate benchmarks in market rates: pooled figures (5 teams, 20 prices) brought into Freight spend as their own source on our lanes in their regions; a test shows a figure is the same whichever team holds which price. No migration beyond #546's.

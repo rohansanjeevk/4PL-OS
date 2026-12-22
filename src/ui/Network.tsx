@@ -47,7 +47,7 @@ function NetworkMap() {
   return (
     <div className="flex h-full flex-col">
       <div className="flex flex-wrap items-center gap-3 border-b border-line bg-panel px-3 py-2">
-        <div className="flex overflow-hidden rounded-[4px] border border-line">
+        <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line">
           {(['global', 'india'] as const).map((f) => (
             <button key={f} onClick={() => setFocus(f)} className={cx('h-[26px] px-2.5 text-[12px]', focus === f ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
               {f === 'global' ? 'Trade lanes' : 'India domestic'}
@@ -167,14 +167,14 @@ function MapSvg({ box, active, exc, onPick, onHover, now }: { box: Box; active: 
             <g key={l.id}>
               <rect x={X(l.lon) - 3} y={Y(l.lat) - 3} width={6} height={6} fill="var(--panel)" stroke="var(--muted)" />
               {(box === INDIA || l.country !== 'IN') && !(box === GLOBAL && (l.kind === 'customer' || l.id === 'FRA' || l.id === 'DXB')) && (
-                <text x={X(l.lon) + 6} y={Y(l.lat) - 5} fontSize="11" fill="var(--muted)">
+                <text x={X(l.lon) + (X(l.lon) > w - 80 ? -6 : 6)} y={Y(l.lat) - 5} textAnchor={X(l.lon) > w - 80 ? 'end' : 'start'} fontSize="11" fill="var(--muted)">
                   {box === INDIA ? l.name : l.name.replace(' airport', '')}
                 </text>
               )}
             </g>
           ))}
         </g>
-        {box === GLOBAL && (
+        {box === GLOBAL && w >= 500 && (
           <text x={X(76) - 40} y={Y(23.5)} fontSize="12" fontWeight="600" fill="var(--muted)">
             India
           </text>
@@ -224,9 +224,9 @@ export function Network() {
   const split = usePathTabs('network', tabs.map(([id]) => id), tab, setTab);
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-1 border-b border-line bg-raise px-3 pt-1.5 text-[12.5px]">
+      <div className="flex flex-wrap items-center gap-1 border-b border-line bg-raise px-3 pt-1.5 text-[12.5px]">
         {tabs.filter(([id]) => split.front.includes(id)).map(([id, label]) => (
-          <button key={id} onClick={() => setTab(id)} className={cx('-mb-px rounded-t-[4px] border border-b-0 px-3 py-1', tab === id ? 'border-line bg-panel font-semibold' : 'border-transparent text-muted hover:text-ink')}>
+          <button key={id} onClick={() => setTab(id)} className={cx('-mb-px whitespace-nowrap rounded-t-[4px] border border-b-0 px-3 py-1', tab === id ? 'border-line bg-panel font-semibold' : 'border-transparent text-muted hover:text-ink')}>
             {label}
           </button>
         ))}

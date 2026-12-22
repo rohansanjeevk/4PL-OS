@@ -80,7 +80,7 @@ export function MyWork() {
             {x.comments.length > 0 && <> · {x.comments.length} note{x.comments.length === 1 ? '' : 's'}</>}
           </div>
         </td>
-        <td className="tnum whitespace-nowrap py-1.5 pr-3 text-right align-top text-[12.5px]">
+        <td className="tnum py-1.5 pr-3 text-right align-top text-[12.5px] sm:whitespace-nowrap">
           <SlaClock x={x} now={k.now} />
         </td>
         <td className="w-[1%] whitespace-nowrap py-1.5 pr-4 text-right align-top">
@@ -146,7 +146,7 @@ export function MyWork() {
               : `${w.mine.length} open with you${w.pastSla ? `, ${w.pastSla} past ${w.pastSla === 1 ? 'its' : 'their'} clock` : w.dueSoon ? `, ${w.dueSoon} due within 2 hours` : ''}`}
           </h1>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {k.isAdmin && (
             <Btn kind="line" onClick={() => setTeamView(true)} title="Open and expected work per person and shift, for team leads">
               Team workload
@@ -166,7 +166,7 @@ export function MyWork() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 border-b border-line bg-raise md:grid-cols-5">
+      <div className="stat-row border-b border-line bg-raise">
         <Stat label="Open with me" value={w.mine.length} sub="exceptions I own" />
         <Stat label="Past the clock" value={w.pastSla} tone={w.pastSla ? 'red' : undefined} sub="of mine, acknowledge or resolve" />
         <Stat label="Due within 2 hours" value={w.dueSoon} tone={w.dueSoon ? 'amber' : undefined} sub="of mine" />
@@ -247,7 +247,7 @@ export function MyWork() {
 
       <div className="grid grid-cols-1 gap-px bg-line xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <section className="bg-panel">
-          <div className="flex items-baseline justify-between px-4 pb-1 pt-3">
+          <div className="flex items-baseline justify-between gap-3 px-4 pb-1 pt-3">
             <h2 className="text-[13px] font-semibold">Open with me</h2>
             <span className="text-[12px] text-muted">most urgent first</span>
           </div>
@@ -263,7 +263,7 @@ export function MyWork() {
             <p className="px-4 pb-4 text-[12.5px] text-muted">Nothing here. Take something from the team queue, or assign yourself from the Exceptions page (press m on a row).</p>
           )}
 
-          <div className="flex items-baseline justify-between border-t border-line px-4 pb-1 pt-3">
+          <div className="flex items-baseline justify-between gap-3 border-t border-line px-4 pb-1 pt-3">
             <h2 className="text-[13px] font-semibold">Watching</h2>
             <span className="text-[12px] text-muted">shipments you follow from their detail panel</span>
           </div>
@@ -297,7 +297,7 @@ export function MyWork() {
         </section>
 
         <section className="bg-panel">
-          <div className="flex items-baseline justify-between px-4 pb-1 pt-3">
+          <div className="flex items-baseline justify-between gap-3 px-4 pb-1 pt-3">
             <h2 className="text-[13px] font-semibold">Team queue: no owner yet</h2>
             <span className="text-[12px] text-muted">{w.team.length} open</span>
           </div>
@@ -333,7 +333,7 @@ export function MyWork() {
 
           {past.length > 0 && (
             <>
-              <div className="flex items-baseline justify-between border-t border-line px-4 pb-1 pt-3">
+              <div className="flex items-baseline justify-between gap-3 border-t border-line px-4 pb-1 pt-3">
                 <h2 className="text-[13px] font-semibold">Earlier handovers</h2>
                 <button className="text-[12px] text-ai hover:underline" onClick={() => setOlder((v) => !v)}>
                   {older ? 'Hide' : `Show ${past.length}`}
@@ -361,7 +361,7 @@ export function MyWork() {
 function Decision({ n, one, many, onOpen, quiet }: { n: number; one: string; many: string; onOpen: () => void; quiet?: boolean }) {
   if (!n) return null;
   return (
-    <li className="flex items-baseline justify-between border-b border-line py-1.5 last:border-b-0">
+    <li className="flex items-baseline justify-between gap-3 border-b border-line py-1.5 last:border-b-0">
       <span>
         <span className={cx('tnum font-semibold', quiet && 'text-muted')}>{n}</span> {n === 1 ? one : many}
       </span>

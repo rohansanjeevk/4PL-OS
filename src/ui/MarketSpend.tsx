@@ -280,7 +280,7 @@ export function MarketSection() {
             return (
               <div key={sr.key} className="max-w-[1000px] rounded-[4px] border border-line p-3" data-testid="market-series">
                 <div className="flex flex-wrap items-start gap-x-4 gap-y-1">
-                  <div className="min-w-[320px] flex-1">
+                  <div className="min-w-[min(320px,100%)] flex-1">
                     <div className="flex flex-wrap items-baseline gap-x-3">
                       <b>{sr.source}</b>
                       {sr.latest.indexLane && <span>{sr.latest.indexLane}</span>}

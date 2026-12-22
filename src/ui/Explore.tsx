@@ -28,7 +28,7 @@ export function Def({ name, text, align = 'left' }: { name: string; text: string
     };
   }, [open]);
   return (
-    <span ref={ref} className="relative inline-block align-middle">
+    <span ref={ref} className="relative inline-block shrink-0 align-middle">
       <button
         type="button"
         onClick={(e) => {
@@ -246,7 +246,7 @@ export function Explore({ f, ships }: { f: Filter; ships: Map<string, ShipmentSt
               w = Math.abs(x(v) - x(0));
             return (
               <div key={g.key} className={cx('flex cursor-pointer items-center gap-2 py-[3px]', hover === g.key && 'bg-hover')} onMouseEnter={() => setHover(g.key)} onMouseLeave={() => setHover(null)} onClick={() => setDrill(g.key)}>
-                <div className="w-[200px] shrink-0 truncate text-right text-[12px]" title={g.label}>
+                <div className="w-[110px] shrink-0 truncate text-right text-[12px] sm:w-[200px]" title={g.label}>
                   {g.label}
                 </div>
                 <div className="relative h-[16px] min-w-0 flex-1">
@@ -259,8 +259,8 @@ export function Explore({ f, ships }: { f: Filter; ships: Map<string, ShipmentSt
               </div>
             );
           })}
-          {groups.length > chartGroups.length && <div className="mt-1 pl-[208px] text-[11.5px] text-muted">The chart shows the first {chartGroups.length}; the table below has all {groups.length}.</div>}
-          {chartGroups.some((g) => g.cells[chartId].n < 6) && <div className="mt-1 pl-[208px] text-[11.5px] text-muted">Paler bars rest on fewer than 6 shipments.</div>}
+          {groups.length > chartGroups.length && <div className="mt-1 pl-[118px] sm:pl-[208px] text-[11.5px] text-muted">The chart shows the first {chartGroups.length}; the table below has all {groups.length}.</div>}
+          {chartGroups.some((g) => g.cells[chartId].n < 6) && <div className="mt-1 pl-[118px] sm:pl-[208px] text-[11.5px] text-muted">Paler bars rest on fewer than 6 shipments.</div>}
         </div>
       </section>
 

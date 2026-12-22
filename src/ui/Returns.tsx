@@ -150,7 +150,7 @@ export function ReturnsView() {
         )}
       </div>
 
-      <div className="grid grid-cols-2 border-b border-line md:grid-cols-4">
+      <div className="stat-row border-b border-line">
         {[
           ['Open returns', String(open.length), `${overdue.length} with a step overdue`],
           ['Return rate, 90 days', pct(rates.all.rate), rates.all.n ? `${pct(rates.all.lo)} to ${pct(rates.all.hi)} of ${rates.all.n} shipments` : 'no deliveries', 'returnRate'],
@@ -193,7 +193,7 @@ export function ReturnsView() {
                     <tr key={r.id} className={cx('cursor-pointer border-t border-line hover:bg-hover', sel === r.id && 'bg-hover')} onClick={() => setSel(r.id)}>
                       <td className={cell}>{r.rma ?? r.id}</td>
                       <td className={cell}>
-                        {allShips.get(r.shipmentId)?.plan.ref ?? r.shipmentId} <span className="text-muted">{CLIENT[r.clientId]?.short ?? r.clientId}</span>
+                        <span className="whitespace-nowrap">{allShips.get(r.shipmentId)?.plan.ref ?? r.shipmentId}</span> <span className="text-muted">{CLIENT[r.clientId]?.short ?? r.clientId}</span>
                       </td>
                       <td className={cell}>{REASON_LABEL[r.reason]}</td>
                       <td className={cx(cell, 'tnum text-right')}>{r.units}</td>

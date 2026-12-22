@@ -67,8 +67,8 @@ function Inbox({ open, setOpen }: { open: string | null; setOpen: (id: string | 
   }, [open, list, setOpen]);
 
   return (
-    <div className="grid h-full min-h-0 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
-      <div className="flex min-h-0 flex-col border-r border-line">
+    <div className="h-full min-h-0 max-lg:overflow-y-auto lg:grid lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
+      <div className="flex min-h-0 flex-col border-line lg:border-r">
         <div className="flex gap-1 border-b border-line px-3 py-1.5">
           {(['pending', 'done'] as const).map((v) => (
             <button key={v} onClick={() => setShow(v)} className={cx('h-6 rounded-[3px] px-2 text-[12px]', show === v ? 'bg-sel font-medium' : 'text-muted hover:bg-hover')}>
@@ -76,7 +76,7 @@ function Inbox({ open, setOpen }: { open: string | null; setOpen: (id: string | 
             </button>
           ))}
         </div>
-        <ul className="scroll-y min-h-0 flex-1">
+        <ul className="scroll-y min-h-0 flex-1 max-lg:max-h-[40dvh]">
           {list.map((s) => {
             const n = s.candidates.length;
             return (
@@ -98,7 +98,7 @@ function Inbox({ open, setOpen }: { open: string | null; setOpen: (id: string | 
           {!list.length && <li className="px-3 py-6 text-muted">{show === 'pending' ? 'Nothing waiting. Import a file, read a document or pull carrier emails to start.' : 'Nothing posted yet.'}</li>}
         </ul>
       </div>
-      <div className="min-h-0">{sel ? <Review key={sel.id + sel.status} item={sel} /> : <Empty title="Pick an item to review" />}</div>
+      <div className="min-h-0 max-lg:border-t max-lg:border-line">{sel ? <Review key={sel.id + sel.status} item={sel} /> : <Empty title="Pick an item to review" />}</div>
     </div>
   );
 }
@@ -143,7 +143,7 @@ function Review({ item }: { item: StagingItem }) {
         </div>
       </div>
       <div className="scroll-y scroll-x min-h-0 flex-1">
-        <table className="w-full min-w-[920px] border-collapse text-[12.5px]">
+        <table className="w-full min-w-[800px] border-collapse text-[12.5px]">
           <thead>
             <tr className="text-left text-[11.5px] text-muted">
               {['', '#', 'Reference', 'Milestone', 'Time', 'Location', 'Shipment', 'Check'].map((h) => (

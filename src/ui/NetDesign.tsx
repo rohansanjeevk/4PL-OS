@@ -243,7 +243,7 @@ export function NetDesign() {
                         </td>
                         <td className="tnum pr-4 text-right">{r ? inr(r.costInr) : '—'}</td>
                         <td className="tnum pr-4 text-right">{r ? `${r.p50.toFixed(1)} d (${r.p10.toFixed(1)}–${r.p90.toFixed(1)})` : '—'}</td>
-                        <td className="tnum pr-4 text-right">{f.targetDays.toFixed(1)} d</td>
+                        <td className="tnum whitespace-nowrap pr-4 text-right">{f.targetDays.toFixed(1)} d</td>
                       </tr>
                     );
                   })}

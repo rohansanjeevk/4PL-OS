@@ -338,8 +338,8 @@ export function LaneMap() {
           {roadsLine(extras.roads)} {extras.roads.state === 'drawn' ? ROADS_NOTE : ''}
         </span>
       </div>
-      <div className="flex min-h-0 flex-1">
-        <div className="relative min-w-0 flex-1">
+      <div className="flex min-h-0 flex-1 max-md:flex-col">
+        <div className="relative min-w-0 flex-1 max-md:min-h-[45%]">
           {/* inline, because MapLibre's stylesheet sets .maplibregl-map to position: relative, which left the box 0 px tall (#366) */}
           <div ref={host} style={{ position: 'absolute', inset: 0 }} data-testid="lane-map" data-state={state} data-zoom={extras.zoom} data-scale={extras.scale} data-roads={extras.roads.state} data-labels={extras.labelCount} />
           {state === 'failed' && (
@@ -381,7 +381,7 @@ export function LaneMap() {
             </div>
           )}
         </div>
-        <aside className="scroll-y w-[300px] shrink-0 border-l border-line bg-panel p-3 text-[12.5px]">
+        <aside className="scroll-y shrink-0 border-line max-md:min-h-0 max-md:flex-1 max-md:border-t md:w-[300px] md:border-l bg-panel p-3 text-[12.5px]">
           {close ? (
             <SiteClose close={close} onBack={backToAll} onLane={focusLane} onShipment={(id) => ui.select(id)} pick={pick} />
           ) : (

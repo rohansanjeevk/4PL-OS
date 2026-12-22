@@ -113,7 +113,7 @@ export function Overview() {
         </div>
       </div>
       <Later><Briefing /></Later>
-      <div className="grid grid-cols-2 border-b border-line bg-panel md:grid-cols-5">
+      <div className="stat-row border-b border-line bg-panel">
         <Stat label="Active shipments" value={active.length} sub={`${k.list.length - active.length} delivered in view`} />
         <Stat label="Running late" value={late.length} tone={late.length ? 'amber' : undefined} sub={`${Math.round((1 - late.length / Math.max(1, active.length)) * 100)}% predicted on time`} />
         <Stat label="Open exceptions" value={live.length} sub={`${live.filter((x) => x.severity === 'critical' || x.severity === 'high').length} high or critical`} />
@@ -213,7 +213,7 @@ export function Overview() {
           </div>
 
           <h2 className="px-5 pb-2 pt-5 text-[14px] font-semibold">Where cargo is now</h2>
-          <div className="grid grid-cols-4 gap-px border-y border-line bg-line">
+          <div className="grid grid-cols-2 gap-px border-y border-line bg-line sm:grid-cols-4">
             {byMode.map((b) => (
               <button
                 key={b.m}

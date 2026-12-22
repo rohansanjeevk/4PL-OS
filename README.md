@@ -613,7 +613,10 @@ with nothing to install (`pod.html`, the `pod` Edge Function, `server/pod`, issu
   copy shows the delivery and the proof flag, never the photo, name or location.
 - **Damage** (#187): under each photo, a contributor records "Damage seen" (with a note) or "No damage"
   (`DAMAGE_DECIDED`, the latest counts). Confirmed damage opens a `DAMAGE` exception, and a damage claim's
-  evidence lists the photos with their decisions. Nothing is judged automatically yet.
+  evidence lists the photos with their decisions. "Ask Claude for a suggestion" sends the photo through `kernel/ai.ts`
+  (the proxy here) and records Claude's answer as `DAMAGE_SUGGESTED` (likely damage or not, a confidence and a short
+  reason), shown as an AI suggestion; it only pre-fills the note, and nothing is raised until a person decides.
+  Without Claude, or with AI off for any client, there is no suggestion: rules cannot see a photo.
 - **One capture per link.** A retry of the same capture returns the stored record and writes nothing; a
   different capture is refused. Uploads never overwrite, and no upload URL is issued once the link is used.
 - **Weak signal:** a capture is kept on the phone until the server has it and sent again when the phone is
@@ -953,6 +956,7 @@ not covered.
 - GitHub Issues – the backlog, labelled `artifact`, `code` or `third builder` for the session that builds each item
 - `docs/STATUS.md` – read first: what changed that others depend on; `docs/BACKLOG.md` – what gets built where
 - `docs/` – architecture, spec, roadmap, changelog
+- `docs/changes/`, `docs/status.d/` – each pull request's changelog and STATUS notes, one file each, folded into `docs/CHANGELOG.md` and `docs/STATUS.md` by `pnpm changes:collect` at publish time
 - `CLAUDE.md` – instructions for Claude Code and Claude sessions working on this repo
 
 ## Licence
