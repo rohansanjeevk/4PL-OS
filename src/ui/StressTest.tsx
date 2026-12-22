@@ -169,13 +169,9 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
         sub={
           <Intro
             className="text-amber"
-            more={
-              <>
-                Both sides use the same random draws, so the difference is the scenario’s doing. Lateness is costed at each shipment’s own cost of lateness (Sim & data); the daily figures above apply where nothing is set.
-              </>
-            }
+            more="Both sides use the same random draws, so the difference is the scenario’s doing. Each scenario lists what else it assumes: select its row."
           >
-            Every figure on this page is simulated: the twin’s {RUNS} futures of the {liveN} shipments in flight now, with and without the scenario. Nothing here has happened. Assumed cost of a late day: {inr(DEFAULT_COST.standard)} for a standard client, {inr(DEFAULT_COST.premium)} for a premium one. Each scenario lists what else it assumes.
+            Every figure on this page is simulated: the twin’s {RUNS} futures of the {liveN} shipments in flight now, with and without the scenario. Nothing here has happened. Lateness is costed at each shipment's own cost of lateness (Sim & data); where none is set, an assumed {inr(DEFAULT_COST.standard)} a day for a standard client and {inr(DEFAULT_COST.premium)} for a premium one.
           </Intro>
         }
       />
