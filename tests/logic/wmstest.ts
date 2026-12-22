@@ -60,4 +60,8 @@ ok('a customer sees its own stock, notices and bill', view.stock.length === lume
 ok('and nothing of the other customer', !text.includes('wc-kiran') && !text.includes('Kiran') && !text.includes('RICE-25KG'));
 ok('setting a customer’s rates is admin only; receiving is not', roleFor('WMS_CUSTOMER_SET') === 'admin' && roleFor('WMS_RECEIVED') === 'contributor' && roleFor('WMS_PUTAWAY') === 'contributor');
 ok('every warehouse event has a security-pack family', ['WMS_SITE_SET', 'WMS_CUSTOMER_SET', 'WMS_ASN_SET', 'WMS_RECEIVED', 'WMS_PUTAWAY'].every((t) => !!(EVENT_FAMILY as Record<string, string>)[t]));
+// written in one millisecond and read back in any order (as the practice loader can), the warehouse is the same
+const shuffled = [...sample].reverse();
+const st2 = projectWms(shuffled);
+ok('events written in the same millisecond apply in the order the rules need', st2.refused.length === 0 && st2.pallets.size === st.pallets.size, JSON.stringify(st2.refused.slice(0, 3)));
 done();

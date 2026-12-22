@@ -96,8 +96,11 @@ const sum = (ls: WmsLine[], sku: string, k: 'pallets' | 'units') => ls.filter((x
 export function projectWms(events: readonly KernelEvent[], asOf = Infinity): WmsState {
   const st: WmsState = { sites: new Map(), customers: new Map(), asns: new Map(), pallets: new Map(), refused: [] };
   const no = (type: string, reason: string) => st.refused.push({ type, reason });
-  for (const raw of events) {
-    if (!raw.type.startsWith('WMS_')) continue;
+  // events written in the same millisecond can come back in any order (a batch, the practice loader): within one
+  // millisecond, apply them in the order the rules need: site, customer, notice, receipt, putaway
+  const rank: Record<string, number> = { WMS_SITE_SET: 0, WMS_CUSTOMER_SET: 1, WMS_ASN_SET: 2, WMS_RECEIVED: 3, WMS_PUTAWAY: 4 };
+  const ordered = events.filter((e) => e.type.startsWith('WMS_')).map((e, i) => ({ e, i })).sort((a, b) => a.e.recordedAt - b.e.recordedAt || rank[a.e.type] - rank[b.e.type] || a.i - b.i).map((x) => x.e);
+  for (const raw of ordered) {
     const e = raw as KernelEvent & WmsEvent;
     if (e.type === 'WMS_SITE_SET') {
       const ok = [e.aisles, e.bays, e.levels].every((n) => Number.isInteger(n) && n >= 1) && e.aisles <= 50 && e.bays <= 99 && e.levels <= 9;
