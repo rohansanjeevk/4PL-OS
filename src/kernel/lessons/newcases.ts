@@ -9,6 +9,7 @@
 //   exporter-docs    an air export with two commercial invoices: one whose HS list could not be read, and its correction
 //   spot-load        four orders for one truck from Bhiwandi to Gurugram, planned as a load that no carrier covers yet
 //   tender-history   a truck delivered about forty days ago, so the last full months hold a completed leg on its lane
+//   lane-prices      28 weeks of practice bids on one road lane, rising steadily, for the ML bench (#941)
 //
 // Cases that write the tariff need admin access on the standalone build with Supabase, like the money track's others.
 import type { KernelEvent } from '../types';
@@ -21,6 +22,8 @@ import { buildEquipment } from '../orders';
 import { SITUATIONS, type Situation, type SituationInput } from '../academy';
 import { practiceShip, roadOrders } from './opscases';
 import { deliveredTruck } from './businesscases';
+import { PRACTICE_LANES, PRACTICE_UNIT, PRACTICE_WEEKS, practicePrices } from '../mlratepractice';
+import { rateKey } from '../mlrate';
 
 const D = 24 * H;
 const IST = 5.5 * H;
@@ -153,11 +156,24 @@ export function tenderHistoryCase(s: SituationInput): Situation {
   return { events: t.events, facts: { ...t.facts, laneKey: `road|${l.from}|${l.to}`, laneFrom: LOC[l.from]?.name ?? l.from, laneTo: LOC[l.to]?.name ?? l.to, carrier: PARTY[l.partyId]?.name ?? l.partyId } };
 }
 
+// ---------- weekly prices for the ML bench ----------
+
+/** Half a year of weekly bids on one road lane, made to rise steadily, so the learner can forecast and check it. */
+export function lanePrices(s: SituationInput): Situation {
+  const lane = PRACTICE_LANES[0];
+  const ref = refOf(s);
+  return {
+    events: practicePrices(s.now, [lane], keyOf(s)),
+    facts: { ref, from: LOC[lane.from]?.name ?? lane.from, to: LOC[lane.to]?.name ?? lane.to, weeks: PRACTICE_WEEKS, rateKey: rateKey('bid', 'road', lane.from, lane.to, PRACTICE_UNIT) },
+  };
+}
+
 export const NEW_CASES: Record<string, (s: SituationInput) => Situation> = {
   'cbam-goods': cbamGoods,
   'sample-tariff': sampleTariff,
   'exporter-docs': exporterDocs,
   'spot-load': spotLoad,
   'tender-history': tenderHistoryCase,
+  'lane-prices': lanePrices,
 };
 Object.assign(SITUATIONS, NEW_CASES);
