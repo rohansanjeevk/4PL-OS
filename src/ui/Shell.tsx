@@ -41,6 +41,7 @@ import {
   Detail,
   Demo,
   Academy,
+  Processes,
   LessonBar,
   Ask,
   NewShipment,
@@ -75,6 +76,7 @@ export type Route =
   | "mywork"
   | "clients"
   | "academy"
+  | "processes"
   | "home"; // a path's home page (#729)
 const ROUTES: Route[] = [
   "tower",
@@ -94,6 +96,7 @@ const ROUTES: Route[] = [
   "mywork",
   "clients",
   "academy",
+  "processes",
   "home",
 ];
 
@@ -260,6 +263,12 @@ const NAV: {
         <path d="M5 6.5h6M5 8.5h4" />
       </>
     ),
+  },
+  {
+    r: "processes",
+    label: "Processes",
+    key: "h",
+    icon: <path d="M2 4.5h3v3H2zM6.5 4.5h3v3h-3zM11 4.5h3v3h-3zM5 6h1.5M9.5 6H11M3.5 7.5v4h9v-4M3.5 11.5h9" />,
   },
   {
     r: "analytics",
@@ -607,6 +616,8 @@ export function Shell() {
                   <SimData />
                 ) : route === "academy" ? (
                   <Academy />
+                ) : route === "processes" ? (
+                  <Processes />
                 ) : route === "home" ? (
                   <PathHome />
                 ) : (

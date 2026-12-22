@@ -28,7 +28,7 @@ export const PATH_EVENT_FAMILY: Record<PathEvent['type'], FamilyId> = {
 
 /** Every app in the left bar, in the bar's own order. `home` is a path's home page. Kept in step with
  *  `ROUTES` in ui/Shell.tsx by tests/logic/pathstest.ts. */
-export const APPS = ['home', 'tower', 'mywork', 'globe', 'radar', 'twin', 'ops', 'shipments', 'exceptions', 'intake', 'network', 'data', 'orders', 'audit', 'clients', 'analytics', 'evolution', 'academy'] as const;
+export const APPS = ['home', 'tower', 'mywork', 'globe', 'radar', 'twin', 'ops', 'shipments', 'exceptions', 'intake', 'network', 'data', 'orders', 'audit', 'clients', 'processes', 'analytics', 'evolution', 'academy'] as const;
 export type AppId = (typeof APPS)[number];
 
 export const APP_LABEL: Record<AppId, string> = {
@@ -47,6 +47,7 @@ export const APP_LABEL: Record<AppId, string> = {
   orders: 'Orders',
   audit: 'Audit',
   clients: 'Client updates',
+  processes: 'Processes',
   analytics: 'Analytics',
   evolution: 'Evolution',
   academy: 'Academy',
@@ -105,7 +106,7 @@ export const PATHS: PathDef[] = [
     id: 'operations',
     label: 'Operations',
     blurb: 'Run shipments day to day: the control tower, exceptions, orders and trips, intake and the ops room.',
-    apps: ['home', 'tower', 'mywork', 'exceptions', 'shipments', 'intake', 'orders', 'ops', 'radar', 'globe', 'clients'],
+    apps: ['home', 'tower', 'mywork', 'exceptions', 'shipments', 'intake', 'orders', 'ops', 'radar', 'globe', 'clients', 'processes'],
     tabs: {
       orders: ['orders', 'loads', 'shared', 'trips', 'replan', 'parcels', 'loading', 'returns', 'brandreturns', 'instructions'],
       clients: ['tracking', 'notices', 'weekly', 'log'],
@@ -121,7 +122,7 @@ export const PATHS: PathDef[] = [
     id: 'planning',
     label: 'Planning',
     blurb: 'Plan ahead: demand and supply, forecasts, stock, network design, the twin and what-ifs.',
-    apps: ['home', 'analytics', 'orders', 'twin', 'network', 'radar', 'tower'],
+    apps: ['home', 'analytics', 'processes', 'orders', 'twin', 'network', 'radar', 'tower'],
     tabs: {
       analytics: ['demand', 'soe', 'supply', 'stockpolicy', 'fc', 'targets', 'month', 'quality', 'explore', 'sql', 'gen', 'process'],
       orders: ['space', 'stock', 'lanecost', 'landed', 'trips', 'replan', 'loading'],
@@ -152,6 +153,7 @@ export const PATHS: PathDef[] = [
     links: [
       { label: 'Cost to serve', app: 'analytics', tab: 'serve' },
       { label: 'Freight spend', app: 'analytics', tab: 'spend' },
+      { label: 'Processes: procure to pay, order to cash, freight audit', app: 'processes' },
     ],
   },
   {
@@ -222,7 +224,7 @@ export const PATHS: PathDef[] = [
     id: 'executive',
     label: 'Executive',
     blurb: 'The whole business on a page: measures with their ranges, processes, risks and the decisions waiting.',
-    apps: ['home', 'tower', 'analytics', 'radar', 'globe', 'ops'],
+    apps: ['home', 'tower', 'analytics', 'processes', 'radar', 'globe', 'ops'],
     tabs: {
       analytics: ['dash', 'tree', 'digest', 'changes', 'targets', 'value', 'process', 'board'],
     },
@@ -230,7 +232,7 @@ export const PATHS: PathDef[] = [
     tracks: ['analytics-planning'],
     links: [
       { label: 'Dashboard: measures with their ranges', app: 'analytics', tab: 'dash' },
-      { label: 'Processes: one card per process', app: 'analytics', tab: 'process' },
+      { label: 'Processes: one card per process, with live status', app: 'processes' },
       { label: 'KPI tree', app: 'analytics', tab: 'tree' },
     ],
   },
