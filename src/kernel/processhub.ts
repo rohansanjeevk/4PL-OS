@@ -58,3 +58,21 @@ export function costServeCard(health: string, attention: boolean): ProcessCard {
     attention,
   };
 }
+
+/** Supply planning with supplier collaboration (#713, IBP part 2). Health is filled in by the caller from
+ *  `projectSupplyPlan` (kernel/supplyplan.ts): sources on record, supplier replies, proposals and options chosen. */
+export function supplyPlanCard(health: string, attention: boolean): ProcessCard {
+  return {
+    id: 'supply-planning',
+    issue: 713,
+    title: 'Supply planning (IBP part 2)',
+    framework: 'Integrated business planning: the agreed demand plan is checked against what suppliers, docks and carrier space can do, period by period, and every shortfall goes to a person with costed options. Supplier collaboration replaces the older CPFR exchange: suppliers confirm or propose changes to what is asked of them. Option costs are estimates with their assumptions, never added to measured figures.',
+    what: 'What must arrive at and leave each site to meet the demand plan, without limits and within capacity, the gaps with their size, range and cause, options to close each one (spot capacity, another site, building ahead, a later date) and the commitments asked of each supplier with their replies.',
+    stages: ['Agree the demand plan', 'Record supply sources', 'Read the constrained plan', 'Choose how to close each gap', 'Ask suppliers and record their replies'],
+    route: 'analytics',
+    click: ['Supply planning'],
+    academyTrack: 'analytics-planning',
+    health,
+    attention,
+  };
+}

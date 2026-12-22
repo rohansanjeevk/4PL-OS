@@ -10,7 +10,8 @@ import { Def, Drill } from './Explore';
 import { Btn, Empty, cx } from './bits';
 import { masterDataCard } from '@/kernel/processhub';
 import { projectMasterGovernance } from '@/kernel/masterdata';
-import { costServeCard, type ProcessCard } from '@/kernel/processhub';
+import { costServeCard, supplyPlanCard, type ProcessCard } from '@/kernel/processhub';
+import { projectSupplyPlan } from '@/kernel/supplyplan';
 import { projectTdabc } from '@/kernel/costserve';
 import { day } from './format';
 
@@ -44,6 +45,8 @@ function ProcessCards() {
   const gov = useMemo(() => projectMasterGovernance(k.events), [k.events]);
   const waiting = gov.proposals.filter((x) => x.status === 'proposed').length;
   const tdabc = useMemo(() => projectTdabc(k.events), [k.events]);
+  const supply = useMemo(() => projectSupplyPlan(k.events), [k.events]);
+  const proposals = [...supply.commitments.values()].filter((c) => c.reply === 'proposed').length;
   const cards: ProcessCard[] = [
     masterDataCard(
       `${waiting} change proposal${waiting === 1 ? '' : 's'} waiting · ${gov.merges.length} duplicate${gov.merges.length === 1 ? '' : 's'} merged · owners named for ${gov.owners.size} of 5 domains`,
@@ -52,6 +55,12 @@ function ProcessCards() {
     costServeCard(
       tdabc.setByAdmin ? 'Activity times and rates set by an admin, with sources' : 'Activity times and rates are still stated assumptions — an admin has not set them yet',
       !tdabc.setByAdmin,
+    ),
+    supplyPlanCard(
+      supply.sources.size
+        ? `${supply.sources.size} supply source${supply.sources.size === 1 ? '' : 's'}${supply.simulated ? ' (simulated)' : ''}, ${supply.commitments.size} supplier repl${supply.commitments.size === 1 ? 'y' : 'ies'} recorded (${proposals} proposing a change), ${supply.choices.size} gap option${supply.choices.size === 1 ? '' : 's'} chosen`
+        : 'No supply sources on record yet: suppliers do not limit the plan',
+      !supply.sources.size || proposals > 0,
     ),
   ];
   return (
