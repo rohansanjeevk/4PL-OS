@@ -122,8 +122,9 @@ export function Demo({ go, onExit, onLesson, initial }: { go: (r: Route) => void
       </button>
     );
   };
-  // the tour's last step offers the Academy lesson that practises the same ground
-  const practise = i === tour.steps.length - 1 && tour.lesson && onLesson ? findLesson(TRACKS, tour.lesson) : undefined;
+  // a step may name its own lesson (#699); the tour's last step offers the lesson that practises the same ground
+  const stepLesson = s.lesson ?? (i === tour.steps.length - 1 ? tour.lesson : undefined);
+  const practise = stepLesson && onLesson ? findLesson(TRACKS, stepLesson) : undefined;
 
   return (
     <>

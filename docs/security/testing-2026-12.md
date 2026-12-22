@@ -17,7 +17,7 @@ until their fixes have shipped; the detail lives in the pull requests that fix t
 - Security scans in CI: secret scan (gitleaks), dependency audit, CodeQL and a check that no secret reaches the
   standalone build; Dependabot updates.
 - Security headers on the standalone site (HSTS, nosniff, no framing, no referrer, a permissions policy) and a
-  Content-Security-Policy that refuses inline scripts, eval and outside hosts. The policy ships report-only first.
+  Content-Security-Policy that refuses inline scripts, eval and outside hosts. The policy shipped report-only first and is enforced since #737, after CI walked the app with it in Chromium.
 - The pages no longer carry inline scripts.
 - The sandbox for code written by the model refuses dynamic imports.
 - The Claude proxy redacts keys from error messages.
@@ -31,7 +31,8 @@ until their fixes have shipped; the detail lives in the pull requests that fix t
 | Medium | Team creation and invitation rules | Team creation fixed in the same migration |
 | Medium | Server-side rules for the event log's compaction | Fixed in the same migration |
 | Medium | Size limits on uploaded files processed by the scheduled worker | Fixed: bucket limit in the same migration, and the worker's own check (redeployed 2026-12-19) |
-| Low | Several hardening items: redirects on outgoing webhooks, request size limits before sign-in checks, expiry on long-lived keys, rate limits, a constant-time secret comparison, CSV export escaping in two screens, sign-in flow type | Planned |
+| Low | Redirects on outgoing channel posts, client webhooks to names that point inside, a constant-time secret comparison, CSV export escaping | Fixed in #737 (webhooks and worker at the next worker deploy) |
+| Low | Request size limits before sign-in checks, expiry on long-lived keys, rate limits, sign-in flow type, the CSV sample in Orders | Planned |
 
 ## What the scans cover from now on
 

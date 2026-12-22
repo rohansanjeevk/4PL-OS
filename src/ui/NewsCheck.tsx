@@ -1,13 +1,15 @@
 // Radar → News to check (#538): World pulse stories near the team's places that nobody has reviewed yet, kept apart
 // from measured delay. A person confirms one (its kind of impact and the delay assumed, which they can change) or
 // dismisses it; a confirmed story runs as a scenario in Twin → Stress test. Claude can group the reports first and
-// set aside the ones that could not affect freight; with no AI, stories are grouped by shared headline words.
+// set aside the ones that could not affect freight; with no AI, stories are grouped by shared headline words. When
+// the scheduled worker has sorted the matches with a free model (#736), a story it set aside is listed apart (kept, not
+// deleted) and a kept story shows the model's one line.
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { LOC } from '@/kernel/ref';
 import { AiError, groupNewsAi } from '@/kernel/ai';
-import { IMPACT_DEFAULT, IMPACT_LABEL, newsLeads, projectReviews, reviewErrors, storiesFromAi, type NewsImpact, type NewsLead, type NewsReview, type PlaceNews, type Story } from '@/kernel/worldnews';
+import { IMPACT_DEFAULT, IMPACT_LABEL, newsLeads, projectReviews, reviewErrors, setAsideStories, storiesFromAi, type NewsImpact, type NewsLead, type NewsReview, type PlaceNews, type Story } from '@/kernel/worldnews';
 import { Btn, cx } from './bits';
 import { rel } from './format';
 import { NEWS_NAME, useWorldNews } from './GlobeNews';
@@ -25,7 +27,9 @@ export function NewsCheck() {
   const [busy, setBusy] = useState(false);
   const [showOff, setShowOff] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
-  const leads = useMemo(() => newsLeads(ai?.places ?? places, reviews), [ai, places, reviews]);
+  const leads = useMemo(() => newsLeads(ai?.places ?? places, reviews, st.triage), [ai, places, reviews, st.triage]);
+  const sortedOut = useMemo(() => setAsideStories(ai?.places ?? places, reviews, st.triage), [ai, places, reviews, st.triage]);
+  const [showSorted, setShowSorted] = useState(false);
   const confirmed = [...reviews.values()].filter((r) => r.decision === 'confirmed').sort((a, b) => b.at - a.at);
   const can = k.can('NEWS_STORY_REVIEWED');
   if (!st.scans.length && !confirmed.length) return null;
@@ -91,6 +95,19 @@ export function NewsCheck() {
             ))}
         </div>
       )}
+      {sortedOut.length > 0 && (
+        <div className="border-t border-line2 px-3 py-1.5 text-[12px]" data-testid="news-sorted-out">
+          <button className="text-ai underline" onClick={() => setShowSorted(!showSorted)}>
+            {showSorted ? 'Hide' : 'Show'} the {sortedOut.length} set aside by the free model as unlikely to affect freight
+          </button>
+          {showSorted &&
+            sortedOut.map((s) => (
+              <div key={s.id} className="text-muted">
+                {s.title || s.signals[0].what || s.domains[0]} · {s.places.map(placeName).join(', ')}
+              </div>
+            ))}
+        </div>
+      )}
       {confirmed.length > 0 && (
         <div className="border-t border-line px-3 py-2">
           <div className="mb-1 flex items-center text-[12px] text-muted">
@@ -135,6 +152,7 @@ function Lead({ lead, can, now, onDecide }: { lead: NewsLead; can: boolean; now:
           <div className="text-[11.5px] text-muted">
             near {placeName(lead.placeId)} · {s.signals.length} source{s.signals.length === 1 ? '' : 's'} ({s.domains.slice(0, 2).join(', ')}) · {rel(s.last, now)} · grouped by {s.by === 'claude' ? 'Claude' : 'rules'}
           </div>
+          {lead.note && <div className="text-[11.5px] text-ai">Free model: {lead.note}</div>}
         </div>
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">

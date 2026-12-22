@@ -1,3 +1,4 @@
+import { csvCell } from '@/kernel/feed';
 import { describe, example, parseSchedule, type Schedule } from '@/kernel/freetime';
 import { shown } from '@/kernel/teamkind';
 import { PayablesView } from './Payables';
@@ -248,7 +249,8 @@ function Invoices() {
               const batch = await k.exportInvoices(approvedNotExported.map((i) => i.id));
               const rows = [['Batch', 'Carrier', 'Invoice', 'Date', 'Currency', 'Billed', 'Approved', 'INR', 'Shipments'].join(',')];
               for (const i of approvedNotExported)
-                rows.push([batch, `"${PARTY[i.partyId]?.name}"`, i.number, new Date(i.date).toISOString().slice(0, 10), i.ccy, i.total.toFixed(2), (i.approvedAmount ?? i.total).toFixed(2), conv(i.approvedAmount ?? i.total, i.ccy, 'INR').toFixed(0), `"${[...new Set(i.matches.map((m) => k.shipments.get(m.shipmentId ?? '')?.plan.ref).filter(Boolean))].join(' ')}"`].join(','));
+                // carrier names and invoice numbers come from carriers' documents: quoted, and never run as a formula (#487)
+                rows.push([batch, PARTY[i.partyId]?.name ?? '', i.number, new Date(i.date).toISOString().slice(0, 10), i.ccy, i.total.toFixed(2), (i.approvedAmount ?? i.total).toFixed(2), conv(i.approvedAmount ?? i.total, i.ccy, 'INR').toFixed(0), [...new Set(i.matches.map((m) => k.shipments.get(m.shipmentId ?? '')?.plan.ref).filter(Boolean))].join(' ')].map((v) => csvCell(v)).join(','));
               setExported(rows.join('\n'));
             }}
           >

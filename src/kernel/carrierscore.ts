@@ -16,7 +16,7 @@ import type { Mode, ShipmentState } from './types';
 import type { InvoiceState } from './audit';
 import { conv, legContract, type CardState, type LegContract } from './audit';
 import type { LoadState, TenderState } from './orders';
-import { PARTIES, PARTY } from './ref';
+import { PARTIES, PARTY, canonicalRef } from './ref';
 import { MODE_SLA, legSla } from './sla';
 import { carrierIndex } from './carbon';
 import { carrierErrors, WITHIN_H } from './quality';
@@ -60,11 +60,12 @@ export function scoreCarriers(inp: { ships: ShipmentState[]; invoices: InvoiceSt
     for (const l of s.legs) {
       const end = l.milestones[l.milestones.length - 1];
       if (end.act == null || end.act < inp.from || end.act >= inp.to) continue;
-      const r = legs.get(l.partyId) ?? { k: 0, n: 0, ids: new Set() };
+      const cp = canonicalRef('party', l.partyId); // merged duplicates score under the canonical carrier (#727)
+      const r = legs.get(cp) ?? { k: 0, n: 0, ids: new Set() };
       r.n++;
       if ((end.act - end.plannedAt) / H <= legSla(l).etaDriftH) r.k++;
       r.ids.add(s.id);
-      legs.set(l.partyId, r);
+      legs.set(cp, r);
     }
   const est = new Map<string, { k: number; n: number; ids: Set<string> }>();
   const byId = new Map(inp.ships.map((x) => [x.id, x]));
@@ -83,9 +84,9 @@ export function scoreCarriers(inp: { ships: ShipmentState[]; invoices: InvoiceSt
     if (p.kind === 'warehouse') continue;
     const lg = legs.get(p.id);
     const es = est.get(p.id);
-    const inv = inp.invoices.filter((i) => i.partyId === p.id && i.date >= inp.from && i.date < inp.to && !i.duplicateOf);
+    const inv = inp.invoices.filter((i) => canonicalRef('party', i.partyId) === p.id && i.date >= inp.from && i.date < inp.to && !i.duplicateOf);
     const clean = inv.filter((i) => i.overbilledInr <= 0);
-    const tn = inp.tenders.filter((t) => t.partyId === p.id && t.sentAt >= inp.from && t.sentAt < inp.to && (t.status === 'accepted' || t.status === 'rejected' || t.status === 'expired'));
+    const tn = inp.tenders.filter((t) => canonicalRef('party', t.partyId) === p.id && t.sentAt >= inp.from && t.sentAt < inp.to && (t.status === 'accepted' || t.status === 'rejected' || t.status === 'expired'));
     const acc = tn.filter((t) => t.status === 'accepted');
     const idx = carrierIndex(p.id);
     const parts: Record<Part, PartScore> = {

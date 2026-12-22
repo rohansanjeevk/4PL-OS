@@ -78,6 +78,10 @@ export function shipSla(s: { modes: Mode[]; legs: { mode: Mode; from: string; to
   const own = clientLateH(s);
   return own != null ? { ...base, etaDriftH: own } : base;
 }
+
+/** Late against its own SLA drift threshold — the one definition screens share (#675 slice 6; it lived
+ *  in ui/Overview, which pulled the whole Overview into every lazy screen that asked). */
+export const isLate = (s: { driftH: number; modes: Mode[]; legs: { mode: Mode; from: string; to: string }[] } & OfClient) => s.driftH > shipSla(s).etaDriftH;
 /** The hours allowed for proof of delivery: the client's contract where it says, the tier's otherwise. */
 export const podHours = (clientId: string, tier: string) => CLIENT_SLA[clientId]?.podH ?? (CLIENT_PROFILES[tier] ?? CLIENT_PROFILES.standard).podH;
 

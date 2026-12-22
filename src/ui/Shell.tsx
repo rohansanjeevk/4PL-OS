@@ -9,6 +9,7 @@ import React, {
   useMemo,
   useRef,
   useState,
+  useTransition,
 } from "react";
 import {
   useKernelActions,
@@ -45,8 +46,8 @@ import {
   NewShipment,
   Loading,
   Later,
+  Palette,
 } from "./screens";
-import { Palette } from "./Palette";
 import { InboxBell } from "./InboxBell";
 import { requestPlan } from "@/kernel/inbox";
 import { isBreached } from "@/kernel/rules";
@@ -319,6 +320,12 @@ export function Shell() {
   const [radarSel, setRadarSel] = useState<string | null>(null);
   const gPending = useRef(0);
 
+  // route changes are transitions (#675 slice 5): the current screen stays interactive while the next
+  // one renders (a heavy screen no longer freezes the click that opened it), and `main` dims briefly
+  const [routePending, startRoute] = useTransition();
+  // Route changes are urgent: a transition would keep the old screen mounted
+  // (and clickable, and matching queries) until the new one is ready, which
+  // reads as the click not having worked. Selection stays a transition.
   const go = useCallback((r: Route) => {
     if (!shown(kindRef.current, r)) r = "tower";
     setRoute(r);
@@ -451,7 +458,7 @@ export function Shell() {
       route,
       go,
       selected,
-      select: setSelected,
+      select: (id: string | null) => startRoute(() => setSelected(id)),
       openPalette,
       shipFilter,
       setShipFilter,
@@ -543,7 +550,7 @@ export function Shell() {
             </div>
           )}
           <div className="flex min-h-0 flex-1">
-            <main className="min-w-0 flex-1">
+            <main className={cx("min-w-0 flex-1", routePending && "opacity-70 transition-opacity")} aria-busy={routePending}>
               <Loading>
                 {k.status === "connecting" ? (
                   <div className="p-6 text-muted">
@@ -597,7 +604,9 @@ export function Shell() {
         </div>
       </div>
       {palette && (
-        <Palette onClose={closePalette} onAsk={onAsk} onMeaning={onMeaning} />
+        <Later>
+          <Palette onClose={closePalette} onAsk={onAsk} onMeaning={onMeaning} />
+        </Later>
       )}
       {asking != null && (
         <Later>
