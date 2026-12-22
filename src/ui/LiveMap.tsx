@@ -13,7 +13,11 @@ import { useKernel } from '@/kernel/kernel';
 import { CLIENT, LOC, MODE_LABEL } from '@/kernel/ref';
 import { laneKey } from '@/kernel/netmap';
 import type { Mode } from '@/kernel/types';
-import { boundsOf, byAttention, groupSites, journeyLines, linesGeoJSON, liveCounts, liveLanes, liveShips, matches, shipsGeoJSON, siteCounts, type LiveShip, type LiveTone, type RoadPaths, type SiteGroup } from '@/kernel/livemap';
+import { sources } from '@/kernel/sources';
+import { weatherView } from '@/kernel/weather';
+import { fromFeed } from '@/kernel/openmeteo';
+import { alertBounds, alertsGeoJSON, boundsOf, byAttention, groupSites, journeyLines, linesGeoJSON, liveAlerts, liveCounts, liveLanes, liveShips, matches, shipsGeoJSON, siteCounts, type LiveAlert, type LiveShip, type LiveTone, type RoadPaths, type SiteGroup } from '@/kernel/livemap';
+import { AlertList, AlertMark, AlertPanel } from './LiveAlerts';
 import { LiveSite } from './LiveSite';
 import { Btn, cx } from './bits';
 import { useUi } from './Shell';
@@ -43,8 +47,25 @@ function style(): StyleSpecification {
   const byMode = ['match', ['get', 'mode'], 'ocean', SERIES.ocean, 'air', SERIES.air, muted] as never;
   const src = { type: 'geojson' as const, data: EMPTY };
   return baseStyle({
-    sources: { 'live-lanes': src, 'live-journey': src, 'live-ships': { ...src, promoteId: 'id' } },
+    sources: { 'live-alerts': src, 'live-lanes': src, 'live-journey': src, 'live-ships': { ...src, promoteId: 'id' } },
     layers: [
+      // disruptions and weather under everything else: rings and outlines, so they never read as a shipment's dot
+      { id: 'live-areas', type: 'fill', source: 'live-alerts', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': amber, 'fill-opacity': 0.12 } },
+      { id: 'live-area-edges', type: 'line', source: 'live-alerts', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'line-color': amber, 'line-width': 1.5, 'line-dasharray': [3, 2] } },
+      {
+        id: 'live-rings',
+        type: 'circle',
+        source: 'live-alerts',
+        filter: ['==', ['geometry-type'], 'Point'],
+        paint: {
+          // a warning's ring sits outside the radar's, so a place with both shows both
+          'circle-radius': ['match', ['get', 'kind'], 'radar', 20, 26],
+          'circle-color': ['match', ['get', 'kind'], 'radar', red, amber],
+          'circle-opacity': 0.12,
+          'circle-stroke-color': ['match', ['get', 'kind'], 'radar', red, amber],
+          'circle-stroke-width': 2,
+        },
+      },
       { id: 'live-lanes', type: 'line', source: 'live-lanes', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': byMode, 'line-width': ['interpolate', ['linear'], ['get', 'n'], 1, 1.5, 20, 5], 'line-opacity': 0.45 } },
       { id: 'live-journey', type: 'line', source: 'live-journey', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': byMode, 'line-width': 4, 'line-opacity': 0.95 } },
       {
@@ -74,6 +95,8 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
   const [tone, setTone] = useState<LiveTone | ''>('');
   const [site, setSite] = useState<string[] | null>(null);
   const [pick, setPick] = useState<string | null>(null);
+  const [alert, setAlert] = useState<string | null>(null);
+  const openAlertRef = useRef<(id: string) => void>(() => {});
   const [hover, setHover] = useState<{ id: string; x: number; y: number } | null>(null);
   const [roads, setRoads] = useState<RoadPaths>({});
 
@@ -95,6 +118,13 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
   const list = useMemo(() => (site ? shown.filter((x) => x.site && site.includes(x.site)) : shown).slice().sort(byAttention), [shown, site]);
   const picked = pick ? (all.find((x) => x.id === pick) ?? null) : null;
   const filtered = !!(client || mode || tone || site);
+
+  // --- what the radar measures and what the weather warnings forecast, kept apart
+  const views = useMemo(() => weatherView(k.weatherWarnings, sources.lanes.all(), k.shipments.values(), minute * 6e4), [k.weatherWarnings, k.shipments, minute]);
+  const { alerts, idle } = useMemo(() => liveAlerts(k.radar?.incidents ?? [], views, fromFeed), [k.radar, views]);
+  const byId = useMemo(() => new Map(shown.map((x) => [x.id, x])), [shown]);
+  const heading = (a: LiveAlert) => a.due.flatMap((d) => (byId.has(d.sid) ? [{ x: byId.get(d.sid)!, at: d.at }] : []));
+  const alerted = alert ? (alerts.find((a) => a.id === alert) ?? null) : null;
 
   // --- road legs along the roads: routed in a background worker, as the lanes map does
   const roadKeys = useMemo(() => {
@@ -154,6 +184,11 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
       const id = e.features?.at(-1)?.properties?.id;
       if (id) setPick(String(id));
     });
+    m.on('click', (e) => {
+      if (m.queryRenderedFeatures(e.point, { layers: ['live-ships'] }).length) return;
+      const id = m.queryRenderedFeatures(e.point, { layers: ['live-rings', 'live-areas'] })[0]?.properties?.id;
+      if (id) openAlertRef.current(String(id));
+    });
     return () => {
       m.remove();
       map.current = null;
@@ -203,6 +238,10 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lanes, shown, styled]);
 
+  useEffect(() => {
+    if (styled) set('live-alerts', alertsGeoJSON(alerts));
+  }, [alerts, styled]);
+
   // --- waiting shipments: one button per site, joined where they would overlap
   const [groups, setGroups] = useState<(SiteGroup & { x: number; y: number })[]>([]);
   useEffect(() => {
@@ -245,8 +284,21 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
   const openSite = (ids: string[]) => {
     own.current = false;
     setPick(null);
+    setAlert(null);
     setSite(ids);
-    const b = boundsOf(ids.map((id) => [LOC[id].lon, LOC[id].lat]), 0.3);
+    fitTo(boundsOf(ids.map((id) => [LOC[id].lon, LOC[id].lat]), 0.3));
+  };
+  const openAlert = (id: string) => {
+    const a = alerts.find((x) => x.id === id);
+    if (!a) return;
+    own.current = false;
+    setPick(null);
+    setSite(null);
+    setAlert(id);
+    fitTo(alertBounds(a));
+  };
+  openAlertRef.current = openAlert;
+  const fitTo = (b: ReturnType<typeof boundsOf>) => {
     const m = map.current;
     if (!b || !m) return;
     // a phone's map is shorter than two wide margins, and MapLibre ignores a fit that leaves no room
@@ -397,6 +449,15 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
               <i className="grid h-3.5 min-w-3.5 place-items-center rounded-[3px] border border-muted bg-raise px-0.5 text-[9px] not-italic leading-none text-ink">4</i>
               waiting at a site
             </span>
+            {(['radar', 'weather'] as const).map(
+              (x) =>
+                alerts.some((a) => a.kind === x && (a.area || a.sites.length > 0)) && (
+                  <span key={x} className="flex items-center gap-1">
+                    <AlertMark kind={x} />
+                    {x === 'radar' ? 'delay flagged by the radar' : 'weather warning'}
+                  </span>
+                ),
+            )}
             <span>Dots: estimated from milestones, or a GPS ping on road legs</span>
           </div>
         </div>
@@ -406,8 +467,11 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
             <Card x={picked} onBack={() => setPick(null)} />
           ) : site?.length === 1 ? (
             <LiveSite id={site[0]} ships={shown} onBack={() => setSite(null)} row={row} />
+          ) : alerted ? (
+            <AlertPanel a={alerted} due={heading(alerted)} onBack={() => setAlert(null)} row={row} />
           ) : (
             <>
+              {!site && <AlertList alerts={alerts} idle={idle} ready={!!k.radar} countOf={(a) => heading(a).length} onPick={openAlert} />}
               <div className="flex items-start gap-2 border-b border-line px-4 py-2.5">
                 <div className="min-w-0 flex-1">
                   <h2 className="text-[15px] font-semibold leading-snug">{site ? `Waiting at ${site.length} sites close together` : 'What needs attention first'}</h2>

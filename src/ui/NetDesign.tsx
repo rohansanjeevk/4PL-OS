@@ -3,7 +3,7 @@
 // changes nothing in the live network. Cost is internal.
 import { useProductMaster } from './usePacks';
 import { densityOf } from '@/kernel/product';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { buildProblem, FIXED_INR, search, type Layout } from '@/kernel/netdesign';
@@ -24,7 +24,7 @@ export function NetDesign() {
   const [allow, setAllow] = useState<number | null>(0.05);
   const master = useProductMaster();
   const ships = useMemo(() => (k.archived.size ? [...k.archived.values(), ...k.shipments.values()] : [...k.shipments.values()]), [k.archived, k.shipments]);
-  const built = useMemo(
+  const live = useMemo(
     () =>
       buildProblem(ships, Date.now(), {
         windowD,
@@ -34,23 +34,36 @@ export function NetDesign() {
       }),
     [ships, windowD, minOnTime, allow, master],
   );
-  const res = useMemo(() => search(built.problem, 3), [built]);
-  const [pick, setPick] = useState(0);
-  // the exact optimum (#313), solved with HiGHS in a background worker when asked for
-  const [exact, setExact] = useState<NetworkOptimum | null>(null);
-  const [solving, setSolving] = useState(false);
+  // The exact optimum (#313), solved with HiGHS in a background worker when asked for. A proof is about one problem, and
+  // `live` is rebuilt at every shipment event, so the problem is held from the click until a setting changes: the
+  // proof stays on screen, and the figures beside it are the ones it was proven for (#879).
+  const settings = `${k.workspace}|${windowD}|${minOnTime}|${allow}`;
+  const [held, setHeld] = useState<{ settings: string; built: typeof live; at: number; exact: NetworkOptimum | null } | null>(null);
   const [solveErr, setSolveErr] = useState<string | null>(null);
   useEffect(() => {
-    setExact(null);
+    setHeld(null);
     setSolveErr(null);
-  }, [built]);
+  }, [settings]);
+  const hold = held?.settings === settings ? held : null;
+  const built = hold?.built ?? live;
+  const exact = hold?.exact ?? null;
+  const solving = !!hold && !hold.exact;
+  const res = useMemo(() => search(built.problem, 3), [built]);
+  const [pick, setPick] = useState(0);
+  const current = useRef<typeof live | null>(null);
+  current.current = hold?.built ?? null;
   const prove = () => {
-    setSolving(true);
+    const best = (built === live ? res : search(live.problem, 3)).best[0]?.costInr ?? null;
     setSolveErr(null);
-    runTask('optimiseNetwork', built.problem, res.best[0]?.costInr ?? null)
-      .then(setExact)
-      .catch((e) => setSolveErr(`The solver could not run here (${(e as Error).message}); the search's options stand.`))
-      .finally(() => setSolving(false));
+    setHeld({ settings, built: live, at: Date.now(), exact: null });
+    // an answer for a problem no longer held (a setting changed meanwhile) is dropped
+    runTask('optimiseNetwork', live.problem, best)
+      .then((r) => setHeld((h) => (h?.built === live ? { ...h, exact: r } : h)))
+      .catch((e) => {
+        if (current.current !== live) return;
+        setHeld(null);
+        setSolveErr(`The solver could not run here (${(e as Error).message}); the search's options stand.`);
+      });
   };
   const p = built.problem;
   const dc = OTHER_DEFINITIONS.designCost;
@@ -138,7 +151,9 @@ export function NetDesign() {
                       ? `The cheapest layout is ${inr(exact.exact.layout!.costInr)} a year: the search's best was ${(exact.gap * 100).toFixed(1)}% above it.`
                       : `Proven: the search's best is the cheapest layout there is (${inr(exact.exact.layout!.costInr)} a year).`
                     : (exact.exact.note ?? 'The solver stopped without an answer.')}{' '}
-                <span className="text-muted">Solved in {exact.exact.seconds.toFixed(1)} s.</span>
+                <span className="text-muted">
+                  Solved in {exact.exact.seconds.toFixed(1)} s. Shipments as of {new Date(hold!.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}; prove again to use newer ones.
+                </span>
               </p>
               {exact.relaxations.length > 0 && exact.exact.layout && (
                 <table className="tnum" aria-label="What each limit costs">
