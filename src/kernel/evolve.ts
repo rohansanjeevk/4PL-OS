@@ -353,6 +353,12 @@ export function chooseFinal<T extends { deliveredAt: number }>(items: T[], kind:
   return { after: pick[0].deliveredAt, until: pick[pick.length - 1].deliveredAt, n: pick.length };
 }
 
+/** the final window a round on this bench uses: the open set, or the one the next round will reserve. Whatever looks at a
+ *  bench before that round must cut it the same way, or it sees deliveries that are held out later (#841). */
+export function nextFinal<T extends { deliveredAt: number }>(st: Pick<EvolveState, 'finalSets'>, kind: 'eta' | 'rule', bench: string, items: T[]): Pick<FinalSet, 'after' | 'until' | 'n'> | null {
+  return openFinal(st, kind, bench) ?? chooseFinal(items, kind, lastFinalUntil(st, kind, bench));
+}
+
 /** split a bench into the final set (if one is open) and everything else, which goes on to train / held-out */
 export function partition<T extends { deliveredAt: number }>(items: T[], fs?: Pick<FinalSet, 'after' | 'until'> | null): { pool: T[]; final: T[] } {
   if (!fs) return { pool: items, final: [] };

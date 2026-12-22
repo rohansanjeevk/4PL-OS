@@ -2,7 +2,7 @@
 // reaches the prompt without loosening the test.
 import { ok, done } from './_ok';
 import { aimText, AIM_WORDS_MAX, etaSpots, inSpot, ruleSpots, SPOT_MIN, stageOf } from '../../src/kernel/evoweak';
-import { evolvePrompt, SEED, SEED_STRATEGY, type EtaItem, type RuleItem } from '../../src/kernel/evolve';
+import { benchKey, evolvePrompt, nextFinal, partition, projectEvolve, SEED, split, SEED_STRATEGY, HARNESS, type EtaItem, type RuleItem } from '../../src/kernel/evolve';
 import type { Features } from '../../src/kernel/features';
 
 const f = (mode: string, lane: string, carriers: string[], fractionDone = 0.5) => ({ mode, lane, carriers, fractionDone }) as Features;
@@ -40,6 +40,17 @@ const fired = rs.map((r, i) => (i < 10 ? null : i < 20 ? 0 : i < 30 ? 0 : i < 40
 const rsp = ruleSpots(rs, fired);
 ok('missed late shipments and false alarms are added', rsp[0].lost === 20 && rsp[0].each === 0.5 && rsp[0].share === 1);
 ok('no stage is claimed for a rule asked several times a journey', !rsp.some((s) => s.by === 'stage'));
+
+// ---------- the panel looks at a bench before any round has reserved its final set ----------
+const world = { source: 'world', label: 'W' } as const;
+const bench = Array.from({ length: 1000 }, (_, i) => ({ sid: `d${i}`, deliveredAt: i + 1 }));
+const cut = (st: Parameters<typeof nextFinal>[0]) => { const p = partition(bench, nextFinal(st, 'eta', benchKey(world), bench)); return { final: p.final, ...split(p.pool) }; };
+const early = cut(projectEvolve([]));
+const w = nextFinal(projectEvolve([]), 'eta', benchKey(world), bench)!;
+const reserved = projectEvolve([{ id: 'x', type: 'FINAL_SET_CHOSEN', key: 'k', kind: 'eta', bench: benchKey(world), ...w, harness: HARNESS, recordedAt: 1, occurredAt: 1, aggregateId: 'evolve', shipmentId: '_evolve', source: 'manual', actor: 'me' } as never]);
+const round = cut(reserved);
+const hidden = new Set([...round.test, ...round.final].map((d) => d.sid));
+ok('what it learns from is never held out or final in the round that follows', reserved.finalSets.size === 1 && round.final.length === w.n && early.train.length > 0 && !early.train.some((d) => hidden.has(d.sid)));
 
 // ---------- the aim in the prompt ----------
 ok('no aim, no text', aimText(undefined, 'eta') === '' && aimText({ words: '   ' }, 'eta') === '');

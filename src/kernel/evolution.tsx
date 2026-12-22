@@ -26,6 +26,7 @@ import {
   finalKey,
   lastFinalUntil,
   openFinal,
+  nextFinal,
   partition,
   passes,
   rewriterAttempts,
@@ -369,10 +370,9 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
   const evoRef = useRef(evo);
   evoRef.current = evo;
   const parts = (kind: 'eta' | 'rule', ds: Dataset, fs?: FinalSet | null) => {
-    const set = fs === undefined ? openFinal(evoRef.current, kind, benchKey(ds)) : fs;
     const items = (kind === 'eta' ? ds.eta : ds.rule) as { deliveredAt: number }[];
-    const { pool, final } = partition(items, set);
-    return { set, final, ...split(pool, kind === 'eta' ? TEST_CAP.eta : TEST_CAP.rule) };
+    const { pool, final } = partition(items, fs === undefined ? nextFinal(evoRef.current, kind, benchKey(ds), items) : fs);
+    return { final, ...split(pool, kind === 'eta' ? TEST_CAP.eta : TEST_CAP.rule) };
   };
   /** the open final set for this bench, or a new one from deliveries newer than any earlier final set */
   const ensureFinal = async (kind: 'eta' | 'rule', ds: Dataset): Promise<FinalSet | null> => {
