@@ -124,7 +124,7 @@ function LogExport({ all }: { all: () => ShipmentState[] }) {
         One file with every shipment’s chained history and its seals, and a digest of the whole file. The auditor checks it with a short script that uses none of this app’s code.
         {practice ? ' This workspace holds practice data, and the file name says so.' : ''}
       </p>
-      <Btn
+      <Btn busy={!!busy}
         className="mt-1.5"
         kind="line"
         disabled={busy || !k.isAdmin}

@@ -83,7 +83,7 @@ export function TripTimeline({ plan, onOpen }: { plan: TripPlan; onOpen: (trip: 
               // a place's name goes after its number where it fits, before it where it does not, else only on pointing
               let taken = 0;
               const labels = t.stops.map((s, j) => {
-                const text = `${name(s.destination)}${s.late ? ', late' : ''}`;
+                const text = `${name(s.destination).replace(/ \(practice\)$/, '')}${s.late ? ', late' : ''}`;
                 const wide = text.length * 6.4 + 8;
                 const right = bx[j] + BADGE / 2 + 4;
                 const left = bx[j] - BADGE / 2 - 4;

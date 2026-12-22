@@ -5,7 +5,9 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, LOC } from '@/kernel/ref';
-import { lanesFor } from '@/kernel/lanes';
+import { laneById, lanesFor } from '@/kernel/lanes';
+import { PRACTICE_PLANTS, practiceShipperPlanning } from '@/kernel/practiceshipper';
+import { practiceTrips } from '@/kernel/practicetrips';
 import { runTask } from '@/kernel/workers';
 import { DEFAULT_TRIP_SETTINGS, type Trip, type TripPlan } from '@/kernel/trips';
 import type { OrderState } from '@/kernel/orders';
@@ -182,6 +184,32 @@ export function TripsView() {
     card?.focus({ preventScroll: true });
     card?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   };
+  // a day of made-up orders with several drops, for practice (#1153): nothing is added until it is asked for
+  const practise = async () => {
+    const t = Date.now();
+    const shipper = practiceShipperPlanning({ canSimulate: k.canSimulate, kind: k.teamKind });
+    const p = practiceTrips(k.canSimulate, t, shipper ? PRACTICE_PLANTS[0].id : 'AUR', shipper ? `PO-${shipper.refPrefix}` : undefined);
+    if (!p) return;
+    setBusy(true);
+    setErr('');
+    try {
+      const locations = p.locations.filter((l) => !LOC[l.id]);
+      const lanes = p.lanes.filter((l) => !laneById(l.id));
+      if (locations.length || lanes.length) await k.importReference({ locations, lanes }, 'Practice stores and lanes (made up)');
+      if (!road.windows.some((w) => w.id === p.noEntry.id)) await k.record({ type: 'NO_ENTRY_SET', window: p.noEntry }, 'roadtime', `ne:${p.noEntry.id}:${t}`);
+      const fresh = p.orders.filter((o) => !k.orders.has(o.id));
+      if (fresh.length) await k.createOrders(fresh, 'sim');
+      setSite(p.site);
+      setClient(p.orders[0].clientId);
+      setDate(dateValue(p.day));
+      setPlan(null);
+    } catch (e) {
+      setErr(String((e as Error)?.message ?? e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const canPractise = k.canWrite && k.can('REF_LOCATION_SET') && k.can('REF_LANE_SET') && k.can('NO_ENTRY_SET');
   const run = async () => {
     setBusy(true);
     setErr('');
@@ -220,7 +248,13 @@ export function TripsView() {
             {k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: these orders are simulated.</div>}
           </>
         }
-      />
+      >
+        {k.canSimulate && (
+          <Btn kind="line" disabled={busy || !canPractise} title={canPractise ? 'Nine made-up orders from Pune for eight practice stores tomorrow, with made-up no-entry hours in Mumbai' : 'Practice stores and lanes need admin access'} onClick={() => void practise()}>
+            Add a practice delivery day
+          </Btn>
+        )}
+      </PageHead>
       <div className="px-5 pb-6 pt-1">
       {!sites.length ? (
         <p className="mt-3 text-muted">No open orders can go by road from their site. Orders on a lane with only road legs show here.</p>
@@ -258,7 +292,7 @@ export function TripsView() {
             Minutes a stop
             <input className={cx(input, 'tnum mt-0.5 block w-16')} inputMode="numeric" value={service} onChange={(e) => setService(e.target.value)} />
           </label>
-          <Btn kind="solid" disabled={!picked.length || busy} onClick={run}>
+          <Btn busy={!!busy} kind="solid" disabled={!picked.length || busy} onClick={run}>
             {busy ? 'Planning…' : `Plan trips for ${picked.length} order${picked.length === 1 ? '' : 's'}`}
           </Btn>
           <span className="self-center text-[12px] text-muted">Orders ready by the end of the day, times in India.</span>

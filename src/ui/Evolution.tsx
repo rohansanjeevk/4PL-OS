@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useEvolution, type ViewSpec } from '@/kernel/evolution';
 import { lift, BASE_MARGIN, MAX_FINAL_CHECKS, type ModuleDef, type ModuleKind, gated, type GatedKind, provenReal, type ModuleState } from '@/kernel/evolve';
-import { Btn, cx, Intro, PageHead, rowOpen } from './bits';
+import { Btn, cx, Intro, PageHead, rowOpen, Waiting } from './bits';
 import { EvoImpact } from './EvoImpact';
 import { EvoShadow, LiveChecks } from './EvoShadow';
 import { EvoOverview } from './EvoOverview';
@@ -151,7 +151,7 @@ function Versions({ sel, setSel, jump }: { sel: string | null; setSel: (id: stri
                   <span>{s}</span>
                 </li>
               ))}
-              {busy && <li className="animate-pulse text-ai">Working…</li>}
+              {busy && <li><Waiting inline tone="ai">Working…</Waiting></li>}
             </ol>
           ) : (
             <ul className="space-y-1 text-[12.5px] text-muted">
@@ -300,7 +300,7 @@ function TrainingData() {
               ))}
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Btn
+              <Btn busy={!!ev.building}
                 kind="solid"
                 disabled={ev.building}
                 onClick={() => {
@@ -697,7 +697,7 @@ export function GeneratedViews() {
           }}
         >
           <input className="h-8 min-w-0 flex-1 rounded-[4px] border border-line bg-raise px-2.5 text-[13px]" aria-label="Question for a new view" placeholder="e.g. Which lanes had the most late deliveries this month?" value={q} onChange={(e) => setQ(e.target.value)} maxLength={400} />
-          <Btn kind="ai" type="submit" disabled={busy || !q.trim()}>
+          <Btn busy={!!busy} kind="ai" type="submit" disabled={busy || !q.trim()}>
             {busy ? 'Writing code…' : 'Build view'}
           </Btn>
         </form>
@@ -760,7 +760,7 @@ function PinnedView({ m }: { m: ModuleState }) {
           Unpin
         </button>
       </div>
-      {err ? <div className="text-[12.5px] text-red">{err}</div> : spec ? <ViewRender spec={spec} /> : <div className="text-muted">Running…</div>}
+      {err ? <div className="text-[12.5px] text-red">{err}</div> : spec ? <ViewRender spec={spec} /> : <Waiting>Running…</Waiting>}
     </div>
   );
 }

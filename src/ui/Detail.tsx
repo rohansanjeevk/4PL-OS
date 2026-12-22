@@ -18,7 +18,7 @@ import { useArrival } from './useArrival';
 import { deriveExceptions } from '@/kernel/rules';
 import { CLIENT, LOC, MILESTONE_LABEL, PARTY, STD_CODE, MODE_LABEL } from '@/kernel/ref';
 import type { DisruptionKind, KernelEvent, ShipmentState } from '@/kernel/types';
-import { Btn, cx, ModeIcon, Sev, SlaClock, Status } from './bits';
+import { Btn, cx, ModeIcon, Sev, SlaClock, Status, Waiting } from './bits';
 import { REF_NAMES } from '@/kernel/work';
 import { abs, absAt, dur, rel, signedH } from './format';
 import { ExcActions } from './ExcActions';
@@ -185,7 +185,7 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
           </section>
         )}
         <ShipmentInstructions s={s} canWrite={asOf == null && k.canWrite} asOf={asOf} />
-        {tab === 'timeline' ? <Timeline s={s} now={asOf ?? k.now} canRecord={asOf == null && k.canWrite} /> : tab === 'documents' ? <Documents s={live} canWrite={asOf == null && k.canWrite} /> : tab === 'pieces' ? <Suspense fallback={<p className="text-[12.5px] text-muted">Loading…</p>}><Pieces s={live} canWrite={asOf == null && k.canWrite} /></Suspense> : (<>{asOf == null && <VerifyHistory s={live} />}<EventLog events={s.events} /></>)}
+        {tab === 'timeline' ? <Timeline s={s} now={asOf ?? k.now} canRecord={asOf == null && k.canWrite} /> : tab === 'documents' ? <Documents s={live} canWrite={asOf == null && k.canWrite} /> : tab === 'pieces' ? <Suspense fallback={<Waiting className="text-[12.5px]">Loading…</Waiting>}><Pieces s={live} canWrite={asOf == null && k.canWrite} /></Suspense> : (<>{asOf == null && <VerifyHistory s={live} />}<EventLog events={s.events} /></>)}
         {asOf == null && <PromiseDates s={s} />}
         {asOf == null && k.trackingLinks && k.workspace === 'live' && k.canWrite && !s.plan.sim && (
           <section className="border-t border-line px-4 py-3">

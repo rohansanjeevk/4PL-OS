@@ -243,7 +243,7 @@ export function DriverPod({ s, live }: { s: ShipmentState; live: boolean }) {
               <input aria-label="Hours the link lasts" type="number" min={LINK_HOURS.min} max={LINK_HOURS.max} className={cx(input, 'w-[72px]')} value={hours} onChange={(e) => setHours(e.target.value)} />
               <span className="text-muted">hours</span>
             </label>
-            <Btn kind="solid" onClick={() => void make()} disabled={busy}>
+            <Btn busy={!!busy} kind="solid" onClick={() => void make()} disabled={busy}>
               {busy ? 'Making…' : stage === 'pickup' ? 'Pickup link for the driver' : 'Delivery link for the driver'}
             </Btn>
           </div>

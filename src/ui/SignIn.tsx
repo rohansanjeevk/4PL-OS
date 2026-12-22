@@ -6,7 +6,7 @@ import type { Backend } from '@/kernel/store';
 import { browserCache, clearDocCache, clientMemberships, memberships, signUpLink, startShipperTeam, supabaseBackend, teamKind, supabaseClient, supabaseConfig, type ClientMembership, type Membership } from '@/kernel/providers/supabase';
 import { setSampleProvider } from '@/kernel/ai';
 import { claudeProxy } from '@/kernel/providers/claude-proxy';
-import { Btn } from './bits';
+import { Btn, Waiting } from './bits';
 import { ClientPortal, Loading } from './screens';
 
 type State =
@@ -101,7 +101,7 @@ export function SignInGate({ children }: { children: (backend?: Backend) => Reac
     <div className="flex min-h-screen items-center justify-center bg-bg p-6 text-ink">
       <div className="w-[min(420px,100%)] rounded-[6px] border border-line bg-raise p-5">
         <div className="mb-1 text-[15px] font-semibold">4PL OS</div>
-        {state.s === 'checking' && <p className="text-[13px] text-muted">Checking your sign-in…</p>}
+        {state.s === 'checking' && <Waiting className="text-[13px]">Checking your sign-in…</Waiting>}
         {state.s === 'signed-out' && <SignedOut sb={sb} />}
         {state.s === 'no-team' && (
           <>
@@ -162,7 +162,7 @@ function EmailLink({ sb }: { sb: SupabaseClient }) {
         className="mb-3 h-8 w-full rounded-[4px] border border-line bg-bg px-2 text-[13px]"
       />
       {err && <p className="mb-3 text-[12.5px] text-red">{err}</p>}
-      <Btn kind="solid" type="submit" disabled={busy || !email.trim()}>
+      <Btn busy={!!busy} kind="solid" type="submit" disabled={busy || !email.trim()}>
         {busy ? 'Sending…' : 'Email me a sign-in link'}
       </Btn>
     </form>

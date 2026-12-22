@@ -9,7 +9,7 @@ rates, duty tables and emission intensities all come from a seeded simulator or 
 on screen. Carrier names are real company names used as labels; nothing here describes their actual
 performance.
 
-**Current version: the published artifact `1797964538-cc65` (23 December 2026).** Numbered releases stopped at 0.78.0; since then each published artifact version is recorded in [`docs/STATUS.md`](docs/STATUS.md), and every change is in [`docs/CHANGELOG.md`](docs/CHANGELOG.md);
+**Current version: the published artifact `1797966293-6e76` (23 December 2026).** Numbered releases stopped at 0.78.0; since then each published artifact version is recorded in [`docs/STATUS.md`](docs/STATUS.md), and every change is in [`docs/CHANGELOG.md`](docs/CHANGELOG.md);
 what is being worked on now is in [`docs/STATUS.md`](docs/STATUS.md) and the open issues.
 
 ## Two ways it runs
@@ -104,6 +104,7 @@ otherwise.
 | Lanes | Network → Master data → Lanes: the routes the team runs, leg by leg with planned transit hours, checked before they are saved (known places, legs that join up, hours above zero). Orders, quotes and clients' quote requests use them. The sandbox keeps the sample lanes; the live workspace starts with none |
 | Orders, loads and tendering | Orders grouped into loads, tendered to carriers ranked on cost, on-time record, acceptance and carbon |
 | Carriers and trucks at a glance | Carriers' offers on one chart, in Analytics → Tenders and on each leg in Orders → Loads: price, on-time record with its range, transit and estimated emissions, with a line on each measure to drag, which rules carriers out of view and changes no ranking, share or award. In Orders → Trips, every planned truck on one clock: driving, rests, stops, waits and the hours the city ahead is closed to it, opening each trip on its map |
+| Practice delivery day | Sandbox only: Orders → Trips adds a made-up day of orders for practice stores, planned as trips with several stops, one waiting for made-up no-entry hours. The sample supplier map (Network → Supplier risk) comes with simulated stock, so the risk cascade shows which sites run out |
 | Parcel carriers | Orders → Parcels: courier services from a rate sheet an admin publishes (zones by pincode, weight slabs, volumetric divisor, fuel and COD charges, promised days); an order or a small shipment priced across every service on chargeable weight, with promised days and each service's on-time record and its range; a person chooses and says why. 4 × 6 inch labels with a QR code and a field for the carrier's tracking number, entered by a person, never made up; a daily manifest per carrier. Parcel invoices checked against the sheet, with wrong zones, heavier billed weights and prices above the slab listed as recovery findings. Booking in carriers' own systems is not built yet |
 | Consolidation finder | Orders that could travel together, and what that saves |
 | Shared loads across clients | Orders → Shared loads: part-loads of different clients on the same route and week offered as one load, on a lane that serves them all, with each client's share (by weight, volume or pallet space, an admin's choice), its saving and CO2e, and each order's wait. Goods that cannot travel together (temperature, dangerous goods, a handling instruction) are refused with the reason, a client can opt out in its contract, and a person approves the pool. A client is shown only its own share and saving, never the other client |
@@ -186,6 +187,7 @@ otherwise.
 | Area | What it does |
 |---|---|
 | Dashboard and metrics catalogue | On-time rate, transit, exceptions and cost, each defined once and shown with its range |
+| Every shipment behind a figure | On the dashboard and in Explore: each delivered shipment as a dot, the measure by day as a calendar, and small charts by lane or carrier with their ranges. Pick a day, a lane or a stretch of dots in one and the others follow; open the shipments picked. Keyboard and tables included (#1077) |
 | Explain a change, explore, process map | Where a change came from; any measure by any dimension; the paths shipments actually took |
 | What explains it | Which of carrier, lane, ports, pick-up weekday, mode, order size and booking lead time explain on-time, transit or cost once the others are held fixed, each effect with its range, and a plain summary ("late more because of the port than the carrier") |
 | Quality and improvement | Analytics → Quality improvement: record a non-conformance and its reference, causes, corrective and preventive actions, a PDCA project and an evidence-based effectiveness check with rates and ranges. Practice cases are simulated; the Academy and process map explain the workflow (#724) |
