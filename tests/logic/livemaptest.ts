@@ -3,6 +3,9 @@
 // counts, lanes and site markers add up.
 import { ok, done } from './_ok';
 import { PING_FRESH_H, alongPath, boundsOf, byAttention, groupSites, journeyLines, linesGeoJSON, liveCounts, liveLanes, liveShip, liveShips, matches, shipsGeoJSON, siteCounts, siteLoad, DUE_H } from '../../src/kernel/livemap';
+import { LOC } from '../../src/kernel/ref';
+import { alertsAt, heatLanes, AHEAD_MAX_D } from '../../src/kernel/livemap';
+import type { LaneHeat } from '../../src/kernel/laneheat';
 import { alertBounds, alertsGeoJSON, areaRing, liveAlerts } from '../../src/kernel/livemap';
 import { distKm, practiceWarning, weatherView, type WarningEntry } from '../../src/kernel/weather';
 import type { Incident } from '../../src/kernel/radar';
@@ -116,6 +119,27 @@ ok('a place gone from the catalogue is not ringed (#452)', liveAlerts([inc({ loc
 const area = { lat: 60, lon: 20, km: 300 };
 const ring = areaRing(area);
 ok('an area is a closed ring, every point the stated distance from its centre', ring.length === 65 && ring[0].join() === ring[64].join() && ring.every(([lon, lat]) => Math.abs(distKm(area.lat, area.lon, lat, lon) - 300) < 2), String(distKm(area.lat, area.lon, ring[16][1], ring[16][0])));
-ok('a warning with an area is drawn as the area, one with places as rings', alertsGeoJSON([{ ...alerts[1], area }]).features.map((f) => f.geometry.type).join() === 'Polygon' && alertsGeoJSON([alerts[1]]).features.every((f) => f.geometry.type === 'Point'));
+ok('a warning with an area is drawn as the area, one with places as rings', alertsGeoJSON([{ ...alerts[1], area, sites: [] }]).features.map((f) => f.geometry.type).join() === 'Polygon' && alertsGeoJSON([alerts[1]]).features.every((f) => f.geometry.type === 'Point'));
+
+const wide = { ...alerts[1], area: { lat: LOC.PNQ.lat, lon: LOC.PNQ.lon, km: 50 }, sites: ['PNQ', 'INMAA'] };
+ok('a named place outside the drawn area is ringed too, one inside it is not', alertsGeoJSON([wide]).features.map((f) => f.geometry.type).join() === 'Polygon,Point');
+ok('and picking that warning shows both', alertBounds(wide)![1][0] > LOC.INMAA.lon && alertBounds(wide)![0][0] < LOC.PNQ.lon);
+ok('ahead, a warning is drawn only while it holds; the radar stays', alertsAt(alerts, rain.from + H).length === 2 && alertsAt(alerts, rain.to).map((a) => a.kind).join() === 'radar' && alertsAt(alerts, rain.from - 1).map((a) => a.kind).join() === 'radar');
+
+// ---- looking ahead, and lanes by a measure (#849) ----
+const D = 24 * H;
+const trip = ship([['PNQ', 'INNSA', 'road', -5, 5], ['INNSA', 'NLRTM', 'ocean', 30, 100]], { currentLeg: 0, position: { lat: 18.7, lon: 73.4, at: NOW - H } } as unknown as Partial<ShipmentState>);
+const then = (d: number) => liveShip(trip, NOW + d * D, none)!;
+ok('now it is on the road, by its ping', then(0).basis === 'gps');
+ok('a day ahead it is expected to wait at the port, and the ping says nothing of that', then(1).place === 'waiting' && then(1).site === 'INNSA' && then(1).basis === undefined, JSON.stringify(then(1)));
+ok('two days ahead it is expected at sea, as an estimate', then(2).place === 'moving' && then(2).mode === 'ocean' && then(2).basis === 'estimate');
+ok('a week ahead it is due', then(AHEAD_MAX_D).place === 'unconfirmed');
+const two = liveLanes([atSea, liveShip(ship([['SGSIN', 'INMAA', 'ocean', -10, 20]]), NOW, none)!]);
+const hl = heatLanes(two, [{ key: 'SGSIN>INMAA|ocean', cell: { value: 9, n: 5 }, sids: ['a', 'b', 'c'], step: 4 }] as unknown as LaneHeat[]);
+ok('the measured lane comes first with its step; one with no history has none', hl.length === 2 && hl[0].key === 'SGSIN>INMAA|ocean' && hl[0].step === 4 && hl[0].done === 3 && hl[1].step === null && hl[1].done === 0, JSON.stringify(hl.map((l) => [l.key, l.step])));
+const ties = [{ key: 'SGSIN>INMAA|ocean', cell: { value: 24, n: 5 }, sids: ['a', 'b', 'c'], step: 4 }, { key: 'INNSA>NLRTM|ocean', cell: { value: 28, n: 5 }, sids: ['a', 'b', 'c'], step: 4 }] as unknown as LaneHeat[];
+ok('within a colour the worse value comes first, whichever way the measure is better', heatLanes(two, ties)[0].cell!.value === 28 && heatLanes(two, ties, false)[0].cell!.value === 24);
+ok('the opposite direction is another lane', heatLanes(liveLanes([atSea]), [{ key: 'NLRTM>INNSA|ocean', cell: { value: 1, n: 5 }, sids: ['a'], step: 2 }] as unknown as LaneHeat[])[0].step === null);
+ok('a lane drawn without a measure carries step -1, never the best colour', linesGeoJSON(hl).features.map((f) => f.properties.step).join() === '4,-1');
 
 done();
