@@ -61,7 +61,10 @@ test('a carrier file and an email reach the inbox, and an unknown layout is taug
   const post = main.getByRole('button', { name: /^Post [1-9]\d* events?$/ });
   await expect(post).toBeEnabled();
   await post.click();
-  await expect(main.getByText(/^\d+ events posted to the log\.$/)).toBeVisible({ timeout: 30_000 });
+  // once posted, the item leaves the queue for the posted list
+  await main.getByRole('button', { name: 'Posted & rejected' }).click();
+  await expect(main.getByRole('button', { name: /[1-9]\d* posted/ }).first()).toBeVisible({ timeout: 30_000 });
+  await main.getByRole('button', { name: 'To review', exact: true }).click();
 
   // a pasted carrier email, with a planted instruction
   await main.getByRole('button', { name: 'Read email', exact: true }).click();
