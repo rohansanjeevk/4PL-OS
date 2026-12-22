@@ -97,6 +97,7 @@ import { SUPPLIER_EVENT_FAMILY } from './suppliers';
 import { LESSON_EVENT_FAMILY } from './academy';
 import { KNOW_HOW_EVENT_FAMILY } from './knowhow';
 import { TOUR_ROLE_EVENT_FAMILY } from './tourroles';
+import { PATH_EVENT_FAMILY } from './paths';
 import { RECOVERY_EVENT_FAMILY } from './recovery';
 import { CLIENT_AI_EVENT_FAMILY } from './aipolicy';
 import { RATE_REQUEST_EVENT_FAMILY } from './raterequest';
@@ -105,6 +106,7 @@ import { CONNECTOR_EVENT_FAMILY } from './connectors';
 import { SPOT_EVENT_FAMILY } from './spot';
 import { BRAND_RETURN_EVENT_FAMILY } from './brandreturns';
 import { CBAM_EVENT_FAMILY } from './cbam';
+import { WEATHER_FEED_EVENT_FAMILY } from './openmeteo';
 import { DEMAND_EVENT_FAMILY } from './demand';
 import { DAMAGE_EVENT_FAMILY } from './damage';
 import { INSURANCE_EVENT_FAMILY } from './insurance';
@@ -188,6 +190,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...WEBHOOK_EVENT_FAMILY,
   ...ALLOCATION_EVENT_FAMILY,
   ...EMISSIONS_TARGET_EVENT_FAMILY,
+  ...WEATHER_FEED_EVENT_FAMILY,
   ...DAMAGE_EVENT_FAMILY,
   ...PORTAL_QUESTION_EVENT_FAMILY,
   ...EMISSION_FACTOR_EVENT_FAMILY,
@@ -231,6 +234,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...LESSON_EVENT_FAMILY,
   ...KNOW_HOW_EVENT_FAMILY,
   ...TOUR_ROLE_EVENT_FAMILY,
+  ...PATH_EVENT_FAMILY,
   ...RECOVERY_EVENT_FAMILY,
   ...CLIENT_AI_EVENT_FAMILY,
   ...RATE_REQUEST_EVENT_FAMILY,
