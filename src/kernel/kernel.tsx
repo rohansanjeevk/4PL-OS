@@ -747,7 +747,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   }, [events, coarseSlot, telemetry, customRef]);
 
   // ---- evolved modules run live: sandboxed, off the main thread ----
-  const evo = useProjection(vk(['FINAL_CHECKED','FINAL_SET_CHOSEN','MODULE_EVALUATED','MODULE_PROMOTED','MODULE_PROPOSED','MODULE_REJECTED','MODULE_ROLLED_BACK','STRATEGY_ADOPTED','STRATEGY_PROPOSED','WATCH_CLOSED']), () => projectEvolve(events));
+  const evo = useProjection(vk(['FINAL_CHECKED','FINAL_SET_CHOSEN','LIVE_CHECKED','SHADOW_PREDICTED','MODULE_EVALUATED','MODULE_PROMOTED','MODULE_PROPOSED','MODULE_REJECTED','MODULE_ROLLED_BACK','STRATEGY_ADOPTED','STRATEGY_PROPOSED','WATCH_CLOSED']), () => projectEvolve(events));
   const [evoOut, setEvoOut] = useState<{ etaId?: string; eta: Map<string, number>; ruleId?: string; rules: { shipmentId: string; rule: string; hit: RuleHit }[]; rt: KernelApi['evoRuntime'] }>({ eta: new Map(), rules: [], rt: { etaN: 0, ruleN: 0 } });
   const etaMod = evo.active.eta && evo.active.eta.id !== SEED.eta.id ? evo.active.eta : undefined;
   const ruleMod = evo.active.rule && evo.active.rule.id !== SEED.rule.id ? evo.active.rule : undefined;

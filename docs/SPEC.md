@@ -423,7 +423,7 @@ The OS now writes, tests, ships, watches and rolls back its own code. This is a 
 
 - **Live effect.** A promoted ETA module overrides predicted ETA and drift on every live shipment, so it feeds the ETA-drift exceptions too. The shipped estimate is kept as `builtinEta`. A promoted rule raises `EVOLVED` exceptions with normal SLA clocks.
 
-- **Events.** MODULE_PROPOSED, MODULE_EVALUATED, MODULE_PROMOTED, MODULE_REJECTED, MODULE_ROLLED_BACK, WATCH_CLOSED, STRATEGY_PROPOSED and STRATEGY_ADOPTED. All are append-only, so the full lineage of every line of self-written code can be audited.
+- **Events.** MODULE_PROPOSED, MODULE_EVALUATED, MODULE_PROMOTED, MODULE_REJECTED, MODULE_ROLLED_BACK, WATCH_CLOSED, STRATEGY_PROPOSED, STRATEGY_ADOPTED, SHADOW_PREDICTED (arrivals a waiting version predicted, before the outcome) and LIVE_CHECKED (each later look at the live version). All are append-only, so the full lineage of every line of self-written code can be audited.
 
 - **Cut-off for sale.** Turn off autonomous mode, freeze the current live modules as the shipped versions, and remove or hide the Evolution route. Alternatively, keep it as a premium "adaptive" tier with human approval only.
 

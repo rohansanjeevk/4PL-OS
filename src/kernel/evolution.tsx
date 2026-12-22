@@ -46,6 +46,7 @@ import { searchEta, searchRule } from './evosearch';
 import { aimText, AIM_WORDS_MAX, etaSpots, inSpot, ruleSpots, type Aim, type Spot } from './evoweak';
 import { features, HistCache, NetIndex } from './features';
 import { etaImpact, warnImpact, etaGroups, warnGroups, type EtaImpact, type WarnImpact, type Group } from './evoimpact';
+import { driftItems, driftVerdict, shadowing, shadowKey, toAsk, SHADOW_BATCH, type ShadowRow } from './evoshadow';
 import { mappedCandidate } from './intake';
 import { PARTY, CLIENT, LOC } from './ref';
 import { toInr } from './orders';
@@ -774,6 +775,77 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
     })().catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveBench, evo.active.eta?.id, evo.active.rule?.id]);
+  // after the first live check the looks go on, on the latest deliveries, for as long as the version is live (#843)
+  useEffect(() => {
+    if (!liveBench || !k.canWrite) return;
+    (async () => {
+      for (const kind of ['eta', 'rule'] as const) {
+        const m = evo.active[kind];
+        if (!m?.promotedAt || !m.watch || m.author === 'system') continue;
+        const parent = (m.parentId && evo.modules.get(m.parentId)) || (SEED[kind] as ModuleState);
+        const last = m.checks?.at(-1)?.until;
+        let l: number, confWorse: number, items: { deliveredAt: number }[];
+        if (kind === 'eta') {
+          const it = driftItems(liveBench.eta, m.promotedAt, last);
+          if (!it) continue;
+          items = it;
+          const [a, b] = await Promise.all([scoreEta(m.code, it), scoreEta(parent.code, it)]);
+          if (!a.metrics || !b.metrics) continue;
+          l = lift(a.metrics, b.metrics);
+          confWorse = pairedConfidence(a.errs, b.errs, true); // how sure that the parent is the better one
+        } else {
+          const it = driftItems(liveBench.rule, m.promotedAt, last);
+          if (!it) continue;
+          items = it;
+          const [a, b] = await Promise.all([scoreRule(m.code, it), scoreRule(parent.code, it)]);
+          if (!a.metrics || !b.metrics) continue;
+          l = lift(a.metrics, b.metrics);
+          confWorse = f1Confidence(a.fired, b.fired, it.map((t) => t.late));
+        }
+        const verdict = driftVerdict(l, confWorse);
+        const until = items[items.length - 1].deliveredAt;
+        const key = `${m.id}:live:${m.promotedAt}:${until}`;
+        await write({ type: 'LIVE_CHECKED', moduleId: m.id, lift: +l.toFixed(4), confWorse: +confWorse.toFixed(4), n: items.length, until, verdict }, key);
+        if (verdict === 'worse') await write({ type: 'MODULE_ROLLED_BACK', moduleId: m.id, kind, reason: `Live check: ${(-l * 100).toFixed(1)}% worse than its parent on the latest ${items.length} deliveries, ${Math.floor(confWorse * 100)}% sure`, auto: true, realizedLift: l }, `${key}:rollback`);
+      }
+    })().catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveBench, evo.active.eta?.id, evo.active.rule?.id, evo.active.eta?.watch, evo.active.rule?.watch]);
+
+  // ---------- shadow running: waiting versions predict shipments in flight, unused, before the outcome (#843) ----------
+  const shadowIds = shadowing(evo.modules.values()).map((m) => m.id).join('|');
+  const shadowBusy = useRef(false);
+  useEffect(() => {
+    if (!shadowIds || !k.canWrite || k.status !== 'ready' || shadowBusy.current) return;
+    shadowBusy.current = true;
+    (async () => {
+      const kk = kRef.current;
+      const st = evoRef.current;
+      const live = st.active.eta ?? (SEED.eta as ModuleState);
+      const t = Date.now();
+      let ctx: { hc: HistCache; net: NetIndex } | undefined;
+      for (const m of shadowing(st.modules.values())) {
+        const ships = toAsk(kk.shipments.values(), st.shadow.get(shadowKey(m.id, live.id)), t).slice(0, SHADOW_BATCH);
+        if (!ships.length) continue;
+        if (!ctx) {
+          const all = [...kk.shipments.values(), ...kk.archived.values()];
+          ctx = { hc: new HistCache(all.filter((s) => s.actualDelivery)), net: new NetIndex(all) };
+        }
+        // both are given the same facts: the built-in arrival, not one another version has already moved
+        const fs = ships.map((s) => features(s.builtinEta == null ? s : { ...s, predictedEta: s.builtinEta }, t, ctx!));
+        const [a, b] = await Promise.all([runModule<unknown>(m.code, 'predictDelayH', fs, 5000), runModule<unknown>(live.code, 'predictDelayH', fs, 5000)]);
+        if (!a.ok || !a.out || !b.ok || !b.out) continue;
+        // where a version gives no number, the built-in arrival stands, as it does live
+        const num = (o: { ok: boolean; v?: unknown }, i: number) => +(o.ok && typeof o.v === 'number' && Number.isFinite(o.v) ? Math.max(-240, Math.min(720, o.v)) : fs[i].carriedDelayH).toFixed(1);
+        const rows = ships.map((s, i): ShadowRow => [s.id, s.plannedEta, num(a.out![i], i), num(b.out![i], i)]);
+        await write({ type: 'SHADOW_PREDICTED', moduleId: m.id, liveId: live.id, rows }, `shadow:${m.id}:${live.id}:${rows[0][0]}:${rows.length}`);
+      }
+    })()
+      .catch(() => {})
+      .finally(() => (shadowBusy.current = false));
+    // every five minutes, and when a version starts to wait or another goes live
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shadowIds, evo.active.eta?.id, k.canWrite, k.status, Math.floor(k.now / 300_000)]);
   const closeWatch = async (m: ModuleState, realized: number, n: number) => {
     const verdict = realized < -0.02 ? 'rolled_back' : 'held';
     await write({ type: 'WATCH_CLOSED', moduleId: m.id, expectedLift: m.expectedLift ?? 0, realizedLift: +realized.toFixed(4), n, verdict, harness: HARNESS }, `${m.id}:watch:t${HARNESS}`);
