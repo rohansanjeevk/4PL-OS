@@ -107,9 +107,11 @@ import { SPOT_EVENT_FAMILY } from './spot';
 import { BRAND_RETURN_EVENT_FAMILY } from './brandreturns';
 import { CBAM_EVENT_FAMILY } from './cbam';
 import { OUTREACH_EVENT_FAMILY } from './outreach';
+import { PAYOUT_EVENT_FAMILY } from './payout';
 import { CLIENT_REPORT_EVENT_FAMILY } from './clientreport';
 import { WEATHER_FEED_EVENT_FAMILY } from './openmeteo';
 import { DEMAND_EVENT_FAMILY } from './demand';
+import { SUPPLY_PLAN_EVENT_FAMILY } from './supplyplan';
 import { DAMAGE_EVENT_FAMILY } from './damage';
 import { INSURANCE_EVENT_FAMILY } from './insurance';
 import { CUSTOMS_FILING_EVENT_FAMILY } from './customsfiling';
@@ -118,6 +120,7 @@ import { MASTER_DATA_EVENT_FAMILY } from './masterdata';
 import { REPLAN_EVENT_FAMILY } from './replan';
 import { COST_SERVE_EVENT_FAMILY } from './costserve';
 import { PARCEL_EVENT_FAMILY } from './parcel';
+import { RISK_EVENT_FAMILY } from './risk';
 import { CONTRACT_LIFE_EVENT_FAMILY } from './contractlife';
 
 export type { FamilyId } from './eventfamily';
@@ -135,16 +138,16 @@ export const FAMILIES: Record<FamilyId, Family> = {
   shipments: { label: 'Shipments and milestones', holds: 'Shipment plans, legs, places, references, planned, estimated and actual times, delays, watches, container returns and releases, piece counts', personal: ['Consignee and contact names where a plan or reference carries them'], commercial: false },
   pod: { label: 'Proof of delivery', holds: 'The delivery flag, and what a driver sent from a delivery link: file paths of the photo and signature with their SHA-256, the receiver’s name, capture times, the phone’s location only if the driver allowed it', personal: ['Receiver’s name and signature (file path only; the file is in the private pod bucket)', 'Driver phone location, only when shared'], commercial: false },
   exceptions: { label: 'Exceptions, notes and client updates', holds: 'Exception acknowledgements, assignments, comments and resolutions, checklist ticks, notes, escalation drafts, client updates approved or skipped', personal: ['Free text that may name people', 'User ids of assignees and authors'], commercial: false },
-  orders: { label: 'Orders, loads, tenders and trips', holds: 'Orders, loads, equipment, load tenders and replies, spot offers, bids, awards and limits, bookings, trips, dock bookings, returns, handling instructions, shared loads, carrier allocations, sales history for demand planning', personal: ['Driver phone number and vehicle number in a tender reply'], commercial: true },
+  orders: { label: 'Orders, loads, tenders and trips', holds: 'Orders, loads, equipment, load tenders and replies, spot offers, bids, awards and limits, bookings, trips, dock bookings, returns, handling instructions, shared loads, carrier allocations, sales history for demand planning, supplier commitments and their replies', personal: ['Driver phone number and vehicle number in a tender reply'], commercial: true },
   warehouse: { label: 'Stock and warehouse', holds: 'Stock counts, receipts and moves, site capacity, warehouse and yard setups, slotting, labour plans, stock cost settings, one scan per unit done at a warehouse step', personal: ['User id of the person who scanned each unit, with the scan time (a site’s pace is measured from one person’s consecutive scans)'], commercial: true },
   audit: { label: 'Carrier invoices, audit and recovery', holds: 'Rate cards, exchange rates, diesel prices, carrier invoices and their lines, approvals, disputes, recovery cases, gainshare terms and statements shared with a client, supplier GST statements', personal: ['Carrier contact names on invoices'], commercial: true },
   billing: { label: 'Client billing and payments', holds: 'Client rates, invoices and credit notes, GST settings, accounting exports, payment terms and runs, receipts, TDS, carrier tax details, the team’s printed details', personal: ['Carrier PAN (a tax identifier) and bank account details for payment runs'], commercial: true },
   claims: { label: 'Claims', holds: 'Cargo claims: opened, notice sent, filed, settled, closed', personal: ['Contact names in claim notes'], commercial: true },
   quotes: { label: 'Quotes and lane tenders', holds: 'Lane tenders, bids and awards, weekly rate requests to transporters and their answers, quotes drafted and sent, a client’s quote requests and answers', personal: ['Client user ids on portal requests'], commercial: true },
   terms: { label: 'Agreed terms and targets', holds: 'SLA thresholds, lateness costs, client contracts, recorded carrier and warehouse contracts and their obligations, on-time and measure targets, emissions targets, electric plans, emission factors, lane cost assumptions, market figures', personal: [], commercial: true },
-  reference: { label: 'Reference and partner data', holds: 'Clients, carriers, places, lanes, products, partner documents and onboarding steps, suppliers beyond the first tier, carrier scorecards, compliance clearances, the customs tariff, exemptions and duty exemption claims, CBAM goods lines and producer emissions answers, master-data governance owners and change proposals and decisions', personal: ['Partner contact names and emails in master data and documents'], commercial: false },
+  reference: { label: 'Reference and partner data', holds: 'Clients, carriers, places, lanes, products, partner documents and onboarding steps, suppliers beyond the first tier, supply sources with lead times and capacity, carrier scorecards, compliance clearances, the customs tariff, exemptions and duty exemption claims, CBAM goods lines and producer emissions answers, master-data governance owners and change proposals and decisions', personal: ['Partner contact names and emails in master data and documents'], commercial: false },
   sensors: { label: 'Cargo sensors', holds: 'Temperature, humidity and shock readings, and the limits they are judged against', personal: [], commercial: false },
-  automation: { label: 'AI, automation and planning', holds: 'Ops plans and decisions, moves ordered alone, demand forecasts, overrides and consensus plans, reviews, self-written code proposals and promotions, learned arrival models, learned disruption delays adopted or retired, scenarios, month-end forecasts, limits for acting alone', personal: [], commercial: true },
+  automation: { label: 'AI, automation and planning', holds: 'Ops plans and decisions, moves ordered alone, demand forecasts, overrides and consensus plans, supply gap options chosen, reviews, self-written code proposals and promotions, learned arrival models, learned disruption delays adopted or retired, scenarios, month-end forecasts, limits for acting alone', personal: [], commercial: true },
   radar: { label: 'Radar, news and weather', holds: 'World events the radar raised, news signals and reviews, weather warnings', personal: [], commercial: false },
   people: { label: 'People, access and privacy settings', holds: 'Team members and roles, client users, invitations, webhook pauses, the data-sharing agreement, AI switched off for a client', personal: ['User ids', 'Invitee email addresses'], commercial: false },
   workspace: { label: 'Personal workspace and learning', holds: 'Saved views, boards, saved queries, shift handovers, Academy progress, the chosen role for tours, playbooks learned from handled cases and the opt-out', personal: ['User ids', 'Names of colleagues credited on a playbook unless they opted out'], commercial: false },
@@ -245,14 +248,17 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...BRAND_RETURN_EVENT_FAMILY,
   ...CBAM_EVENT_FAMILY,
   ...OUTREACH_EVENT_FAMILY,
+  ...PAYOUT_EVENT_FAMILY,
   ...CLIENT_REPORT_EVENT_FAMILY,
   ...DEMAND_EVENT_FAMILY,
+  ...SUPPLY_PLAN_EVENT_FAMILY,
   ...INSURANCE_EVENT_FAMILY,
   ...CUSTOMS_FILING_EVENT_FAMILY,
   ...MASTER_DATA_EVENT_FAMILY,
   ...REPLAN_EVENT_FAMILY,
   ...COST_SERVE_EVENT_FAMILY,
   ...PARCEL_EVENT_FAMILY,
+  ...RISK_EVENT_FAMILY,
   ...CONTRACT_LIFE_EVENT_FAMILY,
 };
 

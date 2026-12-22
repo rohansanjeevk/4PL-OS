@@ -59,6 +59,24 @@ export function costServeCard(health: string, attention: boolean): ProcessCard {
   };
 }
 
+/** Supply planning with supplier collaboration (#713, IBP part 2). Health is filled in by the caller from
+ *  `projectSupplyPlan` (kernel/supplyplan.ts): sources on record, supplier replies, proposals and options chosen. */
+export function supplyPlanCard(health: string, attention: boolean): ProcessCard {
+  return {
+    id: 'supply-planning',
+    issue: 713,
+    title: 'Supply planning (IBP part 2)',
+    framework: 'Integrated business planning: the agreed demand plan is checked against what suppliers, docks and carrier space can do, period by period, and every shortfall goes to a person with costed options. Supplier collaboration replaces the older CPFR exchange: suppliers confirm or propose changes to what is asked of them. Option costs are estimates with their assumptions, never added to measured figures.',
+    what: 'What must arrive at and leave each site to meet the demand plan, without limits and within capacity, the gaps with their size, range and cause, options to close each one (spot capacity, another site, building ahead, a later date) and the commitments asked of each supplier with their replies.',
+    stages: ['Agree the demand plan', 'Record supply sources', 'Read the constrained plan', 'Choose how to close each gap', 'Ask suppliers and record their replies'],
+    route: 'analytics',
+    click: ['Supply planning'],
+    academyTrack: 'analytics-planning',
+    health,
+    attention,
+  };
+}
+
 /** Contract lifecycle management (#722). Health is filled in by the caller from
  *  `contractRegister` + `missedValue` (kernel/contractlife.ts). */
 export function contractLifeCard(health: string, attention: boolean): ProcessCard {
@@ -71,6 +89,24 @@ export function contractLifeCard(health: string, attention: boolean): ProcessCar
     stages: ['Register', 'Track obligations', 'Watch notice dates', 'Flag missed value', 'Renew or exit'],
     route: 'analytics',
     click: ['Contracts'],
+    academyTrack: 'admin',
+    health,
+    attention,
+  };
+}
+
+/** Risk and resilience (#723). Health is filled in by the caller from `projectRisk` +
+ *  `registerFlags` (kernel/risk.ts). */
+export function riskResilienceCard(health: string, attention: boolean): ProcessCard {
+  return {
+    id: 'risk-resilience',
+    issue: 723,
+    title: 'Risk and resilience',
+    framework: 'ISO 31000-style risk register and ISO 22301-style continuity playbooks, with time-to-recover against time-to-survive stress tests: a node that runs out before it recovers is the one to fix first.',
+    what: 'Risks across suppliers, lanes, carriers, sites and IT, each with likelihood, impact, owner, mitigation and review date; a playbook per scenario with trigger and steps; and stress tests (lose a port for two weeks) listing nodes at risk with TTR, TTS and their linked playbooks.',
+    stages: ['Register the risk', 'Score and own it', 'Write the playbook', 'Stress-test TTR against TTS', 'Review on schedule'],
+    route: 'network',
+    click: ['Risk & resilience'],
     academyTrack: 'admin',
     health,
     attention,

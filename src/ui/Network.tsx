@@ -2,7 +2,7 @@ import { DocksView } from './Docks';
 import { PartnersView } from './Partners';
 import { WarehouseView } from './Warehouse';
 import { LaneMap, Loading, SupplierRisk } from './screens';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { LOC, LOCATIONS, CLIENT } from '@/kernel/ref';
@@ -13,6 +13,10 @@ import { cx } from './bits';
 import { MoreTabs, usePathTabs } from './paths';
 import { MasterData } from './Setup';
 import { signedH } from './format';
+
+// Risk & resilience (#723), loaded with its tab. Local lazy, not screens.tsx: a screens.tsx entry would owe a
+// Network tour step in ui/apptours.ts, which #631 is editing; the tour step follows after #631 merges (#751).
+const RiskResilience = lazy(() => import('./RiskResilience').then((m) => ({ default: m.RiskResilience })));
 
 interface Box {
   lon0: number;
@@ -202,7 +206,7 @@ function MapSvg({ box, active, exc, onPick, onHover, now }: { box: Box; active: 
 
 export function Network() {
   const k = useKernel();
-  const [tab, setTab] = useState<'map' | 'lanes' | 'master' | 'docks' | 'partners' | 'warehouse' | 'suppliers'>(() => {
+  const [tab, setTab] = useState<'map' | 'lanes' | 'master' | 'docks' | 'partners' | 'warehouse' | 'suppliers' | 'risk'>(() => {
     try { return sessionStorage.getItem('fourpl-master-tab') ? 'master' : 'map'; } catch { return 'map'; }
   });
   const added = k.customRef.clients.length + k.customRef.parties.length + k.customRef.locations.length + k.customRef.lanes.length;
@@ -214,6 +218,7 @@ export function Network() {
     ['warehouse', 'Warehouse twin'],
     ['partners', `Partners${k.blockedCarriers.size ? ` (${k.blockedCarriers.size} blocked)` : ''}`],
     ['suppliers', `Supplier risk${k.supplyRisk.lines.length ? ` (${k.supplyRisk.lines.length} lines)` : ''}`],
+    ['risk', 'Risk & resilience'],
   ] as const;
   // the path in view keeps its tabs in front and the rest behind "More" (#729)
   const split = usePathTabs('network', tabs.map(([id]) => id), tab, setTab);
@@ -227,7 +232,7 @@ export function Network() {
         ))}
         <MoreTabs more={split.more} label={(t) => tabs.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} />
       </div>
-      <div className="min-h-0 flex-1">{tab === 'map' ? <NetworkMap /> : tab === 'lanes' ? <Loading><LaneMap /></Loading> : tab === 'docks' ? <DocksView /> : tab === 'partners' ? <PartnersView /> : tab === 'suppliers' ? <Loading><SupplierRisk /></Loading> : tab === 'warehouse' ? <WarehouseView /> : <MasterData />}</div>
+      <div className="min-h-0 flex-1">{tab === 'map' ? <NetworkMap /> : tab === 'lanes' ? <Loading><LaneMap /></Loading> : tab === 'docks' ? <DocksView /> : tab === 'partners' ? <PartnersView /> : tab === 'suppliers' ? <Loading><SupplierRisk /></Loading> : tab === 'risk' ? <Loading><RiskResilience /></Loading> : tab === 'warehouse' ? <WarehouseView /> : <MasterData />}</div>
     </div>
   );
 }
