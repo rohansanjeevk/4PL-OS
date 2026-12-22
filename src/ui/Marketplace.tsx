@@ -481,13 +481,13 @@ function PracticeStatements() {
               )}
             </div>
             <div className="overflow-x-auto">
-              <table className="tnum w-full min-w-[480px]" aria-label={`Practice awards for ${provider}, ${month}`}>
+              <table className="tnum w-full" aria-label={`Practice awards for ${provider}, ${month}`}>
                 <thead className="text-left text-muted">
                   <tr>
                     <th className="px-3 py-1 font-normal">Request</th>
-                    <th className="px-2 py-1 text-right font-normal">Estimated freight</th>
-                    <th className="px-2 py-1 text-right font-normal">Estimated fee</th>
-                    <th className="px-3 py-1 text-right font-normal">Estimated GST</th>
+                    <th className="hidden px-2 py-1 text-right font-normal sm:table-cell">Estimated freight</th>
+                    <th className="hidden px-2 py-1 text-right font-normal sm:table-cell">Estimated fee</th>
+                    <th className="hidden px-3 py-1 text-right font-normal sm:table-cell">Estimated GST</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -495,13 +495,16 @@ function PracticeStatements() {
                     <tr key={a.id} className="border-t border-line align-top">
                       <td className="px-3 py-1">
                         {title.get(a.requestId) ?? a.requestId} <span className="text-muted">({a.kind})</span>
+                        <div className="sm:hidden">
+                          Estimated freight {inr(a.amount)} · fee {inr(a.fee)} ({a.feePct}%) · estimated GST {inr(a.gst)} ({a.gstPct}%)
+                        </div>
                         <div className="text-small text-muted">{a.assumption}</div>
                       </td>
-                      <td className="px-2 py-1 text-right">{inr(a.amount)}</td>
-                      <td className="px-2 py-1 text-right">
+                      <td className="hidden px-2 py-1 text-right sm:table-cell">{inr(a.amount)}</td>
+                      <td className="hidden px-2 py-1 text-right sm:table-cell">
                         {inr(a.fee)} <span className="text-muted">({a.feePct}%)</span>
                       </td>
-                      <td className="px-3 py-1 text-right">
+                      <td className="hidden px-3 py-1 text-right sm:table-cell">
                         {inr(a.gst)} <span className="text-muted">({a.gstPct}%)</span>
                       </td>
                     </tr>
