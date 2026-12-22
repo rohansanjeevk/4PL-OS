@@ -15,6 +15,7 @@ import { CLIENT_SENSOR_LIMITS, SAMPLE_LIMITS, cleanLimits, readingsId, sampleRea
 import { CLIENT, CLIENTS, LOC, PARTIES, PARTY } from './ref';
 import { aiBlock, projectAiSettings } from './aipolicy';
 import { AiError, setAiBlock, suggestDamage as claudeDamage } from './ai';
+import { compactionSteps, fitDoc } from './compaction';
 import { postingDocs, toEvents, type Candidate, type StagingItem } from './intake';
 import type { MilestoneCode } from './types';
 import { buildEquipment, oneClient, nextToTender, projectOrders, scorecards, simResponse, tenderEvent, type Equipment, type LoadState, type Order, type OrderState, type Ranked, type Scorecard, type TenderState } from './orders';
@@ -1099,7 +1100,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const no = refused(roleRef.current, data as Parameters<typeof refused>[1]);
     if (no) throw new RoleError(no.type, roleRef.current, roleForEvent(no));
     // a live event document has its own path, so the sandbox and live copies of one event never share one (#303)
-    await queue.current.put(workspacePath(path, wsRef.current), stampWorkspace(path, data, wsRef.current));
+    // a batch too big for one shared-store document goes as parts that each fit (#918)
+    const q = queue.current;
+    await Promise.all(fitDoc(workspacePath(path, wsRef.current), stampWorkspace(path, data, wsRef.current)).map((d) => q.put(d.path, d.data)));
   }, [backend]);
 
   const writeEvent = useCallback(
@@ -1651,28 +1654,31 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     [writeEvent, me],
   );
 
-  // Compaction: fold a finished shipment's event docs into one archive doc.
+  // Compaction: fold a finished shipment's event docs into one archive doc, adding to what the archive already
+  // holds and never removing another shipment's events or one written after this snapshot (#918, compaction.ts).
   const compact = useCallback(async () => {
     // the event history is append-only for everyone but admins; the shared store refuses it too
     if (!queue.current || !isAdmin) return 0;
-    const t = Date.now();
-    const openFor = new Set(exceptions.filter((x) => x.state === 'open' || x.state === 'acknowledged').map((x) => x.shipmentId));
+    const q = queue.current;
+    const open = new Set(exceptions.filter((x) => x.state === 'open' || x.state === 'acknowledged').map((x) => x.shipmentId));
+    const steps = compactionSteps({ shipments, docs, archiveDocs, open, ws: wsRef.current, now: Date.now(), afterMs: 3 * D });
     let n = 0;
-    for (const s of shipments.values()) {
-      if (!s.actualDelivery || !s.podUploaded || t - s.actualDelivery < 3 * D || openFor.has(s.id)) continue;
-      const ids = docIndex.get(s.id);
-      if (!ids) continue;
+    for (let r = steps.next(); !r.done; ) {
+      const step = r.value;
       try {
-        await put(`archive/${s.id}`, { shipmentId: s.id, ref: s.plan.ref, archivedAt: t, events: s.events } as unknown as Record<string, unknown>);
+        await put(step.archive.path, step.archive.data);
       } catch {
-        continue; // its events stay where they are; one shipment the store refuses must not stop the rest
+        r = steps.next(false); // its events stay where they are; one shipment the store refuses must not stop the rest
+        continue;
       }
-      for (const d of ids) await queue.current.remove(`events/${d}`);
-      await queue.current.remove(`telemetry/${s.id}`);
+      for (const w of step.rewrite) await q.put(w.path, w.data);
+      for (const p of step.remove) await q.remove(p);
+      if (step.live) await q.remove(`telemetry/${step.shipmentId}`);
       n++;
+      r = steps.next(true);
     }
     return n;
-  }, [shipments, docIndex, exceptions, put, isAdmin]);
+  }, [shipments, docs, archiveDocs, exceptions, put, isAdmin]);
 
   // ---- intake ----
   const staging = useMemo(

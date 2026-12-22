@@ -15,10 +15,12 @@
 // copy of each. A key that is not taken from the content loses the earlier writer's events. Posting a staging item
 // used such a key (item id + shipment) until #906; it is now keyed by its event ids (`postingDocs` in intake.ts).
 //
-// Not covered, written down here: compaction (admins) deletes the event documents it saw for a finished shipment after
-// writing its archive. An event someone writes for that shipment in a new document meanwhile is not deleted, but stays
-// in the log without the shipment's earlier events until it is compacted too. Nothing in the kernel caps a batch at
-// 256 KB either; its batches are 40 events or one shipment's rows, far below it (checked in part 5).
+// #918 adds the two risks #906 only wrote down, and their fixes (`kernel/compaction.ts`):
+// - part 5: a batch over 256 KB is refused by the store; the kernel's put now splits it into parts that fit (`fitDoc`).
+// - part 6: compaction from one browser's snapshot deleted a document holding other shipments' events whole, replaced
+//   an archive document rather than adding to it, and left an event written meanwhile in the log without its shipment.
+//   `compactionSteps` rewrites mixed documents, merges into the archive, and folds such events in at the next run.
+//   Still open (see compaction.ts): two admins compacting one shipment at the same moment from different snapshots.
 import { ok, done } from './_ok';
 import { connect, WriteQueue, type Backend, type RawDoc } from '../../src/kernel/store';
 import { flatten, project } from '../../src/kernel/projector';
@@ -26,6 +28,7 @@ import { stampWorkspace, workspacePath, inWorkspace, LIVE_DOC, type Workspace } 
 import { postingDocs, toEvents, type Candidate, type StagingItem } from '../../src/kernel/intake';
 import { makePlan, creationEvent, script } from '../../src/kernel/sim';
 import { hash } from '../../src/kernel/ids';
+import { compactionSteps, fitDoc, DOC_CAP } from '../../src/kernel/compaction';
 import type { KernelEvent } from '../../src/kernel/types';
 
 const LIMIT = 256 * 1024;
@@ -89,8 +92,11 @@ interface Browser {
   backend: Backend;
   queue: WriteQueue;
   seen: RawDoc[];
+  archive: RawDoc[];
   fatal: { code: string }[];
   put: (path: string, data: unknown, ws?: Workspace) => Promise<void>;
+  /** a put without the kernel's splitting, to show what the store itself does */
+  rawPut: (path: string, data: unknown) => Promise<void>;
 }
 async function browser(store: FakeStore, name: string): Promise<Browser> {
   (globalThis as { window?: unknown }).window = { claude: { use: async (n: string) => (n === 'db' ? store.handle() : null) } };
@@ -100,12 +106,17 @@ async function browser(store: FakeStore, name: string): Promise<Browser> {
     backend,
     queue: new WriteQueue(backend),
     seen: [],
+    archive: [],
     fatal: [],
-    // what the kernel's put does: the workspace decides the path and the stamp
-    put: (path, data, ws = 'sandbox') => b.queue.put(workspacePath(path, ws), stampWorkspace(path, data as Record<string, unknown>, ws)),
+    // what the kernel's put does: the workspace decides the path and the stamp, and a batch too big is split
+    put: async (path, data, ws = 'sandbox') => {
+      await Promise.all(fitDoc(workspacePath(path, ws), stampWorkspace(path, data as Record<string, unknown>, ws)).map((d) => b.queue.put(d.path, d.data)));
+    },
+    rawPut: (path, data) => b.queue.put(path, data as Record<string, unknown>),
   };
   b.queue.onFatal = (e) => b.fatal.push(e);
   backend.subscribe('events', (d) => (b.seen = d), () => {});
+  backend.subscribe('archive', (d) => (b.archive = d), () => {});
   return b;
 }
 
@@ -266,14 +277,137 @@ for (const order of ['A lands first', 'B lands first'] as const) {
   }
   const over = [...under, pool[under.length]];
   const near = bytes({ kind: 'batch', source: 'sim', label: 'big', events: under });
-  // B writes, at the same time, an event that is also inside A's big batch: it is read once
-  await Promise.all([a.put('events/bat_under', { kind: 'batch', source: 'sim', label: 'big', events: under }), b.put(`events/${ships[4].created.id}`, { kind: 'event', event: ships[4].created })]);
+  // what the store does by itself: just under is kept, just over is refused out loud (the write queue reports it)
+  await Promise.all([a.rawPut('events/bat_under', { kind: 'batch', source: 'sim', label: 'big', events: under }), b.put(`events/${ships[4].created.id}`, { kind: 'event', event: ships[4].created })]);
   await settle();
-  ok('a batch just under 256 KB is stored and both browsers read every event', near > LIMIT - 2048 && idsIn(b.seen).length === under.length && idsIn(a.seen).length === under.length, `${near} bytes, ${under.length} events`);
+  ok('the store keeps a batch just under 256 KB and both browsers read every event', near > LIMIT - 2048 && idsIn(b.seen).length === under.length && idsIn(a.seen).length === under.length, `${near} bytes, ${under.length} events`);
   let refused: unknown = null;
-  await b.put('events/bat_over', { kind: 'batch', source: 'sim', label: 'big', events: over }).catch((e) => (refused = e));
+  await b.rawPut('events/bat_over', { kind: 'batch', source: 'sim', label: 'big', events: over }).catch((e) => (refused = e));
   await settle();
-  ok('a batch over 256 KB is refused out loud, not stored in part', refused !== null && b.fatal.length === 1 && !store.docs.has('events/bat_over') && idsIn(a.seen).length === under.length, JSON.stringify(b.fatal));
+  ok('the store refuses a batch over 256 KB out loud, storing none of it', refused !== null && b.fatal.length === 1 && !store.docs.has('events/bat_over') && idsIn(a.seen).length === under.length, JSON.stringify(b.fatal));
+
+  // what the kernel's put does now (#918): the batch goes as parts that each fit, and a repeat writes the same parts
+  const store2 = new FakeStore();
+  const c = await browser(store2, 'A');
+  const d = await browser(store2, 'B');
+  const big = pool.slice(0, under.length * 2 + 7);
+  const parts = fitDoc('events/bat_big', { kind: 'batch', source: 'sim', label: 'big', events: big });
+  ok('fitDoc splits a big batch into parts under the cap, every event once, in order', parts.length >= 2 && parts.every((x) => bytes(x.data) <= DOC_CAP) && JSON.stringify(parts.flatMap((x) => (x.data.events as KernelEvent[]).map((e) => e.id))) === JSON.stringify(big.map((e) => e.id)), `${parts.length} parts`);
+  ok('fitDoc leaves a batch that fits, and anything not an event batch, as it is', fitDoc('events/bat_x', forty)[0].path === 'events/bat_x' && fitDoc('archive/S1', { events: big }).length === 1);
+  await Promise.all([c.put('events/bat_big', { kind: 'batch', source: 'sim', label: 'big', events: big }), d.put('events/bat_big', { kind: 'batch', source: 'sim', label: 'big', events: big })]);
+  await settle();
+  const gotBig = idsIn(d.seen);
+  ok('a batch over 256 KB through the kernel is stored as parts: nothing refused, lost or doubled', c.fatal.length === 0 && d.fatal.length === 0 && gotBig.length === big.length && dupes(gotBig) === 0 && store2.docs.size === parts.length && !store2.docs.has('events/bat_big'), `${store2.docs.size} documents`);
+  await c.put('events/bat_big', { kind: 'batch', source: 'sim', label: 'big', events: big }, 'live');
+  await settle();
+  ok('in live, the parts get live paths and stay apart from the sandbox copy', [...store2.docs.keys()].filter((k) => k.startsWith(`events/${LIVE_DOC}bat_big_p`)).length === parts.length && flatten(c.seen).filter((e) => inWorkspace(e, 'live')).length === big.length);
+}
+
+// ---------- 6. compaction while someone else writes ----------
+// What the kernel's compact does, over one browser's snapshot (`snap`, taken before the other browser writes).
+async function compact(b: Browser, snap: { seen: RawDoc[]; archive: RawDoc[] }, open = new Set<string>(), ws: Workspace = 'sandbox') {
+  const shipments = project(flatten(snap.seen).filter((e) => inWorkspace(e, ws)), now);
+  const steps = compactionSteps({ shipments, docs: snap.seen, archiveDocs: snap.archive, open, ws, now, afterMs: 3 * D });
+  let n = 0;
+  for (let r = steps.next(); !r.done; ) {
+    const step = r.value;
+    try {
+      await b.put(step.archive.path, step.archive.data, ws);
+    } catch {
+      r = steps.next(false);
+      continue;
+    }
+    for (const w of step.rewrite) await b.queue.put(w.path, w.data);
+    for (const p of step.remove) await b.queue.remove(p);
+    n++;
+    r = steps.next(true);
+  }
+  await settle();
+  return n;
+}
+// What compaction did before #918, kept here only to show the risks it had.
+async function oldCompact(b: Browser, snap: { seen: RawDoc[] }, open = new Set<string>()) {
+  const shipments = project(flatten(snap.seen), now);
+  const index = new Map<string, Set<string>>();
+  for (const d of snap.seen) for (const e of (d.data as { events?: KernelEvent[]; event?: KernelEvent }).events ?? [(d.data as { event: KernelEvent }).event]) if (e) index.set(e.shipmentId, (index.get(e.shipmentId) ?? new Set()).add(d.id));
+  for (const s of shipments.values()) {
+    if (!s.actualDelivery || !s.podUploaded || now - s.actualDelivery < 3 * D || open.has(s.id) || !index.has(s.id)) continue;
+    await b.put(`archive/${s.id}`, { shipmentId: s.id, ref: s.plan.ref, archivedAt: now, events: s.events });
+    for (const d of index.get(s.id)!) await b.queue.remove(`events/${d}`);
+  }
+  await settle();
+}
+const archivedView = (b: Browser, ws: Workspace = 'sandbox') => {
+  const m = new Map<string, KernelEvent>();
+  for (const d of b.archive) for (const e of (d.data as { events?: KernelEvent[] }).events ?? []) if (inWorkspace(e, ws)) m.set(e.id, e);
+  return project([...m.values()].sort((x, y) => x.recordedAt - y.recordedAt), now);
+};
+/** every event id a browser can still reach, in the log or in an archive, with how often each appears */
+const reachable = (b: Browser, ws: Workspace = 'sandbox') => [...new Set(flatten(b.seen).filter((e) => inWorkspace(e, ws)).map((e) => e.id)), ...new Set([...archivedView(b, ws).values()].flatMap((s) => s.events.map((e) => e.id)))];
+const snapOf = (b: Browser) => ({ seen: [...b.seen], archive: [...b.archive] });
+const seedChunk = (w: Browser, list = ships) => w.put(`events/bat_${hash('scale:' + list.map((s) => s.id).join())}`, { kind: 'batch', source: 'sim', label: 'Scale test', events: list.flatMap((s) => [s.created, ...s.later]) });
+ok('every fixture shipment is finished and may be archived', [...project([...everything].sort((x, y) => x.recordedAt - y.recordedAt), now).values()].every((s) => !!s.actualDelivery && s.podUploaded && now - s.actualDelivery > 3 * D));
+const keep = new Set([ships[1].id, ships[2].id]); // two with an open exception, so they stay in the log
+
+// 6a. one document holding several shipments (the scale test writes such chunks)
+{
+  const store = new FakeStore();
+  const a = await browser(store, 'A');
+  await seedChunk(a);
+  await settle();
+  await oldCompact(a, snapOf(a), keep);
+  const lostOld = everything.length - reachable(a).length;
+  ok('before #918: archiving one shipment deleted a shared chunk whole, losing the shipments kept in the log', lostOld > 0 && project(flatten(a.seen), now).size === 0, `${lostOld} events lost`);
+
+  const store2 = new FakeStore();
+  const b = await browser(store2, 'A');
+  await seedChunk(b);
+  await settle();
+  const n = await compact(b, snapOf(b), keep);
+  const got = reachable(b);
+  ok('now: the chunk is rewritten without the archived shipments, nothing lost or doubled', n === ships.length - keep.size && got.length === everything.length && dupes(got) === 0, `${n} archived, ${got.length} of ${everything.length}`);
+  ok('now: the kept shipments are still in the live views, the rest in the archive', [...keep].every((id) => view(b).has(id)) && view(b).size === keep.size && archivedView(b).size === ships.length - keep.size);
+}
+
+// 6b. A compacts from its snapshot while B writes a new event for one of those shipments
+{
+  const s5 = ships[5];
+  const late = { ...s5.later[s5.later.length - 1], id: `${s5.later[s5.later.length - 1].id}_late`, recordedAt: now } as KernelEvent;
+  for (const mode of ['old', 'new'] as const) {
+    const store = new FakeStore();
+    const a = await browser(store, 'A');
+    const b = await browser(store, 'B');
+    await Promise.all(ships.map((s) => a.put(`events/bat_${hash(s.id + ':seed')}`, { kind: 'batch', source: 'sim', label: 's', events: [s.created, ...s.later] })));
+    await settle();
+    const snap = snapOf(a); // A's snapshot, taken before B's write lands
+    await b.put(`events/${late.id}`, { kind: 'event', event: late });
+    if (mode === 'old') await oldCompact(a, snap);
+    else await compact(a, snap);
+    const inLog = store.docs.has(`events/${late.id}`);
+    const shown = view(b).has(s5.id) || [...archivedView(b).values()].some((s) => s.events.some((e) => e.id === late.id));
+    if (mode === 'old') ok('the event written meanwhile stays in the store, but no screen shows it (log without its shipment)', inLog && !shown);
+    else {
+      ok('now too, the first compaction leaves the event written meanwhile where it is', inLog && !shown);
+      const n = await compact(b, snapOf(b)); // the next compaction, from either browser, folds it into the archive
+      const arch = archivedView(a).get(s5.id);
+      ok('the next compaction adds it to the archive, keeping what the archive held', n === 1 && !store.docs.has(`events/${late.id}`) && !!arch?.events.some((e) => e.id === late.id) && arch.events.length === 1 + s5.later.length + 1);
+      const got = reachable(a);
+      ok('after both compactions, every event is reachable once and both browsers agree', got.length === everything.length + 1 && dupes(got) === 0 && plain(archivedView(a)) === plain(archivedView(b)) && ![...store.docs.keys()].some((k) => k.startsWith('events/')), `${got.length} of ${everything.length + 1}, ${dupes(got)} twice`);
+    }
+  }
+}
+
+// 6c. an archive document both workspaces share is added to, not replaced
+{
+  const store = new FakeStore();
+  const a = await browser(store, 'A');
+  const s = ships[0];
+  await a.put(`archive/${s.id}`, { shipmentId: s.id, ref: s.plan.ref, archivedAt: now - D, events: [{ ...s.created, ws: 'live' }] });
+  await a.put(`events/bat_${hash(s.id + ':seed')}`, { kind: 'batch', source: 'sim', label: 's', events: [s.created, ...s.later] });
+  await settle();
+  await compact(a, snapOf(a));
+  const doc = store.docs.get(`archive/${s.id}`) as { events: KernelEvent[] };
+  ok("compacting in the sandbox keeps the live workspace's events in the shared archive document", doc.events.filter((e) => e.ws === 'live').length === 1 && doc.events.filter((e) => !e.ws).length === 1 + s.later.length && archivedView(a, 'live').size === 1);
 }
 
 done();
