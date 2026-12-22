@@ -14,20 +14,20 @@ export interface VolumeFit {
   methods: { method: VolumeMethod; ahead: WeekAhead[]; past: (WeekAhead & { actual: number })[][] }[];
 }
 /** The week after the last complete one is under way, so the first week asked for is 2 ahead. */
-const GAP = 1;
-const H = 4;
-const MIN_FIT = 8;
-const MAX_TESTS = 12;
+export const GAP = 1;
+export const H = 4;
+export const MIN_FIT = 8;
+export const MAX_TESTS = 12;
 const YEAR = 52;
-const AVG = 8;
+export const AVG = 8;
 /** 8 weeks to learn from, then 8 past forecasts of 4 weeks after a gap of one */
 export const MIN_WEEKS = MIN_FIT + 7 + GAP + H;
 /** from here every past date has a year and 5 weeks behind it, so the same week last year can be compared */
 export const YEAR_WEEKS = YEAR + 5 + MAX_TESTS - 1 + GAP + H;
 
-type Ets = new (season: number, spec: string) => { fit(y: number[]): void; predict(h: number, level: number): { point: number[]; intervals?: { lower: number[]; upper: number[] } }; free(): void };
+export type Ets = new (season: number, spec: string) => { fit(y: number[]): void; predict(h: number, level: number): { point: number[]; intervals?: { lower: number[]; upper: number[] } }; free(): void };
 let loader: Promise<Ets> | null = null;
-function loadEts(): Promise<Ets> {
+export function loadEts(): Promise<Ets> {
   loader ??= (async () => {
     const mod = await import('@bsull/augurs/ets');
     const inBrowser = typeof window !== 'undefined' || typeof (globalThis as { importScripts?: unknown }).importScripts === 'function';

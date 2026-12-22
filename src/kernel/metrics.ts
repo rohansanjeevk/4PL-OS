@@ -469,6 +469,24 @@ export const VOLUME_MISS: Measure = {
   },
   format: (v) => v.toFixed(1),
 };
+/** Rows for scoring a rate or on-time forecast (#941), one per forecast made in the past. Only RATE_MISS and SHARE_MISS read them. */
+export const forecastRows = volumeRows;
+export const RATE_MISS: Measure = {
+  ...VOLUME_MISS,
+  id: 'rateMiss',
+  name: 'Average miss of a rate forecast',
+  unit: '% of the price',
+  definition: 'The forecast is made again from each of up to 12 past dates, seeing only the weeks before it, for the same 4 weeks ahead as today’s. The miss is how far the week’s middle price was from its forecast, either way, as a share of that price, averaged over the weeks that have enough prices and then over the dates. The range is a 95% interval over the dates. Two ways of forecasting are compared on the same dates by a rank test; the dates overlap, so a small difference should not be read into.',
+  format: (v) => `${(v * 100).toFixed(1)}%`,
+};
+export const SHARE_MISS: Measure = {
+  ...VOLUME_MISS,
+  id: 'shareMiss',
+  name: 'Average miss of a carrier outlook',
+  unit: 'percentage points',
+  definition: 'The outlook is made again for each carrier from past dates 4 weeks apart, seeing only the weeks before each, for the same 4 weeks ahead as today’s. The miss is how far the share of legs on time in those 4 weeks was from the outlook, either way, in percentage points, averaged over carriers and dates; a period with fewer than 5 finished legs is not scored. The range is a 95% interval. Two ways are compared on the same carriers and dates by a rank test.',
+  format: (v) => `${(v * 100).toFixed(1)} points`,
+};
 
 // ---------- delay one leg added, for learning a disruption kind's delay (#464) ----------
 // Not in the catalogue above either: it is a property of one completed leg, not of a delivered shipment. The
