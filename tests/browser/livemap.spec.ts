@@ -4,6 +4,8 @@
 import type { Page } from '@playwright/test';
 import { test, expect, loadDemo } from './fixtures';
 
+const num = (s: string | null | undefined) => Number((s ?? '').replace(/\D/g, ''));
+
 /** The figures on the screen, read together: exceptions and positions are worked out again as the demo runs, so two readings a moment apart need not agree. */
 const figures = (page: Page) =>
   page.evaluate(() => {
@@ -110,6 +112,35 @@ test('live map: figures add up, filters, a shipment and a site, no outside reque
   await expect(page.getByRole('dialog').or(page.getByRole('complementary')).filter({ hasText: ref }).first()).toBeVisible();
 
   expect(app.outside.slice(before), 'outside requests while the map drew').toEqual([]);
+  expect(app.errors).toEqual([]);
+});
+
+test('live map: a weather warning is listed apart from the radar, and opens the shipments heading in', async ({ app, page }) => {
+  test.setTimeout(180_000);
+  await loadDemo(app);
+  await page.evaluate(() => (location.hash = 'radar'));
+  await page.getByRole('button', { name: 'Add a practice warning' }).click();
+  await expect(page.locator('section[aria-label="Weather warned ahead"]').getByRole('status')).toContainText('made up');
+  await app.open('network');
+  await expect(page.getByTestId('live-map')).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+  const alerts = page.getByTestId('livemap-alerts');
+  const wx = alerts.getByRole('button', { name: /Heavy rain \(orange\) on Pune district/ });
+  await expect(wx).toContainText('heading in');
+  // the demo book differs each time: now and then nothing is due through it
+  const heading = num(/(\d+) shipments? heading in/.exec(await wx.innerText())?.[1]);
+  await expect(page.getByTestId('livemap-legend')).toContainText('weather warning');
+  await wx.click();
+  const panel = page.getByTestId('livemap-alert');
+  await expect(panel).toContainText('Practice: made up');
+  await expect(panel).toContainText('not measured delay');
+  // a shipment opened from here goes back here
+  if (heading && (await panel.getByRole('listitem').count())) {
+    await panel.getByRole('listitem').first().getByRole('button').click();
+    await page.getByTestId('livemap-card').getByRole('button', { name: /Back to/ }).click();
+    await expect(panel).toBeVisible();
+  }
+  await panel.getByRole('button', { name: 'Open on the radar' }).click();
+  await expect(page.locator('section[aria-label="Weather warned ahead"]')).toBeVisible({ timeout: 30_000 });
   expect(app.errors).toEqual([]);
 });
 
