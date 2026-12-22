@@ -7,7 +7,7 @@ import { useUi, type Route } from './Shell';
 import { Btn, cx } from './bits';
 import { abs, rel } from './format';
 
-// The daily briefing (#185), at the top of the Tower: what changed since the person last read it, what waits on
+// The daily briefing (#185), on the Tower: what changed since the person last read it, what waits on
 // a decision today for their role, and what the OS did on its own. Each figure opens the screen it comes from.
 // When and how a person read it is kept in this browser only.
 const store = {
