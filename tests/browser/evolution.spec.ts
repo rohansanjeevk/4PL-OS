@@ -42,10 +42,12 @@ test('a rewritten warning rule waits for approval, autonomy toggles, and a writt
 
   // the early-warning rule, rewritten on a simulated world
   await page.evaluate(() => (location.hash = 'evolution'));
+  await page.getByRole('button', { name: 'Test data', exact: true }).click();
   await page.getByRole('button', { name: 'Simulated world' }).click();
   await page.getByLabel('World size').selectOption({ label: '90 days · ~2,300 shipments' });
   await page.getByRole('button', { name: /Generate (the|a new) world/ }).click();
   await expect(page.getByText('Built in', { exact: true })).toBeVisible({ timeout: 120_000 });
+  await page.getByRole('button', { name: 'Versions', exact: true }).click();
   await page.getByRole('button', { name: 'Rewrite the early-warning rule' }).click();
   await expect(page.getByText(/Rewriting the early-warning rule: done/)).toBeVisible({ timeout: 90_000 });
   await page.getByRole('row', { name: /Warn on carried delay/ }).click();
