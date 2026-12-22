@@ -29,6 +29,7 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #800 (artifact session): **Executive home.** New pure module `kernel/exechome.ts` (headline figures, decisions waiting, process lines) and `ui/ExecHome.tsx`, lazy inside `PathHome`. New catalogue measure `MEASURE.costPerShipment` (internal ratio, tested per shipment) in `kernel/metrics.ts`. No new event type or `KernelApi` member. It only reads `processes.ts`/`processstatus.ts`.
 - #413 (Codex, part): `rewriteNotice` requests the existing `quick` sample tier; the standalone proxy maps it to the simple tier, with the configured-model fallback. The offline golden bench covers selected helper calls and one rule fallback, and grades nested JSON leaves. No new event, provider seam or KernelApi member. Live-model CI and comprehensive feature/fallback coverage remain on #413.
 - #670 (Codex): the document status reader rejects tested instructions to set, record, update, flag or mark a delivery as evidence of delivery. Four synthetic after-merge failures are regression cases. No event, seam or KernelApi change.
 
@@ -632,6 +633,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 Newest first, a few lines each: what was done, what was left, what to do next.
 
+- **2026-12-22 · artifact session** – #800 Executive home: headline measures with ranges and change() verdicts, estimates apart, internal figures only for internal roles, decisions waiting from the Processes hub, one line per live process. Not published.
 - **2026-12-20 · agent team** – #494 part 1: team kind and shipper gating (see the contract note). Migration `20261222040000_team_kind.sql` not applied. Left for part 2: a practice shipper data set (one company, three plants, its own carriers) and a sweep of analytics views (KPI tree, dashboards, digests, workbench) for revenue and margin.
 - **2026-12-22 · code** – #807 (UI pass), part 1: `text-muted` was invalid CSS and showed as ink everywhere; fixed in
   `tailwind.config.js`. Every screen looks lighter because of it, which is the intended design. Layout fixes follow.

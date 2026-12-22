@@ -1,7 +1,7 @@
 // A path's home (#729): what needs the person now for their job, the path's apps, the Academy tracks that teach
 // it and the process pages it leans on; choosing one's paths; and, for an admin, the default path per role or
 // person. The paths themselves are kernel/paths.ts.
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { APP_LABEL, NEEDS, defaultError, pathById, SOURCE_TEXT, type AppId, type NeedId, type PathId } from '@/kernel/paths';
 import { TOUR_ROLES } from '@/kernel/tourroles';
@@ -12,6 +12,9 @@ import { useUi, type Route } from './Shell';
 import { openTab, usePaths } from './paths';
 import { useTracks } from './useTracks';
 import { Btn, cx } from './bits';
+
+/** The Executive path's one-page view (#800), loaded only when that path is open. */
+const ExecHome = lazy(() => import('./ExecHome'));
 
 /**
  * Each count reads the same data with the same filter as the badge or tab it opens (Shell's rail badges, the
@@ -71,6 +74,12 @@ export function PathHome() {
             {p.suspended && ' A tour or lesson is open, so every app shows in the bar until it closes.'}
           </p>
         </header>
+
+        {def.id === 'executive' && (
+          <Suspense fallback={<p className="text-[12.5px] text-muted">Loading the headline measures…</p>}>
+            <ExecHome />
+          </Suspense>
+        )}
 
         <section aria-label="What needs you now" className="rounded-[5px] border border-line bg-raise p-3">
           <h2 className="text-[14px] font-semibold">What needs you now</h2>
