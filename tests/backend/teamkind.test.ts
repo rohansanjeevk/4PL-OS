@@ -1,4 +1,4 @@
-// The kind of team (issue #494) against the local Supabase, with 20261220133400_team_kind.sql applied. A team is a
+// The kind of team (issue #494) against the local Supabase, with 20261222040000_team_kind.sql applied. A team is a
 // 4PL unless made as a shipper; create_team takes the kind and refuses any other; a member reads the kind through the
 // provider's `teamKind`, which reads a 4PL team when the row cannot be read; members cannot change it.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
