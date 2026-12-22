@@ -2,6 +2,7 @@
 // on a ring around it, the clients of those shipments on an outer ring, each coloured by its state on the day the
 // scrubber shows (status colours: red lost or run out, amber drawing on cover or recovering, green back to normal).
 // A ring spreads from the centre as the days pass, reaching the outer ring at recovery.
+import { placeName, type Box } from './names';
 import { statusAt, STATUS_LABEL, type Cascade, type CascadeNode, type NodeStatus } from '@/kernel/cascade';
 import { createStage, type Stage } from './gl';
 import type { Mount3D } from './VizFrame';
@@ -98,9 +99,9 @@ export const mountCascade: Mount3D<CascadeData> = async (el, data, o) => {
       if (n.hop !== 1 || n.shared >= maxShared * 0.5) {
         const div = document.createElement('div');
         div.textContent = d.names[n.key] ?? n.subject;
-        div.style.cssText = `position:absolute;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;transform:translate(-50%,${n.hop === 0 ? '-190%' : '-150%'});${n.hop === 0 ? 'font-weight:600;' : ''}text-shadow:0 0 3px var(--panel),0 0 3px var(--panel)`;
+        div.style.cssText = `position:absolute;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;transform:translate(-50%,-150%);${n.hop === 0 ? 'font-weight:600;' : ''}text-shadow:0 0 3px var(--panel),0 0 3px var(--panel)`;
         labels.appendChild(div);
-        anchors.push({ el: div, p: m.position.clone(), w: 0 });
+        anchors.push({ el: div, p: m.position.clone().setY(m.position.y + (n.hop === 0 ? 0.12 : 0)), w: 0 });
       }
     };
     d.c.nodes.forEach(add);
@@ -136,14 +137,17 @@ export const mountCascade: Mount3D<CascadeData> = async (el, data, o) => {
       if (mat.opacity > 0 && !st.reduced) h.scale.setScalar(1 + 0.12 * Math.sin(t * 3 + k.length));
     }
     const wide = labels.clientWidth;
+    const taken: Box[] = [];
     for (const a of anchors) {
       const s = st.toScreen(a.p);
       // a name near the edge slides in rather than being cut off by the frame
       a.w ||= a.el.offsetWidth;
       const half = Math.min(a.w, wide) / 2 + 4;
-      a.el.style.left = `${Math.max(half, Math.min(wide - half, s.x))}px`;
-      a.el.style.top = `${s.y}px`;
-      a.el.style.display = s.visible ? '' : 'none';
+      const x = Math.max(half, Math.min(wide - half, s.x));
+      const y = s.visible ? placeName(taken, x, s.y, a.w + 4, 17) : null;
+      a.el.style.left = `${x}px`;
+      a.el.style.top = `${y ?? s.y}px`;
+      a.el.style.visibility = y == null ? 'hidden' : '';
     }
     return true;
   };

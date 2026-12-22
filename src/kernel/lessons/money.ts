@@ -190,7 +190,7 @@ export const MONEY: Track = {
           done: 'Approved. In live work it now goes to the client from your accounting system.',
         },
       ],
-      wrap: 'Client rates in, invoice drafted, a person approves. The [[margin]] you see on this tab is internal and never on anything the client sees.',
+      wrap: 'Client rates in, invoice drafted, a person approves. The [[margin]] you see on this tab is internal and never on anything the client sees. The sandbox can also prepare illustrative practice GST payload drafts — e-way bill and e-invoice data from simulated shipments and approved practice invoices, with limited field and tax checks — but nothing is filed with a provider or government portal, and passing those checks does not establish compliance or acceptance.',
     },
     {
       id: 'money-acct',
