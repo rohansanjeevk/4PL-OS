@@ -1,14 +1,14 @@
 // The control room (#835): the control tower as a wall display for a team screen. The globe with every shipment
 // in motion and the radar's hot spots, large counts, the radar warnings, the decisions waiting across processes and a
 // ticker of open exceptions, worst first. Everything is the kernel's live state, so it refreshes as events arrive;
-// nothing here is counted a second way (kernel/controlroom.ts shapes it). Opened from the Tower, the Globe's
-// neighbour in the rail, and the command palette; Esc returns to the app. Loaded only when first opened.
+// nothing here is counted a second way (kernel/controlroom.ts shapes it). Opened from the Tower
+// and the command palette; Esc returns to the app. Loaded only when first opened.
 // The globe is the Globe app's own WebGL scene; where WebGL does not start, a flat 2D map shows the same dots.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { PROCESSES } from '@/kernel/processes';
 import { processStatus } from '@/kernel/processstatus';
-import { decisionsWaiting } from '@/kernel/exechome';
+import { decisionsWaiting, type DecisionWaiting } from '@/kernel/exechome';
 import { controlRoomModel, latLonOf, type TickerItem } from '@/kernel/controlroom';
 import { route, setSeaPaths, whereIs } from '@/kernel/geo';
 import { SEA_PATHS } from '@/assets/seapaths';
@@ -16,10 +16,11 @@ import { allLanes } from '@/kernel/lanes';
 import { LOC, LOCATIONS } from '@/kernel/ref';
 import { shipSla } from '@/kernel/sla';
 import { GlobeScene, type Head, type Pillar, type Ring, type Tone } from './globe/scene';
-import { useUi, type Route } from './Shell';
+import { useUi } from './Shell';
 import { useProcessFacts } from './useProcessFacts';
 import { preferredDrawer, reducedMotion, tokenRgba } from './viz/particles';
-import { cx } from './bits';
+import { Btn, cx, useDialog } from './bits';
+import { openStageWith } from './openStage';
 import { sevDot } from './RadarBits';
 
 setSeaPaths(SEA_PATHS);
@@ -33,7 +34,6 @@ const inH = (ms: number) => {
 export function ControlRoom({ onClose }: { onClose: () => void }) {
   const k = useKernel();
   const ui = useUi();
-  const root = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const flat = useRef<HTMLCanvasElement>(null);
   const sc = useRef<GlobeScene | null>(null);
@@ -43,23 +43,9 @@ export function ControlRoom({ onClose }: { onClose: () => void }) {
   const still = useMemo(reducedMotion, []);
   const sim = k.workspace === 'sandbox';
 
-  // Esc returns to the app; focus comes into the room and goes back where it was
-  useEffect(() => {
-    const back = document.activeElement as HTMLElement | null;
-    root.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.stopPropagation();
-      e.preventDefault();
-      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-      onClose();
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => {
-      window.removeEventListener('keydown', onKey, true);
-      back?.focus?.();
-    };
-  }, [onClose]);
+  // the shared dialog behaviour: focus stays in the room, Esc returns to the app and to where the person was
+  const root = useDialog<HTMLDivElement>(onClose);
+
   // the wall clock; the figures themselves follow the kernel as events arrive
   useEffect(() => {
     const id = setInterval(() => setWall(Date.now()), 1000);
@@ -231,15 +217,15 @@ export function ControlRoom({ onClose }: { onClose: () => void }) {
       ui.go('exceptions');
     }
   };
-  const openDecision = (r: string) => {
+  const openDecision = (d: DecisionWaiting) => {
     onClose();
-    ui.go(r as Route);
+    void openStageWith(ui.go, d.route, d.click);
   };
   const fullScreen = () => {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
     else void root.current?.requestFullscreen?.().catch(() => {});
   };
-  const moving = !still && !paused && model.ticker.length > 3;
+  const moving = !still && model.ticker.length > 3;
 
   return (
     <div
@@ -250,37 +236,37 @@ export function ControlRoom({ onClose }: { onClose: () => void }) {
       aria-label="Control room"
       data-testid="control-room"
       className="scheme-dark fixed inset-0 z-[80] flex flex-col outline-none"
-      style={{ background: 'radial-gradient(ellipse at 30% 20%, #0a1020 0%, #03050a 70%)', color: 'var(--ink)' }}
+      style={{ background: '#03050a', color: 'var(--ink)' }}
     >
       <style>{`@keyframes cr-ticker { from { transform: translateX(0) } to { transform: translateX(-50%) } }`}</style>
       <header className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line px-5 py-2.5">
         <span className="inline-block h-2.5 w-2.5 rounded-full bg-ok" style={still ? undefined : { animation: 'pulse-dot 2s infinite' }} aria-hidden />
-        <h1 className="text-[20px] font-semibold tracking-tight text-white">Control room</h1>
-        <span className="tnum text-[14px] text-muted" data-testid="cr-clock">
+        <h1 className="text-page font-semibold tracking-tight text-ink">Control room</h1>
+        <span className="tnum text-section text-muted" data-testid="cr-clock">
           {clock(wall)} · live, refreshes as events arrive
         </span>
         {sim && (
-          <span className="rounded-[3px] bg-amberbg px-2 py-0.5 text-[12.5px] text-amber" data-testid="cr-simulated">
+          <span className="rounded-label bg-amberbg px-2 py-0.5 text-small text-amber" data-testid="cr-simulated">
             Sandbox: simulated shipments, not real results
           </span>
         )}
         <span className="ml-auto flex gap-2">
-          <button type="button" onClick={fullScreen} className="h-8 rounded-[4px] border border-line px-3 text-[13px] hover:bg-hover">
+          <Btn kind="line" onClick={fullScreen}>
             Full screen
-          </button>
-          <button type="button" onClick={onClose} className="h-8 rounded-[4px] border border-line px-3 text-[13px] hover:bg-hover">
+          </Btn>
+          <Btn kind="line" onClick={onClose}>
             Exit (Esc)
-          </button>
+          </Btn>
         </span>
       </header>
-      <p className="sr-only" aria-live="polite">
+      <p className="sr-only">
         {model.summary}
       </p>
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-0 lg:grid-cols-[minmax(0,1fr)_400px]">
-        <section aria-label="Network" className="relative min-h-[260px] overflow-hidden">
-          <div ref={host} className="absolute inset-0" aria-hidden />
-          {mode === '2d' && <canvas ref={flat} className="absolute inset-0 h-full w-full" aria-hidden data-testid="cr-flat-map" />}
+      <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:overflow-hidden gap-0 lg:grid-cols-[minmax(0,1fr)_400px]">
+        <section aria-label="Network" className="relative min-h-[480px] overflow-hidden lg:min-h-0">
+          <div ref={host} className="absolute inset-x-0 bottom-0 top-[150px] lg:top-0" aria-hidden />
+          {mode === '2d' && <canvas ref={flat} className="absolute inset-x-0 bottom-0 top-[150px] h-[calc(100%-150px)] w-full lg:top-0 lg:h-full" aria-hidden data-testid="cr-flat-map" />}
           <div className="pointer-events-none absolute left-5 top-4">
             <dl className="flex flex-wrap gap-x-8 gap-y-2" data-testid="cr-counts">
               <Count label="Open exceptions" value={model.counts.open} />
@@ -290,26 +276,26 @@ export function ControlRoom({ onClose }: { onClose: () => void }) {
               <Count label="Decisions waiting" value={model.counts.decisions} />
             </dl>
           </div>
-          <div className="pointer-events-none absolute bottom-3 left-5 flex flex-wrap items-center gap-x-4 text-[12.5px] text-muted" data-testid="cr-legend">
-            <Dot cls="bg-ok" label={`${tones.ok} on plan`} />
-            <Dot cls="bg-amber" label={`${tones.risk} at risk or with an exception`} />
-            <Dot cls="bg-red" label={`${tones.late} running late`} />
+          <div className="pointer-events-none absolute bottom-3 left-5 flex flex-wrap items-center gap-x-4 text-small text-muted" data-testid="cr-legend">
+            <Dot color={mode === '3d' ? '#3fe0c5' : 'var(--ok)'} label={`${tones.ok} on plan`} />
+            <Dot color={mode === '3d' ? '#ffb648' : 'var(--amber)'} label={`${tones.risk} at risk or with an exception`} />
+            <Dot color={mode === '3d' ? '#ff5b4a' : 'var(--red)'} label={`${tones.late} running late`} />
             <span>{mode === '3d' ? 'Globe in WebGL' : mode === '2d' ? 'Flat map (2D)' : 'Starting the map…'}</span>
           </div>
         </section>
 
-        <aside className="flex min-h-0 flex-col gap-3 overflow-y-auto border-l border-line p-4" aria-label="Warnings and decisions">
+        <aside className="flex min-h-0 flex-col gap-3 border-line p-4 lg:overflow-y-auto lg:border-l" aria-label="Warnings and decisions">
           <section aria-label="Radar warnings">
-            <h2 className="text-[14px] font-semibold text-white">Radar warnings</h2>
+            <h2 className="text-section font-semibold text-ink">Radar warnings</h2>
             {incidents.length ? (
               <ul className="mt-1 space-y-1">
                 {incidents.slice(0, 6).map((i) => (
                   <li key={i.id}>
-                    <button type="button" onClick={() => openTicker({ id: i.id, kind: 'radar', severity: i.severity, title: i.title, where: i.place, pastClock: false, at: i.startedAt })} className="flex w-full items-start gap-2 rounded-[4px] border border-line px-2.5 py-1.5 text-left text-[13px] hover:bg-hover">
+                    <button type="button" onClick={() => openTicker({ id: i.id, kind: 'radar', severity: i.severity, title: i.title, where: i.place, pastClock: false, at: i.startedAt })} className="flex w-full items-start gap-2 rounded-control border border-line px-2.5 py-1.5 text-left text-body hover:bg-hover">
                       <span className={cx('mt-1.5 inline-block h-2 w-2 shrink-0 rounded-full', sevDot(i.severity))} aria-hidden />
                       <span>
                         {i.title}
-                        <span className="tnum block text-[11.5px] text-muted">
+                        <span className="tnum block text-small text-muted">
                           {i.severity} · +{Math.round(i.excessH)} h over normal · {i.affected.length} shipments
                         </span>
                       </span>
@@ -318,20 +304,20 @@ export function ControlRoom({ onClose }: { onClose: () => void }) {
                 ))}
               </ul>
             ) : (
-              <p className="mt-1 text-[13px] text-ok">No radar warning now.</p>
+              <p className="mt-1 text-body text-ok">No radar warning now.</p>
             )}
           </section>
           <section aria-label="Decisions waiting">
-            <h2 className="text-[14px] font-semibold text-white">Decisions waiting</h2>
+            <h2 className="text-section font-semibold text-ink">Decisions waiting</h2>
             {model.decisions.length ? (
               <ul className="mt-1 space-y-1" data-testid="cr-decisions">
                 {model.decisions.slice(0, 8).map((d) => (
                   <li key={`${d.processId}:${d.stageId}`}>
-                    <button type="button" onClick={() => openDecision(d.route)} className="flex w-full items-center gap-3 rounded-[4px] border border-line px-2.5 py-1.5 text-left text-[13px] hover:bg-hover">
-                      <span className={cx('tnum min-w-[2.5ch] text-[20px] font-semibold', d.waiting ? 'text-white' : 'text-red')}>{d.waiting || d.overdue}</span>
+                    <button type="button" onClick={() => openDecision(d)} className="flex w-full items-center gap-3 rounded-control border border-line px-2.5 py-1.5 text-left text-body hover:bg-hover">
+                      <span className={cx('tnum min-w-[2.5ch] text-page font-semibold', d.waiting ? 'text-ink' : 'text-red')}>{d.waiting || d.overdue}</span>
                       <span>
                         {d.stage}
-                        <span className="block text-[11.5px] text-muted">
+                        <span className="block text-small text-muted">
                           {d.process}
                           {d.waiting ? ` · ${d.waiting} waiting` : ''}
                           {d.overdue ? ` · ${d.overdue} overdue` : ''}
@@ -342,34 +328,34 @@ export function ControlRoom({ onClose }: { onClose: () => void }) {
                 ))}
               </ul>
             ) : (
-              <p className="mt-1 text-[13px] text-ok">No process has a decision waiting.</p>
+              <p className="mt-1 text-body text-ok">No process has a decision waiting.</p>
             )}
           </section>
         </aside>
       </div>
 
       <section aria-label="Exceptions ticker" className="flex items-center gap-3 border-t border-line px-4 py-2" data-testid="cr-ticker">
-        <h2 className="shrink-0 text-[12.5px] font-semibold uppercase tracking-wide text-muted">Worst first</h2>
-        <div className="min-w-0 flex-1 overflow-hidden">
+        <h2 className="shrink-0 text-small font-semibold text-muted">Worst first</h2>
+        <div className={cx('min-w-0 flex-1', moving ? 'overflow-hidden' : 'overflow-x-auto')}>
           {model.ticker.length ? (
-            <ul className="flex w-max gap-2" style={moving ? { animation: `cr-ticker ${Math.max(30, model.ticker.length * 5)}s linear infinite` } : { flexWrap: 'wrap', width: 'auto' }}>
+            <ul className="flex w-max gap-2 hover:[animation-play-state:paused] focus-within:[animation-play-state:paused]" style={moving ? { animationName: 'cr-ticker', animationDuration: `${Math.max(30, model.ticker.length * 5)}s`, animationTimingFunction: 'linear', animationIterationCount: 'infinite', animationPlayState: paused ? 'paused' : undefined } : undefined}>
               {(moving ? [...model.ticker, ...model.ticker] : model.ticker).map((t, i) => (
                 <li key={`${t.id}:${i}`} aria-hidden={i >= model.ticker.length || undefined}>
-                  <button type="button" tabIndex={i >= model.ticker.length ? -1 : undefined} onClick={() => openTicker(t)} className="flex items-center gap-2 whitespace-nowrap rounded-[4px] border border-line px-2.5 py-1 text-[13px] hover:bg-hover">
+                  <button type="button" tabIndex={i >= model.ticker.length ? -1 : undefined} onClick={() => openTicker(t)} className="flex items-center gap-2 whitespace-nowrap rounded-control border border-line px-2.5 py-1 text-body hover:bg-hover">
                     <span className={cx('inline-block h-2 w-2 rounded-full', sevDot(t.severity))} aria-hidden />
                     <span className="font-medium">{t.kind === 'radar' ? 'Radar' : t.where}</span>
                     <span>{t.title}</span>
-                    <span className={cx('tnum text-[12px]', t.pastClock ? 'text-red' : 'text-muted')}>{t.kind === 'radar' ? t.where : t.pastClock ? 'past the clock' : `clock ${inH(t.at - k.now)}`}</span>
+                    <span className={cx('tnum text-small', t.pastClock ? 'text-red' : 'text-muted')}>{t.kind === 'radar' ? t.where : t.pastClock ? 'past the clock' : `clock ${inH(t.at - k.now)}`}</span>
                   </button>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-[13px] text-ok">No open exception.</p>
+            <p className="text-body text-ok">No open exception.</p>
           )}
         </div>
         {!still && model.ticker.length > 3 && (
-          <button type="button" aria-pressed={paused} onClick={() => setPaused(!paused)} className="h-7 shrink-0 rounded-[4px] border border-line px-2.5 text-[12.5px] hover:bg-hover">
+          <button type="button" aria-pressed={paused} onClick={() => setPaused(!paused)} className="h-7 shrink-0 rounded-control border border-line px-2.5 text-small hover:bg-hover">
             {paused ? 'Move the ticker' : 'Pause the ticker'}
           </button>
         )}
@@ -378,21 +364,23 @@ export function ControlRoom({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** Larger than the type scale on purpose: read from across a room, on a wall screen. */
 function Count({ label, value, tone }: { label: string; value: number; tone?: string }) {
   return (
     <div className="flex flex-col-reverse">
-      <dt className="mt-1 text-[13px] text-muted">{label}</dt>
-      <dd className={cx('tnum text-[40px] font-semibold leading-none', tone ?? 'text-white')} style={{ textShadow: '0 0 18px rgba(80,140,255,.35)' }}>
+      <dt className="mt-1 text-body text-muted">{label}</dt>
+      <dd className={cx('tnum text-[40px] font-semibold leading-none', tone ?? 'text-ink')}>
         {value.toLocaleString('en-IN')}
       </dd>
     </div>
   );
 }
 
-function Dot({ cls, label }: { cls: string; label: string }) {
+/** The swatch matches the drawing: the globe's own colours in 3D, the tokens on the flat map. */
+function Dot({ color, label }: { color: string; label: string }) {
   return (
     <span className="inline-flex items-center gap-1.5">
-      <span className={cx('inline-block h-2.5 w-2.5 rounded-full', cls)} aria-hidden />
+      <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: color }} aria-hidden />
       {label}
     </span>
   );

@@ -13,23 +13,12 @@ import { ScreenBoundary } from './screens';
 // the live flow of a card (#835): its drawing code arrives only when someone opens a flow
 const ProcessFlow = lazy(() => import('./ProcessFlow'));
 import { TOUR_ROLES } from '@/kernel/tourroles';
-import { useUi, type Route } from './Shell';
+import { useUi } from './Shell';
 import { cx } from './bits';
-import { openTab } from './paths';
-import type { AppId } from '@/kernel/paths';
 import { Terms } from './Terms';
-import { findTarget } from './guideTarget';
+import { openStageWith } from './openStage';
 import { useTourRole } from './StartHere';
 import { ProcessTrack, useCertificates, CertificateBadge } from './ProcessTracks';
-
-const waitFor = async (spec: string, ms = 3000) => {
-  const t = Date.now();
-  for (;;) {
-    const el = findTarget(spec);
-    if (el || Date.now() - t > ms) return el;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-};
 
 const HEALTH: Record<ProcessStatus['health'], { label: string; cls: string }> = {
   attention: { label: 'Needs a person', cls: 'bg-amberbg text-amber' },
@@ -52,16 +41,7 @@ export function Processes() {
   const shown = defs.filter((d) => show === 'all' || d.status === show);
   const roleLabel = TOUR_ROLES.find((r) => r.id === role)?.label;
 
-  const openStage = async (route: string, click?: string[], tab?: string) => {
-    // a tab id opens the tab even where the path in view keeps it behind "More"; the labels then click any sub-tab
-    if (tab) openTab(route as AppId, tab);
-    ui.go(route as Route);
-    await new Promise((r) => setTimeout(r, 120));
-    for (const c of click ?? []) {
-      (await waitFor(c))?.click();
-      await new Promise((r) => setTimeout(r, 120));
-    }
-  };
+  const openStage = (route: string, click?: string[], tab?: string) => openStageWith(ui.go, route, click, tab);
 
   return (
     <div className="scroll-y h-full">

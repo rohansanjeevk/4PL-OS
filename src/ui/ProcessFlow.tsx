@@ -69,7 +69,7 @@ export function ProcessFlow({ def, st, simulated, openStage }: { def: ProcessDef
     const t0 = performance.now();
     const tick = () => {
       raf = 0;
-      if (!shown || document.hidden || !view.current) return;
+      if (!shown || !view.current) return;
       view.current.draw((performance.now() - t0) / 1000);
       raf = requestAnimationFrame(tick);
     };
@@ -87,10 +87,12 @@ export function ProcessFlow({ def, st, simulated, openStage }: { def: ProcessDef
 
   return (
     <div className="px-3 pb-2" role="group" aria-label={`Flow of ${def.title}`} data-testid="process-flow">
-      <p className="sr-only" aria-live="polite">
+      <p className="sr-only">
         {model.summary}
       </p>
-      <div ref={host} className="relative h-[168px] overflow-hidden rounded-[4px] border border-line bg-panel">
+      {/* on a phone the stages keep a readable width and the flow scrolls sideways */}
+      <div className="overflow-x-auto rounded-control border border-line bg-panel">
+      <div ref={host} className="relative h-[168px] overflow-hidden" style={{ minWidth: model.stages.length * 104 }}>
         <div className="absolute inset-0 grid" style={{ gridTemplateColumns: `repeat(${model.stages.length}, minmax(0, 1fr))` }}>
           {model.stages.map((s, i) => {
             const sd = def.stages[i];
@@ -109,17 +111,17 @@ export function ProcessFlow({ def, st, simulated, openStage }: { def: ProcessDef
                 data-testid={`flow-stage-${s.id}`}
                 className={cx(
                   'relative flex min-w-0 flex-col justify-end border-r border-line2 px-1.5 pb-1.5 text-left last:border-r-0',
-                  s.coming ? 'cursor-default text-muted' : 'hover:bg-[color-mix(in_srgb,var(--hover)_60%,transparent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ai',
+                  s.coming ? 'cursor-default text-muted' : 'hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-ai',
                   s.current && 'shadow-[inset_0_-2px_0_var(--ai)]',
                 )}
               >
-                {s.current && <span className="absolute left-1.5 top-1 text-[10.5px] font-medium text-ai">Now</span>}
-                <span className="truncate text-[12px] font-medium">
+                {s.current && <span className="absolute left-1.5 top-1 text-label font-medium text-ai">Now</span>}
+                <span className="truncate text-small font-medium">
                   {s.label}
                   {s.done && <span className="text-ok"> ✓</span>}
                 </span>
-                <span className="tnum truncate text-[11px] text-muted">{s.coming ? `Coming · #${s.coming}` : s.count != null ? `${s.count.toLocaleString('en-IN')} ${s.unit}` : s.done === false ? 'not done yet' : 'no count'}</span>
-                <span className="tnum h-[15px] truncate text-[11px]">
+                <span className="tnum truncate text-label text-muted">{s.coming ? `Coming · #${s.coming}` : s.count != null ? `${s.count.toLocaleString('en-IN')} ${s.unit}` : s.done === false ? 'not done yet' : 'no count'}</span>
+                <span className="tnum h-[15px] truncate text-label">
                   {s.overdue > 0 && <span className="text-red">{s.overdue} overdue </span>}
                   {s.waiting > 0 && <span className="text-amber">{s.waiting} waiting</span>}
                 </span>
@@ -128,7 +130,8 @@ export function ProcessFlow({ def, st, simulated, openStage }: { def: ProcessDef
           })}
         </div>
       </div>
-      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11.5px] text-muted" data-testid="flow-legend">
+      </div>
+      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-small text-muted" data-testid="flow-legend">
         <Key token="--q3" label="item" />
         <Key token="--amber" label="waiting on a decision" />
         <Key token="--red" label="overdue" />
@@ -142,7 +145,7 @@ export function ProcessFlow({ def, st, simulated, openStage }: { def: ProcessDef
         </button>
       </div>
       {table && (
-        <table className="tnum mt-1 w-full text-[12px]" aria-label={`Stages of ${def.title}, as a table`}>
+        <table className="tnum mt-1 w-full text-small" aria-label={`Stages of ${def.title}, as a table`}>
           <thead className="text-left text-muted">
             <tr>
               <th className="font-medium">Stage</th>

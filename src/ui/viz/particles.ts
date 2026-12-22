@@ -102,6 +102,7 @@ function makeCanvas(host: HTMLElement) {
   c.style.width = '100%';
   c.style.height = '100%';
   c.style.pointerEvents = 'none';
+  c.style.zIndex = '1'; // over the stage buttons, so their hover tint never dims the dots; clicks pass through
   c.setAttribute('aria-hidden', 'true');
   host.prepend(c);
   return c;
@@ -128,7 +129,8 @@ async function webgpu(host: HTMLElement): Promise<ParticleView | null> {
   const B = (globalThis as any).GPUBufferUsage ?? { VERTEX: 32, UNIFORM: 64, COPY_DST: 8 };
   const module = device.createShaderModule({ code: WGSL });
   const layout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: S.VERTEX | S.FRAGMENT, buffer: { type: 'uniform' } }] });
-  const pipeline = device.createRenderPipeline({
+  // a shader or pipeline the device refuses rejects here, so the caller falls back instead of drawing nothing
+  const pipeline = await device.createRenderPipelineAsync({
     layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }),
     vertex: {
       module,
@@ -137,7 +139,12 @@ async function webgpu(host: HTMLElement): Promise<ParticleView | null> {
     },
     fragment: { module, entryPoint: 'fs', targets: [{ format, blend: { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } }] },
     primitive: { topology: 'triangle-list' },
-  });
+  }).catch(() => null);
+  if (!pipeline) {
+    canvas.remove();
+    device.destroy?.();
+    return null;
+  }
   const uni = new Float32Array(20);
   const ubuf = device.createBuffer({ size: uni.byteLength, usage: B.UNIFORM | B.COPY_DST });
   const bind = device.createBindGroup({ layout, entries: [{ binding: 0, resource: { buffer: ubuf } }] });

@@ -112,9 +112,9 @@ export function Overview() {
         sub={`${active.length} active shipment${active.length === 1 ? '' : 's'} across ${CLIENTS.length} client${CLIENTS.length === 1 ? '' : 's'} · updated ${rel(Math.max(...k.list.map((s) => s.lastEventAt)), k.now)}`}
       >
         {/* the control room (#835): this view as a full-screen wall display for a team screen */}
-        <button type="button" onClick={openControlRoom} className="text-[12.5px] text-ai hover:underline" title="The globe, exceptions, radar warnings and decisions waiting, full screen. Esc returns.">
+        <Btn kind="line" onClick={openControlRoom} title="The globe, exceptions, radar warnings and decisions waiting, full screen. Esc returns.">
           Open the control room
-        </button>
+        </Btn>
       </PageHead>
       <div className="stat-row border-b border-line bg-panel">
         <Stat label="Active shipments" value={active.length} sub={`${k.list.length - active.length} delivered in view`} />
