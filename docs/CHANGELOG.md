@@ -2,6 +2,242 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Test uncovered recovery and GST kernel exports directly (#1127)
+
+Added `tests/logic/recoverygstexportstest.ts`, one asserting logic test (53 assertions) for the stable exports of `src/kernel/recovery.ts` and `src/kernel/gst.ts` that `recoverytest.ts` and `gsttest.ts` do not import directly: recovery types and labels, event families, gainshare terms validation, realisation checks, openness/age/chase helpers, ageing buckets, month and period helpers, terms in force, share and statement keys, GST state codes and names, GSTIN cleaning and validity, SAC labels, split eligibility and the effective GST rate. No behaviour change.
+
+## Test uncovered sheets and acctexport exports directly, including client-safe export (#1126)
+
+Added `tests/logic/sheetacctexportstest.ts`, one asserting logic test for the stable exports of `src/kernel/sheets.ts` and `src/kernel/acctexport.ts` that the worked-example tests did not import directly. Above all it checks the client-safe export rule: every internal word (margin, revenue, profit, markup, mark-up, cost, buy rate, sell rate, spend, payable, accrual) in a column key or label, and any internal column, is dropped from a client's workbook, and none of those columns' values reach the file, while the safe columns and their values do. It also covers the sheet helpers (missing fields, sheet numbers, party lookup, Excel serials, sheet and file names) and the accounting constants and small helpers (ledgers, bank and journal fields, IFSC and account shapes, preset and party-ledger lookup, voucher sums, document date and entity). No behaviour change.
+
+## Test uncovered orders, meaning and sensors exports directly (#1142)
+
+Added `tests/logic/ordersmeaningsensorexportstest.ts`, one asserting logic test for the stable exports of `src/kernel/orders.ts`, `src/kernel/meaning.ts` and `src/kernel/sensors.ts` that the worked-example tests did not import directly: equipment capacities, ranking weights, tender windows, CSV headers, bare company names and the order event family; shipment, exception and case documents; and sensor rule names, client-limit application, the journey window, duration formatting, leg evidence and the sensor event family. No behaviour change.
+
+## A shipment as a journey you can explore (#1075)
+
+Published artifact version: `1797964538-cc65` (with everything on main at `69f0fd01`). A shipment opens on one chart: its legs on a time axis, plan over actual, with the time each stretch lost drawn at its
+true length, the present moment, and the arrival ahead as 20 equally likely dots instead of a single date. Exceptions,
+documents and sensor readings sit on the same axis. Point at a mark, or walk the marks with the arrow keys, to see its
+detail; click or press Enter to open it below. "Biggest loss" and "Ahead" zoom the axis, replay moves the present moment
+back, and the same facts are in a table. The dots are an estimate from the OS's own past prediction errors for the mode
+and distance (the errors behind the 80% range), and say how many they come from. `kernel/journey.ts`, `ui/Journey.tsx`.
+
+## Test uncovered soe and scenario kernel exports directly (#1141)
+
+Added `tests/logic/soescenarioexportstest.ts`, a direct asserting test (33 assertions) for the stable exports of `src/kernel/soe.ts` and `src/kernel/scenario.ts` that no asserting test imported directly: week/cycle helpers (`isoDay`, `weekStart`, `cycleOfWeek`), `DEFAULT_THRESHOLDS`/`MIN_JUDGED`, `thresholdErrors` and `actualRowErrors` bounds, the action-kind and dimension catalogues, `SOE_EVENT_FAMILY`, the `decisionsFor`/`plannedWeeks` selectors, plus the scenario kind/label/default-size/limit catalogues, `usesHours`, `MOVE_SHIPS`, `SCENARIO_EVENT_FAMILY`, and the `placesFor`/`carriersFor`/`countryName`/`clientShort` lookups, with the exported types exercised as shapes. Test and note files only; no behaviour change.
+
+## Tables, fields and empty screens for keyboard and screen reader users (#1068)
+
+- Rows that open something, such as a return, a quote, a carrier or a lane, now take focus and open with Enter or Space.
+- Fields in Long horizon, Tenders, Quotes and Evolution that had only a hint now have a name.
+- An empty screen's title is a heading.
+
+## Electronic trade documents, first slice (#1035)
+
+Sandbox only. An ocean shipment's Documents tab keeps our own record of its bill of lading: each field with DCSA's name for it, its source, and the missing ones listed. Before it is issued, differences between the bill, invoice, packing list and booking are shown with the source of each value and must be settled or explained. The record then follows who holds the bill: issue, transfer, surrender and return to paper, refusing a transfer by anyone who is not the holder. Audit → Bills at arrival lists containers at port, or due within 14 days, whose bill is not surrendered. A road or air leg in the EU gets a preparation file laid out like the eFTI common data set, listing what is missing. It is not a legal transfer of title and not a certified eFTI platform. Standards were checked on DCSA's, the Commission's and the Council's pages on 22 December 2026; DCSA's 3.0.4 specification is for members and was not read. Academy lesson, practice papers, tour text and glossary included.
+
+## Asserting properties test beside the console-log diagnostics (#1110)
+
+The aud, co2, intake, ord, sim, world, ops and radar diagnostic scripts only print figures and are not run by Vitest. A new asserting test beside them runs the same scenarios at a fixed time and small scale, checking stable properties only: ranges, orderings, determinism and totals that must reconcile. The diagnostic scripts are untouched, as are the lever and evo diagnostics. Test and note files only; no behaviour change.
+
+## Where customs clearance goes wrong (#1072)
+
+"Where it goes wrong" on the Evolution screen now covers customs clearance too: the places, modes and lanes where the live version's hours are clearly further out than the rest. "Work on this" asks Claude for a version aimed at one of them. As before, it uses only the learning share, and an aimed version is still tested on every clearance.
+
+## A small motion system (#1073)
+
+Named durations and easings, documented under Motion in `docs/DESIGN.md`. Dialogs grow from the control that opened them,
+menus from their button, every button answers a press, and headline figures count to their new value when the data
+changes. All of it is over in a third of a second, never waits for a click, and is off with reduced motion.
+
+## Test uncovered stable exports of carbonfactors, clientcontract and knowhow (#1116)
+
+Added `tests/logic/carbonclientknowhowtest.ts` (46 assertions) covering the stable exports the existing tests did not reach: factor validity, identity, labels and matching in `carbonfactors.ts`; term/clock keys, `clockParts`, `renewalOf`, `termLabel` and the reader prompt in `clientcontract.ts`; and constants, `topicLabel`, `isPerson`, `personName`, `share`, `hoursOf`, `people`, `practiceMark`, `publishedFor` and `stepText` in `knowhow.ts`. Test and note files only; no behaviour change.
+
+## Test uncovered weather and findings exports (#1117)
+
+Added `tests/logic/weatherfindingstest.ts`, one asserting logic test for the stable exports of `src/kernel/weather.ts` and `src/kernel/findings.ts` that the existing tests do not name directly: place lookup from sheet text and region names, which lanes a warning sits on, when flights are grounded, the warning window in words, the month list, lane volumes, tier choice, our weight, the release key, the post-payment pack, and both modules' constants. Pure inputs only, no live weather or provider call. Test and note files only; no behaviour change.
+
+## ML bench: carrier rates, carrier outlook and a lesson (#941, part of #935)
+
+Two more questions on Analytics → ML bench, for the 4 weeks after this one. **Carrier rates**: the middle price per
+trip, container or kg on a lane, from Own index prices, with bids, accepted tenders and paid invoices kept apart.
+**Carrier outlook**: the share of each carrier's legs expected on time, by the scorecard's own rule, with a wide and
+honest range. Both need enough history and say what is missing. Both use the trained model only where it was clearly
+closer than the closest simple rule on past weeks, and say so when it was not. A rate can be kept as a watch.
+
+On four simulated books the carrier model did not beat a simple rule: an average miss of 29 to 33 percentage points
+against 22 to 26 for all the carrier's weeks so far. On practice prices it did on a lane made to rise
+steadily, and not on a level one. Real history may differ. Detention and demurrage risk is left out: its outcome is
+often not known in the log (#844). New Academy lesson "Ask the ML bench, and check its answer" with a practice lane.
+Tests: `mljourneystest`, `academynewtest`, `mlbench.spec.ts`.
+
+## Test uncovered taxmarkets and surcharges exports directly (#1114)
+
+Added `tests/logic/taxsurchargeexportstest.ts`, one asserting logic test for the stable exports of `src/kernel/taxmarkets.ts` and `src/kernel/surcharges.ts` that the worked-example tests did not import directly: country/label helpers, rate and entity validation, withholding, invoice-tax heads, rows and effective rate, fuel and extra validation, the fuel line, catalogue extras, place diesel prices, the week label, and the modules' constants. No behaviour change.
+
+## Test uncovered intake and SLA kernel exports directly (#1115)
+
+Added `tests/logic/intakeslatest.ts`, a direct asserting test for stable exports of `src/kernel/intake.ts` and `src/kernel/sla.ts` that no asserting test reached: CSV delimiter/quoting edges, zoned date conversion and the `parseWhen` formats, location and status mapping, template/generic/mapped candidate conversion, empty-list samples and the sample email, plus SLA constants, the `cleanClocks`/`cleanMode`/`cleanProfile` cleaners, `defaultProfile`, `exceptionHours` and `isLate` at tier and contract level. The sample-file detection cases in #1112 are not repeated. Test and note files only; no behaviour change.
+
+## Clients see and comment on their demand forecast in the portal (#1043)
+
+A planner shares one client's consensus forecast from Demand planning ("Share this client's forecast"): that client's
+own lines with their ranges, nothing else, and never a plan made from practice history. The client portal gains a
+Demand forecast tab with each period's forecast and likely range, where the client comments on a period with a
+proposed figure. A proposal changes nothing by itself; a planner accepts or declines it, an acceptance changes the
+draft plan with the client named as the source, and the client sees the decision. The database half (the client-safe
+copy and the `propose_portal_forecast` function) is migration `20261222230000_demand_client_proposal.sql`.
+
+## Python forecasts and process mining on sandbox data (#448, part one)
+
+A batch job in `jobs/python/` forecasts weekly shipments per lane and client for the next 8 weeks with an 80% range
+(seasonal naive, the app's own 6-week mean and damped Holt built in; AutoETS, AutoARIMA and SeasonalNaive from
+StatsForecast when installed), each scored on 8 held-out weeks, and mines the milestone log: how closely shipments
+followed their planned milestone order, the commonest deviations and the longest waits (PM4Py's discovered model
+when installed). It runs on simulated sandbox data built by the simulator, nightly and on demand in
+`.github/workflows/python-jobs.yml`, with no secret, and writes only its run artifact. `src/kernel/pyjobs.ts` builds
+the input and holds the checks an ingest function must run before writing results. Writing results into the app, a
+live run and the Forecasts screen come next, from the code session.
+
+## Recorded robot messages replayed in the 3D warehouse (#281, sandbox part)
+
+Network → Warehouse twin → Automated (3D) has a Recorded robots panel. It replays VDA 5050 `state` messages, either
+a file a team exported from its robots (one JSON message a line, a JSON list, or an MQTT dump with topic and
+payload) or a made-up sample of four robots over ten minutes. Each message moves its robot in the 3D view at the
+second it was recorded, through openflow3d's own VDA 5050 reader. Messages without a serial number, a timestamp or a
+usable position, and repeated header ids, are left out and counted with the reason. Sandbox only, through
+`sources.practiceRobots` (loaded on demand): a recording is past data, so it writes nothing and never reaches the live
+workspace. The live broker stays with the code session.
+
+## Test the Academy paths lesson directly (#1092)
+
+`tests/logic/pathlessontest.ts` covers `src/kernel/lessons/paths.ts` directly: home and choose steps pass only on the learner's own saved non-empty paths, and the reach question keeps search/Everything as the answer. Test and note files only; no behaviour change.
+
+## Test the long-horizon, CAPA and IBP-cycle lesson tracks together (#1106)
+
+A direct logic test covers the three small lesson tracks beside the glossary term files: step checks pass only on the learner's own matching events, simulated practice gates hold, and each question keeps the answer that keeps estimates, measured figures and sign-off apart. Test and note files only; no behaviour change.
+
+## Coastlines on the control room's flat map, and suppliers in the risk cascade (#1033)
+
+- **Control room:** where 3D does not start, the flat map now draws the land outline the app already ships (Natural
+  Earth 1:110m) under the grid, lanes and dots. The delivery flow map's sketch uses the same drawing code.
+- **Risk cascade** (Network → Risk & resilience): a supplier linked to a site under Network → Supplier risk can be the
+  node lost. It shows the suppliers between it and the tier 1 site, the order lines due to be handed over before it is
+  back, the sites that receive them and the client. Survival comes only from stock cover on record, with its range in
+  the list of order lines. Where cover is not recorded the node is grey and says so; the assumed cover is never used.
+
+## The first screen downloads less, and has a budget (#1044)
+
+The first screen had grown to 1,854 KB. It is now 1,755 KB. Two things had joined it without being shown there: the
+supply planning code, pulled in by one small helper that the storage provider uses, and the client portal, which only
+a signed-in client user sees. The helper has its own file and the portal loads when it is needed.
+`pnpm check:bundle` now fails a build whose first screen is over 1,800 KB, so the next growth shows in its own pull request.
+
+## Test the event family leaf type (#1097)
+
+`tests/logic/eventfamilytest.ts` source-scans `src/kernel/eventfamily.ts`: every named family is described in the security pack and holds a mapped event type, and the leaf stays import-free. Test and note files only; no behaviour change.
+
+## Test the shared lesson-step helpers (#1082)
+
+`tests/logic/lessonstepstest.ts` covers `src/kernel/lessons/steps.ts` directly: only the learner’s own events pass `did`/`done`, `openScreen` names and checks its route, and `question` keeps the right answer among a fixed choice order. Test and note files only; no behaviour change.
+
+## Street tiles follow dark mode (#1060)
+
+Where `MAP_TILES_URL` is set, the street tiles on every flat map now use the dark style and dark icons when the screen is
+dark; they always drew light before. Without tiles nothing changes. Tests: `maptilestest`.
+
+## Test the lesson glossary terms together (#1095)
+
+`tests/logic/lessontermstest.ts` covers `src/kernel/lessons/opsterms.ts` and `src/kernel/lessons/processterms.ts` together: terms unique across both lists, plain explanations, aliases that collide with nothing. Test and note files only; no behaviour change.
+
+## Test the worker task pool directly (#1099)
+
+`tests/logic/workpooltest.ts` covers `src/kernel/work/pool.ts` directly: main-thread fallback with no Worker, dispatch and resolve-by-id with a fake worker, and crash fallback that still answers. Test and note files only; no behaviour change.
+
+## Test the projection worker tasks directly (#1085)
+
+`tests/logic/projectiontaskstest.ts` calls `PROJECTION_TASKS` directly and checks each task equals the main-thread projection, with results that survive structuredClone. Test and note files only; no behaviour change.
+
+## Test the practice GST payload drafts directly (#1086)
+
+`tests/logic/gstpayloadtest.ts` covers the sandbox-only practice GST e-way and e-invoice payload drafts (#885) directly: live workspace refused, drafts simulated, party, tax-head and total checks enforced. Test and note files only; no behaviour change and no provider or filing claim.
+
+## Evolution learns customs clearance times (#844)
+
+- A third thing the OS improves by itself: how many hours a shipment takes to clear customs, asked when its arrival is reported. It starts from the plan's hours.
+- "At customs now" on the Evolution overview lists shipments waiting for customs, how long each has waited and how long it is expected to take, furthest past the expected time first.
+- "Tune customs clearance" works without Claude. On a simulated year it came 6 to 11% closer than the plan on clearances it had not seen; that is simulated freight, not real.
+- The approver sees which lanes, modes and client tiers gain or lose.
+- The same checks as before: held-out clearances, an untouched final set, an admin's approval, and proof on real deliveries before it runs in Live. It does not change predicted delivery or raise exceptions.
+
+## Steadier browser tests for the live map flows (#1032)
+
+Three tests in `mapflows.spec.ts` failed at random. The clock test allowed 0.8 s for a frame that software drawing
+can take longer over; the hover test swept the map blindly for a dot, from seconds to over three minutes depending on
+the practice data; the port strike test took any pulsing incident for the strike. Each now waits for, or points at,
+the thing it checks. The app is unchanged.
+
+## Academy wrap-ups cover sandbox EDI invoices and GST payload drafts (#1056)
+
+The connectors lesson wrap-up now mentions the synthetic sandbox EDI invoice examples (X12 210 and EDIFACT INVOIC) from #984, and the client-billing wrap-up mentions the illustrative practice GST e-way bill and e-invoice payload drafts from #885. Both are described as practice/sandbox only, with no partner transport, live posting, provider or government filing. No new lesson, step or tour change.
+
+## Academy: a short lesson on Evolution (#1041)
+
+A new Academy track, "Evolution", with one three-minute lesson: what Overview answers, the two tests a new version has to pass, who approves it, and why practice results neither put a version into Live nor roll one back there. It needs no Claude and no simulated year.
+
+## KPI tree and risk graph readable on a phone (#1025)
+
+On a narrow screen each line of the KPI tree (Analytics) shows its value, range and verdict under the measure's name,
+so nothing is reached by scrolling sideways. On the risk cascade (Network, Risk & resilience) names no longer cover
+each other, in 3D and in the flat view: a name moves up or down a little to find room, and one with no room is left
+off the picture. Every node is still in the table under it.
+
+## Database rules for the 18 admin-only events still waiting (#1042)
+
+One migration (`20261222231000_admin_rules_backlog.sql`) adds the 18 event types the page already kept for admins to the
+database's admin list, among them awarding a spot leg and the spot limits, which spend money. The types move from
+`ADMIN_ONLY_AWAITING_DB` to `ADMIN_ONLY`, which is now empty. The migration is applied by the database session.
+
+## Test the WhatsApp practice parser directly (#1053)
+
+A new logic test imports `src/kernel/whatsapp.ts` directly (the existing WhatsApp test reaches it only through the intake re-export) and covers its parser boundaries: unusable message IDs, empty and overlong text, ignored non-message changes, oversized envelopes, live-workspace refusal and malformed input preparing no drafts. Sandbox/simulated practice data only; no source or live integration changed.
+
+## Test the sample lane boundaries (#1062)
+
+Added `tests/logic/samplelanestest.ts`, a direct logic test for `src/kernel/samplelanes.ts`: unique lane ids, weights summing to 96, sample shippers with lanes open to every client, leg continuity, customs only on ocean and air legs, the five-hour road transit floor, the warehouse dwell, and `km`/`kmBasis` at the same-place and estimated-pair edges. No behaviour change.
+
+## README rows for practice GST payloads and marketplace awards (#1054)
+
+README "What is in it" now has a row for the sandbox GST payload practice drafts (#885, part of #490) and a row for the practice marketplace awards and referral statements (#882, part of #505). Both rows say sandbox only and simulated/practice, with no live provider, filing, payment or award claimed.
+
+## ML bench: a volume range that holds, and a steadier method (#1038, part of #935)
+
+The likely range of a volume forecast is now as wide as past misses say it should be, using only the misses known at
+each date, and is given in whole shipments. On 136 practice series over four books it holds 82% of past weeks for the
+plain average (76% before) and 84% for the trained model (83% before, with a range a fifth wider), against 80% intended. The
+plain average is used unless another way was clearly closer, so a watch no longer switches method on a tiny
+difference. Tests: `mlvolumetest`.
+A site whose volume jumps still falls outside its range more often until the jump is part of its history; the past
+check says so.
+
+## Test the weather sheet boundaries (#1051)
+
+Added `tests/logic/weathersheettest.ts`, a direct logic test for `src/kernel/weathersheet.ts`: missing required columns, a header-only sheet, an explicit end time with no extra day, the blank and unreadable issued-time edges, area-only and partial-area rows, soonest-first ordering, exactly 21 days versus one day over, a backwards window, and the sample rows at the India-time midnight boundary. No behaviour change.
+
+## Test the executive pulse boundaries (#1049)
+
+Added tests/logic/execpulsetest.ts, direct-import boundary tests for src/kernel/execpulse.ts (changeMark, pulseRow, healthRadial, wedgePath), which had no direct tests/logic coverage. No behaviour change. carbonfactors.ts was checked first and skipped: tests/logic/emissionfactors.ts already imports and covers it. Assertions verified locally against the current-main module (all passed, bundled run); CI on the PR is the check of record.
+
+## Test the futures fan boundaries (futuresfan) (#1050)
+
+`src/kernel/futuresfan.ts` had no direct test. Added `tests/logic/futuresfantest.ts` (35 assertions, direct import) covering `standsAtH`, `fanOf`, `dayShares`, `leverSteps`, `fanChange`, `shownPaths`, `fanSpan` and `daysIn` at their boundaries. Test only; no behaviour change. Assertions staged and run against the current-main module before pushing; CI runs the full suite on the PR.
+
+## Test the recovery terms boundaries (#1039)
+
+`tests/logic/recoverytermstest.ts` now imports `recoveryTermsErrors` directly and checks the service-guarantee and volume-tier boundaries, invalid values, an empty tier list, and both errors together. No behaviour change.
+
 ## Test the Tally practice file refusals and writing (#1031)
 
 `src/kernel/tally.ts` had a browser spec for the read/write round trip but no direct test in
