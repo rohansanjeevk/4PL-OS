@@ -97,6 +97,7 @@ import { SUPPLIER_EVENT_FAMILY } from './suppliers';
 import { LESSON_EVENT_FAMILY } from './academy';
 import { KNOW_HOW_EVENT_FAMILY } from './knowhow';
 import { TOUR_ROLE_EVENT_FAMILY } from './tourroles';
+import { PATH_EVENT_FAMILY } from './paths';
 import { RECOVERY_EVENT_FAMILY } from './recovery';
 import { CLIENT_AI_EVENT_FAMILY } from './aipolicy';
 import { RATE_REQUEST_EVENT_FAMILY } from './raterequest';
@@ -227,6 +228,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...LESSON_EVENT_FAMILY,
   ...KNOW_HOW_EVENT_FAMILY,
   ...TOUR_ROLE_EVENT_FAMILY,
+  ...PATH_EVENT_FAMILY,
   ...RECOVERY_EVENT_FAMILY,
   ...CLIENT_AI_EVENT_FAMILY,
   ...RATE_REQUEST_EVENT_FAMILY,

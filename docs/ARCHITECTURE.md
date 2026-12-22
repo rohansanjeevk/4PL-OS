@@ -152,6 +152,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `weather.ts`, `weathersheet.ts` | Weather warnings (#418): `WEATHER_WARNING_SET`, `projectWeather`, `warningErrors`, the match to lanes (`lanesHit`) and to shipments in flight (`dueThrough`, `weatherView`), the delay assumed by kind and level, and `weatherDef`, a warning as a twin stress scenario on its own dates; the sheet reader. A feed plugs in at `sources.weather` (off) |
 | `notes.ts` | Notes with @mentions on shipments, exceptions and claims (#379): `NOTE_ADDED`, `NOTE_EDITED`, `NOTE_OPENED` on their own `_note:` aggregate, `projectNotes`, `notesFor`, `mentionsFor`; internal, never in the client-safe copy |
 | `academy.ts`, `glossary.ts`, `lessons/` | The Academy (#542): tracks of lessons, practice cases set up in the sandbox (`SITUATIONS`), step checks, `LESSON_*` progress events and `projectLessons`; the glossary of terms lessons link to; the tracks themselves (see "Academy lessons" below) |
+| `paths.ts` | Paths, views by job (#729): the one list of paths (apps in the rail, tabs in front, what the home counts, Academy tracks, process links), the shipper edition's paths, `PATHS_CHOSEN` and `PATH_DEFAULT_SET` and the order that decides a person's paths (`resolvePaths`), `splitTabs` for the "More" menu; the frame side is `ui/paths.tsx` and the home `ui/PathHome.tsx` |
 | `features.ts`, `evolve.ts`, `evolution.tsx`, `sandbox.ts` | Self-evolution: features, the frozen scoring harness, the improvement loop, the worker sandbox |
 
 ## Apps (`src/ui`)

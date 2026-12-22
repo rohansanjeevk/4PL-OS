@@ -47,7 +47,10 @@ import {
   Loading,
   Later,
   Palette,
+  PathHome,
 } from "./screens";
+import { PathCtx, PathSwitch, usePathState } from "./paths";
+import { railApps, type AppId } from "@/kernel/paths";
 import { InboxBell } from "./InboxBell";
 import { requestPlan } from "@/kernel/inbox";
 import { isBreached } from "@/kernel/rules";
@@ -70,7 +73,8 @@ export type Route =
   | "ops"
   | "mywork"
   | "clients"
-  | "academy";
+  | "academy"
+  | "home"; // a path's home page (#729)
 const ROUTES: Route[] = [
   "tower",
   "shipments",
@@ -89,6 +93,7 @@ const ROUTES: Route[] = [
   "mywork",
   "clients",
   "academy",
+  "home",
 ];
 
 interface UiApi {
@@ -271,6 +276,14 @@ const NAV: {
   },
 ];
 
+// a path's home (#729): first in the bar on every path but Everything
+const HOME_NAV: (typeof NAV)[number] = {
+  r: "home",
+  label: "Home",
+  key: "h",
+  icon: <path d="M2.5 7.5 8 3l5.5 4.5M4 6.5V13h3V9.5h2V13h3V6.5" />,
+};
+
 const LESSON_KEY = "fourpl-academy-lesson";
 
 const fromHash = (): Route => {
@@ -314,6 +327,8 @@ export function Shell() {
   const [excSel, setExcSel] = useState<string | null>(null);
   const [radarSel, setRadarSel] = useState<string | null>(null);
   const gPending = useRef(0);
+  // paths (#729): the rail and tabs follow the person's path, except while a tour or lesson needs every control
+  const path = usePathState(demo || !!lesson);
 
   // route changes are transitions (#675 slice 5): the current screen stays interactive while the next
   // one renders (a heavy screen no longer freezes the click that opened it), and `main` dims briefly
@@ -369,7 +384,7 @@ export function Shell() {
         return;
       }
       if (Date.now() - gPending.current < 900) {
-        const n = NAV.find((x) => x.key === e.key);
+        const n = [HOME_NAV, ...NAV].find((x) => x.key === e.key);
         if (n) {
           go(n.r);
           gPending.current = 0;
@@ -470,8 +485,10 @@ export function Shell() {
 
   return (
     <UiCtx.Provider value={ui}>
+      <PathCtx.Provider value={path}>
       <div className="flex h-full">
         <NavRail
+          apps={railApps(path.view, path.kind)}
           route={route}
           go={go}
           onHelp={showHelp}
@@ -576,6 +593,8 @@ export function Shell() {
                   <SimData />
                 ) : route === "academy" ? (
                   <Academy />
+                ) : route === "home" ? (
+                  <PathHome />
                 ) : (
                   <Future route={route} />
                 )}
@@ -617,6 +636,7 @@ export function Shell() {
         </Later>
       )}
       {help && <Help onClose={closeHelp} />}
+      </PathCtx.Provider>
     </UiCtx.Provider>
   );
 }
@@ -625,6 +645,7 @@ export function Shell() {
 /** The app rail. Memoised on the route and the badge counts, so it redraws only when one of
  *  those changes, not on every clock tick or selection click (#675). */
 const NavRail = memo(function NavRail({
+  apps,
   route,
   go,
   onHelp,
@@ -639,6 +660,7 @@ const NavRail = memo(function NavRail({
   openCount,
   breached,
 }: {
+  apps: readonly AppId[] | null;
   route: Route;
   go: (r: Route) => void;
   onHelp: () => void;
@@ -665,7 +687,7 @@ const NavRail = memo(function NavRail({
         </div>
         <div className="text-[10px] text-[#8b8a85]">OS</div>
       </div>
-      {NAV.map((n) => (
+      {(apps ? apps.flatMap((a) => (a === "home" ? [HOME_NAV] : NAV.filter((n) => n.r === a))) : NAV).map((n) => (
         <button
           key={n.r}
           onClick={() => go(n.r)}
@@ -864,6 +886,7 @@ const TopBar = memo(function TopBar({
             Guided demo
           </button>
         )}
+        {status === "ready" && <PathSwitch onManage={() => go("home")} />}
         {status === "ready" && (
           <button
             onClick={() => go("academy")}
@@ -985,6 +1008,7 @@ const Help = memo(function Help({ onClose }: { onClose: () => void }) {
       "g t · g s · g e · g o · g a · g w · g r · g f · g p · g y · g v · g i · g n · g d",
       "Go to Tower, Shipments, Exceptions, Orders, Audit, Globe (w), Radar, Twin (f), Ops room (p), Analytics (y), Evolution (v), Intake, Network, Sim & data",
     ],
+    ["g h", "Go to your path’s home"],
     ["j / k", "Move down / up a list"],
     ["Enter", "Open the selected shipment"],
     ["e", "Acknowledge the selected exception"],

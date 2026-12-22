@@ -102,6 +102,7 @@ export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
   'SPOT_AWARDED', // awarding a spot leg spends money (#189); a migration adding it to admin_event_types is a follow-up for the code session
   'REPLAN_THRESHOLDS_SET', // the gains a re-planning proposal must clear (#696); the migration adding it to admin_event_types is a follow-up for the code session
   'SPOT_LIMITS_SET', // the spot award and counter-offer limits an admin sets (#189); same follow-up migration
+  'PATH_DEFAULT_SET', // an admin's default path per role or person (#729); the migration adding it to admin_event_types is #756 for the code session
   'TDABC_RATES_SET', // TDABC activity times and rates are admin-set master data (#721); database enforcement is a follow-up migration for the code session
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) || ADMIN_ONLY_AWAITING_DB.has(type) ? 'admin' : 'contributor');
