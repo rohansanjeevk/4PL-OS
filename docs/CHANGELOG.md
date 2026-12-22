@@ -2,6 +2,10 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Pooled rate benchmarks in market rates (#507)
+
+Freight spend → Contract rates against the market: signed in to the team database, a person can bring in the pooled index (#546). Each pooled figure (the middle of the prices teams agreed to share per region lane, unit and week, at two significant figures, with the quarter points as its range, only where at least 5 teams and 20 prices stand behind it) lands on every rate card lane of ours whose ends fall in its regions, as the source "Pooled index (teams on 4PL OS)", with its teams, prices and range named. It is drawn, compared and flagged like any other source and never mixed with one; bringing it in twice changes nothing. Shipper teams see it in the same place. A figure is the same whichever team holds which price, and a team's price away from the middle and quarter points can change without the figure moving (`pooledindextest`). The middle and quarter points are themselves rounded prices of some team, not attributed. In the artifact nothing changes.
+
 
 ## Shipper marketplace: lane requests, listings and quotes across teams (#503)
 
