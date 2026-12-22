@@ -2,6 +2,23 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Processes hub (#728)
+
+- A new top-level screen, Processes (lazy, `ui/Processes.tsx`), with one card per end-to-end process. Live: control
+  tower, order to delivery, freight audit and recoveries, procure to pay, order to cash, IBP (its four demand
+  planning stages from #712; supply, stock targets, sign-off and the plan in money shown as coming, #713 to #716),
+  continuous re-planning and cost-to-serve. Coming, with their issue and no status: S&OE, client lifecycle, contract
+  lifecycle, risk and resilience, quality, spend and category, decarbonisation, master data governance.
+- Each card: what it is, the framework and why, the stages as a flow with live counts from existing projections
+  (`kernel/processstatus.ts`: items in each stage, overdue, decisions waiting; for a cycle, the first stage not done),
+  a link to each stage's screen and tab, and its health. Counts only: nothing measured and estimated is mixed.
+- The list is data in `kernel/processes.ts`; a module registers its card there (and its figures in
+  `processstatus.ts`) in its own pull request.
+- Learning: a track per live process made of existing lesson ids, and a dated certificate (`PROCESS_CERTIFIED`) once
+  every lesson is complete, counted only when each was completed before it. Shown on the card, in the Academy
+  ("Process tracks and certificates") and in team progress for admins. 22 glossary terms for the frameworks, a tour
+  of the hub, and the hub in each role's tour order.
+
 ## Damage on the driver's photos (#187, part 1)
 
 - Under each photo the driver sends through the delivery link, a person records "Damage seen" (with an optional

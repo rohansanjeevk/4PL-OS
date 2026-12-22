@@ -12,6 +12,8 @@ import { Terms } from './Terms';
 import { orderApps, orderTracks, TOUR_ROLES } from '@/kernel/tourroles';
 import { APP_TOURS } from './apptours';
 import { StartHere, useTourRole } from './StartHere';
+import { orderProcesses, PROCESSES, trackProgress } from '@/kernel/processes';
+import { CertificateBadge, certDay, ProcessTrack, useCertificates } from './ProcessTracks';
 
 const mins = (ms: number) => (ms < 60_000 ? 'under 1 min' : `${Math.round(ms / 60_000)} min`);
 const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -43,6 +45,8 @@ export function Academy() {
   const tracks = orderTracks(TRACKS, role);
   const appTours = orderApps(APP_TOURS, role);
   const roleLabel = TOUR_ROLES.find((r) => r.id === role)?.label;
+  const certs = useCertificates();
+  const processes = orderProcesses(PROCESSES, role).filter((p) => p.track);
   const terms = GLOSSARY.filter((t) => !q.trim() || [t.term, ...(t.aka ?? []), t.plain].some((x) => x.toLowerCase().includes(q.trim().toLowerCase())));
 
   return (
@@ -83,6 +87,30 @@ export function Academy() {
           <div className="flex flex-wrap gap-2">
             {tracks.map((t) => (
               <Badge key={t.id} track={t} at={trackStanding(t, mine).badgeAt} />
+            ))}
+          </div>
+        </section>
+
+        <section aria-label="Process tracks" className="space-y-2">
+          <h2 className="text-[13px] font-semibold">Process tracks and certificates</h2>
+          <p className="text-[12.5px] text-muted">
+            Each end-to-end process on the Processes screen has a track made of the lessons that practise it. Complete them all and take the dated certificate.
+          </p>
+          <div className="flex flex-wrap gap-2" aria-label="Your certificates">
+            {processes.map((p) => (
+              <CertificateBadge key={p.id} def={p} at={certs.get(k.me)?.get(p.id)?.at} />
+            ))}
+          </div>
+          <div className="grid gap-2 md:grid-cols-2">
+            {processes.map((p) => (
+              <details key={p.id} className="rounded-[4px] border border-line bg-raise px-2.5 py-1.5 text-[12.5px]">
+                <summary className="cursor-pointer font-medium">
+                  {p.title} · {trackProgress(p, k.lessons, k.me).done.length} of {p.track!.lessons.length} lessons
+                </summary>
+                <div className="mt-1.5">
+                  <ProcessTrack def={p} certs={certs} />
+                </div>
+              </details>
             ))}
           </div>
         </section>
@@ -153,6 +181,7 @@ export function Academy() {
                         {t.title}
                       </th>
                     ))}
+                    <th className="py-1 pr-3 font-medium">Process certificates</th>
                     <th className="py-1 font-medium">Last active</th>
                   </tr>
                 </thead>
@@ -165,6 +194,9 @@ export function Academy() {
                           {s.done} of {s.of} lessons{s.badgeAt ? ' · badge' : ''}
                         </td>
                       ))}
+                      <td className="py-1 pr-3" data-testid="team-certificates">
+                        {[...(certs.get(p.learner)?.values() ?? [])].map((c) => `${PROCESSES.find((d) => d.id === c.processId)?.track?.certificate ?? c.processId} (${certDay(c.at)})`).join(', ') || '–'}
+                      </td>
                       <td className="tnum py-1 text-muted">{p.lastAt ? day(p.lastAt) : '–'}</td>
                     </tr>
                   ))}

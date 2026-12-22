@@ -39,10 +39,10 @@ export function myTourRole(events: readonly { type: string; recordedAt: number; 
 
 /** Every app, in the order its tour is offered to each role. Each list holds every app once; the Academy is last for all. */
 export const APP_ORDER: Record<TourRole, string[]> = {
-  operations: ['tower', 'mywork', 'shipments', 'exceptions', 'intake', 'clients', 'orders', 'radar', 'globe', 'ops', 'twin', 'network', 'audit', 'analytics', 'data', 'evolution', 'academy'],
-  finance: ['tower', 'audit', 'analytics', 'orders', 'clients', 'shipments', 'exceptions', 'mywork', 'network', 'intake', 'ops', 'twin', 'radar', 'globe', 'data', 'evolution', 'academy'],
-  management: ['tower', 'analytics', 'globe', 'radar', 'twin', 'ops', 'clients', 'audit', 'orders', 'network', 'shipments', 'exceptions', 'mywork', 'intake', 'evolution', 'data', 'academy'],
-  admin: ['data', 'network', 'tower', 'audit', 'ops', 'evolution', 'intake', 'analytics', 'clients', 'orders', 'shipments', 'exceptions', 'mywork', 'radar', 'globe', 'twin', 'academy'],
+  operations: ['tower', 'mywork', 'shipments', 'exceptions', 'intake', 'clients', 'orders', 'processes', 'radar', 'globe', 'ops', 'twin', 'network', 'audit', 'analytics', 'data', 'evolution', 'academy'],
+  finance: ['tower', 'audit', 'processes', 'analytics', 'orders', 'clients', 'shipments', 'exceptions', 'mywork', 'network', 'intake', 'ops', 'twin', 'radar', 'globe', 'data', 'evolution', 'academy'],
+  management: ['tower', 'analytics', 'processes', 'globe', 'radar', 'twin', 'ops', 'clients', 'audit', 'orders', 'network', 'shipments', 'exceptions', 'mywork', 'intake', 'evolution', 'data', 'academy'],
+  admin: ['data', 'network', 'tower', 'processes', 'audit', 'ops', 'evolution', 'intake', 'analytics', 'clients', 'orders', 'shipments', 'exceptions', 'mywork', 'radar', 'globe', 'twin', 'academy'],
 };
 
 /** The longer tours by area (ui/tours.ts), in order for each role. The story comes first for everyone: it loads the demo data. */

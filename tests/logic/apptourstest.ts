@@ -36,7 +36,7 @@ for (const name of covered) ok(`tour screen ${name} exists`, LAZY.has(name) || n
 // the app's code: the route's screen file and every file in src/ui it imports, following screens.tsx by name
 const ROUTE_FILE: Record<string, string> = {
   tower: 'Overview', shipments: 'Shipments', exceptions: 'Exceptions', globe: 'Globe', radar: 'Radar', twin: 'Twin', mywork: 'MyWork', ops: 'Ops',
-  evolution: 'Evolution', clients: 'ClientView', analytics: 'Analytics', audit: 'Audit', orders: 'Orders', intake: 'Intake', network: 'Network', data: 'SimData', academy: 'Academy',
+  evolution: 'Evolution', clients: 'ClientView', analytics: 'Analytics', audit: 'Audit', orders: 'Orders', intake: 'Intake', network: 'Network', data: 'SimData', academy: 'Academy', processes: 'Processes',
 };
 const fileOf = (base: string) => [`${base}.tsx`, `${base}.ts`].find((f) => existsSync(join(UI, f)));
 function codeOf(start: string): string {

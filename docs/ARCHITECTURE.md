@@ -137,6 +137,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `workload.ts` | Team workload for team leads: open and expected exceptions per person and shift (IST), time to acknowledge and resolve with ranges, people needed against the volume forecast, and a suggested rebalance that assigns only when pressed; practice names stand in for the simulator in the sandbox |
 | `stress.ts` | Named shocks run through the twin against the book in flight: late deliveries, cost, extra freight and CO2e against the baseline, resilience by client and lane |
 | `stock.ts` | Order lines against need-by dates: stock at risk by client and site (on the ETA or the twin), and order-line OTIF |
+| `processes.ts`, `processstatus.ts` | The Processes hub (#728): every end-to-end process as data (what it is, framework and why, stages with their screens, the Academy track as lesson ids, live or coming with its issue); certificates (`PROCESS_CERTIFIED`, `projectCertificates`); live counts per stage, where a process stands and its health from existing projections (`processstatus.ts`, kept apart so the Academy does not load them) |
 | `process.ts` | The paths shipments actually took, from the event log: traces, a directly-follows graph, variants, each leg against its plan, and where to draw it |
 | `value.ts` | What the OS delivered in a period: measured and estimated figures, kept apart, each with its evidence |
 | `dnd.ts` | Demurrage and detention clocks per ocean container leg, their cost and forecast, and the free-time exception |
