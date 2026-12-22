@@ -17,9 +17,10 @@ const eq = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 // ---------- demand: constants ----------
 ok('override teams are the five named teams, client included', eq(OVERRIDE_TEAMS, ['sales', 'marketing', 'demand planning', 'operations', 'client']));
 ok('override reasons are unique and include promotion and other', new Set(OVERRIDE_REASONS).size === OVERRIDE_REASONS.length && OVERRIDE_REASONS.includes('promotion') && OVERRIDE_REASONS.includes('other'));
-ok('demand event family maps history/proposals to orders, the rest to automation', eq(DEMAND_EVENT_FAMILY, {
+ok('demand event family maps history/proposals to orders, sharing to exceptions, the rest to automation', eq(DEMAND_EVENT_FAMILY, {
   DEMAND_HISTORY_IMPORTED: 'orders', DEMAND_FORECAST_RUN: 'automation', DEMAND_OVERRIDE_SET: 'automation',
-  DEMAND_CLIENT_PROPOSAL_SET: 'orders', DEMAND_CLIENT_PROPOSAL_DECIDED: 'automation', DEMAND_PLAN_FINALISED: 'automation',
+  DEMAND_CLIENT_PROPOSAL_SET: 'orders', DEMAND_CLIENT_PROPOSAL_DECIDED: 'automation',
+  DEMAND_FORECAST_SHARED: 'exceptions', DEMAND_PLAN_FINALISED: 'automation',
 }));
 ok('sales fields are the five required columns in order', eq(SALES_FIELDS.map((f) => f.key), ['sku', 'customer', 'site', 'date', 'qty']) && SALES_FIELDS.every((f) => f.required));
 ok('every sales field has aliases including its own key, with no alias repeated within a field',
