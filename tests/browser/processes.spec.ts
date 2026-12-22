@@ -38,7 +38,8 @@ test('processes hub: live status, a stage link, a completed track and its certif
   }
   const ibp = main.getByTestId('process-ibp');
   await expect(ibp.getByRole('button', { name: 'Open stage: Stock targets' })).toBeEnabled();
-  await expect(ibp.getByRole('button', { name: 'Decide and sign off: coming, #715' })).toBeDisabled();
+  await expect(ibp.getByRole('button', { name: /^Open stage: Decide and sign off/ })).toBeEnabled();
+  await expect(ibp.getByRole('button', { name: /^Open stage: Plan in money/ })).toBeEnabled();
 
   // a stage link opens a tab the path keeps behind "More" (quality improvement) and a network tab (risk)
   await main.getByTestId('process-quality').getByRole('button', { name: 'Open stage: Raise a non-conformance' }).click();
@@ -58,7 +59,7 @@ test('processes hub: live status, a stage link, a completed track and its certif
   // the IBP track, from the card
   await nav.click();
   const card = main.getByTestId('process-ibp');
-  await card.getByRole('button', { name: 'Learn it (0 of 5 lessons)' }).click();
+  await card.getByRole('button', { name: 'Learn it (0 of 7 lessons)' }).click();
   await expect(card.getByTestId('certificate-locked')).toBeVisible();
   const bar = page.getByRole('region', { name: 'Lesson' });
   const step = bar.getByTestId('lesson-step');
@@ -83,7 +84,7 @@ test('processes hub: live status, a stage link, a completed track and its certif
 
   // 2. plan demand and agree it
   await nav.click();
-  await main.getByTestId('process-ibp').getByRole('button', { name: 'Learn it (1 of 5 lessons)' }).click();
+  await main.getByTestId('process-ibp').getByRole('button', { name: 'Learn it (1 of 7 lessons)' }).click();
   await main.getByTestId('process-ibp').getByRole('listitem', { name: 'Track lesson: Plan demand and agree it' }).getByRole('button', { name: 'Start' }).click();
   await begin();
   await analytics.click();
@@ -110,7 +111,7 @@ test('processes hub: live status, a stage link, a completed track and its certif
   await nav.click();
   const ibpDone = main.getByTestId('process-ibp');
   await expect(ibpDone.getByTestId('process-line')).toContainText('This cycle');
-  await ibpDone.getByRole('button', { name: 'Learn it (2 of 5 lessons)' }).click();
+  await ibpDone.getByRole('button', { name: 'Learn it (2 of 7 lessons)' }).click();
   await expect(ibpDone.getByTestId('certificate-locked')).toBeVisible();
   await expect(ibpDone.getByRole('button', { name: 'Take the certificate' })).toHaveCount(0);
 

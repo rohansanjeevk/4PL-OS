@@ -31,7 +31,8 @@ test('executive home: measures with ranges, decisions waiting and process health
   await expect(head.getByRole('heading', { name: 'Estimated' })).toBeVisible();
 
   const procs = main.getByRole('region', { name: 'Processes at a glance' });
-  await expect(procs.getByTestId('exec-processes').getByRole('listitem')).toHaveCount(8);
+  // one line per live process; the hub has turned more processes live since this was written (#796/#798), so count at least the first eight
+  await expect.poll(() => procs.getByTestId('exec-processes').getByRole('listitem').count()).toBeGreaterThanOrEqual(8);
   await expect(procs).toContainText('Control tower');
 
   const dec = main.getByRole('region', { name: 'Decisions waiting' });
