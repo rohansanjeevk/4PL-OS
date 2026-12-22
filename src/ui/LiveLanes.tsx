@@ -19,8 +19,8 @@ export function LaneList({ measure, lanes, simulated, onPick }: { measure: strin
   const m = MEASURE[measure];
   return (
     <section aria-label="Lanes on the map" className="border-b border-line" data-testid="livemap-lanes">
-      <h2 className="px-4 pt-2.5 text-[15px] font-semibold leading-snug">Lanes by {m.name.toLowerCase()}, worst first</h2>
-      <p className="px-4 text-[12px] text-muted">
+      <h2 className="px-4 pt-2.5 text-section font-semibold leading-snug">Lanes by {m.name.toLowerCase()}, worst first</h2>
+      <p className="px-4 text-small text-muted">
         {m.internal && 'Internal. '}
         {m.estimate && 'An estimate. '}
         {simulated && 'Simulated. '}Shipments delivered in the last {LANE_DAYS} days.
@@ -31,10 +31,10 @@ export function LaneList({ measure, lanes, simulated, onPick }: { measure: strin
             <button className="flex w-full items-start gap-2 px-4 py-1.5 text-left hover:bg-hover" onClick={() => onPick(l.key)}>
               <i className="mt-[7px] inline-block h-1 w-4 shrink-0 rounded" style={{ background: swatch(l.step) }} />
               <span className="min-w-0 flex-1">
-                <span className="block text-[13px] leading-snug">
+                <span className="block text-body leading-snug">
                   {name(l.from)} → {name(l.to)}
                 </span>
-                <span className="tnum block text-[12px] text-muted">
+                <span className="tnum block text-small text-muted">
                   {MODE_LABEL[l.mode]} · {l.step == null ? `too few to say (${l.done} delivered)` : `${value(measure, l.cell)}, ${l.done} delivered`}
                 </span>
               </span>
@@ -42,8 +42,8 @@ export function LaneList({ measure, lanes, simulated, onPick }: { measure: strin
           </li>
         ))}
       </ul>
-      {lanes.length > 8 && <p className="px-4 pb-2.5 text-[12px] text-muted">and {lanes.length - 8} more on the map</p>}
-      {!lanes.length && <p className="px-4 pb-2.5 text-[12px] text-muted">No shipment is moving on a lane.</p>}
+      {lanes.length > 8 && <p className="px-4 pb-2.5 text-small text-muted">and {lanes.length - 8} more on the map</p>}
+      {!lanes.length && <p className="px-4 pb-2.5 text-small text-muted">No shipment is moving on a lane.</p>}
     </section>
   );
 }
@@ -69,7 +69,7 @@ export function LaneScale({ measure, scale }: { measure: string; scale: HeatScal
 /** Moves the map up to a week ahead. */
 export function AheadControl({ days, label, onChange }: { days: number; label: string; onChange: (d: number) => void }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-line bg-panel px-3 py-1.5 text-[12.5px]" data-testid="livemap-ahead">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-line bg-panel px-3 py-1.5 text-body" data-testid="livemap-ahead">
       <label className="flex items-center gap-2">
         <span className="text-muted">Look ahead</span>
         <input type="range" min={0} max={AHEAD_MAX_D} step={1} value={days} onChange={(e) => onChange(Number(e.target.value))} aria-valuetext={label} className="w-[150px]" style={{ accentColor: 'var(--ink)' }} />

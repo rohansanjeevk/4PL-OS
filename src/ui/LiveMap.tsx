@@ -360,7 +360,7 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
   if (state === 'failed')
     return (
       <div className="flex h-full flex-col">
-        <div className="border-b border-line bg-panel px-3 py-1.5 text-[12px] text-muted">This browser could not start map graphics (WebGL), so this is a sketch without a basemap.</div>
+        <div className="border-b border-line bg-panel px-3 py-1.5 text-small text-muted">This browser could not start map graphics (WebGL), so this is a sketch without a basemap.</div>
         <div className="min-h-0 flex-1">{sketch}</div>
       </div>
     );
@@ -378,27 +378,27 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
           <i className={cx('inline-block rounded-full', TONE[x.tone].dot)} />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="flex items-baseline gap-2 text-[13px]">
+          <span className="flex items-baseline gap-2 text-body">
             <span className="mono font-medium">{x.ref}</span>
             <span className="min-w-0 truncate text-muted">{CLIENT[x.clientId]?.short}</span>
             <span className={cx('tnum ml-auto shrink-0', right ? 'text-ink' : TONE[x.tone].text)}>{right ?? signedH(x.driftH)}</span>
           </span>
-          <span className="block text-[12px] text-muted">{whereText(x, ahead)}</span>
+          <span className="block text-small text-muted">{whereText(x, ahead)}</span>
         </span>
       </button>
     </li>
   );
-  const select = 'h-7 max-w-full rounded-[4px] border border-line bg-raise px-1.5 text-[16px] sm:text-[12.5px]';
+  const select = 'h-7 max-w-full rounded-control border border-line bg-raise px-1.5 text-[16px] sm:text-body';
 
   return (
     // on a phone the whole screen scrolls and the map keeps a useful height; otherwise only the list scrolls
     <div className="flex h-full flex-col max-md:block max-md:overflow-y-auto" aria-label="Live map">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-panel px-4 py-2.5">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-panel px-5 py-2.5">
         <div className="min-w-0" data-testid="livemap-summary">
-          <h1 className="text-[20px] font-semibold leading-tight">
+          <h1 className="text-page font-semibold leading-tight">
             {seen.total ? `${ahead ? `${day(at)}: ` : ''}${plural(seen.place.moving, 'shipment')} ${ahead ? 'expected to be ' : ''}moving, ${seen.place.waiting.toLocaleString('en')} waiting at ${plural(waitingAt, 'site')}` : 'No shipments to show'}
           </h1>
-          <div className="mt-0.5 text-[12px] text-muted">
+          <div className="mt-0.5 text-small text-muted">
             {seen.total.toLocaleString('en')} open{ahead ? ' now' : ''}{filtered && !site && !lane ? ' in this filter' : ''}
             {rest.length ? `, of which ${rest.join(', ')}` : ''}
             {ahead ? ' · delays, exceptions and disruptions as known now' : ''}
@@ -406,12 +406,12 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
-          <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line" role="group" aria-label="State">
-            <button aria-pressed={!tone} onClick={() => setTone('')} className={cx('h-7 px-2.5 text-[12.5px]', !tone ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
+          <div className="flex max-w-full flex-wrap overflow-hidden rounded-control border border-line" role="group" aria-label="State">
+            <button aria-pressed={!tone} onClick={() => setTone('')} className={cx('h-7 px-2.5 text-body', !tone ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
               All <span className="tnum">{counts.total.toLocaleString('en')}</span>
             </button>
             {TONES.map((t) => (
-              <button key={t.id} aria-pressed={tone === t.id} onClick={() => setTone(tone === t.id ? '' : t.id)} className={cx('flex h-7 items-center gap-1.5 border-l border-line px-2.5 text-[12.5px]', tone === t.id ? 'bg-sel font-medium' : 'bg-raise hover:bg-hover')}>
+              <button key={t.id} aria-pressed={tone === t.id} onClick={() => setTone(tone === t.id ? '' : t.id)} className={cx('flex h-7 items-center gap-1.5 border-l border-line px-2.5 text-body', tone === t.id ? 'bg-sel font-medium' : 'bg-raise hover:bg-hover')}>
                 <i className={cx('inline-block shrink-0 rounded-full', t.dot)} />
                 {t.label} <span className="tnum text-muted">{counts.state[t.id].toLocaleString('en')}</span>
               </button>
@@ -461,9 +461,9 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
                 aria-label={`${g.sites.map(name).join(', ')}: ${plural(g.n, 'shipment')} waiting${g.tone === 'ok' ? '' : g.tone === 'late' ? ', some late' : ', some with an open exception'}`}
                 title={`${g.sites.map(name).join(', ')}: ${g.n || 'none'} waiting`}
                 className={cx(
-                  'tnum pointer-events-auto absolute left-0 top-0 grid place-items-center border bg-raise text-[11px] font-semibold leading-none hover:bg-hover',
+                  'tnum pointer-events-auto absolute left-0 top-0 grid place-items-center border bg-raise text-label font-semibold leading-none hover:bg-hover',
                   // a site with nothing waiting is a small square, still big enough to press
-                  g.n ? 'z-[2] h-[22px] min-w-[22px] rounded-[4px] px-1 shadow-sm' : 'z-[1] h-2.5 w-2.5 rounded-[2px] before:absolute before:-inset-2 before:content-[""]',
+                  g.n ? 'z-[2] h-[22px] min-w-[22px] rounded-label px-1 shadow-rest' : 'z-[1] h-2.5 w-2.5 rounded-[2px] before:absolute before:-inset-2 before:content-[""]',
                   g.tone === 'exception' ? 'border-red text-red' : g.tone === 'late' ? 'border-amber text-amber' : 'border-muted text-ink',
                   site && g.sites.some((x) => site.includes(x)) && 'ring-2 ring-ai',
                 )}
@@ -473,7 +473,7 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
               </button>
             ))}
           </div>
-          {state === 'loading' && <div className="pointer-events-none absolute left-3 top-3 text-[12px] text-muted">Drawing the map…</div>}
+          {state === 'loading' && <div className="pointer-events-none absolute left-3 top-3 text-small text-muted">Drawing the map…</div>}
           <div className="absolute left-3 top-3 z-[3]">
             {state === 'ready' && seen.total > 0 && (
               <Btn kind="line" onClick={() => ((own.current = true), fitAll())}>
@@ -482,7 +482,7 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
             )}
           </div>
           {hs && hover && (
-            <div className="pointer-events-none absolute z-10 w-[230px] rounded-[4px] border border-line bg-raise px-3 py-2 text-[12.5px] shadow-md" style={{ left: Math.min(hover.x + 12, (host.current?.clientWidth ?? 800) - 240), top: Math.min(hover.y + 12, (host.current?.clientHeight ?? 500) - 90) }}>
+            <div className="pointer-events-none absolute z-10 w-[230px] rounded-card border border-line bg-raise px-3 py-2 text-body shadow-float" style={{ left: Math.min(hover.x + 12, (host.current?.clientWidth ?? 800) - 240), top: Math.min(hover.y + 12, (host.current?.clientHeight ?? 500) - 90) }}>
               <div className="flex items-baseline gap-2">
                 <span className="mono font-semibold">{hs.ref}</span>
                 <span className="text-muted">{CLIENT[hs.clientId]?.short}</span>
@@ -494,7 +494,7 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
             </div>
           )}
         </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-line bg-panel px-3 py-1 text-[11.5px] text-muted" data-testid="livemap-legend">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-line bg-panel px-3 py-1 text-small text-muted" data-testid="livemap-legend">
             {measure && <LaneScale measure={measure} scale={heat?.scale ?? null} />}
             {!measure && (['ocean', 'air', 'road'] as const).map((m) => (
               <span key={m} className="flex items-center gap-1">
@@ -534,8 +534,8 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
               {!site && !lane && <AlertList alerts={alerts} idle={idle} ready={!!k.radar} countOf={(a) => heading(a).length} onPick={openAlert} />}
               <div className="flex items-start gap-2 border-b border-line px-4 py-2.5">
                 <div className="min-w-0 flex-1">
-                  <h2 className="text-[15px] font-semibold leading-snug">{site ? `Waiting at ${site.length} sites close together` : lane ? laneName(lane) : 'What needs attention first'}</h2>
-                  <div className="text-[12px] text-muted">{plural(list.length, 'shipment')}, exceptions then the longest delays</div>
+                  <h2 className="text-section font-semibold leading-snug">{site ? `Waiting at ${site.length} sites close together` : lane ? laneName(lane) : 'What needs attention first'}</h2>
+                  <div className="text-small text-muted">{plural(list.length, 'shipment')}, exceptions then the longest delays</div>
                 </div>
                 {(site || lane) && <Btn onClick={() => (setSite(null), setLane(null))}>Show all</Btn>}
               </div>
@@ -549,7 +549,7 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
                 </div>
               )}
               {!list.length && (
-                <div className="px-4 py-4 text-[13px] text-muted">
+                <div className="px-4 py-4 text-body text-muted">
                   {all.length ? 'No shipment matches these filters.' : 'Shipments in flight appear here and on the map.'}
                   <div className="mt-2">
                     {all.length ? (
@@ -567,7 +567,7 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
               <ul aria-label="Shipments">
                 {list.slice(0, SHOW).map((x) => row(x))}
               </ul>
-              {list.length > SHOW && <div className="px-4 py-2 text-[12px] text-muted">and {(list.length - SHOW).toLocaleString('en')} more; narrow the filters to see them</div>}
+              {list.length > SHOW && <div className="px-4 py-2 text-small text-muted">and {(list.length - SHOW).toLocaleString('en')} more; narrow the filters to see them</div>}
             </>
           )}
         </aside>
@@ -605,12 +605,12 @@ function Card({ x, ahead, onBack }: { x: LiveShip; ahead: number; onBack: () => 
   const s = k.shipments.get(x.id);
   const exc = k.exceptions.filter((e) => e.shipmentId === x.id && (e.state === 'open' || e.state === 'acknowledged'));
   return (
-    <div className="space-y-3 px-4 py-3 text-[13px]" data-testid="livemap-card">
-      <button className="text-[12.5px] text-ai underline" onClick={onBack}>
+    <div className="space-y-3 px-4 py-3 text-body" data-testid="livemap-card">
+      <button className="text-body text-ai underline" onClick={onBack}>
         ← Back to the list
       </button>
       <div>
-        <h2 className="flex flex-wrap items-baseline gap-x-2 text-[15px] font-semibold">
+        <h2 className="flex flex-wrap items-baseline gap-x-2 text-section font-semibold">
           <span className="mono">{x.ref}</span>
           <span className="font-normal text-muted">{CLIENT[x.clientId]?.name ?? x.clientId}</span>
         </h2>
@@ -621,13 +621,13 @@ function Card({ x, ahead, onBack }: { x: LiveShip; ahead: number; onBack: () => 
       </div>
       <div>
         <div>{whereText(x, ahead)}</div>
-        {x.place === 'moving' && <div className="text-[12px] text-muted">{x.basis === 'gps' ? `GPS ping ${rel(x.pingAt!, k.now)}` : 'Position estimated from milestones'}</div>}
-        {s && <div className="text-[12px] text-muted">Expected to be delivered {abs(s.predictedEta)}</div>}
+        {x.place === 'moving' && <div className="text-small text-muted">{x.basis === 'gps' ? `GPS ping ${rel(x.pingAt!, k.now)}` : 'Position estimated from milestones'}</div>}
+        {s && <div className="text-small text-muted">Expected to be delivered {abs(s.predictedEta)}</div>}
       </div>
       {exc.length > 0 && (
         <ul className="space-y-1" aria-label="Open exceptions">
           {exc.map((e) => (
-            <li key={e.id} className="rounded-[4px] border border-line bg-redbg px-2 py-1 text-[12.5px]">
+            <li key={e.id} className="rounded-label border border-line bg-redbg px-2 py-1 text-body">
               {e.title}
             </li>
           ))}
@@ -636,10 +636,10 @@ function Card({ x, ahead, onBack }: { x: LiveShip; ahead: number; onBack: () => 
       {s && (
         <ol className="border-t border-line2" aria-label="Legs">
           {s.legs.map((l) => (
-            <li key={l.seq} className={cx('flex items-baseline gap-2 border-b border-line2 py-1.5 text-[12.5px]', l.seq === s.currentLeg ? 'font-medium' : 'text-muted')}>
+            <li key={l.seq} className={cx('flex items-baseline gap-2 border-b border-line2 py-1.5 text-body', l.seq === s.currentLeg ? 'font-medium' : 'text-muted')}>
               <span className="w-[74px] shrink-0">{MODE_LABEL[l.mode]}</span>
               <span className="min-w-0 flex-1">{l.from === l.to ? name(l.from) : `${name(l.from)} → ${name(l.to)}`}</span>
-              {l.seq === s.currentLeg && <span className="shrink-0 text-[11px] text-muted">now</span>}
+              {l.seq === s.currentLeg && <span className="shrink-0 text-label text-muted">now</span>}
             </li>
           ))}
         </ol>
