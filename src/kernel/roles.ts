@@ -87,6 +87,8 @@ export const ADMIN_ONLY = new Set<string>([
   'TEAM_INVITED',
   'TEAM_INVITE_CANCELLED',
   'WEBHOOK_PAUSED', // written by the worker (#383); admins see it in the bell
+  'WEATHER_FEED_SET', // the forecast source's switches and thresholds (#425)
+  'WEATHER_FEED_RUN', // written by the worker when it fetches forecasts (#425); it paces the free plan's calls
 ]);
 /**
  * Admin-only types the page enforces before the database knows them. A type moves into ADMIN_ONLY in the pull request
@@ -106,6 +108,7 @@ export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
   'MASTER_OWNER_SET', // who owns a master domain (#727); database enforcement is a follow-up migration for the code session
   'MASTER_CHANGE_DECIDED', // approving or rejecting a master-data change (#727); same follow-up migration
   'TDABC_RATES_SET', // TDABC activity times and rates are admin-set master data (#721); database enforcement is a follow-up migration for the code session
+  'CONTRACT_RECORD_SET', // a recorded carrier, warehouse or client contract and its indexation (#722); database enforcement is a follow-up migration for the code session
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) || ADMIN_ONLY_AWAITING_DB.has(type) ? 'admin' : 'contributor');
 export const allows = (role: Role, type: string) => RANK[role] >= RANK[roleFor(type)];

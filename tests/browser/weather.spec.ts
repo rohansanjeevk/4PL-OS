@@ -13,7 +13,8 @@ test('a weather warning is matched to lanes and shipments and runs in the twin',
   const wx = main.locator('section[aria-label="Weather warned ahead"]');
   await expect(wx).toBeVisible({ timeout: 30_000 });
   await expect(wx).toContainText('not measured delay');
-  await expect(wx).toContainText('No weather feed is connected');
+  await expect(wx).toContainText('Forecast source: Open-Meteo');
+  await expect(wx).toContainText('marked as forecasts, not official warnings');
 
   await wx.getByRole('button', { name: 'Add a practice warning' }).click();
   await expect(wx.getByRole('status')).toContainText('made up');

@@ -105,6 +105,7 @@ import { CONNECTOR_EVENT_FAMILY } from './connectors';
 import { SPOT_EVENT_FAMILY } from './spot';
 import { BRAND_RETURN_EVENT_FAMILY } from './brandreturns';
 import { CBAM_EVENT_FAMILY } from './cbam';
+import { WEATHER_FEED_EVENT_FAMILY } from './openmeteo';
 import { DEMAND_EVENT_FAMILY } from './demand';
 import { SUPPLY_PLAN_EVENT_FAMILY } from './supplyplan';
 import { DAMAGE_EVENT_FAMILY } from './damage';
@@ -115,6 +116,7 @@ import { MASTER_DATA_EVENT_FAMILY } from './masterdata';
 import { REPLAN_EVENT_FAMILY } from './replan';
 import { COST_SERVE_EVENT_FAMILY } from './costserve';
 import { PARCEL_EVENT_FAMILY } from './parcel';
+import { CONTRACT_LIFE_EVENT_FAMILY } from './contractlife';
 
 export type { FamilyId } from './eventfamily';
 export type EventType = KernelEvent['type'];
@@ -137,7 +139,7 @@ export const FAMILIES: Record<FamilyId, Family> = {
   billing: { label: 'Client billing and payments', holds: 'Client rates, invoices and credit notes, GST settings, accounting exports, payment terms and runs, receipts, TDS, carrier tax details, the team’s printed details', personal: ['Carrier PAN (a tax identifier) and bank account details for payment runs'], commercial: true },
   claims: { label: 'Claims', holds: 'Cargo claims: opened, notice sent, filed, settled, closed', personal: ['Contact names in claim notes'], commercial: true },
   quotes: { label: 'Quotes and lane tenders', holds: 'Lane tenders, bids and awards, weekly rate requests to transporters and their answers, quotes drafted and sent, a client’s quote requests and answers', personal: ['Client user ids on portal requests'], commercial: true },
-  terms: { label: 'Agreed terms and targets', holds: 'SLA thresholds, lateness costs, client contracts, on-time and measure targets, emissions targets, electric plans, emission factors, lane cost assumptions, market figures', personal: [], commercial: true },
+  terms: { label: 'Agreed terms and targets', holds: 'SLA thresholds, lateness costs, client contracts, recorded carrier and warehouse contracts and their obligations, on-time and measure targets, emissions targets, electric plans, emission factors, lane cost assumptions, market figures', personal: [], commercial: true },
   reference: { label: 'Reference and partner data', holds: 'Clients, carriers, places, lanes, products, partner documents and onboarding steps, suppliers beyond the first tier, supply sources with lead times and capacity, carrier scorecards, compliance clearances, the customs tariff, exemptions and duty exemption claims, CBAM goods lines and producer emissions answers, master-data governance owners and change proposals and decisions', personal: ['Partner contact names and emails in master data and documents'], commercial: false },
   sensors: { label: 'Cargo sensors', holds: 'Temperature, humidity and shock readings, and the limits they are judged against', personal: [], commercial: false },
   automation: { label: 'AI, automation and planning', holds: 'Ops plans and decisions, moves ordered alone, demand forecasts, overrides and consensus plans, supply gap options chosen, reviews, self-written code proposals and promotions, learned arrival models, learned disruption delays adopted or retired, scenarios, month-end forecasts, limits for acting alone', personal: [], commercial: true },
@@ -187,6 +189,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...WEBHOOK_EVENT_FAMILY,
   ...ALLOCATION_EVENT_FAMILY,
   ...EMISSIONS_TARGET_EVENT_FAMILY,
+  ...WEATHER_FEED_EVENT_FAMILY,
   ...DAMAGE_EVENT_FAMILY,
   ...PORTAL_QUESTION_EVENT_FAMILY,
   ...EMISSION_FACTOR_EVENT_FAMILY,
@@ -246,6 +249,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...REPLAN_EVENT_FAMILY,
   ...COST_SERVE_EVENT_FAMILY,
   ...PARCEL_EVENT_FAMILY,
+  ...CONTRACT_LIFE_EVENT_FAMILY,
 };
 
 export const EVENT_TYPES = Object.keys(EVENT_FAMILY) as EventType[];

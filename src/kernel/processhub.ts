@@ -76,3 +76,21 @@ export function supplyPlanCard(health: string, attention: boolean): ProcessCard 
     attention,
   };
 }
+
+/** Contract lifecycle management (#722). Health is filled in by the caller from
+ *  `contractRegister` + `missedValue` (kernel/contractlife.ts). */
+export function contractLifeCard(health: string, attention: boolean): ProcessCard {
+  return {
+    id: 'contract-lifecycle',
+    issue: 722,
+    title: 'Contract lifecycle management',
+    framework: 'Contract lifecycle management with one register and a notice calendar: renewals and obligations are tracked before they lapse, and missed value is flagged from the same detectors that feed recovery, counted once.',
+    what: 'Client, carrier and warehouse contracts in one register with parties, terms, rates, SLAs, indexation, renewal and notice dates, versions and change history. Obligations on both sides are tracked, and expired rates, missed volume tiers and indexation not passed on are flagged with evidence.',
+    stages: ['Register', 'Track obligations', 'Watch notice dates', 'Flag missed value', 'Renew or exit'],
+    route: 'analytics',
+    click: ['Contracts'],
+    academyTrack: 'admin',
+    health,
+    attention,
+  };
+}
