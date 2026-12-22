@@ -63,7 +63,7 @@ const pc = (xs: number[], p: number) => {
 };
 const sig2 = (v: number) => Number(v.toPrecision(2));
 const publish = (prices: number[]) => [0.5, 0.25, 0.75].map((p) => sig2(pc(prices, p))).join('|');
-const sql = readFileSync(new URL('../../supabase/migrations/20261220134100_pooled_store.sql', import.meta.url), 'utf8');
+const sql = readFileSync(new URL('../../supabase/migrations/20261222070000_pooled_store.sql', import.meta.url), 'utf8');
 ok('the mirror matches the store: middle and quarter points at two significant figures', /pool\.sig2\(percentile_cont\(0\.5\)[\s\S]*pool\.sig2\(percentile_cont\(0\.25\)[\s\S]*pool\.sig2\(percentile_cont\(0\.75\)/.test(sql));
 
 let rng = 7;
