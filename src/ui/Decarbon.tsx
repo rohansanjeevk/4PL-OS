@@ -194,7 +194,7 @@ export function DecarbonProgramme({ ships }: { ships: Map<string, ShipmentState>
                     <tbody>
                       {[prog.progress.measured, prog.progress.estimated].map((s) => (
                         <tr key={s.series} className="border-t border-line">
-                          <td className="py-1 capitalize">{s.series}</td>
+                          <td className="py-1">{s.series === 'estimated' ? 'Estimated' : 'Measured'}</td>
                           <td className="tnum py-1 text-right">{t(s.tonnesPerYear)}</td>
                           <td className="tnum py-1 text-right">{t(s.allowedTonnes)}</td>
                           <td className="tnum py-1 text-right">{s.vsBasePct == null ? 'no base' : `${s.vsBasePct > 0 ? '+' : ''}${s.vsBasePct}%`}</td>
