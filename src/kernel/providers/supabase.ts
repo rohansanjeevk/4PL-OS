@@ -5,6 +5,7 @@
 //
 // The project URL and publishable (anon) key are public by design: row-level security is the guard.
 // The service-role key never goes into the browser or a build.
+import type { Listing, MarketQuote, MarketRequest } from '../marketplace';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Backend, RawDoc } from '../store';
 import type { KernelEvent } from '../types';
@@ -347,6 +348,39 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
   return {
     mode: 'shared',
     ...extra,
+    marketplace: {
+      async listings() {
+        const { data, error } = await sb.from('market_listings').select('team_id, listing, active');
+        if (error) throw new Error(error.message);
+        return (data ?? []).map((r) => ({ ...(r.listing as Listing), active: !!r.active, mine: r.team_id === team }));
+      },
+      async setListing(l) {
+        const { error } = await sb.rpc('market_set_listing', { team, listing: l });
+        if (error) throw new Error(error.message);
+      },
+      async post(r, tax, company) {
+        const { error } = await sb.rpc('market_post_request', { team, request: r, tax, company });
+        if (error) throw new Error(error.message);
+      },
+      async close(requestId) {
+        const { error } = await sb.rpc('market_close_request', { team, request: requestId });
+        if (error) throw new Error(error.message);
+      },
+      async forUs() {
+        const { data, error } = await sb.from('market_requests').select('id, request, created_at').neq('team_id', team).eq('status', 'open').order('created_at', { ascending: false });
+        if (error) throw new Error(error.message);
+        return (data ?? []).map((r) => ({ ...(r.request as MarketRequest), id: r.id as string, at: Date.parse(r.created_at as string) }));
+      },
+      async ourQuotes() {
+        const { data, error } = await sb.from('market_quotes').select('id, request_id, provider, lines, note, valid_to, version, created_at').eq('team_id', team);
+        if (error) throw new Error(error.message);
+        return (data ?? []).map((r): MarketQuote => ({ id: r.id as string, requestId: r.request_id as string, provider: r.provider as string, lines: r.lines as MarketQuote['lines'], ...(r.note ? { note: r.note as string } : {}), validTo: Date.parse(r.valid_to as string), version: Number(r.version), at: Date.parse(r.created_at as string) }));
+      },
+      async quote(requestId, lines, note, validDays) {
+        const { error } = await sb.rpc('market_quote', { team, request: requestId, lines, note, valid_days: validDays });
+        if (error) throw new Error(error.message);
+      },
+    },
     async marketGate(tax, company) {
       const { data, error } = await sb.rpc('market_gate', { team, tax, company });
       if (error) throw new Error(error.message);
