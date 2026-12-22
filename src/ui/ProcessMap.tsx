@@ -8,7 +8,8 @@ import type { ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
 import { Def, Drill } from './Explore';
 import { Btn, Empty, cx } from './bits';
-import { categoryCard, contractLifeCard, costServeCard, masterDataCard, riskResilienceCard, supplyPlanCard, type ProcessCard } from '@/kernel/processhub';
+import { categoryCard, clientLifeCard, contractLifeCard, costServeCard, masterDataCard, riskResilienceCard, supplyPlanCard, type ProcessCard } from '@/kernel/processhub';
+import { clientLifeViews, projectClientLife } from '@/kernel/clientlife';
 import { bridge as soeBridge, plannedWeeks, projectSoe, soeCard } from '@/kernel/soe';
 import { projectMasterGovernance } from '@/kernel/masterdata';
 import { projectSupplyPlan } from '@/kernel/supplyplan';
@@ -84,6 +85,12 @@ function ProcessCards() {
   const soeWeek = plannedWeeks(soe)[0];
   const soeGaps = soeWeek ? (soeBridge(soe, soeWeek)?.gaps.length ?? 0) : 0;
   const soeOpen = [...soe.actions.values()].filter((a) => a.status === 'open').length;
+  const life = useMemo(
+    () => clientLifeViews({ clientIds: CLIENTS.map((c) => c.id), state: projectClientLife(k.events), contracts: k.clientContracts, now: k.now }),
+    [k.events, k.clientContracts, k.now],
+  );
+  const lifeOverdue = life.reduce((n, v) => n + v.due.filter((d) => d.overdueDays > 0).length, 0);
+  const lifePending = life.reduce((n, v) => n + v.changes.filter((c) => c.status === 'proposed').length, 0);
   const cards: ProcessCard[] = [
     masterDataCard(
       `${waiting} change proposal${waiting === 1 ? '' : 's'} waiting · ${gov.merges.length} duplicate${gov.merges.length === 1 ? '' : 's'} merged · owners named for ${gov.owners.size} of 5 domains`,
@@ -120,6 +127,10 @@ function ProcessCards() {
         : 'No weekly plan recorded yet — the bridge starts with the week’s share of the IBP plan',
       soeGaps > 0,
     ),
+    clientLifeCard(
+      `${life.filter((v) => v.stage === 'run').length} clients in run · ${lifeOverdue} governance review${lifeOverdue === 1 ? '' : 's'} overdue · ${lifePending} change request${lifePending === 1 ? '' : 's'} waiting`,
+      lifeOverdue > 0 || lifePending > 0,
+    ),
   ];
   return (
     <section aria-label="Processes" className="border-b border-line px-5 py-3">
@@ -154,6 +165,9 @@ function ProcessCards() {
                   }
                   if (c.id === 'soe-weekly-bridge') {
                     try { sessionStorage.setItem('fourpl-analytics-tab', 'soe'); } catch { /* storage unavailable */ }
+                  }
+                  if (c.id === 'client-lifecycle') {
+                    try { sessionStorage.setItem('fourpl-analytics-tab', 'lifecycle'); } catch { /* storage unavailable */ }
                   }
                   ui.go(c.route as Parameters<typeof ui.go>[0]);
                 }}
