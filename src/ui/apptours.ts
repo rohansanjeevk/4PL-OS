@@ -23,7 +23,7 @@ export const APP_TOURS: AppTour[] = [
   {
     id: 'app-tower',
     app: 'tower',
-    screens: ['Overview', 'Ask', 'MeaningSearch', 'Inbox'],
+    screens: ['Overview', 'Ask', 'MeaningSearch', 'Inbox', 'ControlRoom'],
     title: 'Tower',
     blurb: 'The day at a glance, the daily briefing and the search box that also answers questions.',
     lesson: 'fd-find',
@@ -37,6 +37,7 @@ export const APP_TOURS: AppTour[] = [
         route: 'tower',
         target: PALETTE,
       },
+      { title: 'The control room', body: 'For a team screen on the wall: the globe, the counts that matter, radar warnings, decisions waiting and a ticker of open exceptions, worst first, full screen and refreshing as events arrive. Esc returns to the app; the command palette opens it too.', route: 'tower', target: 'Open the control room' },
     ],
   },
   {
@@ -262,6 +263,7 @@ export const APP_TOURS: AppTour[] = [
     steps: [
       { title: 'One card per process', body: 'Control tower, order to delivery, freight audit, procure to pay, order to cash, [[IBP]] and more. Each says what it is, the framework it follows and why that one.', route: 'processes', target: 'sel:[data-testid="process-summary"]' },
       { title: 'Stages and where it stands', body: 'The stages as a flow, each with what sits in it now, what is overdue and what waits on a decision. The ringed stage is where it stands. Click a stage to open its screen.', route: 'processes', target: 'sel:[aria-label^="Stages of"]' },
+      { title: 'See it flow', body: 'Opens the process as a live flow: each dot is an item the hub counts, piled where it waits; red dots are overdue, amber ones wait on a decision. Click a stage to open it, or show the same facts as a table.', route: 'processes', target: 'See it flow' },
       { title: 'Learn it, then the certificate', body: 'Each live process has an Academy track of lessons on practice cases. Complete them all and take a dated [[process certificate]]; admins see it in team progress.', route: 'processes', target: 'Learn it (' },
       { title: 'Live and coming', body: 'Planned processes, such as [[S&OE]] and the rest of [[IBP]], show as coming with their issue. They gain status and a track when they are built.', route: 'processes', target: 'Show processes' },
     ],

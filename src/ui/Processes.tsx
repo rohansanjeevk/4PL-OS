@@ -3,10 +3,15 @@
 // what is overdue, what waits on a decision), a link to each stage's screen, its health, and the Academy track
 // that teaches it with its certificate. The list is data in kernel/processes.ts; the figures come from
 // kernel/processstatus.ts. Planned processes are shown as coming, with their issue, and no status.
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { orderProcesses, PROCESSES, trackProgress, type ProcessDef } from '@/kernel/processes';
-import { processStatus, type ProcessFacts, type ProcessStatus } from '@/kernel/processstatus';
+import { processStatus, type ProcessStatus } from '@/kernel/processstatus';
+import { useProcessFacts } from './useProcessFacts';
+import { ScreenBoundary } from './screens';
+
+// the live flow of a card (#835): its drawing code arrives only when someone opens a flow
+const ProcessFlow = lazy(() => import('./ProcessFlow'));
 import { TOUR_ROLES } from '@/kernel/tourroles';
 import { useUi, type Route } from './Shell';
 import { cx } from './bits';
@@ -39,25 +44,7 @@ export function Processes() {
   const [role] = useTourRole();
   const [show, setShow] = useState<'all' | 'live' | 'coming'>('all');
   const certs = useCertificates();
-  const facts: ProcessFacts = useMemo(
-    () => ({
-      now: k.now,
-      events: k.events,
-      shipments: k.list,
-      exceptions: k.exceptions,
-      orders: [...k.orders.values()],
-      loads: [...k.loads.values()],
-      invoices: k.invoices,
-      clientInvoices: k.clientInvoices,
-      plans: k.plans,
-      claims: k.claims,
-      rateCards: k.rateCards.size,
-      cards: k.rateCards,
-      rfqs: k.rfqs,
-      clientContracts: k.clientContracts,
-    }),
-    [k.now, k.events, k.list, k.exceptions, k.orders, k.loads, k.invoices, k.clientInvoices, k.plans, k.claims, k.rateCards, k.rfqs, k.clientContracts],
-  );
+  const facts = useProcessFacts();
   const defs = useMemo(() => orderProcesses(PROCESSES, role), [role]);
   const status = useMemo(() => new Map(defs.map((d) => [d.id, processStatus(d, facts)])), [defs, facts]);
   const live = defs.filter((d) => d.status === 'live');
@@ -118,6 +105,7 @@ export function Processes() {
 function Card({ def, st, openStage, cert, certs }: { def: ProcessDef; st: ProcessStatus; openStage: (route: string, click?: string[], tab?: string) => void; cert?: number; certs: ReturnType<typeof useCertificates> }) {
   const k = useKernel();
   const [learn, setLearn] = useState(false);
+  const [flow, setFlow] = useState(false);
   const h = HEALTH[st.health];
   const tp = def.track ? trackProgress(def, k.lessons, k.me) : null;
   return (
@@ -183,11 +171,23 @@ function Card({ def, st, openStage, cert, certs }: { def: ProcessDef; st: Proces
           );
         })}
       </ol>
+      {flow && def.status === 'live' && (
+        <ScreenBoundary compact>
+          <Suspense fallback={<div className="px-3 pb-2 text-[12px] text-muted">Loading the flow…</div>}>
+            <ProcessFlow def={def} st={st} simulated={k.workspace === 'sandbox'} openStage={openStage} />
+          </Suspense>
+        </ScreenBoundary>
+      )}
       <p className="px-3 text-[12.5px]" data-testid="process-line">
         {st.line}
       </p>
 
       <div className="mt-auto flex flex-wrap items-center gap-2 px-3 py-2">
+        {def.status === 'live' && (
+          <button type="button" aria-expanded={flow} onClick={() => setFlow(!flow)} className="h-7 rounded-[4px] border border-line bg-raise px-2.5 text-[12.5px] font-medium hover:bg-hover">
+            {flow ? 'Hide the flow' : 'See it flow'}
+          </button>
+        )}
         {def.track && tp ? (
           <>
             <button type="button" aria-expanded={learn} onClick={() => setLearn(!learn)} className="h-7 rounded-[4px] border border-line bg-raise px-2.5 text-[12.5px] font-medium hover:bg-hover">

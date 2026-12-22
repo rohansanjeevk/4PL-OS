@@ -8,6 +8,7 @@ import { isBreached } from '@/kernel/rules';
 import { isLate } from '@/kernel/sla';
 import type { Mode, ShipmentState } from '@/kernel/types';
 import { day, rel, signedH } from './format';
+import { openControlRoom } from './controlroomOpen';
 
 // "Since you were last here": one viewer's convenience, kept in this browser only.
 const LAST_KEY = 'fourpl.lastSeen';
@@ -108,8 +109,14 @@ export function Overview() {
               ? `${live.length} open exception${live.length > 1 ? 's' : ''}, none past SLA`
               : 'Network is on plan'}
         </h1>
-        <div className="mt-0.5 text-muted">
+        <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3 text-muted">
+          <span>
           {active.length} active shipment{active.length === 1 ? '' : 's'} across {CLIENTS.length} client{CLIENTS.length === 1 ? '' : 's'} · updated {rel(Math.max(...k.list.map((s) => s.lastEventAt)), k.now)}
+          </span>
+          {/* the control room (#835): this view as a full-screen wall display for a team screen */}
+          <button type="button" onClick={openControlRoom} className="text-[12.5px] text-ai hover:underline" title="The globe, exceptions, radar warnings and decisions waiting, full screen. Esc returns.">
+            Open the control room
+          </button>
         </div>
       </div>
       <Later><Briefing /></Later>
