@@ -7,8 +7,12 @@
 //                                          the Draco/KTX2 decoders). No inline script, no eval, no outside hosts,
 //                                          so code written by the model in the sandbox cannot load anything.
 //   worker-src 'self' blob:                our worker files; blob: for the sandbox and the Draco loader
-//   connect-src 'self' blob: <supabase>    /api/ai, DuckDB's engine (blob:), Supabase over https and wss
-//   img-src 'self' data: blob: <supabase>  inlined assets, photo previews, signed proof-of-delivery photo links
+//   connect-src 'self' blob: <supabase> <tiles>
+//                                          /api/ai, DuckDB's engine (blob:), Supabase over https and wss, and the
+//                                          owner's map tile bucket (#706) when MAP_TILES_URL is set
+//   img-src 'self' data: blob: <supabase> <tiles>
+//                                          inlined assets, photo previews, signed proof-of-delivery photo links,
+//                                          map label icons from the tile bucket
 //   style-src 'self' 'unsafe-inline' + Google Fonts stylesheet; inline styles from the link pages and toasts
 //   font-src 'self' data: + Google Fonts files
 //   frame-ancestors 'none'                 nobody can frame the app (clickjacking)
@@ -30,17 +34,23 @@ export function supabaseOrigin(url) {
   }
 }
 
-/** The Content-Security-Policy value for a build that talks to `supabaseUrl` (or to nothing). */
-export function contentSecurityPolicy(supabaseUrl) {
+/** The https origin of the map tile bucket (#706), or null when unset or not https. Same rule as the Supabase origin. */
+export function tilesOrigin(url) {
+  return supabaseOrigin(url);
+}
+
+/** The Content-Security-Policy value for a build that talks to `supabaseUrl` (or to nothing), and to the tile bucket when set. */
+export function contentSecurityPolicy(supabaseUrl, mapTilesUrl) {
   const sb = supabaseOrigin(supabaseUrl);
+  const tiles = tilesOrigin(mapTilesUrl);
   const ws = sb ? sb.replace(/^http/, 'ws') : null;
   const list = (...xs) => xs.filter(Boolean).join(' ');
   return [
     `default-src 'self'`,
     `script-src 'self' 'wasm-unsafe-eval'`,
     `worker-src 'self' blob:`,
-    `connect-src ${list("'self'", 'blob:', sb, ws)}`,
-    `img-src ${list("'self'", 'data:', 'blob:', sb)}`,
+    `connect-src ${list("'self'", 'blob:', sb, ws, tiles)}`,
+    `img-src ${list("'self'", 'data:', 'blob:', sb, tiles)}`,
     `media-src 'self' blob:`,
     `style-src 'self' 'unsafe-inline' ${FONT_CSS}`,
     `font-src 'self' data: ${FONT_FILES}`,
@@ -62,9 +72,9 @@ const PERMISSIONS_POD = 'camera=(self), microphone=(), geolocation=(self), payme
 export const ENFORCE_CSP = true;
 
 /** The full _headers file. */
-export function headersFile(supabaseUrl) {
+export function headersFile(supabaseUrl, mapTilesUrl) {
   const common = [
-    `${ENFORCE_CSP ? 'Content-Security-Policy' : 'Content-Security-Policy-Report-Only'}: ${contentSecurityPolicy(supabaseUrl)}`,
+    `${ENFORCE_CSP ? 'Content-Security-Policy' : 'Content-Security-Policy-Report-Only'}: ${contentSecurityPolicy(supabaseUrl, mapTilesUrl)}`,
     'Strict-Transport-Security: max-age=63072000; includeSubDomains',
     'X-Content-Type-Options: nosniff',
     'X-Frame-Options: DENY',
