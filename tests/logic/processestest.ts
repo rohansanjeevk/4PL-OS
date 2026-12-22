@@ -28,9 +28,9 @@ const live = PROCESSES.filter((p) => p.status === 'live').map((p) => p.id);
 for (const id of ['control-tower', 'freight-audit', 'order-to-delivery', 'procure-to-pay', 'order-to-cash', 'ibp', 'replan', 'cost-to-serve']) ok(`${id} is live`, live.includes(id));
 const coming = new Map(PROCESSES.filter((p) => p.status === 'coming').map((p) => [p.issue, p.id]));
 for (const n of [719, 720, 722, 723, 724, 725, 726, 727]) ok(`#${n} is on the hub as coming`, coming.has(n));
-ok('IBP is live for its demand and supply stages and coming for parts 3 to 5', (() => {
+ok('IBP is live for its demand, supply and long-horizon stages and coming for parts 3 to 5', (() => {
   const ibp = processById('ibp')!;
-  return ibp.issue === 711 && ibp.stages.filter((s) => s.coming).map((s) => s.coming).join() === '714,715,716' && ibp.stages.filter((s) => !s.coming).length === 5;
+  return ibp.issue === 711 && ibp.stages.filter((s) => s.coming).map((s) => s.coming).join() === '714,715,716' && ibp.stages.filter((s) => !s.coming).length === 6 && ibp.stages.some((s) => s.id === 'horizon' && !s.coming);
 })());
 ok('every live process has figures', live.every((id) => !!FIGURES[id]));
 ok('processErrors catches an unknown lesson', processErrors([{ ...PROCESSES[0], track: { lessons: ['no-such'], certificate: 'x' } }], (id) => !!findLesson(TRACKS, id), () => true, routes).some((e) => e.includes('no-such')));
@@ -88,7 +88,13 @@ const i3 = processStatus(ibp, { ...empty, events: [history, run, fin] });
 ok('IBP with the demand plan final stands at supply', i3.current === 'supply' && i3.health === 'in hand' && /Supply plan/.test(i3.line), i3.line);
 const sup = dev('SUPPLY_COMMITMENT_SET', { cycle: '2026-12', grain: 'month', sku: 'A', site: 'S', supplier: 'P', period: '2027-01', asked: 5, reply: 'confirmed', qty: 5, via: 'email', note: '' }, NOW - H / 2);
 const i4 = processStatus(ibp, { ...empty, events: [history, run, fin, sup] });
-ok('IBP with a supplier reply this cycle: every live stage done', i4.cycleDone === true && /every live stage done/.test(i4.line), i4.line);
+ok('IBP with a supplier reply this cycle stands at the long horizon', i4.stages.find((s) => s.id === 'supply')!.done === true && i4.current === 'horizon' && !i4.cycleDone, String(i4.current));
+const lq = [{ quarter: '2027 Q1', net: { lo: 1, mid: 2, hi: 3 }, baseline: { lo: 1, mid: 2, hi: 3 }, added: { lo: 0, mid: 0, hi: 0 }, lost: { lo: 0, mid: 0, hi: 0 }, gaps: {}, investInr: { lo: 0, mid: 0, hi: 0 } }];
+const ver = dev('LONG_PLAN_VERSION_SAVED', { version: { versionId: 'v1', label: 'Plan 2027', startMonth: '2027-01', months: 36, scenario: 'base', approver: 'u1', quarters: lq, assumptions: [], simulated: true } }, NOW - H / 3);
+const i5 = processStatus(ibp, { ...empty, events: [history, run, fin, sup, ver] });
+ok('IBP: a long-horizon version waits on its approver', i5.current === 'horizon' && i5.stages.find((s) => s.id === 'horizon')!.waiting === 1);
+const i6 = processStatus(ibp, { ...empty, events: [history, run, fin, sup, ver, dev('LONG_PLAN_SIGNED_OFF', { versionId: 'v1' }, NOW - H / 4)] });
+ok('IBP with the long horizon signed off: every live stage done', i6.cycleDone === true && /every live stage done/.test(i6.line), i6.line);
 ok('IBP coming stages carry no figures', i3.stages.filter((s) => s.coming).every((s) => s.count == null && !s.done && s.overdue === 0));
 ok('simulated sales history says so', /simulated/.test(i3.stages[0].unit ?? ''));
 const soe = processStatus(processById('soe')!, facts);
@@ -98,19 +104,20 @@ ok('a coming process claims no status', soe.health === 'coming' && soe.stages.ev
 ok('the certificate event is mapped in the security pack', PROCESS_CERT_EVENT_FAMILY.PROCESS_CERTIFIED === 'workspace' && EVENT_FAMILY.PROCESS_CERTIFIED === 'workspace');
 const lev = (type: string, lessonId: string, t: number, actor = 'u1', extra: Record<string, unknown> = {}) =>
   ({ id: `${type}${lessonId}${t}${actor}`, aggregateId: `_lesson:${actor}`, shipmentId: '_lesson', occurredAt: t, recordedAt: t, source: 'manual', actor, type, lessonId, trackId: 'analytics-planning', attempt: 1, ...(type === 'LESSON_STARTED' ? { facts: {} } : { ms: 1000 }), ...extra }) as unknown as KernelEvent;
-const cert = (t: number, actor = 'u1', lessons = ['an-ranges', 'an-demand'], processId = 'ibp') => ({ id: `cert${t}${actor}`, aggregateId: `_lesson:${actor}`, shipmentId: '_lesson', occurredAt: t, recordedAt: t, source: 'manual', actor, type: 'PROCESS_CERTIFIED', processId, lessons }) as unknown as KernelEvent;
+const IBP_LESSONS = ibp.track!.lessons;
+const cert = (t: number, actor = 'u1', lessons = IBP_LESSONS, processId = 'ibp') => ({ id: `cert${t}${actor}`, aggregateId: `_lesson:${actor}`, shipmentId: '_lesson', occurredAt: t, recordedAt: t, source: 'manual', actor, type: 'PROCESS_CERTIFIED', processId, lessons }) as unknown as KernelEvent;
 const half = [lev('LESSON_STARTED', 'an-ranges', NOW), lev('LESSON_COMPLETED', 'an-ranges', NOW + 60_000)];
-const all = [...half, lev('LESSON_STARTED', 'an-demand', NOW + 2 * 60_000), lev('LESSON_COMPLETED', 'an-demand', NOW + 9 * 60_000)];
+const all = [...half, ...IBP_LESSONS.slice(1).flatMap((id, i) => [lev('LESSON_STARTED', id, NOW + (2 + 10 * i) * 60_000), lev('LESSON_COMPLETED', id, NOW + (9 + 10 * i) * 60_000)])];
 ok('halfway through: progress says so and the certificate is refused', (() => {
   const p = projectLessons(half);
   const r = certify(ibp, p, 'u1');
-  return trackProgress(ibp, p, 'u1').done.length === 1 && !trackProgress(ibp, p, 'u1').complete && !r.ok && /1 of 2/.test(r.reason);
+  return trackProgress(ibp, p, 'u1').done.length === 1 && !trackProgress(ibp, p, 'u1').complete && !r.ok && new RegExp(`1 of ${IBP_LESSONS.length}`).test(r.reason);
 })());
 const p = projectLessons(all);
 const r = certify(ibp, p, 'u1');
-ok('every lesson done: the certificate is offered, naming the track', r.ok && r.e.type === 'PROCESS_CERTIFIED' && r.e.processId === 'ibp' && r.e.lessons.join() === 'an-ranges,an-demand' && r.key === 'u1:cert:ibp');
+ok('every lesson done: the certificate is offered, naming the track', r.ok && r.e.type === 'PROCESS_CERTIFIED' && r.e.processId === 'ibp' && r.e.lessons.join() === IBP_LESSONS.join() && r.key === 'u1:cert:ibp');
 ok('a coming process has no certificate', !certify(processById('soe'), p, 'u1').ok);
-const at = NOW + 10 * 60_000;
+const at = NOW + 10 * IBP_LESSONS.length * 60_000;
 const certs = projectCertificates([...all, cert(at)]);
 ok('the certificate counts, dated when it was recorded', certs.get('u1')?.get('ibp')?.at === at);
 ok('a certificate before the lessons were complete does not count', !projectCertificates([...all, cert(NOW + 5 * 60_000)]).get('u1')?.get('ibp'));

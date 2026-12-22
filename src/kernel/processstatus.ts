@@ -14,6 +14,7 @@ import { projectRecoveries, isOpen, chaseDue } from './recovery';
 import { projectPay } from './payables';
 import { projectDemand } from './demand';
 import { projectSupplyPlan } from './supplyplan';
+import { horizonFigures, projectLongPlan } from './longplan';
 import { projectReplan } from './replan';
 import { projectTdabc } from './costserve';
 import { PROCESSES, type ProcessDef } from './processes';
@@ -156,6 +157,8 @@ export const FIGURES: Record<string, Figures> = {
         const proposed = commits.filter((c) => c.reply === 'proposed').length;
         return { done: commits.length > 0 || chosen > 0, count: commits.length, unit: `supplier replies${sp.simulated ? ' (simulated)' : ''}`, waiting: proposed };
       })(),
+      // the long horizon (#718): a signed plan version; versions newer than the signed one wait on their approver
+      horizon: horizonFigures(projectLongPlan(x.events)),
     };
   },
   replan: (x) => {
