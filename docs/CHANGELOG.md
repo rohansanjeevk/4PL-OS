@@ -2,6 +2,22 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## S&OE: the weekly bridge from the IBP plan to execution (#719)
+
+Analytics → S&OE weekly. An admin records the week's share of the monthly IBP plan per client, lane and
+site — shipments planned, service target, cost planned — with the week's gap thresholds. Actuals read from
+the shipments delivered in the week (the same on-time and contract-cost definitions as everywhere else), or
+recorded actuals replace them where the week's figures come from outside the OS; cost with no rate is said
+to be unpriced, never read as zero, and a cell planned under five shipments is shown but never judged.
+Plan against actual is laid out by client, lane and site for volume, service and cost; gaps past threshold
+are named with their figures, and each suggests a short-term action by rule (re-planning, ops room, spot
+capacity, expedite) that a person records with an owner and a due date — the suggestion books and spends
+nothing. The weekly review is recorded with its decisions log; decisions marked to carry into an IBP cycle,
+plus gaps no action answers, are listed as what goes back into the monthly cycle (#711). Two Academy
+lessons in Analytics and planning, and a processes hub card on the process map until #728's hub lands.
+The sandbox practice week shows the whole bridge with simulated figures, marked as such. No migration;
+`SOE_WEEK_PLAN_SET` is admin-only in the page, with database enforcement a follow-up for the code session.
+
 ## Paying and posting an approved payment run (#562)
 
 Once an admin approves a payment run in Payables & cash, they can post it to accounting, make the payout instruction and record the bank's reference, each as an event. The instruction is an ISO 20022 credit transfer file (pain.001), paying each carrier the net of TDS. A carrier without bank details stops it, since details are never made up. In the sandbox the accounting system and the bank are simulated, and the file says it is practice data. Posting straight to a real accounting system or bank API needs a server connection, which comes later. Needs migration `20261222010000_payout_admin_rule.sql`.

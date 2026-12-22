@@ -56,7 +56,7 @@ export const APP_LABEL: Record<AppId, string> = {
 export const APP_TABS: Partial<Record<AppId, readonly string[]>> = {
   audit: ['invoices', 'accruals', 'cards', 'diesel', 'shouldcost', 'fx', 'dnd', 'claims', 'recoveries', 'billing', 'pay', 'acct', 'comply', 'prospect'],
   orders: ['orders', 'loads', 'shared', 'trips', 'replan', 'parcels', 'carriers', 'quotes', 'space', 'loading', 'stock', 'lanecost', 'landed', 'returns', 'brandreturns', 'instructions'],
-  analytics: ['dash', 'tree', 'digest', 'changes', 'dq', 'fc', 'targets', 'peers', 'providers', 'explore', 'sql', 'explain', 'factors', 'month', 'demand', 'supply', 'quality', 'opps', 'carriers', 'tenders', 'serve', 'spend', 'ownindex', 'board', 'process', 'value', 'co2', 'cbam', 'contracts', 'report', 'gen'],
+  analytics: ['dash', 'tree', 'digest', 'changes', 'dq', 'fc', 'targets', 'peers', 'providers', 'explore', 'sql', 'explain', 'factors', 'month', 'demand', 'supply', 'quality', 'opps', 'carriers', 'tenders', 'serve', 'spend', 'ownindex', 'board', 'process', 'value', 'co2', 'cbam', 'contracts', 'soe', 'report', 'gen'],
   network: ['map', 'lanes', 'master', 'docks', 'warehouse', 'partners', 'suppliers'],
   clients: ['tracking', 'notices', 'weekly', 'log', 'contract', 'review'],
 };
@@ -123,7 +123,7 @@ export const PATHS: PathDef[] = [
     blurb: 'Plan ahead: demand and supply, forecasts, stock, network design, the twin and what-ifs.',
     apps: ['home', 'analytics', 'orders', 'twin', 'network', 'radar', 'tower'],
     tabs: {
-      analytics: ['demand', 'supply', 'fc', 'targets', 'month', 'quality', 'explore', 'sql', 'gen', 'process'],
+      analytics: ['demand', 'supply', 'soe', 'fc', 'targets', 'month', 'quality', 'explore', 'sql', 'gen', 'process'],
       orders: ['space', 'stock', 'lanecost', 'landed', 'trips', 'replan', 'loading'],
       network: ['map', 'lanes', 'warehouse', 'docks', 'suppliers'],
     },
@@ -131,6 +131,7 @@ export const PATHS: PathDef[] = [
     tracks: ['analytics-planning'],
     links: [
       { label: 'Demand planning', app: 'analytics', tab: 'demand' },
+      { label: 'S&OE weekly bridge', app: 'analytics', tab: 'soe' },
       { label: 'Supply planning', app: 'analytics', tab: 'supply' },
       { label: 'Process map', app: 'analytics', tab: 'process' },
     ],
