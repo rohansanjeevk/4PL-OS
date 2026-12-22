@@ -298,6 +298,7 @@ export const APP_TOURS: AppTour[] = [
 
 /** Screens in screens.tsx that are not apps and need no tour, with the reason. */
 export const NOT_APPS: Record<string, string> = {
+  ClientPortal: 'what a client user sees after signing in; the team never opens it',
   Future: 'shown only for a route that does not exist yet',
   // lazy panels, not apps (#675 slice 6): they load on demand but have no tour of their own
   Palette: 'the command palette, opened over whichever app is showing',
