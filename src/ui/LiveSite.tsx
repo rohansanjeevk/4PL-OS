@@ -22,11 +22,11 @@ const against = (h: number) => (Math.abs(h) < 0.5 ? 'on time' : `${hours(Math.ab
 function Fact({ label, value, note, tone }: { label: string; value: ReactNode; note?: ReactNode; tone?: string }) {
   return (
     <div className="border-b border-line2 py-1.5">
-      <div className="flex items-baseline gap-2 text-[13px]">
+      <div className="flex items-baseline gap-2 text-body">
         <span className="text-muted">{label}</span>
         <span className={cx('tnum ml-auto text-right font-medium', tone)}>{value}</span>
       </div>
-      {note && <div className="text-[12px] text-muted">{note}</div>}
+      {note && <div className="text-small text-muted">{note}</div>}
     </div>
   );
 }
@@ -47,12 +47,12 @@ export function LiveSite({ id, ships, at, onBack, row }: { id: string; ships: Li
   return (
     <div data-testid="livemap-site-panel">
       <div className="space-y-2 px-4 py-3">
-        <button className="text-[12.5px] text-ai underline" onClick={onBack}>
+        <button className="text-body text-ai underline" onClick={onBack}>
           ← Back to the list
         </button>
         <div>
-          <h2 className="text-[15px] font-semibold leading-snug">{l.name}</h2>
-          <div className="text-[12px] text-muted">
+          <h2 className="text-section font-semibold leading-snug">{l.name}</h2>
+          <div className="text-small text-muted">
             {KIND[l.kind]} · <span className="mono">{l.code}</span>
             {clients.size > 0 && ` · for ${[...clients].map((c) => CLIENT[c]?.short ?? c).join(', ')}`}
           </div>
@@ -61,7 +61,7 @@ export function LiveSite({ id, ships, at, onBack, row }: { id: string; ships: Li
           <Fact label={hereTitle} value={load.here.length} />
           <Fact label={dueTitle} value={load.due.length} />
           {at ? (
-            <p className="py-1.5 text-[12px] text-muted">Dock slots and measured delay are shown for now only.</p>
+            <p className="py-1.5 text-small text-muted">Dock slots and measured delay are shown for now only.</p>
           ) : docks ? (
             <Fact label="Dock slots taken today" value={docks.total ? `${docks.total - docks.free} of ${docks.total}` : 'None open'} note={`${docks.rows.length} dock${docks.rows.length === 1 ? '' : 's'}, by appointments booked${k.canSimulate ? ' (practice data)' : ''}`} />
           ) : (
@@ -92,13 +92,13 @@ export function LiveSite({ id, ships, at, onBack, row }: { id: string; ships: Li
         ([title, xs]) =>
           xs.length > 0 && (
             <section key={title} aria-label={title}>
-              <h3 className="border-y border-line bg-panel px-4 py-1.5 text-[12px] font-medium text-muted">{title}</h3>
+              <h3 className="border-y border-line bg-panel px-4 py-1.5 text-small font-medium text-muted">{title}</h3>
               <ul>{xs.slice(0, 40).map((r) => row(r.x, r.right))}</ul>
-              {xs.length > 40 && <div className="px-4 py-2 text-[12px] text-muted">and {xs.length - 40} more</div>}
+              {xs.length > 40 && <div className="px-4 py-2 text-small text-muted">and {xs.length - 40} more</div>}
             </section>
           ),
       )}
-      {!load.here.length && !load.due.length && <div className="px-4 pb-4 text-[13px] text-muted">Nothing waiting, and nothing expected in the next {DUE_H} hours.</div>}
+      {!load.here.length && !load.due.length && <div className="px-4 pb-4 text-body text-muted">Nothing waiting, and nothing expected in the next {DUE_H} hours.</div>}
     </div>
   );
 }

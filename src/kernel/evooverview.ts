@@ -1,11 +1,15 @@
 // What the Evolution screen opens with (#839): is it getting better, by how much, and what waits for a person. Pure.
-import { SEED, type EvolveState, type ModuleState } from './evolve';
+import { goesBackTo, provenReal, SEED, type EvolveState, type ModuleState } from './evolve';
 import { pairedGain } from './evoimpact';
 import type { KernelEvent } from './types';
 
-/** Versions a person can still say yes to: passed the held-out test and not refused by the final check. */
-export const awaiting = (evo: Pick<EvolveState, 'modules'>): ModuleState[] =>
-  [...evo.modules.values()].filter((m) => m.status === 'proposed' && m.passed && m.final?.passed !== false).sort((a, b) => b.proposedAt - a.proposedAt);
+type Waiting = Pick<EvolveState, 'modules' | 'workspace' | 'finalSets'>;
+const passing = (evo: Waiting) => [...evo.modules.values()].filter((m) => m.status === 'proposed' && m.passed && m.final?.passed !== false).sort((a, b) => b.proposedAt - a.proposedAt);
+/** Versions a person can still say yes to: passed the held-out test and not refused by the final check. In Live, only
+ *  those that passed both on real deliveries (#908). */
+export const awaiting = (evo: Waiting): ModuleState[] => passing(evo).filter((m) => evo.workspace !== 'live' || provenReal(m, evo.finalSets));
+/** In Live: versions that passed somewhere and still have to pass on real deliveries before anyone can approve them (#908). */
+export const needReal = (evo: Waiting): ModuleState[] => (evo.workspace === 'live' ? passing(evo).filter((m) => (m.kind === 'eta' || m.kind === 'rule') && !provenReal(m, evo.finalSets) && m.real?.final?.passed !== false) : []);
 
 export const PROGRESS_MIN = 30;
 export interface Progress {
@@ -61,7 +65,7 @@ export interface Step {
   end: null | { at: number; how: 'replaced' | 'rolled back'; reason?: string };
 }
 /** Which version replaced which, newest first. A version that went live twice has two steps. */
-export function descent(evo: Pick<EvolveState, 'modules' | 'log'>): Step[] {
+export function descent(evo: Pick<EvolveState, 'modules' | 'log' | 'workspace'>): Step[] {
   const steps: Step[] = [];
   const now: Record<'eta' | 'rule', Step | undefined> = { eta: undefined, rule: undefined };
   const live: Record<'eta' | 'rule', string> = { eta: SEED.eta.title, rule: SEED.rule.title };
@@ -72,7 +76,7 @@ export function descent(evo: Pick<EvolveState, 'modules' | 'log'>): Step[] {
     const cur = now[m.kind];
     if (e.type === 'MODULE_PROMOTED') {
       if (cur && !cur.end) cur.end = { at: e.recordedAt, how: 'replaced' };
-      const s: Step = { key: e.id, at: e.recordedAt, kind: m.kind, moduleId: m.id, title: m.title, by: e.auto ? null : e.actor, replaced: live[m.kind], promised: m.metrics && m.baseline && !m.outdated ? (e.expectedLift as number) : null, delivered: null, outdated: !!m.outdated, simulated: /^Simulated/.test(String(m.metrics?.detail.Bench ?? '')), end: null };
+      const s: Step = { key: e.id, at: e.recordedAt, kind: m.kind, moduleId: m.id, title: m.title, by: e.auto ? null : e.actor, replaced: live[m.kind], promised: m.metrics && m.baseline && !m.outdated ? (e.expectedLift as number) : null, delivered: null, outdated: !!m.outdated, simulated: evo.workspace !== 'live' && /^Simulated/.test(String(m.metrics?.detail.Bench ?? '')), end: null };
       steps.push(s);
       now[m.kind] = s;
       live[m.kind] = m.title;
@@ -80,9 +84,7 @@ export function descent(evo: Pick<EvolveState, 'modules' | 'log'>): Step[] {
     else if (e.type === 'MODULE_ROLLED_BACK') {
       cur.end = { at: e.recordedAt, how: 'rolled back', reason: e.reason as string };
       // what it went back to: the version it was built on, or the first
-      let p = m.parentId ? evo.modules.get(m.parentId) : undefined;
-      while (p && (p.status === 'rolled_back' || p.status === 'rejected')) p = p.parentId ? evo.modules.get(p.parentId) : undefined;
-      live[m.kind] = p?.title ?? SEED[m.kind].title;
+      live[m.kind] = goesBackTo(evo.modules, m)?.title ?? SEED[m.kind].title;
     } else cur.delivered = { lift: (e.type === 'WATCH_CLOSED' ? e.realizedLift : e.lift) as number, n: e.n as number };
   }
   return steps.reverse();
