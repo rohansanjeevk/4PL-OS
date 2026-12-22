@@ -241,7 +241,7 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
           <tbody>
             {worst && worst.defs.length > 0 && (
               <tr>
-                <td colSpan={8} className="border-b border-line bg-panel px-3 pb-1 pt-3 text-[12px] font-semibold">
+                <td colSpan={8} className="border-b border-line bg-panel px-5 pb-1 pt-3 text-[12px] font-semibold">
                   Found by the worst-case search <span className="font-normal text-muted">run in full on the same draws as the library below</span>
                 </td>
               </tr>
@@ -249,7 +249,7 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
             {worst?.defs.map(row)}
             {worst && worst.defs.length > 0 && (
               <tr>
-                <td colSpan={8} className="border-b border-line bg-panel px-3 pb-1 pt-3 text-[12px] font-semibold">
+                <td colSpan={8} className="border-b border-line bg-panel px-5 pb-1 pt-3 text-[12px] font-semibold">
                   The library <span className="font-normal text-muted">fixed delay assumptions, or a learned delay an admin adopted for that kind, place and month — select a scenario for its delay basis</span>
                 </td>
               </tr>
@@ -257,7 +257,7 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
             {library.map(row)}
             {replays.length > 0 && (
               <tr>
-                <td colSpan={8} className="border-b border-line bg-panel px-3 pb-1 pt-3 text-[12px] font-semibold">
+                <td colSpan={8} className="border-b border-line bg-panel px-5 pb-1 pt-3 text-[12px] font-semibold">
                   Replay a shock seen before{' '}
                   <span className="font-normal text-muted">{k.canSimulate ? 'by the radar, or in the simulated world over the last 90 days' : 'by the radar'}, as if it started on the date chosen above</span>
                 </td>
@@ -266,7 +266,7 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
             {replays.map(row)}
             {weather.length > 0 && (
               <tr>
-                <td colSpan={8} className="border-b border-line bg-panel px-3 pb-1 pt-3 text-[12px] font-semibold">
+                <td colSpan={8} className="border-b border-line bg-panel px-5 pb-1 pt-3 text-[12px] font-semibold">
                   Weather warned ahead <span className="font-normal text-muted">from the warnings on the radar screen, on their own dates; the delay is an assumption by kind and level, or a learned delay an admin adopted — each scenario states which</span>
                   {feedWx && (
                     <span className="font-normal text-muted">
@@ -280,7 +280,7 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
             {weather.map(row)}
             {news.length > 0 && (
               <tr>
-                <td colSpan={8} className="border-b border-line bg-panel px-3 pb-1 pt-3 text-[12px] font-semibold">
+                <td colSpan={8} className="border-b border-line bg-panel px-5 pb-1 pt-3 text-[12px] font-semibold">
                   From the news <span className="font-normal text-muted">stories from GDELT a person confirmed on the radar, on their own dates; the delay is their assumption, not measured</span>
                 </td>
               </tr>

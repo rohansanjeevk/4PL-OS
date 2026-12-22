@@ -313,14 +313,14 @@ export function Twin() {
       {res && res.ships.length > 0 && (
         <>
           <div className="grid gap-px bg-line lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
-            <section className="bg-bg p-4">
+            <section className="bg-bg px-5 py-4">
               <Futures res={res} />
             </section>
-            <section className="bg-bg p-4">
+            <section className="bg-bg px-5 py-4">
               <Clients res={res} />
             </section>
           </div>
-          <section className="border-t border-line bg-bg p-4">
+          <section className="border-t border-line bg-bg px-5 py-4">
             <Ships res={res} onPick={(id) => ui.select(id)} />
           </section>
           {snap && <FuturesFan res={res} snap={snap} onOpen={(id) => ui.select(id)} />}
