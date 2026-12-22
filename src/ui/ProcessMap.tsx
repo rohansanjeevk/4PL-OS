@@ -8,7 +8,8 @@ import type { ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
 import { Def, Drill } from './Explore';
 import { Btn, Empty, cx } from './bits';
-import { categoryCard, contractLifeCard, costServeCard, masterDataCard, riskResilienceCard, supplyPlanCard, type ProcessCard } from '@/kernel/processhub';
+import { categoryCard, clientLifeCard, contractLifeCard, costServeCard, masterDataCard, riskResilienceCard, supplyPlanCard, type ProcessCard } from '@/kernel/processhub';
+import { clientLifeViews, projectClientLife } from '@/kernel/clientlife';
 import { bridge as soeBridge, plannedWeeks, projectSoe, soeCard } from '@/kernel/soe';
 import { adoptedPolicies, projectStockPolicy, stockPolicyCard } from '@/kernel/stockpolicy';
 import { projectMasterGovernance } from '@/kernel/masterdata';
@@ -88,6 +89,12 @@ function ProcessCards() {
   const stockPolicy = useMemo(() => projectStockPolicy(k.events), [k.events]);
   const adoptedCount = adoptedPolicies(stockPolicy).size;
   const waitingPolicies = [...stockPolicy.proposals.values()].filter((p) => !stockPolicy.decisions.has(p.id)).length;
+  const life = useMemo(
+    () => clientLifeViews({ clientIds: CLIENTS.map((c) => c.id), state: projectClientLife(k.events), contracts: k.clientContracts, now: k.now }),
+    [k.events, k.clientContracts, k.now],
+  );
+  const lifeOverdue = life.reduce((n, v) => n + v.due.filter((d) => d.overdueDays > 0).length, 0);
+  const lifePending = life.reduce((n, v) => n + v.changes.filter((c) => c.status === 'proposed').length, 0);
   const cards: ProcessCard[] = [
     masterDataCard(
       `${waiting} change proposal${waiting === 1 ? '' : 's'} waiting · ${gov.merges.length} duplicate${gov.merges.length === 1 ? '' : 's'} merged · owners named for ${gov.owners.size} of 5 domains`,
@@ -128,6 +135,10 @@ function ProcessCards() {
       `${adoptedCount} adopted target${adoptedCount === 1 ? '' : 's'} feeding the supply plan · ${waitingPolicies} polic${waitingPolicies === 1 ? 'y' : 'ies'} waiting for a decision`,
       waitingPolicies > 0,
     ),
+    clientLifeCard(
+      `${life.filter((v) => v.stage === 'run').length} clients in run · ${lifeOverdue} governance review${lifeOverdue === 1 ? '' : 's'} overdue · ${lifePending} change request${lifePending === 1 ? '' : 's'} waiting`,
+      lifeOverdue > 0 || lifePending > 0,
+    ),
   ];
   return (
     <section aria-label="Processes" className="border-b border-line px-5 py-3">
@@ -162,6 +173,9 @@ function ProcessCards() {
                   }
                   if (c.id === 'soe-weekly-bridge') {
                     try { sessionStorage.setItem('fourpl-analytics-tab', 'soe'); } catch { /* storage unavailable */ }
+                  }
+                  if (c.id === 'client-lifecycle') {
+                    try { sessionStorage.setItem('fourpl-analytics-tab', 'lifecycle'); } catch { /* storage unavailable */ }
                   }
                   ui.go(c.route as Parameters<typeof ui.go>[0]);
                 }}
