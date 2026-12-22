@@ -5,6 +5,14 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## Offline AI bench and notice tier (#413, part)
 
 The offline bench runs selected synthetic golden cases through the real AI helpers with a stand-in and checks a rule-written practice briefing. Its grader checks nested JSON values for client financial terms and unsupported numbers. Client-notice rewrites request the existing quick tier; live-model evaluation remains for the code session.
+## One design system for every screen (#826, part 1)
+
+- **Type**: six sizes instead of nineteen, each with its line height. Older half-pixel sizes resolve to the nearest step in `index.css`, so every screen follows the scale now.
+- **Surfaces**: a clearer step between page, panel and card in light and dark; controls and cards have a consistent corner and a slight shadow.
+- **Contrast**: the lightest grey text was about 3:1 in light mode and under 4:1 in dark; it now reads at 4.5:1 or better, held by a test.
+- **Parts**: drop-downs drawn the same everywhere, a dot beside each shipment status, figures lined up with the headings, and empty screens centred with an icon.
+- `docs/DESIGN.md` sets out the scale, colours, shapes, parts and what every screen does.
+
 ## Screens that hold data fit too (#807, part 3)
 
 Filled the screens that start empty with sample records (orders, loads, loading, invoices, client billing, recoveries, returns, stock, docks, partners, planning, contracts and the Intake inbox) and checked them from 1440 to 390 px, with the path homes. Claims, parcels and a planned trip were checked empty only:
@@ -37,6 +45,10 @@ The Tailwind config named the colour `muted` twice, and the second one wrapped a
 ## IBP monthly cycle (#715)
 
 Analytics → IBP monthly cycle records the five review stages with owners and dates, assumptions, a consensus line and up to three alternatives, a decision and the named approver’s sign-off. It reads the demand plan and supply gaps; twin figures may be entered from a run with their source and range. The next cycle shows the signed decision alongside separately sourced actuals. An internal executive pack includes the cycle, selected-line supply gaps and scoped radar and supplier risks. Sandbox cycles are labelled simulated. A process card and Academy lesson accompany it; the tour is #775.
+## Long horizon, IBP part 6 (#718)
+
+Analytics → Long horizon plans 24 to 36 months by month and quarter (`kernel/longplan.ts`, `ui/LongHorizon.tsx`, lazy). Baseline shipments a month per client and lane family from the last complete months, carried forward with a yearly trend from the demand plan against the same months a year before (else a log-linear fit to the shipment history, else 0% with an admin-set spread), each month a range. New business: clients in the lifecycle pipeline (design to implementation) with their recorded volume, ramp-up and source, weighted by admin-set stage chances; a pipeline client with no volume adds nothing and is listed. Lost business: renewals inside the horizon in renewal or below the health threshold, times the admin-set loss chance. Capacity needed (net plan × share through each resource) against held (dock setups; recorded site and fleet capacity) plus investments from their month in service, with gaps short / at risk / enough / not judged. Investments (site, fleet, automation) carry cost and capacity ranges and their assumption; internal. Scenarios: base, no new business, no investments, network design (the site the best layout opens, as a candidate). Plan versions keep their quarters and assumptions and are signed only by the named approver. IBP's long-horizon stage is live on the Processes hub; Academy track "The long horizon" (its lesson ends the IBP certificate track, now "Integrated business planning practitioner"); the Analytics planning tour step mentions it. Practice figures in the sandbox, simulated. Definitions `longBaseline`, `longNewBusiness`, `longLost`, `longCapacityGap`, `longInvestment`.
+
 ## Quality and continuous improvement (#724)
 
 Analytics → Quality improvement records a problem and source, five whys and fishbone, corrective or preventive actions with owners and due dates, a PDCA project and a later effectiveness check. Person-entered evidence and comparable before/after counts yield affected rates, ranges and the shared change verdict; simulated practice is labelled. A process card and Academy lesson show how to use it.

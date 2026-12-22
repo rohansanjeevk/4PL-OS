@@ -14,6 +14,7 @@ import { projectRecoveries, isOpen, chaseDue } from './recovery';
 import { projectPay } from './payables';
 import { projectDemand } from './demand';
 import { projectSupplyPlan } from './supplyplan';
+import { horizonFigures, projectLongPlan } from './longplan';
 import { projectReplan } from './replan';
 import { projectTdabc } from './costserve';
 import { adoptedPolicies, projectStockPolicy } from './stockpolicy';
@@ -197,6 +198,8 @@ export const FIGURES: Record<string, Figures> = {
         const months = new Set([...projectBudget(x.events).values()].filter((l) => l.month >= cycle && (l.scope === 'book' || l.scope === 'client')).map((l) => l.month));
         return { done: months.size > 0, count: months.size, unit: 'plan months with a freight budget' };
       })(),
+      // the long horizon (#718): a signed plan version; versions newer than the signed one wait on their approver
+      horizon: horizonFigures(projectLongPlan(x.events)),
     };
   },
   replan: (x) => {

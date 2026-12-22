@@ -59,7 +59,7 @@ test('processes hub: live status, a stage link, a completed track and its certif
   // the IBP track, from the card
   await nav.click();
   const card = main.getByTestId('process-ibp');
-  await card.getByRole('button', { name: 'Learn it (0 of 7 lessons)' }).click();
+  await card.getByRole('button', { name: 'Learn it (0 of 8 lessons)' }).click();
   await expect(card.getByTestId('certificate-locked')).toBeVisible();
   const bar = page.getByRole('region', { name: 'Lesson' });
   const step = bar.getByTestId('lesson-step');
@@ -84,7 +84,7 @@ test('processes hub: live status, a stage link, a completed track and its certif
 
   // 2. plan demand and agree it
   await nav.click();
-  await main.getByTestId('process-ibp').getByRole('button', { name: 'Learn it (1 of 7 lessons)' }).click();
+  await main.getByTestId('process-ibp').getByRole('button', { name: 'Learn it (1 of 8 lessons)' }).click();
   await main.getByTestId('process-ibp').getByRole('listitem', { name: 'Track lesson: Plan demand and agree it' }).getByRole('button', { name: 'Start' }).click();
   await begin();
   await analytics.click();
@@ -107,11 +107,11 @@ test('processes hub: live status, a stage link, a completed track and its certif
   await expect(bar.getByTestId('lesson-complete')).toBeVisible({ timeout: 20_000 });
   await bar.getByRole('button', { name: 'Close the lesson' }).click();
 
-  // two of five: the IBP certificate is still locked
+  // two of six: the IBP certificate is still locked
   await nav.click();
   const ibpDone = main.getByTestId('process-ibp');
   await expect(ibpDone.getByTestId('process-line')).toContainText('This cycle');
-  await ibpDone.getByRole('button', { name: 'Learn it (2 of 7 lessons)' }).click();
+  await ibpDone.getByRole('button', { name: 'Learn it (2 of 8 lessons)' }).click();
   await expect(ibpDone.getByTestId('certificate-locked')).toBeVisible();
   await expect(ibpDone.getByRole('button', { name: 'Take the certificate' })).toHaveCount(0);
 

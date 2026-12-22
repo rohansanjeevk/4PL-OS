@@ -27,7 +27,7 @@ const statusStyle: Partial<Record<ShipmentStatus, string>> = {
 export function Status({ s }: { s: ShipmentStatus }) {
   return (
     <span className={cx('inline-flex items-center gap-1.5 whitespace-nowrap', statusStyle[s] ?? 'text-ink')}>
-      <i className={cx('h-1.5 w-1.5 shrink-0 rounded-full', s === 'Planned' ? 'border border-current' : 'bg-current')} aria-hidden="true" />
+      <i className={cx('h-1.5 w-1.5 shrink-0 rounded-full', s === 'Planned' ? 'border border-current' : statusStyle[s] ? 'bg-current' : 'bg-faint')} aria-hidden="true" />
       {s}
     </span>
   );

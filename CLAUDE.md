@@ -57,7 +57,7 @@ Read `docs/ARCHITECTURE.md` before changing the kernel.
 10. **Measured and estimated figures are never added together**, and an estimate states its assumption.
 11. **Margin is internal.** Revenue, cost and margin never appear in anything a client can see.
 12. Plain interface text: sentence case, no jargon, numbers with units. Chart colours and rules are in
-   `docs/ARCHITECTURE.md`.
+   `docs/ARCHITECTURE.md`. Type sizes, colours, spacing and shared parts are in `docs/DESIGN.md`.
 
 ## Two environments, one codebase
 
