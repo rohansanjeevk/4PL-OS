@@ -23,6 +23,7 @@ export const ADMIN_ONLY = new Set<string>([
   'NO_ENTRY_SET', // #459
   'GST_SETTINGS_SET', // the team's GSTIN, state and rates per SAC code (#384)
   'TAX_MARKETS_SET', // #559
+  'DATA_SHARING_SET', // the data-sharing agreement (#545); migration 20261222070000_pooled_store.sql (#546)
   'FREIGHT_BUDGET_SET', // the freight budget (#496); migration 20261222080000_freight_budget_admin_rule.sql
   'ACCT_SETTINGS_SET', // ledger names, bank details and bank layouts for the accounting export (#386)
   'CLIENT_INVOICE_DECIDED',
@@ -106,7 +107,6 @@ export const ADMIN_ONLY = new Set<string>([
 export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
   'EMISSION_FACTOR_SET', // standalone only; shared backend enforcement remains with code session (#463)
   'DISRUPTION_DELAY_ADOPTED', // a learned disruption delay replaces the fixed assumption (#464); the migration adding it to admin_event_types is a follow-up for the code session
-  'DATA_SHARING_SET', // the data-sharing agreement (#545); the migration comes with the pooled data store (#546)
   'BRAND_RETURN_RULE_SET', // a brand's return routing rules and webhook address (#518); database enforcement is a follow-up for the code session
   'CLIENT_AI_SET', // AI off for a client or every client (#487); the migration is listed for the code session on #487
   'SPOT_AWARDED', // awarding a spot leg spends money (#189); a migration adding it to admin_event_types is a follow-up for the code session

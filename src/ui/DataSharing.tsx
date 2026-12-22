@@ -1,7 +1,8 @@
 // Data sharing (#545), under the team settings in Sim & data: an admin switches each of four uses on or off, reads
 // the terms of each, and sees the anonymised rows that would leave the team before agreeing. Others read it.
-// Nothing is sent from here: the rows go to `sources.sharing`, which is off until the pooled store exists (#546).
-import { useMemo, useState } from 'react';
+// The rows go to `sources.sharing`, which is off in the artifact; signed in to the team database they go to the pooled
+// store (#546, `poolSink`), which reads consent from the team's own log and checks every row again.
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC } from '@/kernel/ref';
 import { RULES } from '@/kernel/rules';
@@ -10,6 +11,8 @@ import { sources } from '@/kernel/sources';
 import { COLUMNS, DISCOUNT, HISTORY_DAYS, NEVER_SHARED, TERMS, TERMS_DATE, TERMS_VERSION, USES, activeUses, cleanUses, handOff, previewRows, projectSharing, sharingErrors, type SharedRow, type SharingUse, type UseSwitches } from '@/kernel/datasharing';
 import type { ResolutionCode } from '@/kernel/types';
 import { MODE_LABEL } from '@/kernel/ref';
+import { POOL_MIN_PRICES, POOL_MIN_TEAMS, poolSink, sendAll, shownBenchmarks, turnedOff, type PoolApi, type PoolStatus, type PooledBenchmark } from '@/kernel/pool';
+import type { SharingBatch } from '@/kernel/datasharing';
 import { Btn, cx } from './bits';
 import { abs } from './format';
 
@@ -90,6 +93,7 @@ export function DataSharing() {
     [k.list, k.loads, k.invoices, k.exceptions, Math.floor(k.now / 36e5)],
   );
   const leaving = handOff(agreement, preview, { ws: k.workspace, now: wall });
+  const sink = poolSink(k.pool, sources.sharing);
   const dirty = !!draft && USES.some((u) => draft[u] !== agreement.switches[u] || agreement.stale);
 
   const save = async () => {
@@ -101,8 +105,18 @@ export function DataSharing() {
     setMsg(null);
     try {
       await k.record(e, 'sharing', `${USES.map((u) => (draft[u] ? 1 : 0)).join('')}:${Date.now()}`);
+      const off = !simulated && k.pool && turnedOff(agreement.stale ? cleanUses({}) : agreement.switches, draft);
       setDraft(null);
-      setMsg('Saved. The change takes effect now and is in the log below.');
+      let removed = '';
+      if (off && k.pool) {
+        try {
+          const n = await k.pool.withdraw();
+          removed = n ? ` The pooled store deleted ${n} row${n === 1 ? '' : 's'} it held for the uses switched off.` : '';
+        } catch (x) {
+          removed = ` The pooled store could not be reached to delete what it holds (${(x as { message?: string })?.message ?? String(x)}); it skips the team's rows for those uses anyway and deletes them at the next send.`;
+        }
+      }
+      setMsg(`Saved. The change takes effect now and is in the log below.${removed}`);
     } catch (x) {
       setMsg(`That didn't work: ${(x as { message?: string })?.message ?? String(x)}`);
     } finally {
@@ -120,8 +134,8 @@ export function DataSharing() {
         <b>Your plan:</b> {DISCOUNT.text} {live.length ? `Sharing is on for ${live.length} of ${USES.length} uses.` : 'Sharing is off.'}
       </p>
       <p className="mt-2 max-w-[80ch] text-[12.5px] text-muted">
-        Nothing is sent from this app today ({sources.sharing.label.toLowerCase()}).
-        {simulated ? ' This is the sandbox: consent recorded here applies to the sandbox only, and its rows are simulated, so they could never be shared. Only the live workspace\u2019s agreement counts.' : leaving.length ? ` Once the pooled store is connected, ${leaving.reduce((a, b) => a + b.rows.length, 0)} rows from the live workspace would go to it under the current settings.` : ''}
+        {sink.enabled ? `Rows go to ${sink.label.toLowerCase()} only when someone sends them below.` : `Nothing is sent from this app today (${sink.label.toLowerCase()}).`}
+        {simulated ? ' This is the sandbox: consent recorded here applies to the sandbox only, and its rows are simulated, so they could never be shared. Only the live workspace\u2019s agreement counts.' : leaving.length && !sink.enabled ? ` Once the pooled store is connected, ${leaving.reduce((a, b) => a + b.rows.length, 0)} rows from the live workspace would go to it under the current settings.` : ''}
       </p>
       {agreement.stale && <p className="mt-2 rounded-[4px] bg-amberbg px-3 py-2 text-amber">The terms have changed since consent was last given (version {agreement.termsVersion}). Nothing is shared until an admin agrees to version {TERMS_VERSION}.</p>}
       {!canEdit && <p className="mt-2 text-[12.5px] text-muted">Only an admin can change these settings. You can read them and the preview.</p>}
@@ -195,6 +209,8 @@ export function DataSharing() {
       )}
       {msg && <p className="mt-2 text-[12.5px]">{msg}</p>}
 
+      {k.pool && !simulated && <PoolPanel pool={k.pool} leaving={leaving} canSend={k.canWrite} />}
+
       <h3 className="mt-4 text-[13px] font-semibold">Changes</h3>
       {agreement.history.length ? (
         <table className="mt-1 w-full max-w-[80ch] text-[12px]" data-testid="sharing-history">
@@ -215,5 +231,126 @@ export function DataSharing() {
         <p className="mt-1 text-[12px] text-muted">No consent given yet: nothing is shared.</p>
       )}
     </section>
+  );
+}
+
+const day = (t?: number) => (t ? abs(t) : '—');
+const rupees = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
+
+/** The team's standing in the pooled store, sending the agreed rows, and the pooled benchmarks (live workspace only). */
+function PoolPanel({ pool, leaving, canSend }: { pool: PoolApi; leaving: SharingBatch[]; canSend: boolean }) {
+  const [status, setStatus] = useState<PoolStatus[] | null>(null);
+  const [bench, setBench] = useState<PooledBenchmark[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    setErr(null);
+    try {
+      const [s, b] = await Promise.all([pool.status(), pool.benchmarks()]);
+      setStatus(s);
+      setBench(shownBenchmarks(b));
+    } catch (x) {
+      setErr((x as { message?: string })?.message ?? String(x));
+    }
+  }, [pool]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  const rows = leaving.reduce((a, b) => a + b.rows.length, 0);
+  const send = async () => {
+    setBusy(true);
+    setSent(null);
+    const sink = poolSink(pool, sources.sharing);
+    const out = await sendAll(sink, leaving);
+    setSent(
+      out.length
+        ? out.map((o) => (o.error ? `${TERMS[o.use].label}: not sent (${o.error})` : `${TERMS[o.use].label}: ${o.accepted} row${o.accepted === 1 ? '' : 's'} accepted`)).join('. ') + '.'
+        : 'Nothing to send: no use is on, or no group is large enough yet.',
+    );
+    setBusy(false);
+    void load();
+  };
+  return (
+    <div className="mt-4 max-w-[100ch]" data-testid="pool-panel">
+      <h3 className="text-[13px] font-semibold">Pooled data store</h3>
+      <p className="mt-1 text-[12.5px] text-muted">
+        The store reads the agreement from this team&apos;s log, not from the page, and checks every row again. A new send replaces what it held for that use; at most one send per use an hour. Switching a use off deletes what it holds for it.
+      </p>
+      {err ? (
+        <p className="mt-2 text-[12.5px] text-red">The pooled store could not be read: {err}</p>
+      ) : !status ? (
+        <p className="mt-2 text-[12.5px] text-muted" aria-live="polite">Reading the pooled store…</p>
+      ) : (
+        <table className="mt-2 w-full text-[12px]" data-testid="pool-status">
+          <thead>
+            <tr className="text-left text-[11.5px] text-muted">
+              <th className="py-1 pr-2 font-medium">Use</th>
+              <th className="py-1 pr-2 font-medium">The store reads it as</th>
+              <th className="py-1 pr-2 text-right font-medium">Rows held</th>
+              <th className="py-1 pr-2 font-medium">Last sent</th>
+              <th className="py-1 font-medium">Last deleted</th>
+            </tr>
+          </thead>
+          <tbody>
+            {status.map((s) => (
+              <tr key={s.use} className="border-t border-line2">
+                <td className="py-1 pr-2">{TERMS[s.use]?.label ?? s.use}</td>
+                <td className="py-1 pr-2">{s.consentedFrom ? `On since ${abs(s.consentedFrom)}` : 'Off'}</td>
+                <td className="tnum py-1 pr-2 text-right">{s.rowsHeld.toLocaleString('en-IN')}</td>
+                <td className="py-1 pr-2 text-muted">{day(s.contributedAt)}</td>
+                <td className="py-1 text-muted">{day(s.withdrawnAt)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {canSend && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Btn kind="line" disabled={busy || !rows} onClick={send}>
+            {busy ? 'Sending…' : `Send the agreed rows now (${rows.toLocaleString('en-IN')})`}
+          </Btn>
+        </div>
+      )}
+      {sent && <p className="mt-1 text-[12.5px]" data-testid="pool-sent">{sent}</p>}
+
+      <h3 className="mt-4 text-[13px] font-semibold">Pooled rate benchmarks</h3>
+      <p className="mt-1 text-[12.5px] text-muted">
+        The middle of the teams&apos; prices per lane by region, unit and week, with the quarter points as its range. Shown only where at least {POOL_MIN_TEAMS} teams and {POOL_MIN_PRICES} prices stand behind a figure; no team&apos;s own price can be read from it.
+      </p>
+      {bench && !bench.length && <p className="mt-1 text-[12px] text-muted">No pooled figure yet: no lane has enough teams and prices behind it.</p>}
+      {bench && bench.length > 0 && (
+        <table className="mt-1 w-full text-[12px]" data-testid="pool-benchmarks">
+          <thead>
+            <tr className="text-left text-[11.5px] text-muted">
+              <th className="py-1 pr-2 font-medium">Week</th>
+              <th className="py-1 pr-2 font-medium">Mode</th>
+              <th className="py-1 pr-2 font-medium">Lane (regions)</th>
+              <th className="py-1 pr-2 font-medium">Per</th>
+              <th className="py-1 pr-2 text-right font-medium">Middle price (range)</th>
+              <th className="py-1 text-right font-medium">Teams · prices</th>
+            </tr>
+          </thead>
+          <tbody>
+            {bench.slice(0, 40).map((b, i) => (
+              <tr key={i} className="border-t border-line2">
+                <td className="tnum py-1 pr-2">{b.week}</td>
+                <td className="py-1 pr-2">{MODE_LABEL[b.mode] ?? b.mode}</td>
+                <td className="py-1 pr-2">
+                  {b.from} → {b.to}
+                </td>
+                <td className="py-1 pr-2">{b.unit}</td>
+                <td className="tnum py-1 pr-2 text-right">
+                  {rupees(b.priceInr)} ({rupees(b.lowInr)} to {rupees(b.highInr)})
+                </td>
+                <td className="tnum py-1 text-right">
+                  {b.teams} · {b.prices}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
   );
 }

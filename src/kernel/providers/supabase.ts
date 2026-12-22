@@ -18,6 +18,8 @@ import { rateLinkUrl, type RateLinkRow } from '../raterequest';
 import { supplierLinkUrl, type SupplierLinkRow } from '../inbound';
 import type { HookAttempt, HookKind, WebhookRow } from '../webhooks';
 import { trackingLinkUrl, type LinkBands, type TrackingLinkRow } from '../tracklink';
+import type { PoolStatus, PooledBenchmark } from '../pool';
+import type { SharingUse } from '../datasharing';
 import { clearDocCache, idbCache, stamp, type CachedDoc, type DocCache } from './doccache';
 
 export interface SupabaseConfig {
@@ -512,6 +514,49 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
       ingestUrl() {
         const base = supabaseConfig()?.url;
         return base ? sensorIngestUrl(base) : null;
+      },
+    },
+    pool: {
+      async contribute(batch) {
+        const { data, error } = await sb.rpc('pool_contribute', { team, batch });
+        if (error) throw new Error(error.message);
+        return Number(data) || 0;
+      },
+      async withdraw() {
+        const { data, error } = await sb.rpc('pool_withdraw', { team });
+        if (error) throw new Error(error.message);
+        return Number(data) || 0;
+      },
+      async status() {
+        const { data, error } = await sb.rpc('pool_status', { team });
+        if (error) throw new Error(error.message);
+        const t = (v: unknown) => (typeof v === 'string' && v ? Date.parse(v) : undefined);
+        return ((data ?? []) as Record<string, unknown>[]).map((r) => {
+          const s: PoolStatus = { use: r.use as SharingUse, rowsHeld: Number(r.rows_held) || 0 };
+          const c = t(r.consented_from), a = t(r.contributed_at), w = t(r.withdrawn_at);
+          if (c) s.consentedFrom = c;
+          if (a) s.contributedAt = a;
+          if (w) s.withdrawnAt = w;
+          return s;
+        });
+      },
+      async benchmarks() {
+        const { data, error } = await sb.rpc('pool_benchmarks');
+        if (error) throw new Error(error.message);
+        return ((data ?? []) as Record<string, unknown>[]).map(
+          (r): PooledBenchmark => ({
+            mode: r.mode as PooledBenchmark['mode'],
+            from: String(r.from_region ?? ''),
+            to: String(r.to_region ?? ''),
+            unit: String(r.unit ?? ''),
+            week: String(r.week),
+            teams: Number(r.teams) || 0,
+            prices: Number(r.prices) || 0,
+            priceInr: Number(r.price_inr) || 0,
+            lowInr: Number(r.low_inr) || 0,
+            highInr: Number(r.high_inr) || 0,
+          }),
+        );
       },
     },
     rateLinks: {

@@ -81,6 +81,9 @@ export interface Backend {
     unlink: (device: string) => Promise<void>;
     ingestUrl: () => string | null;
   };
+  /** Optional: the pooled data store (#546), for the Supabase provider only. The store reads consent from the team's
+   * own log and checks every row again; pooled figures come out only above the group sizes in `kernel/pool.ts`. */
+  pool?: import('./pool').PoolApi;
   /** Optional: rate request links (#406), for the Supabase provider only (contributors and admins make them).
    * `create` returns the token once; `list` gives each link's state, never its token. */
   rateLinks?: {
