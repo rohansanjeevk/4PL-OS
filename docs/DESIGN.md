@@ -48,7 +48,7 @@ a repo-wide replacement conflicts with every open pull request.
 - `Btn`: one `solid` button per view, for the main action; `line` for the others; `ghost` in rows; `ai` when Claude does it.
 - `Stat` in a `.stat-row` for headline figures. `Status` and `Sev` for a shipment's status and an exception's severity.
 - `Empty` when there is nothing to show: say what belongs here and how to get it, with the button that does it.
-- `TabSelect` beside a long tab bar, so a phone gets one list.
+- `TabNav` for an app with many views: a grouped list down the side from 1280 px, a row below that, one drop-down on a phone. Add a new tab to its group in `TAB_GROUPS` (`ui/paths.tsx`).
 
 ## Every screen
 
