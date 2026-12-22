@@ -181,7 +181,7 @@ function verdict(c: InvoiceCheck): string {
   if (v === 'better') return `The trained model pointed at clearly more invoices with something found than ranking by ${SIMPLE}, so the list uses the model.`;
   if (v === 'worse') return `Ranking by ${SIMPLE} pointed at clearly more invoices with something found than the trained model, so the list uses that.`;
   if (v === 'few') return `Too few invoices to say whether the trained model beats ranking by ${SIMPLE}, so the list uses the simpler ranking.`;
-  return `The trained model and ranking by ${SIMPLE} did about equally well, so the list uses the simpler ranking.`;
+  return `The gap between the trained model and ranking by ${SIMPLE} is too small to be sure of, so the list uses the simpler ranking.`;
 }
 
 function Result({ out: { list, check }, onCheck, onAudit }: { out: Done; onCheck: () => void; onAudit: () => void }) {
