@@ -10,7 +10,7 @@ import { openTab } from './paths';
 import { ibpCycleCard, projectIbpCycles } from '@/kernel/ibpcycle';
 import { capaCard, projectCapa } from '@/kernel/capa';
 import { Def, Drill } from './Explore';
-import { Btn, Chevron, Empty, cx } from './bits';
+import { Btn, Chevron, cx, Empty, PageHead } from './bits';
 import { categoryCard, clientLifeCard, contractLifeCard, costServeCard, masterDataCard, riskResilienceCard, supplyPlanCard, type ProcessCard } from '@/kernel/processhub';
 import { clientLifeViews, projectClientLife } from '@/kernel/clientlife';
 import { bridge as soeBridge, plannedWeeks, projectSoe, soeCard } from '@/kernel/soe';
@@ -151,7 +151,7 @@ function ProcessCards() {
   ];
   return (
     <section aria-label="Processes" className="border-b border-line px-5 py-3">
-      <h3 className="text-[13px] font-semibold">Processes</h3>
+      <h2 className="text-section font-semibold">Processes</h2>
       <p className="text-[12px] text-muted">End-to-end processes the OS runs, each with its Academy track. More arrive as their modules merge (#728).</p>
       <div className="mt-2 grid gap-2 md:grid-cols-2">
         {cards.map((c) => (
@@ -335,22 +335,23 @@ export function ProcessMapView({ f, ships }: { f: Filter; ships: Map<string, Shi
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="border-b border-line bg-raise px-5 py-4">
-        <div className="text-[12px] text-muted">
-          Process map · {plural(map.n, 'shipment')} delivered {day(f.from)} to {day(f.to)}
-        </div>
-        <h2 className="mt-0.5 max-w-[110ch] text-[18px] font-semibold leading-snug">
-          {map.followed.n.toLocaleString('en-IN')} of {plural(map.n, 'shipment')} followed the planned steps from start to finish ({pct(map.followed.rate)}, range {rng(map.followed.lo, map.followed.hi)}).
+      <PageHead
+        eyebrow={`Process map · ${plural(map.n, 'shipment')} delivered ${day(f.from)} to ${day(f.to)}`}
+        title={
+          <>
+          {map.followed.n.toLocaleString('en-IN')} of {plural(map.n, 'shipment')} followed the planned steps from start to finish ({pct(map.followed.rate)}; range {rng(map.followed.lo, map.followed.hi)}).
           <Def name={OTHER_DEFINITIONS.followedPlan.name} text={OTHER_DEFINITIONS.followedPlan.definition} />
-        </h2>
-        <p className="mt-1 max-w-[110ch] text-[12.5px] text-muted">
+          </>
+        }
+        sub={
+          <div className="max-w-[90ch]">
           They took {plural(map.variants.length, 'different path')}; the {Math.min(5, map.variants.length)} most common carry {pct(top / map.n)} of them.
           {slow && slow.overH! > 0.5 ? ` The planned step running furthest over is ${nodeTitle(slow.from).toLowerCase()} to ${nodeTitle(slow.to).toLowerCase()}: ${hrs(slow.overH!)} over plan on the middle shipment.` : ' No planned step is running meaningfully over its plan.'}
           {map.loops.length > 0 && ` Shipments came back to the same step ${plural(map.loops.reduce((a, l) => a + l.n, 0), 'time')}, most often ${nodeTitle(map.loops[0].node).toLowerCase()}.`}
-        </p>
-      </div>
+          </div>
+        }
+      />
       {k.workspace === 'sandbox' && <p className="border-b border-line bg-amberbg px-5 py-1.5 text-[12px] text-amber">Sandbox: these shipments and their events are simulated.</p>}
-      <ProcessCards />
       {filters}
 
       <section ref={mapRef} className="border-b border-line px-5 py-3">
@@ -414,7 +415,7 @@ export function ProcessMapView({ f, ships }: { f: Filter; ships: Map<string, Shi
       {sel?.kind !== 'carrier' && drill}
 
       <section className="border-b border-line px-5 py-3">
-        <h3 className="text-[14px] font-semibold">The paths taken</h3>
+        <h2 className="text-section font-semibold">The paths taken</h2>
         <p className="mt-0.5 max-w-[110ch] text-[12.5px] text-muted">Each row is one distinct sequence of steps. Select a row to trace it on the map and list its shipments under it. The time is from the first reported step to the last.</p>
         <div className="mt-2 max-w-[1100px] overflow-x-auto">
           <table className="w-full border-collapse text-[12.5px]">
@@ -444,10 +445,10 @@ export function ProcessMapView({ f, ships }: { f: Filter; ships: Map<string, Shi
       </section>
 
       <section className="border-b border-line px-5 py-3">
-        <h3 className="text-[14px] font-semibold">
+        <h2 className="text-section font-semibold">
           Leaving the plan, by carrier
           <Def name={OTHER_DEFINITIONS.followedPlan.name} text={OTHER_DEFINITIONS.followedPlan.definition} />
-        </h3>
+        </h2>
         <p className="mt-0.5 max-w-[110ch] text-[12.5px] text-muted">Counted leg by leg against the carrier of that leg. A leg can appear under more than one reason. With few legs the range is wide: read the range, not the percentage.</p>
         <div className="mt-2 max-w-[1100px] overflow-x-auto">
           <table className="w-full border-collapse text-[12.5px]">
@@ -487,6 +488,7 @@ export function ProcessMapView({ f, ships }: { f: Filter; ships: Map<string, Shi
       </section>
 
       {sel?.kind === 'carrier' && drill}
+      <ProcessCards />
     </div>
   );
 }

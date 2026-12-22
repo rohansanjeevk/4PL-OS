@@ -8,14 +8,14 @@ test('value delivered from invoices and stated minutes', async ({ app }) => {
   const main = page.locator('main');
   await page.evaluate(() => (location.hash = 'analytics'));
   await main.getByRole('button', { name: 'Value delivered' }).click();
-  await expect(main.locator('h2').first()).toContainText('No overbilling was found');
+  await expect(main.locator('h1').first()).toContainText('No overbilling was found');
   await page.evaluate(() => (location.hash = 'audit'));
   await sampleRateCards(page);
   await main.getByRole('button', { name: 'Simulate carrier invoices' }).click();
   await expect(main.locator('tbody tr').first()).toBeVisible({ timeout: 20_000 });
   await page.evaluate(() => (location.hash = 'analytics'));
   await main.getByRole('button', { name: 'Value delivered' }).click();
-  await expect(main.locator('h2').first()).toContainText('Freight audit caught');
+  await expect(main.locator('h1').first()).toContainText('Freight audit caught');
   await expect(main).toContainText('never added together');
   await expect(main).toContainText('Sandbox: the invoices, plans and shipments behind these figures are simulated');
   const hours = main.locator('.stat-row').first();
@@ -24,6 +24,6 @@ test('value delivered from invoices and stated minutes', async ({ app }) => {
   await main.getByLabel('Minutes to check one invoice').fill('30');
   await expect.poll(async () => hours.innerText()).not.toBe(h0);
   await main.getByLabel('Client', { exact: true }).selectOption({ index: 1 });
-  await expect(main.locator('h2').first()).toBeVisible();
+  await expect(main.locator('h1').first()).toBeVisible();
   expect(app.errors).toEqual([]);
 });

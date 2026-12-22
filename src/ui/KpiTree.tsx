@@ -8,7 +8,7 @@ import { CHARGE_LABEL, money, type ChargeCode } from '@/kernel/audit';
 import { MEASURE, OTHER_DEFINITIONS, VERDICT_TEXT, buildRows, previous } from '@/kernel/metrics';
 import { kpiTree, type KpiNode, type TreeVersion } from '@/kernel/kpitree';
 import { spendLines } from '@/kernel/spend';
-import { Chevron, cx } from './bits';
+import { Chevron, cx, Intro, PageHead } from './bits';
 import { Def } from './Explore';
 import { useUi } from './Shell';
 
@@ -88,16 +88,20 @@ export function KpiTreeView({ f, ships }: { f: Filter; ships: Map<string, Shipme
     );
   };
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="KPI tree">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-[14px] font-semibold">
-          KPI tree
-          <Def name={OTHER_DEFINITIONS.kpiTree.name} text={OTHER_DEFINITIONS.kpiTree.definition} />
-        </h2>
-        {k.workspace === 'sandbox' && <span className="text-[12px] text-amber">Practice data: the shipments are simulated.</span>}
-      </div>
-      <p className="mt-1 max-w-[980px] text-muted">The top measures for the period, broken down into what drives them. Each line shows its value with its range and whether it changed for real against the period before. Open a line to see what is under it, or its shipments.</p>
-      <div className="mt-3 flex flex-wrap items-center gap-1">
+    <div className="scroll-y h-full text-body" aria-label="KPI tree">
+      <PageHead
+        title={<>KPI tree <Def name={OTHER_DEFINITIONS.kpiTree.name} text={OTHER_DEFINITIONS.kpiTree.definition} /></>}
+        sub={
+          <>
+            <Intro className="" more="Each line shows its value with its range, and whether it changed for real against the period before.">
+              The top measures for the period, broken down into what drives them. Open a line to see what is under it, or its shipments.
+            </Intro>
+            {k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: the shipments are simulated.</div>}
+          </>
+        }
+      />
+      <div className="px-5 py-4">
+      <div className="flex flex-wrap items-center gap-1">
         {(
           [
             ['internal', 'Internal'],
@@ -123,6 +127,7 @@ export function KpiTreeView({ f, ships }: { f: Filter; ships: Map<string, Shipme
           <span />
         </div>
         {tree.map((n) => row(n, 0))}
+      </div>
       </div>
     </div>
   );

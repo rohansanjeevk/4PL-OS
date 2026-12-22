@@ -6,7 +6,7 @@ import { LOC, MODE_LABEL } from '@/kernel/ref';
 import type { Filter } from '@/kernel/analytics';
 import type { Mode } from '@/kernel/types';
 import { useUi } from './Shell';
-import { Btn, Chevron, cx, Empty, ModeIcon } from './bits';
+import { Btn, Chevron, cx, Empty, ModeIcon, PageHead } from './bits';
 import { day } from './format';
 import { projectReported, reportedRange, type ReportedScore, type SheetSpec } from '@/kernel/sheets';
 import { ExportXlsx } from './xlsx';
@@ -36,12 +36,19 @@ export function CarriersView({ f }: { f: Filter }) {
   const wsum = PARTS.reduce((a, p) => a + w[p], 0);
   return (
     <div className="scroll-y h-full">
-      <div className="border-b border-line bg-panel px-5 py-3">
-        <div className="flex flex-wrap items-baseline gap-x-3">
-          <h2 className="text-[14px] font-semibold">Carrier scorecards, {day(f.from)} to {day(f.to)}</h2>
-          {sim && <span className="text-[12px] text-amber">Practice data: carrier figures, invoices and emissions here are simulated.</span>}
-        </div>
-        <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[12.5px]" aria-label="Weights">
+      <PageHead
+        title={`Carrier scorecards, ${day(f.from)} to ${day(f.to)}`}
+        sub={
+          <>
+            <div>Each score is a weighted average of the parts below. Change the weights to see the order move.</div>
+            {sim && <div className="text-small text-amber">Practice data: carrier figures, invoices and emissions here are simulated.</div>}
+          </>
+        }
+      >
+        <ExportXlsx spec={() => scoreSheet(scores, reported, f, sim)} />
+      </PageHead>
+      <div className="border-b border-line px-5 py-3">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[12.5px]" aria-label="Weights">
           <span className="text-muted">Weights</span>
           {PARTS.map((p) => (
             <label key={p} className="flex items-center gap-1.5">
@@ -53,16 +60,13 @@ export function CarriersView({ f }: { f: Filter }) {
           <button className="text-[12px] text-muted hover:text-ink" onClick={() => setW(DEFAULT_WEIGHTS)}>
             Reset
           </button>
-          <span className="ml-auto">
-            <ExportXlsx spec={() => scoreSheet(scores, reported, f, sim)} />
-          </span>
         </div>
       </div>
       {modes.map((m) => (
         <section key={m} className="border-b border-line bg-bg px-5 py-3">
-          <h3 className="mb-1 flex items-center gap-1.5 text-[13px] font-semibold">
+          <h2 className="mb-1 flex items-center gap-1.5 text-section font-semibold">
             <ModeIcon m={m} /> {MODE_LABEL[m]}
-          </h3>
+          </h2>
           <table className="w-full text-[12.5px]" aria-label={`${MODE_LABEL[m]} carrier scores`}>
             <thead className="text-left text-[11.5px] text-muted">
               <tr className="border-b border-line">
@@ -145,7 +149,7 @@ export function CarriersView({ f }: { f: Filter }) {
       ))}
       <CarrierReviewPanel ships={ships} carriers={scores.filter((s) => s.score != null).map((s) => s.partyId)} initial={open && scores.some((s) => s.partyId === open) ? open : (scores.find((s) => s.score != null)?.partyId ?? '')} />
       <section className="bg-bg px-5 py-3">
-        <h3 className="text-[13px] font-semibold">Suggested split by lane</h3>
+        <h2 className="text-section font-semibold">Suggested split by lane</h2>
         <p className="mb-2 mt-0.5 text-[12px] text-muted">Advice for a person: shares lean towards higher scores (in proportion to the square of the score) among carriers with a rate card on the lane. Cost is the period&apos;s legs priced at each card; on time is each carrier&apos;s overall rate. Both are estimates. Nothing is booked from here.</p>
         {!splits.length ? (
           <p className="text-[12.5px] text-muted">No lane has two or more scored carriers with rate cards and at least 4 legs in this range.</p>
