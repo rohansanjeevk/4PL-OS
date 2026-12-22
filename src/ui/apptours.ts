@@ -301,6 +301,7 @@ export const NOT_APPS: Record<string, string> = {
   Future: 'shown only for a route that does not exist yet',
   // lazy panels, not apps (#675 slice 6): they load on demand but have no tour of their own
   Palette: 'the command palette, opened over whichever app is showing',
+  Welcome: 'what an empty sandbox opens on, before there is anything to tour',
   LiveSetup: 'the empty-live-workspace setup panel on the Tower',
   Briefing: 'a panel at the top of the Tower',
   StockPanel: 'a panel on the Tower',

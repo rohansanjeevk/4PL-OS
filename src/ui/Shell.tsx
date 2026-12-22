@@ -6,6 +6,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -51,7 +52,10 @@ import {
   Palette,
   PathHome,
   ControlRoom,
+  Welcome,
 } from "./screens";
+import { Skeleton, type Shape } from "./Skeleton";
+import { remember } from "./recent";
 import { CONTROL_ROOM_EVENT } from "./controlroomOpen";
 import { PathCtx, PathSwitch, usePathState } from "./paths";
 import { railApps, type AppId } from "@/kernel/paths";
@@ -103,6 +107,20 @@ const ROUTES: Route[] = [
   "processes",
   "home",
 ];
+
+/** The outline shown while a screen's file is on its way (#1073); a list where it is not said. */
+const SHAPE: Partial<Record<Route, Shape>> = {
+  tower: "figures",
+  mywork: "figures",
+  audit: "figures",
+  analytics: "figures",
+  evolution: "figures",
+  globe: "map",
+  network: "map",
+  academy: "cards",
+  processes: "cards",
+  home: "cards",
+};
 
 interface UiApi {
   route: Route;
@@ -298,6 +316,11 @@ const HOME_NAV: (typeof NAV)[number] = {
   icon: <path d="M2.5 7.5 8 3l5.5 4.5M4 6.5V13h3V9.5h2V13h3V6.5" />,
 };
 
+/** An app's own mark, for the command palette (#1073). */
+export const appIcon = (r: string) => [HOME_NAV, ...NAV].find((n) => n.r === r)?.icon;
+/** The keys that open an app, "g t"; none for one that has none. */
+export const appKeys = (r: string) => [HOME_NAV, ...NAV].find((n) => n.r === r)?.key;
+
 const LESSON_KEY = "fourpl-academy-lesson";
 
 const fromHash = (): Route => {
@@ -325,6 +348,8 @@ export function Shell() {
     window.addEventListener(CONTROL_ROOM_EVENT, on);
     return () => window.removeEventListener(CONTROL_ROOM_EVENT, on);
   }, []);
+  // the welcome (#1073): what an empty sandbox opens on; the command palette brings it back
+  const [welcome, setWelcome] = useState(false);
   const closeControlRoom = useCallback(() => setControlRoom(false), []);
   const [asking, setAsking] = useState<string | null>(null);
   const [seeking, setSeeking] = useState<string | null>(null);
@@ -364,6 +389,7 @@ export function Shell() {
   // reads as the click not having worked. Selection stays a transition.
   const go = useCallback((r: Route) => {
     if (!shown(kindRef.current, r)) r = "tower";
+    setWelcome(false);
     setRoute(r);
     try {
       history.replaceState(null, "", `#${r}`);
@@ -373,7 +399,10 @@ export function Shell() {
   }, []);
 
   useEffect(() => {
-    const onHash = () => setRoute(fromHash());
+    const onHash = () => {
+      setWelcome(false);
+      setRoute(fromHash());
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -422,6 +451,16 @@ export function Shell() {
     return () => window.removeEventListener("keydown", onKey);
   }, [help, go]);
 
+  // what was opened last, for the top of the command palette (#1073)
+  const ready = k.status === "ready";
+  useEffect(() => {
+    if (ready) remember(k.workspace, { kind: "app", id: route });
+  }, [ready, k.workspace, route]);
+  useEffect(() => {
+    if (ready && selected) remember(k.workspace, { kind: "ship", id: selected });
+  }, [ready, k.workspace, selected]);
+  const welcoming = welcome || (route === "tower" && ready && k.workspace === "sandbox" && !k.list.length);
+
   // the badge counts rows in the Exceptions list: one radar warning counts once (#510)
   const openCount = groupedCount(
     k.exceptions.filter(
@@ -453,6 +492,11 @@ export function Shell() {
   const closePalette = useCallback(() => setPalette(false), []);
   const onAsk = useCallback((q: string) => setAsking(q), []);
   const onMeaning = useCallback((q: string) => setSeeking(q), []);
+  const onWelcome = useCallback(() => {
+    go("tower");
+    setWelcome(true);
+  }, [go]);
+  const closeWelcome = useCallback(() => setWelcome(false), []);
   const closeHelp = useCallback(() => setHelp(false), []);
   const showHelp = useCallback(() => setHelp(true), []);
   const newShipment = useCallback(() => setCreating(true), []);
@@ -587,11 +631,13 @@ export function Shell() {
           )}
           <div className="flex min-h-0 flex-1">
             <main className={cx("min-w-0 flex-1", routePending && "opacity-70 transition-opacity")} aria-busy={routePending}>
-              <Loading>
+              <Loading shape={SHAPE[route] ?? "list"}>
+                {/* a new screen rises into place (#1073); inside the boundary, so it does when its file arrives */}
+                <div key={welcoming ? "welcome" : route} className="h-full animate-rise">
                 {k.status === "connecting" ? (
-                  <div className="p-6 text-muted">
-                    Connecting to the shared store…
-                  </div>
+                  <Skeleton shape={SHAPE[route] ?? "list"} label="Connecting to the shared store…" />
+                ) : welcoming ? (
+                  <Welcome onTour={demo ? undefined : onDemo} onClose={closeWelcome} />
                 ) : route === "tower" ? (
                   <Overview />
                 ) : route === "shipments" ? (
@@ -633,19 +679,22 @@ export function Shell() {
                 ) : (
                   <Future route={route} />
                 )}
+                </div>
               </Loading>
             </main>
             {selected && k.shipments.get(selected) && (
-              <Later>
-                <Detail id={selected} onClose={() => setSelected(null)} />
-              </Later>
+              <div className="drawer-slot contents">
+                <Later>
+                  <Detail id={selected} onClose={() => setSelected(null)} />
+                </Later>
+              </div>
             )}
           </div>
         </div>
       </div>
       {palette && (
         <Later>
-          <Palette onClose={closePalette} onAsk={onAsk} onMeaning={onMeaning} />
+          <Palette onClose={closePalette} onAsk={onAsk} onMeaning={onMeaning} onWelcome={onWelcome} />
         </Later>
       )}
       {asking != null && (
@@ -717,12 +766,33 @@ const NavRail = memo(function NavRail({
   openCount: number;
   breached: number;
 }) {
+  // the mark behind the open app slides to the next one (#1073)
+  const rail = useRef<HTMLElement>(null);
+  const [mark, setMark] = useState<{ top: number; height: number } | null>(null);
+  useLayoutEffect(() => {
+    const at = rail.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!at) return setMark(null); // the Academy, or an app outside this path
+    const place = () => setMark((m) => (m && m.top === at.offsetTop && m.height === at.offsetHeight ? m : { top: at.offsetTop, height: at.offsetHeight }));
+    place();
+    // labels re-wrap when the font arrives, which moves every button below
+    const watch = new ResizeObserver(place);
+    for (const b of rail.current!.querySelectorAll("button")) watch.observe(b);
+    return () => watch.disconnect();
+  }, [route, apps, teamKind]);
   return (
     <nav
-      className="flex w-[64px] shrink-0 flex-col items-stretch overflow-y-auto bg-rail py-2 text-railink sm:w-[76px]"
+      ref={rail}
+      className="relative flex w-[64px] shrink-0 flex-col items-stretch overflow-y-auto bg-rail py-2 text-railink sm:w-[76px]"
       style={{ scrollbarWidth: "none" }}
       aria-label="Apps"
     >
+      {mark && (
+        <span
+          aria-hidden="true"
+          className="absolute inset-x-1.5 top-0 rounded-card bg-[#2a2d32] transition-[transform,height] duration-base ease-move before:absolute before:inset-y-2.5 before:left-0 before:w-[2px] before:rounded-full before:bg-white"
+          style={{ transform: `translateY(${mark.top}px)`, height: mark.height }}
+        />
+      )}
       <div className="mb-3 px-2 pt-1 text-center">
         <div className="mono text-[13px] font-semibold tracking-tight text-white">
           4PL
@@ -733,6 +803,7 @@ const NavRail = memo(function NavRail({
         <button
           key={n.r}
           onClick={() => go(n.r)}
+          aria-current={route === n.r ? "page" : undefined}
           title={
             n.slice
               ? `${n.label} — arrives in slice ${n.slice}`
@@ -741,8 +812,8 @@ const NavRail = memo(function NavRail({
           className={cx(
             "relative mx-1.5 mb-0.5 flex flex-col items-center gap-1 rounded-[5px] shrink-0 py-1.5 text-[10.5px]",
             route === n.r
-              ? "bg-[#2a2d32] text-white"
-              : "hover:bg-[#202327]",
+              ? "text-white"
+              : "hover:bg-[#202327] hover:text-white",
             !!n.slice && "opacity-45",
           )}
         >
@@ -1081,7 +1152,7 @@ const Help = memo(function Help({ onClose }: { onClose: () => void }) {
       onClick={onClose}
     >
       <div
-        className="w-[min(520px,92vw)] rounded-[6px] border border-line bg-raise p-4 shadow-xl focus:outline-none"
+        className="w-[min(520px,92vw)] rounded-[6px] border border-line bg-raise p-4 shadow-float focus:outline-none"
         onClick={(e) => e.stopPropagation()}
         ref={dialog}
         tabIndex={-1}

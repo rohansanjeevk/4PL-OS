@@ -132,6 +132,7 @@ button { font: inherit; color: inherit; }
 @keyframes rise-in { from { opacity: 0; transform: translateY(6px) } }
 @keyframes pop-in { from { opacity: 0; transform: scale(.96) } }
 @keyframes drawer-in { from { opacity: 0; transform: translateX(24px) } }
+@keyframes grow-in { from { transform: scale(0) } }
 @keyframes draw-in { from { stroke-dashoffset: 1 } }
 /* A dialog or menu grows from the control that opened it: useDialog sets --from; a menu hangs from its button. */
 [role='dialog']:not(.fixed), [role='menu'] { animation: pop-in var(--t-base) var(--ease-enter) backwards; transform-origin: var(--from, 50% 0); }
