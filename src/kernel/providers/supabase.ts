@@ -5,6 +5,7 @@
 //
 // The project URL and publishable (anon) key are public by design: row-level security is the guard.
 // The service-role key never goes into the browser or a build.
+import type { Listing, MarketQuote, MarketRequest } from '../marketplace';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Backend, RawDoc } from '../store';
 import type { KernelEvent } from '../types';
@@ -18,6 +19,8 @@ import { rateLinkUrl, type RateLinkRow } from '../raterequest';
 import { supplierLinkUrl, type SupplierLinkRow } from '../inbound';
 import type { HookAttempt, HookKind, WebhookRow } from '../webhooks';
 import { trackingLinkUrl, type LinkBands, type TrackingLinkRow } from '../tracklink';
+import type { PoolStatus, PooledBenchmark } from '../pool';
+import type { SharingUse } from '../datasharing';
 import { clearDocCache, idbCache, stamp, type CachedDoc, type DocCache } from './doccache';
 
 export interface SupabaseConfig {
@@ -29,6 +32,8 @@ export interface Membership {
   teamId: string;
   teamName: string;
   role: 'viewer' | 'contributor' | 'admin';
+  /** the kind of team (#494), read by `teamKind`; absent means a 4PL team */
+  teamKind?: import('../teamkind').TeamKind;
 }
 
 declare global {
@@ -58,6 +63,20 @@ export async function memberships(sb: SupabaseClient): Promise<Membership[]> {
     role: m.role as Membership['role'],
     teamName: ((m as { teams?: { name?: string } | null }).teams?.name ?? 'Team') as string,
   }));
+}
+
+/**
+ * The kind of team (#494), from the team's own row. Read on its own, never inside the memberships query, so sign-in
+ * keeps working on a database that does not have the column yet (…_team_kind.sql not applied): any error reads as a
+ * 4PL team.
+ */
+export async function teamKind(sb: SupabaseClient, teamId: string): Promise<import('../teamkind').TeamKind> {
+  try {
+    const { data, error } = await sb.from('teams').select('kind').eq('id', teamId).maybeSingle();
+    return !error && (data as { kind?: unknown } | null)?.kind === 'shipper' ? 'shipper' : '4pl';
+  } catch {
+    return '4pl';
+  }
 }
 
 /** A client portal user (#12): one client organisation of one team, from `client_members`, never `memberships`. */
@@ -344,7 +363,41 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
 
   return {
     mode: 'shared',
+    ...(m.teamKind ? { teamKind: m.teamKind } : {}),
     ...extra,
+    marketplace: {
+      async listings() {
+        const { data, error } = await sb.from('market_listings').select('team_id, listing, active');
+        if (error) throw new Error(error.message);
+        return (data ?? []).map((r) => ({ ...(r.listing as Listing), active: !!r.active, mine: r.team_id === team }));
+      },
+      async setListing(l) {
+        const { error } = await sb.rpc('market_set_listing', { team, listing: l });
+        if (error) throw new Error(error.message);
+      },
+      async post(r, tax, company) {
+        const { error } = await sb.rpc('market_post_request', { team, request: r, tax, company });
+        if (error) throw new Error(error.message);
+      },
+      async close(requestId) {
+        const { error } = await sb.rpc('market_close_request', { team, request: requestId });
+        if (error) throw new Error(error.message);
+      },
+      async forUs() {
+        const { data, error } = await sb.from('market_requests').select('id, request, created_at').neq('team_id', team).eq('status', 'open').order('created_at', { ascending: false });
+        if (error) throw new Error(error.message);
+        return (data ?? []).map((r) => ({ ...(r.request as MarketRequest), id: r.id as string, at: Date.parse(r.created_at as string) }));
+      },
+      async ourQuotes() {
+        const { data, error } = await sb.from('market_quotes').select('id, request_id, provider, lines, note, valid_to, version, created_at').eq('team_id', team);
+        if (error) throw new Error(error.message);
+        return (data ?? []).map((r): MarketQuote => ({ id: r.id as string, requestId: r.request_id as string, provider: r.provider as string, lines: r.lines as MarketQuote['lines'], ...(r.note ? { note: r.note as string } : {}), validTo: Date.parse(r.valid_to as string), version: Number(r.version), at: Date.parse(r.created_at as string) }));
+      },
+      async quote(requestId, lines, note, validDays) {
+        const { error } = await sb.rpc('market_quote', { team, request: requestId, lines, note, valid_days: validDays });
+        if (error) throw new Error(error.message);
+      },
+    },
     async marketGate(tax, company) {
       const { data, error } = await sb.rpc('market_gate', { team, tax, company });
       if (error) throw new Error(error.message);
@@ -495,6 +548,49 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
       ingestUrl() {
         const base = supabaseConfig()?.url;
         return base ? sensorIngestUrl(base) : null;
+      },
+    },
+    pool: {
+      async contribute(batch) {
+        const { data, error } = await sb.rpc('pool_contribute', { team, batch });
+        if (error) throw new Error(error.message);
+        return Number(data) || 0;
+      },
+      async withdraw() {
+        const { data, error } = await sb.rpc('pool_withdraw', { team });
+        if (error) throw new Error(error.message);
+        return Number(data) || 0;
+      },
+      async status() {
+        const { data, error } = await sb.rpc('pool_status', { team });
+        if (error) throw new Error(error.message);
+        const t = (v: unknown) => (typeof v === 'string' && v ? Date.parse(v) : undefined);
+        return ((data ?? []) as Record<string, unknown>[]).map((r) => {
+          const s: PoolStatus = { use: r.use as SharingUse, rowsHeld: Number(r.rows_held) || 0 };
+          const c = t(r.consented_from), a = t(r.contributed_at), w = t(r.withdrawn_at);
+          if (c) s.consentedFrom = c;
+          if (a) s.contributedAt = a;
+          if (w) s.withdrawnAt = w;
+          return s;
+        });
+      },
+      async benchmarks() {
+        const { data, error } = await sb.rpc('pool_benchmarks');
+        if (error) throw new Error(error.message);
+        return ((data ?? []) as Record<string, unknown>[]).map(
+          (r): PooledBenchmark => ({
+            mode: r.mode as PooledBenchmark['mode'],
+            from: String(r.from_region ?? ''),
+            to: String(r.to_region ?? ''),
+            unit: String(r.unit ?? ''),
+            week: String(r.week),
+            teams: Number(r.teams) || 0,
+            prices: Number(r.prices) || 0,
+            priceInr: Number(r.price_inr) || 0,
+            lowInr: Number(r.low_inr) || 0,
+            highInr: Number(r.high_inr) || 0,
+          }),
+        );
       },
     },
     rateLinks: {

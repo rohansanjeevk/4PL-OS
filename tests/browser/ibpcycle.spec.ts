@@ -27,7 +27,7 @@ test('complete a practice cycle and carry its actual forward', async ({ app }) =
   await expect(panel.getByRole('article').filter({ hasText: 'Practice twin' })).toBeVisible();
   for (const stage of ['data close', 'demand review', 'supply review', 'pre-S&OP']) await panel.locator('li').filter({ hasText: stage }).getByRole('button', { name: 'Complete' }).click();
   await panel.getByText('Decision and sign-off', { exact: true }).click();
-  await panel.getByLabel('Scenario', { exact: true }).selectOption({ label: 'Practice twin' });
+  await panel.getByLabel('Decision scenario', { exact: true }).selectOption({ label: 'Practice twin' });
   await panel.getByPlaceholder('Action', { exact: true }).fill('Review capacity');
   await panel.getByRole('button', { name: 'Record decision' }).click();
   await panel.getByRole('button', { name: 'Sign off' }).click();
