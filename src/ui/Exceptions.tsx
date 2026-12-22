@@ -235,8 +235,8 @@ const ExcRow = memo(function ExcRow({
       <button onClick={() => onSelect(x.id)} onDoubleClick={() => onOpen(x.shipmentId)} className={cx('grid w-full grid-cols-[62px_minmax(0,1fr)] max-sm:gap-y-0.5 sm:grid-cols-[62px_minmax(0,1fr)_auto] items-start gap-3 border-b border-line2 py-2.5 pr-5 text-left', inGroup ? 'pl-10' : 'pl-5', selected ? 'bg-sel shadow-[inset_3px_0_0_var(--ink)]' : 'hover:bg-hover')}>
         <Sev s={x.severity} />
         <span className="min-w-0">
-          <span className="line-clamp-2 font-medium sm:block sm:truncate">{inGroup ? ship : x.title}</span>
-          <span className="line-clamp-2 text-small text-muted sm:block sm:truncate">
+          <span className="block truncate font-medium max-sm:line-clamp-2 max-sm:whitespace-normal">{inGroup ? ship : x.title}</span>
+          <span className="block truncate text-small text-muted max-sm:line-clamp-2 max-sm:whitespace-normal">
             {inGroup ? route : <>{ship} · {route}</>}
           </span>
         </span>
@@ -285,11 +285,11 @@ const GroupRow = memo(function GroupRow({
       >
         <Sev s={group.severity} />
         <span className="min-w-0">
-          <span className="line-clamp-2 font-medium sm:block sm:truncate">
+          <span className="block truncate font-medium max-sm:line-clamp-2 max-sm:whitespace-normal">
             <Chevron open={open} className="mr-1.5 align-[-1px]" />
             {group.title}
           </span>
-          <span className="line-clamp-2 text-small text-muted sm:block sm:truncate">
+          <span className="block truncate text-small text-muted max-sm:line-clamp-2 max-sm:whitespace-normal">
             One radar warning · {group.shipments} shipments
             {group.unacked ? ` · ${group.unacked} not acknowledged` : ''}
           </span>

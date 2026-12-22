@@ -639,6 +639,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next.
 
 - **2026-12-22 · artifact session** – #799 flaky browser tests: found the same two causes as #810/#813 (rate card draft reset on re-projection; test server `close()` hanging on the open page's connections), and also fixed the same hang in the CSP walk's server (`csp.spec`, which failed on the last 4 Security runs). Each reproduced locally (a 15 s pause before publish; one CPU core on Node 24) and passed repeated runs after the fix.
+- **2026-12-22, code session (#826, part 2):** Tower, Shipments, Exceptions and My work on the design system. New shared parts in `bits.tsx`: `PageHead`, `SectionHead`, `Chevron`. Colour tokens now take an opacity (`bg-ink/70` used to produce nothing), so tints that were invisible on some screens now show.
 - **2026-12-22 · code** – #826 (design system), part 1: use the names in `docs/DESIGN.md` (`text-body`, `rounded-control`, `shadow-rest`…) in new
   code. Older sizes and radii (`text-[12.5px]`, `rounded-[4px]`) resolve to the nearest step in `index.css`; swap them when you touch a screen,
   not in bulk. Next: the most used screens, then the tab bars in Analytics, Audit and Orders.
