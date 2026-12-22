@@ -107,6 +107,7 @@ import { SPOT_EVENT_FAMILY } from './spot';
 import { BRAND_RETURN_EVENT_FAMILY } from './brandreturns';
 import { CBAM_EVENT_FAMILY } from './cbam';
 import { MARKETPLACE_EVENT_FAMILY } from './marketplace';
+import { INBOUND_EVENT_FAMILY } from './inbound';
 import { PAYOUT_EVENT_FAMILY } from './payout';
 import { CLIENT_REPORT_EVENT_FAMILY } from './clientreport';
 import { WEATHER_FEED_EVENT_FAMILY } from './openmeteo';
@@ -248,6 +249,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...BRAND_RETURN_EVENT_FAMILY,
   ...CBAM_EVENT_FAMILY,
   ...MARKETPLACE_EVENT_FAMILY,
+  ...INBOUND_EVENT_FAMILY,
   ...PAYOUT_EVENT_FAMILY,
   ...CLIENT_REPORT_EVENT_FAMILY,
   ...DEMAND_EVENT_FAMILY,
@@ -312,6 +314,7 @@ export const TABLES: Record<string, TableRow> = {
   'public.market_quotes': { holds: 'Marketplace quotes: rates per lane, transit days, validity', personal: 'Quoter’s user id', read: 'The quoting team and the asking team only' },
   'public.market_requests': { holds: 'Marketplace lane requests: lanes, volumes, dates, service needs; no prices or invoices', personal: 'Poster’s user id', read: 'The asking team; listed teams whose modes fit, while open' },
   'public.market_listings': { holds: 'Marketplace listings: name, modes, regions, lanes served and figures a team chooses to publish', personal: 'None', read: 'Members of any team' },
+  'public.supplier_links': { holds: 'Supplier update links for inbound purchase orders; token stored only as SHA-256', personal: 'Maker’s user id', read: 'Members of the team' },
   'public.feed_keys': { holds: 'Power BI feed keys, hash only', personal: 'Maker’s user id', read: 'Nobody signed in directly; admins list them through a function' },
   'public.sensor_keys': { holds: 'Sensor ingest keys, hash only', personal: 'Maker’s user id', read: 'Nobody signed in directly; admins through a function' },
   'public.sensor_devices': { holds: 'Devices linked to shipments', personal: '–', read: 'Members of the team' },
