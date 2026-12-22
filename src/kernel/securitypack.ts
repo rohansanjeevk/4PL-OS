@@ -338,6 +338,7 @@ export const TABLES: Record<string, TableRow> = {
   'public.tracking_links': { holds: 'Consignee tracking links; token stored only as SHA-256', personal: 'Maker’s user id', read: 'Members of the team; that client’s portal users' },
   'public.rate_request_links': { holds: 'Weekly rate request links to transporters; token stored only as SHA-256', personal: 'Maker’s user id', read: 'Members of the team' },
   'public.signup_settings': { holds: 'Whether self-serve sign-up is open (#495), one row; the owner sets it', personal: '–', read: 'Nobody signed in (functions only)' },
+  'public.signup_purges': { holds: 'Self-serve teams deleted by the 30-day purge (#495): team id and name, the sign-up, when', personal: 'Team name', read: 'Nobody signed in (the owner, with the service role)' },
   'public.team_signups': { holds: 'Self-serve sign-ups (#495): who started which shipper team and when, for the rate limits; kept when the team is deleted', personal: 'User id, email address', read: 'Nobody signed in (functions only)' },
   'public.market_quotes': { holds: 'Marketplace quotes: rates per lane, transit days, validity', personal: 'Quoter’s user id', read: 'The quoting team and the asking team only' },
   'public.market_requests': { holds: 'Marketplace lane requests: lanes, volumes, dates, service needs; no prices or invoices', personal: 'Poster’s user id', read: 'The asking team; listed teams whose modes fit, while open' },

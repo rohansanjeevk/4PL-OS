@@ -33,7 +33,7 @@ import { bigQueryFromEnv } from '../gdelt/bigquery';
 import type { GdeltOptions } from '../gdelt/scan';
 import { DEFAULT_SCAN_POLICY, type NewsSignal } from '../../src/kernel/worldnews';
 import { openRouterAsk, openRouterUsed, type TriageOptions } from '../gdelt/triage';
-import { gdeltNote, runAll, weatherNote, type Ask, type RunRow, type WorkerOptions, type WorkerStore } from './run';
+import { gdeltNote, purgeNote, runAll, weatherNote, type Ask, type RunRow, type WorkerOptions, type WorkerStore } from './run';
 import type { WeatherOptions } from '../weather/pass';
 
 export interface WorkerEnv extends Env {
@@ -158,6 +158,10 @@ export function restStore(env: Env): WorkerStore {
       return ((await r.json()) as { team_id: string; id: string; data: { event?: KernelEvent & { signal: NewsSignal } } }[])
         .filter((d) => d.data?.event?.type === 'NEWS_SIGNAL' && d.data.event.signal)
         .map((d) => ({ team: d.team_id, id: d.id, event: d.data.event! }));
+    },
+    async purgeSignups() {
+      const r = await ok(await supa(env, '/rest/v1/rpc/purge_empty_signups', { method: 'POST', body: '{}' }), 'purge_empty_signups');
+      return (await r.json()) as { team_id: string; team_name: string; signed_up_at: string }[];
     },
     async recordRun(row: RunRow) {
       await ok(await supa(env, '/rest/v1/worker_runs', { method: 'POST', headers: { prefer: 'return=minimal' }, body: JSON.stringify(row) }), 'worker_runs insert');
@@ -298,6 +302,7 @@ export async function handleWorker(request: Request, rawEnv: WorkerEnv, opts: Wo
       gdelt: gdeltNote(rows) ?? null,
       weather: weatherNote(rows) ?? null,
       pruned: (rows as RunRow[] & { pruned?: string }).pruned ?? null,
+      signup_purge: purgeNote(rows) ?? null,
       news_sorting: (rows as RunRow[] & { newsSorting?: string }).newsSorting ?? null,
     });
   } catch (e) {

@@ -37,6 +37,7 @@ import { triageNews, type TriageOptions, type TriageStore } from '../gdelt/triag
 import { checkedSummary, projectTriage, triageByRules, triagePrompt, untriaged } from '../../src/kernel/triage';
 import { casesFrom } from '../../src/kernel/precedent';
 import { projectNotices } from '../../src/kernel/client';
+import { SIGNUP_PURGE_DAYS } from '../../src/kernel/plans';
 
 export type Ask = (prompt: string, signal?: AbortSignal) => Promise<unknown>;
 
@@ -49,6 +50,9 @@ export interface WorkerStore {
   /** delete the sandbox's GDELT signal and attention documents recorded before `cutoff`, except the ids in `keep`;
    *  returns how many went. Optional: a store without it prunes nothing */
   pruneNews?(cutoff: number, keep: (storyIds: string[]) => string[]): Promise<number>;
+  /** delete self-serve teams that still hold nothing beyond their own setup 30 days after sign-up (#495,
+   *  purge_empty_signups); returns the teams deleted. Optional: a store without it purges nothing */
+  purgeSignups?(): Promise<{ team_id: string; team_name: string; signed_up_at: string }[]>;
   /** for sorting the news with a free model (#736); optional, a store without them sorts nothing */
   newsIds?: TriageStore['newsIds'];
   signalDocs?: TriageStore['signalDocs'];
@@ -408,6 +412,7 @@ export async function runAll(store: WorkerStore, askFor: (teamId: string) => Ask
         tagged.pruned = `GDELT prune failed: ${scrub(e)}`.slice(0, 300);
       }
     }
+    if (store.purgeSignups) await purgeSignups(store as WorkerStore & Required<Pick<WorkerStore, 'purgeSignups'>>, runId, rows);
     // last, with what is left of the run: a free model can be slow, and everything above matters more
     if (opts.newsTriage && store.newsIds && store.signalDocs) {
       const r = await triageNews(store as WorkerStore & TriageStore, opts.newsTriage, opts.now ?? Date.now(), (opts.budgetMs ?? 90_000) - (Date.now() - t0));
@@ -419,6 +424,35 @@ export async function runAll(store: WorkerStore, askFor: (teamId: string) => Ask
     await store.recordRun(row).catch(() => {});
   }
   return rows;
+}
+
+/** The run's sign-up purge line, for the reply. */
+export const purgeNote = (rows: RunRow[]) => (rows as RunRow[] & { signupPurge?: string }).signupPurge;
+
+/** Empty self-serve sign-ups past SIGNUP_PURGE_DAYS (#495): the database decides which teams go and records each in
+ *  signup_purges; a run that purged any also writes a run row with no team, naming them, for the owner. A database
+ *  without the function yet (the worker redeployed before the migration) is a note, not a failed run. */
+async function purgeSignups(store: WorkerStore & Required<Pick<WorkerStore, 'purgeSignups'>>, runId: string, rows: RunRow[]) {
+  const t0 = Date.now();
+  const say = (note: string) => ((rows as RunRow[] & { signupPurge?: string }).signupPurge = note);
+  let gone;
+  try {
+    gone = await store.purgeSignups();
+  } catch (e) {
+    const msg = scrub(e);
+    if (/\b404\b|PGRST202/.test(msg)) return say('Sign-up purge off: purge_empty_signups is not in the database yet');
+    say(`Sign-up purge failed: ${msg}`);
+    const row: RunRow = { run_id: runId, team_id: null, started_at: new Date(t0).toISOString(), finished_at: new Date().toISOString(), status: 'error', live_shipments: 0, incidents: 0, raised: 0, plans: 0, ai: 'none', ms: Date.now() - t0, detail: `Sign-up purge failed: ${msg}`.slice(0, 500) };
+    rows.push(row);
+    await store.recordRun(row).catch(() => {});
+    return;
+  }
+  if (!gone.length) return say(`Sign-up purge: no empty self-serve team older than ${SIGNUP_PURGE_DAYS} days`);
+  const note = `Sign-up purge: deleted ${gone.length} self-serve ${gone.length === 1 ? 'team' : 'teams'} with nothing beyond its setup ${SIGNUP_PURGE_DAYS} days after sign-up: ${gone.map((g) => `${g.team_name} (${g.team_id}, signed up ${g.signed_up_at.slice(0, 10)})`).join('; ')}`.slice(0, 500);
+  say(note);
+  const row: RunRow = { run_id: runId, team_id: null, started_at: new Date(t0).toISOString(), finished_at: new Date().toISOString(), status: 'ok', live_shipments: 0, incidents: 0, raised: 0, plans: 0, ai: 'none', ms: Date.now() - t0, detail: note };
+  rows.push(row);
+  await store.recordRun(row).catch(() => {});
 }
 
 /** The run's world news line: what the GDELT pass did, for the reply and (when a scan was tried) the run log. */

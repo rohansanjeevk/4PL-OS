@@ -8,8 +8,12 @@
 //                         more than 25 shipments a month. A plan event is only read from the live workspace
 //   shipments             SHIPMENT_CREATED with a creation time in the current calendar month (UTC), counted from the
 //                         projected shipments, archived ones included (compaction deletes the event documents)
-//   invoice audit import  Free allows one: refused once any carrier invoice from an import (csv, document or typed
-//                         in) is in the live log. The scheduled worker's inbox is not counted or refused yet
+//   invoice audit import  Free allows one: refused once any carrier invoice from an import (csv, document, typed in,
+//                         or a file in the team's EDI inbox read by the scheduled worker) is in the live log. The page
+//                         refuses the import (kernel addInvoices); the worker rejects the inbox file with the reason
+//                         in edi_files (server/edi/drop.ts). One file, or one import on the page, is one import
+//   empty sign-ups        a self-serve team still holding nothing beyond its own setup SIGNUP_PURGE_DAYS after
+//                         sign-up is deleted by the scheduled worker (…_signup_purge.sql, purge_empty_signups)
 //   people                team members and pending member invitations (client users are not counted); Free has one,
 //                         the person who signed up. The database refuses past the limit too
 //
@@ -79,7 +83,7 @@ export interface PlanUsage {
   shipmentsThisMonth: number;
   auditImports: number;
 }
-const IMPORT_SOURCES = new Set(['csv', 'document', 'manual']);
+const IMPORT_SOURCES = new Set(['csv', 'document', 'edi', 'manual']);
 /** What a team has used against its plan. `ships` are the live shipments, archived ones included. */
 export function planUsage(events: Iterable<Ev & { source?: string }>, ships: Iterable<{ createdAt: number; plan?: { sim?: unknown } }>, now: number): PlanUsage {
   const from = monthStart(now);
@@ -89,6 +93,10 @@ export function planUsage(events: Iterable<Ev & { source?: string }>, ships: Ite
   for (const e of events) if (e.type === 'INVOICE_RECEIVED' && e.ws === 'live' && IMPORT_SOURCES.has(e.source ?? '')) auditImports = 1;
   return { shipmentsThisMonth, auditImports };
 }
+
+/** Days after sign-up when a self-serve team that holds nothing beyond its own setup is deleted (the purge in
+ *  …_signup_purge.sql uses the same number; a test holds them together). */
+export const SIGNUP_PURGE_DAYS = 30;
 
 export type PlanAction = 'shipment' | 'auditImport' | 'person';
 const n = (x: number) => x.toLocaleString('en-IN');
