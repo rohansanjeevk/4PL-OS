@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { measureShown } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import type { Filter } from '@/kernel/analytics';
 import { DIMENSION, DIMENSIONS, MEASURE, MEASURES, VERDICT_TEXT, buildRows, previous } from '@/kernel/metrics';
@@ -57,7 +58,7 @@ export function Explain({ f, ships, measureId, setMeasureId }: { f: Filter; ship
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <h2 className="text-[15px] font-semibold">Why did it move?</h2>
           <select className={sel} value={m.id} onChange={(ev) => (setMeasureId(ev.target.value), setAnyway(false))} aria-label="Figure to explain">
-            {MEASURES.map((x) => (
+            {MEASURES.filter((x) => measureShown(k.teamKind, x.id)).map((x) => (
               <option key={x.id} value={x.id}>
                 {x.name}
               </option>

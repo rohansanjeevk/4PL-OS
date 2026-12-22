@@ -144,6 +144,7 @@ export type KernelEvent =
   | (Base & import('./claims').ClaimEvent)
   | (Base & import('./insurance').InsuranceEvent)
   | (Base & import('./marketwall').MarketWallEvent)
+  | (Base & import('./marketplace').MarketplaceEvent)
   | (Base & import('./chain').ChainEvent)
   | (Base & import('./docs').DocEvent)
   | (Base & import('./client').NoticeEvent)
@@ -208,6 +209,7 @@ export type KernelEvent =
   | (Base & import('./aipolicy').ClientAiEvent) // AI switched off for a client or every client (#487), admin only
   | (Base & import('./raterequest').RateRequestEvent) // weekly rate requests to transporters by link (#406)
   | (Base & import('./findings').FindingEvent) // container releases and GST supplier statements for the recovery detectors (#567)
+  | (Base & import('./outreach').OutreachEvent) // carrier chases drafted, approved and sent, and which may go alone (#561)
   | (Base & import('./inbound').InboundEvent) // purchase orders with suppliers and what suppliers say about each line (#497)
   | (Base & import('./payout').PayoutEvent) // an approved payment run posted to accounting and its payout instruction (#562)
   | (Base & import('./clientreport').ClientReportEvent) // SLA scorecard, value report and review pack shared with the client portal (#489)
@@ -224,7 +226,12 @@ export type KernelEvent =
   | (Base & import('./costserve').CostServeEvent) // TDABC activity times and rates, admin-set (#721)
   | (Base & import('./masterdata').MasterDataEvent) // master data governance: owners, proposed and decided changes (#727)
   | (Base & import('./risk').RiskEvent) // risk register and continuity playbooks (#723)
-  | (Base & import('./paths').PathEvent); // paths: a person's chosen paths and an admin's defaults (#729)
+  | (Base & import('./paths').PathEvent) // paths: a person's chosen paths and an admin's defaults (#729)
+  | (Base & import('./decarbon').DecarbonEvent) // decarbonisation programme: science-based target and chosen levers (#726)
+  | (Base & import('./category').CategoryEvent) // spend categories: a person's supply-risk judgement, with a reason (#725)
+  | (Base & import('./soe').SoeEvent) // S&OE weekly bridge: weekly plan, recorded actuals, actions, decisions, reviews (#719)
+  | (Base & import('./stockpolicy').StockPolicyEvent) // inventory optimisation: recorded inputs, service levels, policy proposals and decisions (#714)
+  | (Base & import('./clientlife').ClientLifeEvent); // client lifecycle and governance: stages, reviews, changes, commitments (#720)
 
 /** Security-pack family of each CoreEvent event (#487): a new type above does not type-check until it is mapped
  *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */

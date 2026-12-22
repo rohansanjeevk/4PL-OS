@@ -6,8 +6,8 @@ honest about gaps rather than aspirational.
 
 **Status of the product:** prototype, not commercial. The hosted standalone build (Cloudflare Pages plus Supabase)
 serves one team. No outside auditor or penetration tester has reviewed it. An outside code review in
-December 2026 found issues that are being fixed under issue #487 (listed in `overview.md` and
-`control-matrix.md`).
+December 2026 found issues tracked under issue #487; `testing-2026-12.md` lists what was fixed and what
+is still open. No SOC 2 or ISO 27001 audit has happened and no certification is claimed.
 
 **Status of the policies:** every file under `policies/` and `dpdp/` is a draft. None has been adopted, signed or
 reviewed by a lawyer.
@@ -65,3 +65,4 @@ in the table below.
 |---|---|---|
 | 2026-12-19 | Claude (code session), for the owner | First version, written for issue #487 |
 | 2026-12-20 | Claude (artifact session), for the owner | Generated `pack.md`, AI off per client, the security check summary (`scripts/security-summary.mjs`), stale lines on headers and scans corrected |
+| 2026-12-22 | Muse, for the owner | Refreshed against current code and migrations: enforced CSP and CI scans, Anthropic region/retention as read 2026-12-20, Open-Meteo weather flow, new tables and link pages, and which 22 Dec migrations are in the repo but not yet applied. Plans and drafts still marked as such |

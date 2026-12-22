@@ -77,6 +77,24 @@ export function supplyPlanCard(health: string, attention: boolean): ProcessCard 
   };
 }
 
+/** Spend and category management (#725). Health is filled in by the caller from `categoryRows` +
+ *  `sourcingCalendar` + `tenderSavings` (kernel/category.ts). */
+export function categoryCard(health: string, attention: boolean): ProcessCard {
+  return {
+    id: 'spend-category-management',
+    issue: 725,
+    title: 'Spend and category management',
+    framework: 'Category management with the Kraljic matrix: each category is positioned on spend against supply risk, and the quadrant sets the strategy — partner where both are high, use volume where supply is plentiful, secure supply where a small category can stop a shipment, automate the rest.',
+    what: 'Approved freight spend by category, carrier, lane and client; a Kraljic view with derived risk a person can override with a reason; a sourcing calendar of which lanes to tender when; and negotiated savings checked against what invoices actually realised, kept apart from recoveries.',
+    stages: ['See the spend', 'Position each category', 'Set the strategy', 'Tender on the calendar', 'Check realised against negotiated'],
+    route: 'analytics',
+    click: ['Freight spend'],
+    academyTrack: 'money',
+    health,
+    attention,
+  };
+}
+
 /** Contract lifecycle management (#722). Health is filled in by the caller from
  *  `contractRegister` + `missedValue` (kernel/contractlife.ts). */
 export function contractLifeCard(health: string, attention: boolean): ProcessCard {
@@ -107,6 +125,24 @@ export function riskResilienceCard(health: string, attention: boolean): ProcessC
     stages: ['Register the risk', 'Score and own it', 'Write the playbook', 'Stress-test TTR against TTS', 'Review on schedule'],
     route: 'network',
     click: ['Risk & resilience'],
+    academyTrack: 'admin',
+    health,
+    attention,
+  };
+}
+
+/** Client lifecycle and governance (#720). Health is filled in by the caller from
+ *  `clientLifeViews` (kernel/clientlife.ts): stages, overdue governance, waiting changes. */
+export function clientLifeCard(health: string, attention: boolean): ProcessCard {
+  return {
+    id: 'client-lifecycle',
+    issue: 720,
+    title: 'Client lifecycle and governance',
+    framework: 'Client lifecycle management with stage gates and a governance cadence: design, proposal, contract, implementation with a go-live checklist and hypercare, run, quarterly business reviews, renewal or exit — each stage, review, decision and change an event, so health has named drivers.',
+    what: 'Every client moves design to run through recorded stages with a design baseline and go-live checklist. Steering, operational and QBR cadences flag overdue reviews, KPI/SLA service is reviewed against the contract, change requests carry impact and approval, improvement commitments are tracked to delivery, and the QBR and exit handover packs are assembled from the contract review, value report, carrier reviews and security pack.',
+    stages: ['Solution design', 'Proposal and tender', 'Contract', 'Implementation', 'Hypercare', 'Run', 'QBRs', 'Renewal or exit'],
+    route: 'analytics',
+    click: ['Client lifecycle'],
     academyTrack: 'admin',
     health,
     attention,

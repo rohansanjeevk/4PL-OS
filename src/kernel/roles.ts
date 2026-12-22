@@ -23,6 +23,7 @@ export const ADMIN_ONLY = new Set<string>([
   'NO_ENTRY_SET', // #459
   'GST_SETTINGS_SET', // the team's GSTIN, state and rates per SAC code (#384)
   'TAX_MARKETS_SET', // #559
+  'DATA_SHARING_SET', // the data-sharing agreement (#545); migration 20261222070000_pooled_store.sql (#546)
   'FREIGHT_BUDGET_SET', // the freight budget (#496); migration 20261222080000_freight_budget_admin_rule.sql
   'ACCT_SETTINGS_SET', // ledger names, bank details and bank layouts for the accounting export (#386)
   'CLIENT_INVOICE_DECIDED',
@@ -77,10 +78,12 @@ export const ADMIN_ONLY = new Set<string>([
   'REVIEW_PACK_SHARED', // a quarterly review pack shared with the client portal (#489)
   'RATE_REQUEST_SET', // a weekly rate request to transporters: lanes, trucks, who is asked (#406)
   'CLIENT_PROTECTED', // a client kept from the marketplace, by PAN or by name (#504)
+  'MARKET_LISTING_SET', // the team's marketplace listing (#503); written by the database for an admin
   // a reviewer publishes, sets aside or withdraws a playbook drawn from experience (#547, database rule #555)
   'PLAYBOOK_DRAFT_PUBLISHED',
   'PLAYBOOK_DRAFT_SET_ASIDE',
   'PLAYBOOK_WITHDRAWN',
+  'OUTREACH_ALONE_SET', // which kinds of carrier message the outreach agent may send alone (#561); starts at none
   // an approved payment run posted to accounting, its payout instruction and the bank's reference (#562)
   'RUN_POSTED',
   'PAYOUT_INSTRUCTED',
@@ -105,7 +108,6 @@ export const ADMIN_ONLY = new Set<string>([
 export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
   'EMISSION_FACTOR_SET', // standalone only; shared backend enforcement remains with code session (#463)
   'DISRUPTION_DELAY_ADOPTED', // a learned disruption delay replaces the fixed assumption (#464); the migration adding it to admin_event_types is a follow-up for the code session
-  'DATA_SHARING_SET', // the data-sharing agreement (#545); the migration comes with the pooled data store (#546)
   'BRAND_RETURN_RULE_SET', // a brand's return routing rules and webhook address (#518); database enforcement is a follow-up for the code session
   'CLIENT_AI_SET', // AI off for a client or every client (#487); the migration is listed for the code session on #487
   'SPOT_AWARDED', // awarding a spot leg spends money (#189); a migration adding it to admin_event_types is a follow-up for the code session
@@ -118,6 +120,12 @@ export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
   'TDABC_RATES_SET', // TDABC activity times and rates are admin-set master data (#721); database enforcement is a follow-up migration for the code session
   'CONTRACT_RECORD_SET', // a recorded carrier, warehouse or client contract and its indexation (#722); database enforcement is a follow-up migration for the code session
   'RISK_ENTRY_SET', // the risk register is management's record (#723); database enforcement is a follow-up migration for the code session
+  'DECARBON_TARGET_SET', // a science-based emissions target per client or team (#726); database enforcement is a follow-up migration for the code session
+  'SOE_WEEK_PLAN_SET', // the week's share of the IBP plan and its gap thresholds (#719); database enforcement is a follow-up migration for the code session
+  'STOCK_SERVICE_LEVELS_SET', // service level by ABC/XYZ class (#714); database enforcement is a follow-up migration for the code session
+  'STOCK_POLICY_DECIDED', // adopting a target-stock policy feeds the supply plan (#714); same follow-up migration
+  'CLIENT_STAGE_SET', // moving a client through its lifecycle stages (#720); database enforcement is a follow-up migration for the code session
+  'CLIENT_CHANGE_DECIDED', // approving or rejecting a client change request (#720); same follow-up migration
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) || ADMIN_ONLY_AWAITING_DB.has(type) ? 'admin' : 'contributor');
 export const allows = (role: Role, type: string) => RANK[role] >= RANK[roleFor(type)];

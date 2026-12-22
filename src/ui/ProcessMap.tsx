@@ -10,16 +10,20 @@ import { openTab } from './paths';
 import { capaCard, projectCapa } from '@/kernel/capa';
 import { Def, Drill } from './Explore';
 import { Btn, Empty, cx } from './bits';
-import { masterDataCard } from '@/kernel/processhub';
+import { categoryCard, clientLifeCard, contractLifeCard, costServeCard, masterDataCard, riskResilienceCard, supplyPlanCard, type ProcessCard } from '@/kernel/processhub';
+import { clientLifeViews, projectClientLife } from '@/kernel/clientlife';
+import { bridge as soeBridge, plannedWeeks, projectSoe, soeCard } from '@/kernel/soe';
+import { adoptedPolicies, projectStockPolicy, stockPolicyCard } from '@/kernel/stockpolicy';
 import { projectMasterGovernance } from '@/kernel/masterdata';
-import { costServeCard, supplyPlanCard, type ProcessCard } from '@/kernel/processhub';
 import { projectSupplyPlan } from '@/kernel/supplyplan';
+import { categoryRows, projectCategoryRisk, sourcingCalendar, tenderSavings } from '@/kernel/category';
+import { spendLines } from '@/kernel/spend';
 import { projectTdabc } from '@/kernel/costserve';
-import { contractLifeCard } from '@/kernel/processhub';
-import { riskResilienceCard } from '@/kernel/processhub';
 import { projectRisk, registerFlags } from '@/kernel/risk';
 import { contractRegister, projectContractLife } from '@/kernel/contractlife';
 import { day } from './format';
+import { decarbonCard, decarbonProgramme, exampleTarget, projectDecarbon, TEAM_SCOPE } from '@/kernel/decarbon';
+import { CLIENTS } from '@/kernel/ref';
 
 const hrs = (h: number) => (Math.abs(h) >= 48 ? `${(h / 24).toFixed(1)} d` : `${h.toFixed(Math.abs(h) < 10 ? 1 : 0)} h`);
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -53,15 +57,48 @@ function ProcessCards() {
   const tdabc = useMemo(() => projectTdabc(k.events), [k.events]);
   const supply = useMemo(() => projectSupplyPlan(k.events), [k.events]);
   const proposals = [...supply.commitments.values()].filter((c) => c.reply === 'proposed').length;
+  const catHealth = useMemo(() => {
+    const lines = spendLines(k.invoices, k.shipments);
+    const rows = categoryRows(lines, k.shipments, projectCategoryRisk(k.events));
+    const cal = sourcingCalendar(k.rateCards.values(), k.rfqs.values(), lines, k.now);
+    const due = cal.filter((x) => x.status === 'overdue' || x.status === 'no-contract').length;
+    const savings = tenderSavings(k.rfqs.values(), k.rateCards, lines);
+    return {
+      text: rows.length
+        ? `${rows.length} categories with approved spend · ${due} lane${due === 1 ? '' : 's'} to tender now · ${savings.length} awarded lane share${savings.length === 1 ? '' : 's'} tracked for savings`
+        : 'No approved carrier invoices yet, so no category spend to position',
+      attention: due > 0,
+    };
+  }, [k.invoices, k.shipments, k.events, k.rateCards, k.rfqs, k.now]);
   const register = useMemo(
     () => contractRegister({ clientContracts: k.clientContracts, rateCards: [...k.rateCards.values()], state: projectContractLife(k.events), now: k.now }),
     [k.clientContracts, k.rateCards, k.events, k.now],
   );
   const overdue = register.reduce((n, r) => n + r.obligations.filter((o) => o.state === 'overdue').length, 0);
+  const decarbon = useMemo(() => {
+    const ships = [...k.shipments.values(), ...k.archived.values()];
+    const st = projectDecarbon(k.events);
+    const recorded = st.targets.get(TEAM_SCOPE) ?? null;
+    const target = recorded ?? (k.canSimulate ? exampleTarget(ships, TEAM_SCOPE, k.now) : null);
+    return decarbonProgramme({ ships, scope: TEAM_SCOPE, clientIds: CLIENTS.map((c) => c.id), now: k.now, cards: k.rateCards, loads: k.loads, target, example: !recorded && !!target, chosen: st.chosen.get(TEAM_SCOPE) ?? new Set() });
+  }, [k.shipments, k.archived, k.events, k.canSimulate, k.now, k.rateCards, k.loads]);
   const notice = register.filter((r) => r.renewal && r.renewal.state !== 'ok').length;
   const capa = useMemo(() => projectCapa(k.events), [k.events]);
   const outstanding = [...capa.values()].flatMap((c) => c.actions).filter((a) => a.closedAt == null).length;
   const riskFlags = useMemo(() => registerFlags(projectRisk(k.events), k.now), [k.events, k.now]);
+  const soe = useMemo(() => projectSoe(k.events), [k.events]);
+  const soeWeek = plannedWeeks(soe)[0];
+  const soeGaps = soeWeek ? (soeBridge(soe, soeWeek)?.gaps.length ?? 0) : 0;
+  const soeOpen = [...soe.actions.values()].filter((a) => a.status === 'open').length;
+  const stockPolicy = useMemo(() => projectStockPolicy(k.events), [k.events]);
+  const adoptedCount = adoptedPolicies(stockPolicy).size;
+  const waitingPolicies = [...stockPolicy.proposals.values()].filter((p) => !stockPolicy.decisions.has(p.id)).length;
+  const life = useMemo(
+    () => clientLifeViews({ clientIds: CLIENTS.map((c) => c.id), state: projectClientLife(k.events), contracts: k.clientContracts, now: k.now }),
+    [k.events, k.clientContracts, k.now],
+  );
+  const lifeOverdue = life.reduce((n, v) => n + v.due.filter((d) => d.overdueDays > 0).length, 0);
+  const lifePending = life.reduce((n, v) => n + v.changes.filter((c) => c.status === 'proposed').length, 0);
   const cards: ProcessCard[] = [
     capaCard(`${capa.size} quality cases · ${outstanding} open actions${k.workspace === 'sandbox' ? ' (simulated workspace)' : ''}`, outstanding > 0),
     masterDataCard(
@@ -78,6 +115,13 @@ function ProcessCards() {
         : 'No supply sources on record yet: suppliers do not limit the plan',
       !supply.sources.size || proposals > 0,
     ),
+    decarbonCard(
+      decarbon.target
+        ? `${decarbon.example ? 'Simulated example target' : 'Team target'}: cut ${decarbon.target.cutPct}% by ${decarbon.target.targetYear} · estimated series ${decarbon.progress?.estimated.onPath ? 'on the pathway' : 'over the pathway'} · ${decarbon.chosenTonnesPerYear} t a year of levers chosen`
+        : 'No science-based target recorded yet · levers are priced on the cost curve either way',
+      !decarbon.target || decarbon.progress?.estimated.onPath === false || decarbon.progress?.measured.onPath === false,
+    ),
+    categoryCard(catHealth.text, catHealth.attention),
     contractLifeCard(
       `${register.length} contracts on the register · ${overdue} obligation${overdue === 1 ? '' : 's'} overdue · ${notice} renewal${notice === 1 ? '' : 's'} needing notice or ended`,
       overdue > 0 || notice > 0,
@@ -85,6 +129,20 @@ function ProcessCards() {
     riskResilienceCard(
       `${riskFlags.byBand.extreme + riskFlags.byBand.high} high or extreme risks · ${riskFlags.overdueReviews.length} reviews overdue · ${riskFlags.uncovered.length} high risks with no playbook`,
       riskFlags.overdueReviews.length > 0 || riskFlags.uncovered.length > 0,
+    ),
+    soeCard(
+      soeWeek
+        ? `Week of ${soeWeek}: ${soeGaps} gap${soeGaps === 1 ? '' : 's'} past threshold · ${soeOpen} action${soeOpen === 1 ? '' : 's'} open · ${soe.decisions.size} decision${soe.decisions.size === 1 ? '' : 's'} logged`
+        : 'No weekly plan recorded yet — the bridge starts with the week’s share of the IBP plan',
+      soeGaps > 0,
+    ),
+    stockPolicyCard(
+      `${adoptedCount} adopted target${adoptedCount === 1 ? '' : 's'} feeding the supply plan · ${waitingPolicies} polic${waitingPolicies === 1 ? 'y' : 'ies'} waiting for a decision`,
+      waitingPolicies > 0,
+    ),
+    clientLifeCard(
+      `${life.filter((v) => v.stage === 'run').length} clients in run · ${lifeOverdue} governance review${lifeOverdue === 1 ? '' : 's'} overdue · ${lifePending} change request${lifePending === 1 ? '' : 's'} waiting`,
+      lifeOverdue > 0 || lifePending > 0,
     ),
   ];
   return (
@@ -115,6 +173,15 @@ function ProcessCards() {
                   }
                   if (c.id === 'supply-planning') {
                     try { sessionStorage.setItem('fourpl-analytics-tab', 'supply'); } catch { /* storage unavailable */ }
+                  }
+                  if (c.id === 'decarbonisation-programme') {
+                    try { sessionStorage.setItem('fourpl-analytics-tab', 'co2'); } catch { /* storage unavailable */ }
+                  }
+                  if (c.id === 'soe-weekly-bridge') {
+                    try { sessionStorage.setItem('fourpl-analytics-tab', 'soe'); } catch { /* storage unavailable */ }
+                  }
+                  if (c.id === 'client-lifecycle') {
+                    try { sessionStorage.setItem('fourpl-analytics-tab', 'lifecycle'); } catch { /* storage unavailable */ }
                   }
                   ui.go(c.route as Parameters<typeof ui.go>[0]);
                 }}

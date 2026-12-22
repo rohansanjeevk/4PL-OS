@@ -18,6 +18,8 @@ export function loadErrorNote(e: { code: string; retrying?: boolean }): string {
 
 export interface Backend {
   mode: 'shared' | 'local';
+  /** Optional: the kind of team (#494), from the team's row; absent means a 4PL team. */
+  teamKind?: import('./teamkind').TeamKind;
   subscribe(
     collection: string,
     onDocs: (docs: RawDoc[], meta: { fromCache: boolean }) => void,
@@ -79,6 +81,9 @@ export interface Backend {
     unlink: (device: string) => Promise<void>;
     ingestUrl: () => string | null;
   };
+  /** Optional: the pooled data store (#546), for the Supabase provider only. The store reads consent from the team's
+   * own log and checks every row again; pooled figures come out only above the group sizes in `kernel/pool.ts`. */
+  pool?: import('./pool').PoolApi;
   /** Optional: rate request links (#406), for the Supabase provider only (contributors and admins make them).
    * `create` returns the token once; `list` gives each link's state, never its token. */
   rateLinks?: {
@@ -97,6 +102,19 @@ export interface Backend {
   /** Optional: the marketplace gate (#504), for the Supabase provider only: whether a company may open requests to
    * other providers. The answer never says which team manages it; a block is written to both logs by the database. */
   marketGate?: (gstinOrPan: string, company: string) => Promise<{ open: boolean; reason?: 'managed' }>;
+  /** Optional: the marketplace (#503), for the Supabase provider only. Requests, listings and quotes live in shared
+   * tables under row-level security; each team's own steps are also written to its own log by the database. */
+  marketplace?: {
+    listings: () => Promise<(import('./marketplace').Listing & { mine: boolean })[]>;
+    setListing: (l: import('./marketplace').Listing) => Promise<void>;
+    post: (r: import('./marketplace').MarketRequest, tax: string, company: string) => Promise<void>;
+    close: (requestId: string) => Promise<void>;
+    /** requests this team may quote on: open, from other teams, fitting its listing */
+    forUs: () => Promise<(import('./marketplace').MarketRequest & { at: number })[]>;
+    /** this team's quotes, by request */
+    ourQuotes: () => Promise<import('./marketplace').MarketQuote[]>;
+    quote: (requestId: string, lines: import('./marketplace').QuoteLine[], note: string, validDays: number) => Promise<void>;
+  };
   /** Optional: consignee tracking links (#382), for the Supabase provider only (contributors and admins, or the
    * shipment's own client in the portal). `create` returns the token once; `list` never gives a token back. */
   trackingLinks?: {

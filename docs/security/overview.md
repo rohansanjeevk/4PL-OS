@@ -11,9 +11,9 @@ browser (Vite build on Cloudflare Pages)
   ├─ Supabase Auth: emailed sign-in link ─────────────────┐
   ├─ Supabase Postgres via the publishable key + user JWT │ row-level security decides every read and write
   ├─ /api/ai  (Cloudflare Pages Function) ──> Anthropic Claude API
-  └─ link pages: act.html, pod.html, tender.html, track.html (token after the #)
+  └─ link pages: act.html, pod.html, tender.html, track.html, rates.html, supplier.html (token after the #)
 
-Supabase Edge Functions: worker (every 15 min), act, pod, sensors, team, feed
+Supabase Edge Functions: worker (every 15 min), act, pod, sensors, team, feed, custody, errors
   └─ worker ──> carrier Track & Trace APIs (when keyed), Google BigQuery (GDELT, when keyed), Slack/Teams webhooks
 ```
 
@@ -28,10 +28,12 @@ Sources: `README.md` ("Two ways it runs", "Backend and sign-in", "Claude API pro
   `contributor` (writes), `admin` (also manages people). Helper functions `role_in()` and `can_write()` read it
   (same migration).
 - **Client portal users** are not members. They sit in `public.client_members` (one client per person per team) and
-  can read only `public.client_events`, a copy of the event log built by a trigger from an allowlist of four event
-  types rebuilt from named fields. Costs, rates, tenders, invoices, margin, free-text notes and actors never enter
+  can read only `public.client_events`, a copy of the event log built by a trigger from an allowlist of event
+  types, each rebuilt from named fields. Costs, rates, tenders, invoices, margin, free-text notes and actors never enter
   (`supabase/migrations/20261218000000_client_portal.sql`; later additions for quotes in
-  `20261218060000_portal_quotes.sql`). The portal page reads nothing else (`src/kernel/portal.ts`).
+  `20261218060000_portal_quotes.sql`, gainshare statements in `20261220030000_gainshare_portal.sql`, and service
+  reports in `20261222060000_portal_reports.sql` — that last migration is in the repo but, per `docs/STATUS.md`
+  on 2026-12-22, not yet applied to the hosted project). The portal page reads nothing else (`src/kernel/portal.ts`).
 - **Sign-up is off.** An admin invites people (`invite_person`, `server/team/edge.ts`,
   `20261219010000_team_admin.sql`). The last admin of a team cannot be removed or demoted by a signed-in user
   (`keep_last_admin`, same migration).
@@ -54,6 +56,15 @@ Every public table has row-level security turned on, and each policy is written 
 | Storage bucket `edi` (private) | members, their team's folder | contributors drop into their team's inbox; worker writes the rest | `20261217020000_edi.sql` |
 | Storage bucket `pod` (private, JPEG/PNG, 5 MB) | members, their team's folder | only through upload URLs the `pod` function signs for a valid link | `20261218010000_pod.sql` |
 | `backup.history` | nobody signed in (schema not served by the API) | triggers | `20261218020000_backups.sql` |
+| `admin_event_types`, `team_founders` | anyone signed in reads the admin-type list; founders nobody signed in | server only | `20261219050000_access_rules.sql` |
+| `webhooks`, `webhook_deliveries`, `webhook_attempts` (secrets/state: nobody signed in) | admins | admins set webhooks; server writes deliveries | `20261219040000_webhooks.sql` |
+| `rate_request_links`, `supplier_links` | members of the team | members create/revoke; answers written by database functions | `20261220040000_rate_requests.sql`, `20261222030000_supplier_links.sql` (both in repo, not yet applied per STATUS 2026-12-22) |
+| `market_listings`, `market_requests`, `market_quotes` | listings: any team member; requests/quotes: asking and quoting teams only | database functions only | `20261222050000_marketplace.sql` (in repo, not yet applied) |
+| `pool.*` (contributions, rows, data_versions, training_runs) | nobody through the API; benchmarks only above 5 teams and 20 prices | database functions read consent from the team's log; withdrawals delete rows | `20261222070000_pooled_store.sql` (in repo, not yet applied) |
+| `page_errors` | nobody signed in | scrubbed page errors only; sender hash blanked after an hour | `20261220120000_page_errors.sql` |
+
+The full table list with what each holds is generated in `pack.md` from `src/kernel/securitypack.ts`; a unit
+test fails if a migration creates a table that is not mapped there.
 
 Security-definer functions pin `search_path = ''` and revoke execute from `public` and `anon` unless they are
 meant for link holders (for example `create_pod_link`, `create_feed_key`).
@@ -78,8 +89,10 @@ the non-required "Backend" job in `.github/workflows/ci.yml`).
 
 Found by an outside code review in December 2026. One line each, no detail:
 
-- Some role and audit-trail checks need to be enforced in the database as well as in the app.
-- Team creation and the event log's compaction need tighter server-side rules.
+- Database enforcement of admin-only event types, team creation and compaction shipped in
+  `20261219050000_access_rules.sql`; newer admin-only types still wait for their own migrations (see
+  `ADMIN_ONLY_AWAITING_DB` in `src/kernel/roles.ts`), so those are enforced in the app only until then.
+- The AI-off setting is enforced in the browser app only; the proxy and worker do not check it yet (below).
 - Security headers and a content security policy on the hosted site: added in #522, enforced since #737 after a browser check in CI.
 - Security scans in CI (gitleaks, dependency audit, CodeQL, Dependabot): added in #522 (`.github/workflows/security.yml`).
 
@@ -100,8 +113,9 @@ Details stay out of this public document until the fixes have shipped.
   (`.github/workflows/supabase-migrations.yml`). Workflows default to a read-only token (`permissions: contents:
   read`).
 - **Error messages** from the AI proxy scrub anything that looks like a key (`server/ai/handler.ts`).
-- Gap: no secret scanning in CI yet (#487). The repository is public (`.github/workflows/openrouter-test.yml`
-  notes this), so a committed secret would be exposed at once.
+- The repository is public, so CI runs gitleaks, a dependency audit, CodeQL and a build-secret check
+  (`.github/workflows/security.yml`, added in #522). Those scans are not required checks yet, and GitHub's own
+  secret scanning / push protection are owner settings (**to confirm**).
 
 ## AI proxy
 
@@ -129,7 +143,7 @@ network and storage blocked (`src/kernel/sandbox.ts`) and is promoted only by a 
 
 ## Links for people without an account
 
-Four kinds of link let someone act without signing in. All share one pattern:
+Six kinds of link let someone act without signing in. All share one pattern:
 
 - the token is 32 random bytes (`gen_random_bytes(32)` in the database, `crypto.getRandomValues` in
   `server/notify/notify.ts`);
@@ -143,6 +157,8 @@ Four kinds of link let someone act without signing in. All share one pattern:
 | Proof of delivery (`pod.html`) | 1 to 168 hours (default 72), one capture | upload one photo and signature, name, optional location | `20261218010000_pod.sql`, `server/pod/` |
 | Carrier tender (`tender.html`) | until the tender expires; 30 days for times after acceptance, at most 10 sends | answer one tender once; send times as candidates for a person | `20261219020000_tender_links.sql` |
 | Consignee tracking (`track.html`) | the maker's date (at most 400 days), or 30 days after delivery; revocable | read one shipment's client-safe steps | `20261219030000_tracking_links.sql` |
+| Rate request (`rates.html`) | until the request closes | a transporter answers one weekly rate request | `20261220040000_rate_requests.sql` (in repo, not yet applied) |
+| Supplier update (`supplier.html`) | days set at creation; revocable | a supplier answers one inbound purchase order | `20261222030000_supplier_links.sql` (in repo, not yet applied) |
 
 Long-lived keys for machines follow the same pattern (random, shown once, stored hashed, expiry, revocable, last
 used recorded): feed keys for Power BI (`20261218040000_feed_keys.sql`) and sensor ingest keys
