@@ -200,9 +200,10 @@ export interface SiteCount {
   n: number;
   tone: LiveTone;
 }
-/** Waiting shipments counted at their site, with the worst state among them. */
-export function siteCounts(xs: readonly LiveShip[]): SiteCount[] {
+/** Waiting shipments counted at their site, with the worst state among them; `also` lists sites to keep at zero. */
+export function siteCounts(xs: readonly LiveShip[], also: Iterable<string> = []): SiteCount[] {
   const m = new Map<string, SiteCount>();
+  for (const id of also) if (LOC[id]) m.set(id, { id, lon: LOC[id].lon, lat: LOC[id].lat, n: 0, tone: 'ok' });
   for (const x of xs) {
     const l = x.site ? LOC[x.site] : undefined;
     if (!l) continue;
@@ -235,6 +236,32 @@ export function groupSites(sites: readonly SiteCount[], project: (lon: number, l
     }
   }
   return out.map(({ x: _x, y: _y, ...g }) => g);
+}
+
+/** How far ahead a site's arrivals are listed. */
+export const DUE_H = 48;
+export interface SiteLoad {
+  /** waiting at the site now, the ones needing attention first */
+  here: LiveShip[];
+  /** expected to arrive within DUE_H, soonest first; `at` from the milestone: the carrier's estimate, else the plan plus the delay known now */
+  due: { x: LiveShip; at: number }[];
+}
+/** What is at one site now and what is on its way there. */
+export function siteLoad(xs: readonly LiveShip[], shipOf: (id: string) => ShipmentState | undefined, site: string, now: number): SiteLoad {
+  const due: SiteLoad['due'] = [];
+  for (const x of xs) {
+    const s = shipOf(x.id);
+    if (!s || x.site === site) continue;
+    for (const l of s.legs) {
+      if (l.to !== site || l.from === site) continue;
+      const m = l.milestones.find((y) => y.locationId === site);
+      if (!m || m.act != null) continue;
+      const at = m.est ?? m.plannedAt + (s.predictedEta - s.plannedEta);
+      if (at > now && at <= now + DUE_H * H) due.push({ x, at });
+      break;
+    }
+  }
+  return { here: xs.filter((x) => x.site === site).sort(byAttention), due: due.sort((a, b) => a.at - b.at) };
 }
 
 /** [[west, south], [east, north]] around points, padded; null when there are none. */

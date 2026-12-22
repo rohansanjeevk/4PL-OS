@@ -82,11 +82,27 @@ test('live map: figures add up, filters, a shipment and a site, no outside reque
   // everything is in view again
   await agree(page, 'marks', 'waiting');
 
-  // a site marker lists what waits there
+  // a site marker opens the site; a marker standing for several offers each of them
   const site = page.getByTestId('livemap-site').first();
   await site.click();
-  await expect(aside.getByRole('heading', { name: /^Waiting at / })).toBeVisible();
-  await aside.getByRole('button', { name: 'Show all' }).click();
+  const panel = page.getByTestId('livemap-site-panel');
+  const several = aside.getByRole('group', { name: 'Sites' });
+  await expect(panel.or(several)).toBeVisible();
+  if (await several.isVisible()) {
+      await several.getByRole('button').first().click();
+  }
+  await expect(panel).toContainText('Waiting now');
+  await expect(panel).toContainText('Arriving in 48 hours');
+  // the count and the rows below it, read together
+  await expect
+    .poll(() =>
+      panel.evaluate((el) => {
+        const n = Number(/Waiting now\s*(\d+)/.exec(el.textContent ?? '')?.[1] ?? -1);
+        return Math.min(40, n) - el.querySelectorAll('[aria-label="Waiting now"] li').length;
+      }),
+    )
+    .toBe(0);
+  await panel.getByRole('button', { name: /Back to the list/ }).click();
 
   await aside.getByRole('list', { name: 'Shipments' }).getByRole('button').first().click();
   const ref = (await card.getByRole('heading', { level: 2 }).locator('.mono').innerText()).trim();
