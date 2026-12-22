@@ -54,6 +54,25 @@ follow-up migration for the code session. No migration in this slice.
   the sandbox. Definition `landedCompare` in `metrics.ts`. Tests: `landedcomparetest` (totals checked against
   `landed.ts`), `landedcompare.spec.ts`.
 
+## Contract lifecycle management (#722)
+
+Analytics → Contracts: one register across client, carrier and warehouse contracts — parties, terms, rates,
+SLAs, indexation, renewal and notice dates, versions and change history. Client contracts (#126) and carrier
+rate cards reach the register by themselves; warehouse agreements and indexation are recorded once
+(`CONTRACT_RECORD_SET`, admins) and fold over them. A renewal calendar counts notice deadlines with the same
+arithmetic as client contracts (`renewalOf`, one definition), obligations on both sides are tracked as events
+(`CONTRACT_OBLIGATION_SET`) and flag themselves overdue, and missed value is flagged automatically: volume
+tiers not applied and fuel/FX indexation billed above the clause come from the recovery detectors
+(`findings.ts`), read as-is and de-duplicated by finding and invoice line so the same rupee never counts
+twice; expired rates still billed and annual indexation not passed into client rates are flagged with their
+evidence and no invented figure. Missed value feeds recovery findings (#567); a flag is not a claim and
+nothing is raised from here. Sandbox: a practice contract shows its renewal date, an obligation overdue and
+a missed-indexation flag. Academy: two Admin-track lessons. Processes hub (#728): the contract-lifecycle
+card renders on Analytics → Process map until the hub screen lands; the tour step is a linked follow-up
+while #685/#631 touch tours. New events family `terms` via `CONTRACT_LIFE_EVENT_FAMILY`;
+`CONTRACT_RECORD_SET` is admin-only in the page, database enforcement is a follow-up migration for the
+code session. No migration in this slice.
+
 ## Customs filing through a licensed broker (#560)
 
 A shipment's Documents tab now prepares the customs declaration from its own documents: importer, HS codes, declared value, origin and invoice number, filed on ICEGATE for India, ACE for the US or ICS2 for the EU. Nothing is filled in that the documents do not say. A person approves the declaration before it goes to the broker. The broker's acknowledgement and statuses (filed, queried, cleared, held) are recorded on the shipment, and clearance waits in intake to be posted as a milestone. In the sandbox the broker is simulated. In the live workspace the declaration is downloaded for the team's broker, and a person records what the broker says until a broker connection exists.
