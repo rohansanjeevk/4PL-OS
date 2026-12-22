@@ -107,7 +107,7 @@ export const APP_TOURS: AppTour[] = [
   {
     id: 'app-shipments',
     app: 'shipments',
-    screens: ['Shipments', 'Detail', 'NewShipment'],
+    screens: ['Shipments', 'Detail', 'NewShipment', 'ETradeDocs'],
     title: 'Shipments',
     blurb: 'Find any shipment, read its timeline and documents, and register a new one.',
     lesson: 'fd-timeline',
@@ -115,7 +115,7 @@ export const APP_TOURS: AppTour[] = [
       { title: 'Filter shipments', body: 'Type a reference, or filter by client, mode, status and risk. Save a set of filters as a view to use again.', route: 'shipments', target: 'Filter shipments' },
       { title: 'New shipment', body: 'Register a shipment that is already booked with a [[carrier]]. Every field is checked against the master data.', route: 'shipments', target: 'New shipment' },
       { title: 'The timeline', body: 'Click a row to open it. The [[timeline]] shows each [[leg]] with its [[milestones|Milestone]]: planned, estimated ([[ETA]]) and actual times.', route: 'shipments', click: [FIRST_ROW, 'Timeline'], target: 'Timeline' },
-      { title: 'Documents', body: 'Attach a [[bill of lading]] or invoice and the OS reads it and lists every difference from the booking for a person to settle. For an export, the document pack compares the papers, and an [[HS code]] list that could not be read waits for a person to replace it.', route: 'shipments', click: [FIRST_ROW, 'Documents'], target: 'Documents', lesson: 'oa-exporter' },
+      { title: 'Documents', body: 'Attach a [[bill of lading]] or invoice and the OS reads it and lists every difference from the booking for a person to settle. For an export, the pack compares the papers, and an unread [[HS code]] list waits for a person. In practice, an ocean shipment also keeps a record of its bill: checks before issue, who holds it and its [[surrender]].', route: 'shipments', click: [FIRST_ROW, 'Documents'], target: 'Documents', lesson: 'oa-exporter' },
     ],
   },
   {
@@ -199,13 +199,13 @@ export const APP_TOURS: AppTour[] = [
     id: 'app-audit',
     app: 'audit',
     lesson: 'money-audit',
-    screens: ['Audit', 'ProspectAudit', 'Recoveries', 'EuCarbon'],
+    screens: ['Audit', 'ProspectAudit', 'Recoveries', 'EuCarbon', 'BillsAtArrival'],
     title: 'Audit',
     blurb: 'Carrier invoices checked against the contract, rate cards, charges for waiting, money recovered from carriers, client billing at home and abroad, and the free audit for a prospect.',
     steps: [
       { title: 'Carrier invoices', body: 'The [[freight audit]]: each invoice line checked against the [[rate card]] and what actually happened. Differences go to a person; approving needs an admin.', route: 'audit', click: ['Invoices'], target: 'Invoices' },
       { title: 'Rate cards', body: 'The agreed prices per carrier and lane, with every version kept. Paste a contract and the OS proposes the card.', route: 'audit', click: ['Rate cards'], target: 'Rate cards' },
-      { title: 'Demurrage and detention', body: 'Containers whose [[free time]] is running out, with the day [[demurrage]] or [[detention]] starts and what it will cost.', route: 'audit', click: ['Demurrage and detention'], target: 'Demurrage and detention' },
+      { title: 'Demurrage and detention', body: 'Containers whose [[free time]] is running out, with the day [[demurrage]] or [[detention]] starts and what it will cost. In practice, “Bills at arrival” lists the containers whose [[bill of lading]] is not yet [[surrendered|Surrender]].', route: 'audit', click: ['Demurrage and detention'], target: 'Demurrage and detention' },
       { title: 'Recoveries', body: 'Money asked back from carriers: each case chased until it is paid or turned down. Under Findings, rules list [[recovery findings|Recovery finding]] such as late deliveries under a guarantee or fuel above the index; a person opens a case for each.', route: 'audit', click: ['Recoveries'], target: 'Recoveries', lesson: 'money-findings' },
       { title: 'EU carbon surcharges', body: 'What ocean carriers bill for the [[EU ETS]] and [[FuelEU Maritime]]. A line above the contract can become a recovery case; one only above the estimate is a question to the carrier; one on a leg that never touches the EU is flagged.', route: 'audit', click: ['EU carbon'], target: 'EU carbon', lesson: 'money-eu-carbon' },
       { title: 'Client billing', body: 'Client invoices drafted from delivered shipments for a person to approve. Margin stays internal. Clients billed from outside India get [[VAT]] or [[sales tax]] in place of GST, set under “Tax by country”.', route: 'audit', click: ['Client billing'], target: 'Client billing', lesson: 'money-tax-markets' },

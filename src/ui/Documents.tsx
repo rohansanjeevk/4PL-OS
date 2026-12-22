@@ -3,6 +3,7 @@ import { CompliancePanel } from './Compliance';
 import { ExporterPack } from './ExporterPack';
 import { MadeDocs } from './MadeDocs';
 import { CustomsFiling } from './CustomsFiling';
+import { ETradeDocs, Later } from './screens';
 import { dutyTable } from '@/kernel/sources';
 import { tariffBook } from '@/kernel/tariff';
 import { conv } from '@/kernel/audit';
@@ -53,6 +54,11 @@ export function Documents({ s, canWrite }: { s: ShipmentState; canWrite: boolean
       <ExporterPack s={s} docs={docs} />
       {docs.length > 0 && <LandedPanel s={s} />}
       <CustomsFiling s={s} canWrite={canWrite} />
+      {k.canSimulate && (
+        <Later>
+          <ETradeDocs s={s} canWrite={canWrite} />
+        </Later>
+      )}
       {docs.map((d) => (
         <DocCard key={d.id} d={d} docs={docs} shipmentId={s.id} canWrite={canWrite} />
       ))}

@@ -16,7 +16,7 @@ import { CardTermsEditor, CardTermsText, DieselPrices } from './CardTerms';
 import { CardMarketLine, InvoiceMarketNotes } from './MarketBeside';
 import { ShouldCostCard, ShouldCostTab } from './ShouldCost';
 import { peekFocus } from './noteopen';
-import { EuCarbon, Loading, ProspectAudit, Recoveries } from './screens';
+import { BillsAtArrival, EuCarbon, Loading, ProspectAudit, Recoveries } from './screens';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, Intro, ModeIcon, PageHead, SectionHead, Stat } from './bits';
@@ -31,7 +31,7 @@ import { PackEvidence, PackExport } from './DisputePack';
 import { invoicesMatched } from '@/kernel/metrics';
 import { abs, day, rel } from './format';
 
-type Tab = 'invoices' | 'accruals' | 'cards' | 'diesel' | 'shouldcost' | 'fx' | 'billing' | 'dnd' | 'claims' | 'pay' | 'acct' | 'comply' | 'prospect' | 'recoveries' | 'eucarbon';
+type Tab = 'invoices' | 'accruals' | 'cards' | 'diesel' | 'shouldcost' | 'fx' | 'billing' | 'dnd' | 'claims' | 'pay' | 'acct' | 'comply' | 'bills' | 'prospect' | 'recoveries' | 'eucarbon';
 const inr = (v: number) => money(Math.round(v), 'INR');
 const ST: Record<LineStatus, { label: string; tone: string }> = {
   ok: { label: 'Matches', tone: 'text-ok' },
@@ -69,6 +69,7 @@ export function Audit() {
     ['pay', 'Payables & cash'],
     ['acct', 'Accounting export'],
     ['comply', 'Compliance'],
+    ['bills', 'Bills at arrival'],
     ['prospect', 'Prospect audit'],
   ].filter(([t]) => shown(k.teamKind, 'audit', t)) as [Tab, string][];
   // a tab this kind of team does not have (#494) falls back to the first one
@@ -95,6 +96,11 @@ export function Audit() {
           </Suspense>
         )}
         {tab === 'comply' && <ComplianceView />}
+        {tab === 'bills' && (
+          <Loading>
+            <BillsAtArrival />
+          </Loading>
+        )}
         {tab === 'dnd' && <Dnd />}
         {tab === 'claims' && <Claims />}
         {tab === 'recoveries' && (

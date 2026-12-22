@@ -61,6 +61,7 @@ import { DOC_EVENT_FAMILY } from './docs';
 import { PRACTICE_EDI_EVENT_FAMILY } from './edi/practice';
 import { ELECTRIC_EVENT_FAMILY } from './electric';
 import { EU_CARBON_EVENT_FAMILY } from './eucarbon';
+import { E_TRADE_EVENT_FAMILY } from './etrade';
 import { EVOLVE_EVENT_FAMILY } from './evolve';
 import { FINDING_EVENT_FAMILY } from './findings';
 import { GST_EVENT_FAMILY } from './gst';
@@ -211,6 +212,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...DOC_EVENT_FAMILY,
   ...DOC_MAKE_EVENT_FAMILY,
   ...DOCK_EVENT_FAMILY,
+  ...E_TRADE_EVENT_FAMILY,
   ...ELECTRIC_EVENT_FAMILY,
   ...EMISSION_FACTOR_EVENT_FAMILY,
   ...EMISSIONS_TARGET_EVENT_FAMILY,

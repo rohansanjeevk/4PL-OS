@@ -1,0 +1,3 @@
+## Test uncovered weather and findings exports (#1117)
+
+Added `tests/logic/weatherfindingstest.ts`, one asserting logic test for the stable exports of `src/kernel/weather.ts` and `src/kernel/findings.ts` that the existing tests do not name directly: place lookup from sheet text and region names, which lanes a warning sits on, when flights are grounded, the warning window in words, the month list, lane volumes, tier choice, our weight, the release key, the post-payment pack, and both modules' constants. Pure inputs only, no live weather or provider call. Test and note files only; no behaviour change.

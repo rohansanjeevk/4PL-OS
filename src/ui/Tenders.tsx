@@ -232,7 +232,7 @@ function TenderDetail({ r }: { r: RfqState }) {
           )}
           {errors.length > 0 && <div className="text-[12.5px] text-red">{errors.join(' ')}</div>}
           <div className="flex flex-wrap items-center gap-2">
-            <input className={cx(input, 'min-w-[240px] flex-1')} placeholder="Note on the award (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+            <input className={cx(input, 'min-w-[240px] flex-1')} aria-label="Note on the award" placeholder="Note on the award (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
             {edited && (
               <Btn kind="line" onClick={() => setShares({})}>
                 Back to the suggested shares
