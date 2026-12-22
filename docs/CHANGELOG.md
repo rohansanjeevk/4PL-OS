@@ -5,6 +5,9 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## Inbound purchase orders and supplier links (#497)
 
 Network → Supplier risk gains inbound purchase orders: import a client's orders with its suppliers from a pasted or uploaded sheet (common ERP headers are recognised; an order with a bad line is refused whole, with every reason). Each line shows its due date, the supplier's ready date and quantity shipped, and a status: shipped, on track, late, or no word. Late means the ready date plus 7 days in transit, an assumption stated on screen, lands after the due date, or the due date has passed without the line shipping in full. A team member makes a link per order and sends it themselves; the supplier updates its lines on `supplier.html` with no account and sees no price and no other order. A new link withdraws the old one, and a link can be withdrawn at once. The team can also type in what a supplier said. Late lines show under stock at risk on the tower. The sandbox has sample orders and practice answers. Not built: uploading an invoice or packing list through the link, and exceptions for late lines that are not yet on a shipment. Needs migration `20261222030000_supplier_links.sql`.
+## Paying and posting an approved payment run (#562)
+
+Once an admin approves a payment run in Payables & cash, they can post it to accounting, make the payout instruction and record the bank's reference, each as an event. The instruction is an ISO 20022 credit transfer file (pain.001), paying each carrier the net of TDS. A carrier without bank details stops it, since details are never made up. In the sandbox the accounting system and the bank are simulated, and the file says it is practice data. Posting straight to a real accounting system or bank API needs a server connection, which comes later. Needs migration `20261222010000_payout_admin_rule.sql`.
 ## Client portal: SLA scorecard and value report (#489)
 
 In Client updates → Quarterly review, an admin can share a month's scorecard and value report, and the quarter's review pack, with the client portal. The scorecard sets on time (with its range) against the contract's target, late deliveries against what the target allows, and proof of delivery against the contract's hours. The value report shows overbilling caught and early warnings (measured) apart from manual work replaced (an estimate, with its assumption). It never shows cost, revenue, margin, carrier rates or the delay cost avoided by plans. The client sees these under "Service reports" and can download the review pack. Nothing simulated can be shared. Needs migration `20261222060000_portal_reports.sql` (after `20261220030000_gainshare_portal.sql`).
@@ -38,6 +41,11 @@ The scheduled worker fetches rain forecasts from Open-Meteo every 3 hours for ea
 - Confirmed damage opens a high-severity damage exception on the shipment, with a playbook. A claim opened from it
   defaults to a damage claim, and the claim's evidence lists each driver photo on the leg with its decision.
 - Nothing is judged by code. Part 2 adds Claude's suggestion, which will only wait for a person, and photos at pickup.
+
+## Risk and resilience: register, playbooks, TTR/TTS stress tests (#723)
+
+Network → Risk & resilience: an ISO 31000-style risk register across suppliers, lanes, carriers, sites and IT — likelihood and impact on 1–5 scales, score and band, owner, mitigation, review date, with overdue reviews and high risks lacking a playbook flagged (`RISK_ENTRY_SET`, admins) — and ISO 22301-style continuity playbooks per scenario with trigger, steps in order and owner (`RISK_PLAYBOOK_SET`), linked to register entries and stress-test nodes. The stress test loses each node in turn (ports and sites shipments pass through, carriers, lanes, stocked sites) and compares time to recover (shock plus ramp back) with time to survive (counted stock cover where a site holds stock, an entered assumption otherwise, labelled): nodes where TTR exceeds TTS are flagged with their shortfall, shipments exposed and linked playbooks. The sandbox practice set is the issue's example — lose a port for two weeks — marked simulated. Bounded honestly: TTR/TTS is arithmetic on stated assumptions plus counted exposure, not a twin simulation (Twin → Stress test remains that), and register entries are written by people, not auto-derived from the radar. Academy: two Admin-track lessons. Processes hub (#728): the risk card renders on Analytics → Process map until the hub screen lands; the Network tour step is a linked follow-up after #631 (which touches `ui/apptours.ts`) merges — the tab lazy-loads locally in `Network.tsx`, not via `screens.tsx`, until then, as #727's governance tab does — and database enforcement is a linked follow-up. No migration in this slice.
+
 ## The Content-Security-Policy is enforced; small security hardening (#487) (2026-12-22, cloud)
 
 The Security workflow gains a "Content-Security-Policy" job: it serves the standalone build with its `_headers`, the policy enforced, and walks every app with 100 simulated shipments plus the four link pages in Chromium (`tests/browser/csp.spec.ts`); a control test checks that a blocked inline script is noticed. Nothing was blocked, so the policy is now enforced (`ENFORCE_CSP` in `scripts/security-headers.mjs`). Client webhooks resolve the host and send nothing when any address is private, loopback, link-local or reserved; Slack and Teams posts no longer follow redirects; the worker's secret check is constant-time; the carrier invoice export quotes every cell and never lets a spreadsheet run one as a formula (`csvCell` in `src/kernel/feed.ts`). The webhook and worker changes take effect at the next worker deploy.
@@ -105,6 +113,25 @@ code session. No migration in this slice.
 ## Customs filing through a licensed broker (#560)
 
 A shipment's Documents tab now prepares the customs declaration from its own documents: importer, HS codes, declared value, origin and invoice number, filed on ICEGATE for India, ACE for the US or ICS2 for the EU. Nothing is filled in that the documents do not say. A person approves the declaration before it goes to the broker. The broker's acknowledgement and statuses (filed, queried, cleared, held) are recorded on the shipment, and clearance waits in intake to be posted as a milestone. In the sandbox the broker is simulated. In the live workspace the declaration is downloaded for the team's broker, and a person records what the broker says until a broker connection exists.
+## Supply planning with supplier collaboration (#713, IBP part 2)
+
+- Analytics → Supply planning: the consensus demand plan (by week or month) turned into what must arrive at and leave
+  each site, period by period: unconstrained (demand less stock, plus any target stock, rounded up to the minimum
+  order) and constrained within supplier capacity, inbound docks (from the dock setup) and carrier space held on
+  lanes from the site. Periods inside the shortest lead time are assumed already on order.
+- Supply sources per SKU and site with lead time, spread, minimum order and capacity a week (`SUPPLY_SOURCE_SET`).
+  A disruption on the supplier map takes its days, to 14 days after it ends, from a supplier named in it or in its
+  country.
+- Gaps by period with their size, the range from the low and high end of the demand range, the constraint and why.
+  Four options for each, with what they cover and an estimated cost from stated assumptions: spot capacity or
+  expediting, another site with spare capacity, building ahead, a later date. A person chooses one
+  (`SUPPLY_OPTION_CHOSEN`); it records the decision and spends nothing.
+- Supplier collaboration: the commitments the plan asks of each supplier; the team records a confirmation or a
+  proposed change on the supplier's behalf (`SUPPLY_COMMITMENT_SET`). A proposal limits that supplier in that
+  period, so the plan and its gaps move with it. A supplier portal is #760.
+- Sandbox: "Add practice supply sources" (one supplier short of the seasonal peak, simulated). Academy lesson
+  "Plan supply and close the gaps", the Analytics tour's planning step, and a card on the process map.
+
 ## Demand planning: forecast, consensus and accuracy (#712, IBP part 1)
 
 - Analytics → Demand planning: sales history by SKU, customer and site imported from a spreadsheet
