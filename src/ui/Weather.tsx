@@ -13,7 +13,7 @@ import { headline, practiceWarning, warningErrors, warningId, weatherView, windo
 import { learnedForEffect } from '@/kernel/learndisruption';
 import { LearnedDelayLine, useDisruptionHistory } from './LearnedDelay';
 import { useUi } from './Shell';
-import { Btn, cx } from './bits';
+import { Btn, cx, rowOpen } from './bits';
 import { abs } from './format';
 import { Later, SheetImport } from './screens';
 
@@ -164,7 +164,7 @@ function WarningDetail({ v, can, onTwin }: { v: WarningView; can: boolean; onTwi
               </thead>
               <tbody>
                 {v.due.slice(0, 20).map((d) => (
-                  <tr key={d.sid} className="cursor-pointer border-t border-line2 hover:bg-hover" onClick={() => ui.select(d.sid)}>
+                  <tr key={d.sid} className="cursor-pointer border-t border-line2 hover:bg-hover" {...rowOpen(() => ui.select(d.sid))}>
                     <td className="mono py-1 pr-2">{d.ref}</td>
                     <td className="py-1 pr-2">{CLIENT[d.clientId]?.short ?? d.clientId}</td>
                     <td className="py-1 pr-2">{d.where}</td>

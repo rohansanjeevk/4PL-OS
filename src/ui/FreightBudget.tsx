@@ -9,7 +9,7 @@ import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { hash } from '@/kernel/ids';
 import { SCOPES, budgetErrors, budgetFor, forecastRest, fyMonths, monthFigures, projectBudget, readBudget, variance, type BudgetLine, type BudgetScope, type ScopeFilter } from '@/kernel/budget';
 import { readFileRows } from './xlsx';
-import { Btn, cx, Intro, PageHead } from './bits';
+import { Btn, cx, Intro, PageHead, rowOpen } from './bits';
 import { Def } from './Explore';
 
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -165,7 +165,7 @@ export function FreightBudgetView() {
             const bm = budgetFor(budget, f, m, ships);
             const vm = bm && x && x.invoicedShipments ? variance(bm, { inr: [...x.lanes.values()].reduce((a, y) => a + y.inr, 0), shipments: x.invoicedShipments, lanes: x.lanes }) : null;
             return (
-              <tr key={m} className={cx('tnum border-b border-line2', m === month && 'bg-raise')} onClick={() => setMonth(m)}>
+              <tr key={m} className={cx('tnum border-b border-line2', m === month && 'bg-raise')} {...rowOpen(() => setMonth(m))}>
                 <td className="py-1">{monthName(m)}</td>
                 <td className="text-right">{bm ? inr(bm.inr) : <span className="text-muted">—</span>}</td>
                 <td className="text-right">{x ? inr(x.actualInr) : '—'}</td>
