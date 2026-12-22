@@ -82,6 +82,7 @@ export const ADMIN_ONLY = new Set<string>([
   'PLAYBOOK_DRAFT_PUBLISHED',
   'PLAYBOOK_DRAFT_SET_ASIDE',
   'PLAYBOOK_WITHDRAWN',
+  'OUTREACH_ALONE_SET', // which kinds of carrier message the outreach agent may send alone (#561); starts at none
   // an approved payment run posted to accounting, its payout instruction and the bank's reference (#562)
   'RUN_POSTED',
   'PAYOUT_INSTRUCTED',
