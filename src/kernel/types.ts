@@ -206,6 +206,7 @@ export type KernelEvent =
   | (Base & import('./aipolicy').ClientAiEvent) // AI switched off for a client or every client (#487), admin only
   | (Base & import('./raterequest').RateRequestEvent) // weekly rate requests to transporters by link (#406)
   | (Base & import('./findings').FindingEvent) // container releases and GST supplier statements for the recovery detectors (#567)
+  | (Base & import('./payout').PayoutEvent) // an approved payment run posted to accounting and its payout instruction (#562)
   | (Base & import('./clientreport').ClientReportEvent) // SLA scorecard, value report and review pack shared with the client portal (#489)
   | (Base & import('./customsfiling').CustomsFilingEvent) // customs declarations through a broker: prepared, approved, sent, statuses (#560)
   | (Base & import('./connectors').ConnectorEvent) // ERP/TMS/WMS connections and their sync log (#550)
