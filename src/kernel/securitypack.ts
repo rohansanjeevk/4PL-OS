@@ -19,6 +19,7 @@
 //                pack in memory and checks its coverage, so a stale committed copy fails nothing
 import { CORE_EVENT_FAMILY, type KernelEvent } from './types';
 import { IBP_CYCLE_EVENT_FAMILY } from './ibpcycle';
+import { LONG_PLAN_EVENT_FAMILY } from './longplan';
 import { CAPA_EVENT_FAMILY } from './capa';
 import type { FamilyId } from './eventfamily';
 import { roleFor, type Role } from './roles';
@@ -171,6 +172,7 @@ export const FAMILIES: Record<FamilyId, Family> = {
 export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...CORE_EVENT_FAMILY,
   ...IBP_CYCLE_EVENT_FAMILY,
+  ...LONG_PLAN_EVENT_FAMILY,
   ...CAPA_EVENT_FAMILY,
   ...ORDER_EVENT_FAMILY,
   ...AUDIT_EVENT_FAMILY,
