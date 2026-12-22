@@ -18,6 +18,7 @@
 //                (`npx tsx scripts/gen-security-pack.ts`), not in feature pull requests: the test regenerates the
 //                pack in memory and checks its coverage, so a stale committed copy fails nothing
 import { CORE_EVENT_FAMILY, type KernelEvent } from './types';
+import { IBP_CYCLE_EVENT_FAMILY } from './ibpcycle';
 import { CAPA_EVENT_FAMILY } from './capa';
 import type { FamilyId } from './eventfamily';
 import { roleFor, type Role } from './roles';
@@ -169,6 +170,7 @@ export const FAMILIES: Record<FamilyId, Family> = {
  *  composed here, or a type mapped nowhere, does not type-check. Add a type's family in its own module. */
 export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...CORE_EVENT_FAMILY,
+  ...IBP_CYCLE_EVENT_FAMILY,
   ...CAPA_EVENT_FAMILY,
   ...ORDER_EVENT_FAMILY,
   ...AUDIT_EVENT_FAMILY,
