@@ -22,9 +22,7 @@ Read `docs/ARCHITECTURE.md` before changing the kernel.
 - `pnpm test:backend` – the Supabase provider and row-level security against a running Supabase
   (`pnpm supabase start`); the sign-in browser test is `playwright test --config tests/backend/playwright.config.ts`
   (README "Backend and sign-in")
-- `pnpm test:browser` – Playwright tests (`tests/browser/*.spec.ts`) against `artifact/`, served under a sub-path;
-  the older `tests/browser/smoke*.py` walk-throughs print rather than assert (`pnpm serve:artifact`, then
-  `python3 tests/browser/smoke6.py`)
+- `pnpm test:browser` – Playwright tests (`tests/browser/*.spec.ts`) against `artifact/`, served under a sub-path
 - CI (`.github/workflows/ci.yml`) runs type check, unit tests, build, artifact bundle and browser tests on
   every pull request and push to `main`. Those five are required checks, and so are Secret scan, Dependency audit
   and CodeQL from `security.yml`. The Backend job (`pnpm test:backend` and the sign-in test against a local
@@ -229,9 +227,9 @@ got to in a comment.
 ## Known gaps (as of the first export)
 
 - The Evolution engine and the ops room have been exercised with stand-in model replies only, not live Claude.
-- Not tested with several simultaneous users on the shared store. Measured at 10,000 shipments (#100, STATUS).
+- Several simultaneous writers on the shared store are tested against a stand-in for it (#906), not the real one. Measured at 10,000 shipments (#100, STATUS).
 - Most scripts in `tests/logic` assert (they run under Vitest); the rest are diagnostics that print. The browser
-  tests cover loading, every app, the guided demo, the process map and each screen built since; the older
-  `smoke.py`–`smoke15.py` and `smoke22.py` walk-throughs still print rather than assert (#76 ported the others).
+  tests cover loading, every app, the guided demo and its story with actions taken, the process map and each
+  screen built since; all of them assert (#76 and #905 ported the old print-only walk-throughs).
 - Client billing: an approved invoice or credit note is not sent anywhere.
 - `src/components/ui/` is unused shadcn scaffolding; the apps use `src/ui/bits.tsx`.

@@ -39,10 +39,10 @@ export interface Backend {
   /** Optional: sign out, for backends that sign people in. */
   signOut?: () => Promise<void>;
   /** Optional: delivery links for drivers and their proof (#152), for the Supabase provider only. `link` makes a
-   * link for a live shipment's delivery leg and returns its token once; `fileUrl` gives a short-lived address for
-   * a photo or signature in the private "pod" bucket. */
+   * link for a live shipment's delivery leg, or with `stage` 'pickup' its pickup leg (#827), and returns its token once;
+   * `fileUrl` gives a short-lived address for a photo or signature in the private "pod" bucket. */
   pod?: {
-    link: (shipmentId: string, legSeq: number, hours: number) => Promise<string>;
+    link: (shipmentId: string, legSeq: number, hours: number, stage?: 'pickup' | 'delivery') => Promise<string>;
     fileUrl: (path: string) => Promise<string>;
   };
   /** Optional: alert settings (#160), for the Supabase provider only: the team's Slack or Teams channel (admins set
@@ -97,6 +97,15 @@ export interface Backend {
     create: (poId: string, days?: number) => Promise<string>;
     revoke: (poId: string) => Promise<void>;
     list: (poId?: string) => Promise<import('./inbound').SupplierLinkRow[]>;
+    url: (token: string) => string;
+  };
+  /** Optional: supplier commitment links (#760), for the Supabase provider only: a contributor makes a link for one
+   *  supplier and one planning cycle; the supplier confirms or proposes each quantity asked on supplier-plan.html,
+   *  which writes SUPPLY_COMMITMENT_SET with via 'portal'. The artifact has none, and the team records replies itself. */
+  supplyCommitLinks?: {
+    create: (o: { supplier: string; cycle: string; grain: import('./demand').Grain; asks: import('./supplyplan').PortalAsk[]; days?: number }) => Promise<string>;
+    revoke: (o: { supplier: string; cycle: string; grain: import('./demand').Grain }) => Promise<void>;
+    list: () => Promise<import('./supplyplan').SupplyCommitLinkRow[]>;
     url: (token: string) => string;
   };
   /** Optional: the marketplace gate (#504), for the Supabase provider only: whether a company may open requests to

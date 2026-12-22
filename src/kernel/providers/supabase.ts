@@ -17,6 +17,7 @@ import { tenderLinkUrl, type TenderLinkRow } from '../tenderlink';
 import { sensorIngestUrl, type LinkedDevice, type SensorKey } from '../sensorlinks';
 import { rateLinkUrl, type RateLinkRow } from '../raterequest';
 import { supplierLinkUrl, type SupplierLinkRow } from '../inbound';
+import { commitLinkUrl, type SupplyCommitLinkRow } from '../supplyplan';
 import type { HookAttempt, HookKind, WebhookRow } from '../webhooks';
 import { trackingLinkUrl, type LinkBands, type TrackingLinkRow } from '../tracklink';
 import type { PoolStatus, PooledBenchmark } from '../pool';
@@ -416,8 +417,9 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
       });
     },
     pod: {
-      async link(shipmentId, legSeq, hours) {
-        const { data, error } = await sb.rpc('create_pod_link', { team, shipment: shipmentId, leg: legSeq, hours });
+      async link(shipmentId, legSeq, hours, stage) {
+        // the stage is sent only for a pickup link (#827), so a delivery link is made the same way as before it
+        const { data, error } = await sb.rpc('create_pod_link', { team, shipment: shipmentId, leg: legSeq, hours, ...(stage === 'pickup' ? { stage } : {}) });
         if (error) throw new Error(error.message);
         if (typeof data !== 'string' || !data) throw new Error('No link came back.');
         return data;
@@ -505,6 +507,35 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
         );
       },
       url: (token) => supplierLinkUrl(location.origin + location.pathname.replace(/[^/]*$/, ''), token),
+    },
+    supplyCommitLinks: {
+      async create({ supplier, cycle, grain, asks, days }) {
+        const { data, error } = await sb.rpc('create_supply_commit_link', { team, supplier, cycle, grain, asks, days: days ?? 14 });
+        if (error) throw new Error(error.message);
+        if (typeof data !== 'string' || !data) throw new Error('No link came back.');
+        return data;
+      },
+      async revoke({ supplier, cycle, grain }) {
+        const { error } = await sb.rpc('revoke_supply_commit_link', { team, supplier, cycle, grain });
+        if (error) throw new Error(error.message);
+      },
+      async list() {
+        const { data, error } = await sb.from('supply_commit_links').select('supplier, cycle, grain, created_at, expires_at, revoked_at, answers, last_answer_at').eq('team_id', team).order('created_at', { ascending: false });
+        if (error) throw new Error(error.message);
+        return (data ?? []).map(
+          (r): SupplyCommitLinkRow => ({
+            supplier: r.supplier as string,
+            cycle: r.cycle as string,
+            grain: r.grain === 'week' ? 'week' : 'month',
+            createdAt: Date.parse(r.created_at as string),
+            expiresAt: Date.parse(r.expires_at as string),
+            ...(r.revoked_at ? { revokedAt: Date.parse(r.revoked_at as string) } : {}),
+            answers: Number(r.answers ?? 0),
+            ...(r.last_answer_at ? { lastAnswerAt: Date.parse(r.last_answer_at as string) } : {}),
+          }),
+        );
+      },
+      url: (token) => commitLinkUrl(location.origin + location.pathname.replace(/[^/]*$/, ''), token),
     },
     sensors: {
       async listKeys() {

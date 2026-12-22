@@ -6,6 +6,7 @@ import { CLIENT, LOC, PARTY } from '@/kernel/ref';
 import { cx, Kbd, Status, useDialog } from './bits';
 import { APP_LABEL, APPS } from '@/kernel/paths';
 import { usePaths } from './paths';
+import { openControlRoom } from './controlroomOpen';
 
 interface Item {
   id: string;
@@ -49,6 +50,7 @@ export const Palette = memo(function Palette({ onClose, onAsk, onMeaning }: { on
       ...[...nav, ...more].filter(([r]) => shown(k.teamKind, r)).map(([r, l]) => ({ id: `nav-${r}`, group: 'Go to', label: l, run: () => ui.go(r) })),
       ...paths.available.map((d) => ({ id: `path-${d.id}`, group: 'Paths', label: `Switch to the ${d.label} path`, run: () => paths.switchTo(d.id) })),
       { id: 'late', group: 'Views', label: 'Show late shipments', run: () => (ui.setShipFilter({ risk: 'late' }), ui.go('shipments')) },
+      { id: 'control-room', group: 'Views', label: 'Open the control room (full-screen wall display)', run: () => openControlRoom() },
       { id: 'customs', group: 'Views', label: 'Show shipments in customs', run: () => (ui.setShipFilter({ status: 'In customs' }), ui.go('shipments')) },
       ...(k.canWrite
         ? [

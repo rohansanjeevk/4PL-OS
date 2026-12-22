@@ -26,7 +26,7 @@ import {
   type RfqLane,
   type RfqState,
 } from '@/kernel/rfq';
-import { Btn, cx, Empty, ModeIcon } from './bits';
+import { Btn, cx, Empty, Intro, ModeIcon } from './bits';
 import { BidMarketCell, BidMarketHead } from './MarketBeside';
 import { fmtKg } from '@/kernel/carbon';
 import { day } from './format';
@@ -61,9 +61,9 @@ export function TendersView() {
             </Btn>
           </div>
         </div>
-        <p className="mt-1 max-w-[900px] text-[12.5px] text-muted">
-          Each bid is ranked on its price per shipment plus the lateness it is expected to cost: the carrier’s share of late legs on the lane (or in the mode, when the lane has too few) × the days late when late × the cost of a day late set on the tender. The lateness figure is an estimate. Approving an award publishes the winning bids as the lanes’ rate cards.
-        </p>
+        <Intro className="mt-1 max-w-[900px] text-[12.5px] text-muted" more={<>Each bid is ranked on its price per shipment plus the lateness it is expected to cost: the carrier’s share of late legs on the lane (or in the mode, when the lane has too few) × the days late when late × the cost of a day late set on the tender. Approving an award publishes the winning bids as the lanes’ rate cards.</>}>
+          Each bid is ranked on its price per shipment plus the lateness it is expected to cost. The lateness figure is an estimate.
+        </Intro>
       </div>
       <SpotPool />
       <TenderCalendar />
