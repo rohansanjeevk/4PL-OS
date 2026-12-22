@@ -4,7 +4,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import {
-  accuracyBy, accuracyPairs, buildHistory, finaliseEvents, importEvents, overrideErrors, planFor, practiceMonth, practiceSales, projectDemand, readSales,
+  accuracyBy, accuracyPairs, buildHistory, decideProposal, finaliseEvents, importEvents, overrideErrors, pendingProposals, planFor, practiceMonth, practiceSales, projectDemand, proposalErrors, readSales,
   runEvents, splitKey, OVERRIDE_REASONS, OVERRIDE_TEAMS, PERIOD_LABEL, SALES_FIELDS, type DemandState, type Grain, type History, type OverrideTeam, type PlanLine, type SalesRow,
 } from '@/kernel/demand';
 import { METHOD_LABEL } from '@/kernel/demandfc';
@@ -135,7 +135,7 @@ export function DemandPlanning() {
         )}
       </div>
       <p className="mt-1 max-w-[980px] text-muted">
-        Sales by SKU, customer and site, a statistical forecast per series with its method and an 80% range, changes from sales and marketing with a reason, and the consensus plan the
+        Sales by SKU, customer and site, a statistical forecast per series with its method and an 80% range, changes from sales and marketing with a reason, a client’s own comments on its forecast decided by a planner, and the consensus plan the
         labour plan reads. Forecasts are estimates.{sandbox && ' This is the practice workspace: everything here is simulated.'}
       </p>
       {msg && (
@@ -179,6 +179,8 @@ export function DemandPlanning() {
           </>
         )}
       </section>
+
+      {plan && <ClientProposals st={st} plan={plan} grain={grain} canWrite={canWrite} record={record} simulated={simulated} nameOf={k.nameOf} />}
 
       <Accuracy pairs={pairs} grain={grain} sandbox={sandbox} nameOf={k.nameOf} />
 
@@ -414,7 +416,7 @@ function SeriesDetail({ k: key, lines, grain, h, plan, canWrite, record, st }: {
                   {num(l.finalLo)}–{num(l.finalHi)}
                 </td>
                 <td className="px-2 py-0.5 font-medium">{num(l.final)}</td>
-                <td className="px-2 py-0.5">{l.override ? `${l.override.reason} (${l.override.team}, ${nameOf(l.override.by)})` : <span className="text-muted">—</span>}</td>
+                <td className="px-2 py-0.5">{l.override ? `${l.override.reason} (${l.override.sourceClient ?? l.override.team}, ${nameOf(l.override.by)})` : <span className="text-muted">—</span>}</td>
               </tr>
             ))}
           </tbody>
@@ -461,7 +463,7 @@ function SeriesDetail({ k: key, lines, grain, h, plan, canWrite, record, st }: {
             <label className="grid">
               From
               <select className={field} value={team} onChange={(e) => setTeam(e.target.value as OverrideTeam)} aria-label="Team">
-                {OVERRIDE_TEAMS.map((t) => (
+                {OVERRIDE_TEAMS.filter((t) => t !== 'client').map((t) => (
                   <option key={t}>{t}</option>
                 ))}
               </select>
@@ -544,6 +546,151 @@ function Tile({ id, label, r, note }: { id: string; label: string; r: DemandRati
       <div className="tnum text-[11px] text-muted">{rangeText(r)}</div>
       {note && <div className="text-[11px] text-muted">{note}</div>}
     </div>
+  );
+}
+
+/** Client comments on their own forecast (#733): recorded on the client's behalf until the portal write path lands; a planner accepts or declines, and only an acceptance changes the plan. */
+function ClientProposals({
+  st, plan, grain, canWrite, record, simulated, nameOf,
+}: {
+  st: DemandState;
+  plan: NonNullable<ReturnType<typeof planFor>>;
+  grain: Grain;
+  canWrite: boolean;
+  record: (evs: { event: Record<string, unknown> & { type: string }; key: string }[]) => Promise<void>;
+  simulated: boolean;
+  nameOf: (id: string) => string;
+}) {
+  const pending = pendingProposals(st, plan.cycle, grain);
+  const decided = [...st.proposals.values()].filter((x) => x.cycle === plan.cycle && x.grain === grain && x.status !== 'pending').sort((a, b) => (b.decidedAt ?? 0) - (a.decidedAt ?? 0));
+  const seriesKeys = [...new Set(plan.lines.map((l) => l.key))];
+  const [key, setKey] = useState(seriesKeys[0] ?? '');
+  const periods = plan.lines.filter((l) => l.key === key).map((l) => l.period);
+  const [period, setPeriod] = useState('');
+  const [qty, setQty] = useState('');
+  const [comment, setComment] = useState('');
+  const [err, setErr] = useState('');
+  const chosenPeriod = periods.includes(period) ? period : (periods[0] ?? '');
+  const lineFor = (k2: string, p2: string) => plan.lines.find((l) => l.key === k2 && l.period === p2);
+  const add = async () => {
+    const client = splitKey(key).customer;
+    const proposal = { cycle: plan.cycle, grain, key, period: chosenPeriod, qty: qty.trim() === '' ? NaN : Number(qty), comment: comment.trim(), client };
+    const e = proposalErrors(proposal);
+    if (e.length) return setErr(e.join(' '));
+    setErr('');
+    const proposalId = `cp_${Date.now()}`;
+    await record([{ event: { type: 'DEMAND_CLIENT_PROPOSAL_SET', proposalId, ...proposal, ...(simulated ? { simulated: true } : {}) }, key: proposalId }]);
+    setQty('');
+    setComment('');
+  };
+  const decide = async (proposalId: string, decision: 'accepted' | 'declined') => {
+    const r = decideProposal(st, proposalId, decision, '');
+    if (!r.ok) return setErr(r.reason);
+    setErr('');
+    await record(r.events.map((x) => ({ event: x.event as unknown as Record<string, unknown> & { type: string }, key: x.key })));
+  };
+  return (
+    <section className="mt-4" aria-label="Client forecast proposals" data-testid="demand-proposals">
+      <h3 className="text-[13px] font-semibold">Client forecast proposals</h3>
+      <p className="mt-1 max-w-[980px] text-muted">
+        A client sees its own consensus forecast with its range and comments on a period. The comment is a proposal: it changes nothing until a planner accepts it, and an accepted
+        proposal becomes a change with the client named as its source. Until the client portal write path lands, record a client’s comment here on its behalf.
+      </p>
+      {err && <p className="mt-1 text-red">{err}</p>}
+      {pending.length ? (
+        <table className="tnum mt-2 w-full text-left" aria-label="Proposals waiting">
+          <thead>
+            <tr className="border-b border-line text-muted">
+              {['Client', 'SKU', 'Site', 'Period', 'Plan now', 'Client proposes', 'Comment', ''].map((x, i) => (
+                <th key={i} className="px-2 py-1 font-medium">
+                  {x}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {pending.map((x) => {
+              const { sku, site } = splitKey(x.key);
+              const now = lineFor(x.key, x.period);
+              return (
+                <tr key={x.proposalId} className="border-b border-line2">
+                  <td className="px-2 py-1 font-medium">{custName(x.client)}</td>
+                  <td className="px-2 py-1">{sku}</td>
+                  <td className="px-2 py-1">{siteName(site)}</td>
+                  <td className="px-2 py-1">{PERIOD_LABEL(x.period, grain)}</td>
+                  <td className="px-2 py-1">{now ? num(now.final) : '—'}</td>
+                  <td className="px-2 py-1 font-medium">{num(x.qty)}</td>
+                  <td className="px-2 py-1">{x.comment}</td>
+                  <td className="px-2 py-1">
+                    <span className="flex gap-1.5">
+                      <Btn kind="solid" disabled={!canWrite || plan.status === 'final'} onClick={() => void decide(x.proposalId, 'accepted')}>
+                        Accept
+                      </Btn>
+                      <Btn kind="line" disabled={!canWrite} onClick={() => void decide(x.proposalId, 'declined')}>
+                        Decline
+                      </Btn>
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      ) : (
+        <p className="mt-1 text-muted" data-testid="demand-proposals-empty">
+          No client proposals waiting for this plan.
+        </p>
+      )}
+      {decided.length > 0 && (
+        <p className="mt-1 text-muted">
+          {decided.map((x) => `${custName(x.client)} ${PERIOD_LABEL(x.period, grain)}: ${x.status} by ${nameOf(x.decidedBy ?? '')}`).join(' · ')}
+        </p>
+      )}
+      {canWrite && plan.status === 'draft' && (
+        <form
+          className="mt-2 flex flex-wrap items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void add();
+          }}
+        >
+          <label className="grid">
+            Series
+            <select className={field} value={key} onChange={(e) => setKey(e.target.value)} aria-label="Proposal series">
+              {seriesKeys.map((k2) => {
+                const x = splitKey(k2);
+                return (
+                  <option key={k2} value={k2}>
+                    {x.sku} · {custName(x.customer)} · {siteName(x.site)}
+                  </option>
+                );
+              })}
+            </select>
+          </label>
+          <label className="grid">
+            Period
+            <select className={field} value={chosenPeriod} onChange={(e) => setPeriod(e.target.value)} aria-label="Proposal period">
+              {periods.map((p2) => (
+                <option key={p2} value={p2}>
+                  {PERIOD_LABEL(p2, grain)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="grid">
+            Client’s figure (units)
+            <input className={field} type="number" min="0" step="any" value={qty} onChange={(e) => setQty(e.target.value)} aria-label="Proposed figure" />
+          </label>
+          <label className="grid">
+            Client’s comment
+            <input className={field} value={comment} onChange={(e) => setComment(e.target.value)} maxLength={400} placeholder="What the client said" aria-label="Client comment" />
+          </label>
+          <Btn kind="line" type="submit">
+            Record the client’s comment
+          </Btn>
+        </form>
+      )}
+    </section>
   );
 }
 

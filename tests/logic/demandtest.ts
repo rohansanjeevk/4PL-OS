@@ -3,7 +3,7 @@
 import { ok, done } from './_ok';
 import { croston, ets, fit, fitEts, forecastAll, forecastSeries, predict, recentAverage, seasonalNaive, pastErrors } from '../../src/kernel/demandfc';
 import {
-  accuracyBy, accuracyPairs, addPeriods, buildHistory, finaliseEvents, importEvents, orderRows, overrideErrors, periodOf, planFor, planLines,
+  accuracyBy, accuracyPairs, addPeriods, buildHistory, clientForecastLines, decideProposal, finaliseEvents, importEvents, orderRows, overrideErrors, pendingProposals, periodOf, planFor, planLines, proposalErrors,
   practiceMonth, practiceSales, projectDemand, readDate, readSales, runEvents, siteIndex, type SalesRow,
 } from '../../src/kernel/demand';
 import { demandAccuracy, OTHER_DEFINITIONS } from '../../src/kernel/metrics';
@@ -176,5 +176,48 @@ if (ps.ok) {
   const pm = practiceMonth({ canSimulate: true, now: NOW, st: pst });
   ok('closing a practice month adds that month', pm.ok && pm.month === '2026-11' && pm.rows.every((r) => periodOf(r.date, 'month') === '2026-11'));
 }
-ok('every demand event has a security family', ['DEMAND_HISTORY_IMPORTED', 'DEMAND_FORECAST_RUN', 'DEMAND_OVERRIDE_SET', 'DEMAND_PLAN_FINALISED'].every((t) => t in EVENT_FAMILY));
+// ---------- client forecast proposals (#733) ----------
+{
+  const pev: KernelEvent[] = imp.map((x) => ev(x.event));
+  pev.push(...run.map((x) => ev(x.event)));
+  let pst2 = projectDemand(pev);
+  const line0 = planFor(pst2, 'month')!.lines.find((l) => l.key === 'A1|Shop|BHW' && l.period === '2026-11')!;
+  // the client-safe view is that client's lines only, with ranges
+  const mine = clientForecastLines(pst2, 'month', 'Shop');
+  ok('a client sees only its own consensus lines, with ranges', mine.length === 12 && mine.every((l) => l.key.includes('|Shop|') && l.finalLo <= l.final && l.final <= l.finalHi && l.status === 'draft'));
+  ok('another client sees none of them', clientForecastLines(pst2, 'month', 'Web').every((l) => l.key.includes('|Web|')));
+  // a proposal naming another client's series is refused, in the checks and in the projection
+  ok('a proposal must name the client’s own series', proposalErrors({ cycle: '2026-11', grain: 'month', key: 'B2|Web|GGN', period: '2026-11', qty: 10, comment: 'ours is bigger', client: 'Shop' }).length === 1);
+  ok('a proposal needs a figure and a comment', proposalErrors({ cycle: '2026-11', grain: 'month', key: line0.key, period: '2026-11', qty: -1, comment: '', client: 'Shop' }).length === 2);
+  pev.push(ev({ type: 'DEMAND_CLIENT_PROPOSAL_SET', proposalId: 'cp-bad', cycle: '2026-11', grain: 'month', key: 'B2|Web|GGN', period: '2026-11', qty: 10, comment: 'ours is bigger', client: 'Shop' }, 'shop-user'));
+  pev.push(ev({ type: 'DEMAND_CLIENT_PROPOSAL_SET', proposalId: 'cp-1', cycle: '2026-11', grain: 'month', key: line0.key, period: '2026-11', qty: line0.stat + 80, comment: 'Festival listing confirmed', client: 'Shop' }, 'shop-user'));
+  pev.push(ev({ type: 'DEMAND_CLIENT_PROPOSAL_SET', proposalId: 'cp-1', cycle: '2026-11', grain: 'month', key: line0.key, period: '2026-11', qty: 1, comment: 'changed my mind', client: 'Shop' }, 'shop-user'));
+  pev.push(ev({ type: 'DEMAND_CLIENT_PROPOSAL_SET', proposalId: 'cp-2', cycle: '2026-11', grain: 'month', key: line0.key, period: '2026-12', qty: 10, comment: 'Store refit that month', client: 'Shop' }, 'shop-user'));
+  pst2 = projectDemand(pev);
+  ok('a proposal changes nothing by itself', planFor(pst2, 'month')!.lines.find((l) => l.key === line0.key && l.period === '2026-11')!.final === line0.stat);
+  ok('pending proposals are the valid ones, first record standing', pendingProposals(pst2, '2026-11', 'month').map((x) => x.proposalId).join() === 'cp-1,cp-2' && pst2.proposals.get('cp-1')!.qty === line0.stat + 80);
+  // declining changes no figure; accepting writes the override with the client as source
+  const dec = decideProposal(pst2, 'cp-2', 'declined', 'Refit already in the history');
+  ok('declining is one decision event', dec.ok && dec.events.length === 1);
+  if (dec.ok) pev.push(...dec.events.map((x) => ev(x.event, 'planner')));
+  const acc2 = decideProposal(projectDemand(pev), 'cp-1', 'accepted', '');
+  ok('accepting writes the override and the decision', acc2.ok && acc2.events.length === 2 && acc2.events[0].event.type === 'DEMAND_OVERRIDE_SET');
+  if (acc2.ok) pev.push(...acc2.events.map((x) => ev(x.event, 'planner')));
+  pst2 = projectDemand(pev);
+  const after = planFor(pst2, 'month')!.lines.find((l) => l.key === line0.key && l.period === '2026-11')!;
+  ok('an accepted proposal moves the draft consensus, client named as source', after.final === line0.stat + 80 && after.override?.team === 'client' && after.override.sourceClient === 'Shop' && after.override.reason.includes('Festival listing confirmed'));
+  ok('a declined proposal leaves its period alone', !planFor(pst2, 'month')!.lines.find((l) => l.key === line0.key && l.period === '2026-12')!.override);
+  ok('nothing is pending after both decisions', pendingProposals(pst2).length === 0 && pst2.proposals.get('cp-2')!.decisionNote === 'Refit already in the history');
+  ok('deciding twice is refused', !decideProposal(pst2, 'cp-1', 'declined', '').ok && !decideProposal(pst2, 'nope', 'accepted', '').ok);
+  // into a final plan: acceptance refused, declining still works, and the source survives finalising
+  pev.push(ev({ type: 'DEMAND_CLIENT_PROPOSAL_SET', proposalId: 'cp-3', cycle: '2026-11', grain: 'month', key: line0.key, period: '2027-01', qty: 10, comment: 'Late news', client: 'Shop' }, 'shop-user'));
+  const fin2 = finaliseEvents(planFor(projectDemand(pev), 'month')!)!;
+  pev.push(...fin2.map((x) => ev(x.event, 'lead')));
+  pst2 = projectDemand(pev);
+  ok('accepting into a final plan is refused', !decideProposal(pst2, 'cp-3', 'accepted', '').ok);
+  ok('declining a stale proposal still works', decideProposal(pst2, 'cp-3', 'declined', 'Plan is final').ok);
+  const finLine = planFor(pst2, 'month')!.lines.find((l) => l.key === line0.key && l.period === '2026-11')!;
+  ok('the final record keeps the client as the override source', finLine.override?.sourceClient === 'Shop' && clientForecastLines(pst2, 'month', 'Shop')[0].status === 'final');
+}
+ok('every demand event has a security family', ['DEMAND_HISTORY_IMPORTED', 'DEMAND_FORECAST_RUN', 'DEMAND_OVERRIDE_SET', 'DEMAND_CLIENT_PROPOSAL_SET', 'DEMAND_CLIENT_PROPOSAL_DECIDED', 'DEMAND_PLAN_FINALISED'].every((t) => t in EVENT_FAMILY));
 done();

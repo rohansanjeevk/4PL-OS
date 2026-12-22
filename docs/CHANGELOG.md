@@ -20,6 +20,10 @@ Analytics → IBP monthly cycle records the five review stages with owners and d
 
 Analytics → Quality improvement records a problem and source, five whys and fishbone, corrective or preventive actions with owners and due dates, a PDCA project and a later effectiveness check. Person-entered evidence and comparable before/after counts yield affected rates, ranges and the shared change verdict; simulated practice is labelled. A process card and Academy lesson show how to use it.
 
+## Client forecast proposals (#733, planner slice)
+
+Analytics → Demand planning gains client forecast proposals: a client's comment on its own consensus forecast, with the figure it proposes, waits as a proposal that changes nothing until a planner accepts or declines it. Only an accepted proposal becomes a change to the draft consensus plan, with the client named as its source; a proposal naming another client's series is refused, and a final plan cannot be changed by an acceptance. Until the client portal write path lands, the team records a client's comment on its behalf, as it records a supplier's reply. The Academy demand lesson and the Analytics tour step cover it. Copying consensus lines into the client portal copy, the client-writable database rule and the portal panel remain with the code session on #733; no migration in this slice.
+
 ## Tour steps, second batch (#730, #732, #744, #746, #749)
 
 The Orders tour gains a Parcel carriers step (rate shop, labels and manifest, tracking, invoice audit) and its Trips step now names “Show on a map”; the Network tour reaches eight steps with Master data governance, and its Lanes map step covers road-following lanes, km by class and what sharpens on zoom. The Analytics tour stays at eight steps: a new Cost to serve step, planning and the weekly bridge folded into one step, and contracts folded with client lifecycle. Tour parts only — the Academy lesson for parcels (#730), the Academy note for the maps (#732), database enforcement (#744, #746, #749) and canonical readers (#744) stay open for the code/artifact session. The client-lifecycle tour step (#766) already landed in #793; only its database part remains.
