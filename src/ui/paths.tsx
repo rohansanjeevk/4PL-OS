@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useKernelActions, useKernelData } from '@/kernel/kernel';
 import { activePath, isPathId, pathById, pathsFor, projectPaths, resolvePaths, splitTabs, type AppId, type PathDef, type PathId, type PathSource, type PathState, type TeamKind } from '@/kernel/paths';
 import { isTourRole, myTourRole, type TourRole } from '@/kernel/tourroles';
-import { cx } from './bits';
+import { Chevron, cx } from './bits';
 
 export interface PathApi {
   kind: TeamKind;
@@ -256,7 +256,7 @@ export function MoreTabs<T extends string>({ more, label, onTab }: { more: reado
         title="Tabs outside your path"
         className="h-7 whitespace-nowrap rounded-control px-2.5 text-left text-body text-muted hover:bg-hover xl:w-full"
       >
-        More ({more.length}) ▾
+        More ({more.length}) <Chevron open className="align-[-1px]" />
       </button>
       {open && (
         <div role="menu" aria-label="More tabs" className="z-40 rounded-card border border-line bg-raise py-1 max-xl:absolute max-xl:left-0 max-xl:top-8 max-xl:min-w-[200px] max-xl:shadow-float xl:mt-1">
@@ -323,7 +323,7 @@ export function PathSwitch({ onManage }: { onManage: () => void }) {
         title={p.suspended ? 'Every app shows while a tour or lesson is open' : 'Paths show only the apps and tabs a job needs'}
         className="h-7 whitespace-nowrap rounded-[4px] border border-line px-2.5 text-[12.5px] hover:bg-hover"
       >
-        <span className="text-muted max-sm:hidden">Path:</span> <span className="font-medium">{short(p.active)}</span> ▾
+        <span className="text-muted max-sm:hidden">Path:</span> <span className="font-medium">{short(p.active)}</span> <Chevron open className="align-[-1px]" />
       </button>
       {open && (
         <div role="menu" aria-label="Paths" className="scroll-y absolute right-0 top-8 z-50 max-h-[calc(100dvh-60px)] w-[300px] whitespace-normal max-sm:inset-x-2 max-sm:top-full max-sm:max-h-[70dvh] max-sm:w-auto rounded-[5px] border border-line bg-raise py-1 shadow-lg">
