@@ -12,6 +12,7 @@ import { connectorsHere, extractText, gmailSearch, gmailThreadText, type MailThr
 import { DocImport } from './DocRead';
 import { Outreach } from './Outreach';
 import { PracticeWhatsapp } from './PracticeWhatsapp';
+import { PracticeEdi } from './PracticeEdi';
 import { LOC, MILESTONE_LABEL } from '@/kernel/ref';
 import { abs, absAt, rel } from './format';
 import type { MilestoneCode, Source } from '@/kernel/types';
@@ -338,6 +339,7 @@ function FileImport({ onStaged }: { onStaged: (id: string) => void }) {
   return (
     <div className="scroll-y h-full">
       <PageHead title="Import a carrier status file" sub="Each row is matched to a shipment, then sent to the inbox. Nothing reaches the event log until someone posts it." />
+      <PracticeEdi />
       <div className="grid gap-px bg-line xl:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
         <section className="space-y-3 bg-bg p-5">
           <label
@@ -705,3 +707,4 @@ function EmailImport({ onStaged }: { onStaged: (id: string) => void }) {
     </div>
   );
 }
+

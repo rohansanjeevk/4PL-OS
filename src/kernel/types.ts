@@ -162,6 +162,7 @@ export type KernelEvent =
   | (Base & import('./docks').DockEvent)
   | (Base & import('./docmake').DocMakeEvent)
   | (Base & import('./docs').DocEvent)
+  | (Base & import('./edi/practice').PracticeEdiEvent) // practice-only EDI rejection log
   | (Base & import('./electric').ElectricEvent)
   | (Base & import('./evolve').EvolveEvent)
   | (Base & import('./findings').FindingEvent) // container releases and GST supplier statements for the recovery detectors (#567)

@@ -58,6 +58,7 @@ import { DND_EVENT_FAMILY } from './dnd';
 import { DOCK_EVENT_FAMILY } from './docks';
 import { DOC_MAKE_EVENT_FAMILY } from './docmake';
 import { DOC_EVENT_FAMILY } from './docs';
+import { PRACTICE_EDI_EVENT_FAMILY } from './edi/practice';
 import { ELECTRIC_EVENT_FAMILY } from './electric';
 import { EVOLVE_EVENT_FAMILY } from './evolve';
 import { FINDING_EVENT_FAMILY } from './findings';
@@ -249,6 +250,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...PLAYBOOK_EVENT_FAMILY,
   ...PORTAL_QUESTION_EVENT_FAMILY,
   ...PORTAL_QUOTE_EVENT_FAMILY,
+  ...PRACTICE_EDI_EVENT_FAMILY,
   ...PRACTICE_MARKET_EVENT_FAMILY,
   ...PRACTICE_TRUST_EVENT_FAMILY,
   ...PROCESS_CERT_EVENT_FAMILY,

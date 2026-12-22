@@ -23,7 +23,7 @@ function unionTypes(): string[] {
   const t = read('src/kernel/types.ts');
   const u = t.slice(t.indexOf('export type CoreEvent'), t.indexOf('export type DisruptionKind'));
   const out = new Set([...u.matchAll(/type: ['"]([A-Z][A-Z0-9_]+)['"]/g)].map((m) => m[1]));
-  for (const m of u.matchAll(/import\('\.\/([a-z0-9]+)'\)/g)) for (const x of read(`src/kernel/${m[1]}.ts`).matchAll(/type: ['"]([A-Z][A-Z0-9_]+)['"]/g)) out.add(x[1]);
+  for (const m of u.matchAll(/import\('\.\/([a-z0-9]+(?:\/[a-z0-9]+)*)'\)/g)) for (const x of read(`src/kernel/${m[1]}.ts`).matchAll(/type: ['"]([A-Z][A-Z0-9_]+)['"]/g)) out.add(x[1]);
   return [...out];
 }
 const inUnion = unionTypes();
