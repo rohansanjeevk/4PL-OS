@@ -15,7 +15,7 @@ import { legContract, conv, type CardState, type LegContract } from './audit';
 import type { LoadState, OrderState } from './orders';
 import { LOC, PARTY } from './ref';
 import { MODE_SLA, legSla } from './sla';
-import { quoteCo2, shipmentCo2 } from './carbon';
+import { chainKg, quoteCo2, shipmentCo2 } from './carbon';
 import { wilson } from './metrics';
 import { primaryMode } from './analytics';
 
@@ -144,11 +144,11 @@ export function findOpportunities(inp: Input): Opportunity[] {
     if (fits.length < 2) continue;
     let saving = 0,
       co2 = 0;
-    const oceanCo2Kg = med(ocean.map((s) => shipmentCo2(s).kg / s.plan.weightKg));
+    const oceanCo2Kg = med(ocean.map((s) => chainKg(shipmentCo2(s)) / s.plan.weightKg));
     for (const s of fits) {
       const cost = s.legs.reduce((a, l) => a + inr(inp.contractFor(s.id, l.seq)), 0);
       saving += cost - oceanCostKg * s.plan.weightKg;
-      co2 += shipmentCo2(s).kg - oceanCo2Kg * s.plan.weightKg;
+      co2 += chainKg(shipmentCo2(s)) - oceanCo2Kg * s.plan.weightKg;
     }
     if (saving <= 0) continue;
     const ot = ocean.filter((s) => (s.actualDelivery! - s.plannedEta) / H <= MODE_SLA.ocean.etaDriftH).length;

@@ -346,10 +346,12 @@ export function quarterReview(x: ReviewInput): string {
   }
   L.push('');
   const co2 = x.rows.reduce((a, r) => a + r.co2Kg, 0);
-  if (co2 > 0) {
+  const co2Measured = x.rows.reduce((a, r) => a + (r.co2MeasuredKg ?? 0), 0);
+  if (co2 > 0 || co2Measured > 0) {
     L.push('## Emissions');
     L.push('');
     L.push(`${(co2 / 1000).toFixed(1)} tonnes CO₂e across the deliveries in the period: an estimate from distance, weight and mode, not a measured figure.`);
+    if (co2Measured > 0) L.push(`A further ${(co2Measured / 1000).toFixed(1)} tonnes CO₂e are on carrier figures or entered GLEC defaults. The two rest on different evidence and are not added.`);
     L.push('');
   }
   if (t && (t.renewalAt != null || t.paymentDays != null)) {

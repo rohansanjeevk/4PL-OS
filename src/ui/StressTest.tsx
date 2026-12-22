@@ -319,7 +319,7 @@ function Detail({ def, r, stale, party, setParty, input, onRun, busy }: { def: S
             ? `Across ${r.n} shipments in flight, this would barely show: about ${r.extraLate.toFixed(1)} more late deliveries.`
             : `About ${r.extraLate.toFixed(1)} more of the ${r.n} shipments in flight would be delivered late (between ${r.extraLateRange[0]} and ${r.extraLateRange[1]} in most futures), adding ${r.extraDays.toFixed(0)} days late, costed at about ${inr(r.exposureInr)}.`}
           {r.extraFreightInr > 0 && ` ${r.affectedLegs} leg${r.affectedLegs === 1 ? '' : 's'} would pay about ${inr(r.extraFreightInr)} in extra freight.`}
-          {r.co2ExtraKg > 0 && ` The longer route adds about ${fmtKg(r.co2ExtraKg)} CO2e, ${((r.co2ExtraKg / r.co2BaseKg) * 100).toFixed(1)}% on the ${fmtKg(r.co2BaseKg)} of the book in flight.`}
+          {r.co2ExtraKg > 0 && ` The longer route adds about ${fmtKg(r.co2ExtraKg)} CO2e, ${((r.co2ExtraKg / r.co2BaseKg) * 100).toFixed(1)}% more than the book in flight as planned (an estimate).`}
           {r.weakest.length > 0 && ` Weakest: ${r.weakest.map((g) => `${g.label} (${pct(g.resilience)} still on time)`).join('; ')}.`}
         </p>
       ) : (

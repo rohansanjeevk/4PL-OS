@@ -7,7 +7,7 @@ import { makePlan, creationEvent, dueEvents, script } from '../../src/kernel/sim
 import { project } from '../../src/kernel/projector';
 import { deriveExceptions } from '../../src/kernel/rules';
 import { marketCards, projectAudit, matchInvoices, simInvoices, accruals } from '../../src/kernel/audit';
-import { shipmentCo2, emissions, legKm } from '../../src/kernel/carbon';
+import { chainKg, shipmentCo2, emissions, legKm } from '../../src/kernel/carbon';
 import { sampleFile, parseCsv, TEMPLATES, buildIndex, resolve, postable, parseWhen } from '../../src/kernel/intake';
 import { sampleOrders, buildEquipment, rankLeg, scorecards, projectOrders, tenderEvent, simResponse } from '../../src/kernel/orders';
 import { lanesFor } from '../../src/kernel/lanes';
@@ -89,13 +89,13 @@ const fleet = (n: number, seed: number) => {
   ok('co2 shipment total is the sum of its legs',
     ships.length > 0 && ships.every((s) => {
       const c = shipmentCo2(s);
-      return Math.abs(c.kg - c.legs.reduce((a, l) => a + l.kg, 0)) < 0.11 && c.kg >= 0 && finite(c.intensity);
+      return Math.abs(chainKg(c) - c.legs.reduce((a, l) => a + l.kg, 0)) < 0.11 && chainKg(c) >= 0 && finite(c.intensity);
     }));
   const e = emissions(ships, { from: now - 90 * D, to: now });
   ok('co2 period totals reconcile by mode and client',
     e.shipments === e.byClient.reduce((a, c) => a + c.shipments, 0) &&
-    Math.abs(e.kg - e.byMode.reduce((a, m) => a + m.kg, 0)) <= e.byMode.length &&
-    e.kg >= 0 && finite(e.intensity));
+    Math.abs(e.estimatedKg - e.byMode.reduce((a, m) => a + m.estimatedKg, 0)) <= e.byMode.length &&
+    e.estimatedKg >= 0 && finite(e.intensity));
 }
 
 // aud: cards, simulated invoices and matches stay in their status sets; money figures are finite.

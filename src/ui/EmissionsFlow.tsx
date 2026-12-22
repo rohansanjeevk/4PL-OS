@@ -91,7 +91,7 @@ export function EmissionsFlow({ f, ships: all, simulated }: { f: Filter; ships: 
         ) : null}
         <span className="max-w-[90ch]">
           {has.estimated && has.measured
-            ? 'Shown apart, never added: measured is transport on a carrier figure or an entered GLEC default; estimated is the rest and all handling. The headline above counts every leg on whichever it has.'
+            ? 'Shown apart, never added: measured is transport on a carrier figure or an entered GLEC default; estimated is the rest and all handling.'
             : shown === 'estimated'
               ? `All ${fmtKg(root.est.kg)} are estimated, likely ${range(root)}: no carrier figure or entered GLEC default covers a leg here.`
               : `All ${fmtKg(root.est.kg)} are on a carrier figure or an entered GLEC default.`}

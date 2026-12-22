@@ -22,7 +22,7 @@ import type { KernelEvent, ShipmentState } from './types';
 import type { FamilyId } from './eventfamily';
 import type { CardState } from './audit';
 import type { LoadState } from './orders';
-import { legCo2 } from './carbon';
+import { isSourced, legCo2, legParts } from './carbon';
 import type { Est } from './carbonreport';
 import { DEFAULT_PATH_SETTINGS, pathway, type LeverId, type Pathway } from './carbonpath';
 import type { ElectricModel } from './electric';
@@ -186,14 +186,11 @@ export function splitEmissions(ships: Iterable<ShipmentState>, scope: DecarbonSc
     shipments++;
     for (const l of s.legs) {
       const c = legCo2(s, l);
-      if (c.factor && !c.factor.simulated) {
-        measuredKg += c.transportKg;
-        measuredLegs++;
-      } else {
-        estimatedKg += c.transportKg;
-        if (l.mode !== 'warehouse') estimatedLegs++;
-      }
-      estimatedKg += c.hubKg;
+      const p = legParts(c);
+      measuredKg += p.measuredKg;
+      estimatedKg += p.estimatedKg;
+      if (isSourced(c)) measuredLegs++;
+      else if (l.mode !== 'warehouse') estimatedLegs++;
     }
   }
   return { measuredKg: Math.round(measuredKg), estimatedKg: Math.round(estimatedKg), shipments, measuredLegs, estimatedLegs };

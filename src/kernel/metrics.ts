@@ -10,7 +10,7 @@ import { CLIENT, LOC, MODE_LABEL, PARTY, canonicalRef } from './ref';
 import { CHECK_DEFINITION } from './decisioncheck';
 import { WEATHER_KINDS, WEATHER_KIND_LABEL, WEATHER_LEVELS, WEATHER_PORT_H, WEATHER_ROAD_SHARE } from './weather';
 import { MODE_SLA } from './sla';
-import { shipmentCo2 } from './carbon';
+import { chainKg, shipmentCo2 } from './carbon';
 import { onTime, primaryMode, type Filter } from './analytics';
 
 const H = 36e5,
@@ -26,7 +26,10 @@ export interface Row {
   revenueInr: number | null; // what the client is charged; null when a leg has no client rate
   recoveredInr?: number; // recovered from carriers on settled claims (0 when none)
   kg: number;
+  /** estimated CO2e: an indicative factor, and all hub handling (carbon.ts Co2Parts) */
   co2Kg: number;
+  /** measured CO2e: on a carrier figure or a team-entered GLEC default; never added to the estimated */
+  co2MeasuredKg?: number;
   tkm: number;
   exceptions: number;
   mode: Mode;
@@ -110,7 +113,8 @@ export function buildRows(
       revenueInr: revenueOf ? revenueOf(s) : null,
       recoveredInr: recoveredOf ? recoveredOf(s) : 0,
       kg: s.plan.weightKg,
-      co2Kg: co2.kg,
+      co2Kg: co2.estimatedKg,
+      co2MeasuredKg: co2.measuredKg,
       tkm: co2.tkm,
       exceptions: exc.get(s.id) ?? 0,
       mode,
@@ -120,6 +124,9 @@ export function buildRows(
   }
   return out;
 }
+
+/** Everything a shipment emitted, for an intensity only (carbon.ts chainKg); never shown as tonnes. */
+export const rowChainKg = (r: Pick<Row, 'co2Kg' | 'co2MeasuredKg'>) => chainKg({ estimatedKg: r.co2Kg, measuredKg: r.co2MeasuredKg ?? 0 });
 
 // ---------- measures ----------
 export interface Cell {
@@ -333,13 +340,27 @@ export const MEASURES: Measure[] = [
   {
     id: 'co2',
     estimate: true,
-    name: 'Emissions',
+    name: 'Estimated emissions',
     short: 'CO2e',
     unit: 'kg CO2e',
     kind: 'sum',
     better: 'low',
-    definition: 'Well-to-wheel CO2e of the delivered shipments: tonne-km of each leg multiplied by an intensity for its mode, plus handling at hubs, on the structure of ISO 14083 and the GLEC Framework. Estimates use the current matching carrier figure, then a team-entered GLEC default, then a placeholder mode factor with a simulated carrier index.',
+    definition: 'Well-to-wheel CO2e of the delivered shipments that rests on an estimate: tonne-km of each leg multiplied by a placeholder intensity for its mode with a simulated carrier index, plus all handling at hubs, on the structure of ISO 14083 and the GLEC Framework. Legs on a carrier figure or a team-entered GLEC default are counted under Measured emissions instead; the two are never added.',
     calc: (r) => ({ value: r.length ? r.reduce((a, x) => a + x.co2Kg, 0) : null, n: r.length }),
+    format: (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)} t` : `${Math.round(v)} kg`),
+  },
+  {
+    id: 'co2Measured',
+    name: 'Measured emissions',
+    short: 'CO2e, measured',
+    unit: 'kg CO2e',
+    kind: 'sum',
+    better: 'low',
+    definition: 'Well-to-wheel CO2e of moving the delivered shipments on legs with a carrier figure or a team-entered GLEC default: tonne-km multiplied by that figure. No value where no leg has one. Never added to Estimated emissions, which holds every other leg and all hub handling.',
+    calc: (r) => {
+      const kg = r.reduce((a, x) => a + (x.co2MeasuredKg ?? 0), 0);
+      return { value: kg > 0 ? kg : null, n: r.filter((x) => (x.co2MeasuredKg ?? 0) > 0).length };
+    },
     format: (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)} t` : `${Math.round(v)} kg`),
   },
   {
@@ -350,12 +371,12 @@ export const MEASURES: Measure[] = [
     unit: 'g CO2e per tonne-km',
     kind: 'ratio',
     better: 'low',
-    definition: 'Emissions divided by the tonne-km moved by the same shipments. It allows freight of different sizes and distances to be compared; air freight raises it sharply.',
+    definition: 'Everything the shipments emitted, whichever factor each leg used, divided by the tonne-km they moved: a rate for the whole chain, not a tonnage. It allows freight of different sizes and distances to be compared; air freight raises it sharply.',
     calc: (r) => {
       const t = r.reduce((a, x) => a + x.tkm, 0);
-      return { value: t ? (r.reduce((a, x) => a + x.co2Kg, 0) * 1000) / t : null, n: r.length };
+      return { value: t ? (r.reduce((a, x) => a + rowChainKg(x), 0) * 1000) / t : null, n: r.length };
     },
-    testOn: (r) => (r.tkm > 0 ? (r.co2Kg * 1000) / r.tkm : null),
+    testOn: (r) => (r.tkm > 0 ? (rowChainKg(r) * 1000) / r.tkm : null),
     format: (v) => `${v.toFixed(v < 100 ? 1 : 0)} g`,
   },
   {
@@ -640,7 +661,7 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   teamRebalance: { name: 'Suggested rebalance', definition: 'For the shift now on: each exception in the team queue, most urgent first, goes to whoever on the shift has the fewest open; then, while one person has 3 or more open than another, the least urgent of theirs moves to the one with fewest. Only a suggestion: nothing is assigned until a team lead presses Assign.' },
   emissionsDataQuality: { name: 'Emissions data quality', definition: 'For the shipments in an emissions report, the tonne-km of each leg grouped by the kind of factor its estimate used: a carrier-specific figure (primary data), a GLEC default entered by the team (secondary data), or the indicative placeholder with a simulated carrier index. Each kind is shown as its share of all tonne-km. Warehouse legs have no tonne-km and are left out. A count of records, not a rate: no range is shown.' },
   legTransit: { name: 'Leg transit time', definition: "For one carrier's legs delivered in the period: days from each leg's first step (the actual time, or the planned time when none was recorded) to its last actual step. Shown per lane as the median with the 10th to 90th percentile, the spread a carrier is asked about in a review. Legs still moving are left out." },
-  emissionsReport: { name: 'Client emissions report', definition: 'For one client, the shipments delivered in the period, on the structure of ISO 14083: each leg is tonne-km times a well-to-wheel intensity for its mode, plus a handling amount at each port, airport or warehouse. Shown by mode (transport and hub handling apart), by lane and by carrier, with the intensity in g CO2e per tonne-km over the whole chain. Estimates use the current matching carrier figure, then a team-entered GLEC default, then a placeholder mode factor with a simulated carrier index. The sensitivity range scales transport by an assumed spread relative to the mode factor (ocean 8 to 20 over 13, air 500 to 800 over 640, road 62 to 120 over 92). Handling is fixed.' },
+  emissionsReport: { name: 'Client emissions report', definition: 'For one client, the shipments delivered in the period, on the structure of ISO 14083: each leg is tonne-km times a well-to-wheel intensity for its mode, plus a handling amount at each port, airport or warehouse. Shown by mode, by lane and by carrier, estimated tonnes (an indicative factor, and all hub handling) apart from measured ones (a carrier figure or a team-entered GLEC default) and never added, with the intensity in g CO2e per tonne-km over the whole chain. Estimates use the current matching carrier figure, then a team-entered GLEC default, then a placeholder mode factor with a simulated carrier index. The sensitivity range scales transport by an assumed spread relative to the mode factor (ocean 8 to 20 over 13, air 500 to 800 over 640, road 62 to 120 over 92). Handling is fixed.' },
   emissionsTarget: { name: 'Emissions target and trend', definition: 'A target cuts a client\'s intensity (g CO2e per tonne-km) by a share of a baseline by a date. The baseline is the client\'s shipments delivered in the 90 days before the target was set (at least 5), worked out then and kept. The path runs in a straight line from the baseline at the end of that period to the goal on the target date. Each month\'s intensity is the month\'s delivered shipments, with its range; a month is on the path when its central estimate is at or under where the path stands at the month\'s end. The factor range moves the month and the baseline together, so it does not decide the comparison. Intensity also moves with the mix of modes and lanes, so one month above or below the path is not by itself a real change.' },
   modalShift: { name: 'What moving to another mode would save', definition: 'For each lane the client used in the period, the other modes running between the same two regions in the network (a country, except that Europe and North America each count as one). Legs before and after are assumed unchanged. A typical shipment is the client\'s median weight on the lane; its CO2e on each option uses the same factors as the report, for the carrier that ran most of the client\'s shipments (or the first carrier on the alternative). Moving a share of the client\'s monthly shipments (the period\'s count scaled to 30 days) saves that many times the difference, with the range from the low end of one option against the high end of the other. Transit time and contract cost are the network-change tool\'s figures from delivered legs in the last 180 days. Emissions are estimated and cost is measured; they are never added together, and cost is internal.' },
   decisionCheck: CHECK_DEFINITION,

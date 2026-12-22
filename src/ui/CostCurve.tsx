@@ -138,7 +138,7 @@ export function CostCurve({ prog, recorded, canChoose, now, onRecord }: { prog: 
         </div>
       </div>
       <p className="mt-3 max-w-[110ch] text-small text-muted">
-        The levers’ tonnes are worked out on the last 90 days as a yearly pace ({t(prog.paceTonnesPerYear)} a year; picks save {t(saved)} of it), and the pathway takes the same share off the estimated series. Assumes volume and lanes stay as they are and every picked lever starts now. Each lever is worked out on what the ones before it leave, so a part pick is approximate.
+        The levers’ tonnes are worked out on the last 90 days as a yearly pace{on.length && out ? `; the picks save ${t(saved)} a year, ${pc(out.share.mid)} of that pace` : ''}, and the pathway takes the same share off the estimated series. Assumes volume and lanes stay as they are and every picked lever starts now. Each lever is worked out on what the ones before it leave, so a part pick is approximate.
       </p>
     </div>
   );

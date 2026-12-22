@@ -2,7 +2,7 @@
 // the trend against it, and what moving part of a lane to another mode would save.
 import { ok, done } from './_ok';
 import { clientReport, projectEmissionTargets, checkTarget, draftTarget, pathAt, trend, targetStatus, modalShift, INTENSITY_RANGE, regionOf, MIN_BASELINE } from '../../src/kernel/carbonreport';
-import { emissions, shipmentCo2, INTENSITY } from '../../src/kernel/carbon';
+import { chainKg, emissions, shipmentCo2, INTENSITY } from '../../src/kernel/carbon';
 import { OTHER_DEFINITIONS } from '../../src/kernel/metrics';
 import { allows } from '../../src/kernel/roles';
 import type { KernelEvent, ShipmentState } from '../../src/kernel/types';
@@ -25,7 +25,7 @@ for (let i = 0; i < 8; i++) ships.push(oceanEu('NWA', now - (4 + i * 4) * D));
 const r = clientReport(ships, 'AUR', now - 30 * D, now);
 ok('the report counts only the client\'s delivered shipments in the period', r.shipments === 14, String(r.shipments));
 const same = emissions(ships, { from: now - 30 * D, to: now, client: 'AUR' });
-ok('the total matches the emissions screen for the same client and period', Math.abs(r.total.kg - same.kg) <= 2, `${r.total.kg} vs ${same.kg}`);
+ok('the total matches the emissions screen for the same client and period', Math.abs(r.total.kg - chainKg(same)) <= 2, `${r.total.kg} vs ${chainKg(same)}`);
 ok('the range holds the estimate', r.total.lo < r.total.kg && r.total.hi > r.total.kg);
 ok('intensity is per tonne-km with its range', r.intensity.lo < r.intensity.kg && r.intensity.kg < r.intensity.hi && Math.abs(r.intensity.kg - (r.total.kg * 1000) / r.tkm) < 0.2);
 const air = r.byMode.find((m) => m.mode === 'air')!;
@@ -36,7 +36,7 @@ ok('lanes are listed with their legs', r.byLane.some((l) => l.mode === 'air' && 
 ok('carriers carry an intensity', r.byCarrier.every((c) => c.intensity > 0) && r.byCarrier.some((c) => c.partyId === 'LH'));
 ok('air is the biggest source for this client', r.byMode[0].mode === 'air');
 ok('another client\'s shipments are left out', clientReport(ships, 'NWA', now - 30 * D, now).byMode.every((m) => m.mode !== 'air'));
-ok('the report total is the sum of shipment figures', Math.abs(r.total.kg - ships.filter((s) => s.plan.clientId === 'AUR' && s.actualDelivery! >= now - 30 * D).reduce((a, s) => a + shipmentCo2(s).kg, 0)) <= 2);
+ok('the report total is the sum of shipment figures', Math.abs(r.total.kg - ships.filter((s) => s.plan.clientId === 'AUR' && s.actualDelivery! >= now - 30 * D).reduce((a, s) => a + chainKg(shipmentCo2(s)), 0)) <= 2);
 
 // 2. targets
 const t = { baseFrom: now - 90 * D, baseTo: now, baseIntensity: 400, cutPct: 20, byDate: now + 365 * D };

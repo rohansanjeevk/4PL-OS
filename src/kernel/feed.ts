@@ -210,9 +210,10 @@ const COST_COLS: Column[] = [
 ];
 const EMISSION_COLS: Column[] = [
   T('shipment_id', 'A shipment delivered in the period.'),
-  T('co2e_kg', 'Estimated well-to-wheel emissions of the whole shipment (see the emissions definition).', 'number', 'kg CO2e'),
+  T('co2e_kg', 'Estimated well-to-wheel emissions of the shipment (see the emissions definition).', 'number', 'kg CO2e'),
+  T('measured_co2e_kg', 'Emissions on a carrier figure or an entered GLEC default; 0 where no leg has one. Never add it to co2e_kg.', 'number', 'kg CO2e'),
   T('tonne_km', 'Tonne-km moved, the base of emission intensity.', 'number', 'tonne-km'),
-  T('estimate', 'Always true: worked out from indicative factors, not measured or carrier-reported. Do not add to a measured figure.', 'boolean'),
+  T('estimate', 'Always true: co2e_kg is worked out from indicative factors, not measured or carrier-reported. Do not add it to a measured figure.', 'boolean'),
 ];
 const MEASURE_COLS: Column[] = [
   T('measure_id', 'The measure; its definition is in the definitions table.'),
@@ -412,7 +413,7 @@ export function buildFeed(book: Book, o: FeedOptions): Feed {
   add(
     'emissions',
     EMISSION_COLS,
-    rows.map((r) => ({ shipment_id: r.id, co2e_kg: num(r.co2Kg, 3), tonne_km: num(r.tkm, 3), estimate: true })),
+    rows.map((r) => ({ shipment_id: r.id, co2e_kg: num(r.co2Kg, 3), measured_co2e_kg: num(r.co2MeasuredKg ?? 0, 3), tonne_km: num(r.tkm, 3), estimate: true })),
   );
   const ms = measuresFor(scope);
   const months = [...new Set(rows.map(monthKey))].sort();

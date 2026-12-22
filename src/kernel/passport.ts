@@ -187,7 +187,7 @@ export async function passportOf(s: ShipmentState, custody: CustodyBundle['clien
     history: { status: r.history.status, sealedAt: r.history.sealedAt, linksSealed: r.history.covered, linksUnsealed: r.history.unsealed },
     holders: r.legs.map((l) => ({
       leg: l.sequence, mode: l.mode, holder: l.assignedCarrier, origin: l.origin, destination: l.destination, from: l.from, until: l.until,
-      steps: l.milestones, handovers: l.handovers, co2eKg: l.co2eKg, factorMethod: l.factorMethod,
+      steps: l.milestones, handovers: l.handovers, co2eKg: l.co2eKg, ...(l.co2eMeasuredKg ? { co2eMeasuredKg: l.co2eMeasuredKg } : {}), factorMethod: l.factorMethod,
     })),
     holdersNote: 'The holder is the carrier assigned to the leg. An assignment and a milestone do not prove physical transfer.',
     gaps: chainGaps(r.legs, s, r.asOf),

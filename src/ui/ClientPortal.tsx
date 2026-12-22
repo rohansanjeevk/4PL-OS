@@ -20,7 +20,7 @@ import { PortalForecastPanel, type OnPropose } from './PortalForecast';
 import { portalForecast } from '@/kernel/demand';
 import { portalCalibration, portalCsv, portalSheet, portalView, withRange, type PortalView } from '@/kernel/portal';
 import { ExportXlsx } from './xlsx';
-import { fmtKg } from '@/kernel/carbon';
+import { fmtKg, partsText } from '@/kernel/carbon';
 import { CLIENT, MODE_LABEL } from '@/kernel/ref';
 import { MEASURE } from '@/kernel/metrics';
 import type { TrackRow } from '@/kernel/client';
@@ -190,7 +190,7 @@ function Portal({ view, events, now, loadedAt, lanesError, tracking, custody, on
         <Stat label="In transit" value={view.open} sub={late ? `${late} expected a day or more after plan` : 'none expected a day or more late'} tone={late ? 'amber' : undefined} />
         <Stat label={`On time, last ${DAYS} days`} value={view.onTime.value == null ? '–' : MEASURE.onTime.format(view.onTime.value)} sub={view.onTime.value == null ? 'no deliveries yet' : `${withRange('onTime', view.onTime)}, ${view.delivered.value} delivered`} />
         <Stat label="Median delivery against plan" value={view.delay.value == null ? '–' : MEASURE.delay.format(view.delay.value)} sub={view.delay.value == null ? 'no deliveries yet' : withRange('delay', view.delay)} />
-        <Stat label={`Emissions, last ${DAYS} days (estimate)`} value={view.co2.value == null ? '–' : MEASURE.co2.format(view.co2.value)} sub="from distance, weight and standard factors, not measured" />
+        <Stat label={`Emissions, last ${DAYS} days (estimate)`} value={view.co2.value == null ? '–' : MEASURE.co2.format(view.co2.value)} sub={view.co2Measured.value == null ? 'from distance, weight and standard factors, not measured' : `from standard factors; a further ${MEASURE.co2Measured.format(view.co2Measured.value)} is on carrier figures, not added`} />
       </section>
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">
         <div className="flex flex-wrap gap-1" role="tablist">
@@ -269,7 +269,7 @@ function Shipments({ view, now, tracking, custody }: { view: PortalView; now: nu
                 <th className="pr-2 text-right font-normal">Against plan</th>
                 <th className="pr-2 font-normal">Latest step</th>
                 <th className="pr-2 font-normal">Next step</th>
-                <th className="pr-2 text-right font-normal">CO2e (estimate)</th>
+                <th className="pr-2 text-right font-normal">{shown.some((r) => r.co2MeasuredKg > 0) ? 'CO2e' : 'CO2e (estimate)'}</th>
                 <th className="font-normal">References</th>
               </tr>
             </thead>
@@ -300,7 +300,7 @@ function Shipments({ view, now, tracking, custody }: { view: PortalView; now: nu
                   <td className={cx('tnum pr-2 text-right', r.lateH >= 24 && 'font-semibold text-red')}>{signedH(r.lateH)}</td>
                   <td className="pr-2">{r.last ? `${r.last.what}, ${r.last.where}, ${abs(r.last.at)}` : <span className="text-muted">none yet</span>}</td>
                   <td className="pr-2">{r.next ? `${r.next.what}, ${r.next.where}, ${abs(r.next.at)}` : <span className="text-muted">{r.delivered ? 'delivered' : 'none planned'}</span>}</td>
-                  <td className="tnum pr-2 text-right">{fmtKg(r.co2Kg)}</td>
+                  <td className="tnum pr-2 text-right">{r.co2MeasuredKg > 0 ? partsText({ estimatedKg: r.co2Kg, measuredKg: r.co2MeasuredKg }) : fmtKg(r.co2Kg)}</td>
                   <td className="mono text-[11.5px] text-muted">
                     {Object.entries(r.refs)
                       .map(([key, v]) => `${key} ${v}`)

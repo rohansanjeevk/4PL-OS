@@ -13,6 +13,7 @@ import { cx } from './bits';
 import { TabRow, usePathTabs } from './paths';
 import { MasterData } from './Setup';
 import { signedH } from './format';
+import type { OdPick } from './OdMatrix';
 
 // Risk & resilience (#723), loaded with its tab. Local lazy, not screens.tsx: a screens.tsx entry would owe a
 // Network tour step in ui/apptours.ts, which #631 is editing; the tour step follows after #631 merges (#751).
@@ -211,6 +212,7 @@ function MapSvg({ box, active, exc, onPick, onHover, now }: { box: Box; active: 
 /** The lanes two ways: drawn on the map, or counted by where freight starts and ends. */
 function Lanes() {
   const [view, setView] = useState<'map' | 'od'>('map');
+  const [picked, setPicked] = useState<OdPick | null>(null);
   return (
     <div className="flex h-full flex-col">
       <div role="group" aria-label="Lanes view" className="flex gap-1 border-b border-line bg-panel px-5 py-1.5">
@@ -220,7 +222,7 @@ function Lanes() {
           </button>
         ))}
       </div>
-      <div className="min-h-0 flex-1">{view === 'map' ? <Loading key="map"><LaneMap /></Loading> : <Loading key="od"><OdMatrix /></Loading>}</div>
+      <div className="min-h-0 flex-1">{view === 'map' ? <Loading key="map"><LaneMap selection={picked} onClear={() => setPicked(null)} /></Loading> : <Loading key="od"><OdMatrix picked={picked} onPick={setPicked} onMap={() => setView('map')} /></Loading>}</div>
     </div>
   );
 }

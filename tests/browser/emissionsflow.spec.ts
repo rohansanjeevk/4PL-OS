@@ -79,3 +79,60 @@ test('origin to destination: the matrix adds up and opens a flow', async ({ app,
   await expect(page).toHaveURL(/#shipments/);
   expect(app.errors).toEqual([]);
 });
+
+test('one carrier figure: measured and estimated stand apart, and their sum is nowhere', async ({ app, page }) => {
+  test.setTimeout(180_000);
+  await loadDemo(app);
+  const main = page.locator('main');
+  await page.evaluate(() => (location.hash = 'analytics'));
+  await main.getByRole('button', { name: '90 days' }).click();
+  await main.getByRole('button', { name: 'Emissions', exact: true }).click();
+  const form = main.locator('details').filter({ hasText: 'Emission factors ·' });
+  await form.locator('summary').click();
+  await form.getByLabel('Figure from').selectOption('TCI');
+  for (const [name, value] of [['grams', '480'], ['source', 'Practice sheet row 1'], ['version', '1'], ['month', '2026-11']]) await form.locator(`input[name=${name}]`).fill(value);
+  await form.locator('form button').last().click();
+  const title = main.getByRole('heading', { level: 1 });
+  await expect(title).toContainText(/About [\d.]+ t estimated and [\d.]+ t measured CO2e/);
+  const sum = async (text: string) => {
+    const [, e, m] = /([\d.]+) t estimated and ([\d.]+) t measured/.exec(text)!;
+    return [-0.1, 0, 0.1].map((d) => (Number(e) + Number(m) + d).toFixed(1));
+  };
+  const sums = await sum(await title.innerText());
+  // the BRSR line is the exception: its form asks for one total, and it gives the parts beside it
+  const text = (await main.innerText()).replace(await main.getByTestId('brsr-summary').innerText(), '');
+  for (const x of sums) expect(text, `the sum ${x} t`).not.toMatch(new RegExp(`(^|[^\\d.])${x.replace(/[^\d]/g, '\\$&')} t`));
+  await main.getByLabel('Financial year').selectOption({ index: 0 }); // the year running now holds the practice deliveries
+  await expect(main.getByTestId('brsr-summary')).toContainText(/t estimated, [\d.]+ t measured/);
+  await expect(main.getByTestId('emissions-flow').getByRole('button', { name: /^Measured/ })).toBeVisible();
+  expect(app.errors).toEqual([]);
+});
+
+test('a matrix cell selects its lanes on the lanes map', async ({ app, page }) => {
+  test.setTimeout(180_000);
+  await loadDemo(app);
+  await app.open('network');
+  await page.getByRole('button', { name: 'Lanes map', exact: true }).click();
+  await page.getByRole('button', { name: 'Origin to destination' }).click();
+  const od = page.getByTestId('od-matrix');
+  const cell = od.getByRole('table').getByRole('button', { name: /^India to Germany/ });
+  await cell.click();
+  await od.getByRole('button', { name: 'Show on the map' }).click();
+  const map = page.getByTestId('lane-map');
+  await expect(map).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+  const keys = (await map.getAttribute('data-selected'))!.split(',').filter(Boolean);
+  expect(keys.length).toBeGreaterThan(0);
+  expect(keys.some((k) => k.endsWith('|ocean') || k.endsWith('|air'))).toBe(true);
+  const chosen = page.getByTestId('lanemap-selection');
+  await expect(chosen).toContainText('India to Germany');
+  const lanes = page.getByRole('table', { name: 'Lanes' }).locator('tbody tr');
+  await expect(lanes).toHaveCount(keys.length);
+  // the pick is still there on the way back, and "Show every lane" lets it go
+  await page.getByRole('button', { name: 'Origin to destination' }).click();
+  await expect(cell).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'On the map', exact: true }).click();
+  await chosen.getByRole('button', { name: 'Show every lane' }).click();
+  await expect(chosen).toHaveCount(0);
+  await expect.poll(() => lanes.count()).toBeGreaterThan(keys.length);
+  expect(app.errors).toEqual([]);
+});
