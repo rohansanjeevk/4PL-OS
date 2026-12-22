@@ -7,13 +7,10 @@
 import { canon, sha256 } from './chain';
 import type { CustodyBundle } from './custody';
 import { H } from './ids';
-import { passportCode } from './passportlink';
+import { passportCode, PRACTICE_BATTERIES } from './passportlink';
 import type { ShipmentState } from './types';
 
 export const PASSPORT_LABEL = 'Preparation file, not a registered passport';
-/** Practice items that are batteries. A product class is never inferred from a SKU, so a live item is never one. */
-export const PRACTICE_BATTERIES: Record<string, string> = { 'VEL-BAT-EV60': 'Practice electric vehicle battery packs' };
-
 export const PASSPORT_READ_ON = '2026-12-22';
 export const PASSPORT_SOURCES = [
   { title: 'Regulation (EU) 2023/1542, Articles 77 and 78 and Annexes VI and XIII, consolidated text of 13 August 2026', url: 'https://eur-lex.europa.eu/eli/reg/2023/1542/2026-08-13/eng', readOn: PASSPORT_READ_ON },

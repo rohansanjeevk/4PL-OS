@@ -2,7 +2,7 @@
 // with a hole in its custody chain. Every event is simulated, dated before the lesson begins, and sandbox only.
 import { SITUATIONS, type LessonStep, type Situation, type SituationInput, type Track } from '../academy';
 import { evtId, H } from '../ids';
-import { PRACTICE_BATTERIES } from '../passport';
+import { PRACTICE_BATTERIES } from '../passportlink';
 import { readingsId, type ReadingColumns } from '../sensors';
 import type { KernelEvent } from '../types';
 import { practiceShip } from './opscases';

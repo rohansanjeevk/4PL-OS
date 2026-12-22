@@ -86,8 +86,8 @@ export function riskRun(t: RiskTable, fit: RiskFit, c: RiskCheck): WatchRun {
   return { way: model ? 'the trained model' : 'the delay already showing', model, worth: s.n > 0 && s.late / s.n > c.testedLate / c.tested, score: { value: s.n ? s.late / s.n : 0, n: s.n }, seen: { ids: flagged.slice(0, MAX_IDS).map((f) => f.id) }, flagged };
 }
 export function volumeRun(s: VolumeSeries, c: VolumeCheck): WatchRun {
-  const weeks = c.best.ahead.map((w, i) => ({ from: s.thisWeek + (i + 1) * WEEK, mid: w.mid, lo: w.lo, hi: w.hi }));
-  return { way: METHOD_TEXT[c.best.method].plain, model: c.best.method === 'ets', worth: true, score: { value: c.best.miss.value!, n: c.made }, seen: { weeks }, flagged: [] };
+  const weeks = c.used.ahead.map((w, i) => ({ from: s.thisWeek + (i + 1) * WEEK, mid: w.mid, lo: w.lo, hi: w.hi }));
+  return { way: METHOD_TEXT[c.used.method].plain, model: c.used.method === 'ets', worth: true, score: { value: c.used.miss.value!, n: c.made }, seen: { weeks }, flagged: [] };
 }
 export function invoiceRun(list: Standout[], c: InvoiceCheck): WatchRun {
   const s = c[c.used];

@@ -81,7 +81,7 @@ export function FuturesFan({ res, snap, onOpen }: { res: TwinResult; snap: TwinS
   if (!choices.length) return null;
   const ch = ref && leverFan ? fanChange(ref, leverFan) : null;
   return (
-    <section className="border-t border-line bg-bg p-4" aria-label="Futures fan">
+    <section className="border-t border-line bg-bg px-5 py-4" aria-label="Futures fan">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h3 className="text-[13px] font-semibold">Futures fan: one shipment’s {res.n} simulated futures</h3>
         <span className="rounded-[3px] bg-amber/15 px-1.5 text-[11px] text-amber">Simulated</span>

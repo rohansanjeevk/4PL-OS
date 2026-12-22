@@ -1,10 +1,13 @@
 // The reference a passport preparation file's QR code carries (#1037). It is ours, not a registered identifier.
-// Kept apart from passport.ts so the shell and the search box can read a link without loading the field list.
+// Kept apart from passport.ts so the shell and the search box can read a link and the lesson can name its item, without loading the field list.
 export interface PassportRef {
   shipmentId: string;
   /** order line, counted from 1 */
   line: number;
 }
+/** Practice items that are batteries. A product class is never inferred from a SKU, so a live item is never one. */
+export const PRACTICE_BATTERIES: Record<string, string> = { 'VEL-BAT-EV60': 'Practice electric vehicle battery packs' };
+
 const ID = '[A-Za-z0-9_-]{1,80}';
 const CODE = new RegExp(`(?:^|#)(?:4PLDPP/|passport=)(${ID})[/.](\\d{1,4})$`);
 

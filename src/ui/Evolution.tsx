@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useEvolution, type ViewSpec } from '@/kernel/evolution';
-import { lift, BASE_MARGIN, MAX_FINAL_CHECKS, type ModuleDef, type ModuleKind, provenReal, type ModuleState } from '@/kernel/evolve';
-import { Btn, cx, PageHead } from './bits';
+import { lift, BASE_MARGIN, MAX_FINAL_CHECKS, type ModuleDef, type ModuleKind, gated, type GatedKind, provenReal, type ModuleState } from '@/kernel/evolve';
+import { Btn, cx, Intro, PageHead } from './bits';
 import { EvoImpact } from './EvoImpact';
 import { EvoShadow, LiveChecks } from './EvoShadow';
 import { EvoOverview } from './EvoOverview';
@@ -12,7 +12,7 @@ import { awaiting, needReal } from '@/kernel/evooverview';
 import { waiting } from '@/kernel/evoshadow';
 import { rel } from './format';
 
-const KIND_LABEL: Record<ModuleKind, string> = { eta: 'ETA predictor', rule: 'Early-warning rule', mapper: 'File importer', view: 'Analytics view' };
+const KIND_LABEL: Record<ModuleKind, string> = { eta: 'ETA predictor', rule: 'Early-warning rule', customs: 'Customs clearance predictor', mapper: 'File importer', view: 'Analytics view' };
 const STATUS_TONE: Record<ModuleState['status'], string> = {
   active: 'bg-okbg text-ok',
   proposed: 'bg-aibg text-ai',
@@ -75,15 +75,19 @@ function Versions({ sel, setSel, jump }: { sel: string | null; setSel: (id: stri
   const busy = !!ev.job && !ev.job.label.endsWith('done');
   return (
     <>
+      <PageHead title="Versions" sub="Every version of the code the OS has written, how it scored and whether it is live." />
       {/* controls */}
       <div className="grid gap-px border-b border-line bg-line lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
-        <section className="space-y-3 bg-bg p-4">
+        <section className="space-y-3 bg-bg px-5 py-4">
           <div className="flex flex-wrap items-center gap-2">
             <Btn kind="ai" disabled={busy || !k.canWrite} onClick={() => ev.improve('eta')}>
               Rewrite the ETA predictor
             </Btn>
             <Btn kind="ai" disabled={busy || !k.canWrite} onClick={() => ev.improve('rule')}>
               Rewrite the early-warning rule
+            </Btn>
+            <Btn kind="ai" disabled={busy || !k.canWrite} onClick={() => ev.improve('customs')}>
+              Rewrite customs clearance
             </Btn>
             <Btn kind="line" disabled={busy || !k.canWrite} onClick={() => ev.evolveStrategy(false)} title="Claude rewrites the instructions it uses to improve the code">
               Rewrite the strategy
@@ -105,6 +109,9 @@ function Versions({ sel, setSel, jump }: { sel: string | null; setSel: (id: stri
             <Btn kind="line" disabled={busy || !k.canWrite} onClick={() => ev.improve('rule', false, 'search')}>
               Tune the early-warning rule
             </Btn>
+            <Btn kind="line" disabled={busy || !k.canWrite} onClick={() => ev.improve('customs', false, 'search')}>
+              Tune customs clearance
+            </Btn>
             <span className="min-w-0 text-[12px] text-muted">Built-in search, no Claude usage. Same checks. Does best with about a year of deliveries.</span>
           </div>
           <label className="flex items-start gap-2.5 rounded-[5px] border border-line bg-panel p-3">
@@ -112,7 +119,7 @@ function Versions({ sel, setSel, jump }: { sel: string | null; setSel: (id: stri
             <span>
               <span className="font-medium">Autonomous evolution</span>
               <span className="block text-[12.5px] text-muted">
-                While this tab is open, the OS rewrites its ETA predictor and early-warning rule in turn, has its competing versions fight it out on the held-out data, ships a winner only if it is better with 95% confidence, watches it on live deliveries, rolls it back if it underperforms, and rewrites its own strategy every 8 attempts. Each round uses your Claude usage; if Claude cannot be reached, the built-in search takes the turn.
+                While this tab is open, the OS rewrites its ETA predictor, early-warning rule and customs clearance predictor in turn, has its competing versions fight it out on the held-out data, ships a winner only if it is better with 95% confidence, watches it on live deliveries, rolls it back if it underperforms, and rewrites its own strategy every 8 attempts. Each round uses your Claude usage; if Claude cannot be reached, the built-in search takes the turn.
               </span>
               {ev.autonomous && (
                 <span className="mt-1 flex items-center gap-2 text-[12px]">
@@ -168,7 +175,7 @@ function Versions({ sel, setSel, jump }: { sel: string | null; setSel: (id: stri
       <div className="grid gap-px bg-line xl:grid-cols-[minmax(0,1fr)_minmax(0,560px)]">
         <section className="bg-bg">
           <div className="flex flex-wrap items-center gap-1 border-b border-line px-3 py-2">
-            {(['', 'eta', 'rule', 'mapper', 'view'] as const).map((x) => (
+            {(['', 'eta', 'rule', 'customs', 'mapper', 'view'] as const).map((x) => (
               <button key={x} onClick={() => setKindF(x)} className={cx('h-6 rounded-[4px] px-2 text-[12px]', kindF === x ? 'bg-ink text-bg' : 'hover:bg-hover')}>
                 {x ? KIND_LABEL[x] : 'All modules'}
               </button>
@@ -194,7 +201,7 @@ function Versions({ sel, setSel, jump }: { sel: string | null; setSel: (id: stri
                     </div>
                   </td>
                   <td className="py-1.5 pr-2 text-muted">{m.author === 'claude' ? 'Claude' : m.author === 'search' ? 'Built-in search' : m.author === 'system' ? 'Shipped' : 'Human'}</td>
-                  <td className="tnum py-1.5 pr-2">{m.metrics && !(m.outdated && m.status === 'active') ? m.metrics.score : m.status === 'active' && (m.kind === 'eta' || m.kind === 'rule') ? ev.incumbent[m.kind]?.metrics.score ?? '…' : '—'}</td>
+                  <td className="tnum py-1.5 pr-2">{m.metrics && !(m.outdated && m.status === 'active') ? m.metrics.score : m.status === 'active' && gated(m.kind) ? ev.incumbent[m.kind]?.metrics.score ?? '…' : '—'}</td>
                   <td className={cx('tnum py-1.5 pr-2', m.metrics && m.baseline && !m.outdated ? (lift(m.metrics, m.baseline) >= 0 ? 'text-ok' : 'text-red') : 'text-muted')}>{m.metrics && m.baseline && !m.outdated ? pct(lift(m.metrics, m.baseline)) : '—'}</td>
                   <td className="py-1.5 pr-3">
                     <span className={cx('rounded-[3px] px-1.5 py-0.5 text-[11px] font-medium', STATUS_TONE[m.status])}>{STATUS_LABEL[m.status]}</span>
@@ -229,10 +236,11 @@ function TrainingData() {
   ];
   const sizeKey = `${cfg.days}:${cfg.perDay}`;
   return (
+    <>
+    <PageHead title="Test data" sub="What new versions are tested on: a simulated world, or your own delivered shipments." />
     <div className="grid gap-px border-b border-line bg-line lg:grid-cols-[minmax(0,1fr)_minmax(0,520px)]">
-      <section className="space-y-3 bg-bg p-4">
+      <section className="space-y-3 bg-bg px-5 py-4">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-[13px] font-semibold">Training data</h3>
           <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Training data source">
             {(
               [
@@ -253,9 +261,12 @@ function TrainingData() {
         </div>
         {ev.source === 'world' && (
           <>
-            <p className="text-[12.5px] text-muted">
-              A whole year (or two) of operations, simulated in your browser under the same hidden physics as the live simulator: port congestion that builds and clears, monsoon, Diwali and Chinese New Year, peak season, strikes, storms and customs outages, carriers that differ in reliability and in how honestly they report ETAs, and one carrier that quietly gets worse. It stays in memory and never touches the shared database, so it can be as big as you like.
-            </p>
+            <Intro
+              className="text-muted"
+              more="It follows the same hidden physics as the live simulator: port congestion that builds and clears, monsoon, Diwali and Chinese New Year, peak season, strikes, storms and customs outages, carriers that differ in reliability and in how honestly they report ETAs, and one carrier that quietly gets worse."
+            >
+              A whole year (or two) of operations, simulated in your browser. It stays in memory and never touches the shared database.
+            </Intro>
             <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
               <select className={sel} value={sizeKey} onChange={(e) => { const [d, p] = e.target.value.split(':').map(Number); setCfg({ ...cfg, days: d, perDay: p }); }} aria-label="World size">
                 {sizes.map(([d, p, l]) => (
@@ -348,6 +359,7 @@ function TrainingData() {
         )}
       </section>
     </div>
+    </>
   );
 }
 
@@ -355,7 +367,7 @@ function TrainingData() {
 function FinalPanel({ m }: { m: ModuleState }) {
   const k = useKernel();
   const ev = useEvolution();
-  const kind = m.kind as 'eta' | 'rule';
+  const kind = m.kind as GatedKind;
   const open = ev.finalSet(kind);
   const f = m.final;
   const set = f ? k.evo.finalSets.get(f.key) : open;
@@ -400,7 +412,7 @@ function ModuleDetail({ m }: { m: ModuleState }) {
   const ev = useEvolution();
   const finalOk = !!(m.final?.passed && !k.evo.finalSets.get(m.final.key)?.retired);
   // Live runs only what also passed on the team's own deliveries (#908); the kernel holds this, the screen explains it
-  const inLive = k.workspace === 'live' && (m.kind === 'eta' || m.kind === 'rule');
+  const inLive = k.workspace === 'live' && gated(m.kind);
   const realOk = !inLive || provenReal(m, k.evo.finalSets);
   const [testing, setTesting] = useState(false);
   const [tested, setTested] = useState(''); // the version last tested here: its error is shown beside the button
@@ -413,7 +425,7 @@ function ModuleDetail({ m }: { m: ModuleState }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [m.id]);
   const canGate = k.canWrite;
-  const watchN = m.promotedAt && ev.liveBench ? ev.liveBench.eta.filter((i) => i.deliveredAt > m.promotedAt!).length : 0;
+  const watchN = m.promotedAt && ev.liveBench ? ev.liveBench[m.kind === 'customs' ? 'customs' : 'eta'].filter((i) => i.deliveredAt > m.promotedAt!).length : 0;
   return (
     <div className="space-y-3 p-4">
       <div>
@@ -473,10 +485,10 @@ function ModuleDetail({ m }: { m: ModuleState }) {
           )}
         </div>
       )}
-      {(m.kind === 'eta' || m.kind === 'rule') && (m.author === 'claude' || m.author === 'search') && <FinalPanel m={m} />}
-      {(m.kind === 'eta' || m.kind === 'rule') && m.status === 'proposed' && <EvoImpact m={m} />}
+      {gated(m.kind) && (m.author === 'claude' || m.author === 'search') && <FinalPanel m={m} />}
+      {gated(m.kind) && m.status === 'proposed' && <EvoImpact m={m} />}
       {waiting(m) && <EvoShadow m={m} />}
-      {m.status === 'active' && m.promotedAt && (m.kind === 'eta' || m.kind === 'rule') && m.author !== 'system' && (
+      {m.status === 'active' && m.promotedAt && gated(m.kind) && m.author !== 'system' && (
         <div className="rounded-[5px] border border-line bg-panel px-3 py-2 text-[12.5px]">
           {m.watch ? (
             <>
@@ -485,7 +497,7 @@ function ModuleDetail({ m }: { m: ModuleState }) {
             </>
           ) : (
             <>
-              Promoted {m.promotedAuto ? 'autonomously' : 'by a person'} {rel(m.promotedAt, Date.now())}. Watching: {watchN} of 6 deliveries since promotion needed for the live check.
+              Promoted {m.promotedAuto ? 'autonomously' : 'by a person'} {rel(m.promotedAt, Date.now())}. Watching: {watchN} of 6 {m.kind === 'customs' ? 'clearances' : 'deliveries'} since promotion needed for the live check.
             </>
           )}
         </div>
@@ -507,7 +519,7 @@ function ModuleDetail({ m }: { m: ModuleState }) {
       )}
       {tested === m.id && !testing && ev.error && <p className="text-body text-red" role="status">{ev.error}</p>}
       <div className="flex flex-wrap items-center gap-2">
-        {m.status === 'proposed' && (m.kind === 'eta' || m.kind === 'rule') && (
+        {m.status === 'proposed' && gated(m.kind) && (
           <>
             <Btn kind="solid" disabled={!canGate || !m.passed || !finalOk || !realOk || !k.can('MODULE_PROMOTED')} onClick={() => ev.promote(m)} title={!realOk ? 'It must also pass on your real deliveries before it can run in Live' : finalOk ? 'Ship this version live' : 'Only versions that pass held-out data and then the untouched final set can go live'}>
               Approve and ship live
@@ -564,11 +576,11 @@ function StrategyPanel() {
   const all = [...evo.strategies.values()].sort((a, b) => b.version - a.version);
   const busy = !!ev.job && !ev.job.label.endsWith('done');
   return (
-    <div className="space-y-3 p-4">
+    <>
+    <PageHead title={`Improvement strategy v${evo.strategy.version}`} sub="The instructions the OS follows when it rewrites its code. It rewrites these itself from the results of its attempts, and reverts a strategy that does worse than the one before it." />
+    <div className="space-y-3 px-5 py-4">
       <div>
-        <h3 className="text-[13px] font-semibold">Improvement strategy v{evo.strategy.version}</h3>
-        <p className="text-[12px] text-muted">The instructions the OS follows when it rewrites its code. It rewrites these itself from the results of its attempts, and reverts a strategy that does worse than the one before it.</p>
-        <pre className="mt-2 whitespace-pre-wrap rounded-[5px] border border-line bg-panel p-3 text-[12.5px] leading-[1.55]">{evo.strategy.text}</pre>
+        <pre className="whitespace-pre-wrap rounded-[5px] border border-line bg-panel p-3 text-[12.5px] leading-[1.55]">{evo.strategy.text}</pre>
       </div>
       {all.length > 1 && (
         <div>
@@ -610,12 +622,13 @@ function StrategyPanel() {
         </div>
       )}
     </div>
+    </>
   );
 }
 
 function Frozen() {
   return (
-    <div className="border-t border-line bg-panel px-4 py-3 text-[12.5px] text-muted">
+    <div className="border-t border-line bg-panel px-5 py-3 text-[12.5px] text-muted">
       <span className="font-medium text-ink">Frozen on purpose. </span>
       The OS cannot rewrite the test bench that scores its code, the sandbox its code runs in, the event log, or the approval gates. Self-written code never touches the database, the network, Gmail or money. It only reads a snapshot of shipment facts and returns a number, a warning, a parsed row or a chart.
     </div>

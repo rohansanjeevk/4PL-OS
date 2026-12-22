@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { useKernel } from '@/kernel/kernel';
 import { custodyOf } from '@/kernel/custody';
 import { BATTERY_LESSON } from '@/kernel/lessons/passport';
-import { askPassport, askedPassport, onPassportAsked, passportUrl } from '@/kernel/passportlink';
-import { askedFor, CATEGORY_LABEL, HOLDER_LABEL, NEED_LABEL, passportOf, PRACTICE_BATTERIES, type BatteryCategory, type PassportFile } from '@/kernel/passport';
+import { askPassport, askedPassport, onPassportAsked, passportUrl, PRACTICE_BATTERIES } from '@/kernel/passportlink';
+import { askedFor, CATEGORY_LABEL, HOLDER_LABEL, NEED_LABEL, passportOf, type BatteryCategory, type PassportFile } from '@/kernel/passport';
 import { LOC, MODE_LABEL, PARTY } from '@/kernel/ref';
 import type { PlanLine } from '@/kernel/stock';
 import type { ShipmentState } from '@/kernel/types';
