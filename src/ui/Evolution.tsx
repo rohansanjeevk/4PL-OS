@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useEvolution, type ViewSpec } from '@/kernel/evolution';
-import { lift, BASE_MARGIN, MAX_FINAL_CHECKS, type ModuleDef, type ModuleKind, type ModuleState } from '@/kernel/evolve';
+import { lift, BASE_MARGIN, MAX_FINAL_CHECKS, type ModuleDef, type ModuleKind, provenReal, type ModuleState } from '@/kernel/evolve';
 import { Btn, cx } from './bits';
 import { EvoImpact } from './EvoImpact';
 import { EvoShadow, LiveChecks } from './EvoShadow';
 import { EvoOverview } from './EvoOverview';
 import { EvoWeak } from './EvoWeak';
 import { TabNav, usePathTabs } from './paths';
-import { awaiting } from '@/kernel/evooverview';
+import { awaiting, needReal } from '@/kernel/evooverview';
 import { waiting } from '@/kernel/evoshadow';
 import { rel } from './format';
 
@@ -48,7 +48,7 @@ export function Evolution() {
       <TabNav app="evolution" name="Evolution views" front={split.front} more={split.more} open={tab} label={label} onTab={(t) => (setJump(false), setTab(t))} />
       <div className="scroll-y min-h-0 min-w-0 flex-1">
         {tab === 'overview' && <EvoOverview onReview={review} onData={() => setTab('data')} />}
-        {tab === 'versions' && <Versions sel={sel ?? awaiting(k.evo)[0]?.id ?? null} setSel={setSel} jump={jump} />}
+        {tab === 'versions' && <Versions sel={sel ?? awaiting(k.evo)[0]?.id ?? needReal(k.evo)[0]?.id ?? null} setSel={setSel} jump={jump} />}
         {tab === 'data' && <TrainingData />}
         {tab === 'strategy' && (
           <>
@@ -399,6 +399,11 @@ function ModuleDetail({ m }: { m: ModuleState }) {
   const k = useKernel();
   const ev = useEvolution();
   const finalOk = !!(m.final?.passed && !k.evo.finalSets.get(m.final.key)?.retired);
+  // Live runs only what also passed on the team's own deliveries (#908); the kernel holds this, the screen explains it
+  const inLive = k.workspace === 'live' && (m.kind === 'eta' || m.kind === 'rule');
+  const realOk = !inLive || provenReal(m, k.evo.finalSets);
+  const [testing, setTesting] = useState(false);
+  const [tested, setTested] = useState(''); // the version last tested here: its error is shown beside the button
   const [reason, setReason] = useState('');
   const parent = m.parentId ? k.evo.modules.get(m.parentId) : undefined;
   const [viewSpec, setViewSpec] = useState<ViewSpec | null>(null);
@@ -475,7 +480,7 @@ function ModuleDetail({ m }: { m: ModuleState }) {
         <div className="rounded-[5px] border border-line bg-panel px-3 py-2 text-[12.5px]">
           {m.watch ? (
             <>
-              First live check: {pct(m.watch.realizedLift)} vs its parent on {m.watch.n} new deliveries (backtest promised {pct(m.expectedLift ?? 0)}). Verdict: {m.watch.verdict === 'held' ? 'kept' : 'rolled back'}.
+              First live check: {pct(m.watch.realizedLift)} vs the version before it on {m.watch.n} new deliveries (backtest promised {pct(m.expectedLift ?? 0)}). Verdict: {m.watch.verdict === 'held' ? 'kept' : 'rolled back'}.
               <LiveChecks m={m} />
             </>
           ) : (
@@ -491,13 +496,36 @@ function ModuleDetail({ m }: { m: ModuleState }) {
         </div>
       )}
 
+      {inLive && m.status === 'proposed' && (
+        <p className={cx('text-body', realOk ? 'text-ok' : 'text-muted')} data-testid="real-proof">
+          {realOk
+            ? 'Passed the held-out test and the final check on your real deliveries, so it can run in Live.'
+            : m.real?.final?.passed === false || m.real?.held?.passed === false
+              ? 'Did not pass on your real deliveries, so it cannot run in Live.'
+              : 'Not yet proven on your real deliveries. Passing on simulated or practice deliveries is not enough to run in Live, and Live keeps the version it has.'}
+        </p>
+      )}
+      {tested === m.id && !testing && ev.error && <p className="text-body text-red" role="status">{ev.error}</p>}
       <div className="flex flex-wrap items-center gap-2">
         {m.status === 'proposed' && (m.kind === 'eta' || m.kind === 'rule') && (
           <>
-            <Btn kind="solid" disabled={!canGate || !m.passed || !finalOk || !k.can('MODULE_PROMOTED')} onClick={() => ev.promote(m)} title={finalOk ? 'Ship this version live' : 'Only versions that pass held-out data and then the untouched final set can go live'}>
+            <Btn kind="solid" disabled={!canGate || !m.passed || !finalOk || !realOk || !k.can('MODULE_PROMOTED')} onClick={() => ev.promote(m)} title={!realOk ? 'It must also pass on your real deliveries before it can run in Live' : finalOk ? 'Ship this version live' : 'Only versions that pass held-out data and then the untouched final set can go live'}>
               Approve and ship live
             </Btn>
-            {m.passed && !m.final && (
+            {inLive && !realOk && m.final?.passed !== false && (
+              <Btn
+                kind="line"
+                disabled={!canGate || testing}
+                onClick={() => {
+                  setTesting(true);
+                  setTested(m.id);
+                  void ev.testReal(m).finally(() => setTesting(false));
+                }}
+              >
+                {testing ? 'Testing…' : 'Test on real deliveries'}
+              </Btn>
+            )}
+            {m.passed && !m.final && !(inLive && !realOk) && (
               <Btn kind="line" disabled={!canGate} onClick={() => ev.checkFinal(m)}>
                 Check on the final set
               </Btn>
@@ -574,8 +602,8 @@ function StrategyPanel() {
           <div className="mb-1 text-[11.5px] text-muted">Live checks (backtest promise vs what happened)</div>
           <ul className="space-y-1 text-[12.5px]">
             {evo.watches.map((w) => (
-              <li key={w.moduleId}>
-                {evo.modules.get(w.moduleId)?.title}: promised {pct(w.expectedLift)}, delivered {pct(w.realizedLift)} on {w.n} deliveries · {w.verdict === 'held' ? 'kept' : 'rolled back'}
+              <li key={`${w.moduleId}:${w.at}`}>
+                {evo.modules.get(w.moduleId)?.title}: promised {pct(w.expectedLift)}, delivered {pct(w.realizedLift)} on {w.n} {w.live ? 'deliveries' : 'practice deliveries'} · {w.verdict === 'held' ? 'kept' : 'rolled back'}
               </li>
             ))}
           </ul>

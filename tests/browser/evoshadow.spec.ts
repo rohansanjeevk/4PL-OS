@@ -2,9 +2,12 @@
 // used, the record survives a reload, and once live its check stays open. Claude is a stand-in with one fixed candidate.
 import { test, expect, loadDemo } from './fixtures';
 
+const NOW = new Date('2026-12-22T09:00:00Z');
+
 test('a waiting version runs in shadow, unused, and its live check stays open', async ({ app }) => {
   test.setTimeout(180_000);
   const { page } = app;
+  await page.clock.install({ time: NOW }); // the simulated year depends on the date, and so does whether the stand-in passes
   await page.addInitScript(() => {
     const code = 'function predictDelayH(f) {\n  return f.carriedDelayH + 0.3 * f.route.reduce((a, r) => a + (r.net7dH || 0), 0);\n}';
     (window as any).claude = {
