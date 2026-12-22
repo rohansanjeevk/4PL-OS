@@ -26,6 +26,24 @@ Analytics → Cost to serve now costs each order profile (mode, size band, servi
 
 A shipment can get a cargo insurance quote from a partner, priced on the goods, the mode and the lane's measured record: the share of delivered shipments on the lane with a damage or shortage claim, taken at the top of its range and stated with the price. The shipper accepts on the partner's page, and the policy number, cover and premium are kept on the shipment. A damage or shortage claim from the claims desk is sent to the insurer with the evidence the log holds. Commission is recorded from the partner's statement only and is internal. Selling insurance needs an IRDAI-licensed partner and the owner's go-ahead, so only a simulated partner exists, in the sandbox. The live workspace says there is no partner and refuses every insurance step.
 
+## Master data governance (#727)
+
+Network → Master data → Governance: an owner per master domain (places, parties, items, rates, contracts),
+validation rules and a quality score per domain and per client with the failing rules named and the records
+that fail them; an empty domain shows no score, never a fake 100. Likely duplicates are detected (same code
+or tax id is certain; a name-only match is a candidate a person confirms) and merged through a proposed →
+approved workflow as events, with separation of duties: the proposer cannot decide their own proposal.
+An approved merge records a canonical id: the duplicate leaves the offered lists, its id still resolves to
+the survivor, historical shipments, invoices and scorecards keep the id they were written with and count
+under the canonical record in data quality, metrics, analytics and carrier scorecards. Direct master-data
+writes stay admin-only and are listed on the Governance tab for review, so the queue is not bypassed
+silently. Academy: two Admin-track lessons (merge a duplicate, read a quality score). Processes hub (#728):
+the master-data card (stages, framework, live health, Academy link) renders on Analytics → Process map
+until the hub screen lands; the tour step is a linked follow-up while #685/#631 touch tours. New events
+`MASTER_OWNER_SET`, `MASTER_CHANGE_PROPOSED`, `MASTER_CHANGE_DECIDED` (family `reference` via
+`MASTER_DATA_EVENT_FAMILY`); owner and decision are admin-only in the page, database enforcement is a
+follow-up migration for the code session. No migration in this slice.
+
 ## Landed cost comparison before an order (#499)
 
 - Orders → Compare landed cost: two to five options for one item (supplier, lane from the lane book, incoterm, price
@@ -40,9 +58,45 @@ A shipment can get a cargo insurance quote from a partner, priced on the goods, 
   the sandbox. Definition `landedCompare` in `metrics.ts`. Tests: `landedcomparetest` (totals checked against
   `landed.ts`), `landedcompare.spec.ts`.
 
+## Contract lifecycle management (#722)
+
+Analytics → Contracts: one register across client, carrier and warehouse contracts — parties, terms, rates,
+SLAs, indexation, renewal and notice dates, versions and change history. Client contracts (#126) and carrier
+rate cards reach the register by themselves; warehouse agreements and indexation are recorded once
+(`CONTRACT_RECORD_SET`, admins) and fold over them. A renewal calendar counts notice deadlines with the same
+arithmetic as client contracts (`renewalOf`, one definition), obligations on both sides are tracked as events
+(`CONTRACT_OBLIGATION_SET`) and flag themselves overdue, and missed value is flagged automatically: volume
+tiers not applied and fuel/FX indexation billed above the clause come from the recovery detectors
+(`findings.ts`), read as-is and de-duplicated by finding and invoice line so the same rupee never counts
+twice; expired rates still billed and annual indexation not passed into client rates are flagged with their
+evidence and no invented figure. Missed value feeds recovery findings (#567); a flag is not a claim and
+nothing is raised from here. Sandbox: a practice contract shows its renewal date, an obligation overdue and
+a missed-indexation flag. Academy: two Admin-track lessons. Processes hub (#728): the contract-lifecycle
+card renders on Analytics → Process map until the hub screen lands; the tour step is a linked follow-up
+while #685/#631 touch tours. New events family `terms` via `CONTRACT_LIFE_EVENT_FAMILY`;
+`CONTRACT_RECORD_SET` is admin-only in the page, database enforcement is a follow-up migration for the
+code session. No migration in this slice.
+
 ## Customs filing through a licensed broker (#560)
 
 A shipment's Documents tab now prepares the customs declaration from its own documents: importer, HS codes, declared value, origin and invoice number, filed on ICEGATE for India, ACE for the US or ICS2 for the EU. Nothing is filled in that the documents do not say. A person approves the declaration before it goes to the broker. The broker's acknowledgement and statuses (filed, queried, cleared, held) are recorded on the shipment, and clearance waits in intake to be posted as a milestone. In the sandbox the broker is simulated. In the live workspace the declaration is downloaded for the team's broker, and a person records what the broker says until a broker connection exists.
+## Demand planning: forecast, consensus and accuracy (#712, IBP part 1)
+
+- Analytics → Demand planning: sales history by SKU, customer and site imported from a spreadsheet
+  (`DEMAND_HISTORY_IMPORTED`, 500 rows an event; a later row for the same series and date replaces), or order lines in
+  the OS for a series with no imported history.
+- Statistical forecast per series by week or month in the background worker (`kernel/demandfc.ts`): recent average,
+  seasonal naive, exponential smoothing (level, damped trend, additive season) and Croston with the Syntetos-Boylan
+  correction, chosen by mean absolute error on the latest 13 weeks or 6 months held out, each with an 80% range from
+  the method's own past errors. Recorded as `DEMAND_FORECAST_RUN`.
+- Changes with a reason, team and who (`DEMAND_OVERRIDE_SET`); the consensus plan, draft until `DEMAND_PLAN_FINALISED`
+  records statistical, change and final.
+- Weighted MAPE, bias and forecast value added in `metrics.ts` (`demandAccuracy`) with 95% bootstrap ranges, by SKU
+  and by planner, once a period with a final plan closes.
+- The labour plan uses the consensus plan for a site where it covers this week, and says so; Orders → Allocations
+  shows it beside a lane from a planned site.
+- Sandbox: "Add practice sales history" (two years of seasonal, trending and patchy series, simulated) and "Close a
+  practice month". Academy lesson "Plan demand and agree it" and a step in the Analytics tour.
 
 ## The worker can sort GDELT news with a free model, off until a key is set (#736, 2026-12-22, code)
 
@@ -70,6 +124,21 @@ The weekly format-mining run now also has the free model write invented carrier 
   report's own, so totals match the screen. No money and no carrier names. Placeholder factors are flagged as not
   fit to report.
 
+## Parcel carriers: rate shopping, labels, manifests and parcel invoice audit (#698)
+
+- Published artifact version: `1797899143-4ed7` (with #705, #699, #696 and #712). Orders → Parcels: parcel services read from one flat rate sheet (a row per carrier, service, zone and weight
+  slab, with the zone's pincode prefixes and promised days, the volumetric divisor, weight rounding, fuel and COD
+  charges) and published by an admin as the next version, like a rate card. The sandbox has a sample sheet of
+  three made-up services, marked sample; the live workspace ignores sample services.
+- Rate shopping for an open order (pieces from the product master's packages, else each line's weight and volume)
+  or a small shipment typed in: every service priced on chargeable weight (actual or volumetric per piece, rounded
+  up), slab, fuel and COD, with promised days and its on-time record from our delivered parcels with a range.
+  Cheapest first; a person chooses and the reason is recorded.
+- 100 × 150 mm (4 × 6 inch) labels with a QR code of our reference and a field for the carrier's tracking number,
+  empty until a person enters it; a daily manifest per carrier. No tracking number is ever made up.
+- Parcel invoices imported from the carrier's sheet are checked against the sheet version each parcel was booked
+  on: a wrong zone, a billed weight above ours, or a price above the slab becomes a recovery finding (new type
+  `parcel-zone`; `reweigh`; `overcharge`). Booking in carriers' own systems stays with the connector framework (#550).
 ## Continuous re-planning: better trip plans proposed when the facts change (#696)
 
 - Orders → Re-planning: when the facts behind an approved truck trip change (a pickup moves, an order is cancelled or

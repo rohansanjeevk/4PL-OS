@@ -23,6 +23,24 @@ export interface ProcessCard {
   attention: boolean;
 }
 
+/** Master data governance (#727). Health is filled in by the caller from
+ *  `projectMasterGovernance` + `qualityScores` (kernel/masterdata.ts). */
+export function masterDataCard(health: string, attention: boolean): ProcessCard {
+  return {
+    id: 'master-data-governance',
+    issue: 727,
+    title: 'Master data governance',
+    framework: 'Data governance with a named owner per domain and four-eyes approval: the person who proposes a change cannot approve it, because every planning module trusts this data.',
+    what: 'Places, parties, items, rates and contracts each have an owner, validation rules and a quality score. Duplicates are detected and merged through an approval, under one canonical id, without rewriting history.',
+    stages: ['Own', 'Validate', 'Detect duplicates', 'Propose', 'Approve', 'Merge under the canonical id'],
+    route: 'network',
+    click: ['Master data', 'Governance'],
+    academyTrack: 'admin',
+    health,
+    attention,
+  };
+}
+
 /** Cost-to-serve by TDABC (#721). Health is filled in by the caller from `projectTdabc`
  *  (kernel/costserve.ts): whether an admin has set the activity times and rates yet. */
 export function costServeCard(health: string, attention: boolean): ProcessCard {
@@ -35,6 +53,24 @@ export function costServeCard(health: string, attention: boolean): ProcessCard {
     stages: ['Measure contribution', 'Set activity times and rates', 'Cost per order by profile', 'Read the whale curve', 'Reprice or change the offer'],
     route: 'analytics',
     click: ['Cost to serve'],
+    academyTrack: 'admin',
+    health,
+    attention,
+  };
+}
+
+/** Contract lifecycle management (#722). Health is filled in by the caller from
+ *  `contractRegister` + `missedValue` (kernel/contractlife.ts). */
+export function contractLifeCard(health: string, attention: boolean): ProcessCard {
+  return {
+    id: 'contract-lifecycle',
+    issue: 722,
+    title: 'Contract lifecycle management',
+    framework: 'Contract lifecycle management with one register and a notice calendar: renewals and obligations are tracked before they lapse, and missed value is flagged from the same detectors that feed recovery, counted once.',
+    what: 'Client, carrier and warehouse contracts in one register with parties, terms, rates, SLAs, indexation, renewal and notice dates, versions and change history. Obligations on both sides are tracked, and expired rates, missed volume tiers and indexation not passed on are flagged with evidence.',
+    stages: ['Register', 'Track obligations', 'Watch notice dates', 'Flag missed value', 'Renew or exit'],
+    route: 'analytics',
+    click: ['Contracts'],
     academyTrack: 'admin',
     health,
     attention,

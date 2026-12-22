@@ -31,7 +31,10 @@ import { hash } from '@/kernel/ids';
 import { REFERENCE_FILL, WINDOW_D, findConsolidations, type Candidate } from '@/kernel/consolidate';
 import { combineFit } from '@/kernel/loading';
 
-type Tab = 'orders' | 'loads' | 'shared' | 'trips' | 'replan' | 'carriers' | 'quotes' | 'space' | 'loading' | 'stock' | 'lanecost' | 'landed' | 'returns' | 'brandreturns' | 'instructions';
+// Parcels (#698) load when the tab is opened
+const ParcelsView = lazy(async () => ({ default: (await import('./Parcels')).ParcelsView }));
+
+type Tab = 'orders' | 'loads' | 'shared' | 'trips' | 'replan' | 'parcels' | 'carriers' | 'quotes' | 'space' | 'loading' | 'stock' | 'lanecost' | 'landed' | 'returns' | 'brandreturns' | 'instructions';
 const inr = (v: number) => fmtMoney(Math.round(v), 'INR');
 
 export function Orders() {
@@ -46,6 +49,7 @@ export function Orders() {
     ['shared', 'Shared loads'],
     ['trips', 'Trips'],
     ['replan', 'Re-planning'],
+    ['parcels', 'Parcels'],
     ['carriers', 'Carrier scorecards'],
     ['quotes', 'Quotes'],
     ['space', 'Forecast & space'],
@@ -82,6 +86,11 @@ export function Orders() {
         {tab === 'replan' && (
           <Suspense fallback={<p className="px-4 py-3 text-muted">Loading…</p>}>
             <ReplanView />
+          </Suspense>
+        )}
+        {tab === 'parcels' && (
+          <Suspense fallback={<div className="p-6 text-muted">Loading…</div>}>
+            <ParcelsView />
           </Suspense>
         )}
         {tab === 'carriers' && <Carriers />}
