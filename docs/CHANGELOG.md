@@ -5,6 +5,9 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## IBP monthly cycle (#715)
 
 Analytics → IBP monthly cycle records the five review stages with owners and dates, assumptions, a consensus line and up to three alternatives, a decision and the named approver’s sign-off. It reads the demand plan and supply gaps; twin figures may be entered from a run with their source and range. The next cycle shows the signed decision alongside separately sourced actuals. An internal executive pack includes the cycle, selected-line supply gaps and scoped radar and supplier risks. Sandbox cycles are labelled simulated. A process card and Academy lesson accompany it; the tour is #775.
+## Quality and continuous improvement (#724)
+
+Analytics → Quality improvement records a problem and source, five whys and fishbone, corrective or preventive actions with owners and due dates, a PDCA project and a later effectiveness check. Person-entered evidence and comparable before/after counts yield affected rates, ranges and the shared change verdict; simulated practice is labelled. A process card and Academy lesson show how to use it.
 
 ## Tour steps, second batch (#730, #732, #744, #746, #749)
 
@@ -14,6 +17,23 @@ The Orders tour gains a Parcel carriers step (rate shop, labels and manifest, tr
 
 `docs/security/` now matches what the code and migrations do on 22 Dec: the enforced CSP and CI scans (#522/#737) replace the old "being added" lines in the overview, control matrix, questionnaire and draft vulnerability policy; Anthropic's region and retention are stated as its public pages read on 2026-12-20 (inference global by default, data at rest US only, deletion within 30 days) with the account's terms still to confirm; the Open-Meteo weather flow is described as built (worker-side, coordinates rounded to two decimals, non-commercial terms); and the data map and overview list the newer tables and link pages, marking the 22 Dec migrations (supplier links, marketplace, pooled store, portal reports) as in the repo but not yet applied to the hosted project. No certification or penetration test is claimed, the DPDP documents stay drafts for a lawyer, and the owner-only items are listed on #487. Documents only: no settings, secrets or config changed.
 
+## Processes hub (#728)
+
+- Published artifact version: `1797921826-d30c` (with #729 and #713). A new top-level screen, Processes (lazy, `ui/Processes.tsx`), with one card per end-to-end process. Live: control
+  tower, order to delivery, freight audit and recoveries, procure to pay, order to cash, IBP (its four demand
+  planning stages from #712 and the supply plan from #713; stock targets, sign-off and the plan in money shown as
+  coming, #714 to #716),
+  continuous re-planning and cost-to-serve. Coming, with their issue and no status: S&OE, client lifecycle, contract
+  lifecycle, risk and resilience, quality, spend and category, decarbonisation, master data governance.
+- Each card: what it is, the framework and why, the stages as a flow with live counts from existing projections
+  (`kernel/processstatus.ts`: items in each stage, overdue, decisions waiting; for a cycle, the first stage not done),
+  a link to each stage's screen and tab, and its health. Counts only: nothing measured and estimated is mixed.
+- The list is data in `kernel/processes.ts`; a module registers its card there (and its figures in
+  `processstatus.ts`) in its own pull request.
+- Learning: a track per live process made of existing lesson ids, and a dated certificate (`PROCESS_CERTIFIED`) once
+  every lesson is complete, counted only when each was completed before it. Shown on the card, in the Academy
+  ("Process tracks and certificates") and in team progress for admins. 22 glossary terms for the frameworks, a tour
+  of the hub, and the hub in each role's tour order.
 ## Client lifecycle and governance (#720)
 
 Analytics → Client lifecycle now runs each client through solution design (requirements, network and cost baseline recorded), proposal and tender, contract, implementation with a go-live checklist (data, connectors, rates, users, SLA targets, hypercare rota), hypercare with daily KPI reviews, run, quarterly business reviews, and renewal or exit with a handover pack. Stage gates refuse hypercare or run before the checklist is complete; a client with a contract on file shows in run from that contract. Governance cadences — steering quarterly, operational monthly, QBR quarterly, hypercare daily — flag overdue reviews with their decisions recorded; change requests carry impact and a priced cost where known and are approved or rejected once by an admin; continuous-improvement commitments are tracked to delivery. Client health is a score with named drivers (service against the contract target, overdue governance and commitments, waiting changes, the renewal clock). The QBR pack is assembled from the contract quarterly review (#489), the value report, carrier review packs and the security pack — measured and estimated kept apart, no margin in it — and a person shares it; nothing is sent. Academy: two Admin-track lessons. Processes hub (#728): the client-lifecycle card renders on Analytics → Process map until the hub screen lands; the tour step and database enforcement of the admin-only stage/decision events are linked follow-ups. No migration in this slice.

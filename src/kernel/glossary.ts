@@ -4,6 +4,7 @@
 // link to a term that is not here.
 import { OPS_TERMS } from './lessons/opsterms';
 import { NEW_TERMS } from './lessons/newterms';
+import { PROCESS_TERMS } from './lessons/processterms';
 
 export interface Term {
   term: string;
@@ -71,6 +72,7 @@ export const GLOSSARY: Term[] = [
   { term: 'Warehouse twin', plain: 'A model of a warehouse that plays a day minute by minute, many times over, to show where people, docks or space run out.' },
   ...OPS_TERMS,
   ...NEW_TERMS,
+  ...PROCESS_TERMS,
 ].sort((a, b) => a.term.localeCompare(b.term, 'en', { sensitivity: 'base' }));
 
 const norm = (s: string) => s.trim().toLowerCase();

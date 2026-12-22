@@ -253,6 +253,20 @@ export const APP_TOURS: AppTour[] = [
     ],
   },
   {
+    id: 'app-processes',
+    app: 'processes',
+    screens: ['Processes'],
+    title: 'Processes',
+    blurb: 'Every end-to-end process as one flow: its framework, its stages with live status, and the track that teaches it.',
+    lesson: 'an-demand',
+    steps: [
+      { title: 'One card per process', body: 'Control tower, order to delivery, freight audit, procure to pay, order to cash, [[IBP]] and more. Each says what it is, the framework it follows and why that one.', route: 'processes', target: 'sel:[data-testid="process-summary"]' },
+      { title: 'Stages and where it stands', body: 'The stages as a flow, each with what sits in it now, what is overdue and what waits on a decision. The ringed stage is where it stands. Click a stage to open its screen.', route: 'processes', target: 'sel:[aria-label^="Stages of"]' },
+      { title: 'Learn it, then the certificate', body: 'Each live process has an Academy track of lessons on practice cases. Complete them all and take a dated [[process certificate]]; admins see it in team progress.', route: 'processes', target: 'Learn it (' },
+      { title: 'Live and coming', body: 'Planned processes, such as [[S&OE]] and the rest of [[IBP]], show as coming with their issue. They gain status and a track when they are built.', route: 'processes', target: 'Show processes' },
+    ],
+  },
+  {
     id: 'app-home',
     app: 'home',
     screens: ['PathHome'],

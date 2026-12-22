@@ -42,6 +42,8 @@ export const Detail = on(() => import('./Detail'), 'Detail');
 export const Demo = on(() => import('./Demo'), 'Demo');
 // The Academy (#542): its screen, and the lesson bar shown across screens while a lesson is open
 export const Academy = on(() => import('./Academy'), 'Academy');
+// The Processes hub (#728): one card per end-to-end process, its stages with live status, and its Academy track
+export const Processes = on(() => import('./Processes'), 'Processes');
 export const LessonBar = on(() => import('./LessonBar'), 'LessonBar');
 export const Ask = on(() => import('./Ask'), 'Ask');
 export const NewShipment = on(() => import('./NewShipment'), 'NewShipment');

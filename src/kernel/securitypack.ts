@@ -19,6 +19,7 @@
 //                pack in memory and checks its coverage, so a stale committed copy fails nothing
 import { CORE_EVENT_FAMILY, type KernelEvent } from './types';
 import { IBP_CYCLE_EVENT_FAMILY } from './ibpcycle';
+import { CAPA_EVENT_FAMILY } from './capa';
 import type { FamilyId } from './eventfamily';
 import { roleFor, type Role } from './roles';
 import { PORTAL_EVENT_TYPES } from './portal';
@@ -98,6 +99,7 @@ import { SUPPLIER_EVENT_FAMILY } from './suppliers';
 import { LESSON_EVENT_FAMILY } from './academy';
 import { KNOW_HOW_EVENT_FAMILY } from './knowhow';
 import { TOUR_ROLE_EVENT_FAMILY } from './tourroles';
+import { PROCESS_CERT_EVENT_FAMILY } from './processes';
 import { PATH_EVENT_FAMILY } from './paths';
 import { RECOVERY_EVENT_FAMILY } from './recovery';
 import { CLIENT_AI_EVENT_FAMILY } from './aipolicy';
@@ -169,6 +171,7 @@ export const FAMILIES: Record<FamilyId, Family> = {
 export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...CORE_EVENT_FAMILY,
   ...IBP_CYCLE_EVENT_FAMILY,
+  ...CAPA_EVENT_FAMILY,
   ...ORDER_EVENT_FAMILY,
   ...AUDIT_EVENT_FAMILY,
   ...SURCHARGE_EVENT_FAMILY,
@@ -248,6 +251,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...LESSON_EVENT_FAMILY,
   ...KNOW_HOW_EVENT_FAMILY,
   ...TOUR_ROLE_EVENT_FAMILY,
+  ...PROCESS_CERT_EVENT_FAMILY,
   ...PATH_EVENT_FAMILY,
   ...RECOVERY_EVENT_FAMILY,
   ...CLIENT_AI_EVENT_FAMILY,

@@ -123,6 +123,7 @@ export type CoreEvent =
 export type KernelEvent =
   | CoreEvent
   | (Base & import('./ibpcycle').IbpCycleEvent)
+  | (Base & import('./capa').CapaEvent)
   | (Base & import('./orders').OrderEvent)
   | (Base & import('./damage').DamageEvent)
   | (Base & import('./portalask').PortalQuestionEvent)
@@ -205,6 +206,7 @@ export type KernelEvent =
   | (Base & import('./academy').LessonEvent) // Academy progress (#542)
   | (Base & import('./knowhow').KnowHowEvent) // playbooks learned from how cases were handled, and the opt-out (#547)
   | (Base & import('./tourroles').TourRoleEvent) // the role chosen under "Start here", which orders tours and tracks (#544)
+  | (Base & import('./processes').ProcessCertEvent) // a dated certificate for a process's Academy track (#728)
   | (Base & import('./recovery').RecoveryEvent) // recovery ledger and gainshare terms (#566)
   | (Base & import('./aipolicy').ClientAiEvent) // AI switched off for a client or every client (#487), admin only
   | (Base & import('./raterequest').RateRequestEvent) // weekly rate requests to transporters by link (#406)
