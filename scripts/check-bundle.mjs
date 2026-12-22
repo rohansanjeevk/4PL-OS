@@ -6,13 +6,14 @@
 // - every file the page or its scripts refer to is in the folder, by a relative path (Claude serves the
 //   artifact under a sub-path, so "/x.js" would miss);
 // - the document readers' files (scripts/vendor.mjs, #314) are in the folder;
+// - what the page downloads before the first screen is within FIRST_SCREEN_BUDGET (#1044);
 // - no script or stylesheet from an outside address other than the few listed in bundle-hosts.mjs.
 //   node scripts/check-bundle.mjs [folder]
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { ALLOWED_HOSTS, LINK_ONLY_HOSTS } from './bundle-hosts.mjs';
-import { folderOverLimit, publishPlan } from './bundle-limit.mjs';
+import { FIRST_SCREEN_BUDGET, folderOverLimit, publishPlan } from './bundle-limit.mjs';
 import { VENDOR } from './vendor.mjs';
 
 const dir = process.argv[2] ?? 'artifact';
@@ -89,11 +90,13 @@ for (const f of have) {
 
 const total = folder.total;
 const start = first.reduce((a, f) => a + statSync(join(dir, f)).size, statSync(join(dir, 'index.html')).size);
+if (start > FIRST_SCREEN_BUDGET)
+  problems.push(`${kb(start)} before the first screen, over the ${kb(FIRST_SCREEN_BUDGET)} budget: load what the first screen does not show on demand (src/ui/screens.tsx)`);
 if (problems.length) {
   console.error(`${dir}/ (${files.length} files, ${kb(total)}) is not ready to publish:`);
   for (const p of [...new Set(problems)]) console.error(`  - ${p}`);
   process.exit(1);
 }
 console.log(
-  `${dir}/ is ready to publish: ${files.length} files, ${kb(total)} in all (${kb(folder.headroom)} under the 150 MiB folder budget, ${publishPlan(files.map((f) => ({ name: f.split('\\').join('/'), size: statSync(join(dir, f)).size }))).batches.length} publish calls), ${kb(start)} before the first screen; outside hosts allowed: ${ALLOWED_HOSTS.join(', ')}`,
+  `${dir}/ is ready to publish: ${files.length} files, ${kb(total)} in all (${kb(folder.headroom)} under the 150 MiB folder budget, ${publishPlan(files.map((f) => ({ name: f.split('\\').join('/'), size: statSync(join(dir, f)).size }))).batches.length} publish calls), ${kb(start)} before the first screen (budget ${kb(FIRST_SCREEN_BUDGET)}); outside hosts allowed: ${ALLOWED_HOSTS.join(', ')}`,
 );

@@ -103,6 +103,25 @@ export const ADMIN_ONLY = new Set<string>([
   'WEBHOOK_PAUSED', // written by the worker (#383); admins see it in the bell
   'WEATHER_FEED_SET', // the forecast source's switches and thresholds (#425)
   'WEATHER_FEED_RUN', // written by the worker when it fetches forecasts (#425); it paces the free plan's calls
+  // database rule #1042: one migration for the 18 types the page enforced before the database did
+  'EMISSION_FACTOR_SET', // an emission factor the team sets (#463)
+  'DISRUPTION_DELAY_ADOPTED', // a learned disruption delay replaces the fixed assumption (#464)
+  'BRAND_RETURN_RULE_SET', // a brand's return routing rules and webhook address (#518)
+  'CLIENT_AI_SET', // AI off for a client or every client (#487)
+  'SPOT_AWARDED', // awarding a spot leg spends money (#189)
+  'REPLAN_THRESHOLDS_SET', // the gains a re-planning proposal must clear (#696)
+  'SPOT_LIMITS_SET', // the spot award and counter-offer limits an admin sets (#189)
+  'PATH_DEFAULT_SET', // an admin's default path per role or person (#729)
+  'MASTER_OWNER_SET', // who owns a master domain (#727)
+  'MASTER_CHANGE_DECIDED', // approving or rejecting a master-data change (#727)
+  'TDABC_RATES_SET', // TDABC activity times and rates are admin-set master data (#721)
+  'CONTRACT_RECORD_SET', // a recorded carrier, warehouse or client contract and its indexation (#722)
+  'RISK_ENTRY_SET', // the risk register is management's record (#723)
+  'DECARBON_TARGET_SET', // a science-based emissions target per client or team (#726)
+  'SOE_WEEK_PLAN_SET', // the week's share of the IBP plan and its gap thresholds (#719)
+  'STOCK_SERVICE_LEVELS_SET', // service level by ABC/XYZ class (#714)
+  'STOCK_POLICY_DECIDED', // adopting a target-stock policy feeds the supply plan (#714)
+  'LONG_ASSUMPTIONS_SET', // the long-horizon plan's stage chances, loss chance and capacity assumptions (#718)
 ]);
 /**
  * Admin-only types the page enforces before the database knows them. A type moves into ADMIN_ONLY in the pull request
@@ -110,25 +129,7 @@ export const ADMIN_ONLY = new Set<string>([
  * kernel but not yet by the database. Keep this list short and name the issue that carries the migration.
  */
 export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
-  'EMISSION_FACTOR_SET', // standalone only; shared backend enforcement remains with code session (#463)
-  'DISRUPTION_DELAY_ADOPTED', // a learned disruption delay replaces the fixed assumption (#464); the migration adding it to admin_event_types is a follow-up for the code session
-  'BRAND_RETURN_RULE_SET', // a brand's return routing rules and webhook address (#518); database enforcement is a follow-up for the code session
-  'CLIENT_AI_SET', // AI off for a client or every client (#487); the migration is listed for the code session on #487
   'WMS_CUSTOMER_SET', // a warehouse customer's storage and handling rates are what it is charged (#516); database enforcement is a follow-up migration for the code session
-  'SPOT_AWARDED', // awarding a spot leg spends money (#189); a migration adding it to admin_event_types is a follow-up for the code session
-  'REPLAN_THRESHOLDS_SET', // the gains a re-planning proposal must clear (#696); the migration adding it to admin_event_types is a follow-up for the code session
-  'SPOT_LIMITS_SET', // the spot award and counter-offer limits an admin sets (#189); same follow-up migration
-  'PATH_DEFAULT_SET', // an admin's default path per role or person (#729); the migration adding it to admin_event_types is #756 for the code session
-  'MASTER_OWNER_SET', // who owns a master domain (#727); database enforcement is a follow-up migration for the code session
-  'MASTER_CHANGE_DECIDED', // approving or rejecting a master-data change (#727); same follow-up migration
-  'TDABC_RATES_SET', // TDABC activity times and rates are admin-set master data (#721); database enforcement is a follow-up migration for the code session
-  'CONTRACT_RECORD_SET', // a recorded carrier, warehouse or client contract and its indexation (#722); database enforcement is a follow-up migration for the code session
-  'RISK_ENTRY_SET', // the risk register is management's record (#723); database enforcement is a follow-up migration for the code session
-  'DECARBON_TARGET_SET', // a science-based emissions target per client or team (#726); database enforcement is a follow-up migration for the code session
-  'SOE_WEEK_PLAN_SET', // the week's share of the IBP plan and its gap thresholds (#719); database enforcement is a follow-up migration for the code session
-  'STOCK_SERVICE_LEVELS_SET', // service level by ABC/XYZ class (#714); database enforcement is a follow-up migration for the code session
-  'STOCK_POLICY_DECIDED', // adopting a target-stock policy feeds the supply plan (#714); same follow-up migration
-  'LONG_ASSUMPTIONS_SET', // the long-horizon plan's stage chances, loss chance and capacity assumptions (#718); database enforcement is a follow-up migration for the code session
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) || ADMIN_ONLY_AWAITING_DB.has(type) ? 'admin' : 'contributor');
 export const allows = (role: Role, type: string) => RANK[role] >= RANK[roleFor(type)];

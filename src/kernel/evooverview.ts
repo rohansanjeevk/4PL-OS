@@ -1,5 +1,5 @@
 // What the Evolution screen opens with (#839): is it getting better, by how much, and what waits for a person. Pure.
-import { goesBackTo, provenReal, SEED, type EvolveState, type ModuleState } from './evolve';
+import { gated, type GatedKind, goesBackTo, provenReal, SEED, type EvolveState, type ModuleState } from './evolve';
 import { pairedGain } from './evoimpact';
 import type { KernelEvent } from './types';
 
@@ -9,7 +9,7 @@ const passing = (evo: Waiting) => [...evo.modules.values()].filter((m) => m.stat
  *  those that passed both on real deliveries (#908). */
 export const awaiting = (evo: Waiting): ModuleState[] => passing(evo).filter((m) => evo.workspace !== 'live' || provenReal(m, evo.finalSets));
 /** In Live: versions that passed somewhere and still have to pass on real deliveries before anyone can approve them (#908). */
-export const needReal = (evo: Waiting): ModuleState[] => (evo.workspace === 'live' ? passing(evo).filter((m) => (m.kind === 'eta' || m.kind === 'rule') && !provenReal(m, evo.finalSets) && m.real?.final?.passed !== false) : []);
+export const needReal = (evo: Waiting): ModuleState[] => (evo.workspace === 'live' ? passing(evo).filter((m) => gated(m.kind) && !provenReal(m, evo.finalSets) && m.real?.final?.passed !== false) : []);
 
 export const PROGRESS_MIN = 30;
 export interface Progress {
@@ -49,7 +49,7 @@ export function warned(late: boolean[], fired: (number | null)[]) {
 export interface Step {
   key: string;
   at: number;
-  kind: 'eta' | 'rule';
+  kind: GatedKind;
   moduleId: string;
   title: string;
   /** who approved it, or null when it shipped alone */
@@ -67,12 +67,12 @@ export interface Step {
 /** Which version replaced which, newest first. A version that went live twice has two steps. */
 export function descent(evo: Pick<EvolveState, 'modules' | 'log' | 'workspace'>): Step[] {
   const steps: Step[] = [];
-  const now: Record<'eta' | 'rule', Step | undefined> = { eta: undefined, rule: undefined };
-  const live: Record<'eta' | 'rule', string> = { eta: SEED.eta.title, rule: SEED.rule.title };
+  const now: Record<GatedKind, Step | undefined> = { eta: undefined, rule: undefined, customs: undefined };
+  const live: Record<GatedKind, string> = { eta: SEED.eta.title, rule: SEED.rule.title, customs: SEED.customs.title };
   for (const e of evo.log as (KernelEvent & Record<string, any>)[]) {
     if (e.type !== 'MODULE_PROMOTED' && e.type !== 'MODULE_ROLLED_BACK' && e.type !== 'WATCH_CLOSED' && e.type !== 'LIVE_CHECKED') continue;
     const m = evo.modules.get(e.moduleId as string);
-    if (!m || (m.kind !== 'eta' && m.kind !== 'rule')) continue;
+    if (!m || !gated(m.kind)) continue;
     const cur = now[m.kind];
     if (e.type === 'MODULE_PROMOTED') {
       if (cur && !cur.end) cur.end = { at: e.recordedAt, how: 'replaced' };
