@@ -10,7 +10,7 @@ import type { Workspace } from '../work';
 export interface Party { gstin: string; name: string; address: string; place: string; pin: number; state: string }
 export interface Goods { name: string; hsn: string; quantity: number; unit: string; taxable: number; cgst: number; sgst: number; igst: number }
 export interface EwayInput { shipment: ShipmentState; documentNumber: string; documentDate: string; from: Party; to: Party; goods: Goods[]; distanceKm: number; vehicle: string }
-export interface InvoiceInput { invoice: ClientInvoiceState; shipments: ShipmentState[]; documentDate: string; seller: Party; buyer: Party; items: { quantity: number; unitPrice: number }[] }
+export interface InvoiceInput { invoice: ClientInvoiceState; shipments: ShipmentState[]; documentDate: string; seller: Party; buyer: Party; items: { quantity: number; unitPrice: number; unit: string }[] }
 export type Draft = { simulated: true; passesChecks: boolean; errors: string[]; data: Record<string, unknown> | null };
 const fail = (errors: string[]): Draft => ({ simulated: true, passesChecks: false, errors, data: null });
 const sandbox = (ws: Workspace) => { if (ws !== 'sandbox') throw new Error('Practice GST payloads are sandbox only.'); };
@@ -28,7 +28,7 @@ const partyErrors = (p: Party, label: string) => {
 /** Produce the e-way data object from the provided practice shipment and explicit goods document. */
 export function practiceEway(ws: Workspace, x: EwayInput): Draft {
   sandbox(ws); const e: string[] = [];
-  if (!x.shipment?.plan?.sim || x.shipment.events.some(ev => ev.ws === 'live') || !x.shipment.legs.some(l => l.mode === 'road' && LOC[l.from]?.country === 'IN' && LOC[l.to]?.country === 'IN' && String(l.details.vehicle ?? '') === x.vehicle)) e.push('A simulated sandbox road shipment is required.');
+  if (!x.shipment?.plan?.sim || !x.shipment.events.length || x.shipment.events.some(ev => ev.ws === 'live') || !x.shipment.legs.some(l => l.mode === 'road' && LOC[l.from]?.country === 'IN' && LOC[l.to]?.country === 'IN' && String(l.details.vehicle ?? '') === x.vehicle)) e.push('A simulated sandbox road shipment is required.');
   if (!/^[A-Za-z0-9/-]{1,16}$/.test(x.documentNumber) || !day(x.documentDate)) e.push('Document number and date are required.');
   e.push(...partyErrors(x.from, 'From'), ...partyErrors(x.to, 'To'));
   if (!Number.isInteger(x.distanceKm) || x.distanceKm < 1 || x.distanceKm >= 4000 || !/^[A-Z0-9]{7,15}$/.test(x.vehicle)) e.push('Road distance and vehicle are required.');
@@ -44,7 +44,7 @@ export function practiceEinvoice(ws: Workspace, x: InvoiceInput): Draft {
   sandbox(ws); const e = [...partyErrors(x.seller, 'Seller'), ...partyErrors(x.buyer, 'Buyer')], inv = x.invoice;
   if (!inv || inv.status !== 'approved' || !inv.gst || inv.tax || !inv.gst.lines.length) return fail([...e, 'Approved GST-split practice invoice required.']);
   if (!inv.lines.length || !Array.isArray(x.shipments) || inv.lines.some(line => !x.shipments.some(s => s.id === line.shipmentId && !!s.plan.sim && s.events.length > 0 && s.events.every(ev => ev.ws !== 'live')))) e.push('Invoice lines must reference simulated sandbox shipments.');
-  if (!Array.isArray(x.items) || x.items.length !== inv.gst.lines.length || x.items.some((item, i) => !Number.isFinite(item.quantity) || item.quantity <= 0 || !validMoney(item.unitPrice) || money(item.quantity * item.unitPrice) !== inv.gst!.lines[i].taxableInr)) e.push('Each GST line needs an explicit quantity and unit price matching its taxable amount.');
+  if (!Array.isArray(x.items) || x.items.length !== inv.gst.lines.length || x.items.some((item, i) => !Number.isFinite(item.quantity) || item.quantity <= 0 || !/^[A-Z]{3}$/.test(item.unit) || !validMoney(item.unitPrice) || money(item.quantity * item.unitPrice) !== inv.gst!.lines[i].taxableInr)) e.push('Each GST line needs an explicit quantity and unit price matching its taxable amount.');
   if (!/^[A-Za-z0-9/-]{1,16}$/.test(inv.number) || !day(x.documentDate)) e.push('Document number and date are required.');
   if (inv.gst.supplierGstin !== x.seller.gstin || inv.gst.recipientGstin !== x.buyer.gstin || inv.gst.supplierState !== x.seller.state || inv.gst.recipientState !== x.buyer.state || inv.gst.placeOfSupply !== x.buyer.state) e.push('Party GSTINs and states must match the frozen invoice.');
   const lines = inv.gst.lines;
@@ -55,5 +55,5 @@ export function practiceEinvoice(ws: Workspace, x: InvoiceInput): Draft {
   if (![inv.subtotalInr, inv.gstInr, inv.totalInr].every(validMoney) || money(inv.subtotalInr) !== taxable || money(inv.gstInr) !== money(cgst + sgst + igst) || money(inv.totalInr) !== money(taxable + cgst + sgst + igst)) e.push('Invoice totals do not match its frozen GST split.');
   if (e.length) return fail(e);
   const party = (p: Party) => ({ Gstin: p.gstin, LglNm: p.name, Addr1: p.address, Loc: p.place, Pin: p.pin, Stcd: p.state });
-  return { simulated: true, passesChecks: true, errors: [], data: { Version: '1.1', TranDtls: { TaxSch: 'GST', SupTyp: 'B2B' }, DocDtls: { Typ: 'INV', No: inv.number, Dt: date(x.documentDate) }, SellerDtls: party(x.seller), BuyerDtls: { ...party(x.buyer), Pos: inv.gst.placeOfSupply }, ItemList: lines.map((l, i) => ({ SlNo: String(i + 1), IsServc: 'Y', HsnCd: l.sac, Qty: x.items[i].quantity, UnitPrice: x.items[i].unitPrice, TotAmt: l.taxableInr, AssAmt: l.taxableInr, GstRt: l.ratePct, CgstAmt: l.cgstInr, SgstAmt: l.sgstInr, IgstAmt: l.igstInr, TotItemVal: money(l.taxableInr + l.cgstInr + l.sgstInr + l.igstInr) })), ValDtls: { AssVal: taxable, CgstVal: cgst, SgstVal: sgst, IgstVal: igst, TotInvVal: inv.totalInr } } };
+  return { simulated: true, passesChecks: true, errors: [], data: { Version: '1.1', TranDtls: { TaxSch: 'GST', SupTyp: 'B2B' }, DocDtls: { Typ: 'INV', No: inv.number, Dt: date(x.documentDate) }, SellerDtls: party(x.seller), BuyerDtls: { ...party(x.buyer), Pos: inv.gst.placeOfSupply }, ItemList: lines.map((l, i) => ({ SlNo: String(i + 1), IsServc: 'Y', HsnCd: l.sac, Qty: x.items[i].quantity, Unit: x.items[i].unit, UnitPrice: x.items[i].unitPrice, TotAmt: l.taxableInr, AssAmt: l.taxableInr, GstRt: l.ratePct, CgstAmt: l.cgstInr, SgstAmt: l.sgstInr, IgstAmt: l.igstInr, TotItemVal: money(l.taxableInr + l.cgstInr + l.sgstInr + l.igstInr) })), ValDtls: { AssVal: taxable, CgstVal: cgst, SgstVal: sgst, IgstVal: igst, TotInvVal: inv.totalInr } } };
 }
