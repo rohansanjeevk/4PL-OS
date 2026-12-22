@@ -2,6 +2,10 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Quality and continuous improvement (#724)
+
+Analytics → Quality improvement records a problem and source, five whys and fishbone, corrective or preventive actions with owners and due dates, a PDCA project and a later effectiveness check. Person-entered evidence and comparable before/after counts yield affected rates, ranges and the shared change verdict; simulated practice is labelled. A process card and Academy lesson show how to use it.
+
 ## Client portal: SLA scorecard and value report (#489)
 
 In Client updates → Quarterly review, an admin can share a month's scorecard and value report, and the quarter's review pack, with the client portal. The scorecard sets on time (with its range) against the contract's target, late deliveries against what the target allows, and proof of delivery against the contract's hours. The value report shows overbilling caught and early warnings (measured) apart from manual work replaced (an estimate, with its assumption). It never shows cost, revenue, margin, carrier rates or the delay cost avoided by plans. The client sees these under "Service reports" and can download the review pack. Nothing simulated can be shared. Needs migration `20261222060000_portal_reports.sql` (after `20261220030000_gainshare_portal.sql`).

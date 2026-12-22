@@ -718,6 +718,24 @@ export const VERDICT_TEXT: Record<Verdict, string> = {
   few: 'too few shipments to say',
   untested: 'moves with volume and mix',
 };
+
+/** An effectiveness check compares the share of observed shipments affected before and after an action.
+ * The person supplies counts and evidence; these are not inferred from incomplete exception history. */
+export function capaEffectiveness(before: { total: number; affected: number }, after: { total: number; affected: number }) {
+  const valid = (x: { total: number; affected: number }) => Number.isInteger(x.total) && x.total > 0 && x.total <= 100000 && Number.isInteger(x.affected) && x.affected >= 0 && x.affected <= x.total;
+  if (!valid(before) || !valid(after)) return null;
+  // change() tests the boolean onTime field for a rate. Here it represents an affected observation,
+  // not an on-time shipment; no other Row field is read by this measure or by change().
+  const rows = (x: { total: number; affected: number }) => Array.from({ length: x.total }, (_, i) => ({ onTime: i < x.affected } as Row));
+  const m: Measure = {
+    id: 'capa-affected', name: 'Affected shipments', short: 'Affected', unit: '%', kind: 'rate', better: 'low',
+    definition: 'Shipments affected divided by shipments observed in the same scope.',
+    calc: (rs) => { const n = rs.length, k = rs.filter((r) => r.onTime).length; const [lo, hi] = wilson(k, n); return { value: n ? k / n : null, n, lo, hi }; },
+    format: (v) => `${Math.round(v * 100)}%`,
+  };
+  const a = rows(after), b = rows(before);
+  return { before: m.calc(b), after: m.calc(a), change: change(m, a, b) };
+}
 /** The period of the same length immediately before the one being looked at. */
 export const previous = (f: Filter): Filter => ({ ...f, from: f.from - (f.to - f.from), to: f.from });
 export const DAY = D;

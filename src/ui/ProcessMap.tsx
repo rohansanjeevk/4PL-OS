@@ -6,6 +6,8 @@ import { DIMENSION, OTHER_DEFINITIONS, buildRows } from '@/kernel/metrics';
 import { layout, nodeTitle, processMap, type PEdge, type PNode, type ProcessMap, type Variant } from '@/kernel/process';
 import type { ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
+import { openTab } from './paths';
+import { capaCard, projectCapa } from '@/kernel/capa';
 import { Def, Drill } from './Explore';
 import { Btn, Empty, cx } from './bits';
 import { masterDataCard } from '@/kernel/processhub';
@@ -55,7 +57,10 @@ function ProcessCards() {
   );
   const overdue = register.reduce((n, r) => n + r.obligations.filter((o) => o.state === 'overdue').length, 0);
   const notice = register.filter((r) => r.renewal && r.renewal.state !== 'ok').length;
+  const capa = useMemo(() => projectCapa(k.events), [k.events]);
+  const outstanding = [...capa.values()].flatMap((c) => c.actions).filter((a) => a.closedAt == null).length;
   const cards: ProcessCard[] = [
+    capaCard(`${capa.size} quality cases · ${outstanding} open actions${k.workspace === 'sandbox' ? ' (simulated workspace)' : ''}`, outstanding > 0),
     masterDataCard(
       `${waiting} change proposal${waiting === 1 ? '' : 's'} waiting · ${gov.merges.length} duplicate${gov.merges.length === 1 ? '' : 's'} merged · owners named for ${gov.owners.size} of 5 domains`,
       waiting > 0 || gov.owners.size < 5,
@@ -94,6 +99,7 @@ function ProcessCards() {
               <Btn
                 kind="solid"
                 onClick={() => {
+                  if (c.id === 'quality-capa') openTab('analytics', 'capa');
                   if (c.id === 'master-data-governance') {
                     try { sessionStorage.setItem('fourpl-master-tab', 'governance'); } catch { /* storage unavailable */ }
                   }
