@@ -136,7 +136,7 @@ otherwise.
 | Accounting export | Approved invoices, credit notes, carrier invoices and payment runs as Tally Prime vouchers, a journal file for any ERP, or QuickBooks Online, Xero and SAP journal layouts you can edit (each balanced, per entity's books), and a payment run as a bank upload file in your bank's column layout; ledger names set once by an admin; nothing is sent, and every file says whether it is simulated |
 | Month-end forecast and accruals | What the month will close at, and freight delivered but not yet invoiced |
 | Marketplace | Orders → Marketplace: a team lists the modes, regions and lanes it serves; a shipper posts a lane request, listed providers that fit quote from their own workspace, and the shipper compares quotes side by side; no provider sees another's quote. Standalone app with the team database only; practice quotes in the sandbox are simulated |
-| Claims desk | Loss and damage claims against carriers, with Indian and international number grouping for amounts, evidence and separate notice and filing warnings sorted by the earliest outstanding deadline, including Indian road notice rules and clearly marked filing reminders; filing and notice are recorded separately; damage a person confirms on the driver's photo opens an exception and is listed in the claim's evidence |
+| Claims desk | Loss and damage claims against carriers, with Indian and international number grouping for amounts, evidence and separate notice and filing warnings sorted by the earliest outstanding deadline, including Indian road notice rules and clearly marked filing reminders; filing and notice are recorded separately; damage a person confirms on the driver's pickup or delivery photo opens an exception, and both photos are listed in the claim's evidence |
 | Cargo insurance | Practice only: a quote per shipment from a simulated partner, priced on the lane's measured claim record, a policy kept on the shipment, and a damage or shortage claim sent to the insurer with its evidence. No live sale until an IRDAI-licensed partner and the owner's go-ahead |
 | Marketplace walls | A company that is already a 4PL's client on the platform is never offered to other providers: matched on the server by PAN or by a protected name, without saying which provider manages it, and each block is recorded for both sides |
 | Landed cost and duties | Freight, insurance, duty and tax per shipment and per unit; duty from the Indian customs tariff the team imports (Master data → Customs tariff), looked up at eight digits with the level used and the tariff's date shown, and exemption notifications applied only when the shipment claims them |
@@ -617,6 +617,13 @@ with nothing to install (`pod.html`, the `pod` Edge Function, `server/pod`, issu
   (the proxy here) and records Claude's answer as `DAMAGE_SUGGESTED` (likely damage or not, a confidence and a short
   reason), shown as an AI suggestion; it only pre-fills the note, and nothing is raised until a person decides.
   Without Claude, or with AI off for any client, there is no suggestion: rules cannot see a photo.
+- **Pickup photos** (#827): the same screen makes a pickup link (`create_pod_link(..., stage => 'pickup')`, stored
+  in `pod_links.stage`) for a leg whose first milestone is the pickup. The phone asks for the photo of the goods as
+  collected and the name and signature of the person handing over; the files are named `<capture>-pickup-…` in the
+  same team folder. It records `POD_CAPTURED` with `stage: 'pickup'` and the `PICKED_UP` actual by the same rule,
+  never `POD_UPLOADED` or the proof flag. The shipment shows each leg's pickup and delivery photos side by side,
+  either can be judged for damage (with or without Claude's suggestion), and a damage claim's evidence lists both.
+  Needs the `20261222130000_pickup_photos` migration.
 - **One capture per link.** A retry of the same capture returns the stored record and writes nothing; a
   different capture is refused. Uploads never overwrite, and no upload URL is issued once the link is used.
 - **Weak signal:** a capture is kept on the phone until the server has it and sent again when the phone is

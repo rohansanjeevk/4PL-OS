@@ -39,10 +39,10 @@ export interface Backend {
   /** Optional: sign out, for backends that sign people in. */
   signOut?: () => Promise<void>;
   /** Optional: delivery links for drivers and their proof (#152), for the Supabase provider only. `link` makes a
-   * link for a live shipment's delivery leg and returns its token once; `fileUrl` gives a short-lived address for
-   * a photo or signature in the private "pod" bucket. */
+   * link for a live shipment's delivery leg, or with `stage` 'pickup' its pickup leg (#827), and returns its token once;
+   * `fileUrl` gives a short-lived address for a photo or signature in the private "pod" bucket. */
   pod?: {
-    link: (shipmentId: string, legSeq: number, hours: number) => Promise<string>;
+    link: (shipmentId: string, legSeq: number, hours: number, stage?: 'pickup' | 'delivery') => Promise<string>;
     fileUrl: (path: string) => Promise<string>;
   };
   /** Optional: alert settings (#160), for the Supabase provider only: the team's Slack or Teams channel (admins set

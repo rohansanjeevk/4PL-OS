@@ -102,3 +102,39 @@ test('a delivery recorded without signal is sent once, with the time it was take
   expect(calls.filter((c) => c.op === 'submit')).toHaveLength(1);
   expect(errors).toEqual([]);
 });
+
+test('a pickup link asks for the pickup photo and the person handing over (#827)', async ({ page, context }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  const SUPA = 'https://stub-team.supabase.co';
+  await context.addInitScript(`window.__BACKEND = { supabaseUrl: '${SUPA}' };`);
+  const submits: { captureId?: string }[] = [];
+  await context.route(`${SUPA}/functions/v1/pod`, async (route) => {
+    const body = JSON.parse(route.request().postData() ?? '{}');
+    const json = (o: unknown) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(o) });
+    if (body.op === 'view') return json({ ok: true, state: 'open', delivery: { ref: '4PL-2612-0002', place: 'Nhava Sheva', plannedAt: Date.UTC(2026, 11, 22, 8), stage: 'pickup' } });
+    if (body.op === 'upload') return json({ ok: true, photo: 'https://stub-storage.test/p', signature: 'https://stub-storage.test/s' });
+    if (body.op === 'submit') {
+      submits.push({ captureId: body.captureId });
+      return json({ ok: true, milestone: 'recorded' });
+    }
+    return json({ ok: false, status: 400, reason: 'unknown' });
+  });
+  await context.route('https://stub-storage.test/**', (route) => route.fulfill({ status: 200, body: '' }));
+  await page.goto(`${origin}/pod.html#t=tokpick1`);
+  await expect(page.getByRole('heading', { name: 'Pickup photo' })).toBeVisible();
+  await expect(page.locator('body')).toContainText('pickup at Nhava Sheva');
+  await expect(page.getByText('Name of the person handing over')).toBeVisible();
+  await page.locator('#photo').setInputFiles({ name: 'goods.png', mimeType: 'image/png', buffer: PNG });
+  await page.locator('#name').fill('S. Iyer');
+  const box = (await page.locator('#sig').boundingBox())!;
+  await page.mouse.move(box.x + 20, box.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 150, box.y + 80, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.getByRole('button', { name: 'Send pickup photo' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Send pickup photo' }).click();
+  await expect(page.locator('body')).toContainText('Pickup photo received.');
+  expect(submits).toHaveLength(1);
+  expect(errors).toEqual([]);
+});
