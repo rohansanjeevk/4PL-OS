@@ -22,6 +22,7 @@ import { Btn, cx, ModeIcon, Sev, SlaClock, Status, Waiting } from './bits';
 import { REF_NAMES } from '@/kernel/work';
 import { abs, absAt, dur, rel, signedH } from './format';
 import { ExcActions } from './ExcActions';
+import { useDraft, useGone } from './drafts';
 import { profileLabel } from '@/kernel/lanes';
 import { zonedToUtc } from '@/kernel/intake';
 import { isLate } from '@/kernel/sla';
@@ -54,6 +55,9 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
     return { s, exc: deriveExceptions(m, evs, k.now, asOf) };
   }, [asOf, live, k.events, k.exceptions, k.now, id]);
   const s = view.s;
+  // an exception that clears while someone is writing about it stays listed, with their text (#1164)
+  const gone = useGone(k, id, asOf == null ? view.exc : k.exceptions.filter((x) => x.shipmentId === id));
+  const excs = asOf == null && gone.length ? [...view.exc, ...gone] : view.exc;
   const { cal, errs } = useArrival();
   // when the log first held each delivery, so a replay learns only from those already known
   const knownAt = useCallback((sid: string) => { const d = k.shipments.get(sid) ?? k.archived.get(sid); return d?.legs[d.legs.length - 1].milestones.slice(-1)[0]?.actRecordedAt ?? Infinity; }, [k.shipments, k.archived]);
@@ -125,7 +129,8 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
         </div>
       </div>
 
-      <div ref={body} className="scroll-y min-h-0 flex-1">
+      {/* keyed: a form half filled in on one shipment must not still be there on the next (#1164) */}
+      <div key={k.workspace + id} ref={body} className="scroll-y min-h-0 flex-1">
         <Journey key={id} s={s} now={asOf ?? k.now} live={asOf == null} exceptions={view.exc} errs={errs} knownAt={knownAt} onOpen={openMark} />
         {/* replay */}
         <div className={cx('border-y border-line px-4 py-2', asOf != null && 'bg-aibg')}>
@@ -164,11 +169,11 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
             </button>
           ))}
         </div>
-        {view.exc.length > 0 && (
+        {excs.length > 0 && (
           <section className="border-b border-line px-4 py-3">
             <h3 className="mb-2 text-[12.5px] font-semibold">Exceptions</h3>
             <ul className="space-y-3">
-              {view.exc.map((x) => (
+              {excs.map((x) => (
                 <li key={x.id} id={`exc-${x.id}`} className="space-y-1.5">
                   <div className="flex items-center gap-2">
                     <Sev s={x.severity} />
@@ -178,6 +183,11 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
                     </span>
                   </div>
                   <div className="text-[12.5px] text-muted">{x.detail}</div>
+                  {gone.includes(x) && (
+                    <p role="status" className="text-[12.5px] text-amber">
+                      This exception has cleared. It stays here, with what you wrote, while this shipment is open.
+                    </p>
+                  )}
                   {asOf == null && <ExcActions x={x} />}
                 </li>
               ))}
@@ -234,10 +244,9 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
 
 function Timeline({ s, now, canRecord }: { s: ShipmentState; now: number; canRecord: boolean }) {
   const k = useKernel();
-  const [rec, setRec] = useState<string | null>(null);
-  const [val, setVal] = useState('');
-  const [pod, setPod] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const draft = useDraft<{ rec: string; val: string; pod: boolean }>(k, { kind: 'shipment', id: s.id }, 'milestone');
+  const { rec, val, pod } = draft.value ?? { rec: null, val: '', pod: true };
+  const busy = draft.saving;
   const co2 = useMemo(() => shipmentCo2(s), [s, k.events]);
   const localInput = (t: number, tz: string) => {
     const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(t).map((x) => [x.type, x.value]));
@@ -318,27 +327,21 @@ function Timeline({ s, now, canRecord }: { s: ShipmentState; now: number; canRec
                               const mm = val.match(/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/);
                               if (!mm) return;
                               const at = zonedToUtc(+mm[1], +mm[2], +mm[3], +mm[4], +mm[5], tz);
-                              setBusy(true);
-                              try {
-                                await k.recordMilestone(s.id, l.seq, m.code, at, m.locationId, m.code === 'DELIVERED' ? pod : undefined);
-                                setRec(null);
-                              } finally {
-                                setBusy(false);
-                              }
+                              await draft.save(() => k.recordMilestone(s.id, l.seq, m.code, at, m.locationId, m.code === 'DELIVERED' ? pod : undefined));
                             }}
                           >
                             <span className="font-medium">{MILESTONE_LABEL[m.code]}</span>
-                            <input type="datetime-local" value={val} max={localInput(Date.now(), tz)} onChange={(e) => setVal(e.target.value)} className="h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[16px] sm:text-[12.5px]" aria-label="When it happened" required />
+                            <input type="datetime-local" value={val} max={localInput(Date.now(), tz)} onChange={(e) => draft.set({ rec: key, val: e.target.value, pod })} className="h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[16px] sm:text-[12.5px]" aria-label="When it happened" required />
                             <span className="text-[11.5px] text-muted">{LOC[m.locationId]?.name} local time</span>
                             {m.code === 'DELIVERED' && (
                               <label className="flex items-center gap-1 text-[12px]">
-                                <input type="checkbox" checked={pod} onChange={(e) => setPod(e.target.checked)} /> POD received
+                                <input type="checkbox" checked={pod} onChange={(e) => draft.set({ rec: key, val, pod: e.target.checked })} /> POD received
                               </label>
                             )}
                             <Btn kind="solid" type="submit" disabled={busy}>
                               Record actual
                             </Btn>
-                            <Btn onClick={() => setRec(null)}>Cancel</Btn>
+                            <Btn onClick={() => draft.set(null)}>Cancel</Btn>
                           </form>
                         </td>
                       </tr>
@@ -361,10 +364,7 @@ function Timeline({ s, now, canRecord }: { s: ShipmentState; now: number; canRec
                         {m.act == null && canRecord && predictedAt(s, m) < now + 6 * 3600_000 && (
                           <button
                             className="ml-1.5 rounded-[3px] px-1 text-[11px] text-ai hover:bg-aibg"
-                            onClick={() => {
-                              setRec(key);
-                              setVal(localInput(Math.min(Date.now(), predictedAt(s, m)), tz));
-                            }}
+                            onClick={() => draft.set({ rec: key, val: localInput(Math.min(Date.now(), predictedAt(s, m)), tz), pod: true })}
                           >
                             Record
                           </button>
@@ -455,8 +455,8 @@ function EventLog({ events }: { events: KernelEvent[] }) {
 
 function AddRef({ id }: { id: string }) {
   const k = useKernel();
-  const [key, setKey] = useState<string>('MBL');
-  const [value, setValue] = useState('');
+  const draft = useDraft<{ key: string; value: string }>(k, { kind: 'shipment', id }, 'reference');
+  const { key, value } = draft.value ?? { key: 'MBL', value: '' };
   const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
   return (
     <form
@@ -464,16 +464,15 @@ function AddRef({ id }: { id: string }) {
       onSubmit={async (e) => {
         e.preventDefault();
         if (!value.trim()) return;
-        await k.setShipmentRef(id, key, value);
-        setValue('');
+        await draft.save(() => k.setShipmentRef(id, key, value));
       }}
     >
-      <select className={field} value={key} onChange={(e) => setKey(e.target.value)} aria-label="Reference type">
+      <select className={field} value={key} onChange={(e) => draft.set({ key: e.target.value, value })} aria-label="Reference type">
         {REF_NAMES.map((n) => (
           <option key={n}>{n}</option>
         ))}
       </select>
-      <input className={cx(field, 'mono w-44')} value={value} onChange={(e) => setValue(e.target.value)} placeholder="Add or correct a reference" aria-label="Reference number" />
+      <input className={cx(field, 'mono w-44')} value={value} readOnly={draft.saving} onChange={(e) => draft.set({ key, value: e.target.value })} placeholder="Add or correct a reference" aria-label="Reference number" />
       <Btn kind="line" type="submit" disabled={!value.trim()}>
         Save
       </Btn>

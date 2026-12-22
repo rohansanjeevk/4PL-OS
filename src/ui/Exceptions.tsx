@@ -13,6 +13,7 @@ import { TriageField } from './TriageField';
 import { SavedViews } from './SavedViews';
 import { Precedents } from './Precedents';
 import { OpenClaim } from './Claims';
+import { lastSeen, useHasDraft, useHold, useStay } from './drafts';
 import { useState as useStateC } from 'react';
 import type { ExceptionState as XS, ShipmentState as SS } from '@/kernel/types';
 import { abs, rel, signedH } from './format';
@@ -74,8 +75,12 @@ export function Exceptions() {
   const display = useMemo(() => groupExceptions(rows), [rows]);
   const selDisplayIdx = display.findIndex((row) => (row.kind === 'single' ? row.x.id === ui.excSel : row.group.members.some((m) => m.id === ui.excSel)));
   const shown = Math.max(limit, selDisplayIdx + 1);
-  const selIdx = Math.max(0, rows.findIndex((x) => x.id === ui.excSel));
-  const sel = rows[selIdx];
+  const listedIdx = rows.findIndex((x) => x.id === ui.excSel);
+  // one that left the list while someone was writing about it stays in the panel until they pick another (#1164)
+  const gone = listedIdx < 0 ? lastSeen(k.exceptions.find((x) => x.id === ui.excSel), ui.excSel) : undefined;
+  const stay = useStay(k, gone ? { kind: 'exception', id: gone.id } : null, false) && !!gone;
+  const selIdx = stay ? -1 : Math.max(0, listedIdx);
+  const sel: XS | undefined = stay ? gone : lastSeen(rows[selIdx], null);
 
   const toggleGroup = useCallback((incidentId: string) => {
     setExpanded((cur) => {
@@ -99,14 +104,16 @@ export function Exceptions() {
   }, [sel]);
 
   useEffect(() => {
-    if (rows.length && (!ui.excSel || !rows.some((x) => x.id === ui.excSel))) setExcSel(rows[0].id);
-  }, [rows, ui.excSel, setExcSel]);
+    if (!stay && rows.length && (!ui.excSel || !rows.some((x) => x.id === ui.excSel))) setExcSel(rows[0].id);
+  }, [rows, ui.excSel, setExcSel, stay]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey) return;
-      if (!rows.length) return;
+      if (!rows.length && !sel) return;
+      if (document.querySelector('[aria-modal="true"]')) return; // a dialog is open: the list behind it must not move
+      if ((e.key === 'j' || e.key === 'k') && !rows.length) return;
       if (e.key === 'j' || e.key === 'k') byKey.current = true;
       if (e.key === 'j') setExcSel(rows[Math.min(rows.length - 1, selIdx + 1)].id);
       else if (e.key === 'k') setExcSel(rows[Math.max(0, selIdx - 1)].id);
@@ -163,7 +170,7 @@ export function Exceptions() {
           ))}
         </select>
       </div>
-      {!rows.length ? (
+      {!rows.length && !stay ? (
         <Empty title={view === 'live' ? 'No open exceptions' : 'Nothing here'}>Exceptions are raised by rules as soon as a shipment's data crosses a threshold: late milestones, ETA drift, silent trucks, customs dwell, expiring e-way bills and missing PODs.</Empty>
       ) : (
         <div className={cx('grid min-h-0 flex-1', !ui.selected && 'lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)]')}>
@@ -211,7 +218,7 @@ export function Exceptions() {
           </div>
           {sel && !ui.selected && (
             <div className="scroll-y hidden min-h-0 bg-panel lg:block">
-              <ExcPanel id={sel.id} resolveSig={resolveSig} />
+              <ExcPanel key={sel.id} x={sel} left={stay} resolveSig={resolveSig} />
             </div>
           )}
         </div>
@@ -383,15 +390,21 @@ function GroupActions({ group }: { group: ExceptionGroup }) {
   );
 }
 
-function ExcPanel({ id, resolveSig }: { id: string; resolveSig: number }) {
+function ExcPanel({ x, left, resolveSig }: { x: XS; left: boolean; resolveSig: number }) {
   const k = useKernel();
   const ui = useUi();
-  const x = k.exceptions.find((e) => e.id === id);
-  if (!x) return null;
-  const s = k.shipments.get(x.shipmentId)!;
+  const unsaved = useHasDraft(k, { kind: 'exception', id: x.id });
+  const s = k.shipments.get(x.shipmentId) ?? k.archived.get(x.shipmentId);
+  if (!s) return null;
   const rule = RULES.find((r) => r.id === x.rule);
   return (
-    <div className="space-y-5 px-5 py-4">
+    <div className="space-y-5 px-5 py-4" data-exception={x.id}>
+      {left && (
+        <p role="status" className="rounded-[4px] border border-line bg-amberbg px-3 py-2 text-body text-amber">
+          {x.state === 'cleared' ? 'This exception has cleared.' : x.state === 'resolved' ? 'This exception has been resolved.' : 'This exception is no longer in the list shown.'}{' '}
+          {unsaved ? 'It stays here because you have not finished writing about it. Your text is kept, and saves to this exception only.' : 'Pick another from the list to move on.'}
+        </p>
+      )}
       <div>
         <div className="flex items-center gap-2">
           <Sev s={x.severity} />
@@ -457,6 +470,7 @@ function ClaimLink({ x, s }: { x: XS; s: SS }) {
   const k = useKernel();
   const ui = useUi();
   const [open, setOpen] = useStateC(false);
+  useHold(k, { kind: 'exception', id: x.id }, 'claim', open);
   const existing = k.claims.find((c) => c.exceptionId === x.id);
   return (
     <div className="flex flex-wrap items-center gap-2 text-body">
