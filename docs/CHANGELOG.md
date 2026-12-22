@@ -2,6 +2,17 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Offline AI bench and notice tier (#413, part)
+
+The offline bench runs selected synthetic golden cases through the real AI helpers with a stand-in and checks a rule-written practice briefing. Its grader checks nested JSON values for client financial terms and unsupported numbers. Client-notice rewrites request the existing quick tier; live-model evaluation remains for the code session.
+## Document intake: delivery instructions (#670)
+
+The rule reader no longer treats an instruction to change a delivery status as proof that a shipment was delivered. Four retained synthetic evaluation failures are covered by regression tests; ordinary dated delivery evidence remains available for a person to review.
+
+## Secondary text is grey again (#807, part 1)
+
+The Tailwind config named the colour `muted` twice, and the second one wrapped a whole colour in `hsl()`. Browsers drop that, so every label, note and unit meant to be grey showed in full ink, in about 200 screen files. It now reads `--muted` as it is (at least 4.7:1 against every background, light and dark). `tests/logic/colourtokentest.ts` fails if a colour is wrapped that way again.
+
 ## IBP monthly cycle (#715)
 
 Analytics → IBP monthly cycle records the five review stages with owners and dates, assumptions, a consensus line and up to three alternatives, a decision and the named approver’s sign-off. It reads the demand plan and supply gaps; twin figures may be entered from a run with their source and range. The next cycle shows the signed decision alongside separately sourced actuals. An internal executive pack includes the cycle, selected-line supply gaps and scoped radar and supplier risks. Sandbox cycles are labelled simulated. A process card and Academy lesson accompany it; the tour is #775.
@@ -13,9 +24,15 @@ Analytics → Quality improvement records a problem and source, five whys and fi
 
 The Orders tour gains a Parcel carriers step (rate shop, labels and manifest, tracking, invoice audit) and its Trips step now names “Show on a map”; the Network tour reaches eight steps with Master data governance, and its Lanes map step covers road-following lanes, km by class and what sharpens on zoom. The Analytics tour stays at eight steps: a new Cost to serve step, planning and the weekly bridge folded into one step, and contracts folded with client lifecycle. Tour parts only — the Academy lesson for parcels (#730), the Academy note for the maps (#732), database enforcement (#744, #746, #749) and canonical readers (#744) stay open for the code/artifact session. The client-lifecycle tour step (#766) already landed in #793; only its database part remains.
 
-## Flaky browser tests fixed (#799)
+## Flaky browser tests fixed (#799, with #810)
 
-Three causes, each reproduced locally and fixed. The rate card editor in Freight audit dropped unsaved edits whenever the card list was rebuilt, which happens every time shipments move; it now resets its draft only when the editor opens or closes or a new version is published (`surcharges.spec` lost its fuel clause or toll this way). The test servers in `scripts/serve-artifact.mjs` and `csp.spec` now end open connections when closed; `server.close()` alone waited for the still-open page's sockets, so `preview.spec` and the CSP walk hung until the 2-minute timeout after every assertion had passed. No test skipped, no assertion or timeout changed.
+Three causes behind the browser tests that stalled auto-merge, each reproduced locally. (1) The rate card editor in Freight audit dropped unsaved edits whenever the card list was rebuilt, which happens every time shipments move; `surcharges.spec` lost its fuel clause or toll this way. (2) The artifact test server's `close()` waited for the still-open page's connections, so `preview.spec` hung until the 2-minute timeout after every assertion had passed. #813 (#810) landed the fixes for both. (3) The Security workflow's CSP walk (`csp.spec`) has its own server with the same hang; it now ends open connections on close too. No test skipped, no assertion or timeout changed.
+
+## Processes hub: the modules merged since the hub are live (#796)
+
+The Processes hub's cards for S&OE (#719), client lifecycle (#720), contract lifecycle (#722), risk and resilience (#723), quality and CAPA (#724), spend and category (#725), decarbonisation (#726) and master data governance (#727) no longer say "coming", and IBP's stock-targets stage (#714) is live; only IBP's sign-off and plan-in-money stages (#715, #716) stay coming. Each stage opens its real screen and tab (`StageDef.tab`, through `openTab`, so a tab kept behind "More" on the path in view still opens). Live counts in `kernel/processstatus.ts` come from each module's own projection (`projectSoe` + `bridge`, `clientLifeViews`, `contractRegister`, `projectRisk` + `registerFlags`, `projectCapa`, `categoryRows`/`sourcingCalendar`/`tenderSavings`, `projectDecarbon`, `projectMasterGovernance`, `projectStockPolicy` + `adoptedPolicies`): counts only, no money, and missed value, the stress test and pathway progress are left to their screens rather than worked out a second way; module flags for simulated data label the units. Each has an Academy track of its existing lessons with a dated certificate; IBP's track now covers supply and stock targets too (five lessons). Paths: the Quality improvement (`capa`) and Risk & resilience (`risk`) tabs are now in `APP_TABS` and in front on the Risk and quality path, with links. The hub hides the Live/Coming filter when nothing is coming, and says "1 lesson" in the singular.
+
+Tour step (#770): the Analytics tour gains a Quality improvement step (case, cause, owned actions, effectiveness check; sandbox practice labelled simulated; lesson `quality-capa-basics`, card on Processes). The tour stays at eight steps: Cost to serve folds into the spend step.
 
 ## Security pack refreshed against the code (#487, documents part)
 

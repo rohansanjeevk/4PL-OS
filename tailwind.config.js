@@ -8,7 +8,7 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        bg: "var(--bg)", panel: "var(--panel)", raise: "var(--raise)", ink: "var(--ink)", muted: "var(--muted)", faint: "var(--faint)",
+        bg: "var(--bg)", panel: "var(--panel)", raise: "var(--raise)", ink: "var(--ink)", faint: "var(--faint)",
         line: "var(--line)", line2: "var(--line2)", sel: "var(--sel)", hover: "var(--hover)", rail: "var(--rail)", railink: "var(--railink)",
         amber: "var(--amber)", amberbg: "var(--amberbg)", red: "var(--red)", redbg: "var(--redbg)", ok: "var(--ok)", okbg: "var(--okbg)", ai: "var(--ai)", aibg: "var(--aibg)",
         border: "hsl(var(--border))",
@@ -28,10 +28,9 @@ module.exports = {
           DEFAULT: "hsl(var(--destructive))",
           foreground: "hsl(var(--destructive-foreground))",
         },
-        muted: {
-          DEFAULT: "hsl(var(--muted))",
-          foreground: "hsl(var(--muted-foreground))",
-        },
+        // the app's grey for secondary text. --muted holds a whole colour, so hsl(var(--muted)) is invalid and
+        // the browser drops it: secondary text then shows in full ink (#807)
+        muted: "var(--muted)",
         accent: {
           DEFAULT: "hsl(var(--accent))",
           foreground: "hsl(var(--accent-foreground))",

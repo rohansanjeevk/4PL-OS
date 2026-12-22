@@ -621,7 +621,7 @@ export async function readDocWithClaude(text: string) {
 // ---------- client notices ----------
 /** Claude rewrites a rule-based client notice; a rewrite that drops a date, reference or figure is refused (client.ts keepsFacts). */
 export async function rewriteNotice(start: { subject: string; body: string }, prompt: string, signal?: AbortSignal): Promise<{ subject: string; body: string; missing: string[] }> {
-  const r = await sampleJson(prompt, { signal, cache: false, maxTokens: 1500 });
+  const r = await sampleJson(prompt, { modelTier: 'quick', signal, cache: false, maxTokens: 1500 });
   const body = typeof r?.body === 'string' ? r.body.slice(0, 8000) : '';
   if (!body) throw new AiError('invalid_json', aiMessage('invalid_json'));
   const subject = typeof r?.subject === 'string' && r.subject.trim() ? r.subject.slice(0, 300) : start.subject;

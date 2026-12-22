@@ -942,15 +942,18 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
   const [draft, setDraft] = useState<RateCard>(c);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [freeText, setFreeText] = useState('');
-  // Reset the draft when the editor opens or closes, or when a new version of the card is published. Not on every
-  // re-projection: the card list is rebuilt whenever shipments move, and that used to wipe an admin's unsaved edits.
-  useEffect(() => {
+  const [freeText, setFreeText] = useState(() => (c.containerTerms ?? []).map(describe).join('\n'));
+  // The draft starts again only when the editor opens or the card gets a new version. Every event re-projects the
+  // cards as new objects, so resetting on `c` itself threw away an edit in progress whenever the simulator or the
+  // sample seed wrote anything (#810).
+  const resetKey = `${c.id}|${c.version}|${editing}`;
+  const [draftFor, setDraftFor] = useState(resetKey);
+  if (draftFor !== resetKey) {
+    setDraftFor(resetKey);
     setDraft(c);
     setErr(null);
     setFreeText((c.containerTerms ?? []).map(describe).join('\n'));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [c.id, c.version, editing]);
+  }
   const schedules = freeText.split('\n').filter(line => line.trim()).map(parseSchedule);
   const num = 'h-6 w-24 rounded-[3px] border border-line bg-raise px-1 text-right text-[12px]';
   return (
