@@ -13,6 +13,25 @@ test('the invoice flow, its list and one invoice step by step', async ({ app }) 
   await sampleRateCards(page);
   await main.getByRole('button', { name: /^Invoices/ }).first().click();
   await main.getByRole('button', { name: 'Simulate carrier invoices' }).click();
+  // take some of them to a decision, so the flow has more than one end: a part credit, a dispute, approved as billed
+  await main.getByRole('button', { name: 'To review', exact: true }).click();
+  const flagged = main.getByRole('listitem').filter({ hasText: 'over contract' }).getByRole('button');
+  const dispute = async () => {
+    await flagged.first().click();
+    await main.getByRole('button', { name: /^Dispute \d+ line/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Record dispute' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  };
+  await dispute();
+  await main.getByRole('button', { name: 'Disputed', exact: true }).click();
+  const credit = main.getByLabel(/^Credit received/);
+  await credit.fill(String(Math.floor(Number(await credit.inputValue()) * 0.6)));
+  await main.getByRole('button', { name: /^Settle and approve/ }).click();
+  await expect(credit).toHaveCount(0);
+  await main.getByRole('button', { name: 'To review', exact: true }).click();
+  await dispute();
+  await flagged.first().click();
+  await main.getByRole('button', { name: 'Approve in full anyway' }).click();
   const toggle = main.getByRole('button', { name: 'Where the money goes' });
   await toggle.click();
   const flow = page.getByTestId('money-flow');
@@ -30,6 +49,11 @@ test('the invoice flow, its list and one invoice step by step', async ({ app }) 
   const caught = rupees(await main.locator('.stat-row > *').filter({ hasText: 'Overbilling caught' }).textContent());
   expect(caught).toBeGreaterThan(0);
   expect(Math.abs(sum - caught)).toBeLessThanOrEqual(2);
+
+  const recovered = rupees(await main.locator('.stat-row > *').filter({ hasText: 'Credits recovered' }).textContent());
+  expect(recovered).toBeGreaterThan(0);
+  expect(rupees(await flow.locator('[data-node="to:credit"]').getAttribute('aria-label'))).toBe(recovered);
+  for (const id of ['open', 'dispute', 'approved']) await expect(flow.locator(`[data-node="to:${id}"]`)).toBeVisible();
 
   // by keyboard: a band reads itself out and lists its invoices
   const band = flow.locator('[data-band]').first();

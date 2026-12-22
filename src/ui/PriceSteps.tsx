@@ -22,7 +22,7 @@ export function PriceSteps({ inv }: { inv: InvoiceState }) {
   const lo = Math.min(...all);
   const span = Math.max(...all) - lo || 1;
   const x = (v: number) => ((v - lo) / span) * 100;
-  const grid = 'grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)_auto] items-center gap-x-4 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_7rem]';
+  const grid = 'grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)_6rem] items-center gap-x-3 sm:gap-x-4 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_7rem]';
   const End = ({ label, v, next }: { label: string; v: number; next: boolean }) => (
     <li className={cx(grid, 'h-8')}>
       <span className="font-semibold">{label}</span>

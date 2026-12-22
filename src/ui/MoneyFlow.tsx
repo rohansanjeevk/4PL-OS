@@ -23,7 +23,7 @@ export function MoneyFlow({ onOpen }: { onOpen: (invoiceId: string) => void }) {
           {q.bands.length ? `${inrText(q.inr)} of ${inrText(f.billedInr)} billed was questioned` : `All ${inrText(f.billedInr)} billed matches the contract or was accepted`}
         </h2>
         <p className="mt-0.5 text-body text-muted" title={OTHER_DEFINITIONS.moneyFlow.definition}>
-          {q.bands.length ? (open >= 0.5 ? `${inrText(open)} of it is still open. ` : 'None of it is still open. ') : ''}
+          {q.bands.length ? (Math.abs(open - q.inr) < 0.5 ? 'All of it is still open. ' : open >= 0.5 ? `${inrText(open)} of it is still open. ` : 'None of it is still open. ') : ''}
           {f.invoices} carrier invoice{f.invoices === 1 ? '' : 's'}{f.simulated ? `, ${f.simulated === f.invoices ? 'all' : f.simulated} simulated` : ''}. Other currencies are in rupees at the app’s exchange rates.
         </p>
       </div>

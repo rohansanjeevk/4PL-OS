@@ -83,7 +83,7 @@ export function FlowChart({ flow, tone, whole, heads, unit, name, pick, onPick }
   const narrow = w < 720;
   const lens = !!whole && !narrow;
   const rows = Math.max(flow.sources.length, flow.targets.length);
-  const H = Math.max(narrow ? 260 : 300, rows * (SLOT + GAP) + 40);
+  const H = Math.max(200, rows * (SLOT + GAP + 12));
 
   const g = useMemo(() => {
     const val = (ns: { inr: number }[]) => ns.map((n) => Math.max(0, n.inr));
@@ -105,7 +105,7 @@ export function FlowChart({ flow, tone, whole, heads, unit, name, pick, onPick }
 
   // where the columns stand
   const x1 = lens ? Math.round(w * 0.27) : 0;
-  const lab = narrow ? 0 : 158;
+  const lab = narrow ? 0 : lens ? 172 : 196;
   const from = x1 + BAR + lab;
   const to = narrow ? w - BAR : w - 178;
   const cx0 = (from + to) / 2;
@@ -134,7 +134,9 @@ export function FlowChart({ flow, tone, whole, heads, unit, name, pick, onPick }
       tabIndex: 0,
       'aria-pressed': same(pick, p),
       'aria-label': `${label(p)}: ${inrText(v?.inr ?? 0)}, ${count(v?.n ?? 0)}`,
-      className: 'cursor-pointer outline-none [&:focus-visible_.ring]:opacity-100',
+      // the shape shows its own ring; the browser's outline is a box the clip would cut into a stray line
+      style: { outline: 'none' },
+      className: 'cursor-pointer [&:focus-visible_.ring]:opacity-100',
       onPointerEnter: () => setOver(p),
       onPointerLeave: () => setOver(null),
       onFocus: () => setOver(p),
@@ -159,7 +161,7 @@ export function FlowChart({ flow, tone, whole, heads, unit, name, pick, onPick }
   }, [ready]);
 
   const text = (x: number, b: Box, title: string, v: number, anchor: 'start' | 'end', on: boolean) => (
-    <text x={x} y={b.mid} textAnchor={anchor} className="pointer-events-none transition-opacity duration-150" opacity={on ? 1 : 0.45}>
+    <text x={x} y={b.mid} textAnchor={anchor} className="pointer-events-none transition-opacity duration-150" opacity={on ? 1 : 0.6} style={narrow ? { paintOrder: 'stroke', stroke: 'var(--bg)', strokeWidth: 3, strokeLinejoin: 'round' } : undefined}>
       <tspan x={x} dy="-3" className="fill-ink text-small" fontWeight={500}>{title}</tspan>
       <tspan x={x} dy="15" className="tnum fill-muted text-small">{inrShort(v)}</tspan>
     </text>
@@ -186,11 +188,18 @@ export function FlowChart({ flow, tone, whole, heads, unit, name, pick, onPick }
               <clipPath id={clip}>
                 <rect ref={wipe} x={from} y={-4} width={Math.max(0, to - from)} height={H + 8} style={{ transformBox: 'fill-box', transformOrigin: 'left' }} />
               </clipPath>
+              {/* a band takes on its outcome's colour as it gets there */}
+              {flow.targets.map((t, i) => (
+                <linearGradient key={t.id} id={`${clip}-${i}`} gradientUnits="userSpaceOnUse" x1={from} x2={to} y1={0} y2={0}>
+                  <stop offset="0" stopColor={tone[t.id] ?? 'var(--axis)'} stopOpacity={0.35} />
+                  <stop offset="1" stopColor={tone[t.id] ?? 'var(--axis)'} />
+                </linearGradient>
+              ))}
             </defs>
             <g className="fill-muted text-small">
               {lens && <text x={0} y={11}>{whole!.label}</text>}
               <text x={x1} y={11}>{heads[0]}</text>
-              <text x={w} y={11} textAnchor="end">{heads[1]}</text>
+              <text x={narrow ? w : to} y={11} textAnchor={narrow ? 'end' : 'start'}>{heads[1]}</text>
             </g>
             <g transform="translate(0,26)">
               {lens && (
@@ -211,7 +220,7 @@ export function FlowChart({ flow, tone, whole, heads, unit, name, pick, onPick }
                   const on = lit(b.from, b.to);
                   return (
                     <g key={`${b.from}>${b.to}`} {...hit(p)} data-band={`${b.from}>${b.to}`}>
-                      <path d={ribbon(b)} fill={tone[b.to] ?? 'var(--axis)'} className="transition-opacity duration-150" opacity={!any ? 0.34 : on ? 0.62 : 0.1} />
+                      <path d={ribbon(b)} fill={`url(#${clip}-${flow.targets.findIndex((t) => t.id === b.to)})`} className="transition-opacity duration-150" opacity={!any ? 0.5 : on ? 0.8 : 0.14} />
                       <path d={ribbon(b)} fill="none" stroke="transparent" strokeWidth={Math.max(0, 14 - b.h)} pointerEvents="stroke" />
                       <path d={ribbon(b)} fill="none" stroke="var(--ai)" strokeWidth={2} className="ring pointer-events-none opacity-0" />
                     </g>

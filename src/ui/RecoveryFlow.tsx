@@ -30,7 +30,7 @@ export function RecoveryFlow({ cases, onOpen }: { cases: RecoveryState[]; onOpen
           {inrText(back)} of {inrText(f.inr)} asked has come back
         </h2>
         <p className="mt-0.5 text-body text-muted" title={OTHER_DEFINITIONS.moneyFlow.definition}>
-          Every case since the start{k.workspace === 'sandbox' ? ', all simulated' : ''}, in rupees at the rate on the day.
+          Every case since the start{k.workspace === 'sandbox' ? ', simulated in the sandbox' : ''}, in rupees at the rate on the day.
         </p>
       </div>
       <FlowChart flow={f} tone={TONE} heads={['Asked back, by type', 'What came of it']} unit={UNIT} name="Money asked back from carriers, from its type to what came of it" pick={pick} onPick={setPick} />
