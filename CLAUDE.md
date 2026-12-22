@@ -116,10 +116,12 @@ are the only things they have in common.
   (squash) once the checks are green. If `main` goes red after a merge, the session whose pull request broke
   it fixes it first. Never add your item to a running list in
   this file: that line becomes a conflict for every open pull request.
-  `docs/CHANGELOG.md` and `docs/STATUS.md` merge with git's union driver (`.gitattributes`), so when you merge
-  `main` in locally, both sides' added lines are kept; check the result reads in order.
-- **End of every session:** update `docs/STATUS.md` (session log; anything the other session must know)
-  and push it with the work.
+  Do not add lines to `docs/CHANGELOG.md` or `docs/STATUS.md` in a pull request: GitHub ignores the union driver
+  in `.gitattributes`, so every such edit marked every open pull request as conflicting. Write a note file instead
+  (`docs/changes/<issue>-<slug>.md`, `docs/status.d/<issue>-<slug>.md`; formats in each folder's README, #829).
+  The union driver still applies when you merge `main` in locally; check the result reads in order.
+- **End of every session:** add a STATUS note file for the session log (`docs/status.d/<issue>-<slug>.md`,
+  `section: session-log`) and push it with the work.
 - **What goes where** and who owns which paths: `docs/BACKLOG.md`. In short: browser-only work in the
   artifact session; anything needing a server, a secret or a real external system in the code session.
 - **Shared files** (`kernel.tsx`, `types.ts`, `Shell.tsx`, `package.json`): small, additive edits, pushed
@@ -129,13 +131,15 @@ are the only things they have in common.
   feature pull request: it is refreshed in docs/publish commits (`npx tsx scripts/gen-security-pack.ts`), and
   `securitypacktest` regenerates the pack in memory and checks its coverage. A new kernel module also adds its
   map to the composition in `kernel/securitypack.ts`.
-- **Contracts:** a new event type, a changed seam or a changed `KernelApi` member is recorded under
-  "What the other session must know" in `docs/STATUS.md`.
+- **Contracts:** a new event type, a changed seam or a changed `KernelApi` member is recorded in a STATUS note
+  file with `section: must-know` (it lands under "What the other session must know" in `docs/STATUS.md`).
 - **Publishing:** only the artifact session publishes. It builds from a clean `main` with
   `pnpm build:artifact`, publishes every file in `artifact/` in the calls `node scripts/publish-plan.mjs --current <paths.json>` lists
   (patch mode, `index.html` in the last call, then `remove` the stale files), and records the version in `docs/STATUS.md`,
-  `docs/CHANGELOG.md` and the commit message. The code session must leave `pnpm build:artifact` working.
-- Record each finished slice in `docs/CHANGELOG.md`.
+  `docs/CHANGELOG.md` and the commit message. In that same docs commit it runs `pnpm changes:collect`, which folds
+  the note files in `docs/changes/` and `docs/status.d/` into the two files and deletes them. The code session must
+  leave `pnpm build:artifact` working.
+- Record each finished slice in a changelog note file, `docs/changes/<issue>-<slug>.md`, not in `docs/CHANGELOG.md`.
 - **Keep `README.md` current.** It is the repository's front page and describes both forms of the product.
   The pull request that lands a slice updates it: the artifact session keeps the current-version line and
   "What is in it" (one row per area, in plain words); the code session keeps its column of "Two ways it runs"
@@ -174,7 +178,7 @@ the only common ground.
 - **It stays out of** migrations, secrets and env files, deployment and CI deployment settings, and
   Supabase or Cloudflare configuration. Those stay with the code session and the owner.
 - It follows the lanes in `docs/BACKLOG.md` as the code session would for `tests/**` and docs, keeps edits
-  to shared files small, and records contract changes in `docs/STATUS.md` like the other two.
+  to shared files small, and records contract changes in a STATUS note file like the other two.
 
 ## The fourth builder
 
