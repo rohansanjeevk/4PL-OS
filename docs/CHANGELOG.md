@@ -12,6 +12,16 @@ Practising as a shipper in the sandbox now simulates a practice shipper, Halden 
 ## Offline AI bench and notice tier (#413, part)
 
 The offline bench runs selected synthetic golden cases through the real AI helpers with a stand-in and checks a rule-written practice briefing. Its grader checks nested JSON values for client financial terms and unsupported numbers. Client-notice rewrites request the existing quick tier; live-model evaluation remains for the code session.
+## Screens that hold data fit too (#807, part 3)
+
+Filled the screens that start empty with sample records (orders, loads, loading, invoices, client billing, recoveries, returns, stock, docks, partners, planning, contracts and the Intake inbox) and checked them from 1440 to 390 px, with the path homes. Claims, parcels and a planned trip were checked empty only:
+
+- On a phone or tablet an open invoice, or an item in the Intake inbox, reads to its last button; the approve buttons used to be out of reach.
+- An invoice's Check column, and the Shipment column in the Intake inbox, fit beside the list on a small laptop.
+- Tables in Freight spend, Docks, Client billing, Cost to serve and Loading scroll in their own strip on a tablet and a phone, and large rupee figures fit their cell.
+- On a tablet the globe's figures no longer run under the radar panel.
+- `tests/browser/fit.spec.ts` also opens an invoice and an inbox file and scrolls to the last button.
+
 ## Every screen fits its window, from desktop to phone (#807, part 2)
 
 Walked all 110 screens and tabs of the sandbox at six widths (1440 to 390 px), plus dialogs, menus, the live workspace, shipper mode, the dark theme and the link pages' unconnected state, and fixed what ran over:

@@ -56,3 +56,6 @@ tests/program/out/
 
 # road network source data (#458)
 .roads/
+
+# street-level map tile files, built by scripts/gen-tiles.sh and uploaded to R2 by the owner (#706)
+.tiles/

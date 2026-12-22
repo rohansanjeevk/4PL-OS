@@ -92,6 +92,27 @@ for (const [width, height] of [
         await check(`${r}, ${t}`);
       }
     }
+    // with invoices in the list, the one that is open can be read and decided to its last button
+    await page.evaluate(() => (location.hash = 'audit'));
+    const list = main.getByLabel('Tab', { exact: true });
+    if (await list.isVisible()) await list.selectOption({ index: 0 });
+    else await main.getByRole('button', { name: /^Invoices/ }).click();
+    await main.getByRole('button', { name: 'Simulate carrier invoices' }).click();
+    await main.getByRole('listitem').getByRole('button').filter({ hasText: 'over contract' }).first().click({ timeout: 30_000 });
+    const decide = main.getByRole('button', { name: 'Approve in full anyway' });
+    await decide.scrollIntoViewIfNeeded({ timeout: 15_000 });
+    await expect(decide).toBeInViewport({ ratio: 1 });
+    await check('audit, an invoice');
+    // and a file waiting in the inbox
+    await page.evaluate(() => (location.hash = 'intake'));
+    await main.getByRole('button', { name: 'Import a file' }).click();
+    await main.getByRole('button', { name: 'Ocean (DCSA)' }).click();
+    await main.getByRole('button', { name: /^Send \d+ rows to the inbox/ }).click();
+    await main.getByRole('button', { name: /^Inbox/ }).click();
+    const post = main.getByRole('button', { name: /^Post \d+ events?/ });
+    await post.scrollIntoViewIfNeeded({ timeout: 15_000 });
+    await expect(post).toBeInViewport({ ratio: 1 });
+    await check('intake, a file to post');
     // the path menu opens inside the window
     await page.getByRole('button', { name: 'Choose a path' }).click();
     const menu = (await page.getByRole('menu', { name: 'Paths' }).boundingBox())!;

@@ -296,7 +296,7 @@ export function Globe() {
 
       {/* headline */}
       <div className="pointer-events-none absolute left-0 top-0 h-[190px] w-[620px] max-w-full" style={{ background: 'radial-gradient(ellipse at 0% 0%, rgba(3,5,10,.92) 0%, rgba(3,5,10,.6) 45%, transparent 72%)' }} />
-      <div className="pointer-events-none absolute left-4 top-3 max-w-[min(520px,calc(100%-32px))]">
+      <div className="pointer-events-none absolute left-4 top-3 max-w-[min(520px,calc(100%-32px))] md:max-w-[min(520px,calc(100%-362px))]">
         <div className="flex items-center gap-2 text-[12px] text-muted">
           <span className={cx('inline-block h-2 w-2 rounded-full', live ? 'bg-ok' : 'bg-amber')} style={live ? { animation: 'pulse-dot 2s infinite' } : undefined} />
           {live ? 'Live' : 'Replay'} · {abs(t)}
