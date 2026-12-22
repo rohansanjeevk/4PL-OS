@@ -9,4 +9,5 @@ export const ALLOWED_HOSTS = [
 // script source, so it skips these; the browser tests still fail on any request to them.
 export const LINK_ONLY_HOSTS = [
   'maplibre.org', // the MapLibre logo's link (src/ui/LaneMap.tsx), a page someone could open, not a request
+  'open-meteo.com', // the credit beside forecast-derived weather warnings (src/ui/WeatherFeed.tsx, #425); the worker fetches, never the page
 ];

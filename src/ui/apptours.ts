@@ -263,6 +263,19 @@ export const APP_TOURS: AppTour[] = [
     ],
   },
   {
+    id: 'app-home',
+    app: 'home',
+    screens: ['PathHome'],
+    title: 'Home',
+    blurb: 'Your path: only the apps and tabs your job needs, and what needs you now.',
+    lesson: 'fd-path',
+    steps: [
+      { title: 'Choose a path', body: 'A path shows only the apps one job needs, such as Operations, Finance or Planning; the tabs your job does not use sit behind “More”. Pick one here. Everything shows every app, and the search box still reaches every screen from any path.', route: 'home', target: 'Choose a path' },
+      { title: 'What needs you now', body: 'For your path: exceptions past their deadline, approvals waiting, invoices to review and other work in a queue. Each line opens the screen it counts.', route: 'home', target: 'What needs you now' },
+      { title: 'Your paths', body: 'Tick every job you do. With more than one, the top bar switches between them in one click. An admin may set a default for each role or person; your own choice wins.', route: 'home', target: 'Choose your paths' },
+    ],
+  },
+  {
     id: 'app-academy',
     app: 'academy',
     screens: ['Academy', 'LessonBar', 'Demo'],

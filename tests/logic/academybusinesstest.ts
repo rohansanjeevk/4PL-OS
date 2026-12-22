@@ -24,7 +24,8 @@ const PART_B: Track[] = [MONEY, CLIENTS_CARRIERS, ANALYTICS_PLANNING, ADMIN];
 // ---------- the tracks ----------
 ok('every track is sound', lessonErrors(TRACKS).length === 0, lessonErrors(TRACKS).join('; '));
 ok('the four part B tracks are listed', PART_B.every((t) => TRACKS.some((x) => x.id === t.id))); // by id: withNewLessons (#699) adds lessons to copies
-ok('each part B track has 4 to 8 lessons', PART_B.every((t) => t.lessons.length >= 4 && t.lessons.length <= 8), PART_B.map((t) => `${t.id} ${t.lessons.length}`).join(', '));
+// Admin grows by two lessons per module under the owner's rule (22 Dec), so its cap is higher than the other tracks'.
+ok('each part B track has 4 to 8 lessons (admin to 16 as modules add theirs)', PART_B.every((t) => t.lessons.length >= 4 && t.lessons.length <= (t.id === 'admin' ? 16 : 8)), PART_B.map((t) => `${t.id} ${t.lessons.length}`).join(', '));
 const lessons = PART_B.flatMap((t) => t.lessons.map((l) => ({ t, l })));
 ok('every lesson says why it matters before any step', lessons.every(({ l }) => l.why.length > 80));
 ok('every question offers its right answer once, among distinct choices', lessons.every(({ l }) => l.steps.every((s) => !s.ask || (() => { const c = s.ask!.choices({}); return new Set(c).size === c.length && c.filter((x) => x === s.ask!.answer({})).length === 1 && c.length >= 3; })())));

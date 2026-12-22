@@ -64,6 +64,8 @@ export const DataSharing = on(() => import('./DataSharing'), 'DataSharing');
 export const SecurityPrivacy = on(() => import('./SecurityPrivacy'), 'SecurityPrivacy');
 // The alerts inbox (#378): opened from the bell in the header of the standalone app
 export const Inbox = on(() => import('./Inbox'), 'Inbox');
+// A path's home (#729): what needs the person now for their job, the path's apps, tracks and processes
+export const PathHome = on(() => import('./PathHome'), 'PathHome');
 /**
  * A screen's file that did not arrive (#452). The standalone site is redeployed often; a page opened before a
  * deploy asks for files whose names have since changed, and the host answers with the app's page instead of a

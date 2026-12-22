@@ -8,8 +8,12 @@ import type { ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
 import { Def, Drill } from './Explore';
 import { Btn, Empty, cx } from './bits';
+import { masterDataCard } from '@/kernel/processhub';
+import { projectMasterGovernance } from '@/kernel/masterdata';
 import { costServeCard, type ProcessCard } from '@/kernel/processhub';
 import { projectTdabc } from '@/kernel/costserve';
+import { contractLifeCard } from '@/kernel/processhub';
+import { contractRegister, projectContractLife } from '@/kernel/contractlife';
 import { day } from './format';
 
 const hrs = (h: number) => (Math.abs(h) >= 48 ? `${(h / 24).toFixed(1)} d` : `${h.toFixed(Math.abs(h) < 10 ? 1 : 0)} h`);
@@ -34,15 +38,32 @@ const DETAIL = [
 ] as const;
 
 /** Processes hub cards (#728), contributed by each module in its own PR; the hub screen is #728, so
- *  cards live here until it lands. */
+ *  cards live here until it lands. Each card: what the process is, its framework, its stages, live
+ *  health from the events, and the way to where it is worked and learned. */
 function ProcessCards() {
   const k = useKernel();
   const ui = useUi();
+  const gov = useMemo(() => projectMasterGovernance(k.events), [k.events]);
+  const waiting = gov.proposals.filter((x) => x.status === 'proposed').length;
   const tdabc = useMemo(() => projectTdabc(k.events), [k.events]);
+  const register = useMemo(
+    () => contractRegister({ clientContracts: k.clientContracts, rateCards: [...k.rateCards.values()], state: projectContractLife(k.events), now: k.now }),
+    [k.clientContracts, k.rateCards, k.events, k.now],
+  );
+  const overdue = register.reduce((n, r) => n + r.obligations.filter((o) => o.state === 'overdue').length, 0);
+  const notice = register.filter((r) => r.renewal && r.renewal.state !== 'ok').length;
   const cards: ProcessCard[] = [
+    masterDataCard(
+      `${waiting} change proposal${waiting === 1 ? '' : 's'} waiting · ${gov.merges.length} duplicate${gov.merges.length === 1 ? '' : 's'} merged · owners named for ${gov.owners.size} of 5 domains`,
+      waiting > 0 || gov.owners.size < 5,
+    ),
     costServeCard(
       tdabc.setByAdmin ? 'Activity times and rates set by an admin, with sources' : 'Activity times and rates are still stated assumptions — an admin has not set them yet',
       !tdabc.setByAdmin,
+    ),
+    contractLifeCard(
+      `${register.length} contracts on the register · ${overdue} obligation${overdue === 1 ? '' : 's'} overdue · ${notice} renewal${notice === 1 ? '' : 's'} needing notice or ended`,
+      overdue > 0 || notice > 0,
     ),
   ];
   return (
@@ -61,7 +82,18 @@ function ProcessCards() {
             <p className="mt-1 text-muted">{c.stages.join(' → ')}</p>
             <p className="mt-1">{c.health}</p>
             <div className="mt-2 flex gap-1">
-              <Btn kind="solid" onClick={() => ui.go(c.route as Parameters<typeof ui.go>[0])}>
+              <Btn
+                kind="solid"
+                onClick={() => {
+                  if (c.id === 'master-data-governance') {
+                    try { sessionStorage.setItem('fourpl-master-tab', 'governance'); } catch { /* storage unavailable */ }
+                  }
+                  if (c.id === 'contract-lifecycle') {
+                    try { sessionStorage.setItem('fourpl-analytics-tab', 'contracts'); } catch { /* storage unavailable */ }
+                  }
+                  ui.go(c.route as Parameters<typeof ui.go>[0]);
+                }}
+              >
                 Open {c.click?.join(' → ') ?? c.title}
               </Btn>
               <Btn kind="line" onClick={() => ui.go('academy')}>Learn it in the Academy</Btn>

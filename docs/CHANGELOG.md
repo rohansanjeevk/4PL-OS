@@ -19,6 +19,29 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
   ("Process tracks and certificates") and in team progress for admins. 22 glossary terms for the frameworks, a tour
   of the hub, and the hub in each role's tour order.
 
+## Paths: views by job (#729)
+
+- One list of paths in the kernel (`kernel/paths.ts`): Operations, Planning, Finance, Commercial and client
+  management, Sustainability, Risk and quality, Administration, Executive and Everything. Each names its apps in
+  order, the tabs it keeps in front, what its home counts, its Academy tracks and its process pages.
+- The left rail shows only the path's apps, with Home first. Audit, Orders, Analytics, Network and Client updates
+  keep the path's tabs in front and the rest behind "More"; the open tab always stays in front.
+- Each path's home (`#home`, g h): what needs the person now, read with the same filters as the badges and tabs it
+  opens, the screens in the path, the Academy tracks and process links. Sandbox counts say they are simulated.
+- Choosing: tick several paths and switch in one click from the top bar (`PATHS_CHOSEN`). An admin sets the default
+  per "Start here" role or per person (`PATH_DEFAULT_SET`, admin only). Order: own choice, the default for the
+  person, for their role, the path matching the role picked under "Start here", then Everything.
+- Nothing becomes unreachable: the command palette now lists every screen and every path, g-key shortcuts still
+  work, Everything is one pick away, and tours and lessons show every app while they are open.
+- Shipper teams (#494) get paths without Client updates, client billing, cost to serve, quotes or Commercial.
+- Learning: a Home app tour (including choosing a path) and an Academy track, "Find your way".
+- Tests: `tests/logic/pathstest.ts` (every screen and tab is in some path, every path's links resolve, the order of
+  defaults); `tests/browser/paths.spec.ts` (Finance, switch to Operations, an admin default for a role).
+
+## Weather forecasts from Open-Meteo (#425, 2026-12-20, code)
+
+The scheduled worker fetches rain forecasts from Open-Meteo every 3 hours for each team's sites, ports and road legs in flight (one point per 0.2 degree cell, at most 250 a fetch and 2,000 a day for all teams together) and turns days of heavy rain into weather warnings: 64.5, 115.6 and 204.5 mm a day give yellow, orange and red, thresholds an admin can change. They are marked as forecasts, not official warnings, and credited "Weather data by Open-Meteo.com" with a link on the Radar, the lanes and the stress test. A later forecast updates the same warning and withdraws it if the rain drops below the threshold. An admin can switch the source off or record commercial use, which stops it: the free plan is for non-commercial use only. A limit answer or the cap stops the pass with a note, never the run. New admin-only events `WEATHER_FEED_SET` and `WEATHER_FEED_RUN`, with a migration. Needs the migration applied and a worker redeploy.
+## Golden cases and graders for the AI features (#413, part 1)
 ## Damage on the driver's photos (#187, part 1)
 
 - Under each photo the driver sends through the delivery link, a person records "Damage seen" (with an optional
@@ -39,6 +62,24 @@ Analytics → Cost to serve now costs each order profile (mode, size band, servi
 
 A shipment can get a cargo insurance quote from a partner, priced on the goods, the mode and the lane's measured record: the share of delivered shipments on the lane with a damage or shortage claim, taken at the top of its range and stated with the price. The shipper accepts on the partner's page, and the policy number, cover and premium are kept on the shipment. A damage or shortage claim from the claims desk is sent to the insurer with the evidence the log holds. Commission is recorded from the partner's statement only and is internal. Selling insurance needs an IRDAI-licensed partner and the owner's go-ahead, so only a simulated partner exists, in the sandbox. The live workspace says there is no partner and refuses every insurance step.
 
+## Master data governance (#727)
+
+Network → Master data → Governance: an owner per master domain (places, parties, items, rates, contracts),
+validation rules and a quality score per domain and per client with the failing rules named and the records
+that fail them; an empty domain shows no score, never a fake 100. Likely duplicates are detected (same code
+or tax id is certain; a name-only match is a candidate a person confirms) and merged through a proposed →
+approved workflow as events, with separation of duties: the proposer cannot decide their own proposal.
+An approved merge records a canonical id: the duplicate leaves the offered lists, its id still resolves to
+the survivor, historical shipments, invoices and scorecards keep the id they were written with and count
+under the canonical record in data quality, metrics, analytics and carrier scorecards. Direct master-data
+writes stay admin-only and are listed on the Governance tab for review, so the queue is not bypassed
+silently. Academy: two Admin-track lessons (merge a duplicate, read a quality score). Processes hub (#728):
+the master-data card (stages, framework, live health, Academy link) renders on Analytics → Process map
+until the hub screen lands; the tour step is a linked follow-up while #685/#631 touch tours. New events
+`MASTER_OWNER_SET`, `MASTER_CHANGE_PROPOSED`, `MASTER_CHANGE_DECIDED` (family `reference` via
+`MASTER_DATA_EVENT_FAMILY`); owner and decision are admin-only in the page, database enforcement is a
+follow-up migration for the code session. No migration in this slice.
+
 ## Landed cost comparison before an order (#499)
 
 - Orders → Compare landed cost: two to five options for one item (supplier, lane from the lane book, incoterm, price
@@ -52,6 +93,25 @@ A shipment can get a cargo insurance quote from a partner, priced on the goods, 
   added in. In the live workspace no duty is estimated from the sample table, and practice options start only in
   the sandbox. Definition `landedCompare` in `metrics.ts`. Tests: `landedcomparetest` (totals checked against
   `landed.ts`), `landedcompare.spec.ts`.
+
+## Contract lifecycle management (#722)
+
+Analytics → Contracts: one register across client, carrier and warehouse contracts — parties, terms, rates,
+SLAs, indexation, renewal and notice dates, versions and change history. Client contracts (#126) and carrier
+rate cards reach the register by themselves; warehouse agreements and indexation are recorded once
+(`CONTRACT_RECORD_SET`, admins) and fold over them. A renewal calendar counts notice deadlines with the same
+arithmetic as client contracts (`renewalOf`, one definition), obligations on both sides are tracked as events
+(`CONTRACT_OBLIGATION_SET`) and flag themselves overdue, and missed value is flagged automatically: volume
+tiers not applied and fuel/FX indexation billed above the clause come from the recovery detectors
+(`findings.ts`), read as-is and de-duplicated by finding and invoice line so the same rupee never counts
+twice; expired rates still billed and annual indexation not passed into client rates are flagged with their
+evidence and no invented figure. Missed value feeds recovery findings (#567); a flag is not a claim and
+nothing is raised from here. Sandbox: a practice contract shows its renewal date, an obligation overdue and
+a missed-indexation flag. Academy: two Admin-track lessons. Processes hub (#728): the contract-lifecycle
+card renders on Analytics → Process map until the hub screen lands; the tour step is a linked follow-up
+while #685/#631 touch tours. New events family `terms` via `CONTRACT_LIFE_EVENT_FAMILY`;
+`CONTRACT_RECORD_SET` is admin-only in the page, database enforcement is a follow-up migration for the
+code session. No migration in this slice.
 
 ## Customs filing through a licensed broker (#560)
 
@@ -100,6 +160,21 @@ The weekly format-mining run now also has the free model write invented carrier 
   report's own, so totals match the screen. No money and no carrier names. Placeholder factors are flagged as not
   fit to report.
 
+## Parcel carriers: rate shopping, labels, manifests and parcel invoice audit (#698)
+
+- Published artifact version: `1797899143-4ed7` (with #705, #699, #696 and #712). Orders → Parcels: parcel services read from one flat rate sheet (a row per carrier, service, zone and weight
+  slab, with the zone's pincode prefixes and promised days, the volumetric divisor, weight rounding, fuel and COD
+  charges) and published by an admin as the next version, like a rate card. The sandbox has a sample sheet of
+  three made-up services, marked sample; the live workspace ignores sample services.
+- Rate shopping for an open order (pieces from the product master's packages, else each line's weight and volume)
+  or a small shipment typed in: every service priced on chargeable weight (actual or volumetric per piece, rounded
+  up), slab, fuel and COD, with promised days and its on-time record from our delivered parcels with a range.
+  Cheapest first; a person chooses and the reason is recorded.
+- 100 × 150 mm (4 × 6 inch) labels with a QR code of our reference and a field for the carrier's tracking number,
+  empty until a person enters it; a daily manifest per carrier. No tracking number is ever made up.
+- Parcel invoices imported from the carrier's sheet are checked against the sheet version each parcel was booked
+  on: a wrong zone, a billed weight above ours, or a price above the slab becomes a recovery finding (new type
+  `parcel-zone`; `reweigh`; `overcharge`). Booking in carriers' own systems stays with the connector framework (#550).
 ## Continuous re-planning: better trip plans proposed when the facts change (#696)
 
 - Orders → Re-planning: when the facts behind an approved truck trip change (a pickup moves, an order is cancelled or

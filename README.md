@@ -26,7 +26,7 @@ is where the data lives, how Claude is reached, and what can run with no browser
 | Storage | The artifact's shared store | Supabase (Postgres), each team's data visible only to its members. With no backend configured: the browser's local storage |
 | Claude | Through the artifact, as the person using it | Through a server route, `/api/ai`, with a daily budget per person and a log of every call. No key is ever in the browser |
 | With no Claude | Every AI feature falls back to rules | The same |
-| With no browser open | Nothing runs | A worker every 15 minutes: radar warnings and draft ops plans on the live workspace. It never approves a plan. Every 6 hours, once its key is set, it reads world news near the team's places and carriers from GDELT (internal only) |
+| With no browser open | Nothing runs | A worker every 15 minutes: radar warnings and draft ops plans on the live workspace. It never approves a plan. Every 6 hours, once its key is set, it reads world news near the team's places and carriers from GDELT (internal only). Every 3 hours it fetches rain forecasts from Open-Meteo for the team's sites, ports and road legs and turns heavy rain into warnings (free plan, **non-commercial use only**) |
 | Mail intake | Gmail, through the artifact's connector | Not yet |
 | Files from partners | Paste or upload on the intake screen | EDI and file drops: IFTSTA and X12 214 status, INVOIC, X12 210 and CSV invoices in; IFTMIN booking requests written to an outbox (nothing is sent) |
 | Carrier tracking | Simulated | Connectors to ocean carriers' DCSA Track & Trace APIs, switched on per carrier by its key |
@@ -40,13 +40,14 @@ standalone form in detail.
 
 ## What is in it
 
-Seventeen apps in the left rail. Each row below is built, tested and in the published artifact unless it says
+Seventeen apps in the left rail, narrowed to the ones a job needs by the path a person picks. Each row below is built, tested and in the published artifact unless it says
 otherwise.
 
 ### Seeing what is happening
 
 | Area | What it does |
 |---|---|
+| Paths: views by job | Nine paths (Operations, Planning, Finance, Commercial and client management, Sustainability, Risk and quality, Administration, Executive, and Everything) each show only the apps that job needs in the left rail, keep the tabs it uses in front with the rest behind “More”, and open on a home page with what needs the person now (deadlines passed, approvals, invoices to review and other queues, each opening its screen), the Academy tracks for the job and its process pages. A person ticks the paths they work in and switches between them in one click from the top bar; an admin sets the default per role (from “Start here”) or per person, and a person's own choice wins. The search box, the g-key shortcuts and Everything still reach every screen, and tours and lessons show every app while they are open. A shipper team gets paths without the client layer (#729) |
 | Control tower, shipments, exceptions | Ocean, air, road and warehouse shipments on DCSA and IATA-mapped milestones, SLA clocks, escalation, exceptions one radar warning raises grouped into one row that opens to its shipments, and a My work list with handover notes; team notes with @mentions on shipments, exceptions and claims, shown in My work until opened and never to clients |
 | Speed at scale | Clicks stay responsive as the log grows: screens subscribe only to the data they read, projections re-run only for the event types they use, heavy ones (exceptions, freight audit, scorecards) recompute in background workers on a large fleet, and lists draw their first 100 rows with more on request (#675) |
 | Globe | Every shipment on its sea lane or air arc in 3D (sea lanes on realistic sailing routes between 52 major ports, through Suez and Malacca), with delay building at ports; lanes coloured by delay, on-time rate, exceptions, cost or emissions, each opening its shipments |
@@ -89,6 +90,7 @@ otherwise.
 | Place finder | Network → Master data → Places: type a place's name and pick from about 58,000 towns, airports and seaports kept in the app; its position, country, code and time zone fill in, and a small map shows the pin, with the main roads around it and the road leg to the nearest site, to confirm it or click to correct it. Nothing is looked up online |
 | Lanes | Network → Master data → Lanes: the routes the team runs, leg by leg with planned transit hours, checked before they are saved (known places, legs that join up, hours above zero). Orders, quotes and clients' quote requests use them. The sandbox keeps the sample lanes; the live workspace starts with none |
 | Orders, loads and tendering | Orders grouped into loads, tendered to carriers ranked on cost, on-time record, acceptance and carbon |
+| Parcel carriers | Orders → Parcels: courier services from a rate sheet an admin publishes (zones by pincode, weight slabs, volumetric divisor, fuel and COD charges, promised days); an order or a small shipment priced across every service on chargeable weight, with promised days and each service's on-time record and its range; a person chooses and says why. 4 × 6 inch labels with a QR code and a field for the carrier's tracking number, entered by a person, never made up; a daily manifest per carrier. Parcel invoices checked against the sheet, with wrong zones, heavier billed weights and prices above the slab listed as recovery findings. Booking in carriers' own systems is not built yet |
 | Consolidation finder | Orders that could travel together, and what that saves |
 | Shared loads across clients | Orders → Shared loads: part-loads of different clients on the same route and week offered as one load, on a lane that serves them all, with each client's share (by weight, volume or pallet space, an admin's choice), its saving and CO2e, and each order's wait. Goods that cannot travel together (temperature, dangerous goods, a handling instruction) are refused with the reason, a client can opt out in its contract, and a person approves the pool. A client is shown only its own share and saving, never the other client |
 | Container and truck loading | A packing plan per load: fill by volume, weight and floor, axle loads and balance |
@@ -168,9 +170,11 @@ otherwise.
 | Opportunity finder and carrier scorecards | Where money or time is being lost, and how each carrier performs. A quarterly review pack for one carrier, to hand to them: on time with its range, transit spread by lane, exceptions, claims, invoice accuracy, tender acceptance, emissions intensity, their own rates against market and should-cost, and the actions agreed at earlier reviews carried forward until ticked. Prints on A4 or downloads as Excel, and never shows another carrier |
 | Emissions | Estimated CO2e per shipment and leg with the selected factor, version and assumptions. Admins can enter authorized GLEC defaults and carrier figures in Analytics → Emissions. Reporting on the ISO 14083 and GLEC structure, for clients and in tenders; a report per client with its range, intensity targets, what moving freight to another mode would save, a pathway to a client's target and an electric truck planner comparing charging stops, time, costs and carbon per road leg. A financial year's transport emissions for a listed customer's value chain questionnaire (BRSR), per client or for the whole book, as Excel or PDF, each figure with its range, method and data quality |
 | CBAM pack | For exporters to the EU: a goods line per export shipment (CN code, quantity, origin, producing installation) and the installation's emissions answer with method, period and source, assembled into a pack per importer for a quarter or year. Production emissions only, never transport; defaults marked and kept apart from actuals; nothing shown as verified unless the answer records who verified it and when |
+| Contracts | Analytics → Contracts: one register for client, carrier and warehouse contracts with parties, terms, rates, SLAs, indexation, renewal and notice dates, versions and history; a renewal calendar, obligations on both sides tracked to overdue, and missed value flagged with evidence — expired rates still billed, volume tiers not applied, indexation not passed on — counted once and feeding recovery findings. Its card sits on Analytics → Process map until the processes hub lands, and the Academy's Admin track teaches it |
 | Client report packs | A client's period on one page, created as a document a person shares |
 | What changed this week | Every measure checked across every client, lane, carrier and port each week; only changes too large to be chance are listed, ranked, with the shipments behind them |
 | Data quality | How far the figures can be trusted, per carrier, source and client: steps never reported, late messages, times out of order, shipments gone quiet; findings resting on poor data say so |
+| Master data governance | Network → Master data → Governance: an owner per domain (places, parties, items, rates, contracts), validation rules and a quality score per domain and client with the failing rules named. Likely duplicates are detected and merged through a propose-and-approve workflow (the proposer cannot approve their own change) under one canonical id, without rewriting history; direct admin writes are listed for review. Its card sits on Analytics → Process map until the processes hub lands, and the Academy's Admin track teaches it |
 | Forecasts | The next 8 weeks of on time, delay, exceptions, cost, emissions and volume per client, lane and carrier, with ranges from past errors and how often past ranges held |
 | Demand planning | Analytics → Demand planning (IBP part 1): sales by SKU, customer and site imported from a sheet (or order lines in the OS), a statistical forecast per series by week or month from a recent average, seasonal naive, exponential smoothing with trend and season, or Croston for patchy demand, whichever did best on the latest months held out, each with an 80% range; changes from sales or marketing with a reason and who; a consensus plan finalised as a record; weighted error, bias and value added by changes, by SKU and planner, once a month closes. The labour plan reads it for a site, and the lane volume forecast shows it beside. Practice history in the sandbox, marked simulated |
 | Targets | A target on any measure for the book, a client, lane or carrier, and whether the forecast says it will be met |
@@ -697,40 +701,56 @@ portal, tracking links or anything else a client sees (the portal reads an allow
 - **Trying it locally** with your own Google sign-in (writes nothing):
   `GDELT_TOKEN="$(gcloud auth print-access-token)" GDELT_PROJECT="$(gcloud config get-value project)" pnpm check gdeltlive`.
 
-## Ask the OS from an AI assistant (MCP connector)
+### Weather forecasts from Open-Meteo
 
+The worker turns rain forecasts from Open-Meteo (https://open-meteo.com/) into weather warnings (`server/weather`,
+`kernel/openmeteo.ts`, issue #425). They appear on the Radar under Weather warned ahead, on the lanes, in Twin →
+Stress test and in the ops room exactly like warnings typed in or imported, marked as forecasts, not official
+warnings, with "Weather data by Open-Meteo.com" linked beside them as its CC BY 4.0 licence asks.
+
+- **Non-commercial use only.** The free plan (no key, no account) is for non-commercial use: under 10,000 calls a
+  day (https://open-meteo.com/en/terms). The owner chose it while the business is not yet commercial. **Before any
+  commercial use it must move to a paid plan or another source.** An admin can switch it off, or record that the team
+  uses 4PL OS commercially, which stops it for that team; each change is an event (`WEATHER_FEED_SET`). The secret
+  `OPEN_METEO=off` stops it for every team.
+- **What it fetches:** the team's own places, both ends of every leg in flight, and points every ~100 km along road
+  legs (straight line), one per 0.2 degree cell, at most 250 a fetch. Only those rounded coordinates are sent: no
+  name, team or client. One fetch every 3 hours for all teams together, at most 2,000 locations a day, each counted
+  as a call; each fetch is recorded in the team's log (`WEATHER_FEED_RUN`), which paces the next. A limit answer
+  from Open-Meteo, or the daily cap, stops the pass with a note in the run's reply; it never fails the run.
+- **From forecast to warning:** a day whose forecast rain reaches 64.5, 115.6 or 204.5 mm (IMD's heavy, very heavy
+  and extremely heavy) becomes a yellow, orange or red heavy rain warning on a 30 km circle, for that day. An admin can
+  change the thresholds. A later forecast updates the same warning; a point fetched again and now under the threshold
+  has its warning withdrawn. Warnings typed in or imported are never touched.
+- **When it is off or down,** warnings typed in or imported from a sheet keep working, and each warning says where it
+  came from. The artifact has no worker, so there it never runs.
+- **Needs a worker redeploy** to start (`pnpm deploy:worker`), and the migration `20261220050000_weather_feed.sql`
+  (both new event types are admin-only).
+## Ask the OS from an AI assistant (MCP connector)
 The standalone app is also a remote MCP server at `/api/mcp` (#23; `server/mcp`, a Cloudflare Pages function), so a
 signed-in person can ask Claude or another assistant about shipments without opening the app. Read-only tools:
-
 - `find_shipment`: by reference, id, purchase order, place or client name.
 - `list_exceptions`: open and acknowledged exceptions, most severe first (team members only).
 - `forecast_delivery`: expected against planned delivery for one shipment, stated as a forecast.
 - `client_week`: a client's last seven days by the app's own measures, with their ranges, and what is in transit.
-
 Each call is read with the person's own Supabase access token, so row-level security applies. A client portal user
 gets their own client's copy only, with no exceptions. Only the live workspace is read, and no answer includes prices,
 costs or margin. A person on more than one team passes `team`.
-
 Contributors and admins can also act (#412), through the same events a click writes, saved with their own token so
 the database's rules apply too:
-
 - `acknowledge_exception`, `assign_exception` (to "me" or a team member), `comment_on_exception`.
 - `propose_ops_plan`: the ops room, by its rules and without Claude, for the disruption behind a shipment. Moves are
   ordered without a person only where an admin's limits and earned autonomy allow, exactly as in the app; every other
   move, and every client notice, waits for a person.
-
 Viewers and client users are refused. Every acting call is logged as `AGENT_CALL`, with actor `agent:<user id>`, the
 tool, its arguments and what came of it.
-
 Sign-in uses Supabase Auth's OAuth 2.1 server (in beta, on every plan). An unsigned request gets `401` pointing to
 `/.well-known/oauth-protected-resource`, which names the project's `/auth/v1` as where to sign in. Switching it on is
 the owner's, in the Supabase dashboard:
-
 1. Authentication → OAuth Server: enable the OAuth 2.1 server, turn on dynamic client registration, and set the
    authorization path to `/oauth-consent.html`. The Site URL (Authentication → URL Configuration) must be the app's
    address.
 2. In the assistant, add a custom connector with the address `https://<the app>/api/mcp`.
-
 The consent page (`oauth-consent.html`) shows which assistant is asking and sends the person back after they approve
 or deny. They must be signed in to the app in the same browser. Until the OAuth server is on, a client that can
 send a header (Claude Code, for example) can use a person's own access token.

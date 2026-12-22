@@ -7,6 +7,7 @@ import { shipSla, legSla } from './sla';
 import { distanceKm } from './sim';
 import { profileLabel } from './lanes';
 import { D, H } from './ids';
+import { canonicalRef } from './ref';
 
 export interface Filter {
   from: number;
@@ -141,7 +142,8 @@ export function compute(
     for (const l of s.legs) {
       const end = l.milestones[l.milestones.length - 1];
       if (end.act == null || end.act < f.from || end.act >= f.to) continue;
-      const r = legRows.get(l.partyId) ?? { mode: l.mode, w: weeks.map(() => ({ n: 0, ok: 0 })), legs: 0, ok: 0 };
+      const cp = canonicalRef('party', l.partyId); // merged duplicates group under the canonical carrier (#727)
+      const r = legRows.get(cp) ?? { mode: l.mode, w: weeks.map(() => ({ n: 0, ok: 0 })), legs: 0, ok: 0 };
       const wi = weeks.findIndex((w) => end.act! >= w && end.act! < w + 7 * D);
       const good = (end.act - end.plannedAt) / H <= legSla(l).etaDriftH;
       if (wi >= 0) {
@@ -150,7 +152,7 @@ export function compute(
       }
       r.legs++;
       if (good) r.ok++;
-      legRows.set(l.partyId, r);
+      legRows.set(cp, r);
     }
   const carriers = [...legRows.entries()].map(([partyId, r]) => ({ partyId, mode: r.mode, weeks: r.w.map((x) => (x.n ? x.ok / x.n : null)), legs: r.legs, onTime: r.legs ? r.ok / r.legs : 0 })).sort((a, b) => a.mode.localeCompare(b.mode) || b.legs - a.legs);
 
