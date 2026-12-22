@@ -242,6 +242,7 @@ export type KernelEvent =
   | (Base & import('./weather').WeatherEvent)
   | (Base & import('./webhooks').WebhookEvent) // a client webhook paused by the worker after repeated failures (#383)
   | (Base & import('./whtwin').WhEvent)
+  | (Base & import('./wms').WmsEvent) // light warehouse for 3PL operators: sites, customers, notices, receipts, putaway (#516)
   | (Base & import('./work').WorkEvent)
   | (Base & import('./world').WorldEvent)
   | (Base & import('./worldnews').NewsEvent)

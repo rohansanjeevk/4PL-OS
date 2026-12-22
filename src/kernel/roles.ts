@@ -129,6 +129,7 @@ export const ADMIN_ONLY = new Set<string>([
  * kernel but not yet by the database. Keep this list short and name the issue that carries the migration.
  */
 export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
+  'WMS_CUSTOMER_SET', // a warehouse customer's storage and handling rates are what it is charged (#516); database enforcement is a follow-up migration for the code session
   'EARLYPAY_DECIDED', // accepting early payment changes who a payment run pays (#515, sandbox only today); database enforcement is a follow-up migration for the code session
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) || ADMIN_ONLY_AWAITING_DB.has(type) ? 'admin' : 'contributor');
