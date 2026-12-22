@@ -19,6 +19,8 @@ import {
   tier1Site,
   touched,
   type AreaWarning,
+  type Recorded,
+  type SubSupplier,
   type SupplyDisruption,
   type SupplyKind,
   type SupplyMap,
@@ -95,21 +97,23 @@ ok(
     !activeDisruption({ until: now - 30 * D }, now),
 );
 const recorded = { at: now - D, by: 'u1', sample: false };
-const node = (id: string, name: string, country: string, region?: string, clientId = 'KES') => ({
-  id,
-  clientId,
-  name,
-  country,
-  ...(region ? { region } : {}),
-  ...recorded,
-});
-const disruption = (d: Partial<SupplyDisruption> & { id: string }) => ({
-  kind: 'closure' as SupplyKind,
-  from: now - D,
-  source: 'Supplier call',
-  ...d,
-  ...recorded,
-});
+const node = (id: string, name: string, country: string, region?: string, clientId = 'KES'): SubSupplier & Recorded =>
+  ({
+    id,
+    clientId,
+    name,
+    country,
+    ...(region ? { region } : {}),
+    ...recorded,
+  }) as SubSupplier & Recorded;
+const disruption = (d: Partial<SupplyDisruption> & { id: string }): SupplyDisruption & Recorded =>
+  ({
+    kind: 'closure' as SupplyKind,
+    from: now - D,
+    source: 'Supplier call',
+    ...d,
+    ...recorded,
+  }) as SupplyDisruption & Recorded;
 const supplyMap: SupplyMap = {
   nodes: new Map([
     ['mill', node('mill', 'Steel mill', 'IN', 'Jharkhand')],
@@ -142,12 +146,13 @@ ok(
 ok('without warnings only the map disruptions are active', activeDisruptions(supplyMap, now).map((d) => d.id).join(',') === 'live,future');
 
 // ---------- suppliers: touched and supplierName ----------
-const plain = (d: Partial<SupplyDisruption> & { id: string }): SupplyDisruption => ({
-  kind: 'flood' as SupplyKind,
-  from: now,
-  source: 'News report',
-  ...d,
-});
+const plain = (d: Partial<SupplyDisruption> & { id: string }): SupplyDisruption =>
+  ({
+    kind: 'flood' as SupplyKind,
+    from: now,
+    source: 'News report',
+    ...d,
+  }) as SupplyDisruption;
 ok(
   'a disruption at a named supplier touches that supplier alone',
   touched(supplyMap, plain({ id: 'a', supplier: 'cast' }), ['KES|PNQ']).join(',') === 'cast' &&
@@ -177,7 +182,7 @@ ok(
 );
 
 // ---------- market: settings errors ----------
-const settings = (s: Partial<MarketSettings>): MarketSettings => ({ ...DEFAULT_MARKET, ...s });
+const settings = (s: Partial<MarketSettings>): MarketSettings => ({ ...DEFAULT_MARKET, ...s }) as MarketSettings;
 ok(
   'the default settings and their bounds are accepted',
   marketSettingsErrors(DEFAULT_MARKET).length === 0 &&
@@ -217,7 +222,7 @@ const fig = (x: Partial<MarketFigure>): MarketFigure => ({
   by: 'ana',
   at: now,
   ...x,
-});
+}) as MarketFigure;
 ok('a series key is provider, source, lane, unit and truck', seriesKey(fig({})) === 'log|road index|INNSA|BHW|trip|');
 ok(
   'a series key ignores source case and spacing, and reads truck names alike',
@@ -337,7 +342,7 @@ const category = (c: Partial<Category>): Category => ({
   kgPerCbm: 180,
   pack: { kind: 'carton' as const, l: 0.6, w: 0.4, h: 0.4, maxStack: 6 },
   ...c,
-});
+}) as Category;
 ok(
   'a sound type of goods has no errors, bounds included',
   categoryErrors(category({})).length === 0 &&
@@ -391,7 +396,7 @@ ok(
     !sameProduct({ sku: 'A', fragile: false }, { sku: 'A' }),
 );
 const productEvent: ProductEvent = { type: 'PRODUCT_SET', product: full };
-const log = [{ ...productEvent, recordedAt: 1 }];
+const log: { type: string; recordedAt: number }[] = [{ ...productEvent, recordedAt: 1 }];
 const master = productMaster(log, false);
 ok(
   'the memoised master is kept while the log and workspace are the same',
