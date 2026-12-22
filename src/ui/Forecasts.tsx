@@ -5,7 +5,7 @@ import type { Filter } from '@/kernel/analytics';
 import type { ShipmentState } from '@/kernel/types';
 import { MEASURE, OTHER_DEFINITIONS, buildRows, type Row } from '@/kernel/metrics';
 import { FC_DIMS, FC_MEASURES, HISTORY_W, bySlice, forecast, type Forecast } from '@/kernel/mforecast';
-import { cx, Empty } from './bits';
+import { cx, Empty, Intro, PageHead } from './bits';
 import { Def } from './Explore';
 
 const D = 864e5;
@@ -108,16 +108,20 @@ export function ForecastsView({ f, ships }: { f: Filter; ships: Map<string, Ship
   const sim = k.workspace === 'sandbox';
   const covText = (fc: Forecast) => (fc.coverage && fc.coverage.n >= 5 ? `${Math.round(fc.coverage.share * 100)}% of ${fc.coverage.n} past weeks inside their range` : 'too few past weeks to check the range');
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="Forecasts">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-[14px] font-semibold">
-          Forecasts, next 8 weeks
-          <Def name={OTHER_DEFINITIONS.measureForecast.name} text={OTHER_DEFINITIONS.measureForecast.definition} />
-        </h2>
-        {sim && <span className="text-[12px] text-amber">Practice data: the shipments are simulated.</span>}
-      </div>
-      <p className="mt-1 max-w-[980px] text-muted">The average of the last 6 weeks carried forward, with a range from how wrong the same method has been before. Coverage says how often past weeks fell inside their range: about 80% means the range can be believed. {f.client || f.mode ? 'The client and mode filters above apply; the date range does not.' : 'The date range above does not apply.'}</p>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+    <div className="scroll-y h-full text-body" aria-label="Forecasts">
+      <PageHead
+        title={<>Forecasts, next 8 weeks <Def name={OTHER_DEFINITIONS.measureForecast.name} text={OTHER_DEFINITIONS.measureForecast.definition} /></>}
+        sub={
+          <>
+            <Intro className="" more="Coverage says how often past weeks fell inside their range: about 80% means the range can be believed.">
+              The average of the last 6 weeks carried forward, with a range from how wrong the same method has been before. {f.client || f.mode ? 'The client and mode filters above apply; the date range does not.' : 'The date range above does not apply.'}
+            </Intro>
+            {sim && <div className="text-small text-amber">Practice data: the shipments are simulated.</div>}
+          </>
+        }
+      />
+      <div className="px-5 py-4">
+      <div className="flex flex-wrap items-center gap-2">
         <select className="h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]" value={measure} onChange={(e) => (setMeasure(e.target.value), setPick(null))} aria-label="Measure">
           {FC_MEASURES.filter((id) => measureShown(k.teamKind, id)).map((id) => (
             <option key={id} value={id}>
@@ -146,7 +150,7 @@ export function ForecastsView({ f, ships }: { f: Filter; ships: Map<string, Ship
         </div>
       )}
       <div className="mt-5 flex flex-wrap items-center gap-2">
-        <h3 className="text-[13px] font-semibold">By</h3>
+        <h2 className="text-section font-semibold">By</h2>
         {FC_DIMS.map((d) => (
           <button key={d} onClick={() => (setDim(d), setPick(null))} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', dim === d ? 'bg-ink text-bg' : 'hover:bg-hover')}>
             {DIM_WORD[d]}
@@ -187,6 +191,7 @@ export function ForecastsView({ f, ships }: { f: Filter; ships: Map<string, Ship
           </tbody>
         </table>
       )}
+      </div>
     </div>
   );
 }

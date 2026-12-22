@@ -8,7 +8,7 @@ import {
   serveGroups, serveRows, tdabcRows, tdabcWhatIf, whaleCurve, type ActivityRate, type GroupBy,
 } from '@/kernel/costserve';
 import { useUi } from './Shell';
-import { Btn, cx, Empty, Intro } from './bits';
+import { Btn, cx, Empty, Intro, PageHead } from './bits';
 
 const inr = (v: number) => (v < 0 ? '−' : '') + (Math.abs(v) >= 1e7 ? `₹${(Math.abs(v) / 1e7).toFixed(2)} cr` : Math.abs(v) >= 1e5 ? `₹${(Math.abs(v) / 1e5).toFixed(1)} lakh` : `₹${Math.round(Math.abs(v)).toLocaleString('en-IN')}`);
 const pct = (v: number | null) => (v == null ? '—' : `${(v * 100).toFixed(1)}%`);
@@ -68,16 +68,21 @@ export function CostServeView({ f }: { f: Filter }) {
     );
   const tot = serveGroups(data.rows.map((r) => ({ ...r, clientId: 'all' })), 'client', a.targetMargin)[0];
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="Cost to serve">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-[14px] font-semibold">Cost to serve</h2>
-        <span className="rounded-[3px] bg-hover px-1.5 text-[11px] text-muted">Internal: never shown to a client</span>
-        {k.workspace === 'sandbox' && <span className="text-[12px] text-amber">Practice data: rates, charges and shipments here are simulated.</span>}
-      </div>
-      <Intro className="mt-1 max-w-[980px] text-muted" more={<>Contribution is revenue less the costs plus what was recovered. Below that, time-driven activity-based costing estimates handling, storage, picking, exceptions, claims and admin time from admin-set times and rates.</>}>
-        Measured per delivered shipment: revenue from the client rates, contract freight, demurrage and detention accrued, and claims recovered. Estimates are shown apart and never added to the measured figures.
-      </Intro>
-      <p className="mt-2" data-testid="serve-total">
+    <div className="scroll-y h-full text-body" aria-label="Cost to serve">
+      <PageHead
+        eyebrow="Internal: never shown to a client"
+        title="Cost to serve"
+        sub={
+          <>
+            <Intro className="" more={<>Contribution is revenue less the costs plus what was recovered. Below that, time-driven activity-based costing estimates handling, storage, picking, exceptions, claims and admin time from admin-set times and rates.</>}>
+              Measured per delivered shipment: revenue from the client rates, contract freight, demurrage and detention accrued, and claims recovered. Estimates are shown apart and never added to the measured figures.
+            </Intro>
+            {k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: rates, charges and shipments here are simulated.</div>}
+          </>
+        }
+      />
+      <div className="px-5 py-4">
+      <p data-testid="serve-total">
         {tot.shipments} shipments priced on both sides ({data.unpriced} not yet priced and left out): {inr(tot.revenueInr)} revenue, {inr(tot.contributionInr)} contribution, margin <span className="font-medium">{pct(tot.margin)}</span> (middle half of shipments {pct(tot.marginLo)} to {pct(tot.marginHi)}). {tot.losing} lost money.
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -141,7 +146,7 @@ export function CostServeView({ f }: { f: Filter }) {
       <p className="mt-1 text-[12px] text-muted">
         Late penalties count only where a client’s penalty terms are set in Sim &amp; data → Cost of lateness; the flat fallback is not a penalty anyone agreed. Credit notes are per client invoice, so they appear by client only and are not in the contribution.
       </p>
-      <h3 className="mt-5 text-[13px] font-semibold">Cost per order by profile (time-driven activity-based costing)</h3>
+      <h2 className="mt-5 text-section font-semibold">Cost per order by profile (time-driven activity-based costing)</h2>
       <p className="mt-1 max-w-[980px] text-muted">
         An order profile is its mode, size band and service level (penalty terms where a client agreed them). Revenue, freight and contribution per order are measured. Activity cost per order is estimated from time equations — base minutes plus minutes per piece, warehouse day, order line, exception or claim — and is never added to the measured columns.
       </p>
@@ -176,7 +181,7 @@ export function CostServeView({ f }: { f: Filter }) {
       </table>
       </div>
 
-      <h3 className="mt-5 text-[13px] font-semibold">Whale curve: which clients carry the profit</h3>
+      <h2 className="mt-5 text-section font-semibold">Whale curve: which clients carry the profit</h2>
       <p className="mt-1 max-w-[980px] text-muted" data-testid="whale-summary">
         Clients best measured contribution first. The curve peaks at {inr(whale.peakInr)} after {whale.peakClients} of {whale.points.length} clients; the rest give back {inr(whale.tailInr)}. Measured figures only — estimated activity cost is not in this curve.
       </p>
@@ -206,7 +211,7 @@ export function CostServeView({ f }: { f: Filter }) {
         {whale.points.length > 5 && <> · … · {whale.points.slice(-3).map((p) => `${CLIENT[p.clientId]?.short ?? p.clientId} ${inr(p.contributionInr)}`).join(' · ')}</>}
       </p>
 
-      <h3 className="mt-5 text-[13px] font-semibold">What-ifs</h3>
+      <h2 className="mt-5 text-section font-semibold">What-ifs</h2>
       <div className="mt-2 flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-1.5 text-muted">
           Minimum order ₹ <input type="number" min={0} step={1000} aria-label="Minimum order in rupees" className={cx(input, 'w-[96px]')} value={minOrder || ''} placeholder="none" onChange={(e) => setMinOrder(Math.max(0, Number(e.target.value) || 0))} />
@@ -232,7 +237,7 @@ export function CostServeView({ f }: { f: Filter }) {
         Estimated activity cost for the period: {inr(whatIf.estimatedNowInr)} now, {inr(whatIf.estimatedWhatIfInr)} under this what-if. Measured revenue, freight and contribution do not move in a what-if.
       </p>
 
-      <h3 className="mt-5 text-[13px] font-semibold">Activity times and rates {tdabc.setByAdmin ? '(admin-set master data)' : '(assumptions)'}</h3>
+      <h2 className="mt-5 text-section font-semibold">Activity times and rates {tdabc.setByAdmin ? '(admin-set master data)' : '(assumptions)'}</h2>
       <div className="max-lg:overflow-x-auto">
       <table className="mt-2 w-full max-w-[1080px]" aria-label="TDABC activity times and rates">
         <thead className="text-left text-[11.5px] text-muted">
@@ -305,7 +310,7 @@ export function CostServeView({ f }: { f: Filter }) {
         {rateMsg && <span className="text-muted">{rateMsg}</span>}
       </div>
 
-      <h3 className="mt-4 text-[13px] font-semibold">Shipments earning least</h3>
+      <h2 className="mt-4 text-section font-semibold">Shipments earning least</h2>
       <div className="max-lg:overflow-x-auto">
       <table className="mt-1 w-full max-w-[1000px]" aria-label="Shipments earning least">
         <tbody>
@@ -327,6 +332,7 @@ export function CostServeView({ f }: { f: Filter }) {
           ))}
         </tbody>
       </table>
+      </div>
       </div>
     </div>
   );
