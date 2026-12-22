@@ -94,3 +94,21 @@ export function contractLifeCard(health: string, attention: boolean): ProcessCar
     attention,
   };
 }
+
+/** Risk and resilience (#723). Health is filled in by the caller from `projectRisk` +
+ *  `registerFlags` (kernel/risk.ts). */
+export function riskResilienceCard(health: string, attention: boolean): ProcessCard {
+  return {
+    id: 'risk-resilience',
+    issue: 723,
+    title: 'Risk and resilience',
+    framework: 'ISO 31000-style risk register and ISO 22301-style continuity playbooks, with time-to-recover against time-to-survive stress tests: a node that runs out before it recovers is the one to fix first.',
+    what: 'Risks across suppliers, lanes, carriers, sites and IT, each with likelihood, impact, owner, mitigation and review date; a playbook per scenario with trigger and steps; and stress tests (lose a port for two weeks) listing nodes at risk with TTR, TTS and their linked playbooks.',
+    stages: ['Register the risk', 'Score and own it', 'Write the playbook', 'Stress-test TTR against TTS', 'Review on schedule'],
+    route: 'network',
+    click: ['Risk & resilience'],
+    academyTrack: 'admin',
+    health,
+    attention,
+  };
+}

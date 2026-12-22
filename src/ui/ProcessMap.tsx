@@ -16,6 +16,8 @@ import { costServeCard, supplyPlanCard, type ProcessCard } from '@/kernel/proces
 import { projectSupplyPlan } from '@/kernel/supplyplan';
 import { projectTdabc } from '@/kernel/costserve';
 import { contractLifeCard } from '@/kernel/processhub';
+import { riskResilienceCard } from '@/kernel/processhub';
+import { projectRisk, registerFlags } from '@/kernel/risk';
 import { contractRegister, projectContractLife } from '@/kernel/contractlife';
 import { day } from './format';
 
@@ -59,6 +61,7 @@ function ProcessCards() {
   const notice = register.filter((r) => r.renewal && r.renewal.state !== 'ok').length;
   const capa = useMemo(() => projectCapa(k.events), [k.events]);
   const outstanding = [...capa.values()].flatMap((c) => c.actions).filter((a) => a.closedAt == null).length;
+  const riskFlags = useMemo(() => registerFlags(projectRisk(k.events), k.now), [k.events, k.now]);
   const cards: ProcessCard[] = [
     capaCard(`${capa.size} quality cases · ${outstanding} open actions${k.workspace === 'sandbox' ? ' (simulated workspace)' : ''}`, outstanding > 0),
     masterDataCard(
@@ -78,6 +81,10 @@ function ProcessCards() {
     contractLifeCard(
       `${register.length} contracts on the register · ${overdue} obligation${overdue === 1 ? '' : 's'} overdue · ${notice} renewal${notice === 1 ? '' : 's'} needing notice or ended`,
       overdue > 0 || notice > 0,
+    ),
+    riskResilienceCard(
+      `${riskFlags.byBand.extreme + riskFlags.byBand.high} high or extreme risks · ${riskFlags.overdueReviews.length} reviews overdue · ${riskFlags.uncovered.length} high risks with no playbook`,
+      riskFlags.overdueReviews.length > 0 || riskFlags.uncovered.length > 0,
     ),
   ];
   return (
