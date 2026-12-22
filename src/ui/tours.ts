@@ -21,6 +21,8 @@ export interface GuideStep {
   status?: string | null;
   /** something to do by hand, ticked when the kernel shows it done */
   try?: { label: string; done: boolean };
+  /** the Academy lesson that practises this step (#699), offered on the step as "Practise it" */
+  lesson?: string;
 }
 export interface Tour {
   id: string;

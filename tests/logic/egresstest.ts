@@ -50,7 +50,7 @@ globalThis.fetch = real;
 const del = calls.find((c) => c.method === 'DELETE');
 ok('the prune reports how many went', n === 31, String(n));
 ok('it deletes from the sandbox only', !!del && /id=not\.like\.live_\*&data->event->>ws=is\.null/.test(del.url), del?.url);
-ok('only GDELT signals and attention', !!del && /data->event->>type=in\.\(NEWS_SIGNAL,NEWS_ATTENTION\)/.test(del.url));
+ok('only GDELT signals, attention and their sortings', !!del && /data->event->>type=in\.\(NEWS_SIGNAL,NEWS_ATTENTION,NEWS_TRIAGED\)/.test(del.url));
 ok('only before the cutoff', !!del && del.url.includes(`recordedAt=lt.${cutoff}`));
 ok('a reviewed story is kept', !!del && del.url.includes(`id=not.in.("${evtId('gdelt', 'article', '9')}")`), del?.url);
 ok('the count comes back without the rows', !!del && /return=minimal/.test(del.prefer ?? '') && /count=exact/.test(del.prefer ?? ''));

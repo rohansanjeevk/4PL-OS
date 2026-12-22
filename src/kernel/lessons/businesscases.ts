@@ -47,7 +47,7 @@ function laneCard(partyId: string, from: string, to: string, now: number): Kerne
     .map((e) => (e.recordedAt >= now ? { ...e, occurredAt: now - 60_000, recordedAt: now - 60_000 } : e));
 }
 
-interface Truck {
+export interface Truck {
   events: KernelEvent[];
   facts: Facts;
   shipmentId: string;
@@ -56,7 +56,7 @@ interface Truck {
 }
 
 /** A Kestrel truck from Bhiwandi to Gurugram, every step done on time give or take, delivered `agoH` hours ago. */
-function deliveredTruck(s: SituationInput, agoH: number, withCard = true): Truck {
+export function deliveredTruck(s: SituationInput, agoH: number, withCard = true): Truck {
   const i = laneIndex(s.now);
   const probe = makePlan(i, LESSON_SEED, s.now, 0, s.now);
   const lastOf = (p: typeof probe.plan) => p.legs[p.legs.length - 1].milestones.at(-1)!.plannedAt;

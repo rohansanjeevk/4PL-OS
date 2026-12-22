@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TriageCard } from './Triage';
 import { useKernel, useKernelActions, useKernelData } from '@/kernel/kernel';
 import { useUi } from './Shell';
@@ -25,6 +25,10 @@ export function Exceptions() {
   const [rule, setRule] = useState('');
   const [resolveSig, setResolveSig] = useState(0);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  // tab/rule clicks are discrete, so they filter at once: deferring them left the previous
+  // tab's rows on screen under the new tab (#675 slice 5). The cap is the perf win here:
+  // only the first 100 rows draw until asked for more (selection always kept in view below)
+  const [limit, setLimit] = useState(100);
   const listRef = useRef<HTMLUListElement>(null);
 
   const counts = useMemo(() => {
@@ -58,6 +62,8 @@ export function Exceptions() {
   // one radar warning, one row (#510): the exceptions it raised fold into a group the person can open;
   // filters and tabs above still count and select the per-shipment exceptions themselves
   const display = useMemo(() => groupExceptions(rows), [rows]);
+  const selDisplayIdx = display.findIndex((row) => (row.kind === 'single' ? row.x.id === ui.excSel : row.group.members.some((m) => m.id === ui.excSel)));
+  const shown = Math.max(limit, selDisplayIdx + 1);
   const selIdx = Math.max(0, rows.findIndex((x) => x.id === ui.excSel));
   const sel = rows[selIdx];
 
@@ -142,7 +148,7 @@ export function Exceptions() {
       ) : (
         <div className={cx('grid min-h-0 flex-1', !ui.selected && 'lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)]')}>
           <ul ref={listRef} className="scroll-y min-h-0 border-r border-line" role="listbox" aria-label="Exceptions">
-            {display.map((row) =>
+            {display.slice(0, shown).map((row) =>
               row.kind === 'single' ? (
                 <ExcRow
                   key={row.x.id}
@@ -169,6 +175,15 @@ export function Exceptions() {
                 />
               ),
             )}
+              {display.length > shown && (
+                <li className="px-3 py-2 text-[12.5px] text-muted">
+                  Showing {shown.toLocaleString('en-IN')} of {display.length.toLocaleString('en-IN')}.{' '}
+                  <button className="text-ink underline" onClick={() => startTransition(() => setLimit((l) => l + 400))}>
+                    Show {Math.min(400, display.length - shown).toLocaleString('en-IN')} more
+                  </button>{' '}
+                  or narrow the filters.
+                </li>
+              )}
           </ul>
           {sel && !ui.selected && (
             <div className="scroll-y hidden min-h-0 bg-panel lg:block">

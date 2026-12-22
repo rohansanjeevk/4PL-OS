@@ -273,6 +273,35 @@ export function roadPickup(s: SituationInput): Situation {
   };
 }
 
+/** Re-planning (#696): a trip approved yesterday for two Kestrel orders from Bhiwandi to Gurugram on a 7 t truck,
+ *  leaving tomorrow at 06:00; one of the orders has since been cancelled, so a light truck carries the rest. */
+export function roadReplan(s: SituationInput): Situation {
+  const key = keyOf(s);
+  const ref = refOf(key);
+  const tomorrow = Math.floor((s.now + IST) / D) * D - IST + D;
+  const departAt = tomorrow + 6 * H;
+  const skus = SAMPLE_SKUS.KES;
+  const orders: Order[] = [0, 1].map((n) => {
+    const [sku, description] = skus[n % skus.length];
+    const weightKg = [1500, 1400][n];
+    const volumeCbm = +(weightKg / 220).toFixed(1);
+    return { id: `O${hash(`order:${key}:${n}`).slice(0, 9).toUpperCase()}`, ref: `${ref}-${n + 1}`, clientId: 'KES', origin: 'BHW', destination: 'GGN', readyAt: departAt, requiredAt: departAt + 4 * D, incoterm: 'DAP', lines: [{ sku, description, qty: Math.round(weightKg / 45), weightKg, volumeCbm }], weightKg, volumeCbm };
+  });
+  const loadId = `L${hash(`load:${key}`).slice(0, 9).toUpperCase()}`;
+  const truck = '20 ft SXL (7 t)';
+  const at = s.now - 26 * H;
+  const events = [
+    ...orders.map((o) => ({ ...sim(o.id, at), id: evtId('sim', 'order', o.id), type: 'ORDER_CREATED', order: o }) as KernelEvent),
+    { ...sim(loadId, at + MIN), id: evtId('sim', loadId, 'PLANNED'), type: 'LOAD_PLANNED', load: { id: loadId, ref: `${ref}-LD`, clientId: 'KES', orderIds: orders.map((o) => o.id), laneId: 'DOM_FTL_N', equipment: { mode: 'road', type: truck, count: 1, utilVol: 0.4, utilWt: 0.41, label: `1 × ${truck}` }, startAt: departAt, simulated: true, autopilot: false } } as KernelEvent,
+    { ...sim(loadId, at + 2 * MIN), id: evtId('sim', loadId, 'TRIP'), type: 'TRIP_APPROVED', loadId, origin: 'BHW', stops: [{ destination: 'GGN', orderIds: orders.map((o) => o.id) }], truck, km: 1420, departAt, serviceMin: 45 } as KernelEvent,
+    { ...sim(orders[1].id, s.now - 20 * MIN), id: evtId('sim', orders[1].id, 'CANCEL'), type: 'ORDER_CANCELLED', orderId: orders[1].id } as KernelEvent,
+  ];
+  return {
+    events,
+    facts: { ...kes, ref, loadId, loadRef: `${ref}-LD`, cancelledRef: orders[1].ref, orderIds: orders.map((o) => o.id).join('|'), from: placeName('BHW'), to: placeName('GGN'), truck },
+  };
+}
+
 const RECEIVERS = ['Anita Desai', 'Farhan Qureshi', 'Meera Pillai', 'Joseph Mathew'];
 /** A truck delivered three hours ago; the driver sent the signature and a photo from the delivery link. */
 export function roadPod(s: SituationInput): Situation {
@@ -406,6 +435,7 @@ export const OPS_CASES: Record<string, SituationBuilder> = {
   'tower-ops-plan': towerOpsPlan,
   'road-orders': roadOrders,
   'road-pickup': roadPickup,
+  'road-replan': roadReplan,
   'road-pod': roadPod,
   'ocean-arriving': oceanArriving,
   'air-export': airExport,

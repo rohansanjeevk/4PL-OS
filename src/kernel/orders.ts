@@ -65,6 +65,8 @@ export type Ccy = 'INR' | 'USD' | 'EUR';
 export type OrderEvent =
   | { type: 'ORDER_CREATED'; order: Order }
   | { type: 'ORDER_CANCELLED'; orderId: string }
+  // a person records that an order's goods will be ready later (or earlier) than ordered (#696): the pickup moved
+  | { type: 'ORDER_PICKUP_MOVED'; orderId: string; readyAt: number; was: number; reason?: string }
   | { type: 'LOAD_PLANNED'; load: LoadPlan }
   | { type: 'LOAD_CANCELLED'; loadId: string }
   // a person picked the container option for a load before any tender went out (#180)
@@ -79,13 +81,16 @@ export type OrderEvent =
   // a booking message written to the team's EDI outbox by the scheduled worker; never sent by the OS (#105)
   | { type: 'BOOKING_MESSAGE_WRITTEN'; loadId: string; legSeq: number; partyId: string; format: 'IFTMIN'; path: string; controlRef: string }
   // a person approved a planned trip as this load (#388): its stops in delivery order, the truck and the road km
-  | { type: 'TRIP_APPROVED'; loadId: string; origin: string; stops: { destination: string; orderIds: string[] }[]; truck: string; km: number };
+  // departAt and serviceMin (#696): when the trucks were to leave and the minutes a stop, as planned, so re-planning
+  // starts from the same inputs; absent on trips approved before them
+  | { type: 'TRIP_APPROVED'; loadId: string; origin: string; stops: { destination: string; orderIds: string[] }[]; truck: string; km: number; departAt?: number; serviceMin?: number };
 
 /** Security-pack family of each OrderEvent event (#487): a new type above does not type-check until it is mapped
  *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
 export const ORDER_EVENT_FAMILY: Record<OrderEvent['type'], FamilyId> = {
   ORDER_CREATED: 'orders',
   ORDER_CANCELLED: 'orders',
+  ORDER_PICKUP_MOVED: 'orders',
   LOAD_PLANNED: 'orders',
   LOAD_CANCELLED: 'orders',
   LOAD_EQUIPMENT_SET: 'orders',
@@ -364,7 +369,7 @@ export interface LoadState extends LoadPlan {
   messages?: { legSeq: number; partyId: string; format: 'IFTMIN'; path: string; at: number }[]; // booking messages in the outbox, not sent
   equipmentSet?: { by: string; at: number; was: string }; // a person chose the container option (#180); was: the label before
   securing?: Record<string, { by: string; at: number }>; // securing checklist lines ticked by the loader (#179), by line key
-  trip?: { origin: string; stops: { destination: string; orderIds: string[] }[]; truck: string; km: number; by: string; at: number }; // a multi-drop trip a person approved (#388)
+  trip?: { origin: string; stops: { destination: string; orderIds: string[] }[]; truck: string; km: number; by: string; at: number; departAt?: number; serviceMin?: number }; // a multi-drop trip a person approved (#388); the latest approval holds (#696)
 }
 export type OrderStatus = 'Open' | 'Planned' | 'Tendering' | 'Covered' | 'Booked' | 'In transit' | 'Delivered' | 'Cancelled';
 export interface OrderState extends Order {
@@ -375,6 +380,7 @@ export interface OrderState extends Order {
   loadId?: string;
   shipmentId?: string;
   promisedAt?: number; // planned or predicted delivery
+  pickupMoved?: { was: number; at: number; by: string }; // the latest ORDER_PICKUP_MOVED (#696): the ready time before it
   poolId?: string; // approved into a shared load with other clients' orders (#420, kernel/sharedloads.ts)
 }
 
@@ -403,6 +409,15 @@ export function projectOrders(events: KernelEvent[], shipments: Map<string, Ship
       case 'ORDER_CANCELLED': {
         const o = orders.get((e as Ev<'ORDER_CANCELLED'>).orderId);
         if (o) o.status = 'Cancelled';
+        break;
+      }
+      case 'ORDER_PICKUP_MOVED': {
+        const x = e as Ev<'ORDER_PICKUP_MOVED'>;
+        const o = orders.get(x.orderId);
+        if (o && o.status !== 'Cancelled' && Number.isFinite(x.readyAt)) {
+          o.pickupMoved = { was: o.pickupMoved?.was ?? o.readyAt, at: e.recordedAt, by: e.actor };
+          o.readyAt = x.readyAt;
+        }
         break;
       }
       case 'LOAD_PLANNED': {
@@ -467,7 +482,7 @@ export function projectOrders(events: KernelEvent[], shipments: Map<string, Ship
         const x = e as Ev<'TRIP_APPROVED'>;
         const l = loads.get(x.loadId);
         const ids = new Set(l?.orderIds ?? []);
-        if (l && l.status === 'Planning' && x.stops.length && x.stops.every((s) => s.orderIds.every((id) => ids.has(id)))) l.trip = { origin: x.origin, stops: x.stops, truck: x.truck, km: x.km, by: e.actor, at: e.recordedAt };
+        if (l && l.status === 'Planning' && x.stops.length && x.stops.every((s) => s.orderIds.every((id) => ids.has(id)))) l.trip = { origin: x.origin, stops: x.stops, truck: x.truck, km: x.km, by: e.actor, at: e.recordedAt, ...(Number.isFinite(x.departAt) ? { departAt: x.departAt } : {}), ...(Number.isFinite(x.serviceMin) ? { serviceMin: x.serviceMin } : {}) };
         break;
       }
       case 'LOAD_BOOKED': {
