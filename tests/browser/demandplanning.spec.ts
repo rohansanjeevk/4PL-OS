@@ -31,6 +31,19 @@ test('demand planning: practice history, an override, the final plan and accurac
   await expect(table.getByRole('row').nth(1)).toContainText('4,321');
   await expect(table.getByRole('row').nth(1)).toContainText('changed');
 
+  // a client's comment is a proposal: nothing moves until a planner accepts it (#733)
+  const proposals = page.getByTestId('demand-proposals');
+  await expect(proposals.getByTestId('demand-proposals-empty')).toBeVisible();
+  await proposals.getByLabel('Proposed figure').fill('5000');
+  await proposals.getByLabel('Client comment').fill('Festival listing confirmed');
+  await proposals.getByRole('button', { name: 'Record the client’s comment' }).click();
+  await expect(proposals.getByRole('table', { name: 'Proposals waiting' })).toContainText('Festival listing confirmed');
+  await expect(table.getByRole('row').nth(1)).toContainText('4,321'); // still the planner's figure
+  await proposals.getByRole('button', { name: 'Accept' }).click();
+  await expect(proposals).toContainText('accepted by');
+  await expect(table.getByRole('row').nth(1)).toContainText('5,000');
+  await expect(detail.getByRole('table', { name: 'Plan by period' }).getByRole('row').nth(1)).toContainText('customer forecast: Festival listing confirmed');
+
   await expect(page.getByTestId('demand-accuracy-empty')).toBeVisible();
   await view.getByRole('button', { name: 'Finalise the plan' }).click();
   await expect(page.getByTestId('demand-plan-status')).toContainText('Final', { timeout: 30_000 });
