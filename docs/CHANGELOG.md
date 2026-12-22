@@ -9,13 +9,6 @@ Under each photo the driver sent, "Ask Claude for a suggestion" sends the photo 
 
 Practising as a shipper in the sandbox now simulates a practice shipper, Halden Pumps and Motors (fictional): its Pune, Sriperumbudur and Manesar plants are the business units, it books only its own carriers, and its references start HAL-. Gated like every sample generator: only where the workspace can simulate. Revenue, gross margin and the margin rate read as no data on every analytics view a shipper team opens (rows built through one helper), and Peers, Targets, Explain, Digests and the Workbench columns leave them out. The Academy gains a "Practising as a shipper" track, and a shipper team no longer gets lessons on screens it does not have. Tests: `shipperpracticetest`, `shipperpractice.spec`.
 
-## Tower, Shipments, Exceptions and My work, redrawn (#826, part 2)
-
-- **Each screen opens with its answer.** Shipments and Exceptions now have a headline, as the Tower and My work do, and every heading, figure and table starts on the same left edge.
-- **The Tower puts what to do first.** The headline figures come straight after the headline, then the briefing, then what is due next; stock at risk and the SLA budget follow.
-- **Bars and tints that were blank now show.** A colour with an opacity (`bg-ink/70`) produced no style at all, so the bars on the Tower, Network, Orders and Sim & data, and tints in about 20 other places, had no colour. Fixed once, in `tailwind.config.js`.
-- Shipments has taller rows and shows more of each place name on a wide screen; on a phone an exception's title wraps instead of being cut.
-
 ## Offline AI bench and notice tier (#413, part)
 
 The offline bench runs selected synthetic golden cases through the real AI helpers with a stand-in and checks a rule-written practice briefing. Its grader checks nested JSON values for client financial terms and unsupported numbers. Client-notice rewrites request the existing quick tier; live-model evaluation remains for the code session.
