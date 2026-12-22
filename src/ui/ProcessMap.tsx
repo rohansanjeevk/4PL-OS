@@ -10,7 +10,9 @@ import { Def, Drill } from './Explore';
 import { Btn, Empty, cx } from './bits';
 import { masterDataCard } from '@/kernel/processhub';
 import { projectMasterGovernance } from '@/kernel/masterdata';
-import { costServeCard, type ProcessCard } from '@/kernel/processhub';
+import { categoryCard, costServeCard, type ProcessCard } from '@/kernel/processhub';
+import { categoryRows, projectCategoryRisk, sourcingCalendar, tenderSavings } from '@/kernel/category';
+import { spendLines } from '@/kernel/spend';
 import { projectTdabc } from '@/kernel/costserve';
 import { contractLifeCard } from '@/kernel/processhub';
 import { contractRegister, projectContractLife } from '@/kernel/contractlife';
@@ -46,6 +48,19 @@ function ProcessCards() {
   const gov = useMemo(() => projectMasterGovernance(k.events), [k.events]);
   const waiting = gov.proposals.filter((x) => x.status === 'proposed').length;
   const tdabc = useMemo(() => projectTdabc(k.events), [k.events]);
+  const catHealth = useMemo(() => {
+    const lines = spendLines(k.invoices, k.shipments);
+    const rows = categoryRows(lines, k.shipments, projectCategoryRisk(k.events));
+    const cal = sourcingCalendar(k.rateCards.values(), k.rfqs.values(), lines, k.now);
+    const due = cal.filter((x) => x.status === 'overdue' || x.status === 'no-contract').length;
+    const savings = tenderSavings(k.rfqs.values(), k.rateCards, lines);
+    return {
+      text: rows.length
+        ? `${rows.length} categories with approved spend · ${due} lane${due === 1 ? '' : 's'} to tender now · ${savings.length} awarded lane share${savings.length === 1 ? '' : 's'} tracked for savings`
+        : 'No approved carrier invoices yet, so no category spend to position',
+      attention: due > 0,
+    };
+  }, [k.invoices, k.shipments, k.events, k.rateCards, k.rfqs, k.now]);
   const register = useMemo(
     () => contractRegister({ clientContracts: k.clientContracts, rateCards: [...k.rateCards.values()], state: projectContractLife(k.events), now: k.now }),
     [k.clientContracts, k.rateCards, k.events, k.now],
@@ -61,6 +76,7 @@ function ProcessCards() {
       tdabc.setByAdmin ? 'Activity times and rates set by an admin, with sources' : 'Activity times and rates are still stated assumptions — an admin has not set them yet',
       !tdabc.setByAdmin,
     ),
+    categoryCard(catHealth.text, catHealth.attention),
     contractLifeCard(
       `${register.length} contracts on the register · ${overdue} obligation${overdue === 1 ? '' : 's'} overdue · ${notice} renewal${notice === 1 ? '' : 's'} needing notice or ended`,
       overdue > 0 || notice > 0,

@@ -106,7 +106,6 @@ import { CONNECTOR_EVENT_FAMILY } from './connectors';
 import { SPOT_EVENT_FAMILY } from './spot';
 import { BRAND_RETURN_EVENT_FAMILY } from './brandreturns';
 import { CBAM_EVENT_FAMILY } from './cbam';
-import { CLIENT_REPORT_EVENT_FAMILY } from './clientreport';
 import { WEATHER_FEED_EVENT_FAMILY } from './openmeteo';
 import { DEMAND_EVENT_FAMILY } from './demand';
 import { DAMAGE_EVENT_FAMILY } from './damage';
@@ -117,6 +116,7 @@ import { MASTER_DATA_EVENT_FAMILY } from './masterdata';
 import { REPLAN_EVENT_FAMILY } from './replan';
 import { COST_SERVE_EVENT_FAMILY } from './costserve';
 import { PARCEL_EVENT_FAMILY } from './parcel';
+import { CATEGORY_EVENT_FAMILY } from './category';
 import { CONTRACT_LIFE_EVENT_FAMILY } from './contractlife';
 
 export type { FamilyId } from './eventfamily';
@@ -243,13 +243,13 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...SPOT_EVENT_FAMILY,
   ...BRAND_RETURN_EVENT_FAMILY,
   ...CBAM_EVENT_FAMILY,
-  ...CLIENT_REPORT_EVENT_FAMILY,
   ...DEMAND_EVENT_FAMILY,
   ...INSURANCE_EVENT_FAMILY,
   ...CUSTOMS_FILING_EVENT_FAMILY,
   ...MASTER_DATA_EVENT_FAMILY,
   ...REPLAN_EVENT_FAMILY,
   ...COST_SERVE_EVENT_FAMILY,
+  ...CATEGORY_EVENT_FAMILY,
   ...PARCEL_EVENT_FAMILY,
   ...CONTRACT_LIFE_EVENT_FAMILY,
 };

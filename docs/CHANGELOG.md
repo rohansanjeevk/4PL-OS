@@ -2,9 +2,6 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
-## Client portal: SLA scorecard and value report (#489)
-
-In Client updates → Quarterly review, an admin can share a month's scorecard and value report, and the quarter's review pack, with the client portal. The scorecard sets on time (with its range) against the contract's target, late deliveries against what the target allows, and proof of delivery against the contract's hours. The value report shows overbilling caught and early warnings (measured) apart from manual work replaced (an estimate, with its assumption). It never shows cost, revenue, margin, carrier rates or the delay cost avoided by plans. The client sees these under "Service reports" and can download the review pack. Nothing simulated can be shared. Needs migration `20261222060000_portal_reports.sql` (after `20261220030000_gainshare_portal.sql`).
 ## Paths: views by job (#729)
 
 - One list of paths in the kernel (`kernel/paths.ts`): Operations, Planning, Finance, Commercial and client
@@ -35,6 +32,10 @@ The scheduled worker fetches rain forecasts from Open-Meteo every 3 hours for ea
 - Confirmed damage opens a high-severity damage exception on the shipment, with a playbook. A claim opened from it
   defaults to a damage claim, and the claim's evidence lists each driver photo on the leg with its decision.
 - Nothing is judged by code. Part 2 adds Claude's suggestion, which will only wait for a person, and photos at pickup.
+## Spend and category management (#725)
+
+Analytics → Freight spend gains category management: the same approved spend grouped into sourcing categories (base freight and fuel by mode, port and terminal charges, demurrage and detention, road extras, warehousing, tax passed through, other) and by client, beside the existing carrier and lane breakdowns — every grouping adds up to approved spend. Each category sits on a Kraljic matrix, spend against supply risk derived from carrier concentration, how few carriers serve it and leakage; a person may override the risk with a reason (`CATEGORY_RISK_SET`, contributor-written, latest wins, derived figure kept beside it), and the quadrant names the strategy. A sourcing calendar lists which lanes to tender when: card ends less a lead time by mode (stated assumptions), open tenders by due date, and lanes spending with no card in force. Negotiated savings per awarded tender lane (baseline: the previous rate card, else the average of bids, labelled) sit against realised savings from invoices (base freight per shipment before against after the award); recoveries are shown apart and never added. Internal only. Academy: two Money-track lessons. Processes hub (#728): the category card renders on Analytics → Process map until the hub screen lands; the tour step is a linked follow-up (the analytics tour is at its 8-step cap). No migration in this slice.
+
 ## The Content-Security-Policy is enforced; small security hardening (#487) (2026-12-22, cloud)
 
 The Security workflow gains a "Content-Security-Policy" job: it serves the standalone build with its `_headers`, the policy enforced, and walks every app with 100 simulated shipments plus the four link pages in Chromium (`tests/browser/csp.spec.ts`); a control test checks that a blocked inline script is noticed. Nothing was blocked, so the policy is now enforced (`ENFORCE_CSP` in `scripts/security-headers.mjs`). Client webhooks resolve the host and send nothing when any address is private, loopback, link-local or reserved; Slack and Teams posts no longer follow redirects; the worker's secret check is constant-time; the carrier invoice export quotes every cell and never lets a spreadsheet run one as a formula (`csvCell` in `src/kernel/feed.ts`). The webhook and worker changes take effect at the next worker deploy.
