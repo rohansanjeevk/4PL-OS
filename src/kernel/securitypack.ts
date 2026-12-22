@@ -106,6 +106,7 @@ import { CONNECTOR_EVENT_FAMILY } from './connectors';
 import { SPOT_EVENT_FAMILY } from './spot';
 import { BRAND_RETURN_EVENT_FAMILY } from './brandreturns';
 import { CBAM_EVENT_FAMILY } from './cbam';
+import { MARKETPLACE_EVENT_FAMILY } from './marketplace';
 import { OUTREACH_EVENT_FAMILY } from './outreach';
 import { BUDGET_EVENT_FAMILY } from './budget';
 import { INBOUND_EVENT_FAMILY } from './inbound';
@@ -251,6 +252,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...SPOT_EVENT_FAMILY,
   ...BRAND_RETURN_EVENT_FAMILY,
   ...CBAM_EVENT_FAMILY,
+  ...MARKETPLACE_EVENT_FAMILY,
   ...OUTREACH_EVENT_FAMILY,
   ...BUDGET_EVENT_FAMILY,
   ...INBOUND_EVENT_FAMILY,
@@ -317,6 +319,9 @@ export const TABLES: Record<string, TableRow> = {
   'public.tender_links': { holds: 'Carrier tender links; token stored only as SHA-256', personal: 'Maker’s user id; driver phone and vehicle number in an answer', read: 'Members of the team' },
   'public.tracking_links': { holds: 'Consignee tracking links; token stored only as SHA-256', personal: 'Maker’s user id', read: 'Members of the team; that client’s portal users' },
   'public.rate_request_links': { holds: 'Weekly rate request links to transporters; token stored only as SHA-256', personal: 'Maker’s user id', read: 'Members of the team' },
+  'public.market_quotes': { holds: 'Marketplace quotes: rates per lane, transit days, validity', personal: 'Quoter’s user id', read: 'The quoting team and the asking team only' },
+  'public.market_requests': { holds: 'Marketplace lane requests: lanes, volumes, dates, service needs; no prices or invoices', personal: 'Poster’s user id', read: 'The asking team; listed teams whose modes fit, while open' },
+  'public.market_listings': { holds: 'Marketplace listings: name, modes, regions, lanes served and figures a team chooses to publish', personal: 'None', read: 'Members of any team' },
   'pool.training_runs': { holds: 'Which data version trained which model, with a note', personal: 'None', read: 'Service role only' },
   'pool.data_versions': { holds: 'Which pooled rows a training job read: use, highest row id, counts and a digest', personal: 'None', read: 'Service role only' },
   'pool.rows': { holds: 'Consented, anonymised rows from teams (lane by region, ISO week, counts, rounded medians); no names, places, references or margins', personal: 'None', read: 'Nobody through the API; pooled benchmarks only above 5 teams and 20 prices' },
