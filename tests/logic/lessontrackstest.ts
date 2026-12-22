@@ -5,7 +5,7 @@ import { ok, done } from './_ok';
 import { LONG_HORIZON_TRACK } from '../../src/kernel/lessons/longhorizon';
 import { CAPA_TRACK } from '../../src/kernel/lessons/capa';
 import { IBP_CYCLE_TRACK } from '../../src/kernel/lessons/ibpcycle';
-import type { LessonCtx } from '../../src/kernel/academy';
+import { txt, type LessonCtx } from '../../src/kernel/academy';
 import type { KernelEvent } from '../../src/kernel/types';
 
 const ctx = (over: Partial<LessonCtx> = {}): LessonCtx => ({
@@ -50,7 +50,7 @@ ok('CAPA action and review steps need their own events',
 ok('CAPA evidence answer demands comparable groups and named evidence',
   step(CAPA_TRACK, 'evidence').ask!.answer({}) ===
     'Comparable groups, the same scope and rule, and named evidence' &&
-  CAPA_TRACK.lessons[0].wrap.includes('closing an action is not proof'));
+  txt(CAPA_TRACK.lessons[0].wrap, {}).includes('closing an action is not proof'));
 
 // IBP cycle: simulated cycle, stages in order by name, named approver signs.
 ok('IBP cycle passes only on a simulated practice cycle',
