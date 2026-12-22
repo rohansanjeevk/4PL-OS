@@ -8,6 +8,7 @@ import { isBreached } from '@/kernel/rules';
 import { isLate } from '@/kernel/sla';
 import type { Mode, ShipmentState } from '@/kernel/types';
 import { day, rel, signedH } from './format';
+import { openControlRoom } from './controlroomOpen';
 
 // "Since you were last here": one viewer's convenience, kept in this browser only.
 const LAST_KEY = 'fourpl.lastSeen';
@@ -109,7 +110,12 @@ export function Overview() {
               : 'Network is on plan'
         }
         sub={`${active.length} active shipment${active.length === 1 ? '' : 's'} across ${CLIENTS.length} client${CLIENTS.length === 1 ? '' : 's'} · updated ${rel(Math.max(...k.list.map((s) => s.lastEventAt)), k.now)}`}
-      />
+      >
+        {/* the control room (#835): this view as a full-screen wall display for a team screen */}
+        <Btn kind="line" onClick={openControlRoom} title="The globe, exceptions, radar warnings and decisions waiting, full screen. Esc returns.">
+          Open the control room
+        </Btn>
+      </PageHead>
       <div className="stat-row border-b border-line bg-panel">
         <Stat label="Active shipments" value={active.length} sub={`${k.list.length - active.length} delivered in view`} />
         <Stat label="Running late" value={late.length} tone={late.length ? 'amber' : undefined} sub={`${Math.round((1 - late.length / Math.max(1, active.length)) * 100)}% predicted on time`} />

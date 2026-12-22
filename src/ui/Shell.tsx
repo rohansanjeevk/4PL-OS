@@ -50,7 +50,9 @@ import {
   Later,
   Palette,
   PathHome,
+  ControlRoom,
 } from "./screens";
+import { CONTROL_ROOM_EVENT } from "./controlroomOpen";
 import { PathCtx, PathSwitch, usePathState } from "./paths";
 import { railApps, type AppId } from "@/kernel/paths";
 import { InboxBell } from "./InboxBell";
@@ -316,6 +318,14 @@ export function Shell() {
   kindRef.current = k.teamKind;
   const [selected, setSelected] = useState<string | null>(null);
   const [palette, setPalette] = useState(false);
+  // the control room (#835): a full-screen wall display over the app, opened by openControlRoom()
+  const [controlRoom, setControlRoom] = useState(false);
+  useEffect(() => {
+    const on = () => setControlRoom(true);
+    window.addEventListener(CONTROL_ROOM_EVENT, on);
+    return () => window.removeEventListener(CONTROL_ROOM_EVENT, on);
+  }, []);
+  const closeControlRoom = useCallback(() => setControlRoom(false), []);
   const [asking, setAsking] = useState<string | null>(null);
   const [seeking, setSeeking] = useState<string | null>(null);
   const [demo, setDemo] = useState(false);
@@ -661,6 +671,11 @@ export function Shell() {
         </Later>
       )}
       {help && <Help onClose={closeHelp} />}
+      {controlRoom && (
+        <Later>
+          <ControlRoom onClose={closeControlRoom} />
+        </Later>
+      )}
       </PathCtx.Provider>
     </UiCtx.Provider>
   );
