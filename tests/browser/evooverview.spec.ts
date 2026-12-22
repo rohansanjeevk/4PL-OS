@@ -20,14 +20,14 @@ test('the screen says where things stand before and after a version goes live', 
   const tab = (name: string) => page.getByRole('button', { name, exact: true }).click();
   await app.open('evolution');
   const over = page.getByTestId('evo-overview');
-  await expect(over.getByRole('heading', { level: 2 })).toContainText('Too few deliveries to say');
+  await expect(over.getByRole('heading', { level: 1 })).toContainText('Too few deliveries to say');
   await over.getByRole('button', { name: 'Get test data' }).click();
   await page.getByLabel('World size').selectOption({ label: '1 year · ~9,000 shipments' });
   await page.getByRole('button', { name: /Generate (the|a new) world/ }).click();
   await expect(page.getByText('Built in')).toBeVisible({ timeout: 90_000 });
 
   await tab('Overview');
-  await expect(over.getByRole('heading', { level: 2 })).toContainText(/off by \d+\.\d h on average, with the version it came with/, { timeout: 60_000 });
+  await expect(over.getByRole('heading', { level: 1 })).toContainText(/off by \d+\.\d h on average, with the version it came with/, { timeout: 60_000 });
   await expect(over).toContainText('Not your freight: Simulated world');
   await expect(over).toContainText('Nothing waits for a decision.');
 
@@ -42,7 +42,7 @@ test('the screen says where things stand before and after a version goes live', 
   await expect(page.getByText(/Watching: \d+ of 6 deliveries/)).toBeVisible({ timeout: 30_000 });
 
   await tab('Overview');
-  await expect(over.getByRole('heading', { level: 2 })).toContainText(/\d+\.\d h closer than the version it came with/, { timeout: 60_000 });
+  await expect(over.getByRole('heading', { level: 1 })).toContainText(/\d+\.\d h closer than the version it came with/, { timeout: 60_000 });
   await expect(over).toContainText(/\d+\.\d h with the first version on the same [\d,]+ deliveries/);
   await expect(over).toContainText('Nothing waits for a decision.');
   await expect(page.getByTestId('descent')).toContainText(/Delay others met.*Live now.*Promised \+\d+\.\d% in tests on simulated freight\. Not checked on deliveries since then yet\./s);

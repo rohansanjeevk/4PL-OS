@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useEvolution, type ViewSpec } from '@/kernel/evolution';
 import { lift, BASE_MARGIN, MAX_FINAL_CHECKS, type ModuleDef, type ModuleKind, gated, type GatedKind, provenReal, type ModuleState } from '@/kernel/evolve';
-import { Btn, cx, PageHead } from './bits';
+import { Btn, cx, Intro, PageHead } from './bits';
 import { EvoImpact } from './EvoImpact';
 import { EvoShadow, LiveChecks } from './EvoShadow';
 import { EvoOverview } from './EvoOverview';
@@ -75,9 +75,10 @@ function Versions({ sel, setSel, jump }: { sel: string | null; setSel: (id: stri
   const busy = !!ev.job && !ev.job.label.endsWith('done');
   return (
     <>
+      <PageHead title="Versions" sub="Every version of the code the OS has written, how it scored and whether it is live." />
       {/* controls */}
       <div className="grid gap-px border-b border-line bg-line lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
-        <section className="space-y-3 bg-bg p-4">
+        <section className="space-y-3 bg-bg px-5 py-4">
           <div className="flex flex-wrap items-center gap-2">
             <Btn kind="ai" disabled={busy || !k.canWrite} onClick={() => ev.improve('eta')}>
               Rewrite the ETA predictor
@@ -235,10 +236,11 @@ function TrainingData() {
   ];
   const sizeKey = `${cfg.days}:${cfg.perDay}`;
   return (
+    <>
+    <PageHead title="Test data" sub="What new versions are tested on: a simulated world, or your own delivered shipments." />
     <div className="grid gap-px border-b border-line bg-line lg:grid-cols-[minmax(0,1fr)_minmax(0,520px)]">
-      <section className="space-y-3 bg-bg p-4">
+      <section className="space-y-3 bg-bg px-5 py-4">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-[13px] font-semibold">Training data</h3>
           <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Training data source">
             {(
               [
@@ -259,9 +261,12 @@ function TrainingData() {
         </div>
         {ev.source === 'world' && (
           <>
-            <p className="text-[12.5px] text-muted">
-              A whole year (or two) of operations, simulated in your browser under the same hidden physics as the live simulator: port congestion that builds and clears, monsoon, Diwali and Chinese New Year, peak season, strikes, storms and customs outages, carriers that differ in reliability and in how honestly they report ETAs, and one carrier that quietly gets worse. It stays in memory and never touches the shared database, so it can be as big as you like.
-            </p>
+            <Intro
+              className="text-muted"
+              more="It follows the same hidden physics as the live simulator: port congestion that builds and clears, monsoon, Diwali and Chinese New Year, peak season, strikes, storms and customs outages, carriers that differ in reliability and in how honestly they report ETAs, and one carrier that quietly gets worse."
+            >
+              A whole year (or two) of operations, simulated in your browser. It stays in memory and never touches the shared database.
+            </Intro>
             <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
               <select className={sel} value={sizeKey} onChange={(e) => { const [d, p] = e.target.value.split(':').map(Number); setCfg({ ...cfg, days: d, perDay: p }); }} aria-label="World size">
                 {sizes.map(([d, p, l]) => (
@@ -354,6 +359,7 @@ function TrainingData() {
         )}
       </section>
     </div>
+    </>
   );
 }
 
@@ -480,7 +486,7 @@ function ModuleDetail({ m }: { m: ModuleState }) {
         </div>
       )}
       {gated(m.kind) && (m.author === 'claude' || m.author === 'search') && <FinalPanel m={m} />}
-      {(m.kind === 'eta' || m.kind === 'rule') && m.status === 'proposed' && <EvoImpact m={m} />}
+      {gated(m.kind) && m.status === 'proposed' && <EvoImpact m={m} />}
       {waiting(m) && <EvoShadow m={m} />}
       {m.status === 'active' && m.promotedAt && gated(m.kind) && m.author !== 'system' && (
         <div className="rounded-[5px] border border-line bg-panel px-3 py-2 text-[12.5px]">
@@ -570,11 +576,11 @@ function StrategyPanel() {
   const all = [...evo.strategies.values()].sort((a, b) => b.version - a.version);
   const busy = !!ev.job && !ev.job.label.endsWith('done');
   return (
-    <div className="space-y-3 p-4">
+    <>
+    <PageHead title={`Improvement strategy v${evo.strategy.version}`} sub="The instructions the OS follows when it rewrites its code. It rewrites these itself from the results of its attempts, and reverts a strategy that does worse than the one before it." />
+    <div className="space-y-3 px-5 py-4">
       <div>
-        <h3 className="text-[13px] font-semibold">Improvement strategy v{evo.strategy.version}</h3>
-        <p className="text-[12px] text-muted">The instructions the OS follows when it rewrites its code. It rewrites these itself from the results of its attempts, and reverts a strategy that does worse than the one before it.</p>
-        <pre className="mt-2 whitespace-pre-wrap rounded-[5px] border border-line bg-panel p-3 text-[12.5px] leading-[1.55]">{evo.strategy.text}</pre>
+        <pre className="whitespace-pre-wrap rounded-[5px] border border-line bg-panel p-3 text-[12.5px] leading-[1.55]">{evo.strategy.text}</pre>
       </div>
       {all.length > 1 && (
         <div>
@@ -616,12 +622,13 @@ function StrategyPanel() {
         </div>
       )}
     </div>
+    </>
   );
 }
 
 function Frozen() {
   return (
-    <div className="border-t border-line bg-panel px-4 py-3 text-[12.5px] text-muted">
+    <div className="border-t border-line bg-panel px-5 py-3 text-[12.5px] text-muted">
       <span className="font-medium text-ink">Frozen on purpose. </span>
       The OS cannot rewrite the test bench that scores its code, the sandbox its code runs in, the event log, or the approval gates. Self-written code never touches the database, the network, Gmail or money. It only reads a snapshot of shipment facts and returns a number, a warning, a parsed row or a chart.
     </div>

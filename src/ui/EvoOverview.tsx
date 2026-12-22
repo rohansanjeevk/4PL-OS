@@ -4,7 +4,7 @@ import { useEvolution } from '@/kernel/evolution';
 import { gated, SEED } from '@/kernel/evolve';
 import { awaiting, descent, headline, needReal } from '@/kernel/evooverview';
 import { OTHER_DEFINITIONS, wilson } from '@/kernel/metrics';
-import { Btn, cx, Stat } from './bits';
+import { Btn, cx, PageHead, Stat } from './bits';
 import { Def } from './Explore';
 import { rel } from './format';
 import { EvoCustoms } from './EvoCustoms';
@@ -44,31 +44,36 @@ export function EvoOverview({ onReview, onData }: { onReview: (id?: string) => v
   const from = !p ? '' : p.bench.source === 'world' ? `Not your freight: ${p.bench.label}.` : k.workspace === 'sandbox' ? 'From delivered practice shipments.' : 'From your delivered shipments.';
   return (
     <div data-testid="evo-overview">
-      <section className="space-y-2 px-5 py-5">
-        <h2 className="max-w-[60ch] text-page font-semibold" aria-live="polite">
-          {p === undefined || (!p && ev.building) ? 'Working it out…' : headline(e)}
-          {e && <Def name={def.name} text={def.definition} />}
-        </h2>
-        <p className="text-body text-muted">
-          {from} {wait.length ? `${wait.length} version${wait.length === 1 ? ' waits' : 's wait'} for a decision.` : 'Nothing waits for a decision.'}
-        </p>
-        {fault && <p className="text-body text-red">The live version has stopped working, so the built-in one is used: {fault}</p>}
-        <div className="flex flex-wrap gap-2 pt-1">
-          {wait.length ? (
-            <Btn kind="solid" onClick={() => onReview(wait[0].id)}>
-              Review {wait.length === 1 ? 'it' : 'the newest'}
-            </Btn>
-          ) : e ? (
-            <Btn kind="solid" onClick={() => onReview()}>
-              Improve it
-            </Btn>
-          ) : (
-            <Btn kind="solid" onClick={onData}>
-              Get test data
-            </Btn>
-          )}
-        </div>
-      </section>
+      <PageHead
+        title={
+          <span aria-live="polite">
+            {p === undefined || (!p && ev.building) ? 'Working it out…' : headline(e)}
+            {e && <Def name={def.name} text={def.definition} />}
+          </span>
+        }
+        sub={
+          <>
+            <div>
+              {from} {wait.length ? `${wait.length} version${wait.length === 1 ? ' waits' : 's wait'} for a decision.` : 'Nothing waits for a decision.'}
+            </div>
+            {fault && <div className="text-red">The live version has stopped working, so the built-in one is used: {fault}</div>}
+          </>
+        }
+      >
+        {wait.length ? (
+          <Btn kind="solid" onClick={() => onReview(wait[0].id)}>
+            Review {wait.length === 1 ? 'it' : 'the newest'}
+          </Btn>
+        ) : e ? (
+          <Btn kind="solid" onClick={() => onReview()}>
+            Improve it
+          </Btn>
+        ) : (
+          <Btn kind="solid" onClick={onData}>
+            Get test data
+          </Btn>
+        )}
+      </PageHead>
 
       {p && (
         <div className="stat-row border-y border-line bg-panel">

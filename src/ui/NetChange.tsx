@@ -5,7 +5,7 @@ import { laneVolumes } from '@/kernel/rfq';
 import { compareChange, optionStats, type Monthly, type Option, type OptionStats } from '@/kernel/netchange';
 import { FALLBACK } from '@/kernel/lateness';
 import { fmtKg } from '@/kernel/carbon';
-import { cx, Empty } from './bits';
+import { cx, Empty, PageHead } from './bits';
 
 const D = 864e5;
 const place = (id: string) => LOC[id]?.name ?? id;
@@ -49,8 +49,17 @@ export function NetChange() {
   }, [base && optKey(base), alt && optKey(alt), ships, days, k.rateCards, k.loads, weight, vol, share, lateDay]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!options.length) return <Empty title="No delivered legs in this window">What-if changes are worked out from delivered history. Widen the window, or let the simulator run.</Empty>;
   return (
-    <div className="space-y-3 px-4 py-3 text-[12.5px]" aria-label="Network change">
-      {k.workspace === 'sandbox' && <div className="text-amber">Practice data: the history behind these figures is simulated.</div>}
+    <div className="text-body" aria-label="Network change">
+      <PageHead
+        title="Network change"
+        sub={
+          <>
+            <div>What moving part of a lane to another route or carrier would cost and save. Nothing changes until a person books differently.</div>
+            {k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: the history behind these figures is simulated.</div>}
+          </>
+        }
+      />
+      <div className="space-y-3 px-5 py-4">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-muted">Move</span>
         <input type="number" min={0} max={100} step={5} aria-label="Share to move" className={cx(sel, 'w-[60px] text-right')} value={share} onChange={(e) => setShare(Math.max(0, Math.min(100, Number(e.target.value) || 0)))} />
@@ -141,6 +150,7 @@ export function NetChange() {
           </p>
         </>
       )}
+      </div>
     </div>
   );
 }
