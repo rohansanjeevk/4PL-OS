@@ -253,7 +253,7 @@ function Block({ b, total, kind, open, onOpen, onHot, controls }: { b: FlowBlock
       {text && (
         <>
           <span className="flex w-full items-baseline justify-between gap-2">
-            <span className={cx('text-body', tall ? 'line-clamp-2' : 'truncate', open && 'font-semibold')}>{name}</span>
+            <span className={cx('text-body', b.h >= 66 ? 'line-clamp-2' : 'truncate', open && 'font-semibold')}>{name}</span>
             <span className="tnum shrink-0 text-body">
               {fmtKg(b.kg)} <span className={soft}>{pct(b.kg, total)}</span>
             </span>
