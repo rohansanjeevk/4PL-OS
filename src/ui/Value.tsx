@@ -3,7 +3,7 @@ import { useKernel } from '@/kernel/kernel';
 import type { Filter } from '@/kernel/analytics';
 import { DEFAULT_ASSUMPTIONS, valueDelivered, type ValueLine } from '@/kernel/value';
 import { useUi } from './Shell';
-import { cx } from './bits';
+import { Chevron, cx } from './bits';
 import { day } from './format';
 
 const inr = (v: number) => `${v < 0 ? '−' : ''}₹${Math.round(Math.abs(v)).toLocaleString('en-IN')}`;
@@ -50,7 +50,7 @@ export function Value({ f }: { f: Filter }) {
       {v.lines.map((l) => (
         <section key={l.id} className="border-b border-line">
           <button className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-1 px-5 py-3 text-left hover:bg-raise" onClick={() => setOpen(open === l.id ? null : l.id)} aria-expanded={open === l.id}>
-            <span className="text-[12px] text-muted">{open === l.id ? '▾' : '▸'}</span>
+            <Chevron open={open === l.id} className="self-center" />
             <span className="text-[14px] font-semibold">{l.title}</span>
             <Basis b={l.basis} />
             <span className="text-[13px]">{l.headline}</span>

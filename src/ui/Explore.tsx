@@ -6,7 +6,7 @@ import type { Filter } from '@/kernel/analytics';
 import { DIMENSION, DIMENSIONS, MEASURE, MEASURES, VERDICT_TEXT, buildRows, change, pivot, previous, type Cell, type Change, type Group, type Measure } from '@/kernel/metrics';
 import type { ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
-import { Btn, Empty, cx } from './bits';
+import { Btn, Chevron, Empty, cx } from './bits';
 import { day } from './format';
 
 const S1 = '#257de0'; // this period
@@ -313,7 +313,7 @@ export function Explore({ f, ships }: { f: Filter; ships: Map<string, ShipmentSt
 
       <section className="border-t border-line px-4 py-3">
         <button className="text-[13px] font-semibold hover:underline" onClick={() => setDefs((v) => !v)} aria-expanded={defs}>
-          {defs ? '▾' : '▸'} How every figure is calculated
+          <Chevron open={defs} className="align-[-1px]" /> How every figure is calculated
         </button>
         {defs && (
           <dl className="mt-2 max-w-[100ch] space-y-2 text-[12.5px]">
