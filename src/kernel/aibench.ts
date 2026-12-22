@@ -73,8 +73,14 @@ const norm = (s: string) => s.replace(/[\s,]/g, '').toUpperCase();
 
 /** The text a reply's prose checks read: the string fields of a JSON reply, or the reply itself. */
 function proseOf(reply: string, parsed: unknown): string {
-  if (parsed && typeof parsed === 'object') return Object.values(parsed as Record<string, unknown>).filter((v) => typeof v === 'string').join('\n');
-  return reply;
+  if (!parsed || typeof parsed !== 'object') return reply;
+  const leaves = (v: unknown): string[] => {
+    if (typeof v === 'string' || typeof v === 'number') return [String(v)];
+    if (Array.isArray(v)) return v.flatMap(leaves);
+    if (v && typeof v === 'object') return Object.values(v).flatMap(leaves);
+    return [];
+  };
+  return leaves(parsed).join('\n');
 }
 
 export function gradeReply(c: GoldenCase, reply: string): Grade {
@@ -87,7 +93,7 @@ export function gradeReply(c: GoldenCase, reply: string): Grade {
     } catch {
       failures.push('json: the reply is not valid JSON');
     }
-    if (parsed && typeof parsed === 'object') {
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       for (const k of c.keys ?? []) if (!(k in (parsed as object))) failures.push(`json: the key "${k}" is missing`);
       if (c.label && (parsed as Record<string, unknown>)[c.label.key] !== c.label.value) failures.push(`label: ${c.label.key} should be "${c.label.value}"`);
     } else if (!failures.length) failures.push('json: the reply is not a JSON object');
