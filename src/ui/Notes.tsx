@@ -1,6 +1,7 @@
 // Notes with @mentions (#379), shown under an exception, on a shipment and on a claim. Internal: a client never
 // sees them (kernel/notes.ts says why). Plain text up to 2,000 characters; an edit keeps the earlier versions.
 import { useMemo, useState } from 'react';
+import { editDraft, useDraft } from './drafts';
 import { useKernel } from '@/kernel/kernel';
 import { NOTE_MAX, notesFor, type Note, type NoteTarget } from '@/kernel/notes';
 import { Btn, cx } from './bits';
@@ -48,10 +49,15 @@ function MentionPicker({ value, onChange }: { value: string[]; onChange: (v: str
   );
 }
 
-function Editor({ start = '', mentions: m0 = [], label, onSave, onCancel }: { start?: string; mentions?: string[]; label: string; onSave: (text: string, mentions: string[]) => Promise<void>; onCancel?: () => void }) {
-  const [text, setText] = useState(start);
-  const [mentions, setMentions] = useState<string[]>(m0);
-  const [busy, setBusy] = useState(false);
+interface NoteDraft {
+  text: string;
+  mentions: string[];
+}
+
+/** The text lives in the draft, which belongs to the record the note is about (#1164). */
+function Editor({ draft, label, onSave }: { draft: ReturnType<typeof useDraft<NoteDraft>>; label: string; onSave: (text: string, mentions: string[]) => Promise<unknown> }) {
+  const { text, mentions } = draft.value ?? { text: '', mentions: [] };
+  const busy = draft.saving;
   const [err, setErr] = useState<string | null>(null);
   const n = text.trim().length;
   const over = n > NOTE_MAX;
@@ -60,30 +66,23 @@ function Editor({ start = '', mentions: m0 = [], label, onSave, onCancel }: { st
       className="space-y-1.5"
       onSubmit={async (e) => {
         e.preventDefault();
-        setBusy(true);
         setErr(null);
         try {
-          await onSave(text, mentions);
-          setText('');
-          setMentions([]);
+          await draft.save(() => onSave(text, mentions));
         } catch (x) {
           setErr(x instanceof Error ? x.message : String(x));
-        } finally {
-          setBusy(false);
         }
       }}
     >
-      <textarea className={cx(field, 'h-20')} value={text} onChange={(e) => setText(e.target.value)} aria-label={label} placeholder="Write a note for the team. Clients never see notes." aria-invalid={over} />
-      <MentionPicker value={mentions} onChange={setMentions} />
+      <textarea className={cx(field, 'h-20')} value={text} readOnly={busy} onChange={(e) => draft.set({ text: e.target.value, mentions })} aria-label={label} placeholder="Write a note for the team. Clients never see notes." aria-invalid={over} />
+      <MentionPicker value={mentions} onChange={(m) => draft.set({ text, mentions: m })} />
       <div className="flex flex-wrap items-center gap-2">
         <Btn busy={!!busy} kind="solid" type="submit" disabled={busy || !n || over}>
           {busy ? 'Saving…' : label}
         </Btn>
-        {onCancel && (
-          <Btn kind="line" onClick={onCancel}>
-            Cancel
-          </Btn>
-        )}
+        <Btn kind="line" disabled={busy} onClick={() => draft.set(null)}>
+          Cancel
+        </Btn>
         <span className={cx('tnum text-[11.5px]', over ? 'text-red' : 'text-muted')}>
           {n.toLocaleString('en-GB')} of {NOTE_MAX.toLocaleString('en-GB')} characters
         </span>
@@ -99,11 +98,11 @@ function Editor({ start = '', mentions: m0 = [], label, onSave, onCancel }: { st
 
 function NoteItem({ n }: { n: Note }) {
   const k = useKernel();
-  const [editing, setEditing] = useState(false);
+  const draft = useDraft<NoteDraft>(k, n.target, `edit:${n.id}`);
   const [history, setHistory] = useState(false);
   const mine = n.by === k.me;
   const forMe = n.mentions.includes(k.me) && !n.openedBy.has(k.me);
-  if (editing) return <Editor start={n.text} mentions={n.mentions} label="Save edit" onSave={async (t, m) => { await k.editNote(n.id, t, m); setEditing(false); }} onCancel={() => setEditing(false)} />;
+  if (draft.value) return <Editor draft={draft} label="Save edit" onSave={(t, m) => k.editNote(n.id, t, m)} />;
   return (
     <li className={cx('rounded-[4px] border border-line px-2.5 py-2', forMe && 'bg-amberbg')}>
       <div className="flex flex-wrap items-baseline justify-between gap-2 text-[12px] text-muted">
@@ -126,7 +125,7 @@ function NoteItem({ n }: { n: Note }) {
             </button>
           )}
           {mine && k.can('NOTE_EDITED') && (
-            <button className="text-ai hover:underline" onClick={() => setEditing(true)}>
+            <button className="text-ai hover:underline" onClick={() => draft.set({ text: n.text, mentions: n.mentions })}>
               Edit
             </button>
           )}
@@ -151,7 +150,7 @@ function NoteItem({ n }: { n: Note }) {
 export function NotesPanel({ target, className }: { target: NoteTarget; className?: string }) {
   const k = useKernel();
   const list = useMemo(() => notesFor(k.notes, target), [k.notes, target.kind, target.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [adding, setAdding] = useState(false);
+  const draft = useDraft<NoteDraft>(k, target, 'note');
   const canAdd = k.can('NOTE_ADDED');
   return (
     <div className={cx('space-y-1.5', className)} data-notes={`${target.kind}:${target.id}`}>
@@ -159,8 +158,8 @@ export function NotesPanel({ target, className }: { target: NoteTarget; classNam
         <span className="text-[12.5px] font-semibold">
           Team notes{list.length ? ` (${list.length})` : ''} <span className="font-normal text-muted">· internal, never shown to clients</span>
         </span>
-        {canAdd && !adding && (
-          <button className="text-[12px] text-ai hover:underline" onClick={() => setAdding(true)}>
+        {canAdd && !draft.value && (
+          <button className="text-[12px] text-ai hover:underline" onClick={() => draft.set({ text: '', mentions: [] })}>
             Add a note
           </button>
         )}
@@ -172,16 +171,33 @@ export function NotesPanel({ target, className }: { target: NoteTarget; classNam
           ))}
         </ul>
       )}
-      {adding && (
-        <Editor
-          label="Save note"
-          onSave={async (t, m) => {
-            await k.addNote(target, t, m);
-            setAdding(false);
-          }}
-          onCancel={() => setAdding(false)}
-        />
-      )}
+      {draft.value && <Editor draft={draft} label="Save note" onSave={(t, m) => k.addNote(target, t, m)} />}
+    </div>
+  );
+}
+
+/** Text typed into a form that closed under the person, because the record cleared or was closed first (#1164): it is
+ *  shown, not lost, and can become a team note on the same record. */
+export function Unsaved({ target, what, text, onDone }: { target: NoteTarget; what: string; text: string; onDone: () => void }) {
+  const k = useKernel();
+  return (
+    <div role="status" className="space-y-1.5 rounded-[4px] border border-line bg-amberbg p-2 text-[12.5px]">
+      <p className="text-amber">{what}</p>
+      <p className="whitespace-pre-wrap break-words">{text}</p>
+      <div className="flex flex-wrap gap-1.5">
+        {k.can('NOTE_ADDED') && (
+          <Btn
+            kind="line"
+            onClick={() => {
+              editDraft<NoteDraft>(k, target, 'note', (d) => ({ text: [d?.text.trim(), text].filter(Boolean).join('\n'), mentions: d?.mentions ?? [] }));
+              onDone();
+            }}
+          >
+            Move it to a team note
+          </Btn>
+        )}
+        <Btn onClick={onDone}>Discard</Btn>
+      </div>
     </div>
   );
 }

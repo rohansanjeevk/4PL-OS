@@ -6,6 +6,7 @@ import { projectTriage } from '@/kernel/triage';
 import type { ExceptionState } from '@/kernel/types';
 import { Btn, cx } from './bits';
 import { rel } from './format';
+import { useDraft } from './drafts';
 
 const SURE: Record<string, string> = { high: 'Fairly sure', medium: 'Somewhat sure', low: 'Not sure' };
 const DECIDED: Record<string, string> = { accepted: 'Accepted', changed: 'Changed', dismissed: 'Dismissed' };
@@ -13,8 +14,7 @@ const DECIDED: Record<string, string> = { accepted: 'Accepted', changed: 'Change
 export function TriageCard({ x }: { x: ExceptionState }) {
   const k = useKernel();
   const t = useMemo(() => projectTriage(k.events).get(x.id), [k.events, x.id]);
-  const [changing, setChanging] = useState(false);
-  const [step, setStep] = useState('');
+  const draft = useDraft<string>(k, { kind: 'exception', id: x.id }, 'step'); // the changed step, while it is being written
   const [msg, setMsg] = useState<string | null>(null);
   const [showNotice, setShowNotice] = useState(false);
   if (!t) return null;
@@ -23,10 +23,10 @@ export function TriageCard({ x }: { x: ExceptionState }) {
   const decide = async (decision: 'accepted' | 'changed' | 'dismissed', extra: { step?: string } = {}) => {
     try {
       await k.record({ type: 'TRIAGE_DECIDED', exceptionId: x.id, decision, ...extra }, 'triage', `${x.id}:${decision}:${Date.now()}`);
-      setChanging(false);
       setMsg(`${DECIDED[decision]}. Recorded, so the triage can learn from it.`);
     } catch (e) {
       setMsg((e as Error)?.message ?? 'Not saved.');
+      throw e; // keeps the text
     }
   };
   const n = note.notice;
@@ -93,27 +93,28 @@ export function TriageCard({ x }: { x: ExceptionState }) {
       ) : (
         can && (
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            <Btn kind="line" onClick={() => decide('accepted')}>
+            <Btn kind="line" onClick={() => void decide('accepted').catch(() => {})}>
               Accept
             </Btn>
-            <Btn kind="line" onClick={() => (setChanging((v) => !v), setStep(note.step?.action ?? ''))}>
+            <Btn kind="line" onClick={() => draft.set(draft.value == null ? (note.step?.action ?? '') : null)}>
               Change the step
             </Btn>
-            <Btn kind="ghost" onClick={() => decide('dismissed')}>
+            <Btn kind="ghost" onClick={() => void decide('dismissed').catch(() => {})}>
               Dismiss
             </Btn>
           </div>
         )
       )}
-      {changing && (
+      {draft.value != null && (
         <form
           className="mt-1.5 flex gap-1.5"
           onSubmit={(e) => {
             e.preventDefault();
-            if (step.trim().length >= 3) decide('changed', { step: step.trim().slice(0, 300) });
+            const step = draft.value!.trim();
+            if (step.length >= 3) void draft.save(() => decide('changed', { step: step.slice(0, 300) })).catch(() => {});
           }}
         >
-          <input className={cx('min-w-0 flex-1 rounded border border-line bg-panel px-2 py-1 text-[12.5px]')} value={step} onChange={(e) => setStep(e.target.value)} placeholder="What you will do instead" aria-label="Your next step" />
+          <input className={cx('min-w-0 flex-1 rounded border border-line bg-panel px-2 py-1 text-[12.5px]')} value={draft.value} readOnly={draft.saving} onChange={(e) => draft.set(e.target.value)} placeholder="What you will do instead" aria-label="Your next step" />
           <Btn kind="line" type="submit">
             Save
           </Btn>
