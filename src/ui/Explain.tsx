@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
+import { measureShown, revenueOfFor } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import type { Filter } from '@/kernel/analytics';
 import { DIMENSION, DIMENSIONS, MEASURE, MEASURES, VERDICT_TEXT, buildRows, previous } from '@/kernel/metrics';
 import { clearest, explain, sentence, stageStats, type Driver, type Explanation } from '@/kernel/explain';
 import type { ShipmentState } from '@/kernel/types';
-import { Btn, Empty, cx } from './bits';
+import { Btn, cx, Empty, PageHead } from './bits';
 import { day } from './format';
 import { Def, fmtDelta } from './Explore';
 
@@ -17,7 +18,7 @@ const signedHrs = (v: number) => (Math.abs(v) < 0.05 ? 'on plan' : `${v > 0 ? '+
 /** Why a figure moved between two periods, and where the hours go on a lane. */
 export function Explain({ f, ships, measureId, setMeasureId }: { f: Filter; ships: Map<string, ShipmentState>; measureId: string; setMeasureId: (id: string) => void }) {
   const k = useKernel();
-  const revenueOf = useMemo(() => (s: ShipmentState) => k.billRow(s).revenueInr, [k.billRow]);
+  const revenueOf = useMemo(() => revenueOfFor<ShipmentState>(k.teamKind, k.billRow), [k.teamKind, k.billRow]);
   const recoveredOf = useMemo(() => (s: ShipmentState) => k.billRow(s).recoveredInr ?? 0, [k.billRow]);
   const [dimId, setDimId] = useState('auto');
   const [anyway, setAnyway] = useState(false);
@@ -27,7 +28,7 @@ export function Explain({ f, ships, measureId, setMeasureId }: { f: Filter; ship
   const pf = useMemo(() => previous(f), [f]);
   const rows = useMemo(() => buildRows(f, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf, recoveredOf), [revenueOf, f, ships, k.exceptions, k.contractFor, k.orders, k.loads]);
   const before = useMemo(() => buildRows(pf, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf, recoveredOf), [revenueOf, pf, ships, k.exceptions, k.contractFor, k.orders, k.loads]);
-  const m = MEASURE[measureId] ?? MEASURE.onTime;
+  const m = (measureShown(k.teamKind, measureId) && MEASURE[measureId]) || MEASURE.onTime; // a shipper team never opens revenue or margin (#494)
   const e = useMemo(() => (dimId === 'auto' ? clearest(m, rows, before, DIMENSIONS) : explain(m, rows, before, DIMENSION[dimId])), [m, rows, before, dimId]);
 
   const lanes = useMemo(() => {
@@ -53,37 +54,40 @@ export function Explain({ f, ships, measureId, setMeasureId }: { f: Filter; ship
 
   return (
     <div className="h-full overflow-y-auto">
-      <section className="border-b border-line px-5 py-4">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <h2 className="text-[15px] font-semibold">Why did it move?</h2>
-          <select className={sel} value={m.id} onChange={(ev) => (setMeasureId(ev.target.value), setAnyway(false))} aria-label="Figure to explain">
-            {MEASURES.map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.name}
+      <PageHead
+        title="Why did it move?"
+        sub={
+          <>
+            {day(f.from)} to {day(f.to)} ({rows.length} delivered) against the {days} days before ({before.length} delivered)
+            {k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: the shipments are simulated.</div>}
+          </>
+        }
+      >
+        <select className={sel} value={m.id} onChange={(ev) => (setMeasureId(ev.target.value), setAnyway(false))} aria-label="Figure to explain">
+          {MEASURES.filter((x) => measureShown(k.teamKind, x.id)).map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.name}
+            </option>
+          ))}
+        </select>
+        <label className="flex items-center gap-1.5 text-[12.5px]">
+          <span className="text-muted">split by</span>
+          <select className={sel} value={dimId} onChange={(ev) => setDimId(ev.target.value)} aria-label="Split by">
+            <option value="auto">the clearest grouping</option>
+            {DIMENSIONS.filter((d) => !d.ordered).map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name.toLowerCase()}
               </option>
             ))}
           </select>
-          <label className="flex items-center gap-1.5 text-[12.5px]">
-            <span className="text-muted">split by</span>
-            <select className={sel} value={dimId} onChange={(ev) => setDimId(ev.target.value)} aria-label="Split by">
-              <option value="auto">the clearest grouping</option>
-              {DIMENSIONS.filter((d) => !d.ordered).map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name.toLowerCase()}
-                </option>
-              ))}
-            </select>
-          </label>
-          <span className="text-[12px] text-muted">
-            {day(f.from)} to {day(f.to)} ({rows.length} delivered) against the {days} days before ({before.length} delivered)
-          </span>
-        </div>
-
+        </label>
+      </PageHead>
+      <section className="border-b border-line px-5 py-4">
         {!before.length || !e ? (
-          <p className="mt-3 max-w-[90ch] text-[13px] text-muted">There is nothing in the period before to compare with{before.length ? ', or this figure could not be worked out for one of the two periods' : ''}. Choose a shorter range so the period before it has deliveries.</p>
+          <p className="max-w-[90ch] text-[13px] text-muted">There is nothing in the period before to compare with{before.length ? ', or this figure could not be worked out for one of the two periods' : ''}. Choose a shorter range so the period before it has deliveries.</p>
         ) : (
           <>
-            <p className="mt-3 max-w-[110ch] text-[14px] leading-[1.5]">{noise && !anyway ? `${m.name}: ${m.format(e.before)} before, ${m.format(e.now)} now.` : sentence(e)}</p>
+            <p className="max-w-[110ch] text-[14px] leading-[1.5]">{noise && !anyway ? `${m.name}: ${m.format(e.before)} before, ${m.format(e.now)} now.` : sentence(e)}</p>
             {e.verdict.verdict !== 'untested' && (
               <p className={cx('mt-1.5 max-w-[110ch] rounded-[4px] px-3 py-2 text-[12.5px]', noise ? 'bg-amberbg text-amber' : 'bg-raise')}>
                 {noise ? (
@@ -115,7 +119,7 @@ export function Explain({ f, ships, measureId, setMeasureId }: { f: Filter; ship
 
       <section className="px-5 py-4">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <h2 className="text-[15px] font-semibold">Where the hours go</h2>
+          <h2 className="text-section font-semibold">Where the hours go</h2>
           <select className={sel} value={laneKey} onChange={(ev) => setLane(ev.target.value)} aria-label="Lane">
             {lanes.map(([key, n]) => (
               <option key={key} value={key}>
@@ -149,11 +153,11 @@ function Waterfall({ e, hover, setHover }: { e: Explanation; hover: string | nul
   const val = (v: number) => (m.id === 'delay' ? `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)} h` : m.format(v));
   const Marker = ({ label, v }: { label: string; v: number }) => (
     <div className="flex items-center gap-2 py-[3px]">
-      <div className="w-[220px] shrink-0 text-right text-[12px] font-semibold">{label}</div>
+      <div className="w-[110px] shrink-0 sm:w-[220px] text-right text-[12px] font-semibold">{label}</div>
       <div className="relative h-[16px] min-w-0 flex-1">
         <div className="absolute inset-y-0 w-[3px] rounded-[1px] bg-ink" style={{ left: `calc(${x(v)}% - 1.5px)` }} />
       </div>
-      <div className="tnum w-[150px] shrink-0 text-[12px] font-semibold">{val(v)}</div>
+      <div className="tnum w-[84px] shrink-0 sm:w-[150px] text-[12px] font-semibold">{val(v)}</div>
     </div>
   );
   const h = hover ? steps.find((s) => s.key === hover) : null;
@@ -186,14 +190,14 @@ function Waterfall({ e, hover, setHover }: { e: Explanation; hover: string | nul
             w = Math.abs(x(s.to) - x(s.from));
           return (
             <div key={s.key} className={cx('flex items-center gap-2 py-[3px]', hover === s.key && 'bg-hover')} onMouseEnter={() => setHover(s.key)} onMouseLeave={() => setHover(null)}>
-              <div className="w-[220px] shrink-0 truncate text-right text-[12px]" title={s.label}>
+              <div className="w-[110px] shrink-0 sm:w-[220px] truncate text-right text-[12px]" title={s.label}>
                 {s.label}
               </div>
               <div className="relative h-[16px] min-w-0 flex-1">
                 <div className="absolute inset-y-[-3px] w-px bg-line" style={{ left: `${x(s.from)}%` }} />
                 <div className="absolute inset-y-[2px] rounded-[3px]" style={{ left: `${a}%`, width: `${Math.max(w, 0.35)}%`, background: up ? UP : DOWN }} />
               </div>
-              <div className="tnum w-[150px] shrink-0 text-[12px]">{fmtDelta(m, s.to - s.from)}</div>
+              <div className="tnum w-[84px] shrink-0 sm:w-[150px] text-[12px]">{fmtDelta(m, s.to - s.from)}</div>
             </div>
           );
         })}
@@ -304,7 +308,7 @@ function Stages({ stages, compare }: { stages: ReturnType<typeof stageStats>; co
           {h ? `${h.name}: ${h.what} ${h.actualH == null ? 'Never reported at both ends.' : `Actual ${hrs(h.actualH)} (middle half ${hrs(h.p25!)} to ${hrs(h.p75!)}), planned ${hrs(h.plannedH)}.`}` : 'Hover a stage for what it covers.'}
         </span>
       </div>
-      <div role="img" aria-label="Hours by stage of the journey, actual against planned">
+      <div className={cx('scroll-x', compare ? '[&>*]:min-w-[820px]' : '[&>*]:min-w-[600px]')} role="img" aria-label="Hours by stage of the journey, actual against planned">
         {stages.map((s) => (
           <div key={s.stage} className={cx('flex items-center gap-2 py-[4px]', hover === s.stage && 'bg-hover')} onMouseEnter={() => setHover(s.stage)} onMouseLeave={() => setHover(null)}>
             <div className="w-[190px] shrink-0 text-right text-[12px]">{s.name}</div>

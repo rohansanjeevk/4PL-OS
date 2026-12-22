@@ -12,6 +12,8 @@ import { scenarioPrompt, settingsFromJson, type Reading as ScenarioReading } fro
 import { codeFromText, parseWhen, resolveLocation } from './intake';
 import type { ExceptionState, ShipmentState } from './types';
 import { CLIENT, LOC, MILESTONE_LABEL, PARTY } from './ref';
+import { ALL_CLIENTS, heldBack, NO_BLOCK, type AiBlock } from './aipolicy';
+import { damagePrompt, damageSuggestionFrom, type DamageSuggestion } from './damage';
 
 export const PROMPT_VERSION = { extract: 'extract-v1', escalation: 'escalation-v1' };
 
@@ -24,12 +26,44 @@ export const setSampleProvider = (p: (() => Promise<any>) | null) => {
   sampleProvider = p;
   samplePromise = null;
 };
+// AI off for a client (#487, kernel/aipolicy.ts): the kernel sets what is held back, and every call to Claude, from
+// any screen or engine, passes this guard first. A held-back call fails with the code "client_ai_off", which the
+// screens treat like any other AI failure: they fall back on the rules (rule 3). Nothing is sent.
+let aiBlockNow: AiBlock = NO_BLOCK;
+export const setAiBlock = (b: AiBlock) => {
+  aiBlockNow = b;
+};
+export const currentAiBlock = () => aiBlockNow;
+const promptText = (input: unknown) => (typeof input === 'string' ? input : JSON.stringify(input ?? ''));
+function guardCall(input: unknown, opts: any) {
+  const why = heldBack(aiBlockNow, promptText(input), Array.isArray(opts?.images) && opts.images.length > 0);
+  if (why) throw new AiError('client_ai_off', why.clientId === ALL_CLIENTS ? aiMessage('ai_off_all') : `AI is switched off for ${why.name}, so the rule-based answer is used. Nothing was sent to Claude.`);
+}
+function guarded(raw: any): any {
+  if (!raw) return raw;
+  const g: any = async (input: unknown, opts?: any) => {
+    guardCall(input, opts);
+    return raw(input, opts);
+  };
+  g.json = async (input: unknown, opts?: any) => {
+    guardCall(input, opts);
+    return raw.json(input, opts);
+  };
+  g.limits = async () => {
+    const l = typeof raw.limits === 'function' ? await raw.limits() : {};
+    // images cannot be checked for a client's name, so none are offered while any client has AI off
+    return aiBlockNow.all || aiBlockNow.clients.length ? { ...l, images: false } : l;
+  };
+  return g;
+}
 export const getSample = () =>
-  (samplePromise ??= window.claude?.use
-    ? window.claude.use('sample').catch(() => null)
-    : sampleProvider
-      ? sampleProvider().catch(() => null)
-      : Promise.resolve(null));
+  (samplePromise ??= (
+    window.claude?.use
+      ? window.claude.use('sample').catch(() => null)
+      : sampleProvider
+        ? sampleProvider().catch(() => null)
+        : Promise.resolve(null)
+  ).then(guarded));
 /** Whether Gmail and the other connectors can be reached: only inside the Claude artifact, never on the standalone site (#364). */
 export const connectorsHere = () => typeof window !== 'undefined' && !!window.claude?.use;
 export const GMAIL_ONLY_IN_CLAUDE = 'Gmail works in the Claude version of the OS. Here, copy the text instead.';
@@ -69,6 +103,10 @@ export function aiMessage(code: string): string {
       return 'Today’s Claude budget for your account is used up. It resets at midnight UTC; the rule-based answers still work.';
     case 'cancelled':
       return 'Stopped.';
+    case 'client_ai_off':
+      return 'AI is switched off for this client, so the rule-based answer is used. Nothing was sent to Claude.';
+    case 'ai_off_all':
+      return 'AI is switched off for every client, so the rule-based answer is used. Nothing was sent to Claude.';
     default:
       return 'Something went wrong talking to Claude. Try again.';
   }
@@ -108,6 +146,7 @@ export async function sampleJson(input: string, opts: Record<string, unknown> = 
   try {
     return await sample.json(input, { modelTier: 'default', ...opts });
   } catch (e: any) {
+    if (e instanceof AiError) throw e;
     throw new AiError(e?.code ?? 'upstream_error', aiMessage(e?.code ?? 'upstream_error'));
   }
 }
@@ -237,6 +276,15 @@ export async function extractText(kind: 'document' | 'email', text: string, sign
 
 export async function extractImages(images: Blob[], signal?: AbortSignal): Promise<Extraction> {
   return toExtraction(await sampleJson(extractPrompt('document', '(The document is in the attached images, in page order.)'), { images, signal, cache: false }));
+}
+
+/** Claude's look at a driver's photo for damage (#187): a suggestion for a person, never a decision. Throws an
+ *  AiError when Claude or image reading is not available, so the caller falls back on the rules. */
+export async function suggestDamage(photo: Blob, signal?: AbortSignal): Promise<DamageSuggestion> {
+  if (!(await imagesAvailable())) throw new AiError('images_unavailable', 'Claude cannot look at photos in this view.');
+  const g = damageSuggestionFrom(await sampleJson(damagePrompt(), { images: [photo], signal, cache: false }));
+  if (!g) throw new AiError('invalid_json', aiMessage('invalid_json'));
+  return g;
 }
 
 // ---------- PDF: text layer, or page images for scans ----------
@@ -428,8 +476,15 @@ ${facts.slice(0, 12000)}`,
     );
     return String(r.text).trim().slice(0, 1500);
   } catch (e: any) {
+    if (e instanceof AiError) throw e;
     throw new AiError(e?.code ?? 'upstream_error', aiMessage(e?.code ?? 'upstream_error'));
   }
+}
+
+// ---------- playbook drafts from experience (#547) ----------
+/** Claude's rewording of a draft playbook (prompt from knowhow.ts `rewordPrompt`). The caller keeps the rule wording unless `checkReword` accepts the reply. */
+export async function rewordPlaybook(prompt: string, signal?: AbortSignal): Promise<unknown> {
+  return sampleJson(prompt.slice(0, 8000), { signal, cache: false, maxTokens: 1200 });
 }
 
 // ---------- daily briefing (#185) ----------
@@ -447,6 +502,7 @@ ${facts.slice(0, 6000)}`,
     );
     return String(r.text).trim().slice(0, 1200);
   } catch (e: any) {
+    if (e instanceof AiError) throw e;
     throw new AiError(e?.code ?? 'upstream_error', aiMessage(e?.code ?? 'upstream_error'));
   }
 }
@@ -465,6 +521,7 @@ ${facts.slice(0, 8000)}`,
     );
     return String(r.text).trim().slice(0, 1500);
   } catch (e: any) {
+    if (e instanceof AiError) throw e;
     throw new AiError(e?.code ?? 'upstream_error', aiMessage(e?.code ?? 'upstream_error'));
   }
 }
@@ -484,6 +541,7 @@ ${facts.slice(0, 7000)}`,
     );
     return String(r.text).trim().slice(0, 2400);
   } catch (e: any) {
+    if (e instanceof AiError) throw e;
     throw new AiError(e?.code ?? 'upstream_error', aiMessage(e?.code ?? 'upstream_error'));
   }
 }
@@ -502,11 +560,30 @@ ${facts.slice(0, 8000)}`,
     );
     return String(r.text).trim().slice(0, 2200);
   } catch (e: any) {
+    if (e instanceof AiError) throw e;
     throw new AiError(e?.code ?? 'upstream_error', aiMessage(e?.code ?? 'upstream_error'));
   }
 }
 
+/** World pulse (#538): Claude groups news articles near the team's places into stories and marks those that could
+ *  not affect freight. The answer is checked (`storiesFromAi`); with no AI the rules group them (`groupStories`). */
+export async function groupNewsAi(signals: import('./worldnews').NewsSignal[], placeName: (id: string) => string, signal?: AbortSignal): Promise<unknown> {
+  const lines = signals.slice(0, 120).map((s) => `${s.kind}:${s.key} | ${s.title || s.what || '(no headline)'} | near ${s.places.map(placeName).join(', ') || '-'}${s.parties.length ? ` | names ${s.parties.join(', ')}` : ''} | ${s.domain}`);
+  return sampleJson(
+    `You group news reports for a freight forwarder's operations team. Each line is: id | headline words from the address | the team's places it was found near | carriers named | outlet.
+
+Group reports that describe the same real-world event into one story. Mark a story relevant only if it could plausibly delay or disrupt freight near those places: strikes, protests or blockades on roads or at ports, closures, accidents on highways, weather, outages, port or airport trouble, or news about the named carriers' operations. Crime, court cases, politics and features with no effect on movement are not relevant. Use only the ids given; put each id in at most one story. Write each title as a short plain headline (under 12 words) using only facts in the headlines; never invent places, numbers or causes.
+
+Reply as JSON: {"stories":[{"ids":["..."],"title":"...","relevant":true}]}
+
+REPORTS:
+${lines.join('\n')}`,
+    { signal, cache: false },
+  );
+}
+
 export async function createClaudeDoc(name: string, markdown: string): Promise<{ url?: string }> {
+  guardCall(`${name}\n${markdown}`, {}); // a Claude Doc is stored by Anthropic: the same rule as a model call (#487)
   const mcp = await getMcp();
   if (!mcp) throw new AiError('unavailable', 'Docs aren’t available in this view. Copy the report instead.');
   try {
@@ -554,7 +631,7 @@ export async function readDocWithClaude(text: string) {
 // ---------- client notices ----------
 /** Claude rewrites a rule-based client notice; a rewrite that drops a date, reference or figure is refused (client.ts keepsFacts). */
 export async function rewriteNotice(start: { subject: string; body: string }, prompt: string, signal?: AbortSignal): Promise<{ subject: string; body: string; missing: string[] }> {
-  const r = await sampleJson(prompt, { signal, cache: false, maxTokens: 1500 });
+  const r = await sampleJson(prompt, { modelTier: 'quick', signal, cache: false, maxTokens: 1500 });
   const body = typeof r?.body === 'string' ? r.body.slice(0, 8000) : '';
   if (!body) throw new AiError('invalid_json', aiMessage('invalid_json'));
   const subject = typeof r?.subject === 'string' && r.subject.trim() ? r.subject.slice(0, 300) : start.subject;

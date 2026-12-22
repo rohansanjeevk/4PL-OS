@@ -18,7 +18,7 @@ test('a claim opened from an exception, worked through to settlement', async ({ 
   const main = page.locator('main');
   await main.getByRole('button', { name: 'Open a claim against the carrier' }).click();
   const dlg = page.getByRole('dialog', { name: 'Open a claim' });
-  await expect(dlg).toContainText('Limits: notice within');
+  await expect(dlg).toContainText('Limits: notice');
   await expect(dlg.getByRole('button', { name: 'Open the claim' })).toBeDisabled();
   await dlg.getByLabel('Amount claimed').fill('1e999');
   await expect(dlg.getByRole('button', { name: 'Open the claim' })).toBeDisabled();
@@ -29,8 +29,12 @@ test('a claim opened from an exception, worked through to settlement', async ({ 
   await main.getByRole('button', { name: /^Claims \(1 open\)/ }).click();
   await expect(main).toContainText('Evidence from the event log');
   await expect(main).toContainText('Deadlines');
-  await main.getByRole('button', { name: 'Record notice given' }).click();
-  await expect(main.getByText('Notice given').first()).toBeVisible();
+  await main.getByRole('button', { name: 'Record claim filed' }).click();
+  const recordNotice = main.getByRole('button', { name: 'Record notice given' });
+  await expect(recordNotice).toBeVisible();
+  await recordNotice.click();
+  await expect(recordNotice).toBeHidden();
+  await expect(main.getByText('Filed', { exact: true }).first()).toBeVisible();
   await main.getByLabel('Recovered (INR)').fill('1,23');
   await expect(main.getByRole('button', { name: 'Record settlement' })).toBeDisabled();
   await main.getByLabel('Recovered (INR)').fill('20,000');

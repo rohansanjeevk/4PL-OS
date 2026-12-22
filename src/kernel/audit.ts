@@ -1,3 +1,4 @@
+import { measure, describe, type Schedule, type Terms } from './freetime';
 // Freight audit & pay: rate cards, FX, invoices, three-way match (invoice vs contract vs events),
 // disputes, approvals, accruals. All of it projected from the same event log.
 import type { KernelEvent, Mode, ShipmentState } from './types';
@@ -7,6 +8,7 @@ import { fxRate, quote, type Ccy, type Equipment, type LoadState } from './order
 import { PROFILES, distanceKm, eligibleParties } from './sim';
 import { buildIndex } from './intake';
 import { allowedText, extrasFor, fuelLine, projectDiesel, type DieselPrice, type ExtraCharge, type FuelClause, type Gate } from './surcharges';
+import type { FamilyId } from './eventfamily';
 
 // ---------- types ----------
 export type ChargeCode = 'BASE' | 'FUEL' | 'THC' | 'DO' | 'DOC' | 'DEMURRAGE' | 'STORAGE' | 'DETENTION' | 'TAX' | 'OTHER' | 'LOADING' | 'UNLOADING' | 'STOP' | 'TOLL';
@@ -45,6 +47,7 @@ export interface RateCard {
   basis: 'container' | 'kg' | 'trip' | 'pallet-day';
   base: Record<string, number>; // equipment type -> amount per unit; '*' for any
   charges: RateCharge[];
+  containerTerms?: Schedule[];
   demurrage?: { freeDays: number; perDay: number; ccy: Ccy };
   /** container held outside the terminal: free days from gate-out to empty return, then a daily charge */
   detention?: { freeDays: number; perDay: number; ccy: Ccy };
@@ -59,6 +62,10 @@ export interface RateCard {
   extras?: ExtraCharge[];
   /** the exact passages the contract reader tied to each charge (#415), only those found in the document; for dispute packs */
   passages?: { code: ChargeCode; text: string }[];
+  /** the carrier's guaranteed service: a credit when its own delay passes the hours (#567, findings.ts) */
+  serviceCredit?: import('./recoveryterms').ServiceCredit;
+  /** volume tiers on the base freight by shipments a month on the lane (#567, findings.ts) */
+  volumeTiers?: import('./recoveryterms').VolumeTiers;
 }
 export interface InvoiceLine {
   n: number;
@@ -87,6 +94,19 @@ export type AuditEvent =
   | ({ type: 'INVOICE_DISPUTED'; invoiceId: string; lines: number[]; amount: number; note: string } & Partial<import('./dispute').DisputeRecord>)
   | { type: 'DISPUTE_SETTLED'; invoiceId: string; credit: number; note?: string }
   | { type: 'INVOICE_EXPORTED'; invoiceIds: string[]; batch: string };
+
+/** Security-pack family of each AuditEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const AUDIT_EVENT_FAMILY: Record<AuditEvent['type'], FamilyId> = {
+  RATECARD_PUBLISHED: 'audit',
+  FX_RATE_SET: 'audit',
+  INVOICE_RECEIVED: 'audit',
+  INVOICE_LINE_OVERRIDE: 'audit',
+  INVOICE_APPROVED: 'audit',
+  INVOICE_DISPUTED: 'audit',
+  DISPUTE_SETTLED: 'audit',
+  INVOICE_EXPORTED: 'audit',
+};
 
 type Ev<T extends AuditEvent['type']> = Extract<KernelEvent, { type: T }>;
 
@@ -220,6 +240,8 @@ export interface LegContract {
   allIn: boolean;
   card?: { id: string; version: number; publishedBy: string; publishedAt: number };
   expected: Expected[];
+  container?: Terms;
+  missingTerms?: Partial<Record<ChargeCode, string>>;
   evidenceMissing: ChargeCode[];
   delivered: boolean;
   /** what the card allows, in words, when there is a card (#387) */
@@ -230,6 +252,19 @@ export interface CardState extends RateCard {
   publishedBy: string;
   publishedAt: number;
   history: { version: number; publishedBy: string; publishedAt: number }[];
+  /** every version published, oldest first, so a leg is priced on the terms in force when it moved (#477) */
+  versions?: (RateCard & { publishedBy: string; publishedAt: number })[];
+}
+/**
+ * The version of a card in force at a moment: the newest version whose validity covers it, or the newest version
+ * when none does. Without this a rate revision reprices legs that moved before it (#477).
+ */
+export function cardAt(card: CardState, t: number): CardState {
+  const vs = card.versions;
+  if (!vs?.length || !Number.isFinite(t)) return card;
+  const fit = vs.filter((v) => (v.validFrom ?? -Infinity) <= t && t <= (v.validTo ?? Infinity)).sort((a, b) => b.version - a.version)[0];
+  if (!fit || fit.version === card.version) return card;
+  return { ...fit, history: card.history, versions: vs };
 }
 
 /** Terms used when a leg has no rate card of its own. */
@@ -250,6 +285,10 @@ export function unitsFor(_s: ShipmentState, load?: LoadState) {
 
 /** Diesel prices and dock gate times, for fuel clauses and detention (#387). */
 export interface ChargeEvidence {
+  sandbox?: boolean;
+  gateOuts?: Map<string, number>; // explicitly supplied actual gate-out evidence
+  returns?: Map<string, number>;
+  releases?: Map<string, number>;
   diesel: Map<number, DieselPrice>;
   gates?: Map<string, Gate>;
 }
@@ -257,7 +296,8 @@ export function legContract(s: ShipmentState, legSeq: number, cards: Map<string,
   const leg = s.legs.find((l) => l.seq === legSeq)!;
   const load = loadByShipment.get(s.id);
   const tender = load?.legs.find((l) => l.seq === legSeq)?.accepted;
-  const card = cards.get(`rc:${leg.partyId}:${leg.from}:${leg.to}`);
+  const latest = cards.get(`rc:${leg.partyId}:${leg.from}:${leg.to}`);
+  const card = latest ? cardAt(latest, leg.milestones[0]?.act ?? leg.milestones[0]?.plannedAt ?? NaN) : undefined;
   const eqType = String(leg.details.equipment ?? load?.equipment.type ?? '40HC');
   // LCL (#180): charged by the revenue tonne; no container of its own, so no per-container charges or demurrage
   const lcl = leg.mode === 'ocean' && eqType === 'LCL';
@@ -278,6 +318,7 @@ export function legContract(s: ShipmentState, legSeq: number, cards: Map<string,
     const qty = lcl ? +wm.toFixed(2) : card.basis === 'kg' ? s.plan.weightKg : card.basis === 'pallet-day' ? Math.max(1, Number(leg.details.pallets ?? 10)) * Math.max(1, Math.round((leg.milestones[leg.milestones.length - 1].plannedAt - leg.milestones[0].plannedAt) / D)) : units;
     out.expected.push({ code: 'BASE', amount: per * qty, ccy: card.ccy, why: `Rate card v${card.version}: ${money(per, card.ccy)} per ${lcl ? 'W/M' : card.basis === 'kg' ? 'kg' : card.basis === 'container' ? eqType : card.basis} × ${qty.toLocaleString('en-IN')}` });
     for (const c of card.charges) {
+      if (leg.mode === 'ocean' && (c.code === 'DEMURRAGE' || c.code === 'DETENTION')) continue;
       if (lcl && c.per === 'container') continue;
       if (card.fuel && c.code === 'FUEL') continue; // the fuel clause replaces a flat fuel charge (#387)
       const q = c.per === 'container' ? units : c.per === 'kg' ? s.plan.weightKg : 1;
@@ -299,14 +340,58 @@ export function legContract(s: ShipmentState, legSeq: number, cards: Map<string,
   // event-derived accessorials: payable under either basis, computed from our own milestones
   const terms = card ?? undefined;
   if (leg.mode === 'ocean' && !lcl) {
-    const disc = leg.milestones.find((m) => m.code === 'DISCHARGED')?.act;
-    const out_ = gateOut(s, legSeq);
-    const dm = terms?.demurrage ?? DEFAULT_DEMURRAGE;
-    if (disc && out_) {
-      const days = Math.ceil((out_ - disc) / D);
-      const over = Math.max(0, days - dm.freeDays);
-      out.expected.push({ code: 'DEMURRAGE', amount: over * dm.perDay * units, ccy: dm.ccy, why: `Discharged → gate-out ${days} d (from events), ${dm.freeDays} free → ${over} chargeable d × ${money(dm.perDay, dm.ccy)} × ${units}` });
-    } else out.evidenceMissing.push('DEMURRAGE');
+    const equipment = String(leg.details.equipment ?? load?.equipment.type ?? '').toUpperCase();
+    const anchor = leg.milestones[0]?.act ?? leg.milestones[0]?.plannedAt;
+    const usable = card && (ev?.sandbox || (card.publishedBy !== 'system' && card.source !== SAMPLE_CARD_SOURCE)) && anchor >= card.validFrom && anchor <= card.validTo ? card : undefined;
+    const rates = usable?.containerTerms?.filter(t => t.equipment === equipment) ?? [];
+    const key = s.id + ':' + legSeq;
+    const origin: NonNullable<Terms['origin']> = { release: ev?.releases?.get(key) };
+    const selected: Terms = { source: 'missing', demurrage: usable?.demurrage, detention: usable?.detention };
+    for (const t of rates) {
+      if (t.direction === 'import' && t.port === leg.to) selected[t.kind] = t;
+      if (t.direction === 'export' && t.port === leg.from) origin[t.kind] = t;
+    }
+    if (origin.demurrage || origin.detention) selected.origin = origin;
+    if (selected.demurrage || selected.detention || selected.origin) {
+      selected.source = 'rate card';
+      selected.name = `${usable!.source || usable!.id} v${usable!.version}${usable!.publishedBy === 'system' ? ' (sample)' : ''}`;
+    } else if (ev?.sandbox) {
+      selected.source = 'default';
+      selected.name = 'No matching terms on file. Sandbox sample';
+      selected.demurrage = DEFAULT_DEMURRAGE;
+    }
+    out.container = selected;
+    const act = (code: string) => leg.milestones.find(m => m.code === code)?.act;
+    const gate = ev?.gateOuts?.get(key) ?? (s.legs.some(l => l.seq === legSeq + 1 && l.mode === 'road') || ev?.sandbox ? gateOut(s, legSeq) : undefined);
+    selected.gate = gate;
+    selected.returned = ev?.returns?.get(key);
+    for (const kind of ['demurrage', 'detention'] as const) {
+      const code = kind === 'demurrage' ? 'DEMURRAGE' : 'DETENTION';
+      const windows = kind === 'demurrage' ? [
+        { rate: selected.demurrage, start: act('DISCHARGED'), end: gate, label: 'Discharge to gate-out' },
+        { rate: origin.demurrage, start: act('RECEIVED'), end: act('LOADED'), label: 'Receipt to loading' },
+      ] : [
+        { rate: selected.detention, start: gate, end: selected.returned, label: 'Gate-out to empty return' },
+        { rate: origin.detention, start: origin.release, end: act('RECEIVED'), label: 'Empty release to receipt' },
+      ];
+      const priced = windows.filter(w => w.rate);
+      if (!priced.length || priced.some(w => w.start == null || w.end == null || w.end < w.start)) {
+        out.evidenceMissing.push(code);
+        (out.missingTerms ??= {})[code] = priced.length
+          ? `${selected.name}. Check dates for ${priced.map(w => w.label).join(' and ')}.`
+          : `No matching ${kind} terms on file for ${leg.partyId}, ${leg.from} to ${leg.to}, ${equipment || 'unknown equipment'}.`;
+        continue;
+      }
+      const ccy = priced[0].rate!.ccy;
+      let amount = 0;
+      const why = priced.map(w => {
+        const rate = w.rate!;
+        const m = measure(w.start!, w.end!, rate);
+        amount += conv(m.amount * units, rate.ccy, ccy);
+        return `${w.label}, ${describe(rate)}. ${m.days} days counted, ${m.chargeableDays} charged × ${units} containers`;
+      });
+      out.expected.push({ code, amount, ccy, why: selected.name + '. ' + why.join('. ') });
+    }
   }
   if (leg.mode === 'air') {
     const arr = leg.milestones.find((m) => m.code === 'ARRIVED')?.act;
@@ -352,6 +437,8 @@ export interface InvoiceState extends Invoice {
   usesCardsBy: { by: string; at: number }[];
 }
 
+/** The fixed part of a tolerance never exceeds this share of the line, so it cannot swallow a small line (#483). */
+export const TOL_ABS_CAP_SHARE = 0.05;
 const TOL: Record<ChargeCode, { pct: number; absInr: number }> = {
   BASE: { pct: 0.02, absInr: 500 },
   FUEL: { pct: 0.05, absInr: 300 },
@@ -369,18 +456,25 @@ const TOL: Record<ChargeCode, { pct: number; absInr: number }> = {
   TOLL: { pct: 0.05, absInr: 200 },
 };
 
-export function projectAudit(events: KernelEvent[], shipments: Map<string, ShipmentState>, loads: Map<string, LoadState>, gates?: Map<string, Gate>) {
+export function projectAudit(events: KernelEvent[], shipments: Map<string, ShipmentState>, loads: Map<string, LoadState>, gates?: Map<string, Gate>, sandbox = false, gateOuts?: Map<string, number>) {
   const cards = new Map<string, CardState>();
   const fx: { ccy: Ccy; rate: number; date: number; by: string; at: number }[] = [];
   const invoices = new Map<string, InvoiceState>();
   const flow: KernelEvent[] = [];
+  const returns = new Map<string, number>(), releases = new Map<string, number>();
   for (const e of events) {
     switch (e.type) {
+      case 'CONTAINER_EMPTY_RELEASED':
+      case 'CONTAINER_RETURNED':
+        (e.type === 'CONTAINER_RETURNED' ? returns : releases).set(e.shipmentId + ':' + e.legSeq, e.at);
+        break;
       case 'RATECARD_PUBLISHED': {
         const c = (e as Ev<'RATECARD_PUBLISHED'>).card;
         const prev = cards.get(c.id);
         const history = [...(prev?.history ?? []), { version: c.version, publishedBy: e.actor, publishedAt: e.recordedAt }];
-        if (!prev || c.version >= prev.version) cards.set(c.id, { ...c, publishedBy: e.actor, publishedAt: e.recordedAt, history });
+        const versions = [...(prev?.versions ?? []).filter((v) => v.version !== c.version), { ...c, publishedBy: e.actor, publishedAt: e.recordedAt }].sort((a, b) => a.version - b.version);
+        if (!prev || c.version >= prev.version) cards.set(c.id, { ...c, publishedBy: e.actor, publishedAt: e.recordedAt, history, versions });
+        else cards.set(c.id, { ...prev, history, versions });
         break;
       }
       case 'FX_RATE_SET': {
@@ -402,12 +496,67 @@ export function projectAudit(events: KernelEvent[], shipments: Map<string, Shipm
         break;
     }
   }
-  return { cards, fx, invoices, flow, shipments, loads, evidence: { diesel: projectDiesel(events), gates } as ChargeEvidence };
+  return { cards, fx, invoices, flow, shipments, loads, evidence: { diesel: projectDiesel(events), gates, sandbox, returns, releases, gateOuts } as ChargeEvidence };
 }
 
-/** Run the match. Separate from projectAudit so FX can be applied first. */
-export function matchInvoices(p: ReturnType<typeof projectAudit>) {
+/** The GST rates a carrier's freight invoice can carry, percent: goods transport and other logistics services. */
+export const GST_RATES = [5, 12, 18];
+/**
+ * GST on a carrier invoice (#477). A carrier set up as reverse charge bills no GST (the team pays it itself), so any
+ * tax it bills would be paid twice. Otherwise, on a rupee invoice, the tax as a share of the freight must sit at one
+ * of the GST rates; anything else (tax on the wrong base, a rate that is no rate) goes to review. The check sits on
+ * the first tax line; the others pass. A foreign currency invoice is passed through: its tax is not GST.
+ */
+function taxLine(inv: InvoiceState, ln: InvoiceLine, base: LineMatch, partyOf: PartyLookup): LineMatch {
+  const party = partyOf(inv.partyId);
+  if (party?.reverseCharge && ln.amount > 0) return { ...base, status: 'unexpected', expected: 0, variance: ln.amount, why: `${party.name} is set up as reverse charge: it bills no GST and the team pays the tax itself, so this would pay it twice` };
+  const taxLines = inv.lines.filter((l) => l.code === 'TAX');
+  if (inv.ccy !== 'INR' || taxLines[0]?.n !== ln.n) return { ...base, status: 'pass', why: inv.ccy !== 'INR' ? 'Tax on a foreign currency invoice is passed through' : 'Checked with the first tax line' };
+  const tax = taxLines.reduce((a, l) => a + l.amount, 0);
+  const freight = inv.lines.filter((l) => l.code !== 'TAX').reduce((a, l) => a + l.amount, 0);
+  if (freight <= 0 || tax <= 0) return { ...base, status: 'pass', why: 'No freight to check the tax against' };
+  const pct = (tax / freight) * 100;
+  const rate = GST_RATES.reduce((b, r) => (Math.abs(r - pct) < Math.abs(b - pct) ? r : b), GST_RATES[0]);
+  const exp = (freight * rate) / 100;
+  const v = tax - exp;
+  if (Math.abs(v) <= Math.max(50, exp * 0.005)) return { ...base, status: 'ok', expected: +ln.amount.toFixed(2), variance: 0, why: `GST ${rate}% on freight of ${money(freight, 'INR')}` };
+  return { ...base, status: v > 0 ? 'over' : 'under', expected: +(ln.amount - v).toFixed(2), variance: +v.toFixed(2), why: `GST billed is ${pct.toFixed(2)}% of the freight on this invoice (${money(tax, 'INR')} on ${money(freight, 'INR')}); at ${rate}% it would be ${money(exp, 'INR')}` };
+}
+
+/** Who a carrier is, for the match's words and the reverse charge check; the team's reference data unless told otherwise. */
+export type PartyLookup = (id: string) => { name: string; reverseCharge?: boolean } | undefined;
+/**
+ * Run the match. Separate from projectAudit so FX can be applied first. `opts.party` names the carriers when they are
+ * not the team's own (the prospect audit, #486, works on a prospect's carriers and never on the reference data).
+ */
+/**
+ * The per-leg contract lookup, with its cache. Extracted (#675 slice 4) so a worker-run audit can hand
+ * back the contracts it worked out and the main thread rebuilds the same lookup around them; a leg the
+ * worker never priced is priced here on first ask, from the same cards and evidence.
+ */
+export function makeContractFor(
+  shipments: Map<string, ShipmentState>,
+  cards: Map<string, CardState>,
+  loadByShipment: Map<string, LoadState>,
+  evidence: ChargeEvidence,
+  contracts: Map<string, LegContract> = new Map(),
+) {
+  return (sid: string, seq: number) => {
+    const key = `${sid}|${seq}`;
+    let c = contracts.get(key);
+    if (!c) {
+      const s = shipments.get(sid);
+      // an archived shipment is out of this map: no contract is worked out for it (it used to throw)
+      c = s ? legContract(s, seq, cards, loadByShipment, evidence) : { shipmentId: sid, legSeq: seq, partyId: '', source: 'none', allIn: false, expected: [], evidenceMissing: [], delivered: false };
+      contracts.set(key, c);
+    }
+    return c;
+  };
+}
+
+export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?: PartyLookup } = {}) {
   const { cards, invoices, flow, shipments, loads, evidence } = p;
+  const partyOf: PartyLookup = opts.party ?? ((id) => PARTY[id]);
   const idx = buildIndex([...shipments.values()]);
   const loadByShipment = new Map<string, LoadState>();
   for (const l of loads.values()) if (l.shipmentId) loadByShipment.set(l.shipmentId, l);
@@ -432,17 +581,7 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>) {
   const seenNumber = new Map<string, string>(); // party|number -> invoice id
   const billed = new Map<string, string>(); // shipment|leg|code -> invoice id (first)
   const contracts = new Map<string, LegContract>();
-  const contractFor = (sid: string, seq: number) => {
-    const key = `${sid}|${seq}`;
-    let c = contracts.get(key);
-    if (!c) {
-      const s = shipments.get(sid);
-      // an archived shipment is out of this map: no contract is worked out for it (it used to throw)
-      c = s ? legContract(s, seq, cards, loadByShipment, evidence) : { shipmentId: sid, legSeq: seq, partyId: '', source: 'none', allIn: false, expected: [], evidenceMissing: [], delivered: false };
-      contracts.set(key, c);
-    }
-    return c;
-  };
+  const contractFor = makeContractFor(shipments, cards, loadByShipment, evidence, contracts);
 
   for (const inv of list) {
     const ov = overrides.get(inv.id);
@@ -453,12 +592,12 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>) {
     inv.matches = inv.lines.map((ln) => {
       const base: LineMatch = { ...ln, status: 'unmatched', variance: 0, why: '' };
       if (inv.duplicateOf) return { ...base, status: 'duplicate', variance: ln.amount, why: `Invoice number already received (${inv.number})` };
-      if (ln.code === 'TAX') return { ...base, status: 'pass', why: 'Tax is passed through, not audited' };
+      if (ln.code === 'TAX') return taxLine(inv, ln, base, partyOf);
       const sid = findShipment(ln.ref);
       if (!sid) return { ...base, why: `No shipment matches “${ln.ref}”` };
       const s = shipments.get(sid)!;
       const leg = s.legs.find((l) => l.partyId === inv.partyId);
-      if (!leg) return { ...base, shipmentId: sid, status: 'unexpected', variance: ln.amount, why: `${PARTY[inv.partyId]?.name ?? inv.partyId} didn’t carry any leg of ${s.plan.ref}` };
+      if (!leg) return { ...base, shipmentId: sid, status: 'unexpected', variance: ln.amount, why: `${partyOf(inv.partyId)?.name ?? inv.partyId} didn’t carry any leg of ${s.plan.ref}` };
       const c = contractFor(sid, leg.seq);
       if (c.card && c.source === 'ratecard') used.add(`${c.card.publishedBy}|${c.card.publishedAt}`);
       const bk = `${sid}|${leg.seq}|${ln.code}`;
@@ -470,15 +609,15 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>) {
       if (!exp) {
         if (c.allIn && (ln.code === 'FUEL' || ln.code === 'THC' || ln.code === 'DO' || ln.code === 'DOC'))
           m = { ...base, shipmentId: sid, legSeq: leg.seq, status: 'included', expected: 0, variance: ln.amount, why: 'Included in the all-in tender rate' };
-        else if (c.evidenceMissing.includes(ln.code)) m = { ...base, shipmentId: sid, legSeq: leg.seq, status: 'no-evidence', why: 'The milestones that prove this charge haven’t been reported yet' };
+        else if (c.evidenceMissing.includes(ln.code)) m = { ...base, shipmentId: sid, legSeq: leg.seq, status: 'no-evidence', why: c.missingTerms?.[ln.code] ?? 'The milestones that prove this charge haven’t been reported yet' };
         else if (c.source === 'none') m = { ...base, shipmentId: sid, legSeq: leg.seq, status: 'no-evidence', why: 'No rate card or tender for this carrier and lane' };
         else m = { ...base, shipmentId: sid, legSeq: leg.seq, status: 'unexpected', expected: 0, variance: ln.amount, why: `No contract basis for “${ln.description}”${c.allows ? `: ${c.allows}` : ''}` };
       } else {
         const e = conv(exp.amount, exp.ccy, inv.ccy);
-        const tol = Math.max(TOL[ln.code].pct * e, conv(TOL[ln.code].absInr, 'INR', inv.ccy));
+        const tol = conv(toleranceFor(ln.code, conv(e, inv.ccy, 'INR')), 'INR', inv.ccy);
         const v = ln.amount - e;
         // nothing is due (inside free time, no stop after the first): any amount billed is over, whatever the tolerance (#387)
-        const nothingDue = e === 0 && ln.amount > 0;
+        const nothingDue = (e === 0 && ln.amount > 0) || (c.container && (ln.code === 'DEMURRAGE' || ln.code === 'DETENTION') && v > 0.005);
         m = { ...base, shipmentId: sid, legSeq: leg.seq, expected: e, variance: v, status: nothingDue ? 'over' : Math.abs(v) <= tol ? 'ok' : v > 0 ? 'over' : 'under', why: exp.why + (exp.ccy !== inv.ccy ? ` (converted at ${fxRate(exp.ccy)}/${fxRate(inv.ccy)})` : '') };
         if (ln.code === 'BASE' && !c.delivered) inv.holds.push(`${s.plan.ref}: billed before delivery`);
       }
@@ -623,3 +762,13 @@ export function simInvoices(shipments: Map<string, ShipmentState>, contractFor: 
 }
 
 export const partyList = PARTIES;
+
+/**
+ * How far a billed line may sit from the contract amount, in INR: the charge's percentage, or its fixed
+ * amount capped at TOL_ABS_CAP_SHARE of the line, whichever is larger (#483). On a large line the fixed
+ * amount is unchanged; on a small line it no longer passes a double-digit percentage overcharge.
+ */
+export function toleranceFor(code: ChargeCode, expectedInr: number): number {
+  const t = TOL[code];
+  return Math.max(t.pct * expectedInr, Math.min(t.absInr, TOL_ABS_CAP_SHARE * Math.abs(expectedInr)));
+}

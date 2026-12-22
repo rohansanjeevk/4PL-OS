@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { measureShown, revenueOfFor } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, LOC, PARTY } from '@/kernel/ref';
 import type { Filter } from '@/kernel/analytics';
 import { DIMENSION, DIMENSIONS, MEASURE, MEASURES, VERDICT_TEXT, buildRows, change, pivot, previous, type Cell, type Change, type Group, type Measure } from '@/kernel/metrics';
 import type { ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
-import { Btn, Empty, cx } from './bits';
+import { Btn, Chevron, cx, Empty, PageHead } from './bits';
 import { day } from './format';
 
 const S1 = '#257de0'; // this period
@@ -27,7 +28,7 @@ export function Def({ name, text, align = 'left' }: { name: string; text: string
     };
   }, [open]);
   return (
-    <span ref={ref} className="relative inline-block align-middle">
+    <span ref={ref} className="relative inline-block shrink-0 align-middle">
       <button
         type="button"
         onClick={(e) => {
@@ -64,7 +65,7 @@ const tone = (c: Change) => (c.verdict === 'better' ? 'text-ok' : c.verdict === 
 /** Group any measure by any dimension, compare two periods, and open the shipments behind any number. */
 export function Explore({ f, ships }: { f: Filter; ships: Map<string, ShipmentState> }) {
   const k = useKernel();
-  const revenueOf = useMemo(() => (s: ShipmentState) => k.billRow(s).revenueInr, [k.billRow]);
+  const revenueOf = useMemo(() => revenueOfFor<ShipmentState>(k.teamKind, k.billRow), [k.teamKind, k.billRow]);
   const recoveredOf = useMemo(() => (s: ShipmentState) => k.billRow(s).recoveredInr ?? 0, [k.billRow]);
   const ui = useUi();
   const [dimId, setDimId] = useState('lane');
@@ -166,7 +167,13 @@ export function Explore({ f, ships }: { f: Filter; ships: Map<string, ShipmentSt
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-raise px-4 py-2.5 text-[12.5px]">
+      <PageHead title="Compare any figure" sub={<>Pick what to group by and what to show, for shipments delivered in the dates above.{k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: the shipments are simulated.</div>}</>}>
+        {msg && <span className="text-body text-muted">{msg}</span>}
+        <Btn kind="line" onClick={copy} title="Copies the table, tab-separated, for pasting into a spreadsheet">
+          Copy table
+        </Btn>
+      </PageHead>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-5 py-2.5 text-[12.5px]">
         <label className="flex items-center gap-1.5">
           <span className="text-muted">Group by</span>
           <select className="h-7 rounded-[4px] border border-line bg-raise px-1.5" value={dimId} onChange={(e) => (setDimId(e.target.value), setSort(null))} aria-label="Group by">
@@ -179,7 +186,7 @@ export function Explore({ f, ships }: { f: Filter; ships: Map<string, ShipmentSt
         </label>
         <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Measures">
           <span className="mr-0.5 text-muted">Show</span>
-          {MEASURES.map((m) => {
+          {MEASURES.filter((m) => measureShown(k.teamKind, m.id)).map((m) => {
             const on = picked.includes(m.id);
             return (
               <button key={m.id} aria-pressed={on} onClick={() => setPicked(on ? (picked.length > 1 ? picked.filter((p) => p !== m.id) : picked) : [...picked, m.id])} className={cx('h-[26px] rounded-[4px] border px-2 text-[12px]', on ? 'border-ink bg-ink text-bg' : 'border-line bg-raise hover:bg-hover')}>
@@ -192,19 +199,13 @@ export function Explore({ f, ships }: { f: Filter; ships: Map<string, ShipmentSt
           <input type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} className="h-4 w-4 accent-[var(--ink)]" />
           Compare with the {Math.round((f.to - f.from) / 864e5)} days before
         </label>
-        <span className="ml-auto flex items-center gap-2">
-          {msg && <span className="text-muted">{msg}</span>}
-          <Btn kind="line" onClick={copy} title="Copies the table, tab-separated, for pasting into a spreadsheet">
-            Copy table
-          </Btn>
-        </span>
       </div>
 
-      <section className="border-b border-line px-4 py-3">
+      <section className="border-b border-line px-5 py-3">
         <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h2 className="text-[14px] font-semibold">
+          <h2 className="text-section font-semibold">
             <select className="-ml-1 rounded-[4px] border border-transparent bg-transparent px-1 font-semibold hover:border-line" value={chartId} onChange={(e) => setChartId(e.target.value)} aria-label="Measure charted">
-              {MEASURES.map((m) => (
+              {MEASURES.filter((m) => measureShown(k.teamKind, m.id)).map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name}
                 </option>
@@ -245,7 +246,7 @@ export function Explore({ f, ships }: { f: Filter; ships: Map<string, ShipmentSt
               w = Math.abs(x(v) - x(0));
             return (
               <div key={g.key} className={cx('flex cursor-pointer items-center gap-2 py-[3px]', hover === g.key && 'bg-hover')} onMouseEnter={() => setHover(g.key)} onMouseLeave={() => setHover(null)} onClick={() => setDrill(g.key)}>
-                <div className="w-[200px] shrink-0 truncate text-right text-[12px]" title={g.label}>
+                <div className="w-[110px] shrink-0 truncate text-right text-[12px] sm:w-[200px]" title={g.label}>
                   {g.label}
                 </div>
                 <div className="relative h-[16px] min-w-0 flex-1">
@@ -258,8 +259,8 @@ export function Explore({ f, ships }: { f: Filter; ships: Map<string, ShipmentSt
               </div>
             );
           })}
-          {groups.length > chartGroups.length && <div className="mt-1 pl-[208px] text-[11.5px] text-muted">The chart shows the first {chartGroups.length}; the table below has all {groups.length}.</div>}
-          {chartGroups.some((g) => g.cells[chartId].n < 6) && <div className="mt-1 pl-[208px] text-[11.5px] text-muted">Paler bars rest on fewer than 6 shipments.</div>}
+          {groups.length > chartGroups.length && <div className="mt-1 pl-[118px] sm:pl-[208px] text-[11.5px] text-muted">The chart shows the first {chartGroups.length}; the table below has all {groups.length}.</div>}
+          {chartGroups.some((g) => g.cells[chartId].n < 6) && <div className="mt-1 pl-[118px] sm:pl-[208px] text-[11.5px] text-muted">Paler bars rest on fewer than 6 shipments.</div>}
         </div>
       </section>
 
@@ -312,11 +313,11 @@ export function Explore({ f, ships }: { f: Filter; ships: Map<string, ShipmentSt
 
       <section className="border-t border-line px-4 py-3">
         <button className="text-[13px] font-semibold hover:underline" onClick={() => setDefs((v) => !v)} aria-expanded={defs}>
-          {defs ? '▾' : '▸'} How every figure is calculated
+          <Chevron open={defs} className="align-[-1px]" /> How every figure is calculated
         </button>
         {defs && (
           <dl className="mt-2 max-w-[100ch] space-y-2 text-[12.5px]">
-            {MEASURES.map((m) => (
+            {MEASURES.filter((m) => measureShown(k.teamKind, m.id)).map((m) => (
               <div key={m.id}>
                 <dt className="font-semibold">
                   {m.name} <span className="font-normal text-muted">· {m.unit}</span>
@@ -346,7 +347,7 @@ export function Drill({ g, title, onClose, onOpenList }: { g: Group; title: stri
   return (
     <section ref={ref} className="border-t-2 border-ink bg-panel">
       <div className="flex flex-wrap items-center gap-3 px-4 py-2.5">
-        <h2 className="text-[14px] font-semibold">
+        <h2 className="text-section font-semibold">
           {title} <span className="font-normal text-muted">· {rows.length} shipment{rows.length === 1 ? '' : 's'}, latest against plan first</span>
         </h2>
         <span className="ml-auto flex items-center gap-2">

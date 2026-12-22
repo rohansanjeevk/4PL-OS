@@ -1,7 +1,7 @@
 // World news from GDELT (#440): what is watched, when a scan is due and what it may cost, the dry run and the caps,
 // the BigQuery client (stubbed fetch), the worker pass, and what is read back (spikes, stories, tone).
 import { ok, done } from './_ok';
-import { attentionSpikes, DEFAULT_SCAN_POLICY, gdeltNumber, gdeltTime, groupStories, namePattern, partyTone, planScan, projectNews, titleFromUrl, watchFor, type AttentionDay, type NewsScan, type NewsSignal, type Watch } from '../../src/kernel/worldnews';
+import { newsByPlace, attentionSpikes, DEFAULT_SCAN_POLICY, gdeltNumber, gdeltTime, groupStories, namePattern, partyTone, planScan, projectNews, titleFromUrl, watchFor, type AttentionDay, type NewsScan, type NewsSignal, type Watch } from '../../src/kernel/worldnews';
 import { mergeWatches, scanGdelt } from '../../server/gdelt/scan';
 import { bigQueryRest, parseKey, serviceAccountToken, type BigQuery, type BqParam } from '../../server/gdelt/bigquery';
 import { gdeltFrom } from '../../server/worker/edge';
@@ -143,15 +143,31 @@ function memStore(teamEvents: Record<string, KernelEvent[]>) {
 const refLoc = (l: Location): KernelEvent => ({ id: `ref-${l.id}`, aggregateId: l.id, shipmentId: '_ref', type: 'REF_LOCATION_SET', location: l, occurredAt: now - D, recordedAt: now - D, source: 'manual', actor: 'u1', ws: 'live' }) as unknown as KernelEvent;
 const w = memStore({ 'team-a': [refLoc(locs[0])], 'team-b': [] });
 const runStub = stubBq({ events: evRows, gkg: gkgRows });
-const rows = await runAll(w.store, () => null, { now, gdelt: { bq: runStub.bq } });
+const rows = await runAll(w.store, () => null, { now, gdelt: { bq: runStub.bq, sandbox: false } });
 ok('the worker scans once for every team and writes each team its own events', runStub.calls.filter((c) => !c.dryRun).length === 2 && (w.written.get('team-a') ?? []).some((e) => e.type === 'NEWS_SCAN') && !(w.written.get('team-b') ?? []).length);
 ok('a scan that ran is logged as a run with no team, its bytes in the note', w.runs.some((r) => r.team_id === null && r.status === 'ok' && !!r.detail?.includes('MB billed')) && !!gdeltNote(rows)?.includes('MB billed'));
 const rerun = stubBq({ events: evRows, gkg: gkgRows });
-await runAll(w.store, () => null, { now: now + H, gdelt: { bq: rerun.bq } });
+await runAll(w.store, () => null, { now: now + H, gdelt: { bq: rerun.bq, sandbox: false } });
 ok('the next run within six hours reads the scan from the log and does not scan', rerun.calls.length === 0);
 const w0 = memStore({ 'team-a': [refLoc(locs[0])] });
 const rowsOff = await runAll(w0.store, () => null, { now, gdelt: { bq: null, off: 'GDELT scan off: no key set (GDELT_GCP_KEY)' } });
 ok('with no key the worker runs as before, says why, and logs no extra run', w0.runs.length === 1 && w0.runs[0].team_id === 'team-a' && gdeltNote(rowsOff) === 'GDELT scan off: no key set (GDELT_GCP_KEY)');
+
+// ---- the sandbox's sample network (#532): real news, sample watch list, written into the sandbox
+const ws2 = memStore({ 'team-a': [refLoc(locs[0])], 'team-b': [] });
+const sbStub = stubBq({ events: evRows, gkg: gkgRows });
+await runAll(ws2.store, () => null, { now, gdelt: { bq: sbStub.bq } });
+const a2 = ws2.written.get('team-a') ?? [];
+const b2 = ws2.written.get('team-b') ?? [];
+const sbParams = sbStub.calls.find((c) => !c.dryRun && c.sql.includes('gkg'))!.params;
+const sbPlaces = (sbParams.find((p) => p.name === 'places') as { value: unknown[] }).value.length;
+ok('the sandbox watch adds the sample places to the same single scan', sbStub.calls.filter((c) => !c.dryRun).length === 2 && sbPlaces > 1);
+ok('sandbox matches are written without the live stamp, live ones with it', b2.some((e) => e.type === 'NEWS_ATTENTION' && !e.ws) && a2.some((e) => e.type === 'NEWS_SIGNAL' && e.ws === 'live') && a2.some((e) => e.type === 'NEWS_SIGNAL' && !e.ws));
+ok('the scan record goes once into each team live log, even a team with only a sandbox watch', [a2, b2].every((evs) => evs.filter((e) => e.type === 'NEWS_SCAN').length === 1 && evs.filter((e) => e.type === 'NEWS_SCAN').every((e) => e.ws === 'live')));
+const sbAgain = stubBq({ events: evRows, gkg: gkgRows });
+await runAll(ws2.store, () => null, { now: now + H, gdelt: { bq: sbAgain.bq } });
+ok('so a team with only a sandbox watch still keeps the six-hour cadence', sbAgain.calls.length === 0);
+ok('GDELT_SANDBOX=off switches the sandbox watch off', gdeltFrom({ GDELT_SANDBOX: 'off' }).sandbox === false && gdeltFrom({}).sandbox === true);
 
 // ---- settings from the secrets
 const g0 = gdeltFrom({});
@@ -218,5 +234,8 @@ const stories = groupStories([
 ]);
 ok('articles on one story at one place group together; the same words elsewhere do not', stories.length === 4 && stories[0].signals.length === 2 && stories.some((s) => s.signals.map((x) => x.key).join() === 'a,b'));
 ok('events of the same kind at a place on the same day with no headline group together, by rules', stories.some((s) => s.signals.map((x) => x.key).join() === 'e,f' && s.by === 'rules'));
+
+const byPlace = newsByPlace({ scans: [], signals: [sig('x1', now - H, 'port strike at jnpt', ['INNSA']), sig('x2', now - 2 * H, 'jnpt port strike day two', ['INNSA']), sig('x3', now - 3 * H, 'fog at pune', ['PNQ']), sig('old', now - 10 * D, 'old news', ['CNSHA'])], attention: new Map(), triage: new Map() }, now);
+ok('the globe lists places with news in the last 7 days, most first, with their stories', byPlace.map((p) => p.placeId).join() === 'INNSA,PNQ' && byPlace[0].n === 2 && byPlace[0].stories.length === 1);
 
 done();

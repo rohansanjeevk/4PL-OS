@@ -6,8 +6,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-// six functions: the scheduled worker, the page behind alert links (approve or reject a plan), proof of
-// delivery from the driver's phone, cargo sensor readings, the analytics feed for BI tools, and team invitations
+// seven functions: the scheduled worker, the page behind alert links (approve or reject a plan), proof of
+// delivery from the driver's phone, cargo sensor readings, the analytics feed for BI tools, team invitations, and a client's item custody download
 for (const [name, entry, file] of [
   ['worker', join(root, 'server', 'worker', 'edge.ts'), 'worker.mjs'],
   ['act', join(root, 'server', 'notify', 'edge.ts'), 'act.mjs'],
@@ -15,6 +15,8 @@ for (const [name, entry, file] of [
   ['sensors', join(root, 'server', 'sensors', 'edge.ts'), 'sensors.mjs'],
   ['feed', join(root, 'server', 'feed', 'edge.ts'), 'feed.mjs'],
   ['team', join(root, 'server', 'team', 'edge.ts'), 'team.mjs'], // inviting people to a team (#377)
+  ['custody', join(root, 'server', 'custody', 'edge.ts'), 'custody.mjs'], // a client's item custody download (#427)
+  ['errors', join(root, 'server', 'errors', 'edge.ts'), 'errors.mjs'], // errors inside the page, for the uptime record (#488)
 ]) {
   const outfile = join(root, 'supabase', 'functions', name, file);
   const r = await build({

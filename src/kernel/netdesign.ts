@@ -405,6 +405,8 @@ export interface BuildOptions {
   windowD?: number;
   minOnTime?: number;
   co2Allowance?: number | null; // share over today's yearly CO2e allowed; null or absent for no limit
+  /** Density of a shipment's goods from the product master (#462, `densityOf` in product.ts); null for the assumed KG_PER_CBM. */
+  densityOf?: (s: ShipmentState) => { kgPerCbm: number; basis: 'master' | 'category' } | null;
 }
 export interface Built {
   problem: Problem;
@@ -461,8 +463,10 @@ export function buildProblem(ships: Iterable<ShipmentState>, now: number, o: Bui
     ships: ShipmentState[];
     patterns: Map<string, number>;
     kg: number;
+    cbm: number;
   };
   const groups = new Map<string, Group>();
+  const density = { master: 0, category: 0, assumed: 0 };
   for (const s of all) {
     if (s.createdAt < since || s.createdAt > now) continue;
     const stock = s.legs.some((l) => l.mode === 'warehouse');
@@ -474,9 +478,13 @@ export function buildProblem(ships: Iterable<ShipmentState>, now: number, o: Bui
       ships: [],
       patterns: new Map<string, number>(),
       kg: 0,
+      cbm: 0,
     };
     g.ships.push(s);
     g.kg += s.plan.weightKg;
+    const d = o.densityOf?.(s) ?? null;
+    g.cbm += s.plan.weightKg / (d?.kgPerCbm ?? KG_PER_CBM);
+    density[d ? d.basis : 'assumed']++;
     const pat = s.legs.map((l) => legKey(l.mode, l.from, l.to)).join(' ');
     g.patterns.set(pat, (g.patterns.get(pat) ?? 0) + 1);
     groups.set(k, g);
@@ -510,7 +518,7 @@ export function buildProblem(ships: Iterable<ShipmentState>, now: number, o: Bui
   for (const g of groups.values()) {
     const n = g.ships.length;
     const kg = g.kg / n;
-    const cbm = kg / KG_PER_CBM;
+    const cbm = g.cbm / n;
     const current = [...g.patterns.entries()].sort((a, b) => b[1] - a[1])[0][0];
     const curT: Template = current.split(' ').map((k) => {
       const [mode, from, to] = k.split('|');
@@ -650,6 +658,12 @@ export function buildProblem(ships: Iterable<ShipmentState>, now: number, o: Bui
   flows.sort((a, b) => b.perYear - a.perYear);
   const cur = flows.reduce((a, f) => a + f.perYear * (f.routes.find((r) => r.id === f.current)?.co2Kg ?? 0), 0);
   const co2Cap = o.co2Allowance == null ? null : cur * (1 + o.co2Allowance);
+  if (density.master + density.category + density.assumed)
+    notes.push(
+      density.master + density.category
+        ? `Volume from weight: ${density.master} shipments by their items' own package sizes, ${density.category} by the guess for their type of goods, ${density.assumed} at an assumed ${KG_PER_CBM} kg per cbm (Master data → Items).`
+        : `Volume from weight at an assumed ${KG_PER_CBM} kg per cbm: no shipment's items are in the product master (Master data → Items).`,
+    );
   if ([...legCache.values()].some((l) => l.basis === 'planned')) notes.push('Some legs have no delivered history: their transit is planned from distance and given the spread their mode shows.');
   return {
     problem: {

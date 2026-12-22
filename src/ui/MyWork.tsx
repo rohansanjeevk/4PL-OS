@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT } from '@/kernel/ref';
 import { draftHandover, dueAt, myWork } from '@/kernel/work';
@@ -11,6 +11,9 @@ import { noteOn, openNoteTarget } from './noteopen';
 import type { Note } from '@/kernel/notes';
 
 const D = 864e5;
+// #547: the playbook review queue and "what the app learned from my work" load only when opened
+const PlaybookQueue = lazy(async () => ({ default: (await import('./KnowHow')).PlaybookQueue }));
+const LearnedFromMe = lazy(async () => ({ default: (await import('./KnowHow')).LearnedFromMe }));
 
 /** One person's desk: what is theirs, what nobody has picked up, what is waiting on them, and the shift handover. */
 export function MyWork() {
@@ -22,6 +25,7 @@ export function MyWork() {
   const [allTeam, setAllTeam] = useState(false);
   const [older, setOlder] = useState(false);
   const [teamView, setTeamView] = useState(false);
+  const [knowView, setKnowView] = useState<null | 'queue' | 'mine'>(null);
 
   const w = useMemo(() => myWork(k.exceptions, k.shipments, k.watching, k.me, k.now), [k.exceptions, k.shipments, k.watching, k.me, k.now]);
   const plansWaiting = k.plans.filter((p) => !p.decided && k.now - p.createdAt < 3 * D);
@@ -54,11 +58,11 @@ export function MyWork() {
   const Row = ({ x, take }: { x: ExceptionState; take?: boolean }) => {
     const s = k.shipments.get(x.shipmentId);
     return (
-      <tr className="border-b border-line last:border-b-0 hover:bg-raise">
-        <td className="w-[74px] py-1.5 pl-4 pr-2 align-top">
+      <tr className="border-b border-line2 last:border-b-0 hover:bg-hover">
+        <td className="w-[74px] py-2 pl-5 pr-2 align-top">
           <Sev s={x.severity} />
         </td>
-        <td className="py-1.5 pr-3 align-top">
+        <td className="py-2 pr-3 align-top">
           <button className="text-left font-medium hover:underline" onClick={() => openExc(x)}>
             {x.title}
           </button>
@@ -76,10 +80,10 @@ export function MyWork() {
             {x.comments.length > 0 && <> · {x.comments.length} note{x.comments.length === 1 ? '' : 's'}</>}
           </div>
         </td>
-        <td className="tnum whitespace-nowrap py-1.5 pr-3 text-right align-top text-[12.5px]">
+        <td className="tnum py-2 pr-3 text-right align-top text-[12.5px] sm:whitespace-nowrap">
           <SlaClock x={x} now={k.now} />
         </td>
-        <td className="w-[1%] whitespace-nowrap py-1.5 pr-4 text-right align-top">
+        <td className="w-[1%] whitespace-nowrap py-2 pr-5 text-right align-top">
           {take ? (
             <Btn kind="line" disabled={!k.canWrite || busy === x.id} onClick={() => run(x.id, () => k.assign(x.id, x.shipmentId, k.me))}>
               Take it
@@ -99,13 +103,28 @@ export function MyWork() {
   };
 
   const teamShown = allTeam ? w.team : w.team.slice(0, 8);
+  if (knowView)
+    return (
+      <div className="h-full overflow-y-auto">
+        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line bg-panel px-5 pb-3 pt-4">
+          <div>
+            <div className="text-[12px] text-muted">My work · learning from experience</div>
+            <h1 className="text-page font-semibold">{knowView === 'queue' ? 'Playbook drafts' : 'What the app learned from my work'}</h1>
+          </div>
+          <Btn kind="line" onClick={() => setKnowView(null)}>
+            Back to my desk
+          </Btn>
+        </div>
+        <Suspense fallback={<p className="p-4 text-[12.5px] text-muted">Loading…</p>}>{knowView === 'queue' ? <PlaybookQueue /> : <LearnedFromMe />}</Suspense>
+      </div>
+    );
   if (teamView && k.isAdmin)
     return (
       <div className="h-full overflow-y-auto">
-        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line bg-raise px-4 py-3">
+        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line bg-panel px-5 pb-3 pt-4">
           <div>
             <div className="text-[12px] text-muted">My work · team leads</div>
-            <h1 className="text-[20px] font-semibold leading-tight">Team workload</h1>
+            <h1 className="text-page font-semibold">Team workload</h1>
           </div>
           <Btn kind="line" onClick={() => setTeamView(false)}>
             Back to my desk
@@ -116,10 +135,10 @@ export function MyWork() {
     );
   return (
     <div className="h-full overflow-y-auto">
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line bg-raise px-4 py-3">
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line bg-panel px-5 pb-3 pt-4">
         <div>
           <div className="text-[12px] text-muted">My work · {k.nameOf(k.me)}</div>
-          <h1 className="text-[20px] font-semibold leading-tight">
+          <h1 className="text-page font-semibold">
             {w.mine.length === 0
               ? w.team.length
                 ? `Nothing is assigned to you. ${w.team.length} in the team queue ${w.team.length === 1 ? 'needs' : 'need'} an owner.`
@@ -127,19 +146,27 @@ export function MyWork() {
               : `${w.mine.length} open with you${w.pastSla ? `, ${w.pastSla} past ${w.pastSla === 1 ? 'its' : 'their'} clock` : w.dueSoon ? `, ${w.dueSoon} due within 2 hours` : ''}`}
           </h1>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {k.isAdmin && (
             <Btn kind="line" onClick={() => setTeamView(true)} title="Open and expected work per person and shift, for team leads">
               Team workload
             </Btn>
           )}
+          {k.isAdmin && (
+            <Btn kind="line" onClick={() => setKnowView('queue')} title="Playbook steps drafted from how experienced colleagues handled cases, for review before publishing">
+              Playbook drafts
+            </Btn>
+          )}
+          <Btn kind="line" onClick={() => setKnowView('mine')} title="What the app learned from the cases you handled, and the opt-out">
+            Learned from my work
+          </Btn>
           <Btn kind="solid" disabled={!k.canWrite || writing} onClick={startHandover} title="Write a note for whoever picks up after you">
             Hand over my shift
           </Btn>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 border-b border-line bg-raise md:grid-cols-5">
+      <div className="stat-row border-b border-line bg-panel">
         <Stat label="Open with me" value={w.mine.length} sub="exceptions I own" />
         <Stat label="Past the clock" value={w.pastSla} tone={w.pastSla ? 'red' : undefined} sub="of mine, acknowledge or resolve" />
         <Stat label="Due within 2 hours" value={w.dueSoon} tone={w.dueSoon ? 'amber' : undefined} sub="of mine" />
@@ -148,7 +175,7 @@ export function MyWork() {
       </div>
 
       {writing && (
-        <div className="border-b border-line bg-aibg px-4 py-3">
+        <div className="border-b border-line bg-aibg px-5 py-3">
           <div className="mb-1 text-[13px] font-semibold">Handover note</div>
           <div className="mb-2 max-w-[90ch] text-[12.5px] text-muted">Written from your open work as it stands now. Edit it, then save: everyone on the team sees it at the top of their My work until they mark it read.</div>
           <textarea className="mono h-56 w-full max-w-[110ch] rounded-[4px] border border-line bg-raise p-2 text-[12.5px] leading-[1.5]" value={text} onChange={(e) => setText(e.target.value)} aria-label="Handover note" />
@@ -173,7 +200,7 @@ export function MyWork() {
       )}
 
       {fresh.map((h) => (
-        <div key={h.id} className="border-b border-line bg-amberbg px-4 py-3">
+        <div key={h.id} className="border-b border-line bg-amberbg px-5 py-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div className="text-[13px] font-semibold">
               Handover from {k.nameOf(h.by)} · {rel(h.at, k.now)}
@@ -190,7 +217,7 @@ export function MyWork() {
       ))}
 
       {k.myMentions.length > 0 && (
-        <section className="border-b border-line bg-panel px-4 py-3" aria-label="Notes that mention you">
+        <section className="border-b border-line bg-panel px-5 py-3" aria-label="Notes that mention you">
           <h2 className="mb-1.5 text-[13px] font-semibold">
             Mentioned in {k.myMentions.length} note{k.myMentions.length === 1 ? '' : 's'} <span className="font-normal text-muted">· here until you open them</span>
           </h2>
@@ -220,8 +247,8 @@ export function MyWork() {
 
       <div className="grid grid-cols-1 gap-px bg-line xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <section className="bg-panel">
-          <div className="flex items-baseline justify-between px-4 pb-1 pt-3">
-            <h2 className="text-[13px] font-semibold">Open with me</h2>
+          <div className="flex items-baseline justify-between gap-3 px-5 pb-2 pt-4">
+            <h2 className="text-section font-semibold">Open with me</h2>
             <span className="text-[12px] text-muted">most urgent first</span>
           </div>
           {w.mine.length ? (
@@ -233,29 +260,29 @@ export function MyWork() {
               </tbody>
             </table>
           ) : (
-            <p className="px-4 pb-4 text-[12.5px] text-muted">Nothing here. Take something from the team queue, or assign yourself from the Exceptions page (press m on a row).</p>
+            <p className="px-5 pb-4 text-[12.5px] text-muted">Nothing here. Take something from the team queue, or assign yourself from the Exceptions page (press m on a row).</p>
           )}
 
-          <div className="flex items-baseline justify-between border-t border-line px-4 pb-1 pt-3">
-            <h2 className="text-[13px] font-semibold">Watching</h2>
+          <div className="flex items-baseline justify-between gap-3 border-t border-line px-5 pb-2 pt-4">
+            <h2 className="text-section font-semibold">Watching</h2>
             <span className="text-[12px] text-muted">shipments you follow from their detail panel</span>
           </div>
           {w.watched.length ? (
             <table className="w-full text-[13px]">
               <tbody>
                 {w.watched.map((s) => (
-                  <tr key={s.id} className="border-b border-line last:border-b-0 hover:bg-raise">
-                    <td className="py-1.5 pl-4 pr-3">
+                  <tr key={s.id} className="border-b border-line2 last:border-b-0 hover:bg-hover">
+                    <td className="py-2 pl-5 pr-3">
                       <button className="mono font-medium hover:underline" onClick={() => ui.select(s.id)}>
                         {s.plan.ref}
                       </button>
                       <span className="text-muted"> · {CLIENT[s.plan.clientId]?.short ?? s.plan.clientId}</span>
                     </td>
-                    <td className="py-1.5 pr-3">
+                    <td className="py-2 pr-3">
                       <Status s={s.status} />
                     </td>
-                    <td className={cx('tnum py-1.5 pr-3 text-right', !s.actualDelivery && s.driftH > 0 ? 'text-red' : 'text-muted')}>{s.actualDelivery ? 'delivered' : signedH(s.driftH)}</td>
-                    <td className="w-[1%] py-1.5 pr-4 text-right">
+                    <td className={cx('tnum py-2 pr-3 text-right', !s.actualDelivery && s.driftH > 0 ? 'text-red' : 'text-muted')}>{s.actualDelivery ? 'delivered' : signedH(s.driftH)}</td>
+                    <td className="w-[1%] py-2 pr-5 text-right">
                       <Btn disabled={!k.canWrite} onClick={() => k.setWatch(s.id, false)}>
                         Stop
                       </Btn>
@@ -265,13 +292,13 @@ export function MyWork() {
               </tbody>
             </table>
           ) : (
-            <p className="px-4 pb-4 text-[12.5px] text-muted">Open a shipment and choose Watch to keep it here.</p>
+            <p className="px-5 pb-4 text-[12.5px] text-muted">Open a shipment and choose Watch to keep it here.</p>
           )}
         </section>
 
         <section className="bg-panel">
-          <div className="flex items-baseline justify-between px-4 pb-1 pt-3">
-            <h2 className="text-[13px] font-semibold">Team queue: no owner yet</h2>
+          <div className="flex items-baseline justify-between gap-3 px-5 pb-2 pt-4">
+            <h2 className="text-section font-semibold">Team queue: no owner yet</h2>
             <span className="text-[12px] text-muted">{w.team.length} open</span>
           </div>
           {w.team.length ? (
@@ -284,19 +311,19 @@ export function MyWork() {
                 </tbody>
               </table>
               {w.team.length > 8 && (
-                <button className="px-4 py-2 text-[12.5px] text-ai hover:underline" onClick={() => setAllTeam((v) => !v)}>
+                <button className="px-5 py-2 text-[12.5px] text-ai hover:underline" onClick={() => setAllTeam((v) => !v)}>
                   {allTeam ? 'Show fewer' : `Show all ${w.team.length}`}
                 </button>
               )}
             </>
           ) : (
-            <p className="px-4 pb-4 text-[12.5px] text-muted">Every open exception has an owner.</p>
+            <p className="px-5 pb-4 text-[12.5px] text-muted">Every open exception has an owner.</p>
           )}
 
-          <div className="border-t border-line px-4 pb-1 pt-3">
-            <h2 className="text-[13px] font-semibold">Waiting for a decision</h2>
+          <div className="border-t border-line px-5 pb-2 pt-4">
+            <h2 className="text-section font-semibold">Waiting for a decision</h2>
           </div>
-          <ul className="px-4 pb-3 text-[13px]">
+          <ul className="px-5 pb-3 text-[13px]">
             <Decision n={plansWaiting.length} one="ops room plan to approve" many="ops room plans to approve" onOpen={() => ui.go('ops')} />
             <Decision n={intakeWaiting} one="intake item to review and post" many="intake items to review and post" onOpen={() => ui.go('intake')} />
             <Decision n={invoicesWaiting} one="carrier invoice in review" many="carrier invoices in review" onOpen={() => ui.go('audit')} />
@@ -306,8 +333,8 @@ export function MyWork() {
 
           {past.length > 0 && (
             <>
-              <div className="flex items-baseline justify-between border-t border-line px-4 pb-1 pt-3">
-                <h2 className="text-[13px] font-semibold">Earlier handovers</h2>
+              <div className="flex items-baseline justify-between gap-3 border-t border-line px-5 pb-2 pt-4">
+                <h2 className="text-section font-semibold">Earlier handovers</h2>
                 <button className="text-[12px] text-ai hover:underline" onClick={() => setOlder((v) => !v)}>
                   {older ? 'Hide' : `Show ${past.length}`}
                 </button>
@@ -326,7 +353,7 @@ export function MyWork() {
           )}
         </section>
       </div>
-      {w.mine.some((x) => dueAt(x) < k.now) && <p className="px-4 py-3 text-[12px] text-muted">The clock is the acknowledge time for a new exception and the resolve time once acknowledged.</p>}
+      {w.mine.some((x) => dueAt(x) < k.now) && <p className="px-5 py-3 text-[12px] text-muted">The clock is the acknowledge time for a new exception and the resolve time once acknowledged.</p>}
     </div>
   );
 }
@@ -334,7 +361,7 @@ export function MyWork() {
 function Decision({ n, one, many, onOpen, quiet }: { n: number; one: string; many: string; onOpen: () => void; quiet?: boolean }) {
   if (!n) return null;
   return (
-    <li className="flex items-baseline justify-between border-b border-line py-1.5 last:border-b-0">
+    <li className="flex items-baseline justify-between gap-3 border-b border-line py-1.5 last:border-b-0">
       <span>
         <span className={cx('tnum font-semibold', quiet && 'text-muted')}>{n}</span> {n === 1 ? one : many}
       </span>

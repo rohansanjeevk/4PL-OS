@@ -4,10 +4,19 @@ import { useUi, type Route } from './Shell';
 import { Btn, cx } from './bits';
 import { demoClear } from './demoBus';
 import { tours, type GuideStep, type Tour } from './tours';
-import { findTarget } from './guideTarget';
+import { findTarget, press } from './guideTarget';
+import { Spotlight } from './Spotlight';
+import { findLesson } from '@/kernel/academy';
+import { TRACKS } from '@/kernel/lessons';
+import { orderApps, orderAreas, TOUR_ROLES } from '@/kernel/tourroles';
+import { APP_TOURS, toursFor, type AppTour } from './apptours';
+import { StartHere, useTourRole } from './StartHere';
+import { Terms } from './Terms';
 
 // The guide (#118): tours through every part of the OS. Each step opens a screen, clicks the tab it needs,
 // draws a ring round the part it describes, and says what it is for. Progress is kept in this browser.
+// "Start here" (#544) asks the person's role and orders the tours for it: the longer tours by area, then one short
+// tour per app (apptours.ts).
 
 const KEY = 'fourpl-guide-progress';
 type Progress = Record<string, { seen: number; done?: boolean }>;
@@ -35,42 +44,15 @@ const waitFor = async (spec: string, ms = 3000) => {
   }
 };
 
-/** The ring round the part a step is about. It follows the element as the page moves. */
-function Spotlight({ spec, k }: { spec?: string; k: number }) {
-  const [rect, setRect] = useState<DOMRect | null>(null);
-  useEffect(() => {
-    if (!spec) return void setRect(null);
-    let scrolled = false;
-    const tick = () => {
-      const el = findTarget(spec);
-      if (el && !scrolled) {
-        el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-        scrolled = true;
-      }
-      setRect(el ? el.getBoundingClientRect() : null);
-    };
-    tick();
-    const id = setInterval(tick, 300);
-    return () => clearInterval(id);
-  }, [spec, k]);
-  if (!rect || rect.width === 0) return null;
-  const pad = 4;
-  return (
-    <div
-      aria-hidden
-      data-testid="guide-spotlight"
-      className="pointer-events-none fixed z-[60] rounded-[6px] border-2 border-ai transition-all duration-200"
-      style={{ left: rect.left - pad, top: rect.top - pad, width: rect.width + pad * 2, height: Math.min(rect.height + pad * 2, window.innerHeight - rect.top + pad), boxShadow: '0 0 0 4px rgba(99,102,241,0.18)' }}
-    />
-  );
-}
-
 /** A captioned walk through the OS. It drives the same apps anyone can use by hand. */
-export function Demo({ go, onExit }: { go: (r: Route) => void; onExit: () => void }) {
+export function Demo({ go, onExit, onLesson, initial }: { go: (r: Route) => void; onExit: () => void; onLesson?: (lessonId: string) => void; initial?: string }) {
   const k = useKernel();
   const ui = useUi();
-  const all = tours(k);
-  const [tourId, setTourId] = useState('story');
+  const [role, setRole] = useTourRole();
+  const areas = toursFor(k.teamKind, orderAreas(tours(k), role));
+  const apps: AppTour[] = toursFor(k.teamKind, orderApps(APP_TOURS, role));
+  const all: Tour[] = [...areas, ...apps];
+  const [tourId, setTourId] = useState(() => (initial && all.some((t) => t.id === initial) ? initial : 'story'));
   const [i, setI] = useState(0);
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -96,7 +78,7 @@ export function Demo({ go, onExit }: { go: (r: Route) => void; onExit: () => voi
       for (const c of s.click ?? []) {
         const el = await waitFor(c);
         if (stop) return;
-        el?.click();
+        press(el, c);
         await new Promise((r) => setTimeout(r, 120));
       }
       if (s.target) {
@@ -122,20 +104,42 @@ export function Demo({ go, onExit }: { go: (r: Route) => void; onExit: () => voi
     setI(0);
     setPicking(false);
   };
-  const next = all[all.indexOf(tour) + 1];
+  // an app tour leads to the next app's tour; a tour by area to the next tour by area
+  const isApp = (apps as Tour[]).includes(tour);
+  const run: Tour[] = isApp ? apps : areas;
+  const next = run[run.indexOf(tour) + 1];
+  const roleLabel = TOUR_ROLES.find((r) => r.id === role)?.label;
+  const pickRole = (r: Parameters<typeof setRole>[0]) => void setRole(r).catch(() => undefined);
+  const card = (t: Tour) => {
+    const p = progress[t.id];
+    return (
+      <button key={t.id} role="listitem" onClick={() => startTour(t)} className={cx('rounded-[5px] border px-3 py-2 text-left hover:border-ai', t.id === tour.id ? 'border-ai bg-panel' : 'border-line bg-raise')}>
+        <div className="flex items-baseline gap-2">
+          <span className="text-[13px] font-semibold">{t.title}</span>
+          <span className={cx('ml-auto shrink-0 text-[11px]', p?.done ? 'text-ok' : 'text-muted')}>{p?.done ? 'Done' : p ? `${p.seen} of ${t.steps.length} seen` : `${t.steps.length} steps`}</span>
+        </div>
+        <div className="mt-0.5 text-[12px] leading-[1.4] text-muted">{t.blurb}</div>
+      </button>
+    );
+  };
+  // a step may name its own lesson (#699); the tour's last step offers the lesson that practises the same ground
+  const stepLesson = s.lesson ?? (i === tour.steps.length - 1 ? tour.lesson : undefined);
+  const practise = stepLesson && onLesson ? findLesson(TRACKS, stepLesson) : undefined;
 
   return (
     <>
       <div className="border-b border-line bg-aibg px-3 py-2" role="region" aria-label="Guided demo">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <div className="min-w-0 flex-1 basis-[420px]">
+          <div className="min-w-0 flex-1 basis-[min(420px,100%)]">
             <div className="flex flex-wrap items-baseline gap-x-2">
               <span className="tnum shrink-0 text-[11.5px] font-medium text-ai">
                 {tour.title} · {i + 1} of {tour.steps.length}
               </span>
               <span className="text-[14px] font-semibold">{s.title}</span>
             </div>
-            <div className="max-w-[110ch] text-[12.5px] leading-[1.45]">{s.body}</div>
+            <div className="max-w-[110ch] text-[12.5px] leading-[1.45]">
+              <Terms text={s.body} />
+            </div>
             {s.status && <div className="mt-0.5 text-[12.5px] font-medium text-ai">{s.status}</div>}
             {s.try && (
               <div className={cx('mt-0.5 text-[12.5px]', s.try.done ? 'text-ok' : 'text-muted')} data-testid="guide-try">
@@ -145,7 +149,7 @@ export function Demo({ go, onExit }: { go: (r: Route) => void; onExit: () => voi
             )}
             {s.target && found === false && <div className="mt-0.5 text-[12px] text-muted">The part this step describes is not on screen yet; it appears once there is data for it.</div>}
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             {s.action && !s.action.done && (
               <Btn busy={!!busy}
                 kind="solid"
@@ -160,6 +164,21 @@ export function Demo({ go, onExit }: { go: (r: Route) => void; onExit: () => voi
                 }}
               >
                 {busy ? 'Working…' : s.action.label}
+              </Btn>
+            )}
+            {!practise && isApp && i === tour.steps.length - 1 && tour.id !== 'app-academy' && (
+              <Btn kind="line" onClick={() => go('academy')} title="Hands-on lessons on practice cases">
+                Open the Academy
+              </Btn>
+            )}
+            {practise && (
+              <Btn kind="ai" onClick={() => onLesson!(practise.lesson.id)} title={`A hands-on lesson in the Academy: ${practise.track.title}`}>
+                Practise it: {practise.lesson.title}
+              </Btn>
+            )}
+            {!role && !picking && (
+              <Btn kind="ai" onClick={() => setPicking(true)} title="Say what you do and the tours come in the order that suits you">
+                Start here: choose your role
               </Btn>
             )}
             <Btn kind="line" onClick={() => setPicking((p) => !p)} aria-expanded={picking}>
@@ -192,19 +211,16 @@ export function Demo({ go, onExit }: { go: (r: Route) => void; onExit: () => voi
           ))}
         </div>
         {picking && (
-          <div className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-4" role="list" aria-label="Tours">
-            {all.map((t) => {
-              const p = progress[t.id];
-              return (
-                <button key={t.id} role="listitem" onClick={() => startTour(t)} className={cx('rounded-[5px] border px-3 py-2 text-left hover:border-ai', t.id === tour.id ? 'border-ai bg-panel' : 'border-line bg-raise')}>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-[13px] font-semibold">{t.title}</span>
-                    <span className={cx('ml-auto shrink-0 text-[11px]', p?.done ? 'text-ok' : 'text-muted')}>{p?.done ? 'Done' : p ? `${p.seen} of ${t.steps.length} seen` : `${t.steps.length} steps`}</span>
-                  </div>
-                  <div className="mt-0.5 text-[12px] leading-[1.4] text-muted">{t.blurb}</div>
-                </button>
-              );
-            })}
+          <div className="mt-2 space-y-2">
+            <StartHere role={role} onPick={pickRole} compact />
+            <div className="text-[12px] font-medium text-muted">Tours by area{roleLabel ? `, in order for ${roleLabel.toLowerCase()}` : ''}</div>
+            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4" role="list" aria-label="Tours">
+              {areas.map(card)}
+            </div>
+            <div className="text-[12px] font-medium text-muted">One short tour per app{roleLabel ? `, in order for ${roleLabel.toLowerCase()}` : ''}</div>
+            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4" role="list" aria-label="Apps, one tour each">
+              {apps.map(card)}
+            </div>
           </div>
         )}
       </div>

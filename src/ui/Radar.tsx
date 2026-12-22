@@ -5,10 +5,11 @@ import { backtest, KIND_LABEL, truthFor, type Backtest, type Incident } from '@/
 import { sources } from '@/kernel/sources';
 import { CLIENT, LOC } from '@/kernel/ref';
 import { AiError, incidentBrief } from '@/kernel/ai';
-import { Btn, cx, Sev, Waiting } from './bits';
+import { Btn, cx, PageHead, Sev, Stat, Waiting } from './bits';
 import { day, rel } from './format';
 import { incidentFacts, SimTrigger, Spark, sevDot } from './RadarBits';
 import { WeatherAhead } from './Weather';
+import { NewsCheck } from './NewsCheck';
 
 const D = 864e5;
 const STEP: Record<string, string> = { port: 'berthing and discharge', customs: 'customs clearance', aircap: 'air uplift', road: 'road delivery', roll: 'sailing' };
@@ -17,7 +18,11 @@ export function Radar() {
   const k = useKernel();
   const ui = useUi();
   const r = k.radar;
-  const [sel, setSel] = useState<string | null>(null);
+  const [sel, setSel] = useState<string | null>(ui.radarSel);
+  // arriving from a grouped exception row (#510) opens that incident
+  useEffect(() => {
+    if (ui.radarSel) setSel(ui.radarSel);
+  }, [ui.radarSel]);
   const incidents = r?.incidents ?? [];
   const inc = incidents.find((i) => i.id === sel) ?? incidents[0] ?? null;
   const exposed = new Set(incidents.flatMap((i) => i.affected.map((a) => a.sid)));
@@ -27,43 +32,36 @@ export function Radar() {
 
   return (
     <div className="scroll-y h-full">
-      <div className="grid grid-cols-2 border-b border-line bg-panel md:grid-cols-4">
-        {(
-          [
-            ['Disruptions found', incidents.length, incidents.some((i) => i.severity === 'critical') ? 'text-red' : '', r ? `${r.scanned} place and carrier series watched` : 'sensing…'],
-            ['Our shipments heading in', exposed.size, '', `${unadvised.size} with no word yet from the carrier`],
-            ['Would be delivered late', newlyLate.size, newlyLate.size ? 'text-amber' : '', `${radarExc} early warnings open in Exceptions`],
-            ['Network watched', (r?.journeys ?? 0).toLocaleString('en-IN'), '', k.radarSource === 'network' ? 'journeys: tracked + simulated wider network' : 'tracked shipments only'],
-          ] as const
-        ).map(([l, v, c, sub]) => (
-          <div key={l} className="border-r border-line px-4 py-3 last:border-r-0">
-            <div className="text-[11.5px] text-muted">{l}</div>
-            <div className={cx('tnum mt-0.5 text-[26px] font-semibold leading-none', c)}>{v}</div>
-            <div className="mt-1 text-[11.5px] text-muted">{sub}</div>
-          </div>
-        ))}
-      </div>
-      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-3 py-2">
-        <div className="flex overflow-hidden rounded-[4px] border border-line" role="group" aria-label="What the radar listens to">
+      <PageHead
+        eyebrow="Radar"
+        title={incidents.length ? `${incidents.length} disruption${incidents.length === 1 ? '' : 's'} found, with ${exposed.size} of our shipments heading in` : r ? 'No disruptions found' : 'Building the network picture…'}
+        sub={
+          k.radarSource === 'network'
+            ? `Listening to ${k.panel ? k.panel.ships.length.toLocaleString('en-IN') : '…'} simulated journeys from the wider network through the same ports, plus your own. Sensed ${r ? rel(r.at, Date.now()) : '…'}.`
+            : 'Listening only to the shipments in this store. Too few to see most disruptions forming.'
+        }
+      >
+        <div className="flex max-w-full flex-wrap overflow-hidden rounded-control border border-line" role="group" aria-label="What the radar listens to">
           {(
             [
               ['network', 'Whole network'],
               ['tracked', 'Tracked shipments only'],
             ] as const
           ).map(([v, l]) => (
-            <button key={v} disabled={!k.canSimulate && v === 'network'} title={!k.canSimulate && v === 'network' ? 'No network feed is connected in Live yet; the only one today is simulated' : undefined} onClick={() => k.setRadarSource(v)} className={cx('h-[26px] px-2.5 text-[12px]', k.radarSource === v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
+            <button key={v} disabled={!k.canSimulate && v === 'network'} title={!k.canSimulate && v === 'network' ? 'No network feed is connected in Live yet; the only one today is simulated' : undefined} onClick={() => k.setRadarSource(v)} className={cx('h-7 px-2.5 text-body', k.radarSource === v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
               {l}
             </button>
           ))}
         </div>
-        <span className="text-[12px] text-muted">
-          {k.radarSource === 'network'
-            ? `Listening to ${k.panel ? k.panel.ships.length.toLocaleString('en-IN') : '…'} simulated journeys from the wider network through the same ports, plus your own. Sensed ${r ? rel(r.at, Date.now()) : '…'}.`
-            : 'Listening only to the shipments in this store. Too few to see most disruptions forming.'}
-        </span>
-        <Btn kind="line" className="ml-auto" onClick={() => ui.go('globe')}>
+        <Btn kind="line" onClick={() => ui.go('globe')}>
           See it on the globe
         </Btn>
+      </PageHead>
+      <div className="stat-row border-b border-line bg-panel">
+        <Stat label="Disruptions found" value={incidents.length} tone={incidents.some((i) => i.severity === 'critical') ? 'red' : undefined} sub={r ? `${r.scanned} place and carrier series watched` : 'sensing…'} />
+        <Stat label="Our shipments heading in" value={exposed.size} sub={`${unadvised.size} with no word yet from the carrier`} />
+        <Stat label="Would be delivered late" value={newlyLate.size} tone={newlyLate.size ? 'amber' : undefined} sub={`${radarExc} early warning${radarExc === 1 ? '' : 's'} open in Exceptions`} />
+        <Stat label="Network watched" value={(r?.journeys ?? 0).toLocaleString('en-IN')} sub={k.radarSource === 'network' ? 'journeys: tracked and simulated wider network' : 'tracked shipments only'} />
       </div>
 
       <div className="grid gap-px bg-line xl:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
@@ -75,7 +73,7 @@ export function Radar() {
             </div>
           )}
           {incidents.map((i) => (
-            <button key={i.id} onClick={() => setSel(i.id)} className={cx('block w-full border-b border-line2 px-4 py-3 text-left', inc?.id === i.id ? 'bg-sel' : 'hover:bg-hover')}>
+            <button key={i.id} onClick={() => (setSel(i.id), ui.setRadarSel(i.id))} className={cx('block w-full border-b border-line2 px-4 py-3 text-left', inc?.id === i.id ? 'bg-sel' : 'hover:bg-hover')}>
               <div className="flex items-start gap-2.5">
                 <i className={cx('mt-[5px] inline-block h-2 w-2 shrink-0 rounded-full', sevDot(i.severity))} />
                 <div className="min-w-0 flex-1">
@@ -97,6 +95,7 @@ export function Radar() {
       {/* forecast warnings, apart from the measured disruptions above (#418) */}
       <div className="border-t border-line">
         <WeatherAhead />
+        <NewsCheck />
       </div>
       {inc && (
         <div className="border-t border-line">
@@ -349,7 +348,7 @@ function Pulse() {
   const max = Math.max(20, ...rows.map((r) => Math.max(r.nowH, r.normalH)));
   return (
     <div className="p-4">
-      <div className="flex items-baseline gap-2">
+      <div className="flex flex-wrap items-baseline gap-x-2">
         <h3 className="text-[13px] font-semibold">Network pulse</h3>
         <span className="text-[12px] text-muted">hours of delay being added at each place now; the tick marks what is normal there</span>
       </div>

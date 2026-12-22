@@ -24,15 +24,15 @@ test('a road rate card takes a fuel clause and extras, and diesel prices are ent
   await expect(road).toContainText(/Toll ₹3,500 per shipment/);
 
   await page.getByRole('button', { name: 'Diesel prices' }).click();
-  await expect(page.getByText(/\d+ rate cards have a fuel clause\./)).toBeVisible();
+  await expect(page.getByText(/\d+ rate cards set their fuel surcharge from these prices/)).toBeVisible();
   // the sample prices: one for this week and each of the past 26
-  await expect(page.getByText(/^This week: ₹[\d.]+ per litre\.$/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('heading', { name: /^Diesel is ₹[\d.]+ a litre this week$/ })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('table', { name: 'Diesel prices by week' })).toContainText('Sample prices (sandbox, made up)');
   const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
   await page.getByLabel('A day in the week').fill(today);
   await page.getByLabel('Diesel ₹ per litre').fill('92.40');
   await page.getByRole('button', { name: 'Save the price' }).click();
-  await expect(page.getByText('This week: ₹92.4 per litre.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Diesel is ₹92.40 a litre this week' })).toBeVisible();
   await expect(page.getByRole('table', { name: 'Diesel prices by week' })).toContainText('92.40');
   await page.getByRole('button', { name: 'Import from a sheet' }).click();
   await expect(page.getByRole('radio', { name: 'Diesel prices' })).toBeVisible();

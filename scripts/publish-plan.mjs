@@ -7,10 +7,34 @@ import { join, resolve } from 'node:path';
 
 import { publishPlan } from './bundle-limit.mjs';
 
-const args = process.argv.slice(2);
-const at = args.indexOf('--current');
-const current = at >= 0 ? JSON.parse(readFileSync(args.splice(at, 2)[1], 'utf8')) : [];
-const dir = resolve(args[0] ?? 'artifact');
+const usage = 'Usage: node scripts/publish-plan.mjs [folder] [--current paths.json]';
+let folder;
+let currentPath;
+try {
+  const args = process.argv.slice(2);
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--help' || arg === '-h') {
+      console.log(`${usage}\nPrints the publish calls for a folder (default: artifact), then stale live files to remove when --current names their paths.`);
+      process.exit(0);
+    } else if (arg === '--current') {
+      if (currentPath !== undefined) throw new Error('--current may be given only once');
+      currentPath = args[++i];
+      if (!currentPath || currentPath.startsWith('-')) throw new Error('--current needs a paths.json file');
+    } else if (arg.startsWith('-')) {
+      throw new Error(`unknown option ${arg}`);
+    } else if (folder !== undefined) {
+      throw new Error(`unexpected argument ${arg}`);
+    } else {
+      folder = arg;
+    }
+  }
+} catch (e) {
+  console.error(`${e instanceof Error ? e.message : e}\n${usage}`);
+  process.exit(2);
+}
+const current = currentPath ? JSON.parse(readFileSync(currentPath, 'utf8')) : [];
+const dir = resolve(folder ?? 'artifact');
 const files = readdirSync(dir, { recursive: true })
   .map(String)
   .filter((f) => statSync(join(dir, f)).isFile())

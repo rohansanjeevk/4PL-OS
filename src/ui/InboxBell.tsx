@@ -3,7 +3,9 @@
 // loads on demand (screens.tsx). Notes that mention the person and they have not opened are items too (#408).
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { bellText, fromAlerts, fromMentions, inboxItems, INBOX_LIMIT, INBOX_POLL_MS, loadRead, markRead, saveRead, splitRead, unreadCount, type InboxItem } from '@/kernel/inbox';
+import { fromWebhookPauses } from '@/kernel/webhooks';
+import { CLIENT } from '@/kernel/ref';
+import { bellText, fromAlerts, fromMentions, fromPortalQuestions, inboxItems, INBOX_LIMIT, INBOX_POLL_MS, loadRead, markRead, saveRead, splitRead, unreadCount, type InboxItem } from '@/kernel/inbox';
 import { cx } from './bits';
 import { Inbox, Later } from './screens';
 import { useUi } from './Shell';
@@ -31,11 +33,12 @@ export function InboxBell({ onOpenPlan }: { onOpenPlan: (planId: string) => void
     }
   }, [alerts]);
 
-  // the notifications table is not in the realtime feed, so ask every minute and when the tab comes back
+  // the notifications table is not in the realtime feed, so ask every minute while the tab is in view, and when it
+  // comes back: a hidden tab asks nothing (each ask is a database read on the free plan's egress)
   useEffect(() => {
     if (!shown) return;
     void fetch();
-    const t = setInterval(() => void fetch(), INBOX_POLL_MS);
+    const t = setInterval(() => document.visibilityState === 'visible' && void fetch(), INBOX_POLL_MS);
     const onFocus = () => document.visibilityState === 'visible' && void fetch();
     document.addEventListener('visibilitychange', onFocus);
     return () => {
@@ -46,7 +49,11 @@ export function InboxBell({ onOpenPlan }: { onOpenPlan: (planId: string) => void
 
   // a mention is in the list until its note is opened (NOTE_OPENED), so it is always unread while it is here
   const mentions = useMemo(() => fromMentions(k.myMentions, k.nameOf, (n) => noteOn(k, n)), [k.myMentions, k.nameOf, k.shipments, k.archived, k.exceptions, k.claims]); // eslint-disable-line react-hooks/exhaustive-deps
-  const items = useMemo(() => inboxItems(alertItems ?? (err ? [] : null), mentions), [alertItems, err, mentions]);
+  // a webhook the worker paused (#383), for admins: it is read like an alert
+  const pauses = useMemo(() => (k.isAdmin && k.workspace === 'live' ? fromWebhookPauses(k.events, (id) => CLIENT[id]?.name ?? id) : []), [k.isAdmin, k.workspace, k.events]);
+  // questions client users passed on from the portal assistant (#417), for contributors and admins
+  const questions = useMemo(() => (k.workspace === 'live' ? fromPortalQuestions(k.events, (id) => CLIENT[id]?.name ?? id) : []), [k.workspace, k.events]);
+  const items = useMemo(() => inboxItems(alertItems ?? (err ? [] : null), [...mentions, ...pauses, ...questions]), [alertItems, err, mentions, pauses, questions]);
 
   if (!shown) return null;
   const n = items ? unreadCount(items, read) : 0;
@@ -86,6 +93,11 @@ export function InboxBell({ onOpenPlan }: { onOpenPlan: (planId: string) => void
               if (x.kind === 'plan') {
                 mark([x.key]);
                 onOpenPlan(x.ref);
+              } else if (x.kind === 'radar') {
+                mark([x.key]);
+                ui.go('radar');
+              } else if (x.kind === 'webhook' || x.kind === 'question') {
+                mark([x.key]);
               } else {
                 const note = k.notes.get(x.ref);
                 if (note) void openNoteTarget(k, ui, note).catch(() => {});

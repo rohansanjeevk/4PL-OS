@@ -1,5 +1,6 @@
 // Canonical model for the 4PL OS kernel.
 // Everything that happens is an Event. State is a projection of events.
+import type { FamilyId } from './eventfamily';
 
 export type Mode = 'ocean' | 'air' | 'road' | 'warehouse';
 export type Classifier = 'PLN' | 'EST' | 'ACT';
@@ -62,7 +63,8 @@ interface Base {
   ws?: 'live'; // written in the live workspace; absent = sandbox (see work.ts)
 }
 
-export type KernelEvent =
+/** The events defined here rather than in a kernel module; the rest of the log is the per-module unions below. */
+export type CoreEvent =
   | (Base & { type: 'SHIPMENT_CREATED'; plan: ShipmentPlan })
   | (Base & {
       type: 'MILESTONE';
@@ -75,7 +77,7 @@ export type KernelEvent =
       note?: string;
     })
   | (Base & { type: 'POD_UPLOADED'; legSeq: number })
-  /** what came from a driver's delivery link (#135): photo and signature, the receiver's name, the phone's capture
+  /** what came from a driver's link (#135; pickup links #827): photo and signature, the receiver's (or at pickup the sender's) name, the phone's capture
    *  time and the server's receipt time, and the phone's location only if the driver allowed it; actor is the link */
   | (Base & {
       type: 'POD_CAPTURED';
@@ -88,8 +90,10 @@ export type KernelEvent =
       photo: { path: string; sha256: string };
       signature: { path: string; sha256: string };
       geo?: { lat: number; lon: number; accuracyM: number };
-      /** how the delivery milestone was handled: recorded, already known, or sent to the intake queue */
+      /** how the stage's milestone (the pickup or the delivery) was handled: recorded, already known, or sent to the intake queue */
       milestone: 'recorded' | 'known' | 'queued';
+      /** which end of the leg the link was for (#827): 'pickup' from a pickup link; absent means the delivery */
+      stage?: 'pickup' | 'delivery';
     })
   | (Base & {
       type: 'DISRUPTION';
@@ -110,69 +114,152 @@ export type KernelEvent =
       gmailDraftId?: string;
       promptVersion: string;
     })
-  | (Base & import('./orders').OrderEvent)
-  | (Base & import('./audit').AuditEvent)
-  | (Base & import('./surcharges').SurchargeEvent)
-  | (Base & import('./weather').WeatherEvent)
-  | (Base & import('./evolve').EvolveEvent)
-  | (Base & import('./world').WorldEvent)
-  | (Base & import('./worldnews').NewsEvent)
-  | (Base & import('./ops').OpsEvent)
-  | (Base & import('./work').WorkEvent)
-  | (Base & import('./billing').BillingEvent)
-  | (Base & import('./gst').GstEvent)
-  | (Base & import('./dnd').DndEvent)
-  | (Base & import('./stock').StockEvent)
-  | (Base & import('./claims').ClaimEvent)
-  | (Base & import('./chain').ChainEvent)
-  | (Base & import('./docs').DocEvent)
-  | (Base & import('./client').NoticeEvent)
-  | (Base & import('./sla').SlaEvent)
-  | (Base & import('./views').ViewEvent)
-  | (Base & import('./playbooks').PlaybookEvent)
-  | (Base & import('./monthend').ForecastEvent)
-  | (Base & import('./slabudget').TargetEvent)
-  | (Base & import('./boards').BoardEvent)
-  | (Base & import('./lateness').LatenessEvent)
-  | (Base & import('./rfq').RfqEvent)
-  | (Base & import('./review').ReviewEvent)
-  | (Base & import('./quote').QuoteEvent)
-  | (Base & import('./portalquote').PortalQuoteEvent)
-  | (Base & import('./team').TeamEvent) // the team's people, written by database triggers (#377)
-  | (Base & import('./allocation').AllocationEvent)
-  | (Base & import('./carbonreport').EmissionsTargetEvent)
-  | (Base & import('./payables').PayEvent)
-  | (Base & import('./tds').TdsEvent)
-  | (Base & import('./docmake').DocMakeEvent)
-  | (Base & import('./cartons').CartonEvent)
-  | (Base & import('./compliance').ComplianceEvent)
-  | (Base & import('./clientcontract').ClientContractEvent)
-  | (Base & import('./inventory').InventoryEvent)
-  | (Base & import('./docks').DockEvent)
-  | (Base & import('./returns').ReturnEvent)
-  | (Base & import('./onboarding').OnboardingEvent)
-  | (Base & import('./whtwin').WhEvent)
-  | (Base & import('./slotting').SlotEvent)
-  | (Base & import('./labour').LabourEvent)
-  | (Base & import('./yard').YardEvent)
-  | (Base & import('./lanecost').LaneCostEvent)
-  | (Base & import('./sheets').ScorecardEvent)
-  | (Base & import('./mtargets').MTargetEvent)
-  | (Base & import('./spend').SpendEvent)
-  | (Base & import('./sqltables').QueryEvent)
-  | (Base & import('./instructions').InstructionEvent)
-  | (Base & import('./scenario').ScenarioEvent)
-  | (Base & import('./sensors').SensorEvent)
-  | (Base & import('./overrides').OverrideEvent)
-  | (Base & import('./autonomy').AutonomyEvent)
-  | (Base & import('./learneta').LearnedEtaEvent)
-  | (Base & import('./notes').NoteEvent)
   | (Base & {
       type: 'EXC_RESOLVE';
       exceptionId: string;
       reason: ResolutionCode;
       text?: string;
-    });
+    })
+  | (Base & { type: 'AGENT_CALL'; tool: string; args: Record<string, unknown>; ok: boolean; result: string });
+
+// One line per event module, in alphabetical order of module: put a new one in its place, not at the end, so two
+// pull requests that each add a module rarely touch the same lines (#862; tests/logic/registryordertest.ts).
+export type KernelEvent =
+  | CoreEvent
+  | (Base & import('./academy').LessonEvent) // Academy progress (#542)
+  | (Base & import('./acctexport').AcctEvent)
+  | (Base & import('./aipolicy').ClientAiEvent) // AI switched off for a client or every client (#487), admin only
+  | (Base & import('./allocation').AllocationEvent)
+  | (Base & import('./audit').AuditEvent)
+  | (Base & import('./autonomy').AutonomyEvent)
+  | (Base & import('./billing').BillingEvent)
+  | (Base & import('./boards').BoardEvent)
+  | (Base & import('./brandreturns').BrandReturnEvent) // returns for e-commerce brands: routing, check-in, held webhook (#518)
+  | (Base & import('./budget').BudgetEvent)
+  | (Base & import('./capa').CapaEvent)
+  | (Base & import('./carbonfactors').EmissionFactorEvent)
+  | (Base & import('./carbonreport').EmissionsTargetEvent)
+  | (Base & import('./carrierreview').CarrierActionEvent)
+  | (Base & import('./cartons').CartonEvent)
+  | (Base & import('./category').CategoryEvent) // spend categories: a person's supply-risk judgement, with a reason (#725)
+  | (Base & import('./cbam').CbamEvent) // CBAM goods lines and producer emissions answers (#513)
+  | (Base & import('./chain').ChainEvent)
+  | (Base & import('./claims').ClaimEvent)
+  | (Base & import('./client').NoticeEvent)
+  | (Base & import('./clientcontract').ClientContractEvent)
+  | (Base & import('./clientlife').ClientLifeEvent) // client lifecycle and governance: stages, reviews, changes, commitments (#720)
+  | (Base & import('./clientreport').ClientReportEvent) // SLA scorecard, value report and review pack shared with the client portal (#489)
+  | (Base & import('./compliance').ComplianceEvent)
+  | (Base & import('./connectors').ConnectorEvent) // ERP/TMS/WMS connections and their sync log (#550)
+  | (Base & import('./contractlife').ContractLifeEvent) // contract lifecycle: recorded contracts and obligations (#722)
+  | (Base & import('./costserve').CostServeEvent) // TDABC activity times and rates, admin-set (#721)
+  | (Base & import('./customsfiling').CustomsFilingEvent) // customs declarations through a broker: prepared, approved, sent, statuses (#560)
+  | (Base & import('./damage').DamageEvent)
+  | (Base & import('./datasharing').SharingEvent) // the data-sharing agreement (#545), admin only
+  | (Base & import('./decarbon').DecarbonEvent) // decarbonisation programme: science-based target and chosen levers (#726)
+  | (Base & import('./demand').DemandEvent) // demand planning: sales history, statistical runs, overrides, final plans (#712)
+  | (Base & import('./dnd').DndEvent)
+  | (Base & import('./docks').DockEvent)
+  | (Base & import('./docmake').DocMakeEvent)
+  | (Base & import('./docs').DocEvent)
+  | (Base & import('./edi/practice').PracticeEdiEvent) // practice-only EDI rejection log
+  | (Base & import('./electric').ElectricEvent)
+  | (Base & import('./evolve').EvolveEvent)
+  | (Base & import('./findings').FindingEvent) // container releases and GST supplier statements for the recovery detectors (#567)
+  | (Base & import('./gst').GstEvent)
+  | (Base & import('./ibpcycle').IbpCycleEvent)
+  | (Base & import('./inbound').InboundEvent) // purchase orders with suppliers and what suppliers say about each line (#497)
+  | (Base & import('./instructions').InstructionEvent)
+  | (Base & import('./insurance').InsuranceEvent)
+  | (Base & import('./inventory').InventoryEvent)
+  | (Base & import('./knowhow').KnowHowEvent) // playbooks learned from how cases were handled, and the opt-out (#547)
+  | (Base & import('./labour').LabourEvent)
+  | (Base & import('./lanecost').LaneCostEvent)
+  | (Base & import('./lateness').LatenessEvent)
+  | (Base & import('./learndisruption').DisruptionDelayEvent) // a learned disruption delay adopted by an admin (#464)
+  | (Base & import('./learneta').LearnedEtaEvent)
+  | (Base & import('./longplan').LongPlanEvent)
+  | (Base & import('./marketplace').MarketplaceEvent)
+  | (Base & import('./marketpractice').PracticeMarketEvent)
+  | (Base & import('./markettrust').PracticeTrustEvent)
+  | (Base & import('./marketwall').MarketWallEvent)
+  | (Base & import('./masterdata').MasterDataEvent) // master data governance: owners, proposed and decided changes (#727)
+  | (Base & import('./mlwatch').MlWatchEvent) // ML bench questions a person keeps running (#937)
+  | (Base & import('./monthend').ForecastEvent)
+  | (Base & import('./mtargets').MTargetEvent)
+  | (Base & import('./notes').NoteEvent)
+  | (Base & import('./onboarding').OnboardingEvent)
+  | (Base & import('./openmeteo').FeedEvent)
+  | (Base & import('./ops').OpsEvent)
+  | (Base & import('./orders').OrderEvent)
+  | (Base & import('./outreach').OutreachEvent) // carrier chases drafted, approved and sent, and which may go alone (#561)
+  | (Base & import('./overrides').OverrideEvent)
+  | (Base & import('./parcel').ParcelEvent) // parcel services, bookings, tracking numbers entered, deliveries and invoices (#698)
+  | (Base & import('./paths').PathEvent) // paths: a person's chosen paths and an admin's defaults (#729)
+  | (Base & import('./payables').PayEvent)
+  | (Base & import('./payout').PayoutEvent) // an approved payment run posted to accounting and its payout instruction (#562)
+  | (Base & import('./plans').PlanEvent) // the team's plan: Free, Starter or Growth (#495), admin only
+  | (Base & import('./playbooks').PlaybookEvent)
+  | (Base & import('./portalask').PortalQuestionEvent)
+  | (Base & import('./portalquote').PortalQuoteEvent)
+  | (Base & import('./processes').ProcessCertEvent) // a dated certificate for a process's Academy track (#728)
+  | (Base & import('./product').ProductEvent) // the product master and the guesses by type of goods (#462)
+  | (Base & import('./quote').QuoteEvent)
+  | (Base & import('./raterequest').RateRequestEvent) // weekly rate requests to transporters by link (#406)
+  | (Base & import('./recovery').RecoveryEvent) // recovery ledger and gainshare terms (#566)
+  | (Base & import('./replan').ReplanEvent) // re-planning proposals and their thresholds (#696)
+  | (Base & import('./returns').ReturnEvent)
+  | (Base & import('./review').ReviewEvent)
+  | (Base & import('./rfq').RfqEvent)
+  | (Base & import('./risk').RiskEvent) // risk register and continuity playbooks (#723)
+  | (Base & import('./roadtime').RoadTimeEvent) // road speeds, rests and city no-entry hours (#459)
+  | (Base & import('./scenario').ScenarioEvent)
+  | (Base & import('./sensors').SensorEvent)
+  | (Base & import('./sharedloads').SharedLoadEvent)
+  | (Base & import('./sheets').ScorecardEvent)
+  | (Base & import('./sla').SlaEvent)
+  | (Base & import('./slabudget').TargetEvent)
+  | (Base & import('./slotting').SlotEvent)
+  | (Base & import('./soe').SoeEvent) // S&OE weekly bridge: weekly plan, recorded actuals, actions, decisions, reviews (#719)
+  | (Base & import('./spend').SpendEvent)
+  | (Base & import('./spot').SpotEvent) // spot capacity pool: offers, bids, awards and limits (#189)
+  | (Base & import('./sqltables').QueryEvent)
+  | (Base & import('./stock').StockEvent)
+  | (Base & import('./stockpolicy').StockPolicyEvent) // inventory optimisation: recorded inputs, service levels, policy proposals and decisions (#714)
+  | (Base & import('./suppliers').SupplierEvent)
+  | (Base & import('./supplyplan').SupplyPlanEvent) // supply planning: sources, supplier commitments, gap options chosen (#713)
+  | (Base & import('./surcharges').SurchargeEvent)
+  | (Base & import('./tariff').TariffEvent) // the customs tariff, exemptions and the shipments that claim them (#460)
+  | (Base & import('./taxmarkets').TaxMarketEvent) // billing entities and tax rates beyond India (#559), admin only
+  | (Base & import('./tds').TdsEvent)
+  | (Base & import('./team').TeamEvent) // the team's people, written by database triggers (#377)
+  | (Base & import('./tourroles').TourRoleEvent) // the role chosen under "Start here", which orders tours and tracks (#544)
+  | (Base & import('./transfercost').TransferCostEvent)
+  | (Base & import('./triage').TriageEvent)
+  | (Base & import('./views').ViewEvent)
+  | (Base & import('./weather').WeatherEvent)
+  | (Base & import('./webhooks').WebhookEvent) // a client webhook paused by the worker after repeated failures (#383)
+  | (Base & import('./whtwin').WhEvent)
+  | (Base & import('./work').WorkEvent)
+  | (Base & import('./world').WorldEvent)
+  | (Base & import('./worldnews').NewsEvent)
+  | (Base & import('./yard').YardEvent);
+
+/** Security-pack family of each CoreEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const CORE_EVENT_FAMILY: Record<CoreEvent['type'], FamilyId> = {
+  AGENT_CALL: 'exceptions',
+  SHIPMENT_CREATED: 'shipments',
+  MILESTONE: 'shipments',
+  POD_UPLOADED: 'pod',
+  POD_CAPTURED: 'pod',
+  DISRUPTION: 'shipments',
+  EXC_ACK: 'exceptions',
+  EXC_ASSIGN: 'exceptions',
+  EXC_COMMENT: 'exceptions',
+  AI_DRAFT: 'exceptions',
+  EXC_RESOLVE: 'exceptions',
+};
 
 export type DisruptionKind =
   | 'PORT_CONGESTION'
@@ -258,6 +345,9 @@ export interface ExceptionState {
   detail: string;
   severity: Severity;
   legSeq: number;
+  /** the radar incident that raised this exception (inc:carrier:…, inc:port:…, inc:road:…), when one did;
+   *  derived with the exception, never stored — it only groups the list (#510) */
+  incidentId?: string;
   openedAt: number;
   clockSource?: { ack: 'contract' | 'tier'; resolve: 'contract' | 'tier' };
   ackDueAt: number;

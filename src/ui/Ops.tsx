@@ -12,12 +12,15 @@ import { connectorsHere, GMAIL_ONLY_IN_CLAUDE, getSample, gmailCreateDraft, samp
 import { CLIENT } from '@/kernel/ref';
 import { shipSla } from '@/kernel/sla';
 import type { Incident } from '@/kernel/radar';
-import { Btn, cx, Waiting } from './bits';
+import { Btn, Chevron, cx, Intro, PageHead, SectionHead, Waiting } from './bits';
 import { rel } from './format';
 import { sevDot } from './RadarBits';
 import { DecisionCheck } from './DecisionCheck';
 import { useDemoCmd } from './demoBus';
 import { onPlanRequest } from '@/kernel/inbox';
+import { weatherDef, weatherView, windowText } from '@/kernel/weather';
+import { sources } from '@/kernel/sources';
+import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { planAccuracy, reviewPlan, REVIEW_AFTER_D, VERDICT_LABEL, type PlanReview } from '@/kernel/review';
 
 const inr = (v: number) => (Math.abs(v) >= 1e5 ? `₹${(v / 1e5).toFixed(1)} lakh` : `₹${Math.round(v).toLocaleString('en-IN')}`);
@@ -41,6 +44,11 @@ export function Ops() {
   const ctl = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const incidents = k.radar?.incidents ?? [];
+  // weather warnings still to come or under way that touch our lanes or shipments: one can be planned around (#456)
+  const [wxId, setWxId] = useState('');
+  const minute = Math.floor(Date.now() / 6e4);
+  const warnings = useMemo(() => weatherView(k.weatherWarnings, sources.lanes.all(), k.shipments.values(), Date.now()).filter((v) => !v.idle && v.w.to > Date.now()), [k.weatherWarnings, k.shipments, minute]); // eslint-disable-line react-hooks/exhaustive-deps
+  const wxView = warnings.find((v) => v.w.id === wxId) ?? null;
   const plan: PlanState | null = (sel ? k.plans.find((p) => p.id === sel) : null) ?? (draftPlan && draftPlan.id === sel ? draftPlan : null);
   const latestFor = (i: Incident) => k.plans.find((p) => p.incidentId === i.id && Date.now() - p.createdAt < 3 * 864e5);
 
@@ -72,6 +80,7 @@ export function Ops() {
           budgetInr: limits.perIncidentInr,
           acceptance: acceptance(decidedMoves(k.plans, k.events)),
           capacity: caps ?? capacity[inc.id],
+          weather: weatherFor(wxView, k.shipments.values()),
           me: k.me,
           ask: hasAi ? (prompt, signal) => sampleJson(prompt, { modelTier: 'default', cache: false, signal }) : null,
         },
@@ -98,17 +107,47 @@ export function Ops() {
     else setErr('The radar has not raised that incident yet. Give it a minute and convene again.');
   });
 
-  return (
-    <div className="grid h-full grid-cols-1 gap-px bg-line lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)_minmax(0,430px)]">
-      {/* incidents and past plans */}
-      <aside className="scroll-y bg-bg">
-        <div className="border-b border-line bg-panel px-3 py-2">
-          <div className="text-[13px] font-semibold">Ops room</div>
-          <div className="text-[12px] text-muted">Five agents work an incident together. The twin prices every move; you decide.</div>
-        </div>
-        <div className="px-3 pt-2 text-[11.5px] text-muted">Open incidents</div>
+  const waiting = k.plans.filter((p) => !p.decided).length;
+  const unplanned = incidents.filter((i) => !latestFor(i)).length;
+  const headline = waiting
+    ? `${waiting} plan${waiting === 1 ? ' waits' : 's wait'} for your decision`
+    : unplanned
+      ? `${unplanned} incident${unplanned === 1 ? '' : 's'} with no plan yet`
+      : incidents.length
+        ? 'Every open incident has a decided plan'
+        : 'No incidents to work right now';
+  // with nothing open the incidents take the width; a session or a plan needs three columns
+  const idle = !running && !sel;
+
+  const work = (
+    <>
+      {idle ? (
+        <SectionHead title="Open incidents" />
+      ) : (
+        <button className="flex w-full items-center gap-1.5 border-b border-line2 px-5 py-2 text-left text-body font-medium text-muted hover:bg-hover hover:text-ink disabled:opacity-40" disabled={!!running} onClick={() => setSel(null)}>
+          <Chevron className="rotate-180" /> All incidents
+        </button>
+      )}
+        {warnings.length > 0 && (
+          <label className="block border-b border-line2 px-5 py-2 text-small">
+            <span className="text-muted">Plan around a weather warning</span>
+            <select className="mt-1 w-full rounded border border-line bg-panel px-1.5 py-1 text-body" value={wxView ? wxId : ''} onChange={(e) => setWxId(e.target.value)} disabled={!!running}>
+              <option value="">None: measured delay only</option>
+              {warnings.map((v) => (
+                <option key={v.w.id} value={v.w.id}>
+                  {v.w.region}: {v.w.kind} ({v.w.level}), {windowText(v.w.from, v.w.to)}
+                </option>
+              ))}
+            </select>
+            {wxView && (
+              <span className="mt-1 block text-small text-muted" title={OTHER_DEFINITIONS.weatherDelay.definition}>
+                The room prices every move with this warning's delay assumed in both futures, with and without the move. An estimate, not measured, and never added to the radar's figures.
+              </span>
+            )}
+          </label>
+        )}
         {!incidents.length && (
-          <div className="px-3 py-2 text-[12.5px] text-muted">
+          <div className="px-5 py-2 text-body text-muted">
             None right now.{' '}
             <button className="text-ai underline" onClick={() => ui.go('radar')}>
               Trigger a disruption
@@ -119,12 +158,12 @@ export function Ops() {
         {incidents.map((i) => {
           const p = latestFor(i);
           return (
-            <div key={i.id} className="border-b border-line2 px-3 py-2.5">
+            <div key={i.id} className="border-b border-line2 px-5 py-2.5">
               <div className="flex items-start gap-2">
                 <i className={cx('mt-[5px] inline-block h-2 w-2 shrink-0 rounded-full', sevDot(i.severity))} />
                 <div className="min-w-0 flex-1">
-                  <div className="text-[13px] font-medium leading-snug">{i.title}</div>
-                  <div className="text-[12px] text-muted">
+                  <div className="text-body font-medium leading-snug">{i.title}</div>
+                  <div className="text-small text-muted">
                     {i.affected.length} of ours in its path · {i.newlyLate} would go late
                   </div>
                 </div>
@@ -134,7 +173,7 @@ export function Ops() {
                   {running?.incidentId === i.id ? 'In session…' : p ? 'Convene again' : 'Convene the room'}
                 </Btn>
                 {p && (
-                  <button className="text-[12px] text-ai underline" onClick={() => setSel(p.id)}>
+                  <button className="text-small text-ai underline" onClick={() => setSel(p.id)}>
                     Open {p.ref}
                   </button>
                 )}
@@ -142,50 +181,77 @@ export function Ops() {
             </div>
           );
         })}
-        {k.plans.length > 0 && <div className="px-3 pt-3 text-[11.5px] text-muted">Plans</div>}
+      {k.plans.length > 0 && <SectionHead title="Plans" />}
         {k.plans.slice(0, 12).map((p) => (
-          <button key={p.id} onClick={() => setSel(p.id)} className={cx('block w-full border-b border-line2 px-3 py-2 text-left', sel === p.id ? 'bg-sel' : 'hover:bg-hover')}>
-            <div className="flex items-center gap-2 text-[12.5px]">
+          <button key={p.id} onClick={() => setSel(p.id)} className={cx('block w-full border-b border-line2 px-5 py-2 text-left', sel === p.id ? 'bg-sel' : 'hover:bg-hover')}>
+            <div className="flex items-center gap-2 text-body">
               <span className="mono font-medium">{p.ref}</span>
-              <span className={cx('rounded-[3px] px-1.5 py-0.5 text-[10.5px] font-medium', p.decided?.rejected ? 'bg-raise text-muted' : p.decided ? 'bg-okbg text-ok' : 'bg-aibg text-ai')}>{p.decided ? (p.decided.rejected ? 'Rejected' : p.decided.auto ? (p.decided.approved.length ? 'Acted within limits' : 'Closed alone, nothing ordered') : 'Approved') : 'Awaiting you'}</span>
-              <span className="ml-auto text-[11.5px] text-muted">{rel(p.createdAt, Date.now())}</span>
+              <span className={cx('rounded-[3px] px-1.5 py-0.5 text-label font-medium', p.decided?.rejected ? 'bg-raise text-muted' : p.decided ? 'bg-okbg text-ok' : 'bg-aibg text-ai')}>{p.decided ? (p.decided.rejected ? 'Rejected' : p.decided.auto ? (p.decided.approved.length ? 'Acted within limits' : 'Closed alone, nothing ordered') : 'Approved') : 'Awaiting you'}</span>
+              <span className="ml-auto text-small text-muted">{rel(p.createdAt, Date.now())}</span>
             </div>
-            <div className="truncate text-[12px] text-muted">{p.incidentTitle}</div>
+            <div className="truncate text-small text-muted">{p.incidentTitle}</div>
           </button>
         ))}
-        <PlanAccuracyLine />
-        <Approvals />
-        <Autonomy limits={limits} />
-        <ActedAloneList />
-      </aside>
+      <PlanAccuracyLine />
+      <Approvals />
+    </>
+  );
+  const rules = (
+    <>
+      <Autonomy limits={limits} />
+      <ActedAloneList />
+    </>
+  );
 
-      {/* the room */}
-      <section className="scroll-y bg-bg">
-        {err && <div className="border-b border-line bg-redbg px-4 py-2 text-[12.5px] text-red">{err}</div>}
+  return (
+    <div className="flex h-full flex-col">
+      <PageHead title={headline} sub="Agents work an incident together. The twin prices every move; you decide." eyebrow="Ops room" />
+      {err && <div className="border-b border-line bg-redbg px-5 py-2 text-body text-red">{err}</div>}
+      {idle ? (
+        <div className="scroll-y min-h-0 flex-1 bg-bg lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)] lg:overflow-hidden">
+          <section className="lg:overflow-y-auto" aria-label="Incidents and plans">
+            {work}
+            <SectionHead title="Who is in the room" />
+            <div className="px-5 pb-5">
+              <Intro
+                className="text-muted"
+                more="The twin analyst simulates every move still open for the shipments in the incident’s path and prices it. The carrier desk and customs desk choose among those moves, finance checks them against the money at stake, client comms drafts the notices, and the tower lead closes with a plan."
+              >
+                Agents can only pick moves the twin has priced, and every number in a plan comes from the twin.
+              </Intro>
+              <div className="mt-3 grid gap-x-6 gap-y-2.5 text-body sm:grid-cols-2 2xl:grid-cols-3">
+                {(Object.keys(AGENT) as AgentId[]).map((a) => (
+                  <div key={a} className="flex items-center gap-2.5">
+                    <Chip a={a} />
+                    <span className="min-w-0 leading-tight">
+                      <span className="block font-medium">{AGENT[a].name}</span>
+                      <span className="text-small text-muted">{AGENT[a].role}</span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+          <aside className="border-line bg-panel max-lg:border-t lg:overflow-y-auto lg:border-l" aria-label="What may happen without you">
+            {rules}
+          </aside>
+        </div>
+      ) : (
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-px bg-line max-lg:overflow-y-auto lg:grid-cols-[230px_minmax(0,1fr)_minmax(0,340px)] xl:grid-cols-[minmax(0,300px)_minmax(0,1fr)_minmax(0,430px)]">
+          {/* incidents and past plans */}
+          <aside className="scroll-y bg-bg">
+            {work}
+            {rules}
+          </aside>
+
+          {/* the room */}
+          <section className="scroll-y bg-bg">
         {running ? (
           <Thread title={running.title} msgs={running.msgs} live onStop={() => ctl.current?.abort()} endRef={endRef} />
         ) : plan ? (
           <Thread title={plan.incidentTitle} msgs={plan.transcript} plan={plan} />
-        ) : (
-          <div className="flex h-full min-h-[320px] flex-col justify-center gap-3 px-8 py-10">
-            <div className="text-[17px] font-semibold">Pick an incident and convene the room</div>
-            <div className="max-w-[62ch] text-muted">
-              The twin analyst simulates every move still open for the shipments in the incident’s path and prices it. The carrier desk and customs desk choose among those moves, finance checks them against the money at stake, client comms drafts the notices, and the tower lead closes with a plan. Agents can only pick
-              moves the twin has priced, and every number in the plan comes from the twin.
-            </div>
-            <div className="flex flex-wrap gap-x-5 gap-y-2 text-[12.5px]">
-              {(Object.keys(AGENT) as AgentId[]).map((a) => (
-                <div key={a} className="flex items-center gap-2">
-                  <Chip a={a} />
-                  <span>
-                    <span className="font-medium">{AGENT[a].name}</span> <span className="text-muted">· {AGENT[a].role}</span>
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </section>
+            ) : null}
+          </section>
 
       {/* the plan */}
       <section className="scroll-y bg-bg">{plan && !running ? (
@@ -201,6 +267,8 @@ export function Ops() {
             canReconvene={incidents.some((i) => i.id === plan.incidentId)}
           />
         ) : <div className="p-4 text-[12.5px] text-muted">{running ? 'The plan appears here when the room closes.' : sel ? (k.status === 'ready' ? 'That plan is not in this workspace. Plans drafted by the scheduled worker are in Live.' : 'Loading the plan…') : 'No plan selected.'}</div>}</section>
+        </div>
+      )}
     </div>
   );
 }
@@ -375,7 +443,7 @@ function TradeOff({ plan }: { plan: PlanState }) {
             const a = byId.get(id);
             if (a) mods.set(a.sid, [...(mods.get(a.sid) ?? []), { kind: a.kind, legSeq: a.legSeq }]);
           }
-          const fc = runTwin(model, ships, now, null, incidents, 200, k.lateCost, mods);
+          const fc = runTwin(model, ships, now, null, incidents, 200, k.lateCost, mods, plan.weather?.effects);
           return { late: fc.expScen, exposure: fc.costScen, perShip: fc.ships.map((x) => ({ sid: x.sid, ref: x.ref, clientId: x.clientId, plannedEta: x.plannedEta, pBase: +x.base.pLate.toFixed(3), pPlan: +x.scen.pLate.toFixed(3), etaPlan: Math.round(x.plannedEta + x.scen.p50 * H_MS) })) };
         };
         const out = frontier(plan, run);
@@ -491,21 +559,21 @@ function Approvals() {
   const acc = useMemo(() => acceptance(decidedMoves(k.plans, k.events)), [k.plans, k.events]);
   if (!acc.length) return null;
   return (
-    <div className="border-t border-line px-3 py-3 text-[12px]" aria-label="What people approve">
+    <div className="border-t border-line px-5 py-4 text-small" aria-label="What people approve">
       <div className="font-semibold">What people approve</div>
-      <div className="mt-0.5 text-[11.5px] text-muted">Of the moves the room proposed, in plans a person decided. A kind people keep turning down is proposed only where it pays back {PAYBACK} times its cost.</div>
+      <div className="mt-0.5 text-small text-muted">Of the moves the room proposed, in plans a person decided. A kind people keep turning down is proposed only where it pays back {PAYBACK} times its cost.</div>
       <table className="tnum mt-1.5 w-full">
         <tbody>
           {acc.map((a) => (
             <tr key={a.kind} className="border-b border-line2 align-top">
               <td className="py-1">
                 {LEVER[a.kind].label}
-                {a.held && <div className="text-[11px] text-amber">held to a higher bar</div>}
-                {a.reasons.length > 0 && <div className="text-[11px] text-muted" title={a.reasons.join('\n')}>“{a.reasons[a.reasons.length - 1]}”</div>}
+                {a.held && <div className="text-label text-amber">held to a higher bar</div>}
+                {a.reasons.length > 0 && <div className="text-label text-muted" title={a.reasons.join('\n')}>“{a.reasons[a.reasons.length - 1]}”</div>}
               </td>
               <td className="text-right">
                 {a.approved} of {a.n}
-                <div className="text-[11px] text-muted">
+                <div className="text-label text-muted">
                   {Math.round(a.lo * 100)}% to {Math.round(a.hi * 100)}%
                 </div>
               </td>
@@ -583,6 +651,11 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
         ))}
       </div>
       <div className="text-[11.5px] text-muted">Forecast by the digital twin over 400 simulated futures, with and without the moves. {plan.options} possible moves were priced.</div>
+      {plan.weather && (
+        <div className="rounded border border-line bg-panel px-2.5 py-2 text-[12px]" title={OTHER_DEFINITIONS.weatherDelay.definition}>
+          <b>Weather assumed: {plan.weather.name}.</b> Every future above, with and without the moves, includes its delay. That delay is an estimate, not measured, and is not part of the radar's figures. {plan.weather.assumes.join(' ')}
+        </div>
+      )}
 
       {plan.selection && plan.actions.length > 0 && <Chosen sel={plan.selection} />}
       {!done && <DecisionCheck key={plan.id} actions={plan.actions} sandbox={k.workspace === 'sandbox'} />}
@@ -717,7 +790,7 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
 
 function Autonomy({ limits }: { limits: Limits }) {
   const k = useKernel();
-  const inp = 'h-7 w-[92px] rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]';
+  const inp = 'h-7 w-[92px] rounded-[4px] border border-line bg-raise px-1.5 text-body';
   const admin = k.can('OPS_LIMITS_SET');
   const [draft, setDraft] = useState<Limits | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -735,9 +808,9 @@ function Autonomy({ limits }: { limits: Limits }) {
     }
   };
   return (
-    <div id="autonomy" className="space-y-2 border-t border-line px-3 py-3" aria-label="Autonomy">
-      <div className="text-[13px] font-semibold">Autonomy</div>
-      <div className="text-[12px]" aria-label="Acting alone">
+    <div id="autonomy" className="space-y-2 border-t border-line px-5 py-4" aria-label="Autonomy">
+      <h2 className="text-section font-semibold">Autonomy</h2>
+      <div className="text-small" aria-label="Acting alone">
         {actsAlone(limits) ? (
           <span className="font-medium text-amber">
             Acting alone on: moves of earned kinds up to {inr(limits.perActionInr)} each, {inr(limits.perIncidentInr)} an incident.
@@ -747,36 +820,36 @@ function Autonomy({ limits }: { limits: Limits }) {
         )}
         {last && <span className="text-muted"> Set by {k.nameOf(last.by)} {rel(last.at, Date.now())}.</span>}
       </div>
-      <div className={cx('flex overflow-hidden rounded-[4px] border border-line', !admin && 'opacity-60')} role="group" aria-label="Autonomy level">
+      <div className={cx('flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line', !admin && 'opacity-60')} role="group" aria-label="Autonomy level">
         {LEVELS.map((l) => (
-          <button key={l.v} disabled={!admin} onClick={() => set({ ...cur, level: l.v })} className={cx('h-[26px] flex-1 px-1.5 text-[12px]', cur.level === l.v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
+          <button key={l.v} disabled={!admin} onClick={() => set({ ...cur, level: l.v })} className={cx('h-[26px] flex-1 px-1.5 text-small', cur.level === l.v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
             {l.label}
           </button>
         ))}
       </div>
-      <div className="text-[12px] text-muted">{LEVELS.find((l) => l.v === cur.level)?.what}</div>
-      <label className="flex items-center justify-between gap-2 text-[12px] text-muted">
+      <div className="text-small text-muted">{LEVELS.find((l) => l.v === cur.level)?.what}</div>
+      <label className="flex items-center justify-between gap-2 text-small text-muted">
         Budget per incident (₹)
         <input type="number" className={inp} min={0} step={5000} disabled={!admin} value={cur.perIncidentInr} onChange={(e) => set({ ...cur, perIncidentInr: Math.max(0, Number(e.target.value) || 0) })} />
       </label>
       {cur.level === 2 && (
-        <label className="flex items-center justify-between gap-2 text-[12px] text-muted">
+        <label className="flex items-center justify-between gap-2 text-small text-muted">
           May order alone up to (₹ per move)
           <input type="number" className={inp} min={0} step={1000} disabled={!admin} value={cur.perActionInr} onChange={(e) => set({ ...cur, perActionInr: Math.max(0, Number(e.target.value) || 0) })} aria-label="Limit for acting alone per move" />
         </label>
       )}
-      {cur.level === 2 && !(cur.perActionInr > 0) && <div className="text-[11.5px] text-muted">At ₹0 per move nothing is ordered alone.</div>}
+      {cur.level === 2 && !(cur.perActionInr > 0) && <div className="text-small text-muted">At ₹0 per move nothing is ordered alone.</div>}
       {draft && (
         <div className="flex items-center gap-2">
           <Btn onClick={save}>Save limits</Btn>
-          <button className="text-[12px] text-muted underline" onClick={() => setDraft(null)}>
+          <button className="text-small text-muted underline" onClick={() => setDraft(null)}>
             Cancel
           </button>
         </div>
       )}
-      {err && <div className="text-[12px] text-red">{err}</div>}
-      {!admin && <div className="text-[11.5px] text-muted">Only an admin changes the level and the limits. Each change is recorded with who made it.</div>}
-      <div className="text-[11.5px] text-muted">Client notices are only ever drafted, at any level: contacting a client always needs a person. Each session uses your Claude usage (about six calls).</div>
+      {err && <div className="text-small text-red">{err}</div>}
+      {!admin && <div className="text-small text-muted">Only an admin changes the level and the limits. Each change is recorded with who made it.</div>}
+      <div className="text-small text-muted">Client notices are only ever drafted, at any level: contacting a client always needs a person. Each session uses your Claude usage (about six calls).</div>
       <EarnedAutonomy />
     </div>
   );
@@ -788,8 +861,8 @@ function ActedAloneList() {
   const list = useMemo(() => actedAlone(k.events), [k.events]);
   const ref = (id: string) => k.plans.find((p) => p.id === id)?.ref ?? id;
   return (
-    <div id="acted-alone" className="border-t border-line px-3 py-3 text-[12px]" aria-label="Moves that acted alone">
-      <div className="text-[13px] font-semibold">Moves that acted alone</div>
+    <div id="acted-alone" className="border-t border-line px-5 py-4 text-small" aria-label="Moves that acted alone">
+      <div className="text-body font-semibold">Moves that acted alone</div>
       {!list.length ? (
         <div className="mt-0.5 text-muted">None. Every move so far was approved by a person.</div>
       ) : (
@@ -801,9 +874,9 @@ function ActedAloneList() {
                 <span>
                   {x.approved.length} {x.approved.length === 1 ? 'move' : 'moves'}{x.costInr != null ? `, ${inr(x.costInr)}` : ''}
                 </span>
-                <span className="ml-auto text-[11px] text-muted">{rel(x.at, Date.now())}</span>
+                <span className="ml-auto text-label text-muted">{rel(x.at, Date.now())}</span>
               </div>
-              <div className="text-[11px] text-muted">
+              <div className="text-label text-muted">
                 {x.limits ? (
                   <>
                     No person approved. Limit applied: {inr(x.limits.perActionInr)} a move, {inr(x.limits.perIncidentInr)} an incident{x.limitsSetBy ? `, set by ${k.nameOf(x.limitsSetBy)}` : ''}.
@@ -829,24 +902,30 @@ function EarnedAutonomy() {
   const admin = k.can('AUTONOMY_BARS_SET');
   const pc = (v: number) => `${Math.round(v * 100)}%`;
   return (
-    <div className="mt-2 border-t border-line pt-2 text-[12px]" aria-label="Earned autonomy">
+    <div className="mt-2 border-t border-line pt-2 text-small" aria-label="Earned autonomy">
       <div className="font-semibold">Earned autonomy</div>
-      <div className="mt-0.5 text-[11.5px] text-muted">
-        At “Act alone”, the room orders a kind of move by itself only once it has earned it: approved unchanged by people (bar {pc(bars.approve)}) and on time after the move in the reviews (bar {pc(bars.outcome)}), at the bottom of each range. A late outcome revokes it. The money limits above still apply, and nothing is ordered alone while the per-move limit is ₹0.
+      <Intro
+        className="mt-0.5 text-small text-muted"
+        more={`Earned means approved unchanged by people and on time after the move in the reviews, each clear of its bar at the bottom of its range. The money limits above still apply, and nothing is ordered alone while the per-move limit is ₹0.`}
+      >
+        At “Act alone”, the room orders a kind of move by itself only once it has earned it. A late outcome revokes it.
+      </Intro>
+      <div className="mt-1 text-small text-muted">
+        Approval bar {pc(bars.approve)}, outcome bar {pc(bars.outcome)}
       </div>
       <ul className="mt-1.5 space-y-1.5">
         {st.map((x) => (
           <li key={x.kind}>
             <div className="flex items-baseline gap-2">
               <span>{LEVER[x.kind].label}</span>
-              <span className={cx('ml-auto text-[11px] font-medium', x.earned ? 'text-ok' : x.outcomes?.lastBad ? 'text-red' : 'text-muted')}>{x.earned ? 'Earned' : x.outcomes?.lastBad && x.why.startsWith('Revoked') ? 'Revoked' : 'Not yet'}</span>
+              <span className={cx('ml-auto text-label font-medium', x.earned ? 'text-ok' : x.outcomes?.lastBad ? 'text-red' : 'text-muted')}>{x.earned ? 'Earned' : x.outcomes?.lastBad && x.why.startsWith('Revoked') ? 'Revoked' : 'Not yet'}</span>
             </div>
-            <div className="text-[11px] text-muted">{x.why}</div>
+            <div className="text-label text-muted">{x.why}</div>
           </li>
         ))}
       </ul>
       {edit ? (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11.5px]">
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-small">
           <label>
             Approval bar % <input className="h-6 w-[52px] rounded-[4px] border border-line bg-raise px-1" inputMode="numeric" value={edit.approve} onChange={(e) => setEdit({ ...edit, approve: e.target.value })} aria-label="Approval bar" />
           </label>
@@ -866,7 +945,7 @@ function EarnedAutonomy() {
           </Btn>
         </div>
       ) : (
-        <button className="mt-1.5 text-[11.5px] text-ai underline disabled:opacity-40" disabled={!admin} title={admin ? undefined : 'Only an admin sets the bars'} onClick={() => setEdit({ approve: String(Math.round(bars.approve * 100)), outcome: String(Math.round(bars.outcome * 100)) })}>
+        <button className="mt-1.5 text-small text-ai underline disabled:opacity-40" disabled={!admin} title={admin ? undefined : 'Only an admin sets the bars'} onClick={() => setEdit({ approve: String(Math.round(bars.approve * 100)), outcome: String(Math.round(bars.outcome * 100)) })}>
           Change the bars
         </button>
       )}
@@ -932,8 +1011,8 @@ function PlanAccuracyLine() {
   const a = useMemo(() => planAccuracy(k.reviews.values()), [k.reviews]);
   if (!a.plans) return null;
   return (
-    <div className="border-t border-line px-3 py-2 text-[12px]" data-testid="plan-accuracy">
-      <div className="text-[11.5px] text-muted">How plans have turned out</div>
+    <div className="border-t border-line px-5 py-3 text-small" data-testid="plan-accuracy">
+      <div className="text-small text-muted">How plans have turned out</div>
       {a.ratio == null ? (
         <div className="text-muted">{a.plans} reviewed, too few late deliveries expected to judge.</div>
       ) : (
@@ -944,4 +1023,11 @@ function PlanAccuracyLine() {
       )}
     </div>
   );
+}
+
+/** A warning as the ops room's assumed weather (#456): the twin scenario's effects, applied to both futures. */
+function weatherFor(v: ReturnType<typeof weatherView>[number] | null, ships: Iterable<import('@/kernel/types').ShipmentState>) {
+  const def = v ? weatherDef(v, ships) : null;
+  if (!v || !def) return undefined;
+  return { id: v.w.id, name: def.name, effects: def.effects({ start: v.w.from } as Parameters<typeof def.effects>[0]), assumes: def.assumes };
 }

@@ -26,6 +26,9 @@ import type { DockState } from './docks';
 import { sacFor, type InvoiceLineOut } from './billing';
 import { CHARGE_LABEL, conv, money, type ChargeCode, type InvoiceState, type RateCard } from './audit';
 import { missingFields, sheetDate, toRecords, type RowError, type SheetMapping } from './sheets';
+import { LOC } from './ref';
+import { resolveLocation } from './intake';
+import type { FamilyId } from './eventfamily';
 
 const H = 36e5;
 const D = 864e5;
@@ -92,6 +95,8 @@ export interface DieselPrice {
   /** Monday 00:00 India time */
   weekStart: number;
   inrPerL: number;
+  /** a place's own price (#407, the should-cost estimate); absent for the one weekly price the fuel clauses use */
+  place?: string;
 }
 export interface DieselEntry extends DieselPrice {
   by: string;
@@ -99,6 +104,12 @@ export interface DieselEntry extends DieselPrice {
   source: string;
 }
 export type SurchargeEvent = { type: 'DIESEL_PRICE_SET'; prices: DieselPrice[]; source: string };
+
+/** Security-pack family of each SurchargeEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const SURCHARGE_EVENT_FAMILY: Record<SurchargeEvent['type'], FamilyId> = {
+  DIESEL_PRICE_SET: 'audit',
+};
 
 /** The Monday 00:00 India time of the week holding `t`. */
 export function weekStart(t: number): number {
@@ -111,13 +122,23 @@ export const weekLabel = (ws: number) => new Date(ws + IST).toLocaleDateString('
 
 export const okDiesel = (p: DieselPrice) => fin(p.inrPerL, 1, 1000) && fin(p.weekStart, 0, 4e12) && weekStart(p.weekStart) === p.weekStart;
 
-/** The price in force per week: the latest entry for each week wins. */
+/** The price in force per week: the latest entry for each week wins. A place's own price (#407) is not this one. */
 export function projectDiesel(events: Iterable<{ type: string; actor: string; recordedAt: number }>): Map<number, DieselEntry> {
   const m = new Map<number, DieselEntry>();
   for (const e of events) {
     if (e.type !== 'DIESEL_PRICE_SET') continue;
     const x = e as typeof e & Partial<SurchargeEvent>;
-    for (const p of x.prices ?? []) if (okDiesel(p)) m.set(p.weekStart, { weekStart: p.weekStart, inrPerL: p.inrPerL, by: e.actor, at: e.recordedAt, source: String(x.source ?? 'hand').slice(0, 120) });
+    for (const p of x.prices ?? []) if (okDiesel(p) && !p.place) m.set(p.weekStart, { weekStart: p.weekStart, inrPerL: p.inrPerL, by: e.actor, at: e.recordedAt, source: String(x.source ?? 'hand').slice(0, 120) });
+  }
+  return m;
+}
+/** Prices for one place and week (#407), keyed `place|weekStart`; the should-cost estimate prefers one at the trip's start. */
+export function projectPlaceDiesel(events: Iterable<{ type: string; actor: string; recordedAt: number }>): Map<string, DieselEntry & { place: string }> {
+  const m = new Map<string, DieselEntry & { place: string }>();
+  for (const e of events) {
+    if (e.type !== 'DIESEL_PRICE_SET') continue;
+    const x = e as typeof e & Partial<SurchargeEvent>;
+    for (const p of x.prices ?? []) if (okDiesel(p) && typeof p.place === 'string' && p.place) m.set(`${p.place}|${p.weekStart}`, { weekStart: p.weekStart, inrPerL: p.inrPerL, place: p.place, by: e.actor, at: e.recordedAt, source: String(x.source ?? 'hand').slice(0, 120) });
   }
   return m;
 }
@@ -233,7 +254,7 @@ export function readDiesel(rows: string[][], m: SheetMapping): { prices: DieselP
   const { records } = toRecords(rows);
   const miss = missingFields(m, 'diesel');
   if (miss.length) return { prices: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length };
-  const out = new Map<number, DieselPrice>();
+  const out = new Map<number | string, DieselPrice>();
   const errors: RowError[] = [];
   for (const { row, r } of records) {
     const g = (k: string) => (m[k] ? (r[m[k]] ?? '') : '');
@@ -247,13 +268,21 @@ export function readDiesel(rows: string[][], m: SheetMapping): { prices: DieselP
       continue;
     }
     const ws = weekStart(t);
-    if (out.has(ws)) {
-      errors.push({ row, msg: `a second price for the week of ${weekLabel(ws)}` });
+    // an optional place (#407): that place's own price for the should-cost estimate, not the fuel clauses' price
+    const placeText = g('place').trim();
+    const place = placeText ? resolveLocation(placeText) : undefined;
+    if (placeText && !place) {
+      errors.push({ row, msg: `unknown place "${placeText}"` });
       continue;
     }
-    out.set(ws, { weekStart: ws, inrPerL: v });
+    const key = place ? `${place}|${ws}` : ws;
+    if (out.has(key)) {
+      errors.push({ row, msg: `a second price for the week of ${weekLabel(ws)}${place ? ` at ${LOC[place]?.name ?? place}` : ''}` });
+      continue;
+    }
+    out.set(key, place ? { weekStart: ws, inrPerL: v, place } : { weekStart: ws, inrPerL: v });
   }
-  return { prices: [...out.values()].sort((a, b) => a.weekStart - b.weekStart), errors, rows: records.length };
+  return { prices: [...out.values()].sort((a, b) => a.weekStart - b.weekStart || (a.place ?? '').localeCompare(b.place ?? '')), errors, rows: records.length };
 }
 
 /** Sample weekly prices for the sandbox (the screen gates the button on canSimulate). */

@@ -5,7 +5,7 @@ import { ETA_MISS, VERDICT_TEXT, type Cell } from '@/kernel/metrics';
 import { SEED } from '@/kernel/evolve';
 import { learnedEventId, LEADS_H, MIN_MODE_N, projectLearned, replay, runCheck, type LeadResult } from '@/kernel/learneta';
 import type { KernelEvent } from '@/kernel/types';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro } from './bits';
 
 const miss = (c: Cell) => (c.value == null ? '—' : ETA_MISS.format(c.value));
 const range = (c: Cell) => (c.lo == null || c.hi == null ? 'too few to say' : `${ETA_MISS.format(c.lo)} to ${ETA_MISS.format(c.hi)}`);
@@ -48,10 +48,9 @@ export function LearnedEta() {
   return (
     <section className="border-b border-line bg-bg p-5" aria-label="Learned arrival-time model">
       <h3 className="text-[13px] font-semibold">A learned arrival-time model</h3>
-      <p className="mt-0.5 max-w-[900px] text-[12px] text-muted">
-        Trained on this page from the event log: a ridge regression on the facts known about each shipment at the time (its delays so far, carrier estimates, lane and carrier history, what the network saw on the steps ahead), learning a correction to the built-in prediction. It predicts only for a mode with {MIN_MODE_N} or more delivered shipments to learn from; elsewhere the built-in prediction stands, and the share it predicts for is its coverage. The newest deliveries are set aside before training and looked at once, so the result is not one the model has seen. It replaces the built-in prediction only if the change in typical miss 3 days ahead is a real improvement, and 1 day ahead is not a real decline.
-        {k.workspace === 'sandbox' ? ' Practice data.' : ''}
-      </p>
+      <Intro className="mt-0.5 max-w-[900px] text-[12px] text-muted" more={<>Trained on this page from the event log: a ridge regression on the facts known about each shipment at the time (its delays so far, carrier estimates, lane and carrier history, what the network saw on the steps ahead), learning a correction to the built-in prediction. It predicts only for a mode with {MIN_MODE_N} or more delivered shipments to learn from; elsewhere the built-in prediction stands, and the share it predicts for is its coverage. The newest deliveries are set aside before training and looked at once, so the result is not one the model has seen. It replaces the built-in prediction only if the change in typical miss 3 days ahead is a real improvement, and 1 day ahead is not a real decline.</>}>
+        A correction to the built-in arrival time, learned from the event log and used only where it is measurably better. {k.workspace === 'sandbox' ? ' Practice data.' : ''}
+      </Intro>
       {last ? (
         <>
           <table className="mt-2 w-full max-w-[860px] text-[12.5px]" aria-label="Learned model against the built-in prediction">

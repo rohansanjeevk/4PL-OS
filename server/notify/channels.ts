@@ -3,6 +3,7 @@
 // message carries no costs (rule 11) and no approve link: it names the plan and links to the ops room, where a
 // signed-in contributor or admin decides (rule 4). Every post is logged in `notifications` with no person.
 import type { Plan } from '../../src/kernel/ops';
+import { radarMessage, radarRef, type RadarWarning } from './notify';
 
 export type ChannelKind = 'slack' | 'teams';
 export interface Channel {
@@ -12,14 +13,15 @@ export interface Channel {
 export interface ChannelStore {
   channels(teamId: string): Promise<Channel[]>;
   /** the new log row's id, or null when this plan was already posted to this channel */
-  insertPost(row: { team_id: string; kind: 'plan'; ref: string; channel: ChannelKind; subject: string; body: string; status: 'waiting' }): Promise<string | null>;
+  insertPost(row: { team_id: string; kind: 'plan' | 'radar'; ref: string; channel: ChannelKind; subject: string; body: string; status: 'waiting' }): Promise<string | null>;
   updatePost(id: string, patch: { status: 'sent' | 'failed'; sent_at?: string; detail?: string }): Promise<void>;
 }
 /** POST a JSON body; resolves with the HTTP status */
 export type Poster = (url: string, body: unknown) => Promise<number>;
 
 export const fetchPoster: Poster = async (url, body) => {
-  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
+  // redirects are not followed: a webhook that answers with one could point the request at an inside address (#487)
+  const r = await fetch(url, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
   await r.body?.cancel();
   return r.status;
 };
@@ -62,13 +64,12 @@ export function payload(kind: ChannelKind, msg: { subject: string; text: string 
   };
 }
 
-/** Post a drafted plan to each of the team's channels, once. Returns how many posts went out. */
-export async function postPlan(store: ChannelStore, post: Poster, teamId: string, plan: Plan, appUrl: string): Promise<number> {
+/** Post one message to each of the team's channels, once per kind and ref. Returns how many posts went out. */
+async function postEach(store: ChannelStore, post: Poster, teamId: string, kind: 'plan' | 'radar', ref: string, msg: { subject: string; text: string }): Promise<number> {
   let n = 0;
-  const msg = channelMessage(plan, appUrl);
   for (const c of await store.channels(teamId)) {
-    // logged first: a repeat for the same plan and channel stops here
-    const id = await store.insertPost({ team_id: teamId, kind: 'plan', ref: plan.id, channel: c.kind, subject: msg.subject, body: msg.text, status: 'waiting' });
+    // logged first: a repeat for the same alert and channel stops here
+    const id = await store.insertPost({ team_id: teamId, kind, ref, channel: c.kind, subject: msg.subject, body: msg.text, status: 'waiting' });
     if (!id) continue;
     if (!validChannelUrl(c.kind, c.url)) {
       await store.updatePost(id, { status: 'failed', detail: 'not a webhook address for this kind of channel' });
@@ -86,4 +87,16 @@ export async function postPlan(store: ChannelStore, post: Poster, teamId: string
     }
   }
   return n;
+}
+
+/** Post a drafted plan to each of the team's channels, once. */
+export const postPlan = (store: ChannelStore, post: Poster, teamId: string, plan: Plan, appUrl: string) =>
+  postEach(store, post, teamId, 'plan', plan.id, channelMessage(plan, appUrl));
+
+/** Post the warnings one run raised to each channel, once: the same digest the people get, which carries no
+ *  money and no link that decides anything. */
+export async function postRadar(store: ChannelStore, post: Poster, teamId: string, warnings: RadarWarning[], appUrl: string): Promise<number> {
+  if (!warnings.length) return 0;
+  const msg = radarMessage(warnings);
+  return postEach(store, post, teamId, 'radar', radarRef(warnings), { subject: msg.subject, text: `${msg.text}\n\nSee the radar: ${appUrl.replace(/\/+$/, '')}/` });
 }

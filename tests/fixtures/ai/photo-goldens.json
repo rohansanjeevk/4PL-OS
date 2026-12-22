@@ -1,0 +1,5 @@
+{
+  "description": "Synthetic stand-in reply only; no claim is made about image contents.",
+  "good": {"damaged":true,"confidence":0.8,"reason":"Packaging appears crushed."},
+  "bad": {"damaged":"yes","confidence":0.8,"reason":"Packaging appears crushed."}
+}

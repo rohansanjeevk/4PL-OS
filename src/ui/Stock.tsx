@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { clientWord } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, LOC, LOCATIONS, SAMPLE_SKUS } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
@@ -8,8 +9,9 @@ import type { ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
 import { Def } from './Explore';
 import { OpenClaim } from './Claims';
-import { Btn, cx } from './bits';
+import { Btn, Chevron, cx } from './bits';
 import { day } from './format';
+import { TRANSIT_DAYS, lateInboundLines, projectInbound } from '@/kernel/inbound';
 
 const place = (id: string) => LOC[id]?.name ?? id;
 export const gapText = (h: number) => (Math.abs(h) >= 48 ? `${(Math.abs(h) / 24).toFixed(1)} days` : `${Math.round(Math.abs(h))} h`);
@@ -45,6 +47,7 @@ export function StockPanel() {
   };
   const short = risk.lines.filter((l) => l.state === 'short');
   const units = short.reduce((a, l) => a + l.qty, 0);
+  const inbound = useMemo(() => lateInboundLines(projectInbound(k.events), k.now), [k.events, k.now]);
   const twinReady = own.length >= 20 || (k.radarSource === 'network' && !!k.panel?.ships.length);
   return (
     <section className="border-b border-line bg-bg" aria-label="Stock at risk">
@@ -81,11 +84,18 @@ export function StockPanel() {
       )}
       {risk.unconfirmed.length > 0 && <Unconfirmed lines={risk.unconfirmed} onShip={(id) => ui.select(id)} />}
       {k.workspace === 'sandbox' && risk.open > 0 && <p className="px-5 pb-1.5 text-[12px] text-amber">Sandbox: these order lines and need-by dates are simulated.</p>}
+      {inbound.length > 0 && (
+        <p className="px-5 pb-1.5 text-[12px]" data-testid="stock-inbound-late">
+          <span className="font-medium text-amber">Not yet shipped by suppliers:</span> {inbound.length} purchase order line{inbound.length === 1 ? '' : 's'} will miss {inbound.length === 1 ? 'its' : 'their'} due date
+          {' '}({inbound.slice(0, 3).map((x) => `${x.po.ref} line ${x.line.line}, ${x.line.sku} at ${place(x.line.site)}, ${x.gapD} d`).join('; ')}{inbound.length > 3 ? '; and more' : ''}).{' '}
+          <span className="text-muted">From what suppliers said, with {TRANSIT_DAYS} days in transit assumed; see Network, Supplier risk.</span>
+        </p>
+      )}
       {risk.sites.length > 0 && (
         <table className="w-full border-collapse text-[12.5px]">
           <thead>
             <tr className="text-[11.5px] text-muted">
-              <th className="border-y border-line px-5 py-1.5 text-left font-medium">Client and site</th>
+              <th className="border-y border-line px-5 py-1.5 text-left font-medium">{clientWord(k.teamKind, { capital: true })} and site</th>
               <th className="border-y border-line px-3 py-1.5 text-right font-medium">Short</th>
               <th className="border-y border-line px-3 py-1.5 text-right font-medium">At risk</th>
               <th className="border-y border-line px-3 py-1.5 text-right font-medium">Units</th>
@@ -112,7 +122,7 @@ function Unconfirmed({ lines, onShip }: { lines: LineView[]; onShip: (id: string
   return (
     <div className="px-5 pb-1.5 text-[12px] text-muted">
       <button className="hover:text-ink hover:underline" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-        {open ? '▾' : '▸'} {lines.length} line{lines.length === 1 ? '' : 's'} on {ships} shipment{ships === 1 ? '' : 's'} more than {UNCONFIRMED_D} days past planned delivery with no word from the carrier: delivery not confirmed, so not counted as short.
+        <Chevron open={open} className="align-[-1px]" /> {lines.length} line{lines.length === 1 ? '' : 's'} on {ships} shipment{ships === 1 ? '' : 's'} more than {UNCONFIRMED_D} days past planned delivery with no word from the carrier: delivery not confirmed, so not counted as short.
       </button>
       {open && (
         <div className="mt-1.5 rounded-[5px] border border-line bg-panel px-3 py-2 text-ink">
@@ -129,7 +139,7 @@ function SiteRow({ s, open, onToggle, onShip }: { s: SiteRisk; open: boolean; on
     <>
       <tr className={cx('cursor-pointer hover:bg-hover', open && 'bg-sel')} onClick={onToggle} aria-expanded={open}>
         <td className={cx(cell, 'pl-5')}>
-          <span className="mr-1.5 text-[11px] text-muted">{open ? '▾' : '▸'}</span>
+          <Chevron open={open} className="mr-1.5 align-[-1px]" />
           <span className="font-medium">{CLIENT[s.clientId]?.short ?? s.clientId}</span> <span className="text-muted">· {place(s.site)}</span>
         </td>
         <td className={cx(cell, 'tnum text-right', s.short > 0 && 'font-medium text-red')}>{s.short || ''}</td>

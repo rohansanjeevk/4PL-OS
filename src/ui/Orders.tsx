@@ -1,15 +1,25 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { shown } from '@/kernel/teamkind';
+import { useProductMaster } from './usePacks';
 import { useKernel } from '@/kernel/kernel';
+import { practiceShipperPlanning } from '@/kernel/practiceshipper';
 import { useUi } from './Shell';
 import { QuotesView } from './Quotes';
 import { InventoryView } from './Inventory';
 import { LaneCostView } from './LaneCost';
+import { LandedCompareView } from './LandedCompare';
 import { ReturnsView } from './Returns';
+import { BrandReturnsView } from './BrandReturns';
 import { InstructionsView } from './Instructions';
 import { AllocationsView } from './Allocations';
 import { LoadingView } from './Loading';
+import { SharedLoadsView } from './SharedLoads';
 import { TripsView } from './Trips';
-import { Btn, cx, Empty, ModeIcon, useDialog } from './bits';
+import { Marketplace } from './Marketplace';
+// Re-planning (#696) loads when its tab is opened
+const ReplanView = lazy(async () => ({ default: (await import('./Replan')).ReplanView }));
+import { Btn, Chevron, cx, Empty, Intro, ModeIcon, PageHead, useDialog } from './bits';
+import { TabNav, usePathTabs } from './paths';
 import { CLIENTS, CLIENT, LOC, LOCATIONS, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
 import { CARBON_PRICE_DEFAULT, fmtKg } from '@/kernel/carbon';
 import { activeWeights, buildEquipment, fmtMoney, loadCost, ORDER_CSV_HEADERS, rankLeg, sampleOrders, TENDER_WINDOW_H, type LoadState, type Order, type OrderState, type Ranked, type TenderState, type Weights } from '@/kernel/orders';
@@ -25,7 +35,10 @@ import { hash } from '@/kernel/ids';
 import { REFERENCE_FILL, WINDOW_D, findConsolidations, type Candidate } from '@/kernel/consolidate';
 import { combineFit } from '@/kernel/loading';
 
-type Tab = 'orders' | 'loads' | 'trips' | 'carriers' | 'quotes' | 'space' | 'loading' | 'stock' | 'lanecost' | 'returns' | 'instructions';
+// Parcels (#698) load when the tab is opened
+const ParcelsView = lazy(async () => ({ default: (await import('./Parcels')).ParcelsView }));
+
+type Tab = 'orders' | 'loads' | 'shared' | 'trips' | 'replan' | 'parcels' | 'carriers' | 'quotes' | 'market' | 'space' | 'loading' | 'stock' | 'lanecost' | 'landed' | 'returns' | 'brandreturns' | 'instructions';
 const inr = (v: number) => fmtMoney(Math.round(v), 'INR');
 
 export function Orders() {
@@ -37,27 +50,32 @@ export function Orders() {
   const tabs: [Tab, string][] = [
     ['orders', `Orders${openOrders ? ` (${openOrders} open)` : ''}`],
     ['loads', `Loads & tenders${active ? ` (${active})` : ''}`],
+    ['shared', 'Shared loads'],
     ['trips', 'Trips'],
+    ['replan', 'Re-planning'],
+    ['parcels', 'Parcels'],
     ['carriers', 'Carrier scorecards'],
     ['quotes', 'Quotes'],
+    ['market', 'Marketplace'],
     ['space', 'Forecast & space'],
     ['loading', 'Loading'],
     ['stock', 'Stock by site'],
     ['lanecost', 'Stock and transport cost'],
+    ['landed', 'Compare landed cost'],
     ['returns', 'Returns'],
+    ['brandreturns', 'Brand returns'],
     ['instructions', 'Handling instructions'],
-  ];
+  ].filter(([t]) => shown(k.teamKind, 'orders', t)) as [Tab, string][];
+  // a tab this kind of team does not have (#494) falls back to the first one
+  useEffect(() => {
+    if (!shown(k.teamKind, 'orders', tab)) setTab('orders');
+  }, [k.teamKind, tab]);
+  // the path in view keeps its tabs in front and the rest behind "More" (#729)
+  const split = usePathTabs('orders', tabs.map(([t]) => t), tab, setTab);
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex flex-wrap items-center gap-1 border-b border-line bg-panel px-3 py-2">
-        {tabs.map(([t, l]) => (
-          <button key={t} onClick={() => setTab(t)} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', tab === t ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-            {l}
-          </button>
-        ))}
-        <span className="ml-auto hidden text-[12px] text-muted md:block">Rates are sample figures; FX at sample rates (USD ₹84.5, EUR ₹91.2) until finance enters real ones (Audit, Exchange rates).</span>
-      </div>
-      <div className="min-h-0 flex-1">
+    <div className="flex h-full flex-col xl:flex-row">
+      <TabNav app="orders" name="Orders views" front={split.front} more={split.more} open={tab} label={(t) => tabs.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} note="Rates are sample figures; FX at sample rates (USD ₹84.5, EUR ₹91.2) until finance enters real ones (Audit, Exchange rates)." />
+      <div className="scroll-y min-h-0 min-w-0 flex-1">
         {tab === 'orders' && (
           <OrderList
             onPlanned={(id) => {
@@ -67,14 +85,28 @@ export function Orders() {
           />
         )}
         {tab === 'loads' && <Loads open={openLoad} setOpen={setOpenLoad} />}
+        {tab === 'shared' && <SharedLoadsView />}
         {tab === 'trips' && <TripsView />}
+        {tab === 'replan' && (
+          <Suspense fallback={<p className="px-4 py-3 text-muted">Loading…</p>}>
+            <ReplanView />
+          </Suspense>
+        )}
+        {tab === 'parcels' && (
+          <Suspense fallback={<div className="p-6 text-muted">Loading…</div>}>
+            <ParcelsView />
+          </Suspense>
+        )}
         {tab === 'carriers' && <Carriers />}
         {tab === 'quotes' && <QuotesView />}
+        {tab === 'market' && <Marketplace />}
         {tab === 'space' && <AllocationsView />}
         {tab === 'loading' && <LoadingView />}
         {tab === 'stock' && <InventoryView />}
         {tab === 'lanecost' && <LaneCostView />}
+        {tab === 'landed' && <LandedCompareView />}
         {tab === 'returns' && <ReturnsView />}
+        {tab === 'brandreturns' && <BrandReturnsView />}
         {tab === 'instructions' && <InstructionsView />}
       </div>
     </div>
@@ -94,6 +126,7 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
   const [importing, setImporting] = useState(false);
   const [busy, setBusy] = useState(false);
   const list = useMemo(() => [...k.orders.values()].filter((o) => (show === 'open' ? o.status === 'Open' : true)).sort((a, b) => a.readyAt - b.readyAt), [k.orders, show]);
+  const waiting = [...k.orders.values()].filter((o) => o.status === 'Open').length;
   const chosen = [...sel].map((id) => k.orders.get(id)!).filter((o) => o && o.status === 'Open');
   const sameLane = chosen.length > 0 && chosen.every((o) => o.origin === chosen[0].origin && o.destination === chosen[0].destination && o.clientId === chosen[0].clientId);
 
@@ -103,7 +136,7 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
         <p className="mb-3">Orders are client demand: a PO with goods ready at an origin and needed at a destination by a date. You plan them into loads, tender each leg to carriers, and booking turns the load into a tracked shipment.</p>
         {!allLanes().length && <NoLanesNote className="mb-3" />}
         <div className="flex flex-wrap gap-2">
-          <Btn kind="solid" disabled={!k.canWrite || busy || !k.canSimulate} title={k.canSimulate ? undefined : 'Sample data is for the sandbox only'} onClick={async () => { setBusy(true); try { await k.createOrders(sampleOrders(12, Date.now(), Math.floor(Math.random() * 1e9)), 'sim'); } finally { setBusy(false); } }}>
+          <Btn kind="solid" disabled={!k.canWrite || busy || !k.canSimulate} title={k.canSimulate ? undefined : 'Sample data is for the sandbox only'} onClick={async () => { setBusy(true); try { await k.createOrders(sampleOrders(12, Date.now(), Math.floor(Math.random() * 1e9), practiceShipperPlanning({ canSimulate: k.canSimulate, kind: k.teamKind })), 'sim'); } finally { setBusy(false); } }}>
             Generate 12 sample orders
           </Btn>
           <Btn kind="line" disabled={!k.canWrite} onClick={() => setCreating(true)}>New order</Btn>
@@ -114,21 +147,23 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
 
   return (
     <div className="flex h-full flex-col">
-      {!allLanes().length && <NoLanesNote className="border-b border-line px-3 py-2" />}
-      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
-        <div className="flex overflow-hidden rounded-[4px] border border-line">
+      {!allLanes().length && <NoLanesNote className="border-b border-line px-5 py-2" />}
+      <PageHead title={waiting ? `${waiting} order${waiting === 1 ? '' : 's'} waiting for a load` : 'No order is waiting for a load'} sub="Tick orders for the same client and lane, then plan them as one load.">
+        <Btn kind="line" disabled={!k.canWrite} onClick={() => setCreating(true)}>New order</Btn>
+        <Btn kind="line" disabled={!k.canWrite} onClick={() => setImporting(true)}>Import CSV</Btn>
+        <ExportXlsx spec={() => orderSheet(list, k.workspace === 'sandbox')} />
+        <Btn disabled={!k.canWrite || busy || !k.canSimulate} title={k.canSimulate ? undefined : 'Sample data is for the sandbox only'} onClick={async () => { setBusy(true); try { await k.createOrders(sampleOrders(10, Date.now(), Math.floor(Math.random() * 1e9), practiceShipperPlanning({ canSimulate: k.canSimulate, kind: k.teamKind })), 'sim'); } finally { setBusy(false); } }}>
+          + 10 sample orders
+        </Btn>
+      </PageHead>
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-2">
+        <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line">
           {(['open', 'all'] as const).map((v) => (
             <button key={v} onClick={() => setShow(v)} className={cx('h-[26px] px-2.5 text-[12px]', show === v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
               {v === 'open' ? 'Open' : 'All'}
             </button>
           ))}
         </div>
-        <Btn kind="line" disabled={!k.canWrite} onClick={() => setCreating(true)}>New order</Btn>
-        <Btn kind="line" disabled={!k.canWrite} onClick={() => setImporting(true)}>Import CSV</Btn>
-        <ExportXlsx spec={() => orderSheet(list, k.workspace === 'sandbox')} />
-        <Btn disabled={!k.canWrite || busy || !k.canSimulate} title={k.canSimulate ? undefined : 'Sample data is for the sandbox only'} onClick={async () => { setBusy(true); try { await k.createOrders(sampleOrders(10, Date.now(), Math.floor(Math.random() * 1e9)), 'sim'); } finally { setBusy(false); } }}>
-          + 10 sample orders
-        </Btn>
         <div className="ml-auto flex items-center gap-2">
           {chosen.length > 0 && (
             <span className={cx('text-[12px]', sameLane ? 'text-muted' : 'text-amber')}>
@@ -146,7 +181,7 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
           <thead>
             <tr className="text-left text-[11.5px] text-muted">
               {['', 'PO', 'Client', 'Lane', 'Ready', 'Required by', 'Weight', 'Volume', 'Status', 'Delivery vs required'].map((h, i) => (
-                <th key={i} className={cx('sticky top-0 z-10 border-b border-line bg-panel px-2 py-1.5 font-medium', i === 0 && 'w-8 pl-3', (h === 'Weight' || h === 'Volume') && 'text-right')}>
+                <th key={i} className={cx('sticky top-0 z-10 border-b border-line bg-panel px-2 py-1.5 font-medium', i === 0 && 'w-8 pl-5', (h === 'Weight' || h === 'Volume') && 'text-right')}>
                   {h}
                 </th>
               ))}
@@ -158,7 +193,7 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
               const slack = o.promisedAt ? o.requiredAt - o.promisedAt : null;
               return (
                 <tr key={o.id} className={cx('h-7 border-b border-line2', sel.has(o.id) ? 'bg-sel' : 'hover:bg-hover')}>
-                  <td className="px-2 pl-3">
+                  <td className="px-2 pl-5">
                     <input
                       type="checkbox"
                       disabled={o.status !== 'Open'}
@@ -184,13 +219,15 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
                   </td>
                   <td className="tnum whitespace-nowrap px-2 text-muted">{abs(o.readyAt)}</td>
                   <td className="tnum whitespace-nowrap px-2">{day(o.requiredAt)}</td>
-                  <td className="tnum px-2 text-right">{o.weightKg.toLocaleString('en-IN')} kg</td>
-                  <td className="tnum px-2 text-right">{o.volumeCbm} cbm</td>
+                  <td className="tnum whitespace-nowrap px-2 text-right">{o.weightKg.toLocaleString('en-IN')} kg</td>
+                  <td className="tnum whitespace-nowrap px-2 text-right">{o.volumeCbm} cbm</td>
                   <td className={cx('whitespace-nowrap px-2', ST_TONE[o.status])}>
                     {o.shipmentId ? (
                       <button className="underline decoration-dotted" onClick={() => ui.select(o.shipmentId!)}>
                         {o.status}
                       </button>
+                    ) : o.poolId ? (
+                      `${o.status}, shared load`
                     ) : (
                       o.status
                     )}
@@ -201,7 +238,7 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
             })}
           </tbody>
         </table>
-        {!list.length && <div className="px-4 py-8 text-muted">No open orders. Switch to All to see planned and booked ones.</div>}
+        {!list.length && <div className="px-5 py-8 text-muted">No open orders. Switch to All to see planned and booked ones.</div>}
       </div>
       {planning && (
         <PlanDialog
@@ -231,15 +268,15 @@ function Consolidations({ onPlan }: { onPlan: (orders: OrderState[]) => void }) 
   const co2 = groups.reduce((a, g) => a + g.co2SavedKg, 0);
   return (
     <section className="border-b border-line bg-panel" aria-label="Could travel together">
-      <button className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-2 text-left hover:bg-hover" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-        <span className="text-[12px] text-muted">{open ? '▾' : '▸'}</span>
-        <span className="text-[13px] font-semibold">Could travel together</span>
+      <button className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-1 px-5 py-2.5 text-left hover:bg-hover" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        <Chevron open={open} className="self-center" />
+        <span className="text-section font-semibold">Could travel together</span>
         <span className="text-[12.5px] text-muted">
           {groups.length} group{groups.length === 1 ? '' : 's'} of open orders, about {inr(total)} cheaper{co2 > 0 ? ` and ${fmtKg(co2)} CO2e less` : ''} than moving each on its own, at the best-ranked quotes. Nothing is merged until you plan it.
         </span>
       </button>
       {open && (
-        <div className="space-y-2 px-3 pb-3">
+        <div className="space-y-2 px-5 pb-4">
           {groups.slice(0, 6).map((g) => (
             <Group key={g.key} g={g} onPlan={() => onPlan(g.members.map((m) => m.order))} />
           ))}
@@ -256,7 +293,8 @@ function Consolidations({ onPlan }: { onPlan: (orders: OrderState[]) => void }) 
 function Group({ g, onPlan }: { g: Candidate; onPlan: () => void }) {
   const k = useKernel();
   // how the group sits in the box (#128): whether it fits the units the saving was priced on
-  const fit = useMemo(() => (g.together.mode === 'air' ? null : combineFit(g)), [g]);
+  const master = useProductMaster();
+  const fit = useMemo(() => (g.together.mode === 'air' ? null : combineFit(g, master)), [g, master]);
   const fill = (v: number) => (
     <div className="flex items-center gap-1.5">
       <div className="h-2 w-16 overflow-hidden rounded-[2px] bg-line2">
@@ -274,7 +312,7 @@ function Group({ g, onPlan }: { g: Candidate; onPlan: () => void }) {
         <span className="text-muted">
           {LOC[g.origin]?.name} → {LOC[g.destination]?.name} · {g.members.length} orders · {Math.round(g.weightKg).toLocaleString('en-IN')} kg · {g.volumeCbm.toFixed(1)} cbm
         </span>
-        <span className="ml-auto flex items-center gap-3">
+        <span className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="tnum font-semibold text-ok">saves {inr(g.savingInr)}</span>
           {g.co2SavedKg > 0 && <span className="tnum text-[12.5px] text-muted">{fmtKg(g.co2SavedKg)} CO2e</span>}
           <Btn kind="solid" disabled={!k.canWrite} onClick={onPlan}>
@@ -542,7 +580,7 @@ function ImportOrders({ onClose }: { onClose: () => void }) {
   }, [text, k.orders]);
 
   const sample = () => {
-    const os = sampleOrders(5, Date.now(), Math.floor(Math.random() * 1e9));
+    const os = sampleOrders(5, Date.now(), Math.floor(Math.random() * 1e9), practiceShipperPlanning({ canSimulate: k.canSimulate, kind: k.teamKind }));
     const iso = (t: number, tz: string) => {
       const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(t).map((x) => [x.type, x.value]));
       return `${p.day}-${p.month}-${p.year} ${p.hour}:${p.minute}`;
@@ -591,15 +629,18 @@ const LOAD_TONE: Record<string, string> = { Planning: 'text-ai', Tendering: 'tex
 function Loads({ open, setOpen }: { open: string | null; setOpen: (id: string | null) => void }) {
   const k = useKernel();
   const [show, setShow] = useState<'active' | 'all'>('active');
+  const moving = [...k.loads.values()].filter((l) => l.status !== 'Booked' && l.status !== 'Cancelled').length;
   const list = [...k.loads.values()].filter((l) => (show === 'active' ? l.status !== 'Booked' && l.status !== 'Cancelled' : true)).sort((a, b) => b.createdAt - a.createdAt);
   useEffect(() => {
     if ((!open || !k.loads.has(open)) && list.length) setOpen(list[0].id);
   }, [open, list, k.loads, setOpen]);
   const sel = open ? k.loads.get(open) : undefined;
   return (
-    <div className="grid h-full min-h-0 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
+    <div className="flex h-full min-h-0 flex-col max-lg:h-auto">
+      <PageHead title={moving ? `${moving} load${moving === 1 ? '' : 's'} to tender and book` : 'No load to tender or book'} sub="Offer each leg to carriers, then book the load to make it a tracked shipment." />
+    <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
       <div className="flex min-h-0 flex-col border-r border-line">
-        <div className="flex gap-1 border-b border-line px-3 py-1.5">
+        <div className="flex gap-1 border-b border-line px-5 py-1.5">
           {(['active', 'all'] as const).map((v) => (
             <button key={v} onClick={() => setShow(v)} className={cx('h-6 rounded-[3px] px-2 text-[12px]', show === v ? 'bg-sel font-medium' : 'text-muted hover:bg-hover')}>
               {v === 'active' ? 'Being planned' : 'All loads'}
@@ -609,7 +650,7 @@ function Loads({ open, setOpen }: { open: string | null; setOpen: (id: string | 
         <ul className="scroll-y min-h-0 flex-1">
           {list.map((l) => (
             <li key={l.id}>
-              <button onClick={() => setOpen(l.id)} className={cx('w-full border-b border-line2 px-3 py-2 text-left', open === l.id ? 'bg-sel' : 'hover:bg-hover')}>
+              <button onClick={() => setOpen(l.id)} className={cx('w-full border-b border-line2 px-5 py-2 text-left', open === l.id ? 'bg-sel' : 'hover:bg-hover')}>
                 <div className="flex items-center gap-2">
                   <span className="mono font-medium">{l.ref}</span>
                   <span className={cx('text-[12px]', LOAD_TONE[l.status])}>{l.status}</span>
@@ -628,10 +669,11 @@ function Loads({ open, setOpen }: { open: string | null; setOpen: (id: string | 
               </button>
             </li>
           ))}
-          {!list.length && <li className="px-3 py-6 text-muted">No loads being planned. Select open orders and plan a load.</li>}
+          {!list.length && <li className="px-5 py-6 text-muted">No loads being planned. Select open orders and plan a load.</li>}
         </ul>
       </div>
       <div className="min-h-0">{sel ? <LoadPanel key={sel.id} load={sel} /> : <Empty title="No load selected" />}</div>
+    </div>
     </div>
   );
 }
@@ -1025,9 +1067,15 @@ function Carriers() {
   const rows = PARTIES.map((p) => ({ p, s: k.cards.get(p.id)! })).sort((a, b) => a.p.kind.localeCompare(b.p.kind) || b.s.onTimePct - a.s.onTimePct);
   return (
     <div className="scroll-y h-full">
-      <div className="max-w-[1000px] p-5">
-        <h2 className="text-[15px] font-semibold">Carrier scorecards</h2>
-        <p className="mt-0.5 max-w-[70ch] text-muted">Computed live from the event log: a leg counts as on time if its final milestone lands within the mode’s grace (ocean 24h, air 6h, road 4h). Acceptance counts tender answers, with expiries as declines. Scores start from a neutral prior (82% on time, 80% acceptance) and move as evidence builds, so one bad week doesn’t sink a carrier. These figures feed the tender ranking.</p>
+      <PageHead
+        title="Carrier scorecards"
+        sub={
+          <Intro className="" more="A leg is on time if its final milestone lands within the mode’s grace: ocean 24 hours, air 6, road 4. A tender that expires counts as declined. Scores start from an assumed 82% on time and 80% acceptance and move as evidence builds, so one bad week doesn’t sink a carrier.">
+            How each carrier has performed, from the event log. These figures feed the tender ranking.
+          </Intro>
+        }
+      />
+      <div className="max-w-[1040px] px-5 pb-6 pt-1">
         <table className="mt-3 w-full text-[12.5px]">
           <thead>
             <tr className="text-left text-[11.5px] text-muted">

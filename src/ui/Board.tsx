@@ -6,7 +6,7 @@ import type { ModuleDef } from '@/kernel/evolve';
 import { getSample } from '@/kernel/ai';
 import { moved, questionView, type Board as BoardT, type Pin } from '@/kernel/boards';
 import { ViewRender } from './Evolution';
-import { Btn, cx, Empty, Waiting } from './bits';
+import { Btn, cx, Empty, PageHead, Waiting } from './bits';
 
 /** Personal board: ask for a chart in plain words, pin it, arrange it, share it read-only. */
 export function BoardView() {
@@ -27,28 +27,24 @@ export function BoardView() {
   };
   return (
     <div className="scroll-y h-full">
-      <div className="space-y-2 border-b border-line bg-panel p-4">
-        <div className="flex flex-wrap items-baseline gap-2">
-          <h2 className="text-[14px] font-semibold">{own ? 'My board' : `${k.nameOf(board.owner)}'s board (read-only)`}</h2>
-          <span className="text-[12px] text-muted">Charts you pin re-run on current data every time this board opens.{k.workspace === 'sandbox' ? ' Practice data.' : ''}</span>
-          <span className="ml-auto flex items-center gap-2">
-            {shared.length > 0 && (
-              <select className="h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]" value={viewing} onChange={(e) => setViewing(e.target.value)} aria-label="Board">
-                <option value={k.me}>My board</option>
-                {shared.map((b) => (
-                  <option key={b.owner} value={b.owner}>
-                    {k.nameOf(b.owner)}&apos;s board
-                  </option>
-                ))}
-              </select>
-            )}
-            {own && k.canWrite && (
-              <label className="flex items-center gap-1.5 text-[12.5px]">
-                <input type="checkbox" checked={mine.shared} onChange={(e) => k.boardShare(e.target.checked)} /> Share with the team, read-only
-              </label>
-            )}
-          </span>
-        </div>
+      <PageHead title={own ? 'My board' : `${k.nameOf(board.owner)}'s board (read-only)`} sub={`Charts you pin re-run on current data every time this board opens.${k.workspace === 'sandbox' ? ' Practice data.' : ''}`}>
+        {shared.length > 0 && (
+          <select className="h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]" value={viewing} onChange={(e) => setViewing(e.target.value)} aria-label="Board">
+            <option value={k.me}>My board</option>
+            {shared.map((b) => (
+              <option key={b.owner} value={b.owner}>
+                {k.nameOf(b.owner)}&apos;s board
+              </option>
+            ))}
+          </select>
+        )}
+        {own && k.canWrite && (
+          <label className="flex items-center gap-1.5 text-[12.5px]">
+            <input type="checkbox" checked={mine.shared} onChange={(e) => k.boardShare(e.target.checked)} /> Share with the team, read-only
+          </label>
+        )}
+      </PageHead>
+      <div className="space-y-2 border-b border-line px-5 py-4 empty:hidden">
         {own && (
           <>
             <form
@@ -58,7 +54,7 @@ export function BoardView() {
                 if (q.trim()) byRules();
               }}
             >
-              <input className="h-8 min-w-0 flex-1 rounded-[4px] border border-line bg-raise px-2.5 text-[16px] sm:text-[13px]" placeholder="e.g. late ocean shipments by carrier, or Kestrel deliveries by week" value={q} onChange={(e) => setQ(e.target.value)} maxLength={400} aria-label="Ask for a chart" />
+              <input className="h-8 min-w-0 flex-1 basis-full rounded-[4px] sm:basis-0 border border-line bg-raise px-2.5 text-[16px] sm:text-[13px]" placeholder="e.g. late ocean shipments by carrier, or Kestrel deliveries by week" value={q} onChange={(e) => setQ(e.target.value)} maxLength={400} aria-label="Ask for a chart" />
               <Btn kind="line" type="submit" disabled={!q.trim() || !!busy}>
                 Build from the question
               </Btn>

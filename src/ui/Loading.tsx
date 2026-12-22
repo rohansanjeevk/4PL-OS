@@ -5,6 +5,8 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, LOC, PARTY } from '@/kernel/ref';
 import { BOX_LABEL, chooseBox, type BoxChoice } from '@/kernel/boxchoice';
+import { BoxMarketLine } from './MarketBeside';
+import type { CardState } from '@/kernel/audit';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { findConsolidations, type Candidate } from '@/kernel/consolidate';
 import { combineFit, fillOf, planPacking, type FitCheck, type PackingPlan, type Spread, type UnitPlan } from '@/kernel/loading';
@@ -12,7 +14,8 @@ import type { LoadState, OrderState } from '@/kernel/orders';
 import { laneModes, planSecuring, TRANSPORT_LABEL, type SecuringPlan } from '@/kernel/securing';
 import { Def } from './Explore';
 import { Load3DPanel } from './Load3D';
-import { cx, Empty } from './bits';
+import { useProductMaster } from './usePacks';
+import { cx, Empty, PageHead } from './bits';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -40,19 +43,20 @@ export function LoadingView() {
     );
 
   return (
-    <div className="flex h-full min-h-0 flex-col md:flex-row">
+    <div className="flex h-full min-h-0 flex-col">
+      <PageHead title="How the goods fit" sub={<div className="text-small text-amber">{banner}</div>} />
+    <div className="flex min-h-0 flex-1 flex-col md:flex-row">
       <aside className="scroll-y shrink-0 border-b border-line bg-panel md:w-[300px] md:border-b-0 md:border-r" aria-label="Loads to pack">
-        {groups.length > 0 && <h3 className="px-3 pb-1 pt-3 text-[11.5px] font-medium text-muted">Could travel together</h3>}
+        {groups.length > 0 && <h3 className="px-5 pb-1 pt-3 text-[11.5px] font-medium text-muted">Could travel together</h3>}
         {groups.map((g) => (
           <PickRow key={g.key} active={chosen?.kind === 'group' && chosen.key === g.key} onClick={() => setPick({ kind: 'group', key: g.key })} title={`${CLIENT[g.clientId]?.short ?? g.clientId} · ${g.members.length} orders`} sub={`${LOC[g.origin]?.name} → ${LOC[g.destination]?.name} · ${g.together.label}`} />
         ))}
-        {loads.length > 0 && <h3 className="px-3 pb-1 pt-3 text-[11.5px] font-medium text-muted">Loads being planned</h3>}
+        {loads.length > 0 && <h3 className="px-5 pb-1 pt-3 text-[11.5px] font-medium text-muted">Loads being planned</h3>}
         {loads.map((l) => (
           <PickRow key={l.id} active={chosen?.kind === 'load' && chosen.id === l.id} onClick={() => setPick({ kind: 'load', id: l.id })} title={`${l.ref} · ${l.status}`} sub={`${CLIENT[l.clientId]?.short ?? l.clientId} · ${l.equipment.label}`} />
         ))}
       </aside>
-      <div className="scroll-y min-h-0 flex-1 p-3">
-        <p className="mb-3 max-w-[120ch] rounded-[4px] border border-line bg-amberbg px-2.5 py-1.5 text-[12px]">{banner}</p>
+      <div className="scroll-y min-h-0 flex-1 px-5 py-4">
         {chosen?.kind === 'group' && (() => {
           const g = groups.find((x) => x.key === chosen.key);
           return g ? <GroupPlan g={g} /> : null;
@@ -63,12 +67,13 @@ export function LoadingView() {
         })()}
       </div>
     </div>
+    </div>
   );
 }
 
 function PickRow({ active, onClick, title, sub }: { active: boolean; onClick: () => void; title: string; sub: string }) {
   return (
-    <button onClick={onClick} aria-pressed={active} className={cx('block w-full border-b border-line2 px-3 py-2 text-left', active ? 'bg-sel' : 'hover:bg-hover')}>
+    <button onClick={onClick} aria-pressed={active} className={cx('block w-full border-b border-line2 px-5 py-2 text-left', active ? 'bg-sel' : 'hover:bg-hover')}>
       <div className="text-[12.5px] font-medium">{title}</div>
       <div className="text-[12px] text-muted">{sub}</div>
     </button>
@@ -76,12 +81,13 @@ function PickRow({ active, onClick, title, sub }: { active: boolean; onClick: ()
 }
 
 function GroupPlan({ g }: { g: Candidate }) {
-  const fit = useMemo(() => combineFit(g), [g]);
+  const master = useProductMaster();
+  const fit = useMemo(() => combineFit(g, master), [g, master]);
   const orders = useMemo(() => g.members.map((m) => m.order), [g]);
   const p = fit.together;
   return (
     <section aria-label="Packing plan" data-testid="loading-plan">
-      <h2 className="text-[14px] font-semibold">
+      <h2 className="text-section font-semibold">
         {CLIENT[g.clientId]?.short ?? g.clientId}: {g.members.length} orders together, {LOC[g.origin]?.name} → {LOC[g.destination]?.name}
       </h2>
       <p className="mt-0.5 text-[12.5px] text-muted">
@@ -97,11 +103,12 @@ function GroupPlan({ g }: { g: Candidate }) {
 }
 
 function LoadPlanView({ l, orders }: { l: LoadState; orders: OrderState[] }) {
-  const p = useMemo(() => planPacking(orders, l.equipment), [orders, l.equipment]);
+  const master = useProductMaster();
+  const p = useMemo(() => planPacking(orders, l.equipment, 40, master), [orders, l.equipment, master]);
   const stopOrder = useMemo(() => l.trip?.stops.map((s) => s.destination), [l.trip]);
   return (
     <section aria-label="Packing plan" data-testid="loading-plan">
-      <h2 className="text-[14px] font-semibold">
+      <h2 className="text-section font-semibold">
         {l.ref}: {l.equipment.label}
       </h2>
       <p className="mt-0.5 text-[12.5px] text-muted">
@@ -120,11 +127,14 @@ function LoadPlanView({ l, orders }: { l: LoadState; orders: OrderState[] }) {
   );
 }
 
+const boxCards = (cards: Iterable<CardState>, from: string, to: string, now: number) => [...cards].filter((c) => c.mode === 'ocean' && c.from === from && c.to === to && c.validFrom <= now && now <= c.validTo);
+
 // Container choice (#180): each option's cost from the contract rate cards, the cheapest that fits, and for a
 // load still being planned, a button that sets its equipment. A person chooses; nothing is set from here otherwise.
 function BoxChoicePanel({ orders, laneId, load }: { orders: OrderState[]; laneId: string; load?: LoadState }) {
   const k = useKernel();
-  const c: BoxChoice = useMemo(() => chooseBox(orders, laneId, k.rateCards.values(), Date.now()), [orders, laneId, k.rateCards]);
+  const master = useProductMaster();
+  const c: BoxChoice = useMemo(() => chooseBox(orders, laneId, k.rateCards.values(), Date.now(), master), [orders, laneId, k.rateCards, master]);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState('');
   if (!c.leg) return null;
@@ -201,6 +211,7 @@ function BoxChoicePanel({ orders, laneId, load }: { orders: OrderState[]; laneId
           </tbody>
         </table>
       </div>
+      <BoxMarketLine from={c.leg.from} to={c.leg.to} cards={boxCards(k.rateCards.values(), c.leg.from, c.leg.to, k.now)} />
       <p className="mt-1.5 text-[12px] text-muted">
         {c.note} Costs are contract rates in rupees; the box counts come from the packing plan, an estimate. LCL is charged by the revenue tonne and has no box to plan.{' '}
         {load ? (canSet ? 'Choosing an option sets the load’s equipment before it is tendered.' : load.status === 'Planning' && !k.canWrite ? 'Viewers cannot change a load.' : 'Tenders are out, so the equipment stays as priced.') : 'Nothing is planned from here: plan the group under Orders, then choose its container here.'}
@@ -243,6 +254,7 @@ function SecuringPanel({ p, modes, load }: { p: PackingPlan; modes: LoadState['l
               <div className="mb-1 font-medium">
                 {u.type} {u.index} <span className="tnum font-normal text-muted">· {u.tonnes.toFixed(2)} t · friction {u.mu}</span>
               </div>
+              <div className="max-lg:overflow-x-auto">
               <table className="mb-1.5 border-collapse text-[12px]" aria-label={`Forces on ${u.type} ${u.index}`}>
                 <thead>
                   <tr className="text-[11.5px] text-muted">
@@ -269,6 +281,7 @@ function SecuringPanel({ p, modes, load }: { p: PackingPlan; modes: LoadState['l
                   ))}
                 </tbody>
               </table>
+              </div>
               <ul className="space-y-1" aria-label={`Securing lines for ${u.type} ${u.index}`}>
                 {u.lines.map((x) => {
                   const tick = load?.securing?.[x.key];
@@ -391,6 +404,28 @@ function PlanBody({ p }: { p: PackingPlan }) {
           </li>
         ))}
       </ul>
+      {p.assumed.length > 0 && (
+        <table className="text-[12px]" aria-label="Items packed on a guess" data-testid="assumed-items">
+          <thead className="text-left text-[11.5px] text-muted">
+            <tr>
+              <th className="pr-3 font-normal">Item packed on a guess</th>
+              <th className="pr-3 font-normal">Rests on</th>
+              <th className="font-normal">Package taken</th>
+            </tr>
+          </thead>
+          <tbody>
+            {p.assumed.map((a) => (
+              <tr key={a.sku} className="text-amber">
+                <td className="mono pr-3">{a.sku}</td>
+                <td className="pr-3">{a.basis === 'category' ? `the guess for ${a.category ?? 'its type of goods'}` : 'the standard pallet'}</td>
+                <td className="tnum">
+                  {a.pack.kind}, {a.pack.l} × {a.pack.w} × {a.pack.h} m, {a.pack.maxStack} high
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       {p.units.map((u) => (
         <UnitCard key={u.index} u={u} orderIds={orderIds} def={<Def name={bd.name} text={bd.definition} />} />
       ))}

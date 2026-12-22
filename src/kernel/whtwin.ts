@@ -7,8 +7,14 @@
 //               lines from rack), pack (an order into outbound staging) and load (outbound pallets onto a
 //               truck at a dock). A step works only while people are rostered on it
 //   pace        handling time per unit at each step, plus walking for put away and picking. Typical figures
-//               are used until a site's own are entered, and the screen says so. Each unit's time varies
-//               by up to a fifth either way
+//               are used until a site's own are entered or adopted from its scans (#465), and the screen says
+//               so. Each unit's time varies by up to a fifth either way
+//   scans       one WH_SCAN per unit done at a step, by the person who did it (the event's actor) at the scan
+//               time. A site's measured pace at a step is the median time between one person's consecutive
+//               scans on that step, with its 10% to 90% range; gaps over PACE_GAP_MIN are breaks and are
+//               ignored, and under PACE_MIN_CASES gaps there is no measured pace and the pace in use stays.
+//               Measured beside typical, never added to it (rules 9 and 10); an admin adopts it into the
+//               setup, and only then does the twin use it
 //   limits      a truck being unloaded or loaded holds a dock; staging holds pallets received and not yet put
 //               away and packed orders not yet loaded, and when full it stops unloading and packing
 //   a day       inbound trucks and outbound orders with their cut-offs: a sample day sized from the site's
@@ -20,6 +26,7 @@
 //               in the nearest fifth of locations), and a change in volume
 import type { KernelEvent } from './types';
 import type { Position } from './inventory';
+import type { FamilyId } from './eventfamily';
 
 const H = 60; // minutes in an hour
 export const RUNS = 30;
@@ -57,13 +64,27 @@ export interface WhSetup {
   site: string;
   layout: WhLayout;
   pace: WhPace;
-  /** the site's own pace figures were entered; otherwise the typical ones are used */
+  /** the site's own pace figures were entered or adopted from its scans; otherwise the typical ones are used */
   paceOwn: boolean;
   shifts: WhShift[];
 }
-export type WhEvent = { type: 'WH_SETUP_SET'; setup: WhSetup; sample?: boolean };
+export type WhEvent =
+  | { type: 'WH_SETUP_SET'; setup: WhSetup; sample?: boolean }
+  /** one unit done at a step at a site, scanned by the event's actor at `at` (epoch ms); one scan, one unit */
+  | { type: 'WH_SCAN'; site: string; step: Step; at: number; sample?: boolean };
+
+/** Security-pack family of each WhEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const WH_EVENT_FAMILY: Record<WhEvent['type'], FamilyId> = {
+  WH_SETUP_SET: 'warehouse',
+  WH_SCAN: 'warehouse',
+};
 
 export const TYPICAL_PACE: WhPace = { receive: 3, putaway: 2, pick: 0.6, pack: 2.5, load: 2.5, driveMpm: 120, walkMpm: 60, linesPerTrip: 8 };
+/** A gap between one person's scans longer than this many minutes is a break, not handling time, and is ignored. */
+export const PACE_GAP_MIN = 30;
+/** Gaps needed at a step before its measured pace may be adopted; below this the pace in use stays. */
+export const PACE_MIN_CASES = 20;
 
 const num = (v: unknown, lo: number, hi: number) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
 export function okSetup(s: WhSetup): boolean {
@@ -382,6 +403,75 @@ export const band = (xs: number[]): Band => {
   const at = (p: number) => s[Math.min(s.length - 1, Math.max(0, Math.round(p * (s.length - 1))))];
   return { mid: at(0.5), lo: at(0.1), hi: at(0.9) };
 };
+// ---------- a site's measured pace from its scans (#465) ----------
+export interface StepPace {
+  step: Step;
+  scans: number; // units scanned at the site on this step
+  people: number; // people who scanned them
+  cases: number; // gaps between one person's consecutive scans that count (over PACE_GAP_MIN ignored)
+  /** minutes per unit: the median gap, with its 10% to 90% range; absent with no gaps */
+  median?: number;
+  lo?: number;
+  hi?: number;
+  /** enough gaps to adopt; below this the pace in use stays and the screen says so */
+  enough: boolean;
+}
+/**
+ * Each step's measured pace at a site, from WH_SCAN events: the time between consecutive scans by the same
+ * person on the same step, gaps over PACE_GAP_MIN ignored as breaks. Sample scans and the simulator's own
+ * writes never count: a measured figure rests on real scans only. One scan is assumed to stand for one unit
+ * of the step (a pallet, a line or an order), so a gap is that unit's handling time, walking included where
+ * the step walks; the twin still adds its own walking for put away and picking, as it does for entered pace.
+ */
+export function sitePace(events: readonly KernelEvent[], site: string): Record<Step, StepPace> {
+  const times = new Map<string, number[]>(); // step|person -> scan times
+  const scans: Record<Step, number> = { receive: 0, putaway: 0, pick: 0, pack: 0, load: 0 };
+  const people: Record<Step, Set<string>> = { receive: new Set(), putaway: new Set(), pick: new Set(), pack: new Set(), load: new Set() };
+  for (const e of events) {
+    if (e.type !== 'WH_SCAN' || e.site !== site || e.sample || !STEPS.includes(e.step) || !Number.isFinite(e.at)) continue;
+    if (!e.actor || e.actor === 'sim' || e.actor === 'system') continue;
+    scans[e.step]++;
+    people[e.step].add(e.actor);
+    const k = `${e.step}|${e.actor}`;
+    const list = times.get(k) ?? [];
+    list.push(e.at);
+    times.set(k, list);
+  }
+  const gaps: Record<Step, number[]> = { receive: [], putaway: [], pick: [], pack: [], load: [] };
+  for (const [k, list] of times) {
+    const step = k.slice(0, k.indexOf('|')) as Step;
+    list.sort((a, b) => a - b);
+    for (let i = 1; i < list.length; i++) {
+      const gapMin = (list[i] - list[i - 1]) / 60000;
+      if (gapMin > 0 && gapMin <= PACE_GAP_MIN) gaps[step].push(gapMin);
+    }
+  }
+  return Object.fromEntries(
+    STEPS.map((step) => {
+      const g = gaps[step];
+      const b = g.length ? band(g) : undefined;
+      return [step, { step, scans: scans[step], people: people[step].size, cases: g.length, median: b?.mid, lo: b?.lo, hi: b?.hi, enough: g.length >= PACE_MIN_CASES }];
+    }),
+  ) as Record<Step, StepPace>;
+}
+/**
+ * The setup with each step's measured median adopted where there are enough gaps, for an admin to save as a
+ * WH_SETUP_SET (the typed-in pace path; a separate admin-only adoption event needs a database migration).
+ * Steps below the minimum, or with a median outside the pace a setup may hold, keep the pace in use.
+ */
+export function adoptMeasuredPace(setup: WhSetup, pace: Record<Step, StepPace>): { setup: WhSetup; adopted: Step[]; kept: Step[] } {
+  const next = { ...setup.pace };
+  const adopted: Step[] = [];
+  const kept: Step[] = [];
+  for (const step of STEPS) {
+    const m = pace[step]?.enough ? pace[step].median : undefined;
+    if (m != null && m >= 0.05 && m <= 120) {
+      next[step] = Math.round(m * 1000) / 1000;
+      adopted.push(step);
+    } else kept.push(step);
+  }
+  return { setup: { ...setup, pace: next, paceOwn: setup.paceOwn || adopted.length > 0 }, adopted, kept };
+}
 export interface TwinResult {
   runs: number;
   orders: number;

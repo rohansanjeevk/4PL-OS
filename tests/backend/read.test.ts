@@ -36,6 +36,8 @@ describe.skipIf(!(URL && ANON && SERVICE))('reading a live workspace on the serv
     admin = createClient(URL!, SERVICE!, { auth: { persistSession: false } });
     const ana = await user('ana');
     await user('out');
+    // only an admin of a team, or someone the owner lists in team_founders, starts a team
+    await admin.from('team_founders').upsert({ user_id: (await ana.auth.getSession()).data.session!.user.id });
     const t = await ana.rpc('create_team', { team_name: `Read ${tag}` });
     if (t.error) throw t.error;
     team = t.data as string;
@@ -54,10 +56,12 @@ describe.skipIf(!(URL && ANON && SERVICE))('reading a live workspace on the serv
     for (const id of made) await admin.auth.admin.deleteUser(id);
   });
 
-  test('a member reads every document, page by page', async () => {
+  test('a member reads every live document, page by page, and not the sandbox', async () => {
     const docs = await loadTeamDocs({ url: URL!, publishableKey: ANON! }, tokens.ana, team, 2);
-    // five shipment documents, plus the event of ana joining the team she made (#377)
-    expect(docs.length).toBe(6);
+    // four live shipment documents, plus the event of ana joining the team she made (#377); the sandbox shipment is
+    // not downloaded (liveOnly)
+    expect(docs.length).toBe(5);
+    expect(docs.some((d) => d.id === `ev_${tag}_4`)).toBe(false);
     expect(docs.filter((d) => d.id.startsWith('live_evt_team_')).length).toBe(1);
     const ids = withLiveTeam(docs, now, (t) => [...t.shipments.keys()].sort());
     expect(ids).toEqual(plans.slice(0, 4).map((p) => p.id).sort());

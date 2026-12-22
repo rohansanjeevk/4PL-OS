@@ -15,6 +15,7 @@
 import type { KernelEvent, ShipmentState } from './types';
 import { CLIENT, LOC } from './ref';
 import { wilson } from './metrics';
+import type { FamilyId } from './eventfamily';
 
 const H = 36e5;
 const D = 864e5;
@@ -50,6 +51,14 @@ export type InstructionEvent =
   | { type: 'INSTRUCTION_SET'; instruction: Instruction; sample?: boolean }
   | { type: 'INSTRUCTION_REMOVED'; instructionId: string; sample?: boolean }
   | { type: 'INSTRUCTION_DONE'; sid: string; instructionId: string; legSeq: number; done: boolean; at?: number; sample?: boolean };
+
+/** Security-pack family of each InstructionEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const INSTRUCTION_EVENT_FAMILY: Record<InstructionEvent['type'], FamilyId> = {
+  INSTRUCTION_SET: 'orders',
+  INSTRUCTION_REMOVED: 'orders',
+  INSTRUCTION_DONE: 'orders',
+};
 
 export interface InstructionsState {
   /** in force now, newest first */

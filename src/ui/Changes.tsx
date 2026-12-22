@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { revenueOfFor } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import type { Filter } from '@/kernel/analytics';
 import type { ShipmentState } from '@/kernel/types';
@@ -6,7 +7,7 @@ import { MEASURE, OTHER_DEFINITIONS, VERDICT_TEXT, buildRows } from '@/kernel/me
 import { BASE_D, WEEK_D, headline, scan, type Finding } from '@/kernel/changes';
 import { POOR, dataQuality, trust } from '@/kernel/dataquality';
 import { PARTY } from '@/kernel/ref';
-import { Btn, cx, Empty } from './bits';
+import { Btn, cx, Empty, Intro, PageHead } from './bits';
 import { Def } from './Explore';
 import { useUi } from './Shell';
 
@@ -23,7 +24,7 @@ export function ChangesView({ f, ships, onExplain }: { f: Filter; ships: Map<str
   const ui = useUi();
   const [open, setOpen] = useState<string | null>(null);
   const now = k.now;
-  const revenueOf = useMemo(() => (s: ShipmentState) => k.billRow(s).revenueInr, [k.billRow]);
+  const revenueOf = useMemo(() => revenueOfFor<ShipmentState>(k.teamKind, k.billRow), [k.teamKind, k.billRow]);
   const rows = useMemo(() => buildRows({ ...f, from: now - (WEEK_D + BASE_D) * D, to: now }, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf), [f, now, ships, k.exceptions, k.contractFor, k.orders, k.loads, revenueOf]);
   const found = useMemo(() => scan(rows, now, { internal: true }), [rows, now]);
   const h = headline(found);
@@ -74,18 +75,24 @@ export function ChangesView({ f, ships, onExplain }: { f: Filter; ships: Map<str
     );
   };
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="What changed">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-[14px] font-semibold">
-          What changed this week
-          <Def name={OTHER_DEFINITIONS.whatChanged.name} text={OTHER_DEFINITIONS.whatChanged.definition} />
-        </h2>
-        {sim && <span className="text-[12px] text-amber">Practice data: the shipments are simulated.</span>}
-      </div>
-      <p className="mt-1 max-w-[980px] text-muted">
-        Every measure that can be tested, for the whole book and every client, lane, carrier, port and carrier on a lane: the last 7 days against the 28 before. Only changes too large to be chance are shown, after allowing for how many slices were tested. {f.client || f.mode ? 'The client and mode filters above apply; the date range does not.' : 'The date range above does not apply.'}
-      </p>
-      <div className="tnum mt-2 flex flex-wrap gap-x-6 gap-y-1" data-testid="changes-summary">
+    <div className="scroll-y h-full text-body" aria-label="What changed">
+      <PageHead
+        title={
+          <>
+            {h.worse.length + h.better.length ? `${h.worse.length} decline${h.worse.length === 1 ? '' : 's'} and ${h.better.length} improvement${h.better.length === 1 ? '' : 's'} this week` : found.length ? `${found.length} change${found.length === 1 ? '' : 's'} this week` : 'Nothing changed beyond chance this week'} <Def name={OTHER_DEFINITIONS.whatChanged.name} text={OTHER_DEFINITIONS.whatChanged.definition} />
+          </>
+        }
+        sub={
+          <>
+            <Intro className="" more="Every measure that can be tested is checked, for the whole book and every client, lane, carrier, port and carrier on a lane, after allowing for how many slices were tested.">
+              The last 7 days against the 28 before. Only changes too large to be chance are shown. {f.client || f.mode ? 'The client and mode filters above apply; the date range does not.' : 'The date range above does not apply.'}
+            </Intro>
+            {sim && <div className="text-small text-amber">Practice data: the shipments are simulated.</div>}
+          </>
+        }
+      />
+      <div className="px-5 py-4">
+      <div className="tnum flex flex-wrap gap-x-6 gap-y-1" data-testid="changes-summary">
         <span className={cx(h.worse.length > 0 && 'text-red')}>
           <b>{h.worse.length}</b> decline{h.worse.length === 1 ? '' : 's'}
         </span>
@@ -103,14 +110,15 @@ export function ChangesView({ f, ships, onExplain }: { f: Filter; ships: Map<str
         </div>
       ) : (
         <>
-          {h.worse.length > 0 && <h3 className="mt-4 text-[13px] font-semibold">Declines</h3>}
+          {h.worse.length > 0 && <h2 className="mt-4 text-section font-semibold">Declines</h2>}
           <ul className="mt-1 max-w-[980px] space-y-2">{h.worse.map(card)}</ul>
-          {h.better.length + h.other.length > 0 && <h3 className="mt-4 text-[13px] font-semibold">Improvements and other changes</h3>}
+          {h.better.length + h.other.length > 0 && <h2 className="mt-4 text-section font-semibold">Improvements and other changes</h2>}
           <ul className="mt-1 max-w-[980px] space-y-2">{[...h.better, ...h.other].map(card)}</ul>
-          {h.explained.length > 0 && <h3 className="mt-4 text-[13px] font-semibold">Explained by a narrower change</h3>}
+          {h.explained.length > 0 && <h2 className="mt-4 text-section font-semibold">Explained by a narrower change</h2>}
           <ul className="mt-1 max-w-[980px] space-y-2">{h.explained.map(card)}</ul>
         </>
       )}
+      </div>
     </div>
   );
 }

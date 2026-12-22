@@ -118,6 +118,8 @@ describe.skipIf(!run)('Claude proxy against Supabase and a stub Claude API', () 
     const ana = await user('ana');
     await user('ben');
     await user('out');
+    // only an admin of a team, or someone the owner lists in team_founders, starts a team
+    await admin.from('team_founders').upsert({ user_id: (await ana.sb.auth.getSession()).data.session!.user.id });
     const t = await ana.sb.rpc('create_team', { team_name: `AI ${tag}` });
     if (t.error) throw t.error;
     teams.push(t.data as string);
@@ -190,7 +192,7 @@ describe.skipIf(!run)('Claude proxy against Supabase and a stub Claude API', () 
     expect(h).toMatchObject({ enabled: true });
     expect(h.callsLastHour).toBeGreaterThanOrEqual(3);
     expect(typeof h.errorsLastHour).toBe('number');
-    expect(Object.keys(h).sort()).toEqual(['callsLastHour', 'enabled', 'errorsLastHour', 'images', 'model']);
+    expect(Object.keys(h).sort()).toEqual(['callsLastHour', 'enabled', 'errorsLastHour', 'images', 'model', 'models']);
   });
 
   test('the daily budget is enforced before Claude is called', async () => {
@@ -214,6 +216,22 @@ describe.skipIf(!run)('Claude proxy against Supabase and a stub Claude API', () 
       expect(await proxy('ana', teams[0])).toBeNull();
     } finally {
       env.ANTHROPIC_API_KEY = key;
+    }
+  });
+
+  test('with routing on, a simple job runs on the cheaper model and is logged with it (#413)', async () => {
+    env.AI_MODEL_SIMPLE = 'claude-haiku-5-5';
+    try {
+      const s = await proxy('ana', teams[0]);
+      expect(await s!.json('Return JSON please', { modelTier: 'quick' })).toEqual({ ok: true, n: 3 });
+      const last = calls.at(-1)!;
+      expect(last.body.model).toBe('claude-haiku-5-5');
+      expect(last.body.output_config).toEqual({ effort: 'low' });
+      expect(last.body.fallbacks).toBeUndefined();
+      const row = await users.ana.sb.from('ai_calls').select('tier, model, status, cost_micro_usd').eq('user_id', users.ana.id).order('at', { ascending: false }).limit(1);
+      expect(row.data![0]).toMatchObject({ tier: 'simple', model: 'claude-haiku-5-5', status: 'ok', cost_micro_usd: Math.ceil(1000 * 0.1 + 200 * 0.5) });
+    } finally {
+      delete env.AI_MODEL_SIMPLE;
     }
   });
 });

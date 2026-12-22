@@ -6,7 +6,7 @@
 //   trucks       the Indian road types the load builder uses (payload, volume, rate per km and minimum charge)
 //   cost         a trip is priced like a one-way road leg: the truck's rate per km to its last stop, at least its
 //                minimum charge. The empty run home is not priced, as in the rate cards
-//   time         the truck leaves at the departure time (or when its last order is ready), drives at the average
+//   time         (without road time, below) the truck leaves at the departure time (or when its last order is ready), drives at the average
 //                speed (40 km/h unless set: an assumption for Indian highways with stops) and spends the service
 //                time at each stop (45 minutes unless set). A stop is late when the truck reaches it after the
 //                earliest required time of its orders
@@ -15,7 +15,11 @@
 //                drops the best plan with trips of up to 6 stops is also found exactly, by trying every way of
 //                splitting the drops into trips, and the better of the two is kept
 //   baseline     one truck per order, each the smallest that carries it, straight to its destination
+//   road time    with `settings.timing` (#459, kernel/roadtime.ts) the time comes instead from the km on each class
+//                of road at the admin-set truck speeds, rest stops, an optional night rest, and waiting at a city
+//                edge for its no-entry hours for the trip's truck size; each stop then shows those parts
 // Distances are great-circle with a road factor of 1.3, as the simulator's road legs.
+import { legTime, timingNote, truckSize, windowsAt, type ByClass, type NoEntry, type RoadTiming } from './roadtime';
 
 export interface TripTruck {
   type: string;
@@ -49,6 +53,24 @@ export interface TripSettings {
   departAt: number;
   speedKmh: number;
   serviceMin: number;
+  /** road time by class of road, rests and no-entry hours (#459); without it, `speedKmh` for every km */
+  timing?: RoadTiming;
+  /** whether `timing` holds the defaults (assumptions) rather than an admin's figures */
+  timingAssumed?: boolean;
+  noEntry?: NoEntry[];
+  /** weather warnings on the day (#696): a place id → the share longer driving to or from it takes (an assumption,
+   *  kernel/weather.ts WEATHER_ROAD_SHARE), applied to every leg that starts or ends there */
+  slow?: Record<string, number>;
+}
+/** How a stop's arrival time is made up (#459): an estimate in parts. */
+export interface StopParts {
+  driveMin: number;
+  stopMin: number;
+  restMin: number;
+  waitMin: number;
+  waitFor?: { city: string; until: number; id: string };
+  /** when the truck reached the city edge, before waiting */
+  reachAt: number;
 }
 export const DEFAULT_TRIP_SETTINGS = { speedKmh: 40, serviceMin: 45 };
 export interface TripStop {
@@ -58,6 +80,7 @@ export interface TripStop {
   arriveAt: number;
   dueAt: number;
   late: boolean;
+  parts?: StopParts;
 }
 export interface Trip {
   truck: TripTruck;
@@ -71,6 +94,8 @@ export interface Trip {
   fillCbm: number;
   costInr: number;
   lateStops: number;
+  /** the trip's time in parts (#459), when road time is used */
+  parts?: Omit<StopParts, 'waitFor' | 'reachAt'>;
 }
 export interface TripPlan {
   origin: string;
@@ -84,6 +109,10 @@ export interface TripPlan {
   /** orders no truck carries on its own: they need a load of more than one truck */
   unplaced: { orderId: string; why: string }[];
   settings: TripSettings;
+  /** how the distances were found: pairs routed on the road network, and pairs estimated as straight line × 1.3 */
+  distances: { routed: number; estimated: number; note: string };
+  /** the assumptions behind the times (#459), when road time is used */
+  timingNote?: string;
 }
 
 const ROAD = 1.3;
@@ -139,24 +168,41 @@ interface Ctx {
   set: TripSettings;
   trucks: TripTruck[];
   d: (a: string, b: string) => number;
+  /** km by class of road for a pair, when routed (#459) */
+  cls: (a: string, b: string) => ByClass | undefined;
+  win: (dest: string, kg: number) => NoEntry[];
 }
 
-/** Price and time one trip with the drops in this order; null if no truck carries them. */
-function evalRoute(route: Drop[], c: Ctx): Trip | null {
+const scale = (b: ByClass, f: number): ByClass => (f === 1 ? b : Object.fromEntries(Object.entries(b).map(([k, v]) => [k, (v ?? 0) * f])));
+
+/** Price and time one trip with the drops in this order; null if no truck carries them. `keep`: use this truck when it
+ *  carries them (re-planning, #696, prices the trip as it was approved), else the smallest that does. */
+function evalRoute(route: Drop[], c: Ctx, keep?: TripTruck): Trip | null {
   const kg = route.reduce((a, x) => a + x.kg, 0);
   const cbm = route.reduce((a, x) => a + x.cbm, 0);
-  const truck = smallestFor(kg, cbm, c.trucks);
+  const truck = keep && keep.kg >= kg - 1e-9 && keep.cbm >= cbm - 1e-9 ? keep : smallestFor(kg, cbm, c.trucks);
   if (!truck) return null;
   const leaveAt = Math.max(c.set.departAt, ...route.map((x) => x.readyAt));
   let t = leaveAt;
   let at = c.origin.id;
   let km = 0;
   const stops: TripStop[] = [];
+  const T = c.set.timing;
+  let drivenH = 0;
   for (const x of route) {
     const leg = c.d(at, x.destination);
     km += leg;
-    t += (leg / c.set.speedKmh) * 36e5;
-    stops.push({ destination: x.destination, orderIds: x.orderIds, kmFromPrev: Math.round(leg), arriveAt: t, dueAt: x.dueAt, late: t > x.dueAt });
+    // a weather warning at either end makes the driving take longer (#696): an assumption, stated with the plan
+    const slow = 1 + Math.max(c.set.slow?.[at] ?? 0, c.set.slow?.[x.destination] ?? 0);
+    let parts: StopParts | undefined;
+    if (T) {
+      // a second drop for the same place in a row is the same stop: no driving, no second wait
+      const lt = legTime(t, leg === 0 ? {} : scale(c.cls(at, x.destination) ?? { estimated: leg }, slow), T, { drivenH, windows: leg === 0 && at === x.destination ? [] : c.win(x.destination, truck.kg) });
+      t = lt.arriveAt;
+      drivenH = 0; // a delivery stop is a break
+      parts = { driveMin: lt.driveMin, stopMin: lt.stopMin, restMin: lt.restMin, waitMin: lt.waitMin, reachAt: lt.reachAt, ...(lt.waitFor ? { waitFor: lt.waitFor } : {}) };
+    } else t += ((leg * slow) / c.set.speedKmh) * 36e5;
+    stops.push({ destination: x.destination, orderIds: x.orderIds, kmFromPrev: Math.round(leg), arriveAt: t, dueAt: x.dueAt, late: t > x.dueAt, ...(parts ? { parts } : {}) });
     t += c.set.serviceMin * 6e4;
     at = x.destination;
   }
@@ -171,7 +217,8 @@ function evalRoute(route: Drop[], c: Ctx): Trip | null {
     } else merged.push({ ...s });
   }
   const costInr = Math.round(Math.max(truck.min, truck.perKm * km));
-  return { truck, stops: merged, leaveAt, km: Math.round(km), kg: Math.round(kg), cbm: Math.round(cbm * 10) / 10, fillKg: kg / truck.kg, fillCbm: cbm / truck.cbm, costInr, lateStops: merged.filter((s) => s.late).length };
+  const parts = T ? merged.reduce((a, s) => ({ driveMin: a.driveMin + (s.parts?.driveMin ?? 0), stopMin: a.stopMin + (s.parts?.stopMin ?? 0), restMin: a.restMin + (s.parts?.restMin ?? 0), waitMin: a.waitMin + (s.parts?.waitMin ?? 0) }), { driveMin: 0, stopMin: 0, restMin: 0, waitMin: 0 }) : undefined;
+  return { truck, stops: merged, leaveAt, km: Math.round(km), kg: Math.round(kg), cbm: Math.round(cbm * 10) / 10, fillKg: kg / truck.kg, fillCbm: cbm / truck.cbm, costInr, lateStops: merged.filter((s) => s.late).length, ...(parts ? { parts } : {}) };
 }
 
 /** The cheapest stop order for a trip: every order up to 7 drops, else nearest first improved by swapping pairs. Fewer late stops first. */
@@ -331,12 +378,15 @@ function exact(drops: Drop[], c: Ctx): Trip[] | null {
   return out;
 }
 
-/** Plan the trips for road orders leaving `origin`. Points hold the origin and every destination's position. */
-export function planTrips(origin: string, orders: TripOrder[], points: TripPoint[], settings: TripSettings, trucks: TripTruck[] = TRIP_TRUCKS): TripPlan {
+
+/** The planner's context for an origin: distances (routed where given, else straight line × 1.3), classes of road and
+ *  no-entry windows, with a record of which pairs were routed. */
+function makeCtx(origin: string, points: TripPoint[], settings: TripSettings, trucks: TripTruck[], routedKm?: Record<string, number>, routedClasses?: Record<string, ByClass>) {
   const pts = new Map(points.map((p) => [p.id, p]));
   const o = pts.get(origin);
   if (!o) throw new Error(`No position for ${origin}.`);
   const cache = new Map<string, number>();
+  const used = { routed: new Set<string>(), estimated: new Set<string>() };
   const d = (a: string, b: string) => {
     if (a === b) return 0;
     const k = a < b ? `${a}|${b}` : `${b}|${a}`;
@@ -344,12 +394,42 @@ export function planTrips(origin: string, orders: TripOrder[], points: TripPoint
     if (v == null) {
       const A = pts.get(a),
         B = pts.get(b);
-      v = A && B ? roadKm(A, B) : Infinity;
+      const r = routedKm?.[k] ?? routedKm?.[`${b}|${a}`];
+      v = r != null ? r : A && B ? roadKm(A, B) : Infinity;
+      (r != null ? used.routed : used.estimated).add(k);
       cache.set(k, v);
     }
     return v;
   };
-  const c: Ctx = { origin: o, pts, set: settings, trucks, d };
+  const winCache = new Map<string, NoEntry[]>();
+  const cls = (a: string, b: string) => (routedKm?.[a < b ? `${a}|${b}` : `${b}|${a}`] != null || routedKm?.[`${b}|${a}`] != null ? (routedClasses?.[a < b ? `${a}|${b}` : `${b}|${a}`] ?? routedClasses?.[`${b}|${a}`]) : undefined);
+  const win = (dest: string, kg: number) => {
+    const size = truckSize(kg);
+    const key = `${dest}|${size}`;
+    let w = winCache.get(key);
+    if (!w) winCache.set(key, (w = settings.noEntry?.length && pts.get(dest) ? windowsAt(settings.noEntry, pts.get(dest)!, size) : []));
+    return w;
+  };
+  const c: Ctx = { origin: o, pts, set: settings, trucks, d, cls, win };
+  return { c, used };
+}
+function distanceNote(used: { routed: Set<string>; estimated: Set<string> }, routedNote?: string, estimatedNote?: string): TripPlan['distances'] {
+  return {
+    routed: used.routed.size,
+    estimated: used.estimated.size,
+    note: used.routed.size
+      ? `${routedNote ?? 'Road km routed on the road network'}${used.estimated.size ? `; ${used.estimated.size} pair${used.estimated.size === 1 ? '' : 's'} estimated as straight line × ${ROAD}` : ''}`
+      : (estimatedNote ?? `Road km estimated as straight line × ${ROAD}: no road network available`),
+  };
+}
+
+/** Plan the trips for road orders leaving `origin`. Points hold the origin and every destination's position. */
+/** Plan trips. `routedKm`, when given, holds road km for pairs of place ids ("a|b", either order) found on the road
+ * network (kernel/roads.ts); any pair missing from it is estimated as the straight line × 1.3. `routedClasses` holds the
+ * km on each class of road for the same pairs (#459), used for the time when `settings.timing` is set. */
+export function planTrips(origin: string, orders: TripOrder[], points: TripPoint[], settings: TripSettings, trucks: TripTruck[] = TRIP_TRUCKS, routedKm?: Record<string, number>, routedNote?: string, estimatedNote?: string, routedClasses?: Record<string, ByClass>): TripPlan {
+  const { c, used } = makeCtx(origin, points, settings, trucks, routedKm, routedClasses);
+  const pts = c.pts;
   const big = [...trucks].sort((a, b) => b.kg - a.kg)[0];
   const unplaced: TripPlan['unplaced'] = [];
   const known = orders.filter((x) => {
@@ -377,5 +457,40 @@ export function planTrips(origin: string, orders: TripOrder[], points: TripPoint
     method: ex && trips === ex ? 'exact' : 'savings and local search',
     unplaced,
     settings,
+    distances: distanceNote(used, routedNote, estimatedNote),
+    ...(settings.timing ? { timingNote: timingNote(settings.timing, settings.timingAssumed ?? false, settings.noEntry?.length ?? 0) } : {}),
   };
+}
+
+/** A trip as approved: its truck and its stops in delivery order (#696). */
+export interface FixedTrip {
+  truck: string;
+  stops: { destination: string; orderIds: string[] }[];
+}
+export interface FixedPlan {
+  trips: Trip[];
+  km: number;
+  costInr: number;
+  lateStops: number;
+}
+/** Price and time trips with their stops in the order a person approved (#696), on the same distances, road time and
+ *  truck rates as `planTrips`, so the two can be set side by side. Orders not in `orders` (cancelled ones) are left
+ *  out, a stop with none left is dropped, and a trip keeps its truck while that truck still carries what is left. */
+export function evalTrips(origin: string, fixed: FixedTrip[], orders: TripOrder[], points: TripPoint[], settings: TripSettings, trucks: TripTruck[] = TRIP_TRUCKS, routedKm?: Record<string, number>, routedClasses?: Record<string, ByClass>): FixedPlan {
+  const { c } = makeCtx(origin, points, settings, trucks, routedKm, routedClasses);
+  const byId = new Map(orders.map((o) => [o.id, o]));
+  const trips: Trip[] = [];
+  fixed.forEach((f, i) => {
+    const drops: Drop[] = [];
+    for (const s of f.stops) {
+      const os = s.orderIds.map((id) => byId.get(id)).filter((o): o is TripOrder => !!o && c.pts.has(o.destination));
+      if (!os.length) continue;
+      drops.push({ key: i * 100 + drops.length, destination: s.destination, orderIds: os.map((o) => o.id), kg: os.reduce((a, o) => a + o.weightKg, 0), cbm: os.reduce((a, o) => a + o.volumeCbm, 0), readyAt: Math.max(...os.map((o) => o.readyAt)), dueAt: Math.min(...os.map((o) => o.requiredAt)) });
+    }
+    if (!drops.length) return;
+    const t = evalRoute(drops, c, trucks.find((x) => x.type === f.truck));
+    if (t) trips.push(t);
+  });
+  const t = total(trips);
+  return { trips, km: t.km, costInr: t.cost, lateStops: t.late };
 }

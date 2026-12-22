@@ -1,4 +1,5 @@
 import type { MilestoneCode, Mode } from './types';
+import { PRACTICE_PLANTS, PRACTICE_SKUS } from './practiceshipper';
 
 // Reference data: locations (UN/LOCODE, IATA, India sites), parties, clients.
 // These are catalogs, not seed data: they ship with the code like a code list.
@@ -50,6 +51,10 @@ export interface Party {
   gstin?: string;
   state?: string;
   reverseCharge?: boolean;
+  /** tax by country (#559), optional: ISO country (India when absent), VAT number or EIN, US state */
+  country?: string;
+  taxId?: string;
+  region?: string;
 }
 
 // Real carrier names are used only as labels for simulated data.
@@ -79,6 +84,10 @@ export interface Client {
   gstin?: string;
   state?: string;
   reverseCharge?: boolean;
+  /** tax by country (#559), optional: ISO country (India when absent), VAT number or EIN, US state */
+  country?: string;
+  taxId?: string;
+  region?: string;
 }
 // Fictional shippers for the simulator
 export const CLIENTS: Client[] = [
@@ -163,7 +172,7 @@ export const MODE_LABEL: Record<Mode, string> = {
 // lookup records are changed in place, so every reader sees the current picture.
 const BUILTIN = { locations: [...LOCATIONS], parties: [...PARTIES], clients: [...CLIENTS] };
 export const isBuiltin = {
-  client: (id: string) => BUILTIN.clients.some((c) => c.id === id),
+  client: (id: string) => BUILTIN.clients.some((c) => c.id === id) || PRACTICE_PLANTS.some((c) => c.id === id),
   party: (id: string) => BUILTIN.parties.some((p) => p.id === id),
   location: (id: string) => BUILTIN.locations.some((l) => l.id === id),
 };
@@ -173,13 +182,18 @@ export interface CustomRef {
   locations: (Location & { removed?: boolean })[];
   /** lanes the team defined (#370); kernel/lanes.ts `applyLanes` folds them into the lane book */
   lanes: (import('./lanes').Lane & { removed?: boolean })[];
+  /** approved duplicate merges (#727): the duplicate id resolves to the canonical record and leaves
+   *  the offered lists; historical events naming it are never rewritten */
+  merges?: { kind: 'party' | 'client' | 'location'; fromId: string; toId: string }[];
+  /** ids retired by an approved governance proposal (#727): resolvable, not offered */
+  retired?: { kind: 'party' | 'client' | 'location'; id: string }[];
 }
-function refill<T extends { id: string }>(list: T[], map: Record<string, T>, builtin: T[], listBuiltin: boolean, custom: (T & { removed?: boolean })[]) {
+function refill<T extends { id: string }>(list: T[], map: Record<string, T>, builtin: T[], listBuiltin: boolean | ((b: T) => boolean), custom: (T & { removed?: boolean })[]) {
   list.length = 0;
   for (const k of Object.keys(map)) delete map[k];
   for (const b of builtin) {
     map[b.id] = b; // always resolvable, so an old reference never breaks a screen
-    if (listBuiltin) list.push(b);
+    if (typeof listBuiltin === 'function' ? listBuiltin(b) : listBuiltin) list.push(b);
   }
   for (const c of custom) {
     const { removed, ...rest } = c;
@@ -194,10 +208,41 @@ function refill<T extends { id: string }>(list: T[], map: Record<string, T>, bui
  * Rebuild the reference lists for a workspace. The sample shippers are offered only in the sandbox;
  * a live workspace lists the clients the team added. Carriers and places are offered in both.
  */
-export function applyReference(custom: CustomRef, sampleClients: boolean) {
+const ALIASES: Record<'party' | 'client' | 'location', Map<string, string>> = { party: new Map(), client: new Map(), location: new Map() };
+/** The canonical id for a reference id (#727): a merged duplicate counts under the record that stayed.
+ *  Grouping readers use this; the events themselves keep the id they were written with. */
+export function canonicalRef(kind: 'party' | 'client' | 'location', id: string): string {
+  let cur = id;
+  const seen = new Set([cur]);
+  for (;;) {
+    const next = ALIASES[kind].get(cur);
+    if (!next || seen.has(next)) return cur;
+    cur = next;
+    seen.add(cur);
+  }
+}
+/** `sampleClients`: true (or '4pl') offers the four sample clients, 'shipper' offers the practice shipper's three plants
+ *  instead (#494, sandbox only), false offers neither. Both sets stay resolvable by id in every case. */
+export function applyReference(custom: CustomRef, sampleClients: boolean | '4pl' | 'shipper') {
   refill(LOCATIONS, LOC, BUILTIN.locations, true, custom.locations);
   refill(PARTIES, PARTY, BUILTIN.parties, true, custom.parties);
-  refill(CLIENTS, CLIENT, BUILTIN.clients, sampleClients, custom.clients);
+  const plants = new Set(PRACTICE_PLANTS.map((p) => p.id));
+  refill(CLIENTS, CLIENT, [...BUILTIN.clients, ...PRACTICE_PLANTS], (c) => (sampleClients === 'shipper' ? plants.has(c.id) : !!sampleClients && !plants.has(c.id)), custom.clients);
+  for (const m of Object.values(ALIASES)) m.clear();
+  const lists = { party: [PARTIES, PARTY], client: [CLIENTS, CLIENT], location: [LOCATIONS, LOC] } as const;
+  for (const merge of custom.merges ?? []) ALIASES[merge.kind].set(merge.fromId, merge.toId);
+  for (const merge of custom.merges ?? []) {
+    const [list, map] = lists[merge.kind];
+    const canonical = (map as Record<string, { id: string }>)[canonicalRef(merge.kind, merge.fromId)];
+    const i = list.findIndex((x) => x.id === merge.fromId);
+    if (i >= 0) list.splice(i, 1); // not offered again
+    if (canonical) (map as Record<string, unknown>)[merge.fromId] = canonical; // old references resolve to the survivor
+  }
+  for (const r of custom.retired ?? []) {
+    const [list] = lists[r.kind];
+    const i = list.findIndex((x) => x.id === r.id);
+    if (i >= 0) list.splice(i, 1); // resolvable in the map, not offered
+  }
 }
 
 /** Items each sample client ships, for practice orders and simulated shipments. */
@@ -206,4 +251,5 @@ export const SAMPLE_SKUS: Record<string, [string, string][]> = {
   AUR: [['AUR-API-22', 'API drums (cold chain)'], ['AUR-TAB-500', 'Tablets, blister packs'], ['AUR-INJ-10', 'Injectables, vials']],
   NWA: [['NWA-DNM-32', 'Denim jeans, cartons'], ['NWA-TEE-M', 'Cotton tees, cartons'], ['NWA-JKT-L', 'Jackets, hanging garments']],
   VEL: [['VEL-BRK-01', 'Brake assemblies'], ['VEL-ALT-12', 'Alternators'], ['VEL-CLU-06', 'Clutch kits']],
+  ...PRACTICE_SKUS, // the practice shipper's plants (#494)
 };

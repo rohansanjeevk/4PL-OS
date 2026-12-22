@@ -74,7 +74,10 @@ const sp = planTrips('BHW', sample.map((x) => ({ id: x.id, ref: x.ref, destinati
 ok('on a sandbox day the plan uses fewer trucks than one per order', sample.length >= 3 && sp.trips.length < sp.baseline.trucks, `${sample.length} orders, ${sp.trips.length} trucks`);
 
 // ---------- the worker task, the approved trip, and the 3D stop order ----------
-ok('trip planning is a background worker task', TASKS.planTrips === planTrips);
+ok('trip planning is a background worker task', typeof TASKS.planTrips === 'function');
+// with no road network in reach (Node has no fetch of the bundled file), the task gives the same plan as planTrips
+const viaTask = await TASKS.planTrips('BHW', sample.map((x) => ({ id: x.id, ref: x.ref, destination: x.destination, weightKg: x.weightKg, volumeCbm: x.volumeCbm, readyAt: x.readyAt, requiredAt: x.requiredAt })), [LOC.BHW, LOC.GGN].map((l) => ({ id: l.id, lat: l.lat, lon: l.lon })), { ...set, departAt: depart + 5 * 24 * H });
+ok('the task falls back to straight line × 1.3 and says so', viaTask.km === sp.km && /straight line/.test(viaTask.distances.note), viaTask.distances.note);
 const order = (id: string, destination: string, requiredAt: number) => ({ id, ref: id, destination, requiredAt, lines: [] });
 const orders = [order('a', 'PUN', 5), order('b', 'THN', 9)];
 ok('without a trip, stops go by the earliest required date', stopsOf(orders).map((s) => s.destination).join() === 'PUN,THN');

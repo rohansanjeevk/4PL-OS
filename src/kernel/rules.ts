@@ -13,6 +13,8 @@ export interface RuleHit {
   severity: Severity;
   title: string;
   detail: string;
+  /** the radar incident behind this hit, when one warning raised it on several shipments (#510) */
+  incidentId?: string;
 }
 export interface Rule {
   id: string;
@@ -32,6 +34,8 @@ export const DERIVED_RULES: { id: string; name: string }[] = [
   { id: 'FREE_TIME', name: 'Container free time' },
   { id: 'DOC_MISMATCH', name: 'Document differs from the booking' },
   { id: 'PIECES_SHORT', name: 'Pieces missing at a hand-over' },
+  { id: 'DAMAGE', name: 'Damage seen on a driver photo' },
+  { id: 'SUPPLIER_RISK', name: 'Disruption at a supplier up the chain' },
 ];
 export const ruleName = (id: string): string => RULES.find((r) => r.id === id)?.name ?? DERIVED_RULES.find((r) => r.id === id)?.name ?? id;
 
@@ -266,6 +270,7 @@ export function deriveExceptions(
           detail: h.detail,
           severity: h.severity,
           legSeq: h.legSeq,
+          incidentId: h.incidentId,
           openedAt: opened,
           ...deadlines(s.plan.clientId, h.severity, opened),
           state: 'open',
@@ -280,7 +285,7 @@ export function deriveExceptions(
     const h = x.hit;
     const id = excId(s.id, x.rule, h.legSeq);
     if (out.has(id)) continue;
-    out.set(id, { id, shipmentId: s.id, rule: x.rule, title: h.title, detail: h.detail, severity: h.severity, legSeq: h.legSeq, openedAt: h.openedAt, ...deadlines(s.plan.clientId, h.severity, h.openedAt), state: 'open', comments: [] });
+    out.set(id, { id, shipmentId: s.id, rule: x.rule, title: h.title, detail: h.detail, severity: h.severity, legSeq: h.legSeq, incidentId: h.incidentId, openedAt: h.openedAt, ...deadlines(s.plan.clientId, h.severity, h.openedAt), state: 'open', comments: [] });
   }
   // exceptions people worked on whose condition has since cleared stay visible as "cleared"
   for (const [id, evs] of flow) {

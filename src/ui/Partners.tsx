@@ -4,7 +4,7 @@ import { CLIENT, LOC, MODE_LABEL, PARTIES } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { ordersByShipment } from '@/kernel/stock';
 import { DOC_KIND_LABEL, MAX_LIFT_D, WARN_D, carrierBlock, carrierSubject, checklist, progress, sampleDocs, supplierPerf, supplierSubject, type DocKind, type DocView, type Share } from '@/kernel/onboarding';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro, PageHead } from './bits';
 import { Def } from './Explore';
 
 const D = 864e5;
@@ -110,14 +110,19 @@ export function PartnersView() {
     </div>
   );
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="Partners">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-[14px] font-semibold">Carriers and suppliers</h2>
-        {sim && <span className="text-[12px] text-amber">Practice data: shipments are simulated{o.hasSample ? ', and the documents are sample records' : ''}. Carrier names are labels only.</span>}
-      </div>
-      <p className="mt-1 max-w-[980px] text-muted">
-        Insurance, licences and certificates with their expiry dates. A document within {WARN_D} days of expiry is a warning; once one has expired the carrier cannot be sent a tender or awarded a lane until it is renewed, or an admin lifts the block with a reason for up to {MAX_LIFT_D} days. A document never entered blocks nothing: it shows as missing on the checklist.
-      </p>
+    <div className="scroll-y h-full text-body" aria-label="Partners">
+      <PageHead
+        title={blocked ? `${blocked} carrier${blocked === 1 ? '' : 's'} blocked from new bookings` : 'No carrier is blocked from new bookings'}
+        sub={
+          <>
+            <Intro className="" more={<>A document within {WARN_D} days of expiry is a warning; once one has expired the carrier cannot be sent a tender or awarded a lane until it is renewed, or an admin lifts the block with a reason for up to {MAX_LIFT_D} days. A document never entered blocks nothing: it shows as missing on the checklist.</>}>
+              Insurance, licences and certificates with their expiry dates.
+            </Intro>
+            {sim && <div className="text-small text-amber">Practice data: shipments are simulated{o.hasSample ? ', and the documents are sample records' : ''}. Carrier names are labels only.</div>}
+          </>
+        }
+      />
+      <div className="px-5 pb-6 pt-1">
       {msg && <div className={cx('mt-2', msg.ok ? 'text-ok' : 'text-red')}>{msg.t}</div>}
       <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2" data-testid="partner-summary">
         <span>
@@ -155,7 +160,7 @@ export function PartnersView() {
                   </button>
                   <div className="text-[11.5px] text-muted">{MODE_LABEL[p.kind]}</div>
                 </td>
-                <td className="py-1.5">
+                <td className="py-1.5 max-sm:min-w-[190px]">
                   {partner?.docs.length ? (
                     partner.docs.map((d) => (
                       <div key={d.id} className={cx(d.state === 'expired' ? 'text-red' : d.state === 'expiring' ? 'text-amber' : '')}>
@@ -210,10 +215,10 @@ export function PartnersView() {
         </tbody>
       </table>
 
-      <h3 className="mt-6 text-[13px] font-semibold">
+      <h2 className="mt-6 text-section font-semibold">
         Suppliers, last 90 days
         <Def name={OTHER_DEFINITIONS.supplierPerformance.name} text={OTHER_DEFINITIONS.supplierPerformance.definition} />
-      </h3>
+      </h2>
       <p className="mt-1 max-w-[980px] text-muted">Orders carry no supplier name yet, so a supplier is the place a client’s orders ship from. Name it to keep its checklist and certificates under that name.</p>
       {suppliers.length === 0 ? (
         <p className="mt-1 text-muted">No delivered shipment in the period carries order lines.</p>
@@ -275,6 +280,7 @@ export function PartnersView() {
         </table>
       )}
       <p className="mt-1 text-[12px] text-muted">Measured from recorded steps and receipts{sim ? ' (simulated here)' : ''}. A share is shown with its 95% range: with few shipments it is wide.</p>
+      </div>
     </div>
   );
 }

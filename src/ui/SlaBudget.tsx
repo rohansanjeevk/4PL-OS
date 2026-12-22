@@ -6,7 +6,7 @@ import { monthOf } from '@/kernel/monthend';
 import { slaBudget, targetFor, type Budget } from '@/kernel/slabudget';
 import { CLIENT, CLIENTS, LOC } from '@/kernel/ref';
 import { useUi } from './Shell';
-import { Btn, cx } from './bits';
+import { Btn, Chevron, cx } from './bits';
 import { day } from './format';
 
 const pct = (v: number) => (Number.isFinite(v) ? `${Math.round(v * 100)}%` : '—');
@@ -90,7 +90,7 @@ export function SlaBudgetPanel() {
             <Fragment key={b.clientId}>
               <tr className="tnum cursor-pointer border-b border-line hover:bg-hover" onClick={() => setOpen(open === b.clientId ? null : b.clientId)} aria-expanded={open === b.clientId}>
                 <td className="px-2 py-1.5 pl-5">
-                  <span className="mr-1 text-[11px] text-muted">{open === b.clientId ? '▾' : '▸'}</span>
+                  <Chevron open={open === b.clientId} className="mr-1 align-[-1px]" />
                   {CLIENT[b.clientId]?.short}
                 </td>
                 <td className="px-2" onClick={(e) => e.stopPropagation()}>

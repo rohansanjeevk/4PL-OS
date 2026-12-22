@@ -6,7 +6,7 @@ import { useKernel } from '@/kernel/kernel';
 import { PARTY } from '@/kernel/ref';
 import { tdsSummary, type PayState } from '@/kernel/payables';
 import { BASIS_LABEL, DEFAULT_TDS_RATES, QUARTER_LABEL, fyOf, tdsRule, validFy, type CarrierTax, type TdsRates } from '@/kernel/tds';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro } from './bits';
 import { ExportXlsx } from './xlsx';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
@@ -71,12 +71,11 @@ export function TdsPanel({ st }: { st: PayState }) {
   const ratesOk = (Object.values(r) as string[]).every((x) => x !== '' && Number(x) >= 0 && Number(x) <= 50);
   const notRecorded = st.payables.filter((p) => !p.paid && p.tdsBasis === 'not recorded').length;
   return (
-    <section aria-label="TDS on carrier payments" className="mt-4">
-      <h3 className="text-[13px] font-semibold">TDS on carrier payments</h3>
-      <p className="mt-1 max-w-[960px] text-muted">
-        Tax deducted at source under section 194C, on each invoice before GST. A transporter declaration for the year, with the PAN, means no deduction. A run fixes each invoice’s TDS when it is drafted; changing details or rates later does not rewrite it. A carrier with nothing recorded (a shipping line based abroad, say) gets no deduction until an admin records its details.
-        {notRecorded > 0 && <span className="text-amber"> {notRecorded} open payable{notRecorded === 1 ? ' has' : 's have'} a carrier with no tax details recorded.</span>}
-      </p>
+    <section aria-label="TDS on carrier payments" className="mt-6">
+      <h2 className="text-section font-semibold">TDS on carrier payments</h2>
+      <Intro className="mt-1 max-w-[960px] text-muted" more={<>A transporter declaration for the year, with the PAN, means no deduction. A run fixes each invoice’s TDS when it is drafted; changing details or rates later does not rewrite it. A carrier with nothing recorded (a shipping line based abroad, say) gets no deduction until an admin records its details.</>}>
+        Tax deducted at source under section 194C, on each invoice before GST. {notRecorded > 0 && <span className="text-amber"> {notRecorded} open payable{notRecorded === 1 ? ' has' : 's have'} a carrier with no tax details recorded.</span>}
+      </Intro>
       <table className="mt-1 w-full max-w-[1080px]" aria-label="Carrier tax details">
         <thead className="text-left text-[11.5px] text-muted">
           <tr className="border-b border-line">

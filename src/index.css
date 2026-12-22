@@ -7,16 +7,16 @@
    inline color-scheme alone does not reach the tokens (#451). */
 :root, .scheme-dark {
   color-scheme: light dark;
-  --bg: light-dark(#f2f1ec, #111214);
-  --panel: light-dark(#fbfaf6, #17181b);
-  --raise: light-dark(#ffffff, #1d1f23);
+  --bg: light-dark(#f5f4f1, #0f1012);
+  --panel: light-dark(#fcfbf9, #151619);
+  --raise: light-dark(#ffffff, #1c1e22);
   --ink: light-dark(#17191c, #e9e7e2);
   --muted: light-dark(#60646b, #969aa2);
-  --faint: light-dark(#8d9198, #6d7179);
-  --line: light-dark(#dedbd3, #2a2c31);
-  --line2: light-dark(#ebe8e1, #212327);
-  --sel: light-dark(#e9e5da, #23262b);
-  --hover: light-dark(#f0ede5, #1c1e22);
+  --faint: light-dark(#6b6f76, #868a92);
+  --line: light-dark(#e0ddd6, #2b2d33);
+  --line2: light-dark(#eceae5, #222429);
+  --sel: light-dark(#ebe8e0, #262930);
+  --hover: light-dark(#f1efea, #1e2025);
   --rail: #16181b;
   --railink: #c9c7c1;
   --amber: light-dark(#a8660a, #e3a23f);
@@ -37,6 +37,12 @@
   --q5: light-dark(#0e3a74, #b8d7fb);
   --grid: light-dark(#e7e4dc, #2c2e33);
   --axis: light-dark(#c2bfb6, #4a4c52);
+  /* shape and depth: a control, a card, a small label; a resting card and something that floats */
+  --r-control: 6px;
+  --r-card: 8px;
+  --r-label: 4px;
+  --shadow-rest: 0 1px 2px light-dark(rgb(23 25 28 / .05), rgb(0 0 0 / .3));
+  --shadow-float: 0 1px 2px light-dark(rgb(23 25 28 / .06), rgb(0 0 0 / .4)), 0 10px 28px light-dark(rgb(23 25 28 / .13), rgb(0 0 0 / .5));
   /* shadcn compatibility */
   --background: 45 14% 94%;
   --foreground: 220 9% 10%;
@@ -50,6 +56,40 @@
 .scheme-dark { color-scheme: dark; }
 
 * { box-sizing: border-box; min-width: 0; }
+/* The rule above lets a flex or grid child shrink below its text, which then runs over its neighbour. Controls and
+   one-line labels keep the width of their text (#807); a row that holds truncated text may still shrink. */
+button:where(:not(:has(.truncate, .flex-1))),
+:where(.whitespace-nowrap:not(.truncate, :has(.truncate)), span:not(.truncate, :has(*)), h1, h2, h3, h4) { min-width: auto; }
+/* a control with a fixed height holds one line */
+:where(button:is(.h-5, .h-6, .h-7, .h-8, .h-\[26px\])) { white-space: nowrap; }
+/* number and text fields keep room for a few digits; tick boxes keep their size */
+:where(input:not([type='checkbox'], [type='radio'], [type='range'])) { min-width: 3.5rem; }
+:where(input[type='checkbox'], input[type='radio']) { flex-shrink: 0; }
+/* neighbouring columns never touch, and a name that wraps inside a table button stays left-aligned */
+:where(th, td):where(:not(:last-child)) { padding-right: 8px; }
+:where(td button) { text-align: left; }
+select { max-width: 100%; text-overflow: ellipsis; }
+select:not([multiple], [size]) {
+  appearance: none; padding-right: 24px; background-repeat: no-repeat; background-position: right 8px center; background-size: 10px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='%23808489' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 3.7 5 6.7l3-3'/%3E%3C/svg%3E");
+}
+input::placeholder, textarea::placeholder { color: var(--faint); opacity: 1; }
+:where(button, a, select, input, textarea, summary) { transition: background-color .12s, border-color .12s, color .12s, box-shadow .12s; }
+:where(select, input, textarea):hover:not(:disabled) { border-color: var(--axis); }
+:where(th) { font-weight: 500; }
+h1, h2, h3 { letter-spacing: -0.011em; text-wrap: balance; }
+
+/* The scale (docs/DESIGN.md). Screens written before it use sizes half a pixel apart and four corner radii; those
+   classes resolve to the nearest step here, so every screen follows one scale. New code uses the named steps. */
+.text-\[9px\], .text-\[10px\], .text-\[10\.5px\] { font-size: 11px; }
+.text-\[11\.5px\] { font-size: 12px; }
+.text-\[12\.5px\], .text-\[13\.5px\] { font-size: 13px; }
+.text-\[14px\] { font-size: 15px; }
+.text-\[22px\] { font-size: 20px; }
+.text-\[26px\] { font-size: 24px; }
+.rounded-\[2px\], .rounded-\[3px\] { border-radius: var(--r-label); }
+.rounded-\[5px\], .rounded-\[6px\] { border-radius: var(--r-card); }
+.rounded-\[4px\] { border-radius: var(--r-control); }
 html, body, #root { height: 100%; }
 body {
   margin: 0;
@@ -66,6 +106,16 @@ button { font: inherit; color: inherit; }
 ::selection { background: var(--aibg); }
 .scroll-y { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .scroll-x { overflow-x: auto; scrollbar-width: thin; }
+/* A strip of figures: as many columns as fit at a readable width, two on a phone. It goes by the room there is, not the
+   window, so it also holds beside the rail and an open drawer (#807). */
+.stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(var(--stat, 175px), 50%), 1fr)); }
+.stat-row > * { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); margin-bottom: -1px; }
+/* On a phone a wide table scrolls sideways by itself, not the whole page. A table with a "?" note in its head is left
+   alone, since the note would be cut off. */
+@media (max-width: 639px) {
+  table:not(:has(th .relative, thead .sticky, thead.sticky), .scroll-x > *, .overflow-x-auto > *) { display: block; overflow-x: auto; scrollbar-width: thin; }
+  :where(th, td):where(:not(:empty, [colspan])) { min-width: 4.25rem; padding-right: 8px; }
+}
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 @keyframes pulse-dot { 0%,100% { opacity: 1 } 50% { opacity: .35 } }
 .live-dot { animation: pulse-dot 2s ease-in-out infinite; }

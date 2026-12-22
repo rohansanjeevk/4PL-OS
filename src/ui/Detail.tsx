@@ -4,7 +4,10 @@ import { ShipmentLines } from './Stock';
 import { PromiseDates } from './PromiseDates';
 import { VerifyHistory } from './Integrity';
 import { Documents } from './Documents';
+const ItemCustody = lazy(() => import('./ItemCustody'));
 const Pieces = lazy(() => import('./Pieces'));
+// cargo insurance (#514): practice only until a licensed partner is set up
+const CargoInsurance = lazy(() => import('./CargoInsurance'));
 import { ShipmentInstructions } from './Instructions';
 import { DriverPod } from './DriverPod';
 import { ShipmentSensors } from './Sensors';
@@ -20,9 +23,13 @@ import { abs, absAt, dur, rel, signedH } from './format';
 import { ExcActions } from './ExcActions';
 import { profileLabel } from '@/kernel/lanes';
 import { zonedToUtc } from '@/kernel/intake';
-import { isLate } from './Overview';
+import { isLate } from '@/kernel/sla';
 import { fmtKg, shipmentCo2 } from '@/kernel/carbon';
+import { SEA_SOURCE_LABEL } from '@/kernel/searoutes';
 import { NotesPanel } from './Notes';
+import { TrackingLink } from './TrackingLink';
+import { bandsFor } from '@/kernel/tracklink';
+import { primaryMode } from '@/kernel/analytics';
 
 export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
   const k = useKernel();
@@ -44,7 +51,7 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
   const t1 = k.now;
 
   return (
-    <aside className="fixed inset-0 z-40 flex flex-col border-l border-line bg-panel md:static md:z-auto md:w-[min(600px,48vw)] md:shrink-0" aria-label={`Shipment ${s.plan.ref}`}>
+    <aside className="fixed inset-0 z-40 flex flex-col border-l border-line bg-panel md:left-auto md:w-[600px] md:shadow-xl lg:static lg:z-auto lg:w-[min(600px,48vw)] lg:shrink-0 lg:shadow-none" aria-label={`Shipment ${s.plan.ref}`}>
       <div className="flex items-start gap-3 border-b border-line px-4 pb-3 pt-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
@@ -153,9 +160,24 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
         <ShipmentInstructions s={s} canWrite={asOf == null && k.canWrite} asOf={asOf} />
         {tab === 'timeline' ? <Timeline s={s} now={asOf ?? k.now} canRecord={asOf == null && k.canWrite} /> : tab === 'documents' ? <Documents s={live} canWrite={asOf == null && k.canWrite} /> : tab === 'pieces' ? <Suspense fallback={<Waiting className="text-[12.5px]">Loading…</Waiting>}><Pieces s={live} canWrite={asOf == null && k.canWrite} /></Suspense> : (<>{asOf == null && <VerifyHistory s={live} />}<EventLog events={s.events} /></>)}
         {asOf == null && <PromiseDates s={s} />}
+        {asOf == null && k.trackingLinks && k.workspace === 'live' && k.canWrite && !s.plan.sim && (
+          <section className="border-t border-line px-4 py-3">
+            <TrackingLink api={k.trackingLinks} shipmentId={s.id} bands={bandsFor(cal, primaryMode(s))} deliveredAt={s.actualDelivery ?? undefined} now={k.now} />
+          </section>
+        )}
         <DriverPod s={s} live={asOf == null} />
         <ShipmentSensors s={s} live={asOf == null} now={asOf ?? k.now} />
         <ShipmentLines s={s} canWrite={asOf == null && k.canWrite} />
+        {asOf == null && (
+          <Suspense fallback={null}>
+            <CargoInsurance s={live} />
+          </Suspense>
+        )}
+        {asOf == null && tab === 'documents' && (
+          <Suspense fallback={<p className="px-4 py-2 text-muted">Loading item records…</p>}>
+            <ItemCustody key={k.workspace + s.id} shipment={s} />
+          </Suspense>
+        )}
         {asOf == null && (
           <section className="border-t border-line px-4 py-3">
             <NotesPanel target={{ kind: 'shipment', id: s.id }} />
@@ -187,15 +209,15 @@ function Timeline({ s, now, canRecord }: { s: ShipmentState; now: number; canRec
   const [val, setVal] = useState('');
   const [pod, setPod] = useState(true);
   const [busy, setBusy] = useState(false);
-  const co2 = useMemo(() => shipmentCo2(s), [s]);
+  const co2 = useMemo(() => shipmentCo2(s), [s, k.events]);
   const localInput = (t: number, tz: string) => {
     const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(t).map((x) => [x.type, x.value]));
     return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
   };
   return (
     <div className="px-4 py-3">
-      <div className="mb-3 flex flex-wrap items-baseline gap-x-2 rounded-[4px] border border-line bg-panel px-3 py-1.5 text-[12.5px]" title="Tonne-km x well-to-wheel intensity per leg, plus hub handling. Indicative factors.">
-        <span className="text-muted">Carbon</span>
+      <div className="mb-3 flex flex-wrap items-baseline gap-x-2 rounded-[4px] border border-line bg-panel px-3 py-1.5 text-[12.5px]" title="Tonne-km x well-to-wheel intensity per leg, plus hub handling. Current estimates.">
+        <span className="text-muted">Carbon estimate</span>
         <span className="tnum font-semibold">{fmtKg(co2.kg)} CO2e</span>
         <span className="tnum text-muted">
           · {co2.tkm.toLocaleString('en-IN')} tonne-km · {co2.intensity} g per tonne-km
@@ -221,9 +243,10 @@ function Timeline({ s, now, canRecord }: { s: ShipmentState; now: number; canRec
               {lc && lc.kg > 0 && (
                 <span className="tnum">
                   {' '}
-                  · {fmtKg(lc.kg)} CO2e{lc.km ? ` over ${lc.km.toLocaleString('en-IN')} km` : ''}
+                  · {fmtKg(lc.kg)} CO2e{lc.km ? ` over ${lc.km.toLocaleString('en-IN')} km` : ''}{lc.seaSource ? ` (${SEA_SOURCE_LABEL[lc.seaSource]})` : ''}
                 </span>
               )}
+              {lc?.factor && <div>Estimated · {lc.factor.grams.toLocaleString('en-IN', { maximumFractionDigits: 6 })} g CO2e per tonne-km · {lc.factor.label}</div>}
               {det.length > 0 && (
                 <span className="mono">
                   {' '}
@@ -237,7 +260,7 @@ function Timeline({ s, now, canRecord }: { s: ShipmentState; now: number; canRec
                 </span>
               )}
             </div>
-            <table className="ml-8 mt-1.5 w-[calc(100%-2rem)] text-[12.5px]">
+            <table className="mt-1.5 w-full text-[12.5px] sm:ml-8 sm:w-[calc(100%-2rem)]">
               <thead>
                 <tr className="text-left text-[11px] text-muted">
                   <th className="pb-1 font-medium">Milestone</th>
@@ -353,9 +376,12 @@ function describe(e: KernelEvent): string {
     case 'POD_UPLOADED':
       return 'Proof of delivery received';
     case 'POD_CAPTURED':
+      if (e.stage === 'pickup') return `Pickup photo and signature from the driver, handed over by ${e.signedBy} · leg ${e.legSeq}${e.milestone === 'queued' ? ' · pickup time waiting in the intake queue' : ''}`;
       return `Delivery photo and signature from the driver, signed by ${e.signedBy} · leg ${e.legSeq}${e.milestone === 'queued' ? ' · delivery time waiting in the intake queue' : ''}`;
     case 'CONTAINER_RETURNED':
       return 'Empty container returned';
+    case 'CONTAINER_RELEASED':
+      return `Container released for collection${e.ref ? `, reference ${e.ref}` : ''} · leg ${e.legSeq}`;
     case 'SHIPMENT_REF_SET':
       return e.value.trim() ? `Reference ${e.key} set to ${e.value.trim()}` : `Reference ${e.key} removed`;
     case 'DISRUPTION':

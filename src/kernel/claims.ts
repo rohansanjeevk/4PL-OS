@@ -2,7 +2,7 @@
 //
 // A claim is opened from an exception, from a delivery whose count came up short, or by hand. Its evidence
 // is gathered from the shipment's event log (planned and actual times, revised estimates, disruptions,
-// proof of delivery, the count at the site, the exception's notes). Two clocks run from delivery of the leg:
+// proof of delivery, the count at the site, the exception's notes). Two clocks track notice and filing, normally from delivery of the leg:
 // the notice deadline (when the carrier must be told) and the time bar (when the claim is lost). The limits
 // are the usual ones under the convention for the mode, stated on screen, and are not legal advice; a
 // person can override them from the contract. A recovered amount reduces the shipment's net cost, so it
@@ -13,6 +13,8 @@ import { conv } from './audit';
 import { receivedOf, linesOf } from './stock';
 import type { Ccy } from './orders';
 import { sensorEvidence } from './sensors';
+import { photoEvidence } from './damage';
+import type { FamilyId } from './eventfamily';
 
 const H = 36e5,
   D = 864e5;
@@ -40,18 +42,45 @@ export type ClaimEvent =
   | { type: 'CLAIM_SETTLED'; claimId: string; recovered: number; ccy: Ccy; note?: string }
   | { type: 'CLAIM_CLOSED'; claimId: string; outcome: 'rejected' | 'withdrawn'; note?: string };
 
+/** Security-pack family of each ClaimEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const CLAIM_EVENT_FAMILY: Record<ClaimEvent['type'], FamilyId> = {
+  CLAIM_OPENED: 'claims',
+  CLAIM_NOTICE_SENT: 'claims',
+  CLAIM_FILED: 'claims',
+  CLAIM_SETTLED: 'claims',
+  CLAIM_CLOSED: 'claims',
+};
+
 // ---------- limits ----------
+export const ROAD_ACT = "https://www.indiacode.nic.in/handle/123456789/2043?locale=en";
+export const ROAD_RULES = "https://upload.indiacode.nic.in/showfile?actid=AC_CEN_30_42_000010_200741_1517807327557&filename=crr_rules.pdf&type=rule";
+export const LIMITATION_ACT = "https://www.indiacode.nic.in/bitstream/123456789/1565/5/A1963-36.pdf";
 export interface Limits {
   noticeDays: number;
   barDays: number;
   source: string;
+  indianRoad?: boolean;
+  bookingNoticeDays?: number;
   assumed: boolean; // true when no convention applies and the figures are a placeholder for the contract's
 }
-/** The usual limits for the mode and kind of claim. Days run from delivery of the leg. */
-export function limitsFor(mode: Mode, kind: ClaimKind, international: boolean): Limits {
+/** Usual reminders for the mode and kind. Delivery-based unless separately marked booking-based. */
+export function limitsFor(mode: Mode, kind: ClaimKind, international: boolean, country?: string): Limits {
   if (mode === 'air') return kind === 'delay' ? { noticeDays: 21, barDays: 730, source: 'Montreal Convention: complaint within 21 days for delay; action within 2 years', assumed: false } : { noticeDays: 14, barDays: 730, source: 'Montreal Convention: complaint within 14 days for damage; action within 2 years', assumed: false };
   if (mode === 'ocean') return { noticeDays: 3, barDays: 365, source: 'Hague-Visby Rules: notice within 3 days where loss or damage is not apparent at delivery; suit within 1 year', assumed: false };
   if (mode === 'road' && international) return kind === 'delay' ? { noticeDays: 21, barDays: 365, source: 'CMR: reservation within 21 days for delay; action within 1 year', assumed: false } : { noticeDays: 7, barDays: 365, source: 'CMR: reservation within 7 days where loss or damage is not apparent; action within 1 year', assumed: false };
+  // Carriage by Road Rules 2011 r12(6), Act 2007 s16: separate handover and pre-suit notice.
+  // The Limitation Act 1963 sch. arts 10–11 uses loss/injury or when goods ought to be delivered.
+  // We cannot establish those legal dates from an actual delivery alone.
+  if (mode === 'road' && !international && country === 'IN') {
+    const damage = kind !== 'delay';
+    return {
+      noticeDays: damage ? 0 : 7, barDays: 180, indianRoad: true, bookingNoticeDays: damage ? 180 : undefined, assumed: true,
+      source: damage
+        ? 'Carriage by Road Rules 2011, rule 12(6): give written notice at handover for apparent loss or damage, or within 6 days of actual handover if hidden. Carriage by Road Act 2007, section 16: pre-suit written notice within 180 days of booking. The clock uses the earlier known date and assumes apparent loss or damage for urgency. The 180-day filing reminder from delivery is an internal assumption, not a statutory time bar'
+        : 'Carriage by Road Act 2007, section 10(2): delay liability refers to the agreed period. Section 16 addresses loss or damage; no separate pure-delay notice period confirmed. The 7-day notice and 180-day filing reminders from delivery are internal assumptions',
+    };
+  }
   return { noticeDays: 7, barDays: 180, source: 'No convention applies: 7 days for notice and 6 months to claim are assumed. Check the contract and enter its limits', assumed: true };
 }
 
@@ -75,6 +104,7 @@ export interface ClaimState extends Claim {
   startsAt: number | null; // when the clocks start: delivery of the leg; null while it is not delivered
   limits: Limits;
   noticeDue: number | null;
+  bookingNoticeDue?: number | null;
   barDue: number | null;
   ref: string; // the shipment's reference
   clientId: string;
@@ -84,6 +114,18 @@ export function legDelivered(s: ShipmentState, legSeq: number): number | null {
   const l = s.legs.find((x) => x.seq === legSeq);
   return l?.milestones[l.milestones.length - 1]?.act ?? null;
 }
+export function limitsForLeg(leg: Pick<import('./types').LegPlan, 'mode' | 'from' | 'to'> | undefined, kind: ClaimKind) {
+  const from = leg && LOC[leg.from]?.country;
+  const to = leg && LOC[leg.to]?.country;
+  return limitsFor(leg?.mode ?? 'road', kind, !!from && !!to && from !== to, from && from === to ? from : undefined);
+}
+
+/** The section 16 clock must use actual booking, never a planned date. */
+export function bookingNoticeDeadline(leg: ShipmentState['legs'][number] | undefined, limits: Limits): number | null {
+  const booked = leg?.milestones.find(m => m.code === 'BOOKED')?.act;
+  return limits.bookingNoticeDays != null && booked != null ? booked + limits.bookingNoticeDays * D : null;
+}
+
 export function projectClaims(events: { type: string }[], ships: Map<string, ShipmentState>): Map<string, ClaimState> {
   const out = new Map<string, ClaimState>();
   for (const e0 of events) {
@@ -92,10 +134,19 @@ export function projectClaims(events: { type: string }[], ships: Map<string, Shi
       const c = e.claim as Claim;
       const s = ships.get(c.shipmentId);
       const leg = s?.legs.find((l) => l.seq === c.legSeq);
-      const intl = !!leg && LOC[leg.from]?.country !== LOC[leg.to]?.country;
-      const base = limitsFor(leg?.mode ?? 'road', c.kind, intl);
-      const limits = c.noticeDays != null || c.barDays != null ? { noticeDays: c.noticeDays ?? base.noticeDays, barDays: c.barDays ?? base.barDays, source: 'From the contract, entered when the claim was opened', assumed: false } : base;
+      const base = limitsForLeg(leg, c.kind);
+      const limits = c.noticeDays != null || c.barDays != null ? {
+        ...base,
+        noticeDays: c.noticeDays ?? base.noticeDays,
+        barDays: c.barDays ?? base.barDays,
+        bookingNoticeDays: c.noticeDays != null ? undefined : base.bookingNoticeDays,
+        source: c.noticeDays != null && c.barDays != null ? 'Contract reminders entered when the claim was opened. Statutory limits may still apply' : 'Contract overrides the entered limit only. Other limits: ' + base.source,
+        assumed: (c.noticeDays == null || c.barDays == null) && base.assumed,
+      } : base;
       const startsAt = s ? legDelivered(s, c.legSeq) : null;
+      const bookingNoticeDue = bookingNoticeDeadline(leg, base);
+      const deliveryNoticeDue = startsAt == null ? null : startsAt + limits.noticeDays * D;
+      const noticeDue = limits.bookingNoticeDays == null || bookingNoticeDue == null ? deliveryNoticeDue : deliveryNoticeDue == null ? bookingNoticeDue : Math.min(deliveryNoticeDue, bookingNoticeDue);
       out.set(c.id, {
         ...c,
         status: 'Open',
@@ -105,7 +156,8 @@ export function projectClaims(events: { type: string }[], ships: Map<string, Shi
         amountInr: conv(c.amount, c.ccy, 'INR'),
         startsAt,
         limits,
-        noticeDue: startsAt == null ? null : startsAt + limits.noticeDays * D,
+        noticeDue,
+        bookingNoticeDue,
         barDue: startsAt == null ? null : startsAt + limits.barDays * D,
         ref: s?.plan.ref ?? c.shipmentId,
         clientId: s?.plan.clientId ?? '',
@@ -114,15 +166,14 @@ export function projectClaims(events: { type: string }[], ships: Map<string, Shi
     }
     const c = out.get(e.claimId as string);
     if (!c) continue;
-    if (e.type === 'CLAIM_NOTICE_SENT' && c.status === 'Open') {
-      c.status = 'Notice given';
+    if (e.type === 'CLAIM_NOTICE_SENT' && (c.status === 'Open' || c.status === 'Filed') && c.noticeAt == null) {
+      if (c.status === 'Open') c.status = 'Notice given';
       c.noticeAt = e.recordedAt;
       c.noticeRef = e.ref as string | undefined;
     } else if (e.type === 'CLAIM_FILED' && (c.status === 'Open' || c.status === 'Notice given')) {
       c.status = 'Filed';
       c.filedAt = e.recordedAt;
       c.filedRef = e.ref as string | undefined;
-      c.noticeAt ??= e.recordedAt; // filing a claim gives notice too
       if (typeof e.amount === 'number') {
         c.amount = e.amount;
         c.amountInr = conv(e.amount, c.ccy, 'INR');
@@ -152,7 +203,7 @@ export type Clock = { which: 'notice' | 'bar'; due: number; leftH: number; misse
 /** Keep both deadlines visible until the corresponding step is recorded. */
 export function pendingClocks(c: ClaimState, now: number): NonNullable<Clock>[] {
   const clocks: NonNullable<Clock>[] = [];
-  if (c.status === 'Open' && c.noticeDue != null)
+  if ((c.status === 'Open' || c.status === 'Filed') && c.noticeAt == null && c.noticeDue != null)
     clocks.push({ which: 'notice', due: c.noticeDue, leftH: (c.noticeDue - now) / H, missed: now > c.noticeDue });
   if ((c.status === 'Open' || c.status === 'Notice given') && c.barDue != null)
     clocks.push({ which: 'bar', due: c.barDue, leftH: (c.barDue - now) / H, missed: now > c.barDue });
@@ -209,6 +260,8 @@ export function evidenceFor(s: ShipmentState, legSeq: number, kind: ClaimKind, c
       }
   }
   if (kind !== 'delay') out.push(...sensorEvidence(s, legSeq));
+  // the driver's photos on the leg, with what a person decided about damage (#187)
+  if (kind !== 'delay') for (const p of photoEvidence(s, legSeq)) out.push({ at: p.at, what: p.what });
   // labelled pieces scanned at each hand-over (#390)
   if (kind !== 'delay') for (const c of pieceCounts) out.push({ at: c.when, what: `Pieces scanned at ${c.at}: ${c.counted} of ${c.expected}${c.missing.length ? ` (${c.missing.length} missing)` : ', none missing'}` });
   for (const c of comments) out.push({ at: c.at, what: `Note on the exception: ${c.text}` });

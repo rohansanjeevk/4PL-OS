@@ -116,6 +116,14 @@ src/ui/freight/DRACOLoader.js is a trimmed copy of examples/jsm/loaders/DRACOLoa
 its wrapper, so the artifact folder no longer carries the decoder for browsers without WebAssembly or the glTF variant (#339).
 package.json ("alias") and vite.config.ts send every import of three's DRACOLoader to it. Its worker code is unchanged.
 
+## pmtiles 4.5.0 and @protomaps/basemaps 5.7.2
+
+BSD 3-Clause License. https://github.com/protomaps/PMTiles, https://github.com/protomaps/basemaps
+Read street-level OpenStreetMap vector tiles (PMTiles files the owner hosts on Cloudflare R2) and style them on
+the flat maps (src/ui/mapkit.ts, #706). Both load only when a tile address is configured in the standalone build;
+the artifact carries their code in a file it never fetches. Tile data itself is © OpenStreetMap contributors
+(ODbL), credited on the map; label fonts and icons are the Protomaps basemaps assets, hosted in the same bucket.
+
 ## MapLibre GL JS 6.22.0
 
 BSD 3-Clause License. https://github.com/maplibre/maplibre-gl-js
@@ -240,11 +248,25 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## Natural Earth (via world-atlas 2.0.2)
+## Sea route table (`src/assets/seakm.ts`, `src/assets/seapaths.ts`, made by `scripts/gen-searoutes.mjs`, #446)
 
-The lanes map basemap (src/assets/basemap.ts, made by scripts/gen-basemap.mjs) is Natural Earth 1:110m land and
-country borders, which are in the public domain (https://www.naturalearthdata.com). The TopoJSON it is converted from
-comes from the world-atlas package, ISC License, Copyright 2013-2019 Michael Bostock.
+Sailing distances and simplified paths between 52 ports, computed offline on the maritime network of Eurostat SeaRoute
+(https://github.com/eurostat/searoute, European Union Public Licence 1.2), which is based on Oak Ridge National
+Laboratory's CTA Transportation Network Group Global Shipping Lane Network. The network was read from the densified
+copy in the searoute-js package 0.1.0 (MIT, https://github.com/johnx25bd/searoute). The network itself is not in this
+repository or the app: only the distances and paths computed from it, straightened against Natural Earth 1:110m land
+(public domain). The README of searoute-js says its routes are for realistic-looking maps, "not for routing purposes";
+here they give planning distances for emissions and the globe, never navigation.
+
+## Natural Earth (via world-atlas 2.0.2 and natural-earth-vector 5.2.0)
+
+The maps' basemaps (src/assets/basemap.ts, basemap-50m.gz.wasm and basemap-10m.gz.wasm, made by
+scripts/gen-basemap.mjs, #316 and #705) are Natural Earth 1:110m, 1:50m and 1:10m land and country borders, simplified,
+and the 1:10m state and province lines of India and the United States. The map labels (src/assets/ne-places.gz.wasm)
+are Natural Earth 1:10m populated places. Natural Earth is in the public domain (https://www.naturalearthdata.com).
+The land and border TopoJSON comes from the world-atlas package, ISC License, Copyright 2013-2019 Michael Bostock;
+the populated places and state lines from the natural-earth-vector repository's GeoJSON
+(https://github.com/nvkelso/natural-earth-vector, version 5.2.0-pre, public domain).
 
 ## Place list (`src/assets/places.gz.wasm`, made by `scripts/gen-places.mjs`, #375)
 
@@ -270,3 +292,38 @@ DENSO WAVE INCORPORATED.
 
 Reads QR codes from the camera or a photo where the browser has no BarcodeDetector (#390). Copyright 2017 Cosmo Wolfe.
 Apache License 2.0: https://github.com/cozmo/jsQR/blob/master/LICENSE. Loaded only when a label is read.
+
+## H3 4.5.0 (`h3-js`)
+
+Apache License 2.0. Copyright Uber Technologies, Inc. https://github.com/uber/h3-js (the JavaScript build of
+https://github.com/uber/h3, Apache License 2.0). Hexagon cells for lanes, areas and the Lanes map's hexagon layer
+(src/kernel/spatial.ts). Loaded only when that file is.
+
+## Turf.js 7.5.1 (`@turf/helpers`, `@turf/point-to-line-distance`, `@turf/boolean-point-in-polygon`, `@turf/buffer`, `@turf/circle`, `@turf/line-chunk`, `@turf/length` and the modules they use)
+
+MIT License. Copyright (c) 2019 Morgan Herlocker. https://github.com/Turfjs/turf. Distance from a point to a lane,
+lane corridors and areas (src/kernel/spatial.ts). `@turf/buffer` brings JSTS 2.7.2 through `@turf/jsts`
+(https://github.com/DenisCarriere/turf-jsts, dual-licensed EDL-1.0 or EPL-1.0; used here under the Eclipse
+Distribution License 1.0, a BSD-style licence) and d3-geo 2.0.2 (BSD 3-Clause, Copyright Mike Bostock). Loaded only
+with src/kernel/spatial.ts.
+
+## Road network (src/assets/roads.gz.wasm, #458)
+
+India's motorways, trunk, primary and secondary roads, © OpenStreetMap contributors, available under the Open Database
+Licence 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), from the Geofabrik extract of 18 December 2026. The file
+is a derived database (junctions and road lengths) made by `scripts/gen-roads.mjs`; the same licence applies to it.
+
+## ml-random-forest 2.1.0 (with ml-cart, ml-matrix, ml-array-mean, ml-array-median, ml-array-mode and random-js)
+
+MIT License. Copyright (c) the mljs authors. https://github.com/mljs/random-forest. The ML bench's late-risk model
+(src/kernel/work/mlforest.ts, #936). Loaded only when a person trains one.
+
+## @bsull/augurs 0.11.1
+
+MIT OR Apache-2.0. Copyright (c) Grafana Labs and the augurs authors. https://github.com/grafana/augurs. The ML bench's
+volume forecast (AutoETS, src/kernel/work/mlets.ts, #938). Loaded only when a person makes one.
+
+## ml-isolation-forest 0.1.0 (with ml-array-max and ml-array-min)
+
+MIT License. Copyright (c) the mljs authors. https://github.com/mljs/isolation-forest. The ML bench's unusual invoices
+(src/kernel/work/mliforest.ts, #939). Loaded only when a person asks for them.

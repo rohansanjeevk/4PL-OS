@@ -6,9 +6,25 @@ import { DIMENSION, OTHER_DEFINITIONS, buildRows } from '@/kernel/metrics';
 import { layout, nodeTitle, processMap, type PEdge, type PNode, type ProcessMap, type Variant } from '@/kernel/process';
 import type { ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
+import { openTab } from './paths';
+import { ibpCycleCard, projectIbpCycles } from '@/kernel/ibpcycle';
+import { capaCard, projectCapa } from '@/kernel/capa';
 import { Def, Drill } from './Explore';
-import { Btn, Empty, cx } from './bits';
+import { Btn, Chevron, cx, Empty, PageHead } from './bits';
+import { categoryCard, clientLifeCard, contractLifeCard, costServeCard, masterDataCard, riskResilienceCard, supplyPlanCard, type ProcessCard } from '@/kernel/processhub';
+import { clientLifeViews, projectClientLife } from '@/kernel/clientlife';
+import { bridge as soeBridge, plannedWeeks, projectSoe, soeCard } from '@/kernel/soe';
+import { adoptedPolicies, projectStockPolicy, stockPolicyCard } from '@/kernel/stockpolicy';
+import { projectMasterGovernance } from '@/kernel/masterdata';
+import { projectSupplyPlan } from '@/kernel/supplyplan';
+import { categoryRows, projectCategoryRisk, sourcingCalendar, tenderSavings } from '@/kernel/category';
+import { spendLines } from '@/kernel/spend';
+import { projectTdabc } from '@/kernel/costserve';
+import { projectRisk, registerFlags } from '@/kernel/risk';
+import { contractRegister, projectContractLife } from '@/kernel/contractlife';
 import { day } from './format';
+import { decarbonCard, decarbonProgramme, exampleTarget, projectDecarbon, TEAM_SCOPE } from '@/kernel/decarbon';
+import { CLIENTS } from '@/kernel/ref';
 
 const hrs = (h: number) => (Math.abs(h) >= 48 ? `${(h / 24).toFixed(1)} d` : `${h.toFixed(Math.abs(h) < 10 ? 1 : 0)} h`);
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -30,6 +46,161 @@ const DETAIL = [
   ['most', 'Most paths'],
   ['all', 'Every path'],
 ] as const;
+
+/** Processes hub cards (#728), contributed by each module in its own PR; the hub screen is #728, so
+ *  cards live here until it lands. Each card: what the process is, its framework, its stages, live
+ *  health from the events, and the way to where it is worked and learned. */
+function ProcessCards() {
+  const k = useKernel();
+  const ui = useUi();
+  const gov = useMemo(() => projectMasterGovernance(k.events), [k.events]);
+  const waiting = gov.proposals.filter((x) => x.status === 'proposed').length;
+  const tdabc = useMemo(() => projectTdabc(k.events), [k.events]);
+  const supply = useMemo(() => projectSupplyPlan(k.events), [k.events]);
+  const proposals = [...supply.commitments.values()].filter((c) => c.reply === 'proposed').length;
+  const catHealth = useMemo(() => {
+    const lines = spendLines(k.invoices, k.shipments);
+    const rows = categoryRows(lines, k.shipments, projectCategoryRisk(k.events));
+    const cal = sourcingCalendar(k.rateCards.values(), k.rfqs.values(), lines, k.now);
+    const due = cal.filter((x) => x.status === 'overdue' || x.status === 'no-contract').length;
+    const savings = tenderSavings(k.rfqs.values(), k.rateCards, lines);
+    return {
+      text: rows.length
+        ? `${rows.length} categories with approved spend · ${due} lane${due === 1 ? '' : 's'} to tender now · ${savings.length} awarded lane share${savings.length === 1 ? '' : 's'} tracked for savings`
+        : 'No approved carrier invoices yet, so no category spend to position',
+      attention: due > 0,
+    };
+  }, [k.invoices, k.shipments, k.events, k.rateCards, k.rfqs, k.now]);
+  const register = useMemo(
+    () => contractRegister({ clientContracts: k.clientContracts, rateCards: [...k.rateCards.values()], state: projectContractLife(k.events), now: k.now }),
+    [k.clientContracts, k.rateCards, k.events, k.now],
+  );
+  const overdue = register.reduce((n, r) => n + r.obligations.filter((o) => o.state === 'overdue').length, 0);
+  const decarbon = useMemo(() => {
+    const ships = [...k.shipments.values(), ...k.archived.values()];
+    const st = projectDecarbon(k.events);
+    const recorded = st.targets.get(TEAM_SCOPE) ?? null;
+    const target = recorded ?? (k.canSimulate ? exampleTarget(ships, TEAM_SCOPE, k.now) : null);
+    return decarbonProgramme({ ships, scope: TEAM_SCOPE, clientIds: CLIENTS.map((c) => c.id), now: k.now, cards: k.rateCards, loads: k.loads, target, example: !recorded && !!target, chosen: st.chosen.get(TEAM_SCOPE) ?? new Set() });
+  }, [k.shipments, k.archived, k.events, k.canSimulate, k.now, k.rateCards, k.loads]);
+  const notice = register.filter((r) => r.renewal && r.renewal.state !== 'ok').length;
+  const capa = useMemo(() => projectCapa(k.events), [k.events]);
+  const outstanding = [...capa.values()].flatMap((c) => c.actions).filter((a) => a.closedAt == null).length;
+  const riskFlags = useMemo(() => registerFlags(projectRisk(k.events), k.now), [k.events, k.now]);
+  const soe = useMemo(() => projectSoe(k.events), [k.events]);
+  const soeWeek = plannedWeeks(soe)[0];
+  const soeGaps = soeWeek ? (soeBridge(soe, soeWeek)?.gaps.length ?? 0) : 0;
+  const soeOpen = [...soe.actions.values()].filter((a) => a.status === 'open').length;
+  const stockPolicy = useMemo(() => projectStockPolicy(k.events), [k.events]);
+  const adoptedCount = adoptedPolicies(stockPolicy).size;
+  const waitingPolicies = [...stockPolicy.proposals.values()].filter((p) => !stockPolicy.decisions.has(p.id)).length;
+  const life = useMemo(
+    () => clientLifeViews({ clientIds: CLIENTS.map((c) => c.id), state: projectClientLife(k.events), contracts: k.clientContracts, now: k.now }),
+    [k.events, k.clientContracts, k.now],
+  );
+  const lifeOverdue = life.reduce((n, v) => n + v.due.filter((d) => d.overdueDays > 0).length, 0);
+  const lifePending = life.reduce((n, v) => n + v.changes.filter((c) => c.status === 'proposed').length, 0);
+  const cycles = useMemo(() => projectIbpCycles(k.events), [k.events]);
+  const awaiting = [...cycles.values()].filter((c) => !c.decision?.signedAt).length;
+  const cards: ProcessCard[] = [
+    ibpCycleCard(`${cycles.size} cycles · ${awaiting} awaiting sign-off${k.workspace === 'sandbox' ? ' (simulated)' : ''}`, awaiting > 0),
+    capaCard(`${capa.size} quality cases · ${outstanding} open actions${k.workspace === 'sandbox' ? ' (simulated workspace)' : ''}`, outstanding > 0),
+    masterDataCard(
+      `${waiting} change proposal${waiting === 1 ? '' : 's'} waiting · ${gov.merges.length} duplicate${gov.merges.length === 1 ? '' : 's'} merged · owners named for ${gov.owners.size} of 5 domains`,
+      waiting > 0 || gov.owners.size < 5,
+    ),
+    costServeCard(
+      tdabc.setByAdmin ? 'Activity times and rates set by an admin, with sources' : 'Activity times and rates are still stated assumptions — an admin has not set them yet',
+      !tdabc.setByAdmin,
+    ),
+    supplyPlanCard(
+      supply.sources.size
+        ? `${supply.sources.size} supply source${supply.sources.size === 1 ? '' : 's'}${supply.simulated ? ' (simulated)' : ''}, ${supply.commitments.size} supplier repl${supply.commitments.size === 1 ? 'y' : 'ies'} recorded (${proposals} proposing a change), ${supply.choices.size} gap option${supply.choices.size === 1 ? '' : 's'} chosen`
+        : 'No supply sources on record yet: suppliers do not limit the plan',
+      !supply.sources.size || proposals > 0,
+    ),
+    decarbonCard(
+      decarbon.target
+        ? `${decarbon.example ? 'Simulated example target' : 'Team target'}: cut ${decarbon.target.cutPct}% by ${decarbon.target.targetYear} · estimated series ${decarbon.progress?.estimated.onPath ? 'on the pathway' : 'over the pathway'} · ${decarbon.chosenTonnesPerYear} t a year of levers chosen`
+        : 'No science-based target recorded yet · levers are priced on the cost curve either way',
+      !decarbon.target || decarbon.progress?.estimated.onPath === false || decarbon.progress?.measured.onPath === false,
+    ),
+    categoryCard(catHealth.text, catHealth.attention),
+    contractLifeCard(
+      `${register.length} contracts on the register · ${overdue} obligation${overdue === 1 ? '' : 's'} overdue · ${notice} renewal${notice === 1 ? '' : 's'} needing notice or ended`,
+      overdue > 0 || notice > 0,
+    ),
+    riskResilienceCard(
+      `${riskFlags.byBand.extreme + riskFlags.byBand.high} high or extreme risks · ${riskFlags.overdueReviews.length} reviews overdue · ${riskFlags.uncovered.length} high risks with no playbook`,
+      riskFlags.overdueReviews.length > 0 || riskFlags.uncovered.length > 0,
+    ),
+    soeCard(
+      soeWeek
+        ? `Week of ${soeWeek}: ${soeGaps} gap${soeGaps === 1 ? '' : 's'} past threshold · ${soeOpen} action${soeOpen === 1 ? '' : 's'} open · ${soe.decisions.size} decision${soe.decisions.size === 1 ? '' : 's'} logged`
+        : 'No weekly plan recorded yet — the bridge starts with the week’s share of the IBP plan',
+      soeGaps > 0,
+    ),
+    stockPolicyCard(
+      `${adoptedCount} adopted target${adoptedCount === 1 ? '' : 's'} feeding the supply plan · ${waitingPolicies} polic${waitingPolicies === 1 ? 'y' : 'ies'} waiting for a decision`,
+      waitingPolicies > 0,
+    ),
+    clientLifeCard(
+      `${life.filter((v) => v.stage === 'run').length} clients in run · ${lifeOverdue} governance review${lifeOverdue === 1 ? '' : 's'} overdue · ${lifePending} change request${lifePending === 1 ? '' : 's'} waiting`,
+      lifeOverdue > 0 || lifePending > 0,
+    ),
+  ];
+  return (
+    <section aria-label="Processes" className="border-b border-line px-5 py-3">
+      <h2 className="text-section font-semibold">Processes</h2>
+      <p className="text-[12px] text-muted">End-to-end processes the OS runs, each with its Academy track. More arrive as their modules merge (#728).</p>
+      <div className="mt-2 grid gap-2 md:grid-cols-2">
+        {cards.map((c) => (
+          <article key={c.id} className="rounded-[4px] border border-line bg-raise p-3 text-[12.5px]">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="font-semibold">{c.title}</span>
+              <span className={c.attention ? 'text-amber' : 'text-muted'}>{c.attention ? 'Needs a person' : 'In hand'}</span>
+            </div>
+            <p className="mt-1">{c.what}</p>
+            <p className="mt-1 text-muted">{c.framework}</p>
+            <p className="mt-1 text-muted">{c.stages.join(' → ')}</p>
+            <p className="mt-1">{c.health}</p>
+            <div className="mt-2 flex gap-1">
+              <Btn
+                kind="solid"
+                onClick={() => {
+                  if (c.id === 'ibp-monthly-cycle') openTab('analytics', 'ibp');
+                  if (c.id === 'quality-capa') openTab('analytics', 'capa');
+                  if (c.id === 'master-data-governance') {
+                    try { sessionStorage.setItem('fourpl-master-tab', 'governance'); } catch { /* storage unavailable */ }
+                  }
+                  if (c.id === 'contract-lifecycle') {
+                    try { sessionStorage.setItem('fourpl-analytics-tab', 'contracts'); } catch { /* storage unavailable */ }
+                  }
+                  if (c.id === 'supply-planning') {
+                    try { sessionStorage.setItem('fourpl-analytics-tab', 'supply'); } catch { /* storage unavailable */ }
+                  }
+                  if (c.id === 'decarbonisation-programme') {
+                    try { sessionStorage.setItem('fourpl-analytics-tab', 'co2'); } catch { /* storage unavailable */ }
+                  }
+                  if (c.id === 'soe-weekly-bridge') {
+                    try { sessionStorage.setItem('fourpl-analytics-tab', 'soe'); } catch { /* storage unavailable */ }
+                  }
+                  if (c.id === 'client-lifecycle') {
+                    try { sessionStorage.setItem('fourpl-analytics-tab', 'lifecycle'); } catch { /* storage unavailable */ }
+                  }
+                  ui.go(c.route as Parameters<typeof ui.go>[0]);
+                }}
+              >
+                Open {c.click?.join(' → ') ?? c.title}
+              </Btn>
+              <Btn kind="line" onClick={() => ui.go('academy')}>Learn it in the Academy</Btn>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 /** The paths delivered shipments actually took, drawn from the event log and set against the plan. */
 export function ProcessMapView({ f, ships }: { f: Filter; ships: Map<string, ShipmentState> }) {
@@ -148,6 +319,7 @@ export function ProcessMapView({ f, ships }: { f: Filter; ships: Map<string, Shi
   if (!map.n)
     return (
       <div className="h-full overflow-y-auto">
+        <ProcessCards />
         {filters}
         <Empty title="No delivered shipments in this view">The map is drawn from shipments delivered in the period. Widen the period or clear a filter.</Empty>
       </div>
@@ -163,20 +335,22 @@ export function ProcessMapView({ f, ships }: { f: Filter; ships: Map<string, Shi
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="border-b border-line bg-raise px-5 py-4">
-        <div className="text-[12px] text-muted">
-          Process map · {plural(map.n, 'shipment')} delivered {day(f.from)} to {day(f.to)}
-        </div>
-        <h2 className="mt-0.5 max-w-[110ch] text-[18px] font-semibold leading-snug">
-          {map.followed.n.toLocaleString('en-IN')} of {plural(map.n, 'shipment')} followed the planned steps from start to finish ({pct(map.followed.rate)}, range {rng(map.followed.lo, map.followed.hi)}).
+      <PageHead
+        eyebrow={`Process map · ${plural(map.n, 'shipment')} delivered ${day(f.from)} to ${day(f.to)}`}
+        title={
+          <>
+          {map.followed.n.toLocaleString('en-IN')} of {plural(map.n, 'shipment')} followed the planned steps from start to finish ({pct(map.followed.rate)}; range {rng(map.followed.lo, map.followed.hi)}).
           <Def name={OTHER_DEFINITIONS.followedPlan.name} text={OTHER_DEFINITIONS.followedPlan.definition} />
-        </h2>
-        <p className="mt-1 max-w-[110ch] text-[12.5px] text-muted">
+          </>
+        }
+        sub={
+          <div className="max-w-[90ch]">
           They took {plural(map.variants.length, 'different path')}; the {Math.min(5, map.variants.length)} most common carry {pct(top / map.n)} of them.
           {slow && slow.overH! > 0.5 ? ` The planned step running furthest over is ${nodeTitle(slow.from).toLowerCase()} to ${nodeTitle(slow.to).toLowerCase()}: ${hrs(slow.overH!)} over plan on the middle shipment.` : ' No planned step is running meaningfully over its plan.'}
           {map.loops.length > 0 && ` Shipments came back to the same step ${plural(map.loops.reduce((a, l) => a + l.n, 0), 'time')}, most often ${nodeTitle(map.loops[0].node).toLowerCase()}.`}
-        </p>
-      </div>
+          </div>
+        }
+      />
       {k.workspace === 'sandbox' && <p className="border-b border-line bg-amberbg px-5 py-1.5 text-[12px] text-amber">Sandbox: these shipments and their events are simulated.</p>}
       {filters}
 
@@ -202,7 +376,7 @@ export function ProcessMapView({ f, ships }: { f: Filter; ships: Map<string, Shi
         </div>
         <Diagram map={map} edges={shown} colour={colour} sel={sel} onPath={onPath} onSelect={(kind, key) => toggle(kind, key)} />
         <button className="mt-2 text-[12.5px] text-muted hover:text-ink hover:underline" onClick={() => setTable((v) => !v)} aria-expanded={table}>
-          {table ? '▾' : '▸'} The same connections as a table
+          <Chevron open={table} className="align-[-1px]" /> The same connections as a table
         </button>
         {table && (
           <div className="mt-2 max-h-[360px] max-w-[1100px] overflow-auto">
@@ -241,7 +415,7 @@ export function ProcessMapView({ f, ships }: { f: Filter; ships: Map<string, Shi
       {sel?.kind !== 'carrier' && drill}
 
       <section className="border-b border-line px-5 py-3">
-        <h3 className="text-[14px] font-semibold">The paths taken</h3>
+        <h2 className="text-section font-semibold">The paths taken</h2>
         <p className="mt-0.5 max-w-[110ch] text-[12.5px] text-muted">Each row is one distinct sequence of steps. Select a row to trace it on the map and list its shipments under it. The time is from the first reported step to the last.</p>
         <div className="mt-2 max-w-[1100px] overflow-x-auto">
           <table className="w-full border-collapse text-[12.5px]">
@@ -271,10 +445,10 @@ export function ProcessMapView({ f, ships }: { f: Filter; ships: Map<string, Shi
       </section>
 
       <section className="border-b border-line px-5 py-3">
-        <h3 className="text-[14px] font-semibold">
+        <h2 className="text-section font-semibold">
           Leaving the plan, by carrier
           <Def name={OTHER_DEFINITIONS.followedPlan.name} text={OTHER_DEFINITIONS.followedPlan.definition} />
-        </h3>
+        </h2>
         <p className="mt-0.5 max-w-[110ch] text-[12.5px] text-muted">Counted leg by leg against the carrier of that leg. A leg can appear under more than one reason. With few legs the range is wide: read the range, not the percentage.</p>
         <div className="mt-2 max-w-[1100px] overflow-x-auto">
           <table className="w-full border-collapse text-[12.5px]">
@@ -314,6 +488,7 @@ export function ProcessMapView({ f, ships }: { f: Filter; ships: Map<string, Shi
       </section>
 
       {sel?.kind === 'carrier' && drill}
+      <ProcessCards />
     </div>
   );
 }

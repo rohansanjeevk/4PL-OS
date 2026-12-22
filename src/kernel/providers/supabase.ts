@@ -1,10 +1,11 @@
 // Supabase provider behind the Backend seam (src/kernel/store.ts): the team's documents in Postgres,
 // with roles enforced by row-level security (supabase/migrations). Used by the standalone app when the
-// build carries a Supabase config (window.__BACKEND, written by scripts/inject-config.mjs); never in the
+// build carries a Supabase config (window.__BACKEND, written to /backend-config.js by vite.config.ts); never in the
 // Claude artifact, which keeps its own shared store.
 //
 // The project URL and publishable (anon) key are public by design: row-level security is the guard.
 // The service-role key never goes into the browser or a build.
+import type { Listing, MarketQuote, MarketRequest } from '../marketplace';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Backend, RawDoc } from '../store';
 import type { KernelEvent } from '../types';
@@ -13,6 +14,15 @@ import type { ChannelKind, ChannelStatus } from '../alertsettings';
 import { KEY_RE, feedUrl, fromRow, newKeyErrors, type FeedKey } from '../feedkeys';
 import { inviteErrors, readTeamPeople } from '../team';
 import { tenderLinkUrl, type TenderLinkRow } from '../tenderlink';
+import { sensorIngestUrl, type LinkedDevice, type SensorKey } from '../sensorlinks';
+import { rateLinkUrl, type RateLinkRow } from '../raterequest';
+import { supplierLinkUrl, type SupplierLinkRow } from '../inbound';
+import { commitLinkUrl, type SupplyCommitLinkRow } from '../supplyplan';
+import type { HookAttempt, HookKind, WebhookRow } from '../webhooks';
+import { trackingLinkUrl, type LinkBands, type TrackingLinkRow } from '../tracklink';
+import type { PoolStatus, PooledBenchmark } from '../pool';
+import type { SharingUse } from '../datasharing';
+import { clearDocCache, idbCache, stamp, type CachedDoc, type DocCache } from './doccache';
 
 export interface SupabaseConfig {
   url: string;
@@ -23,6 +33,8 @@ export interface Membership {
   teamId: string;
   teamName: string;
   role: 'viewer' | 'contributor' | 'admin';
+  /** the kind of team (#494), read by `teamKind`; absent means a 4PL team */
+  teamKind?: import('../teamkind').TeamKind;
 }
 
 declare global {
@@ -52,6 +64,45 @@ export async function memberships(sb: SupabaseClient): Promise<Membership[]> {
     role: m.role as Membership['role'],
     teamName: ((m as { teams?: { name?: string } | null }).teams?.name ?? 'Team') as string,
   }));
+}
+
+/**
+ * The kind of team (#494), from the team's own row. Read on its own, never inside the memberships query, so sign-in
+ * keeps working on a database that does not have the column yet (…_team_kind.sql not applied): any error reads as a
+ * 4PL team.
+ */
+export async function teamKind(sb: SupabaseClient, teamId: string): Promise<import('../teamkind').TeamKind> {
+  try {
+    const { data, error } = await sb.from('teams').select('kind').eq('id', teamId).maybeSingle();
+    return !error && (data as { kind?: unknown } | null)?.kind === 'shipper' ? 'shipper' : '4pl';
+  } catch {
+    return '4pl';
+  }
+}
+
+/** Sign-up said no (#495): the sign-in service has sign-up off (the owner's setting), or the database has no
+ *  `start_shipper_team` yet. The page says sign-up is not open rather than showing the raw error. */
+export const SIGNUP_CLOSED = 'Sign-up is not open yet. Ask the 4PL OS team for an invitation.';
+const closed = (m: string) => /sign-up is not open|signup_closed|signups? (are )?not allowed|signup is disabled|signups? disabled|email signups|could not find the function|PGRST202|function [^ ]*start_shipper_team[^ ]* does not exist/i.test(m);
+
+/**
+ * Self-serve sign-up (#495), standalone only: email a link that creates the account if it is new. The account is
+ * only kept once the link is opened (a verified email); the team is made after that, by `startShipperTeam`.
+ */
+export async function signUpLink(sb: SupabaseClient, email: string, redirect: string): Promise<void> {
+  const { error } = await sb.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true, emailRedirectTo: redirect } });
+  if (error) throw new Error(closed(error.message) ? SIGNUP_CLOSED : error.message);
+}
+
+/**
+ * A new shipper team with the signed-in person as its admin, on the Free plan (`start_shipper_team`,
+ * …_shipper_signup_plans.sql). It never joins an existing team; the database refuses a person already on a team,
+ * an unverified email, and too many sign-ups from one address. Returns the team id.
+ */
+export async function startShipperTeam(sb: SupabaseClient, name: string): Promise<string> {
+  const { data, error } = await sb.rpc('start_shipper_team', { team_name: name.trim() });
+  if (error) throw new Error(closed(`${error.code ?? ''} ${error.message}`) ? SIGNUP_CLOSED : error.message);
+  return data as string;
 }
 
 /** A client portal user (#12): one client organisation of one team, from `client_members`, never `memberships`. */
@@ -103,6 +154,63 @@ export async function portalReference(sb: SupabaseClient, teamId: string): Promi
   if (error) throw new Error(error.message);
   return data;
 }
+
+/** Make a consignee tracking link for one live shipment (#382): a team contributor, or the shipment's own client. Returns the token once. */
+export async function createTrackingLink(sb: SupabaseClient, teamId: string, shipmentId: string, opts: { expiresAt?: number; bands?: LinkBands } = {}): Promise<string> {
+  const { data, error } = await sb.rpc('create_tracking_link', { team: teamId, shipment: shipmentId, expires_at: opts.expiresAt != null ? new Date(opts.expiresAt).toISOString() : null, bands: opts.bands ?? null });
+  if (error) throw new Error(error.message);
+  if (typeof data !== 'string' || !data) throw new Error('No link came back.');
+  return data;
+}
+/** The portal assistant (#417): a question answered on the server from the client's own copy, or passed to the account
+ *  manager. Sent with the client user's own sign-in; the server builds the facts. */
+export async function portalAskRequest(sb: SupabaseClient, teamId: string, clientId: string, question: string, op: 'ask' | 'note' = 'ask', url = '/api/portal-ask'): Promise<Record<string, unknown>> {
+  const token = (await sb.auth.getSession()).data.session?.access_token;
+  if (!token) throw new Error('Your sign-in has expired. Sign in again.');
+  let r: Response;
+  try {
+    r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ op, teamId, clientId, question }) });
+  } catch {
+    throw new Error('The assistant could not be reached. Check your connection.');
+  }
+  const body = (await r.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!r.ok) throw new Error(typeof body.message === 'string' ? body.message : r.status === 404 ? 'The assistant is not set up on this server yet.' : `The assistant answered ${r.status}.`);
+  return body;
+}
+/** A client portal user's item custody download (#427), through the custody function with their own sign-in: the
+ *  lines that have a record when `line` is left out, otherwise the client-safe record and its digest. */
+export async function portalCustody(sb: SupabaseClient, teamId: string, shipmentId: string, line?: number): Promise<{ lines?: { line: number; sku: string; po?: string }[]; record?: Record<string, unknown>; digest?: string }> {
+  const { data, error } = await sb.functions.invoke('custody', { body: { team: teamId, shipment: shipmentId, ...(line ? { line } : {}) } });
+  if (error) {
+    let reason = '';
+    try {
+      reason = ((await (error as { context?: Response }).context?.json()) as { error?: string })?.error ?? '';
+    } catch {
+      /* no body */
+    }
+    throw new Error(reason || (/not found|404|Failed to send/i.test(error.message) ? 'The custody download is not set up on this server yet.' : error.message));
+  }
+  return (data ?? {}) as { lines?: { line: number; sku: string; po?: string }[]; record?: Record<string, unknown>; digest?: string };
+}
+/** The tracking links of one shipment, newest first, without their tokens. */
+export async function listTrackingLinks(sb: SupabaseClient, teamId: string, shipmentId: string): Promise<TrackingLinkRow[]> {
+  const { data, error } = await sb.from('tracking_links').select('id, created_at, expires_at, revoked_at').eq('team_id', teamId).eq('shipment_id', shipmentId).order('created_at', { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data ?? []).map(
+    (r): TrackingLinkRow => ({
+      id: r.id as string,
+      createdAt: Date.parse(r.created_at as string),
+      ...(r.expires_at ? { expiresAt: Date.parse(r.expires_at as string) } : {}),
+      ...(r.revoked_at ? { revokedAt: Date.parse(r.revoked_at as string) } : {}),
+    }),
+  );
+}
+export async function revokeTrackingLink(sb: SupabaseClient, id: string): Promise<void> {
+  const { error } = await sb.rpc('revoke_tracking_link', { link: id });
+  if (error) throw new Error(error.message);
+}
+/** The page a tracking link opens, next to the app. */
+export const trackingLinkFor = (token: string) => trackingLinkUrl(location.origin + location.pathname.replace(/[^/]*$/, ''), token);
 
 /** A portal user accepts or declines the latest version of a quote; an acceptance also creates the order (#188). */
 export async function answerPortalQuote(sb: SupabaseClient, teamId: string, quoteId: string, version: number, answer: 'accepted' | 'declined', reason?: string): Promise<string> {
@@ -172,20 +280,156 @@ export async function loadCollection(sb: SupabaseClient, team: string, collectio
   }
 }
 
+/** Ids per request when fetching documents by id. Event documents average about 21 KB of JSON (1,403 of them made
+ * 29 MB on Dec 19, 2026), so 40 is under 1 MB a request, well inside the 8-second time limit. */
+export const FETCH_CHUNK = 40;
+/** Requests in flight at once when fetching documents by id. */
+export const FETCH_PARALLEL = 4;
+/** Rows per request when listing a collection's ids (no document bodies, so a page is small). */
+export const LIST_PAGE = 1000;
+
+/** Which documents one collection holds and when each last changed (id to `stamp(updated_at)`), without their
+ * bodies: a short index range per page, however large the documents are. */
+export async function listCollection(sb: SupabaseClient, team: string, collection: string, page = LIST_PAGE): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  let after: string | null = null;
+  for (;;) {
+    let q = sb.from('docs').select('id, updated_at').eq('team_id', team).eq('collection', collection);
+    if (after !== null) q = q.gt('id', after);
+    const { data, error } = await q.order('id').limit(page);
+    if (error) throw storeError(error);
+    const rows = (data ?? []) as { id: string; updated_at: string }[];
+    for (const r of rows) out.set(r.id, stamp(r.updated_at));
+    // the server may cap a page below what was asked for: only an empty page ends the list for sure
+    if (!rows.length) return out;
+    after = rows[rows.length - 1].id;
+  }
+}
+
+/** The documents with these ids, a few requests at a time. A request that runs past the time limit is split in
+ * two and asked again. `onFetched` is told the running count as requests come back. */
+export async function fetchDocs(
+  sb: SupabaseClient,
+  team: string,
+  collection: string,
+  ids: string[],
+  onFetched?: (n: number) => void,
+  opts: { chunk?: number; parallel?: number } = {},
+): Promise<CachedDoc[]> {
+  const size = opts.chunk ?? FETCH_CHUNK;
+  const todo: string[][] = [];
+  for (let i = 0; i < ids.length; i += size) todo.push(ids.slice(i, i + size));
+  const out: CachedDoc[] = [];
+  let asked = 0;
+  const one = async (chunk: string[]): Promise<void> => {
+    const { data, error } = await sb.from('docs').select('id, data, updated_at').eq('team_id', team).eq('collection', collection).in('id', chunk);
+    if (error) {
+      if ((error as { code?: string }).code === STATEMENT_TIMEOUT && chunk.length > 1) {
+        const half = Math.ceil(chunk.length / 2);
+        await one(chunk.slice(0, half));
+        await one(chunk.slice(half));
+        return;
+      }
+      throw storeError(error);
+    }
+    for (const r of (data ?? []) as { id: string; data: Record<string, unknown>; updated_at: string }[]) out.push({ id: r.id, data: r.data, at: stamp(r.updated_at) });
+    asked += chunk.length;
+    onFetched?.(asked);
+  };
+  const worker = async () => {
+    for (let c = todo.shift(); c; c = todo.shift()) await one(c);
+  };
+  await Promise.all(Array.from({ length: Math.min(opts.parallel ?? FETCH_PARALLEL, todo.length) }, worker));
+  return out;
+}
+
+/** What one load changed: the documents to set and the ids that are gone from the store. */
+export interface SyncResult {
+  put: CachedDoc[];
+  gone: string[];
+  /** How many documents the store holds now. */
+  total: number;
+}
+
+/** Bring a copy of one collection up to date: list ids and change times, fetch only what is new or changed, and
+ * name what is gone. With an empty copy this is a full load, fetched in parallel. */
+export async function syncCollection(
+  sb: SupabaseClient,
+  team: string,
+  collection: string,
+  have: ReadonlyMap<string, { at: string }>,
+  onProgress?: (fetched: number, toFetch: number) => void,
+): Promise<SyncResult> {
+  const server = await listCollection(sb, team, collection);
+  const need: string[] = [];
+  for (const [id, at] of server) if (have.get(id)?.at !== at) need.push(id);
+  const gone: string[] = [];
+  for (const id of have.keys()) if (!server.has(id)) gone.push(id);
+  onProgress?.(0, need.length);
+  const put = need.length ? await fetchDocs(sb, team, collection, need, (n) => onProgress?.(n, need.length)) : [];
+  return { put, gone, total: server.size };
+}
+
 export interface SupabaseBackendOptions {
   /** How long to wait before the next load after a failed one (tests shorten it). */
   retryDelay?: (attempt: number) => number;
+  /** A copy of the team's documents in this browser (#368). Default: none. SignIn passes `idbCache(user:team)`. */
+  cache?: DocCache | null;
 }
+
+/** The browser copy for one signed-in person and team, or null where the browser has no IndexedDB. */
+export const browserCache = (userId: string, teamId: string) => idbCache(`${userId}:${teamId}`);
+export { clearDocCache };
 
 /** A Backend over the docs table, scoped to one team. */
 export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<Backend, 'identity' | 'signOut'> = {}, opts: SupabaseBackendOptions = {}): Backend {
   const team = m.teamId;
   const wait = opts.retryDelay ?? retryDelay;
-  const load = (collection: string) => loadCollection(sb, team, collection);
+  const cache = opts.cache ?? null;
 
   return {
     mode: 'shared',
+    ...(m.teamKind ? { teamKind: m.teamKind } : {}),
     ...extra,
+    marketplace: {
+      async listings() {
+        const { data, error } = await sb.from('market_listings').select('team_id, listing, active');
+        if (error) throw new Error(error.message);
+        return (data ?? []).map((r) => ({ ...(r.listing as Listing), active: !!r.active, mine: r.team_id === team }));
+      },
+      async setListing(l) {
+        const { error } = await sb.rpc('market_set_listing', { team, listing: l });
+        if (error) throw new Error(error.message);
+      },
+      async post(r, tax, company) {
+        const { error } = await sb.rpc('market_post_request', { team, request: r, tax, company });
+        if (error) throw new Error(error.message);
+      },
+      async close(requestId) {
+        const { error } = await sb.rpc('market_close_request', { team, request: requestId });
+        if (error) throw new Error(error.message);
+      },
+      async forUs() {
+        const { data, error } = await sb.from('market_requests').select('id, request, created_at').neq('team_id', team).eq('status', 'open').order('created_at', { ascending: false });
+        if (error) throw new Error(error.message);
+        return (data ?? []).map((r) => ({ ...(r.request as MarketRequest), id: r.id as string, at: Date.parse(r.created_at as string) }));
+      },
+      async ourQuotes() {
+        const { data, error } = await sb.from('market_quotes').select('id, request_id, provider, lines, note, valid_to, version, created_at').eq('team_id', team);
+        if (error) throw new Error(error.message);
+        return (data ?? []).map((r): MarketQuote => ({ id: r.id as string, requestId: r.request_id as string, provider: r.provider as string, lines: r.lines as MarketQuote['lines'], ...(r.note ? { note: r.note as string } : {}), validTo: Date.parse(r.valid_to as string), version: Number(r.version), at: Date.parse(r.created_at as string) }));
+      },
+      async quote(requestId, lines, note, validDays) {
+        const { error } = await sb.rpc('market_quote', { team, request: requestId, lines, note, valid_days: validDays });
+        if (error) throw new Error(error.message);
+      },
+    },
+    async marketGate(tax, company) {
+      const { data, error } = await sb.rpc('market_gate', { team, tax, company });
+      if (error) throw new Error(error.message);
+      const r = (data ?? {}) as { open?: boolean; reason?: string };
+      return r.open === false ? { open: false, reason: 'managed' } : { open: true };
+    },
     // the team's members, for @mentions in notes (#379): every member may read their team's memberships rows. Emails
     // are not readable from the browser, so a member with no display name is told apart by role and a piece of their id.
     async members() {
@@ -198,8 +442,9 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
       });
     },
     pod: {
-      async link(shipmentId, legSeq, hours) {
-        const { data, error } = await sb.rpc('create_pod_link', { team, shipment: shipmentId, leg: legSeq, hours });
+      async link(shipmentId, legSeq, hours, stage) {
+        // the stage is sent only for a pickup link (#827), so a delivery link is made the same way as before it
+        const { data, error } = await sb.rpc('create_pod_link', { team, shipment: shipmentId, leg: legSeq, hours, ...(stage === 'pickup' ? { stage } : {}) });
         if (error) throw new Error(error.message);
         if (typeof data !== 'string' || !data) throw new Error('No link came back.');
         return data;
@@ -259,6 +504,226 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
       },
       url: (token) => tenderLinkUrl(location.origin + location.pathname.replace(/[^/]*$/, ''), token),
     },
+    supplierLinks: {
+      async create(poId, days) {
+        const { data, error } = await sb.rpc('create_supplier_link', { team, po: poId, days: days ?? 14 });
+        if (error) throw new Error(error.message);
+        if (typeof data !== 'string' || !data) throw new Error('No link came back.');
+        return data;
+      },
+      async revoke(poId) {
+        const { error } = await sb.rpc('revoke_supplier_link', { team, po: poId });
+        if (error) throw new Error(error.message);
+      },
+      async list(poId) {
+        let q = sb.from('supplier_links').select('po_id, created_at, expires_at, revoked_at, answers, last_answer_at').eq('team_id', team);
+        if (poId) q = q.eq('po_id', poId);
+        const { data, error } = await q.order('created_at', { ascending: false });
+        if (error) throw new Error(error.message);
+        return (data ?? []).map(
+          (r): SupplierLinkRow => ({
+            poId: r.po_id as string,
+            createdAt: Date.parse(r.created_at as string),
+            expiresAt: Date.parse(r.expires_at as string),
+            ...(r.revoked_at ? { revokedAt: Date.parse(r.revoked_at as string) } : {}),
+            answers: Number(r.answers ?? 0),
+            ...(r.last_answer_at ? { lastAnswerAt: Date.parse(r.last_answer_at as string) } : {}),
+          }),
+        );
+      },
+      url: (token) => supplierLinkUrl(location.origin + location.pathname.replace(/[^/]*$/, ''), token),
+    },
+    supplyCommitLinks: {
+      async create({ supplier, cycle, grain, asks, days }) {
+        const { data, error } = await sb.rpc('create_supply_commit_link', { team, supplier, cycle, grain, asks, days: days ?? 14 });
+        if (error) throw new Error(error.message);
+        if (typeof data !== 'string' || !data) throw new Error('No link came back.');
+        return data;
+      },
+      async revoke({ supplier, cycle, grain }) {
+        const { error } = await sb.rpc('revoke_supply_commit_link', { team, supplier, cycle, grain });
+        if (error) throw new Error(error.message);
+      },
+      async list() {
+        const { data, error } = await sb.from('supply_commit_links').select('supplier, cycle, grain, created_at, expires_at, revoked_at, answers, last_answer_at').eq('team_id', team).order('created_at', { ascending: false });
+        if (error) throw new Error(error.message);
+        return (data ?? []).map(
+          (r): SupplyCommitLinkRow => ({
+            supplier: r.supplier as string,
+            cycle: r.cycle as string,
+            grain: r.grain === 'week' ? 'week' : 'month',
+            createdAt: Date.parse(r.created_at as string),
+            expiresAt: Date.parse(r.expires_at as string),
+            ...(r.revoked_at ? { revokedAt: Date.parse(r.revoked_at as string) } : {}),
+            answers: Number(r.answers ?? 0),
+            ...(r.last_answer_at ? { lastAnswerAt: Date.parse(r.last_answer_at as string) } : {}),
+          }),
+        );
+      },
+      url: (token) => commitLinkUrl(location.origin + location.pathname.replace(/[^/]*$/, ''), token),
+    },
+    sensors: {
+      async listKeys() {
+        const { data, error } = await sb.rpc('sensor_keys_list', { team });
+        if (error) throw new Error(error.message);
+        return ((data ?? []) as Record<string, unknown>[]).map(
+          (r): SensorKey => ({
+            id: r.id as string,
+            name: r.name as string,
+            createdAt: Date.parse(r.created_at as string),
+            ...(r.last_used_at ? { lastUsedAt: Date.parse(r.last_used_at as string) } : {}),
+            ...(r.revoked_at ? { revokedAt: Date.parse(r.revoked_at as string) } : {}),
+          }),
+        );
+      },
+      async createKey(name) {
+        const { data, error } = await sb.rpc('create_sensor_key', { team, name: name.trim() });
+        if (error) throw new Error(error.message);
+        if (typeof data !== 'string' || !data.startsWith('sk_')) throw new Error('No key came back.');
+        return data;
+      },
+      async revokeKey(id) {
+        const { error } = await sb.rpc('revoke_sensor_key', { key_id: id });
+        if (error) throw new Error(error.message);
+      },
+      async devices(shipmentId) {
+        let q = sb.from('sensor_devices').select('device_id, shipment_id, linked_at').eq('team_id', team);
+        if (shipmentId) q = q.eq('shipment_id', shipmentId);
+        const { data, error } = await q.order('linked_at', { ascending: false });
+        if (error) throw new Error(error.message);
+        return (data ?? []).map((r): LinkedDevice => ({ deviceId: r.device_id as string, shipmentId: r.shipment_id as string, linkedAt: Date.parse(r.linked_at as string) }));
+      },
+      async link(device, shipmentId) {
+        const { error } = await sb.rpc('link_sensor', { team, device: device.trim(), shipment: shipmentId });
+        if (error) throw new Error(error.message);
+      },
+      async unlink(device) {
+        const { error } = await sb.rpc('unlink_sensor', { team, device });
+        if (error) throw new Error(error.message);
+      },
+      ingestUrl() {
+        const base = supabaseConfig()?.url;
+        return base ? sensorIngestUrl(base) : null;
+      },
+    },
+    pool: {
+      async contribute(batch) {
+        const { data, error } = await sb.rpc('pool_contribute', { team, batch });
+        if (error) throw new Error(error.message);
+        return Number(data) || 0;
+      },
+      async withdraw() {
+        const { data, error } = await sb.rpc('pool_withdraw', { team });
+        if (error) throw new Error(error.message);
+        return Number(data) || 0;
+      },
+      async status() {
+        const { data, error } = await sb.rpc('pool_status', { team });
+        if (error) throw new Error(error.message);
+        const t = (v: unknown) => (typeof v === 'string' && v ? Date.parse(v) : undefined);
+        return ((data ?? []) as Record<string, unknown>[]).map((r) => {
+          const s: PoolStatus = { use: r.use as SharingUse, rowsHeld: Number(r.rows_held) || 0 };
+          const c = t(r.consented_from), a = t(r.contributed_at), w = t(r.withdrawn_at);
+          if (c) s.consentedFrom = c;
+          if (a) s.contributedAt = a;
+          if (w) s.withdrawnAt = w;
+          return s;
+        });
+      },
+      async benchmarks() {
+        const { data, error } = await sb.rpc('pool_benchmarks');
+        if (error) throw new Error(error.message);
+        return ((data ?? []) as Record<string, unknown>[]).map(
+          (r): PooledBenchmark => ({
+            mode: r.mode as PooledBenchmark['mode'],
+            from: String(r.from_region ?? ''),
+            to: String(r.to_region ?? ''),
+            unit: String(r.unit ?? ''),
+            week: String(r.week),
+            teams: Number(r.teams) || 0,
+            prices: Number(r.prices) || 0,
+            priceInr: Number(r.price_inr) || 0,
+            lowInr: Number(r.low_inr) || 0,
+            highInr: Number(r.high_inr) || 0,
+          }),
+        );
+      },
+    },
+    rateLinks: {
+      async create(requestId, partyId, view) {
+        const { data, error } = await sb.rpc('create_rate_request_link', { team, request: requestId, party: partyId, view });
+        if (error) throw new Error(error.message);
+        if (typeof data !== 'string' || !data) throw new Error('No link came back.');
+        return data;
+      },
+      async list(requestId) {
+        const { data, error } = await sb.from('rate_request_links').select('request_id, week, party_id, created_at, expires_at, answered_at').eq('team_id', team).eq('request_id', requestId).order('created_at', { ascending: false });
+        if (error) throw new Error(error.message);
+        return (data ?? []).map(
+          (r): RateLinkRow => ({
+            requestId: r.request_id as string,
+            week: String(r.week),
+            partyId: r.party_id as string,
+            createdAt: Date.parse(r.created_at as string),
+            expiresAt: Date.parse(r.expires_at as string),
+            ...(r.answered_at ? { answeredAt: Date.parse(r.answered_at as string) } : {}),
+          }),
+        );
+      },
+      url: (token) => rateLinkUrl(location.origin + location.pathname.replace(/[^/]*$/, ''), token),
+    },
+    webhooks: {
+      async list() {
+        const { data, error } = await sb.from('webhooks').select('id, client_id, url, kinds, created_at, failures, paused_at, paused_reason').eq('team_id', team).order('created_at');
+        if (error) throw new Error(error.message);
+        return (data ?? []).map(
+          (w): WebhookRow => ({
+            id: w.id as string,
+            clientId: w.client_id as string,
+            url: w.url as string,
+            kinds: w.kinds as HookKind[],
+            createdAt: Date.parse(w.created_at as string),
+            failures: (w.failures as number) ?? 0,
+            ...(w.paused_at ? { pausedAt: Date.parse(w.paused_at as string), pausedReason: (w.paused_reason as string) ?? '' } : {}),
+          }),
+        );
+      },
+      async create(clientId, url, kinds) {
+        const { data, error } = await sb.rpc('create_webhook', { team, client: clientId, url: url.trim(), kinds });
+        if (error) throw new Error(error.message);
+        const d = data as { id?: string; secret?: string } | null;
+        if (!d?.id || !d.secret) throw new Error('No webhook came back.');
+        return { id: d.id, secret: d.secret };
+      },
+      async update(id, change) {
+        const { error } = await sb.rpc('update_webhook', { hook: id, kinds: change.kinds ?? null, resume: !!change.resume });
+        if (error) throw new Error(error.message);
+      },
+      async remove(id) {
+        const { error } = await sb.rpc('delete_webhook', { hook: id });
+        if (error) throw new Error(error.message);
+      },
+      async attempts(limit = 30) {
+        const { data, error } = await sb.from('webhook_attempts').select('webhook_id, delivery_id, at, code, error, ms').eq('team_id', team).order('at', { ascending: false }).limit(limit);
+        if (error) throw new Error(error.message);
+        return (data ?? []).map(
+          (a): HookAttempt => ({
+            webhookId: a.webhook_id as string,
+            deliveryId: a.delivery_id as string,
+            at: Date.parse(a.at as string),
+            ...(a.code != null ? { code: a.code as number } : {}),
+            ...(a.error ? { error: a.error as string } : {}),
+            ms: (a.ms as number) ?? 0,
+          }),
+        );
+      },
+    },
+    trackingLinks: {
+      create: (shipmentId, opts) => createTrackingLink(sb, team, shipmentId, opts),
+      list: (shipmentId) => listTrackingLinks(sb, team, shipmentId),
+      revoke: (id) => revokeTrackingLink(sb, id),
+      url: trackingLinkFor,
+    },
     team: {
       async people() {
         const { data, error } = await sb.rpc('team_people', { team });
@@ -317,17 +782,23 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
       async myPrefs() {
         const { data: u } = await sb.auth.getUser();
         if (!u.user) return null;
-        const { data, error } = await sb.from('notify_prefs').select('plans, quiet_from, quiet_to, tz').eq('team_id', team).eq('user_id', u.user.id).maybeSingle();
+        // select * so this still reads before the radar column's migration is applied; absent means on
+        const { data, error } = await sb.from('notify_prefs').select('*').eq('team_id', team).eq('user_id', u.user.id).maybeSingle();
         if (error) throw new Error(error.message);
         if (!data) return null;
-        return { plans: data.plans, quietFrom: data.quiet_from, quietTo: data.quiet_to, tz: data.tz };
+        return { plans: data.plans, radar: data.radar ?? true, quietFrom: data.quiet_from, quietTo: data.quiet_to, tz: data.tz };
       },
       async savePrefs(p) {
         const { data: u } = await sb.auth.getUser();
         if (!u.user) throw new Error('Sign in to change your alerts.');
-        const row = { team_id: team, user_id: u.user.id, plans: p.plans, quiet_from: p.quietFrom, quiet_to: p.quietTo, tz: p.tz, updated_at: new Date().toISOString() };
+        const row = { team_id: team, user_id: u.user.id, plans: p.plans, radar: p.radar, quiet_from: p.quietFrom, quiet_to: p.quietTo, tz: p.tz, updated_at: new Date().toISOString() };
         const { error } = await sb.from('notify_prefs').upsert(row, { onConflict: 'team_id,user_id' });
-        if (error) throw new Error(error.message);
+        if (error && /radar/.test(error.message)) {
+          // the radar column's migration is not applied yet: save the rest rather than refuse the change
+          const { radar: _radar, ...rest } = row;
+          const retry = await sb.from('notify_prefs').upsert(rest, { onConflict: 'team_id,user_id' });
+          if (retry.error) throw new Error(retry.error.message);
+        } else if (error) throw new Error(error.message);
       },
       async myAlerts(limit) {
         const { data: u } = await sb.auth.getUser();
@@ -337,9 +808,14 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
         return (data ?? []).map((r) => ({ id: r.id, kind: r.kind, ref: r.ref, subject: r.subject, status: r.status, createdAt: Date.parse(r.created_at), sendAfter: Date.parse(r.send_after), detail: r.detail }));
       },
     },
-    subscribe(collection, onDocs, onErr) {
-      let docs: Map<string, Record<string, unknown>> | null = null;
-      const early: { id: string; data?: Record<string, unknown> }[] = [];
+    subscribe(collection, onDocs, onErr, onProgress) {
+      // What the screen sees, with each document's change time. Null until the browser copy or the first load is in.
+      let docs: Map<string, { data: Record<string, unknown>; at: string }> | null = null;
+      // false while the screen shows the browser copy and the store has not yet confirmed it (#368)
+      let confirmed = false;
+      const early: { id: string; data?: Record<string, unknown>; at: string }[] = [];
+      // ids that live updates changed while a load was running: the load must not undo them
+      let touched: Set<string> | null = null;
       let timer: ReturnType<typeof setTimeout> | 0 = 0;
       let closed = false;
       const emit = () => {
@@ -348,53 +824,128 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
         timer = setTimeout(() => {
           timer = 0;
           if (closed || !docs) return;
-          const list: RawDoc[] = [...docs].map(([id, data]) => ({ id, data }));
+          const list: RawDoc[] = [...docs].map(([id, d]) => ({ id, data: d.data }));
           list.sort((a, b) => (a.id < b.id ? -1 : 1));
-          onDocs(list, { fromCache: false });
+          onDocs(list, { fromCache: !confirmed });
         }, 0);
       };
-      const apply = (c: { id: string; data?: Record<string, unknown> }) => {
+      // live changes go into the browser copy too, a burst at a time
+      let cachePut = new Map<string, CachedDoc>();
+      let cacheDel = new Set<string>();
+      let cacheTimer: ReturnType<typeof setTimeout> | 0 = 0;
+      const saveSoon = () => {
+        if (!cache || cacheTimer) return;
+        cacheTimer = setTimeout(() => {
+          cacheTimer = 0;
+          const put = [...cachePut.values()];
+          const del = [...cacheDel];
+          cachePut = new Map();
+          cacheDel = new Set();
+          void cache.write(collection, { put, del });
+        }, 1000);
+      };
+      const apply = (c: { id: string; data?: Record<string, unknown>; at: string }) => {
         if (!docs) return void early.push(c);
-        if (c.data) docs.set(c.id, c.data);
-        else docs.delete(c.id);
+        touched?.add(c.id);
+        if (c.data) {
+          docs.set(c.id, { data: c.data, at: c.at });
+          cachePut.set(c.id, { id: c.id, data: c.data, at: c.at });
+          cacheDel.delete(c.id);
+        } else {
+          docs.delete(c.id);
+          cacheDel.add(c.id);
+          cachePut.delete(c.id);
+        }
+        if (confirmed) saveSoon();
         emit();
       };
+      // Show the browser copy at once where there is one; the first load then fetches only what changed since.
+      // A copy that takes more than 3 seconds to read is skipped and the load goes ahead without it.
+      let copySaved = false;
+      const cached = cache
+        ? Promise.race([cache.read(collection), new Promise<null>((r) => setTimeout(() => r(null), 3000))]).then(
+            (list) => {
+              if (closed || docs || !list) return;
+              copySaved = true;
+              docs = new Map(list.map((d) => [d.id, { data: d.data, at: d.at }]));
+              for (const c of early.splice(0)) apply(c);
+              emit();
+            },
+            () => {},
+          )
+        : Promise.resolve();
       // Load at once so the screen is not kept waiting, then load again when Postgres confirms the live
-      // subscription: anything written between the first load and that moment is picked up then.
+      // subscription: anything written between the first load and that moment is picked up then. A load asked for
+      // while one runs waits for it and then runs once (it used to start over and throw the first one away), and
+      // after the first, a load fetches only documents that are new or changed.
       // A load that fails because the store did not answer or was busy is tried again after a growing wait
       // (#274); the kernel shows the error meanwhile and clears it when a load comes back.
-      let loads = 0;
+      let running = false;
+      let again = false;
       let failures = 0;
       let retry: ReturnType<typeof setTimeout> | 0 = 0;
       const refresh = () => {
         clearTimeout(retry);
         retry = 0;
-        const n = ++loads;
-        load(collection)
-          .then((d) => {
-            if (closed || n !== loads) return;
+        if (running) return void (again = true);
+        running = true;
+        again = false;
+        void cached
+          .then(async () => {
+            if (closed) return;
+            touched = new Set();
+            const have = new Map(docs ?? []);
+            const r = await syncCollection(sb, team, collection, have, confirmed || docs ? undefined : onProgress);
+            if (closed) return;
             failures = 0;
-            docs = d;
+            const t = touched;
+            touched = null;
+            if (!docs) docs = new Map();
+            for (const d of r.put) if (!t.has(d.id)) docs.set(d.id, { data: d.data, at: d.at });
+            for (const id of r.gone) if (!t.has(id)) docs.delete(id);
             for (const c of early.splice(0)) apply(c);
+            confirmed = true;
             emit();
+            if (cache) {
+              const put = r.put.filter((d) => !t.has(d.id));
+              const gone = r.gone.filter((id) => !t.has(id));
+              if (!copySaved) {
+                // the first full copy: everything the screen now holds, live changes included
+                clearTimeout(cacheTimer);
+                cacheTimer = 0;
+                cachePut = new Map();
+                cacheDel = new Set();
+                copySaved = true;
+                void cache.write(collection, { all: [...docs].map(([id, d]) => ({ id, data: d.data, at: d.at })) });
+              } else {
+                for (const d of put) cachePut.set(d.id, d);
+                for (const id of gone) cacheDel.add(id);
+                if (cachePut.size || cacheDel.size) saveSoon();
+              }
+            }
           })
           .catch((e) => {
-            if (closed || n !== loads) return;
+            touched = null;
+            if (closed) return;
             const err = storeError(e);
-            const again = retryable(err.code);
-            onErr({ ...err, retrying: again });
-            if (again) retry = setTimeout(refresh, wait(failures++));
+            const retryIt = retryable(err.code);
+            onErr({ ...err, retrying: retryIt });
+            if (retryIt) retry = setTimeout(refresh, wait(failures++));
+          })
+          .finally(() => {
+            running = false;
+            if (again && !closed && !retry) refresh();
           });
       };
       const channel = sb
         .channel(`docs:${team}:${collection}:${Math.random().toString(36).slice(2)}`)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'docs', filter: `team_id=eq.${team}` }, (p) => {
-          const row = (p.eventType === 'DELETE' ? p.old : p.new) as { collection?: string; id?: string; data?: Record<string, unknown>; team_id?: string };
+          const row = (p.eventType === 'DELETE' ? p.old : p.new) as { collection?: string; id?: string; data?: Record<string, unknown>; team_id?: string; updated_at?: string };
           if (!row?.id) return;
           // deletes arrive with the key only; the key includes the collection and the team
           if (row.team_id && row.team_id !== team) return;
           if (row.collection !== collection) return;
-          apply({ id: row.id, data: p.eventType === 'DELETE' ? undefined : row.data });
+          apply({ id: row.id, data: p.eventType === 'DELETE' ? undefined : row.data, at: stamp(row.updated_at) });
         })
         .on('system', {}, (p: { extension?: string; status?: string }) => {
           if (p?.extension === 'postgres_changes' && p.status === 'ok') refresh();
@@ -408,6 +959,11 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
         closed = true;
         clearTimeout(timer);
         clearTimeout(retry);
+        if (cacheTimer && cache) {
+          // keep the last burst of live changes
+          clearTimeout(cacheTimer);
+          void cache.write(collection, { put: [...cachePut.values()], del: [...cacheDel] });
+        }
         void sb.removeChannel(channel);
       };
     },

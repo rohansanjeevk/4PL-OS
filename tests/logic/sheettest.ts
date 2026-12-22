@@ -3,8 +3,9 @@
 // an exported workbook reopens with the same figures, says whether it is simulated, and a client's never carries
 // margin, revenue or cost; a workbook this OS exported imports again as it is.
 import * as XLSX from 'xlsx';
+import { readFileSync } from 'node:fs';
 import { ok, done } from './_ok';
-import { exportColumns, guessMapping, orderSheet, projectReported, rateCardSheet, readBack, readOrders, readRateCards, readScorecards, reportedRange, sheetRows, sampleOrderRows, sampleRateRows, sampleScoreRows, sheetDate, tableSheet, toRecords, toWorkbook, type SheetSpec } from '../../src/kernel/sheets';
+import { SHEET_KINDS, exportColumns, guessMapping, normHeader, orderSheet, projectReported, rateCardSheet, readBack, readOrders, readRateCards, readScorecards, reportedRange, sheetRows, sampleOrderRows, sampleRateRows, sampleScoreRows, sheetDate, tableSheet, toRecords, toWorkbook, type SheetSpec } from '../../src/kernel/sheets';
 import { sampleOrders } from '../../src/kernel/orders';
 import { PROFILES } from '../../src/kernel/sim';
 import { PARTIES } from '../../src/kernel/ref';
@@ -138,4 +139,38 @@ ok('the sample rate sheet imports, with exactly its one bad row named', srr.card
 const sscore = sampleScoreRows(PARTIES.filter((p) => p.kind !== 'warehouse').map((p) => p.id), now, 5);
 const ssr = readScorecards(sscore, guessMapping(sscore[0], 'scores'), 'sample');
 ok('the sample scorecard imports, with exactly its one bad row named', ssr.scores.length === 6 && ssr.errors.length === 1 && /between 0 and 100/.test(ssr.errors[0].msg), JSON.stringify(ssr.errors));
+// headers a rewritten sheet used in the nightly test run (#530)
+const om = guessMapping(['PO no', 'Party', 'Pickup from', 'Ship to', 'Ready by', 'Delivery deadline', 'Desc', 'Weight', 'CBM'], 'orders');
+ok('"Delivery deadline" is the required date and "Desc" the description', om.required === 'Delivery deadline' && om.description === 'Desc', JSON.stringify(om));
+ok('"Deadline" alone is the required date too', guessMapping(['Deadline'], 'orders').required === 'Deadline');
+ok('"Party" is not taken as the client: it can mean the carrier', om.client === '', JSON.stringify(om));
+const ram = guessMapping(['Carrier', 'Orig', 'Destn', 'Veh Type', 'Rate'], 'rates');
+ok('"Orig", "Destn" and "Veh Type" map to origin, destination and equipment', ram.origin === 'Orig' && ram.destination === 'Destn' && ram.equipment === 'Veh Type', JSON.stringify(ram));
+ok('"Dest" is a destination as well', guessMapping(['Dest'], 'rates').destination === 'Dest');
+// headers the 2026-12-20 format mining run found missed (#649); ambiguous words stay unmapped
+const mined = [
+  guessMapping(['Transit Hrs', 'Dwell Hrs', 'From Site', 'Customs Y/N', 'Client Names'], 'lanes'),
+  guessMapping(['SWS Y/N', 'Item Description', 'UOM'], 'tariff'),
+  guessMapping(['OT%', 'InvAcc %', 'Tender %', 'Total Shipments', 'From Period', 'To Period', 'Carrier Name'], 'scores'),
+  guessMapping(['Reverse Charge (Y/N)', 'SLA Tier'], 'clients'),
+  guessMapping(['Reverse Charge (Yes/No)', 'Feed Status'], 'parties'),
+  guessMapping(['Facility Type', 'Ctry', 'Location Code'], 'sites'),
+  guessMapping(['Src', 'Dest', 'Origin (Code)'], 'market'),
+  guessMapping(['Diesel Rate', 'Lvl'], 'diesel'),
+];
+ok('mined headers map: transit/dwell hrs, SWS Y/N, OT%, reverse charge Y/N and the rest', mined[0].transitH === 'Transit Hrs' && mined[0].dwellH === 'Dwell Hrs' && mined[0].from === 'From Site' && mined[0].customs === 'Customs Y/N' && mined[0].clients === 'Client Names' && mined[1].swsApplies === 'SWS Y/N' && mined[1].description === 'Item Description' && mined[1].unit === 'UOM' && mined[2].onTime === 'OT%' && mined[2].invoices === 'InvAcc %' && mined[2].tenders === 'Tender %' && mined[2].shipments === 'Total Shipments' && mined[2].from === 'From Period' && mined[2].to === 'To Period' && mined[2].carrier === 'Carrier Name' && mined[3].reverseCharge === 'Reverse Charge (Y/N)' && mined[3].sla === 'SLA Tier' && mined[4].reverseCharge === 'Reverse Charge (Yes/No)' && mined[4].feed === 'Feed Status' && mined[5].kind === 'Facility Type' && mined[5].country === 'Ctry' && mined[5].code === 'Location Code' && mined[6].source === 'Src' && mined[6].destination === 'Dest' && mined[6].origin === 'Origin (Code)' && mined[7].price === 'Diesel Rate', JSON.stringify(mined));
+ok('"Lvl" is a weather level, and ambiguous "RC" / "Y/N" are not taken as reverse charge', guessMapping(['Lvl'], 'weather').level === 'Lvl' && guessMapping(['RC', 'Y/N'], 'clients').reverseCharge === '');
+const clashes = Object.entries(SHEET_KINDS).flatMap(([kind, spec]) => {
+  const seen = new Map<string, string>();
+  return spec.fields.flatMap((f) => [...new Set([f.label, ...f.aliases].map(normHeader))].flatMap((n) => {
+    const other = seen.get(n);
+    seen.set(n, f.key);
+    return other && other !== f.key ? [`${kind}: "${n}" is both ${other} and ${f.key}`] : [];
+  }));
+});
+ok('no header name means two fields within one sheet kind', clashes.length === 0, clashes.join('; '));
+// the nightly run job's limit (#530 item 3): a slow free model at the default budget needs the hour
+const wf = readFileSync('.github/workflows/test-program.yml', 'utf8');
+const runJob = wf.slice(wf.indexOf('\n  run:'), wf.indexOf('\n  scorecard:'));
+ok('the nightly test program run job allows 60 minutes', /timeout-minutes:\s*60\b/.test(runJob), runJob.slice(0, 200));
 done();

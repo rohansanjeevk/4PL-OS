@@ -1,0 +1,35 @@
+// Every Academy track, in the order the Academy lists them (#542). A new track is a file in this folder added here;
+// `lessonErrors` in academy.ts, run by tests/logic/academytest.ts, checks it. The team's own playbooks are a further
+// track built from the log (`withTeamTrack` in fromteam.ts, read by ui/useTracks.ts).
+import type { Track } from '../academy';
+import { FIRST_DAY } from './firstday';
+import { TOWER } from './tower';
+import { ROAD } from './road';
+import { OCEAN_AIR } from './oceanair';
+import { MONEY } from './money';
+import { CLIENTS_CARRIERS } from './clients';
+import { ANALYTICS_PLANNING } from './analytics';
+import { ADMIN } from './admin';
+import { withNewLessons } from './newfeatures';
+import { PATHS_TRACK } from './paths';
+import { IBP_CYCLE_TRACK } from './ibpcycle';
+import { LONG_HORIZON_TRACK } from './longhorizon';
+import { CAPA_TRACK } from './capa';
+import { SHIPPER_TRACK } from './shipper';
+
+// the lessons on features merged since 20 December (#699) are added to these tracks by `withNewLessons`
+export const TRACKS: Track[] = withNewLessons([
+  FIRST_DAY,
+  TOWER,
+  ROAD,
+  OCEAN_AIR,
+  MONEY,
+  CLIENTS_CARRIERS,
+  ANALYTICS_PLANNING,
+  ADMIN,
+  PATHS_TRACK, // choosing a path (#729)
+  IBP_CYCLE_TRACK,
+  LONG_HORIZON_TRACK, // the long horizon, IBP part 6 (#718)
+  CAPA_TRACK,
+  SHIPPER_TRACK, // practising as a shipper (#494)
+]);

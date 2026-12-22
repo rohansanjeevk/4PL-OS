@@ -99,13 +99,12 @@ export function Escalation({ x, onClose }: { x: ExceptionState; onClose: () => v
               </Btn>
             )}
           </div>
-          {(body || busy) && (
-            <>
-              <input value={to} onChange={(e) => setTo(e.target.value)} placeholder="To: carrier contact email(s)" className={cx(field, 'h-8')} aria-label="To" />
-              <input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Subject" className={cx(field, 'h-8 font-medium')} aria-label="Subject" />
-              <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={12} className={cx(field, 'py-2 leading-relaxed')} aria-label="Body" />
-            </>
-          )}
+          {/* the fields are always there, so the email can be written by hand when Claude is not available (rule 3) */}
+          <>
+            <input value={to} onChange={(e) => setTo(e.target.value)} placeholder="To: carrier contact email(s)" className={cx(field, 'h-8')} aria-label="To" />
+            <input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Subject" className={cx(field, 'h-8 font-medium')} aria-label="Subject" />
+            <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={12} className={cx(field, 'py-2 leading-relaxed')} aria-label="Body" placeholder="Draft with Claude, or write the email here" />
+          </>
           {busy && <div className="text-muted">{busy}</div>}
           {err && <div className="text-red">{err}</div>}
           {done && (

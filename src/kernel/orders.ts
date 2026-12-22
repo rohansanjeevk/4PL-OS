@@ -7,6 +7,8 @@ import { D, H, evtId, hash, rng } from './ids';
 import { active } from './config';
 import { distanceKm, eligibleParties, PROFILES } from './sim';
 import { laneById, laneDuration, laneLegTemplates } from './lanes';
+import type { FamilyId } from './eventfamily';
+import type { ShipperPlanning } from './practiceshipper';
 
 // ---------- types ----------
 export interface OrderLine {
@@ -64,6 +66,8 @@ export type Ccy = 'INR' | 'USD' | 'EUR';
 export type OrderEvent =
   | { type: 'ORDER_CREATED'; order: Order }
   | { type: 'ORDER_CANCELLED'; orderId: string }
+  // a person records that an order's goods will be ready later (or earlier) than ordered (#696): the pickup moved
+  | { type: 'ORDER_PICKUP_MOVED'; orderId: string; readyAt: number; was: number; reason?: string }
   | { type: 'LOAD_PLANNED'; load: LoadPlan }
   | { type: 'LOAD_CANCELLED'; loadId: string }
   // a person picked the container option for a load before any tender went out (#180)
@@ -78,7 +82,27 @@ export type OrderEvent =
   // a booking message written to the team's EDI outbox by the scheduled worker; never sent by the OS (#105)
   | { type: 'BOOKING_MESSAGE_WRITTEN'; loadId: string; legSeq: number; partyId: string; format: 'IFTMIN'; path: string; controlRef: string }
   // a person approved a planned trip as this load (#388): its stops in delivery order, the truck and the road km
-  | { type: 'TRIP_APPROVED'; loadId: string; origin: string; stops: { destination: string; orderIds: string[] }[]; truck: string; km: number };
+  // departAt and serviceMin (#696): when the trucks were to leave and the minutes a stop, as planned, so re-planning
+  // starts from the same inputs; absent on trips approved before them
+  | { type: 'TRIP_APPROVED'; loadId: string; origin: string; stops: { destination: string; orderIds: string[] }[]; truck: string; km: number; departAt?: number; serviceMin?: number };
+
+/** Security-pack family of each OrderEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const ORDER_EVENT_FAMILY: Record<OrderEvent['type'], FamilyId> = {
+  ORDER_CREATED: 'orders',
+  ORDER_CANCELLED: 'orders',
+  ORDER_PICKUP_MOVED: 'orders',
+  LOAD_PLANNED: 'orders',
+  LOAD_CANCELLED: 'orders',
+  LOAD_EQUIPMENT_SET: 'orders',
+  SECURING_TICKED: 'orders',
+  TENDER_SENT: 'orders',
+  TENDER_RESPONSE: 'orders',
+  TENDER_WITHDRAWN: 'orders',
+  LOAD_BOOKED: 'orders',
+  BOOKING_MESSAGE_WRITTEN: 'shipments',
+  TRIP_APPROVED: 'orders',
+};
 
 // ---------- money (sample rates; finance enters real ones in slice 3) ----------
 export const FX_SAMPLE: Record<Ccy, number> = { INR: 1, USD: 84.5, EUR: 91.2 };
@@ -346,7 +370,7 @@ export interface LoadState extends LoadPlan {
   messages?: { legSeq: number; partyId: string; format: 'IFTMIN'; path: string; at: number }[]; // booking messages in the outbox, not sent
   equipmentSet?: { by: string; at: number; was: string }; // a person chose the container option (#180); was: the label before
   securing?: Record<string, { by: string; at: number }>; // securing checklist lines ticked by the loader (#179), by line key
-  trip?: { origin: string; stops: { destination: string; orderIds: string[] }[]; truck: string; km: number; by: string; at: number }; // a multi-drop trip a person approved (#388)
+  trip?: { origin: string; stops: { destination: string; orderIds: string[] }[]; truck: string; km: number; by: string; at: number; departAt?: number; serviceMin?: number }; // a multi-drop trip a person approved (#388); the latest approval holds (#696)
 }
 export type OrderStatus = 'Open' | 'Planned' | 'Tendering' | 'Covered' | 'Booked' | 'In transit' | 'Delivered' | 'Cancelled';
 export interface OrderState extends Order {
@@ -357,6 +381,8 @@ export interface OrderState extends Order {
   loadId?: string;
   shipmentId?: string;
   promisedAt?: number; // planned or predicted delivery
+  pickupMoved?: { was: number; at: number; by: string }; // the latest ORDER_PICKUP_MOVED (#696): the ready time before it
+  poolId?: string; // approved into a shared load with other clients' orders (#420, kernel/sharedloads.ts)
 }
 
 type Ev<T extends OrderEvent['type']> = Extract<KernelEvent, { type: T }>;
@@ -365,8 +391,17 @@ export function projectOrders(events: KernelEvent[], shipments: Map<string, Ship
   const orders = new Map<string, OrderState>();
   const loads = new Map<string, LoadState>();
   const tenders = new Map<string, TenderState>();
+  const pools = new Map<string, { orderIds: string[]; delivery: number }>(); // shared loads approved and not cancelled (#420)
   for (const e of events) {
     switch (e.type) {
+      case 'SHARED_LOAD_APPROVED': {
+        const p = (e as Extract<KernelEvent, { type: 'SHARED_LOAD_APPROVED' }>).pool;
+        if (p?.id && Array.isArray(p.orderIds) && !pools.has(p.id)) pools.set(p.id, { orderIds: p.orderIds, delivery: p.delivery });
+        break;
+      }
+      case 'SHARED_LOAD_CANCELLED':
+        pools.delete((e as Extract<KernelEvent, { type: 'SHARED_LOAD_CANCELLED' }>).poolId);
+        break;
       case 'ORDER_CREATED': {
         const o = (e as Ev<'ORDER_CREATED'>).order;
         orders.set(o.id, { ...o, createdAt: e.recordedAt, createdBy: e.actor, source: e.source, status: 'Open' });
@@ -375,6 +410,15 @@ export function projectOrders(events: KernelEvent[], shipments: Map<string, Ship
       case 'ORDER_CANCELLED': {
         const o = orders.get((e as Ev<'ORDER_CANCELLED'>).orderId);
         if (o) o.status = 'Cancelled';
+        break;
+      }
+      case 'ORDER_PICKUP_MOVED': {
+        const x = e as Ev<'ORDER_PICKUP_MOVED'>;
+        const o = orders.get(x.orderId);
+        if (o && o.status !== 'Cancelled' && Number.isFinite(x.readyAt)) {
+          o.pickupMoved = { was: o.pickupMoved?.was ?? o.readyAt, at: e.recordedAt, by: e.actor };
+          o.readyAt = x.readyAt;
+        }
         break;
       }
       case 'LOAD_PLANNED': {
@@ -439,7 +483,7 @@ export function projectOrders(events: KernelEvent[], shipments: Map<string, Ship
         const x = e as Ev<'TRIP_APPROVED'>;
         const l = loads.get(x.loadId);
         const ids = new Set(l?.orderIds ?? []);
-        if (l && l.status === 'Planning' && x.stops.length && x.stops.every((s) => s.orderIds.every((id) => ids.has(id)))) l.trip = { origin: x.origin, stops: x.stops, truck: x.truck, km: x.km, by: e.actor, at: e.recordedAt };
+        if (l && l.status === 'Planning' && x.stops.length && x.stops.every((s) => s.orderIds.every((id) => ids.has(id)))) l.trip = { origin: x.origin, stops: x.stops, truck: x.truck, km: x.km, by: e.actor, at: e.recordedAt, ...(Number.isFinite(x.departAt) ? { departAt: x.departAt } : {}), ...(Number.isFinite(x.serviceMin) ? { serviceMin: x.serviceMin } : {}) };
         break;
       }
       case 'LOAD_BOOKED': {
@@ -485,6 +529,16 @@ export function projectOrders(events: KernelEvent[], shipments: Map<string, Ship
         o.shipmentId = s.id;
         o.status = s.actualDelivery ? 'Delivered' : s.legs.some((x) => x.milestones.some((m) => m.act != null)) ? 'In transit' : 'Booked';
       }
+    }
+  }
+  // a shared load holds its orders only while none of them is cancelled, in a load of its own or in an earlier pool
+  for (const [id, p] of pools) {
+    const os = p.orderIds.map((x) => orders.get(x));
+    if (os.length < 2 || os.some((o) => !o || o.status !== 'Open' || o.loadId || o.poolId)) continue;
+    for (const o of os as OrderState[]) {
+      o.status = 'Planned';
+      o.poolId = id;
+      o.promisedAt = p.delivery;
     }
   }
   return { orders, loads, tenders: [...tenders.values()] };
@@ -541,7 +595,9 @@ export function simResponse(t: TenderState, mode: Mode): { at: number; response:
 
 // ---------- sample orders ----------
 
-export function sampleOrders(n: number, now: number, seed: number): Order[] {
+/** `shipper` (practiceshipper.ts, sandbox only, #494): the orders are the practice shipper's, its plants as the
+ *  client, its items and its reference prefix; the lanes and times are the same as without it. */
+export function sampleOrders(n: number, now: number, seed: number, shipper?: ShipperPlanning): Order[] {
   const r = rng(seed);
   const out: Order[] = [];
   const lanes = PROFILES.filter((p) => p.id !== 'DC_FLOW');
@@ -551,7 +607,8 @@ export function sampleOrders(n: number, now: number, seed: number): Order[] {
     // sample orders run on the simulator's own lanes, which carry the sample clients that ship on them
     const again = prev && lanes.find((p) => p.legs[0].from === prev.origin && p.legs[p.legs.length - 1].to === prev.destination);
     const lane = again && r() < 0.45 ? again : lanes[Math.floor(r() * lanes.length)];
-    const clientId = prev && lane === again ? prev.clientId : lane.shippers[Math.floor(r() * lane.shippers.length)];
+    const sampleClient = prev && lane === again ? prev.clientId : lane.shippers[Math.floor(r() * lane.shippers.length)];
+    const clientId = shipper && !(prev && lane === again) ? shipper.clientFor(lane.id, seed + i) : sampleClient;
     const air = lane.legs.some((l) => l.mode === 'air');
     const ocean = lane.legs.some((l) => l.mode === 'ocean');
     const skus = SAMPLE_SKUS[clientId] ?? SAMPLE_SKUS.KES;
@@ -565,7 +622,7 @@ export function sampleOrders(n: number, now: number, seed: number): Order[] {
     const dur = laneDuration(lane.id);
     out.push({
       id: `O${hash(`${seed}:${i}`).slice(0, 9).toUpperCase()}`,
-      ref: `PO-${clientId}-${String(Math.floor(r() * 900000) + 100000)}`,
+      ref: `PO-${shipper ? `${shipper.refPrefix}-${clientId.replace(/^BU-/, '')}` : clientId}-${String(Math.floor(r() * 900000) + 100000)}`,
       clientId,
       origin: lane.legs[0].from,
       destination: lane.legs[lane.legs.length - 1].to,
@@ -581,8 +638,21 @@ export function sampleOrders(n: number, now: number, seed: number): Order[] {
 }
 
 export const ORDER_CSV_HEADERS = 'PO,Client,Origin,Destination,Ready,Required,Incoterm,SKU,Description,Qty,Weight kg,Volume cbm';
+/** A company name without its legal form and punctuation: "Himalaya Fresh Foods Pvt. Ltd." reads as "himalaya fresh foods". */
+export const bareName = (t: string) =>
+  t
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]+/g, ' ')
+    .replace(/\b(?:pvt|private|ltd|limited|llp|inc|incorporated|llc|gmbh|bv|b v|nv|ag|sa|plc|co|company|corp|corporation)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 export function clientByText(t: string) {
   const v = t.trim().toLowerCase();
-  return CLIENTS.find((c) => c.id.toLowerCase() === v || c.short.toLowerCase() === v || c.name.toLowerCase() === v)?.id;
+  const exact = CLIENTS.find((c) => c.id.toLowerCase() === v || c.short.toLowerCase() === v || c.name.toLowerCase() === v)?.id;
+  if (exact) return exact;
+  // the registered name written without its legal form, or the other way round; only when it names one client
+  const b = bareName(t);
+  const hits = b ? CLIENTS.filter((c) => bareName(c.name) === b) : [];
+  return hits.length === 1 ? hits[0].id : undefined;
 }
 export const partyName = (id: string) => PARTY[id]?.name ?? id;

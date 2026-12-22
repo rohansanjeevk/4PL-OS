@@ -1,0 +1,392 @@
+// Spot loads (#189): offer one load leg to a pool of carriers at once, record their bids, and award
+// within the admin's limit or by an admin's decision. Bids are entered from the carrier's reply; in the
+// sandbox, practice bids can be generated and say they are simulated. Awarding writes the spot award and
+// then the usual tender at the bid rate with its acceptance, so the leg is covered as usual.
+import { useMemo, useState } from 'react';
+import { useKernel } from '@/kernel/kernel';
+import { LOC, MODE_LABEL, PARTY } from '@/kernel/ref';
+import { fmtMoney, rankLeg, tenderEvent, TENDER_WINDOW_H, toInr, type Ccy, type LoadState, type Ranked, type TenderState } from '@/kernel/orders';
+import {
+  awardDecision,
+  bidErrors,
+  counterDraft,
+  isClosed,
+  offerErrors,
+  projectSpot,
+  rankSpotBids,
+  sampleSpotBids,
+  spotAwardErrors,
+  spotOfferId,
+  type SpotBid,
+  type SpotOffer,
+  type SpotOfferState,
+} from '@/kernel/spot';
+import { Btn, cx, Intro } from './bits';
+import { abs, rel } from './format';
+
+const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
+const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
+const place = (id: string) => LOC[id]?.name ?? id;
+const carrier = (id: string) => PARTY[id]?.name ?? id;
+
+interface LegChoice {
+  key: string;
+  load: LoadState;
+  legSeq: number;
+  label: string;
+}
+
+export function SpotPool() {
+  const k = useKernel();
+  const { offers, limits } = useMemo(() => projectSpot(k.events), [k.events]);
+  const list = [...offers.values()].sort((a, b) => b.openedAt - a.openedAt);
+  const choices: LegChoice[] = [];
+  for (const load of k.loads.values()) {
+    if (load.status === 'Booked' || load.status === 'Cancelled') continue;
+    for (const leg of load.legs) {
+      if (leg.accepted || leg.live) continue;
+      if (list.some((o) => o.status === 'open' && o.loadId === load.id && o.legSeq === leg.seq)) continue;
+      choices.push({ key: `${load.id}:${leg.seq}`, load, legSeq: leg.seq, label: `${load.ref} · leg ${leg.seq} · ${MODE_LABEL[leg.mode]} · ${place(leg.from)} → ${place(leg.to)}` });
+    }
+  }
+  return (
+    <section className="border-b border-line px-5 py-4" aria-label="Spot loads">
+      <h3 className="text-[14px] font-semibold">Spot loads</h3>
+      <Intro className="mt-1 max-w-[900px] text-[12.5px] text-muted" more={<>Bids are ranked on cost, the carrier’s on-time record and the leg’s estimated emissions. A carrier blocked for a lapsed document is kept out.</>}>
+        Offer one uncovered load leg to a pool of carriers at once, with a closing time, instead of tendering one carrier at a time. An award within the admin’s limit needs no further approval; above it, an admin awards. {k.workspace === 'sandbox' && ' Practice bids here are simulated.'}
+      </Intro>
+      <SpotLimitsPanel />
+      {choices.length > 0 && k.canWrite ? <NewSpotOffer choices={choices} offers={list} /> : !list.length && <p className="mt-2 text-[12.5px] text-muted">No uncovered load leg is free to offer. Plan a load in Orders first, or withdraw a tender that is already out.</p>}
+      <div className="mt-3 space-y-3">
+        {list.map((o) => (
+          <SpotOfferCard key={o.id} offer={o} limits={limits} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function SpotLimitsPanel() {
+  const k = useKernel();
+  const { limits } = useMemo(() => projectSpot(k.events), [k.events]);
+  const [maxAward, setMaxAward] = useState<string | null>(null);
+  const [step, setStep] = useState<string | null>(null);
+  const [max, setMax] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const save = async () => {
+    setMsg(null);
+    try {
+      await k.record(
+        { type: 'SPOT_LIMITS_SET', limits: { maxAwardInr: Math.max(0, Number(maxAward ?? limits.maxAwardInr) || 0), counter: { stepPct: Number(step ?? limits.counter.stepPct) || 0, maxPct: Number(max ?? limits.counter.maxPct) || 0 } } },
+        'spot',
+        `limits:${Date.now()}`,
+      );
+      setMaxAward(null);
+      setStep(null);
+      setMax(null);
+      setMsg('Limits saved.');
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+  };
+  return (
+    <details className="mt-2">
+      <summary className="cursor-pointer text-[12.5px] font-medium">
+        Award limit {limits.maxAwardInr > 0 ? inr(limits.maxAwardInr) : 'not set (a person awards)'} · counter-offers ask {limits.counter.stepPct}% off, at most {limits.counter.maxPct}% off
+      </summary>
+      {k.isAdmin ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px]">
+          <label className="flex items-center gap-1.5">
+            Award within limit up to ₹
+            <input type="number" min={0} step={1000} className={cx(input, 'w-[120px]')} value={maxAward ?? limits.maxAwardInr} onChange={(e) => setMaxAward(e.target.value)} aria-label="Award limit in rupees" />
+          </label>
+          <label className="flex items-center gap-1.5">
+            Counter-offer step %
+            <input type="number" min={0} max={50} step={0.5} className={cx(input, 'w-[64px]')} value={step ?? limits.counter.stepPct} onChange={(e) => setStep(e.target.value)} aria-label="Counter-offer step percent" />
+          </label>
+          <label className="flex items-center gap-1.5">
+            at most %
+            <input type="number" min={0} max={90} step={0.5} className={cx(input, 'w-[64px]')} value={max ?? limits.counter.maxPct} onChange={(e) => setMax(e.target.value)} aria-label="Counter-offer most percent" />
+          </label>
+          <Btn kind="line" disabled={!k.canWrite} onClick={save}>
+            Save limits
+          </Btn>
+          <span className="text-muted">Admins only. The limit starts at zero.</span>
+          {msg && <span className="text-muted">{msg}</span>}
+        </div>
+      ) : (
+        <p className="mt-1 text-[12.5px] text-muted">Only an admin can change these limits.</p>
+      )}
+    </details>
+  );
+}
+
+function NewSpotOffer({ choices, offers }: { choices: LegChoice[]; offers: SpotOfferState[] }) {
+  const k = useKernel();
+  const [key, setKey] = useState(choices[0].key);
+  const choice = choices.find((c) => c.key === key) ?? choices[0];
+  const leg = choice.load.legs.find((l) => l.seq === choice.legSeq)!;
+  const ranked = useMemo(() => rankLeg(choice.load, choice.legSeq, choice.load.weightKg, choice.load.volumeCbm, k.cards), [choice, k.cards]);
+  const askable = ranked.filter((r) => !k.blockedCarriers.has(r.partyId));
+  const blocked = ranked.filter((r) => k.blockedCarriers.has(r.partyId));
+  const [picked, setPicked] = useState<Record<string, boolean> | null>(null);
+  const pool = askable.filter((r) => (picked ? picked[r.partyId] : r.rank <= 5)).map((r) => r.partyId);
+  const [hours, setHours] = useState(TENDER_WINDOW_H[leg.mode]);
+  const [ceiling, setCeiling] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const open = async () => {
+    setErr(null);
+    const now = Date.now();
+    const offer: SpotOffer = {
+      id: spotOfferId(choice.load.id, choice.legSeq, now),
+      loadId: choice.load.id,
+      legSeq: choice.legSeq,
+      partyIds: pool,
+      closesAt: now + Math.max(0.25, hours) * 3600_000,
+      ceilingInr: ceiling.trim() ? Math.round(Number(ceiling)) : undefined,
+    };
+    const errs = offerErrors(offer, choice.load, offers, k.blockedCarriers, now);
+    if (errs.length) return setErr(errs.join(' '));
+    setBusy(true);
+    try {
+      await k.record({ type: 'SPOT_OFFERED', offer }, 'spot', offer.id);
+      setPicked(null);
+      setCeiling('');
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mt-3 rounded-[4px] border border-line bg-panel p-3">
+      <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+        <label className="flex items-center gap-1.5">
+          Leg
+          <select className={input} value={choice.key} onChange={(e) => (setKey(e.target.value), setPicked(null))} aria-label="Load leg to offer">
+            {choices.map((c) => (
+              <option key={c.key} value={c.key}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex items-center gap-1.5">
+          Bidding closes in
+          <input type="number" min={0.25} step={0.25} className={cx(input, 'w-[72px]')} value={hours} onChange={(e) => setHours(Number(e.target.value) || 1)} aria-label="Hours until bidding closes" /> hours
+        </label>
+        <label className="flex items-center gap-1.5">
+          Ceiling ₹
+          <input type="number" min={0} step={1000} className={cx(input, 'w-[120px]')} value={ceiling} onChange={(e) => setCeiling(e.target.value)} placeholder="none" aria-label="Ceiling in rupees" />
+        </label>
+        <Btn kind="solid" disabled={busy || pool.length < 2} onClick={open}>
+          Offer to {pool.length} carriers
+        </Btn>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12.5px]">
+        {askable.map((r) => (
+          <label key={r.partyId} className="flex items-center gap-1.5">
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-[var(--ink)]"
+              checked={picked ? !!picked[r.partyId] : r.rank <= 5}
+              onChange={(e) => setPicked({ ...Object.fromEntries(askable.map((x) => [x.partyId, picked ? !!picked[x.partyId] : x.rank <= 5])), [r.partyId]: e.target.checked })}
+            />
+            {carrier(r.partyId)} <span className="text-muted">usual {fmtMoney(r.rate, r.ccy)}</span>
+          </label>
+        ))}
+      </div>
+      {blocked.length > 0 && <p className="mt-1 text-[12px] text-amber">Not asked, blocked for a lapsed document: {blocked.map((r) => carrier(r.partyId)).join(', ')}.</p>}
+      {err && <p className="mt-1 text-[12.5px] text-red">{err}</p>}
+    </div>
+  );
+}
+
+function SpotOfferCard({ offer: o, limits }: { offer: SpotOfferState; limits: ReturnType<typeof projectSpot>['limits'] }) {
+  const k = useKernel();
+  const load = k.loads.get(o.loadId);
+  const leg = load?.legs.find((l) => l.seq === o.legSeq);
+  const ranked = load ? rankSpotBids(o, load, k.cards) : [];
+  const decision = awardDecision(o, ranked, limits, k.blockedCarriers, k.now);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [bidParty, setBidParty] = useState(o.partyIds[0]);
+  const [bidRate, setBidRate] = useState('');
+  const [bidCcy, setBidCcy] = useState<Ccy>('INR');
+
+  if (!load || !leg) return null;
+  const closed = isClosed(o, k.now);
+  const run = async (fn: () => Promise<void>) => {
+    setErr(null);
+    setBusy(true);
+    try {
+      await fn();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const addBid = () =>
+    run(async () => {
+      const rate = Number(bidRate);
+      const bid: SpotBid = { id: `sbid_${o.id}_${bidParty}_${Date.now().toString(36)}`, offerId: o.id, partyId: bidParty, rate, ccy: bidCcy, rateInr: Math.round(toInr(rate, bidCcy)), via: 'manual' };
+      const errs = bidErrors(o, bid, k.blockedCarriers, Date.now());
+      if (errs.length) throw new Error(errs.join(' '));
+      await k.record({ type: 'SPOT_BID', bid }, 'spot', bid.id);
+      setBidRate('');
+    });
+
+  const practiceBids = () =>
+    run(async () => {
+      const quotes = rankLeg(load, o.legSeq, load.weightKg, load.volumeCbm, k.cards);
+      for (const bid of sampleSpotBids(o, quotes)) await k.record({ type: 'SPOT_BID', bid }, 'spot', bid.id);
+    });
+
+  const award = (bidId: string) =>
+    run(async () => {
+      const errs = spotAwardErrors(o, bidId, k.blockedCarriers);
+      if (errs.length) throw new Error(errs.join(' '));
+      const row = ranked.find((r) => r.bid.id === bidId)!;
+      const bid = row.bid;
+      const quote = rankLeg(load, o.legSeq, load.weightKg, load.volumeCbm, k.cards).find((r) => r.partyId === bid.partyId);
+      if (!quote) throw new Error(`${carrier(bid.partyId)} no longer runs this leg, so the award was not recorded.`);
+      await k.record({ type: 'SPOT_AWARDED', offerId: o.id, bidId: bid.id, partyId: bid.partyId, rateInr: bid.rateInr }, 'spot', `${o.id}:award`);
+      // cover the leg the usual way: a tender at the bid rate, accepted by the carrier's bid
+      const rankedBid: Ranked = {
+        ...quote,
+        partyId: bid.partyId,
+        rate: bid.rate,
+        ccy: bid.ccy,
+        rateInr: bid.rateInr,
+        rank: row.rank,
+      };
+      const ev = tenderEvent(load, o.legSeq, rankedBid, k.me) as unknown as { tender: { id: string } };
+      await k.sendTender(load, o.legSeq, rankedBid);
+      await k.respondTender({ id: ev.tender.id, loadId: load.id } as TenderState, 'accepted', `Spot award on ${load.ref} leg ${o.legSeq}`, 'manual');
+    });
+
+  return (
+    <article className="rounded-[4px] border border-line bg-panel p-3" aria-label={`Spot offer on ${load.ref} leg ${o.legSeq}`}>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[12.5px]">
+        <b>
+          {load.ref} · leg {o.legSeq} · {MODE_LABEL[leg.mode]} · {place(leg.from)} → {place(leg.to)}
+        </b>
+        <span className="text-muted">
+          {o.status === 'awarded'
+            ? `Awarded to ${carrier(o.award!.partyId)} at ${inr(o.award!.rateInr)}${o.award!.withinLimit ? ' (within the award limit)' : ' (by an admin)'}`
+            : o.status === 'cancelled'
+              ? `Cancelled${o.cancelled?.reason ? `: ${o.cancelled.reason}` : ''}`
+              : closed
+                ? `Bidding closed ${abs(o.closesAt)}`
+                : `Bidding closes ${abs(o.closesAt)} (${rel(o.closesAt, k.now)})`}
+        </span>
+        {o.ceilingInr != null && <span className="text-muted">Ceiling {inr(o.ceilingInr)}</span>}
+        <span className="text-muted">Asked: {o.partyIds.map(carrier).join(', ')}</span>
+      </div>
+      {o.status === 'open' && <p className={cx('mt-1 text-[12.5px]', decision.kind === 'within-limit' ? 'text-ok' : 'text-muted')}>{decision.reason}</p>}
+      {ranked.length > 0 && (
+        <table className="mt-2 w-full max-w-[900px] text-[12.5px]" aria-label={`Bids on ${load.ref} leg ${o.legSeq}`}>
+          <thead className="text-left text-[11.5px] text-muted">
+            <tr className="border-b border-line">
+              <th className="py-1 pr-2 font-normal">#</th>
+              <th className="py-1 pr-2 font-normal">Carrier</th>
+              <th className="py-1 pr-2 text-right font-normal">Bid</th>
+              <th className="py-1 pr-2 text-right font-normal">On time</th>
+              <th className="py-1 pr-2 text-right font-normal">Emissions (estimate)</th>
+              <th className="py-1 pr-2 text-right font-normal">Score</th>
+              <th className="py-1 font-normal" />
+            </tr>
+          </thead>
+          <tbody>
+            {ranked.map((r) => {
+              const draft = o.status === 'open' && !closed ? counterDraft(o, r.bid, limits, { loadRef: load.ref, from: leg.from, to: leg.to }) : null;
+              return (
+                <tr key={r.bid.id} className="border-b border-line2 align-top">
+                  <td className="py-1.5 pr-2">{r.rank}</td>
+                  <td className="py-1.5 pr-2">
+                    {carrier(r.bid.partyId)}
+                    {r.bid.via === 'sample' && <span className="ml-1 rounded-[3px] bg-amberbg px-1 text-[10.5px] text-amber">practice bid</span>}
+                    {r.bid.revisions > 0 && <span className="text-muted"> · revised</span>}
+                    {draft && (
+                      <details className="mt-1">
+                        <summary className="cursor-pointer text-[12px] text-muted">Counter-offer draft</summary>
+                        <textarea readOnly rows={3} className="mt-1 w-full max-w-[560px] rounded border border-line bg-bg p-2 text-[12px]" aria-label={`Counter-offer for ${carrier(r.bid.partyId)}`} value={draft} onFocus={(e) => e.currentTarget.select()} />
+                      </details>
+                    )}
+                  </td>
+                  <td className="tnum py-1.5 pr-2 text-right">
+                    {fmtMoney(r.bid.rate, r.bid.ccy)}
+                    {r.bid.ccy !== 'INR' && <div className="text-[11px] text-muted">{inr(r.bid.rateInr)}</div>}
+                  </td>
+                  <td className="tnum py-1.5 pr-2 text-right">
+                    {Math.round(r.onTimePct * 100)}%<div className="text-[11px] text-muted">{r.legsSeen} legs</div>
+                  </td>
+                  <td className="tnum py-1.5 pr-2 text-right">{Math.round(r.co2Kg).toLocaleString('en-IN')} kg CO₂e</td>
+                  <td className="tnum py-1.5 pr-2 text-right">{r.score.toFixed(3)}</td>
+                  <td className="py-1.5 text-right">
+                    {o.status === 'open' && (
+                      <span className="flex justify-end gap-1.5">
+                        <Btn kind="line" disabled={busy || !k.isAdmin || !k.canWrite} title={k.isAdmin ? undefined : 'Awarding a spot leg needs admin access'} onClick={() => award(r.bid.id)}>
+                          Award
+                        </Btn>
+                        {!closed && (
+                          <Btn disabled={busy || !k.canWrite} onClick={() => run(() => k.record({ type: 'SPOT_BID_WITHDRAWN', offerId: o.id, bidId: r.bid.id }, 'spot', `${r.bid.id}:wd:${Date.now()}`))}>
+                            Withdraw
+                          </Btn>
+                        )}
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      {o.status === 'open' && !closed && k.canWrite && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px]">
+          <select className={input} value={bidParty} onChange={(e) => setBidParty(e.target.value)} aria-label="Bidding carrier">
+            {o.partyIds.map((p) => (
+              <option key={p} value={p}>
+                {carrier(p)}
+                {o.bids.some((b) => b.partyId === p) ? ' (revise bid)' : ''}
+              </option>
+            ))}
+          </select>
+          <input type="number" min={0} className={cx(input, 'w-[130px]')} value={bidRate} onChange={(e) => setBidRate(e.target.value)} placeholder="Bid rate" aria-label="Bid rate" />
+          <select className={input} value={bidCcy} onChange={(e) => setBidCcy(e.target.value as Ccy)} aria-label="Bid currency">
+            {(['INR', 'USD', 'EUR'] as Ccy[]).map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+          <Btn kind="line" disabled={busy || !(Number(bidRate) > 0)} onClick={addBid}>
+            Record bid
+          </Btn>
+          {k.canSimulate && (
+            <Btn disabled={busy} onClick={practiceBids}>
+              Add practice bids
+            </Btn>
+          )}
+          <Btn disabled={busy} onClick={() => run(() => k.record({ type: 'SPOT_CANCELLED', offerId: o.id, reason: 'Cancelled from the spot pool screen' }, 'spot', `${o.id}:cancel`))}>
+            Cancel offer
+          </Btn>
+        </div>
+      )}
+      {o.status === 'open' && closed && k.canWrite && (
+        <div className="mt-2">
+          <Btn disabled={busy} onClick={() => run(() => k.record({ type: 'SPOT_CANCELLED', offerId: o.id, reason: 'Cancelled from the spot pool screen' }, 'spot', `${o.id}:cancel`))}>
+            Cancel offer
+          </Btn>
+        </div>
+      )}
+      {err && <p className="mt-1 text-[12.5px] text-red">{err}</p>}
+    </article>
+  );
+}

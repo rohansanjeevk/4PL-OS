@@ -21,12 +21,16 @@ export interface GuideStep {
   status?: string | null;
   /** something to do by hand, ticked when the kernel shows it done */
   try?: { label: string; done: boolean };
+  /** the Academy lesson that practises this step (#699), offered on the step as "Practise it" */
+  lesson?: string;
 }
 export interface Tour {
   id: string;
   title: string;
   blurb: string;
   steps: GuideStep[];
+  /** the Academy lesson that practises the same ground (#542), offered at the end of the tour */
+  lesson?: string;
 }
 
 const PORT = 'INNSA';
@@ -119,6 +123,7 @@ export function tours(k: KernelApi): Tour[] {
         title: 'It rewrites its own code',
         body: 'The Evolution engine has Claude write competing versions of the OS’s own ETA predictor and warning rules, ranks them on held-out history, checks the winner once more on deliveries nothing has learned from, and ships only what is better with 95% confidence. Anything that slips on live deliveries is rolled back.',
         route: 'evolution',
+        click: ['Test data'],
         target: 'Training data',
       },
       {
@@ -134,6 +139,7 @@ export function tours(k: KernelApi): Tour[] {
   const day: Tour = {
     id: 'day',
     title: 'Running the day',
+    lesson: 'fd-find',
     blurb: 'The control tower and the daily briefing, your queue and the team’s workload, shipments and their documents, exceptions and what worked last time, intake, orders, handling instructions and returns.',
     steps: [
       { title: 'The control tower', body: 'The day at a glance: deliveries due, the shipments furthest behind plan, where cargo is now and how each client stands. Every number here opens the shipments behind it.', route: 'tower', target: 'Deliveries due', status: needData },
@@ -264,8 +270,8 @@ export function tours(k: KernelApi): Tour[] {
       { title: 'Workbench', body: 'Read-only SQL over shipments, legs, exceptions, invoices and the event log. Save and share queries, see results as a table or a chart, and pin them to your board. A viewer has no cost columns at all.', route: 'analytics', click: ['Workbench'], target: 'Workbench' },
       { title: 'The process map', body: 'The paths shipments actually took, step by step, with where the hours go. The unusual paths are where the trouble is.', route: 'analytics', click: ['Process map'], target: 'Process map' },
       { title: 'My board', body: 'Ask for a chart in plain words and pin it. Each chart is built from the same definitions as the rest of the OS.', route: 'analytics', click: ['My board'], target: 'My board' },
-      { title: 'Evolution', body: 'Claude writes competing versions of the ETA predictor and warning rules. They run only in a sandbox, are ranked on held-out history, and the winner is checked once on deliveries nothing has learned from. Only a version that passes both can go live, and promoting it needs an admin.', route: 'evolution', target: 'Training data' },
-      { title: 'The improvement strategy', body: 'Between rounds Claude rewrites the strategy it follows, learning from held-out results only; the final check’s results are kept from it so it cannot fit them.', route: 'evolution', target: 'Improvement strategy v' },
+      { title: 'Evolution', body: 'Claude writes competing versions of the ETA predictor and warning rules. They run only in a sandbox, are ranked on held-out history, and the winner is checked once on deliveries nothing has learned from. Only a version that passes both can go live, and promoting it needs an admin.', route: 'evolution', click: ['Test data'], target: 'Training data' },
+      { title: 'The improvement strategy', body: 'Between rounds Claude rewrites the strategy it follows, learning from held-out results only; the final check’s results are kept from it so it cannot fit them.', route: 'evolution', click: ['Strategy'], target: 'Improvement strategy v' },
     ],
   };
 

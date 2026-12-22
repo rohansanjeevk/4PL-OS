@@ -1,10 +1,14 @@
 import path from "path";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+import { headersFile } from "./scripts/security-headers.mjs";
 
 // When SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY are set, the standalone app signs people in and keeps the
 // team's data in Supabase (src/kernel/providers/supabase.ts). Both values are public by design; row-level
-// security is the guard. Never set a service-role key here. The artifact build (Parcel) does not use this.
+// security is the guard. Never set a service-role key here. MAP_TILES_URL (#706) is the public address of the
+// owner's Cloudflare R2 tile bucket (docs/MAP-TILES.md); it is public by design too, and the app refuses an
+// address carrying credentials or a query. The artifact build (Parcel) does not use this file, so the artifact
+// never carries either setting.
 function isSecret(key: string): boolean {
   if (key.startsWith("sb_secret_")) return true;
   const payload = key.split(".")[1];
@@ -16,25 +20,53 @@ function isSecret(key: string): boolean {
   }
 }
 
+// The settings go in their own file, /backend-config.js, loaded by a plain <script src> before the app, so the
+// pages carry no inline script and the Content-Security-Policy can refuse inline scripts outright (#487).
 function backendConfig(): Plugin {
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_PUBLISHABLE_KEY ?? process.env.SUPABASE_ANON_KEY;
+  const tiles = process.env.MAP_TILES_URL;
+  const on = !!((url && key) || tiles);
+  const script = () => {
+    if (key && isSecret(key)) throw new Error("SUPABASE_PUBLISHABLE_KEY looks like a secret key; use the publishable (anon) key");
+    const data = JSON.stringify({ ...(url && key ? { supabaseUrl: url, supabaseKey: key } : {}), ...(tiles ? { mapTilesUrl: tiles } : {}) }).replace(/</g, "\\u003c");
+    return `window.__BACKEND=${data};\n`;
+  };
   return {
     name: "backend-config",
+    configureServer(server) {
+      if (!on) return;
+      server.middlewares.use("/backend-config.js", (_req, res) => {
+        res.setHeader("content-type", "text/javascript; charset=utf-8");
+        res.end(script());
+      });
+    },
     transformIndexHtml() {
-      if (!url || !key) return;
-      if (isSecret(key)) throw new Error("SUPABASE_PUBLISHABLE_KEY looks like a secret key; use the publishable (anon) key");
-      const data = JSON.stringify({ supabaseUrl: url, supabaseKey: key }).replace(/</g, "\\u003c");
-      return [{ tag: "script", children: `window.__BACKEND=${data}`, injectTo: "head-prepend" }];
+      if (!on) return;
+      return [{ tag: "script", attrs: { src: "/backend-config.js" }, injectTo: "head-prepend" }];
+    },
+    generateBundle() {
+      if (on) this.emitFile({ type: "asset", fileName: "backend-config.js", source: script() });
+    },
+  };
+}
+
+// dist/_headers: the security headers Cloudflare Pages sends with every page (scripts/security-headers.mjs)
+function securityHeaders(): Plugin {
+  return {
+    name: "security-headers",
+    apply: "build",
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName: "_headers", source: headersFile(process.env.SUPABASE_URL, process.env.MAP_TILES_URL) });
     },
   };
 }
 
 export default defineConfig({
-  plugins: [react(), backendConfig()],
+  plugins: [react(), backendConfig(), securityHeaders()],
   // act.html: the page behind alert links (issue #104), pod.html: proof of delivery from the driver's phone (#135),
-  // tender.html: a carrier answers a tender (#381); all get the same backend settings as index.html
-  build: { rollupOptions: { input: { main: path.resolve(import.meta.dirname, "index.html"), act: path.resolve(import.meta.dirname, "act.html"), pod: path.resolve(import.meta.dirname, "pod.html"), tender: path.resolve(import.meta.dirname, "tender.html") } } },
+  // tender.html: a carrier answers a tender (#381); rates.html: a transporter quotes a weekly rate request (#406); supplier.html: a supplier updates its purchase order lines (#497); supplier-plan.html: a supplier confirms or proposes the quantities a supply plan asks of it (#760); track.html: a consignee follows one shipment (#382); all get the same backend settings as index.html
+  build: { rollupOptions: { input: { main: path.resolve(import.meta.dirname, "index.html"), act: path.resolve(import.meta.dirname, "act.html"), pod: path.resolve(import.meta.dirname, "pod.html"), tender: path.resolve(import.meta.dirname, "tender.html"), rates: path.resolve(import.meta.dirname, "rates.html"), supplier: path.resolve(import.meta.dirname, "supplier.html"), supplierPlan: path.resolve(import.meta.dirname, "supplier-plan.html"), track: path.resolve(import.meta.dirname, "track.html"), consent: path.resolve(import.meta.dirname, "oauth-consent.html") } } },
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "./src"),

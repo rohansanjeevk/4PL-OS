@@ -1,12 +1,13 @@
 // Carbon accounting for freight, following the structure of ISO 14083 and the GLEC Framework:
 // each transport leg is tonne-km x a well-to-wheel emission intensity for its mode, plus a handling
-// amount for each hub the cargo passes through. Distances: sea legs use the actual sailing route,
-// air legs the great-circle distance plus 95 km, road legs the road distance.
+// amount for each hub the cargo passes through. Distances: sea legs use the sailing route (searoutes.ts seaLeg),
+// air legs the great-circle distance plus 95 km, road legs the routed road km (kernel/roadkm.gen.ts, #536).
 // The intensities below are INDICATIVE PLACEHOLDERS in the range the industry publishes, not official
 // defaults: replace them with the current GLEC default values or, better, carriers' primary data.
+import { factorLabel, matchFactor } from './carbonfactors';
 import type { LegState, Mode, ShipmentState } from './types';
 import { LOC, PARTY } from './ref';
-import { route } from './geo';
+import { seaLeg, type SeaSource } from './searoutes';
 import { distanceKm } from './sim';
 import { profileLabel } from './lanes';
 import { hash } from './ids';
@@ -26,7 +27,7 @@ export function carrierIndex(partyId: string): number {
 }
 export function legKm(mode: Mode, from: string, to: string): number {
   if (mode === 'warehouse' || from === to) return 0;
-  if (mode === 'ocean') return route(from, to, 'ocean').length * EARTH_KM;
+  if (mode === 'ocean') return seaLeg(from, to).km;
   if (mode === 'air') {
     const A = LOC[from],
       B = LOC[to];
@@ -44,20 +45,30 @@ export interface LegCo2 {
   kg: number;
   transportKg: number;
   hubKg: number;
+  /** for a sea leg, where its distance comes from (searoutes.ts) */
+  factor?: { grams: number; label: string; publicMethod: string; simulated: boolean };
+  seaSource?: SeaSource;
 }
 /** emissions of moving `weightKg` over one leg with one carrier */
-export function quoteCo2(partyId: string, mode: Mode, from: string, to: string, weightKg: number, dwellDays = 0, express = false): { km: number; tkm: number; kg: number; transportKg: number; hubKg: number } {
+export function quoteCo2(partyId: string, mode: Mode, from: string, to: string, weightKg: number, dwellDays = 0, express = false, details: LegState['details'] = {}): Omit<LegCo2, 'seq' | 'mode'> {
   const t = weightKg / 1000;
   const km = legKm(mode, from, to);
   const tkm = t * km;
-  const transportKg = mode === 'warehouse' ? 0 : (tkm * INTENSITY[mode] * carrierIndex(partyId) * (express ? 1 + EXPRESS_UPLIFT : 1)) / 1000;
+  const trade = LOC[from]?.country + '-' + LOC[to]?.country;
+  const row = matchFactor(mode, partyId, trade, details);
+  const grams = row?.grams ?? (mode === 'warehouse' ? 0 : INTENSITY[mode] * carrierIndex(partyId) * (express ? 1 + EXPRESS_UPLIFT : 1));
+  const transportKg = tkm * grams / 1000;
+  // Only controlled provenance goes into client exports, never private source references.
+  const publicMethod = row ? (row.partyId ? 'Carrier' : 'GLEC') + ' v' + row.version + ' · ' + row.month : 'Simulated carrier index and indicative ' + mode + ' factor' + (express ? ' with express uplift' : '');
+  const factor = mode === 'warehouse' ? undefined : { grams, label: row ? factorLabel(row) : publicMethod, publicMethod, simulated: !row };
   const hubKg = mode === 'warehouse' ? t * WAREHOUSE_KG_PER_T_DAY * dwellDays : mode === 'road' ? 0 : t * HUB_KG_PER_T * 2; // loaded and discharged
-  return { km: Math.round(km), tkm: Math.round(tkm), kg: +(transportKg + hubKg).toFixed(1), transportKg: +transportKg.toFixed(1), hubKg: +hubKg.toFixed(1) };
+  const out = { factor, km: Math.round(km), tkm: Math.round(tkm), kg: +(transportKg + hubKg).toFixed(1), transportKg: +transportKg.toFixed(1), hubKg: +hubKg.toFixed(1) };
+  return mode === 'ocean' && from !== to ? { ...out, seaSource: seaLeg(from, to).source } : out;
 }
 export function legCo2(s: ShipmentState, l: LegState): LegCo2 {
   const dwell = l.mode === 'warehouse' ? Math.max(0, (l.milestones[l.milestones.length - 1].plannedAt - l.milestones[0].plannedAt) / 864e5) : 0;
   const express = (s.mitigations ?? []).some((g) => g.kind === 'EXPRESS_ROAD' && g.legSeq === l.seq);
-  return { seq: l.seq, mode: l.mode, ...quoteCo2(l.partyId, l.mode, l.from, l.to, s.plan.weightKg, dwell, express) };
+  return { seq: l.seq, mode: l.mode, ...quoteCo2(l.partyId, l.mode, l.from, l.to, s.plan.weightKg, dwell, express, l.details) };
 }
 export interface ShipCo2 {
   kg: number;
@@ -73,6 +84,7 @@ export function shipmentCo2(s: ShipmentState): ShipCo2 {
 }
 
 export interface Emissions {
+  methods: string[];
   shipments: number;
   kg: number;
   tkm: number;
@@ -84,6 +96,7 @@ export interface Emissions {
 }
 /** emissions of everything delivered in a period (the same scope the service analytics use) */
 export function emissions(shipments: Iterable<ShipmentState>, f: { from: number; to: number; client?: string; mode?: Mode }): Emissions {
+  const methods = new Set<string>();
   const modes = new Map<Mode, { kg: number; tkm: number }>();
   const clients = new Map<string, { kg: number; shipments: number }>();
   const lanes = new Map<string, { kg: number; shipments: number }>();
@@ -100,6 +113,7 @@ export function emissions(shipments: Iterable<ShipmentState>, f: { from: number;
     kg += c.kg;
     tkm += c.tkm;
     c.legs.forEach((l, i) => {
+      if (l.factor) methods.add(l.factor.publicMethod);
       const m = modes.get(l.mode) ?? { kg: 0, tkm: 0 };
       m.kg += l.kg;
       m.tkm += l.tkm;
@@ -121,6 +135,7 @@ export function emissions(shipments: Iterable<ShipmentState>, f: { from: number;
     lanes.set(lk, ln);
   }
   return {
+    methods: [...methods],
     shipments: n,
     kg: Math.round(kg),
     tkm: Math.round(tkm),

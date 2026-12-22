@@ -3,20 +3,28 @@ import { DataQualityView } from './DataQuality';
 import { ForecastsView } from './Forecasts';
 import { TargetsView } from './Targets';
 import { PeersView } from './Peers';
+import { FreightBudgetView } from './FreightBudget';
+import { ProviderCompareView } from './ProviderCompare';
 import { KpiTreeView } from './KpiTree';
 import { WorkbenchView } from './Workbench';
 import { DigestsView } from './Digests';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+const CapaView = lazy(() => import('./Capa').then((m) => ({ default: m.CapaView })));
 import { FactorsView } from './Factors';
 import { useKernel } from '@/kernel/kernel';
+import { shown } from '@/kernel/teamkind';
 import { compute, onTime, type Analytics as A, type Filter } from '@/kernel/analytics';
 import { CLIENTS, CLIENT, LOC, PARTY, MODE_LABEL, MILESTONE_LABEL } from '@/kernel/ref';
 import { RULES, DERIVED_RULES } from '@/kernel/rules';
-import { Btn, cx, Empty, ModeIcon } from './bits';
+import { Btn, cx, Empty, ModeIcon, PageHead } from './bits';
+import { TabNav, usePathTabs } from './paths';
 import { day, dur, signedH } from './format';
 import { money } from '@/kernel/audit';
 import { AiError, createClaudeDoc, reportSummary } from '@/kernel/ai';
 import type { Mode } from '@/kernel/types';
+
+const IbpCycleView = lazy(() => import('./IbpCycle').then((m) => ({ default: m.IbpCycleView })));
+const LongHorizonView = lazy(() => import('./LongHorizon').then((m) => ({ default: m.LongHorizon })));
 
 const inr = (v: number) => money(Math.round(v), 'INR');
 const pct = (v: number) => (Number.isFinite(v) ? `${Math.round(v * 100)}%` : '—');
@@ -51,8 +59,16 @@ import { CostServeView } from './CostServe';
 import { SpendView } from './Spend';
 import { OwnIndexView } from './OwnIndex';
 import { BoardView } from './Board';
+import { CarbonFactors } from './CarbonFactors';
+import { CbamPack } from './CbamPack';
+import { DemandPlanning, MlBench, SupplyPlanning, PlanMoney, Loading } from './screens';
 import { ClientEmissions } from './EmissionsClient';
 import { ProcessMapView } from './ProcessMap';
+import { ContractLife } from './ContractLife';
+import { ClientLife } from './ClientLife';
+import { DecarbonProgramme } from './Decarbon';
+import { SoeWeekly } from './SoeWeekly'; // S&OE weekly bridge (#719); a tab, not a top-level screen, so no tour entry until #769
+import { InventoryPolicy } from './InventoryPolicy'; // inventory optimisation (#714); a tab, not a top-level screen, so no tour entry until #773
 import { gapText } from './Stock';
 import { useTwinModel } from './twinModel';
 import { runTwin } from '@/kernel/twin';
@@ -63,17 +79,21 @@ import { monthOf } from '@/kernel/monthend';
 import { slaBudget, targetFor } from '@/kernel/slabudget';
 import { emissions, fmtKg, HUB_KG_PER_T, INTENSITY, type Emissions } from '@/kernel/carbon';
 import { clientReport, modalShift, projectEmissionTargets, targetStatus, trend } from '@/kernel/carbonreport';
+import { electricDefaults, electricModel, savedElectric } from '@/kernel/electric';
+import { DEFAULT_TRUCK } from '@/kernel/shouldcost';
+import { sources } from '@/kernel/sources';
 import { DEFAULT_PATH_SETTINGS, PATH_ASSUMPTIONS, clientPathway, pathway } from '@/kernel/carbonpath';
 
 function EmissionsView({ em, extra }: { em: Emissions; extra?: React.ReactNode }) {
-  if (!em.shipments) return <Empty title="No deliveries in this period">Emissions are counted for shipments delivered in the selected range. Widen the range, or backfill history in Sim &amp; data.</Empty>;
+  const k = useKernel();
+  if (!em.shipments) return <div className="scroll-y h-full"><CarbonFactors /><Empty title="No deliveries in this period">Emissions are counted for shipments delivered in the selected range. Widen the range, or backfill history in Sim &amp; data.</Empty></div>;
   const air = em.byMode.find((m) => m.mode === 'air');
   const Bars = ({ rows, unit }: { rows: { label: string; value: number; note?: string }[]; unit: string }) => {
     const max = Math.max(1, ...rows.map((r) => r.value));
     return (
       <div className="space-y-[5px]">
         {rows.map((r) => (
-          <div key={r.label} className="grid grid-cols-[minmax(0,200px)_minmax(0,1fr)_minmax(0,150px)] items-center gap-3 text-[12.5px]" title={`${r.label}: ${fmtKg(r.value)} ${unit}${r.note ? ` · ${r.note}` : ''}`}>
+          <div key={r.label} className="grid grid-cols-[minmax(0,1fr)_48px_minmax(0,1fr)] items-center gap-3 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,150px)] xl:grid-cols-[minmax(0,200px)_minmax(0,1fr)_minmax(0,150px)] text-[12.5px]" title={`${r.label}: ${fmtKg(r.value)} ${unit}${r.note ? ` · ${r.note}` : ''}`}>
             <span className="truncate">{r.label}</span>
             <span className="h-[12px]">
               <span className="block h-full rounded-r-[4px]" style={{ width: `${Math.max(0.5, (r.value / max) * 100)}%`, background: 'var(--s1)' }} />
@@ -89,8 +109,10 @@ function EmissionsView({ em, extra }: { em: Emissions; extra?: React.ReactNode }
   };
   return (
     <div className="scroll-y h-full">
-      <div className="grid grid-cols-2 border-b border-line bg-panel md:grid-cols-4">
-        <Tile label="Emissions, delivered freight" value={`${fmtKg(em.kg)} CO2e`} sub={`${em.shipments} shipments, well-to-wheel`} />
+      <PageHead title={`About ${fmtKg(em.kg)} CO2e from delivered freight`} sub={<>An estimate, well-to-wheel, for shipments delivered in the dates above.{k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: the shipments are simulated.</div>}</>} />
+      <CarbonFactors />
+      <div className="stat-row border-b border-line bg-panel">
+        <Tile label="Estimated emissions, delivered freight" value={`${fmtKg(em.kg)} CO2e`} sub={`${em.shipments} shipments, well-to-wheel`} />
         <Tile label="Intensity" value={`${em.intensity} g`} sub="CO2e per tonne-km, whole chain" />
         <Tile label="Per shipment" value={fmtKg(em.kg / em.shipments)} sub={`${Math.round(em.tkm / 1000).toLocaleString('en-IN')} thousand tonne-km moved`} />
         <Tile label="Air freight share" value={air ? `${Math.round((air.kg / em.kg) * 100)}%` : '0%'} sub={air ? `from ${Math.round((air.tkm / em.tkm) * 100)}% of the tonne-km` : 'no air legs in this period'} />
@@ -116,13 +138,57 @@ function EmissionsView({ em, extra }: { em: Emissions; extra?: React.ReactNode }
       {extra}
       <div className="border-t border-line bg-panel px-4 py-3 text-[12.5px] text-muted">
         <span className="font-medium text-ink">Method. </span>
-        Follows the structure of ISO 14083 and the GLEC Framework: each leg is tonne-km × a well-to-wheel intensity for its mode ({INTENSITY.ocean} g ocean, {INTENSITY.air} g air, {INTENSITY.road} g road per tonne-km), adjusted by a carrier efficiency index, plus {HUB_KG_PER_T} kg per tonne for each port or airport
-        handling. Sea legs use the actual sailing route, air legs the great-circle distance plus 95 km, road legs the road distance. The intensities and the carrier index are indicative placeholders, not official defaults or carrier-reported figures: replace them with current GLEC default values or carriers’ primary data
-        before reporting.
+        Estimated from tonne-km and well-to-wheel factors, plus {HUB_KG_PER_T} kg per tonne at each port or airport handling. Where no row matches, the simulated carrier index adjusts a placeholder of {INTENSITY.ocean} g ocean, {INTENSITY.air} g air or {INTENSITY.road} g road per tonne-km.
+        Sea legs use the sailing route, air legs the great-circle distance plus 95 km, road legs the routed road distance where available, otherwise the straight line × 1.3.
+        <p>{em.methods.join(' · ')}</p>
       </div>
     </div>
   );
 }
+
+/** The Analytics tabs, in order (#729: a path keeps some in front and the rest behind "More"). */
+const ANALYTICS_VIEWS = [
+  ['dash', 'Dashboard'],
+  ['tree', 'KPI tree'],
+  ['digest', 'Digests'],
+  ['changes', 'What changed'],
+  ['dq', 'Data quality'],
+  ['fc', 'Forecasts'],
+  ['targets', 'Targets'],
+  ['peers', 'Peers'],
+  ['providers', 'Compare providers'],
+  ['explore', 'Explore'],
+  ['sql', 'Workbench'],
+  ['explain', 'Explain'],
+  ['factors', 'What explains it'],
+  ['month', 'Month end'],
+  ['demand', 'Demand planning'],
+  ['supply', 'Supply planning'],
+  ['money', 'Plan in money'],
+  ['ibp', 'IBP monthly cycle'],
+  ['horizon', 'Long horizon'],
+  ['quality', 'Prediction quality'],
+  ['capa', 'Quality improvement'],
+  ['opps', 'Opportunities'],
+  ['carriers', 'Carriers'],
+  ['tenders', 'Tenders'],
+  ['serve', 'Cost to serve'],
+  ['spend', 'Freight spend'],
+  ['budget', 'Freight budget'],
+  ['ownindex', 'Own index'],
+  ['board', 'My board'],
+  ['process', 'Process map'],
+  ['value', 'Value delivered'],
+  ['co2', 'Emissions'],
+  ['cbam', 'CBAM pack'],
+  ['contracts', 'Contracts'],
+  ['soe', 'S&OE weekly'],
+  ['stockpolicy', 'Inventory policy'],
+  ['lifecycle', 'Client lifecycle'],
+  ['report', 'Client report pack'],
+  ['gen', 'Generated views'],
+  ['ml', 'ML bench'],
+] as const;
 
 export function Analytics() {
   const k = useKernel();
@@ -136,14 +202,27 @@ export function Analytics() {
   }, [range, client, mode, k.now]);
   const allShips = useMemo(() => (k.archived.size ? new Map([...k.archived, ...k.shipments]) : k.shipments), [k.archived, k.shipments]);
   const a = useMemo(() => compute(f, allShips, k.exceptions, k.invoices, k.contractFor, k.orders, k.loads), [f, allShips, k.exceptions, k.invoices, k.contractFor, k.orders, k.loads]);
-  const [tab, setTab] = useState<'dash' | 'changes' | 'dq' | 'fc' | 'targets' | 'peers' | 'tree' | 'digest' | 'sql' | 'explore' | 'explain' | 'factors' | 'process' | 'value' | 'report' | 'gen' | 'co2' | 'month' | 'quality' | 'opps' | 'carriers' | 'tenders' | 'serve' | 'spend' | 'ownindex' | 'board'>('dash');
+  const [tab, setTab] = useState<'dash' | 'changes' | 'dq' | 'fc' | 'targets' | 'peers' | 'providers' | 'tree' | 'digest' | 'sql' | 'explore' | 'explain' | 'factors' | 'process' | 'value' | 'report' | 'gen' | 'co2' | 'month' | 'quality' | 'opps' | 'carriers' | 'tenders' | 'serve' | 'spend' | 'budget' | 'ownindex' | 'board' | 'cbam' | 'demand' | 'supply' | 'contracts' | 'soe' | 'stockpolicy' | 'lifecycle' | 'ibp' | 'horizon' | 'capa' | 'money' | 'ml'>(() => {
+    // a processes-hub card (#728) lands on its tab: it leaves this flag before navigating
+    try {
+      const want = sessionStorage.getItem('fourpl-analytics-tab');
+      if (want === 'contracts' || want === 'supply' || want === 'co2' || want === 'soe' || want === 'stockpolicy' || want === 'lifecycle' || want === 'money' || want === 'horizon') { sessionStorage.removeItem('fourpl-analytics-tab'); return want; }
+    } catch { /* storage unavailable */ }
+    return 'dash';
+  });
+  // a tab this kind of team does not have (#494) falls back to the dashboard
+  useEffect(() => {
+    if (!shown(k.teamKind, 'analytics', tab)) setTab('dash');
+  }, [k.teamKind, tab]);
   const [explainM, setExplainM] = useState('onTime');
   const openExplain = (id: string) => {
     setExplainM(id);
     setTab('explain');
   };
-  const em = useMemo(() => emissions(allShips.values(), f), [allShips, f]);
+  const em = useMemo(() => emissions(allShips.values(), f), [allShips, f, k.events]);
 
+  // the path in view keeps its tabs in front and the rest behind "More" (#729)
+  const split = usePathTabs('analytics', ANALYTICS_VIEWS.filter(([v]) => shown(k.teamKind, 'analytics', v)).map(([v]) => v), tab, setTab);
   useDemoCmd<'co2' | 'dash' | 'report' | 'gen'>('analytics-tab', (t) => {
     setTab(t);
     setRange('60');
@@ -153,8 +232,8 @@ export function Analytics() {
   const sel = 'h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]';
   return (
     <div className="flex h-full flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-3 py-2">
-        <div className="flex overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Date range">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-5 py-2">
+        <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Date range">
           {(
             [
               ['30', 'Last 30 days'],
@@ -163,7 +242,7 @@ export function Analytics() {
               ['mtd', 'Month to date'],
             ] as [Range, string][]
           ).map(([v, l]) => (
-            <button key={v} onClick={() => setRange(v)} className={cx('h-[26px] px-2.5 text-[12px]', range === v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
+            <button key={v} onClick={() => setRange(v)} className={cx('h-[26px] px-1.5 text-[12px] sm:px-2.5', range === v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
               {l}
             </button>
           ))}
@@ -184,44 +263,13 @@ export function Analytics() {
             </option>
           ))}
         </select>
-        <div className="flex w-full flex-wrap gap-1" role="tablist" aria-label="Analytics views">
-          {(
-            [
-              ['dash', 'Dashboard'],
-              ['tree', 'KPI tree'],
-              ['digest', 'Digests'],
-              ['changes', 'What changed'],
-              ['dq', 'Data quality'],
-              ['fc', 'Forecasts'],
-              ['targets', 'Targets'],
-              ['peers', 'Peers'],
-              ['explore', 'Explore'],
-              ['sql', 'Workbench'],
-              ['explain', 'Explain'],
-              ['factors', 'What explains it'],
-              ['month', 'Month end'],
-              ['quality', 'Prediction quality'],
-              ['opps', 'Opportunities'],
-              ['carriers', 'Carriers'],
-              ['tenders', 'Tenders'],
-              ['serve', 'Cost to serve'],
-              ['spend', 'Freight spend'],
-              ['ownindex', 'Own index'],
-              ['board', 'My board'],
-              ['process', 'Process map'],
-              ['value', 'Value delivered'],
-              ['co2', 'Emissions'],
-              ['report', 'Client report pack'],
-              ['gen', 'Generated views'],
-            ] as const
-          ).map(([v, l]) => (
-            <button key={v} onClick={() => setTab(v)} className={cx('h-7 whitespace-nowrap rounded-[4px] px-2.5 text-[12.5px]', tab === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {l}
-            </button>
-          ))}
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
+        <TabNav app="analytics" name="Analytics views" front={split.front} more={split.more} open={tab} label={(t) => ANALYTICS_VIEWS.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} />
+        <div className="scroll-y min-h-0 min-w-0 flex-1">
+        {tab === 'dash' ? <Dashboard a={a} f={f} onExplain={openExplain} /> : tab === 'changes' ? <ChangesView f={f} ships={allShips} onExplain={openExplain} /> : tab === 'dq' ? <DataQualityView ships={allShips} /> : tab === 'fc' ? <ForecastsView f={f} ships={allShips} /> : tab === 'targets' ? <TargetsView f={f} ships={allShips} /> : tab === 'sql' ? <WorkbenchView /> : tab === 'digest' ? <DigestsView ships={allShips} onOpen={(t) => setTab(t === 'dq' ? 'dq' : t === 'tree' ? 'tree' : t === 'targets' ? 'targets' : 'changes')} /> : tab === 'tree' ? <KpiTreeView f={f} ships={allShips} /> : tab === 'peers' ? <PeersView f={f} ships={allShips} /> : tab === 'providers' ? <ProviderCompareView f={f} ships={allShips} /> : tab === 'value' ? <Value f={f} /> : tab === 'process' ? <ProcessMapView f={f} ships={allShips} /> : tab === 'explain' ? <Explain f={f} ships={allShips} measureId={explainM} setMeasureId={setExplainM} /> : tab === 'explore' ? <Explore f={f} ships={allShips} /> : tab === 'factors' ? <FactorsView f={f} ships={allShips} /> : tab === 'month' ? <MonthEndView f={f} /> : tab === 'quality' ? <QualityView f={f} /> : tab === 'capa' ? <Suspense fallback={<p>Loading quality improvement…</p>}><CapaView /></Suspense> : tab === 'opps' ? <OpportunitiesView f={f} /> : tab === 'carriers' ? <CarriersView f={f} /> : tab === 'tenders' ? <TendersView /> : tab === 'serve' ? <CostServeView f={f} /> : tab === 'spend' ? <SpendView /> : tab === 'budget' ? <FreightBudgetView /> : tab === 'ownindex' ? <OwnIndexView /> : tab === 'board' ? <BoardView /> : tab === 'gen' ? <GeneratedViews /> : tab === 'cbam' ? <CbamPack /> : tab === 'demand' ? <Loading><DemandPlanning /></Loading> : tab === 'supply' ? <Loading><SupplyPlanning /></Loading> : tab === 'money' ? <Loading><PlanMoney /></Loading> : tab === 'ibp' ? <Suspense fallback={<p>Loading IBP cycle…</p>}><IbpCycleView /></Suspense> : tab === 'horizon' ? <Suspense fallback={<p>Loading long horizon…</p>}><LongHorizonView /></Suspense> : tab === 'ml' ? <Loading><MlBench ships={allShips} /></Loading> : tab === 'contracts' ? <ContractLife /> : tab === 'soe' ? <SoeWeekly /> : tab === 'stockpolicy' ? <InventoryPolicy /> : tab === 'lifecycle' ? <ClientLife /> : tab === 'co2' ? <EmissionsView em={em} extra={<><ClientEmissions f={f} ships={allShips} /><DecarbonProgramme ships={allShips} /></>} /> : <Report a={a} f={f} />}
         </div>
       </div>
-      <div className="min-h-0 flex-1">{tab === 'dash' ? <Dashboard a={a} f={f} onExplain={openExplain} /> : tab === 'changes' ? <ChangesView f={f} ships={allShips} onExplain={openExplain} /> : tab === 'dq' ? <DataQualityView ships={allShips} /> : tab === 'fc' ? <ForecastsView f={f} ships={allShips} /> : tab === 'targets' ? <TargetsView f={f} ships={allShips} /> : tab === 'sql' ? <WorkbenchView /> : tab === 'digest' ? <DigestsView ships={allShips} onOpen={(t) => setTab(t === 'dq' ? 'dq' : t === 'tree' ? 'tree' : t === 'targets' ? 'targets' : 'changes')} /> : tab === 'tree' ? <KpiTreeView f={f} ships={allShips} /> : tab === 'peers' ? <PeersView f={f} ships={allShips} /> : tab === 'value' ? <Value f={f} /> : tab === 'process' ? <ProcessMapView f={f} ships={allShips} /> : tab === 'explain' ? <Explain f={f} ships={allShips} measureId={explainM} setMeasureId={setExplainM} /> : tab === 'explore' ? <Explore f={f} ships={allShips} /> : tab === 'factors' ? <FactorsView f={f} ships={allShips} /> : tab === 'month' ? <MonthEndView f={f} /> : tab === 'quality' ? <QualityView f={f} /> : tab === 'opps' ? <OpportunitiesView f={f} /> : tab === 'carriers' ? <CarriersView f={f} /> : tab === 'tenders' ? <TendersView /> : tab === 'serve' ? <CostServeView f={f} /> : tab === 'spend' ? <SpendView /> : tab === 'ownindex' ? <OwnIndexView /> : tab === 'board' ? <BoardView /> : tab === 'gen' ? <GeneratedViews /> : tab === 'co2' ? <EmissionsView em={em} extra={<ClientEmissions f={f} ships={allShips} />} /> : <Report a={a} f={f} />}</div>
     </div>
   );
 }
@@ -244,13 +292,15 @@ function Dashboard({ a, f, onExplain }: { a: A; f: Filter; onExplain: (measureId
       : `On-time delivery at ${pct(a.otif)}${worstLane && worstLane.p50 > 6 ? `, dragged down by ${worstLane.lane} (median ${signedH(worstLane.p50)})` : ''}`;
   return (
     <div className="scroll-y h-full">
-      <div className="border-b border-line bg-panel px-5 pb-3 pt-4">
-        <h1 className="text-[22px] font-semibold leading-tight tracking-tight">{headline}</h1>
-        <p className="mt-0.5 text-muted">
-          {day(f.from)} – {day(f.to)} · {f.client ? CLIENT[f.client]?.name : 'all clients'} · {f.mode ? MODE_LABEL[f.mode] : 'all modes'}. On time means within the mode’s grace of plan (ocean 24 h, air 6 h, road 4 h), or by the order’s required date when the shipment came from an order. In full is measured per order line, where the count received was recorded.
-        </p>
-      </div>
-      <div className="grid grid-cols-2 border-b border-line bg-panel md:grid-cols-6">
+      <PageHead
+        title={headline}
+        sub={
+          <div className="max-w-[90ch]">
+            {day(f.from)} – {day(f.to)} · {f.client ? CLIENT[f.client]?.name : 'all clients'} · {f.mode ? MODE_LABEL[f.mode] : 'all modes'}. On time means within the mode’s grace of plan (ocean 24 h, air 6 h, road 4 h), or by the order’s required date when the shipment came from an order. In full is measured per order line, where the count received was recorded.
+          </div>
+        }
+      />
+      <div className="stat-row border-b border-line bg-panel max-xl:[--stat:240px]">
         <Tile label="On time" value={pct(a.otif)} sub={`${a.onTimeN} of ${a.delivered.length} delivered · likely range ${Math.round(otLo * 100)} to ${Math.round(otHi * 100)}%`} def={MEASURE.onTime} onExplain={() => onExplain('onTime')} />
         <Tile label="Median delivery vs plan" value={Number.isFinite(a.medianDelayH) ? signedH(a.medianDelayH) : '—'} sub="positive = late" def={MEASURE.delay} onExplain={() => onExplain('delay')} />
         <Tile def={MEASURE.cost} label="Freight cost" value={inr(a.costTotalInr)} sub={Number.isFinite(a.costPerKg) ? `${inr(a.costPerKg)} per kg shipped` : 'at contract rates'} />
@@ -323,7 +373,7 @@ function Tile({ label, value, sub, def, onExplain }: { label: string; value: str
         {label}
         {def && <Def name={def.name} text={def.definition} />}
       </div>
-      <div className="mt-0.5 text-[24px] font-semibold leading-none">{value}</div>
+      <div className="mt-0.5 whitespace-nowrap text-[20px] font-semibold leading-none sm:text-[24px]">{value}</div>
       {sub && <div className="mt-1 text-[11.5px] text-muted">{sub}</div>}
       {onExplain && (
         <button className="mt-1 text-[11.5px] text-ai hover:underline" onClick={onExplain}>
@@ -412,7 +462,7 @@ function WeeklyLine({ data }: { data: A['weekly'] }) {
           if (!last) return null;
           const i = data.indexOf(last);
           return (
-            <text x={X(i) - 8} y={Y(last.pct!) - 10} textAnchor="end" fontSize="12" fontWeight="600" fill="var(--ink)">
+            <text x={X(i) - 8} y={Y(last.pct!) < 24 ? Y(last.pct!) + 18 : Y(last.pct!) - 10} textAnchor="end" fontSize="12" fontWeight="600" fill="var(--ink)">
               {pct(last.pct!)}
             </text>
           );
@@ -558,11 +608,11 @@ function CarrierSpark({ c }: { c: A['carriers'][number] }) {
         <span className="truncate font-medium">{PARTY[c.partyId]?.name}</span>
       </div>
       <div className="mt-1 flex items-end justify-between gap-2">
-        <div>
+        <div className="shrink-0">
           <div className={cx('text-[18px] font-semibold leading-none', c.onTime < 0.7 && 'text-red')}>{pct(c.onTime)}</div>
           <div className="text-[11px] text-muted">{c.legs} legs</div>
         </div>
-        <svg width={w * 0.55} height={h} viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden>
+        <svg className="min-w-0" width={w * 0.55} height={h} viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden>
           <line x1={0} x2={w} y1={Y(0.85)} y2={Y(0.85)} stroke="var(--grid)" />
           <path d={d} fill="none" stroke="var(--s1)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
           {c.weeks.map((v, i) => (v == null ? null : <circle key={i} cx={X(i)} cy={Y(v)} r="2.5" fill="var(--s1)" vectorEffect="non-scaling-stroke" />))}
@@ -767,11 +817,11 @@ function buildReport(clientId: string, a: A, f: Filter, k: ReturnType<typeof use
     lines.push('| --- | --- | --- | --- |');
     for (const m of em.byMode.filter((x) => x.kg > 0)) lines.push(`| ${MODE_LABEL[m.mode]} | ${fmtKg(m.kg)} | ${Math.round((m.kg / em.kg) * 100)}% | ${m.tkm.toLocaleString('en-IN')} |`);
     lines.push('');
-    lines.push('Calculated per leg as tonne-km × a well-to-wheel intensity for the mode, plus hub handling, following the structure of ISO 14083 and the GLEC Framework. Intensities are indicative, not carrier-reported.');
+    lines.push('Estimated from tonne-km and well-to-wheel factors, plus hub handling. ' + em.methods.join(' · '));
     const shipsAll = k.archived.size ? [...k.archived.values(), ...k.shipments.values()] : [...k.shipments.values()];
     const cr = clientReport(shipsAll, clientId, f.from, f.to);
     lines.push('');
-    lines.push(`Because the factors are indicative, the total is likely between ${fmtKg(cr.total.lo)} and ${fmtKg(cr.total.hi)} CO2e, and the intensity between ${cr.intensity.lo} and ${cr.intensity.hi} g per tonne-km.`);
+    lines.push(`With an assumed range for transport factors, the total is between ${fmtKg(cr.total.lo)} and ${fmtKg(cr.total.hi)} CO2e, and the intensity between ${cr.intensity.lo} and ${cr.intensity.hi} g per tonne-km.`);
     const tgt = projectEmissionTargets(k.events).get(clientId);
     if (tgt) {
       const st = targetStatus(trend(shipsAll, clientId, k.now, tgt), tgt);
@@ -795,7 +845,8 @@ function buildReport(clientId: string, a: A, f: Filter, k: ReturnType<typeof use
     }
     if (tgt) {
       // client-safe: clientPathway drops every cost field (#183)
-      const pw = clientPathway(pathway(shipsAll, clientId, k.now, tgt, DEFAULT_PATH_SETTINGS, k.rateCards, k.loads));
+      const electric = electricModel(savedElectric(k.events, clientId) ?? electricDefaults(DEFAULT_TRUCK), sources.costInputs.read(k.events), k.now, sources.lanes.all(), clientId, shipsAll, k.now - PATH_ASSUMPTIONS.windowDays * 864e5);
+      const pw = clientPathway(pathway(shipsAll, clientId, k.now, tgt, DEFAULT_PATH_SETTINGS, k.rateCards, k.loads, electric));
       const lastM = pw.months[pw.months.length - 1];
       if (pw.shipments && lastM && pw.goal != null) {
         lines.push('');

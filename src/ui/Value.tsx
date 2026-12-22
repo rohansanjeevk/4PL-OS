@@ -3,7 +3,7 @@ import { useKernel } from '@/kernel/kernel';
 import type { Filter } from '@/kernel/analytics';
 import { DEFAULT_ASSUMPTIONS, valueDelivered, type ValueLine } from '@/kernel/value';
 import { useUi } from './Shell';
-import { cx } from './bits';
+import { Chevron, cx, PageHead } from './bits';
 import { day } from './format';
 
 const inr = (v: number) => `${v < 0 ? '−' : ''}₹${Math.round(Math.abs(v)).toLocaleString('en-IN')}`;
@@ -25,33 +25,33 @@ export function Value({ f }: { f: Filter }) {
   const field = 'tnum h-6 w-12 rounded-[4px] border border-line bg-raise px-1.5 text-[12px]';
   return (
     <div className="h-full overflow-y-auto">
-      <div className="border-b border-line bg-raise px-5 py-4">
-        <div className="text-[12px] text-muted">
-          Value delivered · {day(f.from)} to {day(f.to)}
-        </div>
-        <h2 className="mt-0.5 max-w-[100ch] text-[18px] font-semibold leading-snug">
-          {v.measuredInr > 0 ? `Freight audit caught ${inr(v.measuredInr)} of overbilling.` : 'No overbilling was found in this period.'}{' '}
-          {v.estimatedInr !== 0 && `Approved plans are estimated to have ${v.estimatedInr > 0 ? 'avoided' : 'cost'} ${inr(Math.abs(v.estimatedInr))} ${v.estimatedInr > 0 ? 'of delay cost, net of what they cost' : 'more than the delay cost they avoided'}.`}
-        </h2>
-        <p className="mt-1 max-w-[100ch] text-[12.5px] text-muted">The first figure is measured from invoices. The second is an estimate from the twin and rests on an assumed cost per late delivery. They are shown side by side and never added together.</p>
-      </div>
+      <PageHead
+        eyebrow={`Value delivered · ${day(f.from)} to ${day(f.to)}`}
+        title={
+          <>
+            {v.measuredInr > 0 ? `Freight audit caught ${inr(v.measuredInr)} of overbilling.` : 'No overbilling was found in this period.'}{' '}
+            {v.estimatedInr !== 0 && `Approved plans are estimated to have ${v.estimatedInr > 0 ? 'avoided' : 'cost'} ${inr(Math.abs(v.estimatedInr))} ${v.estimatedInr > 0 ? 'of delay cost, net of what they cost' : 'more than the delay cost they avoided'}.`}
+          </>
+        }
+        sub={<div className="max-w-[90ch]">The first figure is measured from invoices. The second is an estimate from the twin and rests on an assumed cost per late delivery. They are shown side by side and never added together.</div>}
+      />
       {k.workspace === 'sandbox' && <p className="border-b border-line bg-amberbg px-5 py-1.5 text-[12px] text-amber">Sandbox: the invoices, plans and shipments behind these figures are simulated.</p>}
-      <div className="grid grid-cols-2 border-b border-line md:grid-cols-4">
+      <div className="stat-row border-b border-line">
         {v.lines.map((l) => (
           <button key={l.id} onClick={() => setOpen(open === l.id ? null : l.id)} className={cx('border-r border-line px-5 py-3 text-left last:border-r-0 hover:bg-raise', open === l.id && 'bg-raise')}>
-            <div className="flex items-center gap-2 text-[11.5px] text-muted">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-muted">
               {l.title}
               <Basis b={l.basis} />
             </div>
-            <div className="mt-0.5 text-[24px] font-semibold leading-none">{show(l)}</div>
+            <div className="mt-1 text-figure font-semibold">{show(l)}</div>
           </button>
         ))}
       </div>
       {v.lines.map((l) => (
         <section key={l.id} className="border-b border-line">
           <button className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-1 px-5 py-3 text-left hover:bg-raise" onClick={() => setOpen(open === l.id ? null : l.id)} aria-expanded={open === l.id}>
-            <span className="text-[12px] text-muted">{open === l.id ? '▾' : '▸'}</span>
-            <span className="text-[14px] font-semibold">{l.title}</span>
+            <Chevron open={open === l.id} className="self-center" />
+            <span className="text-section font-semibold">{l.title}</span>
             <Basis b={l.basis} />
             <span className="text-[13px]">{l.headline}</span>
           </button>

@@ -4,7 +4,8 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CHARGE_LABEL, money, type ChargeCode, type RateCard } from '@/kernel/audit';
 import { EXTRA_CODES, EXTRA_UNIT_LABEL, fuelErrors, weekLabel, weekStart, type ExtraCharge, type ExtraUnit } from '@/kernel/surcharges';
-import { Btn, cx } from './bits';
+import { recoveryTermsErrors } from '@/kernel/recoveryterms';
+import { Btn, cx, Intro, PageHead } from './bits';
 import { abs } from './format';
 import { Later, SheetImport } from './screens';
 
@@ -13,7 +14,7 @@ const sel = 'h-6 rounded-[3px] border border-line bg-raise px-1 text-[12px]';
 
 /** The clause and the catalogue, one line each, for the rate card table. */
 export function CardTermsText({ c }: { c: RateCard }) {
-  if (!c.fuel && !c.extras?.length) return null;
+  if (!c.fuel && !c.extras?.length && !c.serviceCredit && !c.volumeTiers) return null;
   return (
     <>
       {c.fuel && (
@@ -25,6 +26,16 @@ export function CardTermsText({ c }: { c: RateCard }) {
         <div key={x.code}>
           {CHARGE_LABEL[x.code]} {money(x.rate, x.ccy)} {EXTRA_UNIT_LABEL[x.unit]}
           {x.freeH != null ? `, ${x.freeH} h free` : ''}
+        </div>
+      ))}
+      {c.serviceCredit && (
+        <div>
+          Guarantee: {c.serviceCredit.creditPct}% of base freight back past {c.serviceCredit.lateH} h late
+        </div>
+      )}
+      {c.volumeTiers?.tiers.map((t) => (
+        <div key={t.from}>
+          {t.discountPct}% off base freight from {t.from} shipments a month
         </div>
       ))}
     </>
@@ -119,7 +130,62 @@ export function CardTermsEditor({ draft, setDraft }: { draft: RateCard; setDraft
         )}
         <div className="mt-1 max-w-[320px] text-[11.5px] text-muted">Detention runs from gate arrival to release in the dock’s gate times; with free hours blank, the site’s own free time applies. An extra stop is each stop after the first.</div>
       </div>
+      <RecoveryTermsEditor draft={draft} setDraft={setDraft} />
     </>
+  );
+}
+
+/** The carrier's guaranteed service and volume tiers (#567): what the recovery detectors check legs and invoices against. */
+function RecoveryTermsEditor({ draft, setDraft }: { draft: RateCard; setDraft: (c: RateCard) => void }) {
+  const g = draft.serviceCredit;
+  const t = draft.volumeTiers?.tiers[0];
+  const err = recoveryTermsErrors(draft);
+  const tier = (p: Partial<{ from: number; discountPct: number }>) => setDraft({ ...draft, volumeTiers: { unit: 'shipments', period: 'month', tiers: [{ from: t?.from ?? 50, discountPct: t?.discountPct ?? 2, ...p }] } });
+  return (
+    <div>
+      <div className="mb-1 font-medium">Service guarantee and volume tier</div>
+      <div className="mb-1 flex flex-wrap items-center gap-2">
+        {g ? (
+          <>
+            <span className="text-muted">credit</span>
+            <input className={num} inputMode="decimal" aria-label="Guarantee credit percent" value={g.creditPct} onChange={(e) => setDraft({ ...draft, serviceCredit: { ...g, creditPct: Number(e.target.value) || 0 } })} />
+            <span className="text-muted">% of base freight past</span>
+            <input className={num} inputMode="decimal" aria-label="Guarantee hours late" value={g.lateH} onChange={(e) => setDraft({ ...draft, serviceCredit: { ...g, lateH: Number(e.target.value) || 0 } })} />
+            <span className="text-muted">h late</span>
+            <button className="text-[12px] text-muted hover:underline" onClick={() => setDraft({ ...draft, serviceCredit: undefined })}>
+              Remove
+            </button>
+          </>
+        ) : (
+          <button className="text-[12px] text-ai hover:underline" onClick={() => setDraft({ ...draft, serviceCredit: { lateH: 24, creditPct: 10 } })}>
+            Add a service guarantee
+          </button>
+        )}
+      </div>
+      <div className="mb-1 flex flex-wrap items-center gap-2">
+        {t ? (
+          <>
+            <input className={num} inputMode="decimal" aria-label="Tier discount percent" value={t.discountPct} onChange={(e) => tier({ discountPct: Number(e.target.value) || 0 })} />
+            <span className="text-muted">% off base freight from</span>
+            <input className={num} inputMode="numeric" aria-label="Tier shipments a month" value={t.from} onChange={(e) => tier({ from: Math.round(Number(e.target.value) || 0) })} />
+            <span className="text-muted">shipments a month</span>
+            <button className="text-[12px] text-muted hover:underline" onClick={() => setDraft({ ...draft, volumeTiers: undefined })}>
+              Remove
+            </button>
+          </>
+        ) : (
+          <button className="text-[12px] text-ai hover:underline" onClick={() => tier({})}>
+            Add a volume tier
+          </button>
+        )}
+      </div>
+      {err.map((x) => (
+        <div key={x} className="text-[11.5px] text-red">
+          {x}
+        </div>
+      ))}
+      <div className="mt-1 max-w-[320px] text-[11.5px] text-muted">Recoveries → Findings checks late legs against the guarantee (the carrier’s own delay) and each month’s base freight against the tier.</div>
+    </div>
   );
 }
 
@@ -135,15 +201,16 @@ export function DieselPrices() {
   const clauses = [...k.rateCards.values()].filter((c) => c.fuel).length;
   const thisWeek = k.diesel.get(weekStart(Date.now()));
   return (
-    <div className="scroll-y h-full p-5">
-      <div className="max-w-[760px] space-y-4">
-        <div>
-          <h2 className="text-[15px] font-semibold">Diesel prices</h2>
-          <p className="text-muted">
-            A rate card’s fuel clause sets the surcharge from the diesel price in the week a leg was picked up. Freight audit checks each fuel charge against it; with no price for that week, the charge waits for one. A week starts on Monday. {clauses} rate card{clauses === 1 ? ' has' : 's have'} a fuel clause.
-          </p>
-          <p className={cx('mt-1 text-[12.5px]', thisWeek ? 'text-muted' : 'text-amber')}>{thisWeek ? `This week: ₹${thisWeek.inrPerL} per litre.` : 'No price for this week yet.'}</p>
-        </div>
+    <div className="scroll-y h-full">
+      <PageHead
+        title={thisWeek ? `Diesel is ₹${thisWeek.inrPerL.toFixed(2)} a litre this week` : 'No diesel price for this week yet'}
+        sub={
+          <Intro className="" more="The surcharge comes from the diesel price in the week a leg was picked up; a week starts on Monday. With no price for that week, a fuel charge waits for one.">
+            {clauses} rate card{clauses === 1 ? ' sets its' : 's set their'} fuel surcharge from these prices, and freight audit checks each fuel charge against {clauses === 1 ? 'it' : 'them'}.
+          </Intro>
+        }
+      />
+      <div className="max-w-[760px] space-y-4 px-5 py-4">
         {admin ? (
           <form
             className="flex flex-wrap items-end gap-2"

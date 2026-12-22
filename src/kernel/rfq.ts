@@ -26,6 +26,7 @@ import { PARTIES, PARTY } from './ref';
 import { wilson } from './metrics';
 import { rng } from './ids';
 import { quoteCo2 } from './carbon';
+import type { FamilyId } from './eventfamily';
 
 const H = 3600_000;
 const D = 864e5;
@@ -88,6 +89,18 @@ export type RfqEvent =
   | { type: 'RFQ_BID_WITHDRAWN'; rfqId: string; bidId: string }
   | { type: 'RFQ_AWARDED'; rfqId: string; awards: Award[]; note?: string }
   | { type: 'RFQ_CANCELLED'; rfqId: string; reason: string };
+
+/** Security-pack family of each RfqEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const RFQ_EVENT_FAMILY: Record<RfqEvent['type'], FamilyId> = {
+  RFQ_COUNTER_LIMITS_SET: 'quotes',
+  RFQ_OPENED: 'quotes',
+  RFQ_BID: 'quotes',
+  RFQ_BID_WITHDRAWN: 'quotes',
+  RFQ_AWARDED: 'quotes',
+  RFQ_CANCELLED: 'quotes',
+};
+
 type Ev<T extends RfqEvent['type']> = Extract<KernelEvent, { type: T }>;
 
 export interface BidState extends Bid {
@@ -326,7 +339,7 @@ export function cardsFor(r: Pick<RfqState, 'title' | 'lanes' | 'bids'>, awards: 
     const id = `rc:${bid.partyId}:${lane.from}:${lane.to}`;
     const prev = cards.get(id);
     out.push({
-      ...(prev ? { charges: prev.charges, demurrage: prev.demurrage, detention: prev.detention, storage: prev.storage } : { charges: [] }),
+      ...(prev ? { charges: prev.charges, demurrage: prev.demurrage, containerTerms: prev.containerTerms, detention: prev.detention, storage: prev.storage } : { charges: [] }),
       id,
       version: (prev?.version ?? 0) + 1,
       partyId: bid.partyId,
@@ -437,4 +450,9 @@ export function parseBidSheet(text: string, r: Rfq, at: number): { bids: Bid[]; 
     bids.push({ id: bidId(r.id, party.id, lane.key, at + i), rfqId: r.id, partyId: party.id, laneKey: lane.key, ccy, rate, capacity, transitDays: Number(trS) > 0 ? Number(trS) : undefined, validTo: at + 365 * D, via: 'sheet' });
   });
   return { bids, errors };
+}
+
+/** Recorded contracts ending in the next 90 days. */
+export function tenderCalendar(cards: Iterable<CardState>, now: number): CardState[] {
+  return [...cards].filter(c => Number.isFinite(c.validTo) && c.validTo >= now && c.validTo <= now + 90 * D).sort((a, b) => a.validTo - b.validTo || a.id.localeCompare(b.id));
 }

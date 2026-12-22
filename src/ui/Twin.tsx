@@ -8,12 +8,14 @@ import { sources } from '@/kernel/sources';
 import { CLIENT, LOC } from '@/kernel/ref';
 import type { Shock } from '@/kernel/world';
 import { Btn, cx, Spin } from './bits';
+import { TabRow } from './paths';
 import { day } from './format';
 import { useDemoCmd } from './demoBus';
 import { StressTest } from './StressTest';
 import { NetChange } from './NetChange';
 import { NetDesign } from './NetDesign';
 import { ScenarioRoom } from './ScenarioRoom';
+import { FuturesFan, type TwinSnap } from './FuturesFan';
 
 const D = 864e5,
   H = 36e5;
@@ -48,6 +50,7 @@ export function Twin() {
   const [form, setForm] = useState<Form>(PRESETS[0].f);
   const [cost, setCost] = useState<CostModel>(DEFAULT_COST);
   const [res, setRes] = useState<TwinResult | null>(null);
+  const [snap, setSnap] = useState<TwinSnap | null>(null);
   const [view, setView] = useState<'whatif' | 'stress' | 'scenario' | 'network' | 'design'>('whatif');
   const [busy, setBusy] = useState(false);
   const [made, setMade] = useState(false);
@@ -71,7 +74,10 @@ export function Twin() {
     setMade(false);
     setTimeout(() => {
       try {
-        setRes(runTwin(model, own, Date.now(), f ? toScenario(f) : null, k.radar?.incidents ?? [], RUNS, { ...cost, of: (s) => lateCostOf(s, k.lateness, cost, k.nameOf) }));
+        const incidents = k.radar?.incidents ?? [];
+        setRes(runTwin(model, own, Date.now(), f ? toScenario(f) : null, incidents, RUNS, { ...cost, of: (s) => lateCostOf(s, k.lateness, cost, k.nameOf) }));
+        // what the futures fan (#834) needs to rerun one shipment on the same draws
+        setSnap({ model, own, incidents, order: own.filter((s) => !s.actualDelivery).map((s) => s.id) });
       } finally {
         setBusy(false);
       }
@@ -110,21 +116,19 @@ export function Twin() {
   const sel = 'h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px] text-ink';
 
   const tabs = (
-    <div className="flex gap-1 border-b border-line bg-panel px-3 pt-1.5" role="tablist">
-      {(
-        [
-          ['whatif', 'What if'],
-          ['stress', 'Stress test'],
-          ['scenario', 'Scenario room'],
-          ['network', 'Network change'],
-          ['design', 'Network design'],
-        ] as const
-      ).map(([v, l]) => (
-        <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)} className={cx('-mb-px border-b-2 px-2 pb-1.5 text-[12.5px]', view === v ? 'border-ink font-medium' : 'border-transparent text-muted hover:text-ink')}>
-          {l}
-        </button>
-      ))}
-    </div>
+    <TabRow
+      name="Twin views"
+      tablist
+      open={view}
+      onTab={setView}
+      tabs={[
+        ['whatif', 'What if'],
+        ['stress', 'Stress test'],
+        ['scenario', 'Scenario room'],
+        ['network', 'Network change'],
+        ['design', 'Network design'],
+      ]}
+    />
   );
   if (view === 'design')
     return (
@@ -158,13 +162,13 @@ export function Twin() {
     <div className="scroll-y h-full">
       {tabs}
       {/* headline */}
-      <div className="border-b border-line bg-panel px-4 py-4">
+      <div className="border-b border-line bg-panel px-5 py-4">
         <div className="text-[12px] text-muted">
           Digital twin · {res ? `${res.n} simulated futures of ${res.ships.length} shipments in ${res.ms} ms` : model ? 'ready' : 'learning from the event log…'}
           {model && ` · learned from ${model.observations.toLocaleString('en-IN')} reported milestones`}
         </div>
         {!liveN ? (
-          <h1 className="mt-1 text-[20px] font-semibold leading-snug">
+          <h1 className="mt-1 text-page font-semibold">
             Nothing in flight to simulate.{' '}
             <button className="text-ai underline" onClick={() => ui.go('data')}>
               Generate shipments
@@ -172,12 +176,12 @@ export function Twin() {
             first.
           </h1>
         ) : !res ? (
-          <h1 className="mt-1 flex items-center gap-3 text-[20px] font-semibold leading-snug">
+          <h1 className="mt-1 flex items-center gap-3 text-page font-semibold">
             <Spin className="h-4 w-4" />
             {model ? 'Simulating the next few weeks…' : 'Waiting for the network picture…'}
           </h1>
         ) : sc ? (
-          <h1 className="mt-1 max-w-[80ch] text-[20px] font-semibold leading-snug">
+          <h1 className="mt-1 max-w-[80ch] text-page font-semibold">
             A {sc.kind.toLowerCase().replace('typhoon / storm', 'storm')} at {LOC[sc.loc]?.name}, {day(sc.start)} to {day(sc.end)},{' '}
             {dLate < 0.3 ? (
               <>would barely touch your freight: {hitN ? `${hitN} shipments pass through it, with slack to spare` : 'none of your shipments pass through it while it lasts'}.</>
@@ -189,14 +193,14 @@ export function Twin() {
             )}
           </h1>
         ) : (
-          <h1 className="mt-1 max-w-[80ch] text-[20px] font-semibold leading-snug">
+          <h1 className="mt-1 max-w-[80ch] text-page font-semibold">
             As things stand, about {res.expBase.toFixed(0)} of {res.ships.length} shipments in flight will be delivered late (somewhere between {q(res.lateBase, 0.1)} and {q(res.lateBase, 0.9)}), with about {inr(res.costBase)} of exposure.
           </h1>
         )}
       </div>
 
       {/* scenario builder */}
-      <div className="space-y-2 border-b border-line bg-bg px-4 py-3">
+      <div className="space-y-2 border-b border-line bg-bg px-5 py-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-[13px] font-semibold">What if</span>
           <select
@@ -271,7 +275,7 @@ export function Twin() {
               {p.label}
             </button>
           ))}
-          <span className="ml-auto flex items-center gap-1.5 text-muted">
+          <span className="flex flex-wrap items-center gap-1.5 text-muted md:ml-auto">
             Where nothing is set for the client or site, a day late costs
             <input type="number" className={cx(sel, 'w-[84px]')} value={cost.standard} min={0} step={1000} onChange={(e) => setCost({ ...cost, standard: Math.max(0, Number(e.target.value) || 0) })} aria-label="Cost per late day, standard clients, rupees" />
             standard,
@@ -312,16 +316,17 @@ export function Twin() {
       {res && res.ships.length > 0 && (
         <>
           <div className="grid gap-px bg-line lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
-            <section className="bg-bg p-4">
+            <section className="bg-bg px-5 py-4">
               <Futures res={res} />
             </section>
-            <section className="bg-bg p-4">
+            <section className="bg-bg px-5 py-4">
               <Clients res={res} />
             </section>
           </div>
-          <section className="border-t border-line bg-bg p-4">
+          <section className="border-t border-line bg-bg px-5 py-4">
             <Ships res={res} onPick={(id) => ui.select(id)} />
           </section>
+          {snap && <FuturesFan res={res} snap={snap} onOpen={(id) => ui.select(id)} />}
         </>
       )}
       <Check />
@@ -336,7 +341,7 @@ function Futures({ res }: { res: TwinResult }) {
   const [hv, setHv] = useState<number | null>(null);
   useEffect(() => {
     if (!ref.current) return;
-    const ro = new ResizeObserver(() => ref.current && setW(Math.max(300, ref.current.clientWidth)));
+    const ro = new ResizeObserver(() => ref.current && setW(Math.max(200, ref.current.clientWidth)));
     ro.observe(ref.current);
     return () => ro.disconnect();
   }, []);
@@ -562,7 +567,7 @@ function Check() {
     }
   };
   return (
-    <div className="border-t border-line bg-panel px-4 py-3">
+    <div className="border-t border-line bg-panel px-5 py-3">
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
           <div className="text-[13px] font-semibold">Is the twin any good? Score it against what happened</div>

@@ -1,0 +1,12 @@
+{
+  "bill": {
+    "facts": "BILL OF LADING\nGross weight: 1200 kg\nPackages: 30",
+    "good": {"kind":"BL","fields":{"grossWeightKg":{"value":"1200","evidence":"Gross weight: 1200 kg"},"pieces":{"value":"30","evidence":"Packages: 30"}}},
+    "bad": {"kind":"BL","fields":{"grossWeightKg":{"value":"9900","evidence":"Gross weight: 1200 kg"}}}
+  },
+  "pod": {
+    "facts": "PROOF OF DELIVERY\nLR No: KLR123456\nDelivered on: 2026-12-20\nReceived by: R. Sharma",
+    "good": {"fields":[{"key":"receivedBy","verdict":"agree","quote":"Received by: R. Sharma"}]},
+    "bad": {"fields":[{"key":"receivedBy","verdict":"disagree","value":"Someone Else","quote":"Received by: Someone Else"}]}
+  }
+}

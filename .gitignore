@@ -39,6 +39,8 @@ supabase/functions/pod/pod.mjs
 supabase/functions/sensors/sensors.mjs
 supabase/functions/feed/feed.mjs
 supabase/functions/team/team.mjs
+supabase/functions/custody/custody.mjs
+supabase/functions/errors/errors.mjs
 
 # the Claude artifact build (pnpm build:artifact)
 /artifact/
@@ -46,3 +48,14 @@ supabase/functions/team/team.mjs
 
 # the document readers' files, copied from node_modules by scripts/vendor.mjs (#314)
 /public/vendor/
+__pycache__/
+
+# synthetic 4PL test output (#477)
+tests/synth/out/
+tests/program/out/
+
+# road network source data (#458)
+.roads/
+
+# street-level map tile files, built by scripts/gen-tiles.sh and uploaded to R2 by the owner (#706)
+.tiles/

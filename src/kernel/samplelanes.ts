@@ -1,4 +1,5 @@
 import type { Lane } from './lanes';
+import { ROAD_KM, ROAD_KM_SOURCE } from './roadkm.gen';
 import { LOC } from './ref';
 
 // The simulator's own lanes: the sample routes the sandbox plans, quotes and simulates on (#370). They are sample
@@ -12,14 +13,21 @@ export interface SampleLane extends Lane {
   shippers: string[];
 }
 
-/** Great-circle distance with a road factor, in km. */
+/** Road km between two places on record: routed on the road network where it covers both (#458, #536, the
+ * generated table in roadkm.gen.ts), otherwise the great-circle distance times a road factor of 1.3. */
 export const km = (a: string, b: string) => {
+  if (a === b) return 0;
+  const routed = ROAD_KM[a < b ? `${a}|${b}` : `${b}|${a}`];
+  if (routed != null) return routed;
   const A = LOC[a],
     B = LOC[b];
   const r = Math.PI / 180;
   const x = Math.sin(((B.lat - A.lat) * r) / 2) ** 2 + Math.cos(A.lat * r) * Math.cos(B.lat * r) * Math.sin(((B.lon - A.lon) * r) / 2) ** 2;
   return 6371 * 2 * Math.asin(Math.sqrt(x)) * 1.3; // road factor
 };
+/** Whether km(a, b) was routed on the road network or estimated, in words, for screens that show a road distance. */
+export const kmBasis = (a: string, b: string): { routed: boolean; note: string } =>
+  a !== b && ROAD_KM[a < b ? `${a}|${b}` : `${b}|${a}`] != null ? { routed: true, note: `Road km ${ROAD_KM_SOURCE}` } : { routed: false, note: 'Road km estimated as the straight line × 1.3' };
 const roadH = (a: string, b: string) => Math.max(5, (km(a, b) / 420) * 24);
 
 export const PROFILES: SampleLane[] = [

@@ -42,6 +42,8 @@ describe.skipIf(!(URL && ANON && SERVICE))('the team panel: invite, roles, remov
     const a = await account('ana');
     ana = a.c;
     anaToken = a.token;
+    // only an admin of a team, or someone the owner lists in team_founders, starts a team
+    await admin.from('team_founders').upsert({ user_id: (await ana.auth.getSession()).data.session!.user.id });
     const t = await ana.rpc('create_team', { team_name: `Team admin ${tag}` });
     if (t.error) throw t.error;
     team = t.data as string;

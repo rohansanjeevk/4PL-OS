@@ -21,12 +21,13 @@
 // container's weight nearer its middle. Centre of gravity, axle loads and the container balance rule are measured
 // by the same function as the column planner (`measureStacks`).
 //
-// The handling rules for the demo SKUs are sample figures, like their package sizes. A live workspace would take
-// them from the client's item master. The stop order is taken from the orders' required dates (earliest first),
+// The handling rules for the demo SKUs are sample figures, like their package sizes. An item in the product master
+// (#462) carries its own (this side up, fragile, stacking), which win. The stop order is taken from the orders' required dates (earliest first),
 // which the plan states. `verify3d` checks a plan against every rule on its own, so the tests can hold the packer
 // to them. Nothing here writes to the log.
 import type { Equipment, Order } from './orders';
-import { measureStacks, piecesOf, planPacking, unitSpec, type Check, type Pack, type PackingPlan, type Stack, type UnitPlan, type UnitSpec } from './loading';
+import type { ProductMaster } from './product';
+import { assumedChecks, assumedItems, measureStacks, piecesOf, planPacking, unitSpec, type Check, type Pack, type PackingPlan, type Stack, type UnitPlan, type UnitSpec } from './loading';
 
 // ---------- handling rules ----------
 export interface Handling {
@@ -102,10 +103,11 @@ export function stopsOf(orders: StopOrder[], order?: string[]): Stop[] {
   return [...by.entries()].sort((a, b) => at(a[0]) - at(b[0]) || a[1].req - b[1].req || a[0].localeCompare(b[0])).map(([destination, v], i) => ({ n: i + 1, destination, orderIds: v.ids }));
 }
 
-export function boxesOf(orders: StopOrder[], stops = stopsOf(orders)): Box[] {
+export function boxesOf(orders: StopOrder[], stops = stopsOf(orders), master?: ProductMaster): Box[] {
   const stopOf = new Map(stops.flatMap((s) => s.orderIds.map((id) => [id, s.n] as const)));
-  return piecesOf(orders).flatMap((g) => {
-    const handling = handlingOf(g.sku, g.pack);
+  return piecesOf(orders, master).flatMap((g) => {
+    // the product master's or the type of goods' rules (#462) over the sample rules
+    const handling = g.handling ? { ...handlingOf(g.basis === 'sample' ? g.sku : '', g.pack), ...g.handling } : handlingOf(g.sku, g.pack);
     return Array.from({ length: g.n }, (_, i) => ({
       id: `${g.orderId}:${g.sku}:${i + 1}`,
       orderId: g.orderId,
@@ -329,14 +331,16 @@ function shiftFor(probe: UnitPlan, s: UnitSpec): number {
 }
 
 /** The 3D plan for some orders in an equipment type. Air and LCL have none, as in the column planner. */
-export function plan3d(orders: StopOrder[], eq: Equipment, maxUnits = 40, stopOrder?: string[]): Plan3D {
+export function plan3d(orders: StopOrder[], eq: Equipment, maxUnits = 40, stopOrder?: string[], master?: ProductMaster): Plan3D {
   const stops = stopsOf(orders, stopOrder);
-  const boxes = boxesOf(orders, stops);
-  const groups = piecesOf(orders);
-  const assumedSkus = [...new Set(groups.filter((g) => g.assumed).map((g) => g.sku))];
+  const boxes = boxesOf(orders, stops, master);
+  const groups = piecesOf(orders, master);
+  const assumed = assumedItems(groups);
+  const assumedSkus = assumed.map((a) => a.sku);
+  const packs = Object.fromEntries(groups.map((g) => [g.sku, g.pack]));
   const s = unitSpec(eq);
   const planned = eq.mode === 'air' ? 0 : eq.count;
-  const base = { mode: eq.mode, type: eq.type, planned, unplaced: [] as PackingPlan['unplaced'], pieces: boxes.length, assumedSkus, arrangement: '' as const, stops, boxes: boxes.length };
+  const base = { mode: eq.mode, type: eq.type, planned, unplaced: [] as PackingPlan['unplaced'], pieces: boxes.length, assumedSkus, assumed, packs, arrangement: '' as const, stops, boxes: boxes.length };
   if (!s) return { ...base, planned: eq.type === 'LCL' ? 0 : planned, units: [], checks: [{ level: 'ok', text: 'No container or truck to pack for this equipment.' }] };
   if (boxes.length > MAX_BOXES_3D) return { ...base, type: s.type, units: [], checks: [{ level: 'warn', text: `${boxes.length.toLocaleString('en-IN')} packages is more than the 3D planner takes (${MAX_BOXES_3D.toLocaleString('en-IN')}); the column plan stands.` }] };
 
@@ -403,7 +407,7 @@ export function plan3d(orders: StopOrder[], eq: Equipment, maxUnits = 40, stopOr
   plan.checks.push(...worst.map((c) => ({ ...c })));
   const broken = verify3d(plan);
   if (broken.length) plan.checks.push({ level: 'stop', text: `Rule broken: ${broken[0]}` });
-  if (assumedSkus.length) plan.checks.push({ level: 'warn', text: `No package size on file for ${assumedSkus.join(', ')}: taken as a 1.2 × 0.8 × 1.2 m pallet, two high` });
+  plan.checks.push(...assumedChecks(assumed));
   return plan;
 }
 
@@ -456,9 +460,9 @@ const stops = (checks: Check[]) => checks.some((c) => c.level === 'stop');
 
 /** Both plans, and which one to load by: the 3D plan when it places everything in no more units and breaks no
  * rule; otherwise the column plan, which stays the baseline. */
-export function choosePlan(orders: StopOrder[], eq: Equipment, stopOrder?: string[]): PlanChoice {
-  const columns = planPacking(orders, eq);
-  const d3 = plan3d(orders, eq, 40, stopOrder);
+export function choosePlan(orders: StopOrder[], eq: Equipment, stopOrder?: string[], master?: ProductMaster): PlanChoice {
+  const columns = planPacking(orders, eq, 40, master);
+  const d3 = plan3d(orders, eq, 40, stopOrder, master);
   const fill3d = volFill(d3.units);
   const fillColumns = volFill(columns.units);
   const floor3d = d3.units.reduce((a, u) => a + u.floorM, 0);

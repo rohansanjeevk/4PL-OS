@@ -25,12 +25,14 @@ import { parseWhen, resolveLocation } from './intake';
 import { hash } from './ids';
 import { wilson } from './metrics';
 import { gstSplit, SAC_LABEL, stateName } from './gst';
+import { marketNote, type InvoiceTax } from './taxmarkets';
 import type { ClientInvoice, CreditNote } from './billing';
 import type { Mode } from './types';
+import type { FamilyId } from './eventfamily';
 
 const D = 24 * 3600_000;
 // clients, parties and sites are the team's reference data (#371); readers in refsheets.ts
-export type SheetKind = 'orders' | 'rates' | 'scores' | 'clients' | 'parties' | 'sites' | 'lanes' | 'diesel' | 'weather';
+export type SheetKind = 'orders' | 'rates' | 'scores' | 'clients' | 'parties' | 'sites' | 'lanes' | 'diesel' | 'market' | 'weather' | 'tolls' | 'products' | 'tariff';
 export interface Field {
   key: string;
   label: string;
@@ -43,80 +45,80 @@ export const SHEET_KINDS: Record<SheetKind, { label: string; fields: Field[] }> 
   orders: {
     label: 'Client orders',
     fields: [
-      { key: 'po', label: 'PO', required: true, aliases: ['po', 'po number', 'purchase order', 'order', 'order ref', 'order number'] },
-      { key: 'client', label: 'Client', required: true, aliases: ['client', 'customer', 'shipper'] },
-      { key: 'origin', label: 'Origin', required: true, aliases: ['origin', 'from', 'pickup', 'ship from', 'pol'] },
-      { key: 'destination', label: 'Destination', required: true, aliases: ['destination', 'to', 'deliver to', 'ship to', 'pod'] },
-      { key: 'ready', label: 'Ready', required: true, aliases: ['ready', 'ready date', 'cargo ready', 'pickup date'] },
-      { key: 'required', label: 'Required', required: true, aliases: ['required', 'required by', 'due', 'due date', 'delivery date', 'need by'] },
+      { key: 'po', label: 'PO', required: true, aliases: ['po', 'po number', 'purchase order', 'order', 'order ref', 'order number', 'po no', 'po ref', 'order no', 'purchase order no'] },
+      { key: 'client', label: 'Client', required: true, aliases: ['client', 'customer', 'shipper', 'client name', 'customer name'] },
+      { key: 'origin', label: 'Origin', required: true, aliases: ['origin', 'from', 'pickup', 'ship from', 'pol', 'pick up from', 'pickup from', 'pickup location', 'origin site', 'dispatch from'] },
+      { key: 'destination', label: 'Destination', required: true, aliases: ['destination', 'to', 'deliver to', 'ship to', 'pod', 'delivery location', 'destination site', 'drop location'] },
+      { key: 'ready', label: 'Ready', required: true, aliases: ['ready', 'ready date', 'cargo ready', 'pickup date', 'cargo ready date', 'ready by', 'ready on', 'crd'] },
+      { key: 'required', label: 'Required', required: true, aliases: ['required', 'required by', 'due', 'due date', 'delivery date', 'need by', 'required date', 'need by date', 'deliver by', 'rdd', 'delivery deadline', 'deadline'] },
       { key: 'incoterm', label: 'Incoterm', aliases: ['incoterm', 'incoterms', 'terms'] },
       { key: 'sku', label: 'SKU', aliases: ['sku', 'item', 'item code', 'part', 'part number'] },
-      { key: 'description', label: 'Description', aliases: ['description', 'goods', 'item description', 'product'] },
-      { key: 'qty', label: 'Qty', aliases: ['qty', 'quantity', 'units', 'pieces'] },
-      { key: 'weight', label: 'Weight kg', required: true, aliases: ['weight kg', 'weight', 'gross weight', 'kg', 'gross weight kg'] },
-      { key: 'volume', label: 'Volume cbm', required: true, aliases: ['volume cbm', 'volume', 'cbm', 'm3'] },
+      { key: 'description', label: 'Description', aliases: ['description', 'goods', 'item description', 'product', 'desc'] },
+      { key: 'qty', label: 'Qty', aliases: ['qty', 'quantity', 'units', 'pieces', 'pcs', 'no of units', 'qty units'] },
+      { key: 'weight', label: 'Weight kg', required: true, aliases: ['weight kg', 'weight', 'gross weight', 'kg', 'gross weight kg', 'gross wt', 'gross wt kg', 'wt kg', 'weight kgs', 'gross weight kgs', 'gross wt kgs'] },
+      { key: 'volume', label: 'Volume cbm', required: true, aliases: ['volume cbm', 'volume', 'cbm', 'm3', 'vol', 'vol cbm', 'cubic metres', 'cubic meters', 'volume m3'] },
     ],
   },
   rates: {
     label: 'Rate cards',
     fields: [
-      { key: 'carrier', label: 'Carrier', required: true, aliases: ['carrier', 'provider', 'vendor', 'scac', 'party'] },
-      { key: 'origin', label: 'Origin', required: true, aliases: ['origin', 'from', 'pol', 'lane from'] },
-      { key: 'destination', label: 'Destination', required: true, aliases: ['destination', 'to', 'pod', 'lane to'] },
-      { key: 'rate', label: 'Rate', required: true, aliases: ['rate', 'base rate', 'price', 'amount', 'freight'] },
+      { key: 'carrier', label: 'Carrier', required: true, aliases: ['carrier', 'provider', 'vendor', 'scac', 'party', 'transporter', 'carrier name', 'transporter name'] },
+      { key: 'origin', label: 'Origin', required: true, aliases: ['origin', 'from', 'pol', 'lane from', 'origin location', 'loading point', 'orig'] },
+      { key: 'destination', label: 'Destination', required: true, aliases: ['destination', 'to', 'pod', 'lane to', 'destination location', 'unloading point', 'destn', 'dest'] },
+      { key: 'rate', label: 'Rate', required: true, aliases: ['rate', 'base rate', 'price', 'amount', 'freight', 'freight rate', 'rate inr', 'rate per trip', 'trip rate'] },
       { key: 'mode', label: 'Mode', aliases: ['mode', 'transport mode'], hint: 'ocean, air or road; taken from the carrier when left out' },
       { key: 'currency', label: 'Currency', aliases: ['currency', 'ccy', 'cur'], hint: 'INR, USD or EUR; INR when left out' },
-      { key: 'basis', label: 'Charged per', aliases: ['basis', 'per', 'charged per', 'unit', 'uom'], hint: 'container, kg or trip' },
-      { key: 'equipment', label: 'Equipment', aliases: ['equipment', 'container', 'container type', 'vehicle', 'truck'], hint: 'any when left out' },
-      { key: 'validFrom', label: 'Valid from', aliases: ['valid from', 'effective', 'effective from', 'start'] },
-      { key: 'validTo', label: 'Valid to', aliases: ['valid to', 'valid until', 'expiry', 'expires', 'end'] },
+      { key: 'basis', label: 'Charged per', aliases: ['basis', 'per', 'charged per', 'unit', 'uom', 'rate basis', 'per unit'], hint: 'container, kg or trip' },
+      { key: 'equipment', label: 'Equipment', aliases: ['equipment', 'container', 'container type', 'vehicle', 'truck', 'truck type', 'vehicle type', 'veh type'], hint: 'any when left out' },
+      { key: 'validFrom', label: 'Valid from', aliases: ['valid from', 'effective', 'effective from', 'start', 'effective date', 'wef', 'valid from date'] },
+      { key: 'validTo', label: 'Valid to', aliases: ['valid to', 'valid until', 'expiry', 'expires', 'end', 'valid till', 'valid to date', 'expiry date'] },
     ],
   },
   scores: {
     label: 'Carrier scorecards',
     fields: [
-      { key: 'carrier', label: 'Carrier', required: true, aliases: ['carrier', 'provider', 'vendor', 'scac', 'party'] },
-      { key: 'from', label: 'Period from', required: true, aliases: ['period from', 'from', 'start', 'period start'] },
-      { key: 'to', label: 'Period to', required: true, aliases: ['period to', 'to', 'end', 'period end'] },
-      { key: 'onTime', label: 'On time %', aliases: ['on time %', 'on time', 'otd', 'otp', 'on time delivery', 'on time performance'] },
-      { key: 'invoices', label: 'Invoice accuracy %', aliases: ['invoice accuracy %', 'invoice accuracy', 'billing accuracy'] },
-      { key: 'tenders', label: 'Tender acceptance %', aliases: ['tender acceptance %', 'tender acceptance', 'acceptance', 'tender response'] },
-      { key: 'shipments', label: 'Shipments', aliases: ['shipments', 'loads', 'legs', 'volume', 'count'] },
+      { key: 'carrier', label: 'Carrier', required: true, aliases: ['carrier', 'provider', 'vendor', 'scac', 'party', 'carrier name', 'carrier id', 'logistics partner'] },
+      { key: 'from', label: 'Period from', required: true, aliases: ['period from', 'from', 'start', 'period start', 'from period', 'start date', 'from date'] },
+      { key: 'to', label: 'Period to', required: true, aliases: ['period to', 'to', 'end', 'period end', 'to period', 'end date', 'to date'] },
+      { key: 'onTime', label: 'On time %', aliases: ['on time %', 'on time', 'otd', 'otp', 'on time delivery', 'on time performance', 'ot %', 'on time delivery %', 'on time performance %', 'punctuality', 'timeliness'] },
+      { key: 'invoices', label: 'Invoice accuracy %', aliases: ['invoice accuracy %', 'invoice accuracy', 'billing accuracy', 'billing accuracy %', 'inv acc %', 'inv accuracy %', 'invoice correctness'] },
+      { key: 'tenders', label: 'Tender acceptance %', aliases: ['tender acceptance %', 'tender acceptance', 'acceptance', 'tender response', 'tender %', 'tender win rate', 'acceptance %'] },
+      { key: 'shipments', label: 'Shipments', aliases: ['shipments', 'loads', 'legs', 'volume', 'count', 'total shipments', 'shipment count', 'no of shipments', 'shipments sent'] },
     ],
   },
   clients: {
     label: 'Clients',
     fields: [
-      { key: 'id', label: 'Id', aliases: ['client id', 'customer id', 'account', 'account id'], hint: 'kept from an export; left blank, the OS matches by name or makes one' },
+      { key: 'id', label: 'Id', aliases: ['client id', 'customer id', 'account', 'account id', 'client ref', 'primary client id'], hint: 'kept from an export; left blank, the OS matches by name or makes one' },
       { key: 'name', label: 'Client name', required: true, aliases: ['name', 'client', 'customer', 'customer name', 'registered name', 'company'] },
-      { key: 'short', label: 'Short name', aliases: ['short', 'short name', 'display name', 'alias'], hint: 'the first word of the name when left out' },
-      { key: 'sla', label: 'Service level', aliases: ['service level', 'sla', 'tier', 'service'], hint: 'standard or premium; standard when left out' },
+      { key: 'short', label: 'Short name', aliases: ['short', 'short name', 'display name', 'alias', 'short label'], hint: 'the first word of the name when left out' },
+      { key: 'sla', label: 'Service level', aliases: ['service level', 'sla', 'tier', 'service', 'sla tier', 'sla level'], hint: 'standard or premium; standard when left out' },
       { key: 'gstin', label: 'GSTIN', aliases: ['gstin', 'gst number', 'gst no', 'gstin no', 'gst registration', 'gstin uin', 'gst id'], hint: 'optional; checked offline' },
-      { key: 'state', label: 'GST state', aliases: ['gst state', 'state', 'state code', 'gst state code'], hint: 'a state name or GST state code; taken from the GSTIN when left out' },
-      { key: 'reverseCharge', label: 'Reverse charge', aliases: ['reverse charge', 'rcm', 'gta reverse charge', 'reverse charge mechanism'], hint: 'yes or no' },
+      { key: 'state', label: 'GST state', aliases: ['gst state', 'state', 'state code', 'gst state code', 'gst state name', 'state name'], hint: 'a state name or GST state code; taken from the GSTIN when left out' },
+      { key: 'reverseCharge', label: 'Reverse charge', aliases: ['reverse charge', 'rcm', 'gta reverse charge', 'reverse charge mechanism', 'reverse charge y/n', 'reverse charge yes/no', 'rc flag', 'rc applicable', 'rc y/n'], hint: 'yes or no' },
     ],
   },
   parties: {
     label: 'Carriers and warehouses',
     fields: [
       { key: 'id', label: 'Id', aliases: ['carrier id', 'party id', 'partner id', 'vendor id'], hint: 'kept from an export; left blank, the OS matches by code or name' },
-      { key: 'name', label: 'Name', required: true, aliases: ['carrier', 'carrier name', 'partner', 'partner name', 'company', 'vendor'] },
-      { key: 'kind', label: 'Type', required: true, aliases: ['type', 'kind', 'mode', 'partner type', 'carrier type'], hint: 'ocean, air, road or warehouse. Suppliers go on the Sites sheet' },
-      { key: 'code', label: 'Code', aliases: ['code', 'scac', 'iata prefix', 'carrier code'], hint: 'SCAC, IATA prefix or your own' },
-      { key: 'feed', label: 'Status data arrives as', aliases: ['status data arrives as', 'feed', 'status feed', 'status data'], hint: '"Manual / email" when left out' },
+      { key: 'name', label: 'Name', required: true, aliases: ['carrier', 'carrier name', 'partner', 'partner name', 'company', 'vendor', 'party name', 'vendor name', 'supplier name'] },
+      { key: 'kind', label: 'Type', required: true, aliases: ['type', 'kind', 'mode', 'partner type', 'carrier type', 'service mode'], hint: 'ocean, air, road or warehouse. Suppliers go on the Sites sheet' },
+      { key: 'code', label: 'Code', aliases: ['code', 'scac', 'iata prefix', 'carrier code', 'short code', 'party code'], hint: 'SCAC, IATA prefix or your own' },
+      { key: 'feed', label: 'Status data arrives as', aliases: ['status data arrives as', 'feed', 'status feed', 'status data', 'feed status', 'status feed mode', 'update source', 'source channel'], hint: '"Manual / email" when left out' },
       { key: 'gstin', label: 'GSTIN', aliases: ['gstin', 'gst number', 'gst no', 'gstin no', 'gst registration', 'gstin uin', 'gst id'], hint: 'optional; checked offline' },
-      { key: 'state', label: 'GST state', aliases: ['gst state', 'state', 'state code', 'gst state code'], hint: 'a state name or GST state code; taken from the GSTIN when left out' },
-      { key: 'reverseCharge', label: 'Reverse charge', aliases: ['reverse charge', 'rcm', 'gta reverse charge', 'reverse charge mechanism'], hint: 'yes or no; road hauliers that bill no GST' },
+      { key: 'state', label: 'GST state', aliases: ['gst state', 'state', 'state code', 'gst state code', 'gst state name', 'state name'], hint: 'a state name or GST state code; taken from the GSTIN when left out' },
+      { key: 'reverseCharge', label: 'Reverse charge', aliases: ['reverse charge', 'rcm', 'gta reverse charge', 'reverse charge mechanism', 'reverse charge y/n', 'reverse charge yes/no', 'rc flag', 'rc applicable', 'rc y/n'], hint: 'yes or no; road hauliers that bill no GST' },
     ],
   },
   sites: {
     label: 'Sites and suppliers',
     fields: [
-      { key: 'id', label: 'Id', aliases: ['site id', 'location id', 'place id'], hint: 'kept from an export; left blank, the OS matches by code or name' },
-      { key: 'name', label: 'Name', required: true, aliases: ['site', 'site name', 'place', 'location', 'location name', 'supplier'] },
-      { key: 'kind', label: 'Type', required: true, aliases: ['type', 'kind', 'site type', 'location type'], hint: 'port, airport, distribution centre, plant or customer site; a supplier is a plant' },
-      { key: 'code', label: 'Code', aliases: ['code', 'locode', 'un locode', 'iata', 'site code'], hint: 'UN/LOCODE, IATA or your own' },
-      { key: 'country', label: 'Country', required: true, aliases: ['country', 'country code', 'iso country'], hint: 'two letters, e.g. IN' },
+      { key: 'id', label: 'Id', aliases: ['site id', 'location id', 'place id', 'legacy id', 'old id'], hint: 'kept from an export; left blank, the OS matches by code or name' },
+      { key: 'name', label: 'Name', required: true, aliases: ['site', 'site name', 'place', 'location', 'location name', 'supplier', 'plant name', 'vendor name', 'supplier name'] },
+      { key: 'kind', label: 'Type', required: true, aliases: ['type', 'kind', 'site type', 'location type', 'facility type', 'site category', 'site kind', 'node type', 'location kind'], hint: 'port, airport, distribution centre, plant or customer site; a supplier is a plant' },
+      { key: 'code', label: 'Code', aliases: ['code', 'locode', 'un locode', 'iata', 'site code', 'location code'], hint: 'UN/LOCODE, IATA or your own' },
+      { key: 'country', label: 'Country', required: true, aliases: ['country', 'country code', 'iso country', 'ctry', 'cntry', 'nation'], hint: 'two letters, e.g. IN' },
       { key: 'lat', label: 'Latitude', required: true, aliases: ['latitude', 'lat'] },
       { key: 'lon', label: 'Longitude', required: true, aliases: ['longitude', 'lon', 'lng', 'long'] },
       { key: 'tz', label: 'Time zone', aliases: ['time zone', 'timezone', 'tz', 'iana time zone'], hint: 'e.g. Asia/Kolkata; taken from the country when it has one zone' },
@@ -129,12 +131,12 @@ export const SHEET_KINDS: Record<SheetKind, { label: string; fields: Field[] }> 
       { key: 'label', label: 'Lane name', required: true, aliases: ['lane name', 'route name', 'name', 'description'] },
       { key: 'seq', label: 'Leg', aliases: ['leg', 'leg no', 'leg number', 'sequence', 'seq', 'order', 'step'], hint: 'the order of the legs; the order of the rows when left out' },
       { key: 'mode', label: 'Mode', required: true, aliases: ['mode', 'transport mode', 'leg mode'], hint: 'ocean, air, road or warehouse' },
-      { key: 'from', label: 'From', required: true, aliases: ['from', 'origin', 'leg from', 'start', 'pol'], hint: 'a place id, code or name; a site on the sites sheet of the same workbook counts' },
-      { key: 'to', label: 'To', required: true, aliases: ['to', 'destination', 'leg to', 'end', 'pod'] },
-      { key: 'transitH', label: 'Transit hours', aliases: ['transit hours', 'transit h', 'transit', 'transit time', 'transit time hours'], hint: 'for ocean, air and road legs' },
-      { key: 'dwellH', label: 'Dwell hours', aliases: ['dwell hours', 'dwell', 'stay hours', 'warehouse hours'], hint: 'for a warehouse stay' },
-      { key: 'customs', label: 'Customs', aliases: ['customs', 'customs clearance', 'clearance'], hint: 'yes when goods clear customs at the end of the leg' },
-      { key: 'clients', label: 'Clients', aliases: ['clients', 'client', 'customers', 'customer'], hint: 'ids or names, separated by ; — any client when left out' },
+      { key: 'from', label: 'From', required: true, aliases: ['from', 'origin', 'leg from', 'start', 'pol', 'from site', 'departure point', 'origin location', 'origin place', 'from place'], hint: 'a place id, code or name; a site on the sites sheet of the same workbook counts' },
+      { key: 'to', label: 'To', required: true, aliases: ['to', 'destination', 'leg to', 'end', 'pod', 'to site', 'arrival point', 'destination location', 'destination place', 'to place'] },
+      { key: 'transitH', label: 'Transit hours', aliases: ['transit hours', 'transit h', 'transit', 'transit time', 'transit time hours', 'transit hrs', 'transit time hrs', 'transit duration', 'transit duration hours'], hint: 'for ocean, air and road legs' },
+      { key: 'dwellH', label: 'Dwell hours', aliases: ['dwell hours', 'dwell', 'stay hours', 'warehouse hours', 'dwell hrs', 'dwell h', 'dwell time hrs', 'dwell time hours'], hint: 'for a warehouse stay' },
+      { key: 'customs', label: 'Customs', aliases: ['customs', 'customs clearance', 'clearance', 'customs y/n', 'customs yes/no', 'customs clearance y/n', 'clears customs'], hint: 'yes when goods clear customs at the end of the leg' },
+      { key: 'clients', label: 'Clients', aliases: ['clients', 'client', 'customers', 'customer', 'client names', 'client list', 'client ids'], hint: 'ids or names, separated by ; — any client when left out' },
     ],
   },
   // weekly diesel prices for the fuel clauses on rate cards (#387); reader in surcharges.ts
@@ -142,7 +144,70 @@ export const SHEET_KINDS: Record<SheetKind, { label: string; fields: Field[] }> 
     label: 'Diesel prices',
     fields: [
       { key: 'week', label: 'Week', required: true, aliases: ['week', 'week of', 'week starting', 'date', 'from', 'effective', 'effective date'], hint: 'any date in the week; a week starts on Monday' },
-      { key: 'price', label: 'Diesel ₹ per litre', required: true, aliases: ['diesel', 'price', 'diesel price', 'rate', 'inr per litre', 'rs per litre', 'diesel inr', 'hsd'] },
+      { key: 'price', label: 'Diesel ₹ per litre', required: true, aliases: ['diesel', 'price', 'diesel price', 'rate', 'inr per litre', 'rs per litre', 'diesel inr', 'hsd', 'diesel rate', 'diesel cost', 'fuel price', 'diesel per litre', 'diesel rate per litre'] },
+      { key: 'place', label: 'Place', aliases: ['place', 'site', 'city', 'location', 'region', 'depot'], hint: 'optional (#407): a place’s own price for the should-cost estimate; leave out for the price the fuel clauses use' },
+    ],
+  },
+  // tolls per lane and truck for the should-cost estimate (#407); reader in shouldcost.ts
+  tolls: {
+    label: 'Tolls',
+    fields: [
+      { key: 'from', label: 'From', required: true, aliases: ['from', 'origin', 'start', 'pickup'] },
+      { key: 'to', label: 'To', required: true, aliases: ['to', 'destination', 'end', 'delivery'] },
+      { key: 'truck', label: 'Truck', required: true, aliases: ['truck', 'truck type', 'vehicle', 'vehicle type', 'class', 'vehicle class', 'equipment'], hint: 'Tata 407, 20 ft SXL or 32 ft MXL' },
+      { key: 'toll', label: 'Toll ₹ a trip', required: true, aliases: ['toll', 'tolls', 'toll inr', 'toll a trip', 'toll per trip', 'total toll', 'amount'] },
+      { key: 'plazas', label: 'Plazas', aliases: ['plazas', 'toll plazas', 'number of plazas', 'plaza count'] },
+      { key: 'checked', label: 'Checked on', required: true, aliases: ['checked', 'checked on', 'date', 'as of', 'date checked', 'effective'], hint: 'the day the fees were looked up' },
+    ],
+  },
+  // market rate figures and trend indices (#398); reader in market.ts
+  market: {
+    label: 'Market rates',
+    fields: [
+      { key: 'source', label: 'Source', required: true, aliases: ['source', 'index', 'index name', 'publisher', 'benchmark', 'source name', 'src', 'publication', 'rate source'], hint: 'the index or publication the figure is from' },
+      { key: 'origin', label: 'Origin', required: true, aliases: ['origin', 'from', 'pol', 'origin city', 'lane from', 'loading', 'origin code', 'origin id', 'from port', 'from airport'], hint: 'a place id, code or name; * for a trend index over every lane' },
+      { key: 'destination', label: 'Destination', required: true, aliases: ['destination', 'to', 'pod', 'destination city', 'lane to', 'unloading', 'dest', 'to port', 'to airport'] },
+      { key: 'unit', label: 'Unit', required: true, aliases: ['unit', 'per', 'basis', 'uom', 'rate per'], hint: '40ft container, 20ft container, kg, trip, tonne, or index for a trend index' },
+      { key: 'value', label: 'Value', required: true, aliases: ['value', 'rate', 'price', 'amount', 'market rate', 'index value', 'spot rate', 'val', 'index val'] },
+      { key: 'date', label: 'Date', required: true, aliases: ['date', 'as of', 'asof', 'week', 'for', 'period', 'effective', 'effective date', 'month'], hint: 'the date the figure is for' },
+      { key: 'currency', label: 'Currency', aliases: ['currency', 'ccy', 'cur'], hint: 'INR, USD or EUR; INR when left out' },
+      { key: 'truck', label: 'Truck type', aliases: ['truck', 'truck type', 'vehicle', 'vehicle type', 'vehicle size'], hint: 'for road: 20 ft SXL, 32 ft MXL open, and so on' },
+      { key: 'mode', label: 'Mode', aliases: ['mode', 'transport mode'], hint: 'ocean, air or road; read from the unit when left out, needed for a trend index' },
+      { key: 'indexLane', label: 'Their lane name', aliases: ['index lane', 'their lane', 'lane name', 'route', 'lane'] },
+      { key: 'basePeriod', label: 'Base period', aliases: ['base', 'base period', 'base year', 'base month'], hint: 'for a trend index: the period it is measured against' },
+    ],
+  },
+  // the product master (#462): real package sizes per item; reader in product.ts
+  products: {
+    label: 'Items (product master)',
+    fields: [
+      { key: 'sku', label: 'SKU', required: true, aliases: ['sku', 'item', 'item code', 'part', 'part number', 'article', 'material'] },
+      { key: 'client', label: 'Client', aliases: ['client', 'customer', 'owner', 'shipper'] },
+      { key: 'description', label: 'Description', aliases: ['description', 'item description', 'product', 'name'] },
+      { key: 'category', label: 'Type of goods', aliases: ['type of goods', 'category', 'goods type', 'commodity', 'product group'], hint: 'used for the guess while the size is missing' },
+      { key: 'pack', label: 'Package type', aliases: ['package type', 'package', 'packaging', 'pack type', 'handling unit'], hint: 'carton, pallet, drum pallet, rack or crate' },
+      { key: 'l', label: 'Length', aliases: ['length m', 'length', 'length cm', 'length mm', 'l'], hint: 'metres; a column headed cm or mm is read in those' },
+      { key: 'w', label: 'Width', aliases: ['width m', 'width', 'width cm', 'width mm', 'w'] },
+      { key: 'h', label: 'Height', aliases: ['height m', 'height', 'height cm', 'height mm', 'h'] },
+      { key: 'kg', label: 'Gross weight kg', aliases: ['gross weight kg', 'gross weight', 'weight kg', 'weight', 'kg'], hint: 'one package' },
+      { key: 'units', label: 'Units per package', aliases: ['units per package', 'units', 'qty per package', 'pack size', 'units per carton', 'units per pallet'] },
+      { key: 'stackable', label: 'Stackable', aliases: ['stackable', 'can stack', 'stacking', 'stack'], hint: 'yes or no' },
+      { key: 'maxStack', label: 'Stack height', aliases: ['stack height', 'max stack', 'layers', 'stack layers', 'how high'], hint: 'layers, counting the bottom one' },
+      { key: 'up', label: 'This side up', aliases: ['this side up', 'side up', 'upright', 'orientation'], hint: 'yes or no' },
+      { key: 'fragile', label: 'Fragile', aliases: ['fragile', 'handle with care'], hint: 'yes or no' },
+    ],
+  },
+  // the Indian customs tariff at eight digits (#460); reader in tariff.ts
+  tariff: {
+    label: 'Customs tariff',
+    fields: [
+      { key: 'code', label: 'Tariff item', required: true, aliases: ['tariff item', 'tariff code', 'cth', 'cti', 'hs code', 'hs', 'hsn', 'itc hs', 'ritc', 'code', 'heading'], hint: '8 digits; a 4 or 6 digit heading is kept only when it has its own rate' },
+      { key: 'description', label: 'Description', aliases: ['description', 'description of goods', 'goods', 'item description', 'goods description', 'product description', 'item desc', 'desc'] },
+      { key: 'unit', label: 'Unit', aliases: ['unit', 'unit of quantity', 'uqc', 'uom', 'unit of measure', 'qty unit', 'units'] },
+      { key: 'bcd', label: 'Basic duty', required: true, aliases: ['basic duty', 'bcd', 'bcd %', 'basic customs duty', 'rate of duty', 'standard', 'standard rate', 'rate of duty standard', 'duty rate', 'rate'], hint: 'a percentage, or Free; a specific duty per unit is refused' },
+      { key: 'igst', label: 'IGST', required: true, aliases: ['igst', 'igst %', 'igst rate', 'gst', 'gst rate', 'integrated tax'], hint: 'a percentage' },
+      { key: 'swsApplies', label: 'SWS applies', aliases: ['sws applies', 'sws applicable', 'social welfare surcharge applies', 'sws', 'sws y/n', 'sws yes/no', 'sws applicable y/n', 'sws apply'], hint: 'yes or no; yes when left out' },
+      { key: 'sws', label: 'SWS %', aliases: ['sws %', 'sws rate', 'sws pct', 'social welfare surcharge %'], hint: 'share of the basic duty; 10% when left out' },
     ],
   },
   // weather warnings on road and port lanes (#418); reader in weathersheet.ts
@@ -150,12 +215,12 @@ export const SHEET_KINDS: Record<SheetKind, { label: string; fields: Field[] }> 
     label: 'Weather warnings',
     fields: [
       { key: 'region', label: 'Region', required: true, aliases: ['region', 'district', 'state', 'area', 'port', 'location'] },
-      { key: 'places', label: 'Places', aliases: ['places', 'sites', 'place ids', 'covers', 'locations'], hint: 'ids, codes or names separated by ; — matched by the region\'s name when left out' },
+      { key: 'places', label: 'Places', aliases: ['places', 'sites', 'place ids', 'covers', 'locations', 'site codes', 'location ids', 'place codes'], hint: 'ids, codes or names separated by ; — matched by the region\'s name when left out' },
       { key: 'kind', label: 'Kind', required: true, aliases: ['kind', 'type', 'hazard', 'phenomenon', 'weather'], hint: 'heavy rain, flood, cyclone, fog or heat' },
-      { key: 'level', label: 'Level', required: true, aliases: ['level', 'severity', 'colour', 'color', 'colour code', 'warning level'], hint: 'yellow, orange or red' },
+      { key: 'level', label: 'Level', required: true, aliases: ['level', 'severity', 'colour', 'color', 'colour code', 'warning level', 'lvl', 'severity tier', 'severity grade', 'alert colour', 'alert color', 'priority level'], hint: 'yellow, orange or red' },
       { key: 'from', label: 'Valid from', required: true, aliases: ['valid from', 'from', 'start', 'starts', 'begins'] },
       { key: 'to', label: 'Valid to', required: true, aliases: ['valid to', 'to', 'until', 'end', 'ends', 'valid until'], hint: 'a date with no time runs to the end of that day' },
-      { key: 'source', label: 'Source', required: true, aliases: ['source', 'issued by', 'issuer', 'agency', 'from agency'] },
+      { key: 'source', label: 'Source', required: true, aliases: ['source', 'issued by', 'issuer', 'agency', 'from agency', 'src', 'provider', 'publisher', 'issuing body'] },
       { key: 'issued', label: 'Issued', aliases: ['issued', 'issued at', 'issue time', 'issued on', 'bulletin time'], hint: 'now when left out' },
       { key: 'lat', label: 'Centre latitude', aliases: ['lat', 'latitude', 'centre lat', 'center lat'] },
       { key: 'lon', label: 'Centre longitude', aliases: ['lon', 'lng', 'longitude', 'centre lon', 'center lon'] },
@@ -169,10 +234,10 @@ export const normHeader = (s: string) => s.toLowerCase().replace(/[^a-z0-9%]/g, 
 export type SheetMapping = Record<string, string>;
 
 /** The OS's first guess at the mapping: each field takes the first unused header whose name is one of its aliases. */
-export function guessMapping(headers: string[], kind: SheetKind): SheetMapping {
+export function guessMapping(headers: string[], kind: SheetKind | Field[]): SheetMapping {
   const used = new Set<string>();
   const out: SheetMapping = {};
-  for (const f of SHEET_KINDS[kind].fields) {
+  for (const f of fieldsOf(kind)) {
     const names = new Set([f.label, ...f.aliases].map(normHeader));
     const h = headers.find((x) => x && !used.has(x) && names.has(normHeader(x)));
     out[f.key] = h ?? '';
@@ -180,7 +245,9 @@ export function guessMapping(headers: string[], kind: SheetKind): SheetMapping {
   }
   return out;
 }
-export const missingFields = (m: SheetMapping, kind: SheetKind) => SHEET_KINDS[kind].fields.filter((f) => f.required && !m[f.key]).map((f) => f.label);
+export const missingFields = (m: SheetMapping, kind: SheetKind | Field[]) => fieldsOf(kind).filter((f) => f.required && !m[f.key]).map((f) => f.label);
+/** A kind's fields, or a field list of a reader that is not a sheet kind (the prospect audit's files, #486). */
+const fieldsOf = (kind: SheetKind | Field[]) => (Array.isArray(kind) ? kind : SHEET_KINDS[kind].fields);
 
 /**
  * A worksheet as rows of text, from the cells' values rather than what their number format shows, so a rate of
@@ -238,6 +305,8 @@ export interface RowError {
   /** the sheet the row is on, when a whole workbook is read (#371) */
   sheet?: string;
 }
+/** A number as a sheet holds it: thousands separators, spaces and a currency sign or code are ignored; NaN when unreadable. */
+export const sheetNum = (s: string | undefined) => num(s);
 const num = (s: string | undefined) => {
   if (s == null) return NaN;
   const t = s.replace(/[,\s₹$€]/g, '').replace(/(inr|usd|eur)$/i, '');
@@ -427,6 +496,12 @@ export interface ReportedScore {
 }
 export type ScorecardEvent = { type: 'CARRIER_SCORECARD_IMPORTED'; score: ReportedScore };
 
+/** Security-pack family of each ScorecardEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const SCORECARD_EVENT_FAMILY: Record<ScorecardEvent['type'], FamilyId> = {
+  CARRIER_SCORECARD_IMPORTED: 'reference',
+};
+
 /** A share as a percentage: "93%", "93" and, in a column where every value is 1 or less, 0.93. */
 function pcts(values: string[]): (number | null | undefined)[] {
   const parsed = values.map((s) => (s.trim() === '' ? undefined : num(s.replace('%', ''))));
@@ -511,17 +586,20 @@ export interface SheetSpec {
   title: string;
   columns: Col[];
   rows: Record<string, unknown>[];
-  /** who will read it: a client's workbook never carries internal or money-made columns */
-  audience: 'internal' | 'client';
+  /** who will read it: a client's workbook never carries internal or money-made columns; a carrier's (#498) carries
+   *  only that carrier's own figures, so it keeps rate columns but drops internal ones */
+  audience: 'internal' | 'client' | 'carrier';
   /** true when the figures come from the practice workspace or the simulator */
   simulated: boolean;
   /** one line on what the figures are, e.g. "Carrier scores from delivered legs, 1 Oct to 30 Dec" */
   note?: string;
+  /** where the figures come from, in place of "Live workspace data." when they are neither (a prospect's own files, #486) */
+  dataLine?: string;
 }
 /** Words that mark a figure as the business's own money: never in a client's workbook (rule 11). */
 export const INTERNAL_WORDS = /margin|revenue|profit|markup|mark-up|cost|buy rate|sell rate|spend|payable|accrual/i;
 export const clientSafe = (c: Col) => !c.internal && !INTERNAL_WORDS.test(c.key) && !INTERNAL_WORDS.test(c.label);
-export const exportColumns = (s: Pick<SheetSpec, 'columns' | 'audience'>) => (s.audience === 'client' ? s.columns.filter(clientSafe) : s.columns);
+export const exportColumns = (s: Pick<SheetSpec, 'columns' | 'audience'>) => (s.audience === 'client' ? s.columns.filter(clientSafe) : s.audience === 'carrier' ? s.columns.filter((c) => !c.internal) : s.columns);
 
 const XL_EPOCH = Date.UTC(1899, 11, 30);
 /** Milliseconds to an Excel date serial (UTC), and back. */
@@ -542,8 +620,8 @@ export function noteLines(s: SheetSpec, now: number): string[] {
   return [
     s.title,
     s.note ?? '',
-    s.simulated ? 'Simulated data: these figures come from the practice workspace, not real shipments.' : 'Live workspace data.',
-    `Exported ${new Date(now).toISOString().slice(0, 16).replace('T', ' ')} UTC. Dates and times are in UTC.${s.audience === 'client' ? '' : ' For internal use.'}`,
+    s.simulated ? 'Simulated data: these figures come from the practice workspace, not real shipments.' : (s.dataLine ?? 'Live workspace data.'),
+    `Exported ${new Date(now).toISOString().slice(0, 16).replace('T', ' ')} UTC. Dates and times are in UTC.${s.audience === 'internal' ? ' For internal use.' : ''}`,
   ];
 }
 
@@ -720,6 +798,7 @@ export function orderSheet(orders: Iterable<Order & { status?: string; source?: 
  * follow, each with its own split.
  */
 export function invoiceSheet(inv: ClientInvoice & { credits?: (CreditNote & { status?: string })[] }, simulated: boolean): SheetSpec {
+  if (inv.tax) return marketInvoiceSheet(inv, inv.tax, simulated);
   const g = gstSplit(inv);
   const st = g.stateHead;
   const rows: Record<string, unknown>[] = inv.lines.map((l) => ({ row: 'Line', ref: l.ref, delivered: l.deliveredAt, sac: l.sac ?? '', description: l.sac ? (SAC_LABEL[l.sac] ?? '') : 'Freight', taxable: l.amountInr, how: l.how }));
@@ -752,6 +831,38 @@ export function invoiceSheet(inv: ClientInvoice & { credits?: (CreditNote & { st
       { key: 'sgst', label: st, type: 'money', dp: 2 },
       { key: 'igst', label: 'IGST', type: 'money', dp: 2 },
       { key: 'gst', label: 'GST collected', type: 'money', dp: 2 },
+      { key: 'total', label: 'Total', type: 'money', dp: 2 },
+    ],
+    rows,
+  };
+}
+
+/** An invoice billed by an entity outside India (#559): VAT or sales tax per line, with its treatment and the wording the invoice carries. */
+function marketInvoiceSheet(inv: ClientInvoice & { credits?: (CreditNote & { status?: string })[] }, t: InvoiceTax, simulated: boolean): SheetSpec {
+  const rows: Record<string, unknown>[] = inv.lines.map((l) => ({ row: 'Line', ref: l.ref, delivered: l.deliveredAt, sac: l.sac ?? '', description: l.intl ? 'International transport' : l.sac ? (SAC_LABEL[l.sac] ?? '') : 'Freight', taxable: l.amountInr, how: l.how }));
+  const taxRows = (label: string, x: InvoiceTax) => x.lines.map((l) => ({ row: label, sac: l.sac, description: l.reason, taxable: l.taxableInr, rate: l.ratePct, tax: l.taxInr }));
+  rows.push(...taxRows(t.label, t));
+  rows.push({ row: 'Total', taxable: inv.subtotalInr, tax: inv.gstInr, total: inv.totalInr });
+  for (const c of inv.credits ?? []) {
+    if ((c.status && c.status !== 'approved') || !c.tax) continue;
+    rows.push(...taxRows(`Credit note ${c.number}`, c.tax).map((r) => ({ ...r, description: `${c.reason}; ${r.description}` })));
+    rows.push({ row: `Credit note ${c.number} total`, taxable: -c.amountInr, tax: -c.gstInr, total: -c.totalInr });
+  }
+  return {
+    title: `Invoice ${inv.number}`,
+    note: `${CLIENT[inv.clientId]?.name ?? inv.clientId}. ${marketNote(t)} Amounts in INR.`,
+    audience: 'client',
+    simulated,
+    columns: [
+      { key: 'row', label: 'Row' },
+      { key: 'ref', label: 'Shipment' },
+      { key: 'delivered', label: 'Delivered', type: 'date' },
+      { key: 'sac', label: 'Code' },
+      { key: 'description', label: 'Description' },
+      { key: 'how', label: 'How the charge is made up', internal: true },
+      { key: 'taxable', label: 'Taxable value', type: 'money', dp: 2 },
+      { key: 'rate', label: `${t.label} rate`, type: 'percent', dp: 3 },
+      { key: 'tax', label: t.label, type: 'money', dp: 2 },
       { key: 'total', label: 'Total', type: 'money', dp: 2 },
     ],
     rows,

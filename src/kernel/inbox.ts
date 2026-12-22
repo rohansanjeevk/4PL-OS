@@ -8,8 +8,8 @@
 import { ALERT_STATUS, type MyAlert } from './alertsettings';
 import type { Note } from './notes';
 
-export type InboxKind = 'plan' | 'mention';
-export const INBOX_KIND_LABEL: Record<InboxKind, string> = { plan: 'Ops plan', mention: 'Mention' };
+export type InboxKind = 'plan' | 'radar' | 'mention' | 'webhook' | 'question';
+export const INBOX_KIND_LABEL: Record<InboxKind, string> = { plan: 'Ops plan', radar: 'Radar warning', mention: 'Mention', webhook: 'Webhook', question: 'Client question' };
 
 export interface InboxItem {
   /** unique across kinds: `${kind}:${id}` */
@@ -32,8 +32,9 @@ export const INBOX_LIMIT = 50;
 export function fromAlerts(alerts: MyAlert[]): InboxItem[] {
   const out: InboxItem[] = [];
   for (const a of alerts) {
-    if (a.kind !== 'plan' || !a.id || !a.ref) continue;
-    out.push({ key: `plan:${a.id}`, kind: 'plan', subject: a.subject, at: a.createdAt, status: ALERT_STATUS[a.status] ?? a.status, ref: a.ref });
+    if ((a.kind !== 'plan' && a.kind !== 'radar') || !a.id || !a.ref) continue;
+    const status = a.detail?.startsWith('Simulated sender') ? 'Recorded, not sent (simulated sender)' : (ALERT_STATUS[a.status] ?? a.status);
+    out.push({ key: `${a.kind}:${a.id}`, kind: a.kind, subject: a.subject, at: a.createdAt, status, ref: a.ref });
   }
   return newestFirst(out);
 }
@@ -155,4 +156,15 @@ export function onPlanRequest(f: (id: string) => void): () => void {
     f(id);
   }
   return () => void listeners.delete(f);
+}
+
+/** Questions a client user passed on from the portal assistant (#417), for the team: read like an alert. */
+export function fromPortalQuestions(events: Iterable<{ type: string; id: string; recordedAt: number }>, clientName: (id: string) => string): InboxItem[] {
+  const out: InboxItem[] = [];
+  for (const e of events) {
+    if (e.type !== 'PORTAL_QUESTION') continue;
+    const q = e as unknown as { clientId: string; question: string };
+    out.push({ key: `question:${e.id}`, kind: 'question', subject: `${clientName(q.clientId)} asked: ${String(q.question).slice(0, 160)}`, at: e.recordedAt, status: null, ref: q.clientId });
+  }
+  return newestFirst(out);
 }

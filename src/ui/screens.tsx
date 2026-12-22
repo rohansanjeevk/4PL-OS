@@ -2,6 +2,7 @@
 // fetched the first time someone opens it, so the first screen does not wait for the 3D views, the workbench or
 // the twins. Overview and Shipments stay in the first file: they are where people land.
 // A new top-level screen goes here, not as a static import in Shell.tsx.
+import { reportError } from '@/kernel/errorreport';
 import { Component, lazy, Suspense, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
 import { Btn, Waiting } from './bits';
 
@@ -23,21 +24,58 @@ export const Intake = on(() => import('./Intake'), 'Intake');
 export const Network = on(() => import('./Network'), 'Network');
 export const SimData = on(() => import('./SimData'), 'SimData');
 export const Future = on(() => import('./Future'), 'Future');
+// Network → Map (#845): the live map; it shares MapLibre and the basemap with the lanes map
+export const LiveMap = on(() => import('./LiveMap'), 'LiveMap');
 // Network → Lanes map (#316): MapLibre and its basemap arrive only when the tab is opened
 export const LaneMap = on(() => import('./LaneMap'), 'LaneMap');
 // Search by meaning (#315): opened from the command palette; the sentence model loads only when asked for
 export const MeaningSearch = on(() => import('./MeaningSearch'), 'MeaningSearch');
 // Opened by a click, never on landing (#332): the shipment drawer (and the panels inside it), the guided demo
-// and its tours, Ask the OS and the new-shipment form. The command palette stays in the first file.
+// and its tours, Ask the OS and the new-shipment form. The command palette too (#675 slice 6): it opens
+// on a keypress, so its file can arrive then instead of with the first screen.
+export const Palette = on(() => import('./Palette'), 'Palette');
+// Overview extras (#675 slice 6): setup, briefing, stock-at-risk and the SLA budget panel load after
+// the Overview itself, so the landing screen paints without them.
+export const LiveSetup = on(() => import('./Setup'), 'LiveSetup');
+export const Briefing = on(() => import('./Briefing'), 'Briefing');
+export const StockPanel = on(() => import('./Stock'), 'StockPanel');
+export const SlaBudgetPanel = on(() => import('./SlaBudget'), 'SlaBudgetPanel');
 export const Detail = on(() => import('./Detail'), 'Detail');
 export const Demo = on(() => import('./Demo'), 'Demo');
+// The Academy (#542): its screen, and the lesson bar shown across screens while a lesson is open
+export const Academy = on(() => import('./Academy'), 'Academy');
+// The Processes hub (#728): one card per end-to-end process, its stages with live status, and its Academy track
+export const Processes = on(() => import('./Processes'), 'Processes');
+// The control room (#835): the control tower as a wall display, opened from the Tower or the command palette
+export const ControlRoom = on(() => import('./ControlRoom'), 'ControlRoom');
+export const LessonBar = on(() => import('./LessonBar'), 'LessonBar');
 export const Ask = on(() => import('./Ask'), 'Ask');
 export const NewShipment = on(() => import('./NewShipment'), 'NewShipment');
 // Master data → Import from Excel (#371): the spreadsheet importer (and SheetJS) load only when it is opened
 export const SheetImport = on(() => import('./SheetImport'), 'SheetImport');
+// Freight audit → Prospect audit (#486): a prospect's invoices audited in the page, nothing stored
+export const ProspectAudit = on(() => import('./ProspectAudit'), 'ProspectAudit');
+// Analytics → Demand planning (#712): sales history, the statistical forecast, overrides and the consensus plan
+export const DemandPlanning = on(() => import('./DemandPlanning'), 'DemandPlanning');
+// Analytics → Supply planning (#713): the supply plan, unconstrained and constrained, gaps and options, supplier commitments
+export const SupplyPlanning = on(() => import('./SupplyPlanning'), 'SupplyPlanning');
+// Analytics → Plan in money (#716): the plan's revenue, cost and margin against the freight budget, internal only
+export const PlanMoney = on(() => import('./PlanMoney'), 'PlanMoney');
+// Analytics → ML bench (#935): guided predictions a person trains on the team's own history
+export const MlBench = on(() => import('./MlBench'), 'MlBench');
+// Freight audit → Recoveries (#566): the recovery ledger, chases, the gainshare statement and the value view
+export const Recoveries = on(() => import('./Recoveries'), 'Recoveries');
 
+// Network → Supplier risk (#419): the supplier map beyond tier 1 and what a disruption puts at risk
+export const SupplierRisk = on(() => import('./SupplierRisk'), 'SupplierRisk');
+// Sim & data → Data sharing (#545): consent per use and the preview of what would be shared
+export const DataSharing = on(() => import('./DataSharing'), 'DataSharing');
+// Sim & data → Security and privacy (#487): the security pack and AI off per client
+export const SecurityPrivacy = on(() => import('./SecurityPrivacy'), 'SecurityPrivacy');
 // The alerts inbox (#378): opened from the bell in the header of the standalone app
 export const Inbox = on(() => import('./Inbox'), 'Inbox');
+// A path's home (#729): what needs the person now for their job, the path's apps, tracks and processes
+export const PathHome = on(() => import('./PathHome'), 'PathHome');
 /**
  * A screen's file that did not arrive (#452). The standalone site is redeployed often; a page opened before a
  * deploy asks for files whose names have since changed, and the host answers with the app's page instead of a
@@ -56,6 +94,7 @@ export class ScreenBoundary extends Component<{ children: ReactNode; compact?: b
   }
   componentDidCatch(error: unknown, info: ErrorInfo) {
     console.warn('Screen stopped:', error, info.componentStack?.slice(0, 500));
+    reportError('render', error); // counted for the uptime record (#488); nothing is sent in the artifact
   }
   // moving to another screen tries again
   private reset = () => this.state.error && this.setState({ error: null });

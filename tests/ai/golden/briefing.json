@@ -1,0 +1,48 @@
+[
+  {
+    "feature": "briefing",
+    "id": "brief-morning",
+    "shape": "text",
+    "facts": "Open exceptions 14, of which 3 critical. Shipments due today 58. Carrier with most late steps this week: TCI Freight (9). Port congestion warning at Nhava Sheva.",
+    "numbersFromFacts": true,
+    "maxWords": 100,
+    "mustInclude": [
+      "3 critical"
+    ],
+    "good": "Good morning. There are 14 open exceptions, 3 critical, and 58 shipments due today. TCI Freight has the most late steps this week (9). Watch Nhava Sheva: a port congestion warning is in force.",
+    "bad": [
+      {
+        "reply": "There are 14 open exceptions, 3 critical, and 85 shipments due today.",
+        "breaks": "numbers"
+      },
+      {
+        "reply": "There are 14 open exceptions and 58 shipments due today.",
+        "breaks": "include"
+      }
+    ]
+  },
+  {
+    "feature": "briefing",
+    "id": "brief-rules-practice",
+    "shape": "text",
+    "facts": "In the last 16 hours: 14 exceptions opened, 3 high or critical. Nothing waits on a decision today. These figures come from the sandbox and are simulated.",
+    "numbersFromFacts": true,
+    "maxWords": 100,
+    "mustInclude": [
+      "14 exceptions opened",
+      "3 high or critical",
+      "simulated"
+    ],
+    "good": "In the last 16 hours: 14 exceptions opened (3 high or critical). Nothing waits on a decision today. These figures come from the sandbox and are simulated.",
+    "bad": [
+      {
+        "reply": "In the last 16 hours: 14 exceptions opened (3 high or critical).",
+        "breaks": "include"
+      },
+      {
+        "reply": "In the last 16 hours: 20 exceptions opened (3 high or critical). These figures are simulated.",
+        "breaks": "include"
+      }
+    ]
+  }
+]

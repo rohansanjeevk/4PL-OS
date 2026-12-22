@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { AiError, getSample, scenarioFromText } from '@/kernel/ai';
-import { CLIENT, LOCATIONS } from '@/kernel/ref';
+import { CLIENT, LOC, LOCATIONS } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { fmtKg } from '@/kernel/carbon';
 import type { StepModel } from '@/kernel/twin';
@@ -24,7 +24,9 @@ import {
   type ScenarioSettings,
   type ScenarioSummary,
 } from '@/kernel/scenario';
-import { Btn, cx } from './bits';
+import { learnedDisruptionDelay, monthOf } from '@/kernel/learndisruption';
+import { LearnedDelayLine, useDisruptionHistory } from './LearnedDelay';
+import { Btn, cx, PageHead } from './bits';
 
 const RUNS = 400;
 const inr = (v: number) => (Math.abs(v) >= 1e7 ? `₹${(v / 1e7).toFixed(2)} crore` : Math.abs(v) >= 1e5 ? `₹${(v / 1e5).toFixed(1)} lakh` : `₹${Math.round(v).toLocaleString('en-IN')}`);
@@ -52,6 +54,7 @@ export function ScenarioRoom({ model, own }: { model: StepModel | null; own: Shi
   const [saved, setSaved] = useState<string | null>(null);
   const liveN = own.filter((s) => !s.actualDelivery).length;
   const history = useMemo(() => projectScenarios(k.events), [k.events]);
+  const { history: delayHistory, adopted: adoptedDelays } = useDisruptionHistory();
   const problems = form ? checkSettings(form, Date.now()) : [];
   const head = 'border-b border-line px-2 py-1 text-[11.5px] font-medium text-muted';
   const cell = 'border-b border-line2 px-2 py-1';
@@ -105,17 +108,23 @@ export function ScenarioRoom({ model, own }: { model: StepModel | null; own: Shi
     setForm({ ...form, kind, locs: fit, country: kind === 'road' ? form.country ?? 'IN' : form.country, hours: usesHours(kind) ? form.hours || (kind === 'canal' ? 288 : 60) : form.hours });
   };
 
-  if (!model) return <div className="px-4 py-6 text-[13px] text-muted">The twin needs at least 20 shipments in the log to learn from before it can run a scenario.</div>;
-  if (!liveN) return <div className="px-4 py-6 text-[13px] text-muted">Nothing in flight. A scenario runs against the shipments moving now.</div>;
+  if (!model) return <div className="px-5 py-6 text-[13px] text-muted">The twin needs at least 20 shipments in the log to learn from before it can run a scenario.</div>;
+  if (!liveN) return <div className="px-5 py-6 text-[13px] text-muted">Nothing in flight. A scenario runs against the shipments moving now.</div>;
 
   return (
     <div data-testid="scenario-room">
-      <div className="border-b border-line bg-amberbg px-4 py-2 text-[12.5px] text-amber">
-        Every figure here is simulated: the twin's {RUNS} futures of the {liveN} shipments in flight now{k.canSimulate ? ' (simulated shipments, in the sandbox)' : ''}, with and without the scenario, on the same random draws. Nothing here has happened, and nothing runs until you check the settings and press Run.
-      </div>
-      <section className="border-b border-line px-4 py-3">
-        <h2 className="text-[13px] font-semibold">Scenario room</h2>
-        <p className="mt-0.5 text-[12.5px] text-muted">Describe a disruption in your own words. It is turned into settings you can check and correct before anything runs.</p>
+      <PageHead
+        title="Scenario room"
+        sub={
+          <>
+            <div>Describe a disruption in your own words. It is turned into settings you can check and correct before anything runs.</div>
+            <div className="max-w-[90ch] text-small text-amber">
+              Every figure here is simulated: the twin’s {RUNS} futures of the {liveN} shipments in flight now{k.canSimulate ? ' (simulated shipments, in the sandbox)' : ''}, with and without the scenario, on the same random draws. Nothing here has happened.
+            </div>
+          </>
+        }
+      />
+      <section className="border-b border-line px-5 py-3">
         <form
           className="mt-2 flex flex-wrap items-start gap-2"
           onSubmit={(e) => {
@@ -139,7 +148,7 @@ export function ScenarioRoom({ model, own }: { model: StepModel | null; own: Shi
       </section>
 
       {reading && form && (
-        <section className="border-b border-line px-4 py-3" aria-label="Scenario settings">
+        <section className="border-b border-line px-5 py-3" aria-label="Scenario settings">
           <h3 className="text-[12.5px] font-semibold">Check the settings</h3>
           <p className="text-[12px] text-muted" data-testid="scenario-read-by">
             {reading.by === 'claude' ? 'Read by Claude, checked against the places and carriers the OS knows.' : reading.why}
@@ -254,6 +263,27 @@ export function ScenarioRoom({ model, own }: { model: StepModel | null; own: Shi
                     </div>
                   ))}
               </dl>
+              {(form.kind === 'port' || form.kind === 'customs') && form.locs.length > 0 && (
+                <div className="mt-3 max-w-[760px] space-y-1.5" aria-label="Delay learned from history, or the assumption">
+                  <h4 className="text-[12px] font-semibold">Delay learned from history, beside the hours entered</h4>
+                  <p className="text-[12px] text-muted">
+                    This run uses the hours entered above, whatever they are. A learned delay an admin adopts applies to the library and weather scenarios in the stress test for that kind, place and month.
+                    {form.kind === 'port' ? ' No strike is recorded on a leg, so a port stoppage learns from port congestion recorded at that port.' : ''}
+                  </p>
+                  {form.locs.map((loc) => (
+                    <LearnedDelayLine
+                      key={loc}
+                      l={learnedDisruptionDelay(
+                        delayHistory,
+                        form.kind === 'port'
+                          ? { kind: 'PORT_CONGESTION', place: loc, mode: 'ocean', month: monthOf(form.start), assumedH: form.hours, assumedText: `${form.hours} h at the peak at ${LOC[loc]?.name ?? loc}, as entered above` }
+                          : { kind: 'CUSTOMS_HOLD', place: loc, month: monthOf(form.start), assumedH: form.hours, assumedText: `${form.hours} h at the peak at ${LOC[loc]?.name ?? loc}, as entered above` },
+                        adoptedDelays,
+                      )}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           )}
           <Btn busy={!!(busy === 'running')} kind="solid" className="mt-3" disabled={!!busy || problems.length > 0} onClick={go}>
@@ -264,7 +294,7 @@ export function ScenarioRoom({ model, own }: { model: StepModel | null; own: Shi
 
       {run && <Result run={run} name={name} setName={setName} onSave={save} saved={!!saved} />}
 
-      <section className="px-4 py-3" aria-label="Saved scenarios">
+      <section className="px-5 py-3" aria-label="Saved scenarios">
         <h3 className="text-[12.5px] font-semibold">Saved scenarios</h3>
         {history.length === 0 ? (
           <p className="text-[12.5px] text-muted">None saved yet. Run a scenario and save it to compare it with others.</p>
@@ -328,7 +358,7 @@ function Result({ run, name, setName, onSave, saved }: { run: { settings: Scenar
   const head = 'border-b border-line px-2 py-1 text-[11.5px] font-medium text-muted';
   const cell = 'border-b border-line2 px-2 py-1';
   return (
-    <section className="border-b border-line bg-panel px-4 py-3" data-testid="scenario-result" aria-label="Scenario result">
+    <section className="border-b border-line bg-panel px-5 py-3" data-testid="scenario-result" aria-label="Scenario result">
       <h3 className="text-[15px] font-semibold">{describe(run.settings)}</h3>
       <p className="mt-1 max-w-[110ch] text-[13.5px] leading-[1.5]" data-testid="scenario-summary">
         {s.hit === 0

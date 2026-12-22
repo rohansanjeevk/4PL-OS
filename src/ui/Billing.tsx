@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, CLIENTS, LOC, MODE_LABEL } from '@/kernel/ref';
 import { laneVolumes } from '@/kernel/rfq';
@@ -7,14 +7,16 @@ import type { Mode } from '@/kernel/types';
 import type { Ccy } from '@/kernel/orders';
 import { DEFAULT_GST, GST_STATES, SAC_LABEL, gstPartyErrors, gstSplit, partyState, stateName, type GstSplit } from '@/kernel/gst';
 import { invoiceSheet } from '@/kernel/sheets';
+import { marketHeads, marketNote, marketTaxRows, type InvoiceTax } from '@/kernel/taxmarkets';
 import { useUi } from './Shell';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro, PageHead, Stat } from './bits';
 import { day } from './format';
 import { ExportXlsx } from './xlsx';
 
+const TaxMarkets = lazy(() => import('./TaxMarkets').then((m) => ({ default: m.TaxMarkets })));
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
-const head = 'border-b border-line px-3 py-1.5 text-left text-[11.5px] font-medium text-muted';
-const cell = 'border-b border-line px-3 py-1.5';
+const head = 'border-b border-line px-3 py-1.5 first:pl-5 last:pr-5 text-left text-[11.5px] font-medium text-muted';
+const cell = 'border-b border-line2 px-3 py-1.5 first:pl-5 last:pr-5';
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 const pct = (m: number, r: number) => (r ? `${((m / r) * 100).toFixed(1)}%` : '—');
 const monthStart = (t: number, back = 0) => {
@@ -57,6 +59,7 @@ export function Billing() {
     return [...m.entries()].sort((a, b) => b[1].revenue - a[1].revenue);
   }, [inPeriod]);
   const tot = byClient.reduce((a, [, c]) => ({ revenue: a.revenue + c.revenue, margin: a.margin + c.margin, marginRev: a.marginRev + c.marginRev, ready: a.ready + c.ready.length, unpriced: a.unpriced + c.unpriced }), { revenue: 0, margin: 0, marginRev: 0, ready: 0, unpriced: 0 });
+  const drafts = k.clientInvoices.filter((i) => i.status === 'draft').length;
   const sel = clientId ? byClient.find(([id]) => id === clientId)?.[1] : null;
   const run = async (key: string, fn: () => Promise<unknown>) => {
     setBusy(key);
@@ -68,12 +71,12 @@ export function Billing() {
     }
   };
 
-  if (!k.clientRates.length)
+  if (!k.clientRates.length && !k.clientInvoices.length)
     return (
       <div className="h-full overflow-y-auto">
-        <div className="max-w-[80ch] px-5 py-5">
-          <h2 className="text-[16px] font-semibold">Client billing has no rates yet</h2>
-          <p className="mt-1 text-[13px] text-muted">
+        <PageHead title="Client billing has no rates yet" />
+        <div className="max-w-[80ch] px-5 py-4">
+          <p className="text-body text-muted">
             Add what each client is charged: carrier cost plus a percentage, or agreed amounts per kg, TEU, km or shipment. Revenue and margin are then worked out for every delivered shipment, and client invoices can be drafted for a person to approve.
           </p>
           {k.canSimulate && (
@@ -88,19 +91,20 @@ export function Billing() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="grid grid-cols-2 border-b border-line bg-raise md:grid-cols-5">
-        <Tile label="Revenue, delivered" value={inr(tot.revenue)} sub="before GST, at client rates" />
-        <Tile label="Gross margin" value={inr(tot.margin)} sub={`${pct(tot.margin, tot.marginRev)} of revenue, where cost is known`} />
-        <Tile label="Ready to invoice" value={String(tot.ready)} sub="delivered, priced, not yet billed" />
-        <Tile label="Not priced" value={String(tot.unpriced)} sub="a leg has no client rate or no cost" tone={tot.unpriced ? 'amber' : undefined} />
-        <Tile label="Invoices awaiting approval" value={String(k.clientInvoices.filter((i) => i.status === 'draft').length)} sub="a person approves each one" />
+      <PageHead title={drafts ? `${drafts} client invoice${drafts === 1 ? '' : 's'} to approve` : tot.ready ? `${tot.ready} shipment${tot.ready === 1 ? '' : 's'} ready to invoice` : 'Client billing is up to date'} sub="What each client is charged, what it cost, and the invoices a person approves. Internal: margin is never shown to a client." />
+      <div className="stat-row border-b border-line bg-panel">
+        <Stat label="Revenue, delivered" value={inr(tot.revenue)} sub="before GST, at client rates" />
+        <Stat label="Gross margin" value={inr(tot.margin)} sub={`${pct(tot.margin, tot.marginRev)} of revenue, where cost is known`} />
+        <Stat label="Ready to invoice" value={String(tot.ready)} sub="delivered, priced, not yet billed" />
+        <Stat label="Not priced" value={String(tot.unpriced)} sub="a leg has no client rate or no cost" tone={tot.unpriced ? 'amber' : undefined} />
+        <Stat label="Invoices awaiting approval" value={String(drafts)} sub="a person approves each one" />
       </div>
-      {k.workspace === 'sandbox' && <p className="border-b border-line bg-amberbg px-4 py-1.5 text-[12px] text-amber">Sandbox: shipments, carrier costs and client rates here are simulated.</p>}
+      {k.workspace === 'sandbox' && <p className="border-b border-line bg-amberbg px-5 py-1.5 text-[12px] text-amber">Sandbox: shipments, carrier costs and client rates here are simulated.</p>}
 
       <section className="border-b border-line">
-        <div className="flex flex-wrap items-center gap-3 px-4 pb-1.5 pt-3">
-          <h2 className="text-[14px] font-semibold">By client</h2>
-          <div className="flex overflow-hidden rounded-[4px] border border-line text-[12px]" role="group" aria-label="Period">
+        <div className="flex flex-wrap items-center gap-3 px-5 pb-1.5 pt-3">
+          <h2 className="text-section font-semibold">By client</h2>
+          <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line text-[12px]" role="group" aria-label="Period">
             {(
               [
                 ['all', 'All delivered'],
@@ -115,6 +119,7 @@ export function Billing() {
           </div>
           {msg && <span className="text-[12px] text-muted">{msg}</span>}
         </div>
+        <div className="max-lg:overflow-x-auto">
         <table className="w-full border-collapse text-[13px]">
           <thead>
             <tr>
@@ -174,7 +179,8 @@ export function Billing() {
             )}
           </tbody>
         </table>
-        <div className="flex flex-wrap items-center gap-2 px-4 py-2 text-[12px] text-muted">
+        </div>
+        <div className="flex flex-wrap items-center gap-2 px-5 py-2 text-[12px] text-muted">
           <label className="flex items-center gap-1.5">
             GST on new invoices
             <input className={cx(field, 'tnum w-14')} value={gst} onChange={(e) => setGst(e.target.value)} inputMode="decimal" aria-label="GST percentage for new invoices" />%
@@ -185,8 +191,8 @@ export function Billing() {
 
       {sel && (
         <section className="border-b border-line">
-          <div className="flex items-baseline justify-between px-4 pb-1.5 pt-3">
-            <h2 className="text-[14px] font-semibold">
+          <div className="flex items-baseline justify-between px-5 pb-1.5 pt-3">
+            <h2 className="text-section font-semibold">
               {CLIENT[clientId]?.name}: delivered shipments <span className="font-normal text-muted">· least profitable first</span>
             </h2>
             <Btn onClick={() => setClientId('')}>Close</Btn>
@@ -230,17 +236,10 @@ export function Billing() {
 
       <Invoices open={open} setOpen={setOpen} />
       <GstSettingsPanel key={k.workspace} />
+      <Suspense fallback={null}>
+        <TaxMarkets key={`tm-${k.workspace}`} />
+      </Suspense>
       <Rates />
-    </div>
-  );
-}
-
-function Tile({ label, value, sub, tone }: { label: string; value: string; sub: string; tone?: 'amber' }) {
-  return (
-    <div className="border-r border-line px-4 py-3 last:border-r-0">
-      <div className="text-[11.5px] text-muted">{label}</div>
-      <div className={cx('mt-0.5 text-[22px] font-semibold leading-none', tone === 'amber' && 'text-amber')}>{value}</div>
-      <div className="mt-1 text-[11.5px] text-muted">{sub}</div>
     </div>
   );
 }
@@ -261,9 +260,9 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
       ...i.lines.map((l) => `${l.ref}\t${day(l.deliveredAt)}\t${l.amountInr.toFixed(2)}\t${l.how}`),
       '',
       `Subtotal\t\t${i.subtotalInr.toFixed(2)}`,
-      ...taxLines(gstSplit(i)).map(([l, v]) => `${l}\t\t${v.toFixed(2)}`),
+      ...docRows(i).map(([l, v]) => `${l}\t\t${v.toFixed(2)}`),
       `Total\t\t${i.totalInr.toFixed(2)}`,
-      ...(gstSplit(i).kind === 'flat' ? [] : ['', gstSplit(i).note]),
+      ...(i.tax ? ['', marketNote(i.tax)] : gstSplit(i).kind === 'flat' ? [] : ['', gstSplit(i).note]),
     ].join('\n');
   const act = async (id: string, d: 'approved' | 'void') => {
     setBusy(true);
@@ -275,7 +274,8 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
   };
   return (
     <section className="border-b border-line">
-      <h2 className="px-4 pb-1.5 pt-3 text-[14px] font-semibold">Client invoices</h2>
+      <h2 className="px-5 pb-1.5 pt-3 text-section font-semibold">Client invoices</h2>
+      <div className="max-lg:overflow-x-auto">
       <table className="w-full border-collapse text-[13px]">
         <thead>
           <tr>
@@ -283,7 +283,7 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
             <th className={head}>Client</th>
             <th className={cx(head, 'text-right')}>Shipments</th>
             <th className={cx(head, 'text-right')}>Subtotal</th>
-            <th className={cx(head, 'text-right')}>GST</th>
+            <th className={cx(head, 'text-right')}>{k.clientInvoices.some((i) => i.tax) ? 'Tax' : 'GST'}</th>
             <th className={cx(head, 'text-right')}>Total</th>
             <th className={head}>Status</th>
             <th className={head} />
@@ -301,7 +301,7 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
               <td className={cx(cell, 'tnum text-right')}>{i.lines.length}</td>
               <td className={cx(cell, 'tnum text-right')}>{inr(i.subtotalInr)}</td>
               <td className={cx(cell, 'tnum text-right')}>
-                {inr(i.gstInr)} <span className="text-faint">· {heads(gstSplit(i), i.gstPct)}</span>
+                {inr(i.gstInr)} <span className="text-faint">· {docHeads(i, i.gstPct)}</span>
               </td>
               <td className={cx(cell, 'tnum text-right font-medium')}>{inr(i.totalInr)}</td>
               <td className={cx(cell, tone(i.status))}>
@@ -310,7 +310,7 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
               <td className={cx(cell, 'whitespace-nowrap text-right')}>
                 {i.status === 'draft' && (
                   <>
-                    <Btn kind="solid" disabled={!k.can('CLIENT_INVOICE_DECIDED') || busy} onClick={() => act(i.id, 'approved')} title={k.can('CLIENT_INVOICE_DECIDED') ? undefined : 'Approving an invoice needs admin access'}>
+                    <Btn kind="solid" disabled={!k.can('CLIENT_INVOICE_DECIDED') || busy || !!i.tax?.missingRate} onClick={() => act(i.id, 'approved')} title={i.tax?.missingRate ? 'A tax rate is missing: set it under Tax by country, then draft again' : k.can('CLIENT_INVOICE_DECIDED') ? undefined : 'Approving an invoice needs admin access'}>
                       Approve
                     </Btn>{' '}
                   </>
@@ -325,8 +325,9 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
           ))}
         </tbody>
       </table>
+      </div>
       {inv && (
-        <div className="border-t border-line bg-raise px-4 py-3">
+        <div className="border-t border-line bg-raise px-5 py-3">
           <div className="flex flex-wrap items-center gap-3">
             <span className="mono text-[13px] font-semibold">{inv.number}</span>
             <span className="text-[12.5px] text-muted">
@@ -367,7 +368,16 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
                 </td>
                 <td className="tnum px-3 py-1 text-right">{inr(inv.subtotalInr)}</td>
               </tr>
-              {gstSplit(inv).kind === 'flat' ? (
+              {inv.tax ? (
+                docRows(inv).map(([l, v]) => (
+                  <tr key={l}>
+                    <td className="px-3 py-1 text-right" colSpan={4}>
+                      {l}
+                    </td>
+                    <td className="tnum px-3 py-1 text-right">{inr2(v)}</td>
+                  </tr>
+                ))
+              ) : gstSplit(inv).kind === 'flat' ? (
                 <tr>
                   <td className="px-3 py-1 text-right" colSpan={4}>
                     GST at {inv.gstPct}%, passed through
@@ -392,7 +402,7 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
               </tr>
             </tbody>
           </table>
-          <GstNote g={gstSplit(inv)} />
+          {inv.tax ? <MarketNote t={inv.tax} /> : <GstNote g={gstSplit(inv)} />}
           <p className="mt-1 text-[12px] text-muted">Nothing is sent from here. Approval records that a person has checked it; the lines can then be copied into your invoicing system.</p>
           <CreditNotes inv={inv} />
         </div>
@@ -420,6 +430,20 @@ function taxLines(g: GstSplit): [string, number][] {
   }
   return out;
 }
+/** Tax rows and labels for any client document: VAT or sales tax from an entity outside India (#559), else GST. */
+function docRows(d: { tax?: InvoiceTax; gst?: ClientInvoiceState['gst']; gstInr: number; gstPct?: number; subtotalInr?: number; amountInr?: number }): [string, number][] {
+  return d.tax ? marketTaxRows(d.tax, inr2) : taxLines(gstSplit(d));
+}
+function docHeads(d: { tax?: InvoiceTax; gst?: ClientInvoiceState['gst']; gstInr: number; gstPct?: number; subtotalInr?: number; amountInr?: number }, flatPct: number): string {
+  return d.tax ? marketHeads(d.tax) : heads(gstSplit(d), flatPct);
+}
+function MarketNote({ t }: { t: InvoiceTax }) {
+  return (
+    <p className={cx('mt-1 text-[12px]', t.missingRate ? 'text-amber' : 'text-muted')} data-testid="tax-note">
+      {marketNote(t)}
+    </p>
+  );
+}
 function GstNote({ g }: { g: GstSplit }) {
   if (g.kind === 'flat') return <p className="mt-1 text-[12px] text-muted">{g.note}</p>;
   return (
@@ -441,13 +465,12 @@ function GstSettingsPanel() {
   const admin = k.can('GST_SETTINGS_SET');
   return (
     <section className="border-b border-line" aria-label="GST settings">
-      <h2 className="px-4 pb-1 pt-3 text-[14px] font-semibold">GST settings</h2>
-      <p className="max-w-[110ch] px-4 text-[12px] text-muted">
-        The team’s GSTIN and state decide the split: a client in the same state is charged CGST and SGST, a client in another state IGST, at the rate set for each SAC code. Starting rates are {Object.entries(DEFAULT_GST.sacRates).map(([a, b]) => `${a} at ${b}%`).join(', ')} and {DEFAULT_GST.rcmPct}% under reverse charge. They are defaults, not tax advice: set the rates your tax adviser confirms. A change applies to invoices drafted after it; drafted invoices keep their split. Each client’s GSTIN, state and reverse charge are set in Master data.
-        {g.setBy && ` Last set by ${k.nameOf(g.setBy)} on ${day(g.setAt!)}.`}
-      </p>
+      <h2 className="px-5 pb-1 pt-3 text-section font-semibold">GST settings</h2>
+      <Intro className="max-w-[110ch] px-5 text-[12px] text-muted" more={<>A change applies to invoices drafted after it; drafted invoices keep their split. Each client’s GSTIN, state and reverse charge are set in Master data. {g.setBy && ` Last set by ${k.nameOf(g.setBy)} on ${day(g.setAt!)}.`}</>}>
+        The team’s GSTIN and state decide the split: a client in the same state is charged CGST and SGST, a client in another state IGST, at the rate set for each SAC code. Starting rates are {Object.entries(DEFAULT_GST.sacRates).map(([a, b]) => `${a} at ${b}%`).join(', ')} and {DEFAULT_GST.rcmPct}% under reverse charge. They are defaults, not tax advice: set the rates your tax adviser confirms.
+      </Intro>
       <form
-        className="flex flex-wrap items-end gap-2 px-4 pb-3 pt-2"
+        className="flex flex-wrap items-end gap-2 px-5 pb-3 pt-2"
         onSubmit={async (e) => {
           e.preventDefault();
           if (err.length || !numsOk) return;
@@ -513,9 +536,9 @@ function Rates() {
   const ok = !!f.clientId && f.value !== '' && Number.isFinite(v) && v >= 0 && Number.isFinite(fromT);
   return (
     <section>
-      <h2 className="px-4 pb-1.5 pt-3 text-[14px] font-semibold">Client rates</h2>
+      <h2 className="px-5 pb-1.5 pt-3 text-section font-semibold">Client rates</h2>
       <form
-        className="flex flex-wrap items-end gap-2 border-b border-line px-4 pb-3"
+        className="flex flex-wrap items-end gap-2 border-b border-line px-5 pb-3"
         onSubmit={async (e) => {
           e.preventDefault();
           if (!ok) return;
@@ -590,6 +613,7 @@ function Rates() {
         <span className="self-center text-[12px] text-muted">A rate applies to shipments delivered on or after its start date. A lane’s own rate is used before the mode’s, and the mode’s before a client’s general one.</span>
       </form>
       {k.clientRates.length > 0 && (
+        <div className="max-lg:overflow-x-auto">
         <table className="w-full border-collapse text-[13px]">
           <thead>
             <tr>
@@ -618,6 +642,7 @@ function Rates() {
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </section>
   );
@@ -635,6 +660,7 @@ function CreditNotes({ inv }: { inv: ClientInvoiceState }) {
     <div className="mt-3 border-t border-line pt-2" aria-label="Credit notes">
       <h3 className="text-[13px] font-semibold">Credit notes</h3>
       {inv.credits.length > 0 && (
+        <div className="max-lg:overflow-x-auto">
         <table className="mt-1 w-full max-w-[1100px] border-collapse text-[12.5px]">
           <tbody>
             {inv.credits.map((c) => (
@@ -642,7 +668,7 @@ function CreditNotes({ inv }: { inv: ClientInvoiceState }) {
                 <td className={cx(cell, 'mono w-[170px]')}>{c.number}</td>
                 <td className={cell}>{c.reason}</td>
                 <td className={cx(cell, 'tnum w-[200px] text-right')}>
-                  {inr(c.amountInr)} <span className="text-faint">+ {heads(gstSplit(c), 0)} {inr(c.gstInr)}</span>
+                  {inr(c.amountInr)} <span className="text-faint">+ {docHeads(c, 0)} {inr(c.gstInr)}</span>
                 </td>
                 <td className={cx(cell, 'w-[220px]', c.status === 'approved' ? 'text-ok' : c.status === 'void' ? 'text-muted line-through' : 'text-amber')}>
                   {c.status === 'draft' ? 'Draft: needs approval' : c.status === 'approved' ? `Approved by ${k.nameOf(c.decidedBy ?? '')}` : 'Void'}
@@ -665,6 +691,7 @@ function CreditNotes({ inv }: { inv: ClientInvoiceState }) {
             ))}
           </tbody>
         </table>
+        </div>
       )}
       {inv.status === 'approved' && (
         <form

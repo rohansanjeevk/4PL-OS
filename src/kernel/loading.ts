@@ -2,9 +2,11 @@
 //
 // An order line carries a weight and a volume, not the size of its packages. Each SKU here is given a
 // package (a carton, a pallet, a drum pallet, a rack) with its outside size and how many may be stacked.
-// The sizes for the demo SKUs are sample figures; a SKU with no package on file is taken as a standard
-// pallet, and the plan says which lines rest on that assumption. A line becomes as many packages as its
-// volume needs, each carrying an equal share of the line's weight.
+// The sizes come from the product master (#462, product.ts) when the caller passes it; the sizes for the demo
+// SKUs are sample figures, used only in the sandbox once a master is passed. A SKU with no package on file takes
+// the guess for its type of goods, else a standard pallet, and the plan lists which items rest on which
+// assumption. A line becomes as many packages as its units need (where the master gives units per package) or
+// its volume needs, each carrying an equal share of the line's weight.
 //
 // Packing is a floor plan, not a full 3D search: packages of one kind are stacked into columns (no more
 // layers than the package allows or the unit's height takes, and never one kind on another), columns
@@ -24,6 +26,7 @@
 import type { Equipment, Order, OrderLine } from './orders';
 import type { Candidate } from './consolidate';
 import { buildEquipment } from './orders';
+import type { ProductMaster } from './product';
 
 // ---------- packages ----------
 export interface Pack {
@@ -33,7 +36,7 @@ export interface Pack {
   h: number;
   maxStack: number; // layers, counting the bottom one
 }
-/** Sample packages for the demo SKUs. A live workspace would load these from the client's item master. */
+/** Sample packages for the demo SKUs: used with no master passed, and in the sandbox. Live uses the product master (#462). */
 export const PACKAGING: Record<string, Pack> = {
   'KES-RF-340': { kind: 'carton', l: 0.7, w: 0.72, h: 1.85, maxStack: 1 },
   'KES-WM-7': { kind: 'carton', l: 0.62, w: 0.62, h: 0.9, maxStack: 3 },
@@ -48,10 +51,69 @@ export const PACKAGING: Record<string, Pack> = {
   'VEL-BRK-01': { kind: 'crate', l: 1.2, w: 1.0, h: 0.8, maxStack: 3 },
   'VEL-ALT-12': { kind: 'pallet', l: 1.2, w: 1.0, h: 0.9, maxStack: 3 },
   'VEL-CLU-06': { kind: 'pallet', l: 1.2, w: 1.0, h: 0.7, maxStack: 3 },
+  // the practice shipper's plants (#494, practiceshipper.ts)
+  'HAL-CP-15': { kind: 'crate', l: 1.1, w: 0.6, h: 0.7, maxStack: 2 },
+  'HAL-CP-30': { kind: 'crate', l: 1.4, w: 0.8, h: 0.9, maxStack: 2 },
+  'HAL-SP-KIT': { kind: 'carton', l: 0.6, w: 0.4, h: 0.4, maxStack: 6 },
+  'HAL-MT-11': { kind: 'crate', l: 0.9, w: 0.6, h: 0.6, maxStack: 2 },
+  'HAL-MT-22': { kind: 'crate', l: 1.1, w: 0.7, h: 0.7, maxStack: 2 },
+  'HAL-VFD-22': { kind: 'carton', l: 0.7, w: 0.5, h: 0.9, maxStack: 3 },
+  'HAL-SUB-5': { kind: 'carton', l: 1.3, w: 0.25, h: 0.25, maxStack: 8 },
+  'HAL-SUB-7': { kind: 'carton', l: 1.5, w: 0.3, h: 0.3, maxStack: 8 },
+  'HAL-PNL-01': { kind: 'carton', l: 0.6, w: 0.3, h: 0.8, maxStack: 4 },
 };
 /** Taken for a SKU with no package on file: a standard pallet, double-stacked. */
 export const DEFAULT_PACK: Pack = { kind: 'pallet', l: 1.2, w: 0.8, h: 1.2, maxStack: 2 };
-export const packOf = (sku: string): { pack: Pack; assumed: boolean } => (PACKAGING[sku] ? { pack: PACKAGING[sku], assumed: false } : { pack: DEFAULT_PACK, assumed: true });
+/** Where a package size came from: the product master, the sandbox's sample sizes, the guess for the item's type of
+ *  goods, or the standard pallet. The last two are assumptions. */
+export type PackBasis = 'master' | 'sample' | 'category' | 'default';
+export interface PackFound {
+  pack: Pack;
+  assumed: boolean;
+  basis: PackBasis;
+  category?: string; // the type of goods' name, when its guess was used
+  handling?: { thisSideUp?: boolean; fragile?: boolean; noStack?: boolean };
+  unitsPer?: number;
+}
+/** The package for a SKU. With no master (tests, old callers): the sample sizes, else the standard pallet. With the
+ *  projected master: the item's own size; then, where the master allows samples (the sandbox), the sample sizes; then
+ *  the guess for the item's type of goods; then the standard pallet. Pure: the master is passed in. */
+export function packOf(sku: string, master?: ProductMaster): PackFound {
+  if (!master) return PACKAGING[sku] ? { pack: PACKAGING[sku], assumed: false, basis: 'sample' } : { pack: DEFAULT_PACK, assumed: true, basis: 'default' };
+  const p = master.items.get(sku);
+  if (p && p.l != null && p.w != null && p.h != null) {
+    const handling = { ...(p.thisSideUp != null ? { thisSideUp: p.thisSideUp } : {}), ...(p.fragile != null ? { fragile: p.fragile } : {}), ...(p.maxStack === 1 ? { noStack: true } : {}) };
+    return { pack: { kind: p.pack ?? 'carton', l: p.l, w: p.w, h: p.h, maxStack: p.maxStack ?? 1 }, assumed: false, basis: 'master', handling, ...(p.unitsPer ? { unitsPer: p.unitsPer } : {}) };
+  }
+  if (master.samples && PACKAGING[sku]) return { pack: PACKAGING[sku], assumed: false, basis: 'sample' };
+  const c = p?.category ? master.categories.get(p.category) : undefined;
+  if (c) return { pack: c.pack, assumed: true, basis: 'category', category: c.label, handling: { ...(c.thisSideUp != null ? { thisSideUp: c.thisSideUp } : {}), ...(c.fragile != null ? { fragile: c.fragile } : {}) } };
+  return { pack: DEFAULT_PACK, assumed: true, basis: 'default' };
+}
+/** An item a plan packs on an assumption, and which one. */
+export interface AssumedItem {
+  sku: string;
+  basis: 'category' | 'default';
+  category?: string;
+  pack: Pack;
+}
+const dims = (p: Pack) => `${p.l} × ${p.w} × ${p.h} m`;
+/** The items resting on a guess, one entry per SKU. */
+export function assumedItems(groups: PieceGroup[]): AssumedItem[] {
+  const out = new Map<string, AssumedItem>();
+  for (const g of groups) if (g.assumed && !out.has(g.sku)) out.set(g.sku, { sku: g.sku, basis: g.basis === 'category' ? 'category' : 'default', ...(g.category ? { category: g.category } : {}), pack: g.pack });
+  return [...out.values()];
+}
+/** The plan's warnings for items packed on a guess: one per type of goods, and one for the standard pallet. */
+export function assumedChecks(items: AssumedItem[]): Check[] {
+  const out: Check[] = [];
+  const byCat = new Map<string, AssumedItem[]>();
+  for (const a of items) if (a.basis === 'category') byCat.set(a.category ?? '', [...(byCat.get(a.category ?? '') ?? []), a]);
+  for (const [cat, xs] of byCat) out.push({ level: 'warn', text: `No package size on file for ${xs.map((x) => x.sku).join(', ')}: packed as the guess for ${cat || 'its type of goods'}, a ${xs[0].pack.kind} of ${dims(xs[0].pack)}, ${xs[0].pack.maxStack} high (an assumption)` });
+  const def = items.filter((a) => a.basis === 'default');
+  if (def.length) out.push({ level: 'warn', text: `No package size on file for ${def.map((x) => x.sku).join(', ')}: taken as a 1.2 × 0.8 × 1.2 m pallet, two high` });
+  return out;
+}
 const packVol = (p: Pack) => p.l * p.w * p.h;
 
 // ---------- units ----------
@@ -95,17 +157,21 @@ export interface PieceGroup {
   description: string;
   pack: Pack;
   assumed: boolean;
+  basis: PackBasis;
+  category?: string;
+  handling?: PackFound['handling']; // from the product master or the type of goods; pack3d's sample rules otherwise
   n: number; // packages
   kgEach: number;
 }
 type LoadOrder = Pick<Order, 'id' | 'ref' | 'lines'>;
 /** The packages a line becomes: as many as its volume needs, sharing its weight equally. */
-export function piecesOfLine(orderId: string, ref: string, line: OrderLine): PieceGroup {
-  const { pack, assumed } = packOf(line.sku);
-  const n = Math.max(1, Math.ceil(line.volumeCbm / packVol(pack) - 1e-9));
-  return { orderId, ref, sku: line.sku, description: line.description, pack, assumed, n, kgEach: line.weightKg / n };
+export function piecesOfLine(orderId: string, ref: string, line: OrderLine, master?: ProductMaster): PieceGroup {
+  const f = packOf(line.sku, master);
+  const byUnits = f.unitsPer && line.qty > 0 ? Math.ceil(line.qty / f.unitsPer - 1e-9) : 0;
+  const n = Math.max(1, byUnits || Math.ceil(line.volumeCbm / packVol(f.pack) - 1e-9));
+  return { orderId, ref, sku: line.sku, description: line.description, pack: f.pack, assumed: f.assumed, basis: f.basis, ...(f.category ? { category: f.category } : {}), ...(f.handling ? { handling: f.handling } : {}), n, kgEach: line.weightKg / n };
 }
-export const piecesOf = (orders: LoadOrder[]): PieceGroup[] => orders.flatMap((o) => o.lines.map((l) => piecesOfLine(o.id, o.ref, l)));
+export const piecesOf = (orders: LoadOrder[], master?: ProductMaster): PieceGroup[] => orders.flatMap((o) => o.lines.map((l) => piecesOfLine(o.id, o.ref, l, master)));
 
 // ---------- plans ----------
 export interface Stack {
@@ -151,7 +217,9 @@ export interface PackingPlan {
   units: UnitPlan[];
   unplaced: { group: PieceGroup; n: number; why: string }[];
   pieces: number;
-  assumedSkus: string[]; // SKUs packed as a standard pallet because no package is on file
+  assumedSkus: string[]; // SKUs packed on a guess (their type of goods or the standard pallet) because no package is on file
+  assumed: AssumedItem[]; // the same SKUs, each with the guess it rests on
+  packs: Record<string, Pack>; // the package each SKU was packed as
   arrangement: 'heaviest first' | 'order by order' | 'heaviest in the middle' | '';
   checks: Check[];
 }
@@ -350,16 +418,18 @@ const penalty = (u: UnitPlan) => {
 };
 
 /** The packing plan for some orders in an equipment type. Air has none: it flies loose or on the airline's pallets. */
-export function planPacking(orders: LoadOrder[], eq: Equipment, maxUnits = 40): PackingPlan {
-  const groups = piecesOf(orders);
+export function planPacking(orders: LoadOrder[], eq: Equipment, maxUnits = 40, master?: ProductMaster): PackingPlan {
+  const groups = piecesOf(orders, master);
   const pieces = groups.reduce((a, g) => a + g.n, 0);
-  const assumedSkus = [...new Set(groups.filter((g) => g.assumed).map((g) => g.sku))];
+  const assumed = assumedItems(groups);
+  const assumedSkus = assumed.map((a) => a.sku);
+  const packs = Object.fromEntries(groups.map((g) => [g.sku, g.pack]));
   const s = unitSpec(eq);
   const planned = eq.mode === 'air' ? 0 : eq.count;
   if (!s) {
     const lcl = eq.mode === 'ocean' && eq.type === 'LCL';
     const why = eq.mode === 'air' ? 'Air cargo flies loose or on the airline’s pallets, so there is no container or truck to pack.' : lcl ? 'LCL goes in a container the consolidator packs with other shippers’ goods, so there is no box to plan.' : `No inside dimensions on file for ${eq.type}.`;
-    return { mode: eq.mode, type: eq.type, planned: lcl ? 0 : planned, units: [], unplaced: [], pieces, assumedSkus, arrangement: '', checks: [{ level: eq.mode === 'air' || lcl ? 'ok' : 'warn', text: why }] };
+    return { mode: eq.mode, type: eq.type, planned: lcl ? 0 : planned, units: [], unplaced: [], pieces, assumedSkus, assumed, packs, arrangement: '', checks: [{ level: eq.mode === 'air' || lcl ? 'ok' : 'warn', text: why }] };
   }
   let best: PackingPlan | null = null;
   let bestScore: number[] = [];
@@ -382,7 +452,7 @@ export function planPacking(orders: LoadOrder[], eq: Equipment, maxUnits = 40): 
       }
       return startAt > 0.05 ? measure(i + 1, ordered, s, startAt) : probe;
     });
-    const plan: PackingPlan = { mode: eq.mode, type: s.type, planned, units: plans, unplaced, pieces, assumedSkus, arrangement: how, checks: [] };
+    const plan: PackingPlan = { mode: eq.mode, type: s.type, planned, units: plans, unplaced, pieces, assumedSkus, assumed, packs, arrangement: how, checks: [] };
     const score = [unplaced.reduce((a, u) => a + u.n, 0), plans.length, plans.reduce((a, u) => a + penalty(u), 0), plans.reduce((a, u) => a + Math.abs(u.cogX - u.spec.l / 2), 0)];
     const better = !best || lexLess(score, bestScore);
     if (better) {
@@ -398,7 +468,7 @@ export function planPacking(orders: LoadOrder[], eq: Equipment, maxUnits = 40): 
   else plan.checks.push({ level: 'ok', text: `Packs into the ${n} × ${s.type} planned` });
   const worst = plan.units.flatMap((u) => u.checks).filter((c) => c.level !== 'ok');
   if (worst.length) plan.checks.push(...worst.map((c) => ({ ...c })));
-  if (assumedSkus.length) plan.checks.push({ level: 'warn', text: `No package size on file for ${assumedSkus.join(', ')}: taken as a 1.2 × 0.8 × 1.2 m pallet, two high` });
+  plan.checks.push(...assumedChecks(assumed));
   return plan;
 }
 
@@ -435,10 +505,10 @@ export interface FitCheck {
   perCbmTogether: number;
 }
 /** What fits if a consolidation group travels together, and the cost of a package and a cbm before and after. */
-export function combineFit(c: Candidate): FitCheck {
+export function combineFit(c: Candidate, master?: ProductMaster): FitCheck {
   const orders = c.members.map((m) => m.order);
-  const together = planPacking(orders, c.together);
-  const separately = orders.map((o, i) => planPacking([o], c.separately[i] ?? buildEquipment(c.laneId, o.weightKg, o.volumeCbm)));
+  const together = planPacking(orders, c.together, 40, master);
+  const separately = orders.map((o, i) => planPacking([o], c.separately[i] ?? buildEquipment(c.laneId, o.weightKg, o.volumeCbm), 40, master));
   const pieces = together.pieces;
   const cbm = c.volumeCbm;
   const units = (p: PackingPlan) => (p.mode === 'air' || p.type === 'LCL' ? 0 : Math.max(p.units.length, p.planned));

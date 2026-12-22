@@ -29,6 +29,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `panel.ts`, `sources.ts` | The wider network's journeys, and the seams every input arrives through |
 | `radar.ts` | Disruption detection from arrival windows and carrier behaviour; backtest against the world model |
 | `geo.ts` | Sea-lane waypoints, air arcs, positions along a route |
+| `searoutes.ts` | Sea distances between ports (#446): the route table (`src/assets/seakm.ts`, paths in `seapaths.ts`, made by `scripts/gen-searoutes.mjs`), the Cape route when Suez is avoided, and the fallback, each leg saying its source. Carbon and the globe read sea distance only from here |
 | `twin.ts` | Step-time distributions learned from reported milestones; Monte Carlo futures; calibration |
 | `mitigate.ts`, `ops.ts` | Priced mitigation levers; the five-agent ops room, limits and plans |
 | `carbon.ts` | Tonne-km × intensity emissions per leg |
@@ -43,6 +44,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `ask.ts` | Ask the OS: reading a question into filters, retrieval over projections with reasons, fact lines for the model, checking its citations |
 | `views.ts` | Saved views: per-person named filters as events |
 | `playbooks.ts` | Checklists per exception rule; ticks as events |
+| `knowhow.ts` | Learning from experienced users (#547): handled cases mined from the log (exceptions, disputes, claims) with actions, time and outcome; experienced colleagues with ranges; drafts from their commonest good sequences; review events and the opt-out; practice handling for the sandbox |
 | `monthend.ts` | Month-end forecast: measured so far plus twin draws for open shipments, kept forecasts and their scoring |
 | `slabudget.ts` | SLA budget: per-client on-time targets, late deliveries the month can still absorb, shipments ranked by chance of being late |
 | `quality.ts` | Prediction quality: carrier estimate errors and the OS's replayed predictions, grouped and judged the same way |
@@ -54,15 +56,22 @@ inputs (seams) ──> events ──> projections ──> apps
 | `rfq.ts` | Lane tenders: tenders and bids, carrier lateness on the lane or mode, ranking on price plus expected lateness, the suggested split, award checks, rate cards from an award |
 | `review.ts` | Review after each incident: a decided plan's expected late deliveries against actual, verdict per move, recorded once when final; plan accuracy across reviews |
 | `roles.ts` | Role permissions per action: which event types need admin, the check `put` applies, the admin's preview of a lower role |
+| `aipolicy.ts` | AI off for a client or every client (#487): `CLIENT_AI_SET` (admin), the projection (switching back on needs an admin on record), and the markers of a client's data that the guard in `ai.ts` holds back |
+| `securitypack.ts` | The security pack (#487): every event type by family (`EVENT_FAMILY`, a Record over the event union, so a new type must be mapped), store collections, tables, buckets, sub-processors, the control mapping to SOC 2 and ISO 27001 and the certification plan; `packMarkdown()` is `docs/security/pack.md` and the screen's download; `certificationClaims` finds a claim of a certification or test |
 | `snapshot.ts` | Projection snapshots: delivered shipments reused until an event about them arrives; the kernel's projector |
 | `netdesign.ts` | Network design: candidate gateways and DCs, flows and their routes from the log (transit from delivered legs, cost from the sample rate catalogue, CO2e from carbon.ts), the cheapest assignment within service and carbon limits, a local search over open facilities, and a brute-force check for small cases; writes nothing |
 | `netchange.ts` | What-if network changes: an option's figures from its delivered legs, and a share of volume moved between two options |
+| `roadtime.ts` | Road transit time for trucks (#459): driving from km by class of road (`roadMatrixByClass` in `roads.ts`) at admin-set speeds (`ROAD_TIMING_SET`, defaults stated as assumptions), rest stops, an optional night rest, and waits for city no-entry windows by weekday and truck size (`NO_ENTRY_SET`, sample windows sandbox only); `legTime` gives the parts, used by `planTrips` when `settings.timing` is set |
+| `replan.ts` | Continuous re-planning (#696): approved trips still being planned grouped by site, client and day with a fingerprint of the facts they are made from (`planGroups`), the check in a background worker (`replanTrips`: `evalTrips` for the plan as approved beside `planTrips`), thresholds (`REPLAN_THRESHOLDS_SET`, admin) and `judge`, proposals raised once per fingerprint (`REPLAN_RAISED`), approved or turned down by a person, and the steps that record an approval through the existing commands (`approvalSteps`) |
 | `landed.ts` | Landed cost and duties: declared value, contract freight split at the border, insurance assumption, Indian duty formula, the duty-table seam with sample rates |
+| `tariff.ts` | The Indian customs tariff at eight digits (#460): `TARIFF_IMPORTED` schedules from the team's spreadsheet with their date and source, `lookupTariff` at 8, 6, 4 digits and the chapter with the level said, exemption notifications (`TARIFF_EXEMPTION_SET`) applied only when a shipment claims them (`DUTY_EXEMPTION_CLAIMED`), `tariffTable` behind `sources.tariff`; a sample schedule in the sandbox only |
 | `quote.ts` | Quotes: a lane priced from its cheapest rate card and a target margin, the lateness estimate apart, the client's copy, the pipeline, rates from a won quote, win rate |
 | `portalquote.ts` | Self-service quotes: a client's request, the draft and offer from it, the client-safe allowlist (same as the migration's), the client's quotes, the order an acceptance creates |
 | `allocation.ts` | Weekly lane volumes, the forecast and its backtest, carrier allocations and minimums, penalties incurred, the suggested split of unbooked volume |
 | `costserve.ts` | Cost to serve: measured contribution per delivered shipment, roll-ups with the middle half of margins, handling and penalty estimates apart, the price rise to a target |
 | `payables.ts` | Paying carriers and cash: payables on terms, payment runs checked in code, receivables net of credits and receipts, ageing, cash by week |
+| `recovery.ts` | Recovery ledger and gainshare (#566): cases asked back from carriers (from audit lines, claims or by hand) through raised, acknowledged, agreed, realised, rejected or written off; an open list of types; ageing, chase dates and chase drafts; prevention kept apart; gainshare terms per client (admin), the monthly statement with cap and minimum over the period, the client's copy and the share invoice lines for billing; practice cases for the sandbox |
+| `acctexport.ts` | Accounting export (#386): vouchers from approved client invoices, credit notes, carrier invoices and payment runs (GST through `gstSplit` and `inputTaxSplit`, TDS where a run fixed it), Tally Prime XML, a journal CSV and a bank upload CSV per run in an editable column layout; ledger names and bank details (`ACCT_SETTINGS_SET`, admin) and each download (`ACCT_EXPORTED`); every file says whether it is simulated |
 | `compliance.ts` | Trade compliance: denied-party screening and the hold, clearances, duty under trade agreements, Indian road papers; the denied-list seam with made-up names |
 | `clientcontract.ts` | Client contracts: terms per client, penalties from the clauses, the feeds into targets, the cost of lateness and payment terms, renewal reminders, the agreement reader, the quarterly review |
 | `inventory.ts` | Stock by site: positions from counts, receipts and dispatches, the rate of use and days of cover, inbound with its arrival range, transfer and replenishment suggestions, site capacity, sample stock for the sandbox |
@@ -74,14 +83,20 @@ inputs (seams) ──> events ──> projections ──> apps
 | `yard.ts` | Yard and gate twin: a peak day of trucks through the gate, yard spots, yard moves and doors from the dock setup, arrival spread and door times from gate records, 30 runs with ranges, what-ifs, the twin replayed on recorded days against the gate |
 | `changes.ts` | What changed this week: every testable measure over every slice, last 7 days against 28, Benjamini-Hochberg control, impact ranking, wider findings folded under the narrower one that explains them |
 | `dataquality.ts` | Data quality: steps never reported, late messages, times out of order, silent shipments and conflicting times per carrier, source and client, scored against their chances; the trust note |
+| `demand.ts`, `demandfc.ts` | Demand planning (#712, IBP part 1): sales history events, series by SKU, customer and site at week or month grain, the forecast methods and their choice by holdout with ranges (`demandfc.ts`, run in the worker as `demandForecast`), overrides, the consensus plan (`planFor`, `planLines`) and its final record, accuracy pairs, the site index the labour plan reads, practice history for the sandbox |
+| `soe.ts` | S&OE weekly bridge (#719): the week's share of the IBP plan per client, lane and site with gap thresholds, actuals from delivered shipments or recorded actuals that replace them, plan against actual and gaps by client/lane/site, suggested short-term actions, decisions log and reviews, the carry into the next IBP cycle, practice week, processes hub card |
+| `supplyplan.ts` | Supply planning (#713, IBP part 2): supply sources per SKU and site (`SUPPLY_SOURCE_SET`), the unconstrained and constrained plan by site, lane family and period from the consensus demand plan within supplier, dock and carrier capacity (`supplyPlan`), gaps with ranges from the demand range and costed options (estimates), chosen options (`SUPPLY_OPTION_CHOSEN`), supplier commitments and their replies (`SUPPLY_COMMITMENT_SET`), practice sources for the sandbox |
+| `stockpolicy.ts` | Inventory optimisation (#714, IBP part 3): inputs per SKU and site from the demand plan, sales history, supply sources, transit spread and positions (recorded inputs stand in), ABC/XYZ classes and admin service levels, safety stock z·√(L·σd² + d²·σL²), reorder point and order-up-to target, central-versus-regional two-tier comparison at the same service level, policy proposals and adoption feeding `supplyPlan`'s `targetStock`, practice inputs, processes hub card |
 | `mforecast.ts` | Forecasts for every measure: weekly values from the catalogue, the level of the last 6 weeks, ranges from the method's past errors at each horizon, coverage |
 | `kernel/mtargets.ts` | Targets on any measure and their standing from `mforecast.forecast` |
 | `kernel/spend.ts` | Freight spend from approved carrier invoices, leakage, and the typed-in market benchmark |
 | `kernel/ownindex.ts` | The own market index (#405): prices from tender bids, accepted load tenders and approved invoices' base freight, per lane, unit and ISO week, as medians with ranges; thin weeks marked; offered to `benchmark()` as "Own index (team prices)" |
+| `kernel/datasharing.ts` | The data-sharing agreement (#545): four uses with plain terms and a version, `DATA_SHARING_SET` (admin), consent history and spells, withdrawal from the moment it is recorded; the anonymiser (`previewRows`: lane by region, ISO week, rounded prices and medians, groups too small to hide a client dropped) and `handOff` (live workspace and consented uses only) for `sources.sharing` |
 | `kernel/peers.ts` | Percentiles among like-for-like peers, with ranges |
 | `kernel/kpitree.ts` | The KPI tree: top measures broken down by mode, carrier, lane, stage and charge |
 | `kernel/sqlmini.ts`, `kernel/sqltables.ts` | The workbench: a read-only SQL engine and the tables it reads, by role |
 | `kernel/laneheat.ts` | Lane heatmaps: a catalogue measure per lane and its colour step |
+| `kernel/spatial.ts` | Spatial building blocks (#445): distance from a point to a lane (`nearLane`), lane corridors (Turf buffers), H3 cells for lanes and areas, `indexLanes` / `lanesInArea` / `lanesNear`, the hexagon heatmap. Loads H3 and Turf, so import it on demand only |
 | `kernel/digest.ts` | Weekly digests per role, by rules, with an optional Claude wording checked against the figures |
 | `kernel/frontier.ts` | The trade-off frontier: the best plan at each budget, run through the twin, and revised plans |
 | `kernel/conformal.ts` | Arrival ranges with a stated coverage: split and adaptive conformal prediction on the OS's own errors |
@@ -98,6 +113,8 @@ inputs (seams) ──> events ──> projections ──> apps
 | `docread.ts`, `docscan.ts` | Documents read in the browser (#314): PDF.js text and Tesseract OCR from files in the page's own folder (`vendor/`, copied by `scripts/vendor.mjs`), rules into fields with a confidence each, Claude as checker only; confirmed fields go to the intake inbox and freight audit |
 | `sheets.ts` | Spreadsheets in and out (#317): column mapping guessed from headers, every row checked before orders, rate cards or carrier scorecards (`CARRIER_SCORECARD_IMPORTED`) are written; workbooks from a `SheetSpec` that say whether the data is simulated, with a client's never carrying money columns (`exportColumns`); SheetJS is loaded only through `ui/xlsx.tsx` |
 | `netmap.ts` | The flat lanes map (#316): sites and lanes as GeoJSON for the MapLibre map under Network → Lanes map, sea lanes along the globe's routes; no reference, vessel or time drawn |
+| `basemapdata.ts` | The maps' detailed basemaps (#705): Natural Earth 1:50m and 1:10m files (`scaleAt`/`scaleRanges` decide which draws at which zoom) and Natural Earth populated places, fetched from the app's folder on demand |
+| `maplabels.ts` | Map labels that never overlap, denser by zoom (`layoutLabels`), the road regions in view and the road layer's GeoJSON (#705); the shared MapLibre side is `ui/mapkit.ts` |
 | `meaning.ts`, `meaningload.ts` | Search by meaning (#315): the BERT tokenizer, mean pooling, the texts indexed and the keyword fallback; the loader for ONNX Runtime Web and all-MiniLM-L6-v2 from `vendor/`, only when asked for |
 | `learneta.ts` | A learned arrival-time model (#315): ridge regression on `features.ts` correcting the built-in prediction, judged 3 days and 1 day ahead on a final set looked at once (`LEARNED_ETA_CHECKED`); an admin may adopt it (`LEARNED_ETA_ADOPTED`) only when `change()` calls it a real improvement |
 | `briefing.ts` | The daily briefing (#185): what changed, what waits on a decision today and what the OS did alone, by role, each item naming the screen it came from |
@@ -116,12 +133,15 @@ inputs (seams) ──> events ──> projections ──> apps
 | `contract.ts` | Carrier contracts read into terms beside their passages (Claude, checked against the text, or rules), unclear clauses listed, rate cards drafted for approval |
 | `consolidate.ts` | Open orders on the same client, lane and week that are cheaper as one load: saving, CO2e and the cost of waiting |
 | `loading.ts` | How goods sit in a container or truck: packages per SKU (sample sizes), a floor plan of stacked columns, fill by volume, weight and floor, axle loads or container balance, and whether a consolidation group fits the units it was priced on |
+| `parcel.ts` | Parcel carriers (#698): services from a flat rate sheet (zones by pincode prefix, slabs, divisor, fuel and COD, promised days) published by an admin (`PARCEL_SERVICE_PUBLISHED`), chargeable weight, `rateShop`, bookings with the reason and no tracking number, tracking numbers and deliveries entered by a person, labels and daily manifests, parcel invoices audited against the booked version into recovery findings; sample sheet and practice data for the sandbox only |
+| `product.ts` | The product master (#462): items with their real package as events (`PRODUCT_SET`, `PRODUCTS_IMPORTED`), types of goods with an assumed density and package (`PRODUCT_CATEGORY_SET`, admin), `projectProducts`, the sheet reader with its checks, `densityOf` for network design; `packOf` in `loading.ts` falls back from the item to the sandbox's sample sizes, the type of goods and the standard pallet |
 | `pack3d.ts` | 3D loading: each package placed as a box with its handling rules (sample: this side up, fragile, no stacking, and the weight its stacking limit allows on top), at least 75% of its base supported, delivery stops loaded last-first so nothing for a later stop blocks an earlier one; centre of gravity and axles measured with `measureStacks` from `loading.ts`; `verify3d` checks every rule on its own, and `choosePlan` keeps the 3D plan only when it places everything in no more units than the column plan, which stays the baseline |
 | `boxchoice.ts` | Container choice for sea orders: 20 ft, 40 ft, high cube and LCL priced from the contract rate cards on the sea leg (LCL by the revenue tonne), box counts from the packing plan, the cost of the space left over, and the cheapest that fits; a person sets the load's container with `LOAD_EQUIPMENT_SET` before tendering |
 | `securing.ts` | Load securing against the CTU Code for each unit of a packing plan: the Code's acceleration rows (road, rail, sea areas A to C), the worst leg of the route per direction, friction, wall resistance, gaps, door-end battens, dunnage bags, top-over straps, lashing points and tipping, each line with the section it comes from; the loader's ticks are `SECURING_TICKED` events |
 | `workload.ts` | Team workload for team leads: open and expected exceptions per person and shift (IST), time to acknowledge and resolve with ranges, people needed against the volume forecast, and a suggested rebalance that assigns only when pressed; practice names stand in for the simulator in the sandbox |
 | `stress.ts` | Named shocks run through the twin against the book in flight: late deliveries, cost, extra freight and CO2e against the baseline, resilience by client and lane |
 | `stock.ts` | Order lines against need-by dates: stock at risk by client and site (on the ETA or the twin), and order-line OTIF |
+| `processes.ts`, `processstatus.ts` | The Processes hub (#728): every end-to-end process as data (what it is, framework and why, stages with their screens, the Academy track as lesson ids, live or coming with its issue); certificates (`PROCESS_CERTIFIED`, `projectCertificates`); live counts per stage, where a process stands and its health from existing projections (`processstatus.ts`, kept apart so the Academy does not load them) |
 | `process.ts` | The paths shipments actually took, from the event log: traces, a directly-follows graph, variants, each leg against its plan, and where to draw it |
 | `value.ts` | What the OS delivered in a period: measured and estimated figures, kept apart, each with its evidence |
 | `dnd.ts` | Demurrage and detention clocks per ocean container leg, their cost and forecast, and the free-time exception |
@@ -136,6 +156,8 @@ inputs (seams) ──> events ──> projections ──> apps
 | `work.ts` | Workspaces (live and sandbox), team master data, shipments registered by hand, My work and shift handover |
 | `weather.ts`, `weathersheet.ts` | Weather warnings (#418): `WEATHER_WARNING_SET`, `projectWeather`, `warningErrors`, the match to lanes (`lanesHit`) and to shipments in flight (`dueThrough`, `weatherView`), the delay assumed by kind and level, and `weatherDef`, a warning as a twin stress scenario on its own dates; the sheet reader. A feed plugs in at `sources.weather` (off) |
 | `notes.ts` | Notes with @mentions on shipments, exceptions and claims (#379): `NOTE_ADDED`, `NOTE_EDITED`, `NOTE_OPENED` on their own `_note:` aggregate, `projectNotes`, `notesFor`, `mentionsFor`; internal, never in the client-safe copy |
+| `academy.ts`, `glossary.ts`, `lessons/` | The Academy (#542): tracks of lessons, practice cases set up in the sandbox (`SITUATIONS`), step checks, `LESSON_*` progress events and `projectLessons`; the glossary of terms lessons link to; the tracks themselves (see "Academy lessons" below) |
+| `paths.ts` | Paths, views by job (#729): the one list of paths (apps in the rail, tabs in front, what the home counts, Academy tracks, process links), the shipper edition's paths, `PATHS_CHOSEN` and `PATH_DEFAULT_SET` and the order that decides a person's paths (`resolvePaths`), `splitTabs` for the "More" menu; the frame side is `ui/paths.tsx` and the home `ui/PathHome.tsx` |
 | `features.ts`, `evolve.ts`, `evolution.tsx`, `sandbox.ts` | Self-evolution: features, the frozen scoring harness, the improvement loop, the worker sandbox |
 
 ## Apps (`src/ui`)
@@ -143,12 +165,45 @@ inputs (seams) ──> events ──> projections ──> apps
 `Shell.tsx` is the frame and router (hash routes, one-key shortcuts). One file per app: `Overview` (tower),
 `Globe` (+ `globe/scene.ts`, three.js), `Radar`, `Twin`, `Ops`, `Shipments`, `Detail`, `Exceptions`,
 `MyWork`, `NewShipment`, `Setup` (first run of Live, master data), `Intake`, `Network`, `SimData`, `Orders`, `Audit`, `Analytics` (with `Explore` and `Explain`), `Evolution`. `Demo.tsx` and `demoBus.ts`
-drive the guided demo by sending commands to the apps. Shared pieces are in `bits.tsx` and `format.ts`.
+drive the guided demo by sending commands to the apps; `Academy.tsx` and `LessonBar.tsx` are the Academy. Shared pieces are in `bits.tsx` and `format.ts`.
 
 Apps other than Overview and Shipments load on demand (#309): `screens.tsx` wraps each in `lazy()`, so the
 artifact build gives each its own file, fetched the first time the screen is opened. A new top-level app goes
 there. The artifact is the folder `artifact/`; every reference in it is relative because Claude serves it
 under a sub-path.
+
+## Academy lessons
+
+The Academy (`ui/Academy.tsx`, route `#academy`) lists tracks; an open lesson runs in the lesson bar
+(`ui/LessonBar.tsx`) above whatever screen the learner is on. The engine is `kernel/academy.ts`; the content is
+`kernel/lessons/`.
+
+- A **track** (`Track`) has an id, a title, a blurb, a badge name, its lessons and optionally the tour that
+  introduces the same ground. Add it to `TRACKS` in `kernel/lessons/index.ts`.
+- A **lesson** has `why` (the narrated intro: why it matters, in plain words), `minutes`, `steps`, `wrap` (said at
+  the end) and optionally `situation`, the name of a practice case in `SITUATIONS`.
+- A **practice case** is a `SituationBuilder`: `(learner, lessonId, attempt, now) → { events, facts }`. It must be
+  deterministic, build its events from the simulator's own pieces (`makePlan`, sample lines) with `source: 'sim'`,
+  date them before `now`, and give its shipment an id and an `LSN-` reference from the learner and attempt, so
+  every learner gets the same case under their own reference and "Start again" makes a fresh one. The facts
+  (shipment id, reference, right answers) are stored on `LESSON_STARTED`. `planLessonStart` refuses outside the
+  sandbox; `k.startLesson` writes `LESSON_STARTED` and the case as one document.
+  A track's own cases can sit in their own file that adds them to `SITUATIONS` when it loads
+  (`lessons/opscases.ts`, with `practiceShip` for a shipment on any sample lane timed to one of its steps).
+- A **step** has `do` (one short sentence), `hint` (generous: where to click, what to look for), optionally `show`
+  (`route`, tabs to `click`, the `target` to ring as in the guide's tours, and `open: 'shipment' | 'exception'`),
+  `done` (said when it passes), and exactly one of `check` or `ask`. `check(ctx)` is a pure predicate over
+  `ctx.since` (events recorded since the lesson began, so the case's own events never count), `ctx.facts`,
+  `ctx.me` and `ctx.ui` (`route`, the open shipment); `didOnShipment(ctx, type)` covers the common case. `ask`
+  is a question about what is on screen with `choices(facts)` and `answer(facts)`. Text may be a function of the
+  facts and may link glossary terms as `[[ETA]]` or `[[shown words|ETA]]`.
+- Progress: the bar writes `LESSON_STEP_DONE` when the current step passes and `LESSON_COMPLETED` after the last,
+  with `k.record(…, 'lesson', key)`; ids are fixed by learner, lesson, attempt and step, so a repeat is harmless.
+- Practice cases may live beside their track: `kernel/lessons/businesscases.ts` (#543) adds its builders to `SITUATIONS` when imported. A case that needs a rate card writes the sandbox seed's own card and diesel events (`sampleSeed`), so the ids match and nothing is written twice.
+- "From your team" is built from the log, not listed in `TRACKS`: `withTeamTrack` (`kernel/lessons/fromteam.ts`) turns published know-how playbooks (#547) into lessons with one question each. Screens read tracks with `ui/useTracks.ts`.
+- **Tours** (#544): one short tour per app in `ui/apptours.ts` (static data: steps with `route`, `click`, `target` and a body that may link glossary terms; `lesson` names the lesson offered at the end). Every screen in `screens.tsx` belongs to a tour's `screens` or to `NOT_APPS` (`tests/logic/apptourstest.ts`). "Start here" (`ui/StartHere.tsx`) records the person's role as `TOUR_ROLE_SET`; `kernel/tourroles.ts` orders app tours, tours by area and tracks for it.
+- `lessonErrors(TRACKS)` (run by `tests/logic/academytest.ts`) refuses duplicate ids, a step with no check or
+  question, a missing hint, an unknown practice case and a glossary link to a term not in `glossary.ts`.
 
 ## Workspaces
 
@@ -170,6 +225,8 @@ feed are off, booked loads carry no generated references, and tenders are sent b
 | `store.ts` `Backend` | local storage, the artifact's shared database, or Supabase standalone (`providers/supabase.ts`) | a real event store (Postgres) with auth and row-level rules |
 | `sources.network` | simulated network panel | visibility provider, carrier and port feeds |
 | `sources.truth` | the simulator's world, used as an answer key | `null` |
+| `sources.market` (`market.ts`) | market rate figures and trend indices: the log's figures, typed in or imported from a sheet (`MARKET_INDEX_ENTERED`, `MARKET_FIGURES_IMPORTED`) | a licensed rate feed (#400), the team's own prices (#405), as more `MarketProvider`s |
+| `sources.sharing` (`datasharing.ts`) | off: nothing leaves the team; the preview shows what would | the pooled data store (#546), receiving consented, anonymised rows |
 | `sources.lanes` (`lanes.ts`) | the lanes the team defines (`REF_LANE_SET`), plus the simulator's sample lanes in the sandbox | the same events, or a lane export from a TMS or contract system |
 | shipment milestones | simulator tick, manual entry, intake | carrier APIs / EDI, mapped to the same milestone events |
 | `ai.ts` `sampleJson` | the artifact's Claude capability, or the Claude proxy standalone (`providers/claude-proxy.ts`, `server/ai`) | the same proxy, with the team's budget |
@@ -185,11 +242,15 @@ in step with `SOURCE_MAP` in `sources.ts`.
 
 Modules (ETA predictor, early-warning rule, file importer, analytics view) are written by the model, run in
 a blob Web Worker with network and storage blocked, and scored by a harness the model cannot change:
-time-ordered 60/40 split, a required margin over the live module, and 95% confidence. A winner must then pass
+time-ordered 60/40 split, a required margin over the live module, and 95% confidence. Snapshots are timed from the
+plan, never from the actual delivery, which would give the answer away; the test carries a version (`HARNESS`), and a
+score from an earlier version decides nothing. A winner must then pass
 on an untouched final set of the newest deliveries, recorded by event, never shown to the rewriter, and retired
 once it decides a promotion or after five failures. Winners are promoted
 as events; a supervisor rolls back a module that underperforms on live deliveries; every eighth attempt the
 strategy text itself is rewritten. Everything is an event, so the whole history can be replayed.
+`projectEvolve(events, workspace)` applies two limits on Live (#908): a version runs there only with a held-out pass and a
+final pass on Live's own deliveries (`provenReal`), and an automatic rollback judged on practice shipments is ignored there.
 Separately, the learned arrival-time model (`learneta.ts`) is trained on the page and judged the same way; an
 adopted model sets predicted delivery only while no self-written ETA module is active.
 

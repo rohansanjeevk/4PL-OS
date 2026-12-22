@@ -2,15 +2,20 @@
 // runs in a background worker (kernel/trips.ts); a person approves each trip, which becomes a load (LOAD_PLANNED,
 // the truck as its equipment, and TRIP_APPROVED with the stop order), and its 3D loading plan puts the last stop's
 // goods in first. Each trip prints as a trip sheet for the driver.
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, LOC } from '@/kernel/ref';
 import { lanesFor } from '@/kernel/lanes';
 import { runTask } from '@/kernel/workers';
 import { DEFAULT_TRIP_SETTINGS, type Trip, type TripPlan } from '@/kernel/trips';
 import type { OrderState } from '@/kernel/orders';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro, PageHead } from './bits';
 import { abs } from './format';
+import { DEFAULT_ROAD_TIMING, noEntryErrors, partsText, roadTimeSettings, sampleNoEntry, SIZE_LABEL, timingErrors, timingNote, type NoEntry, type RoadTiming, type TruckSize } from '@/kernel/roadtime';
+import { CLASS_NAMES } from '@/kernel/roads';
+
+// the trip's route on a map (#705): MapLibre and the basemap load only when it is opened
+const TripMap = lazy(() => import('./TripMap'));
 
 const IST = 5.5 * 36e5;
 const D = 864e5;
@@ -45,6 +50,7 @@ function TripCard({ t, n, plan, orders, clientId, onApproved }: { t: Trip; n: nu
   const [busy, setBusy] = useState('');
   const [done, setDone] = useState('');
   const [el, setEl] = useState<HTMLElement | null>(null);
+  const [showMap, setShowMap] = useState(false);
   const last = t.stops[t.stops.length - 1].destination;
   const lane = roadLane(plan.origin, last, clientId);
   const orderIds = t.stops.flatMap((s) => s.orderIds);
@@ -55,7 +61,7 @@ function TripCard({ t, n, plan, orders, clientId, onApproved }: { t: Trip; n: nu
       const loadId = await k.planLoad(orderIds, lane.id, { simulated: k.workspace === 'sandbox', autopilot: false });
       const equipment = { mode: 'road' as const, type: t.truck.type, count: 1, utilVol: t.fillCbm, utilWt: t.fillKg, label: `1 × ${t.truck.type}` };
       await k.record({ type: 'LOAD_EQUIPMENT_SET', loadId, equipment, was: 'trip plan' }, 'orders', `${loadId}:trip-eq`);
-      await k.record({ type: 'TRIP_APPROVED', loadId, origin: plan.origin, stops: t.stops.map((s) => ({ destination: s.destination, orderIds: s.orderIds })), truck: t.truck.type, km: t.km }, 'orders', `${loadId}:trip`);
+      await k.record({ type: 'TRIP_APPROVED', loadId, origin: plan.origin, stops: t.stops.map((s) => ({ destination: s.destination, orderIds: s.orderIds })), truck: t.truck.type, km: t.km, departAt: plan.settings.departAt, serviceMin: plan.settings.serviceMin }, 'orders', `${loadId}:trip`);
       setDone(loadId);
       onApproved(loadId);
     } catch (e) {
@@ -73,8 +79,12 @@ function TripCard({ t, n, plan, orders, clientId, onApproved }: { t: Trip; n: nu
           {Math.round(t.kg).toLocaleString('en-IN')} kg ({pctOf(t.fillKg)}) · {t.cbm} cbm ({pctOf(t.fillCbm)}) · {t.km.toLocaleString('en-IN')} km · {inr(t.costInr)}
         </span>
         <span className="text-muted">leaves {LOC[plan.origin]?.name ?? plan.origin} {abs(t.leaveAt)}</span>
+        {t.parts && <span className="text-muted">{partsText(t.parts)}</span>}
         {t.lateStops > 0 && <span className="text-red">{t.lateStops} late stop{t.lateStops === 1 ? '' : 's'}</span>}
         <span className="ml-auto flex gap-2 print:hidden">
+          <Btn kind="line" onClick={() => setShowMap((v) => !v)}>
+            {showMap ? 'Hide the map' : 'Show on a map'}
+          </Btn>
           <Btn kind="line" onClick={() => print(el)}>
             Print trip sheet
           </Btn>
@@ -96,6 +106,7 @@ function TripCard({ t, n, plan, orders, clientId, onApproved }: { t: Trip; n: nu
             <th className="text-right font-normal">Drive</th>
             <th className="pl-3 font-normal">Arrives</th>
             <th className="font-normal">Needed by</th>
+            {t.parts && <th className="font-normal print:hidden">How the time is made up (estimate)</th>}
             <th className="font-normal print:table-cell hidden">Signature</th>
           </tr>
         </thead>
@@ -111,11 +122,24 @@ function TripCard({ t, n, plan, orders, clientId, onApproved }: { t: Trip; n: nu
                 {s.late ? ' (late)' : ''}
               </td>
               <td>{abs(s.dueAt)}</td>
+              {s.parts && (
+                <td className="print:hidden" data-testid="stop-parts">
+                  {partsText(s.parts)}
+                  {s.parts.waitFor && <span className="text-amber"> (reaches the city {abs(s.parts.reachAt)}, may enter from {abs(s.parts.waitFor.until)})</span>}
+                </td>
+              )}
               <td className="hidden print:table-cell">______________</td>
             </tr>
           ))}
         </tbody>
       </table>
+      {showMap && (
+        <div className="px-3 pt-2 print:hidden">
+          <Suspense fallback={<div className="text-[12px] text-muted">Loading the map…</div>}>
+            <TripMap stops={[plan.origin, ...t.stops.map((s) => s.destination)]} leaveAt={t.leaveAt} arrive={t.stops.map((s) => s.arriveAt)} serviceMin={plan.settings.serviceMin} />
+          </Suspense>
+        </div>
+      )}
       <div className="px-3 py-1.5 text-[12px] text-muted print:hidden">
         Load last stop first: {[...t.stops].reverse().map((s) => LOC[s.destination]?.name ?? s.destination).join(', then ')}.{busy && <span className={busy.endsWith('…') ? '' : ' text-red'}> {busy}</span>}
       </div>
@@ -139,7 +163,7 @@ export function TripsView() {
   const [date, setDate] = useState('');
   const dayValue = date || dateValue(Number.isFinite(first) ? Math.max(first, now) : now);
   const [departs, setDeparts] = useState('06:00');
-  const [speed, setSpeed] = useState(String(DEFAULT_TRIP_SETTINGS.speedKmh));
+  const road = roadTimeSettings(k.events, k.workspace === 'live');
   const [service, setService] = useState(String(DEFAULT_TRIP_SETTINGS.serviceMin));
   const dayEnd = dayStart(dayValue) + D;
   const picked = roadOrders.filter((o) => o.origin === origin && o.clientId === clientId && o.readyAt < dayEnd);
@@ -160,7 +184,7 @@ export function TripsView() {
       const points = ids.filter((id) => LOC[id]).map((id) => ({ id, lat: LOC[id].lat, lon: LOC[id].lon }));
       const trip = picked.map((o) => ({ id: o.id, ref: o.ref, destination: o.destination, weightKg: o.weightKg, volumeCbm: o.volumeCbm, readyAt: o.readyAt, requiredAt: o.requiredAt }));
       setPlanClient(clientId);
-      setPlan(await runTask('planTrips', origin, trip, points, { departAt, speedKmh: Math.max(10, Number(speed) || DEFAULT_TRIP_SETTINGS.speedKmh), serviceMin: Math.max(0, Number(service) || 0) }));
+      setPlan(await runTask('planTrips', origin, trip, points, { departAt, speedKmh: DEFAULT_TRIP_SETTINGS.speedKmh, serviceMin: Math.max(0, Number(service) || 0), timing: road.timing, timingAssumed: road.assumed, noEntry: road.windows }));
     } catch (e) {
       setErr(String((e as Error)?.message ?? e));
     } finally {
@@ -168,14 +192,26 @@ export function TripsView() {
     }
   };
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="Trip planning">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-[14px] font-semibold">Trips</h2>
-        {k.workspace === 'sandbox' && <span className="text-[12px] text-amber">Practice data: these orders are simulated.</span>}
-      </div>
-      <p className="mt-1 max-w-[980px] text-muted">
-        Which of a client’s open road orders leaving one site on a day share a truck, in what stop order, and on which truck. Trips are priced at the sample truck rates per km to the last stop (the empty run home is not priced), at {speed} km/h with {service} minutes at each stop. A stop is late when the truck reaches it after its orders are needed. Nothing is booked until a person approves a trip, which makes it a load.
-      </p>
+    <div className="scroll-y h-full text-body" aria-label="Trip planning">
+      <PageHead
+        title="Plan truck trips"
+        sub={
+          <>
+            <Intro
+              className=""
+              more={
+                <>
+                  Trips are priced at the sample truck rates per km to the last stop (the empty run home is not priced), with {service} minutes at each stop. Arrival times come from the km on each class of road, rest stops, the night rest if set, and the waits for city no-entry hours (below). A stop is late when the truck reaches it after its orders are needed. Road km come from the road network shipped with the app (main roads from OpenStreetMap) where both ends are within 25 km of one; otherwise they are the straight line × 1.3, and the plan says which.
+                </>
+              }
+            >
+              Which of a client’s open road orders share a truck, in what stop order. Prices use sample rates and arrival times are estimates. Nothing is booked until a person approves a trip, which makes it a load.
+            </Intro>
+            {k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: these orders are simulated.</div>}
+          </>
+        }
+      />
+      <div className="px-5 pb-6 pt-1">
       {!sites.length ? (
         <p className="mt-3 text-muted">No open orders can go by road from their site. Orders on a lane with only road legs show here.</p>
       ) : (
@@ -209,10 +245,6 @@ export function TripsView() {
             <input type="time" className={cx(input, 'mt-0.5 block')} value={departs} onChange={(e) => setDeparts(e.target.value)} />
           </label>
           <label className="text-[12px] text-muted">
-            Speed, km/h
-            <input className={cx(input, 'tnum mt-0.5 block w-16')} inputMode="numeric" value={speed} onChange={(e) => setSpeed(e.target.value)} />
-          </label>
-          <label className="text-[12px] text-muted">
             Minutes a stop
             <input className={cx(input, 'tnum mt-0.5 block w-16')} inputMode="numeric" value={service} onChange={(e) => setService(e.target.value)} />
           </label>
@@ -222,6 +254,7 @@ export function TripsView() {
           <span className="self-center text-[12px] text-muted">Orders ready by the end of the day, times in India.</span>
         </div>
       )}
+      <RoadTimePanel />
       {err && <p className="mt-2 text-red">{err}</p>}
       {plan && (
         <div className="mt-3">
@@ -232,6 +265,14 @@ export function TripsView() {
             (one per order): {inr(plan.costInr)} against {inr(plan.baseline.costInr)}, {plan.km.toLocaleString('en-IN')} km against {plan.baseline.km.toLocaleString('en-IN')}, {plan.lateStops} late stop{plan.lateStops === 1 ? '' : 's'} against {plan.baseline.lateStops}.{' '}
             <span className="text-muted">{plan.method === 'exact' ? 'The best split of these orders into trips, found exactly.' : 'Found by joining trips where it saves money and then improving them; not proven the best.'}</span>
           </p>
+          <p className="text-[12px] text-muted" data-testid="trip-distances">
+            {plan.distances.note}.
+          </p>
+          {plan.timingNote && (
+            <p className="text-[12px] text-muted" data-testid="trip-timing">
+              {plan.timingNote}.
+            </p>
+          )}
           {plan.unplaced.length > 0 && (
             <ul className="mt-1 text-amber">
               {plan.unplaced.map((u) => (
@@ -247,6 +288,215 @@ export function TripsView() {
           ))}
         </div>
       )}
+      </div>
     </div>
+  );
+}
+
+const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const daysText = (d: number[]) => (d.length === 7 ? 'every day' : d.map((x) => DAY_NAMES[x - 1]).join(', '));
+const CLASS_LABEL: Record<string, string> = { motorway: 'Motorways', trunk: 'Trunk roads', primary: 'Primary roads', secondary: 'Secondary roads', estimated: 'Off the main roads' };
+
+/** Road speeds, rests and city no-entry hours (#459): admin-set figures behind the arrival times, each an event. */
+function RoadTimePanel() {
+  const k = useKernel();
+  const live = k.workspace === 'live';
+  const road = roadTimeSettings(k.events, live);
+  const [t, setT] = useState<RoadTiming | null>(null);
+  const cur = t ?? road.timing;
+  const tErr = timingErrors(cur);
+  const [msg, setMsg] = useState('');
+  const canT = k.canWrite && k.can('ROAD_TIMING_SET');
+  const canW = k.canWrite && k.can('NO_ENTRY_SET');
+  const saveTiming = async (x: RoadTiming) => {
+    try {
+      await k.record({ type: 'ROAD_TIMING_SET', timing: x }, 'roadtime', `timing:${Date.now()}`);
+      setT(null);
+      setMsg('Road speeds and rests saved. New trip plans use them.');
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Nothing was written.');
+    }
+  };
+  const writeWindow = async (w: NoEntry, removed?: boolean) => {
+    await k.record({ type: 'NO_ENTRY_SET', window: w, ...(removed ? { removed: true } : {}) }, 'roadtime', `ne:${w.id}:${Date.now()}`);
+  };
+  const addSamples = async () => {
+    try {
+      for (const w of sampleNoEntry(Date.now())) await writeWindow(w);
+      setMsg('Sample no-entry hours added. They are made up for practice and exist in the sandbox only.');
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Nothing was written.');
+    }
+  };
+  const num = (v: string) => (v.trim() === '' ? NaN : Number(v));
+  return (
+    <details className="mt-3 max-w-[1100px] rounded-[5px] border border-line" data-testid="road-time">
+      <summary className="cursor-pointer px-3 py-1.5 font-medium">Road speeds, rests and city no-entry hours</summary>
+      <div className="space-y-3 border-t border-line2 px-3 py-2">
+        <p className="text-muted">{timingNote(road.timing, road.assumed, road.windows.length)}. Only an admin changes these.</p>
+        <section aria-label="Road speeds and rests">
+          <div className="flex flex-wrap items-end gap-2 text-[12px]">
+            {([...CLASS_NAMES, 'estimated'] as const).map((c) => (
+              <label key={c} className="flex flex-col text-muted">
+                {CLASS_LABEL[c]}, km/h
+                <input className={cx(input, 'tnum w-20')} aria-label={`${CLASS_LABEL[c]} km/h`} value={String(cur.kmh[c])} disabled={!canT} onChange={(e) => setT({ ...cur, kmh: { ...cur.kmh, [c]: num(e.target.value) } })} />
+              </label>
+            ))}
+            <label className="flex flex-col text-muted">
+              Hours of driving before a stop
+              <input className={cx(input, 'tnum w-20')} aria-label="Hours of driving before a stop" value={String(cur.driveH)} disabled={!canT} onChange={(e) => setT({ ...cur, driveH: num(e.target.value) })} />
+            </label>
+            <label className="flex flex-col text-muted">
+              Minutes a rest stop
+              <input className={cx(input, 'tnum w-20')} aria-label="Minutes a rest stop" value={String(cur.stopMin)} disabled={!canT} onChange={(e) => setT({ ...cur, stopMin: num(e.target.value) })} />
+            </label>
+            <label className="flex items-center gap-1 pb-1.5">
+              <input type="checkbox" checked={cur.nightRest} disabled={!canT} onChange={(e) => setT({ ...cur, nightRest: e.target.checked })} aria-label="Rest at night" />
+              Rest at night from
+            </label>
+            <input className={cx(input, 'tnum w-14')} aria-label="Night rest from hour" value={String(cur.nightFrom)} disabled={!canT} onChange={(e) => setT({ ...cur, nightFrom: num(e.target.value) })} />
+            <span className="pb-1.5">to</span>
+            <input className={cx(input, 'tnum w-14')} aria-label="Night rest to hour" value={String(cur.nightTo)} disabled={!canT} onChange={(e) => setT({ ...cur, nightTo: num(e.target.value) })} />
+            <Btn kind="solid" disabled={!canT || !t || tErr.length > 0} onClick={() => void saveTiming(cur)}>
+              Save speeds and rests
+            </Btn>
+            {!road.assumed && (
+              <Btn kind="line" disabled={!canT} onClick={() => void saveTiming(DEFAULT_ROAD_TIMING)}>
+                Back to the defaults
+              </Btn>
+            )}
+          </div>
+          {t && tErr.length > 0 && <p className="mt-1 text-red">{tErr.join('; ')}</p>}
+        </section>
+        <section aria-label="City no-entry hours">
+          <h3 className="font-semibold">City no-entry hours</h3>
+          <p className="text-muted">The hours when trucks of some sizes may not enter a city, as the team has found them in the city's notices: entered here with where they come from and the day they were checked. They are not presented as current law; check them before relying on a time. A truck reaching a city inside one waits at the edge until it ends. Size is judged from the truck's payload.</p>
+          {road.windows.length > 0 ? (
+            <table className="mt-1 text-[12.5px]" aria-label="No-entry windows">
+              <thead className="text-left text-[11.5px] text-muted">
+                <tr>
+                  <th className="py-1 pr-3 font-normal">City</th>
+                  <th className="pr-3 font-normal">Hours</th>
+                  <th className="pr-3 font-normal">Days</th>
+                  <th className="pr-3 font-normal">Trucks</th>
+                  <th className="pr-3 font-normal">Source</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {road.windows.map((w) => (
+                  <tr key={w.id} className="border-t border-line2">
+                    <td className="py-1 pr-3">
+                      {w.city}
+                      {w.sample && <span className="text-amber"> sample</span>}
+                    </td>
+                    <td className="tnum pr-3">
+                      {w.from} to {w.to}
+                    </td>
+                    <td className="pr-3">{daysText(w.days)}</td>
+                    <td className="pr-3">{w.vehicles.map((v) => SIZE_LABEL[v]).join(', ')}</td>
+                    <td className="pr-3 text-muted">
+                      {w.source}, checked {new Date(w.checkedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                    </td>
+                    <td>
+                      <Btn kind="line" disabled={!canW} onClick={() => void writeWindow(w, true)}>
+                        Remove
+                      </Btn>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p className="mt-1 text-muted">None on file: trip times assume trucks may enter any city at any hour.</p>
+          )}
+          <AddNoEntry can={canW} onAdd={async (w) => (await writeWindow(w), setMsg(`No-entry hours for ${w.city} saved.`))} />
+          {k.canSimulate && (
+            <Btn kind="line" className="mt-1" disabled={!canW} onClick={() => void addSamples()}>
+              Add sample no-entry hours
+            </Btn>
+          )}
+        </section>
+        {msg && (
+          <p className="text-ok" role="status">
+            {msg}
+          </p>
+        )}
+      </div>
+    </details>
+  );
+}
+
+function AddNoEntry({ can, onAdd }: { can: boolean; onAdd: (w: NoEntry) => Promise<void> }) {
+  const places = Object.values(LOC).sort((a, b) => a.name.localeCompare(b.name));
+  const [d, setD] = useState({ city: '', place: '', km: '20', days: [1, 2, 3, 4, 5, 6, 7], from: '07:00', to: '23:00', vehicles: ['medium', 'heavy'] as TruckSize[], source: '', checked: new Date().toISOString().slice(0, 10) });
+  const at = LOC[d.place];
+  const w: NoEntry = { id: `ne-${(d.city || 'city').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}-${d.from.replace(':', '')}-${d.vehicles.join('')}`, city: d.city.trim(), lat: at?.lat, lon: at?.lon, km: Number(d.km), days: d.days, from: d.from, to: d.to, vehicles: d.vehicles, source: d.source.trim(), checkedAt: Date.parse(`${d.checked}T00:00:00+05:30`) };
+  const errs = d.city.trim() ? noEntryErrors(w) : [];
+  return (
+    <form
+      className="mt-2 flex flex-wrap items-end gap-2 text-[12px]"
+      aria-label="No-entry window"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!errs.length && d.city.trim()) void onAdd(w);
+      }}
+    >
+      <label className="flex flex-col text-muted">
+        City
+        <input className={cx(input, 'w-28')} aria-label="City" value={d.city} onChange={(e) => setD({ ...d, city: e.target.value })} />
+      </label>
+      <label className="flex flex-col text-muted">
+        Centre
+        <select className={input} aria-label="Centre" value={d.place} onChange={(e) => setD({ ...d, place: e.target.value })}>
+          <option value="">Choose a place</option>
+          {places.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex flex-col text-muted">
+        Radius, km
+        <input className={cx(input, 'tnum w-14')} aria-label="Radius km" value={d.km} onChange={(e) => setD({ ...d, km: e.target.value })} />
+      </label>
+      <label className="flex flex-col text-muted">
+        From
+        <input type="time" className={input} aria-label="No entry from" value={d.from} onChange={(e) => setD({ ...d, from: e.target.value })} />
+      </label>
+      <label className="flex flex-col text-muted">
+        To
+        <input type="time" className={input} aria-label="No entry to" value={d.to} onChange={(e) => setD({ ...d, to: e.target.value })} />
+      </label>
+      <span className="flex gap-1 pb-1.5">
+        {DAY_NAMES.map((n, i) => (
+          <label key={n} className="flex items-center gap-0.5">
+            <input type="checkbox" checked={d.days.includes(i + 1)} onChange={(e) => setD({ ...d, days: e.target.checked ? [...d.days, i + 1].sort() : d.days.filter((x) => x !== i + 1) })} aria-label={n} />
+            {n}
+          </label>
+        ))}
+      </span>
+      <span className="flex gap-1 pb-1.5">
+        {(Object.keys(SIZE_LABEL) as TruckSize[]).map((v) => (
+          <label key={v} className="flex items-center gap-0.5">
+            <input type="checkbox" checked={d.vehicles.includes(v)} onChange={(e) => setD({ ...d, vehicles: e.target.checked ? [...d.vehicles, v] : d.vehicles.filter((x) => x !== v) })} aria-label={`Applies to ${v} trucks`} />
+            {v}
+          </label>
+        ))}
+      </span>
+      <label className="flex flex-col text-muted">
+        Source
+        <input className={cx(input, 'w-48')} aria-label="Source of the rule" placeholder="e.g. traffic police notice" value={d.source} onChange={(e) => setD({ ...d, source: e.target.value })} />
+      </label>
+      <label className="flex flex-col text-muted">
+        Checked
+        <input type="date" className={input} aria-label="Checked on" value={d.checked} onChange={(e) => setD({ ...d, checked: e.target.value })} />
+      </label>
+      <Btn kind="solid" type="submit" disabled={!can || !d.city.trim() || errs.length > 0}>
+        Add no-entry hours
+      </Btn>
+      {errs.length > 0 && <span className="w-full text-red">{errs.join('; ')}</span>}
+    </form>
   );
 }

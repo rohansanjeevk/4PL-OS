@@ -23,6 +23,13 @@ export interface Ring {
   loc: string;
   tone: 'high' | 'critical' | 'sim';
 }
+/** a place with world news (#534): larger with more matches, faster and brighter on an attention spike */
+export interface NewsMark {
+  loc: string;
+  n: number;
+  spike: boolean;
+  sel: boolean;
+}
 export interface LabelOut {
   id: string;
   x: number;
@@ -42,6 +49,7 @@ const C = {
   rim: 0x2f7bff,
   calm: 0x9cc4ff,
   sim: 0xc78bff,
+  news: 0xc9f4ff,
 };
 const lin = (hex: number) => {
   const c = new THREE.Color(hex);
@@ -425,6 +433,85 @@ export class GlobeScene {
       m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), n);
       this.pillars.add(m);
     }
+  }
+
+  /** world news (#534): a holographic marker per place, so it never reads as a radar incident (those pulse outward).
+   *  A segmented reticle that turns slowly, a soft core glow and a light beam whose height grows with the matches.
+   *  A spike turns faster and glows brighter; the selected place is brightest. Still when motion is reduced. */
+  private newsGroup = new THREE.Group();
+  private newsOn = false;
+  setNews(list: NewsMark[]) {
+    if (!this.newsOn) {
+      this.scene.add(this.newsGroup);
+      this.newsOn = true;
+    }
+    for (const o of [...this.newsGroup.children]) {
+      this.newsGroup.remove(o);
+      (o as THREE.Mesh).geometry.dispose();
+      ((o as THREE.Mesh).material as THREE.Material).dispose();
+    }
+    const col = new THREE.Color(C.news);
+    for (const r of list) {
+      const L = LOC[r.loc];
+      if (!L) continue;
+      const n = new THREE.Vector3(...toV(L.lat, L.lon));
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+      const size = 0.09 + Math.min(0.08, Math.log2(1 + r.n) * 0.016) + (r.sel ? 0.03 : 0);
+      const reticle = new THREE.Mesh(
+        new THREE.PlaneGeometry(size, size),
+        new THREE.ShaderMaterial({
+          uniforms: { time: this.uniforms.time, col: { value: col }, speed: { value: this.reduced ? 0 : r.spike ? 0.9 : 0.25 }, gain: { value: r.sel ? 1.4 : r.spike ? 1.15 : 0.8 }, seed: { value: (L.lat * 7.1 + L.lon * 3.7) % 6.283 } },
+          vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+          fragmentShader: `uniform float time; uniform vec3 col; uniform float speed; uniform float gain; uniform float seed; varying vec2 vUv;
+            void main(){
+              vec2 p = vUv - 0.5; float r = length(p) * 2.0; float a = atan(p.y, p.x);
+              float spin = a + time * speed + seed;
+              float outer = smoothstep(0.035, 0.0, abs(r - 0.86)) * step(0.5, fract(spin * 6.0 / 6.2832));
+              float inner = smoothstep(0.025, 0.0, abs(r - 0.56)) * step(0.35, fract(-(a - time * speed * 1.7 + seed) * 3.0 / 6.2832));
+              float ticks = smoothstep(0.02, 0.0, abs(r - 0.97)) * step(0.85, fract(a * 24.0 / 6.2832));
+              float core = exp(-r * r * 26.0) * 0.9;
+              float scan = 0.85 + 0.15 * sin(r * 40.0 - time * 3.0 * speed);
+              float alpha = (outer * 0.95 + inner * 0.7 + ticks * 0.55 + core) * gain * scan;
+              gl_FragColor = vec4(col * (0.8 + core), clamp(alpha, 0.0, 1.0));
+              #include <colorspace_fragment>
+            }`,
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+        }),
+      );
+      reticle.position.copy(n).multiplyScalar(1.008);
+      reticle.quaternion.copy(q);
+      this.newsGroup.add(reticle);
+      // the beam: a thin open cylinder standing on the place, fading upward
+      const h = 0.06 + Math.min(0.28, Math.log2(1 + r.n) * 0.05) + (r.spike ? 0.06 : 0);
+      const beam = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.0035, 0.0055, h, 12, 1, true),
+        new THREE.ShaderMaterial({
+          uniforms: { time: this.uniforms.time, col: { value: col }, gain: { value: r.sel ? 1.3 : r.spike ? 1.05 : 0.7 }, still: { value: this.reduced ? 1 : 0 } },
+          vertexShader: `varying float vY; void main(){ vY = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+          fragmentShader: `uniform float time; uniform vec3 col; uniform float gain; uniform float still; varying float vY;
+            void main(){ float pulse = still > 0.5 ? 0.0 : smoothstep(0.08, 0.0, abs(fract(time * 0.5) - vY)) * 0.8;
+              float a = (pow(1.0 - vY, 1.6) * 0.85 + pulse) * gain; gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
+              #include <colorspace_fragment>
+            }`,
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+        }),
+      );
+      // CylinderGeometry stands on its y axis: turn y to the surface normal and lift it by half its height
+      beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), n);
+      beam.position.copy(n).multiplyScalar(1.0 + h / 2);
+      this.newsGroup.add(beam);
+    }
+    if (this.static) this.renderOnce();
+  }
+  showNews(on: boolean) {
+    this.newsGroup.visible = on;
+    if (this.static) this.renderOnce();
   }
 
   /** incidents: rings pulsing outward from the place */

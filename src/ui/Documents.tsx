@@ -1,15 +1,19 @@
 import { landedCost } from '@/kernel/landed';
 import { CompliancePanel } from './Compliance';
+import { ExporterPack } from './ExporterPack';
 import { MadeDocs } from './MadeDocs';
-import { sources } from '@/kernel/sources';
+import { CustomsFiling } from './CustomsFiling';
+import { dutyTable } from '@/kernel/sources';
+import { tariffBook } from '@/kernel/tariff';
 import { conv } from '@/kernel/audit';
 import { useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { AiError, getSample, readDocWithClaude, readPdf } from '@/kernel/ai';
 import { sha256 } from '@/kernel/chain';
 import { DOC_LABEL, FIELD_LABEL, mismatches, readDocByRules, sampleDoc, type Doc, type DocKind, type FieldKey, type Mismatch } from '@/kernel/docs';
+import { hsReviewProblem, type HsReviewReason } from '@/kernel/docEvidence';
 import type { ShipmentState } from '@/kernel/types';
-import { Btn, cx, Waiting } from './bits';
+import { Btn, Chevron, cx, Waiting } from './bits';
 import { day } from './format';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -46,9 +50,11 @@ export function Documents({ s, canWrite }: { s: ShipmentState; canWrite: boolean
         </section>
       )}
       <CompliancePanel s={s} />
+      <ExporterPack s={s} docs={docs} />
       {docs.length > 0 && <LandedPanel s={s} />}
+      <CustomsFiling s={s} canWrite={canWrite} />
       {docs.map((d) => (
-        <DocCard key={d.id} d={d} />
+        <DocCard key={d.id} d={d} docs={docs} shipmentId={s.id} canWrite={canWrite} />
       ))}
     </div>
   );
@@ -63,7 +69,17 @@ function LandedPanel({ s }: { s: ShipmentState }) {
     const lc = k.contractFor(s.id, seq);
     return lc.source === 'none' ? null : lc.expected.reduce((a, x) => a + conv(x.amount, x.ccy, 'INR'), 0);
   };
-  const l = landedCost(s, docs, legInr, sources.duty, { live: k.workspace === 'live' });
+  const live = k.workspace === 'live';
+  const table = dutyTable({ events: k.events, live });
+  const book = tariffBook(k.events, live);
+  const claims = [...(book.claims.get(s.id) ?? [])];
+  const at = k.now;
+  const l = landedCost(s, docs, legInr, table, { live, claims, at });
+  const offered = l.importInto && table.exemptions ? [...new Map(l.hs.flatMap((h) => table.exemptions!(h, l.importInto!, at)).map((x) => [x.id, x] as const)).values()] : [];
+  const pct = (f: number) => `${Math.round(f * 10000) / 100}%`;
+  const claim = async (id: string, on: boolean) => {
+    await k.record({ type: 'DUTY_EXEMPTION_CLAIMED', shipment: s.id, exemptionId: id, claimed: on }, 'tariff', `claim:${s.id}:${id}:${Date.now()}`);
+  };
   const row = (label: string, v: number | null, note: string) => (
     <tr className="border-t border-line2">
       <td className="py-1 pr-3">{label}</td>
@@ -81,18 +97,36 @@ function LandedPanel({ s }: { s: ShipmentState }) {
           {l.importInto && row('Freight inside the country', l.freightDomesticInr, 'contract cost; not part of the assessable value')}
           {row('Insurance', l.insuranceInr, 'assumed 1.125% of the goods, as customs does when none is declared')}
           {l.importInto && row('Assessable value', l.assessableInr, 'goods + freight to the port + insurance')}
-          {l.rate && row('Basic customs duty', l.bcdInr, `${Math.round(l.rate.bcd * 1000) / 10}% (HS ${l.rate.hs}, ${l.rate.label})`)}
-          {l.rate && row('Social welfare surcharge', l.swsInr, '10% of the basic duty')}
-          {l.rate && row('IGST', l.igstInr, `${Math.round(l.rate.igst * 100)}% of the assessable value plus duties`)}
+          {l.rate && row('Basic customs duty', l.bcdInr, `${pct(l.rate.bcd)} of the assessable value (HS ${l.rate.hs}: ${l.rate.label})`)}
+          {l.rate && row('Social welfare surcharge', l.swsInr, l.rate.sws ? `${pct(l.rate.sws)} of the basic duty` : 'does not apply to this line')}
+          {l.rate && row('IGST', l.igstInr, `${pct(l.rate.igst)} of the assessable value plus duties`)}
           {l.dutiesInr != null && (
             <tr className="border-t border-line font-medium">
               <td className="py-1 pr-3">Duties and taxes (estimate)</td>
               <td className="tnum py-1 pr-3 text-right">{rupees(l.dutiesInr)}</td>
-              <td className="py-1 text-[11.5px] font-normal text-muted">{sources.duty.label}</td>
+              <td className="py-1 text-[11.5px] font-normal text-muted">{table.label}</td>
             </tr>
           )}
         </tbody>
       </table>
+      {l.rate?.exemption && (
+        <p className="mt-1 text-[12px]" data-testid="landed-exemption">
+          Notification {l.rate.exemption.notification} claimed. Without it: basic duty {pct(l.rate.exemption.normal.bcd)}, {l.rate.exemption.normal.sws ? `surcharge ${pct(l.rate.exemption.normal.sws)} of it` : 'no surcharge'}, IGST {pct(l.rate.exemption.normal.igst)}.
+        </p>
+      )}
+      {offered.length > 0 && (
+        <fieldset className="mt-1 text-[12px]" aria-label="Exemptions this shipment may claim">
+          <legend className="text-muted">Exemptions on file for these codes. One applies only when the shipment claims it; check its condition first.</legend>
+          {offered.map((x) => (
+            <label key={x.id} className="mr-3 inline-flex items-center gap-1">
+              <input type="checkbox" checked={claims.includes(x.id)} disabled={!k.canWrite || !k.can('DUTY_EXEMPTION_CLAIMED')} onChange={(e) => void claim(x.id, e.target.checked)} aria-label={`Claim notification ${x.notification}`} />
+              Claim {x.notification}
+              {x.slNo ? ` entry ${x.slNo}` : ''}: basic duty {pct(x.bcd)}
+              {x.condition ? ` (${x.condition})` : ''}
+            </label>
+          ))}
+        </fieldset>
+      )}
       {l.notes.length > 0 && <ul className="mt-1 list-disc pl-5 text-[12px] text-muted">{l.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
       <p className="mt-1 text-[11.5px] text-muted">The declared and contract figures are kept apart from the assumed and estimated ones; they are not added into one total.</p>
     </section>
@@ -147,13 +181,36 @@ function MismatchRow({ s, m, canWrite }: { s: ShipmentState; m: Mismatch; canWri
   );
 }
 
-function DocCard({ d }: { d: Doc }) {
+function DocCard({ d, docs, shipmentId, canWrite }: { d: Doc; docs: Doc[]; shipmentId: string; canWrite: boolean }) {
+  const k = useKernel();
   const [open, setOpen] = useState(false);
+  const [replacementId, setReplacementId] = useState('');
+  const [reason, setReason] = useState<HsReviewReason | ''>('');
+  const [confirmed, setConfirmed] = useState(false);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewError, setReviewError] = useState('');
   const keys = Object.keys(d.fields) as FieldKey[];
+  const unresolved = !!d.unread?.some((message) => message.startsWith('HS codes:'));
+  const choices = docs.filter((other) => !hsReviewProblem(docs, d.id, other.id, 'corrected-document'));
+  const replacement = choices.find((other) => other.id === replacementId);
+  const savedReplacement = docs.find((other) => other.id === d.hsReview?.replacementId);
+  const review = async () => {
+    if (!reason || !confirmed) return;
+    setReviewBusy(true);
+    setReviewError('');
+    try {
+      await k.reviewDocHs(shipmentId, d.id, replacementId, reason);
+      setConfirmed(false);
+    } catch (e) {
+      setReviewError(e instanceof Error ? e.message : 'The review could not be recorded.');
+    } finally {
+      setReviewBusy(false);
+    }
+  };
   return (
     <section className="rounded-[4px] border border-line">
       <button className="flex w-full items-baseline gap-2 px-2.5 py-1.5 text-left hover:bg-hover" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-        <span className="text-[11px] text-muted">{open ? '▾' : '▸'}</span>
+        <Chevron open={open} className="self-center" />
         <span className="text-[12.5px] font-medium">{DOC_LABEL[d.kind]}</span>
         <span className="truncate text-[12px] text-muted">{d.name}</span>
         <span className="ml-auto shrink-0 text-[11px] text-muted">read by {d.by === 'claude' ? 'Claude, checked' : 'rules'} · {keys.length} fields</span>
@@ -171,6 +228,19 @@ function DocCard({ d }: { d: Doc }) {
             ))}
           </dl>
           {d.unread && d.unread.length > 0 && <p className="mt-1.5 text-[12px] text-amber">Not read: {d.unread.join('; ')}.</p>}
+          {d.hsReview && <p className="mt-1 text-[12px] text-muted">HS list reviewed by {k.nameOf(d.hsReview.by)} on {day(d.hsReview.at)} ({d.hsReview.reason === 'corrected-document' ? 'corrected document' : 'wrong document'}); use {savedReplacement?.name ?? d.hsReview.replacementId} for duty instead. This document is excluded from landed-cost inputs, including goods value, but remains on record.</p>}
+          {unresolved && canWrite && k.can('DOC_HS_REVIEWED') && <div className="mt-2 space-y-1 rounded border border-line2 p-2">
+            <p>For duty, a person may replace this document’s entire unread HS list with a different document attached to this shipment. The original stays on record but is excluded from landed-cost inputs, including goods value.</p>
+            {d.excerpt && <details><summary>Show stored excerpt of the original</summary><pre className="whitespace-pre-wrap break-words text-[11.5px] text-muted">{d.excerpt}</pre><p className="text-muted">Only the first part was stored; check the original file if the codes are not shown.</p></details>}
+            {choices.length === 0 ? <p className="text-muted">Attach a replacement document with supported HS codes and their passage first.</p> : <>
+              <label className="block">Replacement document <select className={cx(field, 'ml-2')} value={replacementId} onChange={(e) => { setReplacementId(e.target.value); setConfirmed(false); }}><option value="">Choose a document</option>{choices.map((other) => <option key={other.id} value={other.id}>{other.name} — {other.fields.hsCodes?.value}</option>)}</select></label>
+              {replacement?.fields.hsCodes && <p>Replacement HS {replacement.fields.hsCodes.value}: “{replacement.fields.hsCodes.evidence}”</p>}
+              <label className="block">Reason <select className={cx(field, 'ml-2')} value={reason} onChange={(e) => { setReason(e.target.value as HsReviewReason | ''); setConfirmed(false); }}><option value="">Choose a reason</option><option value="corrected-document">Corrected document</option><option value="wrong-document">Wrong document was attached</option></select></label>
+              <label className="block"><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> I checked that the replacement covers this document’s whole HS list.</label>
+              <Btn kind="line" disabled={!replacementId || !reason || !confirmed || reviewBusy} onClick={() => void review()}>Record HS review</Btn>
+              {reviewError && <p role="alert" className="text-red">{reviewError}</p>}
+            </>}
+          </div>}
           <p className="mt-1 text-[11px] text-faint">SHA-256 of the file: {d.sha256.slice(0, 24)}… The file itself is not stored.</p>
         </div>
       )}
@@ -273,3 +343,5 @@ function Attach({ s, onDone }: { s: ShipmentState; onDone: () => void }) {
     </section>
   );
 }
+
+

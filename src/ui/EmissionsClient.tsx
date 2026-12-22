@@ -14,6 +14,11 @@ import type { ShipmentState } from '@/kernel/types';
 import { Btn, cx } from './bits';
 import { day } from './format';
 import { Def } from './Explore';
+import { ElectricPlanner } from './ElectricPlanner';
+import { sources } from '@/kernel/sources';
+import { electricDefaults, electricModel, savedElectric, type ElectricPlan } from '@/kernel/electric';
+import { DEFAULT_TRUCK } from '@/kernel/shouldcost';
+import { BrsrExport } from './BrsrExport';
 
 const D = 864e5;
 const range = (e: Est, unit = '') => `${fmtKg(e.lo)} to ${fmtKg(e.hi)}${unit}`;
@@ -27,7 +32,7 @@ function Head({ title, def, note }: { title: string; def?: string; note?: string
   const d = def ? defOf(def) : undefined;
   return (
     <div className="mb-2">
-      <h3 className="text-[13.5px] font-semibold">
+      <h3 className="text-section font-semibold">
         {title}
         {d && <Def name={d.name} text={d.definition} />}
       </h3>
@@ -156,7 +161,7 @@ const costText = (v: number | null) => (v == null ? 'no rate' : v < 0 ? `saves $
 export function ClientEmissions({ f, ships }: { f: Filter; ships: Map<string, ShipmentState> }) {
   const k = useKernel();
   const clientId = f.client;
-  const list = useMemo(() => [...ships.values()], [ships]);
+  const list = useMemo(() => [...ships.values()], [ships, k.events]);
   const targets = useMemo(() => projectEmissionTargets(k.events), [k.events]);
   const [cut, setCut] = useState('20');
   const [by, setBy] = useState(() => isoDate(k.now + 365 * D));
@@ -168,13 +173,23 @@ export function ClientEmissions({ f, ships }: { f: Filter; ships: Map<string, Sh
   const target = clientId ? (targets.get(clientId) ?? null) : null;
   const months = useMemo(() => (clientId ? trend(list, clientId, k.now, target) : []), [list, clientId, k.now, target]);
   const shifts = useMemo(() => (clientId ? modalShift(list, clientId, f.from, f.to, share, k.now - 180 * D, k.rateCards, k.loads) : []), [list, clientId, f.from, f.to, share, k.now, k.rateCards, k.loads]);
-  const path = useMemo(() => (clientId ? pathway(list, clientId, k.now, target, { levers, shiftShare: share, fillTarget: fill }, k.rateCards, k.loads) : null), [list, clientId, k.now, target, levers, share, fill, k.rateCards, k.loads]);
+  const [draftPlan, setDraftPlan] = useState<{ key: string; plan: ElectricPlan } | null>(null);
+  const planKey = k.workspace + ':' + clientId;
+  const preview = draftPlan?.key === planKey ? draftPlan.plan : null;
+  const saved = useMemo(() => clientId ? savedElectric(k.events, clientId) : null, [clientId, k.events]);
+  const costInputs = sources.costInputs.read(k.events);
+  const electric = useMemo(() => clientId ? electricModel(preview ?? saved ?? electricDefaults(DEFAULT_TRUCK), costInputs, k.now, sources.lanes.all(), clientId, list, k.now - PATH_ASSUMPTIONS.windowDays * D) : undefined,
+    [preview, saved, costInputs, k.now, clientId, list]);
+  const path = useMemo(() => (clientId ? pathway(list, clientId, k.now, target, { levers, shiftShare: share, fillTarget: fill }, k.rateCards, k.loads, electric) : null), [list, clientId, k.now, target, levers, share, fill, k.rateCards, k.loads, electric]);
 
   if (!clientId || !r)
     return (
-      <div className="border-t border-line bg-bg px-4 py-4 text-[12.5px] text-muted" data-testid="client-emissions">
-        Choose a client in the filter above for their emissions report, a reduction target and what moving freight to another mode would save.
-      </div>
+      <>
+        <div className="border-t border-line bg-bg px-4 py-4 text-[12.5px] text-muted" data-testid="client-emissions">
+          Choose a client in the filter above for their emissions report, a reduction target and what moving freight to another mode would save.
+        </div>
+        <BrsrExport clientId="" ships={list} />
+      </>
     );
   const name = CLIENT[clientId]?.name ?? clientId;
   const status = target ? targetStatus(months, target) : null;
@@ -188,13 +203,14 @@ export function ClientEmissions({ f, ships }: { f: Filter; ships: Map<string, Sh
 
   return (
     <div className="border-t border-line bg-bg" data-testid="client-emissions">
+      <BrsrExport clientId={clientId} ships={list} />
       <div className="px-4 pt-4">
         <h2 className="text-[14px] font-semibold">
           Emissions report for {name}
           <Def name={defOf('emissionsReport').name} text={defOf('emissionsReport').definition} />
         </h2>
         <p className="mt-0.5 text-[12px] text-muted">
-          Delivered {day(f.from)} to {day(f.to)}. An estimate from indicative factors, with its range.
+          Delivered {day(f.from)} to {day(f.to)}. Estimated with an assumed range for transport factors. {r.methods.join(' · ')}
           {k.canSimulate && <span className="ml-1 rounded bg-panel px-1.5 py-[1px] text-ink">Simulated shipments in the sandbox, not real figures.</span>}
         </p>
       </div>
@@ -223,7 +239,7 @@ export function ClientEmissions({ f, ships }: { f: Filter; ships: Map<string, Sh
             <Table label="Emissions by lane" head={['Lane', 'Legs', 'Total', 'Likely range']} rows={r.byLane.slice(0, 8).map((l) => [`${MODE_LABEL[l.mode]}: ${place(l.from)} to ${place(l.to)}`, l.legs, fmtKg(l.total.kg), range(l.total)])} />
           </div>
           <div>
-            <Head title="By carrier" note="The carrier index is simulated, not carrier-reported" />
+            <Head title="By carrier" note="The simulated index applies only to placeholder estimates" />
             <Table label="Emissions by carrier" head={['Carrier', 'Total', 'g per tonne-km', 'Index']} rows={r.byCarrier.slice(0, 8).map((c) => [c.name, fmtKg(c.total.kg), c.intensity, c.index.toFixed(2)])} />
           </div>
         </div>
@@ -317,6 +333,8 @@ export function ClientEmissions({ f, ships }: { f: Filter; ships: Map<string, Sh
           def="carbonPathway"
           note={`Levers applied in order, each on what the ones before leave, from the last ${PATH_ASSUMPTIONS.windowDays} days with volume held. The mode shift share is the one chosen above. Cost is internal and never added to emissions; the client's report pack leaves it out.`}
         />
+        {electric && <ElectricPlanner key={planKey} clientId={clientId} model={electric} cost={costInputs} saved={!!saved} changed={!!preview}
+          preview={plan => setDraftPlan(plan ? { key: planKey, plan } : null)} />}
         {!path || !path.shipments ? (
           <p className="text-[12.5px] text-muted">{name} had no deliveries in the last {PATH_ASSUMPTIONS.windowDays} days, so there is nothing to build a pathway from.</p>
         ) : (
