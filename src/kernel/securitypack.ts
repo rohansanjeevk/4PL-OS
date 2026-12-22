@@ -118,6 +118,7 @@ import { MASTER_DATA_EVENT_FAMILY } from './masterdata';
 import { REPLAN_EVENT_FAMILY } from './replan';
 import { COST_SERVE_EVENT_FAMILY } from './costserve';
 import { PARCEL_EVENT_FAMILY } from './parcel';
+import { RISK_EVENT_FAMILY } from './risk';
 import { CONTRACT_LIFE_EVENT_FAMILY } from './contractlife';
 
 export type { FamilyId } from './eventfamily';
@@ -253,6 +254,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...REPLAN_EVENT_FAMILY,
   ...COST_SERVE_EVENT_FAMILY,
   ...PARCEL_EVENT_FAMILY,
+  ...RISK_EVENT_FAMILY,
   ...CONTRACT_LIFE_EVENT_FAMILY,
 };
 
