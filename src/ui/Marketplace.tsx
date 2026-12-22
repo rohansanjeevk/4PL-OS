@@ -17,12 +17,14 @@ import {
   type QuoteLine,
 } from '@/kernel/marketplace';
 import { practiceAwardValue, projectPracticeMarket } from '@/kernel/marketpractice';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro, PageHead } from './bits';
 import { PracticeMarketTrust } from './PracticeMarketTrust';
 
 const D = 864e5;
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
+/** "1 trip a week", "3 containers". */
+const volume = (l: MarketLane) => `${l.volume} ${l.volume === 1 && l.unit !== 'kg' ? l.unit.slice(0, -1) : l.unit}${l.per === 'once' ? '' : ` a ${l.per}`}`;
 const isoDay = (t: number) => new Date(t).toISOString().slice(0, 10);
 type Rec = { type: string } & Record<string, unknown>;
 const UNIT_FOR: Record<MarketMode, QuoteLine['unit']> = { road: 'trip', rail: 'container', ocean: 'container', air: 'kg' };
@@ -35,16 +37,26 @@ export function Marketplace() {
   const practice = useMemo(() => projectPracticeMarket(k.events), [k.events]);
   const mine = [...st.requests.values()].sort((a, b) => b.at - a.at);
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="Marketplace">
-      <h2 className="text-[14px] font-semibold">Marketplace</h2>
-      <p className="mt-1 max-w-[980px] text-muted">
-        Post a lane request and listed providers whose modes fit quote from their own workspace; compare the quotes side by side. A quote is seen only by you and the provider that sent it, and nothing your team holds privately (rates, clients, volumes, notes) is shared: only what you type here. A company that is already a client of a provider on the platform is pointed to its own provider.
-      </p>
-      {k.workspace === 'sandbox' && <p className="mt-1 text-amber">Practice: in the sandbox, requests stay in your workspace and get quotes from simulated providers.</p>}
-      {k.workspace === 'live' && !api && <p className="mt-1 text-muted">The marketplace needs the team database (standalone, signed in).</p>}
+    <div className="scroll-y h-full text-body" aria-label="Marketplace">
+      <PageHead
+        title="Marketplace"
+        sub={
+          <>
+            <Intro
+              className=""
+              more="Listed providers whose modes fit your request quote from their own workspace. Nothing your team holds privately (rates, clients, volumes, notes) is shared: only what you type here. A company that is already a client of a provider on the platform is pointed to its own provider."
+            >
+              Post a lane request and compare providers’ quotes side by side. A quote is seen only by you and the provider that sent it.
+            </Intro>
+            {k.workspace === 'sandbox' && <div className="text-small text-amber">Practice: in the sandbox, requests stay in your workspace and get quotes from simulated providers.</div>}
+            {k.workspace === 'live' && !api && <div className="text-small">The marketplace needs the team database (standalone, signed in).</div>}
+          </>
+        }
+      />
+      <div className="px-5 pb-6">
       <PostRequest />
       <section className="mt-4" aria-label="Your lane requests">
-        <h3 className="font-semibold">Your lane requests</h3>
+        <h2 className="text-section font-semibold">Your lane requests</h2>
         {mine.length === 0 ? (
           <p className="text-muted" data-testid="market-none">
             No request posted yet.
@@ -56,6 +68,7 @@ export function Marketplace() {
       {k.canSimulate && k.teamKind === '4pl' && <PracticeStatements />}
       {k.canSimulate && <PracticeMarketTrust />}
       {api && <ForUs />}
+      </div>
     </div>
   );
 }
@@ -94,7 +107,7 @@ function PostRequest() {
     }
   };
   return (
-    <section className="mt-3">
+    <section className="mt-4">
       {msg && (
         <p className={cx('mb-1', msg.ok ? 'text-ok' : 'text-red')} role="status">
           {msg.t}
@@ -132,7 +145,7 @@ function PostRequest() {
               {lanes.length > 1 && <Btn onClick={() => setLanes(lanes.filter((_, j) => j !== i))}>Remove</Btn>}
             </div>
           ))}
-          <Btn onClick={() => setLanes([...lanes, blankLane()])} disabled={lanes.length >= 20}>
+          <Btn kind="line" onClick={() => setLanes([...lanes, blankLane()])} disabled={lanes.length >= 20}>
             Add a lane
           </Btn>
           <div className="flex flex-wrap items-center gap-2">
@@ -152,10 +165,12 @@ function PostRequest() {
             <div className="flex flex-wrap items-center gap-2">
               <input className={cx(input, 'w-48')} aria-label="Your GSTIN or PAN" placeholder="Your GSTIN or PAN" value={tax} onChange={(e) => setTax(e.target.value)} />
               <input className={cx(input, 'w-64')} aria-label="Your company name" placeholder="Your company name" value={company} onChange={(e) => setCompany(e.target.value)} />
-              <span className="text-[11.5px] text-muted">Checked on the server and not shown to providers.</span>
+              <span className="text-small text-muted">Checked on the server and not shown to providers.</span>
             </div>
           )}
-          <Btn onClick={post}>Post the request</Btn>
+          <Btn kind="solid" onClick={post}>
+            Post the request
+          </Btn>
         </div>
       )}
     </section>
@@ -183,7 +198,7 @@ function RequestCard({ r, quotes, awarded }: { r: MarketRequest & { closed: bool
         <span className="text-muted">
           {r.kind === 'contract' ? 'Contract' : 'Spot load'}, {r.starts} to {r.ends} · {r.lanes.length} lane{r.lanes.length === 1 ? '' : 's'} · {awarded ? 'awarded (practice)' : r.closed ? 'closed' : 'open'}
         </span>
-        {r.sample && <span className="text-[11.5px] text-amber">practice</span>}
+        {r.sample && <span className="text-small text-amber">practice</span>}
         <span className="ml-auto flex gap-2">
           {k.canSimulate && r.sample && !quotes.length && (
             <Btn
@@ -212,12 +227,13 @@ function RequestCard({ r, quotes, awarded }: { r: MarketRequest & { closed: bool
       {cmp.providers.length === 0 ? (
         <p className="px-3 py-2 text-muted">{cmp.expired.length ? `The quotes from ${cmp.expired.join(', ')} have expired.` : 'No quote yet.'}</p>
       ) : (
-        <table className="w-full" aria-label={`Quotes for ${r.title}`}>
+        <div className="overflow-x-auto">
+        <table className="tnum w-full" aria-label={`Quotes for ${r.title}`}>
           <thead className="text-left text-muted">
             <tr>
               <th className="px-3 py-1 font-normal">Lane</th>
               {cmp.providers.map((p) => (
-                <th key={p} className="px-2 font-normal">
+                <th key={p} className="px-2 py-1 font-normal">
                   {p}
                 </th>
               ))}
@@ -229,12 +245,12 @@ function RequestCard({ r, quotes, awarded }: { r: MarketRequest & { closed: bool
               return (
                 <tr key={row.lane} className="border-t border-line align-top">
                   <td className="px-3 py-1">
-                    {l.from} → {l.to} <span className="text-muted">by {l.mode}, {l.volume} {l.unit}{l.per === 'once' ? '' : ` a ${l.per}`}</span>
+                    {l.from} → {l.to} <span className="text-muted">by {l.mode}, {volume(l)}</span>
                   </td>
                   {cmp.providers.map((p) => {
                     const c = row.cells.find((x) => x.provider === p);
                     return (
-                      <td key={p} className="px-2">
+                      <td key={p} className="px-2 py-1">
                         {c ? (
                           <>
                             <span className={cx(c.lowest && 'font-semibold text-ok')}>
@@ -253,10 +269,50 @@ function RequestCard({ r, quotes, awarded }: { r: MarketRequest & { closed: bool
             })}
           </tbody>
         </table>
+        </div>
       )}
-      {k.canSimulate && r.sample && !r.closed && !awarded && quotes.some(q => q.sample) && <div className="p-3 space-x-2"><label>Practice quote <select className={input} aria-label="Practice award quote" value={awardQuote} onChange={e => setAwardQuote(e.target.value)}><option value="">Choose</option>{quotes.filter(q => q.sample).map(q => <option value={q.id} key={q.id}>{q.provider}</option>)}</select></label>{k.teamKind === '4pl' && k.role === 'admin' && <><label>Practice referral fee % <input className={cx(input, 'w-20')} aria-label="Practice fee percent" type="number" min="0" max="100" value={feePct} onChange={e => setFeePct(e.target.value)} /></label><label>Practice GST % <input className={cx(input, 'w-20')} aria-label="Practice GST percent" type="number" min="0" max="100" value={gstPct} onChange={e => setGstPct(e.target.value)} /></label></>}<Btn kind="line" disabled={!k.canWrite} onClick={award}>Award practice quote</Btn>{awardMsg && <p role="status">{awardMsg}</p>}<p className="text-muted">Simulated only. Practice fee and GST assumptions start at zero; only a practice admin can change them; no money is collected or held.</p></div>}
-      {awarded && k.canSimulate && <p className="px-3 py-2 text-amber">Practice award recorded (simulated).</p>}
-      {cmp.providers.length > 1 && <p className="px-3 pb-2 text-[11.5px] text-muted">Green marks the lowest rate and the fastest transit on each lane. Rates are what each provider quoted, not checked against a contract.</p>}
+      {k.canSimulate && r.sample && !r.closed && !awarded && quotes.some((q) => q.sample) && (
+        <div className="border-t border-line px-3 py-2">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <label className="flex max-w-full flex-wrap items-center gap-x-2">
+              Practice quote
+              <select className={cx(input, 'max-w-full')} aria-label="Practice award quote" value={awardQuote} onChange={(e) => setAwardQuote(e.target.value)}>
+                <option value="">Choose</option>
+                {quotes
+                  .filter((q) => q.sample)
+                  .map((q) => (
+                    <option value={q.id} key={q.id}>
+                      {q.provider}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            {k.teamKind === '4pl' && k.role === 'admin' && (
+              <>
+                <label className="flex items-center gap-2">
+                  Practice referral fee %
+                  <input className={cx(input, 'w-16')} aria-label="Practice fee percent" type="number" min="0" max="100" value={feePct} onChange={(e) => setFeePct(e.target.value)} />
+                </label>
+                <label className="flex items-center gap-2">
+                  Practice GST %
+                  <input className={cx(input, 'w-16')} aria-label="Practice GST percent" type="number" min="0" max="100" value={gstPct} onChange={(e) => setGstPct(e.target.value)} />
+                </label>
+              </>
+            )}
+            <Btn kind="line" disabled={!k.canWrite} onClick={award}>
+              Award practice quote
+            </Btn>
+          </div>
+          {awardMsg && (
+            <p className="mt-1" role="status">
+              {awardMsg}
+            </p>
+          )}
+          <p className="mt-1 text-small text-muted">Simulated only. Practice fee and GST assumptions start at zero; only a practice admin can change them; no money is collected or held.</p>
+        </div>
+      )}
+      {awarded && k.canSimulate && <p className="border-t border-line px-3 py-2 text-amber">Practice award recorded (simulated).</p>}
+      {cmp.providers.length > 1 && <p className="border-t border-line px-3 py-2 text-small text-muted">Green marks the lowest rate and the fastest transit on each lane. Rates are what each provider quoted, not checked against a contract.</p>}
     </div>
   );
 }
@@ -283,7 +339,7 @@ function ForUs() {
   const own = listings.find((l) => l.mine);
   return (
     <section className="mt-6" aria-label="Requests for your team">
-      <h3 className="font-semibold">Quoting on requests</h3>
+      <h2 className="text-section font-semibold">Quoting on requests</h2>
       {msg && <p className={msg.ok ? 'text-ok' : 'text-red'}>{msg.t}</p>}
       <ListingForm own={own} onSaved={() => setTick(tick + 1)} />
       {!own?.active ? (
@@ -373,7 +429,7 @@ function QuoteForm({ r, last, onSent }: { r: MarketRequest & { at: number }; las
       {r.lanes.map((l, i) => (
         <div key={i} className="mt-1 flex flex-wrap items-center gap-1.5">
           <span className="w-72">
-            {l.from} → {l.to} <span className="text-muted">by {l.mode}, {l.volume} {l.unit}{l.per === 'once' ? '' : ` a ${l.per}`}</span>
+            {l.from} → {l.to} <span className="text-muted">by {l.mode}, {volume(l)}</span>
           </span>
           <input className={cx(input, 'w-28')} aria-label={`Rate for lane ${i + 1}`} placeholder={`₹ a ${UNIT_FOR[l.mode]}`} value={rates[i]?.rate ?? ''} onChange={(e) => setRates({ ...rates, [i]: { rate: e.target.value, days: rates[i]?.days ?? '' } })} />
           <input className={cx(input, 'w-20')} aria-label={`Transit days for lane ${i + 1}`} placeholder="days" value={rates[i]?.days ?? ''} onChange={(e) => setRates({ ...rates, [i]: { rate: rates[i]?.rate ?? '', days: e.target.value } })} />
@@ -396,10 +452,79 @@ function PracticeStatements() {
   const state = useMemo(() => projectPracticeMarket(k.events), [k.events]);
   const awards = [...state.awards.values()];
   const keys = [...new Set(awards.map(a => `${a.provider}|${new Date(a.at).toISOString().slice(0, 7)}`))].sort();
-  return <section className="mt-4 rounded border border-line p-3" aria-label="Practice referral statements"><h3 className="font-semibold">Practice referral statements (simulated)</h3><p>Estimated quote-based values and assumed GST; no money is collected or held. Actual platform fees and tax details are not configured.</p>{!keys.length && <p>No practice awards yet.</p>}{keys.map(key => {
-    const [provider, month] = key.split('|'), rows = awards.filter(a => a.provider === provider && new Date(a.at).toISOString().slice(0, 7) === month);
-    const statement = state.statements.find(s => s.provider === provider && s.month === month), visible = statement?.awards ?? rows;
-    const approve = async () => { if (!k.canSimulate || !k.canWrite || statement) return; await k.record({ type: 'PRACTICE_FEE_APPROVED', provider, month, awardIds: rows.map(a => a.id) }, 'market', `practice-statement:${key}`); };
-    return <article key={key} className="mt-2 border-t border-line pt-2"><strong>{provider} · {month}</strong>{visible.map(a => <p key={a.id}>{a.requestId} · {a.kind} · estimated freight {inr(a.amount)} · fee {inr(a.fee)} ({a.feePct}%) · estimated GST {inr(a.gst)} ({a.gstPct}%) · {a.assumption}</p>)}<p>Estimated fee {inr(visible.reduce((n, a) => n + a.fee, 0))} · estimated GST {inr(visible.reduce((n, a) => n + a.gst, 0))}</p>{statement ? <p>Approved in practice by {statement.approvedBy}; {rows.length - visible.length} later awards are not included.</p> : <Btn kind="line" disabled={!k.canWrite} onClick={() => void approve()}>Approve practice statement</Btn>}</article>;
-  })}</section>;
+  const title = new Map([...projectMarket(k.events).requests.values()].map((r) => [r.id, r.title]));
+  return (
+    <section className="mt-6" aria-label="Practice referral statements">
+      <h2 className="text-section font-semibold">Practice referral statements (simulated)</h2>
+      <p className="mt-0.5 max-w-[90ch] text-muted">Estimated quote-based values and assumed GST; no money is collected or held. Actual platform fees and tax details are not configured.</p>
+      {!keys.length && <p className="mt-1 text-muted">No practice awards yet.</p>}
+      {keys.map((key) => {
+        const [provider, month] = key.split('|');
+        const rows = awards.filter((a) => a.provider === provider && new Date(a.at).toISOString().slice(0, 7) === month);
+        const statement = state.statements.find((s) => s.provider === provider && s.month === month);
+        const visible = statement?.awards ?? rows;
+        const later = rows.length - visible.length;
+        const approve = async () => {
+          if (!k.canSimulate || !k.canWrite || statement) return;
+          await k.record({ type: 'PRACTICE_FEE_APPROVED', provider, month, awardIds: rows.map((a) => a.id) }, 'market', `practice-statement:${key}`);
+        };
+        return (
+          <article key={key} className="mt-2 rounded-[4px] border border-line">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-line bg-raise px-3 py-1.5">
+              <strong>
+                {provider} · {month}
+              </strong>
+              {!statement && (
+                <Btn kind="line" disabled={!k.canWrite} onClick={() => void approve()}>
+                  Approve practice statement
+                </Btn>
+              )}
+            </div>
+            <div className="overflow-x-auto">
+              <table className="tnum w-full" aria-label={`Practice awards for ${provider}, ${month}`}>
+                <thead className="text-left text-muted">
+                  <tr>
+                    <th className="px-3 py-1 font-normal">Request</th>
+                    <th className="hidden px-2 py-1 text-right font-normal sm:table-cell">Estimated freight</th>
+                    <th className="hidden px-2 py-1 text-right font-normal sm:table-cell">Estimated fee</th>
+                    <th className="hidden px-3 py-1 text-right font-normal sm:table-cell">Estimated GST</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visible.map((a) => (
+                    <tr key={a.id} className="border-t border-line align-top">
+                      <td className="px-3 py-1">
+                        {title.get(a.requestId) ?? a.requestId} <span className="text-muted">({a.kind})</span>
+                        <div className="sm:hidden">
+                          Estimated freight {inr(a.amount)} · fee {inr(a.fee)} ({a.feePct}%) · estimated GST {inr(a.gst)} ({a.gstPct}%)
+                        </div>
+                        <div className="text-small text-muted">{a.assumption}</div>
+                      </td>
+                      <td className="hidden px-2 py-1 text-right sm:table-cell">{inr(a.amount)}</td>
+                      <td className="hidden px-2 py-1 text-right sm:table-cell">
+                        {inr(a.fee)} <span className="text-muted">({a.feePct}%)</span>
+                      </td>
+                      <td className="hidden px-3 py-1 text-right sm:table-cell">
+                        {inr(a.gst)} <span className="text-muted">({a.gstPct}%)</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="border-t border-line px-3 py-1.5">
+              Estimated fee {inr(visible.reduce((n, a) => n + a.fee, 0))} · estimated GST {inr(visible.reduce((n, a) => n + a.gst, 0))}
+              {statement && (
+                <span className="text-muted">
+                  {' '}
+                  · Approved in practice by {statement.approvedBy}
+                  {later > 0 && `; ${later} later award${later === 1 ? ' is' : 's are'} not included`}.
+                </span>
+              )}
+            </p>
+          </article>
+        );
+      })}
+    </section>
+  );
 }
