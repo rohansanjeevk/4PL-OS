@@ -42,6 +42,8 @@ import {
   type ModuleState,
 } from './evolve';
 import { runModule } from './sandbox';
+import { features, HistCache, NetIndex } from './features';
+import { etaImpact, warnImpact, etaGroups, warnGroups, type EtaImpact, type WarnImpact, type Group } from './evoimpact';
 import { mappedCandidate } from './intake';
 import { PARTY, CLIENT, LOC } from './ref';
 import { toInr } from './orders';
@@ -88,6 +90,14 @@ interface Job {
   steps: string[];
 }
 
+export interface Impact {
+  eta?: EtaImpact;
+  warn?: WarnImpact;
+  /** absent when no test data has been built yet */
+  groups?: Group[];
+  bench?: { label: string; simulated: boolean; n: number };
+}
+
 interface EvolutionApi {
   dataset: Dataset | null; // the bench evolution trains and tests on
   liveBench: Dataset | null;
@@ -118,6 +128,8 @@ interface EvolutionApi {
   evaluate: (m: ModuleState) => Promise<void>;
   /** the one check of a held-out winner on the untouched final set (#88) */
   checkFinal: (m: ModuleState) => Promise<void>;
+  /** what this version would change on freight in flight, and which groups of held-out deliveries gain or lose (#840). Writes nothing. */
+  impact: (m: ModuleState) => Promise<Impact>;
   /** the open final set for a kind on the current bench */
   finalSet: (kind: 'eta' | 'rule') => FinalSet | undefined;
   promote: (m: ModuleState, auto?: boolean) => Promise<void>;
@@ -469,6 +481,51 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
     }
     await finalCheckOn(m, ds, fs);
   };
+  // ---------- what a version would change (#840): read-only, for the person who approves ----------
+  const impact = async (m: ModuleState): Promise<Impact> => {
+    if (m.kind !== 'eta' && m.kind !== 'rule') return {};
+    const kk = kRef.current;
+    const live = evoRef.current.active[m.kind] ?? (SEED[m.kind] as ModuleState);
+    const all = [...kk.shipments.values(), ...kk.archived.values()];
+    const t = Date.now();
+    const ctx = { hc: new HistCache(all.filter((s) => s.actualDelivery)), net: new NetIndex(all) };
+    // the facts the live version is given: the built-in arrival, not one another version has already moved
+    const ships = all
+      .filter((s) => !s.actualDelivery && s.legs.length)
+      .map((s) => ({ id: s.id, f: features(s.builtinEta == null ? s : { ...s, predictedEta: s.builtinEta }, t, ctx) }));
+    const fs = ships.map((s) => s.f);
+    const run = async (code: string, fn: string) => {
+      const r = await runModule<unknown>(code, fn, fs, 5000);
+      if (!r.ok || !r.out) throw new Error(r.error ?? 'The version did not run');
+      return r.out.map((o) => (o.ok ? o.v : null));
+    };
+    const out: Impact = {};
+    const ds = datasetRef.current;
+    if (m.kind === 'eta') {
+      const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-240, Math.min(720, v)) : null);
+      const [a, b] = await Promise.all([run(live.code, 'predictDelayH'), run(m.code, 'predictDelayH')]);
+      // where a version gives no number, the built-in arrival stands, as it does live
+      out.eta = etaImpact(ships, a.map((v, i) => num(v) ?? fs[i].carriedDelayH), b.map((v, i) => num(v) ?? fs[i].carriedDelayH));
+    } else {
+      const title = (v: unknown) => (v && typeof v === 'object' ? String((v as { title?: unknown }).title ?? 'Early warning').slice(0, 90) : null);
+      const [a, b] = await Promise.all([run(live.code, 'warn'), run(m.code, 'warn')]);
+      out.warn = warnImpact(ships, a.map(title), b.map(title));
+    }
+    if (ds) {
+      const held = parts(m.kind, ds).test; // held-out only: the final set stays untouched
+      if (m.kind === 'eta') {
+        const items = held as Dataset['eta'];
+        const [a, b] = await Promise.all([scoreEta(live.code, items), scoreEta(m.code, items)]);
+        if (a.metrics && b.metrics) out.groups = etaGroups(items, a.errs, b.errs);
+      } else {
+        const items = held as Dataset['rule'];
+        const [a, b] = await Promise.all([scoreRule(live.code, items), scoreRule(m.code, items)]);
+        if (a.metrics && b.metrics) out.groups = warnGroups(items, a.fired, b.fired);
+      }
+      out.bench = { label: ds.label, simulated: ds.source === 'world' || kk.workspace === 'sandbox', n: held.length };
+    }
+    return out;
+  };
   const finalSet = (kind: 'eta' | 'rule') => (dataset ? openFinal(evo, kind, benchKey(dataset)) : undefined);
   const promote = async (m: ModuleState | ModuleDef, auto = false) => {
     const st = evo.modules.get(m.id);
@@ -817,6 +874,7 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
     improve,
     evaluate,
     checkFinal,
+    impact,
     finalSet,
     promote,
     reject,

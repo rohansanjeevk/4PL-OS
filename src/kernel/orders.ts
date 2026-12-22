@@ -8,6 +8,7 @@ import { active } from './config';
 import { distanceKm, eligibleParties, PROFILES } from './sim';
 import { laneById, laneDuration, laneLegTemplates } from './lanes';
 import type { FamilyId } from './eventfamily';
+import type { ShipperPlanning } from './practiceshipper';
 
 // ---------- types ----------
 export interface OrderLine {
@@ -594,7 +595,9 @@ export function simResponse(t: TenderState, mode: Mode): { at: number; response:
 
 // ---------- sample orders ----------
 
-export function sampleOrders(n: number, now: number, seed: number): Order[] {
+/** `shipper` (practiceshipper.ts, sandbox only, #494): the orders are the practice shipper's, its plants as the
+ *  client, its items and its reference prefix; the lanes and times are the same as without it. */
+export function sampleOrders(n: number, now: number, seed: number, shipper?: ShipperPlanning): Order[] {
   const r = rng(seed);
   const out: Order[] = [];
   const lanes = PROFILES.filter((p) => p.id !== 'DC_FLOW');
@@ -604,7 +607,8 @@ export function sampleOrders(n: number, now: number, seed: number): Order[] {
     // sample orders run on the simulator's own lanes, which carry the sample clients that ship on them
     const again = prev && lanes.find((p) => p.legs[0].from === prev.origin && p.legs[p.legs.length - 1].to === prev.destination);
     const lane = again && r() < 0.45 ? again : lanes[Math.floor(r() * lanes.length)];
-    const clientId = prev && lane === again ? prev.clientId : lane.shippers[Math.floor(r() * lane.shippers.length)];
+    const sampleClient = prev && lane === again ? prev.clientId : lane.shippers[Math.floor(r() * lane.shippers.length)];
+    const clientId = shipper && !(prev && lane === again) ? shipper.clientFor(lane.id, seed + i) : sampleClient;
     const air = lane.legs.some((l) => l.mode === 'air');
     const ocean = lane.legs.some((l) => l.mode === 'ocean');
     const skus = SAMPLE_SKUS[clientId] ?? SAMPLE_SKUS.KES;
@@ -618,7 +622,7 @@ export function sampleOrders(n: number, now: number, seed: number): Order[] {
     const dur = laneDuration(lane.id);
     out.push({
       id: `O${hash(`${seed}:${i}`).slice(0, 9).toUpperCase()}`,
-      ref: `PO-${clientId}-${String(Math.floor(r() * 900000) + 100000)}`,
+      ref: `PO-${shipper ? `${shipper.refPrefix}-${clientId.replace(/^BU-/, '')}` : clientId}-${String(Math.floor(r() * 900000) + 100000)}`,
       clientId,
       origin: lane.legs[0].from,
       destination: lane.legs[lane.legs.length - 1].to,

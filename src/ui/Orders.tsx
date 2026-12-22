@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { shown } from '@/kernel/teamkind';
 import { useProductMaster } from './usePacks';
 import { useKernel } from '@/kernel/kernel';
+import { practiceShipperPlanning } from '@/kernel/practiceshipper';
 import { useUi } from './Shell';
 import { QuotesView } from './Quotes';
 import { InventoryView } from './Inventory';
@@ -145,7 +146,7 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
         <p className="mb-3">Orders are client demand: a PO with goods ready at an origin and needed at a destination by a date. You plan them into loads, tender each leg to carriers, and booking turns the load into a tracked shipment.</p>
         {!allLanes().length && <NoLanesNote className="mb-3" />}
         <div className="flex flex-wrap gap-2">
-          <Btn kind="solid" disabled={!k.canWrite || busy || !k.canSimulate} title={k.canSimulate ? undefined : 'Sample data is for the sandbox only'} onClick={async () => { setBusy(true); try { await k.createOrders(sampleOrders(12, Date.now(), Math.floor(Math.random() * 1e9)), 'sim'); } finally { setBusy(false); } }}>
+          <Btn kind="solid" disabled={!k.canWrite || busy || !k.canSimulate} title={k.canSimulate ? undefined : 'Sample data is for the sandbox only'} onClick={async () => { setBusy(true); try { await k.createOrders(sampleOrders(12, Date.now(), Math.floor(Math.random() * 1e9), practiceShipperPlanning({ canSimulate: k.canSimulate, kind: k.teamKind })), 'sim'); } finally { setBusy(false); } }}>
             Generate 12 sample orders
           </Btn>
           <Btn kind="line" disabled={!k.canWrite} onClick={() => setCreating(true)}>New order</Btn>
@@ -168,7 +169,7 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
         <Btn kind="line" disabled={!k.canWrite} onClick={() => setCreating(true)}>New order</Btn>
         <Btn kind="line" disabled={!k.canWrite} onClick={() => setImporting(true)}>Import CSV</Btn>
         <ExportXlsx spec={() => orderSheet(list, k.workspace === 'sandbox')} />
-        <Btn disabled={!k.canWrite || busy || !k.canSimulate} title={k.canSimulate ? undefined : 'Sample data is for the sandbox only'} onClick={async () => { setBusy(true); try { await k.createOrders(sampleOrders(10, Date.now(), Math.floor(Math.random() * 1e9)), 'sim'); } finally { setBusy(false); } }}>
+        <Btn disabled={!k.canWrite || busy || !k.canSimulate} title={k.canSimulate ? undefined : 'Sample data is for the sandbox only'} onClick={async () => { setBusy(true); try { await k.createOrders(sampleOrders(10, Date.now(), Math.floor(Math.random() * 1e9), practiceShipperPlanning({ canSimulate: k.canSimulate, kind: k.teamKind })), 'sim'); } finally { setBusy(false); } }}>
           + 10 sample orders
         </Btn>
         <div className="ml-auto flex items-center gap-2">
@@ -587,7 +588,7 @@ function ImportOrders({ onClose }: { onClose: () => void }) {
   }, [text, k.orders]);
 
   const sample = () => {
-    const os = sampleOrders(5, Date.now(), Math.floor(Math.random() * 1e9));
+    const os = sampleOrders(5, Date.now(), Math.floor(Math.random() * 1e9), practiceShipperPlanning({ canSimulate: k.canSimulate, kind: k.teamKind }));
     const iso = (t: number, tz: string) => {
       const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(t).map((x) => [x.type, x.value]));
       return `${p.day}-${p.month}-${p.year} ${p.hour}:${p.minute}`;
