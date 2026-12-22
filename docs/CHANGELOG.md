@@ -66,7 +66,7 @@ Tour step (#770): the Analytics tour gains a Quality improvement step (case, cau
 
 ## Processes hub (#728)
 
-- Published artifact version: `1797921826-d30c` (with #729 and #713). A new top-level screen, Processes (lazy, `ui/Processes.tsx`), with one card per end-to-end process. Live: control
+- Published artifact version: `1797932363-6d1b` (with #716, #796, #800, #799, #808 and #807). Published artifact version: `1797921826-d30c` (with #729 and #713). A new top-level screen, Processes (lazy, `ui/Processes.tsx`), with one card per end-to-end process. Live: control
   tower, order to delivery, freight audit and recoveries, procure to pay, order to cash, IBP (its four demand
   planning stages from #712 and the supply plan from #713; stock targets, sign-off and the plan in money shown as
   coming, #714 to #716),

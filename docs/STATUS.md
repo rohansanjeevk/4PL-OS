@@ -551,6 +551,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797932363-6d1b` | `4c2374ee` | 2026-12-22 | IBP complete: plan in money (#716) and long horizon (#718); live process cards for every module (#796); Executive home (#800); flaky test fixes (#799); Gulf road network; shipper teams part 2 (#808); screens fit every window (#807 part 2); plus everything merged since `1797921826-d30c`. 159 files. |
 | `1797921826-d30c` | `498293f5` | 2026-12-22 | Paths by job (#729), Processes hub with process tracks and certificates (#728), supply planning, IBP part 2 (#713), plus everything merged since `1797899143-4ed7`. 151 files. |
 | `1797899143-4ed7` | `027e740e` | 2026-12-22 | Sharper maps (#705), Academy refresh (#699), continuous re-planning (#696), demand planning, IBP part 1 (#712), parcel carriers (#698), plus everything merged since `1797888124-1f59`. 143 files. |
 | `1797888124-1f59` | `6ef2c63d` | 2026-12-22 | Catch-up: click latency work (#675 slices), CBAM pack (#513), HS review (#668), MCP connector (#23), connector migrations and fixes merged since `1797856897-29a8` |
