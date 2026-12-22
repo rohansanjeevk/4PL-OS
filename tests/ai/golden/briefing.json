@@ -20,5 +20,29 @@
         "breaks": "include"
       }
     ]
+  },
+  {
+    "feature": "briefing",
+    "id": "brief-rules-practice",
+    "shape": "text",
+    "facts": "In the last 16 hours: 14 exceptions opened, 3 high or critical. Nothing waits on a decision today. These figures come from the sandbox and are simulated.",
+    "numbersFromFacts": true,
+    "maxWords": 100,
+    "mustInclude": [
+      "14 exceptions opened",
+      "3 high or critical",
+      "simulated"
+    ],
+    "good": "In the last 16 hours: 14 exceptions opened (3 high or critical). Nothing waits on a decision today. These figures come from the sandbox and are simulated.",
+    "bad": [
+      {
+        "reply": "In the last 16 hours: 14 exceptions opened (3 high or critical).",
+        "breaks": "include"
+      },
+      {
+        "reply": "In the last 16 hours: 20 exceptions opened (3 high or critical). These figures are simulated.",
+        "breaks": "include"
+      }
+    ]
   }
 ]
