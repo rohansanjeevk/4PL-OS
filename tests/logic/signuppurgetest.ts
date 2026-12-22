@@ -10,6 +10,7 @@ import { processDrop, type EdiLogRow, type EdiStore } from '../../server/edi/dro
 import { purgeNote, runAll, type RunRow, type WorkerStore } from '../../server/worker/run';
 import { SIGNUP_PURGE_DAYS, planUsage } from '../../src/kernel/plans';
 import type { KernelEvent } from '../../src/kernel/types';
+import { FEED_ID } from '../../src/kernel/openmeteo';
 
 const now = Date.UTC(2026, 11, 22, 10);
 const plan = (p: string, ws = 'live', via = 'signup') => ({ id: `evt_plan_${p}_${ws}`, aggregateId: '_team:plan', shipmentId: '_team', type: 'TEAM_PLAN_SET', plan: p, via, occurredAt: 1, recordedAt: 1, source: 'system', actor: 'system', ws }) as unknown as KernelEvent;
@@ -90,7 +91,8 @@ const code = sql.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n'
 ok('the purge waits the same number of days as plans.ts', new RegExp(`keep_days constant int := ${SIGNUP_PURGE_DAYS};`).test(code));
 ok('only the service role may run the purge', /revoke all on function public\.purge_empty_signups\(\) from public, anon, authenticated;/.test(code) && /grant execute on function public\.purge_empty_signups\(\) to service_role;/.test(code) && /security definer set search_path = ''/.test(code));
 ok('only a self-serve shipper team is a candidate', /from public\.team_signups s\s+join public\.teams t on t\.id = s\.team_id/.test(code) && /t\.kind = 'shipper'/.test(code));
-ok('anything beyond the setup keeps the team: documents, people, invitations, portal users, EDI files, stored files', ['public.docs d', 'public.memberships m', 'public.team_invites i', 'public.client_members c', 'public.edi_files f', 'storage.objects o'].every((x) => code.includes(x)));
+ok('anything beyond the setup keeps the team: documents, a second member, a row in any table referring to the team, stored files', ['public.docs d', 'public.memberships m', 'public.team_has_rows(r.tid)', 'storage.objects o'].every((x) => code.includes(x)) && /c\.confrelid = 'public\.teams'::regclass/.test(code));
+ok('only the worker’s own feed records are passed over, by their writer', /actor' = 'system' and data -> 'event' ->> 'type' in \('NEWS_SCAN', 'NEWS_SIGNAL', 'NEWS_ATTENTION', 'NEWS_TRIAGED'\)/.test(code) && new RegExp(`actor' = 'worker:${FEED_ID}'`).test(code));
 ok('the setup is the sign-up’s Free plan and the founder’s membership only', /'TEAM_PLAN_SET' and data -> 'event' ->> 'via' = 'signup'/.test(code) && /'TEAM_MEMBER_SET'/.test(code) && !/via' = 'admin'/.test(code));
 ok('each purge is recorded before the delete, and the sign-up row is kept', code.indexOf('insert into public.signup_purges') < code.indexOf('delete from public.teams') && !/delete from public\.team_signups/.test(code) && !/delete from auth\.users/.test(code));
 ok('the purge leaves sign-up settings alone', !/signup_settings/.test(code));
