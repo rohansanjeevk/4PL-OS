@@ -2,6 +2,7 @@
 // log, built from the same figures the screens use (metrics.ts rows for delivered shipments). Columns marked
 // internal (cost, revenue, margin, invoice amounts) are left out for a viewer, so a viewer's query cannot name
 // them. Estimated columns say so. Saved queries and pins are events.
+import { SHIPPER_HIDDEN, type TeamKind } from './teamkind';
 import type { ExceptionState, KernelEvent, ShipmentState } from './types';
 import type { InvoiceState } from './audit';
 import type { Row } from './metrics';
@@ -72,9 +73,10 @@ export const TABLES: TableInfo[] = [
   },
 ];
 
-/** The tables a role may read: a viewer gets no internal columns. */
-export function visibleTables(role: string): TableInfo[] {
-  return TABLES.map((t) => ({ ...t, columns: t.columns.filter((c) => role !== 'viewer' || !c.internal) }));
+/** The tables a role may read: a viewer gets no internal columns, and a shipper team (#494) no revenue or margin. */
+export function visibleTables(role: string, kind: TeamKind = '4pl'): TableInfo[] {
+  const hidden = kind === 'shipper' ? SHIPPER_HIDDEN.columns : [];
+  return TABLES.map((t) => ({ ...t, columns: t.columns.filter((c) => (role !== 'viewer' || !c.internal) && !hidden.includes(c.name)) }));
 }
 
 export interface Sources {
@@ -86,8 +88,8 @@ export interface Sources {
 }
 const pick = (o: Record<string, unknown>, cols: ColumnInfo[]) => Object.fromEntries(cols.map((c) => [c.name, (o[c.name] ?? null) as never]));
 /** Build the tables for a role. Only the columns the role may see are put in the rows at all. */
-export function buildTables(src: Sources, role: string): Record<string, { rows: Table; columns: string[] }> {
-  const vis = new Map(visibleTables(role).map((t) => [t.name, t.columns]));
+export function buildTables(src: Sources, role: string, kind: TeamKind = '4pl'): Record<string, { rows: Table; columns: string[] }> {
+  const vis = new Map(visibleTables(role, kind).map((t) => [t.name, t.columns]));
   const byId = new Map(src.rows.map((r) => [r.id, r]));
   const excCount = new Map<string, number>();
   for (const e of src.exceptions) excCount.set(e.shipmentId, (excCount.get(e.shipmentId) ?? 0) + 1);

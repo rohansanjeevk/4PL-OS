@@ -140,6 +140,97 @@ export function usePathTabs<T extends string>(app: AppId, ids: readonly T[], ope
   return splitTabs(p.view, app, ids, open, p.kind);
 }
 
+/** Which tabs belong together, in the order they are listed. A tab named in no group is listed last, under "Other". */
+export const TAB_GROUPS: Partial<Record<AppId, readonly (readonly [string, readonly string[]])[]>> = {
+  analytics: [
+    ['Overview', ['dash', 'tree', 'changes', 'digest', 'board', 'value']],
+    ['Performance', ['targets', 'peers', 'providers', 'carriers', 'tenders', 'process', 'opps', 'capa']],
+    ['Planning', ['ibp', 'demand', 'supply', 'stockpolicy', 'money', 'horizon', 'soe', 'fc', 'quality']],
+    ['Cost', ['spend', 'budget', 'serve', 'ownindex', 'month']],
+    ['Clients', ['lifecycle', 'contracts', 'report']],
+    ['Carbon', ['co2', 'cbam']],
+    ['Explore the data', ['explore', 'explain', 'factors', 'sql', 'gen', 'dq']],
+  ],
+  audit: [
+    ['Carrier bills', ['invoices', 'accruals', 'dnd', 'claims', 'recoveries']],
+    ['Rates', ['cards', 'diesel', 'shouldcost', 'fx']],
+    ['Clients', ['billing', 'prospect']],
+    ['Payments and records', ['pay', 'acct', 'comply']],
+  ],
+  orders: [
+    ['Orders and loads', ['orders', 'loads', 'shared', 'trips', 'replan', 'loading', 'parcels', 'instructions']],
+    ['Carriers and prices', ['carriers', 'quotes', 'market', 'space']],
+    ['Stock', ['stock', 'lanecost', 'landed']],
+    ['Returns', ['returns', 'brandreturns']],
+  ],
+};
+function grouped<T extends string>(app: AppId, tabs: readonly T[]): [string, T[]][] {
+  const groups = TAB_GROUPS[app] ?? [];
+  const known = new Set(groups.flatMap(([, ts]) => ts));
+  return [...groups.map(([g, ts]): [string, T[]] => [g, ts.filter((t): t is T => tabs.includes(t as T))]), ['Other', tabs.filter((t) => !known.has(t))] as [string, T[]]].filter(([, ts]) => ts.length > 0);
+}
+
+/** An app's tabs (#826), one set of buttons at every size: a grouped list down the side from 1280 px, a wrapping row
+ *  below that, and one drop-down below 768 px (#807), since a row would cover most of a phone. Put it first in a
+ *  `flex-col xl:flex-row` box with the screen after it. `note` stays in view with the tabs. */
+export function TabNav<T extends string>({ app, front, more, open, label, onTab, note, name }: { app: AppId; front: readonly T[]; more: readonly T[]; open: T; label: (t: T) => string; onTab: (t: T) => void; note?: string; name: string }) {
+  const groups = grouped(app, front);
+  const nav = useRef<HTMLElement>(null);
+  // a tab opened from another screen may be further down the list
+  useEffect(() => {
+    const b = nav.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!b || !nav.current) return;
+    const n = nav.current.getBoundingClientRect();
+    const r = b.getBoundingClientRect();
+    if (r.bottom > n.bottom || r.top < n.top) nav.current.scrollTop += r.top - n.top - n.height / 2;
+  }, [open]);
+  return (
+    <nav ref={nav} aria-label={name} className="shrink-0 border-b border-line bg-panel px-5 py-2 scroll-y xl:w-[212px] xl:border-b-0 xl:border-r xl:px-2.5 xl:py-3">
+      <select value={open} onChange={(e) => onTab(e.target.value as T)} aria-label="Tab" className="h-8 w-full rounded-control border border-line bg-raise px-2 text-[16px] font-medium sm:text-body md:hidden">
+        {groups.map(([g, ts]) => (
+          <optgroup key={g} label={g}>
+            {ts.map((t) => (
+              <option key={t} value={t}>
+                {label(t)}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+        {more.length > 0 && (
+          <optgroup label="More">
+            {more.map((t) => (
+              <option key={t} value={t}>
+                {label(t)}
+              </option>
+            ))}
+          </optgroup>
+        )}
+      </select>
+      <div className="flex flex-wrap items-center gap-1 max-md:hidden xl:flex-col xl:flex-nowrap xl:items-stretch xl:gap-4">
+        {groups.map(([g, ts]) => (
+          <div key={g} className="contents xl:block">
+            <div data-tab-group className="hidden px-2.5 pb-1 text-label font-semibold text-muted xl:block">
+              {g}
+            </div>
+            {ts.map((t) => (
+              <button
+                key={t}
+                onClick={() => onTab(t)}
+                aria-current={open === t ? 'page' : undefined}
+                className={cx('min-h-7 rounded-control px-2.5 text-left text-body max-xl:whitespace-nowrap xl:block xl:w-full xl:py-1 xl:leading-tight', open === t ? 'bg-ink text-bg' : 'hover:bg-hover')}
+              >
+                {label(t)}
+              </button>
+            ))}
+          </div>
+        ))}
+        <MoreTabs more={more} label={label} onTab={onTab} />
+        {note && <p className="text-small text-muted max-xl:ml-auto xl:border-t xl:border-line xl:px-2.5 xl:pt-3">{note}</p>}
+      </div>
+    </nav>
+  );
+}
+
 /** The "More" button for tabs the path keeps out of the way. Renders nothing when there are none. */
 export function MoreTabs<T extends string>({ more, label, onTab }: { more: readonly T[]; label: (t: T) => string; onTab: (t: T) => void }) {
   const [open, setOpen] = useState(false);
@@ -163,12 +254,12 @@ export function MoreTabs<T extends string>({ more, label, onTab }: { more: reado
         aria-expanded={open}
         aria-haspopup="menu"
         title="Tabs outside your path"
-        className="h-7 whitespace-nowrap rounded-[4px] px-2.5 text-[12.5px] text-muted hover:bg-hover"
+        className="h-7 whitespace-nowrap rounded-control px-2.5 text-left text-body text-muted hover:bg-hover xl:w-full"
       >
         More ({more.length}) ▾
       </button>
       {open && (
-        <div role="menu" aria-label="More tabs" className="absolute left-0 top-8 z-40 min-w-[200px] rounded-[5px] border border-line bg-raise py-1 shadow-lg">
+        <div role="menu" aria-label="More tabs" className="z-40 rounded-card border border-line bg-raise py-1 max-xl:absolute max-xl:left-0 max-xl:top-8 max-xl:min-w-[200px] max-xl:shadow-float xl:mt-1">
           {more.map((t) => (
             <button
               key={t}
@@ -208,7 +299,7 @@ export function PathSwitch({ onManage }: { onManage: () => void }) {
   const label = (id: PathId) => pathById(id, p.kind)?.label ?? id;
   const short = (id: PathId) => (id === 'commercial' ? 'Commercial' : id === 'risk' ? 'Risk' : label(id));
   return (
-    <div className="relative flex h-7 items-center" ref={box} role="group" aria-label="Your path">
+    <div className="relative flex h-7 items-center max-sm:static" ref={box} role="group" aria-label="Your path">
       {mine.length > 0 && (
         <div className="mr-1 hidden h-7 items-center overflow-hidden rounded-[4px] border border-line text-[12.5px] lg:flex">
           {mine.map((id) => (
@@ -232,10 +323,10 @@ export function PathSwitch({ onManage }: { onManage: () => void }) {
         title={p.suspended ? 'Every app shows while a tour or lesson is open' : 'Paths show only the apps and tabs a job needs'}
         className="h-7 whitespace-nowrap rounded-[4px] border border-line px-2.5 text-[12.5px] hover:bg-hover"
       >
-        <span className="text-muted">Path:</span> <span className="font-medium">{short(p.active)}</span> ▾
+        <span className="text-muted max-sm:hidden">Path:</span> <span className="font-medium">{short(p.active)}</span> ▾
       </button>
       {open && (
-        <div role="menu" aria-label="Paths" className="absolute right-0 top-8 z-50 w-[300px] rounded-[5px] border border-line bg-raise py-1 shadow-lg">
+        <div role="menu" aria-label="Paths" className="scroll-y absolute right-0 top-8 z-50 max-h-[calc(100dvh-60px)] w-[300px] whitespace-normal max-sm:inset-x-2 max-sm:top-full max-sm:max-h-[70dvh] max-sm:w-auto rounded-[5px] border border-line bg-raise py-1 shadow-lg">
           {p.available.map((d) => (
             <button
               key={d.id}

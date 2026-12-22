@@ -36,10 +36,10 @@ export function Value({ f }: { f: Filter }) {
         <p className="mt-1 max-w-[100ch] text-[12.5px] text-muted">The first figure is measured from invoices. The second is an estimate from the twin and rests on an assumed cost per late delivery. They are shown side by side and never added together.</p>
       </div>
       {k.workspace === 'sandbox' && <p className="border-b border-line bg-amberbg px-5 py-1.5 text-[12px] text-amber">Sandbox: the invoices, plans and shipments behind these figures are simulated.</p>}
-      <div className="grid grid-cols-2 border-b border-line md:grid-cols-4">
+      <div className="stat-row border-b border-line">
         {v.lines.map((l) => (
           <button key={l.id} onClick={() => setOpen(open === l.id ? null : l.id)} className={cx('border-r border-line px-5 py-3 text-left last:border-r-0 hover:bg-raise', open === l.id && 'bg-raise')}>
-            <div className="flex items-center gap-2 text-[11.5px] text-muted">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-muted">
               {l.title}
               <Basis b={l.basis} />
             </div>

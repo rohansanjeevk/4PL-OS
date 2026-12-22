@@ -58,7 +58,7 @@ export function Dnd() {
   const rows = show === 'running' ? running : closed;
   return (
     <div className="h-full overflow-y-auto">
-      <div className="grid grid-cols-2 border-b border-line bg-raise md:grid-cols-5">
+      <div className="stat-row border-b border-line bg-raise">
         <Tile label="Containers on a clock" value={String(sum((b) => b.units))} sub={`${running.length} shipment${running.length === 1 ? '' : 's'}, in a terminal or out`} />
         <Tile label="Charged so far" value={inr(sum((b) => b.accruedInr))} sub="on clocks still running" tone={sum((b) => b.accruedInr) > 0 ? 'red' : undefined} />
         <Tile label="Next 7 days if nothing moves" value={inr(sum((b) => b.next7Inr))} sub={`${inr(sum((b) => b.perDayNowInr))} a day right now`} />
@@ -67,7 +67,7 @@ export function Dnd() {
       </div>
       {k.workspace === 'sandbox' && <p className="border-b border-line bg-amberbg px-4 py-1.5 text-[12px] text-amber">Sandbox: discharge and pick-up times are simulated, and empty returns are stand-ins set some hours after delivery.</p>}
       <div className="flex flex-wrap items-center gap-3 px-4 pb-1.5 pt-3">
-        <div className="flex overflow-hidden rounded-[4px] border border-line text-[12px]" role="group" aria-label="Which clocks">
+        <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line text-[12px]" role="group" aria-label="Which clocks">
           {(
             [
               ['running', `Running (${running.length})`],
@@ -127,7 +127,7 @@ export function Dnd() {
                 return (
                   <tr key={`${b.shipmentId}:${b.legSeq}:${b.exporting}`} className="hover:bg-raise">
                     <td className={cell}>
-                      <button className="mono font-medium hover:underline" onClick={() => ui.select(b.shipmentId)}>
+                      <button className="mono whitespace-nowrap font-medium hover:underline" onClick={() => ui.select(b.shipmentId)}>
                         {b.ref}
                       </button>
                       <div className="text-[12px] text-muted">{CLIENT[b.clientId]?.short ?? b.clientId}</div>
@@ -209,7 +209,7 @@ function Tile({ label, value, sub, tone }: { label: string; value: string; sub: 
   return (
     <div className="border-r border-line px-4 py-3 last:border-r-0">
       <div className="text-[11.5px] text-muted">{label}</div>
-      <div className={cx('mt-0.5 text-[22px] font-semibold leading-none', tone === 'amber' && 'text-amber', tone === 'red' && 'text-red')}>{value}</div>
+      <div className={cx('mt-0.5 text-[18px] sm:text-[22px] font-semibold leading-none', tone === 'amber' && 'text-amber', tone === 'red' && 'text-red')}>{value}</div>
       <div className="mt-1 text-[11.5px] text-muted">{sub}</div>
     </div>
   );

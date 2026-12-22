@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { measureShown } from '@/kernel/teamkind';
+import { measureShown, revenueOfFor } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { GlobeScene, type Head, type LabelOut, type Pillar, type Ring, type Tone } from './globe/scene';
@@ -215,7 +215,7 @@ export function Globe() {
   const inMotion = heads.filter((h) => h.route).length;
   const nLate = heads.filter((h) => h.tone === 'late').length;
   const nRisk = heads.filter((h) => h.tone === 'risk').length;
-  const revenueOf = useMemo(() => (x: ShipmentState) => k.billRow(x).revenueInr, [k.billRow]);
+  const revenueOf = useMemo(() => revenueOfFor<ShipmentState>(k.teamKind, k.billRow), [k.teamKind, k.billRow]);
   const heatRows = useMemo(() => (heatM ? buildRows({ from: k.now - heatDays * 864e5, to: k.now }, k.shipments.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf) : []), [heatM, heatDays, k.now, k.shipments, k.exceptions, k.contractFor, k.orders, k.loads, revenueOf]);
   const heat = useMemo(() => (heatM ? laneHeat(heatRows, heatM) : null), [heatRows, heatM]);
   const laneBy = useMemo(() => new Map((heat?.lanes ?? []).map((l) => [l.key, l])), [heat]);
@@ -296,7 +296,7 @@ export function Globe() {
 
       {/* headline */}
       <div className="pointer-events-none absolute left-0 top-0 h-[190px] w-[620px] max-w-full" style={{ background: 'radial-gradient(ellipse at 0% 0%, rgba(3,5,10,.92) 0%, rgba(3,5,10,.6) 45%, transparent 72%)' }} />
-      <div className="pointer-events-none absolute left-4 top-3 max-w-[min(520px,calc(100%-32px))]">
+      <div className="pointer-events-none absolute left-4 top-3 max-w-[min(520px,calc(100%-32px))] md:max-w-[min(520px,calc(100%-362px))]">
         <div className="flex items-center gap-2 text-[12px] text-muted">
           <span className={cx('inline-block h-2 w-2 rounded-full', live ? 'bg-ok' : 'bg-amber')} style={live ? { animation: 'pulse-dot 2s infinite' } : undefined} />
           {live ? 'Live' : 'Replay'} · {abs(t)}

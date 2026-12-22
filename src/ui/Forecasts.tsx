@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { measureShown } from '@/kernel/teamkind';
+import { measureShown, revenueOfFor } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import type { Filter } from '@/kernel/analytics';
 import type { ShipmentState } from '@/kernel/types';
@@ -43,7 +43,8 @@ function Chart({ fc }: { fc: Forecast }) {
   const aheadLine = fc.ahead.length ? `M${last ? `${x(n - 1 - [...fc.history].reverse().indexOf(last))},${y(last.value!)}L` : ''}${fc.ahead.map((a, i) => `${x(n + i)},${y(a.mid)}`).join('L')}` : '';
   return (
     <div>
-      <svg width="100%" viewBox={`0 0 ${W} ${Hh}`} className="max-w-[760px]" role="img" aria-label={`${m.name}: past weeks and forecast`}>
+      <div className="scroll-x">
+      <svg width="100%" viewBox={`0 0 ${W} ${Hh}`} className="max-w-[760px] max-sm:min-w-[600px]" role="img" aria-label={`${m.name}: past weeks and forecast`}>
         {[0, 0.5, 1].map((f) => (
           <g key={f}>
             <line x1={L} x2={W - R} y1={y(lo + f * (hi - lo))} y2={y(lo + f * (hi - lo))} stroke="currentColor" strokeOpacity={0.08} />
@@ -53,7 +54,7 @@ function Chart({ fc }: { fc: Forecast }) {
           </g>
         ))}
         {[0, Math.floor(n / 2), n, pts.length - 1].map((i) => (
-          <text key={i} x={x(i)} y={Hh - 8} textAnchor="middle" fontSize={10.5} fill="currentColor" fillOpacity={0.55}>
+          <text key={i} x={x(i)} y={Hh - 8} textAnchor={i === pts.length - 1 ? 'end' : 'middle'} fontSize={10.5} fill="currentColor" fillOpacity={0.55}>
             {wk(pts[i].week)}
           </text>
         ))}
@@ -78,7 +79,8 @@ function Chart({ fc }: { fc: Forecast }) {
           </circle>
         ))}
       </svg>
-      <div className="flex gap-4 text-[11.5px] text-muted">
+      </div>
+      <div className="flex flex-wrap gap-x-4 text-[11.5px] text-muted">
         <span className="flex items-center gap-1.5">
           <span className="inline-block h-[2px] w-4" style={{ background: PAST }} /> Past weeks
         </span>
@@ -97,7 +99,7 @@ export function ForecastsView({ f, ships }: { f: Filter; ships: Map<string, Ship
   const [measure, setMeasure] = useState<string>('onTime');
   const [dim, setDim] = useState<(typeof FC_DIMS)[number]>('carrier');
   const [pick, setPick] = useState<string | null>(null);
-  const revenueOf = useMemo(() => (s: ShipmentState) => k.billRow(s).revenueInr, [k.billRow]);
+  const revenueOf = useMemo(() => revenueOfFor<ShipmentState>(k.teamKind, k.billRow), [k.teamKind, k.billRow]);
   const rows: Row[] = useMemo(() => buildRows({ ...f, from: now - (HISTORY_W + 1) * 7 * D, to: now }, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf), [f, now, ships, k.exceptions, k.contractFor, k.orders, k.loads, revenueOf]);
   const whole = useMemo(() => forecast(rows, measure, now)!, [rows, measure, now]);
   const slices = useMemo(() => bySlice(rows, measure, dim, now), [rows, measure, dim, now]);

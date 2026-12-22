@@ -3,14 +3,20 @@
 // always a number from 0 to 1, a draft with no body is refused, a rewrite that drops a fact says which, and with
 // no Claude at all every call fails with the one "unavailable" code the screens fall back on (rule 3).
 import { ok, done } from './_ok';
-import { AiError, classifyTenderReply, draftDispute, extractText, imagesAvailable, reportSummary, rewriteNotice, sampleJson, setSampleProvider } from '../../src/kernel/ai';
+import { readFileSync } from 'node:fs';
+import { gradeReply, type GoldenCase } from '../../src/kernel/aibench';
+import { AiError, briefingProse, classifyTenderReply, draftDispute, extractText, imagesAvailable, reportSummary, rewriteNotice, sampleJson, setSampleProvider } from '../../src/kernel/ai';
 
 (globalThis as { window?: unknown }).window ??= {}; // ai.ts looks for the artifact's window.claude first
 
 let reply: unknown = null;
 let fail: { code: string } | null = null;
-const stand = Object.assign(async () => ({ text: '  Summary.  ' }), {
-  json: async () => {
+let textReply = '  Summary.  ';
+let lastOptions: Record<string, unknown> = {};
+let lastPrompt = '';
+const stand = Object.assign(async (prompt: string, options: Record<string, unknown>) => { lastPrompt = prompt; lastOptions = options; return { text: textReply }; }, {
+  json: async (prompt: string, options: Record<string, unknown>) => {
+    lastPrompt = prompt; lastOptions = options;
     if (fail) throw fail;
     return reply;
   },
@@ -117,6 +123,28 @@ async function main() {
   const blank = await ask({ subject: ' ', body: 'Your shipment is a little late.' }, () => rewriteNotice(start, 'p'));
   ok('a rewrite with an empty subject keeps the original subject', blank.subject === start.subject && !blank.missing.includes('SHP-12345') && blank.missing.includes('2 days'), blank.missing.join());
   ok('a rewrite with no body is refused', (await code(() => ask({ subject: 'x' }, () => rewriteNotice(start, 'p')))) === 'invalid_json');
+
+  // Run existing synthetic golden cases through the real helpers and stand-in provider, then grade
+  // their outputs. These are contract checks, not a claim about a real model's quality.
+  const cases = (name: string) => JSON.parse(readFileSync(`tests/ai/golden/${name}.json`, 'utf8')) as GoldenCase[];
+  for (const golden of cases('tender-reply')) {
+    reply = JSON.parse(golden.good);
+    const got = await classifyTenderReply(golden.facts, { carrier: 'Practice carrier', loadRef: 'LD-0012', rate: 'INR 0' });
+    const score = gradeReply(golden, JSON.stringify({ ...got, counterRate: got.counterRate ?? '' }));
+    ok(`golden ${golden.id}: tender helper and stand-in meet the case`, score.pass && lastPrompt.includes(golden.facts) && lastOptions.modelTier === 'quick', score.failures.join('; '));
+  }
+  for (const feature of ['report-summary', 'briefing'] as const) {
+    const golden = cases(feature)[0]; textReply = golden.good;
+    const got = feature === 'briefing' ? await briefingProse(golden.facts) : await reportSummary(golden.facts);
+    const score = gradeReply(golden, got);
+    ok(`golden ${golden.id}: text helper and stand-in meet the case`, score.pass && lastPrompt.includes(golden.facts), score.failures.join('; '));
+  }
+  const notice = cases('notice-rewrite')[0];
+  const noticeReply = JSON.parse(notice.good) as { subject: string; body: string };
+  reply = noticeReply;
+  const noticeResult = await rewriteNotice(noticeReply, notice.facts);
+  const noticeScore = gradeReply(notice, JSON.stringify(noticeResult));
+  ok('golden notice: the rewrite helper uses the simple tier and keeps its facts', noticeScore.pass && lastOptions.modelTier === 'quick' && lastPrompt.includes(notice.facts), noticeScore.failures.join('; '));
 
   setSampleProvider(null);
   done();

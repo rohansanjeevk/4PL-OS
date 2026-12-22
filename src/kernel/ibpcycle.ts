@@ -11,7 +11,7 @@ export type IbpMetric = typeof IBP_METRICS[number];
 export interface Band { mid: number; lo: number; hi: number; unit: string; basis: string }
 export type ScenarioFigures = Partial<Record<IbpMetric, Band>>;
 export interface StageAssignment { stage: IbpStage; owner: string; dueAt: number }
-export interface IbpScenario { id: string; title: string; kind: 'consensus' | 'supply option' | 'twin'; sourceRef: string; assumptions: string; figures: ScenarioFigures }
+export interface IbpScenario { id: string; title: string; kind: 'consensus' | 'supply option' | 'twin'; sourceRef: string; assumptions: string; figures: ScenarioFigures; volume?: { clientId: string; percent: number; assumption: string } }
 export interface IbpAssumption { id: string; text: string; owner: string; sourceRef: string; affects: string }
 export interface IbpDecision { scenarioId: string; owner: string; action: string; dueAt: number; note: string; by: string; at: number; signedBy?: string; signedAt?: number }
 export interface IbpOutcome { metric: IbpMetric; value: number; unit: string; sourceRef: string; note: string; by: string; at: number }
@@ -36,6 +36,7 @@ export function bandOk(v: Band | undefined): boolean {
 }
 export function scenarioProblem(s: IbpScenario): string | null {
   if (!s || !txt(s.id, 100) || !txt(s.title) || !txt(s.sourceRef) || !txt(s.assumptions, 400) || !['consensus', 'supply option', 'twin'].includes(s.kind)) return 'Give the scenario a name, source and assumptions.';
+  if (s.volume && (!txt(s.volume.clientId, 100) || !Number.isFinite(s.volume.percent) || s.volume.percent < -50 || s.volume.percent > 100 || !txt(s.volume.assumption, 400))) return 'Volume change needs a client, an assumption and a percentage from -50 to 100.';
   if (!s.figures || Object.entries(s.figures).some(([key, v]) => !IBP_METRICS.includes(key as IbpMetric) || !bandOk(v))) return 'Each figure needs a low, middle and high value, a unit and its basis.';
   for (const [key, b] of Object.entries(s.figures)) {
     if ((key === 'service' || key === 'capacity') && (b.lo < 0 || b.hi > 100)) return 'Service and capacity percentages must be between 0 and 100.';
@@ -83,7 +84,7 @@ export function projectIbpCycles(events: readonly { type: string; actor: string;
       const i = c.scenarios.findIndex((x) => x.id === s.id);
       if (i >= 0 && c.scenarios[i].kind !== s.kind) continue;
       if (i < 0 && (c.scenarios.length >= 4 || (s.kind === 'consensus' && c.scenarios.some((x) => x.kind === 'consensus')) || (s.kind !== 'consensus' && c.scenarios.filter((x) => x.kind !== 'consensus').length >= 3))) continue;
-      const safe = { ...s, figures: Object.fromEntries(Object.entries(s.figures).map(([k, v]) => [k, { ...v }])) };
+      const safe = { ...s, ...(s.volume ? { volume: { clientId: txt(s.volume.clientId, 100), percent: s.volume.percent, assumption: txt(s.volume.assumption, 400) } } : {}), figures: Object.fromEntries(Object.entries(s.figures).map(([k, v]) => [k, { ...v }])) };
       if (i < 0) c.scenarios.push(safe); else c.scenarios[i] = safe;
     } else if (e.type === 'IBP_STAGE_COMPLETED') {
       const stage = e.stage as IbpStage; if (!stageProblem(c, stage, e.actor)) c.done[stage] = { by: e.actor, at: e.recordedAt };
@@ -112,4 +113,10 @@ export function optionScenario(g: Gap, o: GapOption): IbpScenario {
 }
 export function ibpCycleCard(health: string, attention: boolean): ProcessCard {
   return { id: 'ibp-monthly-cycle', issue: 715, title: 'IBP monthly cycle', framework: 'Integrated business planning: agree demand and supply, compare scenarios, and record a decision and sign-off.', what: 'A monthly team or client cycle, with stage owners, assumptions, scenarios and the next cycle’s outcomes.', stages: [...IBP_STAGES], route: 'analytics', click: ['IBP monthly cycle'], academyTrack: 'ibp-cycle', health, attention };
+}
+
+/** A saved cycle scenario is an estimate for one named client, not a change to actuals. */
+export function cycleMoneyScenario(c: IbpCycle, s: IbpScenario): import('./planmoney').MoneyScenario | null {
+  if (scenarioProblem(s) || !s.volume) return null;
+  return { id: `${c.id}:${s.id}`, label: s.title, volumePct: s.volume.percent, clientId: s.volume.clientId, source: `IBP cycle ${c.month}, ${c.scope}; ${s.sourceRef}; assumption: ${s.volume.assumption}` };
 }

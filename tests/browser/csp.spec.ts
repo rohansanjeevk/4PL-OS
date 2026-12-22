@@ -64,7 +64,14 @@ async function serveDist() {
   });
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
-  return { url, csp: h['Content-Security-Policy'], close: () => new Promise<void>((d) => server.close(() => d())) };
+  // close() ends open connections too: server.close() alone waits for the still-open page's keep-alive sockets, and
+  // the last test then hung until the test timeout (#799)
+  const close = () =>
+    new Promise<void>((d) => {
+      server.close(() => d());
+      server.closeAllConnections();
+    });
+  return { url, csp: h['Content-Security-Policy'], close };
 }
 
 /** Every policy violation the page reports, from the page's own event and from the console (workers too). */
