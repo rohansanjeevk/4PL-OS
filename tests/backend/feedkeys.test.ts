@@ -123,6 +123,19 @@ describe.skipIf(!(URL && ANON && SERVICE))('feed keys for a scheduled refresh', 
     expect(used.data!.find((x: { name: string }) => x.name === 'money').last_used_at).not.toBeNull();
   });
 
+  test('a team key reads live documents only: a sandbox batch is never sent (egress, #650)', async () => {
+    const key = (await make(ana, 'live only', 'team')).data as string;
+    const sbx = { ...book(7, 'KES', false)[0], id: `sbx-only-${tag}` };
+    const w = await admin.from('docs').insert({ team_id: team, collection: 'events', id: `bat_sbx_${tag}`, data: { kind: 'batch', source: 'sim', label: 'sandbox', events: [sbx] } });
+    expect(w.error).toBeNull();
+    const anon = createClient(URL!, ANON!, { auth: { persistSession: false } });
+    const r = await anon.rpc('feed_key_docs', { key, collection: 'events', page_from: 0, page_size: 1000 });
+    expect(r.error).toBeNull();
+    const ids = (r.data as { id: string }[]).map((d) => d.id);
+    expect(ids).toContain(`batch-${tag}`);
+    expect(ids).not.toContain(`bat_sbx_${tag}`);
+  });
+
   test('a team key without money gets no costs', async () => {
     const key = (await make(ana, 'nomoney', 'team')).data as string;
     const r = await get(key, period());

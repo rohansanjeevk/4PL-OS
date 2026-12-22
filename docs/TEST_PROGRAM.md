@@ -42,7 +42,10 @@ production ones. Each request records which model answered.
 - **Weekly format mining** (`.github/workflows/format-mining.yml`, Sundays 02:17 UTC, and by hand;
   `tests/program/mining.ts`). For each of the 12 sheet kinds the OS imports, the free model proposes header rows in
   the voices of different senders (an Indian transporter, an ERP export, a planner, a forwarder, a dispatch team…), and
-  the OS's own header guess is scored against what each header was meant to be. What is left of the budget rewrites
+  the OS's own header guess is scored against what each header was meant to be. Up to 12 requests then write invented
+  carrier status messages in Hindi and Marathi (Devanagari), Hinglish and WhatsApp shorthand (`languages.ts`, #735),
+  scored on the rule reader with the reason for each miss (event, time, place, reference); low scores are expected
+  for now and are leads for reading plain status messages without AI. What is left of the budget rewrites
   shipping documents in other layouts (the "messier shipping documents" suite again, on other documents). Headers it
   missed, headers it took for the wrong column, and fields the document reader lost go to one open issue
   ("Format mining: …", labelled `enhancement`). These are leads for a person: an ambiguous word stays unmapped.

@@ -6,6 +6,8 @@ import { VerifyHistory } from './Integrity';
 import { Documents } from './Documents';
 const ItemCustody = lazy(() => import('./ItemCustody'));
 const Pieces = lazy(() => import('./Pieces'));
+// cargo insurance (#514): practice only until a licensed partner is set up
+const CargoInsurance = lazy(() => import('./CargoInsurance'));
 import { ShipmentInstructions } from './Instructions';
 import { DriverPod } from './DriverPod';
 import { ShipmentSensors } from './Sensors';
@@ -21,7 +23,7 @@ import { abs, absAt, dur, rel, signedH } from './format';
 import { ExcActions } from './ExcActions';
 import { profileLabel } from '@/kernel/lanes';
 import { zonedToUtc } from '@/kernel/intake';
-import { isLate } from './Overview';
+import { isLate } from '@/kernel/sla';
 import { fmtKg, shipmentCo2 } from '@/kernel/carbon';
 import { SEA_SOURCE_LABEL } from '@/kernel/searoutes';
 import { NotesPanel } from './Notes';
@@ -166,6 +168,11 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
         <DriverPod s={s} live={asOf == null} />
         <ShipmentSensors s={s} live={asOf == null} now={asOf ?? k.now} />
         <ShipmentLines s={s} canWrite={asOf == null && k.canWrite} />
+        {asOf == null && (
+          <Suspense fallback={null}>
+            <CargoInsurance s={live} />
+          </Suspense>
+        )}
         {asOf == null && tab === 'documents' && (
           <Suspense fallback={<p className="px-4 py-2 text-muted">Loading item records…</p>}>
             <ItemCustody key={k.workspace + s.id} shipment={s} />
