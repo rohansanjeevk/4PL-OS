@@ -72,7 +72,7 @@ const made = (learnable: boolean): { t: RiskTable; m: Map<string, ShipmentState>
     m.set(`s${i}`, { ...ships[0], id: `s${i}` });
     return { sid: `s${i}`, ref: `S${i}`, at: now + i * H, knownAt: now + i * H + 1, late: r() < p, x, simple: x[0] };
   });
-  return { t: { rows, open: [{ sid: 'o1', ref: 'O1', dueAt: now, x: RISK_INPUTS.map((_, i) => (i === 4 ? 95 : 50)) }, { sid: 'o2', ref: 'O2', dueAt: now, x: RISK_INPUTS.map((_, i) => (i === 4 ? 5 : 50)) }], finished: 400, late: rows.filter((x) => x.late).length, short: null }, m };
+  return { t: { rows, open: [{ sid: 'o1', ref: 'O1', dueAt: now, simple: 0, x: RISK_INPUTS.map((_, i) => (i === 4 ? 95 : 50)) }, { sid: 'o2', ref: 'O2', dueAt: now, simple: 0, x: RISK_INPUTS.map((_, i) => (i === 4 ? 5 : 50)) }], finished: 400, late: rows.filter((x) => x.late).length, short: null }, m };
 };
 const good = made(true);
 const [fit, again, noise] = [await fitRisk(riskJob(good.t, 1)), await fitRisk(riskJob(good.t, 1)), await fitRisk(riskJob(made(false).t, 1))];

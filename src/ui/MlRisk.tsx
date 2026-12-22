@@ -5,17 +5,18 @@ import { useKernel } from '@/kernel/kernel';
 import { project } from '@/kernel/projector';
 import { mlEngine } from '@/kernel/mlengine';
 import { DIMENSION, RISK_FOUND, rateText } from '@/kernel/metrics';
-import { bandOf, buildRisk, DEFAULT_LEAD_D, judgeRisk, LEADS_D, MIN_EACH, MIN_ROWS, reasons, RISK_INPUTS, riskJob, type Band, type RiskCheck, type RiskTable } from '@/kernel/mlrisk';
+import { bandOf, buildRisk, DEFAULT_LEAD_D, judgeRisk, LEADS_D, MIN_EACH, MIN_ROWS, reasons, requiredDates, RISK_INPUTS, riskJob, type Band, type RiskCheck, type RiskTable } from '@/kernel/mlrisk';
+import { riskRun } from '@/kernel/mlwatch';
 import type { RiskFit } from '@/kernel/work/mlforest';
 import type { Mode, ShipmentState } from '@/kernel/types';
 import { CLIENTS, MODE_LABEL } from '@/kernel/ref';
 import { Btn, cx, Intro, PageHead, SectionHead, Stat } from './bits';
 import { Def } from './Explore';
 import { day } from './format';
+import { KeepWatch } from './MlWatches';
 import { useUi } from './Shell';
-import { BAR_MODEL, BAR_SIMPLE, cap, DIFFERENCE, FIELD, Foot, Questions, ships_, Steps, usePractice, type Asked } from './mlbits';
+import { BAR_MODEL, BAR_SIMPLE, cap, DIFFERENCE, FIELD, Foot, ML_SEED, Questions, ships_, Steps, usePractice, type Asked } from './mlbits';
 
-const SEED = 936;
 const FIRST = 10; // rows in view before "Show all"
 const STEPS = ['Question', 'Your data', 'Train', 'Result', 'Past check'] as const;
 const BAND_STYLE: Record<Band, string> = { high: 'bg-redbg text-red', medium: 'bg-amberbg text-amber', low: 'bg-sel text-muted' };
@@ -43,28 +44,21 @@ function Share({ label, late, n, colour }: { label: string; late: number; n: num
   );
 }
 
-export function MlRisk({ ships, ...asked }: { ships: Map<string, ShipmentState> } & Asked) {
+export function MlRisk({ ships, watches, start, ...asked }: { ships: Map<string, ShipmentState> } & Asked) {
   const k = useKernel();
   const ui = useUi();
   const sandbox = k.workspace === 'sandbox';
+  const was = start?.q === 'risk' ? start : undefined;
   const [step, setStep] = useState(0);
-  const [lead, setLead] = useState<number>(DEFAULT_LEAD_D);
-  const [client, setClient] = useState('');
-  const [mode, setMode] = useState('');
+  const [lead, setLead] = useState<number>(was?.lead ?? DEFAULT_LEAD_D);
+  const [client, setClient] = useState(was?.client ?? '');
+  const [mode, setMode] = useState(was?.mode ?? '');
   const [table, setTable] = useState<{ t: RiskTable; ships: Map<string, ShipmentState> } | null>(null);
   const [out, setOut] = useState<Trained | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 
-  const required = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const l of k.loads.values()) {
-      if (!l.shipmentId) continue;
-      const by = Math.min(...l.orderIds.map((id) => k.orders.get(id)?.requiredAt ?? Infinity));
-      if (Number.isFinite(by)) m.set(l.shipmentId, by);
-    }
-    return m;
-  }, [k.loads, k.orders]);
+  const required = useMemo(() => requiredDates(k.loads.values(), k.orders), [k.loads, k.orders]);
 
   const build = () => {
     const now = k.now;
@@ -89,7 +83,7 @@ export function MlRisk({ ships, ...asked }: { ships: Map<string, ShipmentState> 
     setBusy(true);
     setNote(null);
     try {
-      const fit = await mlEngine().risk(riskJob(table.t, SEED));
+      const fit = await mlEngine().risk(riskJob(table.t, ML_SEED.risk));
       setOut({ table: table.t, ships: table.ships, fit, check: judgeRisk(table.t, fit, table.ships) });
       setStep(3);
     } catch (e) {
@@ -121,6 +115,7 @@ export function MlRisk({ ships, ...asked }: { ships: Map<string, ShipmentState> 
       <div className="max-w-[1100px] px-5 py-4 text-body">
         {step === 0 && (
           <>
+            {watches}
             <Intro more={<>The bench looks at shipments that have finished, as they stood some days before their planned delivery, and learns what the late ones had in common. The newest ones are held back, so you can see how it would have done. It changes no other figure in the app and contacts nobody.</>}>
               Train a prediction on your own history in five short steps. The settings are already chosen; change them only if you want to. The date, client and mode filters above do not apply here.
             </Intro>
@@ -230,6 +225,7 @@ export function MlRisk({ ships, ...asked }: { ships: Map<string, ShipmentState> 
 
         {step === 3 && out && <Result out={out} open={open} lead={lead} onOpen={ui.select} onCheck={() => setStep(4)} />}
         {step === 4 && out && <PastCheck c={out.check} lead={lead} />}
+        {step >= 3 && out && <KeepWatch recipe={{ q: 'risk', lead, client: client || undefined, mode: mode || undefined }} run={riskRun(out.table, out.fit, out.check)} />}
         {note && (
           <p role="status" className="mt-4 text-muted">
             {note}

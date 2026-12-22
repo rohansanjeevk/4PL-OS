@@ -7,16 +7,17 @@ import { money, simInvoices } from '@/kernel/audit';
 import { mlEngine } from '@/kernel/mlengine';
 import { DIMENSION, INVOICE_FOUND, rateText } from '@/kernel/metrics';
 import { buildInvoices, INVOICE_INPUTS, judgeInvoices, MIN_INVOICES, standouts, type InvoiceCheck, type InvoiceTable, type Standout } from '@/kernel/mlinvoice';
+import { invoiceRun } from '@/kernel/mlwatch';
 import type { ShipmentState } from '@/kernel/types';
 import { PARTY } from '@/kernel/ref';
 import { Btn, cx, Intro, PageHead, Stat } from './bits';
 import { Def } from './Explore';
 import { day } from './format';
+import { KeepWatch } from './MlWatches';
 import { useUi } from './Shell';
-import { BAR_MODEL, BAR_SIMPLE, cap, DIFFERENCE, Foot, Questions, Steps, usePractice, type Asked } from './mlbits';
+import { BAR_MODEL, BAR_SIMPLE, cap, DIFFERENCE, Foot, ML_SEED, Questions, Steps, usePractice, type Asked } from './mlbits';
 
 const STEPS = ['Question', 'Your data', 'Compare', 'Result', 'Past check'] as const;
-const SEED = 939;
 const FIRST = 10; // rows in view before "Show all"
 const PRACTICE_INVOICES = 200;
 const invoices_ = (n: number) => `${n.toLocaleString('en-IN')} invoice${n === 1 ? '' : 's'}`;
@@ -26,7 +27,7 @@ interface Done {
   check: InvoiceCheck;
 }
 
-export function MlInvoice({ ships, ...asked }: { ships: Map<string, ShipmentState> } & Asked) {
+export function MlInvoice({ ships, watches, start: _, ...asked }: { ships: Map<string, ShipmentState> } & Asked) {
   const k = useKernel();
   const ui = useUi();
   const [step, setStep] = useState(0);
@@ -62,7 +63,7 @@ export function MlInvoice({ ships, ...asked }: { ships: Map<string, ShipmentStat
     setBusy('run');
     setNote(null);
     try {
-      const fit = await mlEngine().unusual(table.rows.map((r) => r.x), SEED);
+      const fit = await mlEngine().unusual(table.rows.map((r) => r.x), ML_SEED.invoice);
       const check = judgeInvoices(table, fit);
       setOut({ check, list: standouts(table, fit, check.used) });
       setStep(3);
@@ -85,6 +86,7 @@ export function MlInvoice({ ships, ...asked }: { ships: Map<string, ShipmentStat
       <div className="max-w-[1100px] px-5 py-4 text-body">
         {step === 0 && (
           <>
+            {watches}
             <Intro more={<>The freight audit checks each line against the contract. This looks at it another way: is the whole invoice like others from the same carrier on the same lane? It can point at things a contract check has no rule for. It changes no other figure in the app, and holds, disputes or approves nothing.</>}>
               Find invoices worth a second look in five short steps. The settings are already chosen. The date, client and mode filters above do not apply here.
             </Intro>
@@ -161,6 +163,7 @@ export function MlInvoice({ ships, ...asked }: { ships: Map<string, ShipmentStat
 
         {step === 3 && out && <Result out={out} onCheck={() => setStep(4)} onAudit={() => ui.go('audit')} />}
         {step === 4 && out && <PastCheck c={out.check} />}
+        {step >= 3 && out && <KeepWatch recipe={{ q: 'invoice' }} run={invoiceRun(out.list, out.check)} />}
         {note && (
           <p role="status" className="mt-4 text-muted">
             {note}

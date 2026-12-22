@@ -181,6 +181,7 @@ export type KernelEvent =
   | (Base & import('./marketplace').MarketplaceEvent)
   | (Base & import('./marketwall').MarketWallEvent)
   | (Base & import('./masterdata').MasterDataEvent) // master data governance: owners, proposed and decided changes (#727)
+  | (Base & import('./mlwatch').MlWatchEvent) // ML bench questions a person keeps running (#937)
   | (Base & import('./monthend').ForecastEvent)
   | (Base & import('./mtargets').MTargetEvent)
   | (Base & import('./notes').NoteEvent)

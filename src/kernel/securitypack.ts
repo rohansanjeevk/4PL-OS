@@ -77,6 +77,7 @@ import { LONG_PLAN_EVENT_FAMILY } from './longplan';
 import { MARKETPLACE_EVENT_FAMILY } from './marketplace';
 import { MARKET_WALL_EVENT_FAMILY } from './marketwall';
 import { MASTER_DATA_EVENT_FAMILY } from './masterdata';
+import { ML_WATCH_EVENT_FAMILY } from './mlwatch';
 import { FORECAST_EVENT_FAMILY } from './monthend';
 import { M_TARGET_EVENT_FAMILY } from './mtargets';
 import { NOTE_EVENT_FAMILY } from './notes';
@@ -164,7 +165,7 @@ export const FAMILIES: Record<FamilyId, Family> = {
   automation: { label: 'AI, automation and planning', holds: 'Ops plans and decisions, moves ordered alone, demand forecasts, overrides and consensus plans, supply gap options chosen, reviews, self-written code proposals and promotions, learned arrival models, learned disruption delays adopted or retired, scenarios, month-end forecasts, limits for acting alone', personal: [], commercial: true },
   radar: { label: 'Radar, news and weather', holds: 'World events the radar raised, news signals and reviews, weather warnings', personal: [], commercial: false },
   people: { label: 'People, access and privacy settings', holds: 'Team members and roles, client users, invitations, webhook pauses, the data-sharing agreement, AI switched off for a client', personal: ['User ids', 'Invitee email addresses'], commercial: false },
-  workspace: { label: 'Personal workspace and learning', holds: 'Saved views, boards, saved queries, shift handovers, Academy progress, the chosen role for tours, playbooks learned from handled cases and the opt-out', personal: ['User ids', 'Names of colleagues credited on a playbook unless they opted out'], commercial: false },
+  workspace: { label: 'Personal workspace and learning', holds: 'Saved views, boards, saved queries, predictions kept running on the ML bench, shift handovers, Academy progress, the chosen role for tours, playbooks learned from handled cases and the opt-out', personal: ['User ids', 'Names of colleagues credited on a playbook unless they opted out'], commercial: false },
   integrity: { label: 'Log integrity', holds: 'Hash-chain seals over each shipment’s events', personal: [], commercial: false },
 };
 
@@ -229,6 +230,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...MARKET_WALL_EVENT_FAMILY,
   ...MARKETPLACE_EVENT_FAMILY,
   ...MASTER_DATA_EVENT_FAMILY,
+  ...ML_WATCH_EVENT_FAMILY,
   ...NEWS_EVENT_FAMILY,
   ...NOTE_EVENT_FAMILY,
   ...NOTICE_EVENT_FAMILY,
