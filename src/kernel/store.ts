@@ -102,6 +102,19 @@ export interface Backend {
   /** Optional: the marketplace gate (#504), for the Supabase provider only: whether a company may open requests to
    * other providers. The answer never says which team manages it; a block is written to both logs by the database. */
   marketGate?: (gstinOrPan: string, company: string) => Promise<{ open: boolean; reason?: 'managed' }>;
+  /** Optional: the marketplace (#503), for the Supabase provider only. Requests, listings and quotes live in shared
+   * tables under row-level security; each team's own steps are also written to its own log by the database. */
+  marketplace?: {
+    listings: () => Promise<(import('./marketplace').Listing & { mine: boolean })[]>;
+    setListing: (l: import('./marketplace').Listing) => Promise<void>;
+    post: (r: import('./marketplace').MarketRequest, tax: string, company: string) => Promise<void>;
+    close: (requestId: string) => Promise<void>;
+    /** requests this team may quote on: open, from other teams, fitting its listing */
+    forUs: () => Promise<(import('./marketplace').MarketRequest & { at: number })[]>;
+    /** this team's quotes, by request */
+    ourQuotes: () => Promise<import('./marketplace').MarketQuote[]>;
+    quote: (requestId: string, lines: import('./marketplace').QuoteLine[], note: string, validDays: number) => Promise<void>;
+  };
   /** Optional: consignee tracking links (#382), for the Supabase provider only (contributors and admins, or the
    * shipment's own client in the portal). `create` returns the token once; `list` never gives a token back. */
   trackingLinks?: {

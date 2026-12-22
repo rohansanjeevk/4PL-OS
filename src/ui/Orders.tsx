@@ -14,6 +14,7 @@ import { AllocationsView } from './Allocations';
 import { LoadingView } from './Loading';
 import { SharedLoadsView } from './SharedLoads';
 import { TripsView } from './Trips';
+import { Marketplace } from './Marketplace';
 // Re-planning (#696) loads when its tab is opened
 const ReplanView = lazy(async () => ({ default: (await import('./Replan')).ReplanView }));
 import { Btn, cx, Empty, ModeIcon, useDialog } from './bits';
@@ -36,7 +37,7 @@ import { combineFit } from '@/kernel/loading';
 // Parcels (#698) load when the tab is opened
 const ParcelsView = lazy(async () => ({ default: (await import('./Parcels')).ParcelsView }));
 
-type Tab = 'orders' | 'loads' | 'shared' | 'trips' | 'replan' | 'parcels' | 'carriers' | 'quotes' | 'space' | 'loading' | 'stock' | 'lanecost' | 'landed' | 'returns' | 'brandreturns' | 'instructions';
+type Tab = 'orders' | 'loads' | 'shared' | 'trips' | 'replan' | 'parcels' | 'carriers' | 'quotes' | 'market' | 'space' | 'loading' | 'stock' | 'lanecost' | 'landed' | 'returns' | 'brandreturns' | 'instructions';
 const inr = (v: number) => fmtMoney(Math.round(v), 'INR');
 
 export function Orders() {
@@ -54,6 +55,7 @@ export function Orders() {
     ['parcels', 'Parcels'],
     ['carriers', 'Carrier scorecards'],
     ['quotes', 'Quotes'],
+    ['market', 'Marketplace'],
     ['space', 'Forecast & space'],
     ['loading', 'Loading'],
     ['stock', 'Stock by site'],
@@ -104,6 +106,7 @@ export function Orders() {
         )}
         {tab === 'carriers' && <Carriers />}
         {tab === 'quotes' && <QuotesView />}
+        {tab === 'market' && <Marketplace />}
         {tab === 'space' && <AllocationsView />}
         {tab === 'loading' && <LoadingView />}
         {tab === 'stock' && <InventoryView />}
