@@ -48,13 +48,15 @@ export function EvoImpact({ m }: { m: ModuleState }) {
     ui.select(id);
   };
   const eta = m.kind === 'eta';
-  const def = OTHER_DEFINITIONS[eta ? 'evoGroupArrival' : 'evoGroupWarning'];
+  const customs = m.kind === 'customs';
+  const inHours = eta || customs;
+  const def = OTHER_DEFINITIONS[customs ? 'evoGroupCustoms' : eta ? 'evoGroupArrival' : 'evoGroupWarning'];
   const groups = r?.groups ?? [];
   const losing = groups.filter((g) => g.verdict === 'loses');
   const shown = all ? groups : groups.filter((g) => g.verdict === 'loses' || g.verdict === 'gains' || g.by === 'mode');
   const hours = (v: number) => `${v.toFixed(1)} h`; // one unit down the table, so rows compare
-  const fig = (v: number) => (eta ? hours(v) : `${Math.round(v * 100)}%`);
-  const gain = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${eta ? hours(Math.abs(v)) : `${(Math.abs(v) * 100).toFixed(1)} pts`}`;
+  const fig = (v: number) => (inHours ? hours(v) : `${Math.round(v * 100)}%`);
+  const gain = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${inHours ? hours(Math.abs(v)) : `${(Math.abs(v) * 100).toFixed(1)} pts`}`;
   const th = 'py-1.5 pr-3 text-right font-medium';
   const ref = (sid: string, label: string) => (
     <button className="text-left text-ai underline" onClick={() => open(sid)}>
@@ -73,7 +75,7 @@ export function EvoImpact({ m }: { m: ModuleState }) {
       </div>
       <div className="space-y-3 px-3 py-2.5 text-[13px]" aria-live="polite">
         {err && <div className="text-red">Could not work it out: {err}</div>}
-        {!r && !err && <p className="text-[12px] text-muted">Runs this version beside the live one on shipments in flight now, and on the held-out deliveries by group. Nothing is saved or shipped.</p>}
+        {!r && !err && <p className="text-[12px] text-muted">Runs this version beside the live one on {customs ? 'the held-out clearances, by group' : 'shipments in flight now, and on the held-out deliveries by group'}. Nothing is saved or shipped.</p>}
 
         {e && (
           <div>
@@ -155,13 +157,13 @@ export function EvoImpact({ m }: { m: ModuleState }) {
                 <thead className="text-[12px] text-muted">
                   <tr>
                     <th className="py-1.5 pr-3 text-left font-medium">
-                      {eta ? 'Mean error' : 'Judged right'}
+                      {inHours ? 'Mean error' : 'Judged right'}
                     </th>
                     <th className="py-1.5 pr-3 text-left font-medium">Result</th>
                     <th className={th}>Gain (99% range)</th>
                     <th className={th}>Live version</th>
                     <th className={th}>This version</th>
-                    <th className="py-1.5 text-right font-medium">Deliveries</th>
+                    <th className="py-1.5 text-right font-medium">{customs ? 'Clearances' : 'Deliveries'}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -185,7 +187,7 @@ export function EvoImpact({ m }: { m: ModuleState }) {
                 </button>
               ) : null}
               <span>
-                {plural(r.bench.n, 'held-out delivery', 'held-out deliveries')} from: {r.bench.label}
+                {customs ? plural(r.bench.n, 'held-out clearance') : plural(r.bench.n, 'held-out delivery', 'held-out deliveries')} from: {r.bench.label}
                 {r.bench.simulated && !/simulated/i.test(r.bench.label) ? ' (practice data)' : ''}. A group needs {GROUP_MIN}.
               </span>
             </div>
