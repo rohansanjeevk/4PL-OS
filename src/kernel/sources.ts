@@ -107,6 +107,13 @@ export const sources: {
   practiceEdi: { sample: typeof practiceEdiSample; read: typeof readPracticeEdi };
   /** Sandbox-only Tally XML practice interchange: no transport or credentials. */
   tally: { read: typeof readTallyXml; write: typeof writeTallyXml };
+  /** Recorded VDA 5050 robot messages replayed in the sandbox's 3D warehouse (#281): a file, or the sample. No broker is
+   *  connected (live: false); loaded on demand so the first screen does not carry it. Throws outside the sandbox */
+  practiceRobots: {
+    live: false;
+    read: (ws: Workspace, name: string, text: string) => Promise<import('./robotreplay').Recording>;
+    sample: (ws: Workspace) => Promise<import('./robotreplay').Recording>;
+  };
   /** Lenders for early payment to carriers (#515): a simulated lender in the sandbox only, loaded on demand. No real
    *  lender is connected (live: false); one would be an RBI-regulated provider behind this seam, after legal advice */
   lenders: { live: false; load: (ws: Workspace) => Promise<import('./earlypay').Lender[]> };
@@ -135,6 +142,14 @@ export const sources: {
   practiceRoadTracking: { enabled: false, samples: roadTrackingSamples, read: readPracticeRoadTracking },
   practiceEdi: { sample: practiceEdiSample, read: readPracticeEdi },
   tally: { read: readTallyXml, write: writeTallyXml },
+  practiceRobots: {
+    live: false,
+    read: async (ws, name, text) => (await import('./robotreplay')).readRecording(ws, name, text),
+    sample: async (ws) => {
+      const m = await import('./robotreplay');
+      return m.readRecording(ws, m.SAMPLE_RECORDING_NAME, m.sampleRecordingText(), { sample: true });
+    },
+  },
   lenders: { live: false, load: async (ws) => (ws === 'sandbox' ? [(await import('./lenders/simulated')).simulatedLender] : []) },
   truth: LIVE_WORLD,
   duty: sampleDutyTable,

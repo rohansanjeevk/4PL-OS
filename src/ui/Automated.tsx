@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { FlowView } from 'openflow3d/three';
 import { useKernel } from '@/kernel/kernel';
 import { STEP_LABEL, type TwinResult, type WhSetup } from '@/kernel/whtwin';
-import { ENGINE, RUNS, goodsToPersonSpec, liveSim, optionsFrom, partName, type AutoOptions, type AutoResult, type Figure } from '@/kernel/flowsim';
+import { ENGINE, RUNS, goodsToPersonSpec, liveSim, optionsFrom, partName, replaySim, type AutoOptions, type AutoResult, type Figure } from '@/kernel/flowsim';
+import { sources } from '@/kernel/sources';
+import type { Recording } from '@/kernel/robotreplay';
 import { Btn, cx } from './bits';
 import { runTask } from '@/kernel/workers';
 import { AutoWhatIfPanel } from './AutomatedWhatIf';
@@ -28,12 +30,25 @@ export function AutomatedView({ setup, staffed, lines, items }: { setup: WhSetup
   const [mode, setMode] = useState<(typeof VIEWS)[number][0]>('orbit');
   const [res, setRes] = useState<AutoResult | null>(null);
   const [busy, setBusy] = useState(false);
-  // the live view: rebuilt whenever the layout changes
+  // recorded robot messages replayed on top of the layout (#281), sandbox only
+  const [rec, setRec] = useState<Recording | null>(null);
+  const [recNote, setRecNote] = useState<string | null>(null);
+  const [recErr, setRecErr] = useState<string | null>(null);
+  useEffect(() => {
+    if (k.workspace !== 'sandbox') setRec(null);
+  }, [k.workspace]);
+  // the live view: rebuilt whenever the layout or the replayed recording changes
   useEffect(() => {
     if (!host.current) return;
     let v: FlowView | null = null;
     try {
-      v = new FlowView({ container: host.current, source: liveSim(spec), speed });
+      let source = liveSim(spec);
+      if (rec) {
+        const r = replaySim(spec, rec);
+        source = r.sim;
+        setRecNote(r.skipped ? `${r.skipped.toLocaleString('en-IN')} messages had no usable position and are not drawn.` : null);
+      } else setRecNote(null);
+      v = new FlowView({ container: host.current, source, speed });
       view.current = v;
       setFail(null);
     } catch (e) {
@@ -44,7 +59,7 @@ export function AutomatedView({ setup, staffed, lines, items }: { setup: WhSetup
       view.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [spec]);
+  }, [spec, rec]);
   useEffect(() => {
     if (view.current) view.current.speed = speed;
   }, [speed]);
@@ -98,6 +113,7 @@ export function AutomatedView({ setup, staffed, lines, items }: { setup: WhSetup
         ))}
         <span className="text-[11.5px] text-muted">Drag to turn, scroll to zoom, click a tote to follow it.</span>
       </div>
+      {k.workspace === 'sandbox' && <RecordedRobots rec={rec} note={recNote} err={recErr} onRec={(r) => (setRec(r), setRecErr(null))} onErr={setRecErr} />}
       {fail ? <div className="mt-2 rounded-[4px] border border-line p-4 text-muted">{fail}</div> : <div ref={host} className="mt-2 h-[420px] w-full overflow-hidden rounded-[6px] border border-line bg-[#0b1220]" aria-label="Automated warehouse in 3D" />}
       <div className="mt-3 flex items-center gap-3">
         <h3 className="text-[13px] font-semibold">An hour of operation</h3>
@@ -109,6 +125,68 @@ export function AutomatedView({ setup, staffed, lines, items }: { setup: WhSetup
       {res && <Results res={res} staffed={staffed} fmt={fmt} label={label} />}
       <AutoWhatIfPanel o={o} />
       <p className="mt-2 text-[11.5px] text-muted">{k.workspace === 'sandbox' ? 'Practice data. ' : ''}Flow logic, not physics: totes follow conveyor paths and equipment rules. Engine: {ENGINE.name} {ENGINE.version}, {ENGINE.licence}.</p>
+    </div>
+  );
+}
+
+/** Recorded VDA 5050 robot messages replayed in the 3D view (#281): the sample, or a file the team exported. */
+function RecordedRobots({ rec, note, err, onRec, onErr }: { rec: Recording | null; note: string | null; err: string | null; onRec: (r: Recording | null) => void; onErr: (e: string | null) => void }) {
+  const [loading, setLoading] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  const load = (p: Promise<Recording>) => {
+    setLoading(true);
+    onErr(null);
+    p.then(onRec)
+      .catch((e) => onErr((e as Error).message))
+      .finally(() => setLoading(false));
+  };
+  const rejected = rec ? Object.entries(rec.rejected) : [];
+  const mins = rec ? Math.max(1, Math.round(rec.spanS / 60)) : 0;
+  return (
+    <div className="mt-3 rounded-[4px] border border-line p-3" aria-label="Recorded robots" data-testid="recorded-robots">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="text-[13px] font-semibold">Recorded robots</h3>
+        <Btn kind="line" disabled={loading} onClick={() => load(sources.practiceRobots.sample('sandbox'))}>
+          Replay the sample recording
+        </Btn>
+        <Btn kind="line" disabled={loading} onClick={() => file.current?.click()}>
+          Replay a recorded file
+        </Btn>
+        <input
+          ref={file}
+          type="file"
+          accept=".jsonl,.json,.txt,application/json"
+          className="hidden"
+          aria-label="Recorded robot messages file"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (f) load(f.text().then((t) => sources.practiceRobots.read('sandbox', f.name, t)));
+          }}
+        />
+        {rec && (
+          <Btn kind="line" onClick={() => onRec(null)}>
+            Stop the replay
+          </Btn>
+        )}
+      </div>
+      <p className="mt-1 text-[11.5px] text-muted">
+        VDA 5050 state messages your robots sent, one JSON message a line (or an MQTT dump with topic and payload), replayed at the time each was recorded. Sandbox only: a recording is past data, so it moves robots in this view and writes nothing.
+      </p>
+      {loading && <p className="mt-1 text-[12px] text-muted">Reading the recording…</p>}
+      {err && (
+        <p className="mt-1 text-[12px] text-red" role="alert">
+          {err}
+        </p>
+      )}
+      {rec && (
+        <p className="mt-1 text-[12px]" data-testid="recorded-robots-summary">
+          <span className="text-amber">{rec.sample ? 'Sample recording, made up for practice. ' : 'Recorded messages, not live. '}</span>
+          Replaying {rec.messages.length.toLocaleString('en-IN')} messages from {rec.vehicles.length} {rec.vehicles.length === 1 ? 'robot' : 'robots'} ({rec.vehicles.slice(0, 6).join(', ')}
+          {rec.vehicles.length > 6 ? ', …' : ''}), {mins} {mins === 1 ? 'minute' : 'minutes'} from {rec.name}.
+          {rejected.length ? ` Left out: ${rejected.map(([why, n]) => `${n.toLocaleString('en-IN')} ${why}`).join(', ')}.` : ''} {note}
+        </p>
+      )}
     </div>
   );
 }

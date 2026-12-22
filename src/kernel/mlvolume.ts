@@ -7,8 +7,8 @@
 //                  so both are left out
 //   asked for      the 4 weeks after this one. They sit 2 to 5 weeks after the last complete week, so the check against
 //                  the past leaves the same gap
-//   chosen         the way of forecasting with the smallest average miss on past weeks; on a tie the simpler one. It is
-//                  called better than the usual average only by change()
+//   used           the average of the last 8 weeks, unless change() calls another way closer on past weeks; then the
+//                  closest of those. Going by the smallest miss alone would switch from one day to the next
 import type { ShipmentState } from './types';
 import { weeklyVolumes, weekStart, WEEK } from './allocation';
 import { change, VOLUME_MISS, volumeRows, type Cell, type Change } from './metrics';
@@ -79,9 +79,9 @@ export interface VolumeScore {
   ahead: WeekAhead[];
 }
 export interface VolumeCheck {
-  /** best first */
+  /** smallest miss first */
   scores: VolumeScore[];
-  best: VolumeScore;
+  used: VolumeScore;
   /** past dates a forecast was made from */
   made: number;
   /** the trained model against the average of the last 8 weeks */
@@ -97,7 +97,9 @@ export function judgeVolume(fit: VolumeFit): VolumeCheck {
     .sort((a, b) => a.miss.value! - b.miss.value!); // stable, and methods arrive simplest first
   const of = (id: VolumeMethod) => fit.methods.find((m) => m.method === id);
   const ets = of('ets');
-  return { scores, best: scores[0], made: fit.methods[0].past.length, change: ets ? change(VOLUME_MISS, misses(ets), misses(of('average')!)) : { delta: null, verdict: 'few' } };
+  const plain = misses(of('average')!);
+  const used = scores.find((s) => s.method !== 'average' && change(VOLUME_MISS, misses(of(s.method)!), plain).verdict === 'better') ?? scores.find((s) => s.method === 'average')!;
+  return { scores, used, made: fit.methods[0].past.length, change: ets ? change(VOLUME_MISS, misses(ets), plain) : { delta: null, verdict: 'few' } };
 }
 
 /** What the forecast rests on, in figures a person can check: the recent level, where it is heading and how much it swings. */
