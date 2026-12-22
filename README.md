@@ -26,7 +26,7 @@ is where the data lives, how Claude is reached, and what can run with no browser
 | Storage | The artifact's shared store | Supabase (Postgres), each team's data visible only to its members. With no backend configured: the browser's local storage |
 | Claude | Through the artifact, as the person using it | Through a server route, `/api/ai`, with a daily budget per person and a log of every call. No key is ever in the browser |
 | With no Claude | Every AI feature falls back to rules | The same |
-| With no browser open | Nothing runs | A worker every 15 minutes: radar warnings and draft ops plans on the live workspace. It never approves a plan. Every 6 hours, once its key is set, it reads world news near the team's places and carriers from GDELT (internal only) |
+| With no browser open | Nothing runs | A worker every 15 minutes: radar warnings and draft ops plans on the live workspace. It never approves a plan. Every 6 hours, once its key is set, it reads world news near the team's places and carriers from GDELT (internal only). Every 3 hours it fetches rain forecasts from Open-Meteo for the team's sites, ports and road legs and turns heavy rain into warnings (free plan, **non-commercial use only**) |
 | Mail intake | Gmail, through the artifact's connector | Not yet |
 | Files from partners | Paste or upload on the intake screen | EDI and file drops: IFTSTA and X12 214 status, INVOIC, X12 210 and CSV invoices in; IFTMIN booking requests written to an outbox (nothing is sent) |
 | Carrier tracking | Simulated | Connectors to ocean carriers' DCSA Track & Trace APIs, switched on per carrier by its key |
@@ -699,40 +699,56 @@ portal, tracking links or anything else a client sees (the portal reads an allow
 - **Trying it locally** with your own Google sign-in (writes nothing):
   `GDELT_TOKEN="$(gcloud auth print-access-token)" GDELT_PROJECT="$(gcloud config get-value project)" pnpm check gdeltlive`.
 
-## Ask the OS from an AI assistant (MCP connector)
+### Weather forecasts from Open-Meteo
 
+The worker turns rain forecasts from Open-Meteo (https://open-meteo.com/) into weather warnings (`server/weather`,
+`kernel/openmeteo.ts`, issue #425). They appear on the Radar under Weather warned ahead, on the lanes, in Twin →
+Stress test and in the ops room exactly like warnings typed in or imported, marked as forecasts, not official
+warnings, with "Weather data by Open-Meteo.com" linked beside them as its CC BY 4.0 licence asks.
+
+- **Non-commercial use only.** The free plan (no key, no account) is for non-commercial use: under 10,000 calls a
+  day (https://open-meteo.com/en/terms). The owner chose it while the business is not yet commercial. **Before any
+  commercial use it must move to a paid plan or another source.** An admin can switch it off, or record that the team
+  uses 4PL OS commercially, which stops it for that team; each change is an event (`WEATHER_FEED_SET`). The secret
+  `OPEN_METEO=off` stops it for every team.
+- **What it fetches:** the team's own places, both ends of every leg in flight, and points every ~100 km along road
+  legs (straight line), one per 0.2 degree cell, at most 250 a fetch. Only those rounded coordinates are sent: no
+  name, team or client. One fetch every 3 hours for all teams together, at most 2,000 locations a day, each counted
+  as a call; each fetch is recorded in the team's log (`WEATHER_FEED_RUN`), which paces the next. A limit answer
+  from Open-Meteo, or the daily cap, stops the pass with a note in the run's reply; it never fails the run.
+- **From forecast to warning:** a day whose forecast rain reaches 64.5, 115.6 or 204.5 mm (IMD's heavy, very heavy
+  and extremely heavy) becomes a yellow, orange or red heavy rain warning on a 30 km circle, for that day. An admin can
+  change the thresholds. A later forecast updates the same warning; a point fetched again and now under the threshold
+  has its warning withdrawn. Warnings typed in or imported are never touched.
+- **When it is off or down,** warnings typed in or imported from a sheet keep working, and each warning says where it
+  came from. The artifact has no worker, so there it never runs.
+- **Needs a worker redeploy** to start (`pnpm deploy:worker`), and the migration `20261220050000_weather_feed.sql`
+  (both new event types are admin-only).
+## Ask the OS from an AI assistant (MCP connector)
 The standalone app is also a remote MCP server at `/api/mcp` (#23; `server/mcp`, a Cloudflare Pages function), so a
 signed-in person can ask Claude or another assistant about shipments without opening the app. Read-only tools:
-
 - `find_shipment`: by reference, id, purchase order, place or client name.
 - `list_exceptions`: open and acknowledged exceptions, most severe first (team members only).
 - `forecast_delivery`: expected against planned delivery for one shipment, stated as a forecast.
 - `client_week`: a client's last seven days by the app's own measures, with their ranges, and what is in transit.
-
 Each call is read with the person's own Supabase access token, so row-level security applies. A client portal user
 gets their own client's copy only, with no exceptions. Only the live workspace is read, and no answer includes prices,
 costs or margin. A person on more than one team passes `team`.
-
 Contributors and admins can also act (#412), through the same events a click writes, saved with their own token so
 the database's rules apply too:
-
 - `acknowledge_exception`, `assign_exception` (to "me" or a team member), `comment_on_exception`.
 - `propose_ops_plan`: the ops room, by its rules and without Claude, for the disruption behind a shipment. Moves are
   ordered without a person only where an admin's limits and earned autonomy allow, exactly as in the app; every other
   move, and every client notice, waits for a person.
-
 Viewers and client users are refused. Every acting call is logged as `AGENT_CALL`, with actor `agent:<user id>`, the
 tool, its arguments and what came of it.
-
 Sign-in uses Supabase Auth's OAuth 2.1 server (in beta, on every plan). An unsigned request gets `401` pointing to
 `/.well-known/oauth-protected-resource`, which names the project's `/auth/v1` as where to sign in. Switching it on is
 the owner's, in the Supabase dashboard:
-
 1. Authentication → OAuth Server: enable the OAuth 2.1 server, turn on dynamic client registration, and set the
    authorization path to `/oauth-consent.html`. The Site URL (Authentication → URL Configuration) must be the app's
    address.
 2. In the assistant, add a custom connector with the address `https://<the app>/api/mcp`.
-
 The consent page (`oauth-consent.html`) shows which assistant is asking and sends the person back after they approve
 or deny. They must be signed in to the app in the same browser. Until the OAuth server is on, a client that can
 send a header (Claude Code, for example) can use a person's own access token.
