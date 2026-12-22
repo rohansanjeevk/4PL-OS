@@ -6,7 +6,8 @@ trip, container or kg on a lane, from Own index prices, with bids, accepted tend
 honest range. Both need enough history and say what is missing. Both use the trained model only where it was clearly
 closer than the closest simple rule on past weeks, and say so when it was not. A rate can be kept as a watch.
 
-On simulated books the carrier model did not beat a simple rule. On practice prices it did on a lane made to rise
+On four simulated books the carrier model did not beat a simple rule: an average miss of 29 to 33 percentage points
+against 22 to 26 for all the carrier's weeks so far. On practice prices it did on a lane made to rise
 steadily, and not on a level one. Real history may differ. Detention and demurrage risk is left out: its outcome is
 often not known in the log (#844). New Academy lesson "Ask the ML bench, and check its answer" with a practice lane.
 Tests: `mljourneystest`, `academynewtest`, `mlbench.spec.ts`.
