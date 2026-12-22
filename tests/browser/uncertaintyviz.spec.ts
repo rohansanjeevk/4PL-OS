@@ -125,3 +125,38 @@ test('supply plan surface: gaps as peaks with their range and options', async ({
   await expect(peaks.first()).toContainText('est. ₹');
   expect(app.errors).toEqual([]);
 });
+
+// #1033: a supplier from the supplier map as the node lost, with its order lines, sites and client
+test('risk cascade: a supplier can be the node lost', async ({ app }) => {
+  const { page } = app;
+  test.setTimeout(240_000);
+  await loadDemo(app);
+  await app.open('network');
+  await page.getByRole('button', { name: /^Risk & resilience/ }).click();
+  const cas = page.locator('main').getByLabel('Risk cascade', { exact: true });
+  await expect(cas).toContainText('No supplier can be lost here yet', { timeout: 30_000 });
+  await page.getByRole('button', { name: /^Supplier risk/ }).click();
+  await page.getByLabel('Supplier risk').getByRole('button', { name: 'Use a sample supplier map' }).click();
+  await expect(page.getByTestId('supply-risk').first()).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('button', { name: /^Risk & resilience/ }).click();
+  const pick = cas.getByLabel('Node lost in the cascade');
+  const value = await pick.locator('option', { hasText: 'Sample raw material mill (tier 3)' }).getAttribute('value');
+  await pick.selectOption(value!);
+  await expect(page.getByTestId('cascade-supplier-note')).toContainText('the assumed cover is not used here');
+  await expect(page.getByTestId('cascade-summary')).toContainText(/Sample raw material mill \(tier 3\) is lost; \d+ order lines? not yet handed over depends? on it\./);
+  await cas.getByText('The cascade as a table').click();
+  const table = cas.getByRole('table', { name: 'Risk cascade as a table' });
+  await expect(table).toContainText('Supplier: Sample component maker (tier 2)');
+  await expect(table).toContainText('Client: ');
+  await expect(table).not.toContainText('assumption');
+  await cas.getByText(/^The \d+ order lines? behind this supplier/).click();
+  await expect(cas.getByRole('table', { name: 'Order lines behind the supplier' }).getByRole('row').nth(1)).toContainText(/not recorded|\d days/);
+  await cas.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/cascade-supplier.png' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await cas.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.screenshot({ path: 'test-results/cascade-supplier-390.png' });
+  expect(app.errors).toEqual([]);
+});
