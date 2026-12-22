@@ -1,0 +1,14 @@
+[
+  {
+    "feature": "weekly-digest", "id": "weekly-digest-sandbox", "facts": "At a glance: 12 shipments. Data: simulated.",
+    "shape": "text", "numbersFromFacts": true, "mustInclude": ["simulated"], "maxWords": 80,
+    "good": "At a glance: 12 shipments. Data is simulated.",
+    "bad": [{"reply": "At a glance: 19 shipments. Data is simulated.", "breaks": "numbers"}, {"reply": "At a glance: 12 shipments.", "breaks": "include"}]
+  },
+  {
+    "feature": "incident-brief", "id": "incident-brief-sandbox", "facts": "Simulated disruption near Mumbai. SHP-2041 and SHP-2042 are exposed; 2 shipments.",
+    "shape": "text", "refsFromFacts": true, "numbersFromFacts": true, "mustInclude": ["simulated"], "maxWords": 170,
+    "good": "Simulated disruption near Mumbai. SHP-2041 and SHP-2042 are exposed; check the 2 shipments.",
+    "bad": [{"reply": "Simulated disruption affects SHP-2049.", "breaks": "refs"}, {"reply": "Simulated disruption affects 12 shipments.", "breaks": "numbers"}]
+  }
+]
