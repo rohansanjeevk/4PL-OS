@@ -239,8 +239,7 @@ pnpm test:browser                    # Browser tests: tests/browser/*.spec.ts ag
 
 - A unit test is a file in `tests/logic` that imports `ok` and `done` from `./_ok`; Vitest finds it by
   that import. The same file still runs as a script with `pnpm check <name>`.
-- The other files in `tests/logic` are diagnostics that print; `tests/browser/smoke*.py` are older
-  walk-throughs that print and take screenshots (`python3 tests/browser/smoke22.py`).
+- The other files in `tests/logic` are diagnostics that print. Every browser test in `tests/browser` asserts.
 - `pnpm check synth4pl` runs the OS over generated synthetic 4PL businesses with planted problems and scores
   every workflow (caught, missed, wrong alarms, timings); the test script and latest results are in
   `docs/SYNTH_TEST.md`. `pnpm check synthjudge` writes prompts for a free model's second opinion (sent through the
