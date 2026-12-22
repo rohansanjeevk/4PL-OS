@@ -132,7 +132,7 @@ export function Btn({
   );
 }
 
-export function Stat({ label, value, sub, tone }: { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: 'red' | 'amber' | 'ok' }) {
+export function Stat({ label, value, sub, tone }: { label: React.ReactNode; value: React.ReactNode; sub?: React.ReactNode; tone?: 'red' | 'amber' | 'ok' }) {
   const c = tone === 'red' ? 'text-red' : tone === 'amber' ? 'text-amber' : tone === 'ok' ? 'text-ok' : 'text-ink';
   return (
     <div className="border-r border-line px-5 py-3.5 last:border-r-0">

@@ -5,7 +5,7 @@ import type { Mode } from '@/kernel/types';
 import { FALLBACK } from '@/kernel/lateness';
 import { clientCopy, laneName, newLane, priceLane, projectQuotes, ratesFromQuote, winRate, type Quote, type QuoteLane, type QuoteState } from '@/kernel/quote';
 import { askedByLabel, offerFor, orderFromRequest, orderIdFor, projectRequests, quoteFromRequest, REQUEST_STATUS, type QuoteRequest, type RequestState, type Via } from '@/kernel/portalquote';
-import { Btn, cx, Empty, Intro, ModeIcon } from './bits';
+import { Btn, cx, Empty, Intro, ModeIcon, PageHead } from './bits';
 import { QuoteRequestForm } from './QuoteRequestForm';
 import { day } from './format';
 
@@ -32,26 +32,29 @@ export function QuotesView() {
   const wr = winRate(list);
   return (
     <div className="scroll-y h-full">
-      <div className="border-b border-line bg-panel px-4 py-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-[14px] font-semibold">Quotes</h2>
-          <span className="text-[12.5px] text-muted" data-testid="win-rate">
-            {wr.rate == null ? 'No quote has been won or lost yet.' : `Won ${wr.won} of ${wr.decided} decided: ${pct(wr.rate)} (${pct(wr.lo!)}–${pct(wr.hi!)}).`} {list.filter((q) => q.status === 'sent').length} out with clients.
-          </span>
-          <Btn kind="solid" className="ml-auto" disabled={!k.canWrite} onClick={() => (setFromReq(null), setCreating(true), setSel(null))}>
+      <PageHead
+        title="Quotes"
+        sub={
+          <>
+            <div data-testid="win-rate">
+              {wr.rate == null ? 'No quote has been won or lost yet.' : `Won ${wr.won} of ${wr.decided} decided: ${pct(wr.rate)} (${pct(wr.lo!)}–${pct(wr.hi!)}).`} {list.filter((q) => q.status === 'sent').length} out with clients.
+            </div>
+            <Intro className="" more={<>A lane’s price is its contract freight cost (the lowest rate card on the lane, or a cost you enter) divided by one minus the target margin. The lane’s expected lateness cost is an estimate from its carriers’ history and is kept on its own line, as an optional surcharge. The client’s copy shows prices only, never cost or margin. Approving records that a person checked it. Nothing is emailed from here, but a quote that prices a client’s request appears in that client’s portal as soon as it is approved, in the live workspace.</>}>
+              Prices come from contract freight cost and the target margin. A person approves each quote.
+            </Intro>
+          </>
+        }
+      >
+          <Btn kind="solid" disabled={!k.canWrite} onClick={() => (setFromReq(null), setCreating(true), setSel(null))}>
             New quote
           </Btn>
-        </div>
-        <Intro className="mt-1 max-w-[920px] text-[12.5px] text-muted" more={<>The client’s copy shows prices only, never cost or margin. Approving records that a person checked it. Nothing is emailed from here, but a quote that prices a client’s request appears in that client’s portal as soon as it is approved, in the live workspace.</>}>
-          A lane’s price is its contract freight cost (the lowest rate card on the lane, or a cost you enter) divided by one minus the target margin. The lane’s expected lateness cost is an estimate from its carriers’ history and is kept on its own line, as an optional surcharge.
-        </Intro>
-      </div>
+      </PageHead>
       <Requests requests={requests} onPick={(id) => (setSel(id), setCreating(false))} onPrice={(r) => (setFromReq(r), setCreating(true), setSel(null))} />
       {list.length > 0 && (
         <table className="w-full text-[12.5px]" aria-label="Quotes">
           <thead className="text-left text-[11.5px] text-muted">
             <tr className="border-b border-line">
-              <th className="px-4 py-1 font-normal">Quote</th>
+              <th className="px-5 py-1 font-normal">Quote</th>
               <th className="font-normal">Client</th>
               <th className="font-normal">What</th>
               <th className="text-right font-normal">Lanes</th>
@@ -62,7 +65,7 @@ export function QuotesView() {
           <tbody>
             {list.map((q) => (
               <tr key={q.id} onClick={() => (setSel(q.id), setCreating(false))} className={cx('cursor-pointer border-b border-line2', cur?.id === q.id ? 'bg-sel' : 'hover:bg-hover')}>
-                <td className="mono px-4 py-1.5">{q.number}</td>
+                <td className="mono px-5 py-1.5">{q.number}</td>
                 <td>{q.clientId ? CLIENT[q.clientId]?.name ?? q.clientId : `${q.prospect ?? 'Prospect'} (prospect)`}</td>
                 <td>{q.title}</td>
                 <td className="tnum text-right">{q.lanes.length}</td>
@@ -104,7 +107,7 @@ function NewQuote({ count, from, onDone }: { count: number; from?: QuoteRequest 
     onDone(id);
   };
   return (
-    <section className="space-y-3 px-4 py-3 text-[12.5px]" aria-label="New quote">
+    <section className="space-y-3 px-5 py-3 text-[12.5px]" aria-label="New quote">
       {from && (
         <p className="text-muted">
           Pricing {CLIENT[from.clientId]?.name ?? from.clientId}’s request: one shipment, {from.description}, {from.weightKg.toLocaleString('en-IN')} kg, {from.volumeCbm} cubic metres. If no rate card prices the lane, enter a freight cost below and add the lane again. Valid for {seed?.validDays} days once approved.
@@ -207,7 +210,7 @@ function QuoteDetail({ q }: { q: QuoteState }) {
   const rates = q.status === 'won' && !q.requestId ? ratesFromQuote(q, now) : [];
   const made = rates.length > 0 && rates.every((r) => k.clientRates.some((x) => x.id === r.id));
   return (
-    <section className="space-y-3 px-4 py-3 text-[12.5px]" aria-label="Quote">
+    <section className="space-y-3 px-5 py-3 text-[12.5px]" aria-label="Quote">
       <div className="flex flex-wrap items-baseline gap-x-3">
         <span className="mono font-semibold">{q.number}</span>
         <span>{q.title}</span>
@@ -322,9 +325,9 @@ function Requests({ requests, onPick, onPrice }: { requests: RequestState[]; onP
   const [via, setVia] = useState<Via>('email');
   const fresh = requests.filter((r) => r.status === 'new').length;
   return (
-    <section className="border-b border-line px-4 py-3 text-[12.5px]" aria-label="Requests from clients">
+    <section className="border-b border-line px-5 py-3 text-[12.5px]" aria-label="Requests from clients">
       <div className="mb-1 flex flex-wrap items-center gap-2">
-        <h3 className="text-[13px] font-semibold">Requests from clients</h3>
+        <h2 className="text-section font-semibold">Requests from clients</h2>
         <span className="text-muted">{requests.length ? `${fresh} new, ${requests.length} in all.` : 'Clients ask for a price in their portal; requests by email or phone can be recorded here.'}</span>
         {!recording && (
           <Btn kind="line" className="ml-auto" disabled={!k.canWrite} onClick={() => setRecording(true)}>

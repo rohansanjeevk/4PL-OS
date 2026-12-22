@@ -10,7 +10,7 @@ import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { profileLabel } from '@/kernel/lanes';
 import { projectInstructions } from '@/kernel/instructions';
 import { approvalErrors, clientShare, findSharedLoads, optedOut, projectSharedLoads, RULE_LABEL, SPLIT_RULES, WINDOW_D, type PoolState, type SharedPool, type SplitRule } from '@/kernel/sharedloads';
-import { Btn, cx, Empty } from './bits';
+import { Btn, cx, Empty, PageHead } from './bits';
 import { abs } from './format';
 import { Def } from './Explore';
 
@@ -72,11 +72,17 @@ export function SharedLoadsView() {
 
   const total = found.pools.reduce((a, p) => a + p.savingInr, 0);
   return (
-    <div className="scroll-y h-full space-y-4 p-3" data-testid="shared-loads">
-      <p className="max-w-[120ch] rounded-[4px] border border-line bg-amberbg px-2.5 py-1.5 text-[12px]">
-        {k.canSimulate ? 'Sandbox: these orders are simulated and the rates are sample figures. ' : 'Rates are the load planner’s best-ranked quotes, not booked prices. '}
-        Costs and savings in rupees are internal. A client is shown only its own share and its saving as a percentage and in CO2e, never another client’s name, goods or figures.
-      </p>
+    <div className="scroll-y h-full" data-testid="shared-loads">
+      <PageHead
+        title={found.pools.length ? `${found.pools.length} load${found.pools.length === 1 ? '' : 's'} clients could share` : 'No load for clients to share'}
+        sub={
+          <>
+            <div>Costs and savings in rupees are internal. A client is shown only its own share and its saving as a percentage and in CO2e, never another client’s name, goods or figures.</div>
+            <div className="text-small text-amber">{k.canSimulate ? 'Sandbox: these orders are simulated and the rates are sample figures.' : 'Rates are the load planner’s best-ranked quotes, not booked prices.'}</div>
+          </>
+        }
+      />
+      <div className="space-y-5 px-5 pb-6 pt-4">
       {err && (
         <p role="alert" className="rounded-[4px] border border-red/40 px-2.5 py-1.5 text-[12.5px] text-red">
           {err}
@@ -96,7 +102,7 @@ export function SharedLoadsView() {
       </section>
 
       <section aria-label="Could share a load">
-        <h2 className="text-[13px] font-semibold">Could share a load</h2>
+        <h2 className="text-section font-semibold">Could share a load</h2>
         {found.pools.length ? (
           <p className="mt-0.5 text-[12.5px] text-muted">
             {found.pools.length} pool{found.pools.length === 1 ? '' : 's'} of different clients’ open orders, about {inr(total)} cheaper in all than each client moving its own. Orders on the same route, ready within {WINDOW_D} days, on a lane that serves every client in the pool. Nothing is merged until a person approves it.
@@ -116,7 +122,7 @@ export function SharedLoadsView() {
 
       {approved.length > 0 && (
         <section aria-label="Approved shared loads">
-          <h2 className="text-[13px] font-semibold">Approved shared loads</h2>
+          <h2 className="text-section font-semibold">Approved shared loads</h2>
           <p className="mt-0.5 text-[12.5px] text-muted">Each is one load for planning. Tendering a shared load to carriers is not built yet: each client’s shipment would share one carrier booking.</p>
           <div className="mt-2 space-y-2">
             {approved.map((p) => (
@@ -128,7 +134,7 @@ export function SharedLoadsView() {
 
       {(found.refused.length > 0 || found.excluded.length > 0) && (
         <section aria-label="Not pooled">
-          <h2 className="text-[13px] font-semibold">Not pooled, and why</h2>
+          <h2 className="text-section font-semibold">Not pooled, and why</h2>
           <ul className="mt-1 space-y-1 text-[12.5px]">
             {found.refused.map((r) => (
               <li key={r.key} data-testid="pool-refused">
@@ -148,7 +154,7 @@ export function SharedLoadsView() {
       )}
 
       <section aria-label="Contract opt-outs">
-        <h2 className="text-[13px] font-semibold">Clients who opted out</h2>
+        <h2 className="text-section font-semibold">Clients who opted out</h2>
         <p className="mt-0.5 text-[12.5px] text-muted">Held in each client’s contract. An opted-out client is never pooled.</p>
         <div className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-[12.5px]">
           {CLIENTS.map((c) => (
@@ -159,6 +165,7 @@ export function SharedLoadsView() {
           ))}
         </div>
       </section>
+      </div>
     </div>
   );
 }
@@ -172,7 +179,7 @@ function Pool({ p, approved, canApprove, onApprove, onCancel }: { p: SharedPool;
         <span className="text-muted">
           {LOC[p.origin]?.name ?? p.origin} → {LOC[p.destination]?.name ?? p.destination} · {profileLabel(p.laneId)} · {p.members.length} orders · {Math.round(p.weightKg).toLocaleString('en-IN')} kg · {p.volumeCbm.toFixed(1)} cbm
         </span>
-        <span className="ml-auto flex items-center gap-3">
+        <span className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="tnum font-semibold text-ok">saves {inr(p.savingInr)}</span>
           {p.co2SavedKg > 0 && <span className="tnum text-[12.5px] text-muted">{fmtKg(p.co2SavedKg)} CO2e</span>}
           {approved ? (

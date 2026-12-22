@@ -20,7 +20,7 @@ import {
   type Grade,
   type ReturnSiteKind,
 } from '@/kernel/brandreturns';
-import { Btn, Empty } from './bits';
+import { Btn, Empty, PageHead } from './bits';
 import { day } from './format';
 
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -130,15 +130,12 @@ export function BrandReturnsView() {
 
   return (
     <section className="scroll-y h-full" aria-label="Brand returns">
-      <div className="flex flex-wrap items-center gap-3 border-b border-line bg-panel px-4 py-2 text-[12.5px]">
-        <span className="font-medium">Brand returns</span>
-        <span className="text-muted">For e-commerce brands: routed by the brand's rules, checked in and graded, refund or replacement told to the brand's own system. Webhook messages are held here, not sent.</span>
-      </div>
-      {msg && <div className={`px-4 py-2 text-[12.5px] ${msg.ok ? 'text-ok' : 'text-amber'}`}>{msg.t}</div>}
-      <div className="grid gap-4 p-4 lg:grid-cols-2">
+      <PageHead title="Brand returns" sub="For e-commerce brands: routed by the brand's rules, checked in and graded, with the refund or replacement written for the brand's own system. Webhook messages are held here, not sent." />
+      {msg && <div className={`px-5 py-2 text-[12.5px] ${msg.ok ? 'text-ok' : 'text-amber'}`}>{msg.t}</div>}
+      <div className="grid gap-4 px-5 py-4 lg:grid-cols-2">
         <div className="space-y-4">
           <div className="rounded-[4px] border border-line bg-panel p-3">
-            <div className="mb-2 text-[12.5px] font-medium">A brand's routing rules {admin ? '' : '(admin only)'}</div>
+            <div className="mb-2 text-section font-semibold">A brand's routing rules {admin ? '' : '(admin only)'}</div>
             <div className="flex flex-wrap gap-2">
               <input aria-label="Brand" placeholder="Brand" className={input} value={ruleForm.brandId} onChange={(e) => setRuleForm({ ...ruleForm, brandId: e.target.value })} />
               <input aria-label="Default site" placeholder="Default site" className={input} value={ruleForm.site} onChange={(e) => setRuleForm({ ...ruleForm, site: e.target.value })} />
@@ -149,8 +146,8 @@ export function BrandReturnsView() {
                   </option>
                 ))}
               </select>
-              <input aria-label="Faulty items go to" placeholder="Faulty items go to (repair)" className={input} value={ruleForm.faultySite} onChange={(e) => setRuleForm({ ...ruleForm, faultySite: e.target.value })} />
-              <input aria-label="Brand webhook address" placeholder="Brand webhook address (held, not called)" className={input} value={ruleForm.webhookUrl} onChange={(e) => setRuleForm({ ...ruleForm, webhookUrl: e.target.value })} />
+              <input aria-label="Faulty items go to" placeholder="Faulty items go to (repair)" className={`${input} w-[210px]`} value={ruleForm.faultySite} onChange={(e) => setRuleForm({ ...ruleForm, faultySite: e.target.value })} />
+              <input aria-label="Brand webhook address" placeholder="Brand webhook address (held, not called)" className={`${input} w-[280px] max-w-full`} value={ruleForm.webhookUrl} onChange={(e) => setRuleForm({ ...ruleForm, webhookUrl: e.target.value })} />
               <Btn kind="line" disabled={!admin} onClick={saveRules}>
                 Save rules
               </Btn>
@@ -165,7 +162,7 @@ export function BrandReturnsView() {
           </div>
 
           <div className="rounded-[4px] border border-line bg-panel p-3">
-            <div className="mb-2 text-[12.5px] font-medium">New return request</div>
+            <div className="mb-2 text-section font-semibold">New return request</div>
             <div className="flex flex-wrap gap-2">
               <input aria-label="Brand for return" placeholder="Brand" className={input} value={form.brandId} onChange={(e) => setForm({ ...form, brandId: e.target.value })} />
               <input aria-label="Order reference" placeholder="Order reference" className={input} value={form.orderRef} onChange={(e) => setForm({ ...form, orderRef: e.target.value })} />
@@ -187,7 +184,7 @@ export function BrandReturnsView() {
           </div>
 
           <div className="rounded-[4px] border border-line bg-panel p-3">
-            <div className="mb-2 text-[12.5px] font-medium">Returns</div>
+            <div className="mb-2 text-section font-semibold">Returns</div>
             {!st.returns.length ? (
               <Empty title="No brand returns yet">Set a brand's routing rules, then record a request.</Empty>
             ) : (
