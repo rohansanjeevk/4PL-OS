@@ -46,8 +46,12 @@ jobs:
           # reviewed yet, so it stays in "This browser only" mode.
           SUPABASE_URL: ${{ github.event_name == 'push' && vars.SUPABASE_URL || '' }}
           SUPABASE_PUBLISHABLE_KEY: ${{ github.event_name == 'push' && vars.SUPABASE_PUBLISHABLE_KEY || '' }}
+          # The public address of the map tile bucket (#706, docs/MAP-TILES.md). Its CORS policy names only the live
+          # site, so a preview could not read it.
+          MAP_TILES_URL: ${{ github.event_name == 'push' && vars.MAP_TILES_URL || '' }}
         run: |
           [ -n "$SUPABASE_URL" ] || unset SUPABASE_URL SUPABASE_PUBLISHABLE_KEY
+          [ -n "$MAP_TILES_URL" ] || unset MAP_TILES_URL
           pnpm build
           node scripts/mark-preview.mjs dist/index.html "$LABEL" "$SHA"
       - name: Create the Pages project if it does not exist

@@ -18,123 +18,124 @@
 //                (`npx tsx scripts/gen-security-pack.ts`), not in feature pull requests: the test regenerates the
 //                pack in memory and checks its coverage, so a stale committed copy fails nothing
 import { CORE_EVENT_FAMILY, type KernelEvent } from './types';
-import { IBP_CYCLE_EVENT_FAMILY } from './ibpcycle';
-import { LONG_PLAN_EVENT_FAMILY } from './longplan';
-import { CAPA_EVENT_FAMILY } from './capa';
 import type { FamilyId } from './eventfamily';
 import { roleFor, type Role } from './roles';
 import { PORTAL_EVENT_TYPES } from './portal';
-import { ORDER_EVENT_FAMILY } from './orders';
-import { AUDIT_EVENT_FAMILY } from './audit';
-import { SURCHARGE_EVENT_FAMILY } from './surcharges';
-import { WEATHER_EVENT_FAMILY } from './weather';
-import { TRIAGE_EVENT_FAMILY } from './triage';
-import { EVOLVE_EVENT_FAMILY } from './evolve';
-import { WORLD_EVENT_FAMILY } from './world';
-import { NEWS_EVENT_FAMILY } from './worldnews';
-import { OPS_EVENT_FAMILY } from './ops';
-import { WORK_EVENT_FAMILY } from './work';
-import { BILLING_EVENT_FAMILY } from './billing';
-import { GST_EVENT_FAMILY } from './gst';
-import { ACCT_EVENT_FAMILY } from './acctexport';
-import { DND_EVENT_FAMILY } from './dnd';
-import { STOCK_EVENT_FAMILY } from './stock';
-import { CLAIM_EVENT_FAMILY } from './claims';
-import { MARKET_WALL_EVENT_FAMILY } from './marketwall';
-import { CHAIN_EVENT_FAMILY } from './chain';
-import { DOC_EVENT_FAMILY } from './docs';
-import { NOTICE_EVENT_FAMILY } from './client';
-import { SLA_EVENT_FAMILY } from './sla';
-import { VIEW_EVENT_FAMILY } from './views';
-import { PLAYBOOK_EVENT_FAMILY } from './playbooks';
-import { FORECAST_EVENT_FAMILY } from './monthend';
-import { TARGET_EVENT_FAMILY } from './slabudget';
-import { BOARD_EVENT_FAMILY } from './boards';
-import { LATENESS_EVENT_FAMILY } from './lateness';
-import { RFQ_EVENT_FAMILY } from './rfq';
-import { REVIEW_EVENT_FAMILY } from './review';
-import { QUOTE_EVENT_FAMILY } from './quote';
-import { PORTAL_QUOTE_EVENT_FAMILY } from './portalquote';
-import { TEAM_EVENT_FAMILY } from './team';
-import { WEBHOOK_EVENT_FAMILY } from './webhooks';
-import { ALLOCATION_EVENT_FAMILY } from './allocation';
-import { EMISSIONS_TARGET_EVENT_FAMILY } from './carbonreport';
-import { EMISSION_FACTOR_EVENT_FAMILY } from './carbonfactors';
-import { SHARING_EVENT_FAMILY } from './datasharing';
-import { ELECTRIC_EVENT_FAMILY } from './electric';
-import { PAY_EVENT_FAMILY } from './payables';
-import { TDS_EVENT_FAMILY } from './tds';
-import { CARRIER_ACTION_EVENT_FAMILY } from './carrierreview';
-import { TAX_MARKET_EVENT_FAMILY } from './taxmarkets';
-import { DOC_MAKE_EVENT_FAMILY } from './docmake';
-import { CARTON_EVENT_FAMILY } from './cartons';
-import { COMPLIANCE_EVENT_FAMILY } from './compliance';
-import { CLIENT_CONTRACT_EVENT_FAMILY } from './clientcontract';
-import { INVENTORY_EVENT_FAMILY } from './inventory';
-import { TRANSFER_COST_EVENT_FAMILY } from './transfercost';
-import { ROAD_TIME_EVENT_FAMILY } from './roadtime';
-import { TARIFF_EVENT_FAMILY } from './tariff';
-import { PRODUCT_EVENT_FAMILY } from './product';
-import { DOCK_EVENT_FAMILY } from './docks';
-import { RETURN_EVENT_FAMILY } from './returns';
-import { ONBOARDING_EVENT_FAMILY } from './onboarding';
-import { WH_EVENT_FAMILY } from './whtwin';
-import { SLOT_EVENT_FAMILY } from './slotting';
-import { LABOUR_EVENT_FAMILY } from './labour';
-import { YARD_EVENT_FAMILY } from './yard';
-import { LANE_COST_EVENT_FAMILY } from './lanecost';
-import { SCORECARD_EVENT_FAMILY } from './sheets';
-import { M_TARGET_EVENT_FAMILY } from './mtargets';
-import { SPEND_EVENT_FAMILY } from './spend';
-import { QUERY_EVENT_FAMILY } from './sqltables';
-import { INSTRUCTION_EVENT_FAMILY } from './instructions';
-import { SHARED_LOAD_EVENT_FAMILY } from './sharedloads';
-import { SCENARIO_EVENT_FAMILY } from './scenario';
-import { SENSOR_EVENT_FAMILY } from './sensors';
-import { OVERRIDE_EVENT_FAMILY } from './overrides';
-import { AUTONOMY_EVENT_FAMILY } from './autonomy';
-import { LEARNED_ETA_EVENT_FAMILY } from './learneta';
-import { DISRUPTION_DELAY_EVENT_FAMILY } from './learndisruption';
-import { NOTE_EVENT_FAMILY } from './notes';
-import { SUPPLIER_EVENT_FAMILY } from './suppliers';
+// One line per event module, in alphabetical order of module: put a new one in its place, not at the end (#862).
 import { LESSON_EVENT_FAMILY } from './academy';
-import { KNOW_HOW_EVENT_FAMILY } from './knowhow';
-import { TOUR_ROLE_EVENT_FAMILY } from './tourroles';
-import { PROCESS_CERT_EVENT_FAMILY } from './processes';
-import { PATH_EVENT_FAMILY } from './paths';
-import { RECOVERY_EVENT_FAMILY } from './recovery';
+import { ACCT_EVENT_FAMILY } from './acctexport';
 import { CLIENT_AI_EVENT_FAMILY } from './aipolicy';
-import { RATE_REQUEST_EVENT_FAMILY } from './raterequest';
-import { FINDING_EVENT_FAMILY } from './findings';
-import { CONNECTOR_EVENT_FAMILY } from './connectors';
-import { SPOT_EVENT_FAMILY } from './spot';
+import { ALLOCATION_EVENT_FAMILY } from './allocation';
+import { AUDIT_EVENT_FAMILY } from './audit';
+import { AUTONOMY_EVENT_FAMILY } from './autonomy';
+import { BILLING_EVENT_FAMILY } from './billing';
+import { BOARD_EVENT_FAMILY } from './boards';
 import { BRAND_RETURN_EVENT_FAMILY } from './brandreturns';
+import { BUDGET_EVENT_FAMILY } from './budget';
+import { CAPA_EVENT_FAMILY } from './capa';
+import { EMISSION_FACTOR_EVENT_FAMILY } from './carbonfactors';
+import { EMISSIONS_TARGET_EVENT_FAMILY } from './carbonreport';
+import { CARRIER_ACTION_EVENT_FAMILY } from './carrierreview';
+import { CARTON_EVENT_FAMILY } from './cartons';
+import { CATEGORY_EVENT_FAMILY } from './category';
 import { CBAM_EVENT_FAMILY } from './cbam';
+import { CHAIN_EVENT_FAMILY } from './chain';
+import { CLAIM_EVENT_FAMILY } from './claims';
+import { NOTICE_EVENT_FAMILY } from './client';
+import { CLIENT_CONTRACT_EVENT_FAMILY } from './clientcontract';
+import { CLIENT_LIFE_EVENT_FAMILY } from './clientlife';
+import { CLIENT_REPORT_EVENT_FAMILY } from './clientreport';
+import { COMPLIANCE_EVENT_FAMILY } from './compliance';
+import { CONNECTOR_EVENT_FAMILY } from './connectors';
+import { CONTRACT_LIFE_EVENT_FAMILY } from './contractlife';
+import { COST_SERVE_EVENT_FAMILY } from './costserve';
+import { CUSTOMS_FILING_EVENT_FAMILY } from './customsfiling';
+import { DAMAGE_EVENT_FAMILY } from './damage';
+import { SHARING_EVENT_FAMILY } from './datasharing';
+import { DECARBON_EVENT_FAMILY } from './decarbon';
+import { DEMAND_EVENT_FAMILY } from './demand';
+import { DND_EVENT_FAMILY } from './dnd';
+import { DOCK_EVENT_FAMILY } from './docks';
+import { DOC_MAKE_EVENT_FAMILY } from './docmake';
+import { DOC_EVENT_FAMILY } from './docs';
+import { ELECTRIC_EVENT_FAMILY } from './electric';
+import { EVOLVE_EVENT_FAMILY } from './evolve';
+import { FINDING_EVENT_FAMILY } from './findings';
+import { GST_EVENT_FAMILY } from './gst';
+import { IBP_CYCLE_EVENT_FAMILY } from './ibpcycle';
+import { INBOUND_EVENT_FAMILY } from './inbound';
+import { INSTRUCTION_EVENT_FAMILY } from './instructions';
+import { INSURANCE_EVENT_FAMILY } from './insurance';
+import { INVENTORY_EVENT_FAMILY } from './inventory';
+import { KNOW_HOW_EVENT_FAMILY } from './knowhow';
+import { LABOUR_EVENT_FAMILY } from './labour';
+import { LANE_COST_EVENT_FAMILY } from './lanecost';
+import { LATENESS_EVENT_FAMILY } from './lateness';
+import { DISRUPTION_DELAY_EVENT_FAMILY } from './learndisruption';
+import { LEARNED_ETA_EVENT_FAMILY } from './learneta';
+import { LONG_PLAN_EVENT_FAMILY } from './longplan';
 import { MARKETPLACE_EVENT_FAMILY } from './marketplace';
 import { PRACTICE_MARKET_EVENT_FAMILY } from './marketpractice';
-import { OUTREACH_EVENT_FAMILY } from './outreach';
-import { BUDGET_EVENT_FAMILY } from './budget';
-import { INBOUND_EVENT_FAMILY } from './inbound';
-import { PAYOUT_EVENT_FAMILY } from './payout';
-import { CLIENT_REPORT_EVENT_FAMILY } from './clientreport';
-import { WEATHER_FEED_EVENT_FAMILY } from './openmeteo';
-import { DEMAND_EVENT_FAMILY } from './demand';
-import { SUPPLY_PLAN_EVENT_FAMILY } from './supplyplan';
-import { DAMAGE_EVENT_FAMILY } from './damage';
-import { INSURANCE_EVENT_FAMILY } from './insurance';
-import { CUSTOMS_FILING_EVENT_FAMILY } from './customsfiling';
-import { PORTAL_QUESTION_EVENT_FAMILY } from './portalask';
+import { MARKET_WALL_EVENT_FAMILY } from './marketwall';
 import { MASTER_DATA_EVENT_FAMILY } from './masterdata';
-import { REPLAN_EVENT_FAMILY } from './replan';
-import { COST_SERVE_EVENT_FAMILY } from './costserve';
+import { FORECAST_EVENT_FAMILY } from './monthend';
+import { M_TARGET_EVENT_FAMILY } from './mtargets';
+import { NOTE_EVENT_FAMILY } from './notes';
+import { ONBOARDING_EVENT_FAMILY } from './onboarding';
+import { WEATHER_FEED_EVENT_FAMILY } from './openmeteo';
+import { OPS_EVENT_FAMILY } from './ops';
+import { ORDER_EVENT_FAMILY } from './orders';
+import { OUTREACH_EVENT_FAMILY } from './outreach';
+import { OVERRIDE_EVENT_FAMILY } from './overrides';
 import { PARCEL_EVENT_FAMILY } from './parcel';
+import { PATH_EVENT_FAMILY } from './paths';
+import { PAY_EVENT_FAMILY } from './payables';
+import { PAYOUT_EVENT_FAMILY } from './payout';
+import { PLAYBOOK_EVENT_FAMILY } from './playbooks';
+import { PORTAL_QUESTION_EVENT_FAMILY } from './portalask';
+import { PORTAL_QUOTE_EVENT_FAMILY } from './portalquote';
+import { PROCESS_CERT_EVENT_FAMILY } from './processes';
+import { PRODUCT_EVENT_FAMILY } from './product';
+import { QUOTE_EVENT_FAMILY } from './quote';
+import { RATE_REQUEST_EVENT_FAMILY } from './raterequest';
+import { RECOVERY_EVENT_FAMILY } from './recovery';
+import { REPLAN_EVENT_FAMILY } from './replan';
+import { RETURN_EVENT_FAMILY } from './returns';
+import { REVIEW_EVENT_FAMILY } from './review';
+import { RFQ_EVENT_FAMILY } from './rfq';
 import { RISK_EVENT_FAMILY } from './risk';
-import { CATEGORY_EVENT_FAMILY } from './category';
-import { CONTRACT_LIFE_EVENT_FAMILY } from './contractlife';
-import { DECARBON_EVENT_FAMILY } from './decarbon';
+import { ROAD_TIME_EVENT_FAMILY } from './roadtime';
+import { SCENARIO_EVENT_FAMILY } from './scenario';
+import { SENSOR_EVENT_FAMILY } from './sensors';
+import { SHARED_LOAD_EVENT_FAMILY } from './sharedloads';
+import { SCORECARD_EVENT_FAMILY } from './sheets';
+import { SLA_EVENT_FAMILY } from './sla';
+import { TARGET_EVENT_FAMILY } from './slabudget';
+import { SLOT_EVENT_FAMILY } from './slotting';
 import { SOE_EVENT_FAMILY } from './soe';
+import { SPEND_EVENT_FAMILY } from './spend';
+import { SPOT_EVENT_FAMILY } from './spot';
+import { QUERY_EVENT_FAMILY } from './sqltables';
+import { STOCK_EVENT_FAMILY } from './stock';
 import { STOCK_POLICY_EVENT_FAMILY } from './stockpolicy';
-import { CLIENT_LIFE_EVENT_FAMILY } from './clientlife';
+import { SUPPLIER_EVENT_FAMILY } from './suppliers';
+import { SUPPLY_PLAN_EVENT_FAMILY } from './supplyplan';
+import { SURCHARGE_EVENT_FAMILY } from './surcharges';
+import { TARIFF_EVENT_FAMILY } from './tariff';
+import { TAX_MARKET_EVENT_FAMILY } from './taxmarkets';
+import { TDS_EVENT_FAMILY } from './tds';
+import { TEAM_EVENT_FAMILY } from './team';
+import { TOUR_ROLE_EVENT_FAMILY } from './tourroles';
+import { TRANSFER_COST_EVENT_FAMILY } from './transfercost';
+import { TRIAGE_EVENT_FAMILY } from './triage';
+import { VIEW_EVENT_FAMILY } from './views';
+import { WEATHER_EVENT_FAMILY } from './weather';
+import { WEBHOOK_EVENT_FAMILY } from './webhooks';
+import { WH_EVENT_FAMILY } from './whtwin';
+import { WORK_EVENT_FAMILY } from './work';
+import { WORLD_EVENT_FAMILY } from './world';
+import { NEWS_EVENT_FAMILY } from './worldnews';
+import { YARD_EVENT_FAMILY } from './yard';
 
 export type { FamilyId } from './eventfamily';
 export type EventType = KernelEvent['type'];
@@ -167,125 +168,126 @@ export const FAMILIES: Record<FamilyId, Family> = {
   integrity: { label: 'Log integrity', holds: 'Hash-chain seals over each shipment’s events', personal: [], commercial: false },
 };
 
-/** Every event type in the log, by family, composed from each kernel module's own `…_FAMILY` map (in
- *  `KernelEvent` union order). The Record over the whole union is the backstop: a module whose map is not
+/** Every event type in the log, by family, composed from each kernel module's own `…_FAMILY` map, in
+ *  alphabetical order. The Record over the whole union is the backstop: a module whose map is not
  *  composed here, or a type mapped nowhere, does not type-check. Add a type's family in its own module. */
 export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...CORE_EVENT_FAMILY,
-  ...IBP_CYCLE_EVENT_FAMILY,
-  ...LONG_PLAN_EVENT_FAMILY,
-  ...CAPA_EVENT_FAMILY,
-  ...ORDER_EVENT_FAMILY,
-  ...AUDIT_EVENT_FAMILY,
-  ...SURCHARGE_EVENT_FAMILY,
-  ...WEATHER_EVENT_FAMILY,
-  ...TRIAGE_EVENT_FAMILY,
-  ...EVOLVE_EVENT_FAMILY,
-  ...WORLD_EVENT_FAMILY,
-  ...NEWS_EVENT_FAMILY,
-  ...OPS_EVENT_FAMILY,
-  ...WORK_EVENT_FAMILY,
-  ...BILLING_EVENT_FAMILY,
-  ...GST_EVENT_FAMILY,
+  // alphabetical order: put a new one in its place, not at the end (#862)
   ...ACCT_EVENT_FAMILY,
-  ...DND_EVENT_FAMILY,
-  ...STOCK_EVENT_FAMILY,
-  ...CLAIM_EVENT_FAMILY,
-  ...MARKET_WALL_EVENT_FAMILY,
-  ...CHAIN_EVENT_FAMILY,
-  ...DOC_EVENT_FAMILY,
-  ...NOTICE_EVENT_FAMILY,
-  ...SLA_EVENT_FAMILY,
-  ...VIEW_EVENT_FAMILY,
-  ...PLAYBOOK_EVENT_FAMILY,
-  ...FORECAST_EVENT_FAMILY,
-  ...TARGET_EVENT_FAMILY,
-  ...BOARD_EVENT_FAMILY,
-  ...LATENESS_EVENT_FAMILY,
-  ...RFQ_EVENT_FAMILY,
-  ...REVIEW_EVENT_FAMILY,
-  ...QUOTE_EVENT_FAMILY,
-  ...PORTAL_QUOTE_EVENT_FAMILY,
-  ...TEAM_EVENT_FAMILY,
-  ...WEBHOOK_EVENT_FAMILY,
   ...ALLOCATION_EVENT_FAMILY,
-  ...EMISSIONS_TARGET_EVENT_FAMILY,
-  ...WEATHER_FEED_EVENT_FAMILY,
-  ...DAMAGE_EVENT_FAMILY,
-  ...PORTAL_QUESTION_EVENT_FAMILY,
-  ...EMISSION_FACTOR_EVENT_FAMILY,
-  ...SHARING_EVENT_FAMILY,
-  ...ELECTRIC_EVENT_FAMILY,
-  ...PAY_EVENT_FAMILY,
-  ...TDS_EVENT_FAMILY,
-  ...CARRIER_ACTION_EVENT_FAMILY,
-  ...TAX_MARKET_EVENT_FAMILY,
-  ...DOC_MAKE_EVENT_FAMILY,
-  ...CARTON_EVENT_FAMILY,
-  ...COMPLIANCE_EVENT_FAMILY,
-  ...CLIENT_CONTRACT_EVENT_FAMILY,
-  ...INVENTORY_EVENT_FAMILY,
-  ...TRANSFER_COST_EVENT_FAMILY,
-  ...ROAD_TIME_EVENT_FAMILY,
-  ...TARIFF_EVENT_FAMILY,
-  ...PRODUCT_EVENT_FAMILY,
-  ...DOCK_EVENT_FAMILY,
-  ...RETURN_EVENT_FAMILY,
-  ...ONBOARDING_EVENT_FAMILY,
-  ...WH_EVENT_FAMILY,
-  ...SLOT_EVENT_FAMILY,
-  ...LABOUR_EVENT_FAMILY,
-  ...YARD_EVENT_FAMILY,
-  ...LANE_COST_EVENT_FAMILY,
-  ...SCORECARD_EVENT_FAMILY,
-  ...M_TARGET_EVENT_FAMILY,
-  ...SPEND_EVENT_FAMILY,
-  ...QUERY_EVENT_FAMILY,
-  ...INSTRUCTION_EVENT_FAMILY,
-  ...SHARED_LOAD_EVENT_FAMILY,
-  ...SCENARIO_EVENT_FAMILY,
-  ...SENSOR_EVENT_FAMILY,
-  ...OVERRIDE_EVENT_FAMILY,
+  ...AUDIT_EVENT_FAMILY,
   ...AUTONOMY_EVENT_FAMILY,
-  ...LEARNED_ETA_EVENT_FAMILY,
-  ...DISRUPTION_DELAY_EVENT_FAMILY,
-  ...NOTE_EVENT_FAMILY,
-  ...SUPPLIER_EVENT_FAMILY,
-  ...LESSON_EVENT_FAMILY,
-  ...KNOW_HOW_EVENT_FAMILY,
-  ...TOUR_ROLE_EVENT_FAMILY,
-  ...PROCESS_CERT_EVENT_FAMILY,
-  ...PATH_EVENT_FAMILY,
-  ...RECOVERY_EVENT_FAMILY,
-  ...CLIENT_AI_EVENT_FAMILY,
-  ...RATE_REQUEST_EVENT_FAMILY,
-  ...FINDING_EVENT_FAMILY,
-  ...CONNECTOR_EVENT_FAMILY,
-  ...SPOT_EVENT_FAMILY,
+  ...BILLING_EVENT_FAMILY,
+  ...BOARD_EVENT_FAMILY,
   ...BRAND_RETURN_EVENT_FAMILY,
+  ...BUDGET_EVENT_FAMILY,
+  ...CAPA_EVENT_FAMILY,
+  ...CARRIER_ACTION_EVENT_FAMILY,
+  ...CARTON_EVENT_FAMILY,
+  ...CATEGORY_EVENT_FAMILY,
   ...CBAM_EVENT_FAMILY,
+  ...CHAIN_EVENT_FAMILY,
+  ...CLAIM_EVENT_FAMILY,
+  ...CLIENT_AI_EVENT_FAMILY,
+  ...CLIENT_CONTRACT_EVENT_FAMILY,
+  ...CLIENT_LIFE_EVENT_FAMILY,
+  ...CLIENT_REPORT_EVENT_FAMILY,
+  ...COMPLIANCE_EVENT_FAMILY,
+  ...CONNECTOR_EVENT_FAMILY,
+  ...CONTRACT_LIFE_EVENT_FAMILY,
+  ...COST_SERVE_EVENT_FAMILY,
+  ...CUSTOMS_FILING_EVENT_FAMILY,
+  ...DAMAGE_EVENT_FAMILY,
+  ...DECARBON_EVENT_FAMILY,
+  ...DEMAND_EVENT_FAMILY,
+  ...DISRUPTION_DELAY_EVENT_FAMILY,
+  ...DND_EVENT_FAMILY,
+  ...DOC_EVENT_FAMILY,
+  ...DOC_MAKE_EVENT_FAMILY,
+  ...DOCK_EVENT_FAMILY,
+  ...ELECTRIC_EVENT_FAMILY,
+  ...EMISSION_FACTOR_EVENT_FAMILY,
+  ...EMISSIONS_TARGET_EVENT_FAMILY,
+  ...EVOLVE_EVENT_FAMILY,
+  ...FINDING_EVENT_FAMILY,
+  ...FORECAST_EVENT_FAMILY,
+  ...GST_EVENT_FAMILY,
+  ...IBP_CYCLE_EVENT_FAMILY,
+  ...INBOUND_EVENT_FAMILY,
+  ...INSTRUCTION_EVENT_FAMILY,
+  ...INSURANCE_EVENT_FAMILY,
+  ...INVENTORY_EVENT_FAMILY,
+  ...KNOW_HOW_EVENT_FAMILY,
+  ...LABOUR_EVENT_FAMILY,
+  ...LANE_COST_EVENT_FAMILY,
+  ...LATENESS_EVENT_FAMILY,
+  ...LEARNED_ETA_EVENT_FAMILY,
+  ...LESSON_EVENT_FAMILY,
+  ...LONG_PLAN_EVENT_FAMILY,
+  ...M_TARGET_EVENT_FAMILY,
+  ...MARKET_WALL_EVENT_FAMILY,
   ...MARKETPLACE_EVENT_FAMILY,
   ...PRACTICE_MARKET_EVENT_FAMILY,
-  ...OUTREACH_EVENT_FAMILY,
-  ...BUDGET_EVENT_FAMILY,
-  ...INBOUND_EVENT_FAMILY,
-  ...PAYOUT_EVENT_FAMILY,
-  ...CLIENT_REPORT_EVENT_FAMILY,
-  ...DEMAND_EVENT_FAMILY,
-  ...SUPPLY_PLAN_EVENT_FAMILY,
-  ...INSURANCE_EVENT_FAMILY,
-  ...CUSTOMS_FILING_EVENT_FAMILY,
   ...MASTER_DATA_EVENT_FAMILY,
-  ...REPLAN_EVENT_FAMILY,
-  ...COST_SERVE_EVENT_FAMILY,
-  ...CATEGORY_EVENT_FAMILY,
+  ...NEWS_EVENT_FAMILY,
+  ...NOTE_EVENT_FAMILY,
+  ...NOTICE_EVENT_FAMILY,
+  ...ONBOARDING_EVENT_FAMILY,
+  ...OPS_EVENT_FAMILY,
+  ...ORDER_EVENT_FAMILY,
+  ...OUTREACH_EVENT_FAMILY,
+  ...OVERRIDE_EVENT_FAMILY,
   ...PARCEL_EVENT_FAMILY,
+  ...PATH_EVENT_FAMILY,
+  ...PAY_EVENT_FAMILY,
+  ...PAYOUT_EVENT_FAMILY,
+  ...PLAYBOOK_EVENT_FAMILY,
+  ...PORTAL_QUESTION_EVENT_FAMILY,
+  ...PORTAL_QUOTE_EVENT_FAMILY,
+  ...PROCESS_CERT_EVENT_FAMILY,
+  ...PRODUCT_EVENT_FAMILY,
+  ...QUERY_EVENT_FAMILY,
+  ...QUOTE_EVENT_FAMILY,
+  ...RATE_REQUEST_EVENT_FAMILY,
+  ...RECOVERY_EVENT_FAMILY,
+  ...REPLAN_EVENT_FAMILY,
+  ...RETURN_EVENT_FAMILY,
+  ...REVIEW_EVENT_FAMILY,
+  ...RFQ_EVENT_FAMILY,
   ...RISK_EVENT_FAMILY,
-  ...CONTRACT_LIFE_EVENT_FAMILY,
-  ...DECARBON_EVENT_FAMILY,
+  ...ROAD_TIME_EVENT_FAMILY,
+  ...SCENARIO_EVENT_FAMILY,
+  ...SCORECARD_EVENT_FAMILY,
+  ...SENSOR_EVENT_FAMILY,
+  ...SHARED_LOAD_EVENT_FAMILY,
+  ...SHARING_EVENT_FAMILY,
+  ...SLA_EVENT_FAMILY,
+  ...SLOT_EVENT_FAMILY,
   ...SOE_EVENT_FAMILY,
+  ...SPEND_EVENT_FAMILY,
+  ...SPOT_EVENT_FAMILY,
+  ...STOCK_EVENT_FAMILY,
   ...STOCK_POLICY_EVENT_FAMILY,
-  ...CLIENT_LIFE_EVENT_FAMILY,
+  ...SUPPLIER_EVENT_FAMILY,
+  ...SUPPLY_PLAN_EVENT_FAMILY,
+  ...SURCHARGE_EVENT_FAMILY,
+  ...TARGET_EVENT_FAMILY,
+  ...TARIFF_EVENT_FAMILY,
+  ...TAX_MARKET_EVENT_FAMILY,
+  ...TDS_EVENT_FAMILY,
+  ...TEAM_EVENT_FAMILY,
+  ...TOUR_ROLE_EVENT_FAMILY,
+  ...TRANSFER_COST_EVENT_FAMILY,
+  ...TRIAGE_EVENT_FAMILY,
+  ...VIEW_EVENT_FAMILY,
+  ...WEATHER_EVENT_FAMILY,
+  ...WEATHER_FEED_EVENT_FAMILY,
+  ...WEBHOOK_EVENT_FAMILY,
+  ...WH_EVENT_FAMILY,
+  ...WORK_EVENT_FAMILY,
+  ...WORLD_EVENT_FAMILY,
+  ...YARD_EVENT_FAMILY,
 };
 
 export const EVENT_TYPES = Object.keys(EVENT_FAMILY) as EventType[];
