@@ -242,7 +242,9 @@ in step with `SOURCE_MAP` in `sources.ts`.
 
 Modules (ETA predictor, early-warning rule, file importer, analytics view) are written by the model, run in
 a blob Web Worker with network and storage blocked, and scored by a harness the model cannot change:
-time-ordered 60/40 split, a required margin over the live module, and 95% confidence. A winner must then pass
+time-ordered 60/40 split, a required margin over the live module, and 95% confidence. Snapshots are timed from the
+plan, never from the actual delivery, which would give the answer away; the test carries a version (`HARNESS`), and a
+score from an earlier version decides nothing. A winner must then pass
 on an untouched final set of the newest deliveries, recorded by event, never shown to the rewriter, and retired
 once it decides a promotion or after five failures. Winners are promoted
 as events; a supervisor rolls back a module that underperforms on live deliveries; every eighth attempt the
