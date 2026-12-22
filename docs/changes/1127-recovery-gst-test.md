@@ -1,0 +1,3 @@
+## Test uncovered recovery and GST kernel exports directly (#1127)
+
+Added `tests/logic/recoverygstexportstest.ts`, one asserting logic test (53 assertions) for the stable exports of `src/kernel/recovery.ts` and `src/kernel/gst.ts` that `recoverytest.ts` and `gsttest.ts` do not import directly: recovery types and labels, event families, gainshare terms validation, realisation checks, openness/age/chase helpers, ageing buckets, month and period helpers, terms in force, share and statement keys, GST state codes and names, GSTIN cleaning and validity, SAC labels, split eligibility and the effective GST rate. No behaviour change.
