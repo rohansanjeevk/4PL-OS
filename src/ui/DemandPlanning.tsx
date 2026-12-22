@@ -4,7 +4,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import {
-  accuracyBy, accuracyPairs, buildHistory, decideProposal, finaliseEvents, importEvents, overrideErrors, pendingProposals, planFor, practiceMonth, practiceSales, projectDemand, proposalErrors, readSales,
+  accuracyBy, accuracyPairs, buildHistory, decideProposal, shareForecastEvent, finaliseEvents, importEvents, overrideErrors, pendingProposals, planFor, practiceMonth, practiceSales, projectDemand, proposalErrors, readSales,
   runEvents, splitKey, OVERRIDE_REASONS, OVERRIDE_TEAMS, PERIOD_LABEL, SALES_FIELDS, type DemandState, type Grain, type History, type OverrideTeam, type PlanLine, type SalesRow,
 } from '@/kernel/demand';
 import { METHOD_LABEL } from '@/kernel/demandfc';
@@ -595,6 +595,16 @@ function ClientProposals({
     setQty('');
     setComment('');
   };
+  const customers = [...new Set(plan.lines.map((l) => l.customer))].sort();
+  const [shareTo, setShareTo] = useState(customers[0] ?? '');
+  const [shared, setShared] = useState('');
+  const share = async () => {
+    const r = shareForecastEvent(st, grain, shareTo, plan.cycle);
+    if (!r.ok) return setErr(r.reason);
+    setErr('');
+    await record([{ event: r.event as unknown as Record<string, unknown> & { type: string }, key: r.key }]);
+    setShared(`Shared ${r.event.lines.length} lines with ${custName(shareTo)}. They see them in their portal and can comment on each period.`);
+  };
   const decide = async (proposalId: string, decision: 'accepted' | 'declined') => {
     const r = decideProposal(st, proposalId, decision, '');
     if (!r.ok) return setErr(r.reason);
@@ -608,6 +618,21 @@ function ClientProposals({
         A client sees its own consensus forecast with its range and comments on a period. The comment is a proposal: it changes nothing until a planner accepts it, and an accepted
         proposal becomes a change with the client named as its source. Until the client portal write path lands, record a client’s comment here on its behalf.
       </p>
+      <div className="mt-2 flex flex-wrap items-center gap-2" data-testid="demand-share">
+        <span className="text-muted">Share with a client portal:</span>
+        <select aria-label="Client to share with" className="h-7 rounded-control border border-line px-1.5" value={shareTo} onChange={(e) => setShareTo(e.target.value)}>
+          {customers.map((c) => (
+            <option key={c} value={c}>
+              {custName(c)}
+            </option>
+          ))}
+        </select>
+        <Btn kind="line" disabled={!canWrite || !shareTo || simulated} onClick={() => void share()}>
+          Share this client’s forecast
+        </Btn>
+        <span className="text-muted">{simulated ? 'A plan from practice history is not shared.' : 'Only that client’s own lines, with their ranges; nothing else.'}</span>
+      </div>
+      {shared && <p className="mt-1 text-muted">{shared}</p>}
       {err && <p className="mt-1 text-red">{err}</p>}
       {pending.length ? (
         <table className="tnum mt-2 w-full text-left" aria-label="Proposals waiting">

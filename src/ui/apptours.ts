@@ -233,7 +233,7 @@ export const APP_TOURS: AppTour[] = [
     title: 'Analytics',
     blurb: 'Every measure from one definition, with its range, and only real changes called out.',
     steps: [
-      { title: 'Dashboard and KPI tree', body: 'On-time rate, transit time, exceptions and cost for the period, each with its range; the KPI tree breaks them down by mode, carrier, [[lane]] and stage. What changed calls out only moves too large to be chance, the Workbench asks the data in SQL, read only, and the ML bench trains a prediction with you, step by step.', route: 'analytics', click: ['Dashboard'], target: 'Dashboard' },
+      { title: 'Dashboard and KPI tree', body: 'On-time rate, transit time, exceptions and cost for the period, each with its range; the KPI tree breaks them down by mode, carrier, [[lane]] and stage. What changed calls out only moves too large to be chance, the Workbench asks the data in SQL, read only, and the [[ML bench]] trains a prediction, such as a lane’s rate, and checks it against the past.', route: 'analytics', click: ['Dashboard'], target: 'Dashboard', lesson: 'an-ml-bench' },
       { title: 'Carrier review pack', body: 'One carrier’s quarter from its own records only, ready to hand over: on-time by [[lane]], claims, rates against the market, and the actions agreed.', route: 'analytics', click: ['Carriers'], target: 'Quarterly review pack for one carrier', lesson: 'money-carrier-review' },
       { title: 'Tenders, spend and cost to serve', body: 'Draft a [[tender]] from the last twelve months of completed legs, or offer one uncovered load to a pool of carriers at once as a [[spot load]]. Freight spend beside it groups by category and client and adds up to approved spend, negotiated and realised savings apart; Cost to serve shows each client’s contribution with activity time estimated apart, never added to measured figures. Internal only.', route: 'analytics', click: ['Tenders'], target: 'Spot loads', lesson: 'rd-spot' },
       { title: 'CBAM pack', body: 'For goods sold into the EU under [[CBAM]]: each export’s goods line and its plant’s emissions answer, packed per importer and quarter. On the Emissions tab, the decarbonisation programme sets a target pathway and ranks levers by cost per tonne; measured and estimated stay apart.', route: 'analytics', click: ['CBAM pack'], target: 'CBAM data pack', lesson: 'money-cbam' },
@@ -298,6 +298,7 @@ export const APP_TOURS: AppTour[] = [
 
 /** Screens in screens.tsx that are not apps and need no tour, with the reason. */
 export const NOT_APPS: Record<string, string> = {
+  ClientPortal: 'what a client user sees after signing in; the team never opens it',
   Future: 'shown only for a route that does not exist yet',
   // lazy panels, not apps (#675 slice 6): they load on demand but have no tour of their own
   Palette: 'the command palette, opened over whichever app is showing',

@@ -127,3 +127,53 @@ test('ML bench: a kept question is checked again when the bench opens, and can b
   await expect(bench.getByRole('list', { name: 'Your watches' })).toHaveCount(0);
   expect(app.errors).toEqual([]);
 });
+
+test('ML bench: a person forecasts a lane’s rate, checks it and keeps it as a watch', async ({ app }) => {
+  const { page } = app;
+  test.setTimeout(240_000);
+  await loadDemo(app);
+  const views = page.getByRole('navigation', { name: 'Analytics views' });
+  await app.open('analytics');
+  await views.getByRole('button', { name: 'ML bench', exact: true }).click();
+  const bench = page.getByTestId('ml-bench');
+  await bench.getByRole('radio', { name: /Carrier rates/ }).check();
+  await bench.getByRole('button', { name: 'Add practice prices' }).click();
+  await expect(bench.getByRole('status')).toContainText('Practice prices added', { timeout: 60_000 });
+  const lane = bench.getByLabel('Which lane and price');
+  await lane.selectOption({ label: 'Bhiwandi DC → Gurugram DC, road, per trip (32 ft MXL (15 t)) (tender bids)' });
+  await bench.getByRole('button', { name: 'Look at the data' }).click();
+  await expect(bench).toContainText('There is enough to forecast from');
+  await bench.getByRole('button', { name: 'Use this data' }).click();
+  await bench.getByRole('button', { name: 'Make the forecast' }).click();
+  await expect(bench.getByRole('heading', { level: 1 })).toHaveText(/Expect about ₹[\d,]+ per trip/, { timeout: 60_000 });
+  await expect(bench.getByRole('table', { name: 'Rate forecast by week' }).getByRole('row')).toHaveCount(5);
+  await bench.getByRole('button', { name: 'Keep as a watch' }).click();
+  await expect(bench).toContainText('Kept as a watch');
+  await bench.getByRole('button', { name: 'See the past check' }).click();
+  await expect(bench.getByRole('list', { name: 'Average miss of each way of forecasting' }).getByRole('listitem')).toHaveCount(3);
+  await views.getByRole('button', { name: 'Dashboard', exact: true }).click();
+  await views.getByRole('button', { name: 'ML bench', exact: true }).click();
+  await expect(bench.getByRole('list', { name: 'Your watches' }).getByRole('listitem')).toContainText(/About ₹[\d,]+ over the 4 weeks after this one/, { timeout: 60_000 });
+  expect(app.errors).toEqual([]);
+});
+
+test('ML bench: a person sees what to expect from each carrier and how far off that was before', async ({ app }) => {
+  const { page } = app;
+  test.setTimeout(240_000);
+  await loadDemo(app);
+  await app.open('analytics');
+  await page.getByRole('navigation', { name: 'Analytics views' }).getByRole('button', { name: 'ML bench', exact: true }).click();
+  const bench = page.getByTestId('ml-bench');
+  await bench.getByRole('radio', { name: /Carrier outlook/ }).check();
+  await bench.getByRole('button', { name: 'Look at the data' }).click();
+  await bench.getByRole('button', { name: /^Add 400 practice shipments/ }).click();
+  await expect(bench.getByRole('status')).toContainText('400 practice shipments added', { timeout: 60_000 });
+  await bench.getByRole('button', { name: 'Look at the data again' }).click();
+  await expect(bench).toContainText('There is enough for');
+  await bench.getByRole('button', { name: 'Use this data' }).click();
+  await bench.getByRole('button', { name: 'Make the outlook' }).click();
+  await expect(bench.getByRole('table', { name: 'On-time outlook by carrier' }).getByRole('row').nth(1)).toContainText(/\d+% to \d+%/, { timeout: 60_000 });
+  await bench.getByRole('button', { name: 'See the past check' }).click();
+  await expect(bench.getByTestId('ml-verdict')).toContainText('the trained model');
+  expect(app.errors).toEqual([]);
+});
