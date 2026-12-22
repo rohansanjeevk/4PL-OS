@@ -130,7 +130,7 @@ export function Demo({ go, onExit, onLesson, initial }: { go: (r: Route) => void
     <>
       <div className="border-b border-line bg-aibg px-3 py-2" role="region" aria-label="Guided demo">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <div className="min-w-0 flex-1 basis-[420px]">
+          <div className="min-w-0 flex-1 basis-[min(420px,100%)]">
             <div className="flex flex-wrap items-baseline gap-x-2">
               <span className="tnum shrink-0 text-[11.5px] font-medium text-ai">
                 {tour.title} · {i + 1} of {tour.steps.length}
@@ -149,7 +149,7 @@ export function Demo({ go, onExit, onLesson, initial }: { go: (r: Route) => void
             )}
             {s.target && found === false && <div className="mt-0.5 text-[12px] text-muted">The part this step describes is not on screen yet; it appears once there is data for it.</div>}
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             {s.action && !s.action.done && (
               <Btn
                 kind="solid"

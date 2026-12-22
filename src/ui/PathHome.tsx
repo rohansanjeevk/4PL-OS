@@ -185,7 +185,7 @@ function ChoosePaths() {
       <div className="mt-2 grid gap-1.5 sm:grid-cols-2 xl:grid-cols-3">
         {p.available.map((d) => (
           <label key={d.id} className={cx('flex cursor-pointer gap-2 rounded-[5px] border px-2.5 py-1.5', now.includes(d.id) ? 'border-ai bg-aibg' : 'border-line bg-panel')}>
-            <input type="checkbox" checked={now.includes(d.id)} onChange={() => toggle(d.id)} aria-label={d.label} />
+            <input type="checkbox" className="mt-[2px] h-3.5 w-3.5" checked={now.includes(d.id)} onChange={() => toggle(d.id)} aria-label={d.label} />
             <span>
               <span className="block text-[13px] font-semibold">{d.label}</span>
               <span className="block text-[12px] leading-[1.35] text-muted">{d.blurb}</span>

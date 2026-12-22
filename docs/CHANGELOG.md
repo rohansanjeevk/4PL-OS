@@ -5,6 +5,17 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## Offline AI bench and notice tier (#413, part)
 
 The offline bench runs selected synthetic golden cases through the real AI helpers with a stand-in and checks a rule-written practice briefing. Its grader checks nested JSON values for client financial terms and unsupported numbers. Client-notice rewrites request the existing quick tier; live-model evaluation remains for the code session.
+## Every screen fits its window, from desktop to phone (#807, part 2)
+
+Walked all 110 screens and tabs of the sandbox at six widths (1440 to 390 px), plus dialogs, menus, the live workspace, shipper mode, the dark theme and the link pages' unconnected state, and fixed what ran over:
+
+- **Header**: the controls wrap instead of running off the right edge; the path menu wraps its descriptions and opens inside a phone's window; the demo and lesson bars wrap their buttons.
+- **Text in controls**: a button, tab or label is never narrower than its text (a global `min-width: 0` let it spill). Tab rows and segmented controls wrap; on a phone Analytics, Audit and Orders show their tabs as one list.
+- **Content that could not be reached**: Stock and transport cost, Compare landed cost and the Quarterly review now scroll.
+- **Tables** scroll sideways inside their own strip on a phone, and neighbouring columns no longer touch. Figure strips reflow by available width.
+- **Charts and maps**: bars in Emissions and Accruals stay visible on a phone, Forecasts keeps a readable size, the Lanes map sits above its list, and map labels stay inside the map.
+- `tests/browser/fit.spec.ts` checks every screen at 1024 and 390 px.
+
 ## Document intake: delivery instructions (#670)
 
 The rule reader no longer treats an instruction to change a delivery status as proof that a shipment was delivered. Four retained synthetic evaluation failures are covered by regression tests; ordinary dated delivery evidence remains available for a person to review.

@@ -108,7 +108,7 @@ export function Ops() {
   });
 
   return (
-    <div className="grid h-full grid-cols-1 gap-px bg-line lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)_minmax(0,430px)]">
+    <div className="grid h-full grid-cols-1 gap-px bg-line lg:grid-cols-[230px_minmax(0,1fr)_minmax(0,340px)] xl:grid-cols-[minmax(0,300px)_minmax(0,1fr)_minmax(0,430px)]">
       {/* incidents and past plans */}
       <aside className="scroll-y bg-bg">
         <div className="border-b border-line bg-panel px-3 py-2">

@@ -849,7 +849,7 @@ const TopBar = memo(function TopBar({
   onOpenPlan: (id: string) => void;
 }) {
   return (
-    <header className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line bg-panel px-3 py-1.5">
+    <header className="relative flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line bg-panel px-3 py-1.5">
       <button
         onClick={onPalette}
         className="flex h-7 min-w-0 flex-[1_1_170px] items-center gap-2 rounded-[4px] border border-line bg-raise px-2.5 text-left text-muted hover:border-faint md:max-w-[460px]"

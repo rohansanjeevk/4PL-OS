@@ -434,13 +434,13 @@ export function ReviewTab({ clientId }: { clientId: string }) {
     });
   }, [k.archived, k.shipments, k.exceptions, k.contractFor, k.orders, k.loads, k.targets, k.clientInvoices, k.workspace, c, clientId, q.from, q.to]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="h-full min-h-0 max-xl:overflow-y-auto xl:grid xl:grid-cols-[minmax(0,1fr)_320px]" aria-label="Quarterly review">
+    <div className="h-full min-h-0 max-xl:overflow-y-auto xl:grid xl:grid-cols-[minmax(0,1fr)_320px] xl:grid-rows-[minmax(0,1fr)]" aria-label="Quarterly review">
       <div className="scroll-y min-h-0 bg-raise">
         <article className="mx-auto max-w-[760px] px-6 py-6">
           <ReportPreview md={md} />
         </article>
       </div>
-      <aside className="space-y-3 border-l border-line bg-panel p-4 text-[12.5px]">
+      <aside className="min-h-0 space-y-3 border-line bg-panel p-4 text-[12.5px] max-xl:border-t xl:overflow-y-auto xl:border-l">
         <h2 className="text-[14px] font-semibold">Quarterly review for {CLIENT[clientId]?.short ?? clientId}</h2>
         <select className="h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]" value={back} onChange={(e) => setBack(Number(e.target.value))} aria-label="Review quarter">
           {[0, 1, 2].map((b) => (

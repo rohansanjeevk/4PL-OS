@@ -127,7 +127,7 @@ export function Dnd() {
                 return (
                   <tr key={`${b.shipmentId}:${b.legSeq}:${b.exporting}`} className="hover:bg-raise">
                     <td className={cell}>
-                      <button className="mono font-medium hover:underline" onClick={() => ui.select(b.shipmentId)}>
+                      <button className="mono whitespace-nowrap font-medium hover:underline" onClick={() => ui.select(b.shipmentId)}>
                         {b.ref}
                       </button>
                       <div className="text-[12px] text-muted">{CLIENT[b.clientId]?.short ?? b.clientId}</div>

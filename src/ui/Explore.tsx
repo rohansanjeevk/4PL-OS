@@ -28,7 +28,7 @@ export function Def({ name, text, align = 'left' }: { name: string; text: string
     };
   }, [open]);
   return (
-    <span ref={ref} className="relative inline-block align-middle">
+    <span ref={ref} className="relative inline-block shrink-0 align-middle">
       <button
         type="button"
         onClick={(e) => {

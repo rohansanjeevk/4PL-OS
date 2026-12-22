@@ -308,7 +308,7 @@ export function MasterData() {
               </tbody>
             </table>
           )}
-          <p className="mt-2 max-w-[90ch] text-[12px] text-muted" data-testid="market-walls">
+          <p className="max-w-[90ch] px-4 py-2 text-[12px] text-muted" data-testid="market-walls">
             In the live workspace, a client with a GSTIN, or one marked protected, is never offered to other providers on the marketplace: its requests are pointed to your client portal. The check runs on the server and never tells anyone which provider manages a client.
             {blocks.length > 0 && ` It has held ${blocks.length} time${blocks.length === 1 ? '' : 's'}, most recently for ${CLIENTS.find((x) => x.id === blocks[0].clientId)?.name ?? blocks[0].clientId} on ${new Date(blocks[0].recordedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}.`}
           </p>

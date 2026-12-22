@@ -225,7 +225,7 @@ export function PathSwitch({ onManage }: { onManage: () => void }) {
   const label = (id: PathId) => pathById(id, p.kind)?.label ?? id;
   const short = (id: PathId) => (id === 'commercial' ? 'Commercial' : id === 'risk' ? 'Risk' : label(id));
   return (
-    <div className="relative flex h-7 items-center" ref={box} role="group" aria-label="Your path">
+    <div className="relative flex h-7 items-center max-sm:static" ref={box} role="group" aria-label="Your path">
       {mine.length > 0 && (
         <div className="mr-1 hidden h-7 items-center overflow-hidden rounded-[4px] border border-line text-[12.5px] lg:flex">
           {mine.map((id) => (
@@ -252,7 +252,7 @@ export function PathSwitch({ onManage }: { onManage: () => void }) {
         <span className="text-muted max-sm:hidden">Path:</span> <span className="font-medium">{short(p.active)}</span> ▾
       </button>
       {open && (
-        <div role="menu" aria-label="Paths" className="absolute right-0 top-8 z-50 w-[300px] rounded-[5px] border border-line bg-raise py-1 shadow-lg">
+        <div role="menu" aria-label="Paths" className="scroll-y absolute right-0 top-8 z-50 max-h-[calc(100dvh-60px)] w-[300px] whitespace-normal max-sm:inset-x-2 max-sm:top-full max-sm:max-h-[70dvh] max-sm:w-auto rounded-[5px] border border-line bg-raise py-1 shadow-lg">
           {p.available.map((d) => (
             <button
               key={d.id}
