@@ -122,6 +122,7 @@ export type CoreEvent =
 
 export type KernelEvent =
   | CoreEvent
+  | (Base & import('./ibpcycle').IbpCycleEvent)
   | (Base & import('./capa').CapaEvent)
   | (Base & import('./orders').OrderEvent)
   | (Base & import('./damage').DamageEvent)

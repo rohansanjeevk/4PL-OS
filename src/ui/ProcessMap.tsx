@@ -7,6 +7,7 @@ import { layout, nodeTitle, processMap, type PEdge, type PNode, type ProcessMap,
 import type { ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
 import { openTab } from './paths';
+import { ibpCycleCard, projectIbpCycles } from '@/kernel/ibpcycle';
 import { capaCard, projectCapa } from '@/kernel/capa';
 import { Def, Drill } from './Explore';
 import { Btn, Empty, cx } from './bits';
@@ -99,7 +100,10 @@ function ProcessCards() {
   );
   const lifeOverdue = life.reduce((n, v) => n + v.due.filter((d) => d.overdueDays > 0).length, 0);
   const lifePending = life.reduce((n, v) => n + v.changes.filter((c) => c.status === 'proposed').length, 0);
+  const cycles = useMemo(() => projectIbpCycles(k.events), [k.events]);
+  const awaiting = [...cycles.values()].filter((c) => !c.decision?.signedAt).length;
   const cards: ProcessCard[] = [
+    ibpCycleCard(`${cycles.size} cycles · ${awaiting} awaiting sign-off${k.workspace === 'sandbox' ? ' (simulated)' : ''}`, awaiting > 0),
     capaCard(`${capa.size} quality cases · ${outstanding} open actions${k.workspace === 'sandbox' ? ' (simulated workspace)' : ''}`, outstanding > 0),
     masterDataCard(
       `${waiting} change proposal${waiting === 1 ? '' : 's'} waiting · ${gov.merges.length} duplicate${gov.merges.length === 1 ? '' : 's'} merged · owners named for ${gov.owners.size} of 5 domains`,
@@ -164,6 +168,7 @@ function ProcessCards() {
               <Btn
                 kind="solid"
                 onClick={() => {
+                  if (c.id === 'ibp-monthly-cycle') openTab('analytics', 'ibp');
                   if (c.id === 'quality-capa') openTab('analytics', 'capa');
                   if (c.id === 'master-data-governance') {
                     try { sessionStorage.setItem('fourpl-master-tab', 'governance'); } catch { /* storage unavailable */ }
