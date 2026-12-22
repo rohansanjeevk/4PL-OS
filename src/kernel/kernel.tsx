@@ -29,6 +29,7 @@ import { makeSeal } from './chain';
 import { docHits, projectDocs, type Doc, type Mismatch } from './docs';
 import { hsReviewProblem, type HsReviewReason } from './docEvidence';
 import { cartonHits, projectCounts } from './cartons';
+import { damageError, damageHits, projectDamage } from './damage';
 import { projectNotices, type NoticeRecord } from './client';
 import { applySla, type SlaChange, shipSla } from './sla';
 import { gatesFrom, passThroughLines, termsErrors, type DieselEntry, type DieselPrice, type Gate } from './surcharges';
@@ -59,7 +60,9 @@ import type { RuleHit } from './rules';
 import { sources } from './sources';
 import { applyFactors } from './carbonfactors';
 import { applyReference, type Client, type CustomRef, type Location, type Party } from './ref';
-import { applyLanes, laneById, laneErrors, laneServes, type Lane } from './lanes';
+import { applyLanes, laneById, laneErrors, lanesFor, laneServes, type Lane } from './lanes';
+import { checkGroup, planGroups, projectReplan, REPLAN_EVENT_TYPES, replanKey, toCheck } from './replan';
+import { projectRoadTime } from './roadtime';
 import { creditErrors, draftInvoice, projectBilling, revenueFor, type BillRow, type ClientInvoiceState, type ClientRate, type InvoiceLineOut } from './billing';
 import { cleanGstSettings, collected, creditSplit, projectGst, type GstSettings } from './gst';
 import { collectedTax, creditTax, entityForClient, projectTaxMarkets, type MarketContext } from './taxmarkets';
@@ -247,6 +250,8 @@ export interface KernelApi {
   dnd: Box[];
   recordEmptyRelease: (shipmentId: string, legSeq: number, at: number) => Promise<void>;
   recordReturn: (shipmentId: string, legSeq: number, at: number) => Promise<void>;
+  /** a person's decision on whether a driver photo shows damage (#187); the latest one counts */
+  decideDamage: (shipmentId: string, captureId: string, damaged: boolean, note?: string) => Promise<void>;
   /** when the line released a container for collection (#567), from the delivery order or the terminal; the latest wins */
   recordRelease: (shipmentId: string, legSeq: number, at: number, ref?: string) => Promise<void>;
   /** cargo sensor limits (#197): a client's (stored under `_sensor`, admins) or one shipment's (on the shipment); null clears */
@@ -365,7 +370,7 @@ const ACTION_KEYS = [
   'addPracticeHistory', 'addPracticeHandling', 'addPracticeRecoveries', 'addPracticeFindings',
   'draftGainshareInvoice', 'sealHistories', 'saveView', 'setLateness', 'record', 'rfqWrite', 'awardRfq',
   'boardPin', 'boardUnpin', 'boardOrder', 'boardShare', 'setTarget', 'keepForecast', 'tickStep', 'setSla',
-  'approveNotice', 'skipNotice', 'attachDoc', 'decideMismatch', 'reviewDocHs', 'startLesson',
+  'approveNotice', 'skipNotice', 'attachDoc', 'decideMismatch', 'reviewDocHs', 'startLesson', 'decideDamage',
 ] as const;
 export type KernelActions = Pick<KernelApi, (typeof ACTION_KEYS)[number]>;
 export type KernelData = Omit<KernelApi, (typeof ACTION_KEYS)[number] | 'now'>;
@@ -882,7 +887,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vk(['FX_RATE_SET'])]);
   const ord = useProjection(
-    vk(['BOOKING_MESSAGE_WRITTEN','LOAD_BOOKED','LOAD_CANCELLED','LOAD_EQUIPMENT_SET','LOAD_PLANNED','ORDER_CANCELLED','ORDER_CREATED','SECURING_TICKED','SHARED_LOAD_APPROVED','SHARED_LOAD_CANCELLED','TENDER_RESPONSE','TENDER_SENT','TENDER_WITHDRAWN','TRIP_APPROVED'], shipments, coarseSlot, fxLatest),
+    vk(['BOOKING_MESSAGE_WRITTEN','LOAD_BOOKED','LOAD_CANCELLED','LOAD_EQUIPMENT_SET','LOAD_PLANNED','ORDER_CANCELLED','ORDER_CREATED','ORDER_PICKUP_MOVED','SECURING_TICKED','SHARED_LOAD_APPROVED','SHARED_LOAD_CANCELLED','TENDER_RESPONSE','TENDER_SENT','TENDER_WITHDRAWN','TRIP_APPROVED'], shipments, coarseSlot, fxLatest),
     () => projectOrders(events, shipments, coarseSlot * 300_000),
   );
   // dock gate times prove road detention (#387)
@@ -942,9 +947,10 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const boards = useProjection(vk(['BOARD_*']), () => projectBoards(events));
   const lateness = useProjection(vk(['LATENESS_SET'], clientContracts), () => withContractPenalties(projectLateness(events), clientContracts));
   const rfqs = useProjection(vk(['RFQ_AWARDED','RFQ_BID','RFQ_BID_WITHDRAWN','RFQ_CANCELLED','RFQ_COUNTER_LIMITS_SET','RFQ_OPENED']), () => projectRfqs(events));
-  const excExtra = () => [...(ruleMod && evoOut.ruleId === ruleMod.id ? evoOut.rules : []), ...radarHits, ...dndHits(dndBoxes, now), ...docHits(shipments, docsP), ...cartonHits(shipments, pieceCounts), ...supplyHits];
+  const damage = useProjection(vk(['DAMAGE_DECIDED']), () => projectDamage(events));
+  const excExtra = () => [...(ruleMod && evoOut.ruleId === ruleMod.id ? evoOut.rules : []), ...radarHits, ...dndHits(dndBoxes, now), ...docHits(shipments, docsP), ...cartonHits(shipments, pieceCounts), ...damageHits(shipments, damage), ...supplyHits];
   const exceptions = useWorkerProjection(
-    vk(['AI_DRAFT','EXC_ACK','EXC_ASSIGN','EXC_COMMENT','EXC_RESOLVE'], shipments, coarseSlot, evoOut, ruleMod, radarHits, dndBoxes, docsP, pieceCounts, supplyHits),
+    vk(['AI_DRAFT','EXC_ACK','EXC_ASSIGN','EXC_COMMENT','EXC_RESOLVE'], shipments, coarseSlot, evoOut, ruleMod, radarHits, dndBoxes, docsP, pieceCounts, supplyHits, damage),
     () => deriveExceptions(shipments, events, now, Infinity, excExtra()),
     offload
       ? () => runProjectionTask('exceptions', shipments, events.filter((e) => e.type === 'EXC_ACK' || e.type === 'EXC_ASSIGN' || e.type === 'EXC_COMMENT' || e.type === 'EXC_RESOLVE' || e.type === 'AI_DRAFT'), now, excExtra())
@@ -982,6 +988,36 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   // notes with @mentions (#379)
   const notes = useProjection(vk(['NOTE_ADDED','NOTE_EDITED','NOTE_OPENED']), () => projectNotes(events));
   const weatherWarnings = useProjection(vk(['WEATHER_WARNING_SET']), () => [...projectWeather(events).values()]);
+
+  // continuous re-planning (#696): when the facts behind an approved trip change (a fingerprint not seen before), the
+  // trip planner runs again in a background worker and a proposal is recorded if it clears the admin's thresholds.
+  // Never an approval: a person approves in Orders → Re-planning. A deterministic id makes a second viewer harmless
+  const replan = useProjection(vk(REPLAN_EVENT_TYPES), () => projectReplan(events));
+  const roadSet = useProjection(vk(['ROAD_TIMING_SET', 'NO_ENTRY_SET'], workspace), () => projectRoadTime(events, { live: workspace === 'live' }));
+  const replanChecked = useRef(new Set<string>());
+  useEffect(() => {
+    if (!canWrite || status !== 'ready') return;
+    const roadOk = (o: OrderState) => lanesFor(o.origin, o.destination, o.clientId).some((l) => l.legs.every((g) => g.mode === 'road'));
+    // checked once per page for each set of facts and thresholds: a check that found nothing is not run again until either changes
+    const th = JSON.stringify(replan.thresholds);
+    const todo = toCheck(planGroups({ loads: ord.loads, orders: ord.orders, road: roadSet, warnings: weatherWarnings, now: Date.now(), roadOk }), replan)
+      .filter((g) => !replanChecked.current.has(`${replanKey(g.key, g.fingerprint)}|${th}`))
+      .slice(0, 4);
+    if (!todo.length) return;
+    // wait until the facts have held for a few seconds: an approval writes several events, and the plan between them is
+    // not one to check
+    const timer = setTimeout(() => void (async () => {
+      for (const g of todo) replanChecked.current.add(`${replanKey(g.key, g.fingerprint)}|${th}`);
+      for (const g of todo) {
+        const p = await checkGroup(g, replan.thresholds, ord.orders).catch(() => null);
+        if (!p) continue;
+        const t = Date.now();
+        await writeEvent({ id: evtId('system', 'replan', p.id), aggregateId: `_replan:${p.groupKey}`, shipmentId: '_replan', type: 'REPLAN_RAISED', proposal: p, occurredAt: t, recordedAt: t, source: 'system', actor: 'system' } as KernelEvent).catch(() => {});
+      }
+    })(), 6000);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ord, replan, roadSet, weatherWarnings, canWrite, status]);
 
   // names for actors / assignees
   useEffect(() => {
@@ -1367,6 +1403,16 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const t = Date.now();
     if (!Number.isFinite(at) || at > t) throw new Error('Enter the actual empty release time.');
     return writeEvent({ id: evtId('manual', shipmentId, 'EMPTY_RELEASED', legSeq), aggregateId: shipmentId, shipmentId, type: 'CONTAINER_EMPTY_RELEASED', legSeq, at, occurredAt: at, recordedAt: t, source: 'manual', actor: me });
+  };
+  const decideDamage = async (shipmentId: string, captureId: string, damaged: boolean, note?: string) => {
+    const s = shipments.get(shipmentId);
+    if (!s) throw new Error('No such shipment.');
+    const text = note?.trim() || undefined;
+    const err = damageError(s, captureId, text);
+    if (err) throw new Error(err);
+    const cap = s.events.find((e) => e.type === 'POD_CAPTURED' && e.captureId === captureId) as Extract<KernelEvent, { type: 'POD_CAPTURED' }>;
+    const t = Date.now();
+    await writeEvent({ id: evtId('manual', shipmentId, 'DAMAGE', captureId, t), aggregateId: shipmentId, shipmentId, type: 'DAMAGE_DECIDED', captureId, legSeq: cap.legSeq, damaged, ...(text ? { note: text } : {}), occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
   };
   const recordReturn = (shipmentId: string, legSeq: number, at: number) => {
     const t = Date.now();
@@ -2262,6 +2308,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     startLesson,
     recordEmptyRelease,
     recordReturn,
+    decideDamage,
     recordRelease,
     setSensorLimits,
     simSensors,

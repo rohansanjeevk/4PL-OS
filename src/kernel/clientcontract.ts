@@ -228,13 +228,18 @@ export interface Renewal {
   days: number; // to the notice deadline while it is ahead, otherwise to the end date (negative once ended)
 }
 /** Contracts with an end date, soonest deadline first. */
+/** One contract's renewal state (#722 reuses this for carrier and warehouse contracts too, so the
+ *  notice arithmetic has one definition): the notice deadline is the end date less the notice period. */
+export function renewalOf(renewalAt: number, noticeDays: number | undefined, now: number): Omit<Renewal, 'clientId'> {
+  const noticeBy = renewalAt - (noticeDays ?? 0) * D;
+  const state: RenewalState = now >= renewalAt ? 'ended' : now >= noticeBy ? 'notice passed' : noticeBy - now <= REMIND_D * D ? 'notice due' : 'ok';
+  return { renewalAt, noticeBy, state, days: Math.ceil(((state === 'ok' || state === 'notice due' ? noticeBy : renewalAt) - now) / D) };
+}
 export function renewals(contracts: Map<string, ContractState>, now: number): Renewal[] {
   const out: Renewal[] = [];
   for (const c of contracts.values()) {
     if (c.terms.renewalAt == null) continue;
-    const noticeBy = c.terms.renewalAt - (c.terms.noticeDays ?? 0) * D;
-    const state: RenewalState = now >= c.terms.renewalAt ? 'ended' : now >= noticeBy ? 'notice passed' : noticeBy - now <= REMIND_D * D ? 'notice due' : 'ok';
-    out.push({ clientId: c.clientId, renewalAt: c.terms.renewalAt, noticeBy, state, days: Math.ceil(((state === 'ok' || state === 'notice due' ? noticeBy : c.terms.renewalAt) - now) / D) });
+    out.push({ clientId: c.clientId, ...renewalOf(c.terms.renewalAt, c.terms.noticeDays, now) });
   }
   return out.sort((a, b) => a.noticeBy - b.noticeBy);
 }
