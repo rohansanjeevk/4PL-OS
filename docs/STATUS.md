@@ -632,6 +632,8 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next.
 
 - **2026-12-20 · agent team** – #494 part 1: team kind and shipper gating (see the contract note). Migration `20261222040000_team_kind.sql` not applied. Left for part 2: a practice shipper data set (one company, three plants, its own carriers) and a sweep of analytics views (KPI tree, dashboards, digests, workbench) for revenue and margin.
+- **2026-12-22 · code** – #807 (UI pass), part 1: `text-muted` was invalid CSS and showed as ink everywhere; fixed in
+  `tailwind.config.js`. Every screen looks lighter because of it, which is the intended design. Layout fixes follow.
 - **2026-12-20 · agent team** – #507 pooled rate benchmarks in market rates: pooled figures (5 teams, 20 prices) brought into Freight spend as their own source on our lanes in their regions; a test shows a figure is the same whichever team holds which price. No migration beyond #546's.
 - **2026-12-20 · agent team** – #503 shipper marketplace: listings, lane requests behind the #504 gate, quotes from each provider's own workspace, side-by-side comparison for the asker. Migration `20261222050000_marketplace.sql` not applied (after `…133500_market_walls.sql`).
 - **2026-12-20 · agent team** – #504 marketplace walls: the server-side gate for managed shippers, protected clients in master data, and blocks in both logs. Migration `20261220133500_market_walls.sql` not applied. #503 (lane requests) builds on it.
