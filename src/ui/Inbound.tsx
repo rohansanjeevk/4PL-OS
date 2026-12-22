@@ -95,7 +95,7 @@ export function Inbound() {
   return (
     <section className="mt-6" aria-label="Inbound purchase orders" data-testid="inbound">
       <div className="flex flex-wrap items-baseline gap-x-3">
-        <h3 className="font-semibold">Inbound purchase orders</h3>
+        <h2 className="text-section font-semibold">Inbound purchase orders</h2>
         {sampleShown && <span className="text-[12px] text-amber">The sample purchase orders and their answers are made up.</span>}
       </div>
       <Intro className="mt-1 max-w-[980px] text-muted" more={<>Each supplier gets a link to its own order, with no account and no prices, to say when each line will be ready and what has shipped. Late lines also show under stock at risk.</>}>

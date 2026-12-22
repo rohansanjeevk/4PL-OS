@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
-import { Btn, cx, Empty } from './bits';
+import { Btn, cx, Empty, Intro, PageHead } from './bits';
 import { TabRow } from './paths';
 import { readFileRows } from './xlsx';
 import { SheetImport } from './SheetImport';
@@ -11,6 +11,7 @@ import { buildIndex, mappedCandidate, genericCandidate, parseCsv, postable, reso
 import { connectorsHere, extractText, gmailSearch, gmailThreadText, type MailThread } from '@/kernel/ai';
 import { DocImport } from './DocRead';
 import { Outreach } from './Outreach';
+import { PracticeWhatsapp } from './PracticeWhatsapp';
 import { LOC, MILESTONE_LABEL } from '@/kernel/ref';
 import { abs, absAt, rel } from './format';
 import type { MilestoneCode, Source } from '@/kernel/types';
@@ -37,11 +38,15 @@ export function Intake() {
   ];
   return (
     <div className="flex h-full flex-col">
-      <TabRow name="Intake views" tabs={tabs} open={tab} onTab={setTab} note={tab === 'sheet' ? 'Every row is checked first. Nothing is written until you confirm.' : 'Everything lands in the inbox first. Nothing reaches the event log until someone posts it.'} />
+      <TabRow name="Intake views" tabs={tabs} open={tab} onTab={setTab} />
       <div className="min-h-0 flex-1">
         {tab === 'inbox' && <Inbox open={open} setOpen={setOpen} />}
         {tab === 'file' && <FileImport onStaged={go} />}
-        {tab === 'sheet' && <SheetImport />}
+        {tab === 'sheet' && (
+          <SheetImport
+            head={<PageHead title="Bring in orders, rates and scorecards" sub="From a spreadsheet, columns matched by name. Every row is checked first, and nothing is written until you confirm." />}
+          />
+        )}
         {tab === 'document' && <DocImport onStaged={go} />}
         {tab === 'email' && <EmailImport onStaged={go} />}
       </div>
@@ -60,10 +65,14 @@ function Inbox({ open, setOpen }: { open: string | null; setOpen: (id: string | 
     if (!open && list.length) setOpen(list[0].id);
   }, [open, list, setOpen]);
 
+  const waiting = k.staging.filter((s) => s.status === 'pending').length;
   return (
-    <div className="h-full min-h-0 max-lg:overflow-y-auto lg:grid lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
+    <div className="h-full min-h-0 max-lg:overflow-y-auto lg:grid lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] lg:grid-rows-[auto_minmax(0,1fr)]">
+      <div className="lg:col-span-2">
+        <PageHead title={waiting ? `${waiting} item${waiting === 1 ? '' : 's'} waiting for review` : 'Nothing waiting for review'} sub="Everything that comes in lands here first. Nothing reaches the event log until someone posts it." />
+      </div>
       <div className="flex min-h-0 flex-col border-line lg:border-r">
-        <div className="flex gap-1 border-b border-line px-3 py-1.5">
+        <div className="flex gap-1 border-b border-line px-4 py-1.5">
           {(['pending', 'done'] as const).map((v) => (
             <button key={v} onClick={() => setShow(v)} className={cx('h-6 rounded-[3px] px-2 text-[12px]', show === v ? 'bg-sel font-medium' : 'text-muted hover:bg-hover')}>
               {v === 'pending' ? 'To review' : 'Posted & rejected'}
@@ -75,7 +84,7 @@ function Inbox({ open, setOpen }: { open: string | null; setOpen: (id: string | 
             const n = s.candidates.length;
             return (
               <li key={s.id}>
-                <button onClick={() => setOpen(s.id)} className={cx('w-full border-b border-line2 px-3 py-2 text-left', open === s.id ? 'bg-sel' : 'hover:bg-hover')}>
+                <button onClick={() => setOpen(s.id)} className={cx('w-full border-b border-line2 px-5 py-2 text-left', open === s.id ? 'bg-sel' : 'hover:bg-hover')}>
                   <div className="flex items-center gap-2">
                     <span className="rounded-[3px] bg-raise px-1.5 text-[11px] text-muted ring-1 ring-line">{SRC_LABEL[s.source]}</span>
                     <span className="truncate font-medium">{s.label}</span>
@@ -89,7 +98,7 @@ function Inbox({ open, setOpen }: { open: string | null; setOpen: (id: string | 
               </li>
             );
           })}
-          {!list.length && <li className="px-3 py-6 text-muted">{show === 'pending' ? 'Nothing waiting. Import a file, read a document or pull carrier emails to start.' : 'Nothing posted yet.'}</li>}
+          {!list.length && <li className="px-5 py-6 text-muted">{show === 'pending' ? 'Nothing waiting. Import a file, read a document or pull carrier emails to start.' : 'Nothing posted yet.'}</li>}
         </ul>
       </div>
       <div className="min-h-0 max-lg:border-t max-lg:border-line">{sel ? <Review key={sel.id + sel.status} item={sel} /> : <Empty title="Pick an item to review" />}</div>
@@ -113,9 +122,9 @@ function Review({ item }: { item: StagingItem }) {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="border-b border-line bg-panel px-4 py-3">
+      <div className="border-b border-line bg-panel px-5 py-3">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-[15px] font-semibold">{item.label}</h2>
+          <h2 className="text-section font-semibold">{item.label}</h2>
           {item.template && <span className="text-[12px] text-muted">· {TEMPLATES.find((t) => t.id === item.template)?.name ?? 'Custom mapping'}</span>}
         </div>
         {item.raw?.summary && <p className="mt-1 text-muted">{item.raw.summary}</p>}
@@ -210,9 +219,9 @@ function Review({ item }: { item: StagingItem }) {
             })}
           </tbody>
         </table>
-        {!resolved.length && <div className="px-4 py-8 text-muted">No events were found in this item.</div>}
+        {!resolved.length && <div className="px-5 py-8 text-muted">No events were found in this item.</div>}
       </div>
-      <div className="flex flex-wrap items-center gap-2 border-t border-line bg-panel px-4 py-2">
+      <div className="flex flex-wrap items-center gap-2 border-t border-line bg-panel px-5 py-2">
         {done ? (
           <span className="text-muted">
             {item.status === 'posted' ? `Posted ${item.postedEventIds?.length ?? 0} events` : 'Rejected'} by {k.nameOf(item.postedBy)} · {item.postedAt ? abs(item.postedAt) : ''}
@@ -328,6 +337,7 @@ function FileImport({ onStaged }: { onStaged: (id: string) => void }) {
   const sel = 'h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]';
   return (
     <div className="scroll-y h-full">
+      <PageHead title="Import a carrier status file" sub="Each row is matched to a shipment, then sent to the inbox. Nothing reaches the event log until someone posts it." />
       <div className="grid gap-px bg-line xl:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
         <section className="space-y-3 bg-bg p-5">
           <label
@@ -507,7 +517,7 @@ function FileImport({ onStaged }: { onStaged: (id: string) => void }) {
           )}
         </section>
         <aside className="space-y-3 bg-bg p-5">
-          <h3 className="text-[13px] font-semibold">Recognised formats</h3>
+          <h2 className="text-section font-semibold">Recognised formats</h2>
           {TEMPLATES.map((t) => (
             <div key={t.id} className="rounded-[4px] border border-line bg-panel p-3">
               <div className="font-medium">{t.name}</div>
@@ -602,11 +612,19 @@ function EmailImport({ onStaged }: { onStaged: (id: string) => void }) {
 
   return (
     <div className="scroll-y h-full">
+      <PageHead
+        title="Read carrier emails"
+        sub={
+          <Intro className="" more="Your Gmail connection sees only your own inbox. Only the events found and a short snippet are stored, never the full email. Each email read is one Claude call.">
+            References, milestones and times are pulled out of an email. They land in the inbox, and nothing reaches the event log until someone posts them.
+          </Intro>
+        }
+      />
       <div className="grid gap-px bg-line xl:grid-cols-2">
         <section className="space-y-3 bg-bg p-5">
-          <h2 className="text-[15px] font-semibold">Pull carrier emails from your Gmail</h2>
-          <p className="text-muted">Runs with your own Gmail connection, so it only sees your inbox. Only the extracted events and a short snippet are stored, never the full email.</p>
-          {!connectorsHere() && <p className="text-amber">Gmail works in the Claude version of the OS. Here, paste an email on the right instead.</p>}
+          <h2 className="text-section font-semibold">From your Gmail</h2>
+          <p className="text-muted">Runs with your own Gmail connection, so it only sees your inbox.</p>
+          {!connectorsHere() && <p className="text-amber">Gmail works in the Claude version of the OS. Here, paste an email instead.</p>}
           <textarea value={q} onChange={(e) => setQ(e.target.value)} rows={3} className="mono w-full rounded-[4px] border border-line bg-raise p-2 text-[16px] sm:text-[12px]" aria-label="Gmail search" />
           <div className="flex gap-2">
             <Btn kind="solid" disabled={!!step || !connectorsHere()} onClick={search}>
@@ -655,7 +673,7 @@ function EmailImport({ onStaged }: { onStaged: (id: string) => void }) {
           )}
         </section>
         <section className="space-y-3 bg-bg p-5">
-          <h2 className="text-[15px] font-semibold">Or paste an email</h2>
+          <h2 className="text-section font-semibold">Or paste an email</h2>
           <p className="text-muted">Forwarded status mails, WhatsApp updates from a transporter, anything with references and times.</p>
           <textarea value={paste} onChange={(e) => setPaste(e.target.value)} rows={12} placeholder="Paste the email here" className="w-full rounded-[4px] border border-line bg-raise p-2 text-[16px] sm:text-[12.5px]" aria-label="Email text" />
           <div className="flex flex-wrap gap-2">
@@ -672,6 +690,7 @@ function EmailImport({ onStaged }: { onStaged: (id: string) => void }) {
         </section>
         <Outreach />
       </div>
+      <PracticeWhatsapp onStaged={onStaged} />
       {(step || err) && (
         <div className="sticky bottom-0 flex items-center gap-3 border-t border-line bg-panel px-5 py-2">
           {step && <span>{step}</span>}

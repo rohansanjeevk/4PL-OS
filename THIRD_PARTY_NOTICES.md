@@ -317,3 +317,13 @@ is a derived database (junctions and road lengths) made by `scripts/gen-roads.mj
 
 MIT License. Copyright (c) the mljs authors. https://github.com/mljs/random-forest. The ML bench's late-risk model
 (src/kernel/work/mlforest.ts, #936). Loaded only when a person trains one.
+
+## @bsull/augurs 0.11.1
+
+MIT OR Apache-2.0. Copyright (c) Grafana Labs and the augurs authors. https://github.com/grafana/augurs. The ML bench's
+volume forecast (AutoETS, src/kernel/work/mlets.ts, #938). Loaded only when a person makes one.
+
+## ml-isolation-forest 0.1.0 (with ml-array-max and ml-array-min)
+
+MIT License. Copyright (c) the mljs authors. https://github.com/mljs/isolation-forest. The ML bench's unusual invoices
+(src/kernel/work/mliforest.ts, #939). Loaded only when a person asks for them.

@@ -1,0 +1,15 @@
+{
+  "simulated": true,
+  "payload": {
+    "object": "whatsapp_business_account",
+    "entry": [{ "id": "sample-business", "changes": [{ "field": "messages", "value": {
+      "messaging_product": "whatsapp",
+      "messages": [
+        { "id": "sample-text", "type": "text", "text": { "body": "LR: SAMPLE-LR-01\nDelivered at Mumbai on 19/12/2026 10:00." } },
+        { "id": "sample-image", "type": "image", "image": { "id": "sample-image-id" } },
+        { "id": "sample-audio", "type": "audio", "audio": { "id": "sample-audio-id" } }
+      ],
+      "statuses": [{ "id": "sample-status", "status": "delivered" }]
+    }}] }]
+  }
+}

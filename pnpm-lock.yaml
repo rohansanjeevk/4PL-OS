@@ -14,6 +14,9 @@ importers:
       '@anthropic-ai/sdk':
         specifier: ~1.20.0
         version: 1.20.0(zod@4.6.7)
+      '@bsull/augurs':
+        specifier: 0.11.1
+        version: 0.11.1
       '@clay-design-system/embeddings':
         specifier: 0.24.1
         version: 0.24.1
@@ -176,6 +179,9 @@ importers:
       maplibre-gl:
         specifier: 6.22.0
         version: 6.22.0(@types/react@19.3.3)(react@19.3.1)
+      ml-isolation-forest:
+        specifier: 0.1.0
+        version: 0.1.0
       ml-random-forest:
         specifier: 2.1.0
         version: 2.1.0
@@ -331,6 +337,9 @@ packages:
   '@babel/runtime@7.29.19':
     resolution: {integrity: sha512-+JezpAGYSxs8/Yd+4fNxF/LkLzqd/YXn6RGpTsU4peX1EhXkUUYJ/A4fgEDh74BRCaznV/1jaN7ovUS+xN/Hbg==}
     engines: {node: '>=6.9.0'}
+
+  '@bsull/augurs@0.11.1':
+    resolution: {integrity: sha512-s8Y+D3bUAGXPzJRIFLyheZ0YNXjLUcK04INn2S3Jy9R+Hpb1SdGuCe7S4kTx9D1sHQmR9IMgyc/ACKKypci7dQ==}
 
   '@clay-design-system/embeddings@0.24.1':
     resolution: {integrity: sha512-iY/eyyS1RvQTg+KbaFSvn+seMpJMhzjFpTkwbgKpfvn2oiANtobfXj3drxM2QxpLpcuDUwPXZWHVOzQoEw8OGA==}
@@ -3068,6 +3077,9 @@ packages:
   mjolnir.js@3.1.1:
     resolution: {integrity: sha512-Em3+0p6n2RamaiiDenHByvaWNolr+K0fWsFpgUgUXRssFI59ramCMdp0crU6V75clbA4fDJBVTBXfBF5rlPB9A==}
 
+  ml-array-max@1.2.4:
+    resolution: {integrity: sha512-BlEeg80jI0tW6WaPyGxf5Sa4sqvcyY6lbSn5Vcv44lp1I2GR6AWojfUvLnGTNsIXrZ8uqWmo8VcG1WpkI2ONMQ==}
+
   ml-array-max@2.0.0:
     resolution: {integrity: sha512-QQZ4kENwpWmyNb98UXRDFXrmtIXuXtt1+bSbda/2KA85+F+rrJP8hZk6QOkCQXM2Th9mUDYdq/PNByPdT9ID4A==}
 
@@ -3076,6 +3088,9 @@ packages:
 
   ml-array-median@1.1.6:
     resolution: {integrity: sha512-V6bV6bTPFRX8v5CaAx/7fuRXC39LLTHfPSVZZafdNaqNz2PFL5zEA7gesjv8dMXh+gwPeUMtB5QPovlTBaa4sw==}
+
+  ml-array-min@1.2.3:
+    resolution: {integrity: sha512-VcZ5f3VZ1iihtrGvgfh/q0XlMobG6GQ8FsNyQXD3T+IlstDv85g8kfV0xUG1QPRO/t21aukaJowDzMTc7j5V6Q==}
 
   ml-array-min@2.0.0:
     resolution: {integrity: sha512-GRj6Ky6sW9vGL6yIjgsHmXZ9YgrdmcQ8nCxPqEGeKc6dkfYg1XDYxGFxADUjNuZyoCd5PUscWAS4N+cFaX6hFg==}
@@ -3091,6 +3106,9 @@ packages:
 
   ml-cart@2.1.1:
     resolution: {integrity: sha512-f6rIj4EzbjqKLJa2Qmm5AjZ0WVgk+Y7J1N/+pQVaFr0d4oM1uZPLOh5h665LyH+bLBHTFEbvSR4OLKmJRQ8KfA==}
+
+  ml-isolation-forest@0.1.0:
+    resolution: {integrity: sha512-ygsdkAeOVZhd+7AaFVpLCA/4kKYrjcFv3qOg2So+Nbe6ccWZO+Irfm7F9+iUh3TdGraT3MC2kgcqtQVYkPO/Vw==}
 
   ml-matrix@6.15.1:
     resolution: {integrity: sha512-DUVxsB+hsXhha9FTp6kQiy6UopxW9F7IXsbWhYVTHRfKdb0UimLYUDYqLQ1WwGPERnp8T5Usbwb47xxkAzSfOg==}
@@ -3818,6 +3836,8 @@ snapshots:
       zod: 4.6.7
 
   '@babel/runtime@7.29.19': {}
+
+  '@bsull/augurs@0.11.1': {}
 
   '@clay-design-system/embeddings@0.24.1': {}
 
@@ -6610,6 +6630,10 @@ snapshots:
 
   mjolnir.js@3.1.1: {}
 
+  ml-array-max@1.2.4:
+    dependencies:
+      is-any-array: 2.0.1
+
   ml-array-max@2.0.0:
     dependencies:
       is-any-array: 3.0.0
@@ -6622,6 +6646,10 @@ snapshots:
     dependencies:
       is-any-array: 2.0.1
       median-quickselect: 1.0.1
+
+  ml-array-min@1.2.3:
+    dependencies:
+      is-any-array: 2.0.1
 
   ml-array-min@2.0.0:
     dependencies:
@@ -6645,6 +6673,11 @@ snapshots:
     dependencies:
       ml-array-mean: 1.1.6
       ml-matrix: 6.15.1
+
+  ml-isolation-forest@0.1.0:
+    dependencies:
+      ml-array-max: 1.2.4
+      ml-array-min: 1.2.3
 
   ml-matrix@6.15.1:
     dependencies:

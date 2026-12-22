@@ -7,6 +7,7 @@ import { useKernel } from '@/kernel/kernel';
 import { LINK_HOURS, capturesByLeg, driverOf, hoursError, legsFor, linkBlocked, milestoneNote, podCaptures, podUrl, stageOf, type PodCapture, type PodStage } from '@/kernel/podlink';
 import type { ShipmentState } from '@/kernel/types';
 import { DAMAGE_NOTE_MAX, projectDamage, projectSuggestions, suggestionText } from '@/kernel/damage';
+import { isPracticeShipment, isSamplePhoto, samplePhotoUrl } from '@/kernel/samplephotos';
 import { Btn, cx } from './bits';
 import { abs } from './format';
 
@@ -16,9 +17,10 @@ export function Picture({ path, label }: { path: string; label: string }) {
   const k = useKernel();
   const [url, setUrl] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const sample = isSamplePhoto(path);
   useEffect(() => {
     let off = false;
-    if (!k.pod) return;
+    if (!k.pod || sample) return;
     k.pod.fileUrl(path).then(
       (u) => !off && setUrl(u),
       (e) => !off && setErr(e instanceof Error ? e.message : String(e)),
@@ -26,7 +28,9 @@ export function Picture({ path, label }: { path: string; label: string }) {
     return () => {
       off = true;
     };
-  }, [k.pod, path]);
+  }, [k.pod, path, sample]);
+  // a sample picture on a practice shipment (#954): drawn here, and says it is simulated
+  if (sample) return <img src={samplePhotoUrl(path)} alt={`${label}, simulated sample`} className="h-24 w-full rounded-[4px] border border-line bg-white object-contain" />;
   if (!k.pod) return <div className="flex h-24 items-center justify-center rounded-[4px] border border-line bg-raise px-2 text-center text-[11.5px] text-muted">{label}: kept in the team's private storage, shown in the standalone app when signed in</div>;
   if (err) return <div className="flex h-24 items-center justify-center rounded-[4px] border border-line bg-raise px-2 text-center text-[11.5px] text-red">{label} could not be opened: {err}</div>;
   if (!url) return <div className="h-24 rounded-[4px] border border-line bg-raise" aria-label={`${label}, loading`} />;
@@ -181,8 +185,10 @@ export function DriverPod({ s, live }: { s: ShipmentState; live: boolean }) {
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const caps = podCaptures(s);
   const blocked = linkBlocked(s, { hasPod: !!k.pod, workspace: k.workspace, canWrite: k.canWrite });
+  // the sandbox can put sample photos on a practice shipment (#954); nothing else here changes for it
+  const canSample = k.canSimulate && k.canWrite && !caps.length && k.shipments.has(s.id) && isPracticeShipment(s);
   // a practice shipment in the artifact says nothing here unless the driver sent something
-  if (blocked && !caps.length && (!k.pod || s.plan.sim)) return null;
+  if (blocked && !caps.length && (!k.pod || s.plan.sim) && !canSample) return null;
   const legSeq = leg != null && legs.includes(leg) ? leg : legs[0];
   const make = async () => {
     const h = Number(hours);
@@ -260,6 +266,15 @@ export function DriverPod({ s, live }: { s: ShipmentState; live: boolean }) {
           {msg.t}
         </p>
       )}
+      {canSample && (
+        <div className="mt-1 flex flex-wrap items-center gap-2 text-[12px] text-muted">
+          <Btn kind="line" disabled={busy} onClick={() => { setBusy(true); setMsg(null); k.attachSamplePhotos(s.id).catch((e) => setMsg({ ok: false, t: e instanceof Error ? e.message : String(e) })).finally(() => setBusy(false)); }}>
+            Attach sample driver photos (simulated)
+          </Btn>
+          <span>Practice only: a drawn pickup and delivery photo, not from a real driver.</span>
+        </div>
+      )}
+      {caps.some((c) => isSamplePhoto(c.photo.path)) && <p className="text-[12px] text-amber">Simulated: these are sample photos on a practice shipment, not from a real driver.</p>}
       {caps.length > 0 && <SideBySide s={s} />}
       {caps.length > 0 ? (
         <ul className="mt-2 space-y-3">

@@ -440,6 +440,35 @@ export const RISK_FOUND: Measure = {
   },
   format: (v) => `${Math.round(v * 100)}%`,
 };
+/** Rows for scoring a way of finding unusual invoices (#939): the ones it put at the top, each with whether something was found. Only INVOICE_FOUND reads them. */
+export const invoiceRows = (found: boolean[]): Row[] => found.map((f, i) => ({ id: `inv${i}`, onTime: !f }) as Row);
+export const INVOICE_FOUND: Measure = {
+  ...RISK_FOUND,
+  id: 'invoiceFound',
+  name: 'Invoices with something found, among the most unusual',
+  short: 'Found among most unusual',
+  definition: 'Of the fifth of carrier invoices a method ranked most unusual, the share where the freight audit found an overbilled, unexpected or duplicate line that nobody has accepted, or a person disputed the invoice. The method never sees what the audit found. The range is a 95% Wilson interval. Two methods are compared on the same invoices, and one is called better only when chance alone would rarely produce the difference.',
+};
+/** Rows for scoring a volume forecast (#938): one per past date it was made from, with its average miss in shipments a week. Only VOLUME_MISS reads them. */
+export const volumeRows = (misses: number[]): Row[] => misses.map((m, i) => ({ id: `made${i}`, etaMissH: m }) as Row);
+export const VOLUME_MISS: Measure = {
+  id: 'volumeMiss',
+  name: 'Average miss of a volume forecast',
+  short: 'Average miss',
+  unit: 'shipments a week',
+  kind: 'ratio',
+  better: 'low',
+  definition: 'The forecast is made again from each of up to 12 past dates, seeing only the weeks before it, for the same 4 weeks ahead as today’s. The miss is how far each week was from its forecast, either way, averaged over the 4 weeks and then over the dates. The range is a 95% interval over the dates. Two ways of forecasting are compared on the same dates by a rank test; the dates overlap, so a small difference should not be read into.',
+  testOn: (r) => r.etaMissH ?? null,
+  calc: (r) => {
+    const xs = r.map((x) => x.etaMissH).filter((v): v is number => v != null);
+    if (!xs.length) return { value: null, n: 0 };
+    const m = xs.reduce((a, b) => a + b, 0) / xs.length;
+    const half = xs.length > 1 ? 1.96 * Math.sqrt(xs.reduce((a, b) => a + (b - m) ** 2, 0) / (xs.length - 1) / xs.length) : 0;
+    return { value: m, n: xs.length, lo: Math.max(0, m - half), hi: m + half };
+  },
+  format: (v) => v.toFixed(1),
+};
 
 // ---------- delay one leg added, for learning a disruption kind's delay (#464) ----------
 // Not in the catalogue above either: it is a property of one completed leg, not of a delivered shipment. The
