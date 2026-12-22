@@ -227,7 +227,7 @@ export const APP_TOURS: AppTour[] = [
     id: 'app-analytics',
     app: 'analytics',
     lesson: 'an-ranges',
-    screens: ['Analytics', 'DemandPlanning', 'SupplyPlanning'],
+    screens: ['Analytics', 'DemandPlanning', 'SupplyPlanning', 'PlanMoney'],
     title: 'Analytics',
     blurb: 'Every measure from one definition, with its range, and only real changes called out.',
     steps: [
@@ -236,7 +236,7 @@ export const APP_TOURS: AppTour[] = [
       { title: 'Tenders and spot loads', body: 'Draft a [[tender]] from the last twelve months of completed legs, or offer one uncovered load to a pool of carriers at once as a [[spot load]].', route: 'analytics', click: ['Tenders'], target: 'Spot loads', lesson: 'rd-spot' },
       { title: 'Spend, categories and cost to serve', body: 'Freight spend grouped by category and client, adding up to approved spend. The matrix plots share of spend against supply risk; negotiated and realised savings stay apart. Cost to serve, beside it, shows what each client and lane contributes, with activity time estimated apart and never added to measured figures. Internal only.', route: 'analytics', click: ['Freight spend'], target: 'sel:[aria-label="Spend and category management"]', lesson: 'money-kraljic' },
       { title: 'CBAM pack', body: 'For goods sold into the EU under [[CBAM]]: each export’s goods line and its plant’s emissions answer, packed per importer and quarter. On the Emissions tab, the decarbonisation programme sets a target pathway and ranks levers by cost per tonne; measured and estimated stay apart.', route: 'analytics', click: ['CBAM pack'], target: 'CBAM data pack', lesson: 'money-cbam' },
-      { title: 'Planning and the weekly bridge', body: 'Demand planning forecasts per SKU, customer and site with ranges; supply planning shows what must arrive and leave each site within capacity; inventory policy sets target stock by class and service level. The weekly bridge then sets each week’s plan against what happened, and gaps past the threshold get an owned action.', route: 'analytics', click: ['S&OE weekly'], target: 'Gaps that matter', lesson: 'an-soe-bridge' },
+      { title: 'Planning and the plan in money', body: 'Demand planning forecasts with ranges; supply planning fits it to capacity; inventory policy sets target stock. The plan in money prices it all, each figure an estimate with its range, and sets its freight against the budget, the gap split into volume, mix and rate; a what-if moves the volume. Internal only. The weekly bridge then checks each week against the plan.', route: 'analytics', click: ['Plan in money'], target: 'Against the freight budget', lesson: 'an-plan-money' },
       { title: 'Quality improvement', body: 'A recurring problem becomes a quality case: its source, a root cause by five whys and a fishbone, actions with owners and due dates, then an effectiveness check on comparable counts with named evidence. Closing an action is not proof it worked. Sandbox practice cases are labelled simulated; the process card and certificate are on Processes.', route: 'analytics', click: ['Quality improvement'], target: 'sel:[aria-label="Quality improvement"]', lesson: 'quality-capa-basics' },
       { title: 'Contracts and client lifecycle', body: 'One register for client, carrier and warehouse contracts, with the renewal calendar, obligations on both sides and missed value flagged once. Client lifecycle, beside it, runs each client from design to renewal or exit, with stage gates and a health score whose drivers are named.', route: 'analytics', click: ['Contracts'], target: 'Renewal calendar', lesson: 'ad-contracts-register' },
     ],
@@ -305,7 +305,7 @@ export const NOT_APPS: Record<string, string> = {
 };
 
 /** Tours for this kind of team (#494): no tour of a screen it does not have, and no step on a tab it does not have. */
-const SHIPPER_TAB_LABELS = /^(Quotes|Client billing|Prospect audit|Shared loads|Cost to serve|Value delivered|Client report pack)/;
+const SHIPPER_TAB_LABELS = /^(Quotes|Client billing|Prospect audit|Shared loads|Cost to serve|Value delivered|Client report pack|Plan in money)/;
 export function toursFor<T extends { app?: string; steps: { route: string; click?: string[] }[] }>(kind: TeamKind, list: T[]): T[] {
   return list
     .filter((t) => !t.app || shown(kind, t.app))
