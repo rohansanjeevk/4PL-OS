@@ -9,12 +9,16 @@ import { groupExceptions, type ExceptionGroup } from '@/kernel/excgroups';
 import { ExcActions } from './ExcActions';
 import { Playbook } from './Playbook';
 import { ShipmentInstructions } from './Instructions';
+import { TriageField } from './TriageField';
 import { SavedViews } from './SavedViews';
 import { Precedents } from './Precedents';
 import { OpenClaim } from './Claims';
 import { useState as useStateC } from 'react';
 import type { ExceptionState as XS, ShipmentState as SS } from '@/kernel/types';
 import { abs, rel, signedH } from './format';
+
+/** below this many, the list alone says it all */
+const FIELD_FROM = 4;
 
 type View = 'live' | 'mine' | 'breached' | 'unacked' | 'closed';
 
@@ -30,6 +34,7 @@ export function Exceptions() {
   // only the first 100 rows draw until asked for more (selection always kept in view below)
   const [limit, setLimit] = useState(100);
   const listRef = useRef<HTMLUListElement>(null);
+  const byKey = useRef(true);
 
   const counts = useMemo(() => {
     const live = k.exceptions.filter((x) => x.state === 'open' || x.state === 'acknowledged');
@@ -42,7 +47,7 @@ export function Exceptions() {
     };
   }, [k.exceptions, k.me, k.now]);
 
-  const rows = useMemo(
+  const inView = useMemo(
     () =>
       k.exceptions.filter((x) => {
         const live = x.state === 'open' || x.state === 'acknowledged';
@@ -59,6 +64,11 @@ export function Exceptions() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [k.exceptions, view, rule, k.me, view === 'breached' ? k.now : 0],
   );
+  // picked in the triage field (#1080): the list narrows to them, and one that leaves the view leaves the selection
+  const [picks, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const picked = useMemo(() => (picks.size ? new Set(inView.filter((x) => picks.has(x.id)).map((x) => x.id)) : picks), [picks, inView]);
+  const rows = useMemo(() => (picked.size ? inView.filter((x) => picked.has(x.id)) : inView), [inView, picked]);
+  const hasField = view !== 'closed' && inView.length >= FIELD_FROM;
   // one radar warning, one row (#510): the exceptions it raised fold into a group the person can open;
   // filters and tabs above still count and select the per-shipment exceptions themselves
   const display = useMemo(() => groupExceptions(rows), [rows]);
@@ -97,6 +107,7 @@ export function Exceptions() {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey) return;
       if (!rows.length) return;
+      if (e.key === 'j' || e.key === 'k') byKey.current = true;
       if (e.key === 'j') setExcSel(rows[Math.min(rows.length - 1, selIdx + 1)].id);
       else if (e.key === 'k') setExcSel(rows[Math.max(0, selIdx - 1)].id);
       else if (e.key === 'Enter' && sel) selectShip(sel.shipmentId);
@@ -111,8 +122,16 @@ export function Exceptions() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, selIdx, sel, k.canWrite, k.ack, k.assign, k.me, setExcSel, selectShip]);
 
+  // keep the selected row in view. Where the field scrolls with the list (a phone, a low window), only on arrival and for
+  // the keys: picking a mark must not scroll the field away from under the finger
   useEffect(() => {
-    listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+    const ul = listRef.current;
+    if (!ul || (!byKey.current && ul.scrollHeight <= ul.clientHeight)) return;
+    const row = ul.querySelector('[aria-selected="true"]');
+    if (byKey.current && selIdx === 0) ul.parentElement!.scrollTop = ul.scrollTop = 0;
+    else row?.scrollIntoView({ block: 'nearest' });
+    if (row) byKey.current = false;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ui.excSel]);
 
   const tabs: [View, string][] = [
@@ -128,7 +147,7 @@ export function Exceptions() {
       <PageHead title={!counts.live ? 'No open exceptions' : `${counts.live} open exception${counts.live === 1 ? '' : 's'}, ${counts.breached || 'none'} past SLA`} />
       <div className="flex flex-wrap items-center gap-1 border-b border-line bg-panel px-5 py-2">
         {tabs.map(([v, l]) => (
-          <button key={v} onClick={() => setView(v)} className={cx('h-7 rounded-control px-2.5 text-body', view === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+          <button key={v} onClick={() => (setView(v), setPicked(new Set()))} className={cx('h-7 rounded-control px-2.5 text-body', view === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
             {l} <span className={cx('tnum', view === v ? 'opacity-70' : v === 'breached' && counts.breached ? 'font-semibold text-red' : 'text-muted')}>{counts[v]}</span>
           </button>
         ))}
@@ -148,7 +167,10 @@ export function Exceptions() {
         <Empty title={view === 'live' ? 'No open exceptions' : 'Nothing here'}>Exceptions are raised by rules as soon as a shipment's data crosses a threshold: late milestones, ETA drift, silent trucks, customs dwell, expiring e-way bills and missing PODs.</Empty>
       ) : (
         <div className={cx('grid min-h-0 flex-1', !ui.selected && 'lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)]')}>
-          <ul ref={listRef} className="scroll-y min-h-0 border-r border-line" role="listbox" aria-label="Exceptions">
+          {/* the field stays above the list on a wide screen; on a phone or a low window both scroll together */}
+          <div className="scroll-y flex min-h-0 flex-col border-r border-line lg:[@media(min-height:760px)]:overflow-hidden">
+          {hasField && <TriageField rows={inView} sel={sel?.id} onSelect={setExcSel} onOpen={selectShip} picked={picked} onPick={setPicked} />}
+          <ul ref={listRef} className="lg:[@media(min-height:760px)]:min-h-0 lg:[@media(min-height:760px)]:flex-1 lg:[@media(min-height:760px)]:overflow-y-auto" style={{ scrollbarWidth: 'thin' }} role="listbox" aria-label="Exceptions">
             {display.slice(0, shown).map((row) =>
               row.kind === 'single' ? (
                 <ExcRow
@@ -186,6 +208,7 @@ export function Exceptions() {
                 </li>
               )}
           </ul>
+          </div>
           {sel && !ui.selected && (
             <div className="scroll-y hidden min-h-0 bg-panel lg:block">
               <ExcPanel id={sel.id} resolveSig={resolveSig} />

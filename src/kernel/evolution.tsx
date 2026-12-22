@@ -52,7 +52,7 @@ import {
 import { runModule } from './sandbox';
 import { CUSTOMS_FN } from './evocustoms';
 import { searchCustoms, searchEta, searchRule } from './evosearch';
-import { aimText, AIM_WORDS_MAX, etaSpots, inSpot, ruleSpots, type Aim, type Spot } from './evoweak';
+import { aimText, AIM_WORDS_MAX, customsSpots, etaSpots, inSpot, ruleSpots, type Aim, type Spot } from './evoweak';
 import { features, HistCache, NetIndex } from './features';
 import { etaImpact, warnImpact, etaGroups, warnGroups, type EtaImpact, type WarnImpact, type Group } from './evoimpact';
 import { progress as progressOf, PROGRESS_MIN, warned, type Progress } from './evooverview';
@@ -142,7 +142,7 @@ interface EvolutionApi {
   /** the live version against the one the OS came with, on real deliveries where there are enough, else the simulated world (#839) */
   standing: () => Promise<{ eta: Progress | null; rule: ReturnType<typeof warned> | null; bench: { label: string; source: 'live' | 'world' } } | null>;
   /** where the live version loses most, on the learning share only (#841) */
-  weakSpots: (kind: 'eta' | 'rule') => Promise<Spot[]>;
+  weakSpots: (kind: GatedKind) => Promise<Spot[]>;
   evaluate: (m: ModuleState) => Promise<void>;
   /** the one check of a held-out winner on the untouched final set (#88) */
   checkFinal: (m: ModuleState) => Promise<void>;
@@ -548,15 +548,16 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
     const [a, b, r] = await Promise.all([scoreEta(mod.code, eta), scoreEta(SEED.eta.code, eta), scoreRule((live.rule ?? SEED.rule).code, rules)]);
     return { eta: a.metrics && b.metrics ? progressOf(mod.id, a.errs, b.errs) : null, rule: r.metrics ? warned(rules.map((i) => i.late), r.fired) : null, bench: { label: ds.label, source: ds.source } };
   };
-  const weakSpots = async (kind: 'eta' | 'rule'): Promise<Spot[]> => {
+  const weakSpots = async (kind: GatedKind): Promise<Spot[]> => {
     const ds = datasetRef.current;
     if (!ds) return [];
     const code = (evoRef.current.active[kind] ?? SEED[kind]).code;
     const { train } = parts(kind, ds); // never held-out or final: an aim goes into the prompt
     if (kind !== 'rule') {
       const items = train.slice(-4000) as Dataset['eta'];
-      const s = await scoreEta(code, items);
-      return s.metrics ? etaSpots(items, s.errs) : [];
+      const s = await scoreHours(kind, code, items);
+      if (!s.metrics) return [];
+      return kind === 'customs' ? customsSpots(items as CustomsItem[], s.errs) : etaSpots(items, s.errs);
     }
     const items = train.slice(-2000) as Dataset['rule'];
     const s = await scoreRule(code, items);
@@ -676,7 +677,7 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
       const K = candidates;
       if (by === 'claude') step(`Live version scores ${incMetrics.label} ${incMetrics.score}. Asking Claude for ${K === 1 ? 'a better version' : `${K} competing versions`} (strategy v${evo.strategy.version})`);
       const benchNote = ds.source === 'world' ? 'The data comes from a simulated world with realistic hidden structure (port congestion that builds and clears, monsoon/festival/Chinese New Year/peak seasons, strikes and outages, customs load, carriers that differ in reliability and in how honestly they report ETAs, and drift over time). The same physics drive live operations, so structure you exploit here pays off live. The network fields expose much of it.' : '';
-      const prompt = evolvePrompt(kind, evo.strategy, inc, incMetrics, examples, lineage(kind), K, benchNote, kind === 'customs' ? '' : aimText(aim, kind));
+      const prompt = evolvePrompt(kind, evo.strategy, inc, incMetrics, examples, lineage(kind), K, benchNote, aimText(aim, kind));
       const fn = kind === 'customs' ? CUSTOMS_FN : kind === 'eta' ? 'predictDelayH' : 'warn';
       const goal = [aim?.spot && (aim.spot.name ?? `${aim.spot.by} ${aim.spot.key}`), aim?.words?.trim().slice(0, AIM_WORDS_MAX)].filter(Boolean).join(': ');
       if (goal && by === 'claude') step(`Aimed at ${goal}`);

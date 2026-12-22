@@ -22,10 +22,10 @@ import { conv } from './audit';
 import type { Ccy } from './orders';
 import type { KernelEvent } from './types';
 import { legSla } from './sla';
-import { PARTIES, PARTY } from './ref';
+import { LOC, PARTIES, PARTY } from './ref';
 import { wilson } from './metrics';
-import { rng } from './ids';
-import { quoteCo2 } from './carbon';
+import { hash, rng } from './ids';
+import { legKm, quoteCo2 } from './carbon';
 import type { FamilyId } from './eventfamily';
 
 const H = 3600_000;
@@ -398,6 +398,14 @@ const SAMPLE_RATE: Record<Mode, { ccy: Ccy; rate: number }> = {
   road: { ccy: 'INR', rate: 42000 },
   warehouse: { ccy: 'INR', rate: 25 },
 };
+/** A made-up transit time for a practice bid, days: the lane's distance at a round speed for the mode, varied by carrier. */
+function sampleTransit(partyId: string, lane: RfqLane): number | undefined {
+  if (lane.mode === 'warehouse' || !LOC[lane.from] || !LOC[lane.to]) return undefined;
+  const perDay = { ocean: 620, air: 6000, road: 420 }[lane.mode];
+  const fixed = { ocean: 4, air: 1, road: 0.3 }[lane.mode];
+  const vary = 0.85 + rng(parseInt(hash(`transit|${partyId}|${lane.key}`).slice(0, 6), 36))() * 0.35;
+  return Math.max(0.5, Math.round((legKm(lane.mode, lane.from, lane.to) / perDay + fixed) * vary * 2) / 2);
+}
 /** Practice bids from the carriers that run the lane's mode. Only for the sandbox: callers gate on canSimulate. */
 export function sampleBids(r: Rfq, cards: Map<string, CardState>, at: number, seed = 1): Bid[] {
   const out: Bid[] = [];
@@ -417,7 +425,7 @@ export function sampleBids(r: Rfq, cards: Map<string, CardState>, at: number, se
         ccy: ref.ccy,
         rate: ((v) => (ref.ccy === 'INR' ? Math.round(v / 10) * 10 : Math.round(v * 100) / 100))(ref.rate * (0.85 + rand() * 0.3)),
         capacity: Math.max(1, Math.round(lane.volume * (0.3 + rand() * 0.6))),
-        transitDays: undefined,
+        transitDays: sampleTransit(p.id, lane),
         validTo: at + 365 * D,
         via: 'sample',
         note: 'Practice bid (simulated)',
