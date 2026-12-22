@@ -38,7 +38,7 @@ import {
   type Voucher,
 } from '@/kernel/acctexport';
 import { projectTaxMarkets } from '@/kernel/taxmarkets';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro, PageHead } from './bits';
 import { day } from './format';
 import { saveFile } from './savefile';
 
@@ -86,16 +86,24 @@ export function AcctExport() {
   };
 
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="Accounting export">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-[14px] font-semibold">Accounting export</h2>
-        {simulated && <span className="text-[12px] text-amber" data-testid="acct-sim">Practice data: these documents are simulated, and every file says so.</span>}
-      </div>
-      <p className="mt-1 max-w-[960px] text-muted">
-        Approved client invoices, credit notes, carrier invoices and payment runs as files for your accountant: Tally Prime vouchers, a journal any ERP can read, and a bank upload file for a run. Nothing is sent from here: you import or upload the file yourself. Every download is recorded.
-      </p>
-
-      <h3 className="mt-4 text-[13px] font-semibold">Vouchers for a period</h3>
+    <div className="scroll-y h-full text-body" aria-label="Accounting export">
+      <PageHead
+        title="Accounting export"
+        sub={
+          <>
+            <Intro className="" more="Approved client invoices, credit notes, carrier invoices and payment runs become Tally Prime vouchers, a journal any ERP can read, and a bank upload file for a run. Every download is recorded.">
+              Approved documents as files for your accountant. Nothing is sent from here: you import or upload the file yourself.
+            </Intro>
+            {simulated && (
+              <div className="text-small text-amber" data-testid="acct-sim">
+                Practice data: these documents are simulated, and every file says so.
+              </div>
+            )}
+          </>
+        }
+      />
+      <div className="px-5 pb-6">
+      <h2 className="mt-6 text-section font-semibold">Vouchers for a period</h2>
       <div className="mt-1 flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-1.5">
           From <input type="date" aria-label="From" className={input} value={fromS} onChange={(e) => setFrom(e.target.value)} />
@@ -149,8 +157,8 @@ export function AcctExport() {
           </thead>
           <tbody>
             {vouchers.slice(0, 40).map((v) => (
-              <tr key={v.kind + v.sourceId} className="tnum border-b border-line2 align-top">
-                <td className="py-1.5">{day(v.date)}</td>
+              <tr key={v.kind + v.sourceId} className="tnum border-b border-line2 align-top [&>td]:py-1.5">
+                <td className="whitespace-nowrap pr-3">{day(v.date)}</td>
                 <td>{VOUCHER_TYPE[v.kind]}</td>
                 <td className="mono">{v.number}</td>
                 <td>{v.party}</td>
@@ -168,7 +176,7 @@ export function AcctExport() {
       <BankFile runs={pay.runs as RunForExport[]} settings={s} simulated={simulated} onFile={log} />
       <LedgerSettings settings={s} partyIds={[...new Set(k.invoices.map((i) => i.partyId))]} clientIds={[...new Set(k.clientInvoices.map((i) => i.clientId))]} setBy={acct.setBy ? `${k.nameOf(acct.setBy)}, ${day(acct.setAt ?? 0)}` : undefined} />
 
-      <h3 className="mt-5 text-[13px] font-semibold">Downloads recorded</h3>
+      <h2 className="mt-6 text-section font-semibold">Downloads recorded</h2>
       {acct.exports.length ? (
         <ul className="mt-1 space-y-0.5" aria-label="Downloads recorded">
           {acct.exports.slice(0, 10).map((x) => (
@@ -180,6 +188,7 @@ export function AcctExport() {
       ) : (
         <p className="mt-1 text-muted">Nothing downloaded yet.</p>
       )}
+      </div>
     </div>
   );
 }
@@ -208,7 +217,7 @@ function BankFile({ runs, settings, simulated, onFile }: { runs: RunForExport[];
   };
   return (
     <>
-      <h3 className="mt-5 text-[13px] font-semibold">Bank upload file for a payment run</h3>
+      <h2 className="mt-6 text-section font-semibold">Bank upload file for a payment run</h2>
       <p className="mt-1 max-w-[960px] text-muted">One row per carrier in an approved run, paid the net of any TDS. Banks differ: check the columns against your bank’s own template before the first upload, and edit them here.</p>
       {!approved.length ? (
         <p className="mt-1 text-muted">No approved payment run yet (Payables & cash).</p>
@@ -320,12 +329,12 @@ function LedgerSettings({ settings, partyIds, clientIds, setBy }: { settings: Ac
   const party = (key: string, v: string) => setD({ ...d, parties: { ...d.parties, [key]: v } });
   return (
     <>
-      <h3 className="mt-5 flex items-center gap-2 text-[13px] font-semibold">
+      <h2 className="mt-6 flex items-center gap-2 text-section font-semibold">
         Ledger names and bank details
         <button className="text-[12px] font-normal text-ai hover:underline" onClick={() => setOpen(!open)}>
           {open ? 'Hide' : 'Show'}
         </button>
-      </h3>
+      </h2>
       <p className="mt-1 max-w-[960px] text-muted">
         Set once for the team, to match the ledgers in your books. {admin ? 'Only admins change them.' : 'Only an admin can change them.'} {setBy ? `Last set by ${setBy}.` : 'Not set yet: the names below are the starting ones.'}
       </p>
@@ -467,7 +476,7 @@ function LayoutFiles({ vouchers, from, to, settings, simulated, unbalanced, onFi
   };
   return (
     <>
-      <h3 className="mt-5 text-[13px] font-semibold">QuickBooks Online, Xero and SAP journal files</h3>
+      <h2 className="mt-6 text-section font-semibold">QuickBooks Online, Xero and SAP journal files</h2>
       <p className="mt-1 max-w-[960px] text-muted">
         The same vouchers, one row per ledger line, in each system’s journal import layout, amounts in rupees. Client and carrier lines go to the receivable and payable accounts with the party as name. Import templates change and every set-up differs: check the columns against your system’s own template before the first import, edit them here, and save the layout for the team. A simulated file starts with a line that stops an import.
       </p>
