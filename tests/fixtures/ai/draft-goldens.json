@@ -1,0 +1,11 @@
+{
+  "tender": {
+    "good": {"highlights":["Suggested split by lowest estimated cost including lateness, within capacity and share limits: Fast 60%, Slow 40%."]},
+    "bad": {"highlights":["Suggested split by lowest estimated cost including lateness, within capacity and share limits: Fast 90%, Slow 40%."]}
+  },
+  "playbook": {
+    "steps": ["Call the driver", "Ask for a position"],
+    "good": {"steps":["Call the driver now", "Ask for the current position"]},
+    "bad": {"steps":["Call the driver within 777 minutes", "Ask for the current position"]}
+  }
+}
